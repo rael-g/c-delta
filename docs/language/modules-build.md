@@ -94,8 +94,10 @@ top of an archive is removed, so the content root is what that directory holds.
 - A package may carry an annotation manifest (D170), with or without a `CDeltaFetch` recipe; a
   package with only a manifest annotates a library already on the system, such as the C library
   or GTK.
-- `cdc fetch <url> --save` adds the item with the hash it computed. The same name and hash reached
-  twice is one dependency.
+- `cdc add <url>` adds the item with the hash it computed, and `cdc fetch <url>` prints the hash
+  alone. The same name and hash reached twice is one dependency.
+- A vendored library is a `CDeltaFetch` with `Path`, a directory of the package, in place of `Url`
+  and `Hash`: the repository is its lock. Its recipe is written as for a fetched one.
 
 ```xml
 <CDeltaFetch Include="zlib"
@@ -221,7 +223,7 @@ same name, without metadata, so the file builds the same under `cdc`, the IDE an
 | `CIncludeDir` | | include directories for imports and C sources, also of dependents ([resolution](#resolution)) |
 | `CDefine` | `Value` | macros for imports and C sources, also of dependents |
 | `NativeLibrary` | `Linkage` ([below](#linkage)), `PkgConfig` | libraries compiled elsewhere; with `PkgConfig="name"`, flags and paths come from `pkg-config` |
-| `CDeltaFetch` | `Url`, `Hash`, `Linkage`, and for a C library `Sources`, `IncludeDirs`, `Defines`, `Recipe`, `PkgConfig` | a dependency fetched by URL, [below](#fetched-dependencies) |
+| `CDeltaFetch` | `Url` and `Hash`, or `Path`; `Linkage`; and for a C library `Sources`, `IncludeDirs`, `Defines`, `Recipe`, `PkgConfig` | a dependency fetched by URL, [below](#fetched-dependencies) |
 | `PackageReference`, `ProjectReference` | `Linkage` | as in MSBuild; `Linkage` chooses how the package's C is linked |
 | `NativeLibraryDir` | | library search directories |
 | `PkgConfigPath` | | directories `pkg-config` searches before `PKG_CONFIG_PATH` |

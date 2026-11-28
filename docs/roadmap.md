@@ -173,7 +173,8 @@ Accepted when: `comptime` conformance passes; differential tests pass.
 - Cross compilation to every tier 1 and 2 target; the `auto` order and toolchain packs with
   `cdc toolchain install` (D108, D163).
 - Dependencies (D164): the `CDelta` package type, lock files, `CDeltaFetch` with recipes for C,
-  `CConfigHeader`, `cdc fetch --save`, `PkgConfig` on `NativeLibrary`, `PkgConfigPath` for
+  `Path` for vendored libraries, `CConfigHeader`, `cdc add`, `cdc remove`, `cdc deps`, `cdc recipe`,
+  `cdc fetch`, `PkgConfig` on `NativeLibrary`, `PkgConfigPath` for
   dependency providers, the [linkage](language/modules-build.md#linkage) of dependencies with
   shared libraries next to the output, `cdc publish`, `CD0010`, `CD0012`.
 - Build speed (D158): a compiler server, `cdc watch`, that keeps Roslyn, the imports and the core's

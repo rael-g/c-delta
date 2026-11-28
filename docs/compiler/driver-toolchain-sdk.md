@@ -20,7 +20,11 @@
 | `cdc <file.cs> [args]` | `cdc run <file.cs> -- [args]`, so that `#!/usr/bin/env cdc` runs a file |
 | `cdc version` | compiler, corelib, Roslyn, libclang and toolchain versions |
 | `cdc toolchain install <target>` | install the pinned toolchain pack for a target ([below](#toolchain-packs)) |
-| `cdc fetch <url> [--save] [--name n]` | download a dependency into the cache and print its hash; with `--save`, add a `CDeltaFetch` item to the project |
+| `cdc add <dependency> [--linkage l] [--name n]` | add a dependency to the project, [below](#adding-dependencies) |
+| `cdc remove <name or path>` | remove the items `cdc add` would have written for it |
+| `cdc deps [project]` | print the resolved dependency graph: each dependency, where it comes from, its linkage, and the reference that decided it ([../language/modules-build.md](../language/modules-build.md#resolution)) |
+| `cdc recipe <name>` | write a draft recipe for the C library of the `CDeltaFetch` item `name` to `recipes/<name>.props` and point its `Recipe` at it |
+| `cdc fetch <url>` | download a dependency into the cache and print its hash |
 | `cdc publish [project] --target t` | build in the project's release mode and write `<PackageName>-<version>-<target>` as `.tar.gz`, or `.zip` for Windows, with the output, its header and its license files |
 
 Common options: `--target`, `--mode`, `-o`, `--emit-c`, `--dump-ir <stage>`, `--toolchain`,
@@ -62,6 +66,27 @@ those of the last build. It uses the compiler server when one is running (D158).
 
 Options are written `--name value`; `-o` takes the next argument. An unknown option or a missing
 value is exit code `2` with a usage line.
+
+### Adding dependencies
+
+| `cdc add` of | Writes |
+|---|---|
+| `<name>@<version>` | a `PackageReference`, through `dotnet add package` |
+| a URL | a `CDeltaFetch` with the hash of the downloaded content, named after the archive or by `--name` |
+| a C, C++ or assembly file, or a glob of them | `CSource`, `CppSource` or `AsmSource` items |
+| a directory with a project file | a `ProjectReference` |
+| a directory with C sources | a `CDeltaFetch` with `Path`: a vendored library |
+| a directory with headers only | a `CIncludeDir` |
+| `--system <name>` | a `NativeLibrary` with `PkgConfig`, once `pkg-config` finds it; `CD0001` otherwise |
+
+`--linkage` sets `Linkage`. In a [file-based program](#file-based-programs) `cdc add` writes the
+`#:package` directive or the `#:property` of the item into the file; a URL or a vendored library
+there is `CD0011`, since they need a project.
+
+`cdc recipe` lists the C sources of the content as `CSource` items, the directories holding
+headers as `CIncludeDir` items, and the templates (`*.h.in`, `*.h.cmake`) as `CConfigHeader`
+items with every name of the template and no values, so the draft builds only once `CD0012` has
+been answered for each.
 
 ### Outputs and intermediate files
 

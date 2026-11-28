@@ -468,7 +468,10 @@ monorepo, that installs its libraries before the build and adds their prefix as 
 knows none of them. C code comes from three places, the package's own items, the sources of a
 dependency, or a library compiled elsewhere; the reference nearest the root chooses how it is
 linked, `Static`, `Dynamic` or `System`; everything else is a fixed rule. A shared library
-carries only C, since CΔ code is always compiled into the output (D162). A package may also carry an annotation manifest (D170) with the facts of a C
+carries only C, since CΔ code is always compiled into the output (D162). A vendored library is a
+`CDeltaFetch` with a `Path`. Nobody writes a hash: `cdc add` writes a dependency of any kind, a
+fetched one with the hash it computed, `cdc deps` shows which reference decided each, and `cdc recipe` drafts a
+recipe from the content. A package may also carry an annotation manifest (D170) with the facts of a C
 library, beside a `CDeltaFetch` recipe that builds it or alone, for a library of the system; one
 publication then makes the library idiomatic in every projection. The packages of common
 libraries come from one community monorepo, where anyone corrects a fact by a pull request and
