@@ -761,7 +761,7 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
             case ITypeOfOperation typeOf:
                 return _f.Const(_builder.TypeConstant(frontend.Types.Map(typeOf.TypeOperand, location)));
             case IFunctionPointerInvocationOperation pointerCall:
-                return LowerFunctionPointerCall(pointerCall)!.Value;
+                return LowerFunctionPointerCall(pointerCall);
             case IDelegateCreationOperation creation:
                 return LowerDelegateCreation(creation);
             case ISizeOfOperation sizeOf:
