@@ -70,6 +70,7 @@ plus a thin hand-written layer where the semantics need it. Its public surface s
 | `Std.Math` | the functions of `<math.h>`, checked and wrapping integer helpers with explicit overflow results | libm and compiler builtins |
 | `Std.Debug` | `Print` to standard error, `Assert`, `PrintErrorTrace`, stack traces where the platform gives them | `Std.Io`, libc `backtrace` where available |
 | `Std.Testing` | `Expect`, `ExpectEqual`, `ExpectError`, `Allocator` | `Std.Debug` |
+| `Std.NativeLibrary` | `NativeLibrary`, a library loaded at run time: `Load(string path)` giving `Result<NativeLibrary>`, `GetExport(string name)` giving `Result<nint>` for the caller to cast to a `delegate* unmanaged`, and `Free()`; the path and the name are copied with their terminator into a stack buffer of the platform's longest path, so loading allocates nothing, and a longer one is an error | `dlopen`, `dlsym`, `dlclose`; `LoadLibraryW`, `GetProcAddress`, `FreeLibrary` |
 | `Std.C` | helpers for C interop: `CString`, `ToCString(string, allocator)`, `Flexible<T>`, `errno` | libc |
 
 ## The MVP subset

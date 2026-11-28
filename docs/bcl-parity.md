@@ -29,7 +29,7 @@ An area this document lacks is a gap to add here, not a limit.
 | `Console` (lines, keys, colors, size, redirection) | `Print` only | open | CΔ over termios and the Win32 console |
 | `Environment`, `Process`, exit codes | `Std.Process` | std | libc, Win32 |
 | `PosixSignalRegistration`, Ctrl+C | | open | libc, Win32 |
-| `NativeLibrary.Load` | | open | `dlopen`, `LoadLibrary` |
+| `NativeLibrary.Load` | `Std.NativeLibrary` | std | `dlopen`, `LoadLibrary` |
 | `System.CommandLine` | | open | CΔ, options from a struct through `TypeInfo`, help built at comptime |
 
 ## Text
