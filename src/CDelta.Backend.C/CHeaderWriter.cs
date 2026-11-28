@@ -58,6 +58,7 @@ internal static partial class CHeaderWriter
         foreach (GlobalId id in fields)
         {
             GlobalDecl global = module.Globals[id.Index];
+            WriteDoc(module, global.Attributes, text);
             text.Append("extern ").Append(Declare(module, names, global.Type, module.Text(global.ExportName))).Append(";\n");
         }
 
@@ -68,6 +69,7 @@ internal static partial class CHeaderWriter
 
         foreach (FunctionId id in functions)
         {
+            WriteDoc(module, module.Functions[id.Index].Attributes, text);
             text.Append(Prototype(module, names, id)).Append(";\n");
         }
 
@@ -79,6 +81,29 @@ internal static partial class CHeaderWriter
         function.Linkage == LinkageKind.Export && function.Origin.Kind != OriginKind.Synthetic;
 
     private static bool IsExported(GlobalDecl global) => global.Linkage == LinkageKind.Export;
+
+    private static void WriteDoc(Module module, IdRange attributes, StringBuilder text)
+    {
+        if (ModuleBuilder.DocOf(module, attributes) is not { } doc)
+        {
+            return;
+        }
+
+        string[] lines = [.. doc.Split('\n').Select(line => line.Replace("*/", "* /", StringComparison.Ordinal))];
+        if (lines.Length == 1)
+        {
+            text.Append("/* ").Append(lines[0]).Append(" */\n");
+            return;
+        }
+
+        text.Append("/*\n");
+        foreach (string line in lines)
+        {
+            text.Append(line.Length == 0 ? " *" : " * " + line).Append('\n');
+        }
+
+        text.Append(" */\n");
+    }
 
     private static string Guard(string packageName)
     {
@@ -94,6 +119,7 @@ internal static partial class CHeaderWriter
     private static void WriteEnum(Module module, CNames names, EnumId id, StringBuilder text)
     {
         EnumDecl declaration = module.Enums[id.Index];
+        WriteDoc(module, declaration.Attributes, text);
         text.Append("typedef ").Append(CTypes.Spell(module, names, declaration.Underlying)).Append(' ').Append(names.Enum(id)).Append(";\n");
         if (declaration.Members.Count > 0)
         {
@@ -119,7 +145,18 @@ internal static partial class CHeaderWriter
 
         var writer = new CStructWriter(module, names);
         List<StructId> order = [.. writer.DependencyOrder().Where(id => needed.Contains(id.Index))];
-        text.Append(writer.ForwardDeclarations(order)).Append('\n');
+        foreach (StructId id in order)
+        {
+            if (CNames.IsImported(module, module.Structs[id.Index].Origin))
+            {
+                continue;
+            }
+
+            WriteDoc(module, module.Structs[id.Index].Attributes, text);
+            text.Append("typedef struct ").Append(names.Struct(id)).Append(' ').Append(names.Struct(id)).Append(";\n");
+        }
+
+        text.Append('\n');
         List<(int ArrayType, int Struct)> typeOrder = [.. writer.TypeOrder(order)
             .Where(entry => entry.ArrayType >= 0 ? neededTypes.Contains(entry.ArrayType) : needed.Contains(entry.Struct))];
         text.Append(writer.Definitions(typeOrder));

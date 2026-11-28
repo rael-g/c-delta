@@ -36,6 +36,16 @@ static unsafe partial class Sample
     {
     }
 
+    /// <summary>
+    /// The kinds of a thing.
+    /// </summary>
+    [CName("enum documented_kind")]
+    public enum documented_kind : uint
+    {
+        DOCUMENTED_A = 0,
+        DOCUMENTED_B = 1,
+    }
+
     [CName("enum mode")]
     public enum mode : uint
     {
@@ -61,9 +71,20 @@ static unsafe partial class Sample
 
     [CName("sample_count")] public static int sample_count;
 
+    /// <summary>
+    /// A documented value.
+    /// </summary>
+    [CName("sample_documented_value")] public static int sample_documented_value;
+
     [CName("sample_global")] public static int sample_global;
 
     public static extern void sample_copy([NoAlias] byte* destination, [NoAlias] byte* source, int count);
+
+    /// <summary>
+    /// Opens a database.
+    /// Returns zero on success.
+    /// </summary>
+    public static extern int sample_documented(int flags);
 
     public static extern int sample_log(byte* format, __arglist);
 

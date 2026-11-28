@@ -29,3 +29,15 @@ struct wide { long double value; };
 int sample_wide(struct wide* w);
 
 void sample_copy(char* restrict destination, const char* restrict source, int count);
+
+/**
+ * Opens a database.
+ * Returns zero on success.
+ */
+int sample_documented(int flags);
+
+/// A documented value.
+extern int sample_documented_value;
+
+/** The kinds of a thing. */
+enum documented_kind { DOCUMENTED_A, DOCUMENTED_B };

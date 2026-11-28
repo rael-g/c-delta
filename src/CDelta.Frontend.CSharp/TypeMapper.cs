@@ -87,6 +87,11 @@ internal sealed class TypeMapper(ModuleBuilder builder, Func<Location, SourceSpa
             []);
         _structs.Add(type, id);
         builder.SetStructTypeParams(id, [.. type.TypeParameters.Select(parameter => parameter.Name)]);
+        if (DocOf(type) is { } structDoc && ExportNameOf(type) is not null)
+        {
+            builder.AddDoc(id, structDoc);
+        }
+
         module.Structs[id.Index] = module.Structs[id.Index] with
         {
             MinAlign = AlignOf(type),
@@ -406,6 +411,11 @@ internal sealed class TypeMapper(ModuleBuilder builder, Func<Location, SourceSpa
             underlying,
             exhaustive,
             members);
+        if (DocOf(type) is { } enumDoc && ExportNameOf(type) is not null)
+        {
+            builder.AddDoc(id, enumDoc);
+        }
+
         if (ExportNameOf(type) is { } enumExport)
         {
             builder.Module.Enums[id.Index] = builder.Module.Enums[id.Index] with { ExportName = builder.Module.Intern(enumExport) };
@@ -651,6 +661,32 @@ internal sealed class TypeMapper(ModuleBuilder builder, Func<Location, SourceSpa
         }
 
         return false;
+    }
+
+    public static string? DocOf(ISymbol symbol)
+    {
+        string xml = symbol.GetDocumentationCommentXml(expandIncludes: false) ?? string.Empty;
+        if (xml.Length == 0)
+        {
+            return null;
+        }
+
+        try
+        {
+            string? summary = System.Xml.Linq.XDocument.Parse(xml).Descendants("summary").FirstOrDefault()?.Value;
+            if (summary is null)
+            {
+                return null;
+            }
+
+            string[] lines = [.. summary.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n').Select(line => line.Trim())];
+            string text = string.Join("\n", lines.SkipWhile(line => line.Length == 0).Reverse().SkipWhile(line => line.Length == 0).Reverse());
+            return text.Length == 0 ? null : text;
+        }
+        catch (System.Xml.XmlException)
+        {
+            return null;
+        }
     }
 
     public static string? ExportNameOf(ISymbol symbol) =>

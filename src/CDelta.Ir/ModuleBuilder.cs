@@ -400,6 +400,51 @@ public sealed class ModuleBuilder(Module module)
         return id;
     }
 
+    public const string DocAttribute = "cdelta.Doc";
+
+    public ConstId TextConstant(string text) =>
+        BytesConstant(SliceOf(Primitive(TypeKind.U8), true), System.Text.Encoding.UTF8.GetBytes(text));
+
+    public IdRange AppendAttribute(IdRange existing, string name, IReadOnlyList<(string? Name, ConstId Value)> arguments)
+    {
+        int start = Module.Attributes.Count;
+        for (int i = 0; i < existing.Count; i++)
+        {
+            Module.Attributes.Add(Module.Attributes[existing.Start + i]);
+        }
+
+        Module.Attributes.Add(new AttributeNode(Module.Intern(name), IdRange.Empty));
+        var range = new IdRange(start, existing.Count + 1);
+        SetAttributeArguments(range, existing.Count, arguments);
+        return range;
+    }
+
+    public void AddDoc(FunctionId id, string text) =>
+        Module.Functions[id.Index] = Module.Functions[id.Index] with { Attributes = AppendAttribute(Module.Functions[id.Index].Attributes, DocAttribute, [(null, TextConstant(text))]) };
+
+    public void AddDoc(GlobalId id, string text) =>
+        Module.Globals[id.Index] = Module.Globals[id.Index] with { Attributes = AppendAttribute(Module.Globals[id.Index].Attributes, DocAttribute, [(null, TextConstant(text))]) };
+
+    public void AddDoc(StructId id, string text) =>
+        Module.Structs[id.Index] = Module.Structs[id.Index] with { Attributes = AppendAttribute(Module.Structs[id.Index].Attributes, DocAttribute, [(null, TextConstant(text))]) };
+
+    public void AddDoc(EnumId id, string text) =>
+        Module.Enums[id.Index] = Module.Enums[id.Index] with { Attributes = AppendAttribute(Module.Enums[id.Index].Attributes, DocAttribute, [(null, TextConstant(text))]) };
+
+    public static string? DocOf(Module module, IdRange attributes)
+    {
+        for (int i = 0; i < attributes.Count; i++)
+        {
+            AttributeNode attribute = module.Attributes[attributes.Start + i];
+            if (module.Text(attribute.Name) == DocAttribute && attribute.Args.Count == 1)
+            {
+                return System.Text.Encoding.UTF8.GetString(module.Bytes[module.Constants[module.AttributeArgs[attribute.Args.Start].Value.Index].Bytes.Index]);
+            }
+        }
+
+        return null;
+    }
+
     public void SetAttributeArguments(IdRange attributes, int index, IReadOnlyList<(string? Name, ConstId Value)> arguments)
     {
         int start = Module.AttributeArgs.Count;

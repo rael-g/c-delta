@@ -18,6 +18,7 @@ public sealed class HeaderTests
           Slow = 1
         }
 
+        #[cdelta.Doc(slice<u8> const bytes "A point in the plane.")]
         struct Geo.Point layout c export("geo_point") origin source(csharp) @1:6:1 {
           x: i32
           y: i32
@@ -26,6 +27,7 @@ public sealed class HeaderTests
         global Geo.Limit: i32 mutable export("geo_limit") = i32 7 @1:7:1
 
         #[cdelta.Export]
+        #[cdelta.Doc(slice<u8> const bytes "Adds two numbers.\nBoth are widened.")]
         fn Geo.Add(a: i32, b: i32) -> i32 export("geo_add") origin source(csharp) @1:1:1 {
           local %0 a: i32 param
           local %1 b: i32 param

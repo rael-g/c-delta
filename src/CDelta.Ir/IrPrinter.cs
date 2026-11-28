@@ -262,6 +262,11 @@ public static partial class IrPrinter
     private static void PrintEnum(Module module, EnumId id, StringBuilder text)
     {
         EnumDecl declaration = module.Enums[id.Index];
+        for (int i = 0; i < declaration.Attributes.Count; i++)
+        {
+            PrintAttribute(module, module.Attributes[declaration.Attributes.Start + i], text);
+        }
+
         text.Append("enum ").Append(Reference(module.Text(declaration.Key))).Append(": ").Append(TypeText(module, declaration.Underlying));
         if (declaration.Exhaustive)
         {

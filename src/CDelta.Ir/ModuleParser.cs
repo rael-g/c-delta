@@ -224,7 +224,7 @@ internal sealed class ModuleParser
             string kind = FirstWord(_lines[start]);
             if (kind == "enum")
             {
-                DeclareEnum(start, end);
+                DeclareEnum(start, end, attributes);
             }
             else if (kind == "struct")
             {
@@ -426,7 +426,7 @@ internal sealed class ModuleParser
         _builder.AddCImport(new CImportDecl(headers, defines, includes));
     }
 
-    private void DeclareEnum(int start, int end)
+    private void DeclareEnum(int start, int end, List<PendingAttribute> attributes)
     {
         var cursor = new IrCursor(_lines[start], start + 1);
         cursor.ExpectWord("enum");
@@ -458,6 +458,14 @@ internal sealed class ModuleParser
         {
             _module.Enums[enumId.Index] = _module.Enums[enumId.Index] with { ExportName = _module.Intern(enumExport) };
         }
+
+        IdRange range = IdRange.Empty;
+        foreach (PendingAttribute attribute in attributes)
+        {
+            range = _builder.AppendAttribute(range, attribute.Name, attribute.Arguments);
+        }
+
+        _module.Enums[enumId.Index] = _module.Enums[enumId.Index] with { Attributes = range };
     }
 
     private void DeclareStructShell(int start, List<PendingAttribute> attributes)

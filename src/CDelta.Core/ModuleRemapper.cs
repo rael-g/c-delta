@@ -92,7 +92,7 @@ internal sealed class ModuleRemapper(Module source, Module destination)
             Type(declaration.Underlying),
             declaration.Exhaustive,
             members);
-        destination.Enums[created.Index] = destination.Enums[created.Index] with { ExportName = String(declaration.ExportName) };
+        destination.Enums[created.Index] = destination.Enums[created.Index] with { ExportName = String(declaration.ExportName), Attributes = CopyAttributes(declaration.Attributes) };
         _enums.Add(id.Index, created);
         return created;
     }
@@ -166,11 +166,7 @@ internal sealed class ModuleRemapper(Module source, Module destination)
         int fieldStart = destination.Fields.Count;
         destination.Fields.AddRange(fields);
         int attributeStart = destination.Attributes.Count;
-        for (int i = 0; i < declaration.Attributes.Count; i++)
-        {
-            AttributeNode attribute = source.Attributes[declaration.Attributes.Start + i];
-            destination.Attributes.Add(new AttributeNode(String(attribute.Name), IdRange.Empty));
-        }
+        CopyAttributes(declaration.Attributes);
 
         destination.Structs[created.Index] = declaration with
         {
@@ -183,6 +179,25 @@ internal sealed class ModuleRemapper(Module source, Module destination)
             ExportName = StringId.None,
         };
         return created;
+    }
+
+    public IdRange CopyAttributes(IdRange attributes)
+    {
+        int start = destination.Attributes.Count;
+        for (int i = 0; i < attributes.Count; i++)
+        {
+            AttributeNode attribute = source.Attributes[attributes.Start + i];
+            int argumentStart = destination.AttributeArgs.Count;
+            for (int j = 0; j < attribute.Args.Count; j++)
+            {
+                AttributeArg argument = source.AttributeArgs[attribute.Args.Start + j];
+                destination.AttributeArgs.Add(new AttributeArg(String(argument.Name), Constant(argument.Value)));
+            }
+
+            destination.Attributes.Add(new AttributeNode(String(attribute.Name), new IdRange(argumentStart, attribute.Args.Count)));
+        }
+
+        return new IdRange(start, attributes.Count);
     }
 
     public StructId Struct(StructId id)
@@ -208,11 +223,7 @@ internal sealed class ModuleRemapper(Module source, Module destination)
         int fieldStart = destination.Fields.Count;
         destination.Fields.AddRange(fields);
         int attributeStart = destination.Attributes.Count;
-        for (int i = 0; i < declaration.Attributes.Count; i++)
-        {
-            AttributeNode attribute = source.Attributes[declaration.Attributes.Start + i];
-            destination.Attributes.Add(new AttributeNode(String(attribute.Name), IdRange.Empty));
-        }
+        CopyAttributes(declaration.Attributes);
 
         destination.Structs[created.Index] = declaration with
         {

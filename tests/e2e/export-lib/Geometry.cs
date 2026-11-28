@@ -1,3 +1,4 @@
+/// <summary>A point in the plane.</summary>
 [Export]
 public struct Point
 {
@@ -17,6 +18,7 @@ static class Geometry
     [Export("geo_limit")]
     public static int Limit = 4;
 
+    /// <summary>The squared distance between two points.</summary>
     [Export("geo_distance2")]
     public static int Distance2(Point a, Point b) => (a.X - b.X) * (a.X - b.X) + (a.Y - b.Y) * (a.Y - b.Y);
 

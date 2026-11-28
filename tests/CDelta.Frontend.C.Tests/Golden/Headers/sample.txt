@@ -4,6 +4,12 @@ cimport 1 {
   header "sample.h"
 }
 
+#[cdelta.Doc(slice<u8> const bytes "The kinds of a thing.")]
+enum documented_kind: c.uint origin cheader(0, "enum documented_kind") @0:0:0 {
+  DOCUMENTED_A = 0
+  DOCUMENTED_B = 1
+}
+
 enum mode: c.uint origin cheader(0, "enum mode") @0:0:0 {
   MODE_A = 0
   MODE_B = 5
@@ -32,9 +38,15 @@ opaque sample origin cheader(0, "sample") @0:0:0
 
 global sample_count: c.int mutable extern origin cheader(0, "sample_count") @0:0:0
 
+#[cdelta.Doc(slice<u8> const bytes "A documented value.")]
+global sample_documented_value: c.int mutable extern origin cheader(0, "sample_documented_value") @0:0:0
+
 global sample_global: c.int mutable extern origin cheader(0, "sample_global") @0:0:0
 
 fn sample_copy(destination: noalias ptr<c.char> nullable many, source: noalias ptr<c.char> nullable const many, count: c.int) -> void extern origin cheader(0, "sample_copy") @0:0:0
+
+#[cdelta.Doc(slice<u8> const bytes "Opens a database.\nReturns zero on success.")]
+fn sample_documented(flags: c.int) -> c.int extern origin cheader(0, "sample_documented") @0:0:0
 
 fn sample_log(format: ptr<c.char> nullable const many, ...) -> c.int extern origin cheader(0, "sample_log") @0:0:0
 

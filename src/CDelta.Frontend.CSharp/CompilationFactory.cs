@@ -23,7 +23,7 @@ public static class CompilationFactory
         string assemblyName,
         IReadOnlyList<string> preprocessorSymbols)
     {
-        var parse = new CSharpParseOptions(LanguageVersion.CSharp14, preprocessorSymbols: preprocessorSymbols);
+        var parse = new CSharpParseOptions(LanguageVersion.CSharp14, DocumentationMode.Parse, preprocessorSymbols: preprocessorSymbols);
         var trees = new List<SyntaxTree> { CSharpSyntaxTree.ParseText(GlobalUsings, parse, GlobalUsingsPath) };
         foreach (SourceInput source in sources)
         {

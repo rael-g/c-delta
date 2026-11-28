@@ -211,7 +211,36 @@ public static unsafe class CHeaderReader
                 break;
             case CXCursorKind.CXCursor_StructDecl or CXCursorKind.CXCursor_UnionDecl or CXCursorKind.CXCursor_EnumDecl:
                 TryTranslate(cursor.Type, translator);
+                AttachTypeDoc(cursor, builder, translator);
                 break;
+        }
+    }
+
+    private static void AttachTypeDoc(CXCursor cursor, ModuleBuilder builder, CTypeTranslator translator)
+    {
+        if (DocComment.Of(cursor) is not { } doc)
+        {
+            return;
+        }
+
+        TypeId type;
+        try
+        {
+            type = translator.Translate(cursor.Type);
+        }
+        catch (UnsupportedTypeException)
+        {
+            return;
+        }
+
+        TypeNode node = builder.Module.Types[type.Index];
+        if (node.Kind == IrTypeKind.Struct)
+        {
+            builder.AddDoc(new StructId(node.A), doc);
+        }
+        else if (node.Kind == IrTypeKind.Enum)
+        {
+            builder.AddDoc(new EnumId(node.A), doc);
         }
     }
 
@@ -257,7 +286,11 @@ public static unsafe class CHeaderReader
         }
 
         var origin = new Origin(OriginKind.CHeader, StringId.None, 0, StringId.None, module.Intern(name));
-        builder.DeclareFunction(name, name, SourceSpan.None, origin, parameters, cursor.IsVariadic, result, CallConv.Default, LinkageKind.Extern, null, attributes);
+        FunctionId function = builder.DeclareFunction(name, name, SourceSpan.None, origin, parameters, cursor.IsVariadic, result, CallConv.Default, LinkageKind.Extern, null, attributes);
+        if (DocComment.Of(cursor) is { } doc)
+        {
+            builder.AddDoc(function, doc);
+        }
     }
 
     private static void ReadVariable(CXCursor cursor, ModuleBuilder builder, CTypeTranslator translator, Dictionary<string, string> unsupported)
@@ -280,7 +313,11 @@ public static unsafe class CHeaderReader
         }
 
         var origin = new Origin(OriginKind.CHeader, StringId.None, 0, StringId.None, builder.Module.Intern(name));
-        builder.DeclareGlobal(name, name, SourceSpan.None, origin, type, true, false, ConstId.None, LinkageKind.Extern, null);
+        GlobalId global = builder.DeclareGlobal(name, name, SourceSpan.None, origin, type, true, false, ConstId.None, LinkageKind.Extern, null);
+        if (DocComment.Of(cursor) is { } doc)
+        {
+            builder.AddDoc(global, doc);
+        }
     }
 
     private static List<ImportedMacro> ReadMacros(CXIndex index, string source, string[] arguments, List<CXCursor> cursors, CTypeTranslator translator)

@@ -202,6 +202,7 @@ public static class StubWriter
         private void WriteStruct(StringBuilder members, StructDecl declaration)
         {
             string key = module.Text(declaration.Key);
+            WriteDoc(members, declaration.Attributes);
             string cName = module.Text(declaration.Origin.CName);
             if (cName.Length > 0)
             {
@@ -286,6 +287,7 @@ public static class StubWriter
         private void WriteEnum(StringBuilder members, EnumDecl declaration)
         {
             string key = module.Text(declaration.Key);
+            WriteDoc(members, declaration.Attributes);
             members.Append(Indent).Append("[CName(").Append(Quote(module.Text(declaration.Origin.CName))).Append(")]\n");
             members.Append(Indent).Append("public enum ").Append(Identifier(key)).Append(" : ").Append(Spell(declaration.Underlying)).Append("\n")
                 .Append(Indent).Append("{\n");
@@ -353,15 +355,34 @@ public static class StubWriter
         private void WriteGlobal(StringBuilder members, GlobalDecl global)
         {
             string key = module.Text(global.Key);
+            WriteDoc(members, global.Attributes);
             members.Append(Indent).Append("[CName(").Append(Quote(key)).Append(")] public static ");
             TypeNode type = module.Types[global.Type.Index];
             members.Append(Spell(global.Type)).Append(' ').Append(Identifier(key)).Append(";\n\n");
             _ = type;
         }
 
+        private void WriteDoc(StringBuilder members, IdRange attributes)
+        {
+            if (ModuleBuilder.DocOf(module, attributes) is not { } doc)
+            {
+                return;
+            }
+
+            members.Append(Indent).Append("/// <summary>\n");
+            foreach (string line in doc.Split('\n'))
+            {
+                string escaped = line.Replace("&", "&amp;", StringComparison.Ordinal).Replace("<", "&lt;", StringComparison.Ordinal).Replace(">", "&gt;", StringComparison.Ordinal);
+                members.Append(Indent).Append("/// ").Append(escaped).Append('\n');
+            }
+
+            members.Append(Indent).Append("/// </summary>\n");
+        }
+
         private void WriteFunction(StringBuilder members, FunctionDecl function)
         {
             string key = module.Text(function.Key);
+            WriteDoc(members, function.Attributes);
             if (unsupported.TryGetValue("function:" + key, out string? reason))
             {
                 members.Append(Indent).Append("[Unsupported(").Append(Quote(reason)).Append(")] ");

@@ -8,6 +8,8 @@ $CDC build static/export-static.csproj
 test -f static/bin/Debug/x86_64-linux-gnu/libgeometry.a
 test -f static/bin/Debug/x86_64-linux-gnu/geometry.h
 grep -q "geo_distance2" static/bin/Debug/x86_64-linux-gnu/geometry.h
+grep -q "The squared distance between two points." static/bin/Debug/x86_64-linux-gnu/geometry.h
+grep -q "A point in the plane." static/bin/Debug/x86_64-linux-gnu/geometry.h
 $cc -Istatic/bin/Debug/x86_64-linux-gnu consumer.c static/bin/Debug/x86_64-linux-gnu/libgeometry.a -o "$work/with-static"
 set +e
 "$work/with-static"

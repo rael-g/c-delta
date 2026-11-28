@@ -229,6 +229,11 @@ public sealed class CSharpFrontend : IBodyProvider
             initializer,
             LinkageKind.Internal,
             null);
+        if (TypeMapper.ExportNameOf(field) is not null && TypeMapper.DocOf(field) is { } fieldDoc)
+        {
+            Builder.AddDoc(id, fieldDoc);
+        }
+
         if (TypeMapper.ExportNameOf(field) is { } exportName)
         {
             module.Globals[id.Index] = module.Globals[id.Index] with { Linkage = LinkageKind.Export, ExportName = module.Intern(exportName) };
@@ -768,6 +773,11 @@ public sealed class CSharpFrontend : IBodyProvider
                 module.Functions[id.Index].Attributes,
                 attributes.Count - 1,
                 [("kind", Builder.IntConstant(Builder.Primitive(TypeKind.I32), kind))]);
+        }
+
+        if (linkage == LinkageKind.Export && TypeMapper.DocOf(method) is { } methodDoc)
+        {
+            Builder.AddDoc(id, methodDoc);
         }
 
         if (linkage == LinkageKind.Export && IsWeak(method))
