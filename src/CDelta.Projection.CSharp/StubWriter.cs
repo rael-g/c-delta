@@ -373,7 +373,7 @@ public static class StubWriter
             for (int i = 0; i < function.Params.Count; i++)
             {
                 ParamDecl parameter = module.Params[function.Params.Start + i];
-                members.Append(i > 0 ? ", " : string.Empty).Append(Spell(parameter.Type)).Append(' ').Append(Identifier(module.Text(parameter.Name)));
+                members.Append(i > 0 ? ", " : string.Empty).Append(parameter.NoAlias ? "[NoAlias] " : string.Empty).Append(Spell(parameter.Type)).Append(' ').Append(Identifier(module.Text(parameter.Name)));
             }
 
             if (function.Variadic)

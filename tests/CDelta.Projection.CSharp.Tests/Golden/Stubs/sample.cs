@@ -63,6 +63,8 @@ static unsafe partial class Sample
 
     [CName("sample_global")] public static int sample_global;
 
+    public static extern void sample_copy([NoAlias] byte* destination, [NoAlias] byte* source, int count);
+
     public static extern int sample_log(byte* format, __arglist);
 
     public static extern int sample_open(byte* path, sample** @out);

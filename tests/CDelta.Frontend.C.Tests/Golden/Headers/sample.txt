@@ -34,6 +34,8 @@ global sample_count: c.int mutable extern origin cheader(0, "sample_count") @0:0
 
 global sample_global: c.int mutable extern origin cheader(0, "sample_global") @0:0:0
 
+fn sample_copy(destination: noalias ptr<c.char> nullable many, source: noalias ptr<c.char> nullable const many, count: c.int) -> void extern origin cheader(0, "sample_copy") @0:0:0
+
 fn sample_log(format: ptr<c.char> nullable const many, ...) -> c.int extern origin cheader(0, "sample_log") @0:0:0
 
 fn sample_open(path: ptr<c.char> nullable const many, out: ptr<ptr<opaque sample> nullable many> nullable many) -> c.int extern origin cheader(0, "sample_open") @0:0:0

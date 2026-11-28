@@ -27,3 +27,5 @@ extern int sample_global;
 
 struct wide { long double value; };
 int sample_wide(struct wide* w);
+
+void sample_copy(char* restrict destination, const char* restrict source, int count);

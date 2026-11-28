@@ -53,7 +53,13 @@ internal sealed partial class CFunctionWriter(
                 text.Append(", ");
             }
 
-            text.Append(CTypes.Spell(module, names, module.Params[function.Params.Start + i].Type));
+            ParamDecl parameter = module.Params[function.Params.Start + i];
+            text.Append(CTypes.Spell(module, names, parameter.Type));
+            if (parameter.NoAlias)
+            {
+                text.Append(" restrict");
+            }
+
             if (withNames)
             {
                 text.Append(' ').Append(localNames![i]);

@@ -245,7 +245,7 @@ public static unsafe class CHeaderReader
             {
                 CXCursor parameter = cursor.GetArgument(i);
                 string parameterName = parameter.Spelling.ToString();
-                parameters.Add(new ParamDecl(module.Intern(parameterName.Length > 0 ? parameterName : "p" + i), translator.Translate(parameter.Type), ParamMode.Value));
+                parameters.Add(new ParamDecl(module.Intern(parameterName.Length > 0 ? parameterName : "p" + i), translator.Translate(parameter.Type), ParamMode.Value, parameter.Type.IsRestrictQualified));
             }
         }
         catch (UnsupportedTypeException exception)
