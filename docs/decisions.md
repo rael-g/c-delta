@@ -457,26 +457,27 @@ object cache keeps rebuilding dependencies cheap.
 toolchains exist per target (wasi-sdk, the Arm GNU toolchain, llvm-mingw); `cdc toolchain install`
 fetches the right one by hash, so no single toolchain is a dependency of CΔ.
 
-**D164. Dependencies come from NuGet or from a URL with a hash.** NuGet carries published CΔ
-packages with versions, a package type and lock files; `CDeltaFetch` carries anything else, as
-`zig fetch` and CMake's `FetchContent` do: an archive or a git commit fixed by its hash, built
+**D164. Dependencies come from NuGet or from their sources.** NuGet carries published CΔ
+packages with versions, a package type and lock files; `SourceReference` carries anything else, as
+`zig fetch` and CMake's `FetchContent` do: an archive or a git commit fixed by its hash, or a
+directory of the repository, built
 as a CΔ package or by a recipe for C. A C library becomes a one-line dependency without being
 republished. No build system of the library runs: the headers it would generate come from its
 own templates, filled by `CConfigHeader` items with the values of the recipe. A package manager of C, such as
 vcpkg or Conan, enters as a dependency provider: a package of MSBuild targets, from the community
 monorepo, that installs its libraries before the build and adds their prefix as items, so the SDK
 knows none of them. A build system of C enters the same way: a provider may write the recipe of
-a fetched library, so a provider for CMake configures the library's own `CMakeLists.txt` with the
+a library referenced by its sources, so a provider for CMake configures the library's own `CMakeLists.txt` with the
 real CMake and turns the targets its file API reports into a recipe that `cdc` compiles; a
 library with CMake needs no hand-written recipe, and a CMake project moves to `cdc` with every
 `CMakeLists.txt` in place. C code comes from three places, the package's own items, the sources of a
 dependency, or a library compiled elsewhere; the reference nearest the root chooses how it is
 linked, `Static`, `Dynamic` or `System`; everything else is a fixed rule. A shared library
 carries only C, since CΔ code is always compiled into the output (D162). A vendored library is a
-`CDeltaFetch` with a `Path`. Nobody writes a hash: `cdc add` writes a dependency of any kind, a
-fetched one with the hash it computed, `cdc deps` shows which reference decided each, and `cdc recipe` drafts a
+`SourceReference` with a `Path`. Nobody writes a hash: `cdc add` writes a dependency of any kind, one
+at a URL with the hash it computed, `cdc deps` shows which reference decided each, and `cdc recipe` drafts a
 recipe from the content. A package may also carry an annotation manifest (D170) with the facts of a C
-library, beside a `CDeltaFetch` recipe that builds it or alone, for a library of the system; one
+library, beside a `SourceReference` recipe that builds it or alone, for a library of the system; one
 publication then makes the library idiomatic in every projection. The packages of common
 libraries come from one community monorepo, where anyone corrects a fact by a pull request and
 the repository publishes each package to NuGet, so facts outlive the author who wrote them.

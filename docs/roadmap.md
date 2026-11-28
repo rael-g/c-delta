@@ -172,9 +172,9 @@ Accepted when: `comptime` conformance passes; differential tests pass.
   tool.
 - Cross compilation to every tier 1 and 2 target; the `auto` order and toolchain packs with
   `cdc toolchain install` (D108, D163).
-- Dependencies (D164): the `CDelta` package type, lock files, `CDeltaFetch` with recipes for C,
+- Dependencies (D164): the `CDelta` package type, lock files, `SourceReference` with recipes for C,
   `Path` for vendored libraries, `CConfigHeader`, `cdc add`, `cdc remove`, `cdc deps`, `cdc recipe`,
-  `cdc fetch`, `PkgConfig` on `NativeLibrary`, `PkgConfigPath` for
+  `PkgConfig` on `NativeLibrary`, `PkgConfigPath` for
   dependency providers, the [linkage](language/modules-build.md#linkage) of dependencies with
   shared libraries next to the output, `cdc publish`, `CD0010`, `CD0012`.
 - C projects (D165): the entry point at the C `main`, `CHeader`, the export header in the
@@ -289,7 +289,7 @@ Not scheduled; each starts when a real program needs it, with its gaps reviewed 
   that never moves once started, so recursive async is an error and starting a task takes an
   allocator.
 - **The package monorepo** (D164): a community repository of packages for common C libraries, each
-  a `CDeltaFetch` recipe and an annotation manifest, or a manifest alone for a library of the
+  a `SourceReference` recipe and an annotation manifest, or a manifest alone for a library of the
   system. Facts are corrected by pull request, the repository builds every package for the tier 1
   targets in CI, and publishes it to NuGet, where `dotnet add package` and the C# projection reach
   it as well.

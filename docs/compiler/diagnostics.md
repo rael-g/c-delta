@@ -45,7 +45,7 @@ A code is never reused for another meaning. A retired code stays in this table m
 | CD0007 | an executable has no `Main` and no C sources | [../language/errors.md](../language/errors.md#main) |
 | CD0008 | the corelib does not match the compiler | [frontend-csharp.md](frontend-csharp.md#the-corelib) |
 | CD0009 | a package uses an edition newer than this compiler; update the compiler | [../language/modules-build.md](../language/modules-build.md#editions) |
-| CD0010 | a fetched dependency does not match its hash | [../language/modules-build.md](../language/modules-build.md#fetched-dependencies) |
+| CD0010 | a source reference does not match its hash | [../language/modules-build.md](../language/modules-build.md#source-references) |
 | CD0011 | invalid directive of a file-based program | [driver-toolchain-sdk.md](driver-toolchain-sdk.md#file-based-programs) |
 | CD0012 | a name of a `CConfigHeader` template has no value | [../language/modules-build.md](../language/modules-build.md#generated-c-headers) |
 | CD1000 | this C# construct is not part of CΔ | [../language/subset.md](../language/subset.md) |

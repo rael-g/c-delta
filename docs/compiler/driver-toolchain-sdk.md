@@ -24,8 +24,7 @@
 | `cdc add <dependency> [--linkage l] [--name n]` | add a dependency to the project, [below](#adding-dependencies) |
 | `cdc remove <name or path>` | remove the items `cdc add` would have written for it |
 | `cdc deps [project]` | print the resolved dependency graph: each dependency, where it comes from, its linkage, and the reference that decided it ([../language/modules-build.md](../language/modules-build.md#resolution)) |
-| `cdc recipe <name>` | write a draft recipe for the C library of the `CDeltaFetch` item `name` to `recipes/<name>.props` and point its `Recipe` at it |
-| `cdc fetch <url>` | download a dependency into the cache and print its hash |
+| `cdc recipe <name>` | write a draft recipe for the C library of the `SourceReference` item `name` to `recipes/<name>.props` and point its `Recipe` at it |
 | `cdc publish [project] --target t` | build in the project's release mode and write `<PackageName>-<version>-<target>` as `.tar.gz`, or `.zip` for Windows, with the output, its header and its license files |
 
 Common options: `--target`, `--mode`, `-o`, `--emit-c`, `--dump-ir <stage>`, `--toolchain`,
@@ -73,10 +72,10 @@ value is exit code `2` with a usage line.
 | `cdc add` of | Writes |
 |---|---|
 | `<name>@<version>` | a `PackageReference`, through `dotnet add package` |
-| a URL | a `CDeltaFetch` with the hash of the downloaded content, named after the archive or by `--name` |
+| a URL | a `SourceReference` with the hash of the downloaded content, named after the archive or by `--name` |
 | a C, C++ or assembly file, or a glob of them | `CSource`, `CppSource` or `AsmSource` items |
 | a directory with a project file | a `ProjectReference` |
-| a directory with C sources | a `CDeltaFetch` with `Path`: a vendored library |
+| a directory with C sources | a `SourceReference` with `Path`: a vendored library |
 | a directory with headers only | a `CIncludeDir` |
 | `--system <name>` | a `NativeLibrary` with `PkgConfig`, once `pkg-config` finds it; `CD0001` otherwise |
 
@@ -267,7 +266,7 @@ produces it.
 | `Run` | `RunCommand` | points `dotnet run` at the native output |
 | `VSTest` | replaced | runs `cdc test`, so `dotnet test` works |
 | `Pack` | extended | packs a CΔ package, with `PackageType` `CDelta` |
-| `CDeltaFetch` | before restore and before `CDeltaImports`, also in design-time builds | runs `cdc fetch` for every `CDeltaFetch` item whose hash is not in the cache |
+| `CDeltaSources` | before restore and before `CDeltaImports`, also in design-time builds | downloads into the cache every `SourceReference` whose hash is not there |
 
 Outputs go to `bin/<Configuration>/<Target>/`.
 

@@ -38,13 +38,13 @@ projection ([../kabic-migration.md](../kabic-migration.md#what-cδ-gains)). Rebu
 unchanged dependencies costs little because their generated C, and therefore their cached
 objects, do not change ([../compiler/driver-toolchain-sdk.md](../compiler/driver-toolchain-sdk.md)).
 
-Dependencies are ordinary MSBuild references, fetched by URL, or libraries compiled elsewhere:
+Dependencies are ordinary MSBuild references, references to sources, or libraries compiled elsewhere:
 
 | Dependency | How |
 |---|---|
 | a package in the same repository | `<ProjectReference Include="../Lib/Lib.csproj" />` |
 | a published package | `<PackageReference Include="Name" Version="1.2.3" />`, restored from NuGet |
-| anything at a URL: a CΔ package not published, a C library, a git commit | `<CDeltaFetch Include="name" Url="..." Hash="sha256-..." />` |
+| sources at a URL (a CΔ package not published, a C library, a git commit) or vendored in the repository | `<SourceReference Include="name" Url="..." Hash="sha256-..." />`, or `Path="vendor/name"` |
 | a library compiled elsewhere: the system's, a provider's, a CΔ shared library | `<NativeLibrary Include="name" PkgConfig="name" />` |
 
 C code comes from one of three places: the package's own C items, the sources of a package it
@@ -61,8 +61,8 @@ assembly for the IDE. The format is in [../compiler/driver-toolchain-sdk.md](../
 - A build has one version of each package: whole-program compilation would make two collide.
   NuGet unifies versions; a conflict it cannot unify is `CD0001`.
 - A package's references are its dependencies wherever it is used: `PackageReference` and
-  `ProjectReference` are transitive, a fetched CΔ package brings its own references, and a
-  recipe holds the `PackageReference`, `CDeltaFetch` and `NativeLibrary` items of the libraries
+  `ProjectReference` are transitive, a CΔ package referenced by its sources brings its own references, and a
+  recipe holds the `PackageReference`, `SourceReference` and `NativeLibrary` items of the libraries
   it needs.
 - Where two references to one package disagree, on a hash or a linkage, the one nearest the root
   wins, as NuGet chooses versions; two at the same distance are `CD0001`.
@@ -72,12 +72,12 @@ assembly for the IDE. The format is in [../compiler/driver-toolchain-sdk.md](../
   stay its own.
 - The `NativeLibrary` items of every package reach the one link of the program.
 - A C library is best shipped inside a CΔ package (its sources as `CSource` items, its `[Import]`
-  class, and a projection on top), fetched by URL, or linked from the system through
+  class, and a projection on top), referenced by its sources, or linked from the system through
   `NativeLibrary`.
 
-### Fetched dependencies
+### Source references
 
-A `CDeltaFetch` item names an archive (`.tar.gz`, `.tar.xz`, `.zip`) or a `git+https://...#<commit>`
+A `SourceReference` item names an archive (`.tar.gz`, `.tar.xz`, `.zip`) or a `git+https://...#<commit>`
 URL and the SHA-256 of its content (D164). It is downloaded once into a cache addressed by that
 hash; the hash is its lock, and content that does not match is `CD0010`. A single directory at the
 top of an archive is removed, so the content root is what that directory holds.
@@ -91,16 +91,17 @@ top of an archive is removed, so the content root is what that directory holds.
   items for the headers the library's own build would generate, and the dependencies of the
   library. Paths of a recipe, in metadata or in its file, are relative to the content root.
   `PkgConfig` names the library on the system, for the `System` [linkage](#linkage).
-- A package may carry an annotation manifest (D170), with or without a `CDeltaFetch` recipe; a
+- A package may carry an annotation manifest (D170), with or without a `SourceReference` recipe; a
   package with only a manifest annotates a library already on the system, such as the C library
   or GTK.
-- `cdc add <url>` adds the item with the hash it computed, and `cdc fetch <url>` prints the hash
-  alone. The same name and hash reached twice is one dependency.
-- A vendored library is a `CDeltaFetch` with `Path`, a directory of the package, in place of `Url`
-  and `Hash`: the repository is its lock. Its recipe is written as for a fetched one.
+- `cdc add <url>` adds the item with the hash it computed. The same name and hash reached twice is
+  one dependency.
+- A vendored library is a `SourceReference` with `Path`, a directory of the package, in place of `Url`
+  and `Hash`: the repository is its lock. Its recipe is written as for one at a URL. A `Path` to a
+  directory with a project file is `CD0001`, since that is a `ProjectReference`.
 
 ```xml
-<CDeltaFetch Include="zlib"
+<SourceReference Include="zlib"
              Url="https://github.com/madler/zlib/releases/download/v1.3.1/zlib-1.3.1.tar.gz"
              Hash="sha256-..." Sources="*.c" IncludeDirs="." PkgConfig="zlib" />
 ```
@@ -112,7 +113,7 @@ the reference that brings it says with `Linkage`:
 
 | Reference | `Linkage` | Without it |
 |---|---|---|
-| `PackageReference`, `ProjectReference`, `CDeltaFetch` | `Static`: the package's C sources in the output; `Dynamic`: the package's C sources as a shared library of their own; `System`: the library of the system named by the package's `PkgConfig`, and `CD0001` without one | `Static` |
+| `PackageReference`, `ProjectReference`, `SourceReference` | `Static`: the package's C sources in the output; `Dynamic`: the package's C sources as a shared library of their own; `System`: the library of the system named by the package's `PkgConfig`, and `CD0001` without one | `Static` |
 | `NativeLibrary` | `Static`, `Dynamic` | the one the linker finds first, which is the shared one when both exist |
 
 - `Linkage` applies to C. The CΔ code of every package is compiled into the output, so a shared
@@ -129,12 +130,12 @@ the reference that brings it says with `Linkage`:
 
 ### Dependency providers
 
-A dependency provider is a package whose MSBuild targets run before `CDeltaFetch`, also in
+A dependency provider is a package whose MSBuild targets run before the SDK's `CDeltaSources`, also in
 design-time builds, install C libraries with another package manager, and add the installed
 prefix as items: `CIncludeDir` for its headers, `NativeLibraryDir` for its libraries and
 `PkgConfigPath` for its `pkg-config` files. The libraries are still named by `NativeLibrary`
 items, usually with `PkgConfig`, and its shared libraries travel with the output by the rule
-[above](#linkage). A provider may also write the recipe of a `CDeltaFetch` item, as `.props` in
+[above](#linkage). A provider may also write the recipe of a `SourceReference` item, as `.props` in
 the intermediate directory: a provider for CMake configures the library's own `CMakeLists.txt`
 with a toolchain file for the target, reads the targets it asked for through CMake's file API, and
 writes their sources, flags, include directories and libraries as the recipe, so `cdc` compiles a
@@ -229,7 +230,7 @@ same name, without metadata, so the file builds the same under `cdc`, the IDE an
 | `CHeader` | | the public headers of a library, installed in `include/` of its prefix under their path relative to the `CIncludeDir` that holds them, else by file name |
 | `CDefine` | `Value` | macros for imports and C sources, also of dependents |
 | `NativeLibrary` | `Linkage` ([below](#linkage)), `PkgConfig` | libraries compiled elsewhere; with `PkgConfig="name"`, flags and paths come from `pkg-config` |
-| `CDeltaFetch` | `Url` and `Hash`, or `Path`; `Linkage`; and for a C library `Sources`, `IncludeDirs`, `Defines`, `Recipe`, `PkgConfig` | a dependency fetched by URL, [below](#fetched-dependencies) |
+| `SourceReference` | `Url` and `Hash`, or `Path`; `Linkage`; and for a C library `Sources`, `IncludeDirs`, `Defines`, `Recipe`, `PkgConfig` | a dependency given by its sources, [below](#source-references) |
 | `PackageReference`, `ProjectReference` | `Linkage` | as in MSBuild; `Linkage` chooses how the package's C is linked |
 | `NativeLibraryDir` | | library search directories |
 | `PkgConfigPath` | | directories `pkg-config` searches before `PKG_CONFIG_PATH` |
