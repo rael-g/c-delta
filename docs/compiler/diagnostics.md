@@ -42,7 +42,7 @@ A code is never reused for another meaning. A retired code stays in this table m
 | CD0004 | the C compiler rejected a C source of the project | [driver-toolchain-sdk.md](driver-toolchain-sdk.md#c-toolchain) |
 | CD0005 | linking failed | [driver-toolchain-sdk.md](driver-toolchain-sdk.md#c-toolchain) |
 | CD0006 | the target is not supported | [../language/modules-build.md](../language/modules-build.md#targets) |
-| CD0007 | an executable has no `Main` | [../language/errors.md](../language/errors.md#main) |
+| CD0007 | an executable has no `Main` and no C sources | [../language/errors.md](../language/errors.md#main) |
 | CD0008 | the corelib does not match the compiler | [frontend-csharp.md](frontend-csharp.md#the-corelib) |
 | CD0009 | a package uses an edition newer than this compiler; update the compiler | [../language/modules-build.md](../language/modules-build.md#editions) |
 | CD0010 | a fetched dependency does not match its hash | [../language/modules-build.md](../language/modules-build.md#fetched-dependencies) |

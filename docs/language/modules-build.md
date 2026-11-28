@@ -221,6 +221,7 @@ same name, without metadata, so the file builds the same under `cdc`, the IDE an
 | `AsmSource` | `Flags` | assembly sources (`.s`, `.S`) assembled by the toolchain and linked |
 | `CppSource` | `Flags` | C++ sources compiled by the toolchain's C++ compiler (`clang++`, `g++`, `zig c++`, `cl`) and linked with its C++ library; CΔ reaches them only through `extern "C"` declarations |
 | `CIncludeDir` | | include directories for imports and C sources, also of dependents ([resolution](#resolution)) |
+| `CHeader` | | the public headers of a library, installed in `include/` of its prefix under their path relative to the `CIncludeDir` that holds them, else by file name |
 | `CDefine` | `Value` | macros for imports and C sources, also of dependents |
 | `NativeLibrary` | `Linkage` ([below](#linkage)), `PkgConfig` | libraries compiled elsewhere; with `PkgConfig="name"`, flags and paths come from `pkg-config` |
 | `CDeltaFetch` | `Url` and `Hash`, or `Path`; `Linkage`; and for a C library `Sources`, `IncludeDirs`, `Defines`, `Recipe`, `PkgConfig` | a dependency fetched by URL, [below](#fetched-dependencies) |

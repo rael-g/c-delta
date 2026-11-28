@@ -177,6 +177,8 @@ Accepted when: `comptime` conformance passes; differential tests pass.
   `cdc fetch`, `PkgConfig` on `NativeLibrary`, `PkgConfigPath` for
   dependency providers, the [linkage](language/modules-build.md#linkage) of dependencies with
   shared libraries next to the output, `cdc publish`, `CD0010`, `CD0012`.
+- C projects (D165): the entry point at the C `main`, `CHeader`, the export header in the
+  package's own C sources, and `cdc cmake` with `cdelta_add_library`.
 - Build speed (D158): a compiler server, `cdc watch`, that keeps Roslyn, the imports and the core's
   state warm; the generated C split by module, with object files cached by the SHA-256 of their C;
   a spike publishing `cdc` with NativeAOT, which decides whether builds can run without the .NET
@@ -196,7 +198,8 @@ generator builds and shows the generated members in both; a one-line change to a
 sample of a few thousand lines rebuilds and runs in Debug in under one second on the CI machine;
 the `debug` end to end case inspects a `string`, a `Result` and a `[Union]` value in GDB and
 LLDB; the `file` end to end case runs a file-based program with a C source as a script, by `cdc`
-and by `dotnet run`.
+and by `dotnet run`; the `cmake` end to end case links a CΔ library into a CMake project through
+`cdelta_add_library`, and builds a C project by `cdc` with one of its files rewritten in CΔ.
 
 ## M8: kabic
 

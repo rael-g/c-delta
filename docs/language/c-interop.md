@@ -163,7 +163,13 @@ static unsafe class LibC
 
 C sources listed in the project ([modules-build.md](modules-build.md)) are compiled by the same C
 toolchain, with the same target and mode, and linked into the output. A program can mix CΔ and C
-freely; C calls CΔ through `[Export]`.
+freely; C calls CΔ through `[Export]`, and the package's C sources include its export header as
+`#include "<PackageName>.h"`, written before they compile.
+
+A package may be C alone. An executable without `Main` starts at the `main` of its C sources, and
+a library installs its `CHeader` items in `include/` beside the export header. A C project thus
+moves to a project file unchanged, and gains CΔ a file at a time: CΔ calls its C through
+`[Import]` of its own headers, and its C calls the CΔ through the export header.
 
 ## Exporting
 
@@ -207,7 +213,7 @@ library ([../compiler/driver-toolchain-sdk.md](../compiler/driver-toolchain-sdk.
 
 | Output | What |
 |---|---|
-| executable | needs `Main` (`CD0007`) |
+| executable | starts at `Main`, or without one at the `main` of its C sources (`CD0007` when it has neither) |
 | static library | `.a` or `.lib` with the exports and the header, plus `<PackageName>Config.cmake` and `<PackageName>.pc` so CMake's `find_package` and `pkg-config` find it, laid out as an installed prefix |
 | shared library | `.so`, `.dll` or `.dylib`, versioned by `Version` with the major version in its soname; only exports are visible, everything else has hidden visibility; with the same CMake and `pkg-config` files |
 | object | one `.o` or `.obj` |

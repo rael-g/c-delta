@@ -486,7 +486,11 @@ carries the major version in its soname, so a consumer never loads an incompatib
 export header names nothing of CΔ's own: an exported struct or enum carries its C name in the IR
 as an exported function does, the guard is derived from the package name, and function pointer
 types are spelled in full instead of through generated typedefs, whose names would change with
-unrelated edits.
+unrelated edits. A package may also be C alone, with its entry point at the C `main` and its
+public headers as `CHeader` items, so a C project moves to a project file unchanged and gains CΔ
+a file at a time, its C sources seeing the export header; and a CMake project builds a CΔ package
+through `cdelta_add_library` of the CMake package shipped with `cdc`, so adoption never starts by
+replacing the build system.
 
 **D166. CΔ evolves from kabic; it does not port it.** kabic was designed for another context, so
 each of its pieces is evaluated against CΔ's design and redesigned or dropped. Its code and

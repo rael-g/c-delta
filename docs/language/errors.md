@@ -157,7 +157,8 @@ Only one `[PanicHandler]` may exist in a program (`CD3008`), and it must not ret
 | `static Result Main()` | `0` on success; on error `1`, with `error: <Name>` and the trace on standard error |
 | `static Result<int> Main()` | the returned value, or as above |
 
-Any other `Main` is `CD3006`. Arguments are read with `Std.Process.Args()`.
+Any other `Main` is `CD3006`. Arguments are read with `Std.Process.Args()`. An executable without
+`Main` starts at the `main` of its C sources ([c-interop.md](c-interop.md#compiling-c-sources)).
 
 Top-level statements are the entry point of their file, returning nothing or an `int` as in C#.
 They cannot use `Try`, since they do not return a `Result`; `Std.Process.Run` runs a function
