@@ -139,7 +139,8 @@ public sealed class ModuleBuilder(Module module)
             IdRange.Empty,
             underlying,
             exhaustive,
-            new IdRange(start, members.Count)));
+            new IdRange(start, members.Count),
+            StringId.None));
         Module.EnumsByKey.Add(key, id);
         return id;
     }
@@ -307,7 +308,10 @@ public sealed class ModuleBuilder(Module module)
             pack,
             minSize,
             StructDecl.NotComputed,
-            StructDecl.NotComputed);
+            StructDecl.NotComputed,
+            default,
+            0,
+            StringId.None);
         var id = new StructId(Module.Structs.Count);
         Module.Structs.Add(decl);
         Module.StructsByKey.Add(key, id);
@@ -394,6 +398,18 @@ public sealed class ModuleBuilder(Module module)
         Module.Bodies.Add(null);
         Module.FunctionsByKey.Add(key, id);
         return id;
+    }
+
+    public void SetAttributeArguments(IdRange attributes, int index, IReadOnlyList<(string? Name, ConstId Value)> arguments)
+    {
+        int start = Module.AttributeArgs.Count;
+        foreach ((string? name, ConstId value) in arguments)
+        {
+            Module.AttributeArgs.Add(new AttributeArg(name is null ? StringId.None : Module.Intern(name), value));
+        }
+
+        int slot = attributes.Start + index;
+        Module.Attributes[slot] = Module.Attributes[slot] with { Args = new IdRange(start, arguments.Count) };
     }
 
     public void SetBody(FunctionId function, Body body) => Module.Bodies[function.Index] = body;

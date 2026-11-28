@@ -8,4 +8,5 @@ public readonly record struct EnumDecl(
     IdRange Attributes,
     TypeId Underlying,
     bool Exhaustive,
-    IdRange Members);
+    IdRange Members,
+    StringId ExportName);

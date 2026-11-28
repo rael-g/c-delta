@@ -16,4 +16,5 @@ public readonly record struct FunctionDecl(
     bool ExportWeak,
     InlineKind Inline,
     SafetyOverride Safety,
-    IdRange TypeParams = default);
+    IdRange TypeParams = default,
+    bool MacroTemplate = false);

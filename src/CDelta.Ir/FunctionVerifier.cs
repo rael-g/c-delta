@@ -41,9 +41,14 @@ internal sealed class FunctionVerifier(Module module, ModuleStage stage, Functio
 
         for (int i = 0; i < _function.Params.Count; i++)
         {
-            if (!ValidType(module.Params[_function.Params.Start + i].Type))
+            ParamDecl parameter = module.Params[_function.Params.Start + i];
+            if (!ValidType(parameter.Type))
             {
                 Fail("parameter type does not resolve");
+            }
+            else if (parameter.NoAlias && KindOf(parameter.Type) != TypeKind.Ptr)
+            {
+                Fail("a noalias parameter is not a pointer");
             }
         }
 

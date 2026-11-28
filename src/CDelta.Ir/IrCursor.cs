@@ -90,6 +90,19 @@ internal sealed class IrCursor(string text, int line)
         return false;
     }
 
+    public string? TryNamedArgument()
+    {
+        int saved = _position;
+        string word = ReadWordOrEmpty();
+        if (word.Length > 0 && TryChar('='))
+        {
+            return word;
+        }
+
+        _position = saved;
+        return null;
+    }
+
     public void ExpectWord(string word)
     {
         if (!TryWord(word))

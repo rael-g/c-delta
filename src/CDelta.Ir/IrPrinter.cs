@@ -268,6 +268,11 @@ public static partial class IrPrinter
             text.Append(" exhaustive");
         }
 
+        if (!declaration.ExportName.IsNone)
+        {
+            text.Append(" export(").Append(Quote(module.Text(declaration.ExportName))).Append(')');
+        }
+
         PrintOrigin(module, declaration.Origin, text);
         text.Append(' ').Append(Span(declaration.Span)).Append(" {\n");
         for (int i = 0; i < declaration.Members.Count; i++)
@@ -328,13 +333,41 @@ public static partial class IrPrinter
         return ids;
     }
 
+    private static void PrintAttribute(Module module, AttributeNode attribute, StringBuilder text)
+    {
+        text.Append("#[").Append(Reference(module.Text(attribute.Name)));
+        if (attribute.Args.Count > 0)
+        {
+            text.Append('(');
+            for (int i = 0; i < attribute.Args.Count; i++)
+            {
+                AttributeArg argument = module.AttributeArgs[attribute.Args.Start + i];
+                if (i > 0)
+                {
+                    text.Append(", ");
+                }
+
+                if (!argument.Name.IsNone)
+                {
+                    text.Append(module.Text(argument.Name)).Append('=');
+                }
+
+                PrintConstant(module, argument.Value, text);
+            }
+
+            text.Append(')');
+        }
+
+        text.Append("]\n");
+    }
+
     private static void PrintGlobal(Module module, GlobalId id, StringBuilder text)
     {
         GlobalDecl global = module.Globals[id.Index];
         for (int i = 0; i < global.Attributes.Count; i++)
         {
             AttributeNode attribute = module.Attributes[global.Attributes.Start + i];
-            text.Append("#[").Append(Reference(module.Text(attribute.Name))).Append("]\n");
+            PrintAttribute(module, attribute, text);
         }
 
         text.Append("global ").Append(Reference(module.Text(global.Key))).Append(": ").Append(TypeText(module, global.Type));
@@ -398,7 +431,7 @@ public static partial class IrPrinter
         for (int i = 0; i < declaration.Attributes.Count; i++)
         {
             AttributeNode attribute = module.Attributes[declaration.Attributes.Start + i];
-            text.Append("#[").Append(Reference(module.Text(attribute.Name))).Append("]\n");
+            PrintAttribute(module, attribute, text);
         }
 
         text.Append("struct ").Append(Reference(module.Text(declaration.Key)));
@@ -427,12 +460,27 @@ public static partial class IrPrinter
             text.Append(" minsize ").Append(declaration.MinSize);
         }
 
+        if (declaration.MinAlign > 0)
+        {
+            text.Append(" minalign ").Append(declaration.MinAlign);
+        }
+
+        if (!declaration.ExportName.IsNone)
+        {
+            text.Append(" export(").Append(Quote(module.Text(declaration.ExportName))).Append(')');
+        }
+
         PrintOrigin(module, declaration.Origin, text);
         text.Append(' ').Append(Span(declaration.Span)).Append(" {\n");
         for (int i = 0; i < declaration.Fields.Count; i++)
         {
             FieldDecl field = module.Fields[declaration.Fields.Start + i];
             text.Append(Indent).Append(module.Text(field.Name)).Append(": ").Append(TypeText(module, field.Type));
+            if (field.Align > 0)
+            {
+                text.Append(" align ").Append(field.Align);
+            }
+
             if (field.BitWidth != FieldDecl.NoBits)
             {
                 text.Append(" bits ").Append(field.BitWidth);
@@ -546,7 +594,7 @@ public static partial class IrPrinter
         for (int i = 0; i < function.Attributes.Count; i++)
         {
             AttributeNode attribute = module.Attributes[function.Attributes.Start + i];
-            text.Append("#[").Append(Reference(module.Text(attribute.Name))).Append("]\n");
+            PrintAttribute(module, attribute, text);
         }
 
         text.Append("fn ").Append(Reference(module.Text(function.Key)));
@@ -567,7 +615,7 @@ public static partial class IrPrinter
                 text.Append(", ");
             }
 
-            text.Append(module.Text(parameter.Name)).Append(": ").Append(IrNames.ParamMode(parameter.Mode))
+            text.Append(module.Text(parameter.Name)).Append(": ").Append(parameter.NoAlias ? "noalias " : string.Empty).Append(IrNames.ParamMode(parameter.Mode))
                 .Append(TypeText(module, parameter.Type));
         }
 
@@ -596,7 +644,7 @@ public static partial class IrPrinter
                 text.Append(" extern");
                 break;
             case LinkageKind.CMacro:
-                text.Append(" c.macro");
+                text.Append(" c.macro ").Append(function.MacroTemplate ? "template " : string.Empty).Append(Quote(module.Text(function.ExportName)));
                 break;
         }
 

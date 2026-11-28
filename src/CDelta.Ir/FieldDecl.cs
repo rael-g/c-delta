@@ -1,6 +1,6 @@
 namespace CDelta.Ir;
 
-public readonly record struct FieldDecl(StringId Name, TypeId Type, IdRange Attributes, int BitWidth, int Offset, int BitOffset)
+public readonly record struct FieldDecl(StringId Name, TypeId Type, IdRange Attributes, int BitWidth, int Offset, int BitOffset, int Align = 0)
 {
     public const int NoOffset = -1;
 

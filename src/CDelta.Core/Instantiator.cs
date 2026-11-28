@@ -124,7 +124,7 @@ public sealed partial class Instantiator
         for (int i = 0; i < declaration.Params.Count; i++)
         {
             ParamDecl parameter = _source.Params[declaration.Params.Start + i];
-            parameters.Add(new ParamDecl(_remap.String(parameter.Name), _remap.Type(parameter.Type), parameter.Mode));
+            parameters.Add(new ParamDecl(_remap.String(parameter.Name), _remap.Type(parameter.Type), parameter.Mode, parameter.NoAlias));
         }
 
         var attributes = new List<string>();

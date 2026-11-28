@@ -21,8 +21,8 @@ internal sealed class ModuleParser
     {
         ParseHeader();
         _types = new TypeParser(_module, _builder);
-        var items = new List<(int Start, int End, List<string> Attributes)>();
-        var pending = new List<string>();
+        var items = new List<(int Start, int End, List<PendingAttribute> Attributes)>();
+        var pending = new List<PendingAttribute>();
         int i = 1;
         while (i < _lines.Length)
         {
@@ -55,7 +55,7 @@ internal sealed class ModuleParser
             {
                 var cursor = new IrCursor(line, i + 1);
                 cursor.ExpectText("#[");
-                pending.Add(cursor.ReadReference());
+                pending.Add(ParseAttribute(cursor));
                 cursor.Expect(']');
                 i++;
                 continue;
@@ -76,7 +76,7 @@ internal sealed class ModuleParser
         }
 
         DeclareShells(items);
-        foreach ((int start, int end, List<string> attributes) in items)
+        foreach ((int start, int end, List<PendingAttribute> attributes) in items)
         {
             string kind = FirstWord(_lines[start]);
             if (kind == "struct")
@@ -93,7 +93,7 @@ internal sealed class ModuleParser
             }
         }
 
-        foreach ((int start, int end, List<string> attributes) in items)
+        foreach ((int start, int end, List<PendingAttribute> attributes) in items)
         {
             if (FirstWord(_lines[start]) == "global")
             {
@@ -102,7 +102,7 @@ internal sealed class ModuleParser
         }
 
         var bodies = new List<(FunctionId Id, int Start, int End)>();
-        foreach ((int start, int end, List<string> attributes) in items)
+        foreach ((int start, int end, List<PendingAttribute> attributes) in items)
         {
             if (FirstWord(_lines[start]) == "fn")
             {
@@ -120,7 +120,7 @@ internal sealed class ModuleParser
             _module.InterfaceMethods[index] = _module.InterfaceMethods[index] with { Default = function };
         }
 
-        foreach ((int start, int end, List<string> attributes) in items)
+        foreach ((int start, int end, List<PendingAttribute> attributes) in items)
         {
             if (FirstWord(_lines[start]) == "impl")
             {
@@ -183,9 +183,43 @@ internal sealed class ModuleParser
         _builder.AddSource(full, display);
     }
 
-    private void DeclareShells(List<(int Start, int End, List<string> Attributes)> items)
+    private sealed record PendingAttribute(string Name, List<(string? Name, ConstId Value)> Arguments);
+
+    private PendingAttribute ParseAttribute(IrCursor cursor)
     {
-        foreach ((int start, int end, List<string> attributes) in items)
+        string name = cursor.ReadReference();
+        var arguments = new List<(string? Name, ConstId Value)>();
+        if (cursor.TryChar('('))
+        {
+            if (!cursor.TryChar(')'))
+            {
+                do
+                {
+                    string? argumentName = cursor.TryNamedArgument();
+                    arguments.Add((argumentName, _types.ParseConstant(cursor)));
+                }
+                while (cursor.TryChar(','));
+                cursor.Expect(')');
+            }
+        }
+
+        return new PendingAttribute(name, arguments);
+    }
+
+    private void ApplyAttributeArguments(IdRange range, List<PendingAttribute> attributes)
+    {
+        for (int i = 0; i < attributes.Count; i++)
+        {
+            if (attributes[i].Arguments.Count > 0)
+            {
+                _builder.SetAttributeArguments(range, i, attributes[i].Arguments);
+            }
+        }
+    }
+
+    private void DeclareShells(List<(int Start, int End, List<PendingAttribute> Attributes)> items)
+    {
+        foreach ((int start, int end, List<PendingAttribute> attributes) in items)
         {
             string kind = FirstWord(_lines[start]);
             if (kind == "enum")
@@ -400,6 +434,14 @@ internal sealed class ModuleParser
         cursor.Expect(':');
         TypeId underlying = _types.ParseType(cursor);
         bool exhaustive = cursor.TryWord("exhaustive");
+        string? enumExport = null;
+        if (cursor.TryWord("export"))
+        {
+            cursor.Expect('(');
+            enumExport = cursor.ReadString();
+            cursor.Expect(')');
+        }
+
         Origin origin = ParseOrigin(cursor);
         SourceSpan span = ParseSpan(cursor);
         var members = new List<(string Name, Int128 Value)>();
@@ -411,10 +453,14 @@ internal sealed class ModuleParser
             members.Add((name, member.ReadInt128()));
         }
 
-        _builder.DeclareEnum(key, key, span, origin, underlying, exhaustive, members);
+        EnumId enumId = _builder.DeclareEnum(key, key, span, origin, underlying, exhaustive, members);
+        if (enumExport is not null)
+        {
+            _module.Enums[enumId.Index] = _module.Enums[enumId.Index] with { ExportName = _module.Intern(enumExport) };
+        }
     }
 
-    private void DeclareStructShell(int start, List<string> attributes)
+    private void DeclareStructShell(int start, List<PendingAttribute> attributes)
     {
         var cursor = new IrCursor(_lines[start], start + 1);
         cursor.ExpectWord("struct");
@@ -464,10 +510,26 @@ internal sealed class ModuleParser
         }
 
         int minSize = cursor.TryWord("minsize") ? cursor.ReadInt() : 0;
+        int minAlign = cursor.TryWord("minalign") ? cursor.ReadInt() : 0;
+        string? structExport = null;
+        if (cursor.TryWord("export"))
+        {
+            cursor.Expect('(');
+            structExport = cursor.ReadString();
+            cursor.Expect(')');
+        }
+
         Origin origin = ParseOrigin(cursor);
         SourceSpan span = ParseSpan(cursor);
-        StructId id = _builder.BeginStruct(key, key, span, origin, layout, pack, minSize, attributes);
-        _module.Structs[id.Index] = _module.Structs[id.Index] with { Size = size, Alignment = align };
+        StructId id = _builder.BeginStruct(key, key, span, origin, layout, pack, minSize, [.. attributes.Select(a => a.Name)]);
+        ApplyAttributeArguments(_module.Structs[id.Index].Attributes, attributes);
+        _module.Structs[id.Index] = _module.Structs[id.Index] with
+        {
+            Size = size,
+            Alignment = align,
+            MinAlign = minAlign,
+            ExportName = structExport is null ? StringId.None : _module.Intern(structExport),
+        };
         _builder.SetStructTypeParams(id, typeParams);
     }
 
@@ -483,6 +545,7 @@ internal sealed class ModuleParser
             string name = cursor.ReadWord();
             cursor.Expect(':');
             TypeId type = _types.ParseType(cursor);
+            int fieldAlign = cursor.TryWord("align") ? cursor.ReadInt() : 0;
             int bits = FieldDecl.NoBits;
             int bitOffset = FieldDecl.NoBitOffset;
             int offset = FieldDecl.NoOffset;
@@ -500,7 +563,7 @@ internal sealed class ModuleParser
                 offset = cursor.ReadInt();
             }
 
-            fields.Add(new FieldDecl(_module.Intern(name), type, IdRange.Empty, bits, offset, bitOffset));
+            fields.Add(new FieldDecl(_module.Intern(name), type, IdRange.Empty, bits, offset, bitOffset, fieldAlign));
         }
 
         _builder.DefineFields(id, fields);
@@ -570,7 +633,7 @@ internal sealed class ModuleParser
         };
     }
 
-    private FunctionId DeclareFunction(int start, List<string> attributes)
+    private FunctionId DeclareFunction(int start, List<PendingAttribute> attributes)
     {
         var cursor = new IrCursor(_lines[start], start + 1);
         cursor.ExpectWord("fn");
@@ -605,8 +668,9 @@ internal sealed class ModuleParser
 
             string name = cursor.ReadWord();
             cursor.Expect(':');
+            bool noAlias = cursor.TryWord("noalias");
             ParamMode mode = _types.ParseMode(cursor);
-            parameters.Add(new ParamDecl(_module.Intern(name), _types.ParseType(cursor), mode));
+            parameters.Add(new ParamDecl(_module.Intern(name), _types.ParseType(cursor), mode, noAlias));
         }
 
         cursor.ExpectText("->");
@@ -616,6 +680,7 @@ internal sealed class ModuleParser
         LinkageKind linkage = LinkageKind.Internal;
         string? exportName = null;
         bool weak = false;
+        bool macroTemplate = false;
         InlineKind inline = InlineKind.Default;
         SafetyOverride safety = SafetyOverride.Default;
         while (true)
@@ -639,6 +704,8 @@ internal sealed class ModuleParser
             else if (cursor.TryWord("c.macro"))
             {
                 linkage = LinkageKind.CMacro;
+                macroTemplate = cursor.TryWord("template");
+                exportName = cursor.ReadString();
             }
             else if (cursor.TryWord("inline"))
             {
@@ -656,8 +723,9 @@ internal sealed class ModuleParser
 
         Origin origin = ParseOrigin(cursor);
         SourceSpan span = ParseSpan(cursor);
-        FunctionId id = _builder.DeclareFunction(key, key, span, origin, parameters, variadic, result, conv, linkage, exportName, attributes, returnMode);
-        _module.Functions[id.Index] = _module.Functions[id.Index] with { Inline = inline, Safety = safety, ExportWeak = weak };
+        FunctionId id = _builder.DeclareFunction(key, key, span, origin, parameters, variadic, result, conv, linkage, exportName, [.. attributes.Select(a => a.Name)], returnMode);
+        ApplyAttributeArguments(_module.Functions[id.Index].Attributes, attributes);
+        _module.Functions[id.Index] = _module.Functions[id.Index] with { Inline = inline, Safety = safety, ExportWeak = weak, MacroTemplate = macroTemplate };
         _builder.SetTypeParams(id, typeParams);
         return id;
     }
