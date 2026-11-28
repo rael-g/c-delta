@@ -355,7 +355,7 @@ public sealed class BuildPipeline(IProcessRunner runner, Func<string, string?> e
             requests.Add(new ImportRequest(declaration.Headers, declaration.Defines, directories, declaration.Only));
         }
 
-        string clangTarget = TargetTriples.Clang(target) ?? target;
+        string clangTarget = TargetTriples.ClangTriple(target) ?? target;
         var options = new ReadOptions(clangTarget, toolchain.SystemIncludeDirectories(target), plan?.IncludeDirectories ?? [], plan?.Defines ?? []);
         CImportResult read = CHeaderReader.Read(packageName, requests, options, diagnostics);
         if (diagnostics.HasError)

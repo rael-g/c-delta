@@ -18,11 +18,11 @@ public sealed class ClangProvider(IProcessRunner runner, string executable) : IT
     }
 
     public IReadOnlyList<string> SystemIncludeDirectories(string target) =>
-        IncludeProbe.Directories(runner, Executable, ["--target=" + TargetTriples.Clang(target)]);
+        IncludeProbe.Directories(runner, Executable, [.. TargetTriples.ClangArguments(target)]);
 
     public ToolResult Compile(CompileRequest request)
     {
-        var arguments = new List<string> { "--target=" + TargetTriples.Clang(request.Target), "-c" };
+        List<string> arguments = [.. TargetTriples.ClangArguments(request.Target), "-c"];
         CommonFlags.AddCompileFlags(arguments, request.Mode, !(request.Cpp || request.Assembly));
         CommonFlags.AddSharedCompileFlags(arguments, request);
         foreach (string directory in request.IncludeDirectories)
@@ -53,7 +53,7 @@ public sealed class ClangProvider(IProcessRunner runner, string executable) : IT
 
     public ToolResult Link(LinkRequest request)
     {
-        var arguments = new List<string> { "--target=" + TargetTriples.Clang(request.Target) };
+        List<string> arguments = [.. TargetTriples.ClangArguments(request.Target)];
         if (request.Shared)
         {
             arguments.Add("-shared");

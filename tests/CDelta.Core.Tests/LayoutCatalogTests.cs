@@ -17,6 +17,10 @@ public sealed partial class LayoutCatalogTests
         ("aarch64-macos-none", "arm64-apple-macos"),
         ("x86_64-windows-msvc", "x86_64-pc-windows-msvc"),
         ("wasm32-wasi-musl", "wasm32-unknown-wasi"),
+        ("thumbv6m-none-eabi", "thumbv6m-none-eabi"),
+        ("thumbv7em-none-eabi", "thumbv7em-none-eabi"),
+        ("thumbv7em-none-eabihf", "thumbv7em-none-eabihf"),
+        ("riscv32imac-none-elf", "riscv32-unknown-none-elf"),
     ];
 
     public static IEnumerable<TheoryDataRow<string, string>> Targets() =>

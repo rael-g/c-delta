@@ -25,11 +25,11 @@ public sealed class ZigProvider(IProcessRunner runner, string executable) : IToo
     }
 
     public IReadOnlyList<string> SystemIncludeDirectories(string target) =>
-        IncludeProbe.Directories(runner, Executable, ["cc", "-target", TargetTriples.Zig(target)!]);
+        IncludeProbe.Directories(runner, Executable, ["cc", .. TargetTriples.ZigArguments(target)]);
 
     public ToolResult Compile(CompileRequest request)
     {
-        var arguments = new List<string> { request.Cpp ? "c++" : "cc", "-target", TargetTriples.Zig(request.Target)!, "-c" };
+        List<string> arguments = [request.Cpp ? "c++" : "cc", .. TargetTriples.ZigArguments(request.Target), "-c"];
         CommonFlags.AddCompileFlags(arguments, request.Mode, !(request.Cpp || request.Assembly));
         CommonFlags.AddSharedCompileFlags(arguments, request);
         arguments.Add("-fno-sanitize=undefined");
@@ -55,7 +55,7 @@ public sealed class ZigProvider(IProcessRunner runner, string executable) : IToo
 
     public ToolResult Link(LinkRequest request)
     {
-        var arguments = new List<string> { request.Cpp ? "c++" : "cc", "-target", TargetTriples.Zig(request.Target)! };
+        List<string> arguments = [request.Cpp ? "c++" : "cc", .. TargetTriples.ZigArguments(request.Target)];
         if (request.Shared)
         {
             arguments.Add("-shared");

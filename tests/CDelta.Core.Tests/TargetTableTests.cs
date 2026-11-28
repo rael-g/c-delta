@@ -9,6 +9,9 @@ public sealed class TargetTableTests
     [InlineData("aarch64-linux-gnu", 8, 8)]
     [InlineData("x86_64-windows-gnu", 8, 4)]
     [InlineData("wasm32-wasi-musl", 4, 4)]
+    [InlineData("thumbv6m-none-eabi", 4, 4)]
+    [InlineData("thumbv7em-none-eabihf", 4, 4)]
+    [InlineData("riscv32imac-none-elf", 4, 4)]
     public void DescribesTheTarget(string triple, int pointer, int longSize)
     {
         Assert.True(TargetTable.TryGet(triple, out Target target));

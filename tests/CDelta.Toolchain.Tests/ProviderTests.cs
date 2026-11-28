@@ -73,6 +73,31 @@ public sealed class ProviderTests
         Assert.Equal(executable, runner.Calls[1].Executable);
     }
 
+    [Theory]
+    [InlineData("thumbv6m-none-eabi", "-target", "thumb-freestanding-eabi", "-mcpu=cortex_m0")]
+    [InlineData("thumbv7em-none-eabihf", "-target", "thumb-freestanding-eabihf", "-mcpu=cortex_m4")]
+    [InlineData("riscv32imac-none-elf", "-target", "riscv32-freestanding-none", "-mcpu=generic_rv32+m+a+c")]
+    public void ZigCompilesForEmbeddedTargetsWithTheirCpu(string target, string flag, string triple, string cpu)
+    {
+        var runner = new FakeProcessRunner((_, _) => Ok(string.Empty));
+        var zig = new ZigProvider(runner, "zig");
+
+        zig.Compile(new CompileRequest("a.c", "a.o", target, OptimizeMode.Debug, [], []));
+
+        Assert.Equal(["cc", flag, triple, cpu, "-c"], runner.Calls[0].Arguments.Take(5));
+    }
+
+    [Fact]
+    public void ClangCompilesForRiscvWithItsArchitecture()
+    {
+        var runner = new FakeProcessRunner((_, _) => Ok(string.Empty));
+        var clang = new ClangProvider(runner, "clang");
+
+        clang.Compile(new CompileRequest("a.c", "a.o", "riscv32imac-none-elf", OptimizeMode.Debug, [], []));
+
+        Assert.Equal(["--target=riscv32-unknown-none-elf", "-march=rv32imac", "-c"], runner.Calls[0].Arguments.Take(3));
+    }
+
     [Fact]
     public void LinkPassesEntryScriptAndLinkerArguments()
     {

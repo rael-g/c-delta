@@ -15,6 +15,10 @@ public static class TargetTable
         Describe("x86_64-windows-gnu", 8, 4, TypeKind.U16, true, true, true, BitFieldRules.Microsoft),
         Describe("x86_64-windows-msvc", 8, 4, TypeKind.U16, true, false, false, BitFieldRules.Microsoft),
         Describe("wasm32-wasi-musl", 4, 4, TypeKind.I32, true, false, false, BitFieldRules.SysV),
+        Describe("thumbv6m-none-eabi", 4, 4, TypeKind.U32, false, false, false, BitFieldRules.SysV),
+        Describe("thumbv7em-none-eabi", 4, 4, TypeKind.U32, false, false, false, BitFieldRules.SysV),
+        Describe("thumbv7em-none-eabihf", 4, 4, TypeKind.U32, false, false, false, BitFieldRules.SysV),
+        Describe("riscv32imac-none-elf", 4, 4, TypeKind.I32, false, false, false, BitFieldRules.SysV),
     ];
 
     public static bool TryGet(string triple, out Target target)
