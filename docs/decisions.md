@@ -69,30 +69,11 @@ noreturn flow analysis of C# for free.
 promoted.
 
 **D019. Generics are always monomorphized and type-checked once, by C# rules.** Duck-typed
-generics would break D001. A type test on a type parameter needs no comptime interpreter:
-`typeof(X)` is a constant of type `comptime.type` that instantiation substitutes like any type,
-`==` and `!=` on two of them are a `binop` that constant folding resolves, and `value is int i` on
-a `T` is a `branch` on that `binop` whose taken side binds `i` with `cast bitcast`, the other side
-removed before any stage checks it.
+generics would break D001.
 
 **D020. Interfaces have three uses: constraint (static dispatch), `Dyn<I>.Of(ref x)` (fat
 pointer), and `[Union]` (tagged union by value).** The implicit struct to interface conversion
-exists only for `[Union]`, where its C# meaning (a copy) is kept without the heap. In the IR a
-`union` names the interface it came from, as a `dyn<I>` does through its type; every member gets
-an `Impl` like any implementer, so default methods and constraints take the same path; and a call
-on a union value is its own callee, `union(Operand, method)`, never a `dyn`: a table read at run
-time and a `switch` on the tag are different operations. Its operand points at the union, so a
-method that mutates its struct mutates the member held in the union, as a mutation through a C#
-interface changes the object it holds. The methods of an interface are indexed bases first: each
-base in `extends` order with its own bases before it, depth first, a base reached twice kept only
-at its first position, then the interface's own methods. The table of an interface then begins
-with the table of its first base, the layout a C programmer writes by hand. A default method
-body is one generic function over the implementer, `Self`, listed by every `Impl` that does not
-override it, so it is compiled once per implementing struct by instantiation and serves the three
-uses alike. Its receiver follows C#, where a generic call on a struct reaching a default method
-boxes a copy: a `constrained` call that resolves to a default passes a copy of the receiver,
-unless the receiver is already the `this` of a default; a `dyn` passes the object it points at,
-and a union the member it holds.
+exists only for `[Union]`, where its C# meaning (a copy) is kept without the heap.
 
 **D021. Delegates are values of two pointers (function and context), never multicast.**
 Capturing lambdas capture variables by reference into a stack frame struct; escaping the frame is
@@ -142,11 +123,7 @@ every form.** A macro has no type, so its signature is written by hand, but no s
 reach: a `ref` parameter is the lvalue the macro writes, a `void` one is a statement, a generic
 one is instantiated like any generic with each expansion checked by the C compiler, and a
 template spells the macros that take types or are not shaped like a call. Macros that declare
-need nothing, since the header is read after preprocessing. In the IR a macro is a function whose
-linkage `c.macro` carries its name or template, called `direct` like any function, so generics,
-instantiation and the backend take their usual path; an object-like macro of a constant address
-is such a function with no parameters, so a read of its field is a value and never a place, and
-the field's address does not exist (`CD6012`).
+need nothing, since the header is read after preprocessing.
 
 **D031. Exported signatures use only C types.**
 
@@ -256,13 +233,7 @@ knows no C compiler.
 1 targets run under `qemu-aarch64` and `wine`.
 
 **D126. A handled error removes its entries from the error return trace.** `Catch` and `TryGet`
-save and restore the trace length, so a trace shows only the error in flight. Code reaches the
-trace only through the intrinsic `PrintErrorTrace()`, which writes the trace block to standard
-error, so `Std.Process.Run` and a `[PanicHandler]` report an error as a failing `Main` does with
-no case of the compiler for them. The trace is per thread where libc gives threads, and one
-global without libc, where there is no thread-local storage to rely on; an `[Interrupt]` handler
-saves and restores its length, so an interrupt never changes the trace of the code it
-interrupted.
+save and restore the trace length, so a trace shows only the error in flight.
 
 **D127. Implementation follows the documents and never decides design.** A gap or a conflict in
 the documents is answered by a change to the documents, and the affected work waits for it.
@@ -405,11 +376,7 @@ follows a capturing lambda into the values that hold it, so a query cannot escap
 
 **D155. Top-level statements are kept.** Short programs and scripts are a real use, as `cdc run
 file.cs` shows. C# makes them return only `void` or `int`, so `Try` goes through
-`Std.Process.Run`, and the implicit `args` array is rejected. A single file is a file-based
-program: the `#:` directives C# 14 parses there give it properties, packages and references, the
-properties `CSource`, `CIncludeDir`, `CDefine` and `NativeLibrary` its C, and `#!/usr/bin/env cdc`
-makes it a script. Through `#:sdk CDelta.Sdk` the same file opens in the IDE and runs under
-`dotnet run`, with no syntax of CΔ's own.
+`Std.Process.Run`, and the implicit `args` array is rejected.
 
 **D156. No silent divergence from C#.** A kept construct behaves as in C#, or the difference
 stops compilation; at run time CΔ differs only where C# would throw, by panicking. A familiar
@@ -421,9 +388,7 @@ default arithmetic context wraps when checks are off instead of being assumed no
 **D157. CΔ can do anything C can, at worst through an explicit form.** Not being specialized
 means no closed door: freestanding code, vendor HALs, interrupt handlers, inline assembly, SIMD,
 linker control. Every capability is listed in [language/c-parity.md](language/c-parity.md); a
-missing one is a design gap. Each lowers to what C already has: `[Align]` to `_Alignas`, `[NoAlias]`
-to a `restrict` parameter, `[Interrupt]` to the target's interrupt attribute for a kind the target
-has, and `[Naked]`, whose body is only `Asm`, waits for `Asm`.
+missing one is a design gap.
 
 **D158. Build speed is a requirement, measured in CI.** A warm compiler server, the generated C
 split by module with cached objects, and a NativeAOT `cdc` remove most of the latency of a
@@ -457,45 +422,19 @@ object cache keeps rebuilding dependencies cheap.
 toolchains exist per target (wasi-sdk, the Arm GNU toolchain, llvm-mingw); `cdc toolchain install`
 fetches the right one by hash, so no single toolchain is a dependency of CΔ.
 
-**D164. Dependencies come from NuGet or from their sources.** NuGet carries published CΔ
-packages with versions, a package type and lock files; `SourceReference` carries anything else, as
-`zig fetch` and CMake's `FetchContent` do: an archive or a git commit fixed by its hash, or a
-directory of the repository, built
+**D164. Dependencies come from NuGet or from a URL with a hash.** NuGet carries published CΔ
+packages with versions, a package type and lock files; `CDeltaFetch` carries anything else, as
+`zig fetch` and CMake's `FetchContent` do: an archive or a git commit fixed by its hash, built
 as a CΔ package or by a recipe for C. A C library becomes a one-line dependency without being
-republished. No build system of the library runs: the headers it would generate come from its
-own templates, filled by `CConfigHeader` items with the values of the recipe. A package manager of C, such as
-vcpkg or Conan, enters as a dependency provider: a package of MSBuild targets, from the community
-monorepo, that installs its libraries before the build and adds their prefix as items, so the SDK
-knows none of them. A build system of C enters the same way: a provider may write the recipe of
-a library referenced by its sources, so a provider for CMake configures the library's own `CMakeLists.txt` with the
-real CMake and turns the targets its file API reports into a recipe that `cdc` compiles; a
-library with CMake needs no hand-written recipe, and a CMake project moves to `cdc` with every
-`CMakeLists.txt` in place. C code comes from three places, the package's own items, the sources of a
-dependency, or a library compiled elsewhere; the reference nearest the root chooses how it is
-linked, `Static`, `Dynamic` or `System`; everything else is a fixed rule. A shared library
-carries only C, since CΔ code is always compiled into the output (D162). A vendored library is a
-`SourceReference` with a `Path`. Nobody writes a hash: `cdc add` writes a dependency of any kind, one
-at a URL with the hash it computed, `cdc deps` shows which reference decided each, and `cdc recipe` drafts a
-recipe from the content. A package may also carry an annotation manifest (D170) with the facts of a C
-library, beside a `SourceReference` recipe that builds it or alone, for a library of the system; one
+republished. A package may also carry an annotation manifest (D170) with the facts of a C
+library, beside a `CDeltaFetch` recipe that builds it or alone, for a library of the system; one
 publication then makes the library idiomatic in every projection. The packages of common
 libraries come from one community monorepo, where anyone corrects a fact by a pull request and
 the repository publishes each package to NuGet, so facts outlive the author who wrote them.
 
 **D165. A CΔ library is a plain C library to C consumers.** Binary outputs come with CMake and
 `pkg-config` files; the C source output comes with a `CMakeLists.txt`, so a C project uses a CΔ
-library with no CΔ tooling installed. A library is laid out as an installed prefix (`include/`,
-`lib/`, `bin/`, `lib/cmake/`, `lib/pkgconfig/`), so `find_package` and `pkg-config` find it with
-no configuration, and is versioned by the property `Version` as C libraries are: a shared library
-carries the major version in its soname, so a consumer never loads an incompatible one. The
-export header names nothing of CΔ's own: an exported struct or enum carries its C name in the IR
-as an exported function does, the guard is derived from the package name, and function pointer
-types are spelled in full instead of through generated typedefs, whose names would change with
-unrelated edits. A package may also be C alone, with its entry point at the C `main` and its
-public headers as `CHeader` items, so a C project moves to a project file unchanged and gains CΔ
-a file at a time, its C sources seeing the export header; and a CMake project builds a CΔ package
-through `cdelta_add_library` of the CMake package shipped with `cdc`, so adoption never starts by
-replacing the build system.
+library with no CΔ tooling installed.
 
 **D166. CΔ evolves from kabic; it does not port it.** kabic was designed for another context, so
 each of its pieces is evaluated against CΔ's design and redesigned or dropped. Its code and
@@ -521,10 +460,7 @@ IR concepts, and a manifest names declarations by IR key, so neither end is tied
 projection: projections of real APIs written by hand without kabic's output, each fact becoming
 an annotation only if it also means something in C#; how a language shows a fact is policy of its
 projection, never IR. CΔ comes first because CΔ consumes it, and the C# projection is its shape
-with the std swapped for the BCL, so code over a library looks alike in both. Until the clean
-room records the vocabulary, no doc tag is read: a tag read early would fix a syntax the clean
-room has not chosen. A doc comment itself is not an annotation but text, carried as the attribute
-`cdelta.Doc`, so the C import, the export header and the IDE show it today.
+with the std swapped for the BCL, so code over a library looks alike in both.
 
 **D171. The IR grows by need, always lowerable to C, with dialects for single languages.** Higher
 constructs save frontends from repeating lowerings and keep meaning for comptime and projections,
@@ -559,6 +495,88 @@ field by field with each description a constant. Methods bind to delegates throu
 that the signatures agree, and a `void*` parameter adapted by a thunk lets a table dispatch over
 methods whose types it does not know. Finding behaviours by name or attribute is comptime's, not
 a generator's.
+
+**D177. A type test on a type parameter folds through type constants.** It needs no comptime
+interpreter: `typeof(X)` is a constant of type `comptime.type` that instantiation substitutes like
+any type, `==` and `!=` on two of them are a `binop` that constant folding resolves, and
+`value is int i` on a `T` is a `branch` on that `binop` whose taken side binds `i` with
+`cast bitcast`, the other side removed before any stage checks it.
+
+**D178. The three uses of an interface share one path in the IR.** A `union` names the interface
+it came from, as a `dyn<I>` does through its type; every member gets an `Impl` like any
+implementer, so default methods and constraints take the same path; and a call on a union value
+is its own callee, `union(Operand, method)`, never a `dyn`: a table read at run time and a
+`switch` on the tag are different operations. Its operand points at the union, so a method that
+mutates its struct mutates the member held in the union, as a mutation through a C# interface
+changes the object it holds. The methods of an interface are indexed bases first: each base in
+`extends` order with its own bases before it, depth first, a base reached twice kept only at its
+first position, then the interface's own methods, so the table of an interface begins with the
+table of its first base, the layout a C programmer writes by hand. A default method body is one
+generic function over the implementer, `Self`, listed by every `Impl` that does not override it,
+so it is compiled once per implementing struct by instantiation and serves the three uses alike.
+Its receiver follows C#, where a generic call on a struct reaching a default method boxes a
+copy: a `constrained` call that resolves to a default passes a copy of the receiver, unless the
+receiver is already the `this` of a default; a `dyn` passes the object it points at, and a union
+the member it holds.
+
+**D179. Code reaches the error return trace only through `PrintErrorTrace()`.** The intrinsic
+writes the trace block to standard error, so `Std.Process.Run` and a `[PanicHandler]` report an
+error as a failing `Main` does with no case of the compiler for them. The trace is per thread
+where libc gives threads, and one global without libc, where there is no thread-local storage to
+rely on; an `[Interrupt]` handler saves and restores its length, so an interrupt never changes the
+trace of the code it interrupted.
+
+**D180. A CΔ library is laid out and versioned as an installed C library.** Its output is a
+prefix (`include/`, `lib/`, `bin/`, `lib/cmake/`, `lib/pkgconfig/`), so `find_package` and
+`pkg-config` find it with no configuration, and it is versioned by the property `Version` as C
+libraries are: a shared library carries the major version in its soname, so a consumer never
+loads an incompatible one. The export header names nothing of CΔ's own: an exported struct or
+enum carries its C name in the IR as an exported function does, the guard is derived from the
+package name, and function pointer types are spelled in full instead of through generated
+typedefs, whose names would change with unrelated edits.
+
+**D181. A C macro is a function of the IR with linkage `c.macro`.** The linkage carries the
+macro's name or template, and the function is called `direct` like any other, so generics,
+instantiation and the backend take their usual path for every `[CMacro]` of D030. An object-like
+macro of a constant address is such a function with no parameters, so a read of its field is a
+value and never a place, and the field's address does not exist (`CD6012`).
+
+**D182. Each capability of C parity lowers to what C already has.** `[Align]` lowers to
+`_Alignas`, `[NoAlias]` to a `restrict` parameter, `[Interrupt]` to the target's interrupt
+attribute for a kind the target has, and `[Naked]`, whose body is only `Asm`, waits for `Asm`.
+
+**D183. Doc comments are text, and doc tags wait for the clean room of D170.** No doc tag is read
+before the clean room records the vocabulary, since a tag read early would fix a syntax the clean
+room has not chosen. A doc comment itself is not an annotation but text, carried as the attribute
+`cdelta.Doc`, so the C import, the export header and the IDE show it today.
+
+**D184. A single file is a file-based program.** The directives C# 14 parses in file-based
+programs give it properties, packages and references, the properties `CSource`, `CIncludeDir`,
+`CDefine` and `NativeLibrary` its C, and `#!/usr/bin/env cdc` makes it a script. Through
+`#:sdk CDelta.Sdk` the same file opens in the IDE and runs under `dotnet run`, with no syntax of
+CΔ's own, and `cdc` caches its output, so a script that did not change runs at once.
+
+**D185. C code comes from three places, linked as the reference nearest the root says.** The
+package's own C items, the sources of a dependency, or a library compiled elsewhere. A
+`SourceReference` replaces the `CDeltaFetch` of D164: sources at a URL fixed by their hash, or
+vendored at a `Path`, built as a CΔ package or by a recipe; no build system of the library runs,
+and the headers it would generate come from its own templates through `CConfigHeader`. Package
+managers and build systems of C enter as dependency providers, packages of MSBuild targets from
+the community monorepo that add an installed prefix or write a recipe, as a provider for CMake
+does from CMake's file API; the SDK knows none of them, and a library with a `CMakeLists.txt`
+needs no hand-written recipe. `Linkage`, `Static`, `Dynamic` or `System`, is chosen by the
+reference nearest the root, as NuGet chooses versions, and everything else is a fixed rule:
+include directories and defines reach dependents, flags stay private, a static `pkg-config`
+library brings its private libraries, and a shared library found outside the system's
+directories travels next to the output. A shared library carries only C, since CΔ code is always
+compiled into the output (D162). Nobody writes a hash: `cdc add` writes any dependency, `cdc deps`
+shows which reference decided each, and `cdc recipe` drafts a recipe from the content.
+
+**D186. A C project moves to `cdc` unchanged, and a CMake project adopts CΔ without moving.** A
+package may be C alone, with its entry point at the C `main` and its public headers as `CHeader`
+items, and its C sources see the export header, so CΔ replaces its C a file at a time. A CMake
+project builds a CΔ package through `cdelta_add_library` of the CMake package shipped with
+`cdc`, so adoption never starts by replacing the build system.
 
 ## Repository
 

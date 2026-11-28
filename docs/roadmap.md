@@ -172,18 +172,18 @@ Accepted when: `comptime` conformance passes; differential tests pass.
   tool.
 - Cross compilation to every tier 1 and 2 target; the `auto` order and toolchain packs with
   `cdc toolchain install` (D108, D163).
-- Dependencies (D164): the `CDelta` package type, lock files, `SourceReference` with recipes for C,
+- Dependencies (D164, D185): the `CDelta` package type, lock files, `SourceReference` with recipes for C,
   `Path` for vendored libraries, `CConfigHeader`, `cdc add`, `cdc remove`, `cdc deps`, `cdc recipe`,
   `PkgConfig` on `NativeLibrary`, `PkgConfigPath` for
   dependency providers, the [linkage](language/modules-build.md#linkage) of dependencies with
   shared libraries next to the output, `cdc publish`, `CD0010`, `CD0012`.
-- C projects (D165): the entry point at the C `main`, `CHeader`, the export header in the
+- C projects (D186): the entry point at the C `main`, `CHeader`, the export header in the
   package's own C sources, and `cdc cmake` with `cdelta_add_library`.
 - Build speed (D158): a compiler server, `cdc watch`, that keeps Roslyn, the imports and the core's
   state warm; the generated C split by module, with object files cached by the SHA-256 of their C;
   a spike publishing `cdc` with NativeAOT, which decides whether builds can run without the .NET
   SDK; the `tcc` provider for `Debug` builds (D108).
-- File-based programs (D155): the `#:` directives, the `CSource`, `CIncludeDir`, `CDefine` and
+- File-based programs (D184): the `#:` directives, the `CSource`, `CIncludeDir`, `CDefine` and
   `NativeLibrary` properties, `cdc <file.cs>` with its cache, `cdc init --from`, `CD0011`.
 - `CDelta.Sdk.Generators` with the typed build options (D023).
 - Source generators and analyzers of `Analyzer` items run by `cdc` as by the IDE (D023,
@@ -205,8 +205,8 @@ and by `dotnet run`; the `cmake` end to end case links a CΔ library into a CMak
 
 The steps of [kabic-migration.md](kabic-migration.md).
 
-- The clean room of the annotation vocabulary (D170), then the doc tags of the C frontend read
-  into annotations, then the CΔ projection, then the C# projection as its shape over the BCL.
+- The clean room of the annotation vocabulary (D170), then the doc tags (D183) of the C frontend
+  read into annotations, then the CΔ projection, then the C# projection as its shape over the BCL.
 - The plugin protocol of projections (D167) and the version of the declaration layer of
   the IR (D168).
 - Hot reload (D160): a shared library reloaded by its host on change, with versioned file names;
