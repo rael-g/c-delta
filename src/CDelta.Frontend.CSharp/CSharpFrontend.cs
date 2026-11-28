@@ -19,8 +19,8 @@ public sealed class CSharpFrontend : IBodyProvider
     private const string ExportAttribute = "cdelta.Export";
     private const string ExportType = "CDelta.ExportAttribute";
     private const string InterruptType = "CDelta.InterruptAttribute";
-    private const string LinkageType = "CDelta.LinkageAttribute";
-    private const int WeakLinkage = 1;
+    private const string WeakType = "CDelta.WeakAttribute";
+    private const string SectionType = "CDelta.SectionAttribute";
     private const string PanicHandlerType = "CDelta.PanicHandlerAttribute";
     private const string MainName = "Main";
 
@@ -236,7 +236,12 @@ public sealed class CSharpFrontend : IBodyProvider
 
         if (TypeMapper.ExportNameOf(field) is { } exportName)
         {
-            module.Globals[id.Index] = module.Globals[id.Index] with { Linkage = LinkageKind.Export, ExportName = module.Intern(exportName) };
+            module.Globals[id.Index] = module.Globals[id.Index] with { Linkage = LinkageKind.Export, ExportName = module.Intern(exportName), ExportWeak = IsWeak(field) };
+        }
+
+        if (SectionOf(field) is { } fieldSection)
+        {
+            module.Globals[id.Index] = module.Globals[id.Index] with { Section = module.Intern(fieldSection) };
         }
 
         if (TypeMapper.AlignOf(field) is > 0 and int alignment)
@@ -464,8 +469,11 @@ public sealed class CSharpFrontend : IBodyProvider
         return id;
     }
 
-    private static bool IsWeak(IMethodSymbol method) =>
-        method.GetAttributes().Any(a => a.AttributeClass?.ToDisplayString() == LinkageType && a.ConstructorArguments is [{ Value: int kind }] && kind == WeakLinkage);
+    private static bool IsWeak(ISymbol symbol) =>
+        symbol.GetAttributes().Any(a => a.AttributeClass?.ToDisplayString() == WeakType);
+
+    private static string? SectionOf(ISymbol symbol) =>
+        symbol.GetAttributes().FirstOrDefault(a => a.AttributeClass?.ToDisplayString() == SectionType) is { ConstructorArguments: [{ Value: string name }] } ? name : null;
 
     private IEnumerable<INamedTypeSymbol> TypesOfAssembly()
     {
@@ -783,6 +791,11 @@ public sealed class CSharpFrontend : IBodyProvider
         if (linkage == LinkageKind.Export && IsWeak(method))
         {
             module.Functions[id.Index] = module.Functions[id.Index] with { ExportWeak = true };
+        }
+
+        if (SectionOf(method) is { } methodSection)
+        {
+            module.Functions[id.Index] = module.Functions[id.Index] with { Section = module.Intern(methodSection) };
         }
 
         var typeParameters = new List<string>();

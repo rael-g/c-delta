@@ -121,6 +121,8 @@ internal static class CConstants
         }
     }
 
+    public static string Quote(string text) => StringLiteral(System.Text.Encoding.UTF8.GetBytes(text));
+
     public static string StringLiteral(byte[] data)
     {
         var text = new StringBuilder("\"");

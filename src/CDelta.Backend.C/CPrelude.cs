@@ -35,6 +35,25 @@ internal static class CPrelude
 
         """;
 
+    public const string LinkageMarkers = """
+        #if defined(_MSC_VER)
+        #define CD_WEAK
+        #define CD_WEAK_NAME(n) n##_default
+        #define CD_WEAK_ALIAS(n) __pragma(comment(linker, "/alternatename:" #n "=" #n "_default"))
+        #define CD_SECTION_FN(s) __declspec(code_seg(s))
+        #define CD_SECTION_DATA(s) __pragma(section(s, read, write)) __declspec(allocate(s))
+        #define CD_SECTION_RODATA(s) __pragma(section(s, read)) __declspec(allocate(s))
+        #else
+        #define CD_WEAK __attribute__((weak))
+        #define CD_WEAK_NAME(n) n
+        #define CD_WEAK_ALIAS(n)
+        #define CD_SECTION_FN(s) __attribute__((section(s), used))
+        #define CD_SECTION_DATA(s) __attribute__((section(s), used))
+        #define CD_SECTION_RODATA(s) __attribute__((section(s), used))
+        #endif
+
+        """;
+
     public const string FnType = "typedef void (*cd_fn)(void);\n";
 
     public const string DynType = "typedef struct { void* self; const cd_fn* table; } cd_dyn;\n";

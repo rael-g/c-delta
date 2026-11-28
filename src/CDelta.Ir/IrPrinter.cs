@@ -390,6 +390,11 @@ public static partial class IrPrinter
         {
             case LinkageKind.Export:
                 text.Append(" export(").Append(Quote(module.Text(global.ExportName))).Append(')');
+                if (global.ExportWeak)
+                {
+                    text.Append(" weak");
+                }
+
                 break;
             case LinkageKind.Extern:
                 text.Append(" extern");
@@ -651,6 +656,11 @@ public static partial class IrPrinter
             case LinkageKind.CMacro:
                 text.Append(" c.macro ").Append(function.MacroTemplate ? "template " : string.Empty).Append(Quote(module.Text(function.ExportName)));
                 break;
+        }
+
+        if (!function.Section.IsNone)
+        {
+            text.Append(" section ").Append(Quote(module.Text(function.Section)));
         }
 
         if (function.Inline != InlineKind.Default)

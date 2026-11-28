@@ -391,6 +391,7 @@ public sealed class ModuleBuilder(Module module)
             linkage,
             exportName is null ? StringId.None : Module.Intern(exportName),
             false,
+            StringId.None,
             InlineKind.Default,
             SafetyOverride.Default);
         var id = new FunctionId(Module.Functions.Count);

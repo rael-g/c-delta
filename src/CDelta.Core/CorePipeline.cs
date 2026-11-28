@@ -11,6 +11,7 @@ public static class CorePipeline
         Module instantiated = new Instantiator(lowered, provider, diagnostics).Run(roots);
         DllImportPass.Run(instantiated, diagnostics);
         InterruptPass.Run(instantiated, options.Target.Triple, diagnostics);
+        SectionPass.Run(instantiated, options.Target.Triple, diagnostics);
         if (diagnostics.HasError)
         {
             return null;

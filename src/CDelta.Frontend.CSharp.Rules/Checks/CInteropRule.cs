@@ -11,6 +11,9 @@ namespace CDelta.Frontend.CSharp.Rules.Checks;
 internal sealed class CInteropRule : SubsetRule
 {
     private const string ExportAttributeName = "CDelta.ExportAttribute";
+    private const string WeakAttributeName = "CDelta.WeakAttribute";
+    private const string SectionAttributeName = "CDelta.SectionAttribute";
+    private const string ThreadStaticAttributeName = "System.ThreadStaticAttribute";
 
     private static readonly string[] _rejectedDllImportOptions = ["CharSet", "SetLastError", "BestFitMapping", "ThrowOnUnmappableChar"];
 
@@ -20,21 +23,22 @@ internal sealed class CInteropRule : SubsetRule
     {
         context.RegisterCompilationStartAction(compilation =>
         {
-            var names = new ConcurrentDictionary<string, ConcurrentBag<Location>>();
+            var names = new ConcurrentDictionary<string, ConcurrentBag<ExportSite>>();
             compilation.RegisterSyntaxNodeAction(node => CollectExport(node, names), SyntaxKind.MethodDeclaration);
             compilation.RegisterSymbolAction(symbol => CollectExportedDeclaration(symbol, names), SymbolKind.NamedType, SymbolKind.Field);
             compilation.RegisterCompilationEndAction(end =>
             {
-                foreach (ConcurrentBag<Location> places in names.Values)
+                foreach (ConcurrentBag<ExportSite> sites in names.Values)
                 {
-                    Location[] ordered = [.. places.OrderBy(place => place.SourceTree?.FilePath, StringComparer.Ordinal).ThenBy(place => place.SourceSpan.Start)];
-                    foreach (Location place in ordered.Skip(1))
+                    ExportSite[] ordered = [.. sites.OrderBy(site => site.Place.SourceTree?.FilePath, StringComparer.Ordinal).ThenBy(site => site.Place.SourceSpan.Start)];
+                    foreach (ExportSite site in ordered.Skip(1).Where(site => !IsWeakPair(ordered[0], site, ordered.Length)))
                     {
-                        end.ReportDiagnostic(Create(DiagnosticCode.CD6005, place));
+                        end.ReportDiagnostic(Create(DiagnosticCode.CD6005, site.Place));
                     }
                 }
             });
         });
+        context.RegisterSymbolAction(CheckWeakAndSection, SymbolKind.Method, SymbolKind.Field);
         context.RegisterSyntaxNodeAction(CheckImportClass, SyntaxKind.ClassDeclaration);
         context.RegisterSyntaxNodeAction(CheckMethod, SyntaxKind.MethodDeclaration);
         context.RegisterOperationAction(CheckUse, OperationKind.Invocation, OperationKind.FieldReference);
@@ -169,10 +173,48 @@ internal sealed class CInteropRule : SubsetRule
         }
     }
 
+    private static bool IsWeakPair(ExportSite first, ExportSite second, int count) =>
+        count == 2 && first.Weak != second.Weak && first.Signature == second.Signature;
+
+    private static void CheckWeakAndSection(SymbolAnalysisContext context)
+    {
+        ISymbol symbol = context.Symbol;
+        if (IsWeak(symbol) && ExportOf(symbol) is null)
+        {
+            context.ReportDiagnostic(Create(DiagnosticCode.CD6015, symbol.Locations[0]));
+        }
+
+        if (symbol is IFieldSymbol field && HasAttribute(field, SectionAttributeName) && HasAttribute(field, ThreadStaticAttributeName))
+        {
+            context.ReportDiagnostic(Create(DiagnosticCode.CD6016, symbol.Locations[0]));
+        }
+    }
+
+    private static bool HasAttribute(ISymbol symbol, string name) =>
+        symbol.GetAttributes().Any(attribute => attribute.AttributeClass?.ToDisplayString() == name);
+
+    private static bool IsWeak(ISymbol symbol) => HasAttribute(symbol, WeakAttributeName);
+
+    private static string SignatureOf(ISymbol symbol) => symbol switch
+    {
+        IMethodSymbol method => method.ReturnType.ToDisplayString() + "(" + string.Join(",", method.Parameters.Select(parameter => parameter.Type.ToDisplayString())) + ")",
+        IFieldSymbol field => field.Type.ToDisplayString(),
+        _ => symbol.Name,
+    };
+
+    private sealed class ExportSite(Location place, bool weak, string signature)
+    {
+        public Location Place { get; } = place;
+
+        public bool Weak { get; } = weak;
+
+        public string Signature { get; } = signature;
+    }
+
     private static AttributeData? ExportOf(ISymbol symbol) =>
         symbol.GetAttributes().FirstOrDefault(attribute => attribute.AttributeClass?.ToDisplayString() == ExportAttributeName);
 
-    private static void CollectExport(SyntaxNodeAnalysisContext context, ConcurrentDictionary<string, ConcurrentBag<Location>> names)
+    private static void CollectExport(SyntaxNodeAnalysisContext context, ConcurrentDictionary<string, ConcurrentBag<ExportSite>> names)
     {
         var declaration = (MethodDeclarationSyntax)context.Node;
         if (context.SemanticModel.GetDeclaredSymbol(declaration) is not { } method || ExportOf(method) is not { } export)
@@ -181,10 +223,10 @@ internal sealed class CInteropRule : SubsetRule
         }
 
         string name = export.ConstructorArguments.Length == 1 && export.ConstructorArguments[0].Value is string given ? given : method.Name;
-        names.GetOrAdd(name, _ => []).Add(declaration.Identifier.GetLocation());
+        names.GetOrAdd(name, _ => []).Add(new ExportSite(declaration.Identifier.GetLocation(), IsWeak(method), SignatureOf(method)));
     }
 
-    private static void CollectExportedDeclaration(SymbolAnalysisContext context, ConcurrentDictionary<string, ConcurrentBag<Location>> names)
+    private static void CollectExportedDeclaration(SymbolAnalysisContext context, ConcurrentDictionary<string, ConcurrentBag<ExportSite>> names)
     {
         ISymbol symbol = context.Symbol;
         if (symbol is INamedTypeSymbol { TypeKind: not (Microsoft.CodeAnalysis.TypeKind.Struct or Microsoft.CodeAnalysis.TypeKind.Enum) } || ExportOf(symbol) is not { } export)
@@ -193,7 +235,7 @@ internal sealed class CInteropRule : SubsetRule
         }
 
         string name = export.ConstructorArguments.Length == 1 && export.ConstructorArguments[0].Value is string given ? given : symbol.Name;
-        names.GetOrAdd(name, _ => []).Add(symbol.Locations[0]);
+        names.GetOrAdd(name, _ => []).Add(new ExportSite(symbol.Locations[0], IsWeak(symbol), SignatureOf(symbol)));
         if (symbol is IFieldSymbol field && !IsCType(field.Type))
         {
             context.ReportDiagnostic(Create(DiagnosticCode.CD6004, symbol.Locations[0]));

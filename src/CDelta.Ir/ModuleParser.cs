@@ -590,6 +590,7 @@ internal sealed class ModuleParser
         string? exportName = null;
         string? section = null;
         int alignment = 0;
+        bool globalWeak = false;
         while (true)
         {
             if (cursor.TryWord("mutable"))
@@ -610,6 +611,7 @@ internal sealed class ModuleParser
                 cursor.Expect('(');
                 exportName = cursor.ReadString();
                 cursor.Expect(')');
+                globalWeak = cursor.TryWord("weak");
             }
             else if (cursor.TryWord("section"))
             {
@@ -638,6 +640,7 @@ internal sealed class ModuleParser
         {
             Section = section is null ? StringId.None : _module.Intern(section),
             Alignment = alignment,
+            ExportWeak = globalWeak,
         };
     }
 
@@ -688,6 +691,7 @@ internal sealed class ModuleParser
         LinkageKind linkage = LinkageKind.Internal;
         string? exportName = null;
         bool weak = false;
+        string? functionSection = null;
         bool macroTemplate = false;
         InlineKind inline = InlineKind.Default;
         SafetyOverride safety = SafetyOverride.Default;
@@ -715,6 +719,10 @@ internal sealed class ModuleParser
                 macroTemplate = cursor.TryWord("template");
                 exportName = cursor.ReadString();
             }
+            else if (cursor.TryWord("section"))
+            {
+                functionSection = cursor.ReadString();
+            }
             else if (cursor.TryWord("inline"))
             {
                 inline = cursor.ReadWord() == "always" ? InlineKind.Always : InlineKind.Never;
@@ -733,7 +741,7 @@ internal sealed class ModuleParser
         SourceSpan span = ParseSpan(cursor);
         FunctionId id = _builder.DeclareFunction(key, key, span, origin, parameters, variadic, result, conv, linkage, exportName, [.. attributes.Select(a => a.Name)], returnMode);
         ApplyAttributeArguments(_module.Functions[id.Index].Attributes, attributes);
-        _module.Functions[id.Index] = _module.Functions[id.Index] with { Inline = inline, Safety = safety, ExportWeak = weak, MacroTemplate = macroTemplate };
+        _module.Functions[id.Index] = _module.Functions[id.Index] with { Inline = inline, Safety = safety, ExportWeak = weak, MacroTemplate = macroTemplate, Section = functionSection is null ? StringId.None : _module.Intern(functionSection) };
         _builder.SetTypeParams(id, typeParams);
         return id;
     }

@@ -16,6 +16,8 @@ public sealed partial class Instantiator
     private readonly Dictionary<string, FunctionId> _mapped = [];
     private readonly Dictionary<int, Body?> _bodies = [];
     private readonly Dictionary<int, GlobalId> _globals = [];
+    private readonly Dictionary<int, int> _strongFunctions = [];
+    private readonly Dictionary<int, int> _strongGlobals = [];
     private readonly Queue<Instance> _pending = new();
     private int _depth;
     private Dictionary<string, ImplDecl>? _impls;
@@ -32,6 +34,48 @@ public sealed partial class Instantiator
         _destination = new Module(source.Name) { Stage = ModuleStage.Instantiated };
         _builder = new ModuleBuilder(_destination);
         _remap = new ModuleRemapper(source, _destination);
+        FindStrongReplacements();
+    }
+
+    private void FindStrongReplacements()
+    {
+        var strongFunctions = new Dictionary<string, int>();
+        for (int i = 0; i < _source.Functions.Count; i++)
+        {
+            FunctionDecl function = _source.Functions[i];
+            if (function.Linkage == LinkageKind.Export && !function.ExportWeak)
+            {
+                strongFunctions[_source.Text(function.ExportName)] = i;
+            }
+        }
+
+        for (int i = 0; i < _source.Functions.Count; i++)
+        {
+            FunctionDecl function = _source.Functions[i];
+            if (function.Linkage == LinkageKind.Export && function.ExportWeak && strongFunctions.TryGetValue(_source.Text(function.ExportName), out int strong))
+            {
+                _strongFunctions[i] = strong;
+            }
+        }
+
+        var strongGlobals = new Dictionary<string, int>();
+        for (int i = 0; i < _source.Globals.Count; i++)
+        {
+            GlobalDecl global = _source.Globals[i];
+            if (global.Linkage == LinkageKind.Export && !global.ExportWeak)
+            {
+                strongGlobals[_source.Text(global.ExportName)] = i;
+            }
+        }
+
+        for (int i = 0; i < _source.Globals.Count; i++)
+        {
+            GlobalDecl global = _source.Globals[i];
+            if (global.Linkage == LinkageKind.Export && global.ExportWeak && strongGlobals.TryGetValue(_source.Text(global.ExportName), out int strong))
+            {
+                _strongGlobals[i] = strong;
+            }
+        }
     }
 
     public Module Run(IReadOnlyList<FunctionId> roots)
@@ -114,6 +158,11 @@ public sealed partial class Instantiator
 
     private FunctionId Reach(FunctionId id, IReadOnlyList<TypeId> typeArguments)
     {
+        if (_strongFunctions.TryGetValue(id.Index, out int strongFunction))
+        {
+            id = new FunctionId(strongFunction);
+        }
+
         string instanceKey = id.Index + "|" + string.Join(",", typeArguments.Select(argument => argument.Index));
         if (_mapped.TryGetValue(instanceKey, out FunctionId existing))
         {
@@ -184,6 +233,7 @@ public sealed partial class Instantiator
             Inline = declaration.Inline,
             Safety = declaration.Safety,
             ExportWeak = declaration.ExportWeak,
+            Section = _remap.String(declaration.Section),
             MacroTemplate = declaration.MacroTemplate,
         };
         for (int i = 0; i < declaration.Attributes.Count; i++)
@@ -223,6 +273,11 @@ public sealed partial class Instantiator
 
     private GlobalId ReachGlobal(GlobalId id)
     {
+        if (_strongGlobals.TryGetValue(id.Index, out int strongGlobal))
+        {
+            id = new GlobalId(strongGlobal);
+        }
+
         if (_globals.TryGetValue(id.Index, out GlobalId existing))
         {
             return existing;
@@ -244,6 +299,7 @@ public sealed partial class Instantiator
         {
             Section = _remap.String(declaration.Section),
             Alignment = declaration.Alignment,
+            ExportWeak = declaration.ExportWeak,
         };
         _globals.Add(id.Index, created);
         return created;

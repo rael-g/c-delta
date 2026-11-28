@@ -14,6 +14,7 @@ public readonly record struct FunctionDecl(
     LinkageKind Linkage,
     StringId ExportName,
     bool ExportWeak,
+    StringId Section,
     InlineKind Inline,
     SafetyOverride Safety,
     IdRange TypeParams = default,

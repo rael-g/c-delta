@@ -13,4 +13,5 @@ public readonly record struct GlobalDecl(
     LinkageKind Linkage,
     StringId ExportName,
     StringId Section,
-    int Alignment);
+    int Alignment,
+    bool ExportWeak = false);

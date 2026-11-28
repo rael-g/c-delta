@@ -3,9 +3,9 @@ using System;
 namespace CDelta;
 
 [AttributeUsage(AttributeTargets.Method | AttributeTargets.Field)]
-public sealed class LinkageAttribute : Attribute
+public sealed class SectionAttribute : Attribute
 {
-    public LinkageAttribute(LinkageKind kind)
+    public SectionAttribute(string name)
     {
     }
 }

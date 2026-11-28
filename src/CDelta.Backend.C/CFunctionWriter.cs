@@ -40,12 +40,24 @@ internal sealed partial class CFunctionWriter(
             text.Append(interrupt).Append(' ');
         }
 
+        bool weak = function.Linkage == LinkageKind.Export && function.ExportWeak;
+        if (weak)
+        {
+            text.Append("CD_WEAK ");
+        }
+
+        if (!function.Section.IsNone)
+        {
+            text.Append("CD_SECTION_FN(").Append(CConstants.Quote(module.Text(function.Section))).Append(") ");
+        }
+
         if (function.Linkage == LinkageKind.Internal)
         {
             text.Append("static ");
         }
 
-        text.Append(CTypes.Spell(module, names, function.Return)).Append(' ').Append(names.Function(id)).Append('(');
+        string functionName = weak && withNames ? "CD_WEAK_NAME(" + names.Function(id) + ")" : names.Function(id);
+        text.Append(CTypes.Spell(module, names, function.Return)).Append(' ').Append(functionName).Append('(');
         if (function.Params.Count == 0 && !function.Variadic)
         {
             text.Append("void");
@@ -138,7 +150,13 @@ internal sealed partial class CFunctionWriter(
             WriteTerminator(block.Terminator!.Value);
         }
 
-        return _text.Append("}\n").ToString();
+        _text.Append("}\n");
+        if (_function.Linkage == LinkageKind.Export && _function.ExportWeak)
+        {
+            _text.Append("CD_WEAK_ALIAS(").Append(names.Function(id)).Append(")\n");
+        }
+
+        return _text.ToString();
     }
 
     private bool[] UnreadLocals()

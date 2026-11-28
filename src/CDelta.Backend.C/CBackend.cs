@@ -33,6 +33,11 @@ public static class CBackend
         {
             text.Append('\n').Append(CPrelude.ExportMarker);
         }
+        if (UsesLinkageMarkers(module))
+        {
+            text.Append('\n').Append(CPrelude.LinkageMarkers);
+        }
+
         if (state.UsesUnusedMarker)
         {
             text.Append('\n').Append(CPrelude.UnusedMarker);
@@ -410,6 +415,10 @@ public static class CBackend
         return false;
     }
 
+    private static bool UsesLinkageMarkers(Module module) =>
+        module.Functions.Any(f => !f.Section.IsNone || f is { Linkage: LinkageKind.Export, ExportWeak: true })
+        || module.Globals.Any(g => !g.Section.IsNone || g is { Linkage: LinkageKind.Export, ExportWeak: true });
+
     private static string GlobalText(Module module, CNames names, GlobalId id, bool exportMarker)
     {
         GlobalDecl global = module.Globals[id.Index];
@@ -420,7 +429,11 @@ public static class CBackend
             return "extern " + type + " " + name + ";\n";
         }
 
+        string section = global.Section.IsNone ? string.Empty
+            : (global.Mutable ? "CD_SECTION_DATA(" : "CD_SECTION_RODATA(") + CConstants.Quote(module.Text(global.Section)) + ") ";
         string storage = (exportMarker && global.Linkage == LinkageKind.Export ? "CD_EXPORT " : string.Empty)
+            + (global.Linkage == LinkageKind.Export && global.ExportWeak ? "CD_WEAK " : string.Empty)
+            + section
             + (global.Linkage == LinkageKind.Internal ? "static " : string.Empty)
             + (global.ThreadLocal ? "_Thread_local " : string.Empty)
             + (global.Alignment > 0 && global.Alignment > CLayout.AlignmentOf(module, global.Type) ? "_Alignas(" + global.Alignment + ") " : string.Empty);
