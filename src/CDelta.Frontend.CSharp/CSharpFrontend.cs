@@ -180,6 +180,24 @@ public sealed class CSharpFrontend : IBodyProvider
         Module module = Module;
         TypeId type;
         ConstId initializer;
+        int importId = ImportIdOf(field.ContainingType);
+        if (importId >= 0 && !field.IsConst)
+        {
+            GlobalId imported = Builder.DeclareGlobal(
+                field.GetDocumentationCommentId()![2..],
+                field.ContainingType.ToDisplayString(_typeFormat) + "." + field.Name,
+                SpanOf(location),
+                new Origin(OriginKind.CHeader, StringId.None, importId, StringId.None, module.Intern(CNameOf(field))),
+                _types.Map(field.Type, location),
+                !field.IsReadOnly,
+                false,
+                ConstId.None,
+                LinkageKind.Extern,
+                null);
+            _globals.Add(field, imported);
+            return imported;
+        }
+
         if (field.Type is IArrayTypeSymbol array)
         {
             (type, initializer) = ArrayGlobal(field, array, location);
