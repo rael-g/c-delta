@@ -4,6 +4,33 @@ public static class IrTypes
 {
     public const string MacroTypeArgumentsAttribute = "cdelta.TypeArgs";
 
+    public const string InterruptAttribute = "cdelta.Interrupt";
+
+    public const string InterruptKindArgument = "kind";
+
+    public static int? InterruptKindOf(Module module, FunctionDecl function)
+    {
+        for (int i = 0; i < function.Attributes.Count; i++)
+        {
+            AttributeNode attribute = module.Attributes[function.Attributes.Start + i];
+            if (module.Text(attribute.Name) != InterruptAttribute)
+            {
+                continue;
+            }
+
+            for (int j = 0; j < attribute.Args.Count; j++)
+            {
+                AttributeArg argument = module.AttributeArgs[attribute.Args.Start + j];
+                if (!argument.Name.IsNone && module.Text(argument.Name) == InterruptKindArgument)
+                {
+                    return (int)module.Constants[argument.Value.Index].Value;
+                }
+            }
+        }
+
+        return null;
+    }
+
     public static TypeKind ScalarKind(Module module, TypeId type)
     {
         TypeNode node = module.Types[type.Index];

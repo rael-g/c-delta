@@ -162,6 +162,24 @@ public sealed partial class Instantiator
             ExportWeak = declaration.ExportWeak,
             MacroTemplate = declaration.MacroTemplate,
         };
+        for (int i = 0; i < declaration.Attributes.Count; i++)
+        {
+            AttributeNode source = _source.Attributes[declaration.Attributes.Start + i];
+            if (source.Args.Count == 0)
+            {
+                continue;
+            }
+
+            var copied = new List<(string? Name, ConstId Value)>();
+            for (int j = 0; j < source.Args.Count; j++)
+            {
+                AttributeArg argument = _source.AttributeArgs[source.Args.Start + j];
+                copied.Add((argument.Name.IsNone ? null : _source.Text(argument.Name), _remap.Constant(argument.Value)));
+            }
+
+            _builder.SetAttributeArguments(_destination.Functions[created.Index].Attributes, i, copied);
+        }
+
         if (macroInstance)
         {
             var named = new List<(string? Name, ConstId Value)>();

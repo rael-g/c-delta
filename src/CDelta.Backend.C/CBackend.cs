@@ -51,10 +51,10 @@ public static class CBackend
         if (state.UsesTrace)
         {
             bool printed = options.LinkLibC && (state.UsesPanic && handler is null || state.UsesReport || state.UsesTracePrint);
-            text.Append('\n').Append(CPrelude.TraceCounter);
+            text.Append('\n').Append(ThreadLocalFor(CPrelude.TraceCounter, options));
             if (state.UsesTracePush || printed)
             {
-                text.Append(CPrelude.TraceRing);
+                text.Append(ThreadLocalFor(CPrelude.TraceRing, options));
             }
 
             if (state.UsesTracePush)
@@ -223,10 +223,15 @@ public static class CBackend
             text.Append('\n').Append(globals);
         }
 
-        text.Append(definitions);
+        text.Append(definitions.ToString()
+            .Replace(CFunctionWriter.TraceSaveMarker, state.UsesTrace ? "uint32_t cd_trace_saved = cd_trace_len;" : string.Empty)
+            .Replace(CFunctionWriter.TraceRestoreMarker, state.UsesTrace ? "cd_trace_len = cd_trace_saved;" : string.Empty));
         string? libc = (defaultPanic || report || tracePrinted) && options.LinkLibC ? CPrelude.LibcUnit : null;
         return new CBackendOutput(text.ToString(), libc, CHeaderWriter.Write(module, names, options.PackageName));
     }
+
+    private static string ThreadLocalFor(string text, BackendOptions options) =>
+        options.LinkLibC ? text : text.Replace("_Thread_local ", string.Empty, StringComparison.Ordinal);
 
     public static string TableName(int impl) => "cd_vtable_" + impl;
 

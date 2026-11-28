@@ -64,6 +64,7 @@ internal sealed class CInteropRule : SubsetRule
 
         CheckExport(context, declaration, method);
         CheckMacroTemplate(context, declaration, method);
+        CheckInterrupt(context, declaration, method);
         if (Syntax.HasAttribute(method, "CDelta.CMacroAttribute") && !(method.IsStatic && method.IsExtern))
         {
             context.ReportDiagnostic(Create(DiagnosticCode.CD6008, declaration.Identifier.GetLocation()));
@@ -103,6 +104,15 @@ internal sealed class CInteropRule : SubsetRule
         if (used is not null && Syntax.HasAttribute(used, "CDelta.UnsupportedAttribute"))
         {
             context.ReportDiagnostic(Create(DiagnosticCode.CD6003, context.Operation.Syntax.GetLocation()));
+        }
+    }
+
+    private static void CheckInterrupt(SyntaxNodeAnalysisContext context, MethodDeclarationSyntax declaration, IMethodSymbol method)
+    {
+        bool handler = method.GetAttributes().Any(attribute => attribute.AttributeClass?.ToDisplayString() == "CDelta.InterruptAttribute");
+        if (handler && !(method.IsStatic && method.ReturnsVoid && method.Parameters.Length == 0))
+        {
+            context.ReportDiagnostic(Create(DiagnosticCode.CD6013, declaration.Identifier.GetLocation()));
         }
     }
 

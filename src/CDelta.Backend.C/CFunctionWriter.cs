@@ -35,6 +35,11 @@ internal sealed partial class CFunctionWriter(
             text.Append("CD_EXPORT ");
         }
 
+        if (InterruptAttributeText(module, function) is { } interrupt)
+        {
+            text.Append(interrupt).Append(' ');
+        }
+
         if (function.Linkage == LinkageKind.Internal)
         {
             text.Append("static ");
@@ -78,6 +83,19 @@ internal sealed partial class CFunctionWriter(
         return text.Append(')').ToString();
     }
 
+    public const string TraceSaveMarker = "@@TRACE_SAVE@@";
+
+    public const string TraceRestoreMarker = "@@TRACE_RESTORE@@";
+
+    private static string? InterruptAttributeText(Module module, FunctionDecl function) =>
+        IrTypes.InterruptKindOf(module, function) switch
+        {
+            0 => "__attribute__((interrupt(\"IRQ\")))",
+            1 => "__attribute__((interrupt(\"machine\")))",
+            2 => "__attribute__((interrupt(\"supervisor\")))",
+            _ => null,
+        };
+
     public string Write()
     {
         _locals = NameLocals();
@@ -96,6 +114,11 @@ internal sealed partial class CFunctionWriter(
                 _text.Append(Indent).Append(CTypes.Spell(module, names, type)).Append(' ').Append(_locals[i])
                     .Append(unread[i] ? " CD_UNUSED" : string.Empty).Append(";\n");
             }
+        }
+
+        if (IrTypes.InterruptKindOf(module, _function) is not null)
+        {
+            _text.Append(Indent).Append(TraceSaveMarker).Append('\n');
         }
 
         HashSet<int> targets = BranchTargets();
@@ -991,6 +1014,11 @@ internal sealed partial class CFunctionWriter(
                 Statement(cases.Append("default: goto bb").Append(terminator.Else.Index).Append("; }").ToString());
                 break;
             case TermKind.Return:
+                if (IrTypes.InterruptKindOf(module, _function) is not null)
+                {
+                    Statement(TraceRestoreMarker);
+                }
+
                 Statement(terminator.Operand.IsNone ? "return;" : "return " + OperandText(terminator.Operand) + ";");
                 break;
             case TermKind.Unreachable:

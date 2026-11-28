@@ -18,6 +18,7 @@ public sealed class CSharpFrontend : IBodyProvider
     private const string PanicHandlerAttribute = "cdelta.PanicHandler";
     private const string ExportAttribute = "cdelta.Export";
     private const string ExportType = "CDelta.ExportAttribute";
+    private const string InterruptType = "CDelta.InterruptAttribute";
     private const string LinkageType = "CDelta.LinkageAttribute";
     private const int WeakLinkage = 1;
     private const string PanicHandlerType = "CDelta.PanicHandlerAttribute";
@@ -694,6 +695,12 @@ public sealed class CSharpFrontend : IBodyProvider
             }
         }
 
+        AttributeData? interrupt = method.GetAttributes().FirstOrDefault(a => a.AttributeClass?.ToDisplayString() == InterruptType);
+        if (interrupt is not null)
+        {
+            attributes = [.. attributes, IrTypes.InterruptAttribute];
+        }
+
         FunctionId id = Builder.DeclareFunction(
             key,
             name,
@@ -710,6 +717,14 @@ public sealed class CSharpFrontend : IBodyProvider
         if (macro)
         {
             module.Functions[id.Index] = module.Functions[id.Index] with { MacroTemplate = macroTemplate };
+        }
+
+        if (interrupt is { ConstructorArguments: [{ Value: int kind }] })
+        {
+            Builder.SetAttributeArguments(
+                module.Functions[id.Index].Attributes,
+                attributes.Count - 1,
+                [("kind", Builder.IntConstant(Builder.Primitive(TypeKind.I32), kind))]);
         }
 
         if (linkage == LinkageKind.Export && IsWeak(method))
