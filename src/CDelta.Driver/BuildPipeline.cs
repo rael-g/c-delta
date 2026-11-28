@@ -142,7 +142,7 @@ public sealed class BuildPipeline(IProcessRunner runner, Func<string, string?> e
         bool debugInfo = mode is BuildMode.Debug or BuildMode.ReleaseSafe;
         bool library = plan is { OutputType: LibraryOutputType };
         bool shared = library && plan!.LibraryKind == SharedKind;
-        CBackendOutput generated = CBackend.Generate(final, new BackendOptions(debugInfo, true, shared, packageName));
+        CBackendOutput generated = CBackend.Generate(final, new BackendOptions(debugInfo, true, library, packageName));
         string cPath = Path.Combine(intermediate, packageName + ".c");
         File.WriteAllText(cPath, generated.Program);
         var sources = new List<string> { cPath };
@@ -223,12 +223,22 @@ public sealed class BuildPipeline(IProcessRunner runner, Func<string, string?> e
             objectPaths.Add(objectPath);
         }
 
-        string output = options.OutputPath ?? (plan is null ? DefaultOutput(packageName, target) : ProjectOutput(plan, target, mode));
+        LibraryLayout? layout = library
+            ? new LibraryLayout(Path.GetFullPath(options.OutputPath ?? ProjectPrefix(plan!, target, mode)), packageName, plan!.Version, shared, target)
+            : null;
+        string output = layout?.Artifact ?? options.OutputPath ?? (plan is null ? DefaultOutput(packageName, target) : ProjectOutput(plan, target, mode));
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(output))!);
+        if (layout is not null)
+        {
+            Directory.CreateDirectory(layout.IncludeDirectory);
+            Directory.CreateDirectory(Path.GetDirectoryName(layout.ImportLibrary ?? output)!);
+        }
+
         List<NativeLibrary> natives = [.. (plan?.Libraries ?? []).Select(l => new NativeLibrary(l.Name, l.Static))];
+        List<string> linkerArguments = [.. plan?.LinkerArgs ?? [], .. layout?.LinkerArguments ?? []];
         ToolResult linked = library && !shared
             ? toolchain.Archive(new ArchiveRequest(objectPaths, output, target))
-            : toolchain.Link(new LinkRequest(objectPaths, output, target, optimize, LibrariesOf(final), natives, plan?.LibraryDirectories ?? [], plan?.CppSources.Count > 0, plan?.EntrySymbol, plan?.LinkerScript, plan?.LinkerArgs, shared));
+            : toolchain.Link(new LinkRequest(objectPaths, output, target, optimize, LibrariesOf(final), natives, plan?.LibraryDirectories ?? [], plan?.CppSources.Count > 0, plan?.EntrySymbol, plan?.LinkerScript, linkerArguments, shared));
         Trace(options, linked, messages);
         if (linked.ExitCode != 0)
         {
@@ -238,8 +248,27 @@ public sealed class BuildPipeline(IProcessRunner runner, Func<string, string?> e
 
         if (headerPath is not null)
         {
-            File.Copy(headerPath, Path.Combine(Path.GetDirectoryName(Path.GetFullPath(output))!, packageName + ".h"), true);
+            string headerTarget = layout?.Header ?? Path.Combine(Path.GetDirectoryName(Path.GetFullPath(output))!, packageName + ".h");
+            File.Copy(headerPath, headerTarget, true);
             sources.Add(headerPath);
+        }
+
+        if (layout is not null)
+        {
+            WritePackage(layout, plan!, toolchain);
+        }
+
+        if (options.EmitC && library)
+        {
+            string lists = Path.Combine(intermediate, "CMakeLists.txt");
+            List<string> listed = [.. sources.Where(s => s.EndsWith(".c", StringComparison.Ordinal)).Select(s => Path.GetFileName(s))];
+            foreach (string extra in plan!.CSources.Select(c => c.Path).Concat(plan.CppSources.Select(c => c.Path)))
+            {
+                listed.Add(Path.GetRelativePath(intermediate, extra).Replace('\\', '/'));
+            }
+
+            File.WriteAllText(lists, LibraryPackage.CMakeLists(packageName, plan.Version, listed, plan.CppSources.Count > 0, plan.Libraries));
+            sources.Add(lists);
         }
 
         if (options.EmitC)
@@ -257,6 +286,20 @@ public sealed class BuildPipeline(IProcessRunner runner, Func<string, string?> e
 
         return output;
     }
+
+    private static void WritePackage(LibraryLayout layout, ProjectPlan plan, IToolchainProvider toolchain)
+    {
+        string? cppLibrary = plan.CppSources.Count > 0 ? toolchain.CppLibrary : null;
+        Directory.CreateDirectory(layout.CMakeDirectory);
+        Directory.CreateDirectory(Path.GetDirectoryName(layout.PkgConfigFile)!);
+        File.WriteAllText(Path.Combine(layout.CMakeDirectory, layout.PackageName + "Config.cmake"), LibraryPackage.CMakeConfig(layout, plan.Libraries, cppLibrary));
+        File.WriteAllText(Path.Combine(layout.CMakeDirectory, layout.PackageName + "ConfigVersion.cmake"), LibraryPackage.CMakeVersion(layout));
+        File.WriteAllText(layout.PkgConfigFile, LibraryPackage.PkgConfig(layout, plan.Libraries, cppLibrary));
+        layout.CreateLinks();
+    }
+
+    private static string ProjectPrefix(ProjectPlan plan, string target, BuildMode mode) =>
+        Path.Combine(plan.Directory, "bin", mode == BuildMode.Debug ? "Debug" : "Release", target);
 
     private static void Trace(CompilerOptions options, ToolResult result, List<string> messages)
     {

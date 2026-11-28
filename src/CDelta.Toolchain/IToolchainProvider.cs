@@ -6,6 +6,8 @@ public interface IToolchainProvider
 
     string Executable { get; }
 
+    string CppLibrary { get; }
+
     bool SupportsTarget(string target);
 
     bool MeetsMinimumVersion(out string version);

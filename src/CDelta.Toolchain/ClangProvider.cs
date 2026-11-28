@@ -8,6 +8,8 @@ public sealed class ClangProvider(IProcessRunner runner, string executable) : IT
 
     public string Executable { get; } = executable;
 
+    public string CppLibrary => "stdc++";
+
     public bool SupportsTarget(string target) => TargetTriples.Clang(target) is not null;
 
     public bool MeetsMinimumVersion(out string version)

@@ -12,14 +12,15 @@ public sealed record ProjectPlan(
     IReadOnlyList<(string Path, string Flags)> CppSources,
     IReadOnlyList<string> IncludeDirectories,
     IReadOnlyList<string> Defines,
-    IReadOnlyList<(string Name, bool Static)> Libraries,
+    IReadOnlyList<(string Name, bool Static, string? PkgConfig)> Libraries,
     IReadOnlyList<string> LibraryDirectories,
     IReadOnlyList<(string Path, string Flags)> AsmSources,
     string? EntrySymbol,
     string? LinkerScript,
     IReadOnlyList<string> LinkerArgs,
     string? OutputType = null,
-    string? LibraryKind = null)
+    string? LibraryKind = null,
+    string Version = "1.0.0")
 {
     public string Directory => System.IO.Path.GetDirectoryName(ProjectPath)!;
 }

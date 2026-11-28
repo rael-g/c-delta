@@ -10,6 +10,8 @@ public sealed class ZigProvider(IProcessRunner runner, string executable) : IToo
 
     public string Executable { get; } = executable;
 
+    public string CppLibrary => "c++";
+
     public bool SupportsTarget(string target) => TargetTriples.Zig(target) is not null;
 
     public bool MeetsMinimumVersion(out string version)

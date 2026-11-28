@@ -3,29 +3,59 @@ set -euo pipefail
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 cc="${CC:-clang}"
+triple=x86_64-linux-gnu
 
-$CDC build static/export-static.csproj
-test -f static/bin/Debug/x86_64-linux-gnu/libgeometry.a
-test -f static/bin/Debug/x86_64-linux-gnu/geometry.h
-grep -q "geo_distance2" static/bin/Debug/x86_64-linux-gnu/geometry.h
-grep -q "The squared distance between two points." static/bin/Debug/x86_64-linux-gnu/geometry.h
-grep -q "A point in the plane." static/bin/Debug/x86_64-linux-gnu/geometry.h
-$cc -Istatic/bin/Debug/x86_64-linux-gnu consumer.c static/bin/Debug/x86_64-linux-gnu/libgeometry.a -o "$work/with-static"
-set +e
-"$work/with-static"
-status=$?
-set -e
-test "$status" = 48
+check_run() {
+    set +e
+    "$1"
+    status=$?
+    set -e
+    test "$status" = 48
+}
+
+$CDC build static/export-static.csproj --emit-c
+static="$PWD/static/bin/Debug/$triple"
+test -f "$static/include/geometry.h"
+test -f "$static/lib/libgeometry.a"
+test -f "$static/lib/cmake/geometry/geometryConfig.cmake"
+test -f "$static/lib/cmake/geometry/geometryConfigVersion.cmake"
+test -f "$static/lib/pkgconfig/geometry.pc"
+grep -q "The squared distance between two points." "$static/include/geometry.h"
+grep -q "A point in the plane." "$static/include/geometry.h"
+
+$cc consumer.c $(PKG_CONFIG_PATH="$static/lib/pkgconfig" pkg-config --cflags --libs geometry) -o "$work/with-pkg-config"
+check_run "$work/with-pkg-config"
+
+cmake -S consumer -B "$work/cmake-static" -DCMAKE_PREFIX_PATH="$static" -DCMAKE_C_COMPILER="$cc" > /dev/null
+cmake --build "$work/cmake-static" > /dev/null
+check_run "$work/cmake-static/consumer"
+
+test -f static/obj/cdelta/CMakeLists.txt
+mkdir "$work/vendor"
+cat > "$work/vendor/CMakeLists.txt" <<VENDOR
+cmake_minimum_required(VERSION 3.15)
+project(vendor C)
+add_subdirectory("$PWD/static/obj/cdelta" geometry)
+add_executable(vendor "$PWD/consumer.c")
+target_link_libraries(vendor PRIVATE geometry::geometry)
+VENDOR
+cmake -S "$work/vendor" -B "$work/vendor-build" -DCMAKE_C_COMPILER="$cc" > /dev/null
+cmake --build "$work/vendor-build" > /dev/null
+check_run "$work/vendor-build/vendor"
 
 $CDC build shared/export-shared.csproj
-test -f shared/bin/Debug/x86_64-linux-gnu/libgeometry.so
-visible="$(nm -D --defined-only shared/bin/Debug/x86_64-linux-gnu/libgeometry.so | awk '{print $3}' | grep -E '^(geo_|Clamp|cd_)' | sort | tr '\n' ' ')"
+shared="$PWD/shared/bin/Debug/$triple"
+test -f "$shared/lib/libgeometry.so.1.0.0"
+test -L "$shared/lib/libgeometry.so.1"
+test -L "$shared/lib/libgeometry.so"
+readelf -d "$shared/lib/libgeometry.so.1.0.0" | grep -q "Library soname: \[libgeometry.so.1\]"
+visible="$(nm -D --defined-only "$shared/lib/libgeometry.so.1.0.0" | awk '{print $3}' | grep -E '^(geo_|Clamp|cd_)' | sort | tr '\n' ' ')"
 test "$visible" = "Clamp geo_distance2 geo_limit geo_scale geo_twice "
-$cc -Ishared/bin/Debug/x86_64-linux-gnu consumer.c -Lshared/bin/Debug/x86_64-linux-gnu -lgeometry -Wl,-rpath,"$PWD/shared/bin/Debug/x86_64-linux-gnu" -o "$work/with-shared"
-set +e
-"$work/with-shared"
-status=$?
-set -e
-test "$status" = 48
+$cc consumer.c $(PKG_CONFIG_PATH="$shared/lib/pkgconfig" pkg-config --cflags --libs geometry) -Wl,-rpath,"$shared/lib" -o "$work/with-shared"
+check_run "$work/with-shared"
+
+cmake -S consumer -B "$work/cmake-shared" -DCMAKE_PREFIX_PATH="$shared" -DCMAKE_C_COMPILER="$cc" > /dev/null
+cmake --build "$work/cmake-shared" > /dev/null
+check_run "$work/cmake-shared/consumer"
 
 rm -rf static/obj static/bin shared/obj shared/bin
