@@ -460,6 +460,9 @@ internal sealed class TypeMapper(ModuleBuilder builder, Func<Location, SourceSpa
 
     public static bool IsSpanLike(ITypeSymbol? type) => IsSpan(type) || IsReadOnlySpan(type);
 
+    public static bool IsCLong(ITypeSymbol? type) =>
+        type is INamedTypeSymbol { Name: "CLong" or "CULong", ContainingNamespace: { Name: "InteropServices" } };
+
     public static bool IsNullable(ITypeSymbol? type) => type?.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T;
 
     private static bool IsVoidStruct(ITypeSymbol type) =>

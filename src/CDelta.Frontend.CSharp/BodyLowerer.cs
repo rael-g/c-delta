@@ -728,6 +728,9 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
                 return LowerFixedInitializer(fixedInitializer);
             case IOperation { Kind: OperationKind.None } stackAllocation when stackAllocation.Syntax is StackAllocArrayCreationExpressionSyntax:
                 return LowerStackAlloc(stackAllocation);
+            case IPropertyReferenceOperation { Property.Name: "Value", Instance: { } longValue } when TypeMapper.IsCLong(longValue.Type):
+                TypeId machineInteger = frontend.Types.Map(operation.Type!, operation.Syntax.GetLocation());
+                return Emit(machineInteger, _f.Cast(CastKind.IntInt, ArithMode.Wrap, Snapshot(LowerValue(longValue), SpanOf(operation)), machineInteger), SpanOf(operation));
             case IPropertyReferenceOperation { Instance: not null } nullableMember when TypeMapper.IsNullable(nullableMember.Instance.Type):
                 return LowerNullableMember(nullableMember);
             case IConversionOperation { Operand.Type: not null } fromNullable when TypeMapper.IsNullable(fromNullable.Operand.Type) && !TypeMapper.IsNullable(fromNullable.Type):
@@ -2078,6 +2081,13 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
         if (constructor is not null && TypeMapper.IsSpanLike(constructor.ContainingType) && creation.Arguments.Length == 2)
         {
             return LowerSpanFromPointer(creation, type, span);
+        }
+
+        if (constructor is not null && TypeMapper.IsCLong(constructor.ContainingType) && creation.Arguments.Length == 1)
+        {
+            ITypeSymbol argumentType = creation.Arguments[0].Value.Type!;
+            bool wide = argumentType.SpecialType is SpecialType.System_IntPtr or SpecialType.System_UIntPtr;
+            return Emit(type, _f.Cast(CastKind.IntInt, wide ? ArithMode.Trap : ArithMode.Wrap, LowerValue(creation.Arguments[0].Value), type), span);
         }
 
         if (constructor is not null && TypeMapper.IsNullable(constructor.ContainingType) && creation.Arguments.Length == 1)

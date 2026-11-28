@@ -59,6 +59,13 @@ static unsafe class Program
             }
         }
 
-        return packedLength < Size ? 42 : 6;
+        CULong bound = Z.compressBound(new CULong((nuint)Size));
+        CULong shortened = new CULong((nuint)(Size + Slack));
+        if ((int)bound.Value < packedLength || Z.compress(packed, &shortened, original, new CULong((nuint)Size)) != Z.Z_OK)
+        {
+            return 6;
+        }
+
+        return (int)shortened.Value == packedLength ? 42 : 7;
     }
 }
