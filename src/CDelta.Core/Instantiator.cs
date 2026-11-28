@@ -133,6 +133,12 @@ public sealed partial class Instantiator
             attributes.Add(_source.Text(_source.Attributes[declaration.Attributes.Start + i].Name));
         }
 
+        bool macroInstance = declaration.Linkage == LinkageKind.CMacro && typeArguments.Count > 0;
+        if (macroInstance)
+        {
+            attributes.Add(IrTypes.MacroTypeArgumentsAttribute);
+        }
+
         string instanceName = typeArguments.Count == 0
             ? _source.Text(declaration.Key)
             : _source.Text(declaration.Key) + "<" + string.Join(", ", typeArguments.Select(argument => IrPrinter.TypeText(_destination, argument))) + ">";
@@ -154,7 +160,19 @@ public sealed partial class Instantiator
             Inline = declaration.Inline,
             Safety = declaration.Safety,
             ExportWeak = declaration.ExportWeak,
+            MacroTemplate = declaration.MacroTemplate,
         };
+        if (macroInstance)
+        {
+            var named = new List<(string? Name, ConstId Value)>();
+            for (int i = 0; i < typeArguments.Count; i++)
+            {
+                named.Add((_source.Text(_source.TypeParams[declaration.TypeParams.Start + i]), _builder.TypeConstant(typeArguments[i])));
+            }
+
+            _builder.SetAttributeArguments(_destination.Functions[created.Index].Attributes, attributes.Count - 1, named);
+        }
+
         _remap.Bindings = saved;
         _mapped.Add(instanceKey, created);
         _pending.Enqueue(new Instance(id, created, bindings, depth));

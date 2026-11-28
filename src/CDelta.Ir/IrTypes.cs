@@ -2,6 +2,8 @@ namespace CDelta.Ir;
 
 public static class IrTypes
 {
+    public const string MacroTypeArgumentsAttribute = "cdelta.TypeArgs";
+
     public static TypeKind ScalarKind(Module module, TypeId type)
     {
         TypeNode node = module.Types[type.Index];

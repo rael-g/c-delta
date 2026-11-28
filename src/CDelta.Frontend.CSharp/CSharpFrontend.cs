@@ -144,8 +144,7 @@ public sealed class CSharpFrontend : IBodyProvider
             return Closures.ThunkBody(function);
         }
 
-        IMethodSymbol method = _symbols[function.Index];
-        if (method.IsExtern)
+        if (_symbols[function.Index] is not { } method || method.IsExtern)
         {
             return null;
         }
@@ -395,6 +394,50 @@ public sealed class CSharpFrontend : IBodyProvider
     internal static string ExportNameOf(IMethodSymbol method) =>
         ExportAttributeOf(method) is { ConstructorArguments: [{ Value: string name }] } ? name : method.Name;
 
+    internal const string CMacroType = "CDelta.CMacroAttribute";
+
+    internal static AttributeData? CMacroOf(ISymbol symbol) =>
+        symbol.GetAttributes().FirstOrDefault(a => a.AttributeClass?.ToDisplayString() == CMacroType);
+
+    internal static bool IsCMacroMethod(IMethodSymbol method) => method is { IsStatic: true, IsExtern: true } && CMacroOf(method) is not null;
+
+    internal static bool IsCMacroField(IFieldSymbol field) => field is { IsStatic: true, IsReadOnly: true } && CMacroOf(field) is not null;
+
+    internal static (string Text, bool Template) MacroTextOf(ISymbol symbol) =>
+        CMacroOf(symbol) is { ConstructorArguments: { Length: 1 } arguments } && arguments[0].Value is string template
+            ? (template, true)
+            : (CNameOf(symbol), false);
+
+    private readonly Dictionary<IFieldSymbol, FunctionId> _macroFields = new(SymbolEqualityComparer.Default);
+
+    internal FunctionId DeclareMacroField(IFieldSymbol field)
+    {
+        field = field.OriginalDefinition;
+        if (_macroFields.TryGetValue(field, out FunctionId existing))
+        {
+            return existing;
+        }
+
+        Location location = field.Locations.FirstOrDefault() ?? Location.None;
+        string text = MacroTextOf(field).Text;
+        FunctionId id = Builder.DeclareFunction(
+            "macro-field:" + field.GetDocumentationCommentId()![2..],
+            field.ContainingType.ToDisplayString(_typeFormat) + "." + field.Name,
+            SpanOf(location),
+            new Origin(OriginKind.CHeader, StringId.None, ImportIdOf(field.ContainingType), StringId.None, Module.Intern(text)),
+            [],
+            false,
+            _types.Map(field.Type, location),
+            CallConv.Default,
+            LinkageKind.CMacro,
+            text,
+            []);
+        Module.Functions[id.Index] = Module.Functions[id.Index] with { MacroTemplate = true };
+        _macroFields.Add(field, id);
+        ReserveSymbol();
+        return id;
+    }
+
     private static bool IsWeak(IMethodSymbol method) =>
         method.GetAttributes().Any(a => a.AttributeClass?.ToDisplayString() == LinkageType && a.ConstructorArguments is [{ Value: int kind }] && kind == WeakLinkage);
 
@@ -605,7 +648,17 @@ public sealed class CSharpFrontend : IBodyProvider
         }
 
         CallConv conv = CallConv.Default;
-        if (method.IsExtern)
+        bool macro = IsCMacroMethod(method);
+        string? macroText = null;
+        bool macroTemplate = false;
+        if (macro)
+        {
+            (macroText, macroTemplate) = MacroTextOf(method);
+            linkage = LinkageKind.CMacro;
+            exportName = macroText;
+            origin = new Origin(OriginKind.CHeader, StringId.None, ImportIdOf(method.ContainingType), StringId.None, module.Intern(macroText));
+        }
+        else if (method.IsExtern)
         {
             DllImportData? import = method.GetDllImportData();
             int importId = ImportIdOf(method.ContainingType);
@@ -648,6 +701,11 @@ public sealed class CSharpFrontend : IBodyProvider
             exportName,
             attributes,
             TypeMapper.ModeOf(method.RefKind));
+        if (macro)
+        {
+            module.Functions[id.Index] = module.Functions[id.Index] with { MacroTemplate = macroTemplate };
+        }
+
         if (linkage == LinkageKind.Export && IsWeak(method))
         {
             module.Functions[id.Index] = module.Functions[id.Index] with { ExportWeak = true };

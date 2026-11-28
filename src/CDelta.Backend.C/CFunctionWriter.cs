@@ -455,7 +455,12 @@ internal sealed partial class CFunctionWriter(
 
         var text = new StringBuilder();
         bool imported = rvalue.Callee == CalleeKind.Direct && module.Functions[rvalue.CalleeId].Origin.Kind == OriginKind.CHeader;
-        if (rvalue.Callee == CalleeKind.Direct)
+        bool macro = rvalue.Callee == CalleeKind.Direct && module.Functions[rvalue.CalleeId].Linkage == LinkageKind.CMacro;
+        if (macro)
+        {
+            text.Append(MacroCallText(rvalue));
+        }
+        else if (rvalue.Callee == CalleeKind.Direct)
         {
             text.Append(names.Function(new FunctionId(rvalue.CalleeId)));
         }
@@ -464,8 +469,12 @@ internal sealed partial class CFunctionWriter(
             text.Append("(*").Append(OperandText(new OperandId(rvalue.CalleeId))).Append(')');
         }
 
-        text.Append('(');
-        for (int i = 0; i < rvalue.Args.Count; i++)
+        if (!macro)
+        {
+            text.Append('(');
+        }
+
+        for (int i = 0; i < rvalue.Args.Count && !macro; i++)
         {
             if (i > 0)
             {
@@ -477,13 +486,61 @@ internal sealed partial class CFunctionWriter(
             text.Append(castToVoid ? "(void*)(" + OperandText(argument) + ")" : OperandText(argument));
         }
 
-        text.Append(')');
+        if (!macro)
+        {
+            text.Append(')');
+        }
+
         if (imported && module.Types[module.Functions[rvalue.CalleeId].Return.Index].Kind == TypeKind.Ptr)
         {
             return "(" + CTypes.Spell(module, names, module.Functions[rvalue.CalleeId].Return) + ")" + text;
         }
 
         return text.ToString();
+    }
+
+    private string MacroCallText(Rvalue rvalue)
+    {
+        FunctionDecl function = module.Functions[rvalue.CalleeId];
+        string macro = module.Text(function.ExportName);
+        var arguments = new List<string>();
+        for (int i = 0; i < rvalue.Args.Count; i++)
+        {
+            string argument = OperandText(_body.Args[rvalue.Args.Start + i]);
+            bool byReference = i < function.Params.Count && module.Params[function.Params.Start + i].Mode != ParamMode.Value;
+            arguments.Add(byReference ? "(*" + argument + ")" : argument);
+        }
+
+        if (!function.MacroTemplate)
+        {
+            return macro + "(" + string.Join(", ", arguments) + ")";
+        }
+
+        string expansion = MacroTemplate.Expand(macro, arguments, name => MacroTypeArgument(function, name));
+        return arguments.Count == 0 ? "(" + expansion + ")" : expansion;
+    }
+
+    private string? MacroTypeArgument(FunctionDecl function, string name)
+    {
+        for (int i = 0; i < function.Attributes.Count; i++)
+        {
+            AttributeNode attribute = module.Attributes[function.Attributes.Start + i];
+            if (module.Text(attribute.Name) != IrTypes.MacroTypeArgumentsAttribute)
+            {
+                continue;
+            }
+
+            for (int j = 0; j < attribute.Args.Count; j++)
+            {
+                AttributeArg argument = module.AttributeArgs[attribute.Args.Start + j];
+                if (module.Text(argument.Name) == name)
+                {
+                    return CTypes.Spell(module, names, new TypeId((int)module.Constants[argument.Value.Index].Value));
+                }
+            }
+        }
+
+        return null;
     }
 
     private void WriteAssign(Statement statement)

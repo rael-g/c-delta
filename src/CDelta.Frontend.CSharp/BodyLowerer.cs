@@ -677,6 +677,8 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
                 PlaceId bufferPlace = PlaceOf(buffer);
                 TypeId bufferType = IrTyper.OfPlace(_module, _body, bufferPlace);
                 return AddressOfFirst(bufferPlace, new TypeId(_module.Types[bufferType.Index].A), frontend.Types.Map(buffer.Type!, location), SpanOf(operation));
+            case IFieldReferenceOperation macroField when CSharpFrontend.IsCMacroField(macroField.Field):
+                return Emit(frontend.Types.Map(macroField.Type!, operation.Syntax.GetLocation()), _f.CallDirect(frontend.DeclareMacroField(macroField.Field), []), SpanOf(operation));
             case ILocalReferenceOperation or IParameterReferenceOperation or IFlowCaptureReferenceOperation
                 or IFieldReferenceOperation or IInstanceReferenceOperation or IDeclarationExpressionOperation
                 or IArrayElementReferenceOperation:
@@ -1429,7 +1431,7 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
                 PlaceId array = PlaceOf(element.ArrayReference);
                 OperandId position = LowerValue(element.Indices[0]);
                 return _f.Project(array, ProjectionKind.Index, position.Index);
-            case IFieldReferenceOperation field when field.Field.IsStatic:
+            case IFieldReferenceOperation field when field.Field.IsStatic && !CSharpFrontend.IsCMacroField(field.Field):
                 return _f.GlobalPlace(frontend.DeclareGlobal(field.Field));
             case IFieldReferenceOperation field:
                 PlaceId owner = PlaceOf(field.Instance!);

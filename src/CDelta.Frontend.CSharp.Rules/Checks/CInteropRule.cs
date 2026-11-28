@@ -37,6 +37,7 @@ internal sealed class CInteropRule : SubsetRule
         context.RegisterSyntaxNodeAction(CheckImportClass, SyntaxKind.ClassDeclaration);
         context.RegisterSyntaxNodeAction(CheckMethod, SyntaxKind.MethodDeclaration);
         context.RegisterOperationAction(CheckUse, OperationKind.Invocation, OperationKind.FieldReference);
+        context.RegisterOperationAction(CheckMacroAddress, OperationKind.AddressOf, OperationKind.Argument);
     }
 
     private void CheckImportClass(SyntaxNodeAnalysisContext context)
@@ -62,6 +63,7 @@ internal sealed class CInteropRule : SubsetRule
         }
 
         CheckExport(context, declaration, method);
+        CheckMacroTemplate(context, declaration, method);
         if (Syntax.HasAttribute(method, "CDelta.CMacroAttribute") && !(method.IsStatic && method.IsExtern))
         {
             context.ReportDiagnostic(Create(DiagnosticCode.CD6008, declaration.Identifier.GetLocation()));
@@ -101,6 +103,58 @@ internal sealed class CInteropRule : SubsetRule
         if (used is not null && Syntax.HasAttribute(used, "CDelta.UnsupportedAttribute"))
         {
             context.ReportDiagnostic(Create(DiagnosticCode.CD6003, context.Operation.Syntax.GetLocation()));
+        }
+    }
+
+    private static void CheckMacroTemplate(SyntaxNodeAnalysisContext context, MethodDeclarationSyntax declaration, IMethodSymbol method)
+    {
+        AttributeData? macro = method.GetAttributes().FirstOrDefault(attribute => attribute.AttributeClass?.ToDisplayString() == "CDelta.CMacroAttribute");
+        if (macro is null || macro.ConstructorArguments.Length != 1 || macro.ConstructorArguments[0].Value is not string template)
+        {
+            return;
+        }
+
+        foreach (string placeholder in Placeholders(template))
+        {
+            bool known = int.TryParse(placeholder, out int index)
+                ? index >= 0 && index < method.Parameters.Length
+                : method.TypeParameters.Any(parameter => parameter.Name == placeholder);
+            if (!known)
+            {
+                context.ReportDiagnostic(Create(DiagnosticCode.CD6011, declaration.Identifier.GetLocation()));
+                return;
+            }
+        }
+    }
+
+    private static IEnumerable<string> Placeholders(string template)
+    {
+        int i = 0;
+        while (i < template.Length)
+        {
+            int close = template[i] == '{' ? template.IndexOf('}', i) : -1;
+            if (close < 0)
+            {
+                i++;
+                continue;
+            }
+
+            yield return template.Substring(i + 1, close - i - 1);
+            i = close + 1;
+        }
+    }
+
+    private static void CheckMacroAddress(OperationAnalysisContext context)
+    {
+        IOperation? operand = context.Operation switch
+        {
+            IAddressOfOperation address => address.Reference,
+            IArgumentOperation { Parameter.RefKind: RefKind.Ref or RefKind.Out or RefKind.In or RefKind.RefReadOnlyParameter } argument => argument.Value,
+            _ => null,
+        };
+        if (operand is IFieldReferenceOperation field && field.Field.GetAttributes().Any(attribute => attribute.AttributeClass?.ToDisplayString() == "CDelta.CMacroAttribute"))
+        {
+            context.ReportDiagnostic(Create(DiagnosticCode.CD6012, operand.Syntax.GetLocation()));
         }
     }
 
