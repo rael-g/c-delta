@@ -57,6 +57,7 @@ public sealed class SubsetAnalyzer : DiagnosticAnalyzer
         new CapturingEscapeRule(),
         new ErrorRule(),
         new CInteropRule(),
+        new AlignRule(),
         new SurrogateRule(),
     ];
 

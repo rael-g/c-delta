@@ -87,6 +87,7 @@ internal sealed class TypeMapper(ModuleBuilder builder, Func<Location, SourceSpa
             []);
         _structs.Add(type, id);
         builder.SetStructTypeParams(id, [.. type.TypeParameters.Select(parameter => parameter.Name)]);
+        module.Structs[id.Index] = module.Structs[id.Index] with { MinAlign = AlignOf(type) };
 
         var fields = new List<FieldDecl>();
         foreach (IFieldSymbol field in type.GetMembers().OfType<IFieldSymbol>())
@@ -617,7 +618,7 @@ internal sealed class TypeMapper(ModuleBuilder builder, Func<Location, SourceSpa
             throw new UnsupportedConstructException("a field of an explicit layout needs [FieldOffset]", location);
         }
 
-        return new FieldDecl(builder.Module.Intern(field.Name), type, IdRange.Empty, width, offset, FieldDecl.NoBitOffset);
+        return new FieldDecl(builder.Module.Intern(field.Name), type, IdRange.Empty, width, offset, FieldDecl.NoBitOffset, AlignOf(field));
     }
 
     public static bool IsInlineArray(ITypeSymbol type, out int length, out ITypeSymbol? element)
@@ -642,6 +643,9 @@ internal sealed class TypeMapper(ModuleBuilder builder, Func<Location, SourceSpa
 
         return false;
     }
+
+    public static int AlignOf(ISymbol symbol) =>
+        symbol.GetAttributes().FirstOrDefault(a => a.AttributeClass?.ToDisplayString() == "CDelta.AlignAttribute") is { ConstructorArguments: [{ Value: int bytes }] } ? bytes : 0;
 
     private static (StructLayoutKind Layout, int Pack, int MinSize) LayoutOf(INamedTypeSymbol type)
     {

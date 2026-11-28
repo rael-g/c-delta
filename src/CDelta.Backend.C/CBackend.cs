@@ -416,7 +416,8 @@ public static class CBackend
         }
 
         string storage = (global.Linkage == LinkageKind.Internal ? "static " : string.Empty)
-            + (global.ThreadLocal ? "_Thread_local " : string.Empty);
+            + (global.ThreadLocal ? "_Thread_local " : string.Empty)
+            + (global.Alignment > 0 && global.Alignment > CLayout.AlignmentOf(module, global.Type) ? "_Alignas(" + global.Alignment + ") " : string.Empty);
         string init = global.Initializer.IsNone ? string.Empty : " = " + CConstants.Initializer(module, names, global.Initializer);
         return storage + type + " " + name + init + ";\n";
     }

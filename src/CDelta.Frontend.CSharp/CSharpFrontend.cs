@@ -218,6 +218,11 @@ public sealed class CSharpFrontend : IBodyProvider
             initializer,
             LinkageKind.Internal,
             null);
+        if (TypeMapper.AlignOf(field) is > 0 and int alignment)
+        {
+            module.Globals[id.Index] = module.Globals[id.Index] with { Alignment = alignment };
+        }
+
         _globals.Add(field, id);
         return id;
     }
