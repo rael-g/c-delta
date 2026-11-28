@@ -126,7 +126,7 @@ A code is never reused for another meaning. A retired code stays in this table m
 | CD6002 | `[Import]` applies only to a `static partial class` | [../language/c-interop.md](../language/c-interop.md#importing-a-header) |
 | CD6003 | this C declaration could not be translated | [../language/c-interop.md](../language/c-interop.md#what-a-header-becomes) |
 | CD6004 | an exported signature uses a type C cannot represent | [../language/c-interop.md](../language/c-interop.md#exporting) |
-| CD6005 | two exports have the same name | [../language/c-interop.md](../language/c-interop.md#exporting) |
+| CD6005 | two exports have the same name, other than a weak one and a strong one with one signature | [../language/c-interop.md](../language/c-interop.md#exporting) |
 | CD6006 | generic and variadic functions cannot be exported | [../language/c-interop.md](../language/c-interop.md#exporting) |
 | CD6007 | this `DllImport` option is not supported | [../language/c-interop.md](../language/c-interop.md#declaring-a-c-function-by-hand) |
 | CD6008 | `[CMacro]` applies only to `static extern` methods | [../language/c-interop.md](../language/c-interop.md#macros) |
@@ -136,6 +136,8 @@ A code is never reused for another meaning. A retired code stays in this table m
 | CD6012 | a `[CMacro]` field has no address | [../language/c-interop.md](../language/c-interop.md#what-a-header-becomes) |
 | CD6013 | this interrupt handler is not supported on the target | [../language/c-parity.md](../language/c-parity.md#alignment-aliasing-and-interrupts) |
 | CD6014 | `[Align]` needs a power of two that the field's offset is a multiple of | [../language/c-parity.md](../language/c-parity.md#alignment-aliasing-and-interrupts) |
+| CD6015 | `[Weak]` applies only to an exported symbol | [../language/c-interop.md](../language/c-interop.md#exporting) |
+| CD6016 | this section is not valid on the target | [../language/c-interop.md](../language/c-interop.md#exporting) |
 | CD9001 | internal compiler error | [architecture.md](architecture.md#internal-errors) |
 | CD9002 | internal IR verification failure | [ir.md](ir.md#verifier) |
 

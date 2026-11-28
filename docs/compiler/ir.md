@@ -188,18 +188,19 @@ Untagged C unions are structs with explicit layout and every offset `0`.
 
 ```
 Global   name, type, mutable, thread-local, initializer (constant | comptime function | none),
-         linkage (internal | export(name) | extern), section, alignment
+         linkage (internal | export(name, weak?) | extern), section, alignment
 ```
 
 An `extern` global has no initializer and is defined elsewhere (C or the linker). Every other
-global has a constant initializer in `Instantiated` and later.
+global has a constant initializer in `Instantiated` and later. A `weak` export, of a global or a
+function, is a definition that a strong one of the same name replaces.
 
 ## Functions
 
 ```
 Function  name, type params, comptime params, params (name, type, mode, noalias), return type,
           calling convention, linkage (internal | export(name, weak?) | extern | c.macro(text, template?)),
-          inline (default | always | never), safety override, attributes,
+          section, inline (default | always | never), safety override, attributes,
           body (optional)
 Body      locals, blocks; the entry is the first block
 Local     id, name (optional), type, kind (param | user | temp), span
@@ -442,7 +443,8 @@ function    = attrs "fn" ref [tparams] "(" [param {"," param}] ["," "..."] ")" "
               {fflag} [origin] span (body | NL)
 param       = ident ":" ["noalias"] [pmode] type
 pmode       = "ref" | "ref.readonly" | "out"
-fflag       = "cc" conv | linkage | "inline" ("always" | "never") | "safety" ("on" | "off")
+fflag       = "cc" conv | linkage | "section" string | "inline" ("always" | "never")
+            | "safety" ("on" | "off")
 linkage     = "internal" | "export" "(" string ")" ["weak"] | "extern" | "c.macro" ["template"] string
 conv        = "default" | "cdecl" | "stdcall" | "fastcall" | "thiscall" | "vectorcall"
 impl        = "impl" ref "=" type ":" type "{" NL {ident "=" ref [targs] NL} "}" NL

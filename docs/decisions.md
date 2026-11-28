@@ -543,7 +543,13 @@ value and never a place, and the field's address does not exist (`CD6012`).
 
 **D182. Each capability of C parity lowers to what C already has.** `[Align]` lowers to
 `_Alignas`, `[NoAlias]` to a `restrict` parameter, `[Interrupt]` to the target's interrupt
-attribute for a kind the target has, and `[Naked]`, whose body is only `Asm`, waits for `Asm`.
+attribute for a kind the target has, `[Section]` to the section attribute, kept when nothing
+refers to it, and `[Weak]` to a weak definition, through `/alternatename` on MSVC. `[Naked]`, whose
+body is only `Asm`, waits for `Asm`. Against CΔ code a weak export is replaced in the compiler,
+since the whole program is known and one C translation unit cannot hold a weak and a strong
+definition of one name; only against C does weakness reach the linker. `[Weak]` replaces the
+enum of `[Linkage]`, whose `Strong` was the default and whose `Internal` is what every symbol not
+exported already is.
 
 **D183. Doc comments are text, and doc tags wait for the clean room of D170.** No doc tag is read
 before the clean room records the vocabulary, since a tag read early would fix a syntax the clean

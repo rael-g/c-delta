@@ -236,6 +236,14 @@ if (__builtin_expect(!(i < s.len), 0)) cd_panic_bounds(i, s.len, "Program.cs", 1
   name for a function with no parameters and the `template` form, or as the template with its
   arguments and the C spellings of the instance's type arguments substituted. A `ref` argument is written as the lvalue it points to, `(*t)`,
   and a call returning `void` as a statement.
+- A function or global with a section is declared with `__attribute__((section("name"), used))`
+  on GCC, Clang and tcc; on MSVC a function with `__declspec(code_seg("name"))`, and a global with
+  `#pragma section("name", read, write)`, `read` alone for an immutable one, and
+  `__declspec(allocate("name"))`.
+- A `weak` export is declared with `__attribute__((weak))` on GCC, Clang and tcc. On MSVC its body
+  is written as `<name>_default`, and
+  `#pragma comment(linker, "/alternatename:<name>=<name>_default")` makes it the definition when
+  no other is linked.
 - A `noalias` parameter is declared `T* restrict`. The function of an `[Interrupt]` handler gets
   the attribute of [../language/c-parity.md](../language/c-parity.md#alignment-aliasing-and-interrupts).
 - A variadic call passes the variadic arguments as written; C's default argument promotions apply,

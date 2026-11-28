@@ -192,8 +192,15 @@ static class Geometry
   (`CD6004`). Spans, `Result`, optionals, delegates and interface values must be lowered to C
   types by the exporter: a `Span<T>` becomes a pointer and a length.
 - Generic and variadic methods cannot be exported (`CD6006`). Two exports with one name are
-  `CD6005`.
-- `[Linkage(LinkageKind.Weak)]` makes the symbol weak; `[Section("name")]` places it in a section.
+  `CD6005`, unless one is `[Weak]`.
+- `[Section("name")]` places a static method or field in a linker section, and keeps it when
+  nothing refers to it, as a table read by the linker or the hardware is. On Mach-O the name is
+  `segment,section`, and a `[ThreadStatic]` field has no section of its own (`CD6016`).
+- `[Weak]` makes an export a default that a strong export of the same name replaces; it needs
+  `[Export]` (`CD6015`). Against CΔ code the replacement happens in the compiler: the strong
+  definition takes the place of the weak one, calls included, so their signatures must agree
+  (`CD6005`). Against C sources or a library it happens at link time. Two weak exports of one
+  name are `CD6005`.
 
 ### Generated header
 

@@ -26,7 +26,9 @@ In compiler Debug builds the verifier also runs between every pair of passes.
 
 The roots of a build are: `Main` (executables), every `[Export]`, every `[Test]` (test builds),
 the `[PanicHandler]`, and the initializers of globals reached from them. A library with no
-exports and no tests compiles nothing beyond type checking.
+exports and no tests compiles nothing beyond type checking. A `weak` export whose name a strong
+export also has is replaced by it before the roots are taken: every reference to the weak one
+refers to the strong one, and the weak one is removed.
 
 ## 2. Instantiation
 

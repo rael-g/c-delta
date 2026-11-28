@@ -24,7 +24,7 @@ is a design gap, not a limit of the language.
 | object-like macros of constants | `const` | [c-interop.md](c-interop.md#what-a-header-becomes) |
 | object-like macros of a constant address (`#define GPIOA ((GPIO_TypeDef*)GPIOA_BASE)`) | `[CMacro] static readonly` pointer fields; a read emits the macro | [c-interop.md](c-interop.md#what-a-header-becomes) |
 | function-like macros | `[CMacro]` methods | [c-interop.md](c-interop.md#macros) |
-| `__attribute__((section))`, `weak` | `[Section]`, `[Linkage]` | [intrinsics-attributes.md](intrinsics-attributes.md) |
+| `__attribute__((section))`, `weak` | `[Section]`, `[Weak]` | [c-interop.md](c-interop.md#exporting) |
 | `__attribute__((naked))` | `[Naked]` | [intrinsics-attributes.md](intrinsics-attributes.md) |
 | interrupt handlers | `[Interrupt(kind)]`, the target's interrupt attribute | [intrinsics-attributes.md](intrinsics-attributes.md) |
 | inline assembly | `Asm(...)`, GNU extended assembly; assembly sources as `AsmSource` items | this document |
