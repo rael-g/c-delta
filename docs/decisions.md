@@ -407,7 +407,7 @@ follows a capturing lambda into the values that hold it, so a query cannot escap
 file.cs` shows. C# makes them return only `void` or `int`, so `Try` goes through
 `Std.Process.Run`, and the implicit `args` array is rejected. A single file is a file-based
 program: the `#:` directives C# 14 parses there give it properties, packages and references, the
-properties `CSourceFiles`, `CFlags` and `CIncludeDirs` its C sources, and `#!/usr/bin/env cdc`
+properties `CSource`, `CIncludeDir`, `CDefine` and `NativeLibrary` its C, and `#!/usr/bin/env cdc`
 makes it a script. Through `#:sdk CDelta.Sdk` the same file opens in the IDE and runs under
 `dotnet run`, with no syntax of CΔ's own.
 
@@ -465,7 +465,10 @@ republished. No build system of the library runs: the headers it would generate 
 own templates, filled by `CConfigHeader` items with the values of the recipe. A package manager of C, such as
 vcpkg or Conan, enters as a dependency provider: a package of MSBuild targets, from the community
 monorepo, that installs its libraries before the build and adds their prefix as items, so the SDK
-knows none of them. A package may also carry an annotation manifest (D170) with the facts of a C
+knows none of them. C code comes from three places, the package's own items, the sources of a
+dependency, or a library compiled elsewhere; the reference nearest the root chooses how it is
+linked, `Static`, `Dynamic` or `System`; everything else is a fixed rule. A shared library
+carries only C, since CΔ code is always compiled into the output (D162). A package may also carry an annotation manifest (D170) with the facts of a C
 library, beside a `CDeltaFetch` recipe that builds it or alone, for a library of the system; one
 publication then makes the library idiomatic in every projection. The packages of common
 libraries come from one community monorepo, where anyone corrects a fact by a pull request and

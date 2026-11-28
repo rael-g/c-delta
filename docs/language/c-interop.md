@@ -149,8 +149,9 @@ static unsafe class LibC
 }
 ```
 
-- The library name becomes a link input (`-lc`). Static or dynamic linking is the build's choice
-  ([modules-build.md](modules-build.md)); nothing is loaded by name at run time.
+- The library name is a `NativeLibrary` item without metadata (`-lc`); a `NativeLibrary` item of
+  the same name gives its metadata, and static or dynamic linking is its
+  [`Linkage`](modules-build.md#linkage). Nothing is loaded by name at run time.
 - `EntryPoint` gives the C name; `CallingConvention` gives the convention. `CharSet`,
   `SetLastError`, `PreserveSig = false`, `BestFitMapping`, `ThrowOnUnmappableChar` and marshaling
   attributes are rejected (`CD6007`): there is no marshaling, the signature is the ABI.

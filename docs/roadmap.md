@@ -174,13 +174,14 @@ Accepted when: `comptime` conformance passes; differential tests pass.
   `cdc toolchain install` (D108, D163).
 - Dependencies (D164): the `CDelta` package type, lock files, `CDeltaFetch` with recipes for C,
   `CConfigHeader`, `cdc fetch --save`, `PkgConfig` on `NativeLibrary`, `PkgConfigPath` for
-  dependency providers, `cdc publish`, `CD0010`, `CD0012`.
+  dependency providers, the [linkage](language/modules-build.md#linkage) of dependencies with
+  shared libraries next to the output, `cdc publish`, `CD0010`, `CD0012`.
 - Build speed (D158): a compiler server, `cdc watch`, that keeps Roslyn, the imports and the core's
   state warm; the generated C split by module, with object files cached by the SHA-256 of their C;
   a spike publishing `cdc` with NativeAOT, which decides whether builds can run without the .NET
   SDK; the `tcc` provider for `Debug` builds (D108).
-- File-based programs (D155): the `#:` directives, `CSourceFiles`, `CFlags` and `CIncludeDirs`,
-  `cdc <file.cs>` with its cache, `cdc init --from`, `CD0011`.
+- File-based programs (D155): the `#:` directives, the `CSource`, `CIncludeDir`, `CDefine` and
+  `NativeLibrary` properties, `cdc <file.cs>` with its cache, `cdc init --from`, `CD0011`.
 - `CDelta.Sdk.Generators` with the typed build options (D023).
 - Source generators and analyzers of `Analyzer` items run by `cdc` as by the IDE (D023,
   [language/modules-build.md](language/modules-build.md#generated-sources)); the NativeAOT spike

@@ -38,13 +38,18 @@ projection ([../kabic-migration.md](../kabic-migration.md#what-cδ-gains)). Rebu
 unchanged dependencies costs little because their generated C, and therefore their cached
 objects, do not change ([../compiler/driver-toolchain-sdk.md](../compiler/driver-toolchain-sdk.md)).
 
-Dependencies are ordinary MSBuild references, or fetched by URL:
+Dependencies are ordinary MSBuild references, fetched by URL, or libraries compiled elsewhere:
 
 | Dependency | How |
 |---|---|
 | a package in the same repository | `<ProjectReference Include="../Lib/Lib.csproj" />` |
 | a published package | `<PackageReference Include="Name" Version="1.2.3" />`, restored from NuGet |
 | anything at a URL: a CΔ package not published, a C library, a git commit | `<CDeltaFetch Include="name" Url="..." Hash="sha256-..." />` |
+| a library compiled elsewhere: the system's, a provider's, a CΔ shared library | `<NativeLibrary Include="name" PkgConfig="name" />` |
+
+C code comes from one of three places: the package's own C items, the sources of a package it
+depends on, or a library compiled elsewhere. Its declarations always come from an `[Import]`
+class, written by the package that uses them or by the package that wraps the library.
 
 A published CΔ package carries its sources, its C headers and C sources, and a Roslyn reference
 assembly for the IDE. The format is in [../compiler/driver-toolchain-sdk.md](../compiler/driver-toolchain-sdk.md).
@@ -55,28 +60,70 @@ assembly for the IDE. The format is in [../compiler/driver-toolchain-sdk.md](../
   reproducible; CI restores in locked mode. The lock records each package's hash.
 - A build has one version of each package: whole-program compilation would make two collide.
   NuGet unifies versions; a conflict it cannot unify is `CD0001`.
-- A C library is best shipped inside a CΔ package (its sources as `CSource` items and its
-  `[Import]` class, with a projection on top) or fetched by URL; linking a system library through
-  `NativeLibrary` stays possible.
+- A package's references are its dependencies wherever it is used: `PackageReference` and
+  `ProjectReference` are transitive, a fetched CΔ package brings its own references, and a
+  recipe holds the `PackageReference`, `CDeltaFetch` and `NativeLibrary` items of the libraries
+  it needs.
+- Where two references to one package disagree, on a hash or a linkage, the one nearest the root
+  wins, as NuGet chooses versions; two at the same distance are `CD0001`.
+- A package's `CIncludeDir` and `CDefine` items apply to its imports and C sources and to those of
+  every package that depends on it, transitively, so a header is read the same way everywhere.
+  Its `CSource`, `CppSource` and `AsmSource` items, their `Flags`, and its `CConfigHeader` items
+  stay its own.
+- The `NativeLibrary` items of every package reach the one link of the program.
+- A C library is best shipped inside a CΔ package (its sources as `CSource` items, its `[Import]`
+  class, and a projection on top), fetched by URL, or linked from the system through
+  `NativeLibrary`.
 
 ### Fetched dependencies
 
 A `CDeltaFetch` item names an archive (`.tar.gz`, `.tar.xz`, `.zip`) or a `git+https://...#<commit>`
 URL and the SHA-256 of its content (D164). It is downloaded once into a cache addressed by that
-hash; the hash is its lock, and content that does not match is `CD0010`.
+hash; the hash is its lock, and content that does not match is `CD0010`. A single directory at the
+top of an archive is removed, so the content root is what that directory holds.
 
-- If the content has a project file at its root, it is a CΔ package and a dependency like a
-  project reference.
-- Otherwise it is a C library, built by the metadata of the item: `Sources` (globs of C files to
-  compile), `IncludeDirs`, `Defines`, and `Import` (the headers of a generated `[Import]` class
-  named after the item). A longer recipe lives in a `.props` file named by `Recipe`, holding the
-  same items, conditions on `$(CDeltaTarget)` for what differs by target, and the `CConfigHeader`
-  items for the headers the library's own build would generate.
+- If the content root has a project file, it is a CΔ package and a dependency like a project
+  reference.
+- Otherwise it is a C library, and the item carries its recipe: a package without a project
+  file. A short recipe is metadata of the item: `Sources` (globs of C files to compile),
+  `IncludeDirs` and `Defines`. A longer one lives in a `.props` file named by `Recipe`, holding
+  the same items, conditions on `$(CDeltaTarget)` for what differs by target, the `CConfigHeader`
+  items for the headers the library's own build would generate, and the dependencies of the
+  library. Paths of a recipe, in metadata or in its file, are relative to the content root.
+  `PkgConfig` names the library on the system, for the `System` [linkage](#linkage).
 - A package may carry an annotation manifest (D170), with or without a `CDeltaFetch` recipe; a
   package with only a manifest annotates a library already on the system, such as the C library
   or GTK.
 - `cdc fetch <url> --save` adds the item with the hash it computed. The same name and hash reached
-  twice is one dependency; the same name with two hashes is `CD0001`.
+  twice is one dependency.
+
+```xml
+<CDeltaFetch Include="zlib"
+             Url="https://github.com/madler/zlib/releases/download/v1.3.1/zlib-1.3.1.tar.gz"
+             Hash="sha256-..." Sources="*.c" IncludeDirs="." PkgConfig="zlib" />
+```
+
+### Linkage
+
+The C items of the root package are always linked into its output. Every other C is linked as
+the reference that brings it says with `Linkage`:
+
+| Reference | `Linkage` | Without it |
+|---|---|---|
+| `PackageReference`, `ProjectReference`, `CDeltaFetch` | `Static`: the package's C sources in the output; `Dynamic`: the package's C sources as a shared library of their own; `System`: the library of the system named by the package's `PkgConfig`, and `CD0001` without one | `Static` |
+| `NativeLibrary` | `Static`, `Dynamic` | the one the linker finds first, which is the shared one when both exist |
+
+- `Linkage` applies to C. The CΔ code of every package is compiled into the output, so a shared
+  library carries only the C ABI (D162).
+- The packages a `Dynamic` package depends on are `Dynamic` as well, unless `System`, so no C is
+  linked into two binaries; one that a nearer reference makes `Static` is `CD0001`.
+- A `Static` library with `PkgConfig` is resolved with `pkg-config --static`, so the libraries it
+  needs privately are linked too.
+- A shared library the build produces, or finds through a `NativeLibraryDir` item or a
+  `PkgConfigPath` directory, is copied next to the output, `lib/` of a library's prefix or `bin/`
+  on Windows, and the output finds it there: `$ORIGIN` on Linux, `@loader_path` on macOS, and the
+  directory of the executable on Windows. A library of the system's own directories is the
+  system's to provide.
 
 ### Dependency providers
 
@@ -84,8 +131,9 @@ A dependency provider is a package whose MSBuild targets run before `CDeltaFetch
 design-time builds, install C libraries with another package manager, and add the installed
 prefix as items: `CIncludeDir` for its headers, `NativeLibraryDir` for its libraries and
 `PkgConfigPath` for its `pkg-config` files. The libraries are still named by `NativeLibrary`
-items, usually with `PkgConfig`. The SDK knows no package manager; a provider is referenced like
-any package, and `#:package` adds one to a file-based program.
+items, usually with `PkgConfig`, and its shared libraries travel with the output by the rule
+[above](#linkage). The SDK knows no package manager; a provider is referenced like any package,
+and `#:package` adds one to a file-based program.
 
 ### Editions
 
@@ -155,12 +203,12 @@ It is an MSBuild SDK-style project with the `.csproj` extension, so every C# IDE
 | `EntrySymbol` | the symbol the linker starts at, for freestanding targets | the toolchain's default |
 | `LinkerScript` | a linker script, relative to the project | none |
 | `LinkerArgs` | extra arguments passed to the linker unchanged | none |
-| `CSourceFiles` | C sources separated by `;`, globs allowed: `CSource` items, for a [file-based program](../compiler/driver-toolchain-sdk.md#file-based-programs) | none |
-| `CFlags` | the `Flags` of every `CSourceFiles` item | none |
-| `CIncludeDirs` | directories separated by `;`: `CIncludeDir` items | none |
+| `PkgConfig` | the `pkg-config` name of the library the package's C sources build, for the `System` [linkage](#linkage) | none |
 
-The SDK turns `CSourceFiles` and `CIncludeDirs` into items, so a file-based program builds the same
-under `cdc`, the IDE and `dotnet run`.
+In a [file-based program](../compiler/driver-toolchain-sdk.md#file-based-programs), the properties
+`CSource`, `CIncludeDir`, `CDefine` and `NativeLibrary` hold lists separated by `;`, globs allowed
+for `CSource` and `NAME` or `NAME=value` for `CDefine`. The SDK turns them into the items of the
+same name, without metadata, so the file builds the same under `cdc`, the IDE and `dotnet run`.
 
 ### Items
 
@@ -170,10 +218,11 @@ under `cdc`, the IDE and `dotnet run`.
 | `CSource` | `Flags` | C sources compiled and linked |
 | `AsmSource` | `Flags` | assembly sources (`.s`, `.S`) assembled by the toolchain and linked |
 | `CppSource` | `Flags` | C++ sources compiled by the toolchain's C++ compiler (`clang++`, `g++`, `zig c++`, `cl`) and linked with its C++ library; CΔ reaches them only through `extern "C"` declarations |
-| `CIncludeDir` | | include directories for imports and C sources |
-| `CDefine` | `Value` | macros for imports and C sources |
-| `NativeLibrary` | `Linkage` (`Static`, `Dynamic`), `PkgConfig` | libraries to link; with `PkgConfig="name"`, flags and paths come from `pkg-config` |
-| `CDeltaFetch` | `Url`, `Hash`, and for a C library `Sources`, `IncludeDirs`, `Defines`, `Import`, `Recipe` | a dependency fetched by URL, [below](#fetched-dependencies) |
+| `CIncludeDir` | | include directories for imports and C sources, also of dependents ([resolution](#resolution)) |
+| `CDefine` | `Value` | macros for imports and C sources, also of dependents |
+| `NativeLibrary` | `Linkage` ([below](#linkage)), `PkgConfig` | libraries compiled elsewhere; with `PkgConfig="name"`, flags and paths come from `pkg-config` |
+| `CDeltaFetch` | `Url`, `Hash`, `Linkage`, and for a C library `Sources`, `IncludeDirs`, `Defines`, `Recipe`, `PkgConfig` | a dependency fetched by URL, [below](#fetched-dependencies) |
+| `PackageReference`, `ProjectReference` | `Linkage` | as in MSBuild; `Linkage` chooses how the package's C is linked |
 | `NativeLibraryDir` | | library search directories |
 | `PkgConfigPath` | | directories `pkg-config` searches before `PKG_CONFIG_PATH` |
 | `CConfigHeader` | `Style` (`CMake`, `Autoconf`), `Output`, `Values` | a header generated from a template, [below](#generated-c-headers) |

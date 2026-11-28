@@ -102,6 +102,8 @@ value is exit code `2` with a usage line.
   items and the C++ library of the toolchain when the package has `CppSource` items.
 - Inside the intermediate directory: `<PackageName>.c`, `<PackageName>.libc.c`, `<PackageName>.h`, `ir/` for
   `--dump-ir`, `imports/` for import stubs, `objects/` for object files.
+- Shared libraries of dependencies are copied next to the output by the rule of
+  [../language/modules-build.md](../language/modules-build.md#linkage).
 - `cdc run` runs the output with the arguments after `--` and exits with its exit code.
 
 Exit codes: `0` success, `1` compile errors, `2` invalid invocation, `3` internal error.
