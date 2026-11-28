@@ -16,7 +16,7 @@
 | `cdc fix --edition <n> [project]` | move a package to edition `n`, applying the code fixes of every rule that changed, and set `CDeltaEdition` |
 | `cdc init [--lib] [--from file.cs]` | create a project; with `--from`, one whose project file holds the directives of a [file-based program](#file-based-programs), which are removed from the file |
 | `cdc targets` | list supported targets and their tiers |
-| `cdc toolchain` | show the C toolchain chosen for a target and its paths |
+| `cdc toolchain [--target t] [--json]` | show the C toolchain chosen for a target and its paths; `--json` prints them for tools such as a dependency provider |
 | `cdc <file.cs> [args]` | `cdc run <file.cs> -- [args]`, so that `#!/usr/bin/env cdc` runs a file |
 | `cdc cmake` | print the directory of the CMake package `CDelta`, [below](#cmake-projects) |
 | `cdc version` | compiler, corelib, Roslyn, libclang and toolchain versions |

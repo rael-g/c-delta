@@ -465,7 +465,11 @@ republished. No build system of the library runs: the headers it would generate 
 own templates, filled by `CConfigHeader` items with the values of the recipe. A package manager of C, such as
 vcpkg or Conan, enters as a dependency provider: a package of MSBuild targets, from the community
 monorepo, that installs its libraries before the build and adds their prefix as items, so the SDK
-knows none of them. C code comes from three places, the package's own items, the sources of a
+knows none of them. A build system of C enters the same way: a provider may write the recipe of
+a fetched library, so a provider for CMake configures the library's own `CMakeLists.txt` with the
+real CMake and turns the targets its file API reports into a recipe that `cdc` compiles; a
+library with CMake needs no hand-written recipe, and a CMake project moves to `cdc` with every
+`CMakeLists.txt` in place. C code comes from three places, the package's own items, the sources of a
 dependency, or a library compiled elsewhere; the reference nearest the root chooses how it is
 linked, `Static`, `Dynamic` or `System`; everything else is a fixed rule. A shared library
 carries only C, since CΔ code is always compiled into the output (D162). A vendored library is a

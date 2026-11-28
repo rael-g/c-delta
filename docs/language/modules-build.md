@@ -134,8 +134,13 @@ design-time builds, install C libraries with another package manager, and add th
 prefix as items: `CIncludeDir` for its headers, `NativeLibraryDir` for its libraries and
 `PkgConfigPath` for its `pkg-config` files. The libraries are still named by `NativeLibrary`
 items, usually with `PkgConfig`, and its shared libraries travel with the output by the rule
-[above](#linkage). The SDK knows no package manager; a provider is referenced like any package,
-and `#:package` adds one to a file-based program.
+[above](#linkage). A provider may also write the recipe of a `CDeltaFetch` item, as `.props` in
+the intermediate directory: a provider for CMake configures the library's own `CMakeLists.txt`
+with a toolchain file for the target, reads the targets it asked for through CMake's file API, and
+writes their sources, flags, include directories and libraries as the recipe, so `cdc` compiles a
+CMake library as it compiles any other. Providers read the target and the C toolchain from
+`cdc toolchain --json`. The SDK knows no package manager and no build system; a provider is
+referenced like any package, and `#:package` adds one to a file-based program.
 
 ### Editions
 
