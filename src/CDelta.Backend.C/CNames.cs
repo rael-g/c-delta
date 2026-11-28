@@ -22,7 +22,9 @@ internal sealed class CNames
         {
             EnumDecl declaration = module.Enums[i];
             string name = TypePrefix + Mangle(module.Text(declaration.Name));
-            _enumNames[i] = IsImported(module, declaration.Origin) ? module.Text(declaration.Origin.CName) : name + "__" + CHash.Hash8(module.Text(declaration.Key));
+            _enumNames[i] = IsImported(module, declaration.Origin) ? module.Text(declaration.Origin.CName)
+                : !declaration.ExportName.IsNone ? module.Text(declaration.ExportName)
+                : name + "__" + CHash.Hash8(module.Text(declaration.Key));
             _taken.Add(_enumNames[i]);
         }
 
@@ -71,6 +73,7 @@ internal sealed class CNames
             string mangled = TypePrefix + Mangle(name);
             _structNames[i] = IsImported(module, declaration.Origin)
                 ? module.Text(declaration.Origin.CName)
+                : !declaration.ExportName.IsNone ? module.Text(declaration.ExportName)
                 : structsByName[name] > 1 ? mangled + "__" + CHash.Hash8(module.Text(declaration.Key)) : mangled;
             _taken.Add(_structNames[i]);
         }

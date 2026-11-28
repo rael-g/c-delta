@@ -22,6 +22,7 @@ internal sealed class CInteropRule : SubsetRule
         {
             var names = new ConcurrentDictionary<string, ConcurrentBag<Location>>();
             compilation.RegisterSyntaxNodeAction(node => CollectExport(node, names), SyntaxKind.MethodDeclaration);
+            compilation.RegisterSymbolAction(symbol => CollectExportedDeclaration(symbol, names), SymbolKind.NamedType, SymbolKind.Field);
             compilation.RegisterCompilationEndAction(end =>
             {
                 foreach (ConcurrentBag<Location> places in names.Values)
@@ -181,6 +182,22 @@ internal sealed class CInteropRule : SubsetRule
 
         string name = export.ConstructorArguments.Length == 1 && export.ConstructorArguments[0].Value is string given ? given : method.Name;
         names.GetOrAdd(name, _ => []).Add(declaration.Identifier.GetLocation());
+    }
+
+    private static void CollectExportedDeclaration(SymbolAnalysisContext context, ConcurrentDictionary<string, ConcurrentBag<Location>> names)
+    {
+        ISymbol symbol = context.Symbol;
+        if (symbol is INamedTypeSymbol { TypeKind: not (Microsoft.CodeAnalysis.TypeKind.Struct or Microsoft.CodeAnalysis.TypeKind.Enum) } || ExportOf(symbol) is not { } export)
+        {
+            return;
+        }
+
+        string name = export.ConstructorArguments.Length == 1 && export.ConstructorArguments[0].Value is string given ? given : symbol.Name;
+        names.GetOrAdd(name, _ => []).Add(symbol.Locations[0]);
+        if (symbol is IFieldSymbol field && !IsCType(field.Type))
+        {
+            context.ReportDiagnostic(Create(DiagnosticCode.CD6004, symbol.Locations[0]));
+        }
     }
 
     private static void CheckExport(SyntaxNodeAnalysisContext context, MethodDeclarationSyntax declaration, IMethodSymbol method)

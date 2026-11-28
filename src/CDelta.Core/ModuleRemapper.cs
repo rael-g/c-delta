@@ -92,6 +92,7 @@ internal sealed class ModuleRemapper(Module source, Module destination)
             Type(declaration.Underlying),
             declaration.Exhaustive,
             members);
+        destination.Enums[created.Index] = destination.Enums[created.Index] with { ExportName = String(declaration.ExportName) };
         _enums.Add(id.Index, created);
         return created;
     }
@@ -179,6 +180,7 @@ internal sealed class ModuleRemapper(Module source, Module destination)
             Fields = new IdRange(fieldStart, fields.Count),
             Attributes = new IdRange(attributeStart, declaration.Attributes.Count),
             TypeParams = IdRange.Empty,
+            ExportName = StringId.None,
         };
         return created;
     }
@@ -219,6 +221,7 @@ internal sealed class ModuleRemapper(Module source, Module destination)
             Origin = Origin(declaration.Origin),
             Fields = new IdRange(fieldStart, fields.Count),
             Attributes = new IdRange(attributeStart, declaration.Attributes.Count),
+            ExportName = String(declaration.ExportName),
         };
         return created;
     }

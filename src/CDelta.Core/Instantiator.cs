@@ -45,6 +45,30 @@ public sealed partial class Instantiator
             }
         }
 
+        for (int i = 0; i < _source.Structs.Count; i++)
+        {
+            if (!_source.Structs[i].ExportName.IsNone && _source.Structs[i].TypeParams.Count == 0)
+            {
+                _remap.Struct(new StructId(i));
+            }
+        }
+
+        for (int i = 0; i < _source.Enums.Count; i++)
+        {
+            if (!_source.Enums[i].ExportName.IsNone)
+            {
+                _remap.Enum(new EnumId(i));
+            }
+        }
+
+        for (int i = 0; i < _source.Globals.Count; i++)
+        {
+            if (_source.Globals[i].Linkage == LinkageKind.Export)
+            {
+                ReachGlobal(new GlobalId(i));
+            }
+        }
+
         while (_pending.Count > 0)
         {
             Instance instance = _pending.Dequeue();

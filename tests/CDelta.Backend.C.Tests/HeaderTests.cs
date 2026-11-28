@@ -13,6 +13,18 @@ public sealed class HeaderTests
 
         source 1 "$ROOT/Geometry.cs" "Geometry.cs"
 
+        enum Geo.Mode: u8 export("geo_mode") origin source(csharp) @1:5:1 {
+          Fast = 0
+          Slow = 1
+        }
+
+        struct Geo.Point layout c export("geo_point") origin source(csharp) @1:6:1 {
+          x: i32
+          y: i32
+        }
+
+        global Geo.Limit: i32 mutable export("geo_limit") = i32 7 @1:7:1
+
         #[cdelta.Export]
         fn Geo.Add(a: i32, b: i32) -> i32 export("geo_add") origin source(csharp) @1:1:1 {
           local %0 a: i32 param
@@ -30,6 +42,14 @@ public sealed class HeaderTests
           local %2 value: i64 param
         bb0:
           return const bool true  @1:2:3
+        }
+
+        #[cdelta.Export]
+        fn Geo.Move(p: struct Geo.Point, mode: enum Geo.Mode) -> struct Geo.Point export("geo_move") origin source(csharp) @1:4:1 {
+          local %0 p: struct Geo.Point param
+          local %1 mode: enum Geo.Mode param
+        bb0:
+          return copy %0  @1:4:3
         }
 
         fn Geo.Hidden(a: i32) -> i32 origin source(csharp) @1:3:1 {

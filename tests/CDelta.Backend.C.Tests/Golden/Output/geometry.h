@@ -9,10 +9,24 @@
 extern "C" {
 #endif
 
-typedef int32_t (*cd_T_fn_1)(int32_t);
+typedef uint8_t geo_mode;
+enum { Fast = 0, Slow = 1 };
 
-int32_t geo_add(int32_t, int32_t);
-bool geo_apply(cd_T_fn_1, const uint8_t*, int64_t);
+typedef struct geo_point geo_point;
+
+struct geo_point
+{
+    int32_t x;
+    int32_t y;
+};
+
+_Static_assert(sizeof(geo_point) == 8, "layout of geo_point");
+
+extern int32_t geo_limit;
+
+int32_t geo_add(int32_t a, int32_t b);
+bool geo_apply(int32_t (*callback)(int32_t), const uint8_t* text, int64_t value);
+geo_point geo_move(geo_point p, geo_mode mode);
 
 #ifdef __cplusplus
 }

@@ -8,3 +8,13 @@ static class G
 
     [Export("Third")] public static int Fourth() { return 4; }
 }
+
+[Export("Third")]
+struct Collides { public int Value; }
+
+static class Fields
+{
+    [Export("same")] public static int Number;
+
+    [Export] public static string Text;
+}

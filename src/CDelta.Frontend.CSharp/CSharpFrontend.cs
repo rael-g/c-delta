@@ -112,6 +112,16 @@ public sealed class CSharpFrontend : IBodyProvider
             roots.Add(Declare(method, [ExportAttribute]));
         }
 
+        foreach (INamedTypeSymbol type in TypesOfAssembly().Where(t => TypeMapper.ExportNameOf(t) is not null && t.TypeKind is Microsoft.CodeAnalysis.TypeKind.Struct or Microsoft.CodeAnalysis.TypeKind.Enum))
+        {
+            _types.Map(type, type.Locations.FirstOrDefault() ?? Location.None);
+        }
+
+        foreach (IFieldSymbol field in FieldsOfAssembly().Where(f => f.IsStatic && TypeMapper.ExportNameOf(f) is not null))
+        {
+            DeclareGlobal(field);
+        }
+
         return roots;
     }
 
@@ -219,6 +229,11 @@ public sealed class CSharpFrontend : IBodyProvider
             initializer,
             LinkageKind.Internal,
             null);
+        if (TypeMapper.ExportNameOf(field) is { } exportName)
+        {
+            module.Globals[id.Index] = module.Globals[id.Index] with { Linkage = LinkageKind.Export, ExportName = module.Intern(exportName) };
+        }
+
         if (TypeMapper.AlignOf(field) is > 0 and int alignment)
         {
             module.Globals[id.Index] = module.Globals[id.Index] with { Alignment = alignment };
@@ -446,6 +461,34 @@ public sealed class CSharpFrontend : IBodyProvider
 
     private static bool IsWeak(IMethodSymbol method) =>
         method.GetAttributes().Any(a => a.AttributeClass?.ToDisplayString() == LinkageType && a.ConstructorArguments is [{ Value: int kind }] && kind == WeakLinkage);
+
+    private IEnumerable<INamedTypeSymbol> TypesOfAssembly()
+    {
+        var pending = new Stack<INamespaceOrTypeSymbol>();
+        pending.Push(_compilation.Assembly.GlobalNamespace);
+        var found = new List<INamedTypeSymbol>();
+        while (pending.Count > 0)
+        {
+            foreach (ISymbol member in pending.Pop().GetMembers())
+            {
+                switch (member)
+                {
+                    case INamedTypeSymbol type:
+                        found.Add(type);
+                        pending.Push(type);
+                        break;
+                    case INamespaceSymbol space:
+                        pending.Push(space);
+                        break;
+                }
+            }
+        }
+
+        return found.OrderBy(t => t.GetDocumentationCommentId(), StringComparer.Ordinal);
+    }
+
+    private IEnumerable<IFieldSymbol> FieldsOfAssembly() =>
+        TypesOfAssembly().SelectMany(t => t.GetMembers().OfType<IFieldSymbol>());
 
     private IEnumerable<IMethodSymbol> MethodsOfAssembly()
     {

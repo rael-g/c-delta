@@ -87,7 +87,11 @@ internal sealed class TypeMapper(ModuleBuilder builder, Func<Location, SourceSpa
             []);
         _structs.Add(type, id);
         builder.SetStructTypeParams(id, [.. type.TypeParameters.Select(parameter => parameter.Name)]);
-        module.Structs[id.Index] = module.Structs[id.Index] with { MinAlign = AlignOf(type) };
+        module.Structs[id.Index] = module.Structs[id.Index] with
+        {
+            MinAlign = AlignOf(type),
+            ExportName = ExportNameOf(type) is { } structExport ? module.Intern(structExport) : StringId.None,
+        };
 
         var fields = new List<FieldDecl>();
         foreach (IFieldSymbol field in type.GetMembers().OfType<IFieldSymbol>())
@@ -402,6 +406,11 @@ internal sealed class TypeMapper(ModuleBuilder builder, Func<Location, SourceSpa
             underlying,
             exhaustive,
             members);
+        if (ExportNameOf(type) is { } enumExport)
+        {
+            builder.Module.Enums[id.Index] = builder.Module.Enums[id.Index] with { ExportName = builder.Module.Intern(enumExport) };
+        }
+
         _enums.Add(type, id);
         return id;
     }
@@ -643,6 +652,11 @@ internal sealed class TypeMapper(ModuleBuilder builder, Func<Location, SourceSpa
 
         return false;
     }
+
+    public static string? ExportNameOf(ISymbol symbol) =>
+        symbol.GetAttributes().FirstOrDefault(a => a.AttributeClass?.ToDisplayString() == "CDelta.ExportAttribute") is { } export
+            ? export.ConstructorArguments is [{ Value: string given }] ? given : symbol.Name
+            : null;
 
     public static int AlignOf(ISymbol symbol) =>
         symbol.GetAttributes().FirstOrDefault(a => a.AttributeClass?.ToDisplayString() == "CDelta.AlignAttribute") is { ConstructorArguments: [{ Value: int bytes }] } ? bytes : 0;

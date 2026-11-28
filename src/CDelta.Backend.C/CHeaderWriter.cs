@@ -1,16 +1,23 @@
 using System.Text;
+using System.Text.RegularExpressions;
 using CDelta.Ir;
 
 namespace CDelta.Backend.C;
 
-internal static class CHeaderWriter
+internal static partial class CHeaderWriter
 {
     private const string GuardSuffix = "_H";
 
+    [GeneratedRegex(@"^[A-Za-z_][A-Za-z0-9_]*$")]
+    private static partial Regex Identifier();
+
     public static string? Write(Module module, CNames names, string packageName)
     {
-        List<FunctionId> exports = [.. IrPrinter.OrderedFunctions(module).Where(id => IsExport(module.Functions[id.Index]))];
-        if (exports.Count == 0)
+        List<EnumId> enums = [.. IrPrinter.OrderedEnums(module).Where(id => !module.Enums[id.Index].ExportName.IsNone)];
+        List<StructId> structs = [.. IrPrinter.OrderedStructs(module).Where(id => !module.Structs[id.Index].ExportName.IsNone)];
+        List<GlobalId> fields = [.. IrPrinter.OrderedGlobals(module).Where(id => IsExported(module.Globals[id.Index]))];
+        List<FunctionId> functions = [.. IrPrinter.OrderedFunctions(module).Where(id => IsExport(module.Functions[id.Index]))];
+        if (enums.Count + structs.Count + fields.Count + functions.Count == 0)
         {
             return null;
         }
@@ -20,30 +27,48 @@ internal static class CHeaderWriter
         text.Append("#ifndef ").Append(guard).Append("\n#define ").Append(guard).Append("\n\n");
         text.Append("#include <stdint.h>\n#include <stddef.h>\n#include <stdbool.h>\n\n");
         text.Append("#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n");
-        var pointers = new SortedSet<int>();
-        foreach (FunctionId id in exports)
+        foreach (EnumId id in enums)
+        {
+            WriteEnum(module, names, id, text);
+        }
+
+        var needed = new HashSet<int>();
+        var neededTypes = new HashSet<int>();
+        foreach (StructId id in structs)
+        {
+            ReachStruct(module, id.Index, needed, neededTypes);
+        }
+
+        foreach (GlobalId id in fields)
+        {
+            Reach(module, module.Globals[id.Index].Type, needed, neededTypes);
+        }
+
+        foreach (FunctionId id in functions)
         {
             FunctionDecl function = module.Functions[id.Index];
-            CollectFunctionPointers(module, function.Return, pointers);
+            Reach(module, function.Return, needed, neededTypes);
             for (int i = 0; i < function.Params.Count; i++)
             {
-                CollectFunctionPointers(module, module.Params[function.Params.Start + i].Type, pointers);
+                Reach(module, module.Params[function.Params.Start + i].Type, needed, neededTypes);
             }
         }
 
-        foreach (int pointer in pointers)
+        WriteStructs(module, names, structs, needed, neededTypes, text);
+        foreach (GlobalId id in fields)
         {
-            text.Append(CTypes.FunctionPointerDefinition(module, names, new TypeId(pointer)));
+            GlobalDecl global = module.Globals[id.Index];
+            text.Append("extern ").Append(Declare(module, names, global.Type, module.Text(global.ExportName))).Append(";\n");
         }
 
-        if (pointers.Count > 0)
+        if (fields.Count > 0)
         {
             text.Append('\n');
         }
 
-        foreach (FunctionId id in exports)
+        foreach (FunctionId id in functions)
         {
-            text.Append(CFunctionWriter.Signature(module, id, names, false, null)).Append(";\n");
+            text.Append(Prototype(module, names, id)).Append(";\n");
         }
 
         text.Append("\n#ifdef __cplusplus\n}\n#endif\n\n#endif\n");
@@ -52,6 +77,8 @@ internal static class CHeaderWriter
 
     private static bool IsExport(FunctionDecl function) =>
         function.Linkage == LinkageKind.Export && function.Origin.Kind != OriginKind.Synthetic;
+
+    private static bool IsExported(GlobalDecl global) => global.Linkage == LinkageKind.Export;
 
     private static string Guard(string packageName)
     {
@@ -64,25 +91,132 @@ internal static class CHeaderWriter
         return text.Append(GuardSuffix).ToString();
     }
 
-    private static void CollectFunctionPointers(Module module, TypeId type, SortedSet<int> found)
+    private static void WriteEnum(Module module, CNames names, EnumId id, StringBuilder text)
+    {
+        EnumDecl declaration = module.Enums[id.Index];
+        text.Append("typedef ").Append(CTypes.Spell(module, names, declaration.Underlying)).Append(' ').Append(names.Enum(id)).Append(";\n");
+        if (declaration.Members.Count > 0)
+        {
+            text.Append("enum { ");
+            for (int i = 0; i < declaration.Members.Count; i++)
+            {
+                EnumMember member = module.EnumMembers[declaration.Members.Start + i];
+                text.Append(i > 0 ? ", " : string.Empty).Append(module.Text(member.Name)).Append(" = ").Append(member.Value);
+            }
+
+            text.Append(" };\n");
+        }
+
+        text.Append('\n');
+    }
+
+    private static void WriteStructs(Module module, CNames names, List<StructId> exported, HashSet<int> needed, HashSet<int> neededTypes, StringBuilder text)
+    {
+        if (needed.Count == 0)
+        {
+            return;
+        }
+
+        var writer = new CStructWriter(module, names);
+        List<StructId> order = [.. writer.DependencyOrder().Where(id => needed.Contains(id.Index))];
+        text.Append(writer.ForwardDeclarations(order)).Append('\n');
+        List<(int ArrayType, int Struct)> typeOrder = [.. writer.TypeOrder(order)
+            .Where(entry => entry.ArrayType >= 0 ? neededTypes.Contains(entry.ArrayType) : needed.Contains(entry.Struct))];
+        text.Append(writer.Definitions(typeOrder));
+        foreach (StructId id in exported)
+        {
+            text.Append("_Static_assert(sizeof(").Append(names.Struct(id)).Append(") == ").Append(module.Structs[id.Index].Size)
+                .Append(", \"layout of ").Append(names.Struct(id)).Append("\");\n");
+        }
+
+        text.Append('\n');
+    }
+
+    private static void ReachStruct(Module module, int index, HashSet<int> structs, HashSet<int> types)
+    {
+        if (!structs.Add(index))
+        {
+            return;
+        }
+
+        StructDecl declaration = module.Structs[index];
+        for (int i = 0; i < declaration.Fields.Count; i++)
+        {
+            Reach(module, module.Fields[declaration.Fields.Start + i].Type, structs, types);
+        }
+    }
+
+    private static void Reach(Module module, TypeId type, HashSet<int> structs, HashSet<int> types)
     {
         TypeNode node = module.Types[type.Index];
-        if (node.Kind == TypeKind.Ptr)
+        switch (node.Kind)
         {
-            CollectFunctionPointers(module, new TypeId(node.A), found);
-            return;
+            case TypeKind.Struct:
+                ReachStruct(module, node.A, structs, types);
+                break;
+            case TypeKind.Ptr:
+                Reach(module, new TypeId(node.A), structs, types);
+                break;
+            case TypeKind.Array or TypeKind.Optional or TypeKind.Result:
+                if (types.Add(type.Index))
+                {
+                    Reach(module, new TypeId(node.A), structs, types);
+                }
+
+                break;
+            case TypeKind.Fn:
+                SigNode sig = module.Sigs[node.A];
+                Reach(module, sig.Return, structs, types);
+                foreach (int item in module.TypeLists[sig.Params.Index])
+                {
+                    Reach(module, SigParam.Decode(item).Type, structs, types);
+                }
+
+                break;
+        }
+    }
+
+    private static string Prototype(Module module, CNames names, FunctionId id)
+    {
+        FunctionDecl function = module.Functions[id.Index];
+        var parameters = new List<string>();
+        for (int i = 0; i < function.Params.Count; i++)
+        {
+            ParamDecl parameter = module.Params[function.Params.Start + i];
+            string name = module.Text(parameter.Name);
+            parameters.Add(Declare(module, names, parameter.Type, Identifier().IsMatch(name) && !CKeywords.IsReserved(name) ? name : string.Empty));
         }
 
-        if (node.Kind != TypeKind.Fn || !found.Add(type.Index))
+        if (function.Variadic)
         {
-            return;
+            parameters.Add("...");
         }
 
-        SigNode sig = module.Sigs[node.A];
-        CollectFunctionPointers(module, sig.Return, found);
-        foreach (int item in module.TypeLists[sig.Params.Index])
+        string list = parameters.Count == 0 ? "void" : string.Join(", ", parameters);
+        return Declare(module, names, function.Return, names.Function(id) + "(" + list + ")");
+    }
+
+    private static string Declare(Module module, CNames names, TypeId type, string inner)
+    {
+        TypeNode node = module.Types[type.Index];
+        switch (node.Kind)
         {
-            CollectFunctionPointers(module, SigParam.Decode(item).Type, found);
+            case TypeKind.Ptr when module.Types[node.A].Kind == TypeKind.Fn:
+                string qualifiers = (node.Flags.HasFlag(TypeFlags.Const) ? " const" : string.Empty) + (node.Flags.HasFlag(TypeFlags.Volatile) ? " volatile" : string.Empty);
+                return Declare(module, names, new TypeId(node.A), "*" + qualifiers.TrimStart() + inner);
+            case TypeKind.Fn:
+                SigNode sig = module.Sigs[node.A];
+                var parameters = new List<string>();
+                foreach (int item in module.TypeLists[sig.Params.Index])
+                {
+                    parameters.Add(Declare(module, names, SigParam.Decode(item).Type, string.Empty));
+                }
+
+                string list = parameters.Count == 0 ? "void" : string.Join(", ", parameters);
+                return Declare(module, names, sig.Return, "(*" + inner + ")(" + list + ")");
+            default:
+                string spelled = CTypes.Spell(module, names, type);
+                return inner.Length == 0 ? spelled : spelled + " " + inner;
         }
     }
 }

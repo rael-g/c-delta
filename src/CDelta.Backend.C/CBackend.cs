@@ -204,7 +204,7 @@ public static class CBackend
         var globals = new StringBuilder();
         foreach (GlobalId id in IrPrinter.OrderedGlobals(module))
         {
-            globals.Append(GlobalText(module, names, id));
+            globals.Append(GlobalText(module, names, id, options.SharedLibrary));
         }
 
         text.Append('\n').Append(prototypes);
@@ -410,7 +410,7 @@ public static class CBackend
         return false;
     }
 
-    private static string GlobalText(Module module, CNames names, GlobalId id)
+    private static string GlobalText(Module module, CNames names, GlobalId id, bool exportMarker)
     {
         GlobalDecl global = module.Globals[id.Index];
         string type = CTypes.Spell(module, names, global.Type);
@@ -420,7 +420,8 @@ public static class CBackend
             return "extern " + type + " " + name + ";\n";
         }
 
-        string storage = (global.Linkage == LinkageKind.Internal ? "static " : string.Empty)
+        string storage = (exportMarker && global.Linkage == LinkageKind.Export ? "CD_EXPORT " : string.Empty)
+            + (global.Linkage == LinkageKind.Internal ? "static " : string.Empty)
             + (global.ThreadLocal ? "_Thread_local " : string.Empty)
             + (global.Alignment > 0 && global.Alignment > CLayout.AlignmentOf(module, global.Type) ? "_Alignas(" + global.Alignment + ") " : string.Empty);
         string init = global.Initializer.IsNone ? string.Empty : " = " + CConstants.Initializer(module, names, global.Initializer);
