@@ -118,10 +118,12 @@ from kabic's manifests may exist if it is cheaper than rewriting them.
 3. Review every candidate above against CΔ's design and that vocabulary, and record what is kept,
    changed or dropped, before any of it is built; the review is a gap review like those of the
    milestones.
-4. Build the annotations of the C frontend, `CDelta.Projection` and the CΔ projection, then the C#
-   projection and the Zig projection, taking kabic's tests as cases where they still apply.
-5. Run the end to end suites (probe, zlib, sqlite, vulkan) through `cdc project`. They must
-   compile and pass their runtime checks; their output is CΔ's, not kabic's.
+4. Build the annotations of the C frontend, `CDelta.Projection` and the CΔ projection, taking
+   kabic's tests as cases where they still apply, and run the zlib, sqlite and vulkan end to end
+   cases through `cdc project --lang cdelta`. This is M8.
+5. After M10, build the C# projection and the Zig projection, then run the end to end suites
+   (probe, zlib, sqlite, vulkan) through `cdc project` in every language. They must compile and
+   pass their runtime checks; their output is CΔ's, not kabic's.
 6. Switch KernelEngine to `cdc project`. Until then kabic stays untouched and in use.
 7. Archive kabic.
 

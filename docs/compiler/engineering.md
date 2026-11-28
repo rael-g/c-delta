@@ -139,7 +139,7 @@ Ordinary C#. The Roslyn object model is used as Roslyn intends.
 
 ## Parallelism
 
-Everything runs on one thread until M9. The parallelism of
+Everything runs on one thread until the [build speed arc](../roadmap.md#build-speed). The parallelism of
 [architecture.md](architecture.md#parallelism) is a later optimization, which determinism
 already allows.
 

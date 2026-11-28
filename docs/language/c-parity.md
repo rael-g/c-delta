@@ -41,7 +41,7 @@ is a design gap, not a limit of the language.
 
 `Asm` is an intrinsic that becomes GNU extended assembly, `__asm__ volatile`, written in C# as a
 template string and typed operand lists for outputs, inputs and clobbers. Its exact signature is
-designed before M9. On MSVC, which has no inline assembly on x64, `Asm` is `CD0002` and
+designed first, in the [C parity arc](../roadmap.md#c-parity). On MSVC, which has no inline assembly on x64, `Asm` is `CD0002` and
 `AsmSource` items are assembled by the toolchain's assembler.
 
 ## Alignment, aliasing and interrupts
@@ -69,7 +69,7 @@ designed before M9. On MSVC, which has no inline assembly on x64, `Asm` is `CD00
 These capabilities are what a language runtime needs: a collector scanning stacks, coroutines
 switching them, an interpreter dispatching by tail calls. They let a frontend for another
 language compile that language's runtime from its own sources, together with the program
-(D169). `FrameAddress`, `ReturnAddress` and `MustTail` are designed with `Asm` before M9;
+(D169). `FrameAddress`, `ReturnAddress` and `MustTail` are designed with `Asm`;
 `MustTail` is `CD0002` on a toolchain without guaranteed tail calls.
 
 ## SIMD
@@ -77,4 +77,4 @@ language compile that language's runtime from its own sources, together with the
 `System.Runtime.Intrinsics.Vector128<T>` and its siblings keep their .NET names and meaning
 (D002): fixed-size vectors of primitives with element-wise operators. Each is the C compiler's
 vector type of that size, so the imported intrinsic headers (`<immintrin.h>`, `<arm_neon.h>`)
-take and return them instead of being `CD6003`. Their full surface is designed before M9.
+take and return them instead of being `CD6003`. Their full surface is designed with `Asm`.

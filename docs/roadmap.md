@@ -166,67 +166,38 @@ Accepted when: `comptime` conformance passes; differential tests pass.
 
 ## M7: Std and SDK
 
-- The first version of [std.md](std.md), with its own tests, including the `string` members of
-  `Std.Text`.
-- `CDelta.Sdk`, `cdc test`, `cdc fmt`, `cdc init`, package format, NuGet packaging, the `cdelta`
-  tool.
-- Cross compilation to every tier 1 and 2 target; the `auto` order and toolchain packs with
-  `cdc toolchain install` (D108, D163).
-- Dependencies (D164, D185): the `CDelta` package type, lock files, `SourceReference` with recipes for C,
-  `Path` for vendored libraries, `CConfigHeader`, `cdc add`, `cdc remove`, `cdc deps`, `cdc recipe`,
-  `PkgConfig` on `NativeLibrary`, `PkgConfigPath` for
-  dependency providers, the [linkage](language/modules-build.md#linkage) of dependencies with
-  shared libraries next to the output, `cdc publish`, `CD0010`, `CD0012`.
-- C projects (D186): the entry point at the C `main`, `CHeader`, the export header in the
-  package's own C sources, and `cdc cmake` with `cdelta_add_library`.
-- Build speed (D158): a compiler server, `cdc watch`, that keeps Roslyn, the imports and the core's
-  state warm; the generated C split by module, with object files cached by the SHA-256 of their C;
-  a spike publishing `cdc` with NativeAOT, which decides whether builds can run without the .NET
-  SDK; the `tcc` provider for `Debug` builds (D108).
-- File-based programs (D184): the `#:` directives, the `CSource`, `CIncludeDir`, `CDefine` and
-  `NativeLibrary` properties, `cdc <file.cs>` with its cache, `cdc init --from`, `CD0011`.
-- `CDelta.Sdk.Generators` with the typed build options (D023).
-- Source generators and analyzers of `Analyzer` items run by `cdc` as by the IDE (D023,
-  [language/modules-build.md](language/modules-build.md#generated-sources)); the NativeAOT spike
-  keeps them, since they are assemblies loaded at build time.
-- Debugging (D159): the formatters of [compiler/backend-c.md](compiler/backend-c.md#debug-information)
-  and a launch configuration written by `cdc init`.
+- The first version of the std ([std.md](std.md#first-version)), with its own tests, including the
+  `string` members of `Std.Text` and the incidental growth panics of D026.
+- `CDelta.Sdk`, `cdc test`, `cdc init`, package format, NuGet packaging, the `cdelta` tool.
+- Cross compilation to every tier 1 target and the `auto` order of toolchains (D108).
+- Dependencies (D164, D185): the `CDelta` package type, lock files, `SourceReference` by URL and
+  hash or by `Path`, with recipes for C, `PkgConfig` on `NativeLibrary`, the
+  [linkage](language/modules-build.md#linkage) `Static` and `System`, `cdc add`, `cdc remove`,
+  `cdc publish`, `CD0010`.
 
-Accepted when: `sdk`, `ide` and `cross` end to end cases pass; the std's tests pass in all modes;
-a sample project opens in VS Code with completion and CΔ diagnostics; a sample with a source
-generator builds and shows the generated members in both; a one-line change to a
-sample of a few thousand lines rebuilds and runs in Debug in under one second on the CI machine;
-the `debug` end to end case inspects a `string`, a `Result` and a `[Union]` value in GDB and
-LLDB; the `file` end to end case runs a file-based program with a C source as a script, by `cdc`
-and by `dotnet run`; the `cmake` end to end case links a CΔ library into a CMake project through
-`cdelta_add_library`, and builds a C project by `cdc` with one of its files rewritten in CΔ.
+Accepted when: `sdk` and `cross` end to end cases pass; the std's tests pass in all modes; a
+sample project opens in VS Code with completion and CΔ diagnostics; the `deps` end to end case
+builds a program with zlib from a `SourceReference` and a system library through `PkgConfig`.
 
 ## M8: kabic
 
-The steps of [kabic-migration.md](kabic-migration.md).
+The steps of [kabic-migration.md](kabic-migration.md) that give CΔ its own projection of C.
 
-- The clean room of the annotation vocabulary (D170), then the doc tags (D183) of the C frontend
-  read into annotations, then the CΔ projection, then the C# projection as its shape over the BCL.
-- The plugin protocol of projections (D167) and the version of the declaration layer of
-  the IR (D168).
-- Hot reload (D160): a shared library reloaded by its host on change, with versioned file names;
-  state in host or arena memory survives; a changed layout of a state struct, found by comparing
-  `TypeInfo`, migrates the fields kept by name or refuses the reload.
+- The clean room of the annotation vocabulary (D170) and the review of kabic's pieces against it,
+  then the doc tags (D183) of the C frontend and the annotation manifest read into annotations.
+- `CDelta.Projection` and the CΔ projection mode of `CDelta.Projection.CSharp`, run by
+  `cdc project --lang cdelta` with its domain manifest.
 
-Accepted when: the vocabulary of the clean room and the review of kabic's pieces are recorded; the probe, zlib, sqlite and vulkan end to end suites pass through `cdc project`; KernelEngine builds with it;
-an official KernelEngine part written in CΔ runs in the engine and is reloaded while the engine
-runs after a change to its source.
+Accepted when: the vocabulary of the clean room and the review of kabic's pieces are recorded; the zlib, sqlite and vulkan end to
+end cases, projected into CΔ through `cdc project`, compile and pass their runtime checks.
 
 ## M9: Hardening
 
-- GCC and MSVC providers, tier 2 runners.
-- C function bodies in the C frontend (comptime of `static inline` C functions).
-- `Asm` with `[Naked]`, `FrameAddress`, `ReturnAddress`, `MustTail` and the `Vector64<T>` to `Vector512<T>` types,
-  all designed first
-  ([language/c-parity.md](language/c-parity.md)).
-- Documentation of the std in the generated reference.
+- The GCC provider.
+- The toolchain differential test: every conformance case gives the same output when its C is
+  compiled by each provider.
 
-Accepted when: the conformance suite passes on every toolchain of every tier 1 target and the
+Accepted when: the conformance suite passes on every provider of every tier 1 target and the
 toolchain differential test passes.
 
 ## M10: Self-hosting
@@ -234,7 +205,7 @@ toolchain differential test passes.
 The portable projects of [compiler/architecture.md](compiler/architecture.md#host-and-portable-projects)
 become CΔ, one at a time, in this order: `Backend.C`; the IR model, printer, parser and verifier;
 the core passes; the comptime interpreter; `Toolchain` and `Driver`; `Frontend.C` over
-`clang-c/Index.h`; `Projection.CSharp` and the other projections.
+`clang-c/Index.h`; `Projection` and `Projection.CSharp`.
 
 - The binary IR format and the `cdelta-core` C API.
 - While a component exists in both languages, both run in CI and must give identical output on
@@ -244,6 +215,123 @@ the core passes; the comptime interpreter; `Toolchain` and `Driver`; `Frontend.C
 Accepted when: every portable project is CΔ; the compiler built by itself produces C identical to
 the compiler built by the previous release on the whole conformance suite; the host contains only
 the projects listed as host.
+
+## M11: Extras
+
+Arcs that start after M10, each on its own and in any order unless it names an arc it needs, each
+accepted by its own criteria.
+They extend what M6 to M10 built without changing it. A portable project an arc adds is written
+in CΔ from the start.
+
+### BCL parity
+
+- The modules of the [std](std.md#first-version) the first version leaves out, then the open rows
+  of [bcl-parity.md](bcl-parity.md), each decided before it is built.
+- `Std.Threading` (D152).
+
+Accepted when: each module ships with its tests passing in all modes.
+
+### Dependencies
+
+- `CConfigHeader` and `CD0012`.
+- The linkage `Dynamic`, with shared libraries found outside the system's directories copied next
+  to the output.
+- `cdc deps` and `cdc recipe`.
+- `PkgConfigPath` and dependency providers that add an installed prefix or write a recipe,
+  reading the toolchain from `cdc toolchain --json`.
+
+Accepted when: a dependency built with a config header links statically and dynamically from the
+same reference; a provider package in the tests adds an installed prefix, and another writes a
+recipe for a library with a `CMakeLists.txt`.
+
+### C projects
+
+- C projects (D186): the entry point at the C `main`, `CHeader`, the export header in the
+  package's own C sources, and `cdc cmake` with `cdelta_add_library`.
+
+Accepted when: the `cmake` end to end case links a CΔ library into a CMake project through
+`cdelta_add_library`, and builds a C project by `cdc` with one of its files rewritten in CΔ.
+
+### File-based programs
+
+- File-based programs (D184): the `#:` directives, the `CSource`, `CIncludeDir`, `CDefine` and
+  `NativeLibrary` properties, `cdc <file.cs>` with its cache, `cdc init --from`, `CD0011`.
+
+Accepted when: the `file` end to end case runs a file-based program with a C source as a script,
+by `cdc` and by `dotnet run`.
+
+### Build speed
+
+Measured before it is optimized (D158).
+
+- A benchmark corpus of real samples and of generated stress programs that grow along one axis
+  each: modules, functions, generic instances, imported headers, comptime work. Timings and memory
+  of every phase are recorded in CI, and a regression beyond its budget fails the build.
+- A compiler server, `cdc watch`, that keeps Roslyn, the imports and the core's state warm.
+- The generated C split by module, with object files cached by the SHA-256 of their C.
+- The parallelism of [compiler/architecture.md](compiler/architecture.md#parallelism), over the
+  `Std.Threading` of the BCL parity arc.
+- A spike publishing `cdc` with NativeAOT, which decides whether builds can run without the .NET
+  SDK and keeps the source generators, since they are assemblies loaded at build time.
+- The `tcc` provider for `Debug` builds (D108).
+
+Accepted when: a one-line change to a sample of a few thousand lines rebuilds and runs in Debug in
+under one second on the CI machine; every stress program stays within its budget.
+
+### Toolchains
+
+- The MSVC provider.
+- Toolchain packs with `cdc toolchain install` (D108, D163).
+- Cross compilation to every tier 2 target, and tier 2 runners.
+
+Accepted when: the conformance suite and the toolchain differential test pass on MSVC; every tier
+2 target builds the conformance suite and passes it where a runner exists.
+
+### Tooling
+
+- `cdc fmt`.
+- Debugging (D159): the formatters of [compiler/backend-c.md](compiler/backend-c.md#debug-information)
+  and a launch configuration written by `cdc init`.
+- Source generators and analyzers of `Analyzer` items run by `cdc` as by the IDE (D023,
+  [language/modules-build.md](language/modules-build.md#generated-sources)), and
+  `CDelta.Sdk.Generators` with the typed build options.
+- Editions (D161): `CDeltaEdition`, `LangVersion` per package, `cdc fix --edition`.
+- Documentation of the std in the generated reference.
+
+Accepted when: the `debug` end to end case inspects a `string`, a `Result` and a `[Union]` value
+in GDB and LLDB; a sample with a source generator builds and shows the generated members in `cdc`
+and in the IDE.
+
+### C parity
+
+- `Asm` with `[Naked]`, `FrameAddress`, `ReturnAddress`, `MustTail` and the `Vector64<T>` to
+  `Vector512<T>` types, all designed first ([language/c-parity.md](language/c-parity.md)).
+- C function bodies in the C frontend (comptime of `static inline` C functions).
+
+Accepted when: the conformance directories of each feature pass on every provider that supports
+it.
+
+### Projections
+
+The remaining steps of [kabic-migration.md](kabic-migration.md) up to KernelEngine.
+
+- The C# projection mode of `CDelta.Projection.CSharp` and `CDelta.Projection.Zig`.
+- The plugin protocol of projections (D167) and the version of the declaration layer of the IR
+  (D168).
+- `cdc project --check`.
+
+Accepted when: the probe, zlib, sqlite and vulkan end to end suites pass through `cdc project` in
+CΔ, C# and Zig; a plugin outside the compiler projects them from the protocol.
+
+### KernelEngine
+
+- KernelEngine switches to `cdc project`, and kabic is archived.
+- Hot reload (D160): a shared library reloaded by its host on change, with versioned file names;
+  state in host or arena memory survives; a changed layout of a state struct, found by comparing
+  `TypeInfo`, migrates the fields kept by name or refuses the reload.
+
+Accepted when: KernelEngine builds with `cdc project`; an official KernelEngine part written in
+CΔ runs in the engine and is reloaded while the engine runs after a change to its source.
 
 ## 1.0
 

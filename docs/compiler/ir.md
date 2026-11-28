@@ -578,7 +578,7 @@ The IR has two layers with different promises (D168):
 | bodies | locals, blocks, statements, terminators, the stages | internal; no promise until a frontend outside the compiler exists, which is then a decision |
 
 The external formats are the plugin protocol of [../kabic-migration.md](../kabic-migration.md#the-command)
-from M8 and the binary format of M10. The text format of this document gains a `format <n>`
+and the binary format of M10. The text format of this document gains a `format <n>`
 line in its header when it becomes one of them.
 
 ## In-memory representation

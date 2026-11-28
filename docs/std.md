@@ -27,7 +27,7 @@ and fits CΔ's rules, the std projects it instead of reimplementing it (D147).
 
 A module is written in CΔ when any of these holds:
 
-- it must work at comptime (the interpreter runs no C bodies before M9);
+- it must work at comptime (the interpreter runs no C bodies before the [C parity arc](roadmap.md#c-parity));
 - it must work on freestanding targets, where there is no libc;
 - it is generic: a CΔ `List<T>` is monomorphized and typed, a C container is `void*`.
 
@@ -51,7 +51,7 @@ A projected module is the projection's output over the library's headers (errno 
 status codes to `Result`, pointer and length pairs to spans, allocation hooks to `IAllocator`),
 plus a thin hand-written layer where the semantics need it. Its public surface speaks CΔ only.
 
-## First version
+## Modules
 
 | Module | Contents | Built on |
 |---|---|---|
@@ -72,6 +72,13 @@ plus a thin hand-written layer where the semantics need it. Its public surface s
 | `Std.Testing` | `Expect`, `ExpectEqual`, `ExpectError`, `Allocator` | `Std.Debug` |
 | `Std.NativeLibrary` | `NativeLibrary`, a library loaded at run time: `Load(string path)` giving `Result<NativeLibrary>`, `GetExport(string name)` giving `Result<nint>` for the caller to cast to a `delegate* unmanaged`, and `Free()`; the path and the name are copied with their terminator into a stack buffer of the platform's longest path, so loading allocates nothing, and a longer one is an error | `dlopen`, `dlsym`, `dlclose`; `LoadLibraryW`, `GetProcAddress`, `FreeLibrary` |
 | `Std.C` | helpers for C interop: `CString`, `ToCString(string, allocator)`, `Flexible<T>`, `errno` | libc |
+
+## First version
+
+The first version holds what the samples and the compiler of M10 need: the modules above except
+`Std.Linq`, `Std.Time`, `Std.Random`, `Std.Threading` and `Std.NativeLibrary`, and without
+`VirtualArenaAllocator`, `Queue<T>`, `Stack<T>` and `Pool<T>`. The rest follow in the BCL parity
+arc ([roadmap.md](roadmap.md#bcl-parity)).
 
 ## The MVP subset
 

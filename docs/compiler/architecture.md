@@ -81,7 +81,7 @@ These are invariants, checked by project references (a forbidden reference does 
 | `src/CDelta.Backend.C` | `net10.0` | IR to C11 and the export header |
 | `src/CDelta.Projection.CSharp` | `net10.0` | IR declarations to C# source: import stubs now; the CΔ projection, then the C# projection (D170) |
 | `src/CDelta.Projection` (M8) | `net10.0` | shared analyses of IR declarations for projections |
-| `src/CDelta.Projection.Zig` (M8) | `net10.0` | IR declarations to idiomatic Zig bindings |
+| `src/CDelta.Projection.Zig` (M11) | CΔ | IR declarations to idiomatic Zig bindings |
 | `src/CDelta.Toolchain` | `net10.0` | C toolchain discovery and invocation, target triples |
 | `src/CDelta.Driver` | `net10.0` | project model, pipeline, caches |
 | `src/CDelta.Cli` | `net10.0` | the `cdc` command |
@@ -180,7 +180,7 @@ depend on traversal order.
 
 ## Parallelism
 
-Everything is serial until M9 ([engineering.md](engineering.md#parallelism)). Afterwards: Roslyn
+Everything is serial until the build speed arc ([engineering.md](engineering.md#parallelism)). Afterwards: Roslyn
 binds and checks packages in parallel within dependency order. Lowering and core passes run
 per function in parallel where a pass is function-local; the instantiation worklist is the single
 serial point. The C compiler is invoked once per translation unit.
