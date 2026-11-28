@@ -66,7 +66,7 @@ public static unsafe class CHeaderReader
                 unsupported["struct:" + key] = reason;
             }
 
-            return new CImportResult(module, macros, unsupported);
+            return new CImportResult(module, macros, unsupported, OpenedFiles(unit, source));
         }
         finally
         {
@@ -153,6 +153,23 @@ public static unsafe class CHeaderReader
         }
 
         return unit;
+    }
+
+    public static string LibclangVersion() => clang.getClangVersion().ToString();
+
+    private static unsafe List<string> OpenedFiles(CXTranslationUnit unit, string synthetic)
+    {
+        var files = new SortedSet<string>(StringComparer.Ordinal);
+        CXInclusionVisitor visitor = (file, _, _, _) =>
+        {
+            string name = new CXFile((IntPtr)file).Name.ToString();
+            if (name.Length > 0 && name != synthetic)
+            {
+                files.Add(name);
+            }
+        };
+        unit.GetInclusions(visitor, default);
+        return [.. files];
     }
 
     private static List<CXCursor> TopLevel(CXTranslationUnit unit)

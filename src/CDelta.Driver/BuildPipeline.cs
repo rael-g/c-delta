@@ -357,6 +357,23 @@ public sealed class BuildPipeline(IProcessRunner runner, Func<string, string?> e
 
         string clangTarget = TargetTriples.ClangTriple(target) ?? target;
         var options = new ReadOptions(clangTarget, toolchain.SystemIncludeDirectories(target), plan?.IncludeDirectories ?? [], plan?.Defines ?? []);
+        string stubs = Path.Combine(intermediate, "imports");
+        Directory.CreateDirectory(stubs);
+        var cache = new ImportCache(Path.Combine(intermediate, "imports-cache"));
+        List<string> stubNames = [.. declarations.Select(d => d.ClassName + ".g.cs")];
+        string key = ImportCache.Key(CacheKeyParts(declarations, requests, options));
+        if (cache.TryLoad(key, stubNames, out Dictionary<string, string> cached))
+        {
+            for (int i = 0; i < declarations.Count; i++)
+            {
+                string path = Path.Combine(stubs, stubNames[i]);
+                File.WriteAllText(path, cached[stubNames[i]]);
+                sources.Add(new SourceInput(path, stubNames[i], cached[stubNames[i]]));
+            }
+
+            return true;
+        }
+
         CImportResult read = CHeaderReader.Read(packageName, requests, options, diagnostics);
         if (diagnostics.HasError)
         {
@@ -364,18 +381,42 @@ public sealed class BuildPipeline(IProcessRunner runner, Func<string, string?> e
         }
 
         List<StubMacro> macros = [.. read.Macros.Select(m => new StubMacro(m.Name, (StubMacroKind)(int)m.Kind, m.CType, m.Integer, m.Float, m.Text, m.Type))];
-        string stubs = Path.Combine(intermediate, "imports");
-        Directory.CreateDirectory(stubs);
+        var written = new Dictionary<string, string>();
         for (int i = 0; i < declarations.Count; i++)
         {
             ImportDeclaration declaration = declarations[i];
             string text = StubWriter.Write(read.Module, macros, read.Unsupported, new StubOptions(declaration.Namespace, declaration.ClassName, declaration.Only));
-            string path = Path.Combine(stubs, declaration.ClassName + ".g.cs");
+            string path = Path.Combine(stubs, stubNames[i]);
             File.WriteAllText(path, text);
-            sources.Add(new SourceInput(path, declaration.ClassName + ".g.cs", text));
+            written[stubNames[i]] = text;
+            sources.Add(new SourceInput(path, stubNames[i], text));
         }
 
+        cache.Store(key, read.OpenedFiles ?? [], written, IrPrinter.Print(read.Module));
         return true;
+    }
+
+    private static IEnumerable<string> CacheKeyParts(List<ImportDeclaration> declarations, List<ImportRequest> requests, ReadOptions options)
+    {
+        yield return CHeaderReader.LibclangVersion();
+        yield return options.Target;
+        foreach (string directory in options.SystemIncludeDirs.Concat(options.IncludeDirs))
+        {
+            yield return "include:" + directory;
+        }
+
+        foreach (string define in options.Defines)
+        {
+            yield return "define:" + define;
+        }
+
+        for (int i = 0; i < declarations.Count; i++)
+        {
+            yield return "import:" + declarations[i].Namespace + "|" + declarations[i].ClassName + "|" + string.Join(",", declarations[i].Only);
+            yield return "headers:" + string.Join(",", requests[i].Headers);
+            yield return "defines:" + string.Join(",", requests[i].Defines);
+            yield return "directories:" + string.Join(",", requests[i].IncludeDirs);
+        }
     }
 
     private static List<SourceInput> ReadSources(CompilerOptions options, DiagnosticBag diagnostics)
