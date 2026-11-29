@@ -38,7 +38,7 @@ public interface IAllocator
 
 The std provides generic helpers on top (`Create<T>`, `Destroy<T>`, `AllocSpan<T>`, `FreeSpan<T>`)
 and the allocators listed in [std.md](../std.md). An allocator is passed as an interface value
-(`Dyn<IAllocator>.Of(ref arena)`), so allocating code is not generic over it; code that wants
+(`Interface<IAllocator>.Of(ref arena)`), so allocating code is not generic over it; code that wants
 static dispatch takes a type parameter `TAlloc : IAllocator` instead.
 
 Allocation failure is a `Result` error (`Std.Mem.AllocError.OutOfMemory`), never a panic.

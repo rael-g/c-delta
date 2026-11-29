@@ -61,23 +61,23 @@ This is the default choice.
 
 ```csharp
 var arena = new ArenaAllocator(backing);
-IAllocator allocator = Dyn<IAllocator>.Of(ref arena);
+IAllocator allocator = Interface<IAllocator>.Of(ref arena);
 ```
 
 An interface value is a **fat pointer**: the address of the implementing value and the address of
 a static table of its functions, one table per (struct, interface) pair. Calls go through the
 table.
 
-- It is made only with `Dyn<I>.Of(ref x)`, which makes its reference nature explicit. `I` must be
-  an interface that is not `[Union]` (`CD5006`). The implicit
-  C# conversion from a struct to an interface would copy into a heap box, so it is rejected
-  (`CD5001`).
+- It is made only with `Interface<I>.Of(ref x)`, which makes its reference nature explicit. `I` must
+  be an interface that is not `[Union]` (`CD5006`). The implicit C# conversion from a struct to an
+  interface would copy into a heap box, so it is rejected (`CD5001`).
 - It does not own the value. Its lifetime is the lifetime of `x`.
 - `default` and `null` are the null interface value; calling it is illegal behavior.
 - An interface with static abstract members cannot be a value type of a variable, as in C#.
 - Default interface method bodies are compiled once per implementing struct. As in C#, a generic
   call on a struct that reaches a default method runs it on a copy of the struct, so a mutation it
-  makes through `this` is lost; through a `Dyn<I>` or a `[Union]` value it changes the struct held.
+  makes through `this` is lost; through an `Interface<I>` or a `[Union]` value it changes the struct
+  held.
 
 ### 3. As a tagged union: `[Union]`
 

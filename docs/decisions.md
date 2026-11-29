@@ -596,6 +596,12 @@ are arcs, in place of the M8 of D160. M9 keeps GCC and the differential test of 
 MSVC, tier 2 and the rest of C parity are arcs. A portable project an arc adds is written in CΔ
 from the start.
 
+**D188. An interface value is made with `Interface<I>.Of(ref x)`.** It replaces the `Dyn<I>.Of`
+of D020, which named a mechanism a C# programmer does not know and reads like C#'s `dynamic`; the
+new name says what is made, a value of the interface, from `x`. Only interfaces are made this way,
+so the name never stretches to anything else. The IR keeps its `dyn` type, the compiler's name for
+the mechanism.
+
 ## Repository
 
 **D201. Documents and code are in English.**

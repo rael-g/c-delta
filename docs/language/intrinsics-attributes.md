@@ -36,7 +36,7 @@ The second table lists the C# names CΔ reuses.
 | `Result`, `Result<T>`, `Result<T, E>` | error unions | [errors.md](errors.md) |
 | `Error` | any error of the program | [errors.md](errors.md) |
 | `Void` | the zero-size value | [types.md](types.md) |
-| `Dyn<I>` with `static I Of<T>(ref T value) where T : I` | interface value from a reference | [generics-interfaces-delegates.md](generics-interfaces-delegates.md) |
+| `Interface<I>` with `static I Of<T>(ref T value) where T : I` | interface value from a reference | [generics-interfaces-delegates.md](generics-interfaces-delegates.md) |
 | `Builtin` | comptime constants | [comptime.md](comptime.md#builtin) |
 | `Startup` with `static int ArgCount()`, `static byte** ArgValues()` and `static ReadOnlySpan<string> Args()` | the process arguments as given to C `main`, and as strings measured once by the entry point; for the std, which wraps them in `Std.Process.Args()` | [std.md](../std.md#the-mvp-subset) |
 | `TypeInfo`, `FieldInfo`, `EnumMemberInfo`, `AttributeInfo`, `TypeKind` | comptime reflection | [comptime.md](comptime.md) |

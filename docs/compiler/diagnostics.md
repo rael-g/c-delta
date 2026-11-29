@@ -115,12 +115,12 @@ A code is never reused for another meaning. A retired code stays in this table m
 | CD4009 | a comptime result points into a comptime stack frame | [../language/comptime.md](../language/comptime.md#results-of-comptime) |
 | CD4010 | this operation is not available at comptime | [../language/comptime.md](../language/comptime.md#what-comptime-code-can-do) |
 | CD4011 | the method's signature does not match the delegate it is bound to | [../language/comptime.md](../language/comptime.md#comptime-only-values) |
-| CD5001 | a struct converts to an interface only through `Dyn<I>.Of(ref x)`, or to a `[Union]` interface | [../language/generics-interfaces-delegates.md](../language/generics-interfaces-delegates.md#2-as-a-value-dynamic-dispatch) |
+| CD5001 | a struct converts to an interface only through `Interface<I>.Of(ref x)`, or to a `[Union]` interface | [../language/generics-interfaces-delegates.md](../language/generics-interfaces-delegates.md#2-as-a-value-dynamic-dispatch) |
 | CD5002 | a `[Union]` member must be a non-generic, non-ref struct of the same package | [../language/generics-interfaces-delegates.md](../language/generics-interfaces-delegates.md#3-as-a-tagged-union-union) |
 | CD5003 | variance is not part of CΔ | [../language/subset.md](../language/subset.md#types) |
 | CD5004 | type patterns only apply to `[Union]` values and type parameters | [../language/generics-interfaces-delegates.md](../language/generics-interfaces-delegates.md#3-as-a-tagged-union-union) |
 | CD5005 | generic instantiation nested too deeply | [../language/generics-interfaces-delegates.md](../language/generics-interfaces-delegates.md#generics) |
-| CD5006 | `Dyn<I>` needs an interface that is not a `[Union]` | [../language/generics-interfaces-delegates.md](../language/generics-interfaces-delegates.md#2-as-a-value-dynamic-dispatch) |
+| CD5006 | `Interface<I>` needs an interface that is not a `[Union]` | [../language/generics-interfaces-delegates.md](../language/generics-interfaces-delegates.md#2-as-a-value-dynamic-dispatch) |
 | CD5007 | a delegate cannot be made from an instance method of a struct; use a lambda | [../language/generics-interfaces-delegates.md](../language/generics-interfaces-delegates.md#delegates) |
 | CD6001 | the C header could not be read | [frontend-c.md](frontend-c.md#the-translation-unit) |
 | CD6002 | `[Import]` applies only to a `static partial class` | [../language/c-interop.md](../language/c-interop.md#importing-a-header) |

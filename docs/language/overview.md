@@ -20,7 +20,7 @@ static class Program
     {
         var gpa = new DebugAllocator();
         Defer(() => gpa.Deinit());
-        IAllocator allocator = Dyn<IAllocator>.Of(ref gpa);
+        IAllocator allocator = Interface<IAllocator>.Of(ref gpa);
 
         var squares = new List<int>(allocator);
         Defer(() => squares.Deinit());
@@ -43,8 +43,8 @@ What to notice:
 - `[Import("stdio.h")]` reads the C header and fills the partial class with its declarations.
 - `new DebugAllocator()` constructs a struct on the stack. `new` never allocates in CΔ.
 - `Defer` runs its lambda body when the scope exits, in reverse order.
-- `Dyn<IAllocator>.Of(ref gpa)` makes an interface value: a pointer to `gpa` plus a table of its
-  methods. Nothing is copied or allocated.
+- `Interface<IAllocator>.Of(ref gpa)` makes an interface value: a pointer to `gpa` plus a table of
+  its methods. Nothing is copied or allocated.
 - `Append` may fail because memory may run out; it returns `Result`, and `Try` returns the error
   to the caller if there is one.
 - `Main` returns `Result`; an error becomes a non-zero exit code and a message.
@@ -70,7 +70,7 @@ What to notice:
 | Cleanup at scope exit | `Defer`, `ErrDefer`, `using` | [memory.md](memory.md) |
 | A tagged union | a `[Union]` interface and its implementing structs | [generics-interfaces-delegates.md](generics-interfaces-delegates.md) |
 | Static polymorphism | a generic constrained by an interface | [generics-interfaces-delegates.md](generics-interfaces-delegates.md) |
-| Dynamic dispatch | an interface value made by `Dyn<I>.Of` | [generics-interfaces-delegates.md](generics-interfaces-delegates.md) |
+| Dynamic dispatch | an interface value made by `Interface<I>.Of` | [generics-interfaces-delegates.md](generics-interfaces-delegates.md) |
 | A callback with context | a delegate (function plus context pointer) | [generics-interfaces-delegates.md](generics-interfaces-delegates.md) |
 | A bare C function pointer | `delegate*<...>` | [c-interop.md](c-interop.md) |
 | Compile-time evaluation | `static readonly` initializers, `Comptime(...)`, `[Comptime]` parameters | [comptime.md](comptime.md) |
