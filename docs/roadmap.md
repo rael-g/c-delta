@@ -231,8 +231,9 @@ in CΔ from the start.
 
 ### BCL parity
 
-- The modules of the [std](std.md#first-version) the first version leaves out, then the open rows
-  of [bcl-parity.md](bcl-parity.md), each decided before it is built.
+- The modules of the [std](std.md#first-version) the first version leaves out, then the rows of
+  [bcl-parity.md](bcl-parity.md) that are open or filled by a projection, each decided before it is
+  built.
 - `Std.Threading` (D152).
 
 Accepted when: each module ships with its tests passing in all modes.
@@ -275,6 +276,9 @@ The rest of [tests](language/modules-build.md#tests).
 - References with `Test="true"` and `CD0014`.
 - `cdc test --target` with `TestRunner`.
 - `cdc test --list`, `--json` and `--report junit`, and the test adapter of the SDK.
+- `CDelta.Testing.Substitutes` ([packages-parity.md](packages-parity.md#testing)): a substitute of
+  an interface answers every method with its default until the test configures it, and records
+  each call for the test to check.
 
 Accepted when: the `test` end to end case runs a theory, an expected panic and a test of an
 executable; the C library of a `Test` reference is absent from a non-test build; the tests of the
@@ -397,36 +401,42 @@ Not scheduled; each starts when a real program needs it, with its gaps reviewed 
   `async` and `await` as the iterator transform, where an async frame is a struct of known size
   that never moves once started, so recursive async is an error and starting a task takes an
   allocator.
-- **The package monorepo** (D164): a community repository of packages for common C libraries, each
-  a `SourceReference` recipe and an annotation manifest, or a manifest alone for a library of the
+- **The projection monorepo** (D164, D190): a community repository of the projections
+  `CDelta.Native.<library>` of [projections-parity.md](projections-parity.md), each a
+  `SourceReference` recipe and an annotation manifest, or a manifest alone for a library of the
   system. Facts are corrected by pull request, the repository builds every package for the tier 1
   targets in CI, and publishes it to NuGet, where `dotnet add package` and the C# projection reach
   it as well.
-- **A web package** (D173), outside the std: a projection of facil.io, accepting its own event
-  loop, threads and allocator, with a thin minimal API on top with ASP.NET's names (`WebApp`,
-  `MapGet`, `MapPost`, `HttpContext`, `Results`). Route templates are `[Comptime]` and compiled
-  into a table, a route parameter without a handler parameter is a compile error, parameters and
-  JSON bodies are bound through `TypeInfo`, and each request has an arena freed when it ends.
-- **A desktop UI package** (D173), outside the std: a projection of GTK4 and libadwaita, read
+- **The official monorepo** (D190): the packages `CDelta.<area>` of
+  [packages-parity.md](packages-parity.md), written in CΔ over the std and projections, and the
+  dependency providers.
+- **`CDelta.Web`** (D173), outside the std: over `CDelta.Native.Facil`, the projection of facil.io,
+  accepting its own event loop, threads and allocator, with a thin minimal API on top with ASP.NET's
+  names (`WebApp`, `MapGet`, `MapPost`, `HttpContext`, `Results`). Route templates are `[Comptime]`
+  and compiled into a table, a route parameter without a handler parameter is a compile error,
+  parameters and JSON bodies are bound through `TypeInfo`, and each request has an arena freed when
+  it ends.
+- **`CDelta.Native.Gtk`** (D173), outside the std: a projection of GTK4 and libadwaita, read
   with the facts of their GIR files (ownership, array lengths, nullability, errors) as
   annotations, with signals as delegates and GObject subclassing through the C API. Mobile is
   studied separately.
-- **A data package**, outside the std, in two layers. The base has ADO.NET's abstractions and
+- **`CDelta.Data`**, outside the std, in two layers. The base has ADO.NET's abstractions and
   names: `IDbConnection`, `IDbCommand`, `IDbDataReader` (`Read`, `FieldCount`, `GetName`,
   `GetInt64`, `GetString` with text valid until the next row, `IsDBNull`), `IDbTransaction` as a
   `using` that rolls back unless committed, and `DbProviderFactory`. A driver implements them and
   gives its parameter marker (`?`, `$1`, `@p1`). Code over a connection is generic over
-  `TConnection : IDbConnection`, so a known driver costs no dispatch, or takes a
+  `TConnection : IDbConnection`, so a known driver costs no dispatch, or takes an
   `Interface<IDbConnection>` when the driver is chosen at run time. The micro ORM above it uses only
   those interfaces, so it works with every driver: SQL written by hand, `Query<T>`,
   `QueryFirst<T>`, `QuerySingle<T>`, `Execute` and `ExecuteScalar<T>`; parameters from an
   interpolated string handler, each hole a bound parameter and never text; the fields of `T` a
   comptime table, matched to the columns of a statement once at its first execution; results to an
-  allocator, or row by row. The providers are projections (D173): ODBC, whose driver manager
+  allocator, or row by row. The providers, `CDelta.Data.Odbc`, `CDelta.Data.Sqlite` and
+  `CDelta.Data.Postgres`, sit on projections (D173): ODBC, whose driver manager
   reaches every database that ships an ODBC driver, and SQLite and libpq natively, for speed and
   because libpq's non-blocking socket joins `IIo` where ODBC's asynchrony does not. The
   abstractions and the micro ORM are the thin layer on top.
-- **A migrator** in the data package: SQL scripts applied in order, each in its own transaction,
+- **A migrator** in `CDelta.Data`: SQL scripts applied in order, each in its own transaction,
   and recorded with its checksum in a table, refusing to continue when an applied script was
   edited. The scripts of a `migrations/` directory are embedded in the program, listed by the
   asset generator (D023) and read with `Embed`, so their order and checksums are computed and

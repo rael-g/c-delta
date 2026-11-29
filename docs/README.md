@@ -48,7 +48,10 @@ more specific one wins and the other is a bug to fix.
 ## Libraries and the future
 
 25. [std.md](std.md): the standard library.
-26. [bcl-parity.md](bcl-parity.md): every area of the BCL and of the C# ecosystem, and where CΔ
-    answers it.
-27. [kabic-migration.md](kabic-migration.md): how kabic becomes a frontend and projections of CΔ.
-28. [roadmap.md](roadmap.md): milestones and their acceptance criteria.
+26. [bcl-parity.md](bcl-parity.md): every area of the BCL, and where CΔ answers it.
+27. [packages-parity.md](packages-parity.md): the packages outside the BCL, and the official
+    packages that answer them.
+28. [projections-parity.md](projections-parity.md): the bindings of native libraries, and the
+    projections that answer them.
+29. [kabic-migration.md](kabic-migration.md): how kabic becomes a frontend and projections of CΔ.
+30. [roadmap.md](roadmap.md): milestones and their acceptance criteria.

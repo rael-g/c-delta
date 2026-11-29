@@ -614,6 +614,17 @@ builds, so a helper package of tests never reaches the program. Substitutes of i
 from a package outside the std, `CDelta.Testing.Substitutes`. The compiler's own unit tests move
 into the files they test as each component becomes CΔ in M10.
 
+**D190. Gaps close by projection first, then by the std or an official package.** Three levels
+answer what C# programmers reach for, each with its parity document: the std for the BCL, the
+official packages `CDelta.<area>` for the packages outside it, from Microsoft or the community, and
+the projections `CDelta.Native.<library>` for the bindings of native libraries. The package name is
+the root of its namespace. Official packages live in an official monorepo with the dependency
+providers, in place of the community monorepo of D185; projections live in the community monorepo of
+D164 and depend only on the std, while an official package may build on a projection. Since a
+projection of a C library that does the job takes no design, it fills a gap of the std or of the
+official packages partially at once, and the parity row says so until the std or the package answers
+it, often over the same projection.
+
 ## Repository
 
 **D201. Documents and code are in English.**
