@@ -24,7 +24,8 @@
 | End to end | `tests/e2e` | real programs and real C libraries |
 | Std | `lib/std` | the std's own `[Test]` functions, run by `cdc test` |
 
-Unit tests use xunit. Golden files are updated with `CDELTA_UPDATE_GOLDEN=1` and reviewed in the
+Unit tests use xunit until their component becomes CΔ in M10, and `[Test]` methods in the files
+they test after. Golden files are updated with `CDELTA_UPDATE_GOLDEN=1` and reviewed in the
 diff like code.
 
 ## Conformance suite

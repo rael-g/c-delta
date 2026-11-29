@@ -61,7 +61,10 @@ The second table lists the C# names CΔ reuses.
 | `[Safety(bool enabled)]` | method, struct, module | override safety checks | [memory.md](memory.md#build-modes-and-illegal-behavior) |
 | `[AllocationPanic]` | method | panics when the growth it causes runs out of memory; `CD2011` under `AllocationPanics=Deny` | [memory.md](memory.md#where-memory-comes-from) |
 | `[PanicHandler]` | static method | replace the panic handler | [errors.md](errors.md#the-panic-handler) |
-| `[Test]` | static method | a test, compiled only by `cdc test` | [modules-build.md](modules-build.md#tests) |
+| `[Test]`, `[Test(Panics = "text")]` | static method | a test, compiled only by `cdc test`; with `Panics`, one that passes only by panicking with that text | [modules-build.md](modules-build.md#tests) |
+| `[Theory]` | static method | a test run once per case of its `[InlineData]` and `[MemberData]` | [modules-build.md](modules-build.md#tests) |
+| `[InlineData(params object[] values)]` | `[Theory]` method | the arguments of one case | [modules-build.md](modules-build.md#tests) |
+| `[MemberData(string name)]` | `[Theory]` method | a `static readonly` array whose elements are cases | [modules-build.md](modules-build.md#tests) |
 | `[Section(string name)]` | static field, static method | place in a linker section, kept even when nothing refers to it | [c-interop.md](c-interop.md#exporting) |
 | `[Weak]` | exported static method or static field | a definition that a strong one of the same name replaces (`CD6015`) | [c-interop.md](c-interop.md#exporting) |
 | `[Align(int bytes)]` | struct, field, static field | minimum alignment, `_Alignas` in C; a power of two, and a multiple of the field's offset under explicit layout (`CD6014`); one below the natural alignment changes nothing | [c-parity.md](c-parity.md#alignment-aliasing-and-interrupts) |

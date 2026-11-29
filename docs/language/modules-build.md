@@ -211,6 +211,8 @@ It is an MSBuild SDK-style project with the `.csproj` extension, so every C# IDE
 | `EntrySymbol` | the symbol the linker starts at, for freestanding targets | the toolchain's default |
 | `LinkerScript` | a linker script, relative to the project | none |
 | `LinkerArgs` | extra arguments passed to the linker unchanged | none |
+| `IsTestProject` | `true` for a package of tests, which has no `Main` and whose output runs its tests | `false` |
+| `TestRunner` | the command that runs a test executable of a target the host cannot run | `qemu-<arch>` with the target's sysroot for Linux on another architecture, `wine` for Windows on Linux, none otherwise |
 | `PkgConfig` | the `pkg-config` name of the library the package's C sources build, for the `System` [linkage](#linkage) | none |
 
 In a [file-based program](../compiler/driver-toolchain-sdk.md#file-based-programs), the properties
@@ -295,22 +297,58 @@ A source file named `*.<os>.cs` (for example `Fs.windows.cs`) is compiled only f
 static class ParseTests
 {
     [Test]
-    static Result DecimalDigits()
+    static void DecimalDigits()
     {
-        Testing.ExpectEqual(42u, Parse.Decimal("42").Try()).Try();
-        return default;
+        Assert.Equal(42u, Assert.Ok(Parse.Decimal("42")));
+        Assert.Error(ParseError.Empty, Parse.Decimal(""));
     }
+
+    [Theory]
+    [InlineData("7", 7u)]
+    [InlineData("4096", 4096u)]
+    static void DecimalValues(string text, uint expected)
+        => Assert.Equal(expected, Assert.Ok(Parse.Decimal(text)));
 }
 ```
 
-- A test is a `static` method with `[Test]`, no parameters, returning `void` or `Result`.
-- `cdc test` (and `dotnet test` through the SDK) builds the package with `Builtin.IsTest` and the
-  `TEST` symbol, generates a `Main` that runs every test, and reports each one. A test fails by
-  returning an error or by panicking; a panic fails that test only, because each test runs in its
-  own process when the OS has processes, and the runner stops at the first panic otherwise.
+- A test is a `static` method with `[Test]`, no parameters, returning `void` or `Result`. A
+  `[Theory]` has parameters and runs once per case: each `[InlineData]` gives the arguments of one
+  case, and `[MemberData(nameof(Cases))]` names a `static readonly` array whose elements are cases,
+  a tuple of the arguments or the argument itself for one parameter. Each case is reported as its
+  own test, named with its arguments. A test with the wrong form, or a case whose values do not
+  convert to the parameters, is `CD0013`.
+- Tests live beside the code they test, in the same file and even the same type, where they see
+  its private members; or in a test project, a package with `IsTestProject` that references the
+  package under test and sees only its public surface. There is no `InternalsVisibleTo`: a test
+  that needs internal members lives in the package.
+- `cdc test` (and `dotnet test` through the SDK) builds the root package with `Builtin.IsTest` and
+  the `TEST` symbol, generates a `Main` that runs every test of the root package, never those of
+  its dependencies, and reports each one. Tests are not compiled into non-test builds.
+- A test fails by returning an error or by panicking. Each test runs in its own process when the
+  target OS has processes, so a panic fails that test only; otherwise all tests run in one process
+  and the runner stops at the first panic.
+- `[Test(Panics = "text")]` passes only when the test panics with a message containing the text.
+  Where tests share one process it is reported as skipped.
+- `Assert` of `Std.Testing` keeps the names of xUnit: `True`, `False`, `Equal`, `NotEqual`, `Null`
+  and `NotNull` on optionals, `Error` with the expected error, and `Ok`, which gives the value. A
+  failed assertion panics with the values formatted by `Std.Fmt` and the file and line of the call,
+  which `[CallerFilePath]` and `[CallerLineNumber]` give it.
 - `Testing.Allocator` is a `DebugAllocator` per test; a leak fails the test.
-- Tests are not compiled into non-test builds.
-- `cdc test --filter <text>` runs tests whose full name contains the text.
+- A `ProjectReference` to an `Exe` project builds that executable first, for the same target and
+  mode, and `Testing.Executable("name")` gives the path of its output, resolved when compiling; a
+  name that is no such reference is `CD0013`. A test starts it with the child processes of
+  `Std.Process` and checks its output and exit code. The current directory of a test is its
+  project's directory, and `Testing.TempDir()` gives a new directory per test, deleted when the
+  test passes.
+- A reference with `Test="true"`, of any of the four kinds, is bound by Roslyn in every build, so
+  tests beside the code can use it, but its C sources, link inputs and native libraries reach only
+  test builds, and the packages that depend on this one never see it. A use of it from code
+  reached by a non-test build is `CD0014`.
+- `cdc test --filter <text>` runs the tests whose full name contains the text. `--target t` runs
+  them on `t` through the `TestRunner` property; a target with no runner is built and reported as
+  not run, which fails the command.
+- `cdc test --list` prints each test with its file and line, `--json` prints one event per test
+  as it runs, and `--report junit <file>` writes a JUnit report for CI.
 
 ## Generated sources
 

@@ -24,11 +24,13 @@ In compiler Debug builds the verifier also runs between every pair of passes.
 
 ## 1. Roots
 
-The roots of a build are: `Main` (executables), every `[Export]`, every `[Test]` (test builds),
-the `[PanicHandler]`, and the initializers of globals reached from them. A library with no
-exports and no tests compiles nothing beyond type checking. A `weak` export whose name a strong
-export also has is replaced by it before the roots are taken: every reference to the weak one
-refers to the strong one, and the weak one is removed.
+The roots of a build are: `Main` (executables), every `[Export]`, every `[Test]` and `[Theory]` of
+the root package (test builds), the `[PanicHandler]`, and the initializers of globals reached from
+them. A library with no exports and no tests compiles nothing beyond type checking. In a build that
+is not a test build, a function reached from the roots that refers to a declaration of a `Test`
+reference is `CD0014`. A `weak` export whose name a strong export also has is replaced by it before
+the roots are taken: every reference to the weak one refers to the strong one, and the weak one is
+removed.
 
 ## 2. Instantiation
 

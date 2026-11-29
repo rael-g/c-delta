@@ -69,7 +69,7 @@ plus a thin hand-written layer where the semantics need it. Its public surface s
 | `Std.Threading` | `Thread`, `ThreadLocal<T>`, `Atomic<T>`, `SpinWait`, `Mutex`, `RwLock`, `SpinLock`, `Condition`, `Semaphore`, `Barrier`, `CountdownEvent`, `ResetEvent`, `Once`, `Lazy<T>`, `CancellationTokenSource`, `CancellationToken` ([below](#concurrency)) | pthreads, Win32; futex, `WaitOnAddress`, `__ulock` |
 | `Std.Math` | the functions of `<math.h>`, checked and wrapping integer helpers with explicit overflow results | libm and compiler builtins |
 | `Std.Debug` | `Print` to standard error, `Assert`, `PrintErrorTrace`, stack traces where the platform gives them | `Std.Io`, libc `backtrace` where available |
-| `Std.Testing` | `Expect`, `ExpectEqual`, `ExpectError`, `Allocator` | `Std.Debug` |
+| `Std.Testing` | `Assert` ([tests](language/modules-build.md#tests)), `Allocator`, `Executable`, `TempDir` | `Std.Debug`, `Std.Fmt`; `Std.Fs` and `Std.Process` for `TempDir` and `Executable` |
 | `Std.NativeLibrary` | `NativeLibrary`, a library loaded at run time: `Load(string path)` giving `Result<NativeLibrary>`, `GetExport(string name)` giving `Result<nint>` for the caller to cast to a `delegate* unmanaged`, and `Free()`; the path and the name are copied with their terminator into a stack buffer of the platform's longest path, so loading allocates nothing, and a longer one is an error | `dlopen`, `dlsym`, `dlclose`; `LoadLibraryW`, `GetProcAddress`, `FreeLibrary` |
 | `Std.C` | helpers for C interop: `CString`, `ToCString(string, allocator)`, `Flexible<T>`, `errno` | libc |
 
@@ -99,9 +99,9 @@ Pointer types cannot be type arguments in C#, which is why `Args` returns `CStri
 of these becomes generic or gains overloads in the first version without changing its behavior on
 bytes.
 
-Freestanding builds get `Std.Mem`, `Std.Heap.FixedBufferAllocator`, `Std.Collections`,
-`Std.Text`, `Std.Fmt`, `Std.Math` (the parts without libm) and `Std.Testing`; modules that need an
-OS fail to compile with `CompileError` when used.
+Freestanding builds get `Std.Mem`, `Std.Heap.FixedBufferAllocator`, `Std.Collections`, `Std.Text`,
+`Std.Fmt`, `Std.Math` (the parts without libm) and `Std.Testing` (without `Executable` and
+`TempDir`); modules that need an OS fail to compile with `CompileError` when used.
 
 ## Formatting
 

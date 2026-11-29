@@ -169,6 +169,8 @@ Accepted when: `comptime` conformance passes; differential tests pass.
 - The first version of the std ([std.md](std.md#first-version)), with its own tests, including the
   `string` members of `Std.Text` and the incidental growth panics of D026.
 - `CDelta.Sdk`, `cdc test`, `cdc init`, package format, NuGet packaging, the `cdelta` tool.
+- Tests ([language/modules-build.md](language/modules-build.md#tests)): `[Test]` beside the code
+  and in test projects, `Assert`, a process per test, `Testing.Allocator`, `--filter`, `CD0013`.
 - Cross compilation to every tier 1 target and the `auto` order of toolchains (D108).
 - Dependencies (D164, D185): the `CDelta` package type, lock files, `SourceReference` by URL and
   hash or by `Path`, with recipes for C, `PkgConfig` on `NativeLibrary`, the
@@ -177,7 +179,9 @@ Accepted when: `comptime` conformance passes; differential tests pass.
 
 Accepted when: `sdk` and `cross` end to end cases pass; the std's tests pass in all modes; a
 sample project opens in VS Code with completion and CΔ diagnostics; the `deps` end to end case
-builds a program with zlib from a `SourceReference` and a system library through `PkgConfig`.
+builds a program with zlib from a `SourceReference` and a system library through `PkgConfig`; the
+`test` end to end case runs tests beside the code and in a test project, and a failed assertion
+reports both values and the line of the call.
 
 ## M8: kabic
 
@@ -210,7 +214,9 @@ the core passes; the comptime interpreter; `Toolchain` and `Driver`; `Frontend.C
 - The binary IR format and the `cdelta-core` C API.
 - While a component exists in both languages, both run in CI and must give identical output on
   every golden file and conformance case.
-- A C# component is deleted when its CΔ version passes alone.
+- A C# component is deleted when its CΔ version passes alone. Its unit tests become `[Test]`
+  methods in the files they test, and its xunit tests are deleted with its C#; the conformance
+  suite and the golden files stay as data.
 
 Accepted when: every portable project is CΔ; the compiler built by itself produces C identical to
 the compiler built by the previous release on the whole conformance suite; the host contains only
@@ -259,6 +265,21 @@ Accepted when: the `cmake` end to end case links a CΔ library into a CMake proj
 
 Accepted when: the `file` end to end case runs a file-based program with a C source as a script,
 by `cdc` and by `dotnet run`.
+
+### Testing
+
+The rest of [tests](language/modules-build.md#tests).
+
+- `[Theory]` with `[InlineData]` and `[MemberData]`, and `[Test(Panics = ...)]`.
+- `Testing.Executable` and `Testing.TempDir` for integration tests.
+- References with `Test="true"` and `CD0014`.
+- `cdc test --target` with `TestRunner`.
+- `cdc test --list`, `--json` and `--report junit`, and the test adapter of the SDK.
+
+Accepted when: the `test` end to end case runs a theory, an expected panic and a test of an
+executable; the C library of a `Test` reference is absent from a non-test build; the tests of the
+aarch64 and Windows targets run under their runners from a Linux host; VS Code lists and runs a
+test.
 
 ### Build speed
 

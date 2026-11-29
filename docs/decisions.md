@@ -602,6 +602,18 @@ new name says what is made, a value of the interface, from `x`. Only interfaces 
 so the name never stretches to anything else. The IR keeps its `dyn` type, the compiler's name for
 the mechanism.
 
+**D189. Tests are methods beside the code or in a test project, and assertions panic.** A
+`[Test]` lives in the package it tests and sees its private members, or in a package with
+`IsTestProject` that sees its public surface, as C# programmers expect. `Assert` keeps the names
+of xUnit and panics with the values and the line of the call, in place of `Expect` functions
+returning `Result`, since each test already runs in its own process. `[Theory]` takes its cases
+from `[InlineData]` and `[MemberData]`, `[Test(Panics = ...)]` expects a panic, `Testing.Executable`
+and `Testing.TempDir` serve integration tests, and `cdc test --target` runs on the target's
+runner. A reference with `Test="true"` is bound in every build but brings its C only to test
+builds, so a helper package of tests never reaches the program. Substitutes of interfaces come
+from a package outside the std, `CDelta.Testing.Substitutes`. The compiler's own unit tests move
+into the files they test as each component becomes CΔ in M10.
+
 ## Repository
 
 **D201. Documents and code are in English.**

@@ -8,7 +8,7 @@
 |---|---|
 | `cdc build [project.csproj or files.cs]` | build the output |
 | `cdc run [project or file] [-- args]` | build and run an executable |
-| `cdc test [project] [--filter text]` | build and run the tests |
+| `cdc test [project] [--filter text] [--target t] [--list] [--json] [--report junit file]` | build and run the tests ([../language/modules-build.md](../language/modules-build.md#tests)) |
 | `cdc cimport [project]` | generate the import stubs only; the SDK runs it before every compile, including the IDE's design-time builds |
 | `cdc refasm [project]` | write the Roslyn reference assembly of a package, for publishing |
 | `cdc ir [project] --stage lowered or instantiated or final` | print the IR |
@@ -333,3 +333,6 @@ What works with no IDE plugin, because CΔ is C#:
   stepping through `.cs` sources thanks to `#line`.
 
 `samples/` includes a VS Code launch configuration for LLDB.
+
+The SDK ships a test adapter that lists the tests through `cdc test --list` and runs them through
+`cdc test --json`, so the test explorers of VS Code and Visual Studio show and run each test.

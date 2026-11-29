@@ -21,7 +21,7 @@ src/Program.cs(12,9): note: 'Close' returns 'Result'; handle it or write '_ ='
 
 | Range | Area | Produced by |
 |---|---|---|
-| `CD0xxx` | driver, project, toolchain | driver |
+| `CD0xxx` | driver, project, toolchain | driver, except `CD0014` (core) |
 | `CD1xxx` | removed C# constructs | subset analyzer (IDE and build) |
 | `CD2xxx` | types and memory | subset analyzer, except `CD2008` (core) |
 | `CD3xxx` | errors and panics | subset analyzer, except `CD3010` (core) |
@@ -48,6 +48,8 @@ A code is never reused for another meaning. A retired code stays in this table m
 | CD0010 | a source reference does not match its hash | [../language/modules-build.md](../language/modules-build.md#source-references) |
 | CD0011 | invalid directive of a file-based program | [driver-toolchain-sdk.md](driver-toolchain-sdk.md#file-based-programs) |
 | CD0012 | a name of a `CConfigHeader` template has no value | [../language/modules-build.md](../language/modules-build.md#generated-c-headers) |
+| CD0013 | invalid test: a `[Test]` or `[Theory]` method, one of its cases, or a name given to `Testing.Executable` | [../language/modules-build.md](../language/modules-build.md#tests) |
+| CD0014 | a `Test` reference is used by code outside tests | [../language/modules-build.md](../language/modules-build.md#tests) |
 | CD1000 | this C# construct is not part of CΔ | [../language/subset.md](../language/subset.md) |
 | CD1001 | classes are not part of CΔ; use a struct, or a static class for a module | [../language/subset.md](../language/subset.md#types) |
 | CD1002 | records are not part of CΔ | [../language/subset.md](../language/subset.md#types) |
