@@ -315,7 +315,7 @@ chooses.
 
 - `CDelta.Sdk` on NuGet contains `cdc` (framework-dependent on the .NET that runs MSBuild), the
   corelib, the std sources and reference assembly, and the analyzer.
-- The `cdelta` .NET tool installs the same `cdc` for command-line use.
+- The .NET tool `CDelta.Cli` installs the same `cdc` for command-line use, as the command `cdc`.
 - If the NativeAOT spike of D158 succeeds, self-contained `cdc` archives per host OS are also
   published, with an install script.
 - None contains a C toolchain; `cdc toolchain` explains what is missing and `cdc toolchain

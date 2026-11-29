@@ -168,7 +168,7 @@ Accepted when: `comptime` conformance passes; differential tests pass.
 
 - The first version of the std ([std.md](std.md#first-version)), with its own tests, including the
   `string` members of `Std.Text` and the incidental growth panics of D026.
-- `CDelta.Sdk`, `cdc test`, `cdc init`, package format, NuGet packaging, the `cdelta` tool.
+- `CDelta.Sdk`, `cdc test`, `cdc init`, package format, NuGet packaging, the `CDelta.Cli` tool.
 - Tests ([language/modules-build.md](language/modules-build.md#tests)): `[Test]` beside the code
   and in test projects, `Assert`, a process per test, `Testing.Allocator`, `--filter`, `CD0013`.
 - Cross compilation to every tier 1 target and the `auto` order of toolchains (D108).
