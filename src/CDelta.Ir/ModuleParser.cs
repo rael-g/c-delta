@@ -702,9 +702,10 @@ internal sealed class ModuleParser
 
             string name = cursor.ReadWord();
             cursor.Expect(':');
+            bool comptime = cursor.TryWord("comptime");
             bool noAlias = cursor.TryWord("noalias");
             ParamMode mode = _types.ParseMode(cursor);
-            parameters.Add(new ParamDecl(_module.Intern(name), _types.ParseType(cursor), mode, noAlias));
+            parameters.Add(new ParamDecl(_module.Intern(name), _types.ParseType(cursor), mode, noAlias, comptime));
         }
 
         cursor.ExpectText("->");

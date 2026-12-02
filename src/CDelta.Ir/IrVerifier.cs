@@ -50,6 +50,18 @@ public static class IrVerifier
             }
         }
 
+        for (int i = 0; i < module.Functions.Count && stage != ModuleStage.Lowered; i++)
+        {
+            FunctionDecl function = module.Functions[i];
+            for (int j = 0; j < function.Params.Count; j++)
+            {
+                if (module.Params[function.Params.Start + j].Comptime)
+                {
+                    Report(bag, module, function.Span, module.Text(function.Key), "a comptime parameter is allowed in the lowered stage only");
+                }
+            }
+        }
+
         for (int i = 0; i < module.Functions.Count; i++)
         {
             new FunctionVerifier(module, stage, new FunctionId(i), bag).Run();

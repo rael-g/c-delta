@@ -71,6 +71,8 @@ internal sealed partial class Interpreter
         }
     }
 
+    public Value Pure(Body body, RvalueId rvalue) => Rvalue(body, [], rvalue, SourceSpan.None);
+
     public bool TryError(string name, out int code)
     {
         if (!_errorCodes.TryGetValue(name, out code))

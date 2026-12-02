@@ -7,6 +7,20 @@ public sealed class ComptimeEvaluator(Module module, Target target, IComptimeHos
 {
     private readonly TypeLayouts _layouts = new(module, target);
 
+    internal ConstId? TryFold(Body body, RvalueId rvalue, TypeId type)
+    {
+        var interpreter = new Interpreter(module, target, _layouts, host, Interpreter.DefaultQuota);
+        try
+        {
+            Value result = interpreter.Pure(body, rvalue);
+            return new Materializer(module, target, _layouts, interpreter).Materialize(result, type, SourceSpan.None);
+        }
+        catch (ComptimeError)
+        {
+            return null;
+        }
+    }
+
     public ConstId? Evaluate(FunctionId function, int quota = Interpreter.DefaultQuota)
     {
         var interpreter = new Interpreter(module, target, _layouts, host, quota);

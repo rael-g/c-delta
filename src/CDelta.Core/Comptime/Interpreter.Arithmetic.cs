@@ -6,6 +6,7 @@ namespace CDelta.Core.Comptime;
 
 internal sealed partial class Interpreter
 {
+    private const string DivisionByZero = "division by zero";
     private const int HalfSize = 2;
     private const int SingleSize = 4;
     private const uint ShiftCountMask = uint.MaxValue;
@@ -76,10 +77,18 @@ internal sealed partial class Interpreter
                 }
 
                 return Scalars.Encode(result, size);
-            case BinOp.Div:
-                return Scalars.Encode(BigInteger.Divide(x, y), size);
-            case BinOp.Rem:
-                return Scalars.Encode(BigInteger.Remainder(x, y), size);
+            case BinOp.Div or BinOp.Rem:
+                if (y.IsZero)
+                {
+                    throw new ComptimeError(DiagnosticCode.CD4007, DivisionByZero, span);
+                }
+
+                if (!Scalars.Fits(BigInteger.Divide(x, y), width, signed))
+                {
+                    throw new ComptimeError(DiagnosticCode.CD4007, IntegerOverflow, span);
+                }
+
+                return Scalars.Encode(op == BinOp.Div ? BigInteger.Divide(x, y) : BigInteger.Remainder(x, y), size);
             case BinOp.Shl:
                 return Scalars.Encode(x << ShiftCount(y, width), size);
             case BinOp.Shr:
@@ -210,7 +219,7 @@ internal sealed partial class Interpreter
             case CastKind.IntInt:
                 BigInteger number = ReadInteger(source, sourceType, span);
                 TypeKind to = IrTypes.ScalarKind(_module, target);
-                if (rvalue.Mode == ArithMode.Trap && !Scalars.Fits(number, IrTypes.BitWidth(to, _target), IrTypes.IsSigned(to, _target)))
+                if (rvalue.Mode != ArithMode.Wrap && !Scalars.Fits(number, IrTypes.BitWidth(to, _target), IrTypes.IsSigned(to, _target)))
                 {
                     throw new ComptimeError(DiagnosticCode.CD4007, IntegerOverflow, span);
                 }

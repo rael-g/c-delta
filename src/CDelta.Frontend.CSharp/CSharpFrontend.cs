@@ -695,6 +695,10 @@ public sealed class CSharpFrontend : IBodyProvider
         }
     }
 
+    private static bool IsComptime(IMethodSymbol method, IParameterSymbol parameter) =>
+        !method.GetAttributes().Any(a => a.AttributeClass?.ToDisplayString() == "CDelta.CMacroAttribute")
+        && parameter.GetAttributes().Any(a => a.AttributeClass?.ToDisplayString() == "CDelta.ComptimeAttribute");
+
     private FunctionId DeclareFunction(IMethodSymbol method, IReadOnlyList<string> attributes)
     {
         method = method.OriginalDefinition;
@@ -726,7 +730,8 @@ public sealed class CSharpFrontend : IBodyProvider
                 module.Intern(parameter.Name),
                 _types.ParameterType(parameter, location),
                 TypeMapper.ModeOf(parameter.RefKind),
-                parameter.GetAttributes().Any(a => a.AttributeClass?.ToDisplayString() == "CDelta.NoAliasAttribute")));
+                parameter.GetAttributes().Any(a => a.AttributeClass?.ToDisplayString() == "CDelta.NoAliasAttribute"),
+                IsComptime(method, parameter)));
         }
 
         var origin = Origin.FromSource(module.Intern(Language));

@@ -629,7 +629,7 @@ public static partial class IrPrinter
                 text.Append(", ");
             }
 
-            text.Append(module.Text(parameter.Name)).Append(": ").Append(parameter.NoAlias ? "noalias " : string.Empty).Append(IrNames.ParamMode(parameter.Mode))
+            text.Append(module.Text(parameter.Name)).Append(": ").Append(parameter.Comptime ? "comptime " : string.Empty).Append(parameter.NoAlias ? "noalias " : string.Empty).Append(IrNames.ParamMode(parameter.Mode))
                 .Append(TypeText(module, parameter.Type));
         }
 
