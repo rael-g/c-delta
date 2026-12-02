@@ -8,7 +8,7 @@ public sealed partial class Instantiator : IComptimeHost
 {
     private const string InitializerCycle = "the initializers read each other in a cycle";
 
-    private readonly Target? _target;
+    private readonly BuildFacts? _facts;
     private readonly Dictionary<int, FunctionId> _uninitialized = [];
     private readonly HashSet<int> _evaluating = [];
     private readonly HashSet<int> _failed = [];
@@ -51,6 +51,12 @@ public sealed partial class Instantiator : IComptimeHost
         }
     }
 
+    private ComptimeEvaluator Evaluator()
+    {
+        BuildFacts facts = _facts ?? throw new InvalidOperationException("comptime needs the facts of the build");
+        return new ComptimeEvaluator(_destination, facts.Target, this, _diagnostics, facts);
+    }
+
     private void ReportComptimeOnlyValues()
     {
         for (int i = 0; i < _destination.Functions.Count && !_diagnostics.HasError; i++)
@@ -78,8 +84,14 @@ public sealed partial class Instantiator : IComptimeHost
 
             foreach (Statement statement in body.Blocks.SelectMany(block => block.Statements).Select(id => body.Statements[id.Index]))
             {
-                if (statement.Kind != StatementKind.Intrinsic
-                    || body.Rvalues[statement.Rvalue.Index] is var call && _destination.Strings[call.Aux] != IrTyper.CompileErrorIntrinsic)
+                if (statement.Rvalue.IsNone || body.Rvalues[statement.Rvalue.Index] is not { Kind: RvalueKind.Intrinsic } call)
+                {
+                    continue;
+                }
+
+                string intrinsic = _destination.Strings[call.Aux];
+                bool compileError = intrinsic == IrTyper.CompileErrorIntrinsic;
+                if (!compileError && !intrinsic.StartsWith(IrTyper.BuiltinPrefix, StringComparison.Ordinal))
                 {
                     continue;
                 }
@@ -87,6 +99,12 @@ public sealed partial class Instantiator : IComptimeHost
                 SourceSpan at = statement.Span.IsNone ? _destination.Functions[i].Span : statement.Span;
                 string path = at.IsNone ? _source.Name : _source.Sources[at.File.Index].FullPath;
                 var location = new Location(path, at.Line, at.Column);
+                if (!compileError)
+                {
+                    _diagnostics.Add(DiagnosticCode.CD4003, location);
+                    continue;
+                }
+
                 Operand message = body.Operands[body.Args[call.Args.Start].Index];
                 if (message.Kind == OperandKind.Const && _destination.Constants[message.A] is { Kind: ConstKind.Bytes } text)
                 {
@@ -124,7 +142,7 @@ public sealed partial class Instantiator : IComptimeHost
         TypeId type = _destination.Functions[region.Index].Return;
         ConstId? result = _diagnostics.HasError
             ? null
-            : new ComptimeEvaluator(_destination, _target ?? throw new InvalidOperationException("comptime needs a target"), this, _diagnostics).Evaluate(region);
+            : Evaluator().Evaluate(region);
         _remap.Bindings = bindings;
         _depth = depth;
         _usedComptime = true;
@@ -138,7 +156,7 @@ public sealed partial class Instantiator : IComptimeHost
         DrainPending();
         ConstId? result = _diagnostics.HasError
             ? null
-            : new ComptimeEvaluator(_destination, _target ?? throw new InvalidOperationException("comptime needs a target"), this, _diagnostics).Evaluate(initializer);
+            : Evaluator().Evaluate(initializer);
         if (result is null)
         {
             _failed.Add(global.Index);

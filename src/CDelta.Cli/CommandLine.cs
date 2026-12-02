@@ -11,7 +11,8 @@ internal sealed record CommandLine(
     bool EmitC,
     string? DumpIr,
     bool Verbose,
-    bool Time)
+    bool Time,
+    IReadOnlyDictionary<string, string> BuildOptions)
 {
     public const string Usage =
         "usage: cdc <build|run|cimport> <project.csproj or files.cs> [--target t] [--mode m] [-o path] [--emit-c] [--dump-ir stage] "

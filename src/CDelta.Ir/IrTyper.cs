@@ -8,6 +8,17 @@ public static class IrTyper
     public const string TextEqlIntrinsic = "text.eql";
     public const string Utf8NextIntrinsic = "utf8.next";
     public const string CompileErrorIntrinsic = "compile.error";
+    public const string BuiltinPrefix = "builtin.";
+    public const string BuiltinOsIntrinsic = BuiltinPrefix + "os";
+    public const string BuiltinArchIntrinsic = BuiltinPrefix + "arch";
+    public const string BuiltinAbiIntrinsic = BuiltinPrefix + "abi";
+    public const string BuiltinModeIntrinsic = BuiltinPrefix + "mode";
+    public const string BuiltinEndianIntrinsic = BuiltinPrefix + "endian";
+    public const string BuiltinPointerSizeIntrinsic = BuiltinPrefix + "pointersize";
+    public const string BuiltinLinkLibCIntrinsic = BuiltinPrefix + "linklibc";
+    public const string BuiltinIsTestIntrinsic = BuiltinPrefix + "istest";
+    public const string BuiltinSafetyChecksIntrinsic = BuiltinPrefix + "safetychecks";
+    public const string BuiltinOptionIntrinsic = BuiltinPrefix + "option";
     public const string TypeInfoPrefix = "typeinfo.";
     public const string TypeInfoKindIntrinsic = TypeInfoPrefix + "kind";
     public const string TypeInfoNameIntrinsic = TypeInfoPrefix + "name";
@@ -16,6 +27,9 @@ public static class IrTyper
     public const string TypeInfoSignedIntrinsic = TypeInfoPrefix + "signed";
     public const string TypeInfoElementIntrinsic = TypeInfoPrefix + "element";
     public const string TypeKindEnumKey = "CDelta.TypeKind";
+
+    private static TypeId EnumNamed(Module module, string key) =>
+        module.EnumsByKey.TryGetValue(key, out EnumId found) ? new ModuleBuilder(module).EnumType(found) : TypeId.None;
 
     public static TypeId Pointee(Module module, TypeId pointer)
     {
@@ -188,6 +202,23 @@ public static class IrTyper
                         return module.Type(new TypeNode(TypeKind.Bool, TypeFlags.None, 0, 0));
                     case Utf8NextIntrinsic:
                         return module.Type(new TypeNode(TypeKind.I32, TypeFlags.None, 0, 0));
+                    case BuiltinOsIntrinsic:
+                        return EnumNamed(module, "CDelta.Os");
+                    case BuiltinArchIntrinsic:
+                        return EnumNamed(module, "CDelta.Arch");
+                    case BuiltinAbiIntrinsic:
+                        return EnumNamed(module, "CDelta.Abi");
+                    case BuiltinModeIntrinsic:
+                        return EnumNamed(module, "CDelta.BuildMode");
+                    case BuiltinEndianIntrinsic:
+                        return EnumNamed(module, "CDelta.Endian");
+                    case BuiltinPointerSizeIntrinsic:
+                        return i32;
+                    case BuiltinLinkLibCIntrinsic or BuiltinIsTestIntrinsic or BuiltinSafetyChecksIntrinsic:
+                        return boolean;
+                    case BuiltinOptionIntrinsic:
+                        Operand requested = body.Operands[body.Args[r.Args.Start].Index];
+                        return requested.Kind == OperandKind.Const ? new TypeId((int)module.Constants[requested.A].Value) : TypeId.None;
                     case TypeInfoKindIntrinsic:
                         return module.EnumsByKey.TryGetValue(TypeKindEnumKey, out EnumId kinds) ? new ModuleBuilder(module).EnumType(kinds) : TypeId.None;
                     case TypeInfoNameIntrinsic:

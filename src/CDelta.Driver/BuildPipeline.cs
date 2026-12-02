@@ -116,7 +116,7 @@ public sealed class BuildPipeline(IProcessRunner runner, Func<string, string?> e
         }
 
         var bodies = new CachingBodyProvider(frontend, frontend.Builder);
-        Module? final = CorePipeline.Run(frontend.Module, bodies, new CoreOptions(mode, targetData), diagnostics);
+        Module? final = CorePipeline.Run(frontend.Module, bodies, new CoreOptions(mode, targetData, BuildOptions: options.BuildOptions), diagnostics);
         DumpIr(options, intermediate, frontend.Module, final);
         if (final is null)
         {

@@ -63,7 +63,7 @@ internal sealed partial class Interpreter
             case RvalueKind.Tag:
                 return TagOf(body, frame, rvalue, span);
             case RvalueKind.Intrinsic:
-                return IntrinsicCall(body, frame, rvalue, span);
+                return IntrinsicCall(body, frame, id, rvalue, span);
             default:
                 throw new ComptimeError(DiagnosticCode.CD4010, NotAtComptime, span);
         }
@@ -262,7 +262,7 @@ internal sealed partial class Interpreter
         return Scalars.Encode(Scalars.Decode(tag, 0, tag.Size, false), SliceLengthSize);
     }
 
-    private Value IntrinsicCall(Body body, Allocation[] frame, Rvalue rvalue, SourceSpan span)
+    private Value IntrinsicCall(Body body, Allocation[] frame, RvalueId id, Rvalue rvalue, SourceSpan span)
     {
         string name = _module.Strings[rvalue.Aux];
         switch (name)
@@ -270,6 +270,8 @@ internal sealed partial class Interpreter
             case IrTyper.TracePrintIntrinsic:
             case IrTyper.ErrorReportIntrinsic:
                 return Value.Zero(0);
+            case var builtin when builtin.StartsWith(IrTyper.BuiltinPrefix, StringComparison.Ordinal):
+                return Builtin(body, frame, id, rvalue, builtin, span);
             case IrTyper.CompileErrorIntrinsic:
                 byte[] message = SliceBytes(Operand(body, frame, body.Args[rvalue.Args.Start], span), span);
                 throw new ComptimeError(DiagnosticCode.CD4004, System.Text.Encoding.UTF8.GetString(message), span);

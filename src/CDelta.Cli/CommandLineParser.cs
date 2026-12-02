@@ -24,6 +24,7 @@ internal static class CommandLineParser
         bool emitC = false;
         bool verbose = false;
         bool time = false;
+        var buildOptions = new Dictionary<string, string>();
 
         for (int i = 1; i < args.Length; i++)
         {
@@ -67,6 +68,15 @@ internal static class CommandLineParser
                         case "--toolchain":
                             toolchain = value;
                             break;
+                        case "--option":
+                            int separator = value.IndexOf('=', StringComparison.Ordinal);
+                            if (separator <= 0)
+                            {
+                                return null;
+                            }
+
+                            buildOptions[value[..separator]] = value[(separator + 1)..];
+                            break;
                     }
 
                     break;
@@ -86,6 +96,6 @@ internal static class CommandLineParser
             return null;
         }
 
-        return new CommandLine(args[0], files, programArguments, target, mode, output, toolchain, emitC, dumpIr, verbose, time);
+        return new CommandLine(args[0], files, programArguments, target, mode, output, toolchain, emitC, dumpIr, verbose, time, buildOptions);
     }
 }

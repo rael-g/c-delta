@@ -5,7 +5,7 @@ namespace CDelta.Core;
 
 internal static class Folding
 {
-    public static void Fold(Module module, Body body, ComptimeEvaluator? evaluator, IReadOnlySet<int> comptimeLocals, Func<int, ConstId> region)
+    public static void Fold(Module module, Body body, ComptimeEvaluator? evaluator, SafetyOverride safety, IReadOnlySet<int> comptimeLocals, Func<int, ConstId> region)
     {
         var builder = new ModuleBuilder(module);
         var known = new Dictionary<int, ConstId>();
@@ -22,7 +22,7 @@ internal static class Folding
                     continue;
                 }
 
-                if (ValueOf(module, body, evaluator, body.Statements[id.Index].Rvalue, body.Locals[local].Type) is { } value)
+                if (ValueOf(module, body, evaluator, safety, body.Statements[id.Index], body.Locals[local].Type) is { } value)
                 {
                     known.Add(local, value);
                     Settle(body, body.Statements[id.Index].Rvalue, value);
@@ -190,8 +190,9 @@ internal static class Folding
             .ToDictionary(pair => pair.Key, pair => pair.Value);
     }
 
-    private static ConstId? ValueOf(Module module, Body body, ComptimeEvaluator? evaluator, RvalueId id, TypeId type)
+    private static ConstId? ValueOf(Module module, Body body, ComptimeEvaluator? evaluator, SafetyOverride safety, Statement statement, TypeId type)
     {
+        RvalueId id = statement.Rvalue;
         Rvalue rvalue = body.Rvalues[id.Index];
         if (rvalue.Kind == RvalueKind.Use)
         {
@@ -204,14 +205,15 @@ internal static class Folding
             RvalueKind.Binop => IsConstant(body, rvalue.A) && IsConstant(body, rvalue.B),
             RvalueKind.Unop or RvalueKind.Cast => IsConstant(body, rvalue.A),
             RvalueKind.SizeOf or RvalueKind.AlignOf => true,
-            RvalueKind.Intrinsic => module.Strings[rvalue.Aux].StartsWith(IrTyper.TypeInfoPrefix, StringComparison.Ordinal)
+            RvalueKind.Intrinsic => (module.Strings[rvalue.Aux].StartsWith(IrTyper.TypeInfoPrefix, StringComparison.Ordinal)
+                    || module.Strings[rvalue.Aux].StartsWith(IrTyper.BuiltinPrefix, StringComparison.Ordinal))
                 && Enumerable.Range(rvalue.Args.Start, rvalue.Args.Count).All(index => IsConstant(body, body.Args[index])),
             _ => false,
         };
         TypeKind kind = IrTypes.ScalarKind(module, type);
         bool scalar = kind == TypeKind.Bool || IrTypes.IsInteger(kind) || IrTypes.IsFloat(kind) || IrTypes.IsComptimeOnly(kind)
             || rvalue.Kind == RvalueKind.Intrinsic;
-        return pure && scalar ? evaluator?.TryFold(body, id, type) : null;
+        return pure && scalar ? evaluator?.TryFold(body, id, type, safety, statement.Span) : null;
     }
 
     private static bool IsConstant(Body body, OperandId operand) => body.Operands[operand.Index].Kind == OperandKind.Const;

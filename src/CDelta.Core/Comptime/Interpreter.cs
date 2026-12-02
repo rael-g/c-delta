@@ -23,11 +23,14 @@ internal sealed partial class Interpreter
     private readonly Dictionary<int, Pointer> _byteConstants = [];
     private readonly Dictionary<string, int> _errorCodes = [];
     private readonly List<string> _errorNames = [];
+    private readonly BuildFacts? _facts;
+    private SafetyOverride _safety;
     private long _used;
     private long _limit;
 
-    public Interpreter(Module module, Target target, TypeLayouts layouts, IComptimeHost host, int quota)
+    public Interpreter(Module module, Target target, TypeLayouts layouts, IComptimeHost host, int quota, BuildFacts? facts = null)
     {
+        _facts = facts;
         _module = module;
         _target = target;
         _layouts = layouts;
@@ -60,12 +63,15 @@ internal sealed partial class Interpreter
             }
         }
 
+        SafetyOverride caller = _safety;
+        _safety = declaration.Safety;
         try
         {
             return Execute(body, frame);
         }
         finally
         {
+            _safety = caller;
             foreach (Allocation local in frame)
             {
                 local.Live = false;
@@ -73,7 +79,11 @@ internal sealed partial class Interpreter
         }
     }
 
-    public Value Pure(Body body, RvalueId rvalue) => Rvalue(body, [], rvalue, SourceSpan.None);
+    public Value Pure(Body body, RvalueId rvalue, SafetyOverride safety, SourceSpan span)
+    {
+        _safety = safety;
+        return Rvalue(body, [], rvalue, span);
+    }
 
     public bool TryError(string name, out int code)
     {

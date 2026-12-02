@@ -49,7 +49,8 @@ internal static class Program
             command.Verbose,
             command.Time,
             plan,
-            command.Command == "cimport");
+            command.Command == "cimport",
+            command.BuildOptions);
         var pipeline = new BuildPipeline(runner, Environment.GetEnvironmentVariable);
         BuildResult result = pipeline.Build(options);
         foreach (string message in result.Messages)

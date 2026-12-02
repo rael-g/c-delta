@@ -3,17 +3,22 @@ using CDelta.Ir;
 
 namespace CDelta.Core.Comptime;
 
-public sealed class ComptimeEvaluator(Module module, Target target, IComptimeHost host, DiagnosticBag diagnostics)
+public sealed class ComptimeEvaluator(Module module, Target target, IComptimeHost host, DiagnosticBag diagnostics, BuildFacts? facts = null)
 {
     private readonly TypeLayouts _layouts = new(module, target);
 
-    internal ConstId? TryFold(Body body, RvalueId rvalue, TypeId type)
+    internal ConstId? TryFold(Body body, RvalueId rvalue, TypeId type, SafetyOverride safety, SourceSpan span)
     {
-        var interpreter = new Interpreter(module, target, _layouts, host, Interpreter.DefaultQuota);
+        var interpreter = new Interpreter(module, target, _layouts, host, Interpreter.DefaultQuota, facts);
         try
         {
-            Value result = interpreter.Pure(body, rvalue);
-            return new Materializer(module, target, _layouts, interpreter).Materialize(result, type, SourceSpan.None);
+            Value result = interpreter.Pure(body, rvalue, safety, span);
+            return new Materializer(module, target, _layouts, interpreter).Materialize(result, type, span);
+        }
+        catch (ComptimeError error) when (error.Code == DiagnosticCode.CD4014)
+        {
+            Report(error);
+            return module.Constant(new ConstNode(ConstKind.Undef, type, 0, BytesId.None, TypeListId.None));
         }
         catch (ComptimeError)
         {
@@ -23,7 +28,7 @@ public sealed class ComptimeEvaluator(Module module, Target target, IComptimeHos
 
     public ConstId? Evaluate(FunctionId function, int quota = Interpreter.DefaultQuota)
     {
-        var interpreter = new Interpreter(module, target, _layouts, host, quota);
+        var interpreter = new Interpreter(module, target, _layouts, host, quota, facts);
         FunctionDecl declaration = module.Functions[function.Index];
         try
         {

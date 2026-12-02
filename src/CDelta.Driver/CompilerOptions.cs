@@ -11,4 +11,5 @@ public sealed record CompilerOptions(
     bool Verbose,
     bool Time,
     ProjectPlan? Plan = null,
-    bool ImportsOnly = false);
+    bool ImportsOnly = false,
+    IReadOnlyDictionary<string, string>? BuildOptions = null);

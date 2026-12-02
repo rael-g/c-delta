@@ -699,6 +699,12 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
             return LowerConstant(constant.Value, operation.Type, location);
         }
 
+        if (operation is IPropertyReferenceOperation { Property: { ContainingType: { Name: "Builtin", ContainingNamespace.Name: "CDelta" } } builtin })
+        {
+            TypeId answered = frontend.Types.Map(builtin.Type, location);
+            return Emit(answered, _f.Intrinsic(IrTyper.BuiltinPrefix + builtin.Name.ToLowerInvariant(), []), SpanOf(operation));
+        }
+
         if (operation is IFieldReferenceOperation { Instance: { } described } member && TypeMapper.IsTypeInfo(member.Field.ContainingType))
         {
             return TypeInfoMember(member.Field.Name, member.Type!, described, SpanOf(operation));
@@ -1564,6 +1570,13 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
             return target.Name == "Of"
                 ? _f.Const(_builder.TypeConstant(frontend.Types.Map(target.TypeArguments[0], location), TypeKind.ComptimeTypeInfo))
                 : TypeInfoMember(target.Name, target.ReturnType, invocation.Instance!, span);
+        }
+
+        if (target is { Name: "Option", ContainingType: { Name: "Builtin", ContainingNamespace.Name: "CDelta" } })
+        {
+            TypeId requested = frontend.Types.Map(target.TypeArguments[0], location);
+            OperandId named = LowerValue(invocation.Arguments[0].Value);
+            return Emit(requested, _f.Intrinsic(IrTyper.BuiltinOptionIntrinsic, [_f.Const(_builder.TypeConstant(requested)), named]), span);
         }
 
         if (target is { Name: "CompileError", ContainingType: { Name: "Intrinsics", ContainingNamespace.Name: "CDelta" } })

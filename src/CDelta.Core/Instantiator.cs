@@ -27,9 +27,9 @@ public sealed partial class Instantiator
 
     private readonly record struct Instance(FunctionId Source, FunctionId Destination, Dictionary<int, TypeId> Bindings, int Depth, IReadOnlyList<ConstId> Constants);
 
-    public Instantiator(Module source, IBodyProvider provider, DiagnosticBag diagnostics, Target? target = null)
+    public Instantiator(Module source, IBodyProvider provider, DiagnosticBag diagnostics, BuildFacts? facts = null)
     {
-        _target = target;
+        _facts = facts;
         _source = source;
         _provider = provider;
         _diagnostics = diagnostics;
@@ -381,8 +381,8 @@ public sealed partial class Instantiator
         }
 
         HashSet<int> comptimeLocals = BindComptimeParameters(body, declaration, constants);
-        ComptimeEvaluator? evaluator = _target is { } target ? new ComptimeEvaluator(_destination, target, this, _diagnostics) : null;
-        Folding.Fold(_destination, body, evaluator, comptimeLocals, index => EvaluateRegion(body, source, index));
+        ComptimeEvaluator? evaluator = _facts is null ? null : Evaluator();
+        Folding.Fold(_destination, body, evaluator, declaration.Safety, comptimeLocals, index => EvaluateRegion(body, source, index));
         Link(body, source, insideDefault);
         return body;
     }
