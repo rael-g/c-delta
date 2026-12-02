@@ -283,7 +283,8 @@ with literal parts as `bytes` constants.
 | static field initializer | the global's comptime initializer: a function without parameters returning the initializer's `Value`, with the type parameters of a generic struct |
 | `TypeInfo`, and its members | `comptime.typeinfo` and the `typeinfo.*` intrinsics ([ir.md](ir.md#comptime)); `TypeInfo.Of<T>()` is the constant `type T`, and `==` is `binop eq` |
 | `MethodInfo.As<TDelegate>()` | `intrinsic methodinfo.as` |
-| `Builtin.*`, `Embed`, `CompileError` | intrinsics evaluated by the core |
+| `Builtin.X`, `Builtin.Option<T>(name)` | `intrinsic builtin.x`, `intrinsic builtin.option(type T, name)` ([ir.md](ir.md#comptime)) |
+| `Embed(path)`, `CompileError(message)` | `intrinsic embed(path)`, the statement `intrinsic compile.error(message)` |
 | `typeof(X)` | the constant `type X` ([ir.md](ir.md#places-operands-and-values)) |
 
 ## Spans

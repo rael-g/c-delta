@@ -80,7 +80,10 @@ It cannot (`CD4010` unless stated):
 Illegal behavior during comptime is always a compile error, in every build mode (`CD4007`).
 
 Evaluation is bounded by a branch quota: 1,000,000 backward branches and calls per top-level
-evaluation (`CD4002`). `[ComptimeQuota(n)]` on a function raises it for evaluations it starts.
+evaluation (`CD4002`). `[ComptimeQuota(n)]` on a function raises it in two ways. An evaluation
+started from its body, a `Comptime(...)` region or a `[Comptime]` argument, starts with `n`. And
+entering the function during any evaluation raises that evaluation's quota to `n` if it is lower,
+until the evaluation ends. A static initializer gets a raised quota by calling such a function.
 
 ## Results of comptime
 
@@ -114,11 +117,45 @@ public readonly struct TypeInfo
 }
 ```
 
-`FieldInfo` has the name, the offset, the `TypeInfo` of the field and its attributes.
-`AttributeInfo` exposes the attribute type and its constructor arguments and named arguments as
-comptime values. `TypeArguments` are those of a constructed generic type, so the `T` of an
-attribute `On<T>` is read from its type; the `Name` of a constructed type is that of its
-definition, `OnAttribute`. The full API is in the corelib.
+```csharp
+public readonly struct FieldInfo
+{
+    public readonly ReadOnlySpan<byte> Name;
+    public readonly int Offset;
+    public readonly TypeInfo Type;
+    public readonly ReadOnlySpan<AttributeInfo> Attributes;
+}
+
+public readonly struct EnumMemberInfo
+{
+    public readonly ReadOnlySpan<byte> Name;
+    public readonly long Value;
+    public readonly ReadOnlySpan<AttributeInfo> Attributes;
+}
+
+public readonly struct AttributeInfo
+{
+    public readonly TypeInfo Type;
+    public readonly ReadOnlySpan<ArgumentInfo> Arguments;
+    public readonly ReadOnlySpan<ArgumentInfo> NamedArguments;
+}
+
+public readonly struct ArgumentInfo
+{
+    public readonly ReadOnlySpan<byte> Name;
+    public readonly TypeInfo Type;
+    public T Value<T>();
+}
+```
+
+`Fields` are the instance fields in declaration order. The `Value` of an enum member is converted
+to `long`, so a `ulong` member above `long.MaxValue` reads as its bits. `Arguments` are the
+constructor arguments in order, with an empty `Name`; `NamedArguments` are the fields and
+properties set by name. The `Type` of an argument is that of its constant, where a string is
+`ReadOnlySpan<byte>`, an array is `ReadOnlySpan<E>` and a `typeof` is `TypeInfo`; `Value<T>()`
+with any other `T` is `CD4004`. `TypeArguments` are those of a constructed generic type, so the
+`T` of an attribute `On<T>` is read from its type; the `Name` of a constructed type is that of its
+definition, `OnAttribute`.
 
 `Methods` lists the methods declared in the type, static and instance, of every visibility.
 Constructors, local functions, operators and generic methods are not listed.
@@ -135,9 +172,19 @@ public readonly struct MethodInfo
 }
 ```
 
-`ParameterInfo` has the name, the `TypeInfo`, the passing (`Value`, `Ref`, `In`, `RefReadonly`,
-`Out`), whether it is `[Comptime]`, and the attributes. `MethodInfo` and `ParameterInfo` are
-comptime-only values.
+```csharp
+public readonly struct ParameterInfo
+{
+    public readonly ReadOnlySpan<byte> Name;
+    public readonly TypeInfo Type;
+    public readonly Passing Passing;
+    public readonly bool IsComptime;
+    public readonly ReadOnlySpan<AttributeInfo> Attributes;
+}
+```
+
+`Passing` is `Value`, `Ref`, `In`, `RefReadonly` or `Out`, and the `Type` of a `ref int` parameter
+is `int`. All these structs are comptime-only values.
 
 `As<TDelegate>()` binds the method to a delegate type and yields a delegate value with no
 context, a constant that may be stored at run time. The signatures must agree, or it is `CD4011`:
@@ -200,7 +247,7 @@ branch knows its type; every branch not taken is folded away.
 ## Errors at comptime
 
 `CompileError("message")` reports `CD4004` at the call site when it is reached during comptime or
-remains in a compiled branch after folding:
+remains in a compiled branch after folding. The message is a constant (`CD4003`):
 
 ```csharp
 static int BitsOf<T>() where T : unmanaged
@@ -229,6 +276,15 @@ static int BitsOf<T>() where T : unmanaged
 | `SafetyChecks` | `bool` | whether the current function has safety checks |
 | `ComptimeAllocator` | `IAllocator` | comptime only |
 | `Option<T>(name)` | `T` | a build option from the project file |
+
+`Option<T>(name)` takes a constant name (`CD4003`) and converts the option's text to `T`: `bool`, an
+integer or floating point type, an enum by member name, or `ReadOnlySpan<byte>` as written. An
+option that is not defined, whose declared `Type` is not `T`, or whose text does not convert is
+`CD4014`.
+
+`SafetyChecks` answers for the function the read is written in; a `Comptime(...)` region answers
+for its method, and a static initializer for its struct. `ComptimeAllocator` exists only while
+comptime runs, and code compiled for run time that still reads it after folding is `CD4005`.
 
 ## Platform code
 

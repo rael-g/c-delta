@@ -358,9 +358,24 @@ bodies, and a `return`. Each backend and the interpreter therefore never deal wi
 | `typeinfo.element(t)` | `comptime.typeinfo` |
 | `methodinfo.as(m, type D)` | the delegate constant of `MethodInfo.As<D>()` |
 
-- `FieldInfo`, `EnumMemberInfo`, `AttributeInfo`, `ParameterInfo` and `MethodInfo` are ordinary
-  corelib structs, whose `Type` fields are `comptime.typeinfo`; a `MethodInfo` also holds the
-  `TypeInfo` that declares it and its index in that type's `Methods`.
+- `FieldInfo`, `EnumMemberInfo`, `AttributeInfo`, `ArgumentInfo`, `ParameterInfo` and
+  `MethodInfo` are ordinary corelib structs, whose `Type` fields are `comptime.typeinfo`; a
+  `MethodInfo` also holds the `TypeInfo` that declares it and its index in that type's `Methods`,
+  and an `ArgumentInfo` a pointer to its constant in comptime memory, which `Value<T>()` reads
+  after comparing `T` with its `Type`.
+- `Builtin.*`, `Embed` and `CompileError` are intrinsics, folded by instantiation and answered the
+  same way by the interpreter:
+
+| Intrinsic | Result |
+|---|---|
+| `builtin.os`, `builtin.arch`, `builtin.abi`, `builtin.mode`, `builtin.endian` | `enum Os`, `enum Arch`, `enum Abi`, `enum BuildMode`, `enum Endian` |
+| `builtin.pointersize` | `i32` |
+| `builtin.linklibc`, `builtin.istest`, `builtin.safetychecks` | `bool`; `safetychecks` for the function it is in |
+| `builtin.option(type T, name)` | `T`, with `name` a `slice<u8> const` |
+| `builtin.comptimeallocator` | `dyn<interface IAllocator>`, interpreter only |
+| `embed(path)` | `slice<u8> const` over an internal global holding the file's bytes |
+| `compile.error(message)` | `void`, a statement |
+
 - A type is comptime-only when it is `comptime.type` or `comptime.typeinfo`, or contains one.
 
 ## Impls and dispatch

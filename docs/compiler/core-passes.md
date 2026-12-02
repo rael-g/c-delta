@@ -48,7 +48,9 @@ structurally equal. For each new instance:
    function ([ir.md](ir.md#impls-and-dispatch)).
 4. Evaluate comptime regions and intrinsics whose operands are now known (section 2a).
 5. Fold constants, then remove branches whose condition is a constant. Calls in removed branches
-   are never instantiated, which is what makes platform code and `CompileError` work.
+   are never instantiated, which is what makes platform code and `CompileError` work. An instance
+   the worklist reaches that still holds `compile.error` is `CD4004`, and one that still holds
+   `builtin.comptimeallocator` is `CD4005`; the interpreter reports `CD4004` when it executes one.
 6. Enqueue every callee instance and every global reached, a global of a generic struct with its
    type arguments.
 
@@ -86,8 +88,12 @@ An interpreter over IR, inside the core, used for comptime regions, static initi
   declarations and layouts, attribute arguments from IR attributes. `MethodInfo.As<TDelegate>()`
   yields a delegate constant over the method, or over a thunk when a `void*` parameter stands for a
   parameter passed by reference.
-- **Embed.** `Embed(path)` reads the file once per build, relative to the source file of the call,
-  refusing paths outside the package root (`CD4008`).
+- **Embed.** `Embed(path)` takes a constant path (`CD4003`) and reads the file once per build,
+  relative to the source file of the call, refusing paths outside the package root (`CD4008`).
+  Each file becomes one internal global, shared by every `embed` of it.
+- **Quota.** An evaluation starts with the quota of the function it was started from, and entering
+  a function with `cdelta.ComptimeQuota(n)` raises it to `n` if lower
+  ([../language/comptime.md](../language/comptime.md#what-comptime-code-can-do)).
 
 ## 3. Unions and dispatch tables
 
