@@ -111,6 +111,7 @@ internal sealed class ModuleParser
             }
         }
 
+        _types.ResolveAddresses();
         foreach ((GlobalId global, string functionKey, int line) in _pendingInitializers)
         {
             if (!_module.FunctionsByKey.TryGetValue(functionKey, out FunctionId function))

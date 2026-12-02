@@ -2,4 +2,4 @@ using CDelta.Ir;
 
 namespace CDelta.Core;
 
-public sealed record BuildFacts(BuildMode Mode, Target Target, bool LinkLibC, bool IsTest, IReadOnlyDictionary<string, string> Options);
+public sealed record BuildFacts(BuildMode Mode, Target Target, bool LinkLibC, bool IsTest, IReadOnlyDictionary<string, string> Options, string PackageRoot);

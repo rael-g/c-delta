@@ -6,6 +6,7 @@ namespace CDelta.Core.Comptime;
 
 internal sealed class Materializer(Module module, Target target, TypeLayouts layouts, Interpreter interpreter)
 {
+    private const int LengthSize = 4;
     private const string UndefinedResult = "a comptime result contains an undefined value";
     private const string PointerResult = "a comptime result holds a pointer";
     private const string UnionResult = "a comptime result holds a union";
@@ -32,7 +33,7 @@ internal sealed class Materializer(Module module, Target target, TypeLayouts lay
             case TypeKind.ErrorSet or TypeKind.AnyError:
                 return ErrorOf(value, type, span);
             case TypeKind.Ptr:
-                return NullOnly(value, type, span);
+                return PointerOf(value, type, span);
             case TypeKind.Slice:
                 return SliceOf(value, type, span);
             case TypeKind.Array:
@@ -80,15 +81,21 @@ internal sealed class Materializer(Module module, Target target, TypeLayouts lay
             : _builder.ErrorConstant(type, interpreter.ErrorName(code));
     }
 
-    private ConstId NullOnly(Value value, TypeId type, SourceSpan span)
+    private ConstId PointerOf(Value value, TypeId type, SourceSpan span)
     {
-        Value part = Part(value, 0, value.Size, span);
-        if (Scalars.Decode(part, 0, part.Size, false) != 0)
+        Value handle = Part(value, 0, target.PointerSize, span);
+        return interpreter.Memory.Resolve(handle, 0, span) is { } pointer ? Address(pointer, type, span) : _builder.NullConstant(type);
+    }
+
+    private ConstId Address(Pointer pointer, TypeId type, SourceSpan span)
+    {
+        Allocation allocation = interpreter.Memory.Get(pointer.Allocation);
+        if (!allocation.Global.IsNone)
         {
-            throw new ComptimeError(DiagnosticCode.CD4006, PointerResult, span);
+            return _builder.AddressConstant(type, allocation.Global, pointer.Offset);
         }
 
-        return _builder.NullConstant(type);
+        throw new ComptimeError(allocation.Kind == AllocationKind.Frame ? DiagnosticCode.CD4009 : DiagnosticCode.CD4006, PointerResult, span);
     }
 
     private ConstId SliceOf(Value value, TypeId type, SourceSpan span)
@@ -99,14 +106,18 @@ internal sealed class Materializer(Module module, Target target, TypeLayouts lay
             return _builder.NullConstant(type);
         }
 
-        TypeId element = new(module.Types[type.Index].A);
+        TypeNode node = module.Types[type.Index];
+        TypeId element = new(node.A);
+        int length = (int)Scalars.Decode(Part(value, target.PointerSize, LengthSize, span), 0, LengthSize, true);
         if (module.Types[element.Index].Kind == TypeKind.U8 && interpreter.Memory.ConstantAt(pointer) is { } data)
         {
-            int length = (int)Scalars.Decode(Part(value, target.PointerSize, 4, span), 0, 4, true);
             return _builder.BytesConstant(type, data.Data.AsSpan(pointer.Offset, length).ToArray());
         }
 
-        throw new ComptimeError(DiagnosticCode.CD4006, PointerResult, span);
+        TypeFlags flags = TypeFlags.Nullable | TypeFlags.Many | (node.Flags & TypeFlags.Const);
+        ConstId start = Address(pointer, _builder.Pointer(element, flags), span);
+        ConstId count = _builder.IntConstant(_builder.Primitive(TypeKind.I32), length);
+        return _builder.AggregateConstant(type, [start, count]);
     }
 
     private ConstId ArrayOf(Value value, TypeId type, TypeNode node, SourceSpan span)

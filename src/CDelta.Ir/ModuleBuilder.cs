@@ -76,6 +76,9 @@ public sealed class ModuleBuilder(Module module)
         return Module.Constant(new ConstNode(ConstKind.Aggregate, type, 0, BytesId.None, Module.TypeList(encoded)));
     }
 
+    public ConstId AddressConstant(TypeId type, GlobalId global, int offset) =>
+        Module.Constant(new ConstNode(ConstKind.Address, type, global.Index, BytesId.None, TypeListId.None, offset));
+
     public ConstId UndefConstant(TypeId type) => Module.Constant(new ConstNode(ConstKind.Undef, type, 0, BytesId.None, TypeListId.None));
 
     public GlobalId DeclareGlobal(

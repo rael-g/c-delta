@@ -2,6 +2,28 @@ namespace CDelta.Ir;
 
 internal sealed class TypeParser(Module module, ModuleBuilder builder)
 {
+    private readonly List<string> _unresolved = [];
+
+    public void ResolveAddresses()
+    {
+        for (int i = 0; i < module.Constants.Count; i++)
+        {
+            ConstNode node = module.Constants[i];
+            if (node.Kind != ConstKind.Address || node.Value >= 0)
+            {
+                continue;
+            }
+
+            string key = _unresolved[-(int)node.Value - 1];
+            if (!module.GlobalsByKey.TryGetValue(key, out GlobalId global))
+            {
+                throw new IrParseException("unknown global " + key, 0);
+            }
+
+            module.Constants[i] = node with { Value = global.Index };
+        }
+    }
+
     private static readonly TypeKind[] _primitives =
     [
         TypeKind.Void, TypeKind.NoReturn, TypeKind.Bool, TypeKind.I8, TypeKind.I16, TypeKind.I32, TypeKind.I64,
@@ -242,6 +264,19 @@ internal sealed class TypeParser(Module module, ModuleBuilder builder)
             }
 
             return builder.AggregateConstant(type, items);
+        }
+
+        if (cursor.TryChar('&'))
+        {
+            string key = cursor.ReadReference();
+            int offset = cursor.TryChar('+') ? cursor.ReadInt() : 0;
+            if (module.GlobalsByKey.TryGetValue(key, out GlobalId global))
+            {
+                return builder.AddressConstant(type, global, offset);
+            }
+
+            _unresolved.Add(key);
+            return builder.AddressConstant(type, new GlobalId(-_unresolved.Count), offset);
         }
 
         if (cursor.Peek == '-' || char.IsDigit(cursor.Peek))

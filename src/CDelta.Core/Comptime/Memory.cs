@@ -24,6 +24,8 @@ internal sealed class Allocation(int id, int size, AllocationKind kind)
     public AllocationKind Kind { get; } = kind;
 
     public bool Live { get; set; } = true;
+
+    public GlobalId Global { get; set; } = GlobalId.None;
 }
 
 internal sealed class Memory(int pointerSize)

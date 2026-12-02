@@ -1579,6 +1579,12 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
             return Emit(requested, _f.Intrinsic(IrTyper.BuiltinOptionIntrinsic, [_f.Const(_builder.TypeConstant(requested)), named]), span);
         }
 
+        if (target is { Name: "Embed", ContainingType: { Name: "Intrinsics", ContainingNamespace.Name: "CDelta" } })
+        {
+            TypeId bytes = frontend.Types.Map(target.ReturnType, location);
+            return Emit(bytes, _f.Intrinsic(IrTyper.EmbedIntrinsic, [LowerValue(invocation.Arguments[0].Value)]), span);
+        }
+
         if (target is { Name: "CompileError", ContainingType: { Name: "Intrinsics", ContainingNamespace.Name: "CDelta" } })
         {
             _f.IntrinsicStatement(_f.Intrinsic(IrTyper.CompileErrorIntrinsic, [LowerValue(invocation.Arguments[0].Value)]), span);

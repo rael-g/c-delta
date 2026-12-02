@@ -15,7 +15,7 @@ public sealed class ComptimeEvaluator(Module module, Target target, IComptimeHos
             Value result = interpreter.Pure(body, rvalue, safety, span);
             return new Materializer(module, target, _layouts, interpreter).Materialize(result, type, span);
         }
-        catch (ComptimeError error) when (error.Code == DiagnosticCode.CD4014)
+        catch (ComptimeError error) when (error.Code is DiagnosticCode.CD4008 or DiagnosticCode.CD4014)
         {
             Report(error);
             return module.Constant(new ConstNode(ConstKind.Undef, type, 0, BytesId.None, TypeListId.None));

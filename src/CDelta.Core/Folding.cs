@@ -206,7 +206,8 @@ internal static class Folding
             RvalueKind.Unop or RvalueKind.Cast => IsConstant(body, rvalue.A),
             RvalueKind.SizeOf or RvalueKind.AlignOf => true,
             RvalueKind.Intrinsic => (module.Strings[rvalue.Aux].StartsWith(IrTyper.TypeInfoPrefix, StringComparison.Ordinal)
-                    || module.Strings[rvalue.Aux].StartsWith(IrTyper.BuiltinPrefix, StringComparison.Ordinal))
+                    || module.Strings[rvalue.Aux].StartsWith(IrTyper.BuiltinPrefix, StringComparison.Ordinal)
+                    || module.Strings[rvalue.Aux] == IrTyper.EmbedIntrinsic)
                 && Enumerable.Range(rvalue.Args.Start, rvalue.Args.Count).All(index => IsConstant(body, body.Args[index])),
             _ => false,
         };

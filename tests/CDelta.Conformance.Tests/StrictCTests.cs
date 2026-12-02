@@ -35,13 +35,18 @@ public sealed class StrictCTests
             string target = HostTarget.Resolve() ?? "x86_64-linux-gnu";
             string isolated = Path.Combine(directory, "case.cs");
             File.Copy(source, isolated);
-            string sourceHeaders = Path.Combine(Path.GetDirectoryName(source)!, "headers");
-            if (Directory.Exists(sourceHeaders))
+            foreach (string companion in new[] { "headers", "data" })
             {
-                Directory.CreateDirectory(Path.Combine(directory, "headers"));
-                foreach (string header in Directory.GetFiles(sourceHeaders))
+                string origin = Path.Combine(Path.GetDirectoryName(source)!, companion);
+                if (!Directory.Exists(origin))
                 {
-                    File.Copy(header, Path.Combine(directory, "headers", Path.GetFileName(header)));
+                    continue;
+                }
+
+                Directory.CreateDirectory(Path.Combine(directory, companion));
+                foreach (string file in Directory.GetFiles(origin))
+                {
+                    File.Copy(file, Path.Combine(directory, companion, Path.GetFileName(file)));
                 }
             }
 

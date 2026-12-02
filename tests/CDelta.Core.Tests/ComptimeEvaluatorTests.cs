@@ -16,7 +16,7 @@ public sealed class ComptimeEvaluatorTests
         {
         }
 
-        public string? EmbeddedFile(string path, SourceSpan span) => null;
+        public GlobalId EmbeddedFile(string path, SourceSpan span) => GlobalId.None;
     }
 
     private static (string Result, DiagnosticBag Diagnostics) Evaluate(string functions, string entry = "Sample.Entry")

@@ -32,6 +32,8 @@ internal static class CConstants
                 return "((" + type + ")" + StringLiteral(module.Bytes[constant.Bytes.Index]) + ")";
             case ConstKind.Aggregate:
                 return "(" + type + ")" + Initializer(module, names, id);
+            case ConstKind.Address:
+                return "((" + type + ")((const char*)&" + names.Global(new GlobalId((int)constant.Value)) + " + " + constant.Offset + "))";
             default:
                 throw new NotSupportedException("the constant kind " + constant.Kind + " is not supported at this stage");
         }

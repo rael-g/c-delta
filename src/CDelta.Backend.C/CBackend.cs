@@ -207,7 +207,7 @@ public static class CBackend
         }
 
         var globals = new StringBuilder();
-        foreach (GlobalId id in IrPrinter.OrderedGlobals(module))
+        foreach (GlobalId id in ReferencedFirst(module))
         {
             globals.Append(GlobalText(module, names, id, options.SharedLibrary));
         }
@@ -233,6 +233,38 @@ public static class CBackend
             .Replace(CFunctionWriter.TraceRestoreMarker, state.UsesTrace ? "cd_trace_len = cd_trace_saved;" : string.Empty));
         string? libc = (defaultPanic || report || tracePrinted) && options.LinkLibC ? CPrelude.LibcUnit : null;
         return new CBackendOutput(text.ToString(), libc, CHeaderWriter.Write(module, names, options.PackageName));
+    }
+
+    private static List<GlobalId> ReferencedFirst(Module module)
+    {
+        var ordered = new List<GlobalId>();
+        var seen = new HashSet<int>();
+
+        void Add(GlobalId id)
+        {
+            if (!seen.Add(id.Index))
+            {
+                return;
+            }
+
+            ConstId initializer = module.Globals[id.Index].Initializer;
+            if (!initializer.IsNone)
+            {
+                foreach (int global in IrTypes.AddressedGlobals(module, initializer))
+                {
+                    Add(new GlobalId(global));
+                }
+            }
+
+            ordered.Add(id);
+        }
+
+        foreach (GlobalId id in IrPrinter.OrderedGlobals(module))
+        {
+            Add(id);
+        }
+
+        return ordered;
     }
 
     private static string ThreadLocalFor(string text, BackendOptions options) =>

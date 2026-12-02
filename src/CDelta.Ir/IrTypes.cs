@@ -43,6 +43,25 @@ public static class IrTypes
 
     public static bool IsComptimeOnly(TypeKind kind) => kind is TypeKind.ComptimeType or TypeKind.ComptimeTypeInfo;
 
+    public static IEnumerable<int> AddressedGlobals(Module module, ConstId constant)
+    {
+        ConstNode node = module.Constants[constant.Index];
+        if (node.Kind == ConstKind.Address)
+        {
+            yield return (int)node.Value;
+        }
+        else if (node.Kind == ConstKind.Aggregate)
+        {
+            foreach (int item in module.TypeLists[node.Items.Index])
+            {
+                foreach (int global in AddressedGlobals(module, new ConstId(item)))
+                {
+                    yield return global;
+                }
+            }
+        }
+    }
+
     public static TypeKind ScalarKind(Module module, TypeId type)
     {
         TypeNode node = module.Types[type.Index];

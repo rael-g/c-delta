@@ -7,6 +7,7 @@ public static class IrTyper
     public const string TracePrintIntrinsic = "trace.print";
     public const string TextEqlIntrinsic = "text.eql";
     public const string Utf8NextIntrinsic = "utf8.next";
+    public const string EmbedIntrinsic = "embed";
     public const string CompileErrorIntrinsic = "compile.error";
     public const string BuiltinPrefix = "builtin.";
     public const string BuiltinOsIntrinsic = BuiltinPrefix + "os";
@@ -197,6 +198,8 @@ public static class IrTyper
                 switch (module.Strings[r.Aux])
                 {
                     case ErrorNameIntrinsic:
+                        return module.Type(new TypeNode(TypeKind.Slice, TypeFlags.Const, module.Type(new TypeNode(TypeKind.U8, TypeFlags.None, 0, 0)).Index, 0));
+                    case EmbedIntrinsic:
                         return module.Type(new TypeNode(TypeKind.Slice, TypeFlags.Const, module.Type(new TypeNode(TypeKind.U8, TypeFlags.None, 0, 0)).Index, 0));
                     case TextEqlIntrinsic:
                         return module.Type(new TypeNode(TypeKind.Bool, TypeFlags.None, 0, 0));

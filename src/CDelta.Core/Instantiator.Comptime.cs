@@ -6,6 +6,9 @@ namespace CDelta.Core;
 
 public sealed partial class Instantiator : IComptimeHost
 {
+    private const string OutsidePackage = "the file was not found inside the package";
+    private const string EmbeddedKeyPrefix = "synthetic:embed:";
+    private readonly Dictionary<string, GlobalId> _embedded = [];
     private const string InitializerCycle = "the initializers read each other in a cycle";
 
     private readonly BuildFacts? _facts;
@@ -35,7 +38,41 @@ public sealed partial class Instantiator : IComptimeHost
         }
     }
 
-    string? IComptimeHost.EmbeddedFile(string path, SourceSpan span) => null;
+    GlobalId IComptimeHost.EmbeddedFile(string path, SourceSpan span)
+    {
+        string root = _facts?.PackageRoot ?? string.Empty;
+        if (span.IsNone || root.Length == 0)
+        {
+            throw new ComptimeError(DiagnosticCode.CD4008, OutsidePackage, span);
+        }
+
+        string directory = Path.GetDirectoryName(_source.Sources[span.File.Index].FullPath)!;
+        string full = Path.GetFullPath(Path.Combine(directory, path));
+        string relative = Path.GetRelativePath(root, full).Replace('\\', '/');
+        if (Path.IsPathRooted(relative) || relative == ".." || relative.StartsWith("../", StringComparison.Ordinal) || !File.Exists(full))
+        {
+            throw new ComptimeError(DiagnosticCode.CD4008, OutsidePackage, span);
+        }
+
+        if (_embedded.TryGetValue(full, out GlobalId existing))
+        {
+            return existing;
+        }
+
+        byte[] data = File.ReadAllBytes(full);
+        GlobalId created = data.Length == 0 ? GlobalId.None : DeclareEmbedded(relative, data);
+        _embedded.Add(full, created);
+        return created;
+    }
+
+    private GlobalId DeclareEmbedded(string relative, byte[] data)
+    {
+        TypeId element = _builder.Primitive(TypeKind.U8);
+        TypeId type = _builder.ArrayOf(element, data.Length);
+        ConstId initializer = _builder.AggregateConstant(type, [.. data.Select(item => _builder.IntConstant(element, item))]);
+        string key = EmbeddedKeyPrefix + relative;
+        return _builder.DeclareGlobal(key, key, SourceSpan.None, Ir.Origin.Synthetic, type, false, false, initializer, LinkageKind.Internal, null);
+    }
 
     private void EvaluateInitializers()
     {
@@ -91,7 +128,7 @@ public sealed partial class Instantiator : IComptimeHost
 
                 string intrinsic = _destination.Strings[call.Aux];
                 bool compileError = intrinsic == IrTyper.CompileErrorIntrinsic;
-                if (!compileError && !intrinsic.StartsWith(IrTyper.BuiltinPrefix, StringComparison.Ordinal))
+                if (!compileError && intrinsic != IrTyper.EmbedIntrinsic && !intrinsic.StartsWith(IrTyper.BuiltinPrefix, StringComparison.Ordinal))
                 {
                     continue;
                 }

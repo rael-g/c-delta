@@ -272,6 +272,9 @@ internal sealed partial class Interpreter
                 return Value.Zero(0);
             case var builtin when builtin.StartsWith(IrTyper.BuiltinPrefix, StringComparison.Ordinal):
                 return Builtin(body, frame, id, rvalue, builtin, span);
+            case IrTyper.EmbedIntrinsic:
+                string path = System.Text.Encoding.UTF8.GetString(SliceBytes(Operand(body, frame, body.Args[rvalue.Args.Start], span), span));
+                return Embedded(_host.EmbeddedFile(path, span), SizeOf(IrTyper.OfRvalue(_module, body, id)), span);
             case IrTyper.CompileErrorIntrinsic:
                 byte[] message = SliceBytes(Operand(body, frame, body.Args[rvalue.Args.Start], span), span);
                 throw new ComptimeError(DiagnosticCode.CD4004, System.Text.Encoding.UTF8.GetString(message), span);
@@ -290,6 +293,20 @@ internal sealed partial class Interpreter
             default:
                 throw new ComptimeError(DiagnosticCode.CD4010, NotAtComptime, span);
         }
+    }
+
+    private Value Embedded(GlobalId file, int size, SourceSpan span)
+    {
+        var result = Value.Zero(size);
+        if (file.IsNone)
+        {
+            return result;
+        }
+
+        Allocation data = GlobalAllocation(file, span);
+        result.Put(0, _memory.Handle(new Pointer(data.Id, 0)));
+        result.Put(_target.PointerSize, Scalars.Encode(data.Data.Length, SliceLengthSize));
+        return result;
     }
 
     private byte[] SliceBytes(Value slice, SourceSpan span)

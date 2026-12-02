@@ -8,5 +8,5 @@ public interface IComptimeHost
 
     void EnsureGlobal(GlobalId global);
 
-    string? EmbeddedFile(string path, SourceSpan span);
+    GlobalId EmbeddedFile(string path, SourceSpan span);
 }

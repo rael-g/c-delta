@@ -11,4 +11,5 @@ public enum ConstKind
     Aggregate,
     Error,
     Type,
+    Address,
 }

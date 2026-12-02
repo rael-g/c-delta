@@ -137,6 +137,7 @@ internal sealed partial class Interpreter
         }
 
         Allocation allocation = _memory.Allocate(SizeOf(declaration.Type), AllocationKind.Global);
+        allocation.Global = id;
         _globals.Add(id.Index, allocation);
         if (!declaration.Initializer.IsNone)
         {

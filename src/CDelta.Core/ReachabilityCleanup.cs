@@ -6,6 +6,7 @@ internal static class ReachabilityCleanup
 {
     public static void Run(Module module, IReadOnlyList<FunctionId> roots)
     {
+        int globalCount = module.Globals.Count;
         var functions = new HashSet<int>();
         var globals = new HashSet<int>();
         var impls = new HashSet<int>();
@@ -84,7 +85,61 @@ internal static class ReachabilityCleanup
             }
         }
 
+        var constants = new HashSet<int>();
+        foreach (int index in functions)
+        {
+            if (module.Bodies[index] is not { } body)
+            {
+                continue;
+            }
+
+            foreach (int used in new UsedParts(body).Operands)
+            {
+                if (body.Operands[used] is { Kind: OperandKind.Const } operand)
+                {
+                    Collect(module, new ConstId(operand.A), constants, globals);
+                }
+            }
+        }
+
+        var initialized = new HashSet<int>();
+        while (globals.Except(initialized).ToList() is { Count: > 0 } added)
+        {
+            foreach (int index in added)
+            {
+                initialized.Add(index);
+                ConstId initializer = module.Globals[index].Initializer;
+                if (!initializer.IsNone)
+                {
+                    Collect(module, initializer, constants, globals);
+                }
+            }
+        }
+
         Compact(module, functions, globals, impls);
+        Dictionary<int, int> moved = Renumber(globalCount, globals);
+        foreach (int index in constants)
+        {
+            ConstNode node = module.Constants[index];
+            module.Constants[index] = node with { Value = moved[(int)node.Value] };
+        }
+    }
+
+    private static void Collect(Module module, ConstId id, HashSet<int> addresses, HashSet<int> globals)
+    {
+        ConstNode node = module.Constants[id.Index];
+        if (node.Kind == ConstKind.Address)
+        {
+            addresses.Add(id.Index);
+            globals.Add((int)node.Value);
+        }
+        else if (node.Kind == ConstKind.Aggregate)
+        {
+            foreach (int item in module.TypeLists[node.Items.Index])
+            {
+                Collect(module, new ConstId(item), addresses, globals);
+            }
+        }
     }
 
     private static Dictionary<int, int> Renumber(int count, HashSet<int> kept)

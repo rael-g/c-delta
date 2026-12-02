@@ -938,6 +938,14 @@ public static partial class IrPrinter
             case ConstKind.Type:
                 text.Append("type ").Append(TypeText(module, new TypeId((int)constant.Value)));
                 break;
+            case ConstKind.Address:
+                text.Append('&').Append(Reference(module.Text(module.Globals[(int)constant.Value].Key)));
+                if (constant.Offset > 0)
+                {
+                    text.Append(" +").Append(constant.Offset);
+                }
+
+                break;
             case ConstKind.Error:
                 text.Append("error ").Append(module.Strings[(int)constant.Value]);
                 break;
