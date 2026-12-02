@@ -7,7 +7,6 @@ namespace CDelta.Core.Comptime;
 internal sealed partial class Interpreter
 {
     private const int SliceLengthSize = 4;
-    private const int TypeValueSize = 4;
     private const int ErrorCodeSize = 2;
     private const string NullDereference = "null pointer dereference";
     private const string BitFieldAtComptime = "bit-fields are not available at comptime";

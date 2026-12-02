@@ -9,3 +9,5 @@ internal sealed class ComptimeError(DiagnosticCode code, string message, SourceS
 
     public SourceSpan Span { get; } = span;
 }
+
+internal sealed class ComptimeAbort : Exception;

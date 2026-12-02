@@ -1,17 +1,17 @@
 using System.Collections.Immutable;
 using System.Text;
-using DiagnosticCode = CDelta.Diagnostics.DiagnosticCode;
 using CDelta.Ir;
-using TypeKind = CDelta.Ir.TypeKind;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.FlowAnalysis;
 using Microsoft.CodeAnalysis.Operations;
+using DiagnosticCode = CDelta.Diagnostics.DiagnosticCode;
+using TypeKind = CDelta.Ir.TypeKind;
 
 namespace CDelta.Frontend.CSharp;
 
-internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol method)
+internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol method, IFieldSymbol? initialized = null)
 {
     private const string NoSwitchArm = "no switch arm matched";
     private const int RangeCurrent = 0;
@@ -35,6 +35,7 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
     private int _inlineFirst;
     private int _inlineLast;
     private LocalId _thisLocal = LocalId.None;
+    private LocalId _initialValue = LocalId.None;
     private int _currentOrdinal;
     private FunctionBuilder _f = null!;
     private ControlFlowGraph _cfg = null!;
@@ -49,8 +50,10 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
 
     public Body Lower()
     {
-        Location location = method.Locations[0];
-        SyntaxNode syntax = method.DeclaringSyntaxReferences[0].GetSyntax();
+        Location location = (initialized as ISymbol ?? method).Locations[0];
+        SyntaxNode syntax = initialized is null
+            ? method.DeclaringSyntaxReferences[0].GetSyntax()
+            : ((VariableDeclaratorSyntax)initialized.DeclaringSyntaxReferences[0].GetSyntax()).Initializer!;
         SemanticModel model = _model = frontend.Compilation.GetSemanticModel(syntax.SyntaxTree);
         IOperation? operation = model.GetOperation(syntax);
         _cfg = frontend.Closures.TryGraph(method, out ControlFlowGraph lambdaGraph) ? lambdaGraph : operation switch
@@ -58,6 +61,7 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
             IMethodBodyOperation methodBody => ControlFlowGraph.Create(methodBody),
             IConstructorBodyOperation constructorBody => ControlFlowGraph.Create(constructorBody),
             IBlockOperation block => ControlFlowGraph.Create(block),
+            IFieldInitializerOperation fieldInitializer => ControlFlowGraph.Create(fieldInitializer),
             _ => throw new UnsupportedConstructException("the method body has no operation tree", location),
         };
         _f = new FunctionBuilder(_module, _body);
@@ -80,6 +84,11 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
         foreach (IParameterSymbol parameter in CSharpFrontend.IsTopLevelEntry(method) ? [] : method.Parameters)
         {
             _locals[parameter] = _f.NewLocal(parameter.Name, frontend.Types.ParameterType(parameter, location), LocalKind.Param, methodSpan);
+        }
+
+        if (initialized is not null)
+        {
+            _initialValue = NewTemp(frontend.Types.Map(initialized.Type, location));
         }
 
         DeclareFrame(syntax, methodSpan);
@@ -242,6 +251,12 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
         if (LeavesInlinedRegion(fallThrough))
         {
             _f.Goto(_inlineExit, span);
+            return;
+        }
+
+        if (initialized is not null && fallThrough.Destination is { Kind: BasicBlockKind.Exit })
+        {
+            _f.Return(_f.Copy(_f.LocalPlace(_initialValue)), span);
             return;
         }
 
@@ -571,6 +586,13 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
 
     private void LowerStatement(IOperation operation)
     {
+        if (initialized is not null && InitializedValue(operation) is { } initial)
+        {
+            SourceSpan span = SpanOfOperation(initial) ?? frontend.SpanOf(initialized.Locations[0]);
+            _f.Assign(_f.LocalPlace(_initialValue), _f.Use(LowerValue(initial)), span);
+            return;
+        }
+
         switch (operation)
         {
             case IExpressionStatementOperation statement:
@@ -595,6 +617,15 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
                 LowerExpression(operation);
                 break;
         }
+    }
+
+    private IOperation? InitializedValue(IOperation operation)
+    {
+        IOperation statement = operation is IExpressionStatementOperation expression ? expression.Operation : operation;
+        return statement is ISimpleAssignmentOperation { Target: IFieldReferenceOperation target } assignment
+            && SymbolEqualityComparer.Default.Equals(target.Field.OriginalDefinition, initialized)
+            ? assignment.Value
+            : null;
     }
 
     private void LowerDeclaration(IVariableDeclarationOperation declaration)

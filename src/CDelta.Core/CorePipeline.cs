@@ -8,7 +8,7 @@ public static class CorePipeline
     public static Module? Run(Module lowered, IBodyProvider provider, CoreOptions options, DiagnosticBag diagnostics)
     {
         List<FunctionId> roots = RootsPass.Find(lowered);
-        Module instantiated = new Instantiator(lowered, provider, diagnostics).Run(roots);
+        Module instantiated = new Instantiator(lowered, provider, diagnostics, options.Target).Run(roots);
         DllImportPass.Run(instantiated, diagnostics);
         InterruptPass.Run(instantiated, options.Target.Triple, diagnostics);
         SectionPass.Run(instantiated, options.Target.Triple, diagnostics);

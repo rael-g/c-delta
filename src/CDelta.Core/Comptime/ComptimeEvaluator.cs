@@ -16,6 +16,10 @@ public sealed class ComptimeEvaluator(Module module, Target target, IComptimeHos
             Value result = interpreter.Call(function, [], declaration.Span);
             return new Materializer(module, target, _layouts, interpreter).Materialize(result, declaration.Return, declaration.Span);
         }
+        catch (ComptimeAbort)
+        {
+            return null;
+        }
         catch (ComptimeError error)
         {
             Report(error);

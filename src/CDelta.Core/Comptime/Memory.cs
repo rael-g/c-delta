@@ -103,6 +103,11 @@ internal sealed class Memory(int pointerSize)
             throw new ComptimeError(DiagnosticCode.CD4007, "write to constant data", span);
         }
 
+        if (allocation.Kind == AllocationKind.Global)
+        {
+            throw new ComptimeError(DiagnosticCode.CD4010, "comptime code cannot write a static field", span);
+        }
+
         Array.Copy(value.Bytes, 0, allocation.Data, pointer.Offset, value.Size);
         Array.Copy(value.Defined, 0, allocation.Defined, pointer.Offset, value.Size);
     }

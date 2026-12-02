@@ -8,6 +8,7 @@ internal sealed class ModuleParser
     private ModuleBuilder _builder = null!;
     private TypeParser _types = null!;
     private readonly List<(int Index, string Function, int Line)> _pendingDefaults = [];
+    private readonly List<(GlobalId Global, string Function, int Line)> _pendingInitializers = [];
 
     private readonly Func<string, Target?>? _targets;
 
@@ -108,6 +109,16 @@ internal sealed class ModuleParser
             {
                 bodies.Add((DeclareFunction(start, attributes), start, end));
             }
+        }
+
+        foreach ((GlobalId global, string functionKey, int line) in _pendingInitializers)
+        {
+            if (!_module.FunctionsByKey.TryGetValue(functionKey, out FunctionId function))
+            {
+                throw new IrParseException("unknown function " + functionKey, line);
+            }
+
+            _module.Globals[global.Index] = _module.Globals[global.Index] with { ComptimeInitializer = function };
         }
 
         foreach ((int index, string functionKey, int line) in _pendingDefaults)
@@ -628,9 +639,17 @@ internal sealed class ModuleParser
         }
 
         ConstId initializer = ConstId.None;
+        string? comptime = null;
         if (cursor.TryChar('='))
         {
-            initializer = _types.ParseConstant(cursor);
+            if (cursor.TryWord("comptime"))
+            {
+                comptime = cursor.ReadReference();
+            }
+            else
+            {
+                initializer = _types.ParseConstant(cursor);
+            }
         }
 
         Origin origin = ParseOrigin(cursor);
@@ -642,6 +661,10 @@ internal sealed class ModuleParser
             Alignment = alignment,
             ExportWeak = globalWeak,
         };
+        if (comptime is not null)
+        {
+            _pendingInitializers.Add((id, comptime, start + 1));
+        }
     }
 
     private FunctionId DeclareFunction(int start, List<PendingAttribute> attributes)

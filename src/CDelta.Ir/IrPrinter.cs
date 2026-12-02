@@ -411,7 +411,11 @@ public static partial class IrPrinter
             text.Append(" align ").Append(global.Alignment);
         }
 
-        if (!global.Initializer.IsNone)
+        if (global.ComptimeInitializer is { } initializer)
+        {
+            text.Append(" = comptime ").Append(Reference(module.Text(module.Functions[initializer.Index].Key)));
+        }
+        else if (!global.Initializer.IsNone)
         {
             text.Append(" = ");
             PrintConstant(module, global.Initializer, text);

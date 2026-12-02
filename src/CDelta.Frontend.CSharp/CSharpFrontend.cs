@@ -1,13 +1,13 @@
+using System.Collections.Immutable;
+using CDelta.Ir;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.Diagnostics;
+using Microsoft.CodeAnalysis.Text;
 using DiagnosticBag = CDelta.Diagnostics.DiagnosticBag;
 using DiagnosticCode = CDelta.Diagnostics.DiagnosticCode;
 using Note = CDelta.Diagnostics.Note;
-using CDelta.Ir;
 using TypeKind = CDelta.Ir.TypeKind;
-using System.Collections.Immutable;
-using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.Diagnostics;
-using Microsoft.CodeAnalysis.CSharp;
-using Microsoft.CodeAnalysis.Text;
 
 namespace CDelta.Frontend.CSharp;
 
@@ -30,7 +30,9 @@ public sealed class CSharpFrontend : IBodyProvider
     private readonly CSharpCompilation _compilation;
     private readonly DiagnosticBag _diagnostics;
     private readonly Dictionary<IMethodSymbol, FunctionId> _functions = new(SymbolEqualityComparer.Default);
+    private const string InitializerKeySuffix = "/init";
     private readonly List<IMethodSymbol> _symbols = [];
+    private readonly Dictionary<int, IFieldSymbol> _initializers = [];
     private readonly Dictionary<IFieldSymbol, GlobalId> _globals = new(SymbolEqualityComparer.Default);
     private readonly Dictionary<string, SourceId> _sourceIds = [];
     private readonly TypeMapper _types;
@@ -155,14 +157,15 @@ public sealed class CSharpFrontend : IBodyProvider
             return Closures.ThunkBody(function);
         }
 
-        if (_symbols[function.Index] is not { } method || method.IsExtern)
+        _initializers.TryGetValue(function.Index, out IFieldSymbol? initialized);
+        if ((initialized?.ContainingType.StaticConstructors.FirstOrDefault() ?? _symbols[function.Index]) is not { } method || method.IsExtern)
         {
             return null;
         }
 
         try
         {
-            return new BodyLowerer(this, method).Lower();
+            return new BodyLowerer(this, method, initialized).Lower();
         }
         catch (UnsupportedConstructException exception)
         {
@@ -237,6 +240,11 @@ public sealed class CSharpFrontend : IBodyProvider
         if (TypeMapper.ExportNameOf(field) is { } exportName)
         {
             module.Globals[id.Index] = module.Globals[id.Index] with { Linkage = LinkageKind.Export, ExportName = module.Intern(exportName), ExportWeak = IsWeak(field) };
+        }
+
+        if (initializer.IsNone)
+        {
+            module.Globals[id.Index] = module.Globals[id.Index] with { ComptimeInitializer = DeclareInitializer(field, type, location) };
         }
 
         if (SectionOf(field) is { } fieldSection)
@@ -314,12 +322,32 @@ public sealed class CSharpFrontend : IBodyProvider
                     return ConstantOf(constant.Value, type, field.Type);
                 }
 
-                Report(DiagnosticCode.CD4006, initializer.GetLocation(), "this initializer is not a constant");
-                return ZeroConstant(type);
+                return ConstId.None;
             }
         }
 
         return ZeroConstant(type);
+    }
+
+    private FunctionId DeclareInitializer(IFieldSymbol field, TypeId type, Location location)
+    {
+        string global = field.GetDocumentationCommentId()![2..];
+        FunctionId id = Builder.DeclareFunction(
+            global + InitializerKeySuffix,
+            field.ContainingType.ToDisplayString(_typeFormat) + "." + field.Name + InitializerKeySuffix,
+            SpanOf(location),
+            Origin.FromSource(Module.Intern(Language)),
+            [],
+            false,
+            type,
+            CallConv.Default,
+            LinkageKind.Internal,
+            null,
+            [],
+            ParamMode.Value);
+        _initializers.Add(id.Index, field);
+        ReserveSymbol();
+        return id;
     }
 
     private ConstId ConstantOf(object? value, TypeId type, ITypeSymbol symbol)

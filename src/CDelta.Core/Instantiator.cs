@@ -26,8 +26,9 @@ public sealed partial class Instantiator
 
     private readonly record struct Instance(FunctionId Source, FunctionId Destination, Dictionary<int, TypeId> Bindings, int Depth);
 
-    public Instantiator(Module source, IBodyProvider provider, DiagnosticBag diagnostics)
+    public Instantiator(Module source, IBodyProvider provider, DiagnosticBag diagnostics, Target? target = null)
     {
+        _target = target;
         _source = source;
         _provider = provider;
         _diagnostics = diagnostics;
@@ -113,6 +114,15 @@ public sealed partial class Instantiator
             }
         }
 
+        DrainPending();
+        EvaluateInitializers();
+
+        _destination.CImports.AddRange(_source.CImports);
+        return _destination;
+    }
+
+    private void DrainPending()
+    {
         while (_pending.Count > 0)
         {
             Instance instance = _pending.Dequeue();
@@ -139,9 +149,6 @@ public sealed partial class Instantiator
             _destination.Bodies[instance.Destination.Index] = CopyBody(body, IsDefaultFunction(instance.Source));
             _remap.Bindings = null;
         }
-
-        _destination.CImports.AddRange(_source.CImports);
-        return _destination;
     }
 
     private void ReportMissingBody(FunctionDecl declaration)
@@ -302,6 +309,11 @@ public sealed partial class Instantiator
             ExportWeak = declaration.ExportWeak,
         };
         _globals.Add(id.Index, created);
+        if (declaration.ComptimeInitializer is { } initializer)
+        {
+            _uninitialized.Add(created.Index, initializer);
+        }
+
         return created;
     }
 

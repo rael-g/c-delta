@@ -19,7 +19,7 @@ internal sealed partial class Interpreter
             case ConstKind.Bool:
                 return Scalars.Encode((BigInteger)node.Value, size);
             case ConstKind.Type:
-                return Scalars.Encode((BigInteger)node.Value, TypeValueSize);
+                return Scalars.Encode((BigInteger)node.Value, size);
             case ConstKind.Null:
                 return Value.Zero(size);
             case ConstKind.Undef:

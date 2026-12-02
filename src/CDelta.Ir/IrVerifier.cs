@@ -29,6 +29,17 @@ public static class IrVerifier
             {
                 Report(bag, module, global.Span, name, "the global type does not resolve");
             }
+            else if (global.ComptimeInitializer is { } initializer)
+            {
+                if (stage != ModuleStage.Lowered)
+                {
+                    Report(bag, module, global.Span, name, "a comptime initializer is allowed in the lowered stage only");
+                }
+                else if (module.Functions[initializer.Index] is var function && (function.Params.Count != 0 || function.Return != global.Type))
+                {
+                    Report(bag, module, global.Span, name, "the comptime initializer takes no parameters and returns the type of the global");
+                }
+            }
             else if (global.Linkage != LinkageKind.Extern && global.Initializer.IsNone && stage != ModuleStage.Lowered)
             {
                 Report(bag, module, global.Span, name, "a global has no initializer");
