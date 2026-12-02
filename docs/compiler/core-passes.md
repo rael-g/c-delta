@@ -35,17 +35,22 @@ removed.
 ## 2. Instantiation
 
 A worklist of **instances**. An instance key is a function and its type arguments and comptime
-arguments; two keys are equal when their arguments are structurally equal. For each new instance:
+arguments, or a global and its type arguments; two keys are equal when their arguments are
+structurally equal. For each new instance:
 
 1. Get the generic body from the frontend (`IBodyProvider.Lower`, once per function).
-2. Substitute type parameters and comptime parameters.
+2. Substitute type parameters, and bind each `[Comptime]` parameter: it leaves the signature and
+   the entry block starts with `local = const value` ([ir.md](ir.md#comptime)). A call whose
+   `[Comptime]` argument is not a constant after folding is `CD4003`; otherwise it drops the
+   argument and names the instance.
 3. Resolve `constrained` callees through the `Impl` of the concrete type. A callee resolved to a
    default method gets a copy of its receiver unless the receiver is the `this` of a default
    function ([ir.md](ir.md#impls-and-dispatch)).
 4. Evaluate comptime regions and intrinsics whose operands are now known (section 2a).
 5. Fold constants, then remove branches whose condition is a constant. Calls in removed branches
    are never instantiated, which is what makes platform code and `CompileError` work.
-6. Enqueue every callee instance and every global reached.
+6. Enqueue every callee instance and every global reached, a global of a generic struct with its
+   type arguments.
 
 Depth of nested generic instantiation is limited to 64 (`CD5005`).
 
@@ -54,9 +59,17 @@ Depth of nested generic instantiation is limited to 64 (`CD5005`).
 An interpreter over IR, inside the core, used for comptime regions, static initializers and
 `[Comptime]` arguments.
 
+- **Globals.** Comptime code reads a global by its initial value, running the global's
+  initializer first, once; a cycle between initializers is `CD4006`. Comptime code never writes
+  a global (`CD4010`), and reading an `extern` global is `CD4001`.
+- **Initializers.** A global's comptime initializer is run with no arguments, and its result is
+  materialized into the global's constant.
+
 - **Memory.** Every allocation (a global, a stack frame local, a comptime heap block) is a byte
   array laid out with the target's layout. A pointer is an allocation and an offset, never an
-  integer. Reading bytes never written gives `undef`, and using `undef` is `CD4007`.
+  integer. A `comptime.type` or `comptime.typeinfo` value takes the size of a pointer and is stored
+  as pointers are, a tagged value that written bytes cannot forge. Reading bytes never written gives
+  `undef`, and using `undef` is `CD4007`.
 - **Layout on demand.** The interpreter asks the layout pass (6) for the layout of any concrete
   type it touches; layouts are memoized, so pass 6 reuses them.
 - **Semantics.** Arithmetic in every mode behaves as at run time on the target. Every check of
@@ -69,9 +82,10 @@ An interpreter over IR, inside the core, used for comptime regions, static initi
 - **Materialization.** A result is converted to an IR constant by walking the memory reachable
   from it. Comptime heap blocks become new internal globals; pointers into a frame are `CD4009`;
   comptime-only values are `CD4005`.
-- **Reflection.** `TypeInfo.Of<T>()` is answered from IR type declarations and layouts; attribute
-  arguments from IR attributes. `MethodInfo.As<TDelegate>()` yields a delegate constant over the
-  method, or over a thunk when a `void*` parameter stands for a parameter passed by reference.
+- **Reflection.** The `typeinfo.*` intrinsics ([ir.md](ir.md#comptime)) are answered from IR type
+  declarations and layouts, attribute arguments from IR attributes. `MethodInfo.As<TDelegate>()`
+  yields a delegate constant over the method, or over a thunk when a `void*` parameter stands for a
+  parameter passed by reference.
 - **Embed.** `Embed(path)` reads the file once per build, relative to the source file of the call,
   refusing paths outside the package root (`CD4008`).
 

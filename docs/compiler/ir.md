@@ -37,8 +37,8 @@ One model, three stages. The verifier knows which constructs each stage allows.
 
 | Stage | Produced by | Contains | Does not contain |
 |---|---|---|---|
-| `Lowered` | frontends | type parameters, comptime parameters, `default` arithmetic mode, constrained calls, comptime regions, `Try` already expanded, defers already placed | layouts, error codes, safety checks |
-| `Instantiated` | core | concrete types only, comptime results as constants, resolved calls, vtables and union layouts | type parameters, comptime regions, constrained calls |
+| `Lowered` | frontends | type parameters, comptime parameters, `default` arithmetic mode, constrained calls, comptime regions and initializers, `Try` already expanded, defers already placed | layouts, error codes, safety checks |
+| `Instantiated` | core | concrete types only, comptime results as constants, resolved calls, vtables and union layouts | type parameters, comptime regions and initializers, constrained calls |
 | `Final` | core | layouts, error codes, explicit `check` statements, resolved arithmetic modes, only reachable declarations | `default` mode |
 
 ## Module
@@ -96,7 +96,7 @@ Every declaration has an id (its index in its table), a `Key`, a `Name`, a `Span
 | `errorset{names}`, `anyerror` | |
 | `struct S<args>`, `enum E`, `union U`, `opaque O` | references to declarations |
 | `param T` | a type parameter; `Lowered` only |
-| `comptime.type`, `comptime.typeinfo` | comptime-only values |
+| `comptime.type`, `comptime.typeinfo` | comptime-only handles to a type: `System.Type` and `TypeInfo`; laid out with the size and alignment of a pointer ([below](#comptime)) |
 
 Parameter passing modes are part of the signature: `value`, `ref`, `ref.readonly`, `out`. A
 parameter with a mode other than `value` has a pointer type in the IR: `ref T` and `out T` are
@@ -187,18 +187,26 @@ Untagged C unions are structs with explicit layout and every offset `0`.
 ## Globals
 
 ```
-Global   name, type, mutable, thread-local, initializer (constant | comptime function | none),
+Global   name, type params, type, mutable, thread-local,
+         initializer (constant | comptime Function<args> | none),
          linkage (internal | export(name, weak?) | extern), section, alignment
 ```
 
 An `extern` global has no initializer and is defined elsewhere (C or the linker). Every other
-global has a constant initializer in `Instantiated` and later. A `weak` export, of a global or a
+global has a constant initializer in `Instantiated` and later. A comptime initializer, `Lowered`
+only, names a function without parameters that returns the global's value; the core replaces it
+by the constant of the result.
+
+The static field of a generic struct exists once per type arguments, as in C#: its global declares
+the struct's type parameters, a place names it with arguments (`global Cache.Size<param T>`), and
+instantiation makes one global per list of arguments, as it does for functions. Its initializer
+function declares the same type parameters and is named with them. A `weak` export, of a global or a
 function, is a definition that a strong one of the same name replaces.
 
 ## Functions
 
 ```
-Function  name, type params, comptime params, params (name, type, mode, noalias), return type,
+Function  name, type params, params (name, type, mode, noalias, comptime), return type,
           calling convention, linkage (internal | export(name, weak?) | extern | c.macro(text, template?)),
           section, inline (default | always | never), safety override, attributes,
           body (optional)
@@ -210,7 +218,7 @@ Block     id, statements, terminator
 ### Places, operands and values
 
 ```
-Place    := local | global | Place.field(i) | *Operand | Place[Operand] | Place.payload(variant)
+Place    := local | global<args> | Place.field(i) | *Operand | Place[Operand] | Place.payload(variant)
 Operand  := copy Place | const Constant | fnref Function<args> | undef Type
 Rvalue   := Operand
           | binop(op, mode, Operand, Operand)
@@ -229,7 +237,7 @@ Rvalue   := Operand
           | sizeof(Type) | alignof(Type) | offsetof(Type, field)
           | call(Callee, Operand...)
           | intrinsic(name, Operand...)
-          | comptime(Function)                 Lowered only
+          | comptime(Function<args>, Operand...)   Lowered only
 ```
 
 - `op` on integers: `add sub mul div rem shl shr and or xor eq ne lt le gt ge neg not bitnot`;
@@ -253,11 +261,11 @@ Rvalue   := Operand
   of the instance's type arguments.
 - Constants: integers (128 bits of two's complement with a type, the widest IR integer), floats (bit pattern), `bool`, `null`,
   bytes (static data, with or without NUL), aggregates, pointers to globals with an offset,
-  function references, error codes, `undef`, and types: `type X`, of type `comptime.type`, whose
-  `X` instantiation substitutes like any type.
-- `binop eq` and `ne` on two `comptime.type` operands compare the types; once both are concrete,
-  instantiation folds them to a `bool` constant. A `cast bitcast` from a `param T` value is
-  verified only in `Instantiated`, after the branches folded away are gone.
+  function references, error codes, `undef`, and types: `type X`, of type `comptime.type` or
+  `comptime.typeinfo`, whose `X` instantiation substitutes like any type.
+- `binop eq` and `ne` on two `comptime.type` or two `comptime.typeinfo` operands compare the types;
+  once both are concrete, instantiation folds them to a `bool` constant. A `cast bitcast` from a
+  `param T` value is verified only in `Instantiated`, after the branches folded away are gone.
 
 Errors and results:
 
@@ -321,6 +329,39 @@ Every statement and terminator has a span. `check` kinds are listed in
 `Defer`, `ErrDefer`, `using` and `Try` do not exist in the IR: the frontend copies deferred bodies
 onto every exit edge of their scope and expands `Try` into a test, the error-path deferred
 bodies, and a `return`. Each backend and the interpreter therefore never deal with them.
+
+### Comptime
+
+- A parameter flagged `comptime` is a `[Comptime]` parameter: an ordinary parameter, read by the
+  body like any other, whose argument must be a constant once the caller's instance is folded
+  (`CD4003`). Instantiation removes it from the instance's signature, starts the entry block with
+  `local = const value`, and folds through it; the call drops the argument. The instance key
+  holds the constants after the type arguments, in the order of the parameters, and so does
+  `cdelta.TypeArgs`.
+- `comptime(Function<args>, Operand...)` is a comptime region. Its function declares the type
+  parameters of the function it sits in, given explicitly as `args`, and takes as parameters
+  exactly the `[Comptime]` parameters it reads, passed as operands. Instantiation evaluates it
+  and replaces it by the constant of its result.
+- A `comptime.typeinfo` value is a handle to the type it describes, the constant
+  `const comptime.typeinfo type X`; `TypeInfo.Of<T>()` is that constant with `param T`. Its members
+  are intrinsics, folded by instantiation when the handle is a constant and run by the
+  interpreter otherwise:
+
+| Intrinsic | Result |
+|---|---|
+| `typeinfo.kind(t)` | `enum TypeKind` |
+| `typeinfo.name(t)` | `slice<u8> const` |
+| `typeinfo.size(t)`, `typeinfo.alignment(t)` | `i32` |
+| `typeinfo.signed(t)` | `bool` |
+| `typeinfo.fields(t)`, `typeinfo.members(t)`, `typeinfo.attributes(t)`, `typeinfo.methods(t)` | `slice` of `FieldInfo`, `EnumMemberInfo`, `AttributeInfo` or `MethodInfo`, `const` |
+| `typeinfo.typeargs(t)` | `slice<comptime.typeinfo> const` |
+| `typeinfo.element(t)` | `comptime.typeinfo` |
+| `methodinfo.as(m, type D)` | the delegate constant of `MethodInfo.As<D>()` |
+
+- `FieldInfo`, `EnumMemberInfo`, `AttributeInfo`, `ParameterInfo` and `MethodInfo` are ordinary
+  corelib structs, whose `Type` fields are `comptime.typeinfo`; a `MethodInfo` also holds the
+  `TypeInfo` that declares it and its index in that type's `Methods`.
+- A type is comptime-only when it is `comptime.type` or `comptime.typeinfo`, or contains one.
 
 ## Impls and dispatch
 
@@ -437,11 +478,12 @@ union       = attrs "union" ref "of" type ["tag" type "size" int "align" int] sp
 interface   = attrs "interface" ref [tparams] ["extends" type {"," type}] span "{" NL {imethod} "}" NL
 imethod     = ["static"] "fn" ident sig ["default" ref] NL
 opaque      = attrs "opaque" ref [origin] span NL
-global      = attrs "global" ref ":" type {gflag} ["=" (constant | "comptime" ref)] [origin] span NL
+global      = attrs "global" ref [tparams] ":" type {gflag} ["=" (constant | "comptime" ref [targs])]
+              [origin] span NL
 gflag       = "mutable" | "threadlocal" | linkage | "section" string | "align" int
 function    = attrs "fn" ref [tparams] "(" [param {"," param}] ["," "..."] ")" "->" [pmode] type
               {fflag} [origin] span (body | NL)
-param       = ident ":" ["noalias"] [pmode] type
+param       = ident ":" ["comptime"] ["noalias"] [pmode] type
 pmode       = "ref" | "ref.readonly" | "out"
 fflag       = "cc" conv | linkage | "section" string | "inline" ("always" | "never")
             | "safety" ("on" | "off")
@@ -451,7 +493,7 @@ impl        = "impl" ref "=" type ":" type "{" NL {ident "=" ref [targs] NL} "}"
 errorname   = "error" ident "=" int NL
 
 tparams     = "<" tparam {"," tparam} ">"
-tparam      = "type" ident [":" constraint {"," constraint}] | "comptime" ident ":" type
+tparam      = "type" ident [":" constraint {"," constraint}]
 constraint  = type | "struct" | "unmanaged" | "new" | "refstruct"
 targs       = "<" targ {"," targ} ">"
 targ        = type | constant
@@ -491,7 +533,7 @@ ckind       = "bounds" | "null" | "optional" | "result.value" | "result.error" |
             | "align" | "divzero" | "overlap"
 
 place       = base {"." "field" "(" int ")" | "[" operand "]" | "." "payload" "(" int ")"}
-base        = lref | "global" ref | "(" "*" lref ")"
+base        = lref | "global" ref [targs] | "(" "*" lref ")"
 operand     = "copy" place | "const" constant | "fnref" ref [targs] | "undef" type
 constant    = type value
 value       = int | "bits" hex | "true" | "false" | "null" | "undef" | "bytes" string
@@ -514,7 +556,7 @@ rvalue      = operand
             | ("sizeof" | "alignof") type | "offsetof" type int
             | "call" callee "(" [operand {"," operand}] ")"
             | "intrinsic" ident "(" [operand {"," operand}] ")"
-            | "comptime" ref
+            | "comptime" ref [targs] "(" [operand {"," operand}] ")"
 callee      = "direct" ref [targs] | "indirect" operand | "closure" operand
             | "dyn" operand int | "union" operand int | "constrained" "param" ident type ident
 mode        = "default" | "trap" | "wrap" | "assume"

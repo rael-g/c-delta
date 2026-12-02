@@ -106,7 +106,7 @@ A code is never reused for another meaning. A retired code stays in this table m
 | CD3008 | more than one `[PanicHandler]`, or a handler with the wrong signature | [../language/errors.md](../language/errors.md#the-panic-handler) |
 | CD3009 | `Try` cannot be used in a deferred body | [../language/memory.md](../language/memory.md#defer) |
 | CD3010 | the program has more than 65535 error names | [../language/errors.md](../language/errors.md#error-unions) |
-| CD4001 | comptime code cannot call an extern function | [../language/comptime.md](../language/comptime.md#what-comptime-code-can-do) |
+| CD4001 | comptime code cannot call an extern function or read an extern global | [../language/comptime.md](../language/comptime.md#what-comptime-code-can-do) |
 | CD4002 | comptime branch quota exceeded | [../language/comptime.md](../language/comptime.md#what-comptime-code-can-do) |
 | CD4003 | this argument must be known at comptime | [../language/comptime.md](../language/comptime.md#comptime-parameters) |
 | CD4004 | compile error raised by `CompileError` | [../language/comptime.md](../language/comptime.md#errors-at-comptime) |
@@ -117,6 +117,8 @@ A code is never reused for another meaning. A retired code stays in this table m
 | CD4009 | a comptime result points into a comptime stack frame | [../language/comptime.md](../language/comptime.md#results-of-comptime) |
 | CD4010 | this operation is not available at comptime | [../language/comptime.md](../language/comptime.md#what-comptime-code-can-do) |
 | CD4011 | the method's signature does not match the delegate it is bound to | [../language/comptime.md](../language/comptime.md#comptime-only-values) |
+| CD4012 | a `[Comptime]` parameter is passed by value and never assigned, and its method cannot be a delegate, a function pointer, an export or part of an interface value | [../language/comptime.md](../language/comptime.md#comptime-parameters) |
+| CD4013 | a comptime region reads a value that is not known at comptime | [../language/comptime.md](../language/comptime.md#comptime-parameters) |
 | CD5001 | a struct converts to an interface only through `Interface<I>.Of(ref x)`, or to a `[Union]` interface | [../language/generics-interfaces-delegates.md](../language/generics-interfaces-delegates.md#2-as-a-value-dynamic-dispatch) |
 | CD5002 | a `[Union]` member must be a non-generic, non-ref struct of the same package | [../language/generics-interfaces-delegates.md](../language/generics-interfaces-delegates.md#3-as-a-tagged-union-union) |
 | CD5003 | variance is not part of CΔ | [../language/subset.md](../language/subset.md#types) |

@@ -16,6 +16,9 @@ initialization at run time, and most code generation.
 | `Builtin.*`, `TypeInfo.Of<T>()`, `sizeof(T)`, `typeof(T)`, `Embed(path)` | Comptime-known values. |
 | A condition made only of comptime-known values | Folded; the branch not taken is not compiled. |
 
+The static field of a generic struct exists once per type arguments, as in C#, and its initializer
+runs once for each.
+
 A table computed once by the compiler:
 
 ```csharp
@@ -50,6 +53,14 @@ Within the function, `bits` is a constant: it can size a `stackalloc`, select a 
 passed to another `[Comptime]` parameter. A `[Comptime]` parameter of a method of a generic struct
 is part of the instantiation key together with the type arguments.
 
+Since each value makes its own instance, a `[Comptime]` parameter is passed by value and never
+assigned or passed by `ref`, and its method is never where only one function fits: converted to a
+delegate or a function pointer, marked `[Export]`, or in an interface made into a value with
+`Interface<I>.Of` (`CD4012`). A `[Union]` interface may have one, since its calls are direct.
+
+A `Comptime(...)` lambda reads only constants, type parameters and the `[Comptime]` parameters of
+the method it is in; capturing any other value is `CD4013`.
+
 ## What comptime code can do
 
 Any CΔ code, executed by an interpreter over Delta IR with the target's sizes, alignment and
@@ -59,7 +70,9 @@ delegates, and allocation through `Builtin.ComptimeAllocator`.
 
 It cannot (`CD4010` unless stated):
 
-- call an `extern` function, imported or `[DllImport]` (`CD4001`);
+- call an `extern` function, imported or `[DllImport]`, or read an `extern` global (`CD4001`);
+- write a static field: it reads each one by its initial value, evaluating its initializer
+  first, and initializers that read each other in a cycle are `CD4006`;
 - use `volatile`, `Interlocked`, `Volatile`, thread-local storage, or threads;
 - convert a pointer to an integer and back (pointers at comptime are not addresses);
 - read or write files, except through `Embed`.
@@ -77,9 +90,11 @@ into a comptime stack frame (`CD4009`), nor comptime-only values (`CD4005`).
 
 ## Comptime-only values
 
-`System.Type` (from `typeof`) and `TypeInfo` exist only at comptime. `TypeKind` is `Bool`, `Int`, `Float`, `Pointer`, `Span`,
-`Struct`, `Enum`, `Union`, `Optional`, `Result`, `Delegate`, `FunctionPointer`, `Interface` or `Void`. Comparing them, reading them
-and branching on them is fine; storing one into runtime state is `CD4005`.
+`System.Type` (from `typeof`) and `TypeInfo` exist only at comptime. `TypeKind` is `Bool`, `Int`,
+`Float`, `Pointer`, `Span`, `Struct`, `Enum`, `Union`, `Optional`, `Result`, `Delegate`,
+`FunctionPointer`, `Interface` or `Void`. Comparing them, reading them and branching on them is
+fine; storing one into runtime state is `CD4005`. A struct that holds one, as `FieldInfo` holds the
+`TypeInfo` of its field, is comptime-only too.
 
 ```csharp
 public readonly struct TypeInfo

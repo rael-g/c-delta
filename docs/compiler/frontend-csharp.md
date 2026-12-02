@@ -277,11 +277,13 @@ with literal parts as `bytes` constants.
 
 | Source | IR |
 |---|---|
-| `Comptime(() => expr)` | a synthetic function returning `expr`, used through `comptime(function)` |
-| `Comptime(() => { ... })` | a synthetic function returning `void`, used through `comptime(function)` in a statement |
-| `[Comptime]` parameter | a comptime parameter of the function |
-| static field initializer | the global's comptime initializer function |
-| `Builtin.*`, `TypeInfo.Of<T>()`, `Embed`, `CompileError` | intrinsics evaluated by the core |
+| `Comptime(() => expr)` | a synthetic function returning `expr`, used through `comptime(function<args>, operands)`: it declares the enclosing function's type parameters and takes the `[Comptime]` parameters it reads |
+| `Comptime(() => { ... })` | the same, returning `void`, in a statement |
+| `[Comptime]` parameter | a parameter flagged `comptime`; a call passes its argument in place |
+| static field initializer | the global's comptime initializer: a function without parameters returning the initializer's `Value`, with the type parameters of a generic struct |
+| `TypeInfo`, and its members | `comptime.typeinfo` and the `typeinfo.*` intrinsics ([ir.md](ir.md#comptime)); `TypeInfo.Of<T>()` is the constant `type T`, and `==` is `binop eq` |
+| `MethodInfo.As<TDelegate>()` | `intrinsic methodinfo.as` |
+| `Builtin.*`, `Embed`, `CompileError` | intrinsics evaluated by the core |
 | `typeof(X)` | the constant `type X` ([ir.md](ir.md#places-operands-and-values)) |
 
 ## Spans
