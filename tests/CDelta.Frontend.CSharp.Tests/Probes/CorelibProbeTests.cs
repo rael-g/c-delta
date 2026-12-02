@@ -22,6 +22,16 @@ public sealed class CorelibProbeTests
         """);
 
     [Fact]
+    public void ReadonlyStaticInlineArrayElement() => CorelibCompilation.AssertBinds("""
+        [System.Runtime.CompilerServices.InlineArray(4)] struct Four { public int E; }
+        static class M
+        {
+            static readonly Four Table = default;
+            static int F(int i) => Table[1] + Table[i];
+        }
+        """);
+
+    [Fact]
     public void Stackalloc() => CorelibCompilation.AssertBinds("""
         static unsafe class M { static void F() { int* p = stackalloc int[4]; var s = new Span<int>(p, 4); } }
         """);

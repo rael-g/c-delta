@@ -24,7 +24,6 @@ static class Program
 {
     static int Main()
     {
-        Table256 table = Crc.Table;
-        return table[8] == 0x0EDB8832u && table[255] == 0x2D02EF8Du ? 42 : 1;
+        return Crc.Table[8] == 0x0EDB8832u && Crc.Table[255] == 0x2D02EF8Du ? 42 : 1;
     }
 }

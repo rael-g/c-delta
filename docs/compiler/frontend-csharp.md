@@ -59,7 +59,7 @@ carry the exact BCL signature, are never called by lowering, and are listed here
 |---|---|
 | `foreach` over a static array | `System.Collections.IEnumerable`, `System.Collections.IEnumerator` |
 | extension methods | `System.Runtime.CompilerServices.ExtensionAttribute` |
-| inline array element access | `Unsafe.As<TFrom, TTo>(ref TFrom)`, `Unsafe.Add<T>(ref T, int)`, `MemoryMarshal.CreateSpan<T>(ref T, int)`, `MemoryMarshal.CreateReadOnlySpan<T>(ref readonly T, int)` |
+| inline array element access | `Unsafe.As<TFrom, TTo>(ref TFrom)`, `Unsafe.Add<T>(ref T, int)`, `Unsafe.AsRef<T>(scoped ref readonly T)`, `MemoryMarshal.CreateSpan<T>(ref T, int)`, `MemoryMarshal.CreateReadOnlySpan<T>(ref readonly T, int)` |
 | `fixed` over a span | `Span<T>.GetPinnableReference()`, `ReadOnlySpan<T>.GetPinnableReference()` |
 | a static array converted to a span | the implicit conversions `T[]` to `Span<T>` and to `ReadOnlySpan<T>` |
 | `x.GetValueOrDefault()` | `Nullable<T>.GetValueOrDefault()`, `Nullable<T>.GetValueOrDefault(T)` |
