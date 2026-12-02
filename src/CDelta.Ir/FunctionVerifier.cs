@@ -460,6 +460,18 @@ internal sealed class FunctionVerifier(Module module, ModuleStage stage, Functio
                 }
 
                 return IrTyper.OfRvalue(module, body, rvalue);
+            case RvalueKind.Comptime:
+                if (stage != ModuleStage.Lowered)
+                {
+                    Fail("a comptime region is allowed in the lowered stage only");
+                }
+
+                foreach (int arg in Enumerable.Range(r.Args.Start, r.Args.Count))
+                {
+                    OperandType(body, body.Args[arg]);
+                }
+
+                return IrTyper.OfRvalue(module, body, rvalue);
             case RvalueKind.Intrinsic:
                 foreach (int arg in Enumerable.Range(r.Args.Start, r.Args.Count))
                 {
@@ -1202,7 +1214,7 @@ internal sealed class FunctionVerifier(Module module, ModuleStage stage, Functio
             ReadOperand(body, r.B, state, report);
         }
 
-        if (r.Kind is RvalueKind.Call or RvalueKind.Aggregate or RvalueKind.Intrinsic)
+        if (r.Kind is RvalueKind.Call or RvalueKind.Aggregate or RvalueKind.Intrinsic or RvalueKind.Comptime)
         {
             if (r.Kind == RvalueKind.Call && r.Callee is CalleeKind.Indirect or CalleeKind.Dyn or CalleeKind.Union or CalleeKind.Closure)
             {

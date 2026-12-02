@@ -96,6 +96,14 @@ public sealed class FunctionBuilder(Module module, Body body)
             Aux = typeArgs is { Count: > 0 } ? module.TypeList([.. typeArgs.Select(type => type.Index)]).Index + 1 : 0,
         });
 
+    public RvalueId Comptime(FunctionId region, IReadOnlyList<OperandId> args, IReadOnlyList<TypeId>? typeArgs = null) =>
+        AddRvalue(Blank(RvalueKind.Comptime) with
+        {
+            CalleeId = region.Index,
+            Args = AddArgs(args),
+            Aux = typeArgs is { Count: > 0 } ? module.TypeList([.. typeArgs.Select(type => type.Index)]).Index + 1 : 0,
+        });
+
     public RvalueId CallConstrained(int reference, IReadOnlyList<OperandId> args, IReadOnlyList<TypeId>? typeArgs = null) =>
         AddRvalue(Blank(RvalueKind.Call) with
         {

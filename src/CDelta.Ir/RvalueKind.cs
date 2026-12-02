@@ -27,4 +27,5 @@ public enum RvalueKind
     UnionMake,
     Tag,
     ClosureMake,
+    Comptime,
 }

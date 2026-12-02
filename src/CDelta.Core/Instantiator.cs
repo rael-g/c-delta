@@ -87,7 +87,7 @@ public sealed partial class Instantiator
         {
             if (_source.Functions[root.Index].TypeParams.Count == 0)
             {
-                Reach(root, []);
+                _rootInstances.Add(Reach(root, []));
             }
         }
 
@@ -380,7 +380,7 @@ public sealed partial class Instantiator
 
         HashSet<int> comptimeLocals = BindComptimeParameters(body, declaration, constants);
         ComptimeEvaluator? evaluator = _target is { } target ? new ComptimeEvaluator(_destination, target, this, _diagnostics) : null;
-        Folding.Fold(_destination, body, evaluator, comptimeLocals);
+        Folding.Fold(_destination, body, evaluator, comptimeLocals, index => EvaluateRegion(body, source, index));
         Link(body, source, insideDefault);
         return body;
     }
@@ -485,7 +485,7 @@ public sealed partial class Instantiator
             Rvalue copy = body.Rvalues[i];
             if (!used.Rvalues.TryGetValue(i, out SourceSpan span))
             {
-                if (rvalue.Kind is RvalueKind.Call or RvalueKind.ClosureMake or RvalueKind.DynMake)
+                if (rvalue.Kind is RvalueKind.Call or RvalueKind.ClosureMake or RvalueKind.DynMake or RvalueKind.Comptime)
                 {
                     body.Rvalues[i] = copy with { Kind = RvalueKind.Use, Callee = CalleeKind.Direct, A = nothing, B = OperandId.None, Args = IdRange.Empty, Aux = 0 };
                 }

@@ -397,6 +397,9 @@ internal sealed class BodyParser(
             case "call":
                 cursor.ReadWord();
                 return ParseCall(cursor);
+            case "comptime":
+                cursor.ReadWord();
+                return ParseComptime(cursor);
             case "union.make":
                 cursor.ReadWord();
                 TypeId unionType = types.ParseType(cursor);
@@ -446,6 +449,40 @@ internal sealed class BodyParser(
         string param = cursor.ReadWord();
         TypeId contract = types.ParseType(cursor);
         return _f.DynMakeConstrained(builder.ConstrainedRef(param, contract, string.Empty), ParseOperand(cursor), builder.DynOf(contract));
+    }
+
+    private RvalueId ParseComptime(IrCursor cursor)
+    {
+        string key = cursor.ReadReference();
+        if (!module.FunctionsByKey.TryGetValue(key, out FunctionId region))
+        {
+            throw cursor.Error("unknown function " + key);
+        }
+
+        var typeArgs = new List<TypeId>();
+        if (cursor.TryChar('<'))
+        {
+            do
+            {
+                typeArgs.Add(types.ParseType(cursor));
+            }
+            while (cursor.TryChar(','));
+            cursor.Expect('>');
+        }
+
+        cursor.Expect('(');
+        var args = new List<OperandId>();
+        while (!cursor.TryChar(')'))
+        {
+            if (args.Count > 0)
+            {
+                cursor.Expect(',');
+            }
+
+            args.Add(ParseOperand(cursor));
+        }
+
+        return _f.Comptime(region, args, typeArgs);
     }
 
     private RvalueId ParseCall(IrCursor cursor)

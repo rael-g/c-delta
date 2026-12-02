@@ -6,6 +6,10 @@ public static class Intrinsics
 {
     public static void Defer(Action body) => throw null;
 
+    public static T Comptime<T>(Func<T> expr) => throw null;
+
+    public static void Comptime(Action block) => throw null;
+
     public static T Try<T, E>(this Result<T, E> r) where E : struct, Enum => throw null;
 
     public static T Try<T>(this Result<T> r) => throw null;

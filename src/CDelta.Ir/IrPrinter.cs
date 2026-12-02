@@ -1087,6 +1087,27 @@ public static partial class IrPrinter
 
                 text.Append(')');
                 break;
+            case RvalueKind.Comptime:
+                text.Append("comptime ").Append(Reference(module.Text(module.Functions[rvalue.CalleeId].Key)));
+                int[] regionArgs = IrTypes.CallTypeArgs(module, rvalue);
+                if (regionArgs.Length > 0)
+                {
+                    text.Append('<').Append(string.Join(", ", regionArgs.Select(arg => TypeText(module, new TypeId(arg))))).Append('>');
+                }
+
+                text.Append('(');
+                for (int i = 0; i < rvalue.Args.Count; i++)
+                {
+                    if (i > 0)
+                    {
+                        text.Append(", ");
+                    }
+
+                    PrintOperand(module, body, body.Args[rvalue.Args.Start + i], text);
+                }
+
+                text.Append(')');
+                break;
             case RvalueKind.DynMake:
                 text.Append("dyn.make ");
                 if (rvalue.Callee == CalleeKind.Constrained)

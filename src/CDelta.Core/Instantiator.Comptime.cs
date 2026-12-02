@@ -12,6 +12,8 @@ public sealed partial class Instantiator : IComptimeHost
     private readonly Dictionary<int, FunctionId> _uninitialized = [];
     private readonly HashSet<int> _evaluating = [];
     private readonly HashSet<int> _failed = [];
+    private readonly List<FunctionId> _rootInstances = [];
+    private bool _usedComptime;
 
     Body? IComptimeHost.BodyOf(FunctionId function) => _destination.Bodies[function.Index];
 
@@ -37,23 +39,38 @@ public sealed partial class Instantiator : IComptimeHost
 
     private void EvaluateInitializers()
     {
-        if (_uninitialized.Count == 0)
+        while (_uninitialized.Count > 0)
         {
-            return;
+            Initialize(new GlobalId(_uninitialized.Keys.Min()));
+            _usedComptime = true;
         }
 
-        int functions = _destination.Functions.Count;
-        int globals = _destination.Globals.Count;
-        int impls = _destination.Impls.Count;
-        foreach (int index in _uninitialized.Keys.Order().ToList())
+        if (_usedComptime && !_diagnostics.HasError)
         {
-            if (_uninitialized.ContainsKey(index))
-            {
-                Initialize(new GlobalId(index));
-            }
+            ReachabilityCleanup.Run(_destination, _rootInstances);
         }
+    }
 
-        DiscardComptimeOnly(functions, globals, impls);
+    private ConstId EvaluateRegion(Body body, Body source, int index)
+    {
+        Rvalue rvalue = source.Rvalues[index];
+        Rvalue copy = body.Rvalues[index];
+        var typeArguments = IrTypes.CallTypeArgs(_source, rvalue).Select(argument => _remap.Type(new TypeId(argument))).ToList();
+        var constants = Enumerable.Range(copy.Args.Start, copy.Args.Count)
+            .Select(argument => new ConstId(body.Operands[body.Args[argument].Index].A))
+            .ToList();
+        Dictionary<int, TypeId>? bindings = _remap.Bindings;
+        int depth = _depth;
+        FunctionId region = Reach(new FunctionId(rvalue.CalleeId), typeArguments, constants);
+        DrainPending();
+        TypeId type = _destination.Functions[region.Index].Return;
+        ConstId? result = _diagnostics.HasError
+            ? null
+            : new ComptimeEvaluator(_destination, _target ?? throw new InvalidOperationException("comptime needs a target"), this, _diagnostics).Evaluate(region);
+        _remap.Bindings = bindings;
+        _depth = depth;
+        _usedComptime = true;
+        return result ?? _builder.UndefConstant(type);
     }
 
     private void Initialize(GlobalId global)
@@ -73,23 +90,5 @@ public sealed partial class Instantiator : IComptimeHost
         _destination.Globals[global.Index] = declaration with { Initializer = result ?? _builder.UndefConstant(declaration.Type) };
         _uninitialized.Remove(global.Index);
         _evaluating.Remove(global.Index);
-    }
-
-    private void DiscardComptimeOnly(int functions, int globals, int impls)
-    {
-        for (int i = _destination.Functions.Count - 1; i >= functions; i--)
-        {
-            _destination.FunctionsByKey.Remove(_destination.Text(_destination.Functions[i].Key));
-            _destination.Functions.RemoveAt(i);
-            _destination.Bodies.RemoveAt(i);
-        }
-
-        for (int i = _destination.Globals.Count - 1; i >= globals; i--)
-        {
-            _destination.GlobalsByKey.Remove(_destination.Text(_destination.Globals[i].Key));
-            _destination.Globals.RemoveAt(i);
-        }
-
-        _destination.Impls.RemoveRange(impls, _destination.Impls.Count - impls);
     }
 }

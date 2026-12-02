@@ -33,6 +33,8 @@ internal sealed class UsedParts
 
     public HashSet<int> Operands { get; } = [];
 
+    public HashSet<int> Places { get; } = [];
+
     private void Rvalue(RvalueId id, SourceSpan span)
     {
         Rvalues[id.Index] = span;
@@ -72,6 +74,7 @@ internal sealed class UsedParts
             return;
         }
 
+        Places.Add(id.Index);
         Place place = _body.Places[id.Index];
         for (int i = 0; i < place.Projections.Count; i++)
         {

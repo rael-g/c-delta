@@ -33,6 +33,7 @@ public sealed class CSharpFrontend : IBodyProvider
     private const string InitializerKeySuffix = "/init";
     private readonly List<IMethodSymbol> _symbols = [];
     private readonly Dictionary<int, IFieldSymbol> _initializers = [];
+    private readonly Dictionary<int, ComptimeRegion> _regions = [];
     private readonly Dictionary<IFieldSymbol, GlobalId> _globals = new(SymbolEqualityComparer.Default);
     private readonly Dictionary<string, SourceId> _sourceIds = [];
     private readonly TypeMapper _types;
@@ -155,6 +156,11 @@ public sealed class CSharpFrontend : IBodyProvider
         if (Closures.IsThunk(function))
         {
             return Closures.ThunkBody(function);
+        }
+
+        if (_regions.TryGetValue(function.Index, out ComptimeRegion? region))
+        {
+            return new BodyLowerer(this, region.Lambda, null, region).Lower();
         }
 
         _initializers.TryGetValue(function.Index, out IFieldSymbol? initialized);
@@ -327,6 +333,44 @@ public sealed class CSharpFrontend : IBodyProvider
         }
 
         return ZeroConstant(type);
+    }
+
+    internal FunctionId DeclareRegion(ComptimeRegion region, string key, IReadOnlyList<string> typeParameters, Location location)
+    {
+        FunctionId id = Builder.DeclareFunction(
+            key,
+            key,
+            SpanOf(location),
+            Origin.FromSource(Module.Intern(Language)),
+            [.. region.Captures.Select(captured => new ParamDecl(Module.Intern(captured.Name), _types.ParameterType(captured, location), ParamMode.Value, false, true))],
+            false,
+            _types.Map(region.Lambda.ReturnType, location),
+            CallConv.Default,
+            LinkageKind.Internal,
+            null,
+            [],
+            ParamMode.Value);
+        Builder.SetTypeParams(id, typeParameters);
+        _regions.Add(id.Index, region);
+        ReserveSymbol();
+        return id;
+    }
+
+    internal static IReadOnlyList<string> TypeParameterNames(IMethodSymbol method)
+    {
+        var names = new List<string>();
+        if (method.ContainingType.IsGenericType)
+        {
+            names.AddRange(method.ContainingType.TypeParameters.Select(parameter => parameter.Name));
+        }
+
+        names.AddRange(method.TypeParameters.Select(parameter => parameter.Name));
+        if (IsDefaultBody(method))
+        {
+            names.Add(TypeMapper.SelfParameter);
+        }
+
+        return names;
     }
 
     private FunctionId DeclareInitializer(IFieldSymbol field, TypeId type, Location location)
@@ -831,19 +875,7 @@ public sealed class CSharpFrontend : IBodyProvider
             module.Functions[id.Index] = module.Functions[id.Index] with { Section = module.Intern(methodSection) };
         }
 
-        var typeParameters = new List<string>();
-        if (method.ContainingType.IsGenericType)
-        {
-            typeParameters.AddRange(method.ContainingType.TypeParameters.Select(parameter => parameter.Name));
-        }
-
-        typeParameters.AddRange(method.TypeParameters.Select(parameter => parameter.Name));
-        if (IsDefaultBody(method))
-        {
-            typeParameters.Add(TypeMapper.SelfParameter);
-        }
-
-        Builder.SetTypeParams(id, typeParameters);
+        Builder.SetTypeParams(id, TypeParameterNames(method));
         _functions.Add(method, id);
         _symbols.Add(method);
         return id;

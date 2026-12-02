@@ -52,6 +52,7 @@ public sealed class SubsetAnalyzer : DiagnosticAnalyzer
         new BitsRule(),
         new ThreadStaticRule(),
         new ComptimeParameterRule(),
+        new ComptimeCaptureRule(),
         new StackEscapeRule(),
         new LoopCaptureRule(),
         new TopLevelArgsRule(),

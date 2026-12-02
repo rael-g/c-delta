@@ -1,0 +1,15 @@
+module Comptime stage lowered
+
+source 1 "$ROOT/Comptime.cs" "Comptime.cs"
+
+fn Comptime.Program.Main() -> i32 origin source(csharp) @1:3:16 {
+  local %0: i32 temp
+bb0:
+  %0 = comptime "Comptime.Program.Main()/comptime0"()  @1:3:16
+  return copy %0  @1:3:16
+}
+
+fn "Comptime.Program.Main()/comptime0"() -> i32 origin source(csharp) @1:3:16 {
+bb0:
+  return const i32 42  @1:3:16
+}

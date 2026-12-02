@@ -182,6 +182,8 @@ public static class IrTyper
                     default:
                         return TypeId.None;
                 }
+            case RvalueKind.Comptime:
+                return module.Functions[r.CalleeId].Return;
             case RvalueKind.Call:
                 if (r.Callee == CalleeKind.Direct)
                 {

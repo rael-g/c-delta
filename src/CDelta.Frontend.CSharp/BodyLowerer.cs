@@ -11,7 +11,7 @@ using TypeKind = CDelta.Ir.TypeKind;
 
 namespace CDelta.Frontend.CSharp;
 
-internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol method, IFieldSymbol? initialized = null)
+internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol method, IFieldSymbol? initialized = null, ComptimeRegion? region = null)
 {
     private const string NoSwitchArm = "no switch arm matched";
     private const int RangeCurrent = 0;
@@ -56,7 +56,7 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
             : ((VariableDeclaratorSyntax)initialized.DeclaringSyntaxReferences[0].GetSyntax()).Initializer!;
         SemanticModel model = _model = frontend.Compilation.GetSemanticModel(syntax.SyntaxTree);
         IOperation? operation = model.GetOperation(syntax);
-        _cfg = frontend.Closures.TryGraph(method, out ControlFlowGraph lambdaGraph) ? lambdaGraph : operation switch
+        _cfg = region is not null ? region.Graph : frontend.Closures.TryGraph(method, out ControlFlowGraph lambdaGraph) ? lambdaGraph : operation switch
         {
             IMethodBodyOperation methodBody => ControlFlowGraph.Create(methodBody),
             IConstructorBodyOperation constructorBody => ControlFlowGraph.Create(constructorBody),
@@ -66,7 +66,7 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
         };
         _f = new FunctionBuilder(_module, _body);
         SourceSpan methodSpan = frontend.SpanOf(location);
-        if (method.MethodKind is MethodKind.AnonymousFunction or MethodKind.LocalFunction)
+        if (region is null && method.MethodKind is MethodKind.AnonymousFunction or MethodKind.LocalFunction)
         {
             TypeId contextType = frontend.Closures.TryOuter(method, out FrameInfo outer)
                 ? _builder.Pointer(outer.Type, TypeFlags.None)
@@ -74,14 +74,14 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
             _outerFrame = frontend.Closures.TryOuter(method, out outer) ? outer : null;
             _ctxLocal = _f.NewLocal("ctx", contextType, LocalKind.Param, methodSpan);
         }
-        else if (!method.IsStatic)
+        else if (region is null && !method.IsStatic)
         {
             TypeId self = CSharpFrontend.IsDefaultBody(method) ? _builder.ParamType(TypeMapper.SelfParameter) : frontend.Types.Map(method.ContainingType, location);
             TypeFlags constness = frontend.IsReadOnlyMember(method) ? TypeFlags.Const : TypeFlags.None;
             _thisLocal = _f.NewLocal("this", _builder.Pointer(self, constness), LocalKind.Param, methodSpan);
         }
 
-        foreach (IParameterSymbol parameter in CSharpFrontend.IsTopLevelEntry(method) ? [] : method.Parameters)
+        foreach (IParameterSymbol parameter in region?.Captures ?? (CSharpFrontend.IsTopLevelEntry(method) ? [] : (IReadOnlyList<IParameterSymbol>)method.Parameters))
         {
             _locals[parameter] = _f.NewLocal(parameter.Name, frontend.Types.ParameterType(parameter, location), LocalKind.Param, methodSpan);
         }
@@ -1554,6 +1554,11 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
         Location location = invocation.Syntax.GetLocation();
         SourceSpan span = SpanOf(invocation);
         IMethodSymbol target = invocation.TargetMethod;
+        if (target is { Name: "Comptime", ContainingType: { Name: "Intrinsics", ContainingNamespace.Name: "CDelta" } })
+        {
+            return LowerComptime(invocation, span);
+        }
+
         if (target.ContainingType.TypeKind == Microsoft.CodeAnalysis.TypeKind.Interface
             && invocation.Instance?.Type is { TypeKind: Microsoft.CodeAnalysis.TypeKind.Struct } receiver
             && receiver.FindImplementationForInterfaceMember(target) is IMethodSymbol implementation)
@@ -1708,6 +1713,37 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
         frame = CapturedFrame(flow.Syntax, location);
         string key = frontend.KeyOf(method) + "/lambda" + _lambdaCount++;
         return frontend.Closures.Lambda(lambda, key, location, _cfg.GetAnonymousFunctionControlFlowGraph(flow), frame);
+    }
+
+    private OperandId? LowerComptime(IInvocationOperation invocation, SourceSpan span)
+    {
+        Location location = invocation.Syntax.GetLocation();
+        if (invocation.Arguments[0].Value is not IDelegateCreationOperation { Target: IFlowAnonymousFunctionOperation flow })
+        {
+            throw new UnsupportedConstructException("Comptime needs a lambda written in place", location);
+        }
+
+        DataFlowAnalysis analysis = _model.AnalyzeDataFlow(flow.Syntax)!;
+        IParameterSymbol[] captures =
+        [
+            .. analysis.ReadInside.OfType<IParameterSymbol>()
+                .Where(parameter => !SymbolEqualityComparer.Default.Equals(parameter.ContainingSymbol, flow.Symbol)
+                    && parameter.GetAttributes().Any(item => item.AttributeClass?.ToDisplayString() == "CDelta.ComptimeAttribute"))
+                .OrderBy(parameter => parameter.Ordinal),
+        ];
+        IMethodSymbol owner = region?.Owner ?? method;
+        string within = region?.Key ?? (initialized is null ? frontend.KeyOf(method) : initialized.GetDocumentationCommentId()![2..] + "/init");
+        string key = within + "/comptime" + _lambdaCount++;
+        var declared = new ComptimeRegion(flow.Symbol, _cfg.GetAnonymousFunctionControlFlowGraph(flow), captures, owner, key);
+        IReadOnlyList<string> typeParameters = CSharpFrontend.TypeParameterNames(owner);
+        FunctionId function = frontend.DeclareRegion(declared, key, typeParameters, location);
+        RvalueId value = _f.Comptime(
+            function,
+            [.. captures.Select(captured => _f.Copy(_f.LocalPlace(_locals[captured])))],
+            [.. typeParameters.Select(_builder.ParamType)]);
+        TypeId result = _module.Functions[function.Index].Return;
+        OperandId produced = Emit(result, value, span);
+        return flow.Symbol.ReturnsVoid ? null : produced;
     }
 
     private bool IsInlinedLambda(SyntaxNode node) =>

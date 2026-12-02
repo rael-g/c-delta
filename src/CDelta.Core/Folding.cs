@@ -5,7 +5,7 @@ namespace CDelta.Core;
 
 internal static class Folding
 {
-    public static void Fold(Module module, Body body, ComptimeEvaluator? evaluator, IReadOnlySet<int> comptimeLocals)
+    public static void Fold(Module module, Body body, ComptimeEvaluator? evaluator, IReadOnlySet<int> comptimeLocals, Func<int, ConstId> region)
     {
         var builder = new ModuleBuilder(module);
         var known = new Dictionary<int, ConstId>();
@@ -34,7 +34,40 @@ internal static class Folding
                 RemoveUnreachable(body);
                 changed = true;
             }
+
+            if (!changed)
+            {
+                changed = EvaluateRegion(module, body, region);
+            }
         }
+    }
+
+    private static bool EvaluateRegion(Module module, Body body, Func<int, ConstId> region)
+    {
+        foreach (Block block in body.Blocks)
+        {
+            for (int i = 0; i < block.Statements.Count; i++)
+            {
+                Statement statement = body.Statements[block.Statements[i].Index];
+                if (statement.Rvalue.IsNone || body.Rvalues[statement.Rvalue.Index] is not { Kind: RvalueKind.Comptime } rvalue
+                    || !Enumerable.Range(rvalue.Args.Start, rvalue.Args.Count).All(index => IsConstant(body, body.Args[index])))
+                {
+                    continue;
+                }
+
+                ConstId result = region(statement.Rvalue.Index);
+                body.Operands.Add(new Operand(OperandKind.Const, result.Index));
+                body.Rvalues[statement.Rvalue.Index] = rvalue with { Kind = RvalueKind.Use, A = new OperandId(body.Operands.Count - 1), Args = IdRange.Empty, Aux = 0 };
+                if (module.Types[module.Constants[result.Index].Type.Index].Kind == TypeKind.Void)
+                {
+                    block.Statements.RemoveAt(i);
+                }
+
+                return true;
+            }
+        }
+
+        return false;
     }
 
     public static IEnumerable<BlockId> Targets(Body body, Terminator terminator)
