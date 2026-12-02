@@ -6,6 +6,8 @@ public static class Intrinsics
 {
     public static void Defer(Action body) => throw null;
 
+    public static void CompileError(ReadOnlySpan<byte> message) => throw null;
+
     public static T Comptime<T>(Func<T> expr) => throw null;
 
     public static void Comptime(Action block) => throw null;

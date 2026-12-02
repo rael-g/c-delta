@@ -7,6 +7,7 @@ public static class IrTyper
     public const string TracePrintIntrinsic = "trace.print";
     public const string TextEqlIntrinsic = "text.eql";
     public const string Utf8NextIntrinsic = "utf8.next";
+    public const string CompileErrorIntrinsic = "compile.error";
     public const string TypeInfoPrefix = "typeinfo.";
     public const string TypeInfoKindIntrinsic = TypeInfoPrefix + "kind";
     public const string TypeInfoNameIntrinsic = TypeInfoPrefix + "name";
@@ -174,7 +175,7 @@ public static class IrTyper
             case RvalueKind.Errcode:
                 return module.Type(new TypeNode(TypeKind.U16, TypeFlags.None, 0, 0));
             case RvalueKind.Intrinsic:
-                if (module.Strings[r.Aux] is ErrorReportIntrinsic or TracePrintIntrinsic)
+                if (module.Strings[r.Aux] is ErrorReportIntrinsic or TracePrintIntrinsic or CompileErrorIntrinsic)
                 {
                     return module.Type(new TypeNode(TypeKind.Void, TypeFlags.None, 0, 0));
                 }

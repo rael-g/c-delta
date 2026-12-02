@@ -1566,6 +1566,12 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
                 : TypeInfoMember(target.Name, target.ReturnType, invocation.Instance!, span);
         }
 
+        if (target is { Name: "CompileError", ContainingType: { Name: "Intrinsics", ContainingNamespace.Name: "CDelta" } })
+        {
+            _f.IntrinsicStatement(_f.Intrinsic(IrTyper.CompileErrorIntrinsic, [LowerValue(invocation.Arguments[0].Value)]), span);
+            return null;
+        }
+
         if (target is { Name: "Comptime", ContainingType: { Name: "Intrinsics", ContainingNamespace.Name: "CDelta" } })
         {
             return LowerComptime(invocation, span);
@@ -1755,6 +1761,7 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
         var declared = new ComptimeRegion(flow.Symbol, _cfg.GetAnonymousFunctionControlFlowGraph(flow), captures, owner, key);
         IReadOnlyList<string> typeParameters = CSharpFrontend.TypeParameterNames(owner);
         FunctionId function = frontend.DeclareRegion(declared, key, typeParameters, location);
+        frontend.CopyQuota(owner, function);
         RvalueId value = _f.Comptime(
             function,
             [.. captures.Select(captured => _f.Copy(_f.LocalPlace(_locals[captured])))],

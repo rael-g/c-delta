@@ -432,6 +432,12 @@ public sealed class ModuleBuilder(Module module)
     public void AddDoc(EnumId id, string text) =>
         Module.Enums[id.Index] = Module.Enums[id.Index] with { Attributes = AppendAttribute(Module.Enums[id.Index].Attributes, DocAttribute, [(null, TextConstant(text))]) };
 
+    public void AddIntegerAttribute(FunctionId id, string name, string argument, int value) =>
+        Module.Functions[id.Index] = Module.Functions[id.Index] with
+        {
+            Attributes = AppendAttribute(Module.Functions[id.Index].Attributes, name, [(argument, IntConstant(Primitive(TypeKind.I32), value))]),
+        };
+
     public static string? DocOf(Module module, IdRange attributes)
     {
         for (int i = 0; i < attributes.Count; i++)

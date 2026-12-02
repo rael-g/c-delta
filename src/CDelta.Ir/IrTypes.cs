@@ -8,12 +8,22 @@ public static class IrTypes
 
     public const string InterruptKindArgument = "kind";
 
-    public static int? InterruptKindOf(Module module, FunctionDecl function)
+    public const string ComptimeQuotaAttribute = "cdelta.ComptimeQuota";
+
+    public const string ComptimeQuotaArgument = "branches";
+
+    public static int? InterruptKindOf(Module module, FunctionDecl function) =>
+        IntegerArgument(module, function, InterruptAttribute, InterruptKindArgument);
+
+    public static int? ComptimeQuotaOf(Module module, FunctionDecl function) =>
+        IntegerArgument(module, function, ComptimeQuotaAttribute, ComptimeQuotaArgument);
+
+    private static int? IntegerArgument(Module module, FunctionDecl function, string name, string argumentName)
     {
         for (int i = 0; i < function.Attributes.Count; i++)
         {
             AttributeNode attribute = module.Attributes[function.Attributes.Start + i];
-            if (module.Text(attribute.Name) != InterruptAttribute)
+            if (module.Text(attribute.Name) != name)
             {
                 continue;
             }
@@ -21,7 +31,7 @@ public static class IrTypes
             for (int j = 0; j < attribute.Args.Count; j++)
             {
                 AttributeArg argument = module.AttributeArgs[attribute.Args.Start + j];
-                if (!argument.Name.IsNone && module.Text(argument.Name) == InterruptKindArgument)
+                if (!argument.Name.IsNone && module.Text(argument.Name) == argumentName)
                 {
                     return (int)module.Constants[argument.Value.Index].Value;
                 }

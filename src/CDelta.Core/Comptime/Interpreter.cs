@@ -23,7 +23,8 @@ internal sealed partial class Interpreter
     private readonly Dictionary<int, Pointer> _byteConstants = [];
     private readonly Dictionary<string, int> _errorCodes = [];
     private readonly List<string> _errorNames = [];
-    private long _budget;
+    private long _used;
+    private long _limit;
 
     public Interpreter(Module module, Target target, TypeLayouts layouts, IComptimeHost host, int quota)
     {
@@ -32,7 +33,7 @@ internal sealed partial class Interpreter
         _layouts = layouts;
         _host = host;
         _memory = new Memory(target.PointerSize);
-        _budget = quota;
+        _limit = quota;
     }
 
     public Memory Memory => _memory;
@@ -41,6 +42,7 @@ internal sealed partial class Interpreter
     {
         Charge(site);
         FunctionDecl declaration = _module.Functions[function.Index];
+        _limit = Math.Max(_limit, IrTypes.ComptimeQuotaOf(_module, declaration) ?? 0);
         if (declaration.Linkage is LinkageKind.Extern or LinkageKind.CMacro)
         {
             throw new ComptimeError(DiagnosticCode.CD4001, ExternCall, site);
@@ -89,7 +91,7 @@ internal sealed partial class Interpreter
 
     private void Charge(SourceSpan site)
     {
-        if (--_budget < 0)
+        if (++_used > _limit)
         {
             throw new ComptimeError(DiagnosticCode.CD4002, QuotaExceeded, site);
         }

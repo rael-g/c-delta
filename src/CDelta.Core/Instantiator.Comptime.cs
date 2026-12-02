@@ -67,6 +67,39 @@ public sealed partial class Instantiator : IComptimeHost
         }
     }
 
+    private void ReportCompileErrors()
+    {
+        for (int i = 0; i < _destination.Functions.Count && !_diagnostics.HasError; i++)
+        {
+            if (_destination.Bodies[i] is not { } body)
+            {
+                continue;
+            }
+
+            foreach (Statement statement in body.Blocks.SelectMany(block => block.Statements).Select(id => body.Statements[id.Index]))
+            {
+                if (statement.Kind != StatementKind.Intrinsic
+                    || body.Rvalues[statement.Rvalue.Index] is var call && _destination.Strings[call.Aux] != IrTyper.CompileErrorIntrinsic)
+                {
+                    continue;
+                }
+
+                SourceSpan at = statement.Span.IsNone ? _destination.Functions[i].Span : statement.Span;
+                string path = at.IsNone ? _source.Name : _source.Sources[at.File.Index].FullPath;
+                var location = new Location(path, at.Line, at.Column);
+                Operand message = body.Operands[body.Args[call.Args.Start].Index];
+                if (message.Kind == OperandKind.Const && _destination.Constants[message.A] is { Kind: ConstKind.Bytes } text)
+                {
+                    _diagnostics.Add(DiagnosticCode.CD4004, location, new Note(null, System.Text.Encoding.UTF8.GetString(_destination.Bytes[text.Bytes.Index])));
+                }
+                else
+                {
+                    _diagnostics.Add(DiagnosticCode.CD4003, location);
+                }
+            }
+        }
+    }
+
     private bool IsComptimeOnly(TypeId type) => IrTypes.IsComptimeOnly(_destination.Types[type.Index].Kind);
 
     private void Report(DiagnosticCode code, SourceSpan span, SourceSpan fallback)

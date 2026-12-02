@@ -270,6 +270,9 @@ internal sealed partial class Interpreter
             case IrTyper.TracePrintIntrinsic:
             case IrTyper.ErrorReportIntrinsic:
                 return Value.Zero(0);
+            case IrTyper.CompileErrorIntrinsic:
+                byte[] message = SliceBytes(Operand(body, frame, body.Args[rvalue.Args.Start], span), span);
+                throw new ComptimeError(DiagnosticCode.CD4004, System.Text.Encoding.UTF8.GetString(message), span);
             case IrTyper.ErrorNameIntrinsic:
                 Value error = Operand(body, frame, body.Args[rvalue.Args.Start], span);
                 RequireDefined(error, span);

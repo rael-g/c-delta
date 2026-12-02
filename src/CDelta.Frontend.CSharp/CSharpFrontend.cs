@@ -335,6 +335,15 @@ public sealed class CSharpFrontend : IBodyProvider
         return ZeroConstant(type);
     }
 
+    internal void CopyQuota(IMethodSymbol method, FunctionId function)
+    {
+        AttributeData? quota = method.GetAttributes().FirstOrDefault(item => item.AttributeClass?.ToDisplayString() == "CDelta.ComptimeQuotaAttribute");
+        if (quota is { ConstructorArguments: [{ Value: int branches }] })
+        {
+            Builder.AddIntegerAttribute(function, IrTypes.ComptimeQuotaAttribute, IrTypes.ComptimeQuotaArgument, branches);
+        }
+    }
+
     internal FunctionId DeclareRegion(ComptimeRegion region, string key, IReadOnlyList<string> typeParameters, Location location)
     {
         FunctionId id = Builder.DeclareFunction(
@@ -852,6 +861,7 @@ public sealed class CSharpFrontend : IBodyProvider
             module.Functions[id.Index] = module.Functions[id.Index] with { MacroTemplate = macroTemplate };
         }
 
+        CopyQuota(method, id);
         if (interrupt is { ConstructorArguments: [{ Value: int kind }] })
         {
             Builder.SetAttributeArguments(
