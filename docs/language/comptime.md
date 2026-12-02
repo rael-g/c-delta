@@ -266,7 +266,7 @@ static int BitsOf<T>() where T : unmanaged
 | Member | Type | Meaning |
 |---|---|---|
 | `Os` | `Os` | `Linux`, `Windows`, `MacOs`, `FreeBsd`, `Wasi`, `Freestanding` |
-| `Arch` | `Arch` | `X86_64`, `Aarch64`, `X86`, `Arm`, `RiscV64`, `Wasm32` |
+| `Arch` | `Arch` | `X86_64`, `Aarch64`, `X86`, `Arm`, `RiscV32`, `RiscV64`, `Wasm32` |
 | `Abi` | `Abi` | `Gnu`, `Musl`, `Msvc`, `None` |
 | `Mode` | `BuildMode` | `Debug`, `ReleaseSafe`, `ReleaseFast`, `ReleaseSmall` |
 | `Endian` | `Endian` | `Little`, `Big` |
