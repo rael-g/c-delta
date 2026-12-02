@@ -53,7 +53,7 @@ static class P
     {
         Pipe pipe = default;
         Pipe other = default;
-        IChannel dynamic = Dyn<IChannel>.Of(ref other);
+        IChannel dynamic = Interface<IChannel>.Of(ref other);
         Square square = default;
         square.Side = 3;
         IShape shape = square;

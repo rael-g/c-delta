@@ -54,7 +54,7 @@ internal sealed class UnionRule : SubsetRule
             operation =>
             {
                 var invocation = (IInvocationOperation)operation.Operation;
-                if (invocation.TargetMethod is { Name: "Of", ContainingType: { Name: "Dyn", Arity: 1, ContainingNamespace.Name: "CDelta" } dyn }
+                if (invocation.TargetMethod is { Name: "Of", ContainingType: { Name: "Interface", Arity: 1, ContainingNamespace.Name: "CDelta" } dyn }
                     && IsUnion(dyn.TypeArguments[0]))
                 {
                     operation.ReportDiagnostic(Microsoft.CodeAnalysis.Diagnostic.Create(Descriptors.For(DiagnosticCode.CD5006), invocation.Syntax.GetLocation()));

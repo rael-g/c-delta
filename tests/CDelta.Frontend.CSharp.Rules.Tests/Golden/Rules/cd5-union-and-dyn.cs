@@ -33,5 +33,5 @@ static class Program
 
     static IShape Wrap(Circle circle) => circle;
 
-    static IShape Erase(ref Circle circle) => Dyn<IShape>.Of(ref circle);
+    static IShape Erase(ref Circle circle) => Interface<IShape>.Of(ref circle);
 }

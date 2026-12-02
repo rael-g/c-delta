@@ -1574,7 +1574,7 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
             return LowerDelegateInvoke(invocation, target, span);
         }
 
-        if (target is { Name: "Of", ContainingType: { Name: "Dyn", Arity: 1, ContainingNamespace.Name: "CDelta" } })
+        if (target is { Name: "Of", ContainingType: { Name: "Interface", Arity: 1, ContainingNamespace.Name: "CDelta" } })
         {
             return LowerDynOf(invocation, target, span);
         }

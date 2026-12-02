@@ -71,7 +71,7 @@ static unsafe class Program
     {
         byte* storage = stackalloc byte[ArenaSize];
         var arena = new ArenaAllocator { Base = storage, Capacity = ArenaSize };
-        IAllocator allocator = Dyn<IAllocator>.Of(ref arena);
+        IAllocator allocator = Interface<IAllocator>.Of(ref arena);
 
         List<int> numbers = default;
         numbers.Allocator = allocator;

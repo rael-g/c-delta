@@ -85,7 +85,7 @@ static class P
         fixedCounter.N = 2;
         Counter shared = default;
         shared.N = 5;
-        ICounter dynamic = Dyn<ICounter>.Of(ref shared);
+        ICounter dynamic = Interface<ICounter>.Of(ref shared);
         Box box = default;
         box.Side = 2;
         ISized sized = box;

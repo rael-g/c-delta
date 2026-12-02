@@ -30,7 +30,7 @@ static class P
 
     static int Ignore(IShape first, IShape second) => 0;
 
-    static IShape Erase<T>(ref T value) where T : IShape => Dyn<IShape>.Of(ref value);
+    static IShape Erase<T>(ref T value) where T : IShape => Interface<IShape>.Of(ref value);
 
     public static int Main()
     {
@@ -39,7 +39,7 @@ static class P
         Rect rect = default;
         rect.Width = 2;
         rect.Height = 3;
-        IShape direct = Dyn<IShape>.Of(ref square);
+        IShape direct = Interface<IShape>.Of(ref square);
         IShape erased = Erase(ref rect);
         IShape none = default;
         IShape empty = null;
