@@ -117,6 +117,7 @@ public sealed partial class Instantiator
 
         DrainPending();
         EvaluateInitializers();
+        ReportComptimeOnlyValues();
 
         _destination.CImports.AddRange(_source.CImports);
         return _destination;

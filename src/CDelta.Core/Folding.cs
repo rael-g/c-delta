@@ -16,7 +16,8 @@ internal static class Folding
             Dictionary<int, StatementId> single = SingleAssignments(body);
             foreach ((int local, StatementId id) in single)
             {
-                if (known.ContainsKey(local) || (body.Locals[local].Kind != LocalKind.Temp && !comptimeLocals.Contains(local)))
+                if (known.ContainsKey(local)
+                    || (body.Locals[local].Kind != LocalKind.Temp && !comptimeLocals.Contains(local) && !IsComptimeLocal(module, body, local)))
                 {
                     continue;
                 }
@@ -24,6 +25,7 @@ internal static class Folding
                 if (ValueOf(module, body, evaluator, body.Statements[id.Index].Rvalue, body.Locals[local].Type) is { } value)
                 {
                     known.Add(local, value);
+                    Settle(body, body.Statements[id.Index].Rvalue, value);
                     changed = true;
                 }
             }
@@ -40,6 +42,20 @@ internal static class Folding
                 changed = EvaluateRegion(module, body, region);
             }
         }
+
+        EraseComptimeLocals(module, builder, body, known);
+    }
+
+    private static void Settle(Body body, RvalueId id, ConstId value)
+    {
+        Rvalue rvalue = body.Rvalues[id.Index];
+        if (rvalue.Kind == RvalueKind.Use)
+        {
+            return;
+        }
+
+        body.Operands.Add(new Operand(OperandKind.Const, value.Index));
+        body.Rvalues[id.Index] = rvalue with { Kind = RvalueKind.Use, Op = 0, A = new OperandId(body.Operands.Count - 1), B = OperandId.None, Args = IdRange.Empty, Place = PlaceId.None, Aux = 0 };
     }
 
     private static bool EvaluateRegion(Module module, Body body, Func<int, ConstId> region)
@@ -68,6 +84,23 @@ internal static class Folding
         }
 
         return false;
+    }
+
+    private static bool IsComptimeLocal(Module module, Body body, int local) =>
+        IrTypes.IsComptimeOnly(module.Types[body.Locals[local].Type.Index].Kind);
+
+    private static void EraseComptimeLocals(Module module, ModuleBuilder builder, Body body, Dictionary<int, ConstId> known)
+    {
+        foreach (int local in known.Keys.Where(local => IsComptimeLocal(module, body, local)))
+        {
+            foreach (Block block in body.Blocks)
+            {
+                block.Statements.RemoveAll(id => body.Statements[id.Index] is { Kind: StatementKind.Assign } statement
+                    && body.Places[statement.Place.Index] is { Base: PlaceBase.Local } place && place.Id == local);
+            }
+
+            body.Locals[local] = body.Locals[local] with { Type = builder.Primitive(TypeKind.Bool) };
+        }
     }
 
     public static IEnumerable<BlockId> Targets(Body body, Terminator terminator)
@@ -171,10 +204,13 @@ internal static class Folding
             RvalueKind.Binop => IsConstant(body, rvalue.A) && IsConstant(body, rvalue.B),
             RvalueKind.Unop or RvalueKind.Cast => IsConstant(body, rvalue.A),
             RvalueKind.SizeOf or RvalueKind.AlignOf => true,
+            RvalueKind.Intrinsic => module.Strings[rvalue.Aux].StartsWith(IrTyper.TypeInfoPrefix, StringComparison.Ordinal)
+                && Enumerable.Range(rvalue.Args.Start, rvalue.Args.Count).All(index => IsConstant(body, body.Args[index])),
             _ => false,
         };
         TypeKind kind = IrTypes.ScalarKind(module, type);
-        bool scalar = kind == TypeKind.Bool || IrTypes.IsInteger(kind) || IrTypes.IsFloat(kind);
+        bool scalar = kind == TypeKind.Bool || IrTypes.IsInteger(kind) || IrTypes.IsFloat(kind) || IrTypes.IsComptimeOnly(kind)
+            || rvalue.Kind == RvalueKind.Intrinsic;
         return pure && scalar ? evaluator?.TryFold(body, id, type) : null;
     }
 

@@ -48,4 +48,5 @@ public enum TypeKind
     Dyn,
     Union,
     Closure,
+    ComptimeTypeInfo,
 }

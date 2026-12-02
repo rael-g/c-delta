@@ -17,6 +17,8 @@ internal sealed class Materializer(Module module, Target target, TypeLayouts lay
         TypeNode node = module.Types[type.Index];
         switch (node.Kind)
         {
+            case TypeKind.ComptimeType or TypeKind.ComptimeTypeInfo:
+                return _builder.TypeConstant(new TypeId(interpreter.Memory.ResolveType(value, span)), node.Kind);
             case TypeKind.Void:
             case TypeKind.NoReturn:
                 return _builder.UndefConstant(type);
@@ -92,12 +94,19 @@ internal sealed class Materializer(Module module, Target target, TypeLayouts lay
     private ConstId SliceOf(Value value, TypeId type, SourceSpan span)
     {
         Value handle = Part(value, 0, target.PointerSize, span);
-        if (Scalars.Decode(handle, 0, handle.Size, false) != 0)
+        if (interpreter.Memory.Resolve(handle, 0, span) is not { } pointer)
         {
-            throw new ComptimeError(DiagnosticCode.CD4006, PointerResult, span);
+            return _builder.NullConstant(type);
         }
 
-        return _builder.NullConstant(type);
+        TypeId element = new(module.Types[type.Index].A);
+        if (module.Types[element.Index].Kind == TypeKind.U8 && interpreter.Memory.ConstantAt(pointer) is { } data)
+        {
+            int length = (int)Scalars.Decode(Part(value, target.PointerSize, 4, span), 0, 4, true);
+            return _builder.BytesConstant(type, data.Data.AsSpan(pointer.Offset, length).ToArray());
+        }
+
+        throw new ComptimeError(DiagnosticCode.CD4006, PointerResult, span);
     }
 
     private ConstId ArrayOf(Value value, TypeId type, TypeNode node, SourceSpan span)

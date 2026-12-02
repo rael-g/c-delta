@@ -699,6 +699,11 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
             return LowerConstant(constant.Value, operation.Type, location);
         }
 
+        if (operation is IFieldReferenceOperation { Instance: { } described } member && TypeMapper.IsTypeInfo(member.Field.ContainingType))
+        {
+            return TypeInfoMember(member.Field.Name, member.Type!, described, SpanOf(operation));
+        }
+
         switch (operation)
         {
             case IPropertyReferenceOperation length when length.Property.Name == "Length"
@@ -980,7 +985,7 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
         }
 
         IOperation typeLeft = WithoutObjectConversion(binary.LeftOperand);
-        if (typeLeft.Type?.ToDisplayString() == "System.Type" && binary.OperatorKind is BinaryOperatorKind.Equals or BinaryOperatorKind.NotEquals)
+        if ((typeLeft.Type?.ToDisplayString() == "System.Type" || TypeMapper.IsTypeInfo(typeLeft.Type)) && binary.OperatorKind is BinaryOperatorKind.Equals or BinaryOperatorKind.NotEquals)
         {
             BinOp typeComparison = binary.OperatorKind == BinaryOperatorKind.Equals ? BinOp.Eq : BinOp.Ne;
             return Emit(
@@ -1554,6 +1559,13 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
         Location location = invocation.Syntax.GetLocation();
         SourceSpan span = SpanOf(invocation);
         IMethodSymbol target = invocation.TargetMethod;
+        if (TypeMapper.IsTypeInfo(target.ContainingType))
+        {
+            return target.Name == "Of"
+                ? _f.Const(_builder.TypeConstant(frontend.Types.Map(target.TypeArguments[0], location), TypeKind.ComptimeTypeInfo))
+                : TypeInfoMember(target.Name, target.ReturnType, invocation.Instance!, span);
+        }
+
         if (target is { Name: "Comptime", ContainingType: { Name: "Intrinsics", ContainingNamespace.Name: "CDelta" } })
         {
             return LowerComptime(invocation, span);
@@ -1713,6 +1725,12 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
         frame = CapturedFrame(flow.Syntax, location);
         string key = frontend.KeyOf(method) + "/lambda" + _lambdaCount++;
         return frontend.Closures.Lambda(lambda, key, location, _cfg.GetAnonymousFunctionControlFlowGraph(flow), frame);
+    }
+
+    private OperandId TypeInfoMember(string name, ITypeSymbol result, IOperation described, SourceSpan span)
+    {
+        TypeId type = frontend.Types.Map(result, described.Syntax.GetLocation());
+        return Emit(type, _f.Intrinsic(IrTyper.TypeInfoPrefix + name.ToLowerInvariant(), [LowerValue(described)]), span);
     }
 
     private OperandId? LowerComptime(IInvocationOperation invocation, SourceSpan span)

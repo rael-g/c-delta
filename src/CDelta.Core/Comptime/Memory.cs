@@ -35,6 +35,8 @@ internal sealed class Memory(int pointerSize)
     private readonly List<Allocation> _allocations = [];
     private readonly List<Pointer> _pointers = [];
     private readonly Dictionary<Pointer, int> _handles = [];
+    private readonly List<int> _types = [];
+    private readonly Dictionary<int, int> _typeHandles = [];
 
     public int PointerSize { get; } = pointerSize;
 
@@ -84,6 +86,29 @@ internal sealed class Memory(int pointerSize)
 
         return _pointers[index - 1];
     }
+
+    public Value TypeHandle(int type)
+    {
+        if (!_typeHandles.TryGetValue(type, out int handle))
+        {
+            _types.Add(type);
+            handle = _types.Count;
+            _typeHandles.Add(type, handle);
+        }
+
+        return Scalars.Encode(handle, PointerSize);
+    }
+
+    public int ResolveType(Value handle, SourceSpan span)
+    {
+        int index = handle.IsFullyDefined() ? (int)Scalars.Decode(handle, 0, PointerSize, false) : 0;
+        return index > 0 && index <= _types.Count
+            ? _types[index - 1]
+            : throw new ComptimeError(DiagnosticCode.CD4007, "use of a value that is not a type", span);
+    }
+
+    public Allocation? ConstantAt(Pointer pointer) =>
+        _allocations[pointer.Allocation] is { Kind: AllocationKind.Constant } found ? found : null;
 
     public Value Read(Pointer pointer, int size, SourceSpan span)
     {

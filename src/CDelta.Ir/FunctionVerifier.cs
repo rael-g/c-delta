@@ -635,7 +635,7 @@ internal sealed class FunctionVerifier(Module module, ModuleStage stage, Functio
         }
 
         var op = (BinOp)r.Op;
-        if (KindOf(left) == TypeKind.ComptimeType)
+        if (IrTypes.IsComptimeOnly(KindOf(left)))
         {
             if (op is not (BinOp.Eq or BinOp.Ne) || left != right)
             {

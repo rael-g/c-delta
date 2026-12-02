@@ -7,6 +7,14 @@ public static class IrTyper
     public const string TracePrintIntrinsic = "trace.print";
     public const string TextEqlIntrinsic = "text.eql";
     public const string Utf8NextIntrinsic = "utf8.next";
+    public const string TypeInfoPrefix = "typeinfo.";
+    public const string TypeInfoKindIntrinsic = TypeInfoPrefix + "kind";
+    public const string TypeInfoNameIntrinsic = TypeInfoPrefix + "name";
+    public const string TypeInfoSizeIntrinsic = TypeInfoPrefix + "size";
+    public const string TypeInfoAlignmentIntrinsic = TypeInfoPrefix + "alignment";
+    public const string TypeInfoSignedIntrinsic = TypeInfoPrefix + "signed";
+    public const string TypeInfoElementIntrinsic = TypeInfoPrefix + "element";
+    public const string TypeKindEnumKey = "CDelta.TypeKind";
 
     public static TypeId Pointee(Module module, TypeId pointer)
     {
@@ -179,6 +187,16 @@ public static class IrTyper
                         return module.Type(new TypeNode(TypeKind.Bool, TypeFlags.None, 0, 0));
                     case Utf8NextIntrinsic:
                         return module.Type(new TypeNode(TypeKind.I32, TypeFlags.None, 0, 0));
+                    case TypeInfoKindIntrinsic:
+                        return module.EnumsByKey.TryGetValue(TypeKindEnumKey, out EnumId kinds) ? new ModuleBuilder(module).EnumType(kinds) : TypeId.None;
+                    case TypeInfoNameIntrinsic:
+                        return module.Type(new TypeNode(TypeKind.Slice, TypeFlags.Const, module.Type(new TypeNode(TypeKind.U8, TypeFlags.None, 0, 0)).Index, 0));
+                    case TypeInfoSizeIntrinsic or TypeInfoAlignmentIntrinsic:
+                        return i32;
+                    case TypeInfoSignedIntrinsic:
+                        return boolean;
+                    case TypeInfoElementIntrinsic:
+                        return module.Type(new TypeNode(TypeKind.ComptimeTypeInfo, TypeFlags.None, 0, 0));
                     default:
                         return TypeId.None;
                 }

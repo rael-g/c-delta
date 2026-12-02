@@ -165,6 +165,8 @@ internal sealed class TypeParser(Module module, ModuleBuilder builder)
                 return builder.ParamType(cursor.ReadWord());
             case "comptime.type":
                 return builder.Primitive(TypeKind.ComptimeType);
+            case "comptime.typeinfo":
+                return builder.Primitive(TypeKind.ComptimeTypeInfo);
             case "opaque":
                 string opaqueKey = cursor.ReadReference();
                 if (!module.OpaquesByKey.TryGetValue(opaqueKey, out OpaqueId opaqueId))
@@ -265,7 +267,7 @@ internal sealed class TypeParser(Module module, ModuleBuilder builder)
             case "error":
                 return builder.ErrorConstant(type, cursor.ReadWord());
             case "type":
-                return builder.TypeConstant(ParseType(cursor));
+                return builder.TypeConstant(ParseType(cursor), module.Types[type.Index].Kind);
             default:
                 return builder.IntConstant(type, Int128.Parse(word));
         }

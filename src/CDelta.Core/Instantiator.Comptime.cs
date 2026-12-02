@@ -51,6 +51,31 @@ public sealed partial class Instantiator : IComptimeHost
         }
     }
 
+    private void ReportComptimeOnlyValues()
+    {
+        for (int i = 0; i < _destination.Functions.Count && !_diagnostics.HasError; i++)
+        {
+            if (_destination.Bodies[i] is { } body && body.Locals.Any(local => IsComptimeOnly(local.Type)))
+            {
+                Report(DiagnosticCode.CD4005, body.Locals.First(local => IsComptimeOnly(local.Type)).Span, _destination.Functions[i].Span);
+            }
+        }
+
+        foreach (GlobalDecl global in _destination.Globals.Where(global => IsComptimeOnly(global.Type)))
+        {
+            Report(DiagnosticCode.CD4005, global.Span, global.Span);
+        }
+    }
+
+    private bool IsComptimeOnly(TypeId type) => IrTypes.IsComptimeOnly(_destination.Types[type.Index].Kind);
+
+    private void Report(DiagnosticCode code, SourceSpan span, SourceSpan fallback)
+    {
+        SourceSpan at = span.IsNone ? fallback : span;
+        string path = at.IsNone ? _source.Name : _source.Sources[at.File.Index].FullPath;
+        _diagnostics.Add(code, new Location(path, at.Line, at.Column));
+    }
+
     private ConstId EvaluateRegion(Body body, Body source, int index)
     {
         Rvalue rvalue = source.Rvalues[index];

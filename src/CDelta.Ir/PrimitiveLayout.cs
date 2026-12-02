@@ -16,7 +16,7 @@ public static class PrimitiveLayout
         TypeKind.I32 or TypeKind.U32 or TypeKind.CInt or TypeKind.CUInt or TypeKind.F32 => 4,
         TypeKind.I64 or TypeKind.U64 or TypeKind.CLongLong or TypeKind.CULongLong or TypeKind.F64 => 8,
         TypeKind.I128 or TypeKind.U128 => Int128Size,
-        TypeKind.ISize or TypeKind.USize or TypeKind.Ptr => target.PointerSize,
+        TypeKind.ISize or TypeKind.USize or TypeKind.Ptr or TypeKind.ComptimeType or TypeKind.ComptimeTypeInfo => target.PointerSize,
         TypeKind.CLong or TypeKind.CULong => target.CLongSize,
         _ => throw new ArgumentOutOfRangeException(nameof(kind)),
     };

@@ -491,8 +491,15 @@ internal sealed class TypeMapper(ModuleBuilder builder, Func<Location, SourceSpa
     public TypeId ErrorSetOf(INamedTypeSymbol enumeration) =>
         builder.ErrorSetOf(enumeration.GetMembers().OfType<IFieldSymbol>().Where(f => f.HasConstantValue).Select(f => f.Name));
 
+    public static bool IsTypeInfo(ITypeSymbol? type) => type is INamedTypeSymbol { Name: "TypeInfo", ContainingNamespace.Name: "CDelta", ContainingType: null };
+
     public TypeId Map(ITypeSymbol type, Location location)
     {
+        if (IsTypeInfo(type))
+        {
+            return builder.Primitive(TypeKind.ComptimeTypeInfo);
+        }
+
         switch (type)
         {
             case ITypeParameterSymbol parameter:

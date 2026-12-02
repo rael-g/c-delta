@@ -239,7 +239,7 @@ internal sealed partial class Interpreter
 
     private TypeKind Kind(TypeId type) => _module.Types[type.Index].Kind;
 
-    private int SizeOf(TypeId type) => Kind(type) == TypeKind.ComptimeType ? _target.PointerSize : _layouts.Of(type).Size;
+    private int SizeOf(TypeId type) => _layouts.Of(type).Size;
 
-    private int AlignOf(TypeId type) => Kind(type) == TypeKind.ComptimeType ? _target.PointerSize : _layouts.Of(type).Alignment;
+    private int AlignOf(TypeId type) => _layouts.Of(type).Alignment;
 }

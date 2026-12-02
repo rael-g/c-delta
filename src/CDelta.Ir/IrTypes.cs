@@ -31,6 +31,8 @@ public static class IrTypes
         return null;
     }
 
+    public static bool IsComptimeOnly(TypeKind kind) => kind is TypeKind.ComptimeType or TypeKind.ComptimeTypeInfo;
+
     public static TypeKind ScalarKind(Module module, TypeId type)
     {
         TypeNode node = module.Types[type.Index];
@@ -125,6 +127,7 @@ public static class IrTypes
         TypeKind.NoReturn => "noreturn",
         TypeKind.Bool => "bool",
         TypeKind.ComptimeType => "comptime.type",
+        TypeKind.ComptimeTypeInfo => "comptime.typeinfo",
         TypeKind.I8 => "i8",
         TypeKind.I16 => "i16",
         TypeKind.I32 => "i32",

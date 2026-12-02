@@ -1,0 +1,24 @@
+using System;
+
+namespace CDelta;
+
+public readonly struct TypeInfo
+{
+    public static TypeInfo Of<T>() => throw null;
+
+    public readonly TypeKind Kind;
+
+    public readonly ReadOnlySpan<byte> Name;
+
+    public readonly int Size;
+
+    public readonly int Alignment;
+
+    public readonly bool Signed;
+
+    public TypeInfo Element() => throw null;
+
+    public static bool operator ==(TypeInfo left, TypeInfo right) => throw null;
+
+    public static bool operator !=(TypeInfo left, TypeInfo right) => throw null;
+}
