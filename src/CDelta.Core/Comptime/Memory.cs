@@ -1,0 +1,125 @@
+using CDelta.Diagnostics;
+using CDelta.Ir;
+
+namespace CDelta.Core.Comptime;
+
+internal readonly record struct Pointer(int Allocation, int Offset);
+
+internal enum AllocationKind
+{
+    Frame,
+    Global,
+    Heap,
+    Constant,
+}
+
+internal sealed class Allocation(int id, int size, AllocationKind kind)
+{
+    public int Id { get; } = id;
+
+    public byte[] Data { get; } = new byte[size];
+
+    public bool[] Defined { get; } = new bool[size];
+
+    public AllocationKind Kind { get; } = kind;
+
+    public bool Live { get; set; } = true;
+}
+
+internal sealed class Memory(int pointerSize)
+{
+    private const string OutOfBounds = "access outside the memory of an allocation";
+    private const string DeadAllocation = "access to a stack frame that has returned";
+    private const string BadPointer = "use of a pointer that points to nothing";
+
+    private readonly List<Allocation> _allocations = [];
+    private readonly List<Pointer> _pointers = [];
+    private readonly Dictionary<Pointer, int> _handles = [];
+
+    public int PointerSize { get; } = pointerSize;
+
+    public Allocation Allocate(int size, AllocationKind kind)
+    {
+        var allocation = new Allocation(_allocations.Count, size, kind);
+        _allocations.Add(allocation);
+        return allocation;
+    }
+
+    public Allocation Get(int id) => _allocations[id];
+
+    public Value Handle(Pointer? pointer)
+    {
+        if (pointer is not { } value)
+        {
+            return Value.Zero(PointerSize);
+        }
+
+        if (!_handles.TryGetValue(value, out int handle))
+        {
+            _pointers.Add(value);
+            handle = _pointers.Count;
+            _handles.Add(value, handle);
+        }
+
+        return Scalars.Encode(handle, PointerSize);
+    }
+
+    public Pointer? Resolve(Value handle, int offset, SourceSpan span)
+    {
+        if (!handle.IsFullyDefined())
+        {
+            throw new ComptimeError(DiagnosticCode.CD4007, "use of an undefined pointer", span);
+        }
+
+        int index = (int)Scalars.Decode(handle, offset, PointerSize, false);
+        if (index == 0)
+        {
+            return null;
+        }
+
+        if (index > _pointers.Count)
+        {
+            throw new ComptimeError(DiagnosticCode.CD4007, BadPointer, span);
+        }
+
+        return _pointers[index - 1];
+    }
+
+    public Value Read(Pointer pointer, int size, SourceSpan span)
+    {
+        Allocation allocation = Check(pointer, size, span);
+        byte[] bytes = new byte[size];
+        bool[] defined = new bool[size];
+        Array.Copy(allocation.Data, pointer.Offset, bytes, 0, size);
+        Array.Copy(allocation.Defined, pointer.Offset, defined, 0, size);
+        return new Value(bytes, defined);
+    }
+
+    public void Write(Pointer pointer, Value value, SourceSpan span)
+    {
+        Allocation allocation = Check(pointer, value.Size, span);
+        if (allocation.Kind == AllocationKind.Constant)
+        {
+            throw new ComptimeError(DiagnosticCode.CD4007, "write to constant data", span);
+        }
+
+        Array.Copy(value.Bytes, 0, allocation.Data, pointer.Offset, value.Size);
+        Array.Copy(value.Defined, 0, allocation.Defined, pointer.Offset, value.Size);
+    }
+
+    private Allocation Check(Pointer pointer, int size, SourceSpan span)
+    {
+        Allocation allocation = _allocations[pointer.Allocation];
+        if (!allocation.Live)
+        {
+            throw new ComptimeError(DiagnosticCode.CD4007, DeadAllocation, span);
+        }
+
+        if (pointer.Offset < 0 || pointer.Offset + size > allocation.Data.Length)
+        {
+            throw new ComptimeError(DiagnosticCode.CD4007, OutOfBounds, span);
+        }
+
+        return allocation;
+    }
+}

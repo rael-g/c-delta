@@ -1,0 +1,243 @@
+using System.Numerics;
+using CDelta.Diagnostics;
+using CDelta.Ir;
+
+namespace CDelta.Core.Comptime;
+
+internal sealed partial class Interpreter
+{
+    public const int DefaultQuota = 1_000_000;
+
+    private const string QuotaExceeded = "the comptime branch quota was exceeded";
+    private const string Unreachable = "reached unreachable code";
+    private const string ExternCall = "comptime code cannot call an extern function";
+    private const string MissingBody = "the function has no body to run at comptime";
+
+    private readonly Module _module;
+    private readonly Target _target;
+    private readonly TypeLayouts _layouts;
+    private readonly IComptimeHost _host;
+    private readonly Memory _memory;
+    private readonly Dictionary<int, Body> _checked = [];
+    private readonly Dictionary<int, Allocation> _globals = [];
+    private readonly Dictionary<int, Pointer> _byteConstants = [];
+    private readonly Dictionary<string, int> _errorCodes = [];
+    private readonly List<string> _errorNames = [];
+    private long _budget;
+
+    public Interpreter(Module module, Target target, TypeLayouts layouts, IComptimeHost host, int quota)
+    {
+        _module = module;
+        _target = target;
+        _layouts = layouts;
+        _host = host;
+        _memory = new Memory(target.PointerSize);
+        _budget = quota;
+    }
+
+    public Memory Memory => _memory;
+
+    public Value Call(FunctionId function, IReadOnlyList<Value> arguments, SourceSpan site)
+    {
+        Charge(site);
+        FunctionDecl declaration = _module.Functions[function.Index];
+        if (declaration.Linkage is LinkageKind.Extern or LinkageKind.CMacro)
+        {
+            throw new ComptimeError(DiagnosticCode.CD4001, ExternCall, site);
+        }
+
+        Body body = CheckedBody(function) ?? throw new ComptimeError(DiagnosticCode.CD4010, MissingBody, site);
+        var frame = new Allocation[body.Locals.Count];
+        int parameter = 0;
+        for (int i = 0; i < frame.Length; i++)
+        {
+            frame[i] = _memory.Allocate(SizeOf(body.Locals[i].Type), AllocationKind.Frame);
+            if (body.Locals[i].Kind == LocalKind.Param && parameter < arguments.Count)
+            {
+                _memory.Write(new Pointer(frame[i].Id, 0), arguments[parameter++], site);
+            }
+        }
+
+        try
+        {
+            return Execute(body, frame);
+        }
+        finally
+        {
+            foreach (Allocation local in frame)
+            {
+                local.Live = false;
+            }
+        }
+    }
+
+    public bool TryError(string name, out int code)
+    {
+        if (!_errorCodes.TryGetValue(name, out code))
+        {
+            _errorNames.Add(name);
+            code = _errorNames.Count;
+            _errorCodes.Add(name, code);
+        }
+
+        return true;
+    }
+
+    public string ErrorName(int code) => _errorNames[code - 1];
+
+    private void Charge(SourceSpan site)
+    {
+        if (--_budget < 0)
+        {
+            throw new ComptimeError(DiagnosticCode.CD4002, QuotaExceeded, site);
+        }
+    }
+
+    private Body? CheckedBody(FunctionId function)
+    {
+        if (_checked.TryGetValue(function.Index, out Body? existing))
+        {
+            return existing;
+        }
+
+        Body? source = _host.BodyOf(function);
+        if (source is null)
+        {
+            return null;
+        }
+
+        Body clone = CloneBody(source);
+        new FunctionSafety(_module, clone, _target, true).Run();
+        _checked.Add(function.Index, clone);
+        return clone;
+    }
+
+    private static Body CloneBody(Body source)
+    {
+        var clone = new Body();
+        clone.Locals.AddRange(source.Locals);
+        foreach (Block block in source.Blocks)
+        {
+            clone.Blocks.Add(new Block(new List<StatementId>(block.Statements), block.Terminator));
+        }
+
+        clone.Statements.AddRange(source.Statements);
+        clone.Places.AddRange(source.Places);
+        clone.Projections.AddRange(source.Projections);
+        clone.Operands.AddRange(source.Operands);
+        clone.Rvalues.AddRange(source.Rvalues);
+        clone.Args.AddRange(source.Args);
+        clone.SwitchCases.AddRange(source.SwitchCases);
+        return clone;
+    }
+
+    private Value Execute(Body body, Allocation[] frame)
+    {
+        int current = 0;
+        while (true)
+        {
+            Block block = body.Blocks[current];
+            foreach (StatementId id in block.Statements)
+            {
+                ExecuteStatement(body, frame, body.Statements[id.Index]);
+            }
+
+            Terminator terminator = block.Terminator ?? throw new ComptimeError(DiagnosticCode.CD4010, MissingBody, SourceSpan.None);
+            int next;
+            switch (terminator.Kind)
+            {
+                case TermKind.Return:
+                    return terminator.Operand.IsNone ? Value.Zero(0) : Operand(body, frame, terminator.Operand, terminator.Span);
+                case TermKind.Goto:
+                    next = terminator.Then.Index;
+                    break;
+                case TermKind.Branch:
+                    next = Truth(Operand(body, frame, terminator.Operand, terminator.Span), terminator.Span) ? terminator.Then.Index : terminator.Else.Index;
+                    break;
+                case TermKind.Switch:
+                    next = SwitchTarget(body, frame, terminator);
+                    break;
+                case TermKind.Unreachable:
+                    throw new ComptimeError(DiagnosticCode.CD4007, Unreachable, terminator.Span);
+                default:
+                    throw new ComptimeError(DiagnosticCode.CD4007, PanicText(body, frame, terminator), terminator.Span);
+            }
+
+            if (next <= current)
+            {
+                Charge(terminator.Span);
+            }
+
+            current = next;
+        }
+    }
+
+    private int SwitchTarget(Body body, Allocation[] frame, Terminator terminator)
+    {
+        Value subject = Operand(body, frame, terminator.Operand, terminator.Span);
+        TypeId type = IrTyper.OfOperand(_module, body, terminator.Operand);
+        BigInteger value = ReadInteger(subject, type, terminator.Span);
+        for (int i = 0; i < terminator.Cases.Count; i++)
+        {
+            SwitchCase item = body.SwitchCases[terminator.Cases.Start + i];
+            Value candidate = ConstantValue(item.Value);
+            if (ReadInteger(candidate, type, terminator.Span) == value)
+            {
+                return item.Target.Index;
+            }
+        }
+
+        return terminator.Else.Index;
+    }
+
+    private string PanicText(Body body, Allocation[] frame, Terminator terminator)
+    {
+        Value message = Operand(body, frame, terminator.Operand, terminator.Span);
+        Pointer? start = _memory.Resolve(message, 0, terminator.Span);
+        int length = (int)Scalars.Decode(message, _target.PointerSize, SliceLengthSize, true);
+        return start is { } pointer ? System.Text.Encoding.UTF8.GetString(_memory.Read(pointer, length, terminator.Span).Bytes) : string.Empty;
+    }
+
+    private void ExecuteStatement(Body body, Allocation[] frame, Statement statement)
+    {
+        switch (statement.Kind)
+        {
+            case StatementKind.Assign:
+                Value assigned = Rvalue(body, frame, statement.Rvalue, statement.Span);
+                (Pointer destination, _) = Place(body, frame, statement.Place, statement.Span);
+                _memory.Write(destination, assigned, statement.Span);
+                break;
+            case StatementKind.Call:
+            case StatementKind.Intrinsic:
+                Rvalue(body, frame, statement.Rvalue, statement.Span);
+                break;
+            case StatementKind.Check:
+                if (!Truth(Operand(body, frame, statement.Operand, statement.Span), statement.Span))
+                {
+                    throw new ComptimeError(DiagnosticCode.CD4007, _module.Text(statement.Message), statement.Span);
+                }
+
+                break;
+        }
+    }
+
+    private bool Truth(Value value, SourceSpan span)
+    {
+        RequireDefined(value, span);
+        return value.Bytes[0] != 0;
+    }
+
+    private static void RequireDefined(Value value, SourceSpan span)
+    {
+        if (!value.IsFullyDefined())
+        {
+            throw new ComptimeError(DiagnosticCode.CD4007, "use of an undefined value", span);
+        }
+    }
+
+    private TypeKind Kind(TypeId type) => _module.Types[type.Index].Kind;
+
+    private int SizeOf(TypeId type) => Kind(type) == TypeKind.ComptimeType ? TypeValueSize : _layouts.Of(type).Size;
+
+    private int AlignOf(TypeId type) => Kind(type) == TypeKind.ComptimeType ? TypeValueSize : _layouts.Of(type).Alignment;
+}

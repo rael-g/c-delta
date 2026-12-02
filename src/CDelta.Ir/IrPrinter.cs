@@ -901,6 +901,13 @@ public static partial class IrPrinter
         }
     }
 
+    public static string ConstantText(Module module, ConstId id)
+    {
+        var text = new StringBuilder();
+        PrintConstant(module, id, text);
+        return text.ToString();
+    }
+
     private static void PrintConstant(Module module, ConstId id, StringBuilder text)
     {
         ConstNode constant = module.Constants[id.Index];
