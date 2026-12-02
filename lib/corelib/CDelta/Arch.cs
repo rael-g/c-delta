@@ -6,6 +6,7 @@ public enum Arch
     Aarch64,
     X86,
     Arm,
+    RiscV32,
     RiscV64,
     Wasm32,
 }

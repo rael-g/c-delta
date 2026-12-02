@@ -31,6 +31,7 @@ internal sealed partial class Interpreter
         Aarch64,
         X86,
         Arm,
+        RiscV32,
         RiscV64,
         Wasm32,
     }
@@ -93,6 +94,7 @@ internal sealed partial class Interpreter
         "x86" => ArchitectureMember.X86,
         "wasm32" => ArchitectureMember.Wasm32,
         _ when architecture.StartsWith("thumb", StringComparison.Ordinal) => ArchitectureMember.Arm,
+        _ when architecture.StartsWith("riscv32", StringComparison.Ordinal) => ArchitectureMember.RiscV32,
         _ when architecture.StartsWith("riscv64", StringComparison.Ordinal) => ArchitectureMember.RiscV64,
         _ => throw new ComptimeError(DiagnosticCode.CD4010, UnknownTarget, span),
     };
