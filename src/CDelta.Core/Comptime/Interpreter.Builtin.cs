@@ -62,7 +62,7 @@ internal sealed partial class Interpreter
             IrTyper.BuiltinModeIntrinsic => (int)facts.Mode,
             IrTyper.BuiltinEndianIntrinsic => LittleEndian,
             IrTyper.BuiltinPointerSizeIntrinsic => facts.Target.PointerSize,
-            IrTyper.BuiltinLinkLibCIntrinsic => facts.LinkLibC ? 1 : 0,
+            IrTyper.BuiltinLinkLibCIntrinsic => facts.LinkLibC && SystemOf(triple[SystemPart]) != SystemMember.Freestanding ? 1 : 0,
             IrTyper.BuiltinIsTestIntrinsic => facts.IsTest ? 1 : 0,
             IrTyper.BuiltinSafetyChecksIntrinsic => ChecksOn(facts) ? 1 : 0,
             _ => throw new ComptimeError(DiagnosticCode.CD4010, NotAtComptime, span),
