@@ -5,11 +5,12 @@ namespace CDelta.Core;
 
 internal static class Folding
 {
-    public static void Fold(Module module, Body body, ComptimeEvaluator? evaluator, SafetyOverride safety, IReadOnlySet<int> comptimeLocals, Func<int, ConstId> region)
+    public static void Fold(Module module, Body body, ComptimeEvaluator? evaluator, SafetyOverride safety, IReadOnlySet<int> comptimeLocals, Dictionary<int, int> origins, Func<int, ConstId> region)
     {
         var builder = new ModuleBuilder(module);
         var known = new Dictionary<int, ConstId>();
         bool changed = true;
+        bool unrolled = false;
         while (changed)
         {
             changed = FoldTypeTests(module, builder, body);
@@ -41,9 +42,16 @@ internal static class Folding
             {
                 changed = EvaluateRegion(module, body, region);
             }
+
+            if (!changed && evaluator is not null && Unroller.UnrollOne(module, body, evaluator, safety, origins))
+            {
+                RemoveUnreachable(body);
+                unrolled = changed = true;
+            }
         }
 
         EraseComptimeLocals(module, builder, body, known);
+        EraseUnusedComptimeLocals(module, builder, body, unrolled);
     }
 
     private static void Settle(Body body, RvalueId id, ConstId value)
@@ -99,6 +107,41 @@ internal static class Folding
                     && body.Places[statement.Place.Index] is { Base: PlaceBase.Local } place && place.Id == local);
             }
 
+            body.Locals[local] = body.Locals[local] with { Type = builder.Primitive(TypeKind.Bool) };
+        }
+    }
+
+    private static void EraseUnusedComptimeLocals(Module module, ModuleBuilder builder, Body body, bool dropWrites)
+    {
+        bool changed = true;
+        var erased = new HashSet<int>();
+        while (changed)
+        {
+            changed = false;
+            var used = new HashSet<int>(Enumerable.Range(0, body.Blocks.Count)
+                .Select(block => LocalUses.Of(body, block))
+                .SelectMany(uses => dropWrites ? uses.Read : uses.All));
+            for (int local = 0; local < body.Locals.Count; local++)
+            {
+                if (erased.Contains(local) || used.Contains(local) || body.Locals[local].Kind == LocalKind.Param
+                    || !IrTypes.ContainsComptimeOnly(module, body.Locals[local].Type))
+                {
+                    continue;
+                }
+
+                foreach (Block block in body.Blocks)
+                {
+                    block.Statements.RemoveAll(id => body.Statements[id.Index] is { Place.IsNone: false } statement
+                        && body.Places[statement.Place.Index] is { Base: PlaceBase.Local } place && place.Id == local);
+                }
+
+                erased.Add(local);
+                changed = true;
+            }
+        }
+
+        foreach (int local in erased)
+        {
             body.Locals[local] = body.Locals[local] with { Type = builder.Primitive(TypeKind.Bool) };
         }
     }

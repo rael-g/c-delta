@@ -164,9 +164,9 @@ public sealed partial class Instantiator : IComptimeHost
         _diagnostics.Add(code, new Location(path, at.Line, at.Column));
     }
 
-    private ConstId EvaluateRegion(Body body, Body source, int index)
+    private ConstId EvaluateRegion(Body body, Body source, int origin, int index)
     {
-        Rvalue rvalue = source.Rvalues[index];
+        Rvalue rvalue = source.Rvalues[origin];
         Rvalue copy = body.Rvalues[index];
         var typeArguments = IrTypes.CallTypeArgs(_source, rvalue).Select(argument => _remap.Type(new TypeId(argument))).ToList();
         var constants = Enumerable.Range(copy.Args.Start, copy.Args.Count)

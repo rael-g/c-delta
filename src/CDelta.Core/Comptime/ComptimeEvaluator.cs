@@ -26,6 +26,12 @@ public sealed class ComptimeEvaluator(Module module, Target target, IComptimeHos
         }
     }
 
+    internal PartialFrame Partial(Body body, SafetyOverride safety)
+    {
+        var interpreter = new Interpreter(module, target, _layouts, host, Interpreter.DefaultQuota, facts);
+        return new PartialFrame(module, body, safety, interpreter, new Materializer(module, target, _layouts, interpreter));
+    }
+
     public ConstId? Evaluate(FunctionId function, int quota = Interpreter.DefaultQuota)
     {
         var interpreter = new Interpreter(module, target, _layouts, host, quota, facts);

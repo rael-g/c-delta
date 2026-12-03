@@ -382,8 +382,10 @@ public sealed partial class Instantiator
 
         HashSet<int> comptimeLocals = BindComptimeParameters(body, declaration, constants);
         ComptimeEvaluator? evaluator = _facts is null ? null : Evaluator();
-        Folding.Fold(_destination, body, evaluator, declaration.Safety, comptimeLocals, index => EvaluateRegion(body, source, index));
-        Link(body, source, insideDefault);
+        var origins = new Dictionary<int, int>();
+        Folding.Fold(_destination, body, evaluator, declaration.Safety, comptimeLocals, origins,
+            index => EvaluateRegion(body, source, origins.GetValueOrDefault(index, index), index));
+        Link(body, source, origins, insideDefault);
         return body;
     }
 
@@ -463,7 +465,7 @@ public sealed partial class Instantiator
         return [.. bound.Select(index => moved[index])];
     }
 
-    private void Link(Body body, Body source, bool insideDefault)
+    private void Link(Body body, Body source, IReadOnlyDictionary<int, int> origins, bool insideDefault)
     {
         var used = new UsedParts(body);
         body.Operands.Add(new Operand(OperandKind.Const, _builder.IntConstant(_builder.Primitive(TypeKind.I32), 0).Index));
@@ -480,10 +482,16 @@ public sealed partial class Instantiator
         }
 
         var defaultCalls = new List<int>();
-        var unionCalls = new List<int>();
-        for (int i = 0; i < source.Rvalues.Count; i++)
+        var unionCalls = new List<(int Index, Rvalue Before)>();
+        int count = body.Rvalues.Count;
+        for (int i = 0; i < count; i++)
         {
-            Rvalue rvalue = source.Rvalues[i];
+            if (i >= source.Rvalues.Count && !origins.ContainsKey(i))
+            {
+                continue;
+            }
+
+            Rvalue rvalue = source.Rvalues[origins.GetValueOrDefault(i, i)];
             Rvalue copy = body.Rvalues[i];
             if (!used.Rvalues.TryGetValue(i, out SourceSpan span))
             {
@@ -497,7 +505,7 @@ public sealed partial class Instantiator
 
             if (rvalue.Kind == RvalueKind.Call && rvalue.Callee == CalleeKind.Union)
             {
-                unionCalls.Add(i);
+                unionCalls.Add((i, copy));
                 copy = copy with { Callee = CalleeKind.Direct, CalleeId = UnionDispatcher(source, rvalue).Index, Aux = 0 };
             }
 
@@ -530,15 +538,14 @@ public sealed partial class Instantiator
             body.Rvalues[i] = copy;
         }
 
-        foreach (int index in unionCalls)
+        foreach ((int index, Rvalue original) in unionCalls)
         {
             Rvalue call = body.Rvalues[index];
-            Rvalue original = source.Rvalues[index];
             int start = body.Args.Count;
             body.Args.Add(new OperandId(original.CalleeId));
             for (int i = 0; i < original.Args.Count; i++)
             {
-                body.Args.Add(source.Args[original.Args.Start + i]);
+                body.Args.Add(body.Args[original.Args.Start + i]);
             }
 
             body.Rvalues[index] = call with { Args = new IdRange(start, original.Args.Count + 1) };

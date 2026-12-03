@@ -79,11 +79,23 @@ internal sealed partial class Interpreter
         }
     }
 
-    public Value Pure(Body body, RvalueId rvalue, SafetyOverride safety, SourceSpan span)
+    public Value Pure(Body body, RvalueId rvalue, SafetyOverride safety, SourceSpan span) => Evaluate(body, [], rvalue, safety, span);
+
+    public Value Evaluate(Body body, Allocation[] frame, RvalueId rvalue, SafetyOverride safety, SourceSpan span)
     {
         _safety = safety;
-        return Rvalue(body, [], rvalue, span);
+        return Rvalue(body, frame, rvalue, span);
     }
+
+    public Value Read(Body body, Allocation[] frame, OperandId operand, SourceSpan span) => Operand(body, frame, operand, span);
+
+    public Pointer Locate(Body body, Allocation[] frame, PlaceId place, SourceSpan span) => Place(body, frame, place, span).Address;
+
+    public bool Holds(Value value, SourceSpan span) => Truth(value, span);
+
+    public int CaseTarget(Body body, Allocation[] frame, Terminator terminator) => SwitchTarget(body, frame, terminator);
+
+    public Allocation Slot(TypeId type) => _memory.Allocate(SizeOf(type), AllocationKind.Frame);
 
     public bool TryError(string name, out int code)
     {
