@@ -762,7 +762,7 @@ public sealed class CSharpFrontend : IBodyProvider
     }
 
     private static bool IsComptime(IMethodSymbol method, IParameterSymbol parameter) =>
-        !method.GetAttributes().Any(a => a.AttributeClass?.ToDisplayString() == "CDelta.CMacroAttribute")
+        (CMacroOf(method) is null || parameter.Type.SpecialType == SpecialType.System_String)
         && parameter.GetAttributes().Any(a => a.AttributeClass?.ToDisplayString() == "CDelta.ComptimeAttribute");
 
     private FunctionId DeclareFunction(IMethodSymbol method, IReadOnlyList<string> attributes)

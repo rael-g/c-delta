@@ -223,7 +223,7 @@ public sealed partial class Instantiator
             attributes.Add(_source.Text(_source.Attributes[declaration.Attributes.Start + i].Name));
         }
 
-        bool macroInstance = declaration.Linkage == LinkageKind.CMacro && typeArguments.Count > 0;
+        bool macroInstance = declaration.Linkage == LinkageKind.CMacro && typeArguments.Count + constants.Count > 0;
         if (macroInstance)
         {
             attributes.Add(IrTypes.MacroTypeArgumentsAttribute);
@@ -235,6 +235,7 @@ public sealed partial class Instantiator
             .. constants.Select(constant => IrPrinter.ConstantText(_destination, constant)),
         ];
         string instanceName = arguments.Length == 0 ? _source.Text(declaration.Key) : _source.Text(declaration.Key) + "<" + string.Join(", ", arguments) + ">";
+        string? macroText = declaration.Linkage == LinkageKind.CMacro && constants.Count > 0 ? WrittenMacro(declaration, constants) : null;
         FunctionId created = _builder.DeclareFunction(
             instanceName,
             arguments.Length == 0 ? _source.Text(declaration.Name) : instanceName,
@@ -245,7 +246,7 @@ public sealed partial class Instantiator
             _remap.Type(declaration.Return),
             declaration.Conv,
             declaration.Linkage,
-            declaration.ExportName.IsNone ? null : _source.Text(declaration.ExportName),
+            macroText ?? (declaration.ExportName.IsNone ? null : _source.Text(declaration.ExportName)),
             attributes,
             declaration.ReturnMode);
         _destination.Functions[created.Index] = _destination.Functions[created.Index] with
@@ -254,7 +255,7 @@ public sealed partial class Instantiator
             Safety = declaration.Safety,
             ExportWeak = declaration.ExportWeak,
             Section = _remap.String(declaration.Section),
-            MacroTemplate = declaration.MacroTemplate,
+            MacroTemplate = declaration.MacroTemplate || macroText is not null,
         };
         for (int i = 0; i < declaration.Attributes.Count; i++)
         {
@@ -282,6 +283,11 @@ public sealed partial class Instantiator
                 named.Add((_source.Text(_source.TypeParams[declaration.TypeParams.Start + i]), _builder.TypeConstant(typeArguments[i])));
             }
 
+            string[] comptimeNames = [.. Enumerable.Range(declaration.Params.Start, declaration.Params.Count)
+                .Where(index => _source.Params[index].Comptime)
+                .Select(index => _source.Text(_source.Params[index].Name))];
+            named.AddRange(constants.Select((constant, index) => ((string?)comptimeNames[index], constant)));
+
             _builder.SetAttributeArguments(_destination.Functions[created.Index].Attributes, attributes.Count - 1, named);
         }
 
@@ -289,6 +295,51 @@ public sealed partial class Instantiator
         _mapped.Add(instanceKey, created);
         _pending.Enqueue(new Instance(id, created, bindings, depth, constants));
         return created;
+    }
+
+    private string WrittenMacro(FunctionDecl declaration, IReadOnlyList<ConstId> constants)
+    {
+        string[] replacements = new string[declaration.Params.Count];
+        int bound = 0;
+        int kept = 0;
+        for (int i = 0; i < declaration.Params.Count; i++)
+        {
+            if (!_source.Params[declaration.Params.Start + i].Comptime)
+            {
+                replacements[i] = "{" + kept++ + "}";
+                continue;
+            }
+
+            ConstNode constant = _destination.Constants[constants[bound++].Index];
+            replacements[i] = constant.Kind == ConstKind.Bytes ? System.Text.Encoding.UTF8.GetString(_destination.Bytes[constant.Bytes.Index]) : string.Empty;
+        }
+
+        string text = _source.Text(declaration.ExportName);
+        string template = declaration.MacroTemplate
+            ? text
+            : text + "(" + string.Join(", ", Enumerable.Range(0, declaration.Params.Count).Select(index => "{" + index + "}")) + ")";
+        return Renumbered(template, replacements);
+    }
+
+    private static string Renumbered(string template, string[] replacements)
+    {
+        var text = new System.Text.StringBuilder();
+        int i = 0;
+        while (i < template.Length)
+        {
+            int close = template[i] == '{' ? template.IndexOf('}', i) : -1;
+            if (close > 0 && int.TryParse(template[(i + 1)..close], out int index) && index >= 0 && index < replacements.Length)
+            {
+                text.Append(replacements[index]);
+                i = close + 1;
+                continue;
+            }
+
+            text.Append(template[i]);
+            i++;
+        }
+
+        return text.ToString();
     }
 
     private GlobalId ReachGlobal(GlobalId id, IReadOnlyList<TypeId>? typeArguments = null)
