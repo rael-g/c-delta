@@ -118,7 +118,11 @@ the reference that brings it says with `Linkage`:
 | `NativeLibrary` | `Static`, `Dynamic` | the one the linker finds first, which is the shared one when both exist |
 
 - `Linkage` applies to C. The CΔ code of every package is compiled into the output, so a shared
-  library carries only the C ABI (D162).
+  library carries only the C ABI (D162), and every name of it that is not an export is `static`, so
+  two CΔ libraries link into one program. Exports and the C of `Static` dependencies stay external
+  symbols: two outputs that carry the same such dependency collide when linked together, as two C
+  libraries that vendor one do, and the dependency is then given `Dynamic` or `System` linkage. The
+  header of an output declares the exports of its root package only.
 - The packages a `Dynamic` package depends on are `Dynamic` as well, unless `System`, so no C is
   linked into two binaries; one that a nearer reference makes `Static` is `CD0001`.
 - A `Static` library with `PkgConfig` is resolved with `pkg-config --static`, so the libraries it
@@ -207,7 +211,7 @@ It is an MSBuild SDK-style project with the `.csproj` extension, so every C# IDE
 | `EmitC` | `true` to keep the generated C next to the output | `false` |
 | `AllocationPanics` | `Allow`, `Deny`: whether calls that panic when incidental growth runs out of memory compile ([memory.md](memory.md#where-memory-comes-from)) | `Deny` on `freestanding`, otherwise `Allow` |
 | `Sanitize` | `None`, `Thread`, `Address`, `Undefined`: a sanitizer of the toolchain, in `Debug` only, where the toolchain has it | `None` |
-| `PackageName` | the C-visible name of the package (header name, library name) | the project name |
+| `PackageName` | the C-visible name of the package (header name, library name), [below](#package-names) | the project name |
 | `Version` | the version of a library, `major.minor.patch`: its soname, and the version of its CMake and `pkg-config` files | `1.0.0` |
 | `ErrorReturnTrace` | `true`, `false` | `true` in safe modes |
 | `DebugSymbols` | `true`, `false` | `true` in Debug and ReleaseSafe |
@@ -222,6 +226,17 @@ In a [file-based program](../compiler/driver-toolchain-sdk.md#file-based-program
 `CSource`, `CIncludeDir`, `CDefine` and `NativeLibrary` hold lists separated by `;`, globs allowed
 for `CSource` and `NAME` or `NAME=value` for `CDefine`. The SDK turns them into the items of the
 same name, without metadata, so the file builds the same under `cdc`, the IDE and `dotnet run`.
+
+### Package names
+
+A `PackageName` is made of ASCII letters, ASCII digits, `.`, `-` and `_`, and starts with a letter,
+since it reaches linker flags, `pkg-config` files and package ids; a property that breaks this is
+`CD0001`. A name derived from a project file or a source file, when the property is not set, has
+every other character written `_`, and one that does not start with a letter is `CD0001`, which asks
+for the property. Two packages of one dependency graph whose names differ only in case are `CD0001`,
+since package ids and the file systems of Windows and macOS ignore case. Where the name reaches C,
+in the include guard and the names of the libc helpers, every character outside `[A-Za-z0-9]` is
+written `_xHH`, as the C names of the backend are, so two names never give the same C name.
 
 ### Items
 
@@ -342,15 +357,17 @@ static class ParseTests
   its dependencies, and reports each one. Tests are not compiled into non-test builds.
 - A test fails by returning an error or by panicking. Each test runs in its own process when the
   target OS has processes, so a panic fails that test only: `cdc test` starts the test executable
-  once per test with `--run <name>`, through the `TestRunner` when there is one, and reads its
-  output and exit code, so the executable holds no code to start processes. Otherwise all tests run
-  in one process and the runner stops at the first panic.
+  once per test with `--run <name>`, through the `TestRunner` when there is one, with its standard
+  output and standard error on one pipe, so what it wrote keeps the order it was written in, and
+  reads that output and its exit code, so the executable holds no code to start processes. Otherwise
+  all tests run in one process, their output is printed as written between the lines of the results,
+  and the runner stops at the first panic.
 - `cdc test` prints one line per test on standard output, `ok <name>` or `fail <name>`, followed for
-  a failure by what the test wrote to standard output and then what it wrote to standard error (the
-  error name, or the panic message and trace), then `<n> passed, <m> failed`, with `, <k> not run`
-  when a target has no runner. The standard output of a passing test is discarded. It exits `0` when
-  nothing failed or was left not run, also when there are no tests or the filter matches none, `1`
-  for compile errors or a failed or not run test, and `2` for an invalid invocation.
+  a failure by everything the test wrote (its own output, then the error name, or the panic message
+  and trace), then `<n> passed, <m> failed`, with `, <k> not run` when a target has no runner. The
+  output of a passing test is discarded. It exits `0` when nothing failed or was left not run, also
+  when there are no tests or the filter matches none, `1` for compile errors or a failed or not run
+  test, and `2` for an invalid invocation.
 - `[Test(Panics = "text")]` passes only when the test panics with a message containing the text.
   Where tests share one process it is reported as skipped.
 - `Assert` of `Std.Testing` keeps the names of xUnit: `True`, `False`, `Equal`, `NotEqual`, `Null`

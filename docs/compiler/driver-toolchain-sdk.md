@@ -32,7 +32,8 @@ Common options: `--target`, `--mode`, `-o`, `--emit-c`, `--dump-ir <stage>`, `--
 
 Given `.cs` files instead of a project, `cdc` builds them as one executable package with the
 default properties, so a single file program needs no project file. Its package root is the
-directory of the first file, and its `PackageName` is that file's stem.
+directory of the first file, and its `PackageName` is derived from that file's stem
+([../language/modules-build.md](../language/modules-build.md#package-names)).
 
 ### File-based programs
 
@@ -136,12 +137,11 @@ Exit codes: `0` success, `1` compile errors, `2` invalid invocation, `3` interna
 
 `cdc init` creates, in the current directory, `<directory>.csproj` with `Sdk="CDelta.Sdk/<version>"`
 of the running `cdc`, `OutputType` `Exe` (or `Library` with `--lib`), `Program.cs` with an empty
-`static void Main()` (or `Library.cs` with an empty `public static class` named after the
-directory), and a `.gitignore` of `bin/` and `obj/`. A file of these that already exists is `CD0001`
-and nothing is written. The class name is the directory name split at every character that is not an
-ASCII letter, an ASCII digit or `_`, with the first letter of each part uppercased and the parts
-joined, so `my-lib` gives `MyLib`; a name that starts with a digit gets a leading `_`, and an empty
-one is `CD0001`.
+`static void Main()` (or `Library.cs` with an empty `public static class` named after the package),
+and a `.gitignore` of `bin/` and `obj/`. A file of these that already exists is `CD0001` and nothing
+is written. The class name is the `PackageName` derived from the directory ([../language/modules-
+build.md](../language/modules-build.md#package-names)) split at `.`, `-` and `_`, with the first
+letter of each part uppercased and the parts joined, so `my-lib` gives `MyLib`.
 
 Diagnostics are printed as `path(line,col): error CD1001: message`, the format MSBuild and every
 C# IDE parse.

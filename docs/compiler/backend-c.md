@@ -13,7 +13,8 @@ it is meant to be read: names are recognizable and `#line` maps every statement 
 
 One translation unit for the whole program keeps the backend simple and gives the C compiler
 whole-program optimization. Splitting into several units is a later optimization of build time,
-not of the design.
+not of the design. A split keeps the internal names out of the output's symbols: the units of a
+package are linked into one object whose internal symbols are made local.
 
 The program's translation unit includes no header that declares functions, other than the user's
 imports. A `[DllImport]` prototype is written with the IR's types (`int32_t puts(uint8_t*)`),
@@ -27,11 +28,14 @@ void cd_libc_write_stderr(const uint8_t* bytes, size_t length) { fwrite(bytes, 1
 noreturn void cd_libc_abort(void) { abort(); }
 ```
 
-The program's unit declares these two prototypes and does everything else itself: the panic and
-trace texts, including line numbers, are formatted in plain C and written with
-`cd_libc_write_stderr`. Float functions, atomics and traps use compiler builtins
-(`__builtin_fmod`, `__atomic_*`, `__builtin_trap`), never `<math.h>`, `<stdatomic.h>` or
-`<threads.h>`.
+The two helpers are the only names of the program with external linkage besides exports, so their C
+names carry the package: `cd_libc_write_stderr` and `cd_libc_abort` stand here for
+`cd_<P>_libc_write_stderr` and `cd_<P>_libc_abort`, where `<P>` is the package name written as
+[../language/modules-build.md](../language/modules-build.md#package-names) says. The program's unit
+declares these two prototypes and does everything else itself: the panic and trace texts, including
+line numbers, are formatted in plain C and written with `cd_libc_write_stderr`. Float functions,
+atomics and traps use compiler builtins (`__builtin_fmod`, `__atomic_*`, `__builtin_trap`), never
+`<math.h>`, `<stdatomic.h>` or `<threads.h>`.
 
 A `[DllImport]` function whose C name an imported header also declares gets no prototype: calls go
 through the header's declaration, with arguments cast as for any imported function. Two
@@ -78,6 +82,9 @@ libraries the program chose to link.
 | generic instance | + `__` + 8 hex digits of a hash of its instance key, written as in the text format (`Key<targs>`) |
 | type | the same scheme with `cd_T_` |
 | local | its source name if it is a valid C identifier, not a C keyword and not shadowing; otherwise `l<n>`; temps `t<n>` |
+
+Every function and global the program defines that is not an export is `static`, so two CΔ libraries
+linked into one program share no symbol.
 
 Hashes use a fixed algorithm over the UTF-8 bytes of the key: FNV-1a 64 bits, then the high 32
 bits XOR the low 32 bits, printed as 8 lowercase hex digits. Names are therefore stable across runs
