@@ -643,6 +643,15 @@ backend, replacing the guard of upper case and `_`, under which `my-lib` and `my
 Exports and the C of static dependencies stay external, as in C: two outputs that carry one such
 dependency collide, and the fix is `Dynamic` or `System` linkage for it.
 
+**D193. M11 is a review of everything built, and the arcs of D187 move to M12.** After self-hosting,
+the design, the decisions, the choices and the implementation are evaluated together by the criteria
+of a quality review and refactored, before any arc extends them, since the compiler of M10 is the
+first large program that tests the design by use and an arc built on a flaw multiplies it. Its
+acceptance records that every layer was reviewed and every finding ended in a commit or a decision,
+and adds measures with thresholds fixed from what M11 measures. Each arc of M12 ends with the same
+review scoped to what it changed, and 1.0 is declared after M11, since a design change found later
+costs an edition.
+
 ## Repository
 
 **D201. Documents and code are in English.**

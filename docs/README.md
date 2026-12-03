@@ -55,3 +55,5 @@ more specific one wins and the other is a bug to fix.
     projections that answer them.
 29. [kabic-migration.md](kabic-migration.md): how kabic becomes a frontend and projections of CΔ.
 30. [roadmap.md](roadmap.md): milestones and their acceptance criteria.
+31. [quality-review.md](quality-review.md): how the design, the decisions and the implementation
+    are evaluated and refactored.

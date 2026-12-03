@@ -233,12 +233,31 @@ Accepted when: every portable project is CΔ; the compiler built by itself produ
 the compiler built by the previous release on the whole conformance suite; the host contains only
 the projects listed as host.
 
-## M11: Extras
+## M11: Consolidation
 
-Arcs that start after M10, each on its own and in any order unless it names an arc it needs, each
+The review of [quality-review.md](quality-review.md) over everything M0 to M10 built: the
+principles, the decisions, the design documents, the choices of tools and libraries, and the
+implementation, in that order. It comes after M10 because the self-hosted compiler is the first
+large program written in CΔ, so the design is judged by its own use, and before 1.0 because until
+then the rules of edition `1` may still change.
+
+- The measures of the implementation taken on the whole tree, and the decision that fixes their
+  thresholds.
+- The review, layer by layer, each finding ended as a refactoring, a design change, an accepted
+  decision or a removal.
+
+Accepted when: every layer has been reviewed and every finding has ended in a commit or a decision;
+the thresholds run in CI and pass; the conformance suite, the golden files and the C of the
+self-built compiler are unchanged except where a decision of the review changed them, each change
+with its tests.
+
+## M12: Extras
+
+Arcs that start after M11, each on its own and in any order unless it names an arc it needs, each
 accepted by its own criteria.
-They extend what M6 to M10 built without changing it. A portable project an arc adds is written
-in CΔ from the start.
+They extend what M6 to M10 built without changing it. A portable project an arc adds is written in
+CΔ from the start. Each ends with the review of [quality-review.md](quality-review.md) scoped to
+what it changed.
 
 ### BCL parity
 
@@ -369,11 +388,11 @@ CΔ runs in the engine and is reloaded while the engine runs after a change to i
 
 ## 1.0
 
-1.0 is not a milestone of features. It is declared by the owner after M8 and M10 are accepted and
-after a period of months in which CΔ is used in real projects, KernelEngine among them, until no
-change to the subset, to CΔ's rules or to the std is pending that would need a new edition. Until
-then CΔ is experimental and edition `1` is still open: its rules may change between releases.
-From 1.0 on, edition `1` is closed and every rule of
+1.0 is not a milestone of features. It is declared by the owner after M11 is accepted and after a
+period of months in which CΔ is used in real projects, KernelEngine among them, until no change to
+the subset, to CΔ's rules or to the std is pending that would need a new edition. Until then CΔ is
+experimental and edition `1` is still open: its rules may change between releases. From 1.0 on,
+edition `1` is closed and every rule of
 [language/modules-build.md](language/modules-build.md#editions) applies.
 
 ## Later
