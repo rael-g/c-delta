@@ -16,6 +16,7 @@ static class Program
     public static readonly int Offsets = SumOffsets<Record>();
     public static readonly int Letters = FirstLetters<Record>();
     public static readonly long Values = SumMembers<Color>();
+    public static readonly int Count = CountFields<Record>();
 
     static int SumOffsets<T>()
     {
@@ -41,5 +42,7 @@ static class Program
         return total;
     }
 
-    static int Main() => Offsets == 37 && Letters == 106 && Values == 34 ? 42 : 1;
+    static int CountFields<T>() => TypeInfo.Of<T>().Fields.Length;
+
+    static int Main() => Offsets == 37 && Letters == 106 && Values == 34 && Count == 3 ? 42 : 1;
 }
