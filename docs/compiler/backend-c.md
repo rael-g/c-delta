@@ -162,6 +162,7 @@ then the exit code `1`, written by `cd_report_error`. The error name table is al
 | `enum` | a `typedef` of the underlying integer; members are written as typed literals at each use |
 | `opaque` | an incomplete `struct` |
 | `void` local or field | omitted |
+| `struct` with no fields | `struct` with the single member `uint8_t cd_empty`, since C has no empty struct |
 
 In these names, `<T>` is the C spelling of the element type with `*` written `_p`, spaces written
 `_` and any other character outside `[A-Za-z0-9_]` written `_xHH`: `cd_T_slice_const_uint8_t`,

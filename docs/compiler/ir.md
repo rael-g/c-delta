@@ -385,7 +385,8 @@ bodies, and a `return`. Each backend and the interpreter therefore never deal wi
 Impl     struct S<args>, interface I<args>, method -> Function
 ```
 
-`dyn.make(Impl, self)` takes the table of an `Impl`. The core emits one table global per `Impl`
+`dyn.make(Impl, self)` takes the table of an `Impl`; the constant `dyn Impl, &global` is the same
+value over a global, as comptime results need. The core emits one table global per `Impl`
 used by a `dyn`. `[Union]` interfaces do not use tables. Each member of a `union` has an `Impl` of
 the union's interface, and a call on a union value uses the callee `union(p, method)`: `p` is a
 `ptr<union U>` (`const` for a `readonly` method), `method` the index in the interface as for
@@ -559,7 +560,7 @@ operand     = "copy" place | "const" constant | "fnref" ref [targs] | "undef" ty
 constant    = type value
 value       = int | "bits" hex | "true" | "false" | "null" | "undef" | "bytes" string
             | "{" [value {"," value}] "}" | "&" ref ["+" int] | "fn" ref [targs] | "error" ident
-            | "type" type
+            | "type" type | "dyn" ref "," value
 rvalue      = operand
             | "binop" op [mode] operand "," operand
             | "unop" op [mode] operand

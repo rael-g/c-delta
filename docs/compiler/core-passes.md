@@ -86,9 +86,12 @@ An interpreter over IR, inside the core, used for comptime regions, static initi
   memoized result, as comptime functions are pure with respect to run-time state.
 - **Materialization.** A result is converted to an IR constant by walking the memory reachable
   from it. Comptime heap blocks become new internal globals; pointers into a frame are `CD4009`;
-  comptime-only values are `CD4005`. An interface value over the comptime allocator becomes one
-  over the synthetic `Impl` of `IAllocator` for static data
-  ([../language/comptime.md](../language/comptime.md#results-of-comptime)).
+  comptime-only values are `CD4005`. An interface value over the comptime allocator becomes the
+  constant `dyn synthetic:StaticAllocator, &synthetic:StaticAllocator.Instance`
+  ([../language/comptime.md](../language/comptime.md#results-of-comptime)). The core declares, once
+  and only when used, the struct `synthetic:StaticAllocator` with no fields, its global `.Instance`,
+  the functions `.Alloc`, `.Resize` and `.Free`, and the `Impl` of `IAllocator` named
+  `synthetic:StaticAllocator`; `Alloc` returns the error `OutOfMemory`.
 - **Reflection.** The `typeinfo.*` intrinsics ([ir.md](ir.md#comptime)) are answered from IR type
   declarations and layouts, attribute arguments from IR attributes, and `typeinfo.methods` from
   `IBodyProvider.Methods`, asked once per struct. `MethodInfo.As<TDelegate>()`
@@ -147,6 +150,7 @@ For every concrete struct, union, optional, result, slice, closure and dyn type:
 | `c.packed(n)` | the same with alignments capped at `n` |
 | `auto` | fields sorted by decreasing alignment, stable, then the `c` rule |
 | `explicit` | the given offsets; size is the maximum end rounded to the maximum alignment |
+| no fields | size 1, alignment 1, as in C#; `void` fields count as none |
 | bit-fields | the target ABI's bit-field rules (SysV or Microsoft), both implemented |
 
 ### Target data
