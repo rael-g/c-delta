@@ -263,9 +263,22 @@ public sealed class CSharpFrontend : IBodyProvider
             module.Globals[id.Index] = module.Globals[id.Index] with { Alignment = alignment };
         }
 
+        IReadOnlyList<string> typeParameters = GlobalTypeParameters(field);
+        if (typeParameters.Count > 0)
+        {
+            Builder.SetTypeParams(id, typeParameters);
+            if (module.Globals[id.Index].ComptimeInitializer is { } generic)
+            {
+                Builder.SetTypeParams(generic, typeParameters);
+            }
+        }
+
         _globals.Add(field, id);
         return id;
     }
+
+    private static IReadOnlyList<string> GlobalTypeParameters(IFieldSymbol field) =>
+        field.ContainingType.IsGenericType ? [.. field.ContainingType.TypeParameters.Select(parameter => parameter.Name)] : [];
 
     private (TypeId Type, ConstId Initializer) ArrayGlobal(IFieldSymbol field, IArrayTypeSymbol array, Location location)
     {

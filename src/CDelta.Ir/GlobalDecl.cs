@@ -15,4 +15,5 @@ public readonly record struct GlobalDecl(
     StringId Section,
     int Alignment,
     bool ExportWeak = false,
-    FunctionId? ComptimeInitializer = null);
+    FunctionId? ComptimeInitializer = null,
+    IdRange TypeParams = default);

@@ -594,6 +594,7 @@ internal sealed class ModuleParser
         var cursor = new IrCursor(_lines[start], start + 1);
         cursor.ExpectWord("global");
         string key = cursor.ReadReference();
+        List<string> typeParams = ParseTypeParams(cursor);
         cursor.Expect(':');
         TypeId type = _types.ParseType(cursor);
         bool mutable = false;
@@ -646,6 +647,15 @@ internal sealed class ModuleParser
             if (cursor.TryWord("comptime"))
             {
                 comptime = cursor.ReadReference();
+                if (cursor.TryChar('<'))
+                {
+                    do
+                    {
+                        _types.ParseType(cursor);
+                    }
+                    while (cursor.TryChar(','));
+                    cursor.Expect('>');
+                }
             }
             else
             {
@@ -656,6 +666,7 @@ internal sealed class ModuleParser
         Origin origin = ParseOrigin(cursor);
         SourceSpan span = ParseSpan(cursor);
         GlobalId id = _builder.DeclareGlobal(key, key, span, origin, type, mutable, threadLocal, initializer, linkage, exportName);
+        _builder.SetTypeParams(id, typeParams);
         _module.Globals[id.Index] = _module.Globals[id.Index] with
         {
             Section = section is null ? StringId.None : _module.Intern(section),

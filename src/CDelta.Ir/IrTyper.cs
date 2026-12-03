@@ -58,6 +58,14 @@ public static class IrTyper
         return new TypeId(module.Types[pointer.Index].A);
     }
 
+    public static int[] PlaceTypeArgs(Module module, Place place) => place.Args > 0 ? module.TypeLists[place.Args - 1] : [];
+
+    public static TypeId GlobalType(Module module, Place place)
+    {
+        GlobalDecl global = module.Globals[place.Id];
+        return IrSubstitution.Apply(module, global.Type, IrSubstitution.Bind(module, global.TypeParams, PlaceTypeArgs(module, place)));
+    }
+
     public static TypeId OfPlace(Module module, Body body, PlaceId place)
     {
         Place p = body.Places[place.Index];
@@ -68,7 +76,7 @@ public static class IrTyper
                 current = body.Locals[p.Id].Type;
                 break;
             case PlaceBase.Global:
-                current = module.Globals[p.Id].Type;
+                current = GlobalType(module, p);
                 break;
             default:
                 current = Pointee(module, body.Locals[p.Id].Type);

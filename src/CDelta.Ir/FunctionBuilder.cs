@@ -176,7 +176,11 @@ public sealed class FunctionBuilder(Module module, Body body)
 
     public RvalueId OffsetOf(TypeId type, int field) => AddRvalue(Blank(RvalueKind.OffsetOf) with { Type = type, Aux = field });
 
-    public PlaceId GlobalPlace(GlobalId global) => AddPlace(new Place(PlaceBase.Global, global.Index, IdRange.Empty));
+    public PlaceId GlobalPlace(GlobalId global, IReadOnlyList<TypeId>? typeArgs = null) => AddPlace(new Place(
+        PlaceBase.Global,
+        global.Index,
+        IdRange.Empty,
+        typeArgs is { Count: > 0 } ? module.TypeList([.. typeArgs.Select(type => type.Index)]).Index + 1 : 0));
 
     public PlaceId DerefPlace(LocalId pointer) => AddPlace(new Place(PlaceBase.DerefLocal, pointer.Index, IdRange.Empty));
 

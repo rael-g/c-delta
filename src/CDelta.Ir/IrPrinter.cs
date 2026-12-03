@@ -375,7 +375,16 @@ public static partial class IrPrinter
             PrintAttribute(module, attribute, text);
         }
 
-        text.Append("global ").Append(Reference(module.Text(global.Key))).Append(": ").Append(TypeText(module, global.Type));
+        text.Append("global ").Append(Reference(module.Text(global.Key)));
+        if (global.TypeParams.Count > 0)
+        {
+            text.Append('<').Append(string.Join(
+                ", ",
+                Enumerable.Range(global.TypeParams.Start, global.TypeParams.Count).Select(i => "type " + module.Text(module.TypeParams[i]))))
+                .Append('>');
+        }
+
+        text.Append(": ").Append(TypeText(module, global.Type));
         if (global.Mutable)
         {
             text.Append(" mutable");
@@ -413,7 +422,9 @@ public static partial class IrPrinter
 
         if (global.ComptimeInitializer is { } initializer)
         {
-            text.Append(" = comptime ").Append(Reference(module.Text(module.Functions[initializer.Index].Key)));
+            text.Append(" = comptime ").Append(Reference(module.Text(module.Functions[initializer.Index].Key)))
+                .Append(TypeArguments(module, [.. Enumerable.Range(global.TypeParams.Start, global.TypeParams.Count)
+                    .Select(i => new ModuleBuilder(module).ParamType(module.Text(module.TypeParams[i])).Index)]));
         }
         else if (!global.Initializer.IsNone)
         {
@@ -853,13 +864,16 @@ public static partial class IrPrinter
         text.Append("  ").Append(Span(terminator.Span));
     }
 
+    private static string TypeArguments(Module module, int[] arguments) =>
+        arguments.Length == 0 ? string.Empty : "<" + string.Join(", ", arguments.Select(argument => TypeText(module, new TypeId(argument)))) + ">";
+
     private static void PrintPlace(Module module, Body body, PlaceId id, StringBuilder text)
     {
         Place place = body.Places[id.Index];
         string baseText = place.Base switch
         {
             PlaceBase.Local => "%" + place.Id,
-            PlaceBase.Global => "global " + Reference(module.Text(module.Globals[place.Id].Key)),
+            PlaceBase.Global => "global " + Reference(module.Text(module.Globals[place.Id].Key)) + TypeArguments(module, IrTyper.PlaceTypeArgs(module, place)),
             _ => "(*%" + place.Id + ")",
         };
         text.Append(baseText);

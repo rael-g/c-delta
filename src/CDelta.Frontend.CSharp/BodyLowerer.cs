@@ -1474,7 +1474,12 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
                 OperandId position = LowerValue(element.Indices[0]);
                 return _f.Project(array, ProjectionKind.Index, position.Index);
             case IFieldReferenceOperation field when field.Field.IsStatic && !CSharpFrontend.IsCMacroField(field.Field):
-                return _f.GlobalPlace(frontend.DeclareGlobal(field.Field));
+                Location declared = field.Syntax.GetLocation();
+                return _f.GlobalPlace(
+                    frontend.DeclareGlobal(field.Field),
+                    field.Field.ContainingType.IsGenericType
+                        ? [.. field.Field.ContainingType.TypeArguments.Select(argument => frontend.Types.Map(argument, declared))]
+                        : null);
             case IFieldReferenceOperation field when !TypeMapper.IsTypeInfo(field.Field.ContainingType):
                 PlaceId owner = PlaceOf(field.Instance!);
                 int index = frontend.Types.FieldIndex((INamedTypeSymbol)field.Field.ContainingType, field.Field);

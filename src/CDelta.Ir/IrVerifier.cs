@@ -29,6 +29,10 @@ public static class IrVerifier
             {
                 Report(bag, module, global.Span, name, "the global type does not resolve");
             }
+            else if (global.TypeParams.Count > 0 && stage != ModuleStage.Lowered)
+            {
+                Report(bag, module, global.Span, name, "a generic global is allowed in the lowered stage only");
+            }
             else if (global.ComptimeInitializer is { } initializer)
             {
                 if (stage != ModuleStage.Lowered)

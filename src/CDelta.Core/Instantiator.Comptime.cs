@@ -12,7 +12,7 @@ public sealed partial class Instantiator : IComptimeHost
     private const string InitializerCycle = "the initializers read each other in a cycle";
 
     private readonly BuildFacts? _facts;
-    private readonly Dictionary<int, FunctionId> _uninitialized = [];
+    private readonly Dictionary<int, (FunctionId Function, IReadOnlyList<TypeId> TypeArguments)> _uninitialized = [];
     private readonly HashSet<int> _evaluating = [];
     private readonly HashSet<int> _failed = [];
     private readonly List<FunctionId> _rootInstances = [];
@@ -192,7 +192,8 @@ public sealed partial class Instantiator : IComptimeHost
     private void Initialize(GlobalId global)
     {
         _evaluating.Add(global.Index);
-        FunctionId initializer = Reach(_uninitialized[global.Index], []);
+        (FunctionId function, IReadOnlyList<TypeId> typeArguments) = _uninitialized[global.Index];
+        FunctionId initializer = Reach(function, typeArguments);
         DrainPending();
         ConstId? result = _diagnostics.HasError
             ? null

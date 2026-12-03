@@ -283,7 +283,13 @@ internal sealed class FunctionVerifier(Module module, ModuleStage stage, Functio
                 current = body.Locals[p.Id].Type;
                 break;
             case PlaceBase.Global:
-                current = module.Globals[p.Id].Type;
+                if (IrTyper.PlaceTypeArgs(module, p).Length != module.Globals[p.Id].TypeParams.Count)
+                {
+                    Fail("a place passes the wrong number of type arguments to a global");
+                    return TypeId.None;
+                }
+
+                current = IrTyper.GlobalType(module, p);
                 break;
             default:
                 current = IrTyper.Pointee(module, body.Locals[p.Id].Type);

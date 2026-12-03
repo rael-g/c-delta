@@ -169,6 +169,17 @@ public sealed class ModuleBuilder(Module module)
         Module.Functions[function.Index] = Module.Functions[function.Index] with { TypeParams = new IdRange(start, names.Count) };
     }
 
+    public void SetTypeParams(GlobalId global, IReadOnlyList<string> names)
+    {
+        int start = Module.TypeParams.Count;
+        foreach (string name in names)
+        {
+            Module.TypeParams.Add(Module.Intern(name));
+        }
+
+        Module.Globals[global.Index] = Module.Globals[global.Index] with { TypeParams = new IdRange(start, names.Count) };
+    }
+
     public InterfaceId DeclareInterface(string key, string name, SourceSpan span, IReadOnlyList<string> typeParams)
     {
         int start = Module.TypeParams.Count;

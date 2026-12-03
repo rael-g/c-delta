@@ -16,7 +16,7 @@ public sealed partial class Instantiator
 
     private readonly Dictionary<string, FunctionId> _mapped = [];
     private readonly Dictionary<int, Body?> _bodies = [];
-    private readonly Dictionary<int, GlobalId> _globals = [];
+    private readonly Dictionary<(int Source, string Arguments), GlobalId> _globals = [];
     private readonly Dictionary<int, int> _strongFunctions = [];
     private readonly Dictionary<int, int> _strongGlobals = [];
     private readonly Queue<Instance> _pending = new();
@@ -290,22 +290,33 @@ public sealed partial class Instantiator
         return created;
     }
 
-    private GlobalId ReachGlobal(GlobalId id)
+    private GlobalId ReachGlobal(GlobalId id, IReadOnlyList<TypeId>? typeArguments = null)
     {
         if (_strongGlobals.TryGetValue(id.Index, out int strongGlobal))
         {
             id = new GlobalId(strongGlobal);
         }
 
-        if (_globals.TryGetValue(id.Index, out GlobalId existing))
+        typeArguments ??= [];
+        string suffix = typeArguments.Count == 0
+            ? string.Empty
+            : "<" + string.Join(", ", typeArguments.Select(argument => IrPrinter.TypeText(_destination, argument))) + ">";
+        if (_globals.TryGetValue((id.Index, suffix), out GlobalId existing))
         {
             return existing;
         }
 
         GlobalDecl declaration = _source.Globals[id.Index];
+        Dictionary<int, TypeId>? saved = _remap.Bindings;
+        if (typeArguments.Count > 0)
+        {
+            _remap.Bindings = Enumerable.Range(0, typeArguments.Count)
+                .ToDictionary(index => _source.TypeParams[declaration.TypeParams.Start + index].Index, index => typeArguments[index]);
+        }
+
         GlobalId created = _builder.DeclareGlobal(
-            _source.Text(declaration.Key),
-            _source.Text(declaration.Name),
+            _source.Text(declaration.Key) + suffix,
+            _source.Text(declaration.Name) + suffix,
             declaration.Span,
             _remap.Origin(declaration.Origin),
             _remap.Type(declaration.Type),
@@ -320,10 +331,11 @@ public sealed partial class Instantiator
             Alignment = declaration.Alignment,
             ExportWeak = declaration.ExportWeak,
         };
-        _globals.Add(id.Index, created);
+        _remap.Bindings = saved;
+        _globals.Add((id.Index, suffix), created);
         if (declaration.ComptimeInitializer is { } initializer)
         {
-            _uninitialized.Add(created.Index, initializer);
+            _uninitialized.Add(created.Index, (initializer, typeArguments));
         }
 
         return created;
@@ -349,7 +361,13 @@ public sealed partial class Instantiator
 
         foreach (Place place in source.Places)
         {
-            body.Places.Add(place.Base == PlaceBase.Global ? place with { Id = ReachGlobal(new GlobalId(place.Id)).Index } : place);
+            body.Places.Add(place.Base == PlaceBase.Global
+                ? place with
+                {
+                    Id = ReachGlobal(new GlobalId(place.Id), [.. IrTyper.PlaceTypeArgs(_source, place).Select(argument => _remap.Type(new TypeId(argument)))]).Index,
+                    Args = 0,
+                }
+                : place);
         }
 
         body.Projections.AddRange(source.Projections);

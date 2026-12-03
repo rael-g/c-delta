@@ -221,7 +221,18 @@ internal sealed class BodyParser(
         if (cursor.TryWord("global"))
         {
             string key = cursor.ReadReference();
-            place = _f.GlobalPlace(module.GlobalsByKey[key]);
+            var typeArgs = new List<TypeId>();
+            if (cursor.TryChar('<'))
+            {
+                do
+                {
+                    typeArgs.Add(types.ParseType(cursor));
+                }
+                while (cursor.TryChar(','));
+                cursor.Expect('>');
+            }
+
+            place = _f.GlobalPlace(module.GlobalsByKey[key], typeArgs);
         }
         else if (cursor.TryText("(*%"))
         {
