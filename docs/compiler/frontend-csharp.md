@@ -268,6 +268,10 @@ after it, typed `slice<u8> const text`, or `ptr<u8> const nullable many` when co
 forms are in
 [ir.md](ir.md#places-operands-and-values).
 
+The argument Roslyn supplies for a `[CallerFilePath]` parameter is replaced by the display path of
+the source file ([ir.md](ir.md#grammar)), relative to its package, so no absolute path of the
+build machine reaches the output and a failed assertion reads the same on every machine.
+
 ### Interpolated strings
 
 Roslyn already lowers an interpolated string converted to a handler into a handler creation and
