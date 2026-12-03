@@ -26,3 +26,29 @@ struct Holder
     {
     }
 }
+
+static class Generic<T>
+{
+    [Test]
+    static void Nested()
+    {
+    }
+}
+
+static class Others
+{
+    [Test]
+    static void Open<T>()
+    {
+    }
+
+    static void Host()
+    {
+        [Test]
+        static void Local()
+        {
+        }
+
+        Local();
+    }
+}
