@@ -7,7 +7,7 @@ internal static class ProgramRunner
 {
     private const string AArch64Target = "aarch64-linux-gnu";
     private const string WindowsTarget = "x86_64-windows-gnu";
-    private const string SysrootVariable = "CDELTA_AARCH64_SYSROOT";
+    private const string SysrootVariable = "CDELTA_SYSROOT_AARCH64_LINUX_GNU";
     private const string DefaultSysroot = "/usr/aarch64-linux-gnu";
     private const string WineBanner = "it looks like wine32 is missing";
     private const int WineBannerLines = 4;

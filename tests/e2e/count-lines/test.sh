@@ -4,7 +4,7 @@ work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 sample="$(cd ../../../samples/count-lines && pwd)"
 export WINEDEBUG=-all
-sysroot="${CDELTA_AARCH64_SYSROOT:-/usr/aarch64-linux-gnu}"
+sysroot="${CDELTA_SYSROOT_AARCH64_LINUX_GNU:-/usr/aarch64-linux-gnu}"
 
 check() {
     local program="$1"
