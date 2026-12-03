@@ -1,0 +1,71 @@
+set -euo pipefail
+
+work="$(mktemp -d)"
+trap 'rm -rf "$work" obj bin' EXIT
+
+set +e
+$CDC test test.csproj > "$work/all" 2> "$work/errors"
+status=$?
+set -e
+test "$status" = 1
+grep -v -e '^ ' -e '^panic' -e '^error return trace:' "$work/all" > "$work/lines"
+diff - "$work/lines" <<'END'
+fail Sample.Program.Panics
+ok Sample.Program.Parsing.Counts
+fail Sample.Program.Parsing.Fails
+error: Number
+ok Sample.Program.Parsing.Passes
+2 passed, 2 failed
+END
+grep -q '^panic: boom' "$work/all"
+
+$CDC test test.csproj --filter Parsing.Pass > "$work/one"
+diff - "$work/one" <<'END'
+ok Sample.Program.Parsing.Passes
+1 passed, 0 failed
+END
+
+$CDC test test.csproj --filter Nothing > "$work/none"
+diff - "$work/none" <<'END'
+0 passed, 0 failed
+END
+
+$CDC build test.csproj -o "$work/program"
+set +e
+"$work/program"
+status=$?
+set -e
+test "$status" = 7
+
+mkdir "$work/project"
+cp test.csproj Program.cs "$work/project/"
+sed -i "s#\.\./\.\./\.\./#$PWD/../../../#; s#<OutputType>Exe</OutputType>#<IsTestProject>true</IsTestProject>#" "$work/project/test.csproj"
+$CDC build "$work/project/test.csproj" -o "$work/runner"
+
+"$work/runner" --list > "$work/names"
+diff - "$work/names" <<'END'
+Sample.Program.Panics
+Sample.Program.Parsing.Counts
+Sample.Program.Parsing.Fails
+Sample.Program.Parsing.Passes
+END
+
+"$work/runner" --run Sample.Program.Parsing.Passes
+set +e
+"$work/runner" --run Sample.Program.Missing
+status=$?
+set -e
+test "$status" = 2
+sed -i '/^#if TEST/,/^#endif/d' "$work/project/Program.cs"
+$CDC build "$work/project/test.csproj" -o "$work/shared"
+set +e
+"$work/shared" > "$work/single" 2> /dev/null
+status=$?
+set -e
+test "$status" = 1
+diff - "$work/single" <<'END'
+ok Sample.Program.Parsing.Counts
+fail Sample.Program.Parsing.Fails
+ok Sample.Program.Parsing.Passes
+2 passed, 1 failed
+END

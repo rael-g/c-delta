@@ -16,6 +16,8 @@ public sealed class CSharpFrontend : IBodyProvider
     private const string Language = "csharp";
     private const string EntryPointAttribute = "cdelta.EntryPoint";
     private const string PanicHandlerAttribute = "cdelta.PanicHandler";
+    private const string TestRootAttribute = "cdelta.Test";
+    private const string TestType = "CDelta.TestAttribute";
     private const string ExportAttribute = "cdelta.Export";
     private const string ExportType = "CDelta.ExportAttribute";
     private const string InterruptType = "CDelta.InterruptAttribute";
@@ -28,6 +30,7 @@ public sealed class CSharpFrontend : IBodyProvider
         typeQualificationStyle: SymbolDisplayTypeQualificationStyle.NameAndContainingTypesAndNamespaces);
 
     private readonly CSharpCompilation _compilation;
+    private readonly HashSet<string> _dependencyPaths = new(StringComparer.Ordinal);
     private readonly DiagnosticBag _diagnostics;
     private readonly Dictionary<IMethodSymbol, FunctionId> _functions = new(SymbolEqualityComparer.Default);
     private const string InitializerKeySuffix = "/init";
@@ -71,6 +74,10 @@ public sealed class CSharpFrontend : IBodyProvider
         foreach (SourceInput source in sources)
         {
             frontend._sourceIds[source.FullPath] = builder.AddSource(source.FullPath, source.DisplayPath);
+            if (source.IsDependency)
+            {
+                frontend._dependencyPaths.Add(source.FullPath);
+            }
         }
 
         return frontend;
@@ -97,12 +104,17 @@ public sealed class CSharpFrontend : IBodyProvider
             + diagnostic.Id + ": " + diagnostic.GetMessage(System.Globalization.CultureInfo.InvariantCulture);
     }
 
-    public IReadOnlyList<FunctionId> DeclareRoots()
+    public IReadOnlyList<FunctionId> DeclareRoots(bool tests = false)
     {
         var roots = new List<FunctionId>();
-        foreach (IMethodSymbol method in EntryPointCandidates())
+        foreach (IMethodSymbol method in tests ? [] : EntryPointCandidates())
         {
             roots.Add(Declare(method, [EntryPointAttribute]));
+        }
+
+        foreach (IMethodSymbol method in tests ? TestCandidates() : [])
+        {
+            roots.Add(Declare(method, [TestRootAttribute]));
         }
 
         foreach (IMethodSymbol method in PanicHandlerCandidates())
@@ -523,6 +535,12 @@ public sealed class CSharpFrontend : IBodyProvider
             .Where(m => m.GetAttributes().Any(a => a.AttributeClass?.ToDisplayString() == PanicHandlerType))
             .OrderBy(m => m.GetDocumentationCommentId(), StringComparer.Ordinal)
             .Take(1);
+
+    private IEnumerable<IMethodSymbol> TestCandidates() =>
+        MethodsOfAssembly()
+            .Where(method => method.GetAttributes().Any(a => a.AttributeClass?.ToDisplayString() == TestType)
+                && method.Locations.Any(location => location.SourceTree is { } tree && !_dependencyPaths.Contains(tree.FilePath)))
+            .OrderBy(m => m.GetDocumentationCommentId(), StringComparer.Ordinal);
 
     private IEnumerable<IMethodSymbol> ExportCandidates() =>
         MethodsOfAssembly()

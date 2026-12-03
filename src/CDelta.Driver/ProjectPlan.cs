@@ -23,7 +23,8 @@ public sealed record ProjectPlan(
     string? OutputType = null,
     string? LibraryKind = null,
     string Version = "1.0.0",
-    IReadOnlyDictionary<string, BuildOption>? BuildOptions = null)
+    IReadOnlyDictionary<string, BuildOption>? BuildOptions = null,
+    bool IsTestProject = false)
 {
     public string Directory => System.IO.Path.GetDirectoryName(ProjectPath)!;
 }

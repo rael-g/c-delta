@@ -9,10 +9,12 @@ internal static class CommandLineParser
 
     public static CommandLine? Parse(string[] args)
     {
-        if (args.Length == 0 || args[0] is not ("build" or "run" or "cimport"))
+        if (args.Length == 0 || args[0] is not ("build" or "run" or "cimport" or "test"))
         {
             return null;
         }
+
+        bool testing = args[0] == "test";
 
         var files = new List<string>();
         var programArguments = new List<string>();
@@ -24,6 +26,7 @@ internal static class CommandLineParser
         bool emitC = false;
         bool verbose = false;
         bool time = false;
+        string? filter = null;
         var buildOptions = new Dictionary<string, string>();
 
         for (int i = 1; i < args.Length; i++)
@@ -31,6 +34,14 @@ internal static class CommandLineParser
             string argument = args[i];
             switch (argument)
             {
+                case "--filter" when testing:
+                    if (i + 1 >= args.Length)
+                    {
+                        return null;
+                    }
+
+                    filter = args[++i];
+                    break;
                 case ProgramArgumentsSeparator:
                     programArguments.AddRange(args[(i + 1)..]);
                     i = args.Length;
@@ -91,11 +102,16 @@ internal static class CommandLineParser
             }
         }
 
+        if (testing && files.Count == 0 && Directory.GetFiles(Directory.GetCurrentDirectory(), "*.csproj") is [var only])
+        {
+            files.Add(only);
+        }
+
         if (files.Count == 0)
         {
             return null;
         }
 
-        return new CommandLine(args[0], files, programArguments, target, mode, output, toolchain, emitC, dumpIr, verbose, time, buildOptions);
+        return new CommandLine(args[0], files, programArguments, target, mode, output, toolchain, emitC, dumpIr, verbose, time, buildOptions, filter);
     }
 }

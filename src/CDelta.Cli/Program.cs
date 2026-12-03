@@ -50,7 +50,13 @@ internal static class Program
             command.Time,
             plan,
             command.Command == "cimport",
-            command.BuildOptions);
+            command.BuildOptions,
+            command.Command == "test");
+        if (command.Command == "test")
+        {
+            return TestCommand.Run(runner, options, command.Filter);
+        }
+
         var pipeline = new BuildPipeline(runner, Environment.GetEnvironmentVariable);
         BuildResult result = pipeline.Build(options);
         foreach (string message in result.Messages)

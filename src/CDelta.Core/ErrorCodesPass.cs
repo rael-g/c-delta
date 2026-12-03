@@ -62,7 +62,7 @@ public static class ErrorCodesPass
     {
         for (int i = 0; i < module.Functions.Count; i++)
         {
-            if (RootsPass.HasAttribute(module, module.Functions[i], RootsPass.EntryPointAttribute)
+            if ((RootsPass.HasAttribute(module, module.Functions[i], RootsPass.EntryPointAttribute) || RootsPass.HasAttribute(module, module.Functions[i], RootsPass.TestAttribute))
                 && module.Types[module.Functions[i].Return.Index].Kind == TypeKind.Result)
             {
                 return true;

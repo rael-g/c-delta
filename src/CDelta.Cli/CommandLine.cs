@@ -12,9 +12,10 @@ internal sealed record CommandLine(
     string? DumpIr,
     bool Verbose,
     bool Time,
-    IReadOnlyDictionary<string, string> BuildOptions)
+    IReadOnlyDictionary<string, string> BuildOptions,
+    string? Filter = null)
 {
     public const string Usage =
-        "usage: cdc <build|run|cimport> <project.csproj or files.cs> [--target t] [--mode m] [-o path] [--emit-c] [--dump-ir stage] "
+        "usage: cdc <build|run|test|cimport> <project.csproj or files.cs> [--filter text] [--target t] [--mode m] [-o path] [--emit-c] [--dump-ir stage] "
         + "[--toolchain name] [--option name=value] [--verbose] [--time] [--color mode] [-- args]";
 }

@@ -12,4 +12,5 @@ public sealed record CompilerOptions(
     bool Time,
     ProjectPlan? Plan = null,
     bool ImportsOnly = false,
-    IReadOnlyDictionary<string, string>? BuildOptions = null);
+    IReadOnlyDictionary<string, string>? BuildOptions = null,
+    bool IsTest = false);

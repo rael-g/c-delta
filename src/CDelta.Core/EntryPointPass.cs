@@ -4,8 +4,8 @@ namespace CDelta.Core;
 
 public static class EntryPointPass
 {
-    private const string MainKey = "synthetic:main";
-    private const string MainName = "main";
+    internal const string MainKey = "synthetic:main";
+    internal const string MainName = "main";
     private const string ArgumentCountKey = "synthetic:argc";
     private const string ArgumentValuesKey = "synthetic:argv";
     private const string ArgumentStringsKey = "synthetic:args";
@@ -114,7 +114,7 @@ public static class EntryPointPass
         f.SetBlock(done);
     }
 
-    private static void EmitReport(Module module, ModuleBuilder builder, FunctionBuilder f, LocalId value, TypeId resultType)
+    internal static void EmitReport(Module module, ModuleBuilder builder, FunctionBuilder f, LocalId value, TypeId resultType)
     {
         TypeId u16 = builder.Primitive(TypeKind.U16);
         TypeId text = builder.SliceOf(builder.Primitive(TypeKind.U8), true);

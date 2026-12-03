@@ -10,7 +10,9 @@ public static class RootsPass
 
     public const string ExportAttribute = "cdelta.Export";
 
-    private static readonly string[] _rootAttributes = [EntryPointAttribute, PanicHandlerAttribute, ExportAttribute];
+    public const string TestAttribute = "cdelta.Test";
+
+    private static readonly string[] _rootAttributes = [EntryPointAttribute, PanicHandlerAttribute, ExportAttribute, TestAttribute];
 
     public static List<FunctionId> Find(Module module)
     {

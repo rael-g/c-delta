@@ -2,7 +2,7 @@ using CDelta.Ir;
 
 namespace CDelta.Core;
 
-public readonly record struct CoreOptions(BuildMode Mode, Target Target, bool? ErrorReturnTrace = null, IReadOnlyDictionary<string, BuildOption>? BuildOptions = null, string PackageRoot = "")
+public readonly record struct CoreOptions(BuildMode Mode, Target Target, bool? ErrorReturnTrace = null, IReadOnlyDictionary<string, BuildOption>? BuildOptions = null, string PackageRoot = "", bool IsTest = false)
 {
     public bool TracesErrors => ErrorReturnTrace ?? Mode is BuildMode.Debug or BuildMode.ReleaseSafe;
 }

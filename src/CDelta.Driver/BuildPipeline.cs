@@ -16,22 +16,25 @@ public sealed class BuildPipeline(IProcessRunner runner, Func<string, string?> e
     private const int CompileErrors = 1;
     private const int InternalError = 3;
     private const string NativeTarget = "native";
+    private const string TestSymbol = "TEST";
     private const string WindowsMarker = "-windows-";
     private const string MacosMarker = "-macos-";
     private const string LibraryOutputType = "Library";
     private const string SharedKind = "Shared";
 
     private readonly List<string> _generated = [];
+    private readonly List<string> _tests = [];
 
     public BuildResult Build(CompilerOptions options)
     {
         _generated.Clear();
+        _tests.Clear();
         var messages = new List<string>();
         var diagnostics = new DiagnosticBag();
         try
         {
             string? output = Run(options, diagnostics, messages);
-            return Finish(diagnostics, messages, output) with { GeneratedC = [.. _generated] };
+            return Finish(diagnostics, messages, output) with { GeneratedC = [.. _generated], Tests = [.. _tests] };
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
@@ -91,6 +94,7 @@ public sealed class BuildPipeline(IProcessRunner runner, Func<string, string?> e
         }
 
         ProjectPlan? plan = options.Plan;
+        bool test = options.IsTest || plan?.IsTestProject == true;
         string packageName = plan?.PackageName ?? Path.GetFileNameWithoutExtension(sources[0].FullPath);
         string intermediate = plan is null
             ? BuildPaths.IntermediateForFiles(environment, sources.ConvertAll(s => s.FullPath))
@@ -99,7 +103,7 @@ public sealed class BuildPipeline(IProcessRunner runner, Func<string, string?> e
         List<string> includeDirectories = [.. plan?.IncludeDirectories ?? []];
         foreach (string stdFile in LibraryLocator.StdSources(environment))
         {
-            sources.Add(new SourceInput(stdFile, "std/" + Path.GetFileName(stdFile), File.ReadAllText(stdFile)));
+            sources.Add(new SourceInput(stdFile, "std/" + Path.GetFileName(stdFile), File.ReadAllText(stdFile), true));
         }
 
         if (!ImportC(sources, toolchain, target, packageName, intermediate, includeDirectories, plan, diagnostics))
@@ -112,26 +116,34 @@ public sealed class BuildPipeline(IProcessRunner runner, Func<string, string?> e
             return Path.Combine(intermediate, "imports");
         }
 
-        var frontend = CSharpFrontend.Create(sources, LibraryLocator.Corelib(environment), packageName, BuildSymbols.For(target, options.Mode), SubsetAnalyzers.Create(), diagnostics);
+        var frontend = CSharpFrontend.Create(sources, LibraryLocator.Corelib(environment), packageName, [.. BuildSymbols.For(target, options.Mode), .. test ? new[] { TestSymbol } : []], SubsetAnalyzers.Create(), diagnostics);
         if (frontend.BindingErrors.Count > 0)
         {
             messages.AddRange(frontend.BindingErrors);
             return null;
         }
 
-        IReadOnlyList<FunctionId> roots = frontend.DeclareRoots();
-        if (roots.Count == 0)
+        IReadOnlyList<FunctionId> roots = frontend.DeclareRoots(test);
+        if (roots.Count == 0 && !test)
         {
             diagnostics.Add(DiagnosticCode.CD0007, new Location(sources[0].FullPath, 1, 1));
             return null;
         }
 
         var bodies = new CachingBodyProvider(frontend, frontend.Builder);
-        Module? final = CorePipeline.Run(frontend.Module, bodies, new CoreOptions(mode, targetData, BuildOptions: Merged(plan?.BuildOptions, options.BuildOptions), PackageRoot: plan?.Directory ?? Path.GetDirectoryName(sources[0].FullPath)!), diagnostics);
+        Module? final = CorePipeline.Run(frontend.Module, bodies, new CoreOptions(mode, targetData, BuildOptions: Merged(plan?.BuildOptions, options.BuildOptions), PackageRoot: plan?.Directory ?? Path.GetDirectoryName(sources[0].FullPath)!, IsTest: test), diagnostics);
         DumpIr(options, intermediate, frontend.Module, final);
         if (final is null)
         {
             return null;
+        }
+
+        if (test)
+        {
+            _tests.AddRange(final.Functions
+                .Where(function => RootsPass.HasAttribute(final, function, RootsPass.TestAttribute))
+                .Select(function => final.Text(function.Name))
+                .Order(StringComparer.Ordinal));
         }
 
         return Native(options, diagnostics, toolchain, final, target, mode, intermediate, packageName, includeDirectories, messages, plan);
@@ -151,7 +163,7 @@ public sealed class BuildPipeline(IProcessRunner runner, Func<string, string?> e
         ProjectPlan? plan)
     {
         bool debugInfo = mode is BuildMode.Debug or BuildMode.ReleaseSafe;
-        bool library = plan is { OutputType: LibraryOutputType };
+        bool library = plan is { OutputType: LibraryOutputType, IsTestProject: false } && !options.IsTest;
         bool shared = library && plan!.LibraryKind == SharedKind;
         CBackendOutput generated = CBackend.Generate(final, new BackendOptions(debugInfo, true, library, packageName));
         string cPath = Path.Combine(intermediate, packageName + ".c");
