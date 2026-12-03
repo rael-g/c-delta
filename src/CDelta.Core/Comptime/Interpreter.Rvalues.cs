@@ -287,9 +287,10 @@ internal sealed partial class Interpreter
                 Value right = Operand(body, frame, body.Args[rvalue.Args.Start + 1], span);
                 return Scalars.Encode(SliceBytes(left, span).AsSpan().SequenceEqual(SliceBytes(right, span)) ? 1 : 0, 1);
             case IrTyper.TypeInfoKindIntrinsic or IrTyper.TypeInfoNameIntrinsic or IrTyper.TypeInfoSizeIntrinsic
-                or IrTyper.TypeInfoAlignmentIntrinsic or IrTyper.TypeInfoSignedIntrinsic or IrTyper.TypeInfoElementIntrinsic:
+                or IrTyper.TypeInfoAlignmentIntrinsic or IrTyper.TypeInfoSignedIntrinsic or IrTyper.TypeInfoElementIntrinsic
+                or IrTyper.TypeInfoFieldsIntrinsic or IrTyper.TypeInfoMembersIntrinsic:
                 var described = new TypeId(_memory.ResolveType(Operand(body, frame, body.Args[rvalue.Args.Start], span), span));
-                return TypeInfoMember(name, described, span);
+                return TypeInfoMember(name, described, IrTyper.OfRvalue(_module, body, id), span);
             default:
                 throw new ComptimeError(DiagnosticCode.CD4010, NotAtComptime, span);
         }

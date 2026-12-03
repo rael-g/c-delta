@@ -62,6 +62,43 @@ public static class IrTypes
         }
     }
 
+    public static bool ContainsComptimeOnly(Module module, TypeId type) => ContainsComptimeOnly(module, type, []);
+
+    private static bool ContainsComptimeOnly(Module module, TypeId type, HashSet<int> seen)
+    {
+        if (!seen.Add(type.Index))
+        {
+            return false;
+        }
+
+        TypeNode node = module.Types[type.Index];
+        if (IsComptimeOnly(node.Kind))
+        {
+            return true;
+        }
+
+        if (node.Kind is TypeKind.Slice or TypeKind.Array or TypeKind.Optional or TypeKind.Ptr)
+        {
+            return ContainsComptimeOnly(module, new TypeId(node.A), seen);
+        }
+
+        if (node.Kind != TypeKind.Struct)
+        {
+            return false;
+        }
+
+        StructDecl declaration = module.Structs[node.A];
+        for (int i = 0; i < declaration.Fields.Count; i++)
+        {
+            if (ContainsComptimeOnly(module, IrSubstitution.FieldType(module, node, i), seen))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     public static TypeKind ScalarKind(Module module, TypeId type)
     {
         TypeNode node = module.Types[type.Index];

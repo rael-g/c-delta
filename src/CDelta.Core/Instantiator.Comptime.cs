@@ -155,7 +155,7 @@ public sealed partial class Instantiator : IComptimeHost
         }
     }
 
-    private bool IsComptimeOnly(TypeId type) => IrTypes.IsComptimeOnly(_destination.Types[type.Index].Kind);
+    private bool IsComptimeOnly(TypeId type) => IrTypes.ContainsComptimeOnly(_destination, type);
 
     private void Report(DiagnosticCode code, SourceSpan span, SourceSpan fallback)
     {

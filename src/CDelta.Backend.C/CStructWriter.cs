@@ -26,7 +26,7 @@ internal sealed partial class CStructWriter(Module module, CNames names)
 
         for (int i = 0; i < module.Types.Count; i++)
         {
-            if (IsAggregateType(module.Types[i]))
+            if (IsAggregateType(module.Types[i]) && !IrTypes.ContainsComptimeOnly(module, new TypeId(i)))
             {
                 VisitType(new TypeId(i), visitedStructs, visitedTypes, order);
             }
@@ -52,7 +52,8 @@ internal sealed partial class CStructWriter(Module module, CNames names)
         return text.ToString();
     }
 
-    public List<StructId> DependencyOrder() => IrPrinter.OrderedStructs(module);
+    public List<StructId> DependencyOrder() =>
+        [.. IrPrinter.OrderedStructs(module).Where(id => !IrTypes.ContainsComptimeOnly(module, new ModuleBuilder(module).StructType(id)))];
 
     public string Definitions(List<(int ArrayType, int Struct)> order)
     {

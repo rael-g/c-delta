@@ -61,6 +61,9 @@ internal sealed class TypeMapper(ModuleBuilder builder, Func<Location, SourceSpa
         return id;
     }
 
+    private static bool IsReflectionStruct(INamedTypeSymbol type) =>
+        type is { Name: "FieldInfo" or "EnumMemberInfo", ContainingNamespace.Name: "CDelta", ContainingType: null };
+
     public StructId StructOf(INamedTypeSymbol type, Location location)
     {
         type = type.OriginalDefinition;
@@ -69,7 +72,7 @@ internal sealed class TypeMapper(ModuleBuilder builder, Func<Location, SourceSpa
             return existing;
         }
 
-        if (type.TypeKind != Microsoft.CodeAnalysis.TypeKind.Struct || !type.Locations.Any(l => l.IsInSource))
+        if (type.TypeKind != Microsoft.CodeAnalysis.TypeKind.Struct || (!type.Locations.Any(l => l.IsInSource) && !IsReflectionStruct(type)))
         {
             throw new UnsupportedConstructException("the type " + type.ToDisplayString() + " is not supported yet", location);
         }

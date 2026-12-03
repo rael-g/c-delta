@@ -1,0 +1,12 @@
+using System;
+
+namespace CDelta;
+
+public readonly struct FieldInfo
+{
+    public readonly ReadOnlySpan<byte> Name;
+
+    public readonly int Offset;
+
+    public readonly TypeInfo Type;
+}

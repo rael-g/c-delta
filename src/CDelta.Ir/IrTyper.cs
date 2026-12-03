@@ -27,7 +27,22 @@ public static class IrTyper
     public const string TypeInfoAlignmentIntrinsic = TypeInfoPrefix + "alignment";
     public const string TypeInfoSignedIntrinsic = TypeInfoPrefix + "signed";
     public const string TypeInfoElementIntrinsic = TypeInfoPrefix + "element";
+    public const string TypeInfoFieldsIntrinsic = TypeInfoPrefix + "fields";
+    public const string TypeInfoMembersIntrinsic = TypeInfoPrefix + "members";
+    public const string FieldInfoKey = "CDelta.FieldInfo";
+    public const string EnumMemberInfoKey = "CDelta.EnumMemberInfo";
     public const string TypeKindEnumKey = "CDelta.TypeKind";
+
+    private static TypeId SliceOfStruct(Module module, string key)
+    {
+        if (!module.StructsByKey.TryGetValue(key, out StructId found))
+        {
+            return TypeId.None;
+        }
+
+        var builder = new ModuleBuilder(module);
+        return builder.SliceOf(builder.StructType(found), true);
+    }
 
     private static TypeId EnumNamed(Module module, string key) =>
         module.EnumsByKey.TryGetValue(key, out EnumId found) ? new ModuleBuilder(module).EnumType(found) : TypeId.None;
@@ -222,6 +237,10 @@ public static class IrTyper
                     case BuiltinOptionIntrinsic:
                         Operand requested = body.Operands[body.Args[r.Args.Start].Index];
                         return requested.Kind == OperandKind.Const ? new TypeId((int)module.Constants[requested.A].Value) : TypeId.None;
+                    case TypeInfoFieldsIntrinsic:
+                        return SliceOfStruct(module, FieldInfoKey);
+                    case TypeInfoMembersIntrinsic:
+                        return SliceOfStruct(module, EnumMemberInfoKey);
                     case TypeInfoKindIntrinsic:
                         return module.EnumsByKey.TryGetValue(TypeKindEnumKey, out EnumId kinds) ? new ModuleBuilder(module).EnumType(kinds) : TypeId.None;
                     case TypeInfoNameIntrinsic:

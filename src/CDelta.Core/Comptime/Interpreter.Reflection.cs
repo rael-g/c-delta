@@ -6,6 +6,10 @@ namespace CDelta.Core.Comptime;
 internal sealed partial class Interpreter
 {
     private const int KindSize = 4;
+    private const string NameMember = "Name";
+    private const string OffsetMember = "Offset";
+    private const string TypeMember = "Type";
+    private const string ValueMember = "Value";
     private const string NoSuchMember = "the type has no such member";
 
     private enum ReflectedKind
@@ -26,11 +30,15 @@ internal sealed partial class Interpreter
         Void,
     }
 
-    private Value TypeInfoMember(string name, TypeId type, SourceSpan span)
+    private Value TypeInfoMember(string name, TypeId type, TypeId result, SourceSpan span)
     {
         TypeNode node = _module.Types[type.Index];
         switch (name)
         {
+            case IrTyper.TypeInfoFieldsIntrinsic:
+                return Described(result, FieldsOf(type));
+            case IrTyper.TypeInfoMembersIntrinsic:
+                return Described(result, MembersOf(type));
             case IrTyper.TypeInfoKindIntrinsic:
                 return Scalars.Encode((int)KindOf(node.Kind, span), KindSize);
             case IrTyper.TypeInfoNameIntrinsic:
@@ -47,6 +55,79 @@ internal sealed partial class Interpreter
                     ? _memory.TypeHandle(node.A)
                     : throw new ComptimeError(DiagnosticCode.CD4010, NoSuchMember, span);
         }
+    }
+
+    private List<Dictionary<string, Value>> FieldsOf(TypeId type)
+    {
+        TypeNode node = _module.Types[type.Index];
+        var items = new List<Dictionary<string, Value>>();
+        if (node.Kind != TypeKind.Struct)
+        {
+            return items;
+        }
+
+        _layouts.OfStruct(new StructId(node.A));
+        StructDecl declaration = _module.Structs[node.A];
+        for (int i = 0; i < declaration.Fields.Count; i++)
+        {
+            FieldDecl field = _module.Fields[declaration.Fields.Start + i];
+            items.Add(new Dictionary<string, Value>
+            {
+                [NameMember] = ByteSlice(System.Text.Encoding.UTF8.GetBytes(_module.Text(field.Name))),
+                [OffsetMember] = Scalars.Encode(field.Offset, SliceLengthSize),
+                [TypeMember] = _memory.TypeHandle(IrSubstitution.FieldType(_module, node, i).Index),
+            });
+        }
+
+        return items;
+    }
+
+    private List<Dictionary<string, Value>> MembersOf(TypeId type)
+    {
+        TypeNode node = _module.Types[type.Index];
+        var items = new List<Dictionary<string, Value>>();
+        if (node.Kind != TypeKind.Enum)
+        {
+            return items;
+        }
+
+        EnumDecl declaration = _module.Enums[node.A];
+        for (int i = 0; i < declaration.Members.Count; i++)
+        {
+            EnumMember member = _module.EnumMembers[declaration.Members.Start + i];
+            items.Add(new Dictionary<string, Value>
+            {
+                [NameMember] = ByteSlice(System.Text.Encoding.UTF8.GetBytes(_module.Text(member.Name))),
+                [ValueMember] = Scalars.Encode((System.Numerics.BigInteger)member.Value, sizeof(long)),
+            });
+        }
+
+        return items;
+    }
+
+    private Value Described(TypeId slice, List<Dictionary<string, Value>> items)
+    {
+        var element = new TypeId(_module.Types[slice.Index].A);
+        StructId id = new(_module.Types[element.Index].A);
+        _layouts.OfStruct(id);
+        StructDecl declaration = _module.Structs[id.Index];
+        int size = SizeOf(element);
+        Allocation data = _memory.Allocate(size * items.Count, AllocationKind.Constant);
+        for (int i = 0; i < items.Count; i++)
+        {
+            for (int j = 0; j < declaration.Fields.Count; j++)
+            {
+                FieldDecl field = _module.Fields[declaration.Fields.Start + j];
+                Value value = items[i][_module.Text(field.Name)];
+                Array.Copy(value.Bytes, 0, data.Data, (i * size) + field.Offset, value.Size);
+                Array.Fill(data.Defined, true, (i * size) + field.Offset, value.Size);
+            }
+        }
+
+        var result = Value.Zero(SizeOf(slice));
+        result.Put(0, _memory.Handle(new Pointer(data.Id, 0)));
+        result.Put(_target.PointerSize, Scalars.Encode(items.Count, SliceLengthSize));
+        return result;
     }
 
     private static ReflectedKind KindOf(TypeKind kind, SourceSpan span) => kind switch

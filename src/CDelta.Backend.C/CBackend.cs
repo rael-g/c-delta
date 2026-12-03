@@ -146,9 +146,10 @@ public static class CBackend
 
         var emitted = new HashSet<string>();
         var slices = new StringBuilder();
-        foreach (TypeNode node in module.Types)
+        for (int i = 0; i < module.Types.Count; i++)
         {
-            if (node.Kind == TypeKind.Slice && emitted.Add(CTypes.SliceName(module, names, node)))
+            TypeNode node = module.Types[i];
+            if (node.Kind == TypeKind.Slice && !IrTypes.ContainsComptimeOnly(module, new TypeId(i)) && emitted.Add(CTypes.SliceName(module, names, node)))
             {
                 slices.Append(CTypes.SliceDefinition(module, names, node));
             }
