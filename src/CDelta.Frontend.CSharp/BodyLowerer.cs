@@ -1572,6 +1572,11 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
                 : TypeInfoMember(target.Name, target.ReturnType, invocation.Instance!, span);
         }
 
+        if (target.ContainingType.ToDisplayString() == "System.Runtime.CompilerServices.Unsafe" && LowerUnsafe(invocation, target, span) is { } raw)
+        {
+            return raw;
+        }
+
         if (target is { Name: "Option", ContainingType: { Name: "Builtin", ContainingNamespace.Name: "CDelta" } })
         {
             TypeId requested = frontend.Types.Map(target.TypeArguments[0], location);
@@ -2168,6 +2173,38 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
         TypeId pointee = IrTyper.OfPlace(_module, _body, place);
         TypeId pointer = _builder.Pointer(pointee, readOnly ? TypeFlags.Const : TypeFlags.None);
         return Emit(pointer, _f.Addr(place, !readOnly), span);
+    }
+
+    private OperandId? LowerUnsafe(IInvocationOperation invocation, IMethodSymbol target, SourceSpan span)
+    {
+        Location location = invocation.Syntax.GetLocation();
+        if (target.Name == "SizeOf")
+        {
+            return Emit(_builder.Primitive(TypeKind.I32), _f.SizeOf(frontend.Types.Map(target.TypeArguments[0], location)), span);
+        }
+
+        if (target.Name is not ("As" or "AsRef" or "Add") || (target.Name == "As" && target.TypeArguments.Length != 2))
+        {
+            return null;
+        }
+
+        var arguments = new Dictionary<int, OperandId>();
+        foreach (IArgumentOperation argument in invocation.Arguments)
+        {
+            arguments.Add(argument.Parameter!.Ordinal, LowerArgument(argument, span));
+        }
+
+        TypeId element = frontend.Types.Map(target.TypeArguments[target.TypeArguments.Length - 1], location);
+        TypeId result = _builder.Pointer(element, TypeFlags.None);
+        if (target.Name != "Add")
+        {
+            return Emit(result, _f.Cast(CastKind.PtrPtr, ArithMode.Default, arguments[0], result), span);
+        }
+
+        TypeId many = _builder.Pointer(element, TypeFlags.Many);
+        OperandId first = Emit(many, _f.Cast(CastKind.PtrPtr, ArithMode.Default, arguments[0], many), span);
+        OperandId moved = Emit(many, _f.Binop(BinOp.Add, ArithMode.Default, first, ToIndexType(arguments[1], span)), span);
+        return Emit(result, _f.Cast(CastKind.PtrPtr, ArithMode.Default, moved, result), span);
     }
 
     private OperandId LowerArgument(IArgumentOperation argument, SourceSpan span)
