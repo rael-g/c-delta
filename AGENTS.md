@@ -47,6 +47,9 @@ design (D127).
 - When the documents are silent, ambiguous or contradictory, or a probe or test shows an
   assumption is wrong, do not choose and do not work around it: raise it with the owner and
   continue with work that does not depend on it.
+- A defect or friction of the language, the std or the design that does not block the work is
+  recorded as a finding ([docs/quality-review.md](docs/quality-review.md#findings-while-working))
+  and the work continues as the documents say.
 - A tool missing from the distrobox `dev` is installed, not worked around
   ([docs/compiler/engineering.md](docs/compiler/engineering.md#environment)).
 - Do not change `docs/` except typos, broken links and the binding support table of

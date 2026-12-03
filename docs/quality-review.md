@@ -5,6 +5,26 @@ How CΔ evaluates what it has built and refactors it: the review of
 M12 changed. A review changes the design only through the documents and new decisions, and the
 implementation only through refactorings the tests guard or through those decisions.
 
+## Findings while working
+
+The review does not wait for M11. From the first CΔ code written for real use, the std of M7, and
+above all while M10 ports the compiler, every defect or friction of the language, the std or the
+design that the work meets is recorded as a finding when it is met, in the form
+[below](#findings), with:
+
+- where it was met: the milestone, the file and the symbol;
+- the smallest CΔ code that shows it;
+- the criterion it breaks and its class;
+- what was written instead, named by its file and symbol, so M11 finds every place to revisit; never
+  a comment in the source.
+
+A finding is recorded, not acted on: the work continues with what the documents say, so the port
+does not chase a design that moves under it and the output of the two compilers of M10 stays
+comparable. A finding that blocks the work is not a finding but a question to the owner, as for any
+silence or contradiction of the documents. Friction counts as much as defects: code that is longer,
+less safe or harder to read in CΔ than in C# for the same thing is a finding even when the documents
+decide it. These findings are the first input of M11.
+
 ## Layers
 
 The review goes through five layers in this order, since each constrains the next and refactoring

@@ -223,6 +223,8 @@ the core passes; the comptime interpreter; `Toolchain` and `Driver`; `Frontend.C
 `clang-c/Index.h`; `Projection` and `Projection.CSharp`.
 
 - The binary IR format and the `cdelta-core` C API.
+- Every defect or friction of the language, the std or the design met while porting is recorded as a
+  finding of [quality-review.md](quality-review.md#findings-while-working), for M11.
 - While a component exists in both languages, both run in CI and must give identical output on
   every golden file and conformance case.
 - A C# component is deleted when its CΔ version passes alone. Its unit tests become `[Test]`
@@ -237,9 +239,9 @@ the projects listed as host.
 
 The review of [quality-review.md](quality-review.md) over everything M0 to M10 built: the
 principles, the decisions, the design documents, the choices of tools and libraries, and the
-implementation, in that order. It comes after M10 because the self-hosted compiler is the first
-large program written in CΔ, so the design is judged by its own use, and before 1.0 because until
-then the rules of edition `1` may still change.
+implementation, in that order, starting from the findings recorded since M7. It comes after M10
+because the self-hosted compiler is the first large program written in CΔ, so the design is judged
+by its own use, and before 1.0 because until then the rules of edition `1` may still change.
 
 - The measures of the implementation taken on the whole tree, and the decision that fixes their
   thresholds.
