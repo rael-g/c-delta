@@ -4,9 +4,11 @@ using TypeKind = CDelta.Ir.TypeKind;
 
 namespace CDelta.Frontend.CSharp;
 
-internal sealed class TypeMapper(ModuleBuilder builder, Func<Location, SourceSpan> spanOf)
+internal sealed partial class TypeMapper(ModuleBuilder builder, Func<Location, SourceSpan> spanOf)
 {
     private const string Language = "csharp";
+    private const string ArgumentConstantField = "constant";
+    public const string ArgumentInfoName = "ArgumentInfo";
     private const int SequentialLayout = 0;
     private const int ExplicitLayout = 2;
     private const int AutoLayout = 3;
@@ -62,7 +64,7 @@ internal sealed class TypeMapper(ModuleBuilder builder, Func<Location, SourceSpa
     }
 
     private static bool IsReflectionStruct(INamedTypeSymbol type) =>
-        type is { Name: "FieldInfo" or "EnumMemberInfo", ContainingNamespace.Name: "CDelta", ContainingType: null };
+        type is { Name: "FieldInfo" or "EnumMemberInfo" or "AttributeInfo" or ArgumentInfoName, ContainingNamespace.Name: "CDelta", ContainingType: null };
 
     public StructId StructOf(INamedTypeSymbol type, Location location)
     {
@@ -112,7 +114,14 @@ internal sealed class TypeMapper(ModuleBuilder builder, Func<Location, SourceSpa
             fields.Add(FieldOf(type, field, layout));
         }
 
+        if (type.Name == ArgumentInfoName && IsReflectionStruct(type))
+        {
+            TypeId pointer = builder.Pointer(builder.Primitive(TypeKind.Void), TypeFlags.Nullable);
+            fields.Add(new FieldDecl(module.Intern(ArgumentConstantField), pointer, IdRange.Empty, FieldDecl.NoBits, FieldDecl.NoOffset, FieldDecl.NoBitOffset));
+        }
+
         builder.DefineFields(id, fields);
+        module.Structs[id.Index] = module.Structs[id.Index] with { Attributes = builder.ExtendAttributes(module.Structs[id.Index].Attributes, AttributesOf(type)) };
         StructDefined(type, id);
         return id;
     }
@@ -425,6 +434,7 @@ internal sealed class TypeMapper(ModuleBuilder builder, Func<Location, SourceSpa
         }
 
         _enums.Add(type, id);
+        builder.Module.Enums[id.Index] = builder.Module.Enums[id.Index] with { Attributes = builder.ExtendAttributes(builder.Module.Enums[id.Index].Attributes, AttributesOf(type)) };
         return id;
     }
 
@@ -647,7 +657,7 @@ internal sealed class TypeMapper(ModuleBuilder builder, Func<Location, SourceSpa
             throw new UnsupportedConstructException("a field of an explicit layout needs [FieldOffset]", location);
         }
 
-        return new FieldDecl(builder.Module.Intern(field.Name), type, IdRange.Empty, width, offset, FieldDecl.NoBitOffset, AlignOf(field));
+        return new FieldDecl(builder.Module.Intern(field.Name), type, builder.AddAttributes(AttributesOf(field)), width, offset, FieldDecl.NoBitOffset, AlignOf(field));
     }
 
     public static bool IsInlineArray(ITypeSymbol type, out int length, out ITypeSymbol? element)

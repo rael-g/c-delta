@@ -1,0 +1,32 @@
+module Attributes stage lowered
+
+source 1 "$ROOT/Attributes.cs" "Attributes.cs"
+
+#[cs.OnAttribute : struct OnAttribute<struct Hit>(Kind=comptime.type type struct Hit)]
+struct Box layout c origin source(csharp) @1:5:1 {
+  #[cs.WeightAttribute : struct WeightAttribute(i32 2, Label=slice<u8> const bytes "left")]
+  #[cs.ListAttribute : struct ListAttribute(array<i32, 2> {1, 2})]
+  Left: i32
+}
+
+struct Hit layout c origin source(csharp) @1:3:1 {
+  Damage: i32
+}
+
+struct ListAttribute layout c origin source(csharp) @1:9:1 {
+}
+
+struct OnAttribute<type T> layout c origin source(csharp) @1:11:1 {
+}
+
+struct WeightAttribute layout c origin source(csharp) @1:13:1 {
+}
+
+#[cs.WeightAttribute : struct WeightAttribute(i32 3)]
+global Total: i32 mutable = i32 0 origin source(csharp) @1:15:1
+
+#[cs.WeightAttribute : struct WeightAttribute(i32 4)]
+fn Run() -> void origin source(csharp) @1:17:1 {
+bb0:
+  return  @1:17:1
+}

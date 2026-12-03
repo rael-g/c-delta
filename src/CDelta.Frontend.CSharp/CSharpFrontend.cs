@@ -274,6 +274,7 @@ public sealed class CSharpFrontend : IBodyProvider
         }
 
         _globals.Add(field, id);
+        module.Globals[id.Index] = module.Globals[id.Index] with { Attributes = Builder.ExtendAttributes(module.Globals[id.Index].Attributes, _types.AttributesOf(field)) };
         return id;
     }
 
@@ -901,6 +902,7 @@ public sealed class CSharpFrontend : IBodyProvider
         Builder.SetTypeParams(id, TypeParameterNames(method));
         _functions.Add(method, id);
         _symbols.Add(method);
+        module.Functions[id.Index] = module.Functions[id.Index] with { Attributes = Builder.ExtendAttributes(module.Functions[id.Index].Attributes, _types.AttributesOf(method)) };
         return id;
     }
 

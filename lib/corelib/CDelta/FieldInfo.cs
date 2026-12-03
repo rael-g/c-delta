@@ -9,4 +9,6 @@ public readonly struct FieldInfo
     public readonly int Offset;
 
     public readonly TypeInfo Type;
+
+    public readonly ReadOnlySpan<AttributeInfo> Attributes;
 }

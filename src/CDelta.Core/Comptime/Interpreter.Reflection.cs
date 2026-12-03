@@ -10,6 +10,10 @@ internal sealed partial class Interpreter
     private const string OffsetMember = "Offset";
     private const string TypeMember = "Type";
     private const string ValueMember = "Value";
+    private const string ArgumentsMember = "Arguments";
+    private const string NamedArgumentsMember = "NamedArguments";
+    private const string AttributesMember = "Attributes";
+    private const string ArgumentConstantMember = "constant";
     private const string NoSuchMember = "the type has no such member";
 
     private enum ReflectedKind
@@ -39,6 +43,8 @@ internal sealed partial class Interpreter
                 return Described(result, FieldsOf(type));
             case IrTyper.TypeInfoMembersIntrinsic:
                 return Described(result, MembersOf(type));
+            case IrTyper.TypeInfoAttributesIntrinsic:
+                return Attributed(result, AttributesOfType(node));
             case IrTyper.TypeInfoTypeArgumentsIntrinsic:
                 return Handles(result, TypeArgumentsOf(node, span));
             case IrTyper.TypeInfoKindIntrinsic:
@@ -75,6 +81,7 @@ internal sealed partial class Interpreter
             FieldDecl field = _module.Fields[declaration.Fields.Start + i];
             items.Add(new Dictionary<string, Value>
             {
+                [AttributesMember] = Attributed(SliceOfReflected(IrTyper.AttributeInfoKey), field.Attributes),
                 [NameMember] = ByteSlice(System.Text.Encoding.UTF8.GetBytes(_module.Text(field.Name))),
                 [OffsetMember] = Scalars.Encode(field.Offset, SliceLengthSize),
                 [TypeMember] = _memory.TypeHandle(IrSubstitution.FieldType(_module, node, i).Index),
@@ -105,6 +112,101 @@ internal sealed partial class Interpreter
         }
 
         return items;
+    }
+
+    private IdRange AttributesOfType(TypeNode node) => node.Kind switch
+    {
+        TypeKind.Struct => _module.Structs[node.A].Attributes,
+        TypeKind.Enum => _module.Enums[node.A].Attributes,
+        _ => IdRange.Empty,
+    };
+
+    private TypeId SliceOfReflected(string key) => new ModuleBuilder(_module).SliceOf(new ModuleBuilder(_module).StructType(_module.StructsByKey[key]), true);
+
+    private Value Attributed(TypeId slice, IdRange attributes)
+    {
+        var items = new List<Dictionary<string, Value>>();
+        for (int i = 0; i < attributes.Count; i++)
+        {
+            AttributeNode attribute = _module.Attributes[attributes.Start + i];
+            if (attribute.Type.IsNone)
+            {
+                continue;
+            }
+
+            var element = new TypeId(_module.Types[slice.Index].A);
+            StructDecl info = _module.Structs[_module.Types[element.Index].A];
+            TypeId arguments = _module.Fields[info.Fields.Start + 1].Type;
+            items.Add(new Dictionary<string, Value>
+            {
+                [TypeMember] = _memory.TypeHandle(attribute.Type.Index),
+                [ArgumentsMember] = ArgumentsOf(arguments, attribute, false),
+                [NamedArgumentsMember] = ArgumentsOf(arguments, attribute, true),
+            });
+        }
+
+        return Described(slice, items);
+    }
+
+    private Value ArgumentsOf(TypeId slice, AttributeNode attribute, bool named)
+    {
+        var items = new List<Dictionary<string, Value>>();
+        for (int i = 0; i < attribute.Args.Count; i++)
+        {
+            AttributeArg argument = _module.AttributeArgs[attribute.Args.Start + i];
+            if (argument.Name.IsNone == named)
+            {
+                continue;
+            }
+
+            items.Add(ArgumentOf(argument));
+        }
+
+        return Described(slice, items);
+    }
+
+    private Dictionary<string, Value> ArgumentOf(AttributeArg argument)
+    {
+        ConstNode constant = _module.Constants[argument.Value.Index];
+        TypeNode declared = _module.Types[constant.Type.Index];
+        TypeId type = constant.Type;
+        Value value;
+        if (declared.Kind == TypeKind.ComptimeType)
+        {
+            type = new ModuleBuilder(_module).Primitive(TypeKind.ComptimeTypeInfo);
+            value = _memory.TypeHandle((int)constant.Value);
+        }
+        else if (declared.Kind == TypeKind.Array)
+        {
+            type = new ModuleBuilder(_module).SliceOf(new TypeId(declared.A), true);
+            value = ArrayArgument(type, argument.Value, declared.B);
+        }
+        else
+        {
+            value = ConstantValue(argument.Value);
+        }
+
+        Allocation stored = _memory.Allocate(value.Size, AllocationKind.Constant);
+        Array.Copy(value.Bytes, stored.Data, value.Size);
+        Array.Fill(stored.Defined, true);
+        return new Dictionary<string, Value>
+        {
+            [NameMember] = ByteSlice(System.Text.Encoding.UTF8.GetBytes(argument.Name.IsNone ? string.Empty : _module.Text(argument.Name))),
+            [TypeMember] = _memory.TypeHandle(type.Index),
+            [ArgumentConstantMember] = _memory.Handle(new Pointer(stored.Id, 0)),
+        };
+    }
+
+    private Value ArrayArgument(TypeId slice, ConstId array, int length)
+    {
+        Value elements = ConstantValue(array);
+        Allocation data = _memory.Allocate(elements.Size, AllocationKind.Constant);
+        Array.Copy(elements.Bytes, data.Data, elements.Size);
+        Array.Fill(data.Defined, true);
+        var result = Value.Zero(SizeOf(slice));
+        result.Put(0, _memory.Handle(new Pointer(data.Id, 0)));
+        result.Put(_target.PointerSize, Scalars.Encode(length, SliceLengthSize));
+        return result;
     }
 
     private IReadOnlyList<TypeId> TypeArgumentsOf(TypeNode node, SourceSpan span) => node.Kind switch

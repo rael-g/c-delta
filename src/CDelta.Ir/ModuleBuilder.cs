@@ -311,7 +311,7 @@ public sealed class ModuleBuilder(Module module)
         int attrStart = Module.Attributes.Count;
         foreach (string attribute in attributes)
         {
-            Module.Attributes.Add(new AttributeNode(Module.Intern(attribute), IdRange.Empty));
+            Module.Attributes.Add(new AttributeNode(Module.Intern(attribute), TypeId.None, IdRange.Empty));
         }
 
         var decl = new StructDecl(
@@ -391,7 +391,7 @@ public sealed class ModuleBuilder(Module module)
         int attrStart = Module.Attributes.Count;
         foreach (string attribute in attributes)
         {
-            Module.Attributes.Add(new AttributeNode(Module.Intern(attribute), IdRange.Empty));
+            Module.Attributes.Add(new AttributeNode(Module.Intern(attribute), TypeId.None, IdRange.Empty));
         }
 
         var decl = new FunctionDecl(
@@ -431,7 +431,7 @@ public sealed class ModuleBuilder(Module module)
             Module.Attributes.Add(Module.Attributes[existing.Start + i]);
         }
 
-        Module.Attributes.Add(new AttributeNode(Module.Intern(name), IdRange.Empty));
+        Module.Attributes.Add(new AttributeNode(Module.Intern(name), TypeId.None, IdRange.Empty));
         var range = new IdRange(start, existing.Count + 1);
         SetAttributeArguments(range, existing.Count, arguments);
         return range;
@@ -479,6 +479,45 @@ public sealed class ModuleBuilder(Module module)
 
         int slot = attributes.Start + index;
         Module.Attributes[slot] = Module.Attributes[slot] with { Args = new IdRange(start, arguments.Count) };
+    }
+
+    public IdRange AddAttributes(IReadOnlyList<(string Name, TypeId Type, IReadOnlyList<(string? Name, ConstId Value)> Arguments)> attributes)
+    {
+        int start = Module.Attributes.Count;
+        foreach ((string name, TypeId type, _) in attributes)
+        {
+            Module.Attributes.Add(new AttributeNode(Module.Intern(name), type, IdRange.Empty));
+        }
+
+        var range = new IdRange(start, attributes.Count);
+        for (int i = 0; i < attributes.Count; i++)
+        {
+            SetAttributeArguments(range, i, attributes[i].Arguments);
+        }
+
+        return range;
+    }
+
+    public IdRange ExtendAttributes(IdRange existing, IReadOnlyList<(string Name, TypeId Type, IReadOnlyList<(string? Name, ConstId Value)> Arguments)> added)
+    {
+        if (added.Count == 0)
+        {
+            return existing;
+        }
+
+        IdRange tail = AddAttributes(added);
+        int start = Module.Attributes.Count;
+        for (int i = 0; i < existing.Count; i++)
+        {
+            Module.Attributes.Add(Module.Attributes[existing.Start + i]);
+        }
+
+        for (int i = 0; i < tail.Count; i++)
+        {
+            Module.Attributes.Add(Module.Attributes[tail.Start + i]);
+        }
+
+        return new IdRange(start, existing.Count + tail.Count);
     }
 
     public void SetBody(FunctionId function, Body body) => Module.Bodies[function.Index] = body;

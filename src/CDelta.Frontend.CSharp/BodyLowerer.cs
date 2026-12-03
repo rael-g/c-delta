@@ -13,6 +13,9 @@ namespace CDelta.Frontend.CSharp;
 
 internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol method, IFieldSymbol? initialized = null, ComptimeRegion? region = null)
 {
+    private const int ArgumentTypeField = 1;
+    private const int ArgumentConstantField = 2;
+    private const string MistypedAttributeArgument = "the value of an attribute argument is read with the type of its constant";
     private const string NoSwitchArm = "no switch arm matched";
     private const int RangeCurrent = 0;
     private const int RangeEnd = 1;
@@ -1577,6 +1580,11 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
                 : TypeInfoMember(target.Name, target.ReturnType, invocation.Instance!, span);
         }
 
+        if (target is { Name: "Value", ContainingType: { Name: TypeMapper.ArgumentInfoName, ContainingNamespace.Name: "CDelta" } })
+        {
+            return LowerArgumentValue(invocation, frontend.Types.Map(target.TypeArguments[0], location), span);
+        }
+
         if (target.ContainingType.ToDisplayString() == "System.Runtime.CompilerServices.Unsafe" && LowerUnsafe(invocation, target, span) is { } raw)
         {
             return raw;
@@ -2179,6 +2187,26 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
         TypeId pointee = IrTyper.OfPlace(_module, _body, place);
         TypeId pointer = _builder.Pointer(pointee, readOnly ? TypeFlags.Const : TypeFlags.None);
         return Emit(pointer, _f.Addr(place, !readOnly), span);
+    }
+
+    private OperandId LowerArgumentValue(IInvocationOperation invocation, TypeId requested, SourceSpan span)
+    {
+        frontend.Types.Map(invocation.TargetMethod.ContainingType, invocation.Syntax.GetLocation());
+        PlaceId argument = PlaceOf(invocation.Instance!);
+        OperandId declared = Snapshot(_f.Copy(_f.Project(argument, ProjectionKind.Field, ArgumentTypeField)), span);
+        OperandId expected = _f.Const(_builder.TypeConstant(requested, TypeKind.ComptimeTypeInfo));
+        OperandId same = Emit(_builder.Primitive(TypeKind.Bool), _f.Binop(BinOp.Eq, ArithMode.Default, declared, expected), span);
+        BlockId read = _f.NewBlock();
+        BlockId reject = _f.NewBlock();
+        _f.Branch(same, read, reject, span);
+        _f.SetBlock(reject);
+        _f.IntrinsicStatement(_f.Intrinsic(IrTyper.CompileErrorIntrinsic, [_f.Const(_builder.TextConstant(MistypedAttributeArgument))]), span);
+        _f.Unreachable(UnreachableMode.Default, span);
+        _f.SetBlock(read);
+        TypeId pointer = _builder.Pointer(requested, TypeFlags.Const);
+        OperandId stored = _f.Copy(_f.Project(argument, ProjectionKind.Field, ArgumentConstantField));
+        OperandId typed = Emit(pointer, _f.Cast(CastKind.PtrPtr, ArithMode.Default, stored, pointer), span);
+        return Emit(requested, _f.Use(_f.Copy(_f.DerefPlace(new LocalId(_body.Places[_body.Operands[typed.Index].A].Id)))), span);
     }
 
     private OperandId? LowerUnsafe(IInvocationOperation invocation, IMethodSymbol target, SourceSpan span)

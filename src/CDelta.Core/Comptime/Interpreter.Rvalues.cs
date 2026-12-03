@@ -320,7 +320,7 @@ internal sealed partial class Interpreter
                 return Scalars.Encode(SliceBytes(left, span).AsSpan().SequenceEqual(SliceBytes(right, span)) ? 1 : 0, 1);
             case IrTyper.TypeInfoKindIntrinsic or IrTyper.TypeInfoNameIntrinsic or IrTyper.TypeInfoSizeIntrinsic
                 or IrTyper.TypeInfoAlignmentIntrinsic or IrTyper.TypeInfoSignedIntrinsic or IrTyper.TypeInfoElementIntrinsic
-                or IrTyper.TypeInfoFieldsIntrinsic or IrTyper.TypeInfoMembersIntrinsic or IrTyper.TypeInfoTypeArgumentsIntrinsic:
+                or IrTyper.TypeInfoFieldsIntrinsic or IrTyper.TypeInfoMembersIntrinsic or IrTyper.TypeInfoTypeArgumentsIntrinsic or IrTyper.TypeInfoAttributesIntrinsic:
                 var described = new TypeId(_memory.ResolveType(Operand(body, frame, body.Args[rvalue.Args.Start], span), span));
                 return TypeInfoMember(name, described, IrTyper.OfRvalue(_module, body, id), span);
             default:

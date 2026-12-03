@@ -19,6 +19,7 @@ internal sealed partial class CStructWriter(Module module, CNames names)
         var order = new List<(int ArrayType, int Struct)>();
         var visitedStructs = new HashSet<int>();
         var visitedTypes = new HashSet<int>();
+        HashSet<int> attributes = IrTypes.AttributeStructs(module);
         foreach (StructId id in structs)
         {
             VisitStruct(id, visitedStructs, visitedTypes, order);
@@ -26,7 +27,7 @@ internal sealed partial class CStructWriter(Module module, CNames names)
 
         for (int i = 0; i < module.Types.Count; i++)
         {
-            if (IsAggregateType(module.Types[i]) && !IrTypes.ContainsComptimeOnly(module, new TypeId(i)))
+            if (IsAggregateType(module.Types[i]) && !IsAttributeStruct(module.Types[i], attributes) && !IrTypes.ContainsComptimeOnly(module, new TypeId(i)))
             {
                 VisitType(new TypeId(i), visitedStructs, visitedTypes, order);
             }
@@ -34,6 +35,9 @@ internal sealed partial class CStructWriter(Module module, CNames names)
 
         return order;
     }
+
+    private static bool IsAttributeStruct(TypeNode node, HashSet<int> attributes) =>
+        node.Kind == TypeKind.Struct && attributes.Contains(node.A);
 
     public string ForwardDeclarations(List<StructId> order)
     {
@@ -52,8 +56,11 @@ internal sealed partial class CStructWriter(Module module, CNames names)
         return text.ToString();
     }
 
-    public List<StructId> DependencyOrder() =>
-        [.. IrPrinter.OrderedStructs(module).Where(id => !IrTypes.ContainsComptimeOnly(module, new ModuleBuilder(module).StructType(id)))];
+    public List<StructId> DependencyOrder()
+    {
+        HashSet<int> attributes = IrTypes.AttributeStructs(module);
+        return [.. IrPrinter.OrderedStructs(module).Where(id => !attributes.Contains(id.Index) && !IrTypes.ContainsComptimeOnly(module, new ModuleBuilder(module).StructType(id)))];
+    }
 
     public string Definitions(List<(int ArrayType, int Struct)> order)
     {

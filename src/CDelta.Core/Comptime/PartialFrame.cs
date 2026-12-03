@@ -10,17 +10,17 @@ internal sealed class PartialFrame(Module module, Body body, SafetyOverride safe
     public Value? Evaluate(IReadOnlyDictionary<int, Value> known, RvalueId id, SourceSpan span)
     {
         Rvalue rvalue = body.Rvalues[id.Index];
-        if (!IsPure(rvalue) || !Reads(id).All(known.ContainsKey))
+        if (!IsPure(rvalue) || !Reads(id, known).All(known.ContainsKey))
         {
             return null;
         }
 
-        return Attempt(() => interpreter.Evaluate(body, Load(known, Reads(id)), id, safety, span));
+        return Attempt(() => interpreter.Evaluate(body, Load(known, Reads(id, known)), id, safety, span));
     }
 
     public Value? Read(IReadOnlyDictionary<int, Value> known, OperandId operand, SourceSpan span)
     {
-        List<int> reads = ReadsOf(operand);
+        List<int> reads = ReadsOf(operand, known);
         return reads.All(known.ContainsKey) ? Attempt(() => interpreter.Read(body, Load(known, reads), operand, span)) : null;
     }
 
@@ -28,7 +28,7 @@ internal sealed class PartialFrame(Module module, Body body, SafetyOverride safe
     {
         Place place = body.Places[id.Index];
         var reads = new List<int>();
-        Collect(id, reads);
+        Collect(id, reads, null);
         if (!reads.All(known.ContainsKey))
         {
             return null;
@@ -49,7 +49,7 @@ internal sealed class PartialFrame(Module module, Body body, SafetyOverride safe
             return null;
         }
 
-        List<int> reads = ReadsOf(terminator.Operand);
+        List<int> reads = ReadsOf(terminator.Operand, known);
         if (!reads.All(known.ContainsKey))
         {
             return null;
@@ -129,33 +129,36 @@ internal sealed class PartialFrame(Module module, Body body, SafetyOverride safe
         return frame;
     }
 
-    private List<int> Reads(RvalueId id)
+    private bool PointsToConstant(Value pointer) =>
+        pointer.IsFullyDefined() && interpreter.Memory.IsConstantPointer(pointer);
+
+    private List<int> Reads(RvalueId id, IReadOnlyDictionary<int, Value> known)
     {
         Rvalue rvalue = body.Rvalues[id.Index];
         var reads = new List<int>();
-        reads.AddRange(ReadsOf(rvalue.A));
-        reads.AddRange(ReadsOf(rvalue.B));
-        Collect(rvalue.Place, reads);
+        reads.AddRange(ReadsOf(rvalue.A, known));
+        reads.AddRange(ReadsOf(rvalue.B, known));
+        Collect(rvalue.Place, reads, known);
         for (int i = 0; i < rvalue.Args.Count; i++)
         {
-            reads.AddRange(ReadsOf(body.Args[rvalue.Args.Start + i]));
+            reads.AddRange(ReadsOf(body.Args[rvalue.Args.Start + i], known));
         }
 
         return reads;
     }
 
-    private List<int> ReadsOf(OperandId id)
+    private List<int> ReadsOf(OperandId id, IReadOnlyDictionary<int, Value>? known)
     {
         var reads = new List<int>();
         if (!id.IsNone && body.Operands[id.Index] is { Kind: OperandKind.Copy } operand)
         {
-            Collect(new PlaceId(operand.A), reads);
+            Collect(new PlaceId(operand.A), reads, known);
         }
 
         return reads;
     }
 
-    private void Collect(PlaceId id, List<int> reads)
+    private void Collect(PlaceId id, List<int> reads, IReadOnlyDictionary<int, Value>? known)
     {
         if (id.IsNone)
         {
@@ -164,7 +167,7 @@ internal sealed class PartialFrame(Module module, Body body, SafetyOverride safe
 
         Place place = body.Places[id.Index];
         reads.Add(place.Base == PlaceBase.Global ? NoLocal : place.Id);
-        if (place.Base == PlaceBase.DerefLocal)
+        if (place.Base == PlaceBase.DerefLocal && !(known is not null && known.TryGetValue(place.Id, out Value? held) && PointsToConstant(held)))
         {
             reads.Add(NoLocal);
         }
@@ -174,7 +177,7 @@ internal sealed class PartialFrame(Module module, Body body, SafetyOverride safe
             Projection projection = body.Projections[place.Projections.Start + i];
             if (projection.Kind == ProjectionKind.Index)
             {
-                reads.AddRange(ReadsOf(new OperandId(projection.Value)));
+                reads.AddRange(ReadsOf(new OperandId(projection.Value), known));
             }
         }
     }

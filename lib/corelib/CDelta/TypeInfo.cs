@@ -20,6 +20,8 @@ public readonly struct TypeInfo
 
     public readonly ReadOnlySpan<EnumMemberInfo> Members;
 
+    public readonly ReadOnlySpan<AttributeInfo> Attributes;
+
     public readonly ReadOnlySpan<TypeInfo> TypeArguments;
 
     public TypeInfo Element() => throw null;

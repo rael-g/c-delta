@@ -111,13 +111,39 @@ internal static class Folding
         }
     }
 
+    private static bool DropUnreadViews(Module module, Body body)
+    {
+        var read = new HashSet<int>(Enumerable.Range(0, body.Blocks.Count).SelectMany(block => LocalUses.Of(body, block).Read));
+        bool dropped = false;
+        foreach (Block block in body.Blocks)
+        {
+            dropped |= block.Statements.RemoveAll(id => IsUnreadView(module, body, body.Statements[id.Index], read)) > 0;
+        }
+
+        return dropped;
+    }
+
+    private static bool IsUnreadView(Module module, Body body, Statement statement, HashSet<int> read)
+    {
+        if (statement.Kind != StatementKind.Assign || body.Places[statement.Place.Index] is not { Base: PlaceBase.Local, Projections.Count: 0 } target
+            || read.Contains(target.Id) || body.Locals[target.Id].Kind != LocalKind.Temp)
+        {
+            return false;
+        }
+
+        Rvalue rvalue = body.Rvalues[statement.Rvalue.Index];
+        return rvalue.Kind == RvalueKind.Cast && body.Operands[rvalue.A.Index] is { Kind: OperandKind.Copy } source
+            && body.Places[source.A] is { Base: PlaceBase.Local } from
+            && IrTypes.ContainsComptimeOnly(module, body.Locals[from.Id].Type);
+    }
+
     private static void EraseUnusedComptimeLocals(Module module, ModuleBuilder builder, Body body, bool dropWrites)
     {
         bool changed = true;
         var erased = new HashSet<int>();
         while (changed)
         {
-            changed = false;
+            changed = DropUnreadViews(module, body);
             var used = new HashSet<int>(Enumerable.Range(0, body.Blocks.Count)
                 .Select(block => LocalUses.Of(body, block))
                 .SelectMany(uses => dropWrites ? uses.Read : uses.All));

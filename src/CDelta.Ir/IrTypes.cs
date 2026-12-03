@@ -99,6 +99,20 @@ public static class IrTypes
         return false;
     }
 
+    public static HashSet<int> AttributeStructs(Module module)
+    {
+        var structs = new HashSet<int>();
+        foreach (AttributeNode attribute in module.Attributes)
+        {
+            if (!attribute.Type.IsNone)
+            {
+                structs.Add(module.Types[attribute.Type.Index].A);
+            }
+        }
+
+        return structs;
+    }
+
     public static TypeKind ScalarKind(Module module, TypeId type)
     {
         TypeNode node = module.Types[type.Index];

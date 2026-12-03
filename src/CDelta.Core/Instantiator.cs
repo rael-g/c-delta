@@ -260,11 +260,6 @@ public sealed partial class Instantiator
         for (int i = 0; i < declaration.Attributes.Count; i++)
         {
             AttributeNode source = _source.Attributes[declaration.Attributes.Start + i];
-            if (source.Args.Count == 0)
-            {
-                continue;
-            }
-
             var copied = new List<(string? Name, ConstId Value)>();
             for (int j = 0; j < source.Args.Count; j++)
             {
@@ -272,7 +267,13 @@ public sealed partial class Instantiator
                 copied.Add((argument.Name.IsNone ? null : _source.Text(argument.Name), _remap.Constant(argument.Value)));
             }
 
-            _builder.SetAttributeArguments(_destination.Functions[created.Index].Attributes, i, copied);
+            TypeId attributeType = _remap.Type(source.Type);
+            int slot = _destination.Functions[created.Index].Attributes.Start + i;
+            _destination.Attributes[slot] = _destination.Attributes[slot] with { Type = attributeType };
+            if (copied.Count > 0)
+            {
+                _builder.SetAttributeArguments(_destination.Functions[created.Index].Attributes, i, copied);
+            }
         }
 
         if (macroInstance)

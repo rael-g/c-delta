@@ -341,6 +341,11 @@ public static partial class IrPrinter
     private static void PrintAttribute(Module module, AttributeNode attribute, StringBuilder text)
     {
         text.Append("#[").Append(Reference(module.Text(attribute.Name)));
+        if (!attribute.Type.IsNone)
+        {
+            text.Append(" : ").Append(TypeText(module, attribute.Type));
+        }
+
         if (attribute.Args.Count > 0)
         {
             text.Append('(');
@@ -500,6 +505,12 @@ public static partial class IrPrinter
         for (int i = 0; i < declaration.Fields.Count; i++)
         {
             FieldDecl field = module.Fields[declaration.Fields.Start + i];
+            for (int j = 0; j < field.Attributes.Count; j++)
+            {
+                text.Append(Indent);
+                PrintAttribute(module, module.Attributes[field.Attributes.Start + j], text);
+            }
+
             text.Append(Indent).Append(module.Text(field.Name)).Append(": ").Append(TypeText(module, field.Type));
             if (field.Align > 0)
             {

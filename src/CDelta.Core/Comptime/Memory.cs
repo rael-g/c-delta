@@ -112,6 +112,17 @@ internal sealed class Memory(int pointerSize)
     public Allocation? ConstantAt(Pointer pointer) =>
         _allocations[pointer.Allocation] is { Kind: AllocationKind.Constant } found ? found : null;
 
+    public bool IsConstantPointer(Value handle)
+    {
+        if (handle.Bytes.Length != PointerSize || !handle.IsFullyDefined())
+        {
+            return false;
+        }
+
+        int index = (int)Scalars.Decode(handle, 0, PointerSize, false);
+        return index > 0 && index <= _pointers.Count && ConstantAt(_pointers[index - 1]) is not null;
+    }
+
     public Value Read(Pointer pointer, int size, SourceSpan span)
     {
         Allocation allocation = Check(pointer, size, span);

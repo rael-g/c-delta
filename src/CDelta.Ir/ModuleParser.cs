@@ -4,6 +4,7 @@ internal sealed class ModuleParser
 {
     private readonly string[] _lines;
     private readonly List<int> _sourceLines = [];
+    private readonly List<(IdRange Range, List<PendingAttribute> Attributes)> _pendingAttributes = [];
     private Module _module = null!;
     private ModuleBuilder _builder = null!;
     private TypeParser _types = null!;
@@ -54,10 +55,7 @@ internal sealed class ModuleParser
 
             if (line.StartsWith("#[", StringComparison.Ordinal))
             {
-                var cursor = new IrCursor(line, i + 1);
-                cursor.ExpectText("#[");
-                pending.Add(ParseAttribute(cursor));
-                cursor.Expect(']');
+                pending.Add(ReadAttribute(line, i + 1));
                 i++;
                 continue;
             }
@@ -98,7 +96,7 @@ internal sealed class ModuleParser
         {
             if (FirstWord(_lines[start]) == "global")
             {
-                DeclareGlobal(start);
+                DeclareGlobal(start, attributes);
             }
         }
 
@@ -111,6 +109,7 @@ internal sealed class ModuleParser
             }
         }
 
+        CompleteAttributes();
         _types.ResolveAddresses();
         foreach ((GlobalId global, string functionKey, int line) in _pendingInitializers)
         {
@@ -195,39 +194,54 @@ internal sealed class ModuleParser
         _builder.AddSource(full, display);
     }
 
-    private sealed record PendingAttribute(string Name, List<(string? Name, ConstId Value)> Arguments);
+    private sealed record PendingAttribute(string Name, IrCursor Rest);
 
-    private PendingAttribute ParseAttribute(IrCursor cursor)
+    private static PendingAttribute ReadAttribute(string line, int number)
     {
-        string name = cursor.ReadReference();
-        var arguments = new List<(string? Name, ConstId Value)>();
-        if (cursor.TryChar('('))
+        var cursor = new IrCursor(line.TrimStart(), number);
+        cursor.ExpectText("#[");
+        return new PendingAttribute(cursor.ReadReference(), cursor);
+    }
+
+    private void CompleteAttributes()
+    {
+        foreach ((IdRange range, List<PendingAttribute> attributes) in _pendingAttributes)
         {
-            if (!cursor.TryChar(')'))
+            for (int i = 0; i < attributes.Count; i++)
             {
-                do
+                IrCursor cursor = attributes[i].Rest;
+                if (cursor.TryChar(':'))
                 {
-                    string? argumentName = cursor.TryNamedArgument();
-                    arguments.Add((argumentName, _types.ParseConstant(cursor)));
+                    TypeId type = _types.ParseType(cursor);
+                    _module.Attributes[range.Start + i] = _module.Attributes[range.Start + i] with { Type = type };
                 }
-                while (cursor.TryChar(','));
-                cursor.Expect(')');
+
+                if (cursor.TryChar('(') && !cursor.TryChar(')'))
+                {
+                    var arguments = new List<(string? Name, ConstId Value)>();
+                    do
+                    {
+                        string? argumentName = cursor.TryNamedArgument();
+                        arguments.Add((argumentName, _types.ParseConstant(cursor)));
+                    }
+                    while (cursor.TryChar(','));
+                    cursor.Expect(')');
+                    _builder.SetAttributeArguments(range, i, arguments);
+                }
+
+                cursor.Expect(']');
             }
         }
-
-        return new PendingAttribute(name, arguments);
     }
 
-    private void ApplyAttributeArguments(IdRange range, List<PendingAttribute> attributes)
+    private IdRange Defer(IdRange range, List<PendingAttribute> attributes)
     {
-        for (int i = 0; i < attributes.Count; i++)
-        {
-            if (attributes[i].Arguments.Count > 0)
-            {
-                _builder.SetAttributeArguments(range, i, attributes[i].Arguments);
-            }
-        }
+        _pendingAttributes.Add((range, attributes));
+        return range;
     }
+
+    private IdRange Named(List<PendingAttribute> attributes) =>
+        Defer(_builder.AddAttributes([.. attributes.Select(a => (a.Name, TypeId.None, (IReadOnlyList<(string?, ConstId)>)[]))]), attributes);
 
     private void DeclareShells(List<(int Start, int End, List<PendingAttribute> Attributes)> items)
     {
@@ -471,11 +485,7 @@ internal sealed class ModuleParser
             _module.Enums[enumId.Index] = _module.Enums[enumId.Index] with { ExportName = _module.Intern(enumExport) };
         }
 
-        IdRange range = IdRange.Empty;
-        foreach (PendingAttribute attribute in attributes)
-        {
-            range = _builder.AppendAttribute(range, attribute.Name, attribute.Arguments);
-        }
+        IdRange range = Named(attributes);
 
         _module.Enums[enumId.Index] = _module.Enums[enumId.Index] with { Attributes = range };
     }
@@ -542,7 +552,7 @@ internal sealed class ModuleParser
         Origin origin = ParseOrigin(cursor);
         SourceSpan span = ParseSpan(cursor);
         StructId id = _builder.BeginStruct(key, key, span, origin, layout, pack, minSize, [.. attributes.Select(a => a.Name)]);
-        ApplyAttributeArguments(_module.Structs[id.Index].Attributes, attributes);
+        Defer(_module.Structs[id.Index].Attributes, attributes);
         _module.Structs[id.Index] = _module.Structs[id.Index] with
         {
             Size = size,
@@ -559,8 +569,15 @@ internal sealed class ModuleParser
         header.ExpectWord("struct");
         StructId id = _module.StructsByKey[header.ReadReference()];
         var fields = new List<FieldDecl>();
+        var attributes = new List<PendingAttribute>();
         for (int i = start + 1; i < end; i++)
         {
+            if (_lines[i].TrimStart().StartsWith("#[", StringComparison.Ordinal))
+            {
+                attributes.Add(ReadAttribute(_lines[i], i + 1));
+                continue;
+            }
+
             var cursor = new IrCursor(_lines[i], i + 1);
             string name = cursor.ReadWord();
             cursor.Expect(':');
@@ -583,13 +600,14 @@ internal sealed class ModuleParser
                 offset = cursor.ReadInt();
             }
 
-            fields.Add(new FieldDecl(_module.Intern(name), type, IdRange.Empty, bits, offset, bitOffset, fieldAlign));
+            fields.Add(new FieldDecl(_module.Intern(name), type, Named(attributes), bits, offset, bitOffset, fieldAlign));
+            attributes = [];
         }
 
         _builder.DefineFields(id, fields);
     }
 
-    private void DeclareGlobal(int start)
+    private void DeclareGlobal(int start, List<PendingAttribute> attributes)
     {
         var cursor = new IrCursor(_lines[start], start + 1);
         cursor.ExpectWord("global");
@@ -669,6 +687,7 @@ internal sealed class ModuleParser
         _builder.SetTypeParams(id, typeParams);
         _module.Globals[id.Index] = _module.Globals[id.Index] with
         {
+            Attributes = Named(attributes),
             Section = section is null ? StringId.None : _module.Intern(section),
             Alignment = alignment,
             ExportWeak = globalWeak,
@@ -776,7 +795,7 @@ internal sealed class ModuleParser
         Origin origin = ParseOrigin(cursor);
         SourceSpan span = ParseSpan(cursor);
         FunctionId id = _builder.DeclareFunction(key, key, span, origin, parameters, variadic, result, conv, linkage, exportName, [.. attributes.Select(a => a.Name)], returnMode);
-        ApplyAttributeArguments(_module.Functions[id.Index].Attributes, attributes);
+        Defer(_module.Functions[id.Index].Attributes, attributes);
         _module.Functions[id.Index] = _module.Functions[id.Index] with { Inline = inline, Safety = safety, ExportWeak = weak, MacroTemplate = macroTemplate, Section = functionSection is null ? StringId.None : _module.Intern(functionSection) };
         _builder.SetTypeParams(id, typeParams);
         return id;

@@ -159,14 +159,13 @@ internal sealed class ModuleRemapper(Module source, Module destination)
         for (int i = 0; i < declaration.Fields.Count; i++)
         {
             FieldDecl field = source.Fields[declaration.Fields.Start + i];
-            fields.Add(field with { Name = String(field.Name), Type = Type(field.Type), Attributes = IdRange.Empty });
+            fields.Add(field with { Name = String(field.Name), Type = Type(field.Type), Attributes = CopyAttributes(field.Attributes) });
         }
 
         Bindings = saved;
         int fieldStart = destination.Fields.Count;
         destination.Fields.AddRange(fields);
-        int attributeStart = destination.Attributes.Count;
-        CopyAttributes(declaration.Attributes);
+        IdRange attributes = CopyAttributes(declaration.Attributes);
 
         destination.Structs[created.Index] = declaration with
         {
@@ -174,7 +173,7 @@ internal sealed class ModuleRemapper(Module source, Module destination)
             Name = destination.Intern(name),
             Origin = Origin(declaration.Origin),
             Fields = new IdRange(fieldStart, fields.Count),
-            Attributes = new IdRange(attributeStart, declaration.Attributes.Count),
+            Attributes = attributes,
             TypeParams = IdRange.Empty,
             ExportName = StringId.None,
         };
@@ -183,21 +182,21 @@ internal sealed class ModuleRemapper(Module source, Module destination)
 
     public IdRange CopyAttributes(IdRange attributes)
     {
-        int start = destination.Attributes.Count;
+        var copied = new List<(string Name, TypeId Type, IReadOnlyList<(string? Name, ConstId Value)> Arguments)>();
         for (int i = 0; i < attributes.Count; i++)
         {
             AttributeNode attribute = source.Attributes[attributes.Start + i];
-            int argumentStart = destination.AttributeArgs.Count;
+            var arguments = new List<(string? Name, ConstId Value)>();
             for (int j = 0; j < attribute.Args.Count; j++)
             {
                 AttributeArg argument = source.AttributeArgs[attribute.Args.Start + j];
-                destination.AttributeArgs.Add(new AttributeArg(String(argument.Name), Constant(argument.Value)));
+                arguments.Add((argument.Name.IsNone ? null : source.Text(argument.Name), Constant(argument.Value)));
             }
 
-            destination.Attributes.Add(new AttributeNode(String(attribute.Name), new IdRange(argumentStart, attribute.Args.Count)));
+            copied.Add((source.Text(attribute.Name), Type(attribute.Type), arguments));
         }
 
-        return new IdRange(start, attributes.Count);
+        return new ModuleBuilder(destination).AddAttributes(copied);
     }
 
     public StructId Struct(StructId id)
@@ -217,13 +216,12 @@ internal sealed class ModuleRemapper(Module source, Module destination)
         for (int i = 0; i < declaration.Fields.Count; i++)
         {
             FieldDecl field = source.Fields[declaration.Fields.Start + i];
-            fields.Add(field with { Name = String(field.Name), Type = Type(field.Type), Attributes = IdRange.Empty });
+            fields.Add(field with { Name = String(field.Name), Type = Type(field.Type), Attributes = CopyAttributes(field.Attributes) });
         }
 
         int fieldStart = destination.Fields.Count;
         destination.Fields.AddRange(fields);
-        int attributeStart = destination.Attributes.Count;
-        CopyAttributes(declaration.Attributes);
+        IdRange attributes = CopyAttributes(declaration.Attributes);
 
         destination.Structs[created.Index] = declaration with
         {
@@ -231,7 +229,7 @@ internal sealed class ModuleRemapper(Module source, Module destination)
             Name = String(declaration.Name),
             Origin = Origin(declaration.Origin),
             Fields = new IdRange(fieldStart, fields.Count),
-            Attributes = new IdRange(attributeStart, declaration.Attributes.Count),
+            Attributes = attributes,
             ExportName = String(declaration.ExportName),
         };
         return created;
