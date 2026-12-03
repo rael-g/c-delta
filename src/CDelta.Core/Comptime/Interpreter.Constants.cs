@@ -27,6 +27,9 @@ internal sealed partial class Interpreter
             case ConstKind.Address:
                 Allocation addressed = GlobalAllocation(new GlobalId((int)node.Value), SourceSpan.None);
                 return _memory.Handle(new Pointer(addressed.Id, node.Offset));
+            case ConstKind.Dyn:
+                var self = new ConstId(_module.TypeLists[node.Items.Index][0]);
+                return MakePair(ConstantValue(self), Scalars.Encode((BigInteger)node.Value + 1, _target.PointerSize));
             case ConstKind.Null:
                 return Value.Zero(size);
             case ConstKind.Undef:

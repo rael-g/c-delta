@@ -13,4 +13,5 @@ public enum ConstKind
     Type,
     Address,
     Function,
+    Dyn,
 }

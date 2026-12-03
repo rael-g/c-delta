@@ -50,7 +50,7 @@ public static class IrTypes
         {
             yield return (int)node.Value;
         }
-        else if (node.Kind == ConstKind.Aggregate)
+        else if (node.Kind is ConstKind.Aggregate or ConstKind.Dyn)
         {
             foreach (int item in module.TypeLists[node.Items.Index])
             {

@@ -13,7 +13,7 @@ public sealed class ComptimeEvaluator(Module module, Target target, IComptimeHos
         try
         {
             Value result = interpreter.Pure(body, rvalue, safety, span);
-            return new Materializer(module, target, _layouts, interpreter).Materialize(result, type, span);
+            return new Materializer(module, target, _layouts, interpreter, false).Materialize(result, type, span);
         }
         catch (ComptimeError error) when (error.Code is DiagnosticCode.CD4008 or DiagnosticCode.CD4011 or DiagnosticCode.CD4014)
         {
@@ -29,7 +29,7 @@ public sealed class ComptimeEvaluator(Module module, Target target, IComptimeHos
     internal PartialFrame Partial(Body body, SafetyOverride safety)
     {
         var interpreter = new Interpreter(module, target, _layouts, host, Interpreter.DefaultQuota, facts);
-        return new PartialFrame(module, body, safety, interpreter, new Materializer(module, target, _layouts, interpreter), host);
+        return new PartialFrame(module, body, safety, interpreter, new Materializer(module, target, _layouts, interpreter, false), host);
     }
 
     public ConstId? Evaluate(FunctionId function, int quota = Interpreter.DefaultQuota)
@@ -39,7 +39,7 @@ public sealed class ComptimeEvaluator(Module module, Target target, IComptimeHos
         try
         {
             Value result = interpreter.Call(function, [], declaration.Span);
-            return new Materializer(module, target, _layouts, interpreter).Materialize(result, declaration.Return, declaration.Span);
+            return new Materializer(module, target, _layouts, interpreter, true).Materialize(result, declaration.Return, declaration.Span);
         }
         catch (ComptimeAbort)
         {

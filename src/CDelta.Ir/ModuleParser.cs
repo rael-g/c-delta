@@ -92,6 +92,15 @@ internal sealed class ModuleParser
             }
         }
 
+        foreach ((int start, _, _) in items.Where(item => FirstWord(_lines[item.Start]) == "impl"))
+        {
+            var header = new IrCursor(_lines[start], start + 1);
+            header.ExpectWord("impl");
+            string key = header.ReadReference();
+            header.Expect('=');
+            _types.Impls.Add(key, (_types.Impls.Count, _types.ParseType(header)));
+        }
+
         foreach ((int start, int end, List<PendingAttribute> attributes) in items)
         {
             if (FirstWord(_lines[start]) == "global")

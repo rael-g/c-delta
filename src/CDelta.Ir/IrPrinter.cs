@@ -992,6 +992,10 @@ public static partial class IrPrinter
                 }
 
                 break;
+            case ConstKind.Dyn:
+                text.Append("dyn ").Append(Reference(module.Text(module.Impls[(int)constant.Value].Key))).Append(", ");
+                PrintValue(module, module.Constants[module.TypeLists[constant.Items.Index][0]], text);
+                break;
             case ConstKind.Error:
                 text.Append("error ").Append(module.Strings[(int)constant.Value]);
                 break;

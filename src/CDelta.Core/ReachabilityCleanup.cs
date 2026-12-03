@@ -44,6 +44,18 @@ internal static class ReachabilityCleanup
             }
         }
 
+        void Impl(int index)
+        {
+            if (impls.Add(index))
+            {
+                ImplDecl impl = module.Impls[index];
+                for (int i = 0; i < impl.Methods.Count; i++)
+                {
+                    Function(module.ImplMethods[impl.Methods.Start + i].Function.Index);
+                }
+            }
+        }
+
         void Constant(int index)
         {
             ConstNode node = module.Constants[index];
@@ -57,8 +69,14 @@ internal static class ReachabilityCleanup
                 constants.Add(index);
                 Function((int)node.Value);
             }
-            else if (node.Kind == ConstKind.Aggregate)
+            else if (node.Kind is ConstKind.Aggregate or ConstKind.Dyn)
             {
+                if (node.Kind == ConstKind.Dyn)
+                {
+                    constants.Add(index);
+                    Impl((int)node.Value);
+                }
+
                 foreach (int item in module.TypeLists[node.Items.Index])
                 {
                     Constant(item);
@@ -113,13 +131,9 @@ internal static class ReachabilityCleanup
                     Function(rvalue.CalleeId);
                 }
 
-                if (rvalue.Kind == RvalueKind.DynMake && impls.Add(rvalue.Aux))
+                if (rvalue.Kind == RvalueKind.DynMake)
                 {
-                    ImplDecl impl = module.Impls[rvalue.Aux];
-                    for (int i = 0; i < impl.Methods.Count; i++)
-                    {
-                        Function(module.ImplMethods[impl.Methods.Start + i].Function.Index);
-                    }
+                    Impl(rvalue.Aux);
                 }
             }
 
@@ -133,13 +147,19 @@ internal static class ReachabilityCleanup
         }
 
         int functionCount = module.Functions.Count;
+        Dictionary<int, int> movedImpls = Renumber(module.Impls.Count, impls);
         Compact(module, functions, globals, impls);
         Dictionary<int, int> movedGlobals = Renumber(globalCount, globals);
         Dictionary<int, int> movedFunctions = Renumber(functionCount, functions);
         foreach (int index in constants)
         {
             ConstNode node = module.Constants[index];
-            Dictionary<int, int> moved = node.Kind == ConstKind.Address ? movedGlobals : movedFunctions;
+            Dictionary<int, int> moved = node.Kind switch
+            {
+                ConstKind.Address => movedGlobals,
+                ConstKind.Dyn => movedImpls,
+                _ => movedFunctions,
+            };
             module.Constants[index] = node with { Value = moved[(int)node.Value] };
         }
     }

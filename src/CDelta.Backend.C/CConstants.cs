@@ -31,6 +31,7 @@ internal static class CConstants
 
                 return "((" + type + ")" + StringLiteral(module.Bytes[constant.Bytes.Index]) + ")";
             case ConstKind.Aggregate:
+            case ConstKind.Dyn:
                 return "(" + type + ")" + Initializer(module, names, id);
             case ConstKind.Function:
                 return module.Types[constant.Type.Index].Kind == TypeKind.Closure
@@ -125,6 +126,9 @@ internal static class CConstants
                 }
 
                 return text.Append(" }").ToString();
+            case ConstKind.Dyn:
+                var self = new ConstId(module.TypeLists[constant.Items.Index][0]);
+                return "{ .self = (void*)" + Spell(module, names, self) + ", .table = " + CBackend.TableName((int)constant.Value) + " }";
             case ConstKind.Function when node.Kind == TypeKind.Closure:
                 return "{ .fn = (cd_fn)" + names.Function(new FunctionId((int)constant.Value)) + ", .ctx = 0 }";
             case ConstKind.Null:

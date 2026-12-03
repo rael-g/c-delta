@@ -27,6 +27,18 @@ internal sealed partial class Interpreter
         return impl.IsFullyDefined() && Scalars.Decode(impl, 0, impl.Size, false) == ComptimeAllocatorImpl;
     }
 
+    public bool IsStaticOrComptimeAllocator(Value dyn)
+    {
+        if (IsComptimeAllocator(dyn))
+        {
+            return true;
+        }
+
+        Value impl = dyn.Part(_target.PointerSize, _target.PointerSize);
+        int index = (int)Scalars.Decode(impl, 0, impl.Size, false) - 1;
+        return index < _module.Impls.Count && _module.Text(_module.Impls[index].Key) == StaticAllocator.Key;
+    }
+
     private Value Allocator(AllocatorMethod method, IReadOnlyList<Value> arguments, TypeId result, SourceSpan span)
     {
         switch (method)

@@ -36,7 +36,7 @@ public sealed partial class Instantiator
         _diagnostics = diagnostics;
         _destination = new Module(source.Name) { Stage = ModuleStage.Instantiated };
         _builder = new ModuleBuilder(_destination);
-        _remap = new ModuleRemapper(source, _destination);
+        _remap = new ModuleRemapper(source, _destination) { ImplOf = index => ReachImpl(Blank(index)) };
         FindStrongReplacements();
     }
 
@@ -674,6 +674,8 @@ public sealed partial class Instantiator
 
         return impl;
     }
+
+    private static Rvalue Blank(int impl) => default(Rvalue) with { Kind = RvalueKind.DynMake, Callee = CalleeKind.Direct, Aux = impl };
 
     private int ReachImpl(Rvalue rvalue)
     {

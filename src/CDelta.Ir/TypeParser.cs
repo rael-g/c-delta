@@ -5,6 +5,8 @@ internal sealed class TypeParser(Module module, ModuleBuilder builder)
     private readonly List<string> _unresolved = [];
     private readonly List<string> _unresolvedFunctions = [];
 
+    public Dictionary<string, (int Index, TypeId Type)> Impls { get; } = [];
+
     public void ResolveAddresses()
     {
         ResolveFunctions();
@@ -286,6 +288,19 @@ internal sealed class TypeParser(Module module, ModuleBuilder builder)
             }
 
             return builder.AggregateConstant(type, items);
+        }
+
+        if (cursor.TryWord("dyn"))
+        {
+            string impl = cursor.ReadReference();
+            if (!Impls.TryGetValue(impl, out (int Index, TypeId Type) declared))
+            {
+                throw cursor.Error("unknown impl " + impl);
+            }
+
+            cursor.Expect(',');
+            ConstId self = ParseValue(cursor, builder.Pointer(declared.Type, TypeFlags.None));
+            return builder.DynConstant(type, declared.Index, self);
         }
 
         if (cursor.TryWord("fn"))

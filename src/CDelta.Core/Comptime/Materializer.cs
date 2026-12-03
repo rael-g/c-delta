@@ -4,7 +4,7 @@ using CDelta.Ir;
 
 namespace CDelta.Core.Comptime;
 
-internal sealed class Materializer(Module module, Target target, TypeLayouts layouts, Interpreter interpreter)
+internal sealed class Materializer(Module module, Target target, TypeLayouts layouts, Interpreter interpreter, bool isResult)
 {
     private const int LengthSize = 4;
     private const string UndefinedResult = "a comptime result contains an undefined value";
@@ -44,9 +44,7 @@ internal sealed class Materializer(Module module, Target target, TypeLayouts lay
 
                 return FunctionOf(value, type, span);
             case TypeKind.Dyn:
-                return Part(value, 0, value.Size, span).Bytes.All(item => item == 0)
-                    ? _builder.NullConstant(type)
-                    : throw new ComptimeError(DiagnosticCode.CD4006, DynResult, span);
+                return DynOf(value, type, span);
             case TypeKind.Ptr:
                 return PointerOf(value, type, span);
             case TypeKind.Slice:
@@ -101,6 +99,19 @@ internal sealed class Materializer(Module module, Target target, TypeLayouts lay
         Value handle = Part(value, 0, target.PointerSize, span);
         int function = (int)Scalars.Decode(handle, 0, handle.Size, false) - 1;
         return function < 0 ? _builder.NullConstant(type) : _builder.FunctionConstant(type, new FunctionId(function));
+    }
+
+    private ConstId DynOf(Value value, TypeId type, SourceSpan span)
+    {
+        Value whole = Part(value, 0, value.Size, span);
+        if (whole.Bytes.All(item => item == 0))
+        {
+            return _builder.NullConstant(type);
+        }
+
+        return isResult && interpreter.IsStaticOrComptimeAllocator(whole)
+            ? new StaticAllocator(module, target).Constant(type)
+            : throw new ComptimeError(DiagnosticCode.CD4006, DynResult, span);
     }
 
     private ConstId PointerOf(Value value, TypeId type, SourceSpan span)

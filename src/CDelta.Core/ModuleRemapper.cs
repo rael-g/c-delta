@@ -12,6 +12,8 @@ internal sealed class ModuleRemapper(Module source, Module destination)
 
     public Dictionary<int, TypeId>? Bindings { get; set; }
 
+    public Func<int, int>? ImplOf { get; set; }
+
     public StringId String(StringId id) => id.IsNone ? id : destination.Intern(source.Text(id));
 
     public TypeId Type(TypeId id)
@@ -330,6 +332,7 @@ internal sealed class ModuleRemapper(Module source, Module destination)
         {
             ConstKind.Error => destination.Intern(source.Strings[(int)node.Value]).Index,
             ConstKind.Type => Type(new TypeId((int)node.Value)).Index,
+            ConstKind.Dyn => ImplOf!((int)node.Value),
             _ => node.Value,
         };
         return destination.Constant(node with { Type = Type(node.Type), Value = value, Bytes = bytes, Items = items });
