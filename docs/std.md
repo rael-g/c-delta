@@ -134,9 +134,12 @@ write, and parsing a float rounds correctly to the nearest value, ties to even.
 
 Hashing of `Dictionary` and `HashSet` without an `IHasher<T>` is fixed and never seeded, so a
 table built at comptime stays valid at run time: strings and spans of bytes by 64-bit FNV-1a, other
-primitives and enums by their bits through a 64-bit multiply and xor-shift finalizer, structs by
-combining their fields in order. It does not resist chosen collisions; a table filled from
-untrusted keys takes a seeded `IHasher<T>`.
+primitives and enums by their bits through a 64-bit multiply and xor-shift finalizer, with `-0.0`
+hashed as `0.0`, structs by combining their fields in order. Keys are equal by `IEquatable<T>`
+when the type implements it, and otherwise by `==` on primitives and field by field on structs,
+never by their bytes, so padding does not count; a `NaN` key is never found again, as in .NET. It
+does not resist chosen collisions; a table filled from untrusted keys takes a seeded
+`IHasher<T>`.
 
 The Unicode tables of `Std.Text` (general category, case mapping, display width) are
 `static readonly` data that comptime computes from the Unicode data files in `lib/std`, read with

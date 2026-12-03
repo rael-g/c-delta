@@ -173,7 +173,7 @@ include directories for a target.
 | the host, macOS | `clang`, `zig` |
 | the host, `*-windows-msvc` | `msvc`, `clang`, `zig` |
 | the host, `*-windows-gnu` | `clang`, `zig` |
-| any other target | `zig`, then `clang` with a sysroot given by `CDELTA_SYSROOT_<TARGET>`, then an installed toolchain pack |
+| any other target | `zig`, then `clang` with a sysroot given by `CDELTA_SYSROOT_<TARGET>` (the triple in upper case with `_` for `-`: `CDELTA_SYSROOT_AARCH64_LINUX_GNU`), then an installed toolchain pack |
 
 The first one found that supports the target is used. A user who builds for the host needs no
 toolchain beyond the platform's own; `zig cc` is the provider of cross compilation, because it

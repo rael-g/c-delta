@@ -137,8 +137,11 @@ of the source set is a compiler bug, since `CD3002` already rejected it in the s
   `haspayload`. The success edge returns `0` or the payload. The error edge reads `err`, copies
   `global synthetic:error_names[errcode e]` into a temp, runs `intrinsic error.report(name)`, and
   returns `1`. This pass runs after pass 4, so it writes the index itself.
-- A test build gets a synthetic `Main` that iterates over the tests, sorted by name, prints each
-  name and result, and returns the failure count.
+- A test build gets a synthetic `Main`. With `--run <name>` it runs that test alone and exits `0`
+  when it passes and `1` when it returns an error; a panic exits as panics do. With `--list` it
+  prints the names. With no argument it runs every test in order, prints each name and result, and
+  exits `1` if any failed, which is how a target without processes runs them. Tests are sorted by
+  name.
 
 ## 6. Layout
 

@@ -215,7 +215,7 @@ It is an MSBuild SDK-style project with the `.csproj` extension, so every C# IDE
 | `LinkerScript` | a linker script, relative to the project | none |
 | `LinkerArgs` | extra arguments passed to the linker unchanged | none |
 | `IsTestProject` | `true` for a package of tests, which has no `Main` and whose output runs its tests | `false` |
-| `TestRunner` | the command that runs a test executable of a target the host cannot run | `qemu-<arch>` with the target's sysroot for Linux on another architecture, `wine` for Windows on Linux, none otherwise |
+| `TestRunner` | the command that runs a test executable of a target the host cannot run | `qemu-<arch> -L` with `CDELTA_SYSROOT_<TARGET>` for Linux on another architecture, `wine` for Windows on Linux, none otherwise |
 | `PkgConfig` | the `pkg-config` name of the library the package's C sources build, for the `System` [linkage](#linkage) | none |
 
 In a [file-based program](../compiler/driver-toolchain-sdk.md#file-based-programs), the properties
@@ -337,8 +337,10 @@ static class ParseTests
   the `TEST` symbol, generates a `Main` that runs every test of the root package, never those of
   its dependencies, and reports each one. Tests are not compiled into non-test builds.
 - A test fails by returning an error or by panicking. Each test runs in its own process when the
-  target OS has processes, so a panic fails that test only; otherwise all tests run in one process
-  and the runner stops at the first panic.
+  target OS has processes, so a panic fails that test only: `cdc test` starts the test executable
+  once per test with `--run <name>`, through the `TestRunner` when there is one, and reads its
+  output and exit code, so the executable holds no code to start processes. Otherwise all tests run
+  in one process and the runner stops at the first panic.
 - `[Test(Panics = "text")]` passes only when the test panics with a message containing the text.
   Where tests share one process it is reported as skipped.
 - `Assert` of `Std.Testing` keeps the names of xUnit: `True`, `False`, `Equal`, `NotEqual`, `Null`

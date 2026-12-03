@@ -176,16 +176,16 @@ In this order, each step tested by the ones before it:
    `string` members of `Std.Text`, the formatting and hashing of [std.md](std.md#formatting), the
    incidental growth panics of D026, `Std.Testing` with `Assert` and `Testing.Allocator`. The
    comptime cost of the Unicode tables is measured: if it adds more than one second to a build,
-   comptime results are cached in the intermediate directory, keyed by the function, its
-   arguments and the content of the files it embeds.
+   comptime results are cached in the intermediate directory, keyed by the compiler version, the
+   target, the function, its arguments and the content of the files it embeds.
 3. Cross compilation to every tier 1 target, the `auto` order of toolchains (D108) over the
    `clang` and `zig` providers, and `cdc test --target` with the `TestRunner` of each tier 1
    target.
-4. Dependencies (D164, D185): lock files, `SourceReference` by URL and hash or by `Path`, with
-   recipes for C, `PkgConfig` on `NativeLibrary`, the [linkage](language/modules-build.md#linkage)
-   `Static` and `System`, `cdc add`, `cdc remove`, `CD0010`.
-5. The package format with the `CDelta` package type, NuGet packaging, `cdc publish`, the
-   `CDelta.Cli` tool.
+4. Dependencies (D164, D185): `SourceReference` by URL and hash or by `Path`, with recipes for C,
+   `PkgConfig` on `NativeLibrary`, the [linkage](language/modules-build.md#linkage) `Static` and
+   `System`, `cdc add`, `cdc remove`, `CD0010`.
+5. The package format with the `CDelta` package type, NuGet packaging and lock files, `cdc publish`,
+   the `CDelta.Cli` tool.
 
 Accepted when: `sdk` and `cross` end to end cases pass; the std's tests pass in all modes on every
 tier 1 target, the aarch64 and Windows ones under their runners from a Linux host; a sample project

@@ -15,7 +15,7 @@ Everything runs in the distrobox `dev`. It provides:
 | `clang` and its sanitizer runtime | 18 or newer | the alternative toolchain, the toolchain differential test, sanitizers |
 | `gcc` | 13 or newer | the toolchain differential test |
 | `tcc` | 0.9.28 or newer, built from the commit pinned in `eng/setup-dev.sh` into `/usr/local` | the `Debug` toolchain, the toolchain differential test |
-| `qemu-aarch64` and an aarch64 glibc sysroot | any | running `aarch64-linux-gnu` tests; the sysroot is `CDELTA_AARCH64_SYSROOT`, default `/usr/aarch64-linux-gnu` |
+| `qemu-aarch64` and an aarch64 glibc sysroot | any | running `aarch64-linux-gnu` tests; the sysroot is `CDELTA_SYSROOT_AARCH64_LINUX_GNU`, default `/usr/aarch64-linux-gnu` |
 | `wine` | 9 or newer | running `x86_64-windows-gnu` tests |
 | `zlib`, `sqlite3` and Vulkan development headers | any | the `zlib`, `sqlite` and `vulkan-headers` end to end cases |
 | `git`, `bash` | any | |
@@ -170,7 +170,7 @@ already allows.
 | Target | Command |
 |---|---|
 | the host | the program itself |
-| `aarch64-linux-gnu` on an x86_64 host | `qemu-aarch64 -L $CDELTA_AARCH64_SYSROOT <program>` |
+| `aarch64-linux-gnu` on an x86_64 host | `qemu-aarch64 -L $CDELTA_SYSROOT_AARCH64_LINUX_GNU <program>` |
 | `x86_64-windows-gnu` on Linux | `wine <program>.exe` |
 | any other | built, not run |
 
