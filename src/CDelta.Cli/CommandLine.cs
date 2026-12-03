@@ -13,9 +13,11 @@ internal sealed record CommandLine(
     bool Verbose,
     bool Time,
     IReadOnlyDictionary<string, string> BuildOptions,
-    string? Filter = null)
+    string? Filter = null,
+    bool Library = false)
 {
     public const string Usage =
         "usage: cdc <build|run|test|cimport> <project.csproj or files.cs> [--filter text] [--target t] [--mode m] [-o path] [--emit-c] [--dump-ir stage] "
-        + "[--toolchain name] [--option name=value] [--verbose] [--time] [--color mode] [-- args]";
+        + "[--toolchain name] [--option name=value] [--verbose] [--time] [--color mode] [-- args]\n"
+        + "       cdc init [--lib]";
 }

@@ -21,6 +21,11 @@ internal static class Program
             return InvalidInvocation;
         }
 
+        if (command.Command == "init")
+        {
+            return InitCommand.Run(Directory.GetCurrentDirectory(), command.Library);
+        }
+
         var runner = new ProcessRunner();
         ProjectPlan? plan = null;
         if (command.Files.Count == 1 && command.Files[0].EndsWith(".csproj", StringComparison.OrdinalIgnoreCase))
