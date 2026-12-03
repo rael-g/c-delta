@@ -1,3 +1,5 @@
+using CDelta.Core;
+
 namespace CDelta.Driver;
 
 public sealed record ProjectPlan(
@@ -21,7 +23,7 @@ public sealed record ProjectPlan(
     string? OutputType = null,
     string? LibraryKind = null,
     string Version = "1.0.0",
-    IReadOnlyDictionary<string, string>? BuildOptions = null)
+    IReadOnlyDictionary<string, BuildOption>? BuildOptions = null)
 {
     public string Directory => System.IO.Path.GetDirectoryName(ProjectPath)!;
 }

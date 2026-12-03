@@ -13,6 +13,7 @@ internal sealed partial class Interpreter
     private const int LittleEndian = 0;
     private const string UnknownTarget = "the target has no member of this enum";
     private const string UndefinedOption = "the build option is not defined";
+    private const string MistypedOption = "the build option is declared with another type";
     private const string UnconvertibleOption = "the build option does not convert to the requested type";
 
     private enum SystemMember
@@ -111,12 +112,17 @@ internal sealed partial class Interpreter
     {
         var type = new TypeId(_memory.ResolveType(Operand(body, frame, body.Args[rvalue.Args.Start], span), span));
         string name = System.Text.Encoding.UTF8.GetString(SliceBytes(Operand(body, frame, body.Args[rvalue.Args.Start + 1], span), span));
-        if (!facts.Options.TryGetValue(name, out string? text))
+        if (!facts.Options.TryGetValue(name, out BuildOption option))
         {
             throw new ComptimeError(DiagnosticCode.CD4014, UndefinedOption, span);
         }
 
-        return Converted(text, type) ?? throw new ComptimeError(DiagnosticCode.CD4014, UnconvertibleOption, span);
+        if (option.Type is { } declared && !BuildOptionTypes.Matches(_module, type, declared))
+        {
+            throw new ComptimeError(DiagnosticCode.CD4014, MistypedOption, span);
+        }
+
+        return Converted(option.Value, type) ?? throw new ComptimeError(DiagnosticCode.CD4014, UnconvertibleOption, span);
     }
 
     private Value? Converted(string text, TypeId type)

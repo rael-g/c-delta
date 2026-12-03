@@ -1,4 +1,5 @@
 using System.Text.Json;
+using CDelta.Core;
 using CDelta.Diagnostics;
 using CDelta.Toolchain;
 
@@ -45,7 +46,7 @@ public static class ProjectLoader
             Property(properties, "OutputType"),
             Property(properties, "LibraryKind"),
             Property(properties, "Version") ?? "1.0.0",
-            Entries(items, "BuildOption").ToDictionary(Identity, e => Metadata(e, "Value") ?? string.Empty, StringComparer.Ordinal));
+            Entries(items, "BuildOption").ToDictionary(Identity, e => new BuildOption(Metadata(e, "Value") ?? string.Empty, Metadata(e, "Type") is { Length: > 0 } type ? type : null), StringComparer.Ordinal));
     }
 
     private static string? Property(JsonElement properties, string name) =>

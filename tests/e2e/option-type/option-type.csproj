@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <Import Project="../../../sdk/CDelta.Sdk/Sdk/Sdk.props" />
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <CDeltaTarget>x86_64-linux-gnu</CDeltaTarget>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <BuildOption Include="Level" Value="High" Type="App.Level" />
+    <BuildOption Include="Name" Value="ab" Type="string" />
+    <BuildOption Include="Wide" Value="5" Type="System.Int64" />
+    <BuildOption Include="Free" Value="7" />
+  </ItemGroup>
+
+  <Import Project="../../../sdk/CDelta.Sdk/Sdk/Sdk.targets" />
+
+</Project>

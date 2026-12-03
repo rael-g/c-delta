@@ -52,12 +52,12 @@ public sealed class BuildPipeline(IProcessRunner runner, Func<string, string?> e
         return new BuildResult(failed ? CompileErrors : Success, failed ? null : output, messages);
     }
 
-    private static Dictionary<string, string> Merged(IReadOnlyDictionary<string, string>? project, IReadOnlyDictionary<string, string>? commandLine)
+    private static Dictionary<string, BuildOption> Merged(IReadOnlyDictionary<string, BuildOption>? project, IReadOnlyDictionary<string, string>? commandLine)
     {
-        var merged = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach ((string name, string value) in (project ?? new Dictionary<string, string>()).Concat(commandLine ?? new Dictionary<string, string>()))
+        var merged = new Dictionary<string, BuildOption>(project ?? new Dictionary<string, BuildOption>(), StringComparer.Ordinal);
+        foreach ((string name, string value) in commandLine ?? new Dictionary<string, string>())
         {
-            merged[name] = value;
+            merged[name] = merged.TryGetValue(name, out BuildOption declared) ? declared with { Value = value } : new BuildOption(value);
         }
 
         return merged;
