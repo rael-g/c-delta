@@ -62,6 +62,10 @@ internal sealed partial class Interpreter
                 return MakeUnion(body, frame, rvalue, span);
             case RvalueKind.Tag:
                 return TagOf(body, frame, rvalue, span);
+            case RvalueKind.ClosureMake:
+                return MakePair(Scalars.Encode(rvalue.CalleeId + 1, _target.PointerSize), Operand(body, frame, rvalue.A, span));
+            case RvalueKind.DynMake:
+                return MakePair(Operand(body, frame, rvalue.A, span), Scalars.Encode(rvalue.Aux + 1, _target.PointerSize));
             case RvalueKind.Intrinsic:
                 return IntrinsicCall(body, frame, id, rvalue, span);
             default:
@@ -82,18 +86,46 @@ internal sealed partial class Interpreter
             case CalleeKind.Direct:
                 return Call(new FunctionId(rvalue.CalleeId), arguments, span);
             case CalleeKind.Indirect:
-                Value target = Operand(body, frame, new OperandId(rvalue.CalleeId), span);
-                RequireDefined(target, span);
-                int function = (int)Scalars.Decode(target, 0, target.Size, false) - 1;
-                if (function < 0)
-                {
-                    throw new ComptimeError(DiagnosticCode.CD4007, NullDereference, span);
-                }
-
-                return Call(new FunctionId(function), arguments, span);
+                return Call(Callable(Operand(body, frame, new OperandId(rvalue.CalleeId), span), 0, span), arguments, span);
+            case CalleeKind.Closure:
+                Value closure = Operand(body, frame, new OperandId(rvalue.CalleeId), span);
+                arguments.Insert(0, closure.Part(_target.PointerSize, _target.PointerSize));
+                return Call(Callable(closure, 0, span), arguments, span);
+            case CalleeKind.Dyn:
+                Value held = Operand(body, frame, new OperandId(rvalue.CalleeId), span);
+                arguments.Insert(0, held.Part(0, _target.PointerSize));
+                return Call(Dispatched(held, rvalue.Aux, span), arguments, span);
             default:
                 throw new ComptimeError(DiagnosticCode.CD4010, NotAtComptime, span);
         }
+    }
+
+    private Value MakePair(Value first, Value second)
+    {
+        var pair = Value.Zero(2 * _target.PointerSize);
+        pair.Put(0, first);
+        pair.Put(_target.PointerSize, second);
+        return pair;
+    }
+
+    private int HandleAt(Value value, int offset, SourceSpan span)
+    {
+        Value part = value.Part(offset, _target.PointerSize);
+        RequireDefined(part, span);
+        int handle = (int)Scalars.Decode(part, 0, part.Size, false) - 1;
+        return handle >= 0 ? handle : throw new ComptimeError(DiagnosticCode.CD4007, NullDereference, span);
+    }
+
+    private FunctionId Callable(Value value, int offset, SourceSpan span) => new(HandleAt(value, offset, span));
+
+    private FunctionId Dispatched(Value dyn, int method, SourceSpan span)
+    {
+        ImplDecl impl = _module.Impls[HandleAt(dyn, _target.PointerSize, span)];
+        StringId name = IrTypes.FlatMethods(_module, impl.Interface)[method].Method.Name;
+        return Enumerable.Range(impl.Methods.Start, impl.Methods.Count)
+            .Select(index => _module.ImplMethods[index])
+            .First(item => item.Name == name)
+            .Function;
     }
 
     private Value Aggregate(Body body, Allocation[] frame, Rvalue rvalue, SourceSpan span)

@@ -9,6 +9,7 @@ internal sealed class Materializer(Module module, Target target, TypeLayouts lay
     private const int LengthSize = 4;
     private const string UndefinedResult = "a comptime result contains an undefined value";
     private const string PointerResult = "a comptime result holds a pointer";
+    private const string DynResult = "a comptime result holds an interface value";
     private const string UnionResult = "a comptime result holds a union";
 
     private readonly ModuleBuilder _builder = new(module);
@@ -32,6 +33,19 @@ internal sealed class Materializer(Module module, Target target, TypeLayouts lay
                 return _builder.IntConstant(type, Scalars.ToInt128(IntegerOf(value, module.Enums[node.A].Underlying, span)));
             case TypeKind.ErrorSet or TypeKind.AnyError:
                 return ErrorOf(value, type, span);
+            case TypeKind.Fn:
+                return FunctionOf(value, type, span);
+            case TypeKind.Closure:
+                if (interpreter.Memory.Resolve(Part(value, target.PointerSize, target.PointerSize, span), 0, span) is not null)
+                {
+                    throw new ComptimeError(DiagnosticCode.CD4006, PointerResult, span);
+                }
+
+                return FunctionOf(value, type, span);
+            case TypeKind.Dyn:
+                return Part(value, 0, value.Size, span).Bytes.All(item => item == 0)
+                    ? _builder.NullConstant(type)
+                    : throw new ComptimeError(DiagnosticCode.CD4006, DynResult, span);
             case TypeKind.Ptr:
                 return PointerOf(value, type, span);
             case TypeKind.Slice:
@@ -79,6 +93,13 @@ internal sealed class Materializer(Module module, Target target, TypeLayouts lay
         return code == 0
             ? _builder.IntConstant(type, 0)
             : _builder.ErrorConstant(type, interpreter.ErrorName(code));
+    }
+
+    private ConstId FunctionOf(Value value, TypeId type, SourceSpan span)
+    {
+        Value handle = Part(value, 0, target.PointerSize, span);
+        int function = (int)Scalars.Decode(handle, 0, handle.Size, false) - 1;
+        return function < 0 ? _builder.NullConstant(type) : _builder.FunctionConstant(type, new FunctionId(function));
     }
 
     private ConstId PointerOf(Value value, TypeId type, SourceSpan span)

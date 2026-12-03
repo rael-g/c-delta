@@ -3,9 +3,11 @@ namespace CDelta.Ir;
 internal sealed class TypeParser(Module module, ModuleBuilder builder)
 {
     private readonly List<string> _unresolved = [];
+    private readonly List<string> _unresolvedFunctions = [];
 
     public void ResolveAddresses()
     {
+        ResolveFunctions();
         for (int i = 0; i < module.Constants.Count; i++)
         {
             ConstNode node = module.Constants[i];
@@ -21,6 +23,26 @@ internal sealed class TypeParser(Module module, ModuleBuilder builder)
             }
 
             module.Constants[i] = node with { Value = global.Index };
+        }
+    }
+
+    private void ResolveFunctions()
+    {
+        for (int i = 0; i < module.Constants.Count; i++)
+        {
+            ConstNode node = module.Constants[i];
+            if (node.Kind != ConstKind.Function || node.Value >= 0)
+            {
+                continue;
+            }
+
+            string key = _unresolvedFunctions[-(int)node.Value - 1];
+            if (!module.FunctionsByKey.TryGetValue(key, out FunctionId function))
+            {
+                throw new IrParseException("unknown function " + key, 0);
+            }
+
+            module.Constants[i] = node with { Value = function.Index };
         }
     }
 
@@ -264,6 +286,18 @@ internal sealed class TypeParser(Module module, ModuleBuilder builder)
             }
 
             return builder.AggregateConstant(type, items);
+        }
+
+        if (cursor.TryWord("fn"))
+        {
+            string name = cursor.ReadReference();
+            if (module.FunctionsByKey.TryGetValue(name, out FunctionId named))
+            {
+                return builder.FunctionConstant(type, named);
+            }
+
+            _unresolvedFunctions.Add(name);
+            return builder.FunctionConstant(type, new FunctionId(-_unresolvedFunctions.Count));
         }
 
         if (cursor.TryChar('&'))

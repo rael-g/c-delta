@@ -952,6 +952,9 @@ public static partial class IrPrinter
             case ConstKind.Type:
                 text.Append("type ").Append(TypeText(module, new TypeId((int)constant.Value)));
                 break;
+            case ConstKind.Function:
+                text.Append("fn ").Append(Reference(module.Text(module.Functions[(int)constant.Value].Key)));
+                break;
             case ConstKind.Address:
                 text.Append('&').Append(Reference(module.Text(module.Globals[(int)constant.Value].Key)));
                 if (constant.Offset > 0)

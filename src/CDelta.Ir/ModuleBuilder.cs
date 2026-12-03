@@ -79,6 +79,9 @@ public sealed class ModuleBuilder(Module module)
     public ConstId AddressConstant(TypeId type, GlobalId global, int offset) =>
         Module.Constant(new ConstNode(ConstKind.Address, type, global.Index, BytesId.None, TypeListId.None, offset));
 
+    public ConstId FunctionConstant(TypeId type, FunctionId function) =>
+        Module.Constant(new ConstNode(ConstKind.Function, type, function.Index, BytesId.None, TypeListId.None));
+
     public ConstId UndefConstant(TypeId type) => Module.Constant(new ConstNode(ConstKind.Undef, type, 0, BytesId.None, TypeListId.None));
 
     public GlobalId DeclareGlobal(

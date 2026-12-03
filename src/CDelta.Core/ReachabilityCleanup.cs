@@ -33,18 +33,61 @@ internal static class ReachabilityCleanup
             }
         }
 
+        var constants = new HashSet<int>();
+        var initializers = new Stack<int>();
+
+        void Global(int index)
+        {
+            if (globals.Add(index))
+            {
+                initializers.Push(index);
+            }
+        }
+
+        void Constant(int index)
+        {
+            ConstNode node = module.Constants[index];
+            if (node.Kind == ConstKind.Address)
+            {
+                constants.Add(index);
+                Global((int)node.Value);
+            }
+            else if (node.Kind == ConstKind.Function)
+            {
+                constants.Add(index);
+                Function((int)node.Value);
+            }
+            else if (node.Kind == ConstKind.Aggregate)
+            {
+                foreach (int item in module.TypeLists[node.Items.Index])
+                {
+                    Constant(item);
+                }
+            }
+        }
+
         for (int i = 0; i < module.Globals.Count; i++)
         {
             if (module.Globals[i].Linkage == LinkageKind.Export)
             {
-                globals.Add(i);
+                Global(i);
             }
         }
 
-        while (pending.Count > 0)
+        while (pending.Count > 0 || initializers.Count > 0)
         {
-            Body? body = module.Bodies[pending.Pop()];
-            if (body is null)
+            if (initializers.Count > 0)
+            {
+                ConstId initializer = module.Globals[initializers.Pop()].Initializer;
+                if (!initializer.IsNone)
+                {
+                    Constant(initializer.Index);
+                }
+
+                continue;
+            }
+
+            if (module.Bodies[pending.Pop()] is not { } body)
             {
                 continue;
             }
@@ -55,6 +98,10 @@ internal static class ReachabilityCleanup
                 if (body.Operands[index] is { Kind: OperandKind.FnRef } reference)
                 {
                     Function(reference.A);
+                }
+                else if (body.Operands[index] is { Kind: OperandKind.Const } operand)
+                {
+                    Constant(operand.A);
                 }
             }
 
@@ -80,65 +127,20 @@ internal static class ReachabilityCleanup
             {
                 if (body.Places[index] is { Base: PlaceBase.Global } place)
                 {
-                    globals.Add(place.Id);
+                    Global(place.Id);
                 }
             }
         }
 
-        var constants = new HashSet<int>();
-        foreach (int index in functions)
-        {
-            if (module.Bodies[index] is not { } body)
-            {
-                continue;
-            }
-
-            foreach (int used in new UsedParts(body).Operands)
-            {
-                if (body.Operands[used] is { Kind: OperandKind.Const } operand)
-                {
-                    Collect(module, new ConstId(operand.A), constants, globals);
-                }
-            }
-        }
-
-        var initialized = new HashSet<int>();
-        while (globals.Except(initialized).ToList() is { Count: > 0 } added)
-        {
-            foreach (int index in added)
-            {
-                initialized.Add(index);
-                ConstId initializer = module.Globals[index].Initializer;
-                if (!initializer.IsNone)
-                {
-                    Collect(module, initializer, constants, globals);
-                }
-            }
-        }
-
+        int functionCount = module.Functions.Count;
         Compact(module, functions, globals, impls);
-        Dictionary<int, int> moved = Renumber(globalCount, globals);
+        Dictionary<int, int> movedGlobals = Renumber(globalCount, globals);
+        Dictionary<int, int> movedFunctions = Renumber(functionCount, functions);
         foreach (int index in constants)
         {
             ConstNode node = module.Constants[index];
+            Dictionary<int, int> moved = node.Kind == ConstKind.Address ? movedGlobals : movedFunctions;
             module.Constants[index] = node with { Value = moved[(int)node.Value] };
-        }
-    }
-
-    private static void Collect(Module module, ConstId id, HashSet<int> addresses, HashSet<int> globals)
-    {
-        ConstNode node = module.Constants[id.Index];
-        if (node.Kind == ConstKind.Address)
-        {
-            addresses.Add(id.Index);
-            globals.Add((int)node.Value);
-        }
-        else if (node.Kind == ConstKind.Aggregate)
-        {
-            foreach (int item in module.TypeLists[node.Items.Index])
-            {
-                Collect(module, new ConstId(item), addresses, globals);
-            }
         }
     }
 

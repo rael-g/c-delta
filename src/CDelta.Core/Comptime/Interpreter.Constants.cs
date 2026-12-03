@@ -20,6 +20,10 @@ internal sealed partial class Interpreter
                 return Scalars.Encode((BigInteger)node.Value, size);
             case ConstKind.Type:
                 return _memory.TypeHandle((int)node.Value);
+            case ConstKind.Function:
+                var function = Value.Zero(size);
+                function.Put(0, Scalars.Encode((BigInteger)node.Value + 1, _target.PointerSize));
+                return function;
             case ConstKind.Address:
                 Allocation addressed = GlobalAllocation(new GlobalId((int)node.Value), SourceSpan.None);
                 return _memory.Handle(new Pointer(addressed.Id, node.Offset));

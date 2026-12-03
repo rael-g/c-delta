@@ -32,6 +32,10 @@ internal static class CConstants
                 return "((" + type + ")" + StringLiteral(module.Bytes[constant.Bytes.Index]) + ")";
             case ConstKind.Aggregate:
                 return "(" + type + ")" + Initializer(module, names, id);
+            case ConstKind.Function:
+                return module.Types[constant.Type.Index].Kind == TypeKind.Closure
+                    ? "((" + type + ")" + Initializer(module, names, id) + ")"
+                    : "((" + type + ")" + names.Function(new FunctionId((int)constant.Value)) + ")";
             case ConstKind.Address:
                 return "((" + type + ")((const char*)&" + names.Global(new GlobalId((int)constant.Value)) + " + " + constant.Offset + "))";
             default:
@@ -116,8 +120,10 @@ internal static class CConstants
                 }
 
                 return text.Append(" }").ToString();
+            case ConstKind.Function when node.Kind == TypeKind.Closure:
+                return "{ .fn = (cd_fn)" + names.Function(new FunctionId((int)constant.Value)) + ", .ctx = 0 }";
             case ConstKind.Null:
-                return node.Kind == TypeKind.Slice ? "{ 0 }" : "0";
+                return node.Kind is TypeKind.Slice or TypeKind.Closure or TypeKind.Dyn ? "{ 0 }" : "0";
             default:
                 return Spell(module, names, id);
         }
