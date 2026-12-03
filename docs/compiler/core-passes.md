@@ -138,10 +138,11 @@ of the source set is a compiler bug, since `CD3002` already rejected it in the s
   `global synthetic:error_names[errcode e]` into a temp, runs `intrinsic error.report(name)`, and
   returns `1`. This pass runs after pass 4, so it writes the index itself.
 - A test build gets a synthetic `Main`. With `--run <name>` it runs that test alone and exits `0`
-  when it passes and `1` when it returns an error; a panic exits as panics do. With `--list` it
-  prints the names. With no argument it runs every test in order, prints each name and result, and
-  exits `1` if any failed, which is how a target without processes runs them. Tests are sorted by
-  name.
+  when it passes and `1` when it returns an error, after writing `error: <name>` to standard error;
+  a panic exits as panics do, and an unknown name exits `2`. With `--list` it prints the names, one
+  per line. With no argument it runs every test and prints the lines of `cdc test`
+  ([../language/modules-build.md](../language/modules-build.md#tests)), exiting `1` if any failed,
+  which is how a target without processes runs them. Tests are in ordinal order of their names.
 
 ## 6. Layout
 

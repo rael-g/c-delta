@@ -323,12 +323,16 @@ static class ParseTests
 }
 ```
 
-- A test is a `static` method with `[Test]`, no parameters, returning `void` or `Result`. A
-  `[Theory]` has parameters and runs once per case: each `[InlineData]` gives the arguments of one
-  case, and `[MemberData(nameof(Cases))]` names a `static readonly` array whose elements are cases,
-  a tuple of the arguments or the argument itself for one parameter. Each case is reported as its
-  own test, named with its arguments. A test with the wrong form, or a case whose values do not
-  convert to the parameters, is `CD0013`.
+- A test is a `static` method with `[Test]`, no parameters, returning `void` or any `Result` type,
+  whose value is discarded. A `[Theory]` has parameters and runs once per case: each
+  `[InlineData]` gives the arguments of one case, and `[MemberData(nameof(Cases))]` names a
+  `static readonly` array whose elements are cases, a tuple of the arguments or the argument itself
+  for one parameter. A generic method, a method of a generic type, a local function, or any other
+  form, and a case whose values do not convert to the parameters, are `CD0013`.
+- The name of a test is the fully qualified name of its method, nested types joined by `.`:
+  `Parser.Tests.ParseTests.DecimalDigits`, or `Program.Name` for a method of the class of
+  top-level statements. A case of a theory adds its arguments written as C# literals:
+  `ParseTests.DecimalValues("7", 7)`. Tests are run and listed in ordinal order of their names.
 - Tests live beside the code they test, in the same file and even the same type, where they see
   its private members; or in a test project, a package with `IsTestProject` that references the
   package under test and sees only its public surface. There is no `InternalsVisibleTo`: a test
@@ -341,6 +345,11 @@ static class ParseTests
   once per test with `--run <name>`, through the `TestRunner` when there is one, and reads its
   output and exit code, so the executable holds no code to start processes. Otherwise all tests run
   in one process and the runner stops at the first panic.
+- `cdc test` prints one line per test on standard output, `ok <name>` or `fail <name>`, followed for
+  a failure by what the test wrote to standard error (the error name, or the panic message and
+  trace), then `<n> passed, <m> failed`, with `, <k> not run` when a target has no runner. It exits
+  `0` when nothing failed or was left not run, also when there are no tests or the filter matches
+  none, `1` for compile errors or a failed or not run test, and `2` for an invalid invocation.
 - `[Test(Panics = "text")]` passes only when the test panics with a message containing the text.
   Where tests share one process it is reported as skipped.
 - `Assert` of `Std.Testing` keeps the names of xUnit: `True`, `False`, `Equal`, `NotEqual`, `Null`

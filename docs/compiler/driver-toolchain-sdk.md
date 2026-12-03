@@ -134,6 +134,12 @@ been answered for each.
 
 Exit codes: `0` success, `1` compile errors, `2` invalid invocation, `3` internal error.
 
+`cdc init` creates, in the current directory, `<directory>.csproj` with
+`Sdk="CDelta.Sdk/<version>"` of the running `cdc`, `OutputType` `Exe` (or `Library` with `--lib`),
+`Program.cs` with an empty `static void Main()` (or `Library.cs` with an empty `public static class`
+named after the directory), and a `.gitignore` of `bin/` and `obj/`. A file of these that already
+exists is `CD0001` and nothing is written.
+
 Diagnostics are printed as `path(line,col): error CD1001: message`, the format MSBuild and every
 C# IDE parse.
 
@@ -232,12 +238,16 @@ architecture and OS from the .NET runtime; on Linux the ABI is `musl` when a fil
 
 ## Before the SDK package
 
-Until M7 the SDK exists only as files in `sdk/CDelta.Sdk/Sdk/`. A CΔ project in this repository
-(the std, samples, end to end cases) starts with `<Project>` and imports `Sdk.props` and
-`Sdk.targets` by relative path. Before M7 these files contain the `Sdk.props` settings below and
-only the `CDeltaImports` target, which runs the `cdc` built in `artifacts/`. `dotnet build` on such
-a project therefore checks it (Roslyn and the analyzer) and produces no native output; `cdc build`
-produces it.
+Until M7 the SDK exists only as files in `sdk/CDelta.Sdk/Sdk/`. From the first step of M7 the
+build also packs it, with `cdc`, the corelib, the std and the analyzer, into
+`artifacts/packages/CDelta.Sdk.<version>.nupkg`, which the end to end cases restore through a
+`nuget.config` naming that directory; the metadata for publishing comes with NuGet packaging.
+
+A CΔ project in this repository (the std, samples, end to end cases) starts with `<Project>` and
+imports `Sdk.props` and `Sdk.targets` by relative path. Before M7 these files contain the
+`Sdk.props` settings below and only the `CDeltaImports` target, which runs the `cdc` built in
+`artifacts/`. `dotnet build` on such a project therefore checks it (Roslyn and the analyzer) and
+produces no native output; `cdc build` produces it.
 
 ## The MSBuild SDK
 

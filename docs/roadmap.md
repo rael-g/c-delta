@@ -168,7 +168,7 @@ Accepted when: `comptime` conformance passes; differential tests pass.
 
 In this order, each step tested by the ones before it:
 
-1. `CDelta.Sdk`, `cdc init`, and tests
+1. `CDelta.Sdk` packed into a local package, `cdc init`, and tests
    ([language/modules-build.md](language/modules-build.md#tests)): `[Test]` beside the code and in
    test projects, `cdc test`, a process per test, `--filter`, `CD0013`; until `Std.Testing` exists,
    a test fails by returning an error or panicking.
