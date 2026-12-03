@@ -22,6 +22,8 @@ public readonly struct TypeInfo
 
     public readonly ReadOnlySpan<AttributeInfo> Attributes;
 
+    public readonly ReadOnlySpan<MethodInfo> Methods;
+
     public readonly ReadOnlySpan<TypeInfo> TypeArguments;
 
     public TypeInfo Element() => throw null;

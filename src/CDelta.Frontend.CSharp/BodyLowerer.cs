@@ -1585,6 +1585,13 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
             return LowerArgumentValue(invocation, frontend.Types.Map(target.TypeArguments[0], location), span);
         }
 
+        if (target is { Name: "As", ContainingType: { Name: TypeMapper.MethodInfoName, ContainingNamespace.Name: "CDelta" } })
+        {
+            TypeId bound = frontend.Types.Map(target.TypeArguments[0], location);
+            OperandId described = LowerValue(invocation.Instance!);
+            return Emit(bound, _f.Intrinsic(IrTyper.MethodInfoAsIntrinsic, [described, _f.Const(_builder.TypeConstant(bound))]), span);
+        }
+
         if (target.ContainingType.ToDisplayString() == "System.Runtime.CompilerServices.Unsafe" && LowerUnsafe(invocation, target, span) is { } raw)
         {
             return raw;

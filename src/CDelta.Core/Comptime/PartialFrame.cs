@@ -1,8 +1,9 @@
+using CDelta.Diagnostics;
 using CDelta.Ir;
 
 namespace CDelta.Core.Comptime;
 
-internal sealed class PartialFrame(Module module, Body body, SafetyOverride safety, Interpreter interpreter, Materializer materializer)
+internal sealed class PartialFrame(Module module, Body body, SafetyOverride safety, Interpreter interpreter, Materializer materializer, IComptimeHost host)
 {
     private const int NoLocal = -1;
     private readonly Dictionary<int, Allocation> _slots = [];
@@ -15,7 +16,18 @@ internal sealed class PartialFrame(Module module, Body body, SafetyOverride safe
             return null;
         }
 
-        return Attempt(() => interpreter.Evaluate(body, Load(known, Reads(id, known)), id, safety, span));
+        return Attempt(() =>
+        {
+            try
+            {
+                return interpreter.Evaluate(body, Load(known, Reads(id, known)), id, safety, span);
+            }
+            catch (ComptimeError error) when (error.Code == DiagnosticCode.CD4011)
+            {
+                host.Unbound(span);
+                throw;
+            }
+        });
     }
 
     public Value? Read(IReadOnlyDictionary<int, Value> known, OperandId operand, SourceSpan span)
@@ -105,7 +117,8 @@ internal sealed class PartialFrame(Module module, Body body, SafetyOverride safe
             or RvalueKind.SizeOf or RvalueKind.AlignOf or RvalueKind.OffsetOf or RvalueKind.HasPayload
             or RvalueKind.OptionalSome or RvalueKind.OptionalNone or RvalueKind.Tag => true,
         RvalueKind.Intrinsic => module.Strings[rvalue.Aux].StartsWith(IrTyper.TypeInfoPrefix, StringComparison.Ordinal)
-            || module.Strings[rvalue.Aux].StartsWith(IrTyper.BuiltinPrefix, StringComparison.Ordinal),
+            || module.Strings[rvalue.Aux].StartsWith(IrTyper.BuiltinPrefix, StringComparison.Ordinal)
+            || module.Strings[rvalue.Aux] == IrTyper.MethodInfoAsIntrinsic,
         _ => false,
     };
 

@@ -9,6 +9,9 @@ internal sealed partial class TypeMapper(ModuleBuilder builder, Func<Location, S
     private const string Language = "csharp";
     private const string ArgumentConstantField = "constant";
     public const string ArgumentInfoName = "ArgumentInfo";
+    public const string MethodInfoName = "MethodInfo";
+    private const string DeclaringTypeField = "declaring";
+    private const string MethodIndexField = "index";
     private const int SequentialLayout = 0;
     private const int ExplicitLayout = 2;
     private const int AutoLayout = 3;
@@ -64,7 +67,9 @@ internal sealed partial class TypeMapper(ModuleBuilder builder, Func<Location, S
     }
 
     private static bool IsReflectionStruct(INamedTypeSymbol type) =>
-        type is { Name: "FieldInfo" or "EnumMemberInfo" or "AttributeInfo" or ArgumentInfoName, ContainingNamespace.Name: "CDelta", ContainingType: null };
+        type is { Name: "FieldInfo" or "EnumMemberInfo" or "AttributeInfo" or "ParameterInfo" or ArgumentInfoName or MethodInfoName, ContainingNamespace.Name: "CDelta", ContainingType: null };
+
+    public INamedTypeSymbol? SymbolOf(StructId structure) => _structs.FirstOrDefault(entry => entry.Value == structure).Key;
 
     public StructId StructOf(INamedTypeSymbol type, Location location)
     {
@@ -118,6 +123,12 @@ internal sealed partial class TypeMapper(ModuleBuilder builder, Func<Location, S
         {
             TypeId pointer = builder.Pointer(builder.Primitive(TypeKind.Void), TypeFlags.Nullable);
             fields.Add(new FieldDecl(module.Intern(ArgumentConstantField), pointer, IdRange.Empty, FieldDecl.NoBits, FieldDecl.NoOffset, FieldDecl.NoBitOffset));
+        }
+
+        if (type.Name == MethodInfoName && IsReflectionStruct(type))
+        {
+            fields.Add(new FieldDecl(module.Intern(DeclaringTypeField), builder.Primitive(TypeKind.ComptimeTypeInfo), IdRange.Empty, FieldDecl.NoBits, FieldDecl.NoOffset, FieldDecl.NoBitOffset));
+            fields.Add(new FieldDecl(module.Intern(MethodIndexField), builder.Primitive(TypeKind.I32), IdRange.Empty, FieldDecl.NoBits, FieldDecl.NoOffset, FieldDecl.NoBitOffset));
         }
 
         builder.DefineFields(id, fields);

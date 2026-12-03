@@ -180,6 +180,24 @@ internal sealed class ModuleRemapper(Module source, Module destination)
         return created;
     }
 
+    public StructId? Origin(StructId mapped)
+    {
+        if (Instances.TryGetValue(mapped, out (StructId Source, IReadOnlyList<TypeId> Arguments) instance))
+        {
+            return instance.Source;
+        }
+
+        foreach ((int original, StructId created) in _structs)
+        {
+            if (created == mapped)
+            {
+                return new StructId(original);
+            }
+        }
+
+        return null;
+    }
+
     public IdRange CopyAttributes(IdRange attributes)
     {
         var copied = new List<(string Name, TypeId Type, IReadOnlyList<(string? Name, ConstId Value)> Arguments)>();

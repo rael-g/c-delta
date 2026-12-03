@@ -146,6 +146,21 @@ public sealed class CSharpFrontend : IBodyProvider
 
     internal void ReserveSymbol() => _symbols.Add(null!);
 
+    public ImmutableArray<FunctionId> Methods(StructId structure)
+    {
+        if (_types.SymbolOf(structure) is not { } type || !type.Locations.Any(location => location.IsInSource))
+        {
+            return [];
+        }
+
+        return
+        [
+            .. type.GetMembers().OfType<IMethodSymbol>()
+                .Where(method => method is { MethodKind: MethodKind.Ordinary or MethodKind.ExplicitInterfaceImplementation, IsGenericMethod: false, IsImplicitlyDeclared: false })
+                .Select(method => Declare(method, [])),
+        ];
+    }
+
     public Body? Lower(FunctionId function)
     {
         if (Primitives.Owns(function))

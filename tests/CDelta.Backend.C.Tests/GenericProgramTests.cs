@@ -216,5 +216,7 @@ public sealed class GenericProgramTests
     private sealed class ModuleBodies(Module module) : IBodyProvider
     {
         public Body? Lower(FunctionId function) => module.Bodies[function.Index];
+
+        public System.Collections.Immutable.ImmutableArray<FunctionId> Methods(StructId structure) => [];
     }
 }

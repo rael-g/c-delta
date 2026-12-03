@@ -10,6 +10,14 @@ public sealed class ComptimeEvaluatorTests
 
     private sealed class ModuleHost(Module module) : IComptimeHost
     {
+        public IReadOnlyList<ReflectedMethod> MethodsOf(StructId structure) => [];
+
+        public FunctionId Bind(StructId declaring, int method, TypeId delegateType, SourceSpan span) => FunctionId.None;
+
+        public void Unbound(SourceSpan span)
+        {
+        }
+
         public IReadOnlyList<TypeId> TypeArgumentsOf(StructId structure) => [];
 
         public Body? BodyOf(FunctionId function) => module.Bodies[function.Index];

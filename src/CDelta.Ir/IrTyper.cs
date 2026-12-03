@@ -30,10 +30,14 @@ public static class IrTyper
     public const string TypeInfoFieldsIntrinsic = TypeInfoPrefix + "fields";
     public const string TypeInfoMembersIntrinsic = TypeInfoPrefix + "members";
     public const string TypeInfoAttributesIntrinsic = TypeInfoPrefix + "attributes";
+    public const string TypeInfoMethodsIntrinsic = TypeInfoPrefix + "methods";
+    public const string MethodInfoPrefix = "methodinfo.";
+    public const string MethodInfoAsIntrinsic = MethodInfoPrefix + "as";
     public const string TypeInfoTypeArgumentsIntrinsic = TypeInfoPrefix + "typeargs";
     public const string FieldInfoKey = "CDelta.FieldInfo";
     public const string EnumMemberInfoKey = "CDelta.EnumMemberInfo";
     public const string AttributeInfoKey = "CDelta.AttributeInfo";
+    public const string MethodInfoKey = "CDelta.MethodInfo";
     public const string TypeKindEnumKey = "CDelta.TypeKind";
 
     private static TypeId SliceOfStruct(Module module, string key)
@@ -254,6 +258,11 @@ public static class IrTyper
                         return SliceOfStruct(module, EnumMemberInfoKey);
                     case TypeInfoAttributesIntrinsic:
                         return SliceOfStruct(module, AttributeInfoKey);
+                    case TypeInfoMethodsIntrinsic:
+                        return SliceOfStruct(module, MethodInfoKey);
+                    case MethodInfoAsIntrinsic:
+                        Operand delegated = body.Operands[body.Args[r.Args.Start + 1].Index];
+                        return delegated.Kind == OperandKind.Const ? new TypeId((int)module.Constants[delegated.A].Value) : TypeId.None;
                     case TypeInfoKindIntrinsic:
                         return module.EnumsByKey.TryGetValue(TypeKindEnumKey, out EnumId kinds) ? new ModuleBuilder(module).EnumType(kinds) : TypeId.None;
                     case TypeInfoNameIntrinsic:

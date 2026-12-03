@@ -14,6 +14,12 @@ internal sealed partial class Interpreter
     private const string NamedArgumentsMember = "NamedArguments";
     private const string AttributesMember = "Attributes";
     private const string ArgumentConstantMember = "constant";
+    private const string IsStaticMember = "IsStatic";
+    private const string ReturnTypeMember = "ReturnType";
+    private const string ParametersMember = "Parameters";
+    private const string IsComptimeMember = "IsComptime";
+    private const string DeclaringMember = "declaring";
+    private const string IndexMember = "index";
     private const string NoSuchMember = "the type has no such member";
 
     private enum ReflectedKind
@@ -43,6 +49,8 @@ internal sealed partial class Interpreter
                 return Described(result, FieldsOf(type));
             case IrTyper.TypeInfoMembersIntrinsic:
                 return Described(result, MembersOf(type));
+            case IrTyper.TypeInfoMethodsIntrinsic:
+                return Described(result, MethodsOf(type, result));
             case IrTyper.TypeInfoAttributesIntrinsic:
                 return Attributed(result, AttributesOfType(node));
             case IrTyper.TypeInfoTypeArgumentsIntrinsic:
@@ -90,6 +98,68 @@ internal sealed partial class Interpreter
 
         return items;
     }
+
+    private List<Dictionary<string, Value>> MethodsOf(TypeId type, TypeId slice)
+    {
+        var items = new List<Dictionary<string, Value>>();
+        TypeNode node = _module.Types[type.Index];
+        if (node.Kind != TypeKind.Struct)
+        {
+            return items;
+        }
+
+        IReadOnlyList<ReflectedMethod> methods = _host.MethodsOf(new StructId(node.A));
+        StructDecl info = _module.Structs[_module.Types[_module.Types[slice.Index].A].A];
+        for (int i = 0; i < methods.Count; i++)
+        {
+            ReflectedMethod method = methods[i];
+            items.Add(new Dictionary<string, Value>
+            {
+                [NameMember] = ByteSlice(System.Text.Encoding.UTF8.GetBytes(method.Name)),
+                [IsStaticMember] = Scalars.Encode(method.IsStatic ? 1 : 0, 1),
+                [ReturnTypeMember] = _memory.TypeHandle(method.Return.Index),
+                [ParametersMember] = ParametersOf(FieldType(info, ParametersMember), method),
+                [AttributesMember] = Attributed(FieldType(info, AttributesMember), method.Attributes),
+                [DeclaringMember] = _memory.TypeHandle(type.Index),
+                [IndexMember] = Scalars.Encode(i, SliceLengthSize),
+            });
+        }
+
+        return items;
+    }
+
+    private TypeId FieldType(StructDecl declaration, string name) =>
+        Enumerable.Range(declaration.Fields.Start, declaration.Fields.Count)
+            .Select(index => _module.Fields[index])
+            .First(field => _module.Text(field.Name) == name)
+            .Type;
+
+    private Value ParametersOf(TypeId slice, ReflectedMethod method) => Described(slice,
+    [
+        .. method.Parameters.Select(parameter => new Dictionary<string, Value>
+        {
+            [NameMember] = ByteSlice(System.Text.Encoding.UTF8.GetBytes(parameter.Name)),
+            [TypeMember] = _memory.TypeHandle(parameter.Type.Index),
+            [IsComptimeMember] = Scalars.Encode(parameter.IsComptime ? 1 : 0, 1),
+        }),
+    ]);
+
+    private Value BoundDelegate(Value method, TypeId info, TypeId delegateType, SourceSpan span)
+    {
+        _layouts.OfStruct(new StructId(_module.Types[info.Index].A));
+        StructDecl declaration = _module.Structs[_module.Types[info.Index].A];
+        FieldDecl declaring = Named(declaration, DeclaringMember);
+        FieldDecl index = Named(declaration, IndexMember);
+        var type = new TypeId(_memory.ResolveType(method.Part(declaring.Offset, _target.PointerSize), span));
+        int position = (int)Scalars.Decode(method.Part(index.Offset, SliceLengthSize), 0, SliceLengthSize, true);
+        FunctionId thunk = _host.Bind(new StructId(_module.Types[type.Index].A), position, delegateType, span);
+        return ConstantValue(new ModuleBuilder(_module).FunctionConstant(delegateType, thunk));
+    }
+
+    private FieldDecl Named(StructDecl declaration, string name) =>
+        Enumerable.Range(declaration.Fields.Start, declaration.Fields.Count)
+            .Select(index => _module.Fields[index])
+            .First(field => _module.Text(field.Name) == name);
 
     private List<Dictionary<string, Value>> MembersOf(TypeId type)
     {

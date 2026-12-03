@@ -11,4 +11,10 @@ public interface IComptimeHost
     GlobalId EmbeddedFile(string path, SourceSpan span);
 
     IReadOnlyList<TypeId> TypeArgumentsOf(StructId structure);
+
+    IReadOnlyList<ReflectedMethod> MethodsOf(StructId structure);
+
+    FunctionId Bind(StructId declaring, int method, TypeId delegateType, SourceSpan span);
+
+    void Unbound(SourceSpan span);
 }

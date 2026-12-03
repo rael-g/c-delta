@@ -130,6 +130,12 @@ public sealed partial class Instantiator : IComptimeHost
                 }
 
                 string intrinsic = _destination.Strings[call.Aux];
+                if (intrinsic == IrTyper.MethodInfoAsIntrinsic && _unbound.Remove(statement.Span))
+                {
+                    Report(DiagnosticCode.CD4011, statement.Span, _destination.Functions[i].Span);
+                    continue;
+                }
+
                 bool compileError = intrinsic == IrTyper.CompileErrorIntrinsic;
                 if (!compileError && intrinsic != IrTyper.EmbedIntrinsic && !intrinsic.StartsWith(IrTyper.BuiltinPrefix, StringComparison.Ordinal))
                 {
