@@ -78,7 +78,8 @@ assembly for the IDE. The format is in [../compiler/driver-toolchain-sdk.md](../
 ### Source references
 
 A `SourceReference` item names an archive (`.tar.gz`, `.tar.xz`, `.zip`) or a `git+https://...#<commit>`
-URL and the SHA-256 of its content (D164). It is downloaded once into a cache addressed by that
+URL and the SHA-256 of its content (D164). A `file://` URL names a local archive, as tests and
+offline mirrors use. It is downloaded once into a cache addressed by that
 hash; the hash is its lock, and content that does not match is `CD0010`. A single directory at the
 top of an archive is removed, so the content root is what that directory holds.
 
@@ -122,6 +123,8 @@ the reference that brings it says with `Linkage`:
   linked into two binaries; one that a nearer reference makes `Static` is `CD0001`.
 - A `Static` library with `PkgConfig` is resolved with `pkg-config --static`, so the libraries it
   needs privately are linked too.
+- `pkg-config` is asked only when the target is the host, or when a `PkgConfigPath` holds files
+  for the target; otherwise a `PkgConfig` that decides the link is `CD0001`.
 - A shared library the build produces, or finds through a `NativeLibraryDir` item or a
   `PkgConfigPath` directory, is copied next to the output, `lib/` of a library's prefix or `bin/`
   on Windows, and the output finds it there: `$ORIGIN` on Linux, `@loader_path` on macOS, and the

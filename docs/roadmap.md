@@ -166,20 +166,31 @@ Accepted when: `comptime` conformance passes; differential tests pass.
 
 ## M7: Std and SDK
 
-- The first version of the std ([std.md](std.md#first-version)), with its own tests, including the
-  `string` members of `Std.Text` and the incidental growth panics of D026.
-- `CDelta.Sdk`, `cdc test`, `cdc init`, package format, NuGet packaging, the `CDelta.Cli` tool.
-- Tests ([language/modules-build.md](language/modules-build.md#tests)): `[Test]` beside the code
-  and in test projects, `Assert`, a process per test, `Testing.Allocator`, `--filter`, `CD0013`.
-- Cross compilation to every tier 1 target and the `auto` order of toolchains (D108).
-- Dependencies (D164, D185): the `CDelta` package type, lock files, `SourceReference` by URL and
-  hash or by `Path`, with recipes for C, `PkgConfig` on `NativeLibrary`, the
-  [linkage](language/modules-build.md#linkage) `Static` and `System`, `cdc add`, `cdc remove`,
-  `cdc publish`, `CD0010`.
+In this order, each step tested by the ones before it:
 
-Accepted when: `sdk` and `cross` end to end cases pass; the std's tests pass in all modes; a
-sample project opens in VS Code with completion and CΔ diagnostics; the `deps` end to end case
-builds a program with zlib from a `SourceReference` and a system library through `PkgConfig`; the
+1. `CDelta.Sdk`, `cdc init`, and tests
+   ([language/modules-build.md](language/modules-build.md#tests)): `[Test]` beside the code and in
+   test projects, `cdc test`, a process per test, `--filter`, `CD0013`; until `Std.Testing` exists,
+   a test fails by returning an error or panicking.
+2. The first version of the std ([std.md](std.md#first-version)), with its own tests, including the
+   `string` members of `Std.Text`, the formatting and hashing of [std.md](std.md#formatting), the
+   incidental growth panics of D026, `Std.Testing` with `Assert` and `Testing.Allocator`. The
+   comptime cost of the Unicode tables is measured: if it adds more than one second to a build,
+   comptime results are cached in the intermediate directory, keyed by the function, its
+   arguments and the content of the files it embeds.
+3. Cross compilation to every tier 1 target, the `auto` order of toolchains (D108) over the
+   `clang` and `zig` providers, and `cdc test --target` with the `TestRunner` of each tier 1
+   target.
+4. Dependencies (D164, D185): lock files, `SourceReference` by URL and hash or by `Path`, with
+   recipes for C, `PkgConfig` on `NativeLibrary`, the [linkage](language/modules-build.md#linkage)
+   `Static` and `System`, `cdc add`, `cdc remove`, `CD0010`.
+5. The package format with the `CDelta` package type, NuGet packaging, `cdc publish`, the
+   `CDelta.Cli` tool.
+
+Accepted when: `sdk` and `cross` end to end cases pass; the std's tests pass in all modes on every
+tier 1 target, the aarch64 and Windows ones under their runners from a Linux host; a sample project
+opens in VS Code with completion and CΔ diagnostics; the `deps` end to end case builds a program
+with zlib from a `SourceReference` to a local archive and a system library through `PkgConfig`; the
 `test` end to end case runs tests beside the code and in a test project, and a failed assertion
 reports both values and the line of the call.
 
@@ -274,16 +285,14 @@ The rest of [tests](language/modules-build.md#tests).
 - `[Theory]` with `[InlineData]` and `[MemberData]`, and `[Test(Panics = ...)]`.
 - `Testing.Executable` and `Testing.TempDir` for integration tests.
 - References with `Test="true"` and `CD0014`.
-- `cdc test --target` with `TestRunner`.
 - `cdc test --list`, `--json` and `--report junit`, and the test adapter of the SDK.
 - `CDelta.Testing.Substitutes` ([packages-parity.md](packages-parity.md#testing)): a substitute of
   an interface answers every method with its default until the test configures it, and records
   each call for the test to check.
 
 Accepted when: the `test` end to end case runs a theory, an expected panic and a test of an
-executable; the C library of a `Test` reference is absent from a non-test build; the tests of the
-aarch64 and Windows targets run under their runners from a Linux host; VS Code lists and runs a
-test.
+executable; the C library of a `Test` reference is absent from a non-test build; VS Code lists and
+runs a test.
 
 ### Build speed
 

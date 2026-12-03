@@ -55,7 +55,7 @@ plus a thin hand-written layer where the semantics need it. Its public surface s
 
 | Module | Contents | Built on |
 |---|---|---|
-| `Std.Mem` | `Copy`, `Set`, `Eql`; extension members on `Span<T>` and `ReadOnlySpan<T>` with the meaning of C#'s span extensions: `IndexOf` and `LastIndexOf` of an element or a span (the element index, `-1` when absent), `StartsWith`, `EndsWith`; `Swap`, `Swap`, `IAllocator`, `AllocError`, `Create<T>`, `Destroy<T>`, `AllocSpan<T>`, `FreeSpan<T>`, `Dupe<T>` | CΔ loops, so that they run at comptime and on freestanding targets |
+| `Std.Mem` | `Copy`, `Set`, `Eql`; extension members on `Span<T>` and `ReadOnlySpan<T>` with the meaning of C#'s span extensions: `IndexOf` and `LastIndexOf` of an element or a span (the element index, `-1` when absent), `StartsWith`, `EndsWith`; `Swap`, `AllocError`, `Create<T>`, `Destroy<T>`, `AllocSpan<T>`, `FreeSpan<T>`, `Dupe<T>` | CΔ loops, so that they run at comptime and on freestanding targets |
 | `Std.Heap` | `PageAllocator`, `CAllocator` (`malloc`, `realloc`, `free`), `FixedBufferAllocator`, `ArenaAllocator`, `VirtualArenaAllocator` ([below](#virtual-arena)), `DebugAllocator` | the OS page API, libc |
 | `Std.Collections` | `List<T>` (growable array, `Items` is a `Span<T>`), `Dictionary<TKey, TValue>` (a value indexer, `GetValueRef` for updates in place) and `HashSet<T>` (hashing chosen at comptime from the key type: primitives, `string`, enums, structs field by field), `Dictionary<TKey, TValue, THasher>` and `HashSet<T, THasher>` with an `IHasher<T>`, `Queue<T>`, `Stack<T>`, `Pool<T>` (slots addressed by a `Handle<T>` of index and generation; a stale handle is an error value, not a dangling pointer); every growing operation takes the allocator given at construction and panics when memory runs out, `EnsureCapacity` returns a `Result`, and `Add` within the reserved capacity never allocates (D026) | itself |
 | `Std.Text` | `StringBuilder` (a struct over an allocator, with an interpolated string handler for `Append($"...")`, `ToString()` giving a `string` over its buffer); extension members on `string`: `StartsWith`, `EndsWith`, `Contains`, `Split`, `SplitOnce`, `Trim`, `EqualsIgnoreCase`, `EnumerateRunes()` (the enumerator of `Rune` the `Std.Linq` operators take); `FromUtf8` validation; `Concat(allocator, ...)`, `ToUpper(allocator)`, `ToLower(allocator)`; static extensions `int.Parse(string)` and the other numeric types returning `Result`; `Ascii`; formatting of integers and floats | itself, since formatting runs at comptime |
@@ -77,8 +77,10 @@ plus a thin hand-written layer where the semantics need it. Its public surface s
 
 The first version holds what the samples and the compiler of M10 need: the modules above except
 `Std.Linq`, `Std.Time`, `Std.Random`, `Std.Threading` and `Std.NativeLibrary`, and without
-`VirtualArenaAllocator`, `Queue<T>`, `Stack<T>` and `Pool<T>`. The rest follow in the BCL parity
-arc ([roadmap.md](roadmap.md#bcl-parity)).
+`VirtualArenaAllocator`, `Queue<T>`, `Stack<T>`, `Pool<T>`, `Testing.Executable` and
+`Testing.TempDir`. `IAllocator` is in the corelib
+([language/memory.md](language/memory.md#allocators)), so `Std.Mem` adds only its helpers. The rest
+follow in the BCL parity arc ([roadmap.md](roadmap.md#bcl-parity)).
 
 ## The MVP subset
 
@@ -118,6 +120,23 @@ structs field by field through `TypeInfo`).
 The format of an interpolation hole is always literal, so the `format` parameter of
 `AppendFormatted<T>` is `[Comptime]` (D022): a specifier `T` does not accept is `CD4004` at the
 hole, and the specifier is parsed by comptime, never at run time.
+
+| Value | Specifiers |
+|---|---|
+| integers | none (decimal), `D` and `Dn` (at least `n` digits), `X`, `x`, `Xn`, `xn` (hexadecimal), `B`, `Bn` (binary) |
+| `float`, `double`, `Half` | none (the shortest decimal that parses back to the same value), `Fn` (`n` digits after the point), `En`, `en` (scientific, `n` digits after the point) |
+| enums | none (the member name, or the number when no member matches), `D` |
+
+An alignment `{value,n}` pads with spaces to `n` characters, on the left when `n` is positive and
+on the right when it is negative. `Fn` and `En` round the exact binary value to `n` digits, ties
+away from zero, as .NET does. The numeric parsers of `Std.Text` accept what these specifiers
+write, and parsing a float rounds correctly to the nearest value, ties to even.
+
+Hashing of `Dictionary` and `HashSet` without an `IHasher<T>` is fixed and never seeded, so a
+table built at comptime stays valid at run time: strings and spans of bytes by 64-bit FNV-1a, other
+primitives and enums by their bits through a 64-bit multiply and xor-shift finalizer, structs by
+combining their fields in order. It does not resist chosen collisions; a table filled from
+untrusted keys takes a seeded `IHasher<T>`.
 
 The Unicode tables of `Std.Text` (general category, case mapping, display width) are
 `static readonly` data that comptime computes from the Unicode data files in `lib/std`, read with
