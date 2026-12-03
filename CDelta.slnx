@@ -1,6 +1,12 @@
 <Solution>
   <Folder Name="/samples/">
-    <Project Path="samples/count-lines/count-lines.csproj" />
+    <Project Path="samples/count-lines/count-lines.csproj">
+      <BuildDependency Project="lib/corelib/CDelta.Corelib.csproj" />
+      <BuildDependency Project="lib/std/CDelta.Std.csproj" />
+      <BuildDependency Project="src/CDelta.Cli/CDelta.Cli.csproj" />
+      <BuildDependency Project="src/CDelta.Diagnostics/CDelta.Diagnostics.csproj" />
+      <BuildDependency Project="src/CDelta.Frontend.CSharp.Rules/CDelta.Frontend.CSharp.Rules.csproj" />
+    </Project>
   </Folder>
   <Folder Name="/src/">
     <Project Path="src/CDelta.Backend.C/CDelta.Backend.C.csproj" />
