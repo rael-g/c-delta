@@ -1,74 +1,113 @@
 using CDelta.Core.Comptime;
+using CDelta.Diagnostics;
 using CDelta.Ir;
 
 namespace CDelta.Core;
 
 internal sealed class Unroller
 {
-    private const int MaxIterations = 4096;
+    private const string QuotaExceeded = "unrolling the loop exceeded the comptime branch quota";
 
     private readonly Module _module;
     private readonly Body _body;
     private readonly PartialFrame _frame;
     private readonly HashSet<int> _untracked;
     private readonly Dictionary<int, int> _origins;
+    private readonly UnrollQuota _quota;
+    private readonly ComptimeEvaluator _evaluator;
 
-    private Unroller(Module module, Body body, PartialFrame frame, Dictionary<int, int> origins)
+    private Unroller(Module module, Body body, ComptimeEvaluator evaluator, SafetyOverride safety, Dictionary<int, int> origins, UnrollQuota quota)
     {
+        _evaluator = evaluator;
+        _quota = quota;
         _origins = origins;
         _module = module;
         _body = body;
-        _frame = frame;
+        _frame = evaluator.Partial(body, safety);
         _untracked = Untracked(body);
     }
 
     private sealed record Flow(Dictionary<int, Dictionary<int, Value>> Entries, Dictionary<int, Value>? Arriving, bool DecidedExit);
 
-    public static bool UnrollOne(Module module, Body body, ComptimeEvaluator evaluator, SafetyOverride safety, Dictionary<int, int> origins)
+    public static bool UnrollOne(Module module, Body body, ComptimeEvaluator evaluator, SafetyOverride safety, Dictionary<int, int> origins, UnrollQuota quota)
     {
+        if (quota.Exceeded)
+        {
+            return false;
+        }
+
         List<Loop> loops = [.. LoopForest.Find(body).Where(loop => loop.Blocks.Any(block => ReadsComptimeValue(module, body, block)))];
         if (loops.Count == 0)
         {
             return false;
         }
 
-        var unroller = new Unroller(module, body, evaluator.Partial(body, safety), origins);
-        return loops.Any(unroller.TryUnroll);
+        var unroller = new Unroller(module, body, evaluator, safety, origins, quota);
+        return loops.Any(loop => !quota.Exceeded && unroller.TryUnroll(loop));
     }
 
     private bool TryUnroll(Loop loop)
     {
-        Dictionary<int, Value>? state = loop.Header == 0 ? [] : Run(0, [], loop, whole: true).Arriving;
-        HashSet<int> local = IterationLocals(loop);
-        var iterations = new List<Flow>();
-        while (state is not null)
-        {
-            if (iterations.Count == MaxIterations)
-            {
-                return false;
-            }
-
-            Flow flow = Run(loop.Header, state, loop, whole: false);
-            if (flow.Arriving is not null && !flow.DecidedExit)
-            {
-                return false;
-            }
-
-            iterations.Add(flow);
-            state = flow.Arriving;
-            foreach (int item in local)
-            {
-                state?.Remove(item);
-            }
-        }
-
-        if (iterations.Count == 0)
+        Dictionary<int, Value>? entry = loop.Header == 0 ? [] : Run(0, [], loop, whole: true).Arriving;
+        if (entry is null)
         {
             return false;
         }
 
+        HashSet<int> local = IterationLocals(loop);
+        if (Count(loop, entry, local) is not { } count)
+        {
+            return false;
+        }
+
+        var iterations = new List<Flow>();
+        Dictionary<int, Value>? state = entry;
+        while (state is not null)
+        {
+            iterations.Add(Iterate(loop, state, local));
+            state = iterations[^1].Arriving;
+        }
+
+        _quota.Use(count);
         Emit(loop, iterations, local);
         return true;
+    }
+
+    private long? Count(Loop loop, Dictionary<int, Value> entry, HashSet<int> local)
+    {
+        long count = 0;
+        Dictionary<int, Value>? state = entry;
+        while (state is not null)
+        {
+            Flow flow = Iterate(loop, state, local);
+            if (flow.Arriving is not null && count == _quota.Remaining)
+            {
+                _quota.Exhaust();
+                _evaluator.Report(new ComptimeError(DiagnosticCode.CD4002, QuotaExceeded, _body.Blocks[loop.Header].Terminator!.Value.Span));
+                return null;
+            }
+
+            if (flow.Arriving is not null && !flow.DecidedExit)
+            {
+                return null;
+            }
+
+            count += flow.Arriving is null ? 0 : 1;
+            state = flow.Arriving;
+        }
+
+        return count;
+    }
+
+    private Flow Iterate(Loop loop, Dictionary<int, Value> state, HashSet<int> local)
+    {
+        Flow flow = Run(loop.Header, state, loop, whole: false);
+        foreach (int item in local)
+        {
+            flow.Arriving?.Remove(item);
+        }
+
+        return flow;
     }
 
     private Flow Run(int start, Dictionary<int, Value> initial, Loop loop, bool whole)

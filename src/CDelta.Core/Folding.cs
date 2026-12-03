@@ -5,7 +5,7 @@ namespace CDelta.Core;
 
 internal static class Folding
 {
-    public static void Fold(Module module, Body body, ComptimeEvaluator? evaluator, SafetyOverride safety, IReadOnlySet<int> comptimeLocals, Dictionary<int, int> origins, Func<int, ConstId> region)
+    public static void Fold(Module module, Body body, ComptimeEvaluator? evaluator, SafetyOverride safety, IReadOnlySet<int> comptimeLocals, Dictionary<int, int> origins, UnrollQuota quota, Func<int, ConstId> region)
     {
         var builder = new ModuleBuilder(module);
         var known = new Dictionary<int, ConstId>();
@@ -43,7 +43,7 @@ internal static class Folding
                 changed = EvaluateRegion(module, body, region);
             }
 
-            if (!changed && evaluator is not null && Unroller.UnrollOne(module, body, evaluator, safety, origins))
+            if (!changed && evaluator is not null && Unroller.UnrollOne(module, body, evaluator, safety, origins, quota))
             {
                 RemoveUnreachable(body);
                 unrolled = changed = true;

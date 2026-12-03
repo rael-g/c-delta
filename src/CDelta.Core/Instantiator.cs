@@ -383,7 +383,8 @@ public sealed partial class Instantiator
         HashSet<int> comptimeLocals = BindComptimeParameters(body, declaration, constants);
         ComptimeEvaluator? evaluator = _facts is null ? null : Evaluator();
         var origins = new Dictionary<int, int>();
-        Folding.Fold(_destination, body, evaluator, declaration.Safety, comptimeLocals, origins,
+        var quota = new UnrollQuota(IrTypes.ComptimeQuotaOf(_source, declaration) ?? Interpreter.DefaultQuota);
+        Folding.Fold(_destination, body, evaluator, declaration.Safety, comptimeLocals, origins, quota,
             index => EvaluateRegion(body, source, origins.GetValueOrDefault(index, index), index));
         Link(body, source, origins, insideDefault);
         return body;

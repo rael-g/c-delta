@@ -52,7 +52,7 @@ public sealed class ComptimeEvaluator(Module module, Target target, IComptimeHos
         }
     }
 
-    private void Report(ComptimeError error)
+    internal void Report(ComptimeError error)
     {
         string path = error.Span.IsNone ? module.Name : module.Sources[error.Span.File.Index].FullPath;
         diagnostics.Add(error.Code, new Location(path, error.Span.Line, error.Span.Column), new Note(null, error.Message));
