@@ -91,6 +91,11 @@ A comptime result becomes static data. It may contain pointers into memory alloc
 `Builtin.ComptimeAllocator`; that memory becomes static data too. It may not contain pointers
 into a comptime stack frame (`CD4009`), nor comptime-only values (`CD4005`).
 
+An interface value over `Builtin.ComptimeAllocator` in a result, such as the allocator a
+collection keeps, becomes one over the static allocator: allocating fails with `OutOfMemory`,
+resizing succeeds only to the same size, and freeing does nothing. A collection built at comptime
+is read and written in place at run time, and growing it fails as running out of memory does.
+
 ## Comptime-only values
 
 `System.Type` (from `typeof`) and `TypeInfo` exist only at comptime. `TypeKind` is `Bool`, `Int`,
@@ -189,7 +194,8 @@ public readonly struct ParameterInfo
 }
 ```
 
-`Passing` is `Value`, `Ref`, `In`, `RefReadonly` or `Out`, and the `Type` of a `ref int` parameter
+`Passing` is `Value`, `Ref`, `In` or `Out`, where `In` stands for `in` and `ref readonly` alike,
+which differ only at the call site; the `Type` of a `ref int` parameter
 is `int`. All these structs are comptime-only values.
 
 `As<TDelegate>()` binds the method to a delegate type and yields a delegate value with no
@@ -211,9 +217,9 @@ static Behaviours Collect<T>()
     var behaviours = new Behaviours(Builtin.ComptimeAllocator);
     foreach (var method in TypeInfo.Of<T>().Methods)
     {
-        if (method.Name == "Update"u8) behaviours.Update = method.As<Behaviour<T>>();
+        if (Mem.Eql(method.Name, "Update"u8)) behaviours.Update = method.As<Behaviour<T>>();
         foreach (var attribute in method.Attributes)
-            if (attribute.Type.Name == "OnAttribute"u8)
+            if (Mem.Eql(attribute.Type.Name, "OnAttribute"u8))
                 behaviours.Add(EventId(attribute.Type.TypeArguments[0]), method.As<Handler>());
     }
     return behaviours;

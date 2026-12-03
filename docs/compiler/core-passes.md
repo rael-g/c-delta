@@ -86,7 +86,9 @@ An interpreter over IR, inside the core, used for comptime regions, static initi
   memoized result, as comptime functions are pure with respect to run-time state.
 - **Materialization.** A result is converted to an IR constant by walking the memory reachable
   from it. Comptime heap blocks become new internal globals; pointers into a frame are `CD4009`;
-  comptime-only values are `CD4005`.
+  comptime-only values are `CD4005`. An interface value over the comptime allocator becomes one
+  over the synthetic `Impl` of `IAllocator` for static data
+  ([../language/comptime.md](../language/comptime.md#results-of-comptime)).
 - **Reflection.** The `typeinfo.*` intrinsics ([ir.md](ir.md#comptime)) are answered from IR type
   declarations and layouts, attribute arguments from IR attributes, and `typeinfo.methods` from
   `IBodyProvider.Methods`, asked once per struct. `MethodInfo.As<TDelegate>()`

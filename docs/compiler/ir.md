@@ -174,7 +174,8 @@ Slices, stack memory and optionals:
 Struct   name, type params, fields (name, type, attributes, [Bits n], [Align n]),
          layout: c | c.packed(n) | auto | explicit(offsets), min size, min alignment, export name,
          computed: size, alignment, field offsets (Final)
-Enum     name, backing integer type, members (name, value), exhaustive flag, export name
+Enum     name, backing integer type, members (name, value, attributes), exhaustive flag,
+         export name
 Union    name, interface, members (struct types), computed: tag type, payload size, alignment,
          member tags
 Interface name, type params, methods (signature, has default body), static members,
@@ -206,7 +207,7 @@ function, is a definition that a strong one of the same name replaces.
 ## Functions
 
 ```
-Function  name, type params, params (name, type, mode, noalias, comptime), return type,
+Function  name, type params, params (name, type, mode, noalias, comptime, attributes), return type,
           calling convention, linkage (internal | export(name, weak?) | extern | c.macro(text, template?)),
           section, inline (default | always | never), safety override, attributes,
           body (optional)
@@ -493,7 +494,7 @@ struct      = attrs "struct" ref [tparams] [layout] ["size" int "align" int] ["m
               [origin] span "{" NL {field} "}" NL
 layout      = "layout" ("c" | "c.packed" "(" int ")" | "auto" | "explicit")
 field       = attrs ident ":" type ["align" int] ["bits" int ["at" int]] ["@" int] NL
-enum        = attrs "enum" ref ":" type ["exhaustive"] ["export" "(" string ")"] [origin] span "{" NL {ident "=" int NL} "}" NL
+enum        = attrs "enum" ref ":" type ["exhaustive"] ["export" "(" string ")"] [origin] span "{" NL {attrs ident "=" int NL} "}" NL
 union       = attrs "union" ref "of" type ["tag" type "size" int "align" int] span "{" NL {type ["=" int] NL} "}" NL
 interface   = attrs "interface" ref [tparams] ["extends" type {"," type}] span "{" NL {imethod} "}" NL
 imethod     = ["static"] "fn" ident sig ["default" ref] NL
@@ -503,7 +504,7 @@ global      = attrs "global" ref [tparams] ":" type {gflag} ["=" (constant | "co
 gflag       = "mutable" | "threadlocal" | linkage | "section" string | "align" int
 function    = attrs "fn" ref [tparams] "(" [param {"," param}] ["," "..."] ")" "->" [pmode] type
               {fflag} [origin] span (body | NL)
-param       = ident ":" ["comptime"] ["noalias"] [pmode] type
+param       = {"#[" attr "]"} ident ":" ["comptime"] ["noalias"] [pmode] type
 pmode       = "ref" | "ref.readonly" | "out"
 fflag       = "cc" conv | linkage | "section" string | "inline" ("always" | "never")
             | "safety" ("on" | "off")
