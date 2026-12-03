@@ -11,7 +11,14 @@ set +e
 "$work/items"
 status=$?
 set -e
-test "$status" = 9
+test "$status" = 22
+
+$CDC build project-items.csproj --option Bonus=5 -o "$work/override"
+set +e
+"$work/override"
+status=$?
+set -e
+test "$status" = 24
 
 test -f "$work/../" 2> /dev/null || true
 

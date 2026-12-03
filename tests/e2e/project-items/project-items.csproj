@@ -12,6 +12,8 @@
     <CIncludeDir Include="native" />
     <CDefine Include="PROJECT_DEFINE" Value="1" />
     <NativeLibrary Include="m" Linkage="Dynamic" />
+    <BuildOption Include="Offset" Value="1" Type="int" />
+    <BuildOption Include="Bonus" Value="3" Type="int" />
   </ItemGroup>
 
   <Import Project="../../../sdk/CDelta.Sdk/Sdk/Sdk.targets" />

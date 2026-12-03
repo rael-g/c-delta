@@ -52,6 +52,17 @@ public sealed class BuildPipeline(IProcessRunner runner, Func<string, string?> e
         return new BuildResult(failed ? CompileErrors : Success, failed ? null : output, messages);
     }
 
+    private static Dictionary<string, string> Merged(IReadOnlyDictionary<string, string>? project, IReadOnlyDictionary<string, string>? commandLine)
+    {
+        var merged = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach ((string name, string value) in (project ?? new Dictionary<string, string>()).Concat(commandLine ?? new Dictionary<string, string>()))
+        {
+            merged[name] = value;
+        }
+
+        return merged;
+    }
+
     private string? Run(CompilerOptions options, DiagnosticBag diagnostics, List<string> messages)
     {
         string? target = ResolveTarget(options.Target);
@@ -116,7 +127,7 @@ public sealed class BuildPipeline(IProcessRunner runner, Func<string, string?> e
         }
 
         var bodies = new CachingBodyProvider(frontend, frontend.Builder);
-        Module? final = CorePipeline.Run(frontend.Module, bodies, new CoreOptions(mode, targetData, BuildOptions: options.BuildOptions, PackageRoot: plan?.Directory ?? Path.GetDirectoryName(sources[0].FullPath)!), diagnostics);
+        Module? final = CorePipeline.Run(frontend.Module, bodies, new CoreOptions(mode, targetData, BuildOptions: Merged(plan?.BuildOptions, options.BuildOptions), PackageRoot: plan?.Directory ?? Path.GetDirectoryName(sources[0].FullPath)!), diagnostics);
         DumpIr(options, intermediate, frontend.Module, final);
         if (final is null)
         {
