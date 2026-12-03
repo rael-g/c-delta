@@ -10,6 +10,7 @@ internal sealed partial class CStructWriter(Module module, CNames names)
     private const string PaddingPrefix = "cd_pad";
     private const string MinimumSizeField = "cd_min";
     private const string AlignmentField = "cd_align";
+    private const string EmptyField = "uint8_t cd_empty";
 
     [GeneratedRegex(@"^[A-Za-z_][A-Za-z0-9_]*$")]
     private static partial Regex Identifier();
@@ -260,7 +261,11 @@ internal sealed partial class CStructWriter(Module module, CNames names)
         var body = new StringBuilder();
         bool alignMarker = declaration.MinAlign > 0 && declaration.MinAlign > NaturalAlignment(declaration);
         string inner = declaration.MinSize > 0 || alignMarker ? Indent + Indent : Indent;
-        if (declaration.Layout == StructLayoutKind.Explicit)
+        if (order.Count == 0)
+        {
+            body.Append(inner).Append(EmptyField).Append(";\n");
+        }
+        else if (declaration.Layout == StructLayoutKind.Explicit)
         {
             body.Append(inner).Append("union\n").Append(inner).Append("{\n");
             foreach (int i in order)

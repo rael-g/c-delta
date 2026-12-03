@@ -90,11 +90,11 @@ public sealed class StructLayoutTests
     }
 
     [Fact]
-    public void AnEmptyStructHasSizeZeroAndAlignmentOne()
+    public void AnEmptyStructHasSizeOneAndAlignmentOne()
     {
         (StructDecl declaration, _) = Layout(StructLayoutKind.C, 0, 0);
 
-        Assert.Equal(0, declaration.Size);
+        Assert.Equal(1, declaration.Size);
         Assert.Equal(1, declaration.Alignment);
     }
 }

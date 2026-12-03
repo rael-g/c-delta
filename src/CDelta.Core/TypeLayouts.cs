@@ -7,6 +7,7 @@ public sealed class TypeLayouts(Module module, Target target)
     private const int BitsPerByte = 8;
     private const int SliceLengthSize = 4;
     private const int ErrorCodeSize = 2;
+    private const int FieldlessSize = 1;
 
     private readonly HashSet<int> _inProgress = [];
 
@@ -109,6 +110,11 @@ public sealed class TypeLayouts(Module module, Target target)
 
     private TypeSizes Layout(StructDecl declaration, int[] offsets)
     {
+        if (Enumerable.Range(declaration.Fields.Start, declaration.Fields.Count).All(index => module.Types[module.Fields[index].Type.Index].Kind == TypeKind.Void))
+        {
+            return Finish(declaration, new TypeSizes(FieldlessSize, FieldlessSize));
+        }
+
         var fields = new List<(int Index, FieldDecl Field, TypeSizes Sizes)>();
         for (int i = 0; i < declaration.Fields.Count; i++)
         {

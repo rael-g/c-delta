@@ -117,6 +117,11 @@ internal static class CConstants
                             .Append(Initializer(module, names, new ConstId(items[i])));
                         first = false;
                     }
+
+                    if (first)
+                    {
+                        text.Append('0');
+                    }
                 }
 
                 return text.Append(" }").ToString();
