@@ -223,7 +223,9 @@ done by offset and `TypeInfo` (as the std formatter does), not by name.
 A `for` or `foreach` loop whose number of iterations is comptime-known and whose body reads a
 comptime-only value is unrolled: each iteration is compiled on its own, with the loop variable a
 constant in it. `break` and `continue` keep their meaning. Any other loop that reads a
-comptime-only value in code that runs at run time is `CD4005`.
+comptime-only value in code that runs at run time is `CD4005`. Each unrolled iteration counts
+against the branch quota of the function that holds the loop, 1,000,000 or its
+`[ComptimeQuota(n)]`, and a loop that exceeds it is `CD4002`.
 
 A `TypeInfo` can be the argument of a `[Comptime]` parameter; the function is instantiated once
 per type it describes. Together with unrolling, this is how code walks a struct field by field:
