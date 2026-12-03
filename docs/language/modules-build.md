@@ -346,10 +346,11 @@ static class ParseTests
   output and exit code, so the executable holds no code to start processes. Otherwise all tests run
   in one process and the runner stops at the first panic.
 - `cdc test` prints one line per test on standard output, `ok <name>` or `fail <name>`, followed for
-  a failure by what the test wrote to standard error (the error name, or the panic message and
-  trace), then `<n> passed, <m> failed`, with `, <k> not run` when a target has no runner. It exits
-  `0` when nothing failed or was left not run, also when there are no tests or the filter matches
-  none, `1` for compile errors or a failed or not run test, and `2` for an invalid invocation.
+  a failure by what the test wrote to standard output and then what it wrote to standard error (the
+  error name, or the panic message and trace), then `<n> passed, <m> failed`, with `, <k> not run`
+  when a target has no runner. The standard output of a passing test is discarded. It exits `0` when
+  nothing failed or was left not run, also when there are no tests or the filter matches none, `1`
+  for compile errors or a failed or not run test, and `2` for an invalid invocation.
 - `[Test(Panics = "text")]` passes only when the test panics with a message containing the text.
   Where tests share one process it is reported as skipped.
 - `Assert` of `Std.Testing` keeps the names of xUnit: `True`, `False`, `Equal`, `NotEqual`, `Null`
