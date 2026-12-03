@@ -23,6 +23,7 @@ public sealed partial class Instantiator
     private int _depth;
     private Dictionary<string, ImplDecl>? _impls;
     private readonly List<ImplDecl> _genericImpls = [];
+    private int _indexedImpls;
     private readonly Dictionary<string, int> _reachedImpls = [];
 
     private readonly record struct Instance(FunctionId Source, FunctionId Destination, Dictionary<int, TypeId> Bindings, int Depth, IReadOnlyList<ConstId> Constants);
@@ -612,9 +613,9 @@ public sealed partial class Instantiator
     private ImplDecl FindImpl(TypeId concrete, TypeNode interfaceNode, out Dictionary<int, TypeId> bindings, out string key)
     {
         key = ImplKey(concrete, interfaceNode);
-        _impls ??= IndexImpls();
+        Dictionary<string, ImplDecl> impls = Impls();
         bindings = [];
-        if (!_impls.TryGetValue(key, out ImplDecl impl) && !TryMatchGeneric(concrete, interfaceNode, out impl, out bindings))
+        if (!impls.TryGetValue(key, out ImplDecl impl) && !TryMatchGeneric(concrete, interfaceNode, out impl, out bindings))
         {
             throw new InvalidOperationException("no impl of " + key + " was found");
         }
@@ -636,8 +637,7 @@ public sealed partial class Instantiator
         {
             impl = _source.Impls[rvalue.Aux];
             bindings = [];
-            _impls ??= IndexImpls();
-            key = _impls.First(pair => pair.Value.Key == impl.Key).Key;
+            key = Impls().First(pair => pair.Value.Key == impl.Key).Key;
         }
 
         if (_reachedImpls.TryGetValue(key, out int existing))
@@ -696,6 +696,18 @@ public sealed partial class Instantiator
         }
 
         throw new InvalidOperationException("the impl " + key + " has no method " + method);
+    }
+
+    private Dictionary<string, ImplDecl> Impls()
+    {
+        if (_impls is null || _indexedImpls != _source.Impls.Count)
+        {
+            _genericImpls.Clear();
+            _indexedImpls = _source.Impls.Count;
+            _impls = IndexImpls();
+        }
+
+        return _impls;
     }
 
     private Dictionary<string, ImplDecl> IndexImpls()
