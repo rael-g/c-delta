@@ -1549,10 +1549,21 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
         OperandId current = Snapshot(_f.Copy(place), span);
         OperandId right = LowerValue(compound.Value);
         TypeId type = IrTyper.OfPlace(_module, _body, place);
-        OperandId result = Emit(type, _f.Binop(op, ModeOf(compound), current, right), span);
+        ArithMode mode = ModeOf(compound);
+        OperandId result = IsPromoted(type)
+            ? Converted(Promoted(mode, op, Converted(current, _builder.Primitive(TypeKind.I32), mode, span), right, span), type, op is BinOp.Shl or BinOp.Shr ? ArithMode.Wrap : mode, span)
+            : Emit(type, _f.Binop(op, mode, current, right), span);
         _f.Assign(place, _f.Use(result), span);
         return _f.Copy(place);
     }
+
+    private bool IsPromoted(TypeId type) => _module.Types[type.Index].Kind is TypeKind.I8 or TypeKind.U8 or TypeKind.I16 or TypeKind.U16;
+
+    private OperandId Promoted(ArithMode mode, BinOp op, OperandId left, OperandId right, SourceSpan span) =>
+        Emit(_builder.Primitive(TypeKind.I32), _f.Binop(op, mode, left, right), span);
+
+    private OperandId Converted(OperandId operand, TypeId target, ArithMode mode, SourceSpan span) =>
+        Emit(target, _f.Cast(CastKind.IntInt, mode, operand, target), span);
 
     private OperandId LowerIncrement(IIncrementOrDecrementOperation increment)
     {
