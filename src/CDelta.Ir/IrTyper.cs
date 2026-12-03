@@ -38,6 +38,8 @@ public static class IrTyper
     public const string EnumMemberInfoKey = "CDelta.EnumMemberInfo";
     public const string AttributeInfoKey = "CDelta.AttributeInfo";
     public const string MethodInfoKey = "CDelta.MethodInfo";
+    public const string AllocatorKey = "CDelta.IAllocator";
+    public const string BuiltinComptimeAllocatorIntrinsic = BuiltinPrefix + "comptimeallocator";
     public const string TypeKindEnumKey = "CDelta.TypeKind";
 
     private static TypeId SliceOfStruct(Module module, string key)
@@ -245,6 +247,10 @@ public static class IrTyper
                         return EnumNamed(module, "CDelta.BuildMode");
                     case BuiltinEndianIntrinsic:
                         return EnumNamed(module, "CDelta.Endian");
+                    case BuiltinComptimeAllocatorIntrinsic:
+                        return module.InterfacesByKey.TryGetValue(AllocatorKey, out InterfaceId allocator)
+                            ? new ModuleBuilder(module).DynOf(new ModuleBuilder(module).InterfaceType(allocator, []))
+                            : TypeId.None;
                     case BuiltinPointerSizeIntrinsic:
                         return i32;
                     case BuiltinLinkLibCIntrinsic or BuiltinIsTestIntrinsic or BuiltinSafetyChecksIntrinsic:

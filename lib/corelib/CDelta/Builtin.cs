@@ -22,5 +22,7 @@ public static class Builtin
 
     public static bool SafetyChecks => throw null;
 
+    public static IAllocator ComptimeAllocator => throw null;
+
     public static T Option<T>(ReadOnlySpan<byte> name) => throw null;
 }

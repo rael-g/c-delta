@@ -11,6 +11,7 @@ internal sealed class Materializer(Module module, Target target, TypeLayouts lay
     private const string PointerResult = "a comptime result holds a pointer";
     private const string DynResult = "a comptime result holds an interface value";
     private const string UnionResult = "a comptime result holds a union";
+    private const string HeapKeyPrefix = "synthetic:heap:";
 
     private readonly ModuleBuilder _builder = new(module);
 
@@ -116,7 +117,48 @@ internal sealed class Materializer(Module module, Target target, TypeLayouts lay
             return _builder.AddressConstant(type, allocation.Global, pointer.Offset);
         }
 
+        if (allocation is { Kind: AllocationKind.Heap, Live: true })
+        {
+            return _builder.AddressConstant(type, Promote(allocation, type, span), pointer.Offset);
+        }
+
         throw new ComptimeError(allocation.Kind == AllocationKind.Frame ? DiagnosticCode.CD4009 : DiagnosticCode.CD4006, PointerResult, span);
+    }
+
+    private GlobalId Promote(Allocation allocation, TypeId pointer, SourceSpan span)
+    {
+        TypeId element = new(module.Types[pointer.Index].A);
+        TypeId bytes = _builder.Primitive(TypeKind.U8);
+        if (module.Types[element.Index].Kind == TypeKind.Void)
+        {
+            element = bytes;
+        }
+
+        int size = layouts.Of(element).Size;
+        if (size == 0 || allocation.Data.Length % size != 0)
+        {
+            element = bytes;
+            size = 1;
+        }
+
+        TypeId type = _builder.ArrayOf(element, allocation.Data.Length / size);
+        string key = HeapKeyPrefix + module.Globals.Count;
+        GlobalId global = _builder.DeclareGlobal(key, key, SourceSpan.None, Origin.Synthetic, type, true, false, _builder.UndefConstant(type), LinkageKind.Internal, null);
+        if (allocation.Alignment > layouts.Of(element).Alignment)
+        {
+            module.Globals[global.Index] = module.Globals[global.Index] with { Alignment = allocation.Alignment };
+        }
+
+        allocation.Global = global;
+        var items = new List<ConstId>();
+        for (int i = 0; i < allocation.Data.Length / size; i++)
+        {
+            Value item = interpreter.Memory.Read(new Pointer(allocation.Id, i * size), size, span);
+            items.Add(item.Defined.Any(defined => defined) ? Materialize(item, element, span) : Zero(element));
+        }
+
+        module.Globals[global.Index] = module.Globals[global.Index] with { Initializer = _builder.AggregateConstant(type, items) };
+        return global;
     }
 
     private ConstId SliceOf(Value value, TypeId type, SourceSpan span)

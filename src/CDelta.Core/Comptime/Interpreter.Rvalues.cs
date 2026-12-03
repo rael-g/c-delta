@@ -93,6 +93,13 @@ internal sealed partial class Interpreter
                 return Call(Callable(closure, 0, span), arguments, span);
             case CalleeKind.Dyn:
                 Value held = Operand(body, frame, new OperandId(rvalue.CalleeId), span);
+                if (IsComptimeAllocator(held))
+                {
+                    var contract = new TypeId(_module.Types[IrTyper.OfOperand(_module, body, new OperandId(rvalue.CalleeId)).Index].A);
+                    TypeId returned = _module.Sigs[IrTypes.FlatMethods(_module, contract)[rvalue.Aux].Method.Sig.Index].Return;
+                    return Allocator((AllocatorMethod)rvalue.Aux, arguments, returned, span);
+                }
+
                 arguments.Insert(0, held.Part(0, _target.PointerSize));
                 return Call(Dispatched(held, rvalue.Aux, span), arguments, span);
             default:

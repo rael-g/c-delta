@@ -53,6 +53,11 @@ internal sealed partial class Interpreter
             return Option(body, frame, rvalue, facts, span);
         }
 
+        if (name == IrTyper.BuiltinComptimeAllocatorIntrinsic)
+        {
+            return ComptimeAllocator();
+        }
+
         TypeId type = IrTyper.OfRvalue(_module, body, id);
         string[] triple = facts.Target.Triple.Split('-');
         int value = name switch

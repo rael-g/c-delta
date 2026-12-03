@@ -147,7 +147,7 @@ public sealed partial class Instantiator : IComptimeHost
                 var location = new Location(path, at.Line, at.Column);
                 if (!compileError)
                 {
-                    _diagnostics.Add(DiagnosticCode.CD4003, location);
+                    _diagnostics.Add(intrinsic == IrTyper.BuiltinComptimeAllocatorIntrinsic ? DiagnosticCode.CD4005 : DiagnosticCode.CD4003, location);
                     continue;
                 }
 

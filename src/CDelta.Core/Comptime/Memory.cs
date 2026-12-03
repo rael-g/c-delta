@@ -25,13 +25,15 @@ internal sealed class Allocation(int id, int size, AllocationKind kind)
 
     public bool Live { get; set; } = true;
 
+    public int Alignment { get; init; }
+
     public GlobalId Global { get; set; } = GlobalId.None;
 }
 
 internal sealed class Memory(int pointerSize)
 {
     private const string OutOfBounds = "access outside the memory of an allocation";
-    private const string DeadAllocation = "access to a stack frame that has returned";
+    private const string DeadAllocation = "access to memory that was released";
     private const string BadPointer = "use of a pointer that points to nothing";
 
     private readonly List<Allocation> _allocations = [];
@@ -45,6 +47,13 @@ internal sealed class Memory(int pointerSize)
     public Allocation Allocate(int size, AllocationKind kind)
     {
         var allocation = new Allocation(_allocations.Count, size, kind);
+        _allocations.Add(allocation);
+        return allocation;
+    }
+
+    public Allocation AllocateHeap(int size, int alignment)
+    {
+        var allocation = new Allocation(_allocations.Count, size, AllocationKind.Heap) { Alignment = alignment };
         _allocations.Add(allocation);
         return allocation;
     }
