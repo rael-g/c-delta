@@ -35,7 +35,10 @@ code toward a design about to change is wasted work:
 2. **Decisions**, every one of [decisions.md](decisions.md) in order: its reason is still true, its
    premises (a measurement, a platform, a tool, what M10 taught) still hold, and no later decision
    made it partly obsolete without saying so.
-3. **Design documents**, every normative document listed in [README.md](README.md).
+3. **Design**: every normative document listed in [README.md](README.md) and everything they fix
+   that someone can observe: the subset and its rules, the IR and its text format, the diagnostic
+   codes and messages, the corelib and the std, the commands, options and properties, the generated
+   names and files, and the structure of the documents themselves.
 4. **Choices**: the tools and libraries the project depends on (Roslyn, libclang, the C
    toolchains, the test framework, every package of
    [compiler/engineering.md](compiler/engineering.md#packages)):
@@ -92,8 +95,8 @@ A finding names where it is, what is wrong, the criterion it breaks and its clas
 
 It ends in one of four ways:
 
-- **Refactoring**: the behavior is kept, which the conformance suite, the golden files and the C
-  of the self-built compiler show unchanged.
+- **Refactoring**: the structure changes and the meaning is kept, as the rules [below](#refactoring)
+  say for the design and for the implementation.
 - **Design change**: a new decision, the documents and the tests that follow it. Until 1.0 a rule
   of edition `1` may change; from 1.0 on the change takes a new edition.
 - **Accepted**: keeping it costs less than changing it, recorded as a decision with that reason,
@@ -101,6 +104,29 @@ It ends in one of four ways:
 - **Removed**: the feature, the rule or the code goes, with its tests.
 
 ## Refactoring
+
+Refactoring applies to the design as much as to the code: a design that grew by answers to questions
+is restructured as code is, so that it reads as if it had been written at once.
+
+### The design
+
+- Documents are restructured freely: sections merge, split, move and are renamed, a fact stated in
+  two places keeps one and the other links to it, and every link is updated in the same commit.
+- Decisions are never edited or renumbered once published. Several decisions that together state one
+  rule are refactored by a new decision that states the rule as it now is and names the ones it
+  replaces, which are marked superseded by it, so reading the log in order ends at the current rule.
+- A diagnostic code is never reused. Codes that merge, split or change meaning get new codes, and
+  the old ones stay in the registry marked retired; a message that changes keeps its code only when
+  the condition it reports is the same.
+- Names a user sees, of the corelib, the std, commands, options, properties, the IR text format and
+  generated files, change freely until 1.0, each with its tests in the same commit; from 1.0 on a
+  change that breaks a program takes an edition.
+- A design refactoring keeps what every program means: the conformance suite passes with only its
+  names and codes updated. A refactoring that changes a meaning is a design change and takes a
+  decision of its own.
+- The design is refactored before the code that implements it, layer by layer.
+
+### The implementation
 
 - A refactoring keeps behavior and is its own commit; a change of behavior is never in the same
   commit.
