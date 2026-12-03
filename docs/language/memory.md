@@ -25,7 +25,8 @@ before the trap. Code that must not panic reserves with `EnsureCapacity` and sta
 
 ## Allocators
 
-`IAllocator` is the std interface every allocator implements:
+`IAllocator` is the corelib interface every allocator implements, so that
+`Builtin.ComptimeAllocator` can be one:
 
 ```csharp
 public interface IAllocator

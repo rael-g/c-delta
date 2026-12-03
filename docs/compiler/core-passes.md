@@ -88,7 +88,8 @@ An interpreter over IR, inside the core, used for comptime regions, static initi
   from it. Comptime heap blocks become new internal globals; pointers into a frame are `CD4009`;
   comptime-only values are `CD4005`.
 - **Reflection.** The `typeinfo.*` intrinsics ([ir.md](ir.md#comptime)) are answered from IR type
-  declarations and layouts, attribute arguments from IR attributes. `MethodInfo.As<TDelegate>()`
+  declarations and layouts, attribute arguments from IR attributes, and `typeinfo.methods` from
+  `IBodyProvider.Methods`, asked once per struct. `MethodInfo.As<TDelegate>()`
   yields a delegate constant over the method, or over a thunk when a `void*` parameter stands for a
   parameter passed by reference.
 - **Embed.** `Embed(path)` takes a constant path (`CD4003`) and reads the file once per build,

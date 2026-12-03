@@ -239,9 +239,18 @@ same name, without metadata, so the file builds the same under `cdc`, the IDE an
 | `CConfigHeader` | `Style` (`CMake`, `Autoconf`), `Output`, `Values` | a header generated from a template, [below](#generated-c-headers) |
 | `BuildOption` | `Value`, `Type` | a value read by `Builtin.Option<T>(name)`, and a field of `BuildOptions` |
 
+### Build options
+
+The `Type` of a `BuildOption` is a C# type as written in source: a keyword (`bool`, `int`,
+`ulong`, `double`, `string`, ...) or the fully qualified name of an enum, without `global::`. It
+is resolved like a type in source and compared as a type, so `int` and `System.Int32` are the
+same. An option without `Type` accepts any `T` its text converts to. `--option name=value`
+replaces the value of the item of that name and keeps its `Type`, or defines an option without
+`Type`.
+
 The SDK's generator (D023) declares `internal static class BuildOptions` in the global namespace,
-with one `public static readonly` field per `BuildOption` whose name is a C# identifier, of the
-option's `Type`, initialized with `Builtin.Option<T>(name)`:
+with one `public static readonly` field per `BuildOption` that has a `Type` and whose name is a C#
+identifier, of the option's `Type`, initialized with `Builtin.Option<T>(name)`:
 
 ```csharp
 internal static class BuildOptions

@@ -48,7 +48,7 @@ null`; nothing in it is ever executed.
 | Numerics | `INumber<T>`, `IBinaryInteger<T>`, `IFloatingPoint<T>`, the operator interfaces, `Int128`, `UInt128`, `Half`, `Math`, `MathF` subset |
 | Threading | `Interlocked`, `Volatile`, `ThreadStaticAttribute` |
 | Generic delegates | `Action<...>`, `Func<...>` up to 16 parameters |
-| CΔ | everything in [../language/intrinsics-attributes.md](../language/intrinsics-attributes.md) |
+| CΔ | everything in [../language/intrinsics-attributes.md](../language/intrinsics-attributes.md), and `IAllocator` ([../language/memory.md](../language/memory.md#allocators)) |
 
 ### Binding support
 
@@ -151,7 +151,8 @@ with a violation is still an error, which keeps the IDE and the build consistent
 | `T*`, `ref T`, `in T` | `ptr<T>` with the matching flags; a `ref`, `in` or `out` parameter also has its mode |
 | method | `Function`; instance methods get `this` as the first parameter ([ir.md](ir.md#functions)) |
 | static field | `Global` |
-| attribute application | `Attribute` in the `cs.` namespace, or the owning namespace for CΔ attributes |
+| attribute application | `Attribute` in the `cs.` namespace, or the owning namespace for CΔ attributes; for a class declared outside the corelib, with its type ([ir.md](ir.md#attributes)) |
+| attribute class declared outside the corelib | `Struct` with no fields, declared when an application is lowered |
 
 IR names are the fully qualified C# names. Keys ([ir.md](ir.md#module)) are documentation
 comment IDs without the kind prefix; constructs without one get keys derived from their method:

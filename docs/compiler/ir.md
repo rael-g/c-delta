@@ -412,9 +412,14 @@ Instantiation inserts the copy when it resolves a `constrained` callee to a defa
 ## Attributes
 
 ```
-Attribute  name (namespaced: cs.Obsolete, cdelta.Export, ann.out, proj.cs.name), arguments
-           (positional and named constants)
+Attribute  name (namespaced: cs.Obsolete, cdelta.Export, ann.out, proj.cs.name), type,
+           arguments (positional and named constants)
 ```
+
+The type is present when the attribute class is declared outside the corelib: a `struct` with no
+fields named by the class, with the attribute's type arguments, which comptime reflection reads as
+`AttributeInfo.Type`. It is printed after the name: `#[cs.Game.OnAttribute : struct
+Game.OnAttribute<struct Game.Hit>]`. The struct is never used as a value, so no backend emits it.
 
 An argument is printed as an optional `name=` and a typed constant; a string is a `bytes`
 constant of type `slice<u8> const`: `#[cdelta.Doc(slice<u8> const bytes "Opens a file.")]`.
@@ -473,7 +478,7 @@ module      = "module" ref "stage" stage ["target" triple] NL {mattr} {item}
 stage       = "lowered" | "instantiated" | "final"
 mattr       = "#![" attr "]" NL
 attrs       = {"#[" attr "]" NL}
-attr        = ref ["(" [aarg {"," aarg}] ")"]
+attr        = ref [":" type] ["(" [aarg {"," aarg}] ")"]
 aarg        = [ident "="] constant
 
 item        = source | cimport | struct | enum | union | interface | opaque | global
@@ -696,6 +701,8 @@ A failure is always a compiler bug (`CD9002`).
 - `IrVerifier.Verify(module, stage)`.
 - `IBodyProvider`: implemented by frontends; `Body? Lower(FunctionId)` is how the core asks for the
   generic body of a function the first time an instantiation reaches it. The core substitutes type
-  and comptime arguments itself, so a frontend lowers each body once.
+  and comptime arguments itself, so a frontend lowers each body once. `ImmutableArray<FunctionId>
+  Methods(StructId)` declares, the first time it is asked, the methods comptime reflection lists
+  for a struct, in declaration order; their bodies are still lowered only when reached.
 - `Target`: triple, pointer size, endianness, C type sizes and alignments, and the C ABI rules for
   struct layout.

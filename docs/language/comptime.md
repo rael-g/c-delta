@@ -153,9 +153,15 @@ to `long`, so a `ulong` member above `long.MaxValue` reads as its bits. `Argumen
 constructor arguments in order, with an empty `Name`; `NamedArguments` are the fields and
 properties set by name. The `Type` of an argument is that of its constant, where a string is
 `ReadOnlySpan<byte>`, an array is `ReadOnlySpan<E>` and a `typeof` is `TypeInfo`; `Value<T>()`
-with any other `T` is `CD4004`. `TypeArguments` are those of a constructed generic type, so the
-`T` of an attribute `On<T>` is read from its type; the `Name` of a constructed type is that of its
-definition, `OnAttribute`.
+with any other `T` is `CD4004`. `TypeArguments` are those of a constructed generic struct,
+nullable or span, so the `T` of an attribute `On<T>` is read from its type; the `Name` of a
+constructed type is that of its definition, `OnAttribute`. Reading the `TypeArguments` of a
+`Result`, a delegate, an interface value or a union is `CD4010`.
+
+`Attributes` lists the applications of attribute classes declared outside the corelib, in the
+program and its dependencies. Those of the corelib, such as `[Obsolete]`, `[Flags]`,
+`[StructLayout]` and CΔ's own, are read by the compiler and not listed. An attribute class is a
+`TypeInfo` of kind `Struct` with no fields, never a value.
 
 `Methods` lists the methods declared in the type, static and instance, of every visibility.
 Constructors, local functions, operators and generic methods are not listed.
@@ -280,9 +286,10 @@ static int BitsOf<T>() where T : unmanaged
 | `Option<T>(name)` | `T` | a build option from the project file |
 
 `Option<T>(name)` takes a constant name (`CD4003`) and converts the option's text to `T`: `bool`, an
-integer or floating point type, an enum by member name, or `ReadOnlySpan<byte>` as written. An
-option that is not defined, whose declared `Type` is not `T`, or whose text does not convert is
-`CD4014`.
+integer or floating point type, an enum by member name, or `string` or `ReadOnlySpan<byte>` as
+written. An option that is not defined, whose declared `Type` is not `T`, or whose text does not
+convert is `CD4014`. The `Type` of an option is spelled in
+[modules-build.md](modules-build.md#build-options).
 
 `SafetyChecks` answers for the function the read is written in; a `Comptime(...)` region answers
 for its method, and a static initializer for its struct. `ComptimeAllocator` exists only while
