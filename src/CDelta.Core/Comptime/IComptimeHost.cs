@@ -9,4 +9,6 @@ public interface IComptimeHost
     void EnsureGlobal(GlobalId global);
 
     GlobalId EmbeddedFile(string path, SourceSpan span);
+
+    IReadOnlyList<TypeId> TypeArgumentsOf(StructId structure);
 }

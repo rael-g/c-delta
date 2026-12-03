@@ -39,6 +39,8 @@ internal sealed partial class Interpreter
                 return Described(result, FieldsOf(type));
             case IrTyper.TypeInfoMembersIntrinsic:
                 return Described(result, MembersOf(type));
+            case IrTyper.TypeInfoTypeArgumentsIntrinsic:
+                return Handles(result, TypeArgumentsOf(node, span));
             case IrTyper.TypeInfoKindIntrinsic:
                 return Scalars.Encode((int)KindOf(node.Kind, span), KindSize);
             case IrTyper.TypeInfoNameIntrinsic:
@@ -103,6 +105,32 @@ internal sealed partial class Interpreter
         }
 
         return items;
+    }
+
+    private IReadOnlyList<TypeId> TypeArgumentsOf(TypeNode node, SourceSpan span) => node.Kind switch
+    {
+        TypeKind.Struct => _host.TypeArgumentsOf(new StructId(node.A)),
+        TypeKind.Slice or TypeKind.Optional => [new TypeId(node.A)],
+        TypeKind.Result or TypeKind.Closure or TypeKind.Interface or TypeKind.Dyn or TypeKind.Union =>
+            throw new ComptimeError(DiagnosticCode.CD4010, NoSuchMember, span),
+        _ => [],
+    };
+
+    private Value Handles(TypeId slice, IReadOnlyList<TypeId> types)
+    {
+        int size = _target.PointerSize;
+        Allocation data = _memory.Allocate(size * types.Count, AllocationKind.Constant);
+        for (int i = 0; i < types.Count; i++)
+        {
+            Value handle = _memory.TypeHandle(types[i].Index);
+            Array.Copy(handle.Bytes, 0, data.Data, i * size, size);
+            Array.Fill(data.Defined, true, i * size, size);
+        }
+
+        var result = Value.Zero(SizeOf(slice));
+        result.Put(0, _memory.Handle(new Pointer(data.Id, 0)));
+        result.Put(size, Scalars.Encode(types.Count, SliceLengthSize));
+        return result;
     }
 
     private Value Described(TypeId slice, List<Dictionary<string, Value>> items)
@@ -196,7 +224,7 @@ internal sealed partial class Interpreter
 
     private static string SimpleName(string name)
     {
-        int arguments = name.IndexOf('<', StringComparison.Ordinal);
+        int arguments = name.IndexOfAny(['<', '`']);
         string definition = arguments < 0 ? name : name[..arguments];
         return definition[(definition.LastIndexOf('.') + 1)..];
     }

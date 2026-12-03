@@ -18,6 +18,9 @@ public sealed partial class Instantiator : IComptimeHost
     private readonly List<FunctionId> _rootInstances = [];
     private bool _usedComptime;
 
+    IReadOnlyList<TypeId> IComptimeHost.TypeArgumentsOf(StructId structure) =>
+        _remap.Instances.TryGetValue(structure, out (StructId Source, IReadOnlyList<TypeId> Arguments) origin) ? origin.Arguments : [];
+
     Body? IComptimeHost.BodyOf(FunctionId function) => _destination.Bodies[function.Index];
 
     void IComptimeHost.EnsureGlobal(GlobalId global)

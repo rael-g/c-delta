@@ -10,6 +10,8 @@ public sealed class ComptimeEvaluatorTests
 
     private sealed class ModuleHost(Module module) : IComptimeHost
     {
+        public IReadOnlyList<TypeId> TypeArgumentsOf(StructId structure) => [];
+
         public Body? BodyOf(FunctionId function) => module.Bodies[function.Index];
 
         public void EnsureGlobal(GlobalId global)

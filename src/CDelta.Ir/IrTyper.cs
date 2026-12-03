@@ -29,6 +29,7 @@ public static class IrTyper
     public const string TypeInfoElementIntrinsic = TypeInfoPrefix + "element";
     public const string TypeInfoFieldsIntrinsic = TypeInfoPrefix + "fields";
     public const string TypeInfoMembersIntrinsic = TypeInfoPrefix + "members";
+    public const string TypeInfoTypeArgumentsIntrinsic = TypeInfoPrefix + "typeargs";
     public const string FieldInfoKey = "CDelta.FieldInfo";
     public const string EnumMemberInfoKey = "CDelta.EnumMemberInfo";
     public const string TypeKindEnumKey = "CDelta.TypeKind";
@@ -249,6 +250,9 @@ public static class IrTyper
                         return i32;
                     case TypeInfoSignedIntrinsic:
                         return boolean;
+                    case TypeInfoTypeArgumentsIntrinsic:
+                        var types = new ModuleBuilder(module);
+                        return types.SliceOf(module.Type(new TypeNode(TypeKind.ComptimeTypeInfo, TypeFlags.None, 0, 0)), true);
                     case TypeInfoElementIntrinsic:
                         return module.Type(new TypeNode(TypeKind.ComptimeTypeInfo, TypeFlags.None, 0, 0));
                     default:

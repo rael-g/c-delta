@@ -1760,7 +1760,8 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
     private OperandId TypeInfoMember(string name, ITypeSymbol result, IOperation described, SourceSpan span)
     {
         TypeId type = frontend.Types.Map(result, described.Syntax.GetLocation());
-        return Emit(type, _f.Intrinsic(IrTyper.TypeInfoPrefix + name.ToLowerInvariant(), [LowerValue(described)]), span);
+        string intrinsic = name == "TypeArguments" ? IrTyper.TypeInfoTypeArgumentsIntrinsic : IrTyper.TypeInfoPrefix + name.ToLowerInvariant();
+        return Emit(type, _f.Intrinsic(intrinsic, [LowerValue(described)]), span);
     }
 
     private OperandId? LowerComptime(IInvocationOperation invocation, SourceSpan span)
