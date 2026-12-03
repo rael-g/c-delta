@@ -6,6 +6,8 @@ namespace CDelta.Core.Comptime;
 internal sealed partial class Interpreter
 {
     private const int KindSize = 4;
+    private const int PassingSize = 4;
+    private const string PassingMember = "Passing";
     private const string NameMember = "Name";
     private const string OffsetMember = "Offset";
     private const string TypeMember = "Type";
@@ -21,6 +23,14 @@ internal sealed partial class Interpreter
     private const string DeclaringMember = "declaring";
     private const string IndexMember = "index";
     private const string NoSuchMember = "the type has no such member";
+
+    private enum ReflectedPassing
+    {
+        Value,
+        Ref,
+        In,
+        Out,
+    }
 
     private enum ReflectedKind
     {
@@ -48,7 +58,7 @@ internal sealed partial class Interpreter
             case IrTyper.TypeInfoFieldsIntrinsic:
                 return Described(result, FieldsOf(type));
             case IrTyper.TypeInfoMembersIntrinsic:
-                return Described(result, MembersOf(type));
+                return Described(result, MembersOf(type, result));
             case IrTyper.TypeInfoMethodsIntrinsic:
                 return Described(result, MethodsOf(type, result));
             case IrTyper.TypeInfoAttributesIntrinsic:
@@ -134,15 +144,29 @@ internal sealed partial class Interpreter
             .First(field => _module.Text(field.Name) == name)
             .Type;
 
-    private Value ParametersOf(TypeId slice, ReflectedMethod method) => Described(slice,
-    [
-        .. method.Parameters.Select(parameter => new Dictionary<string, Value>
-        {
-            [NameMember] = ByteSlice(System.Text.Encoding.UTF8.GetBytes(parameter.Name)),
-            [TypeMember] = _memory.TypeHandle(parameter.Type.Index),
-            [IsComptimeMember] = Scalars.Encode(parameter.IsComptime ? 1 : 0, 1),
-        }),
-    ]);
+    private Value ParametersOf(TypeId slice, ReflectedMethod method)
+    {
+        StructDecl info = _module.Structs[_module.Types[_module.Types[slice.Index].A].A];
+        return Described(slice,
+        [
+            .. method.Parameters.Select(parameter => new Dictionary<string, Value>
+            {
+                [NameMember] = ByteSlice(System.Text.Encoding.UTF8.GetBytes(parameter.Name)),
+                [TypeMember] = _memory.TypeHandle(parameter.Type.Index),
+                [PassingMember] = Scalars.Encode((int)PassingOf(parameter.Mode), PassingSize),
+                [IsComptimeMember] = Scalars.Encode(parameter.IsComptime ? 1 : 0, 1),
+                [AttributesMember] = Attributed(FieldType(info, AttributesMember), parameter.Attributes),
+            }),
+        ]);
+    }
+
+    private static ReflectedPassing PassingOf(ParamMode mode) => mode switch
+    {
+        ParamMode.Ref => ReflectedPassing.Ref,
+        ParamMode.RefReadonly => ReflectedPassing.In,
+        ParamMode.Out => ReflectedPassing.Out,
+        _ => ReflectedPassing.Value,
+    };
 
     private Value BoundDelegate(Value method, TypeId info, TypeId delegateType, SourceSpan span)
     {
@@ -161,7 +185,7 @@ internal sealed partial class Interpreter
             .Select(index => _module.Fields[index])
             .First(field => _module.Text(field.Name) == name);
 
-    private List<Dictionary<string, Value>> MembersOf(TypeId type)
+    private List<Dictionary<string, Value>> MembersOf(TypeId type, TypeId slice)
     {
         TypeNode node = _module.Types[type.Index];
         var items = new List<Dictionary<string, Value>>();
@@ -171,6 +195,7 @@ internal sealed partial class Interpreter
         }
 
         EnumDecl declaration = _module.Enums[node.A];
+        StructDecl info = _module.Structs[_module.Types[_module.Types[slice.Index].A].A];
         for (int i = 0; i < declaration.Members.Count; i++)
         {
             EnumMember member = _module.EnumMembers[declaration.Members.Start + i];
@@ -178,6 +203,7 @@ internal sealed partial class Interpreter
             {
                 [NameMember] = ByteSlice(System.Text.Encoding.UTF8.GetBytes(_module.Text(member.Name))),
                 [ValueMember] = Scalars.Encode((System.Numerics.BigInteger)member.Value, sizeof(long)),
+                [AttributesMember] = Attributed(FieldType(info, AttributesMember), member.Attributes),
             });
         }
 

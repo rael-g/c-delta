@@ -69,7 +69,7 @@ public sealed partial class Instantiator
         for (int i = isStatic ? 0 : 1; i < declaration.Params.Count; i++)
         {
             ParamDecl parameter = _source.Params[declaration.Params.Start + i];
-            parameters.Add(new ReflectedParameter(_source.Text(parameter.Name), Referred(_remap.Type(parameter.Type), parameter.Mode), parameter.Comptime));
+            parameters.Add(new ReflectedParameter(_source.Text(parameter.Name), Referred(_remap.Type(parameter.Type), parameter.Mode), parameter.Mode, parameter.Comptime, _remap.CopyAttributes(parameter.Attributes)));
         }
 
         string name = _source.Text(declaration.Name);

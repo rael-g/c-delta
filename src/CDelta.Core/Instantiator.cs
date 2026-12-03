@@ -214,7 +214,7 @@ public sealed partial class Instantiator
                 continue;
             }
 
-            parameters.Add(new ParamDecl(_remap.String(parameter.Name), _remap.Type(parameter.Type), parameter.Mode, parameter.NoAlias));
+            parameters.Add(new ParamDecl(_remap.String(parameter.Name), _remap.Type(parameter.Type), parameter.Mode, parameter.NoAlias, false, _remap.CopyAttributes(parameter.Attributes)));
         }
 
         var attributes = new List<string>();

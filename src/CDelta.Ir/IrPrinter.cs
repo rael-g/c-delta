@@ -283,6 +283,12 @@ public static partial class IrPrinter
         for (int i = 0; i < declaration.Members.Count; i++)
         {
             EnumMember member = module.EnumMembers[declaration.Members.Start + i];
+            for (int j = 0; j < member.Attributes.Count; j++)
+            {
+                text.Append(Indent);
+                PrintAttribute(module, module.Attributes[member.Attributes.Start + j], text);
+            }
+
             text.Append(Indent).Append(module.Text(member.Name)).Append(" = ").Append(member.Value.ToString()).Append('\n');
         }
 
@@ -340,6 +346,12 @@ public static partial class IrPrinter
 
     private static void PrintAttribute(Module module, AttributeNode attribute, StringBuilder text)
     {
+        PrintInlineAttribute(module, attribute, text);
+        text.Append('\n');
+    }
+
+    private static void PrintInlineAttribute(Module module, AttributeNode attribute, StringBuilder text)
+    {
         text.Append("#[").Append(Reference(module.Text(attribute.Name)));
         if (!attribute.Type.IsNone)
         {
@@ -368,7 +380,7 @@ public static partial class IrPrinter
             text.Append(')');
         }
 
-        text.Append("]\n");
+        text.Append(']');
     }
 
     private static void PrintGlobal(Module module, GlobalId id, StringBuilder text)
@@ -649,6 +661,12 @@ public static partial class IrPrinter
             if (i > 0)
             {
                 text.Append(", ");
+            }
+
+            for (int j = 0; j < parameter.Attributes.Count; j++)
+            {
+                PrintInlineAttribute(module, module.Attributes[parameter.Attributes.Start + j], text);
+                text.Append(' ');
             }
 
             text.Append(module.Text(parameter.Name)).Append(": ").Append(parameter.Comptime ? "comptime " : string.Empty).Append(parameter.NoAlias ? "noalias " : string.Empty).Append(IrNames.ParamMode(parameter.Mode))

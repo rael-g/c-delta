@@ -209,29 +209,46 @@ internal sealed class ModuleParser
         {
             for (int i = 0; i < attributes.Count; i++)
             {
-                IrCursor cursor = attributes[i].Rest;
-                if (cursor.TryChar(':'))
+                (TypeId type, List<(string? Name, ConstId Value)> arguments) = ReadAttributeTail(attributes[i].Rest);
+                _module.Attributes[range.Start + i] = _module.Attributes[range.Start + i] with { Type = type };
+                if (arguments.Count > 0)
                 {
-                    TypeId type = _types.ParseType(cursor);
-                    _module.Attributes[range.Start + i] = _module.Attributes[range.Start + i] with { Type = type };
-                }
-
-                if (cursor.TryChar('(') && !cursor.TryChar(')'))
-                {
-                    var arguments = new List<(string? Name, ConstId Value)>();
-                    do
-                    {
-                        string? argumentName = cursor.TryNamedArgument();
-                        arguments.Add((argumentName, _types.ParseConstant(cursor)));
-                    }
-                    while (cursor.TryChar(','));
-                    cursor.Expect(')');
                     _builder.SetAttributeArguments(range, i, arguments);
                 }
-
-                cursor.Expect(']');
             }
         }
+    }
+
+    private (TypeId Type, List<(string? Name, ConstId Value)> Arguments) ReadAttributeTail(IrCursor cursor)
+    {
+        TypeId type = cursor.TryChar(':') ? _types.ParseType(cursor) : TypeId.None;
+        var arguments = new List<(string? Name, ConstId Value)>();
+        if (cursor.TryChar('(') && !cursor.TryChar(')'))
+        {
+            do
+            {
+                string? argumentName = cursor.TryNamedArgument();
+                arguments.Add((argumentName, _types.ParseConstant(cursor)));
+            }
+            while (cursor.TryChar(','));
+            cursor.Expect(')');
+        }
+
+        cursor.Expect(']');
+        return (type, arguments);
+    }
+
+    private IdRange ReadInlineAttributes(IrCursor cursor)
+    {
+        var attributes = new List<(string Name, TypeId Type, IReadOnlyList<(string? Name, ConstId Value)> Arguments)>();
+        while (cursor.TryText("#["))
+        {
+            string name = cursor.ReadReference();
+            (TypeId type, List<(string? Name, ConstId Value)> arguments) = ReadAttributeTail(cursor);
+            attributes.Add((name, type, arguments));
+        }
+
+        return attributes.Count == 0 ? IdRange.Empty : _builder.AddAttributes(attributes);
     }
 
     private IdRange Defer(IdRange range, List<PendingAttribute> attributes)
@@ -471,8 +488,18 @@ internal sealed class ModuleParser
         Origin origin = ParseOrigin(cursor);
         SourceSpan span = ParseSpan(cursor);
         var members = new List<(string Name, Int128 Value)>();
+        var memberAttributes = new List<List<PendingAttribute>>();
+        var pending = new List<PendingAttribute>();
         for (int i = start + 1; i < end; i++)
         {
+            if (_lines[i].TrimStart().StartsWith("#[", StringComparison.Ordinal))
+            {
+                pending.Add(ReadAttribute(_lines[i], i + 1));
+                continue;
+            }
+
+            memberAttributes.Add(pending);
+            pending = [];
             var member = new IrCursor(_lines[i], i + 1);
             string name = member.ReadWord();
             member.Expect('=');
@@ -480,6 +507,11 @@ internal sealed class ModuleParser
         }
 
         EnumId enumId = _builder.DeclareEnum(key, key, span, origin, underlying, exhaustive, members);
+        IdRange declared = _module.Enums[enumId.Index].Members;
+        for (int i = 0; i < declared.Count; i++)
+        {
+            _module.EnumMembers[declared.Start + i] = _module.EnumMembers[declared.Start + i] with { Attributes = Named(memberAttributes[i]) };
+        }
         if (enumExport is not null)
         {
             _module.Enums[enumId.Index] = _module.Enums[enumId.Index] with { ExportName = _module.Intern(enumExport) };
@@ -731,12 +763,13 @@ internal sealed class ModuleParser
                 continue;
             }
 
+            IdRange parameterAttributes = ReadInlineAttributes(cursor);
             string name = cursor.ReadWord();
             cursor.Expect(':');
             bool comptime = cursor.TryWord("comptime");
             bool noAlias = cursor.TryWord("noalias");
             ParamMode mode = _types.ParseMode(cursor);
-            parameters.Add(new ParamDecl(_module.Intern(name), _types.ParseType(cursor), mode, noAlias, comptime));
+            parameters.Add(new ParamDecl(_module.Intern(name), _types.ParseType(cursor), mode, noAlias, comptime, parameterAttributes));
         }
 
         cursor.ExpectText("->");

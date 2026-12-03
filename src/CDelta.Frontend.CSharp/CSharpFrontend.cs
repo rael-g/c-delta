@@ -813,7 +813,8 @@ public sealed class CSharpFrontend : IBodyProvider
                 _types.ParameterType(parameter, location),
                 TypeMapper.ModeOf(parameter.RefKind),
                 parameter.GetAttributes().Any(a => a.AttributeClass?.ToDisplayString() == "CDelta.NoAliasAttribute"),
-                IsComptime(method, parameter)));
+                IsComptime(method, parameter),
+                Builder.ExtendAttributes(IdRange.Empty, _types.AttributesOf(parameter))));
         }
 
         var origin = Origin.FromSource(module.Intern(Language));

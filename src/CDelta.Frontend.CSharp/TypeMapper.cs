@@ -445,6 +445,14 @@ internal sealed partial class TypeMapper(ModuleBuilder builder, Func<Location, S
         }
 
         _enums.Add(type, id);
+        int position = builder.Module.Enums[id.Index].Members.Start;
+        foreach (IFieldSymbol field in type.GetMembers().OfType<IFieldSymbol>().Where(field => field.IsConst && field.ConstantValue is not null))
+        {
+            IdRange attributes = builder.ExtendAttributes(IdRange.Empty, AttributesOf(field));
+            builder.Module.EnumMembers[position] = builder.Module.EnumMembers[position] with { Attributes = attributes };
+            position++;
+        }
+
         builder.Module.Enums[id.Index] = builder.Module.Enums[id.Index] with { Attributes = builder.ExtendAttributes(builder.Module.Enums[id.Index].Attributes, AttributesOf(type)) };
         return id;
     }

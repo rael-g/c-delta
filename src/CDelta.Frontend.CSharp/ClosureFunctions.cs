@@ -109,7 +109,7 @@ internal sealed class ClosureFunctions(CSharpFrontend frontend)
         var parameters = new List<ParamDecl> { new(module.Intern("ctx"), context, ParamMode.Value) };
         foreach (IParameterSymbol parameter in method.Parameters)
         {
-            parameters.Add(new ParamDecl(module.Intern(parameter.Name), frontend.Types.ParameterType(parameter, location), TypeMapper.ModeOf(parameter.RefKind)));
+            parameters.Add(new ParamDecl(module.Intern(parameter.Name), frontend.Types.ParameterType(parameter, location), TypeMapper.ModeOf(parameter.RefKind), Attributes: frontend.Builder.ExtendAttributes(IdRange.Empty, frontend.Types.AttributesOf(parameter))));
         }
 
         return frontend.Builder.DeclareFunction(

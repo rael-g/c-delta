@@ -8,5 +8,9 @@ public readonly struct ParameterInfo
 
     public readonly TypeInfo Type;
 
+    public readonly Passing Passing;
+
     public readonly bool IsComptime;
+
+    public readonly ReadOnlySpan<AttributeInfo> Attributes;
 }

@@ -92,6 +92,13 @@ internal sealed class ModuleRemapper(Module source, Module destination)
             Type(declaration.Underlying),
             declaration.Exhaustive,
             members);
+        IdRange copies = destination.Enums[created.Index].Members;
+        for (int i = 0; i < copies.Count; i++)
+        {
+            IdRange memberAttributes = CopyAttributes(source.EnumMembers[declaration.Members.Start + i].Attributes);
+            destination.EnumMembers[copies.Start + i] = destination.EnumMembers[copies.Start + i] with { Attributes = memberAttributes };
+        }
+
         destination.Enums[created.Index] = destination.Enums[created.Index] with { ExportName = String(declaration.ExportName), Attributes = CopyAttributes(declaration.Attributes) };
         _enums.Add(id.Index, created);
         return created;
