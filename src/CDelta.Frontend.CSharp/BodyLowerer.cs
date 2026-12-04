@@ -13,6 +13,7 @@ namespace CDelta.Frontend.CSharp;
 
 internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol method, IFieldSymbol? initialized = null, ComptimeRegion? region = null)
 {
+    private const string MemoryMarshalType = "System.Runtime.InteropServices.MemoryMarshal";
     private const string CallerFilePathType = "System.Runtime.CompilerServices.CallerFilePathAttribute";
     private const int ArgumentTypeField = 1;
     private const int ArgumentConstantField = 2;
@@ -1610,6 +1611,11 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
             return Emit(bound, _f.Intrinsic(IrTyper.MethodInfoAsIntrinsic, [described, _f.Const(_builder.TypeConstant(bound))]), span);
         }
 
+        if (target.ContainingType.ToDisplayString() == MemoryMarshalType && target.Name is "CreateSpan" or "CreateReadOnlySpan")
+        {
+            return LowerSpanFromReference(invocation, span);
+        }
+
         if (target.ContainingType.ToDisplayString() == "System.Runtime.CompilerServices.Unsafe" && LowerUnsafe(invocation, target, span) is { } raw)
         {
             return raw;
@@ -2352,6 +2358,21 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
 
         OperandId length = Snapshot(LowerValue(creation.Arguments[1].Value), span);
         return Emit(type, _f.Aggregate(type, [pointer, length]), span);
+    }
+
+    private OperandId LowerSpanFromReference(IInvocationOperation invocation, SourceSpan span)
+    {
+        var arguments = new Dictionary<int, OperandId>();
+        foreach (IArgumentOperation argument in invocation.Arguments)
+        {
+            arguments.Add(argument.Parameter!.Ordinal, LowerArgument(argument, span));
+        }
+
+        TypeId type = frontend.Types.Map(invocation.Type!, invocation.Syntax.GetLocation());
+        TypeNode slice = _module.Types[type.Index];
+        TypeId pointer = _builder.Pointer(new TypeId(slice.A), TypeFlags.Nullable | TypeFlags.Many | (slice.Flags & TypeFlags.Const));
+        OperandId first = Emit(pointer, _f.Cast(CastKind.PtrPtr, ArithMode.Default, arguments[0], pointer), span);
+        return Emit(type, _f.Aggregate(type, [first, arguments[1]]), span);
     }
 
     private OperandId LowerSlice(IInvocationOperation invocation, SourceSpan span)

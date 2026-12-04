@@ -43,4 +43,68 @@ public static class Mem
         a = b;
         b = held;
     }
+
+    public static unsafe Result Create<T>(IAllocator allocator, out T* value) where T : unmanaged
+    {
+        value = null;
+        if (!allocator.Alloc(SizeOf<T>(), AlignmentOf<T>()).TryGet(out Span<byte> bytes, out _))
+        {
+            return Fail(AllocError.OutOfMemory);
+        }
+
+        fixed (byte* start = bytes)
+        {
+            value = (T*)start;
+        }
+
+        return default;
+    }
+
+    public static unsafe void Destroy<T>(IAllocator allocator, T* value) where T : unmanaged
+    {
+        allocator.Free(new Span<byte>((byte*)value, (int)SizeOf<T>()));
+    }
+
+    public static Result<Span<T>, AllocError> AllocSpan<T>(IAllocator allocator, int length)
+    {
+        if (length < 0)
+        {
+            throw Panic("a negative length"u8);
+        }
+
+        if (length == 0)
+        {
+            return default(Span<T>);
+        }
+
+        if (!allocator.Alloc((nuint)length * SizeOf<T>(), AlignmentOf<T>()).TryGet(out Span<byte> bytes, out _))
+        {
+            return AllocError.OutOfMemory;
+        }
+
+        return MemoryMarshal.CreateSpan(ref Unsafe.As<byte, T>(ref bytes[0]), length);
+    }
+
+    public static void FreeSpan<T>(IAllocator allocator, Span<T> span)
+    {
+        if (span.Length > 0)
+        {
+            allocator.Free(MemoryMarshal.CreateSpan(ref Unsafe.As<T, byte>(ref span[0]), span.Length * (int)SizeOf<T>()));
+        }
+    }
+
+    public static Result<Span<T>, AllocError> Dupe<T>(IAllocator allocator, ReadOnlySpan<T> source)
+    {
+        if (!AllocSpan<T>(allocator, source.Length).TryGet(out Span<T> copy, out AllocError error))
+        {
+            return error;
+        }
+
+        Copy(source, copy);
+        return copy;
+    }
+
+    private static nuint SizeOf<T>() => (nuint)Unsafe.SizeOf<T>();
+
+    private static nuint AlignmentOf<T>() => (nuint)TypeInfo.Of<T>().Alignment;
 }

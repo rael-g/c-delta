@@ -1,5 +1,10 @@
+Std.AllocError.OutOfMemory = 0
 public System.ReadOnlySpan<byte> Std.C.CString.AsSpan()
 public byte* Std.C.CString.Pointer
+public enum Std.AllocError
+public static CDelta.Result Std.Mem.Create<T>(CDelta.IAllocator allocator, out T* value) where T : unmanaged
+public static CDelta.Result<System.Span<T>, Std.AllocError> Std.Mem.AllocSpan<T>(CDelta.IAllocator allocator, int length)
+public static CDelta.Result<System.Span<T>, Std.AllocError> Std.Mem.Dupe<T>(CDelta.IAllocator allocator, System.ReadOnlySpan<T> source)
 public static System.ReadOnlySpan<string> Std.Process.Args()
 public static bool Std.Mem.Eql(System.ReadOnlySpan<byte> a, System.ReadOnlySpan<byte> b)
 public static class Std.Debug
@@ -10,6 +15,8 @@ public static int Std.Process.Run(System.Func<CDelta.Result> body)
 public static void Std.Debug.Print(System.ReadOnlySpan<byte> text)
 public static void Std.Debug.PrintErrorTrace()
 public static void Std.Mem.Copy<T>(System.ReadOnlySpan<T> source, System.Span<T> destination)
+public static void Std.Mem.Destroy<T>(CDelta.IAllocator allocator, T* value) where T : unmanaged
+public static void Std.Mem.FreeSpan<T>(CDelta.IAllocator allocator, System.Span<T> span)
 public static void Std.Mem.Set<T>(System.Span<T> destination, T value)
 public static void Std.Mem.Swap<T>(ref T a, ref T b)
 public static void Std.Process.Exit(int code)
