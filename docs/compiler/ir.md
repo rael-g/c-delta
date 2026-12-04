@@ -48,6 +48,7 @@ Module
   Name
   Stage
   Target            (Final only: triple, data layout)
+  Packages          id -> PackageName; 0 is the package being built, the module's Name
   SourceFiles       id -> full path and display path, for spans
   CImports          header sets: headers, defines, include dirs; referenced by declarations
   Types             struct, enum, union, interface and opaque declarations
@@ -58,15 +59,22 @@ Module
   Attributes        on the module
 ```
 
-Every declaration has an id (its index in its table), a `Key`, a `Name`, a `Span`, a list of
-`Attributes`, and an `Origin`.
+Every declaration has an id (its index in its table), a `Package`, a `Key`, a `Name`, a `Span`, a
+list of `Attributes`, and an `Origin`. A declaration of `Source` origin belongs to the package whose
+compilation declared it; C and synthetic declarations belong to none, since C has one namespace and
+the core creates them for the whole module.
 
-- `Key` is unique among the declarations of its kind in the module and is how the text format and
-  every lookup refer to it. The C# frontend uses the documentation comment ID without its kind
-  prefix (`Hello.Program.Count(System.Int32)`, ``Std.List`1``), the C frontend the C name prefixed
-  with `c:` (`c:fopen`), and the core `synthetic:` followed by a description (`synthetic:main`).
+- `Key` is unique among the declarations of its kind in its package, and with the package is how the
+  text format and every lookup refer to it. The C# frontend uses the documentation comment ID
+  without its kind prefix (`Hello.Program.Count(System.Int32)`, ``Std.List`1``), the C frontend the
+  C name prefixed with `c:` (`c:fopen`), and the core `synthetic:` followed by a description
+  (`synthetic:main`). A declaration of a package other than `0` is referred to as
+  `<PackageName>/<Key>` (`CDelta.Std/Std.Mem.Eql(...)`), as display paths are, so two packages may
+  declare the same full name. Every identity that leaves the module, a C name or a cache key, uses
+  this qualified form for every package, `0` included, so it does not depend on which package is
+  being built.
 - `Name` is the path used for display and for C names (`Hello.Program.Count`). Two functions may
-  share a `Name`; only `Key` is unique.
+  share a `Name`; only the qualified key is unique.
 
 | Origin | Meaning |
 |---|---|
@@ -483,9 +491,10 @@ attrs       = {"#[" attr "]" NL}
 attr        = ref [":" type] ["(" [aarg {"," aarg}] ")"]
 aarg        = [ident "="] constant
 
-item        = source | cimport | struct | enum | union | interface | opaque | global
+item        = source | package | cimport | struct | enum | union | interface | opaque | global
             | function | impl | errorname
 source      = "source" int string string NL
+package     = "package" int string NL
 cimport     = "cimport" int "{" NL {("header" | "define" | "include") string NL} "}" NL
 origin      = "origin" ( "source" "(" ident ")" | "cheader" "(" int "," string ")"
                        | "clibrary" "(" string "," string ")" | "synthetic" )
@@ -607,8 +616,9 @@ castkind    = "int.int" | "int.float" | "float.int" | "float.float" | "int.enum"
   root with `/` separators (with `..` segments for a file outside the root), prefixed with `<PackageName>/` for packages other than the one being
   built. Panic messages and traces use the display path; `#line` uses the full path. Golden tests
   replace the repository root in full paths with `$ROOT` before comparing.
-- Declarations are printed in this order: sources, cimports, then each table (structs, enums,
-  unions, interfaces, opaques, globals, functions, impls, error names) sorted ordinally by key.
+- Declarations are printed in this order: sources, packages, cimports, then each table (structs,
+  enums, unions, interfaces, opaques, globals, functions, impls, error names) sorted ordinally by
+  reference as printed.
 
 ## Annotations
 

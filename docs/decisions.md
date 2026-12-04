@@ -668,6 +668,14 @@ of D116.** `cdc` reads the project itself and prints diagnostics in the canonica
 already reports, so a task assembly adds an MSBuild package pinned to one SDK, a `netstandard2.0`
 assembly loaded into every MSBuild and IDE process, and nothing a build needs.
 
+**D196. The IR has a table of packages, and every source declaration belongs to one.** Each package
+is its own Roslyn compilation, so two packages may declare one full name, as C# assemblies may, and
+only the export header of the root package is generated; both need the package in the IR, not in a
+flag or in keys made unique only where they collide, which would rename declarations when an
+unrelated package is added. A key is unique within its package, references to other packages are
+written `<PackageName>/<Key>` as display paths are, and C names and caches hash the qualified key of
+every package, the root included, so they do not change with the package being built.
+
 ## Repository
 
 **D201. Documents and code are in English.**

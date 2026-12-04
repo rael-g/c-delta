@@ -211,7 +211,9 @@ library ([../compiler/driver-toolchain-sdk.md](../compiler/driver-toolchain-sdk.
   ([modules-build.md](modules-build.md#package-names)) followed by `_H`, so `my-lib` gives
   `my_x2Dlib_H`, then `<stdint.h>`, `<stddef.h>` and `<stdbool.h>`, and an `extern "C"` block for
   C++;
-- the export name of every declaration, the declared name when `[Export]` gives none;
+- the export name of every declaration of package `0` of the module, the package being built
+  ([../compiler/ir.md](../compiler/ir.md#module)), the declared name when `[Export]` gives none; the
+  exports of dependencies keep their linkage and are not declared;
 - function pointer types spelled in full (`int32_t (*callback)(int32_t)`), with no typedef;
 - exported enums, then structs in dependency order, then fields, then function prototypes;
 - the doc comments of exported declarations, as C comments;
