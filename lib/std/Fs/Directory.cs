@@ -1,6 +1,6 @@
 namespace Std;
 
-public static unsafe class Directory
+public static unsafe partial class Directory
 {
 #if OS_WINDOWS || OS_FREESTANDING
     public static Result<Void, IoError> CreateDirectory(string path)
