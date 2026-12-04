@@ -323,6 +323,11 @@ internal sealed class ModuleRemapper(Module source, Module destination)
     public ConstId Constant(ConstId id)
     {
         ConstNode node = source.Constants[id.Index];
+        if (node.Kind == ConstKind.Int && source.Types[node.Type.Index].Kind == TypeKind.Param)
+        {
+            return Zeros.Of(destination, Type(node.Type));
+        }
+
         BytesId bytes = node.Bytes.IsNone ? node.Bytes : destination.InternBytes(source.Bytes[node.Bytes.Index]);
         TypeListId items = node.Items;
         if (!items.IsNone)

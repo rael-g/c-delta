@@ -165,7 +165,7 @@ internal sealed class Materializer(Module module, Target target, TypeLayouts lay
         for (int i = 0; i < allocation.Data.Length / size; i++)
         {
             Value item = interpreter.Memory.Read(new Pointer(allocation.Id, i * size), size, span);
-            items.Add(item.Defined.Any(defined => defined) ? Materialize(item, element, span) : Zero(element));
+            items.Add(item.Defined.Any(defined => defined) ? Materialize(item, element, span) : Zeros.Of(module, element));
         }
 
         module.Globals[global.Index] = module.Globals[global.Index] with { Initializer = _builder.AggregateConstant(type, items) };
@@ -231,7 +231,7 @@ internal sealed class Materializer(Module module, Target target, TypeLayouts lay
         TypeId payload = new(node.A);
         int size = layouts.Of(payload).Size;
         bool has = Defined(value, size, 1, span)[0] != 0;
-        ConstId inner = has ? Materialize(value.Part(0, size), payload, span) : Zero(payload);
+        ConstId inner = has ? Materialize(value.Part(0, size), payload, span) : Zeros.Of(module, payload);
         TypeId flag = _builder.Primitive(TypeKind.Bool);
         return _builder.AggregateConstant(type, [inner, _builder.BoolConstant(flag, has)]);
     }
@@ -251,48 +251,7 @@ internal sealed class Materializer(Module module, Target target, TypeLayouts lay
             return _builder.AggregateConstant(type, [error]);
         }
 
-        ConstId inner = code == 0 ? Materialize(value.Part(0, size), payload, span) : Zero(payload);
+        ConstId inner = code == 0 ? Materialize(value.Part(0, size), payload, span) : Zeros.Of(module, payload);
         return _builder.AggregateConstant(type, [inner, error]);
-    }
-
-    private ConstId Zero(TypeId type)
-    {
-        TypeNode node = module.Types[type.Index];
-        switch (node.Kind)
-        {
-            case TypeKind.Bool:
-                return _builder.BoolConstant(type, false);
-            case TypeKind.F16 or TypeKind.F32 or TypeKind.F64:
-                return _builder.FloatConstant(type, 0);
-            case TypeKind.Ptr or TypeKind.Slice:
-                return _builder.NullConstant(type);
-            case TypeKind.Array:
-                var elements = new List<ConstId>();
-                for (int i = 0; i < node.B; i++)
-                {
-                    elements.Add(Zero(new TypeId(node.A)));
-                }
-
-                return _builder.AggregateConstant(type, elements);
-            case TypeKind.Struct:
-                StructDecl declaration = module.Structs[node.A];
-                var fields = new List<ConstId>();
-                for (int i = 0; i < declaration.Fields.Count; i++)
-                {
-                    fields.Add(Zero(IrSubstitution.FieldType(module, node, i)));
-                }
-
-                return _builder.AggregateConstant(type, fields);
-            case TypeKind.Optional:
-                return _builder.AggregateConstant(type, [Zero(new TypeId(node.A)), _builder.BoolConstant(_builder.Primitive(TypeKind.Bool), false)]);
-            case TypeKind.Result:
-                return module.Types[node.A].Kind == TypeKind.Void
-                    ? _builder.AggregateConstant(type, [_builder.IntConstant(new TypeId(node.B), 0)])
-                    : _builder.AggregateConstant(type, [Zero(new TypeId(node.A)), _builder.IntConstant(new TypeId(node.B), 0)]);
-            case TypeKind.Void or TypeKind.NoReturn:
-                return _builder.UndefConstant(type);
-            default:
-                return _builder.IntConstant(type, 0);
-        }
     }
 }
