@@ -254,4 +254,6 @@ public unsafe partial struct File
         }
     }
 #endif
+
+    public static Result<Void, IoError> WriteAllText(string path, string contents) => WriteAllBytes(path, contents);
 }
