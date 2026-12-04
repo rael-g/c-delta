@@ -14,7 +14,7 @@ internal static unsafe class Raw
 
     public static Span<byte> Bytes(byte* start, nuint length) => new Span<byte>(start, (int)length);
 
-    public static byte* Start(Span<byte> memory)
+    public static byte* Start(ReadOnlySpan<byte> memory)
     {
         fixed (byte* start = memory)
         {
@@ -211,7 +211,7 @@ public unsafe struct PageAllocator : IAllocator
         return grown;
     }
 
-    public void Free(Span<byte> memory)
+    public void Free(ReadOnlySpan<byte> memory)
     {
         if (memory.Length > 0)
         {
@@ -299,7 +299,7 @@ public unsafe struct CAllocator : IAllocator
         return Raw.Bytes(moved, size);
     }
 
-    public void Free(Span<byte> memory)
+    public void Free(ReadOnlySpan<byte> memory)
     {
         if (memory.Length > 0)
         {
@@ -361,7 +361,7 @@ public unsafe struct FixedBufferAllocator : IAllocator
         return grown;
     }
 
-    public void Free(Span<byte> memory)
+    public void Free(ReadOnlySpan<byte> memory)
     {
     }
 
@@ -432,7 +432,7 @@ public unsafe struct ArenaAllocator : IAllocator, IDisposable
         return grown;
     }
 
-    public void Free(Span<byte> memory)
+    public void Free(ReadOnlySpan<byte> memory)
     {
     }
 
@@ -524,7 +524,7 @@ public unsafe struct DebugAllocator : IAllocator, IDisposable
 
     public int LiveCount() => _liveCount;
 
-    public void Free(Span<byte> memory)
+    public void Free(ReadOnlySpan<byte> memory)
     {
         if (memory.Length > 0)
         {

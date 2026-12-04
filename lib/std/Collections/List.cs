@@ -49,7 +49,7 @@ public unsafe struct List<T> : IDisposable
 
             Mem.Copy<T>(AsSpan(), grown);
             Mem.Copy(items, grown.Slice(_count));
-            Mem.FreeSpan(_allocator, _items);
+            Mem.FreeSpan<T>(_allocator, _items);
             _items = grown;
         }
         else
@@ -101,7 +101,7 @@ public unsafe struct List<T> : IDisposable
             }
 
             Mem.Copy<T>(AsSpan(), grown);
-            Mem.FreeSpan(_allocator, _items);
+            Mem.FreeSpan<T>(_allocator, _items);
             _items = grown;
             _version++;
         }
@@ -171,7 +171,7 @@ public unsafe struct List<T> : IDisposable
 
     public void Dispose()
     {
-        Mem.FreeSpan(_allocator, _items);
+        Mem.FreeSpan<T>(_allocator, _items);
         _items = default;
         _count = 0;
     }

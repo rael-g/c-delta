@@ -33,8 +33,8 @@ static class Program
         if (local.A != 10) return 6;
         p->A = new Q { A = 11 }.A;
         if (local.A != 11) return 7;
-        Mem.FreeSpan(allocator, q);
-        Mem.FreeSpan(allocator, s);
+        Mem.FreeSpan<Q>(allocator, q);
+        Mem.FreeSpan<P<int>>(allocator, s);
         return 0;
     }
 }

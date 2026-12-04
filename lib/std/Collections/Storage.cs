@@ -17,7 +17,7 @@ internal static unsafe class Storage
     {
         if (length == 0)
         {
-            Mem.FreeSpan(allocator, memory);
+            Mem.FreeSpan<T>(allocator, memory);
             return default(Span<T>);
         }
 

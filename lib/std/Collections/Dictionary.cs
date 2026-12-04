@@ -121,22 +121,22 @@ public unsafe struct Dictionary<TKey, TValue, TComparer> : IDisposable where TCo
 
         if (!Mem.AllocSpan<int>(_allocator, length).TryGet(out Span<int> buckets, out error))
         {
-            Mem.FreeSpan(_allocator, pairs);
+            Mem.FreeSpan<KeyValuePair<TKey, TValue>>(_allocator, pairs);
             return error;
         }
 
         if (!Mem.AllocSpan<int>(_allocator, length).TryGet(out Span<int> hashes, out error))
         {
-            Mem.FreeSpan(_allocator, pairs);
-            Mem.FreeSpan(_allocator, buckets);
+            Mem.FreeSpan<KeyValuePair<TKey, TValue>>(_allocator, pairs);
+            Mem.FreeSpan<int>(_allocator, buckets);
             return error;
         }
 
         if (!Mem.AllocSpan<int>(_allocator, length).TryGet(out Span<int> next, out error))
         {
-            Mem.FreeSpan(_allocator, pairs);
-            Mem.FreeSpan(_allocator, buckets);
-            Mem.FreeSpan(_allocator, hashes);
+            Mem.FreeSpan<KeyValuePair<TKey, TValue>>(_allocator, pairs);
+            Mem.FreeSpan<int>(_allocator, buckets);
+            Mem.FreeSpan<int>(_allocator, hashes);
             return error;
         }
 
@@ -249,10 +249,10 @@ public unsafe struct Dictionary<TKey, TValue, TComparer> : IDisposable where TCo
 
     private void Release()
     {
-        Mem.FreeSpan(_allocator, _pairs);
-        Mem.FreeSpan(_allocator, _buckets);
-        Mem.FreeSpan(_allocator, _hashes);
-        Mem.FreeSpan(_allocator, _next);
+        Mem.FreeSpan<KeyValuePair<TKey, TValue>>(_allocator, _pairs);
+        Mem.FreeSpan<int>(_allocator, _buckets);
+        Mem.FreeSpan<int>(_allocator, _hashes);
+        Mem.FreeSpan<int>(_allocator, _next);
     }
 
     private int Bucket(int hash) => (int)(unchecked((uint)hash) % (uint)_buckets.Length);

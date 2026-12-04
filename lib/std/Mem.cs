@@ -159,11 +159,11 @@ public static class Mem
         return MemoryMarshal.CreateSpan(ref Unsafe.As<byte, T>(ref bytes[0]), length);
     }
 
-    public static void FreeSpan<T>(IAllocator allocator, Span<T> span)
+    public static void FreeSpan<T>(IAllocator allocator, ReadOnlySpan<T> span)
     {
         if (span.Length > 0)
         {
-            allocator.Free(MemoryMarshal.CreateSpan(ref Unsafe.As<T, byte>(ref span[0]), span.Length * (int)SizeOf<T>()));
+            allocator.Free(MemoryMarshal.CreateReadOnlySpan(ref Unsafe.As<T, byte>(ref Unsafe.AsRef(in span[0])), span.Length * (int)SizeOf<T>()));
         }
     }
 

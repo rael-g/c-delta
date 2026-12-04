@@ -15,7 +15,7 @@ static unsafe class Program
 
         public Result<Span<byte>> Resize(Span<byte> memory, nuint size, nuint alignment) => Fail(AllocError.OutOfMemory);
 
-        public void Free(Span<byte> memory)
+        public void Free(ReadOnlySpan<byte> memory)
         {
         }
     }
@@ -34,7 +34,7 @@ static unsafe class Program
 
         public Result<Span<byte>> Resize(Span<byte> memory, nuint size, nuint alignment) => Fail(AllocError.OutOfMemory);
 
-        public void Free(Span<byte> memory) => Freed += memory.Length;
+        public void Free(ReadOnlySpan<byte> memory) => Freed += memory.Length;
     }
 
     static int Main()
@@ -55,7 +55,7 @@ static unsafe class Program
         source[2] = 3;
         if (!Mem.Dupe(allocator, new ReadOnlySpan<int>(source, 3)).TryGet(out Span<int> copy, out _)) return 2;
         total += copy[0] + copy[1] + copy[2];
-        Mem.FreeSpan(allocator, copy);
+        Mem.FreeSpan<int>(allocator, copy);
         total += bump.Freed;
         total += Mem.AllocSpan<int>(none, 4).IsError ? 1 : 0;
         Result<Void, AllocError> refused = Mem.Create<Point>(none, out _);

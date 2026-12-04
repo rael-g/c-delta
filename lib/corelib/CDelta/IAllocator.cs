@@ -8,5 +8,5 @@ public interface IAllocator
 
     Result<Span<byte>> Resize(Span<byte> memory, nuint size, nuint alignment);
 
-    void Free(Span<byte> memory);
+    void Free(ReadOnlySpan<byte> memory);
 }

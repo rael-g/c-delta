@@ -189,8 +189,13 @@ public static CDelta.Result Std.Console.Write(System.ReadOnlySpan<byte> value)
 public static CDelta.Result Std.Console.WriteLine()
 public static CDelta.Result Std.Console.WriteLine(System.ReadOnlySpan<byte> value)
 public static CDelta.Result<CDelta.Void, Std.AllocError> Std.Mem.Create<T>(CDelta.IAllocator allocator, out T* value) where T : unmanaged
+public static CDelta.Result<CDelta.Void, Std.IoError> Std.File.Delete(string path)
+public static CDelta.Result<CDelta.Void, Std.IoError> Std.File.WriteAllBytes(string path, System.ReadOnlySpan<byte> bytes)
+public static CDelta.Result<Std.File, Std.IoError> Std.File.Create(string path)
+public static CDelta.Result<Std.File, Std.IoError> Std.File.OpenRead(string path)
 public static CDelta.Result<System.Span<T>, Std.AllocError> Std.Mem.AllocSpan<T>(CDelta.IAllocator allocator, int length)
 public static CDelta.Result<System.Span<T>, Std.AllocError> Std.Mem.Dupe<T>(CDelta.IAllocator allocator, System.ReadOnlySpan<T> source)
+public static CDelta.Result<System.Span<byte>, Std.IoError> Std.File.ReadAllBytes(CDelta.IAllocator allocator, string path)
 public static CDelta.Result<T, Std.MathError> Std.Checked.Add<T>(T left, T right) where T : System.Numerics.IBinaryInteger<T>
 public static CDelta.Result<T, Std.MathError> Std.Checked.Multiply<T>(T left, T right) where T : System.Numerics.IBinaryInteger<T>
 public static CDelta.Result<T, Std.MathError> Std.Checked.Negate<T>(T value) where T : System.Numerics.IBinaryInteger<T>
@@ -244,7 +249,7 @@ public static void Std.Debug.Assert(bool condition, string message)
 public static void Std.Debug.Print(System.ReadOnlySpan<byte> text)
 public static void Std.Mem.Copy<T>(System.ReadOnlySpan<T> source, System.Span<T> destination)
 public static void Std.Mem.Destroy<T>(CDelta.IAllocator allocator, T* value) where T : unmanaged
-public static void Std.Mem.FreeSpan<T>(CDelta.IAllocator allocator, System.Span<T> span)
+public static void Std.Mem.FreeSpan<T>(CDelta.IAllocator allocator, System.ReadOnlySpan<T> span)
 public static void Std.Mem.Set<T>(System.Span<T> destination, T value)
 public static void Std.Mem.Swap<T>(ref T a, ref T b)
 public static void Std.Process.Exit(int code)
@@ -269,18 +274,18 @@ public struct Std.List<T> : interface System.IDisposable
 public struct Std.List<T>.Enumerator
 public struct Std.PageAllocator : interface CDelta.IAllocator
 public void Std.ArenaAllocator.Dispose()
-public void Std.ArenaAllocator.Free(System.Span<byte> memory)
+public void Std.ArenaAllocator.Free(System.ReadOnlySpan<byte> memory)
 public void Std.ArenaAllocator.Reset()
-public void Std.CAllocator.Free(System.Span<byte> memory)
+public void Std.CAllocator.Free(System.ReadOnlySpan<byte> memory)
 public void Std.CString.Free(CDelta.IAllocator allocator)
 public void Std.DebugAllocator.Dispose()
-public void Std.DebugAllocator.Free(System.Span<byte> memory)
+public void Std.DebugAllocator.Free(System.ReadOnlySpan<byte> memory)
 public void Std.Dictionary<TKey, TValue, TComparer>.Clear()
 public void Std.Dictionary<TKey, TValue, TComparer>.Dispose()
 public void Std.Dictionary<TKey, TValue>.Clear()
 public void Std.Dictionary<TKey, TValue>.Dispose()
 public void Std.File.Dispose()
-public void Std.FixedBufferAllocator.Free(System.Span<byte> memory)
+public void Std.FixedBufferAllocator.Free(System.ReadOnlySpan<byte> memory)
 public void Std.FixedBufferAllocator.Reset()
 public void Std.HashSet<T, TComparer>.Clear()
 public void Std.HashSet<T, TComparer>.Dispose()
@@ -294,6 +299,6 @@ public void Std.List<T>.Insert(int index, T item)
 public void Std.List<T>.RemoveAt(int index)
 public void Std.List<T>.RemoveRange(int index, int count)
 public void Std.List<T>.TrimExcess()
-public void Std.PageAllocator.Free(System.Span<byte> memory)
+public void Std.PageAllocator.Free(System.ReadOnlySpan<byte> memory)
 public void* Std.ArenaAllocator._newest
 public void* Std.DebugAllocator._newest

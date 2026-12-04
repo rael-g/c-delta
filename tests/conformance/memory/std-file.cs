@@ -15,7 +15,7 @@ static class Program
         if (File.WriteAllBytes(path, "first, longer"u8).IsError || File.WriteAllBytes(path, "second"u8).IsError) return 3;
         if (!File.ReadAllBytes(allocator, path).TryGet(out Span<byte> bytes, out _)) return 4;
         if (!Mem.Eql<byte>(bytes, "second"u8)) return 5;
-        Mem.FreeSpan(allocator, bytes);
+        Mem.FreeSpan<byte>(allocator, bytes);
         File file = File.OpenRead(path).Value;
         byte* head = stackalloc byte[3];
         if (file.ReadExactly(new Span<byte>(head, 3)).IsError || head[0] != 's') return 6;

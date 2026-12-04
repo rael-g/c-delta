@@ -127,13 +127,13 @@ public unsafe partial struct File
         {
             if (!file.Receive(bytes.Slice(filled)).TryGet(out int count, out IoError error))
             {
-                Mem.FreeSpan(allocator, bytes);
+                Mem.FreeSpan<byte>(allocator, bytes);
                 return error;
             }
 
             if (count == 0)
             {
-                Mem.FreeSpan(allocator, bytes);
+                Mem.FreeSpan<byte>(allocator, bytes);
                 return IoError.EndOfStream;
             }
 

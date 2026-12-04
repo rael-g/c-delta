@@ -8,10 +8,7 @@ static class Program
     {
         string joined = Path.Combine(allocator, first, second).Value;
         bool same = joined == expected;
-        fixed (byte* start = joined.Bytes)
-        {
-            allocator.Free(new Span<byte>(start, joined.Bytes.Length));
-        }
+        allocator.Free(joined);
 
         return same;
     }
