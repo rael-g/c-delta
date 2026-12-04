@@ -13,6 +13,7 @@ namespace CDelta.Frontend.CSharp;
 
 internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol method, IFieldSymbol? initialized = null, ComptimeRegion? region = null)
 {
+    private const string CallerFilePathType = "System.Runtime.CompilerServices.CallerFilePathAttribute";
     private const int ArgumentTypeField = 1;
     private const int ArgumentConstantField = 2;
     private const string MistypedAttributeArgument = "the value of an attribute argument is read with the type of its constant";
@@ -2259,8 +2260,19 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
         return Emit(result, _f.Cast(CastKind.PtrPtr, ArithMode.Default, moved, result), span);
     }
 
+    private static bool IsCallerFilePath(IArgumentOperation argument) =>
+        argument.ArgumentKind == ArgumentKind.DefaultValue
+        && argument.Parameter!.GetAttributes().Any(attribute => attribute.AttributeClass?.ToDisplayString() == CallerFilePathType);
+
     private OperandId LowerArgument(IArgumentOperation argument, SourceSpan span)
     {
+        if (IsCallerFilePath(argument))
+        {
+            string path = span.IsNone ? string.Empty : _module.Sources[span.File.Index].DisplayPath;
+            TypeId text = frontend.Types.Map(argument.Parameter!.Type, argument.Syntax.GetLocation());
+            return _f.Const(_builder.BytesConstant(text, new UTF8Encoding(false, true).GetBytes(path)));
+        }
+
         RefKind kind = argument.Parameter?.RefKind ?? RefKind.None;
         if (kind == RefKind.None)
         {
