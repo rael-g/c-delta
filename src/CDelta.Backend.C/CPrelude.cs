@@ -163,6 +163,7 @@ internal static class CPrelude
 
         void cd_@@PACKAGE@@_libc_write_stderr(const uint8_t* bytes, size_t length)
         {
+            fflush(NULL);
             fwrite(bytes, 1, length, stderr);
         }
 

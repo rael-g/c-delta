@@ -42,6 +42,10 @@ static class Program
 
 #if TEST
     [Test]
-    static void Panics() => throw Panic("boom"u8);
+    static void Panics()
+    {
+        Say("written before panicking"u8);
+        throw Panic("boom"u8);
+    }
 #endif
 }

@@ -11,6 +11,7 @@ test "$status" = 1
 grep -v -e '^ ' -e '^panic' -e '^error return trace:' "$work/all" > "$work/lines"
 diff - "$work/lines" <<'END'
 fail Sample.Program.Panics
+written before panicking
 ok Sample.Program.Parsing.Counts
 fail Sample.Program.Parsing.Fails
 written before failing
