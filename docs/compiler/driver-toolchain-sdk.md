@@ -344,6 +344,26 @@ chooses.
 - None contains a C toolchain; `cdc toolchain` explains what is missing and `cdc toolchain
   install` adds a toolchain pack.
 
+### Bootstrap
+
+`cdc` builds from source with a .NET SDK and a C compiler, and no `cdc` binary. Only `cdelta-core`
+is written in CΔ, so only it needs a compiler of CΔ to build; the host is C# and builds with
+`dotnet`.
+
+- The source archive of each release holds `bootstrap/cdelta-core-<target>.c`, the C that release
+  generates for `cdelta-core` on each tier 1 target, since the generated C resolves the target at
+  comptime. The repository does not hold it: generated C in history would be out of date at every
+  commit and would bury its diffs.
+- The bootstrap C compiles with `gcc` and with `clang` of the host as C11 with the flags of [the
+  providers](#toolchains), into the shared library the host loads.
+- CI builds `cdelta-core` from the bootstrap C with `gcc`, builds the compiler's source with it, and
+  requires the same C byte for byte, so anyone can check that the archive holds what its source
+  generates.
+- From a checkout, `eng/bootstrap.sh` fetches the bootstrap C of the previous release, which the
+  source compiles with ([../roadmap.md](../roadmap.md#m10-self-hosting)), builds `cdelta-core` with
+  the C compiler of the host, and then builds the checkout with it. It installs nothing: a missing
+  .NET SDK or C compiler is reported with the package to install.
+
 ## IDE
 
 What works with no IDE plugin, because CΔ is C#:

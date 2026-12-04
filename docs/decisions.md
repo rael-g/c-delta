@@ -847,6 +847,16 @@ what the default handler writes, which needs the build identifier at run time an
 of it and of the offsets. The symbols file starts with its own version so that `cdc` can refuse a
 file of another version, and puts the IR name last since only it holds spaces.
 
+**D222. `cdc` builds from source with a .NET SDK and a C compiler, from bootstrap C in each
+release's source archive.** Self-hosting makes `cdelta-core` need a compiler of CΔ to build, and
+someone who rebuilds their programs from source should not have to trust a binary of ours for it.
+The host stays .NET (D116), which every package manager carries and distributions already build from
+source, so only the CΔ part needs a bootstrap, and generated C is the form any C compiler reads. It
+goes in the release archive and not in the repository, so history holds sources only, one file per
+tier 1 target because the C resolves the target at comptime, and CI proves that it regenerates
+itself, so anyone can check it against its source. `cdc` does not fetch .NET itself: without the
+host it cannot run, and installing an SDK is the package manager's job. Built in M10.
+
 ## Repository
 
 **D201. Documents and code are in English.**

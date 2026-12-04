@@ -232,6 +232,10 @@ the core passes; the comptime interpreter; `Toolchain` and `Driver`; `Frontend.C
 `clang-c/Index.h`; `Projection` and `Projection.CSharp`.
 
 - The binary IR format and the `cdelta-core` C API.
+- The bootstrap of [compiler/driver-toolchain-sdk.md](compiler/driver-toolchain-sdk.md#bootstrap):
+  the C of `cdelta-core` for every tier 1 target in the release source archive, `eng/bootstrap.sh`,
+  and the CI job that builds `cdelta-core` from that C with `gcc` and checks that the result
+  regenerates the same C.
 - Every defect or friction of the language, the std or the design met while porting is recorded as a
   finding of [quality-review.md](quality-review.md#findings-while-working), for M11.
 - While a component exists in both languages, both run in CI and must give identical output on
@@ -241,8 +245,9 @@ the core passes; the comptime interpreter; `Toolchain` and `Driver`; `Frontend.C
   suite and the golden files stay as data.
 
 Accepted when: every portable project is CΔ; the compiler built by itself produces C identical to
-the compiler built by the previous release on the whole conformance suite; the host contains only
-the projects listed as host.
+the compiler built by the previous release on the whole conformance suite; a compiler built from the
+bootstrap C with `gcc` regenerates that C byte for byte; the host contains only the projects listed
+as host.
 
 ## M11: Consolidation
 
