@@ -792,7 +792,7 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
                 return Emit(machineInteger, _f.Cast(CastKind.IntInt, ArithMode.Wrap, Snapshot(LowerValue(longValue), SpanOf(operation)), machineInteger), SpanOf(operation));
             case IPropertyReferenceOperation { Instance: not null } nullableMember when TypeMapper.IsNullable(nullableMember.Instance.Type):
                 return LowerNullableMember(nullableMember);
-            case IConversionOperation { Operand.Type: not null } fromNullable when TypeMapper.IsNullable(fromNullable.Operand.Type) && !TypeMapper.IsNullable(fromNullable.Type):
+            case IConversionOperation { Operand.Type: not null, OperatorMethod: null } fromNullable when TypeMapper.IsNullable(fromNullable.Operand.Type) && !TypeMapper.IsNullable(fromNullable.Type):
                 return _f.Copy(_f.Project(PlaceOf(fromNullable.Operand), ProjectionKind.Payload, 0));
             case IOperation { Kind: OperationKind.None } when IsPointerForm(operation):
                 return _f.Copy(PlaceOf(operation));
