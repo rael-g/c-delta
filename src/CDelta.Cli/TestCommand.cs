@@ -12,7 +12,9 @@ internal static class TestCommand
     private const string NativeTarget = "native";
     private const string UnixShell = "/bin/sh";
     private const string UnixShellOption = "-c";
-    private const string UnixJoinedStreams = "exec \"$0\" \"$@\" 2>&1";
+    private const string UnixRunnerPrefix = "exec ";
+    private const string UnixJoinedStreams = " \"$0\" \"$@\" 2>&1";
+    private const string WindowsMarker = "-windows-";
     private const string WindowsShell = "cmd.exe";
 
     public static int Run(IProcessRunner runner, CompilerOptions options, string? filter)
@@ -20,7 +22,11 @@ internal static class TestCommand
         DirectoryInfo output = Directory.CreateTempSubdirectory("cdelta-test");
         try
         {
-            string executable = Path.Combine(output.FullName, "tests" + (OperatingSystem.IsWindows() ? ".exe" : string.Empty));
+            string? host = HostTarget.Resolve();
+            string target = options.Target == NativeTarget ? options.Plan?.Target ?? NativeTarget : options.Target;
+            target = target == NativeTarget ? host ?? NativeTarget : target;
+            bool windows = target.Contains(WindowsMarker, StringComparison.Ordinal);
+            string executable = Path.Combine(output.FullName, "tests" + (windows ? ".exe" : string.Empty));
             var pipeline = new BuildPipeline(runner, Environment.GetEnvironmentVariable);
             BuildResult result = pipeline.Build(options with { OutputPath = executable });
             foreach (string message in result.Messages)
@@ -34,12 +40,12 @@ internal static class TestCommand
             }
 
             string directory = options.Plan?.Directory ?? Path.GetDirectoryName(Path.GetFullPath(options.Files[0]))!;
-            bool runnable = options.Target == NativeTarget || options.Target == HostTarget.Resolve();
+            string? command = TestRunners.Resolve(target, host, options.Plan?.TestRunner, Environment.GetEnvironmentVariable, PathSearch.Find, Directory.Exists);
             return Report(
                 executable,
                 directory,
                 [.. result.Tests.Where(name => filter is null || name.Contains(filter, StringComparison.Ordinal))],
-                runnable);
+                command);
         }
         finally
         {
@@ -47,13 +53,13 @@ internal static class TestCommand
         }
     }
 
-    private static int Report(string executable, string directory, List<string> tests, bool runnable)
+    private static int Report(string executable, string directory, List<string> tests, string? command)
     {
         int passed = 0;
         int failed = 0;
-        foreach (string test in runnable ? tests : [])
+        foreach (string test in command is null ? [] : tests)
         {
-            (int status, string written) = Start(executable, directory, test);
+            (int status, string written) = Start(command!, executable, directory, test);
             if (status == Success)
             {
                 passed++;
@@ -63,18 +69,18 @@ internal static class TestCommand
             {
                 failed++;
                 Console.Out.WriteLine("fail " + test);
-                Console.Out.Write(written);
+                Console.Out.Write(written.Replace("\r\n", "\n", StringComparison.Ordinal));
             }
         }
 
-        int skipped = runnable ? 0 : tests.Count;
+        int skipped = command is null ? tests.Count : 0;
         Console.Out.WriteLine(passed + " passed, " + failed + " failed" + (skipped > 0 ? ", " + skipped + " not run" : string.Empty));
         return failed == 0 && skipped == 0 ? Success : Failure;
     }
 
-    private static (int Status, string Written) Start(string executable, string directory, string test)
+    private static (int Status, string Written) Start(string command, string executable, string directory, string test)
     {
-        ProcessStartInfo start = JoinedStreams(executable, test);
+        ProcessStartInfo start = JoinedStreams(command, executable, test);
         start.UseShellExecute = false;
         start.RedirectStandardOutput = true;
         start.WorkingDirectory = directory;
@@ -84,13 +90,14 @@ internal static class TestCommand
         return (process.ExitCode, written);
     }
 
-    private static ProcessStartInfo JoinedStreams(string executable, string test)
+    private static ProcessStartInfo JoinedStreams(string command, string executable, string test)
     {
         if (OperatingSystem.IsWindows())
         {
-            return new ProcessStartInfo(WindowsShell, "/s /c \"\"" + executable + "\" " + RunOption + " \"" + test + "\" 2>&1\"");
+            return new ProcessStartInfo(WindowsShell, "/s /c \"" + (command.Length == 0 ? string.Empty : command + " ") + "\"" + executable + "\" " + RunOption + " \"" + test + "\" 2>&1\"");
         }
 
-        return new ProcessStartInfo(UnixShell, [UnixShellOption, UnixJoinedStreams, executable, RunOption, test]);
+        string script = UnixRunnerPrefix + command + UnixJoinedStreams;
+        return new ProcessStartInfo(UnixShell, [UnixShellOption, script, executable, RunOption, test]);
     }
 }
