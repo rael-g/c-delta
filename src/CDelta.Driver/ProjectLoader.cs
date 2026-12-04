@@ -71,7 +71,8 @@ public static class ProjectLoader
                 Set(e, "IncludeDirs"),
                 Set(e, "Defines"),
                 Set(e, "Recipe"),
-                Set(e, "Linkage")))]);
+                Set(e, "Linkage"),
+                Set(e, "Hash")))]);
     }
 
     private static string? Property(JsonElement properties, string name) =>

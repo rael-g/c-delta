@@ -8,4 +8,5 @@ public sealed record SourceReference(
     string? IncludeDirs,
     string? Defines,
     string? Recipe,
-    string? Linkage);
+    string? Linkage,
+    string? Hash = null);

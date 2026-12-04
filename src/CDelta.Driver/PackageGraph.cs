@@ -78,13 +78,22 @@ public static class PackageGraph
 
         foreach (SourceReference reference in plan.SourceReferences ?? [])
         {
-            ProjectPlan? library = VendoredLibrary(reference, path, loaded, ordered, diagnostics);
-            if (library is null)
+            string? root = SourceRoot(runner, reference, path, diagnostics);
+            if (root is null)
             {
                 return null;
             }
 
-            references.Add(library.PackageName);
+            ProjectPlan? source = reference.Url is not null && Directory.GetFiles(root, "*.csproj") is [var project]
+                ? Visit(runner, project, loaded, ordered, open, diagnostics)
+                : SourceLibrary(reference, root, path, loaded, ordered, diagnostics);
+            if (source is null)
+            {
+                return null;
+            }
+
+            references.Add(source.PackageName);
+            references.UnionWith(source.References ?? []);
         }
 
         open.Remove(path);
@@ -94,21 +103,26 @@ public static class PackageGraph
         return resolved;
     }
 
-    private static ProjectPlan? VendoredLibrary(
-        SourceReference reference,
-        string referrer,
-        Dictionary<string, ProjectPlan> loaded,
-        List<ProjectPlan> ordered,
-        DiagnosticBag diagnostics)
+    private static string? SourceRoot(IProcessRunner runner, SourceReference reference, string referrer, DiagnosticBag diagnostics)
     {
-        string? unsupported = reference.Url is not null ? "a SourceReference by Url"
-            : reference.Recipe is not null ? "the Recipe of a SourceReference"
+        string? unsupported = reference.Recipe is not null ? "the Recipe of a SourceReference"
             : reference.Linkage is { } linkage && !string.Equals(linkage, StaticLinkage, StringComparison.OrdinalIgnoreCase) ? "Linkage " + linkage + " of a SourceReference"
             : null;
         if (unsupported is not null)
         {
             diagnostics.Add(DiagnosticCode.CD9001, new Location(referrer, 0, 0), new Note(null, unsupported + " is not supported yet"));
             return null;
+        }
+
+        if (reference.Url is not null)
+        {
+            if (reference.Path is not null)
+            {
+                Report(diagnostics, referrer, "the SourceReference " + reference.Name + " has both Url and Path");
+                return null;
+            }
+
+            return SourceCache.Fetch(runner, reference, referrer, Environment.GetEnvironmentVariable, diagnostics);
         }
 
         if (reference.Path is not { } root || !Directory.Exists(root))
@@ -123,6 +137,17 @@ public static class PackageGraph
             return null;
         }
 
+        return root;
+    }
+
+    private static ProjectPlan? SourceLibrary(
+        SourceReference reference,
+        string root,
+        string referrer,
+        Dictionary<string, ProjectPlan> loaded,
+        List<ProjectPlan> ordered,
+        DiagnosticBag diagnostics)
+    {
         if (!PackageNames.IsValid(reference.Name))
         {
             Report(diagnostics, referrer, "the SourceReference " + reference.Name + " is not a package name");

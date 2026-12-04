@@ -1,0 +1,180 @@
+using System.IO.Compression;
+using System.Text.RegularExpressions;
+using CDelta.Diagnostics;
+using CDelta.Toolchain;
+
+namespace CDelta.Driver;
+
+internal static partial class SourceCache
+{
+    private const string CacheDirectory = "sources";
+    private const string GitPrefix = "git+";
+    private const string GitMetadata = ".git";
+    private const string ZipExtension = ".zip";
+    private const char CommitSeparator = '#';
+
+    private static readonly string[] _tarExtensions = [".tar.gz", ".tar.xz"];
+
+    public static string? Fetch(IProcessRunner runner, SourceReference reference, string referrer, Func<string, string?> environment, DiagnosticBag diagnostics)
+    {
+        if (reference.Hash is not { } hash || !HashSpelling().IsMatch(hash))
+        {
+            Report(diagnostics, DiagnosticCode.CD0001, referrer, "the SourceReference " + reference.Name + " needs a Hash of sha256- and 64 lowercase hexadecimal digits");
+            return null;
+        }
+
+        string cache = Path.Combine(BuildPaths.CacheRoot(environment), CacheDirectory);
+        string content = Path.Combine(cache, hash);
+        if (Directory.Exists(content))
+        {
+            return content;
+        }
+
+        string work = Path.Combine(cache, Path.GetRandomFileName());
+        string unpacked = Path.Combine(work, "content");
+        Directory.CreateDirectory(unpacked);
+        try
+        {
+            string url = reference.Url!;
+            bool commit = url.StartsWith(GitPrefix, StringComparison.Ordinal);
+            string? failure = commit ? Checkout(runner, url[GitPrefix.Length..], unpacked) : Unpack(runner, url, work, unpacked);
+            if (failure is not null)
+            {
+                Report(diagnostics, DiagnosticCode.CD0001, referrer, "the SourceReference " + reference.Name + " could not be fetched: " + failure);
+                return null;
+            }
+
+            string root = commit ? unpacked : ContentRoot(unpacked);
+            string actual = ContentHash.Of(root);
+            if (actual != hash)
+            {
+                Report(diagnostics, DiagnosticCode.CD0010, referrer, reference.Name + " has the hash " + actual);
+                return null;
+            }
+
+            try
+            {
+                Directory.Move(root, content);
+            }
+            catch (IOException) when (Directory.Exists(content))
+            {
+            }
+
+            return content;
+        }
+        finally
+        {
+            Discard(work);
+        }
+    }
+
+    private static string ContentRoot(string unpacked)
+    {
+        string[] entries = Directory.GetFileSystemEntries(unpacked);
+        return entries is [var only] && new DirectoryInfo(only) is { Exists: true, LinkTarget: null } ? only : unpacked;
+    }
+
+    private static string? Unpack(IProcessRunner runner, string url, string work, string unpacked)
+    {
+        if (!Uri.TryCreate(url, UriKind.Absolute, out Uri? address))
+        {
+            return url + " is not a URL";
+        }
+
+        string? extension = url.EndsWith(ZipExtension, StringComparison.Ordinal)
+            ? ZipExtension
+            : _tarExtensions.FirstOrDefault(known => url.EndsWith(known, StringComparison.Ordinal));
+        if (extension is null)
+        {
+            return url + " is not a .tar.gz, .tar.xz or .zip archive";
+        }
+
+        string archive = Path.Combine(work, "archive" + extension);
+        try
+        {
+            if (address.IsFile)
+            {
+                File.Copy(address.LocalPath, archive);
+            }
+            else
+            {
+                Download(address, archive);
+            }
+
+            if (extension == ZipExtension)
+            {
+                ZipFile.ExtractToDirectory(archive, unpacked);
+                return null;
+            }
+        }
+        catch (Exception exception) when (exception is IOException or HttpRequestException or InvalidDataException or UnauthorizedAccessException)
+        {
+            return exception.Message;
+        }
+
+        ToolResult extracted = runner.Run("tar", ["-xf", archive, "-C", unpacked]);
+        return extracted.ExitCode == 0 ? null : extracted.StandardError.Trim();
+    }
+
+    private static void Download(Uri address, string target)
+    {
+        using var client = new HttpClient();
+        using var request = new HttpRequestMessage(HttpMethod.Get, address);
+        using HttpResponseMessage response = client.Send(request, HttpCompletionOption.ResponseHeadersRead);
+        response.EnsureSuccessStatusCode();
+        using Stream body = response.Content.ReadAsStream();
+        using FileStream file = File.Create(target);
+        body.CopyTo(file);
+    }
+
+    private static string? Checkout(IProcessRunner runner, string url, string unpacked)
+    {
+        int separator = url.LastIndexOf(CommitSeparator);
+        if (separator < 0)
+        {
+            return url + " names no commit";
+        }
+
+        string repository = url[..separator];
+        string commit = url[(separator + 1)..];
+        string[][] steps =
+        [
+            ["init", "--quiet"],
+            ["fetch", "--quiet", "--no-recurse-submodules", repository, commit],
+            ["-c", "core.autocrlf=false", "-c", "core.eol=lf", "checkout", "--quiet", "--detach", "FETCH_HEAD"],
+        ];
+        foreach (string[] step in steps)
+        {
+            ToolResult result = runner.Run("git", ["-C", unpacked, .. step]);
+            if (result.ExitCode != 0)
+            {
+                return result.StandardError.Trim();
+            }
+        }
+
+        Discard(Path.Combine(unpacked, GitMetadata));
+        return null;
+    }
+
+    private static void Discard(string directory)
+    {
+        if (!Directory.Exists(directory))
+        {
+            return;
+        }
+
+        var files = new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint };
+        foreach (string file in Directory.EnumerateFiles(directory, "*", files))
+        {
+            File.SetAttributes(file, FileAttributes.Normal);
+        }
+
+        Directory.Delete(directory, true);
+    }
+
+    private static void Report(DiagnosticBag diagnostics, DiagnosticCode code, string referrer, string note) =>
+        diagnostics.Add(code, new Location(referrer, 0, 0), new Note(null, note));
+
+    [GeneratedRegex("^sha256-[0-9a-f]{64}$")]
+    private static partial Regex HashSpelling();
+}
