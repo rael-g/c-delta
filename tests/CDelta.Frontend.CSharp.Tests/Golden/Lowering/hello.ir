@@ -3,6 +3,7 @@ module Golden stage lowered
 source 1 "$ROOT/tests/CDelta.Frontend.CSharp.Tests/Golden/Lowering/hello.cs" "hello.cs"
 
 package 0 "Golden"
+package 1 "CDelta.Corelib"
 
 #[cdelta.EntryPoint]
 fn Program.Main() -> i32 origin source(csharp) @1:6:16 {

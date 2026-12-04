@@ -34,13 +34,14 @@ public static class IrTyper
     public const string MethodInfoPrefix = "methodinfo.";
     public const string MethodInfoAsIntrinsic = MethodInfoPrefix + "as";
     public const string TypeInfoTypeArgumentsIntrinsic = TypeInfoPrefix + "typeargs";
-    public const string FieldInfoKey = "CDelta.FieldInfo";
-    public const string EnumMemberInfoKey = "CDelta.EnumMemberInfo";
-    public const string AttributeInfoKey = "CDelta.AttributeInfo";
-    public const string MethodInfoKey = "CDelta.MethodInfo";
-    public const string AllocatorKey = "CDelta.IAllocator";
+    private const string CorelibKeys = Module.CorelibPackage + Module.PackageSeparator;
+    public const string FieldInfoKey = CorelibKeys + "CDelta.FieldInfo";
+    public const string EnumMemberInfoKey = CorelibKeys + "CDelta.EnumMemberInfo";
+    public const string AttributeInfoKey = CorelibKeys + "CDelta.AttributeInfo";
+    public const string MethodInfoKey = CorelibKeys + "CDelta.MethodInfo";
+    public const string AllocatorKey = CorelibKeys + "CDelta.IAllocator";
     public const string BuiltinComptimeAllocatorIntrinsic = BuiltinPrefix + "comptimeallocator";
-    public const string TypeKindEnumKey = "CDelta.TypeKind";
+    public const string TypeKindEnumKey = CorelibKeys + "CDelta.TypeKind";
 
     private static TypeId SliceOfStruct(Module module, string key)
     {
@@ -238,15 +239,15 @@ public static class IrTyper
                     case Utf8NextIntrinsic:
                         return module.Type(new TypeNode(TypeKind.I32, TypeFlags.None, 0, 0));
                     case BuiltinOsIntrinsic:
-                        return EnumNamed(module, "CDelta.Os");
+                        return EnumNamed(module, CorelibKeys + "CDelta.Os");
                     case BuiltinArchIntrinsic:
-                        return EnumNamed(module, "CDelta.Arch");
+                        return EnumNamed(module, CorelibKeys + "CDelta.Arch");
                     case BuiltinAbiIntrinsic:
-                        return EnumNamed(module, "CDelta.Abi");
+                        return EnumNamed(module, CorelibKeys + "CDelta.Abi");
                     case BuiltinModeIntrinsic:
-                        return EnumNamed(module, "CDelta.BuildMode");
+                        return EnumNamed(module, CorelibKeys + "CDelta.BuildMode");
                     case BuiltinEndianIntrinsic:
-                        return EnumNamed(module, "CDelta.Endian");
+                        return EnumNamed(module, CorelibKeys + "CDelta.Endian");
                     case BuiltinComptimeAllocatorIntrinsic:
                         return module.InterfacesByKey.TryGetValue(AllocatorKey, out InterfaceId allocator)
                             ? new ModuleBuilder(module).DynOf(new ModuleBuilder(module).InterfaceType(allocator, []))

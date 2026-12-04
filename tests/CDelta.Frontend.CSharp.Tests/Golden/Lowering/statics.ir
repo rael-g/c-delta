@@ -3,6 +3,7 @@ module Golden stage lowered
 source 1 "$ROOT/tests/CDelta.Frontend.CSharp.Tests/Golden/Lowering/statics.cs" "statics.cs"
 
 package 0 "Golden"
+package 1 "CDelta.Corelib"
 
 global Counter.Count: i32 mutable = i32 5 origin source(csharp) @1:3:23
 

@@ -3,6 +3,7 @@ module Golden stage lowered
 source 1 "$ROOT/tests/CDelta.Frontend.CSharp.Tests/Golden/Lowering/defer-order.cs" "defer-order.cs"
 
 package 0 "Golden"
+package 1 "CDelta.Corelib"
 
 global Program.Counter: i32 mutable = i32 0 origin source(csharp) @1:3:23
 

@@ -3,6 +3,7 @@ module Golden stage lowered
 source 1 "$ROOT/tests/CDelta.Frontend.CSharp.Tests/Golden/Lowering/enums.cs" "enums.cs"
 
 package 0 "Golden"
+package 1 "CDelta.Corelib"
 
 enum Color: i32 exhaustive origin source(csharp) @1:1:6 {
   Red = 0

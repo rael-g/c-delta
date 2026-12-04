@@ -357,7 +357,7 @@ internal sealed partial class TypeMapper(ModuleBuilder builder, Func<Location, S
     public StructId RuneStruct()
     {
         Module module = builder.Module;
-        const string key = "System.Text.Rune";
+        const string key = Module.CorelibPackage + Module.PackageSeparator + "System.Text.Rune";
         if (module.StructsByKey.TryGetValue(key, out StructId existing))
         {
             return existing;

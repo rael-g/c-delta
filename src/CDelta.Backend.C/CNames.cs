@@ -143,9 +143,9 @@ internal sealed partial class CNames
         string key = module.Text(id);
         int arguments = key.IndexOf(InstanceOpening, StringComparison.Ordinal);
         string head = arguments < 0 ? key : key[..arguments];
-        if (origin.Kind == OriginKind.Source && module.PackageOf(head) == 0)
+        if (origin.Kind == OriginKind.Source && module.PackageOf(head) == 0 && !Module.IsStructural(head))
         {
-            head = module.Name + Module.PackageSeparator + head;
+            head = Module.Qualify(module.Name, head);
         }
 
         return arguments < 0 ? head : head + QualifyReferences(module, key[arguments..]);
@@ -155,11 +155,12 @@ internal sealed partial class CNames
         ReferenceToken().Replace(arguments, match =>
         {
             string key = match.Value.Trim('"');
-            return IsRootDeclaration(module, key) ? IrPrinter.Reference(module.Name + Module.PackageSeparator + key) : match.Value;
+            return IsRootDeclaration(module, key) ? IrPrinter.Reference(Module.Qualify(module.Name, key)) : match.Value;
         });
 
     private static bool IsRootDeclaration(Module module, string key) =>
         module.PackageOf(key) == 0
+        && !Module.IsStructural(key)
         && (module.StructsByKey.TryGetValue(key, out StructId structure) && module.Structs[structure.Index].Origin.Kind == OriginKind.Source
             || module.EnumsByKey.TryGetValue(key, out EnumId enumeration) && module.Enums[enumeration.Index].Origin.Kind == OriginKind.Source
             || module.InterfacesByKey.ContainsKey(key)

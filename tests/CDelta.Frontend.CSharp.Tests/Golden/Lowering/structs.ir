@@ -3,6 +3,7 @@ module Golden stage lowered
 source 1 "$ROOT/tests/CDelta.Frontend.CSharp.Tests/Golden/Lowering/structs.cs" "structs.cs"
 
 package 0 "Golden"
+package 1 "CDelta.Corelib"
 
 struct Vec2 layout c origin source(csharp) @1:1:8 {
   X: i32

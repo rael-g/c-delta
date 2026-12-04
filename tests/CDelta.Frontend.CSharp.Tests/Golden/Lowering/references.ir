@@ -3,6 +3,7 @@ module Golden stage lowered
 source 1 "$ROOT/tests/CDelta.Frontend.CSharp.Tests/Golden/Lowering/references.cs" "references.cs"
 
 package 0 "Golden"
+package 1 "CDelta.Corelib"
 
 struct Box layout c origin source(csharp) @1:1:8 {
   Value: i32

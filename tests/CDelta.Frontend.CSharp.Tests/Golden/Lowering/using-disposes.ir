@@ -3,12 +3,13 @@ module Golden stage lowered
 source 1 "$ROOT/tests/CDelta.Frontend.CSharp.Tests/Golden/Lowering/using-disposes.cs" "using-disposes.cs"
 
 package 0 "Golden"
+package 1 "CDelta.Corelib"
 
 struct Handle layout c origin source(csharp) @1:1:8 {
   Id: i32
 }
 
-interface System.IDisposable @0:0:0 {
+interface "CDelta.Corelib::System.IDisposable" @0:0:0 {
   fn Dispose() -> void
 }
 
@@ -139,6 +140,6 @@ bb16:
   goto bb15  @1:22:16
 }
 
-impl "Handle:interface System.IDisposable" = struct Handle : interface System.IDisposable {
+impl "Handle:interface \"CDelta.Corelib::System.IDisposable\"" = struct Handle : interface "CDelta.Corelib::System.IDisposable" {
   Dispose = Handle.Dispose
 }

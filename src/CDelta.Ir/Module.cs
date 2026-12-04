@@ -2,7 +2,14 @@ namespace CDelta.Ir;
 
 public sealed class Module(string name)
 {
-    public const char PackageSeparator = '/';
+    public const string PackageSeparator = "::";
+    public const string CorelibPackage = "CDelta.Corelib";
+
+    private static readonly string[] _structuralKeys = ["tuple", "enumerator", "range.enumerator", "string.enumerator"];
+
+    public static bool IsStructural(string head) => _structuralKeys.Contains(head);
+
+    public static string Qualify(string package, string key) => package + PackageSeparator + key;
 
     private readonly Dictionary<string, StringId> _stringIds = [];
     private readonly Dictionary<TypeNode, TypeId> _typeIds = [];
@@ -95,8 +102,7 @@ public sealed class Module(string name)
     {
         for (int i = 1; i < Packages.Count; i++)
         {
-            string prefix = Packages[i];
-            if (key.Length > prefix.Length && key[prefix.Length] == PackageSeparator && key.StartsWith(prefix, StringComparison.Ordinal))
+            if (key.StartsWith(Qualify(Packages[i], string.Empty), StringComparison.Ordinal))
             {
                 return i;
             }

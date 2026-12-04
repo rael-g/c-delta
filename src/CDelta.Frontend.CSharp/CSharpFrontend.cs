@@ -96,6 +96,7 @@ public sealed class CSharpFrontend : IBodyProvider
             BindingErrors = errors,
         };
         frontend._compilations.AddRange(compilations);
+        builder.Module.Packages.Add(CDelta.Ir.Module.CorelibPackage);
         foreach (SourcePackage package in dependencies ?? [])
         {
             frontend._packages.Add(built[package.Name].Assembly, package.Name);
@@ -113,8 +114,13 @@ public sealed class CSharpFrontend : IBodyProvider
     internal string KeyFor(ISymbol symbol)
     {
         string id = symbol.GetDocumentationCommentId()![2..];
-        return symbol.ContainingAssembly is { } assembly && _packages.TryGetValue(assembly, out string? package)
-            ? package + CDelta.Ir.Module.PackageSeparator + id
+        if (symbol.ContainingAssembly is not { } assembly)
+        {
+            return id;
+        }
+
+        return assembly.Name == CDelta.Ir.Module.CorelibPackage ? CDelta.Ir.Module.Qualify(CDelta.Ir.Module.CorelibPackage, id)
+            : _packages.TryGetValue(assembly, out string? package) ? CDelta.Ir.Module.Qualify(package, id)
             : id;
     }
 
