@@ -2,6 +2,8 @@ module Golden stage lowered
 
 source 1 "$ROOT/Data.cs" "Data.cs"
 
+package 0 "Golden"
+
 fn Data.Mix(x: f64, n: i32) -> i32 origin source(csharp) @1:1:1 {
   local %0 x: f64 param
   local %1 n: i32 param

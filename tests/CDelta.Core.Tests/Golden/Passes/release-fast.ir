@@ -2,6 +2,8 @@ module Sample stage final target x86_64-linux-gnu
 
 source 1 "$ROOT/Program.cs" "Program.cs"
 
+package 0 "Sample"
+
 fn "Sample.Program.Divide(System.Int32,System.Int32)"(a: i32, b: i32) -> i32 origin source(csharp) @1:3:5 {
   local %0 a: i32 param @1:3:5
   local %1 b: i32 param @1:3:5

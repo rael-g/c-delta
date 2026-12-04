@@ -13,10 +13,10 @@ internal static partial class CHeaderWriter
 
     public static string? Write(Module module, CNames names, string packageName)
     {
-        List<EnumId> enums = [.. IrPrinter.OrderedEnums(module).Where(id => !module.Enums[id.Index].ExportName.IsNone)];
-        List<StructId> structs = [.. IrPrinter.OrderedStructs(module).Where(id => !module.Structs[id.Index].ExportName.IsNone)];
-        List<GlobalId> fields = [.. IrPrinter.OrderedGlobals(module).Where(id => IsExported(module.Globals[id.Index]))];
-        List<FunctionId> functions = [.. IrPrinter.OrderedFunctions(module).Where(id => IsExport(module.Functions[id.Index]))];
+        List<EnumId> enums = [.. IrPrinter.OrderedEnums(module).Where(id => !module.Enums[id.Index].ExportName.IsNone && IsRoot(module, module.Enums[id.Index].Key))];
+        List<StructId> structs = [.. IrPrinter.OrderedStructs(module).Where(id => !module.Structs[id.Index].ExportName.IsNone && IsRoot(module, module.Structs[id.Index].Key))];
+        List<GlobalId> fields = [.. IrPrinter.OrderedGlobals(module).Where(id => IsExported(module.Globals[id.Index]) && IsRoot(module, module.Globals[id.Index].Key))];
+        List<FunctionId> functions = [.. IrPrinter.OrderedFunctions(module).Where(id => IsExport(module.Functions[id.Index]) && IsRoot(module, module.Functions[id.Index].Key))];
         if (enums.Count + structs.Count + fields.Count + functions.Count == 0)
         {
             return null;
@@ -79,6 +79,8 @@ internal static partial class CHeaderWriter
 
     private static bool IsExport(FunctionDecl function) =>
         function.Linkage == LinkageKind.Export && function.Origin.Kind != OriginKind.Synthetic;
+
+    private static bool IsRoot(Module module, StringId key) => module.PackageOf(module.Text(key)) == 0;
 
     private static bool IsExported(GlobalDecl global) => global.Linkage == LinkageKind.Export;
 

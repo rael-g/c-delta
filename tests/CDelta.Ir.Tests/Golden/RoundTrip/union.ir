@@ -2,6 +2,8 @@ module Shapes stage lowered
 
 source 1 "$ROOT/Shapes.cs" "Shapes.cs"
 
+package 0 "Shapes"
+
 struct Gen.A layout c origin source(csharp) @1:1:1 {
   x: i32
 }

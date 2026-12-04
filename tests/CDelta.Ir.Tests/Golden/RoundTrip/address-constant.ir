@@ -2,6 +2,8 @@ module Address stage lowered
 
 source 1 "$ROOT/Address.cs" "Address.cs"
 
+package 0 "Address"
+
 global Address.Program.Data: array<u8, 2> origin source(csharp) @1:3:16
 
 global Address.Program.Second: ptr<u8> nullable const many = ptr<u8> nullable const many &Address.Program.Data +1 origin source(csharp) @1:4:16

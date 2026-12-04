@@ -2,6 +2,8 @@ module Golden stage lowered
 
 source 1 "$ROOT/Data.cs" "Data.cs"
 
+package 0 "Golden"
+
 fn Data.Use(n: i32) -> i32 origin source(csharp) @1:1:1 {
   local %0 n: i32 param
   local %1 buf: array<i32, 4> user

@@ -2,6 +2,8 @@ module Function stage lowered
 
 source 1 "$ROOT/Function.cs" "Function.cs"
 
+package 0 "Function"
+
 global Function.Program.Chosen: fn(i32) -> i32 = fn(i32) -> i32 fn Function.Program.Twice origin source(csharp) @1:3:16
 
 fn Function.Program.Twice(value: i32) -> i32 origin source(csharp) @1:5:16 {

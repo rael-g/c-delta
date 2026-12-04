@@ -2,6 +2,8 @@ module Golden stage lowered
 
 source 1 "$ROOT/tests/CDelta.Frontend.CSharp.Tests/Golden/Lowering/control.cs" "control.cs"
 
+package 0 "Golden"
+
 #[cdelta.EntryPoint]
 fn Control.Main() -> void origin source(csharp) @1:26:17 {
   local %0: i32 temp

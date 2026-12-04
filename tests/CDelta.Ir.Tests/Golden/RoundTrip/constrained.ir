@@ -2,6 +2,8 @@ module Constrained stage lowered
 
 source 1 "$ROOT/Constrained.cs" "Constrained.cs"
 
+package 0 "Constrained"
+
 struct Gen.A layout c origin source(csharp) @1:1:1 {
   x: i32
 }

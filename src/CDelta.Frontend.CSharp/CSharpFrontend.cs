@@ -31,6 +31,7 @@ public sealed class CSharpFrontend : IBodyProvider
 
     private readonly CSharpCompilation _compilation;
     private readonly List<CSharpCompilation> _compilations = [];
+    private readonly Dictionary<IAssemblySymbol, string> _packages = new(SymbolEqualityComparer.Default);
     private readonly DiagnosticBag _diagnostics;
     private readonly Dictionary<IMethodSymbol, FunctionId> _functions = new(SymbolEqualityComparer.Default);
     private const string InitializerKeySuffix = "/init";
@@ -48,7 +49,7 @@ public sealed class CSharpFrontend : IBodyProvider
         _diagnostics = diagnostics;
         Primitives = new PrimitiveImpls(this);
         Closures = new ClosureFunctions(this);
-        _types = new TypeMapper(builder, location => SpanOf(location)) { ImportIdOf = ImportIdOf, StructDefined = QueueImpls, ImplementersOf = ImplementersOf, DefaultOf = Declare };
+        _types = new TypeMapper(builder, location => SpanOf(location)) { KeyFor = KeyFor, ImportIdOf = ImportIdOf, StructDefined = QueueImpls, ImplementersOf = ImplementersOf, DefaultOf = Declare };
     }
 
     public ModuleBuilder Builder { get; }
@@ -95,27 +96,26 @@ public sealed class CSharpFrontend : IBodyProvider
             BindingErrors = errors,
         };
         frontend._compilations.AddRange(compilations);
+        foreach (SourcePackage package in dependencies ?? [])
+        {
+            frontend._packages.Add(built[package.Name].Assembly, package.Name);
+            builder.Module.Packages.Add(package.Name);
+        }
+
         foreach (SourceInput source in (dependencies ?? []).SelectMany(package => package.Sources).Concat(sources))
         {
             frontend._sourceIds[source.FullPath] = builder.AddSource(source.FullPath, source.DisplayPath);
         }
 
-        if (errors.Count == 0)
-        {
-            frontend.ReportSharedNames();
-        }
-
         return frontend;
     }
 
-    private void ReportSharedNames()
+    internal string KeyFor(ISymbol symbol)
     {
-        foreach (IGrouping<string?, INamedTypeSymbol> shared in TypesOfAssembly()
-            .GroupBy(type => type.GetDocumentationCommentId(), StringComparer.Ordinal)
-            .Where(group => group.Count() > 1))
-        {
-            Report(DiagnosticCode.CD9001, shared.Last().Locations[0], "two packages of the build declare the type " + shared.Last().ToDisplayString());
-        }
+        string id = symbol.GetDocumentationCommentId()![2..];
+        return symbol.ContainingAssembly is { } assembly && _packages.TryGetValue(assembly, out string? package)
+            ? package + CDelta.Ir.Module.PackageSeparator + id
+            : id;
     }
 
     internal SemanticModel ModelOf(SyntaxTree tree) =>
@@ -189,7 +189,7 @@ public sealed class CSharpFrontend : IBodyProvider
 
     internal string KeyOf(IMethodSymbol method) =>
         method.MethodKind == MethodKind.AnonymousFunction ? Closures.KeyOf(method)
-        : IsTopLevelEntry(method) ? TopLevelEntryName : method.GetDocumentationCommentId()![2..];
+        : IsTopLevelEntry(method) ? TopLevelEntryName : KeyFor(method);
 
     internal void RegisterSymbol(IMethodSymbol symbol, FunctionId id)
     {
@@ -269,7 +269,7 @@ public sealed class CSharpFrontend : IBodyProvider
         if (importId >= 0 && !field.IsConst)
         {
             GlobalId imported = Builder.DeclareGlobal(
-                field.GetDocumentationCommentId()![2..],
+                KeyFor(field),
                 field.ContainingType.ToDisplayString(_typeFormat) + "." + field.Name,
                 SpanOf(location),
                 new Origin(OriginKind.CHeader, StringId.None, importId, StringId.None, module.Intern(CNameOf(field))),
@@ -294,7 +294,7 @@ public sealed class CSharpFrontend : IBodyProvider
         }
 
         GlobalId id = Builder.DeclareGlobal(
-            field.GetDocumentationCommentId()![2..],
+            KeyFor(field),
             field.ContainingType.ToDisplayString(_typeFormat) + "." + field.Name,
             SpanOf(location),
             Origin.FromSource(module.Intern(Language)),
@@ -464,7 +464,7 @@ public sealed class CSharpFrontend : IBodyProvider
 
     private FunctionId DeclareInitializer(IFieldSymbol field, TypeId type, Location location)
     {
-        string global = field.GetDocumentationCommentId()![2..];
+        string global = KeyFor(field);
         FunctionId id = Builder.DeclareFunction(
             global + InitializerKeySuffix,
             field.ContainingType.ToDisplayString(_typeFormat) + "." + field.Name + InitializerKeySuffix,
@@ -619,7 +619,7 @@ public sealed class CSharpFrontend : IBodyProvider
         Location location = field.Locations.FirstOrDefault() ?? Location.None;
         string text = MacroTextOf(field).Text;
         FunctionId id = Builder.DeclareFunction(
-            "macro-field:" + field.GetDocumentationCommentId()![2..],
+            "macro-field:" + KeyFor(field),
             field.ContainingType.ToDisplayString(_typeFormat) + "." + field.Name,
             SpanOf(location),
             new Origin(OriginKind.CHeader, StringId.None, ImportIdOf(field.ContainingType), StringId.None, Module.Intern(text)),
@@ -824,7 +824,7 @@ public sealed class CSharpFrontend : IBodyProvider
             }
 
             TypeId interfaceType = _types.InterfaceType(contract, location);
-            string key = type.GetDocumentationCommentId()![2..] + ":" + IrPrinter.TypeText(Module, interfaceType);
+            string key = KeyFor(type) + ":" + IrPrinter.TypeText(Module, interfaceType);
             Builder.DeclareImpl(key, concrete, interfaceType, methods);
         }
     }
@@ -860,7 +860,7 @@ public sealed class CSharpFrontend : IBodyProvider
 
         Location location = method.Locations.FirstOrDefault() ?? Location.None;
         bool topLevel = IsTopLevelEntry(method);
-        string key = topLevel ? TopLevelEntryName : method.GetDocumentationCommentId()![2..];
+        string key = topLevel ? TopLevelEntryName : KeyFor(method);
         string name = topLevel ? TopLevelEntryName : method.ContainingType.ToDisplayString(_typeFormat) + "." + method.Name;
         Module module = Module;
 

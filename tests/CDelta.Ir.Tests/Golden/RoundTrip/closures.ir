@@ -2,6 +2,8 @@ module Closures stage lowered
 
 source 1 "$ROOT/Closures.cs" "Closures.cs"
 
+package 0 "Closures"
+
 struct Gen.Frame layout c origin source(csharp) @1:1:1 {
   bias: i32
 }

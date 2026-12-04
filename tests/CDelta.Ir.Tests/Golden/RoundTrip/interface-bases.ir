@@ -2,6 +2,8 @@ module Bases stage lowered
 
 source 1 "$ROOT/Bases.cs" "Bases.cs"
 
+package 0 "Bases"
+
 interface Gen.IBase<type T> @1:1:1 {
   fn Read() -> param T
 }

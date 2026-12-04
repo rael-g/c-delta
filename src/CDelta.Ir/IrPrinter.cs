@@ -44,6 +44,12 @@ public static partial class IrPrinter
             }
         }
 
+        text.Append('\n');
+        for (int i = 0; i < module.Packages.Count; i++)
+        {
+            text.Append("package ").Append(i).Append(' ').Append(Quote(module.Packages[i])).Append('\n');
+        }
+
         for (int i = 0; i < module.CImports.Count; i++)
         {
             PrintCImport(module.CImports[i], i + 1, text);

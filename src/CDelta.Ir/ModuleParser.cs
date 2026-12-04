@@ -42,6 +42,13 @@ internal sealed class ModuleParser
                 continue;
             }
 
+            if (line.StartsWith("package ", StringComparison.Ordinal))
+            {
+                ParsePackage(line, i);
+                i++;
+                continue;
+            }
+
             if (line.StartsWith("error ", StringComparison.Ordinal))
             {
                 var errorCursor = new IrCursor(line, i + 1);
@@ -875,6 +882,25 @@ internal sealed class ModuleParser
                 cursor.Expect(')');
                 return new Origin(OriginKind.CHeader, StringId.None, import, StringId.None, _module.Intern(header));
         }
+    }
+
+    private void ParsePackage(string line, int index)
+    {
+        var cursor = new IrCursor(line, index + 1);
+        cursor.ExpectWord("package");
+        int id = cursor.ReadInt();
+        string name = cursor.ReadString();
+        if (id == 0 && name == _module.Name)
+        {
+            return;
+        }
+
+        if (id != _module.Packages.Count)
+        {
+            throw new IrParseException("package " + id + " is out of order", index + 1);
+        }
+
+        _module.Packages.Add(name);
     }
 
     private static SourceSpan ParseSpan(IrCursor cursor) => SpanParser.Parse(cursor);

@@ -2,6 +2,8 @@ module Defaults stage lowered
 
 source 1 "$ROOT/Defaults.cs" "Defaults.cs"
 
+package 0 "Defaults"
+
 struct Gen.C layout c origin source(csharp) @1:1:1 {
   n: i32
 }

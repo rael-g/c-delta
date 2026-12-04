@@ -2,6 +2,8 @@ module Generic stage lowered
 
 source 1 "$ROOT/Generic.cs" "Generic.cs"
 
+package 0 "Generic"
+
 global Generic.Cache.Size<type T>: i32 mutable = comptime "Generic.Cache.Size/init"<param T> origin source(csharp) @1:3:16
 
 fn Generic.Cache.Read<type T>() -> i32 origin source(csharp) @1:5:16 {

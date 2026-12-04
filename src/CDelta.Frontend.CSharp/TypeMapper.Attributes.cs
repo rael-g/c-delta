@@ -39,7 +39,7 @@ internal sealed partial class TypeMapper
         {
             Module module = builder.Module;
             id = builder.BeginStruct(
-                definition.GetDocumentationCommentId()![2..],
+                KeyFor(definition),
                 definition.ToDisplayString(_nameFormat),
                 spanOf(definition.Locations.FirstOrDefault(item => item.IsInSource) ?? Location.None),
                 Origin.FromSource(module.Intern(Language)),

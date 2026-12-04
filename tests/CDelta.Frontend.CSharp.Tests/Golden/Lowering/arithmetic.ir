@@ -2,6 +2,8 @@ module Golden stage lowered
 
 source 1 "$ROOT/tests/CDelta.Frontend.CSharp.Tests/Golden/Lowering/arithmetic.cs" "arithmetic.cs"
 
+package 0 "Golden"
+
 fn "Math2.Combine(System.Int32,System.Int32,System.Int64)"(a: i32, b: i32, c: i64) -> i32 origin source(csharp) @1:3:16 {
   local %0 a: i32 param @1:3:16
   local %1 b: i32 param @1:3:16

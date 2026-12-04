@@ -2,6 +2,8 @@ module Golden stage lowered
 
 source 1 "$ROOT/tests/CDelta.Frontend.CSharp.Tests/Golden/Lowering/patterns.cs" "patterns.cs"
 
+package 0 "Golden"
+
 struct Point layout c origin source(csharp) @1:1:8 {
   X: i32
   Y: i32

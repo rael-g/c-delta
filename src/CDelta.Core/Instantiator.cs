@@ -84,6 +84,7 @@ public sealed partial class Instantiator
     public Module Run(IReadOnlyList<FunctionId> roots)
     {
         _destination.Sources.AddRange(_source.Sources);
+        _destination.Packages.AddRange(_source.Packages.Skip(1));
         foreach (FunctionId root in roots)
         {
             if (_source.Functions[root.Index].TypeParams.Count == 0)

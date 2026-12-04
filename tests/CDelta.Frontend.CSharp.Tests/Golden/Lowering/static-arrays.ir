@@ -2,6 +2,8 @@ module Golden stage lowered
 
 source 1 "$ROOT/tests/CDelta.Frontend.CSharp.Tests/Golden/Lowering/static-arrays.cs" "static-arrays.cs"
 
+package 0 "Golden"
+
 global Tables.Bytes: array<u8, 3> = array<u8, 3> {1, 2, 3} origin source(csharp) @1:4:35
 
 global Tables.Primes: array<i32, 5> = array<i32, 5> {2, 3, 5, 7, 11} origin source(csharp) @1:3:34

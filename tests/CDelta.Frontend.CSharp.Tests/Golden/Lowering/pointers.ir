@@ -2,6 +2,8 @@ module Golden stage lowered
 
 source 1 "$ROOT/tests/CDelta.Frontend.CSharp.Tests/Golden/Lowering/pointers.cs" "pointers.cs"
 
+package 0 "Golden"
+
 struct Node layout c origin source(csharp) @1:1:8 {
   Value: i32
   Next: i32

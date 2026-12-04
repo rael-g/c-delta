@@ -13,3 +13,20 @@ public static class Numbers
 
     public static T Same<T>(T value) => value;
 }
+
+internal static class Shared
+{
+    public static int Value<T>(T value) => 20;
+}
+
+public static class LibShared
+{
+    public static int Value() => Shared.Value(new Marker()) + Shared.Value(1);
+
+    [Export("lib_value")]
+    static int Exported() => Value();
+}
+
+internal struct Marker
+{
+}

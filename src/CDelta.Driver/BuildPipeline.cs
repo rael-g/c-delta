@@ -108,7 +108,7 @@ public sealed class BuildPipeline(IProcessRunner runner, Func<string, string?> e
             : Path.Combine(plan.Directory, "obj", "cdelta");
         Directory.CreateDirectory(intermediate);
         List<string> includeDirectories = [.. plan?.IncludeDirectories ?? []];
-        List<SourceInput> std = [.. LibraryLocator.StdSources(environment).Select(file => new SourceInput(file, "std/" + Path.GetFileName(file), File.ReadAllText(file)))];
+        List<SourceInput> std = [.. LibraryLocator.StdSources(environment).Select(file => new SourceInput(file, LibraryLocator.StdPackage + "/" + Path.GetFileName(file), File.ReadAllText(file)))];
 
         if (!ImportC(sources, toolchain, target, packageName, intermediate, includeDirectories, plan is null ? null : WithInheritedC(plan, plan.Dependencies ?? []), diagnostics))
         {

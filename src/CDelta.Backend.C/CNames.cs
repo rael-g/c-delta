@@ -1,10 +1,16 @@
 using System.Text;
+using System.Text.RegularExpressions;
 using CDelta.Ir;
 
 namespace CDelta.Backend.C;
 
-internal sealed class CNames
+internal sealed partial class CNames
 {
+    private const char InstanceOpening = '<';
+
+    [GeneratedRegex("\"(?:\\\\.|[^\"\\\\])*\"|[A-Za-z_][A-Za-z0-9_.`]*")]
+    private static partial Regex ReferenceToken();
+
     private const string FunctionPrefix = "cd_";
     private const string TypePrefix = "cd_T_";
 
@@ -24,7 +30,7 @@ internal sealed class CNames
             string name = TypePrefix + Mangle(module.Text(declaration.Name));
             _enumNames[i] = IsImported(module, declaration.Origin) ? module.Text(declaration.Origin.CName)
                 : !declaration.ExportName.IsNone ? module.Text(declaration.ExportName)
-                : name + "__" + CHash.Hash8(module.Text(declaration.Key));
+                : name + "__" + CHash.Hash8(Qualified(module, declaration.Key, declaration.Origin));
             _taken.Add(_enumNames[i]);
         }
 
@@ -32,7 +38,7 @@ internal sealed class CNames
         for (int i = 0; i < module.Unions.Count; i++)
         {
             UnionDecl declaration = module.Unions[i];
-            _unionNames[i] = TypePrefix + "union_" + Mangle(module.Text(declaration.Name)) + "__" + CHash.Hash8(module.Text(declaration.Key));
+            _unionNames[i] = TypePrefix + "union_" + Mangle(module.Text(declaration.Name)) + "__" + CHash.Hash8(Qualified(module, declaration.Key, Origin.FromSource(StringId.None)));
             _taken.Add(_unionNames[i]);
         }
 
@@ -52,7 +58,7 @@ internal sealed class CNames
             {
                 LinkageKind.Export => module.Text(global.ExportName),
                 LinkageKind.Extern => module.Text(global.Origin.CName),
-                _ => FunctionPrefix + Mangle(name) + (globalsByName[name] > 1 ? "__" + CHash.Hash8(module.Text(global.Key)) : string.Empty),
+                _ => FunctionPrefix + Mangle(name) + (globalsByName[name] > 1 ? "__" + CHash.Hash8(Qualified(module, global.Key, global.Origin)) : string.Empty),
             };
             _globalNames[i] = cName;
             _taken.Add(cName);
@@ -74,7 +80,7 @@ internal sealed class CNames
             _structNames[i] = IsImported(module, declaration.Origin)
                 ? module.Text(declaration.Origin.CName)
                 : !declaration.ExportName.IsNone ? module.Text(declaration.ExportName)
-                : structsByName[name] > 1 ? mangled + "__" + CHash.Hash8(module.Text(declaration.Key)) : mangled;
+                : structsByName[name] > 1 ? mangled + "__" + CHash.Hash8(Qualified(module, declaration.Key, declaration.Origin)) : mangled;
             _taken.Add(_structNames[i]);
         }
 
@@ -126,11 +132,40 @@ internal sealed class CNames
 
         if (shared)
         {
-            text.Append("__").Append(CHash.Hash8(module.Text(function.Key)));
+            text.Append("__").Append(CHash.Hash8(Qualified(module, function.Key, function.Origin)));
         }
 
         return text.ToString();
     }
+
+    private static string Qualified(Module module, StringId id, Origin origin)
+    {
+        string key = module.Text(id);
+        int arguments = key.IndexOf(InstanceOpening, StringComparison.Ordinal);
+        string head = arguments < 0 ? key : key[..arguments];
+        if (origin.Kind == OriginKind.Source && module.PackageOf(head) == 0)
+        {
+            head = module.Name + Module.PackageSeparator + head;
+        }
+
+        return arguments < 0 ? head : head + QualifyReferences(module, key[arguments..]);
+    }
+
+    private static string QualifyReferences(Module module, string arguments) =>
+        ReferenceToken().Replace(arguments, match =>
+        {
+            string key = match.Value.Trim('"');
+            return IsRootDeclaration(module, key) ? IrPrinter.Reference(module.Name + Module.PackageSeparator + key) : match.Value;
+        });
+
+    private static bool IsRootDeclaration(Module module, string key) =>
+        module.PackageOf(key) == 0
+        && (module.StructsByKey.TryGetValue(key, out StructId structure) && module.Structs[structure.Index].Origin.Kind == OriginKind.Source
+            || module.EnumsByKey.TryGetValue(key, out EnumId enumeration) && module.Enums[enumeration.Index].Origin.Kind == OriginKind.Source
+            || module.InterfacesByKey.ContainsKey(key)
+            || module.UnionsByKey.ContainsKey(key)
+            || module.FunctionsByKey.TryGetValue(key, out FunctionId function) && module.Functions[function.Index].Origin.Kind == OriginKind.Source
+            || module.GlobalsByKey.TryGetValue(key, out GlobalId global) && module.Globals[global.Index].Origin.Kind == OriginKind.Source);
 
     public static string MangleSpelling(string spelling)
     {

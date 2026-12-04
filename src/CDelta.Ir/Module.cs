@@ -2,6 +2,8 @@ namespace CDelta.Ir;
 
 public sealed class Module(string name)
 {
+    public const char PackageSeparator = '/';
+
     private readonly Dictionary<string, StringId> _stringIds = [];
     private readonly Dictionary<TypeNode, TypeId> _typeIds = [];
     private readonly Dictionary<SigNode, SigId> _sigIds = [];
@@ -14,6 +16,8 @@ public sealed class Module(string name)
     public ModuleStage Stage { get; set; } = ModuleStage.Lowered;
 
     public Target? Target { get; set; }
+
+    public List<string> Packages { get; } = [name];
 
     public List<SourceFile> Sources { get; } = [];
 
@@ -86,6 +90,20 @@ public sealed class Module(string name)
     public List<Body?> Bodies { get; } = [];
 
     public Dictionary<string, FunctionId> FunctionsByKey { get; } = [];
+
+    public int PackageOf(string key)
+    {
+        for (int i = 1; i < Packages.Count; i++)
+        {
+            string prefix = Packages[i];
+            if (key.Length > prefix.Length && key[prefix.Length] == PackageSeparator && key.StartsWith(prefix, StringComparison.Ordinal))
+            {
+                return i;
+            }
+        }
+
+        return 0;
+    }
 
     public StringId Intern(string value)
     {

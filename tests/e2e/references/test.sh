@@ -9,6 +9,8 @@ set +e
 status=$?
 set -e
 test "$status" = 7
+grep -q 'app_value' "$work/app.h"
+! grep -q 'lib_value' "$work/app.h"
 
 $CDC test tests/tests.csproj > "$work/tests"
 diff - "$work/tests" <<'END'

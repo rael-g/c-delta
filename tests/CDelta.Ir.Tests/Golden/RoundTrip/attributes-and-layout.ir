@@ -2,6 +2,8 @@ module Attributes stage lowered
 
 source 1 "$ROOT/Attributes.cs" "Attributes.cs"
 
+package 0 "Attributes"
+
 #[cdelta.Doc(slice<u8> const bytes "The modes.")]
 enum Gen.Mode: u8 export("gen_mode") @1:1:1 {
   A = 0

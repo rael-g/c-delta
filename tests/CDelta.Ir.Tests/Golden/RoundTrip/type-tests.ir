@@ -2,6 +2,8 @@ module TypeTests stage lowered
 
 source 1 "$ROOT/TypeTests.cs" "TypeTests.cs"
 
+package 0 "TypeTests"
+
 fn TypeTests.Is<type T>(x: param T) -> i32 origin source(csharp) @1:1:1 {
   local %0 x: param T param
   local %1 same: bool temp

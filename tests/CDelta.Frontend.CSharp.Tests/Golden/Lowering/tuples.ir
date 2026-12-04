@@ -2,6 +2,8 @@ module Golden stage lowered
 
 source 1 "$ROOT/tests/CDelta.Frontend.CSharp.Tests/Golden/Lowering/tuples.cs" "tuples.cs"
 
+package 0 "Golden"
+
 struct "tuple<i32,i32>" layout c origin source(csharp) @0:0:0 {
   Item1: i32
   Item2: i32

@@ -2,6 +2,8 @@ module Boxes stage lowered
 
 source 1 "$ROOT/Boxes.cs" "Boxes.cs"
 
+package 0 "Boxes"
+
 struct Boxes.Box<type T> layout c origin source(csharp) @1:1:1 {
   value: param T
 }

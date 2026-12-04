@@ -2,6 +2,8 @@ module Golden stage lowered
 
 source 1 "$ROOT/Data.cs" "Data.cs"
 
+package 0 "Golden"
+
 fn Data.Use(r: result<i32, errorset{NotFound, Other}>) -> result<void, anyerror> origin source(csharp) @1:1:1 {
   local %0 r: result<i32, errorset{NotFound, Other}> param
   local %1 saved: u32 temp

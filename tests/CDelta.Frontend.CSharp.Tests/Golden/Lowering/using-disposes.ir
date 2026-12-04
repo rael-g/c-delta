@@ -2,6 +2,8 @@ module Golden stage lowered
 
 source 1 "$ROOT/tests/CDelta.Frontend.CSharp.Tests/Golden/Lowering/using-disposes.cs" "using-disposes.cs"
 
+package 0 "Golden"
+
 struct Handle layout c origin source(csharp) @1:1:8 {
   Id: i32
 }

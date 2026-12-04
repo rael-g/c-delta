@@ -1,5 +1,7 @@
 module probe stage lowered
 
+package 0 "probe"
+
 cimport 1 {
   header "sample.h"
 }

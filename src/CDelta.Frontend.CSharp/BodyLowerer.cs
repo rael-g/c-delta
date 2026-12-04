@@ -1812,7 +1812,7 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
                 .OrderBy(parameter => parameter.Ordinal),
         ];
         IMethodSymbol owner = region?.Owner ?? method;
-        string within = region?.Key ?? (initialized is null ? frontend.KeyOf(method) : initialized.GetDocumentationCommentId()![2..] + "/init");
+        string within = region?.Key ?? (initialized is null ? frontend.KeyOf(method) : frontend.KeyFor(initialized) + "/init");
         string key = within + "/comptime" + _lambdaCount++;
         var declared = new ComptimeRegion(flow.Symbol, _cfg.GetAnonymousFunctionControlFlowGraph(flow), captures, owner, key);
         IReadOnlyList<string> typeParameters = CSharpFrontend.TypeParameterNames(owner);

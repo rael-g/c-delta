@@ -60,7 +60,7 @@ internal sealed class ClosureFunctions(CSharpFrontend frontend)
             return existing;
         }
 
-        FunctionId id = Declare(target, target.GetDocumentationCommentId()![2..] + "/thunk", location, ContextType());
+        FunctionId id = Declare(target, frontend.KeyFor(target) + "/thunk", location, ContextType());
         _thunks.Add(target, id);
         _thunkTargets.Add(id, target);
         frontend.ReserveSymbol();

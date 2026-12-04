@@ -32,6 +32,8 @@ internal sealed partial class TypeMapper(ModuleBuilder builder, Func<Location, S
 
     private readonly Dictionary<INamedTypeSymbol, UnionId> _unions = new(SymbolEqualityComparer.Default);
 
+    public Func<ISymbol, string> KeyFor { get; init; } = symbol => symbol.GetDocumentationCommentId()![2..];
+
     public Action<INamedTypeSymbol, StructId> StructDefined { get; set; } = (_, _) => { };
 
     private readonly Dictionary<INamedTypeSymbol, InterfaceId> _interfaces = new(SymbolEqualityComparer.Default);
@@ -58,7 +60,7 @@ internal sealed partial class TypeMapper(ModuleBuilder builder, Func<Location, S
         }
 
         TypeId id = builder.OpaqueType(builder.DeclareOpaque(
-            type.GetDocumentationCommentId()![2..],
+            KeyFor(type),
             type.ToDisplayString(_nameFormat),
             spanOf(location),
             OriginOf(type)));
@@ -87,7 +89,7 @@ internal sealed partial class TypeMapper(ModuleBuilder builder, Func<Location, S
         (StructLayoutKind layout, int pack, int minSize) = LayoutOf(type);
         Module module = builder.Module;
         StructId id = builder.BeginStruct(
-            type.GetDocumentationCommentId()![2..],
+            KeyFor(type),
             type.ToDisplayString(_nameFormat),
             spanOf(type.Locations[0]),
             OriginOf(type),
@@ -146,7 +148,7 @@ internal sealed partial class TypeMapper(ModuleBuilder builder, Func<Location, S
         }
 
         InterfaceId id = builder.DeclareInterface(
-            type.GetDocumentationCommentId()![2..],
+            KeyFor(type),
             type.ToDisplayString(_nameFormat),
             spanOf(type.Locations.FirstOrDefault() ?? Location.None),
             [.. type.TypeParameters.Select(parameter => parameter.Name)]);
@@ -237,7 +239,7 @@ internal sealed partial class TypeMapper(ModuleBuilder builder, Func<Location, S
         }
 
         UnionId id = builder.DeclareUnion(
-            contract.GetDocumentationCommentId()![2..],
+            KeyFor(contract),
             contract.ToDisplayString(_nameFormat),
             spanOf(contract.Locations.FirstOrDefault() ?? Location.None),
             InterfaceType(contract, location));
@@ -427,7 +429,7 @@ internal sealed partial class TypeMapper(ModuleBuilder builder, Func<Location, S
 
         TypeId underlying = Map(type.EnumUnderlyingType!, location);
         EnumId id = builder.DeclareEnum(
-            type.GetDocumentationCommentId()![2..],
+            KeyFor(type),
             type.ToDisplayString(_nameFormat),
             spanOf(type.Locations.FirstOrDefault() ?? Location.None),
             OriginOf(type),

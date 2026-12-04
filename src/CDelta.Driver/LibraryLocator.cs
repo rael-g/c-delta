@@ -2,7 +2,7 @@ namespace CDelta.Driver;
 
 public static class LibraryLocator
 {
-    public const string StdPackage = "Std";
+    public const string StdPackage = "CDelta.Std";
     private const string LibraryVariable = "CDELTA_LIB";
     private const string CorelibDirectory = "corelib";
     private const string StdDirectory = "std";
