@@ -58,6 +58,7 @@ The second table lists the C# names CΔ reuses.
 | `[NonExhaustive]` | enum | any value of the underlying type is valid | [types.md](types.md#enums) |
 | `[Comptime]` | parameter | comptime-known argument | [comptime.md](comptime.md) |
 | `[ComptimeQuota(int branches)]` | method | raise the branch quota | [comptime.md](comptime.md) |
+| `[CompileErrorAtCaller]` | method | report a `CompileError` reached in the method at the call to it | [comptime.md](comptime.md#errors-at-comptime) |
 | `[Safety(bool enabled)]` | method, struct, module | override safety checks | [memory.md](memory.md#build-modes-and-illegal-behavior) |
 | `[AllocationPanic]` | method | panics when the growth it causes runs out of memory; `CD2011` under `AllocationPanics=Deny` | [memory.md](memory.md#where-memory-comes-from) |
 | `[PanicHandler]` | static method | replace the panic handler | [errors.md](errors.md#the-panic-handler) |

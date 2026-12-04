@@ -99,7 +99,7 @@ is read and written in place at run time, and growing it fails as running out of
 ## Comptime-only values
 
 `System.Type` (from `typeof`) and `TypeInfo` exist only at comptime. `TypeKind` is `Bool`, `Int`,
-`Float`, `Pointer`, `Span`, `Struct`, `Enum`, `Union`, `Optional`, `Result`, `Delegate`,
+`Float`, `Pointer`, `Span`, `Array`, `Struct`, `Enum`, `Union`, `Optional`, `Result`, `Delegate`,
 `FunctionPointer`, `Interface` or `Void`. Comparing them, reading them and branching on them is
 fine; storing one into runtime state is `CD4005`. A struct that holds one, as `FieldInfo` holds the
 `TypeInfo` of its field, is comptime-only too.
@@ -113,6 +113,8 @@ public readonly struct TypeInfo
     public readonly int Size;
     public readonly int Alignment;
     public readonly bool Signed;
+    public readonly bool Flags;
+    public readonly int Length;
     public readonly ReadOnlySpan<FieldInfo> Fields;
     public readonly ReadOnlySpan<EnumMemberInfo> Members;
     public readonly ReadOnlySpan<AttributeInfo> Attributes;
@@ -164,6 +166,20 @@ with any other `T` is `CD4004`. `TypeArguments` are those of a constructed gener
 nullable or span, so the `T` of an attribute `On<T>` is read from its type; the `Name` of a
 constructed type is that of its definition, `OnAttribute`. Reading the `TypeArguments` of a
 `Result`, a delegate, an interface value or a union is `CD4010`.
+
+`Element()` is the type a pointer points to, the element of a span or an array and the value of an
+optional; on any other kind it is `CD4010`. An `Array` is a fixed buffer field, whose
+`FieldInfo.Type` is an `Array` with an empty `Name`, or an `[InlineArray(n)]` struct, which keeps
+its `Name`, `Methods` and interfaces and has no `Fields`. Its `Length` elements start at offset `0`,
+each `Element().Size` bytes after the previous one; `Length` is `0` for every other kind. `Flags` is
+`true` for an enum with `[Flags]`.
+
+An optional and a union describe their layout as `Fields`, so they are read by offset like a struct,
+and no document fixes where their parts lie. An optional has the fields `Value`, of its `Element()`,
+and `HasValue`, a `bool`. A union has the field `Tag` first, of its tag's integer type, then one
+field per member struct in declaration order, named by the struct's `Name` and all at the offset of
+the payload; its `Members` give each member's `Name` and, as `Value`, its tag, in the same order, so
+the member held is the one whose `Value` equals `Tag`.
 
 `Attributes` lists the applications of attribute classes declared outside the corelib, in the
 program and its dependencies. Those of the corelib, such as `[Obsolete]`, `[Flags]`,
@@ -272,7 +288,10 @@ branch knows its type; every branch not taken is folded away.
 ## Errors at comptime
 
 `CompileError("message")` reports `CD4004` at the call site when it is reached during comptime or
-remains in a compiled branch after folding. The message is a constant (`CD4003`):
+remains in a compiled branch after folding. The message is a constant (`CD4003`). In a method with
+`[CompileErrorAtCaller]` the error is reported at each call to that method instead, and through
+every caller that carries it too, up to the first call in a method without it, with a note at the
+`CompileError`; a library thus reports the misuse where its user wrote it:
 
 ```csharp
 static int BitsOf<T>() where T : unmanaged

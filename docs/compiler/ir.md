@@ -371,7 +371,8 @@ bodies, and a `return`. Each backend and the interpreter therefore never deal wi
 | `typeinfo.kind(t)` | `enum TypeKind` |
 | `typeinfo.name(t)` | `slice<u8> const` |
 | `typeinfo.size(t)`, `typeinfo.alignment(t)` | `i32` |
-| `typeinfo.signed(t)` | `bool` |
+| `typeinfo.signed(t)`, `typeinfo.flags(t)` | `bool` |
+| `typeinfo.length(t)` | `i32` |
 | `typeinfo.fields(t)`, `typeinfo.members(t)`, `typeinfo.attributes(t)`, `typeinfo.methods(t)` | `slice` of `FieldInfo`, `EnumMemberInfo`, `AttributeInfo` or `MethodInfo`, `const` |
 | `typeinfo.typeargs(t)` | `slice<comptime.typeinfo> const` |
 | `typeinfo.element(t)` | `comptime.typeinfo` |

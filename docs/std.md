@@ -20,8 +20,10 @@ and fits CΔ's rules, the std projects it instead of reimplementing it (D147).
   except in `Std.C`, whose class is `CInterop` because `C` is the usual name of a class of imports,
   and `Std.Math`, whose class is `Checked` because `Math` is the corelib's.
 - A field that is not part of its type's contract has a name that starts with `_` (`_backing`,
-  `_used`). Fields are public in CΔ, so such a field is in the baseline, but a program that reads or
-  writes one relies on nothing: it may change in any version.
+  `_used`), and so does a type that is not part of the contract but must be public because such a
+  field holds it. Fields are public in CΔ and a public field needs a public type, so both are in the
+  baseline, but a program that uses one relies on nothing: it may change in any version, and the
+  documents never name one.
 - Wrapping is an implementation detail: the public surface of the std speaks CΔ (spans, `Result`,
   allocators), never raw C types.
 - What needs the OS works through libc on targets that link it, and through the OS API where
@@ -30,7 +32,7 @@ and fits CΔ's rules, the std projects it instead of reimplementing it (D147).
 - From 1.0, the std and the corelib only grow; before 1.0 they change freely. A build has one of
   each, shared by packages of every edition, so nothing in it is removed or changed incompatibly: a
   member that ages gets `[Obsolete]` naming its replacement, and an incompatible change is a new
-  member (D161). The fields that start with `_` are exempt.
+  member (D161). The fields and types that start with `_` are exempt.
 
 ## What is CΔ and what is projected
 
@@ -617,7 +619,11 @@ UTF-8. `LastWriteTimeUnixNanoseconds` counts from 1970-01-01 UTC until `Std.Time
 `Create`, `Truncate` and `Append` without write access, `Append` with read access, and a mode,
 access or origin outside its enum. `Seek` to a position before the start of the file is
 `InvalidSeek`, and on a pipe or a terminal it is `Unseekable` (on Windows, when `GetFileType` is not
-`FILE_TYPE_DISK`).
+`FILE_TYPE_DISK`). A file opened with `Append` writes each `Write` at the end the file has when the
+write happens, in one step with the other processes that append to it (`O_APPEND`, and
+`FILE_APPEND_DATA` without `FILE_WRITE_DATA` on Windows); `Seek` moves and returns the position,
+which writes do not use. .NET instead writes at the position and refuses a seek before the length
+the file had on open, which another process that appends makes stale.
 
 A path is copied with its terminator into a stack buffer of the platform's longest path, converted
 to UTF-16 on Windows, so no call that takes one allocates; a longer path is `NameTooLong`, and one
@@ -832,7 +838,8 @@ text of the table below.
 
 The format of an interpolation hole is always literal, so the `format` parameter of
 `AppendFormatted<T>` is `[Comptime]` (D022): a specifier `T` does not accept is `CD4004` at the
-hole, and the specifier is parsed by comptime, never at run time. For a `T` that implements
+hole, since `AppendFormatted<T>` and the std functions it reaches carry `[CompileErrorAtCaller]`,
+and the specifier is parsed by comptime, never at run time. For a `T` that implements
 `IFormattable`, comptime runs its `IsValidFormat(format)`, and `false` is that `CD4004`. A value
 written inside a struct, a tuple, a union, an optional or a span is written without specifier, so
 its formatter receives the empty span.

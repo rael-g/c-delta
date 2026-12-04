@@ -857,6 +857,30 @@ tier 1 target because the C resolves the target at comptime, and CI proves that 
 itself, so anyone can check it against its source. `cdc` does not fetch .NET itself: without the
 host it cannot run, and installing an SDK is the package manager's job. Built in M10.
 
+**D223. A file opened with `Append` writes at its end, whatever the position.** Append exists for
+logs and for files that several processes extend, and only the OS knows the end at the moment of a
+write: `O_APPEND` and `FILE_APPEND_DATA` give it in one step, while .NET's rule, writes at the
+position and no seek before the length on open, keeps a second field that another appender makes
+wrong. A C# program that seeks within an appended file and writes there behaves differently, a
+departure the `File` paragraph states.
+
+**D224. A public std type that is not contract starts with `_`, as such a field does.** A field that
+is not contract is still public, and a public field needs a public type, so state shared by several
+std types needs one; the rule that already marks such fields marks it too, the baseline still lists
+it, and the 1.0 rule exempts it, instead of repeating the state in every type that holds it.
+
+**D225. `TypeInfo` describes the layout of optionals and unions as fields, and arrays by `Length`
+and `Element()`.** Generic code reads values by offset, so every kind it must read needs offsets;
+giving them as `Fields` reuses the struct walk and leaves the layouts free, since the compiler
+computes the offsets and no document fixes them. An `[InlineArray]` struct is an `Array` because it
+is used as one, and `Flags` is a member because the attributes of the corelib are not listed.
+
+**D226. `[CompileErrorAtCaller]` reports a library's `CompileError` where its user called it.** A
+comptime check in a library is about its caller's code, and an error inside the library points the
+user at code they did not write; the attribute moves it out through every method that carries it, so
+a chain of std helpers reports at the hole, and the note keeps the library's place for whoever
+maintains it.
+
 ## Repository
 
 **D201. Documents and code are in English.**
