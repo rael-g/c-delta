@@ -112,7 +112,7 @@ internal sealed partial class CStructWriter(Module module, CNames names)
             }
 
             string name = names.Struct(id);
-            string display = module.Text(declaration.Name);
+            string display = module.Text(declaration.Name).Replace("\\", "\\\\", StringComparison.Ordinal).Replace("\"", "\\\"", StringComparison.Ordinal);
             text.Append("_Static_assert(sizeof(").Append(name).Append(") == ").Append(declaration.Size)
                 .Append(", \"layout of ").Append(display).Append("\");\n");
             text.Append("_Static_assert(_Alignof(").Append(name).Append(") == ").Append(declaration.Alignment)
