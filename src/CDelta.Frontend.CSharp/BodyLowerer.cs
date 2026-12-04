@@ -1034,7 +1034,7 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
                 first = Snapshot(first, span);
             }
 
-            return CallOperator(method, [first, Snapshot(LowerValue(binary.RightOperand), span)], span)!.Value;
+            return CallOperator(method, [first, Snapshot(LowerValue(binary.RightOperand), span)], ModeOf(binary), span)!.Value;
         }
 
         BinOp op = BinaryOperator(binary.OperatorKind)
@@ -1063,11 +1063,11 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
     private static bool IsInterfaceMember(IMethodSymbol method) =>
         method.IsStatic && method.ContainingType.TypeKind == Microsoft.CodeAnalysis.TypeKind.Interface;
 
-    private OperandId? CallOperator(IMethodSymbol method, IReadOnlyList<OperandId> arguments, SourceSpan span)
+    private OperandId? CallOperator(IMethodSymbol method, IReadOnlyList<OperandId> arguments, ArithMode mode, SourceSpan span)
     {
         if (method.ContainingType.TypeKind == Microsoft.CodeAnalysis.TypeKind.Interface && method.IsStatic)
         {
-            return Emit(CallReturnType(method), _f.CallConstrained(ConstrainedOperator(method, arguments), arguments.ToList()), span);
+            return Emit(CallReturnType(method), _f.CallConstrained(ConstrainedOperator(method, arguments), arguments.ToList(), mode: mode), span);
         }
 
         FunctionId callee = frontend.Declare(method);
@@ -1140,7 +1140,7 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
         OperandId a = _f.Copy(_f.Project(left, ProjectionKind.Payload, 0));
         OperandId b = _f.Copy(_f.Project(right, ProjectionKind.Payload, 0));
         OperandId value = method is not null
-            ? CallOperator(method, [a, b], span)!.Value
+            ? CallOperator(method, [a, b], ModeOf(binary), span)!.Value
             : Emit(optionalResult ? new TypeId(_module.Types[resultType.Index].A) : boolean, _f.Binop(op, ModeOf(binary), a, b), span);
         OperandId stored = optionalResult ? Emit(resultType, _f.OptionalSome(value), span) : value;
         _f.Assign(_f.LocalPlace(result), _f.Use(stored), span);
@@ -1215,7 +1215,7 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
     {
         if (UserOperator(unary.OperatorMethod) is { } method)
         {
-            return CallOperator(method, [operand], span)!.Value;
+            return CallOperator(method, [operand], ModeOf(unary), span)!.Value;
         }
 
         switch (unary.OperatorKind)
@@ -1238,7 +1238,7 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
         Location location = conversion.Syntax.GetLocation();
         if (UserOperator(conversion.OperatorMethod) is { } converter)
         {
-            return CallOperator(converter, [Snapshot(LowerValue(conversion.Operand), SpanOf(conversion))], SpanOf(conversion))!.Value;
+            return CallOperator(converter, [Snapshot(LowerValue(conversion.Operand), SpanOf(conversion))], ModeOf(conversion), SpanOf(conversion))!.Value;
         }
 
         ITypeSymbol target = conversion.Type!;
@@ -1564,6 +1564,12 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
         PlaceId place = PlaceOf(compound.Target);
         OperandId current = Snapshot(_f.Copy(place), span);
         OperandId right = LowerValue(compound.Value);
+        if (UserOperator(compound.OperatorMethod) is { } method)
+        {
+            _f.Assign(place, _f.Use(CallOperator(method, [current, Snapshot(right, span)], ModeOf(compound), span)!.Value), span);
+            return _f.Copy(place);
+        }
+
         TypeId type = IrTyper.OfPlace(_module, _body, place);
         ArithMode mode = ModeOf(compound);
         OperandId result = IsPromoted(type)
@@ -1587,6 +1593,12 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
         PlaceId place = PlaceOf(increment.Target);
         TypeId type = IrTyper.OfPlace(_module, _body, place);
         OperandId before = Snapshot(_f.Copy(place), span);
+        if (UserOperator(increment.OperatorMethod) is { } method)
+        {
+            _f.Assign(place, _f.Use(CallOperator(method, [before], ModeOf(increment), span)!.Value), span);
+            return increment.IsPostfix ? before : _f.Copy(place);
+        }
+
         TypeKind incrementKind = _module.Types[type.Index].Kind;
         OperandId one = _f.Const(incrementKind == TypeKind.F32 ? _builder.FloatConstant(type, BitConverter.SingleToUInt32Bits(1f)) : incrementKind == TypeKind.F64 ? _builder.FloatConstant(type, BitConverter.DoubleToUInt64Bits(1d)) : _builder.IntConstant(type, 1));
         BinOp op = increment.Kind == OperationKind.Increment ? BinOp.Add : BinOp.Sub;

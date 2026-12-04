@@ -503,6 +503,7 @@ internal sealed class BodyParser(
         OperandId indirect = OperandId.None;
         var typeArgs = new List<TypeId>();
         int constrainedRef = -1;
+        ArithMode constrainedMode = ArithMode.Default;
         if (kind == "direct")
         {
             string key = cursor.ReadReference();
@@ -533,6 +534,10 @@ internal sealed class BodyParser(
             TypeId interfaceType = types.ParseType(cursor);
             string method = cursor.ReadWord();
             constrainedRef = new ModuleBuilder(module).ConstrainedRef(param, interfaceType, method);
+            if (IrNames.IsOperatorMethod(method) && cursor.PeekWord() is "default" or "trap" or "wrap" or "assume")
+            {
+                constrainedMode = IrNames.ParseMode(cursor.ReadWord());
+            }
             if (cursor.TryChar('<'))
             {
                 do
@@ -562,7 +567,7 @@ internal sealed class BodyParser(
 
         if (kind == "constrained")
         {
-            return _f.CallConstrained(constrainedRef, arguments, typeArgs);
+            return _f.CallConstrained(constrainedRef, arguments, typeArgs, constrainedMode);
         }
 
         if (kind == "dyn")

@@ -132,12 +132,7 @@ public sealed partial class Instantiator
         {
             Instance instance = _pending.Dequeue();
             FunctionId id = instance.Source;
-            if (!_bodies.TryGetValue(id.Index, out Body? body))
-            {
-                body = _provider.Lower(id);
-                _bodies.Add(id.Index, body);
-            }
-
+            Body? body = SourceBody(id);
             FunctionDecl declaration = _source.Functions[id.Index];
             if (body is null)
             {
@@ -154,6 +149,17 @@ public sealed partial class Instantiator
             _destination.Bodies[instance.Destination.Index] = CopyBody(body, declaration, instance.Constants, IsDefaultFunction(instance.Source));
             _remap.Bindings = null;
         }
+    }
+
+    private Body? SourceBody(FunctionId function)
+    {
+        if (!_bodies.TryGetValue(function.Index, out Body? body))
+        {
+            body = _provider.Lower(function);
+            _bodies.Add(function.Index, body);
+        }
+
+        return body;
     }
 
     private void ReportMissingBody(FunctionDecl declaration)
@@ -602,10 +608,17 @@ public sealed partial class Instantiator
             if (rvalue.Kind == RvalueKind.Call && rvalue.Callee == CalleeKind.Constrained)
             {
                 (FunctionId method, List<TypeId> arguments) = ResolveConstrained(rvalue);
-                copy = CallInstance(body, copy with { Callee = CalleeKind.Direct }, method, arguments, span);
-                if (_resolvedToDefault)
+                if (PrimitiveOperator(body, rvalue, copy, method) is { } operation)
                 {
-                    defaultCalls.Add(i);
+                    copy = operation;
+                }
+                else
+                {
+                    copy = CallInstance(body, copy with { Callee = CalleeKind.Direct, Mode = ArithMode.Default }, method, arguments, span);
+                    if (_resolvedToDefault)
+                    {
+                        defaultCalls.Add(i);
+                    }
                 }
             }
 
@@ -725,6 +738,23 @@ public sealed partial class Instantiator
         _builder.DeclareImpl(key, type, contract, methods);
         _reachedImpls.Add(key, _destination.Impls.Count - 1);
         return _destination.Impls.Count - 1;
+    }
+
+    private Rvalue? PrimitiveOperator(Body body, Rvalue constrained, Rvalue call, FunctionId method)
+    {
+        string name = _source.Text(_source.ConstrainedRefs[constrained.CalleeId].Method);
+        if (!IrNames.IsOperatorMethod(name) || _source.Functions[method.Index].Origin != Origin.Synthetic)
+        {
+            return null;
+        }
+
+        Rvalue operation = SourceBody(method)!.Rvalues.Single(rvalue => rvalue.Kind == RvalueKind.Binop);
+        return operation with
+        {
+            Mode = IrNames.HasMode((BinOp)operation.Op) ? constrained.Mode : operation.Mode,
+            A = body.Args[call.Args.Start],
+            B = body.Args[call.Args.Start + 1],
+        };
     }
 
     private (FunctionId Method, List<TypeId> Arguments) ResolveConstrained(Rvalue rvalue)

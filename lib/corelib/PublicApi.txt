@@ -75,17 +75,21 @@ System.Runtime.InteropServices.LayoutKind.Explicit = 2
 System.Runtime.InteropServices.LayoutKind.Sequential = 0
 System.Runtime.InteropServices.UnmanagedType.Bool = 2
 TResult System.Numerics.IAdditionOperators<TSelf, TOther, TResult>.operator +(TSelf left, TOther right)
+TResult System.Numerics.IAdditionOperators<TSelf, TOther, TResult>.operator checked +(TSelf left, TOther right)
 TResult System.Numerics.IAdditiveIdentity<TSelf, TResult>.AdditiveIdentity { get; }
 TResult System.Numerics.IComparisonOperators<TSelf, TOther, TResult>.operator <(TSelf left, TOther right)
 TResult System.Numerics.IComparisonOperators<TSelf, TOther, TResult>.operator <=(TSelf left, TOther right)
 TResult System.Numerics.IComparisonOperators<TSelf, TOther, TResult>.operator >(TSelf left, TOther right)
 TResult System.Numerics.IComparisonOperators<TSelf, TOther, TResult>.operator >=(TSelf left, TOther right)
 TResult System.Numerics.IDivisionOperators<TSelf, TOther, TResult>.operator /(TSelf left, TOther right)
+TResult System.Numerics.IDivisionOperators<TSelf, TOther, TResult>.operator checked /(TSelf left, TOther right)
 TResult System.Numerics.IEqualityOperators<TSelf, TOther, TResult>.operator !=(TSelf left, TOther right)
 TResult System.Numerics.IEqualityOperators<TSelf, TOther, TResult>.operator ==(TSelf left, TOther right)
 TResult System.Numerics.IMultiplicativeIdentity<TSelf, TResult>.MultiplicativeIdentity { get; }
 TResult System.Numerics.IMultiplyOperators<TSelf, TOther, TResult>.operator *(TSelf left, TOther right)
+TResult System.Numerics.IMultiplyOperators<TSelf, TOther, TResult>.operator checked *(TSelf left, TOther right)
 TResult System.Numerics.ISubtractionOperators<TSelf, TOther, TResult>.operator -(TSelf left, TOther right)
+TResult System.Numerics.ISubtractionOperators<TSelf, TOther, TResult>.operator checked -(TSelf left, TOther right)
 TSelf System.Numerics.INumberBase<TSelf>.One { get; }
 TSelf System.Numerics.INumberBase<TSelf>.Zero { get; }
 bool System.Collections.Generic.IEqualityComparer<T>.Equals(T x, T y)

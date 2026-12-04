@@ -1227,6 +1227,11 @@ public static partial class IrPrinter
                     ConstrainedRef reference = module.ConstrainedRefs[rvalue.CalleeId];
                     text.Append("constrained param ").Append(module.Text(reference.Param)).Append(' ')
                         .Append(TypeText(module, reference.Interface)).Append(' ').Append(module.Text(reference.Method));
+                    if (IrNames.IsOperatorMethod(module.Text(reference.Method)))
+                    {
+                        text.Append(' ').Append(IrNames.Mode(rvalue.Mode));
+                    }
+
                     int[] constrainedArgs = IrTypes.CallTypeArgs(module, rvalue);
                     if (constrainedArgs.Length > 0)
                     {

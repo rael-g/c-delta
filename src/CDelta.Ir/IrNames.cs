@@ -48,6 +48,10 @@ public static class IrNames
         _ => "fneg",
     };
 
+    private const string OperatorMethodPrefix = "op_";
+
+    public static bool IsOperatorMethod(string name) => name.StartsWith(OperatorMethodPrefix, StringComparison.Ordinal);
+
     public static string Mode(ArithMode mode) => mode switch
     {
         ArithMode.Default => "default",

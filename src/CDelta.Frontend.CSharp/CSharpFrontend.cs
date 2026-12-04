@@ -13,6 +13,8 @@ namespace CDelta.Frontend.CSharp;
 
 public sealed class CSharpFrontend : IBodyProvider
 {
+    private const string OperatorPrefix = "op_";
+    private const string CheckedOperatorPrefix = "op_Checked";
     private const string Language = "csharp";
     private const string EntryPointAttribute = "cdelta.EntryPoint";
     private const string PanicHandlerAttribute = "cdelta.PanicHandler";
@@ -850,7 +852,7 @@ public sealed class CSharpFrontend : IBodyProvider
             foreach (IMethodSymbol member in contract.AllInterfaces.Prepend(contract).SelectMany(candidate => candidate.GetMembers().OfType<IMethodSymbol>()))
             {
                 if (member.MethodKind is not (MethodKind.Ordinary or MethodKind.PropertyGet or MethodKind.UserDefinedOperator)
-                    || type.FindImplementationForInterfaceMember(member) is not IMethodSymbol implementation)
+                    || ImplementationOf(type, member) is not IMethodSymbol implementation)
                 {
                     continue;
                 }
@@ -872,6 +874,19 @@ public sealed class CSharpFrontend : IBodyProvider
             Builder.DeclareImpl(key, concrete, interfaceType, methods);
         }
     }
+
+    private static ISymbol? ImplementationOf(INamedTypeSymbol type, IMethodSymbol member)
+    {
+        ISymbol? implementation = type.FindImplementationForInterfaceMember(member);
+        return SymbolEqualityComparer.Default.Equals(implementation, member) && UncheckedFormOf(member) is { } plain
+            ? type.FindImplementationForInterfaceMember(plain)
+            : implementation;
+    }
+
+    private static IMethodSymbol? UncheckedFormOf(IMethodSymbol member) =>
+        member.MethodKind == MethodKind.UserDefinedOperator && member.Name.StartsWith(CheckedOperatorPrefix, StringComparison.Ordinal) && !member.Locations.Any(location => location.IsInSource)
+            ? member.ContainingType.GetMembers(OperatorPrefix + member.Name[CheckedOperatorPrefix.Length..]).OfType<IMethodSymbol>().FirstOrDefault()
+            : null;
 
     private FunctionId Declare(IMethodSymbol method, IReadOnlyList<string> attributes)
     {
