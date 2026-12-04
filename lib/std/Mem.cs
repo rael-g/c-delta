@@ -20,24 +20,27 @@ public static class Mem
         return true;
     }
 
-    public static void Copy(Span<byte> destination, ReadOnlySpan<byte> source)
+    public static void Copy<T>(ReadOnlySpan<T> source, Span<T> destination)
     {
-        if (destination.Length != source.Length)
-        {
-            throw Panic("copy of spans of different lengths"u8);
-        }
-
+        Span<T> target = destination.Slice(0, source.Length);
         for (int i = 0; i < source.Length; i++)
         {
-            destination[i] = source[i];
+            target[i] = source[i];
         }
     }
 
-    public static void Set(Span<byte> destination, byte value)
+    public static void Set<T>(Span<T> destination, T value)
     {
         for (int i = 0; i < destination.Length; i++)
         {
             destination[i] = value;
         }
+    }
+
+    public static void Swap<T>(ref T a, ref T b)
+    {
+        T held = a;
+        a = b;
+        b = held;
     }
 }
