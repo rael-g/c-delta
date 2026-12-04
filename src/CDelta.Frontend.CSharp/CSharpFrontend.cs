@@ -858,13 +858,31 @@ public sealed class CSharpFrontend : IBodyProvider
         }
     }
 
+    internal static bool HasThis(IMethodSymbol method) => !method.IsStatic && !method.ContainingType.IsExtension;
+
+    internal static IReadOnlyList<IParameterSymbol> ParametersOf(IMethodSymbol method) =>
+        !method.IsStatic && method.ContainingType is { IsExtension: true, ExtensionParameter: { } receiver }
+            ? [receiver, .. method.Parameters]
+            : method.Parameters;
+
+    private static IMethodSymbol BlockMemberOf(IMethodSymbol method) =>
+        !method.IsImplicitlyDeclared || !method.IsStatic
+            ? method
+            : method.ContainingType.GetTypeMembers()
+                .Where(block => block.IsExtension)
+                .SelectMany(block => block.GetMembers().OfType<IMethodSymbol>())
+                .FirstOrDefault(member => SymbolEqualityComparer.Default.Equals(member.AssociatedExtensionImplementation, method)) ?? method;
+
+    private static INamedTypeSymbol DeclaringClass(IMethodSymbol method) =>
+        method.ContainingType.IsExtension ? method.ContainingType.ContainingType : method.ContainingType;
+
     private static bool IsComptime(IMethodSymbol method, IParameterSymbol parameter) =>
         (CMacroOf(method) is null || parameter.Type.SpecialType == SpecialType.System_String)
         && parameter.GetAttributes().Any(a => a.AttributeClass?.ToDisplayString() == "CDelta.ComptimeAttribute");
 
     private FunctionId DeclareFunction(IMethodSymbol method, IReadOnlyList<string> attributes)
     {
-        method = method.OriginalDefinition;
+        method = BlockMemberOf(method.OriginalDefinition);
         if (_functions.TryGetValue(method, out FunctionId existing))
         {
             return existing;
@@ -872,12 +890,12 @@ public sealed class CSharpFrontend : IBodyProvider
 
         Location location = method.Locations.FirstOrDefault() ?? Location.None;
         bool topLevel = IsTopLevelEntry(method);
-        string key = topLevel ? TopLevelEntryName : KeyFor(method);
-        string name = topLevel ? TopLevelEntryName : method.ContainingType.ToDisplayString(_typeFormat) + "." + method.Name;
+        string key = topLevel ? TopLevelEntryName : KeyFor(method.AssociatedExtensionImplementation ?? method);
+        string name = topLevel ? TopLevelEntryName : DeclaringClass(method).ToDisplayString(_typeFormat) + "." + method.Name;
         Module module = Module;
 
         var parameters = new List<ParamDecl>();
-        if (!method.IsStatic)
+        if (HasThis(method))
         {
             bool readOnly = IsReadOnlyMember(method);
             TypeId self = IsDefaultBody(method) ? Builder.ParamType(TypeMapper.SelfParameter) : _types.Map(method.ContainingType, location);
@@ -887,7 +905,7 @@ public sealed class CSharpFrontend : IBodyProvider
                 readOnly ? ParamMode.RefReadonly : ParamMode.Ref));
         }
 
-        foreach (IParameterSymbol parameter in topLevel ? [] : method.Parameters)
+        foreach (IParameterSymbol parameter in topLevel ? [] : ParametersOf(method))
         {
             parameters.Add(new ParamDecl(
                 module.Intern(parameter.Name),

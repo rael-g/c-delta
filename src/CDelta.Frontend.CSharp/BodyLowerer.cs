@@ -79,14 +79,14 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
             _outerFrame = frontend.Closures.TryOuter(method, out outer) ? outer : null;
             _ctxLocal = _f.NewLocal("ctx", contextType, LocalKind.Param, methodSpan);
         }
-        else if (region is null && !method.IsStatic)
+        else if (region is null && CSharpFrontend.HasThis(method))
         {
             TypeId self = CSharpFrontend.IsDefaultBody(method) ? _builder.ParamType(TypeMapper.SelfParameter) : frontend.Types.Map(method.ContainingType, location);
             TypeFlags constness = frontend.IsReadOnlyMember(method) ? TypeFlags.Const : TypeFlags.None;
             _thisLocal = _f.NewLocal("this", _builder.Pointer(self, constness), LocalKind.Param, methodSpan);
         }
 
-        foreach (IParameterSymbol parameter in region?.Captures ?? (CSharpFrontend.IsTopLevelEntry(method) ? [] : (IReadOnlyList<IParameterSymbol>)method.Parameters))
+        foreach (IParameterSymbol parameter in region?.Captures ?? (CSharpFrontend.IsTopLevelEntry(method) ? [] : CSharpFrontend.ParametersOf(method)))
         {
             _locals[parameter] = _f.NewLocal(parameter.Name, frontend.Types.ParameterType(parameter, location), LocalKind.Param, methodSpan);
         }
@@ -2096,9 +2096,16 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
     private OperandId? LowerDirectCall(IMethodSymbol target, IOperation? instance, IEnumerable<IArgumentOperation> callArguments, SourceSpan span)
     {
         var arguments = new List<OperandId>();
-        if (!target.IsStatic)
+        if (CSharpFrontend.HasThis(target))
         {
             arguments.Add(ReceiverAddress(instance!, frontend.IsReadOnlyMember(target), span));
+        }
+        else if (!target.IsStatic)
+        {
+            RefKind kind = target.ContainingType.ExtensionParameter!.RefKind;
+            arguments.Add(kind == RefKind.None
+                ? Snapshot(LowerValue(instance!), span)
+                : ReceiverAddress(instance!, kind != RefKind.Ref, span));
         }
 
         foreach (IArgumentOperation argument in callArguments)
