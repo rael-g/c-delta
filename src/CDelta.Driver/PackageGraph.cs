@@ -8,12 +8,13 @@ public static class PackageGraph
     private const string StaticLinkage = "Static";
     private const string SystemLinkage = "System";
 
-    public static ProjectPlan? Load(IProcessRunner runner, string projectPath, DiagnosticBag diagnostics)
+    public static ProjectPlan? Load(IProcessRunner runner, string projectPath, DiagnosticBag diagnostics, string? target = null)
     {
+        var build = new Selection { Target = target };
         var loaded = new Dictionary<string, ProjectPlan>(StringComparer.Ordinal);
         var ordered = new List<ProjectPlan>();
         var open = new HashSet<string>(StringComparer.Ordinal);
-        ProjectPlan? root = Visit(runner, Path.GetFullPath(projectPath), loaded, ordered, open, diagnostics);
+        ProjectPlan? root = Visit(runner, Path.GetFullPath(projectPath), build, loaded, ordered, open, diagnostics);
         if (root is null)
         {
             return null;
@@ -36,6 +37,7 @@ public static class PackageGraph
     private static ProjectPlan? Visit(
         IProcessRunner runner,
         string path,
+        Selection build,
         Dictionary<string, ProjectPlan> loaded,
         List<ProjectPlan> ordered,
         HashSet<string> open,
@@ -58,6 +60,7 @@ public static class PackageGraph
             return null;
         }
 
+        build.Target ??= plan.Target ?? HostTarget.Resolve() ?? string.Empty;
         var references = new SortedSet<string>(StringComparer.Ordinal);
         foreach ((string reference, string linkage) in plan.ProjectReferences ?? [])
         {
@@ -67,7 +70,7 @@ public static class PackageGraph
                 return null;
             }
 
-            ProjectPlan? dependency = Visit(runner, reference, loaded, ordered, open, diagnostics);
+            ProjectPlan? dependency = Visit(runner, reference, build, loaded, ordered, open, diagnostics);
             if (dependency is null)
             {
                 return null;
@@ -93,8 +96,8 @@ public static class PackageGraph
             }
 
             ProjectPlan? source = reference.Url is not null && Directory.GetFiles(root, "*.csproj") is [var project]
-                ? Visit(runner, project, loaded, ordered, open, diagnostics)
-                : SourceLibrary(reference, root, path, loaded, ordered, diagnostics);
+                ? Visit(runner, project, build, loaded, ordered, open, diagnostics)
+                : SourceLibrary(runner, reference, root, path, build.Target, loaded, ordered, diagnostics);
             if (source is null)
             {
                 return null;
@@ -113,8 +116,7 @@ public static class PackageGraph
 
     private static string? SourceRoot(IProcessRunner runner, SourceReference reference, string referrer, DiagnosticBag diagnostics)
     {
-        string? unsupported = reference.Recipe is not null ? "the Recipe of a SourceReference"
-            : reference.Linkage is { } linkage && !string.Equals(linkage, StaticLinkage, StringComparison.OrdinalIgnoreCase) && !IsSystem(reference) ? "Linkage " + linkage + " of a SourceReference"
+        string? unsupported = reference.Linkage is { } linkage && !string.Equals(linkage, StaticLinkage, StringComparison.OrdinalIgnoreCase) && !IsSystem(reference) ? "Linkage " + linkage + " of a SourceReference"
             : null;
         if (unsupported is not null)
         {
@@ -149,9 +151,11 @@ public static class PackageGraph
     }
 
     private static ProjectPlan? SourceLibrary(
+        IProcessRunner runner,
         SourceReference reference,
         string root,
         string referrer,
+        string target,
         Dictionary<string, ProjectPlan> loaded,
         List<ProjectPlan> ordered,
         DiagnosticBag diagnostics)
@@ -194,6 +198,26 @@ public static class PackageGraph
             null,
             [],
             References: []);
+        if (reference.Recipe is { } recipe && !system)
+        {
+            string written = Path.GetFullPath(recipe, Path.GetDirectoryName(referrer)!);
+            if (RecipeLoader.Load(runner, written, root, reference.Name, target, referrer, diagnostics) is not { } held)
+            {
+                return null;
+            }
+
+            library = library with
+            {
+                CSources = [.. library.CSources, .. held.CSources],
+                CppSources = held.CppSources,
+                AsmSources = held.AsmSources,
+                IncludeDirectories = [.. library.IncludeDirectories, .. held.IncludeDirectories],
+                Defines = [.. library.Defines, .. held.Defines],
+                Libraries = held.Libraries,
+                LibraryDirectories = held.LibraryDirectories,
+            };
+        }
+
         loaded.Add(key, library);
         ordered.Add(library);
         return library;
@@ -201,6 +225,11 @@ public static class PackageGraph
 
     private static bool IsSystem(SourceReference reference) =>
         string.Equals(reference.Linkage, SystemLinkage, StringComparison.OrdinalIgnoreCase);
+
+    private sealed class Selection
+    {
+        public string? Target { get; set; }
+    }
 
     private static void Report(DiagnosticBag diagnostics, string path, string note) =>
         diagnostics.Add(DiagnosticCode.CD0001, new Location(path, 0, 0), new Note(null, note));
