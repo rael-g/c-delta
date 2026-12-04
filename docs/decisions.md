@@ -693,6 +693,12 @@ into a CΔ one (allocator first, `Result` for what throws, illegal behavior for 
 corelib and the span extensions need no constraint, and the baselines of the std and the corelib put
 every change to their surface in a reviewed diff.
 
+**D199. A panic can be reported at a given file and line.** `Panic` gets an overload with `file` and
+`line`, which a helper fills from `[CallerFilePath]` and `[CallerLineNumber]`, so `Assert` and any
+user helper report the line of their caller. An attribute that moves the position to the caller is
+rejected: the caller's position would travel as a hidden argument, and the code of a helper would no
+longer say where its panics are reported.
+
 ## Repository
 
 **D201. Documents and code are in English.**

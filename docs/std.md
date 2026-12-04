@@ -200,7 +200,8 @@ public static class Assert
 each test and disposes after it; a `LiveCount` other than `0` at the end fails the test with `leak:
 <n> blocks`. Outside a test it panics with `Testing.Allocator outside a test`. A failed assertion
 panics with the message of the table, its values formatted by `Std.Fmt` with their default format,
-at the file and line of the call, so the panic report names the line of the test, not of `Assert`.
+at the file and line of the call through `Panic(message, file, line)`, so the panic report names the
+line of the test, not of `Assert`.
 
 | Assertion | Panic message |
 |---|---|

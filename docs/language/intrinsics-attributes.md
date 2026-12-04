@@ -21,6 +21,7 @@ The second table lists the C# names CΔ reuses.
 | `T Catch<T>(this Result<T> r, T fallback)` | payload or `fallback` | [errors.md](errors.md#handling) |
 | `Error Fail<E>(E error) where E : struct, Enum` | an error set member as `Error` | [errors.md](errors.md#error-unions) |
 | `Exception Panic(ReadOnlySpan<byte> message)` | operand of `throw`: panic | [errors.md](errors.md#panics) |
+| `Exception Panic(ReadOnlySpan<byte> message, string file, int line)` | operand of `throw`: panic reported at `file` and `line` | [errors.md](errors.md#panics) |
 | `Exception Unreachable()` | operand of `throw`: unreachable | [errors.md](errors.md#panics) |
 | `T Comptime<T>(Func<T> expr)` | evaluate at comptime | [comptime.md](comptime.md) |
 | `void Comptime(Action block)` | run at comptime | [comptime.md](comptime.md) |

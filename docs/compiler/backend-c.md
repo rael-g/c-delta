@@ -104,7 +104,7 @@ program uses it; each is `static` (`static inline` for arithmetic).
 
 | Helper | Contract |
 |---|---|
-| `noreturn void cd_panic(const uint8_t* msg, int32_t msg_len, const char* file, int32_t line)` | calls the user's `[PanicHandler]` if there is one, else `cd_default_panic` |
+| `noreturn void cd_panic(const uint8_t* msg, int32_t msg_len, const uint8_t* file, int32_t file_len, int32_t line)` | calls the user's `[PanicHandler]` if there is one, else `cd_default_panic`; the file is the display path of the panic's span, or the `file` operand of a `panic ... at` |
 | `noreturn void cd_default_panic(...)` | same parameters; the output below through `cd_libc_write_stderr`, then `cd_libc_abort()`; without libc `__builtin_trap()` |
 | `cd_trace`, `cd_trace_len` | ring of 32 `{ const char* file; int32_t line; }` and its count, `_Thread_local` when libc is linked and plain `static` otherwise |
 | `void cd_trace_push(const char* file, int32_t line)` | writes at `cd_trace_len % 32`, then increments |

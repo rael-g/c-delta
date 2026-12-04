@@ -332,7 +332,7 @@ Terminator  := goto Block
              | switch Operand [constant -> Block]... default Block
              | return Operand?
              | unreachable(mode)                        default (Lowered and Instantiated), trap or assume
-             | panic(Operand message)
+             | panic(Operand message, (Operand file, Operand line)?)   at the span, or at file and line
 ```
 
 Every statement and terminator has a span. `check` kinds are listed in
@@ -562,7 +562,7 @@ term        = ( "goto" bref
               | "switch" operand "[" {constant "->" bref} "]" "default" bref
               | "return" [operand]
               | "unreachable" ("default" | "trap" | "assume")
-              | "panic" operand ) span NL
+              | "panic" operand ["at" operand "," operand] ) span NL
 ckind       = "bounds" | "null" | "optional" | "result.value" | "result.error" | "enum"
             | "align" | "divzero" | "overlap"
 

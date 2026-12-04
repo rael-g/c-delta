@@ -129,6 +129,11 @@ throw Unreachable();
   needs no `return`.
 - `Unreachable` in Debug and ReleaseSafe panics with "reached unreachable code". In ReleaseFast
   and ReleaseSmall reaching it is illegal behavior, so the C compiler may optimize on it.
+- A panic is reported at the position of its `throw`. `Panic(message, file, line)` reports it at the
+  given file and line instead, so a helper that checks for its caller, such as `Assert`, takes
+  `[CallerFilePath] string file` and `[CallerLineNumber] int line` and passes them on, and the
+  report names the caller's line. The position is an ordinary argument: nothing about the helper or
+  its callers is implicit.
 - Every safety check failure ([memory.md](memory.md#build-modes-and-illegal-behavior)) is a panic.
 
 ### The panic handler
