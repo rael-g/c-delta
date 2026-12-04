@@ -1,6 +1,6 @@
 namespace CDelta.Toolchain;
 
-public sealed class ClangProvider(IProcessRunner runner, string executable) : IToolchainProvider
+public sealed class ClangProvider(IProcessRunner runner, string executable, string? sysroot = null) : IToolchainProvider
 {
     private const int MinimumMajor = 18;
 
@@ -20,11 +20,11 @@ public sealed class ClangProvider(IProcessRunner runner, string executable) : IT
     }
 
     public IReadOnlyList<string> SystemIncludeDirectories(string target) =>
-        IncludeProbe.Directories(runner, Executable, [.. TargetTriples.ClangArguments(target)]);
+        IncludeProbe.Directories(runner, Executable, [.. TargetArguments(target)]);
 
     public ToolResult Compile(CompileRequest request)
     {
-        List<string> arguments = [.. TargetTriples.ClangArguments(request.Target), "-c"];
+        List<string> arguments = [.. TargetArguments(request.Target), "-c"];
         CommonFlags.AddCompileFlags(arguments, request.Mode, !(request.Cpp || request.Assembly));
         CommonFlags.AddSharedCompileFlags(arguments, request);
         foreach (string directory in request.IncludeDirectories)
@@ -55,7 +55,7 @@ public sealed class ClangProvider(IProcessRunner runner, string executable) : IT
 
     public ToolResult Link(LinkRequest request)
     {
-        List<string> arguments = [.. TargetTriples.ClangArguments(request.Target)];
+        List<string> arguments = [.. TargetArguments(request.Target)];
         if (request.Shared)
         {
             arguments.Add("-shared");
@@ -68,6 +68,9 @@ public sealed class ClangProvider(IProcessRunner runner, string executable) : IT
         CommonFlags.AddLinkerOptions(arguments, request);
         return runner.Run(DriverFor(request.Cpp), arguments);
     }
+
+    private IReadOnlyList<string> TargetArguments(string target) =>
+        sysroot is null ? TargetTriples.ClangArguments(target) : [.. TargetTriples.ClangArguments(target), "--sysroot=" + sysroot];
 
     private string DriverFor(bool cpp)
     {

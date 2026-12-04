@@ -149,26 +149,26 @@ public sealed class ProviderTests
     }
 
     [Fact]
-    public void SelectionPrefersZigAndHonorsTheVersion()
+    public void SelectionPrefersClangForTheHost()
     {
         var runner = new FakeProcessRunner((exe, _) => Ok(exe == "zig" ? "0.16.0" : "clang version 18.1.3"));
         var bag = new DiagnosticBag();
 
-        IToolchainProvider? provider = ToolchainSelector.Select("auto", "x86_64-linux-gnu", runner, _ => null, name => name, bag);
+        IToolchainProvider? provider = ToolchainSelector.Select("auto", "x86_64-linux-gnu", true, runner, _ => null, name => name, bag);
 
-        Assert.Equal("zig", provider!.Name);
+        Assert.Equal("clang", provider!.Name);
         Assert.False(bag.HasError);
     }
 
     [Fact]
-    public void SelectionFallsBackToClangWhenZigIsTooOld()
+    public void SelectionFallsBackToZigWhenClangIsTooOld()
     {
-        var runner = new FakeProcessRunner((exe, _) => Ok(exe == "zig" ? "0.14.0" : "clang version 18.1.3"));
+        var runner = new FakeProcessRunner((exe, _) => Ok(exe == "zig" ? "0.16.0" : "clang version 17.0.1"));
         var bag = new DiagnosticBag();
 
-        IToolchainProvider? provider = ToolchainSelector.Select("auto", "x86_64-linux-gnu", runner, _ => null, name => name, bag);
+        IToolchainProvider? provider = ToolchainSelector.Select("auto", "x86_64-linux-gnu", true, runner, _ => null, name => name, bag);
 
-        Assert.Equal("clang", provider!.Name);
+        Assert.Equal("zig", provider!.Name);
     }
 
     [Fact]
@@ -177,7 +177,7 @@ public sealed class ProviderTests
         var runner = new FakeProcessRunner((_, _) => Ok("0.1.0"));
         var bag = new DiagnosticBag();
 
-        IToolchainProvider? provider = ToolchainSelector.Select("auto", "x86_64-linux-gnu", runner, _ => null, name => name, bag);
+        IToolchainProvider? provider = ToolchainSelector.Select("auto", "x86_64-linux-gnu", true, runner, _ => null, name => name, bag);
 
         Assert.Null(provider);
         Assert.Contains(bag.Items, d => d.Code == DiagnosticCode.CD0002);
@@ -192,11 +192,40 @@ public sealed class ProviderTests
         IToolchainProvider? provider = ToolchainSelector.Select(
             "zig",
             "x86_64-linux-gnu",
+            true,
             runner,
             name => name == "CDELTA_ZIG" ? "/opt/zig" : null,
             name => name,
             bag);
 
         Assert.Equal("/opt/zig", provider!.Executable);
+    }
+
+    [Theory]
+    [InlineData(null, "zig")]
+    [InlineData("/opt/sysroot", "zig")]
+    public void SelectionPrefersZigForAForeignTarget(string? sysroot, string expected)
+    {
+        var runner = new FakeProcessRunner((exe, _) => Ok(exe == "zig" ? "0.16.0" : "clang version 18.1.3"));
+        var bag = new DiagnosticBag();
+
+        IToolchainProvider? provider = ToolchainSelector.Select(
+            "auto", "aarch64-linux-gnu", false, runner, name => name == "CDELTA_SYSROOT_AARCH64_LINUX_GNU" ? sysroot : null, name => name, bag);
+
+        Assert.Equal(expected, provider!.Name);
+    }
+
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData("/opt/sysroot", true)]
+    public void SelectionUsesClangForAForeignTargetOnlyWithASysroot(string? sysroot, bool found)
+    {
+        var runner = new FakeProcessRunner((_, _) => Ok("clang version 18.1.3"));
+        var bag = new DiagnosticBag();
+
+        IToolchainProvider? provider = ToolchainSelector.Select(
+            "auto", "aarch64-linux-gnu", false, runner, name => name == "CDELTA_SYSROOT_AARCH64_LINUX_GNU" ? sysroot : null, name => name == "clang" ? name : null, bag);
+
+        Assert.Equal(found, provider is not null);
     }
 }

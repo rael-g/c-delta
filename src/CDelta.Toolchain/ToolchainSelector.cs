@@ -5,33 +5,32 @@ namespace CDelta.Toolchain;
 public static class ToolchainSelector
 {
     private const string Auto = "auto";
+    private const string SysrootPrefix = "CDELTA_SYSROOT_";
+
+    public static string SysrootVariable(string target) => SysrootPrefix + target.ToUpperInvariant().Replace('-', '_');
 
     public static IToolchainProvider? Select(
         string preference,
         string target,
+        bool isHost,
         IProcessRunner runner,
         Func<string, string?> environment,
         Func<string, string?> findOnPath,
         DiagnosticBag diagnostics)
     {
-        var candidates = new List<IToolchainProvider>();
-        if (preference is Auto or "zig")
+        string? sysroot = isHost ? null : environment(SysrootVariable(target));
+        IToolchainProvider? Zig() => (environment("CDELTA_ZIG") ?? findOnPath("zig")) is { } zig ? new ZigProvider(runner, zig) : null;
+        IToolchainProvider? Clang() => (environment("CDELTA_CLANG") ?? findOnPath("clang")) is { } clang ? new ClangProvider(runner, clang, sysroot) : null;
+        IEnumerable<Func<IToolchainProvider?>> order = preference switch
         {
-            string? zig = environment("CDELTA_ZIG") ?? findOnPath("zig");
-            if (zig is not null)
-            {
-                candidates.Add(new ZigProvider(runner, zig));
-            }
-        }
-
-        if (preference is Auto or "clang")
-        {
-            string? clang = environment("CDELTA_CLANG") ?? findOnPath("clang");
-            if (clang is not null)
-            {
-                candidates.Add(new ClangProvider(runner, clang));
-            }
-        }
+            "zig" => [Zig],
+            "clang" => [Clang],
+            Auto when isHost => [Clang, Zig],
+            Auto when sysroot is not null => [Zig, Clang],
+            Auto => [Zig],
+            _ => [],
+        };
+        List<IToolchainProvider> candidates = [.. order.Select(find => find()).OfType<IToolchainProvider>()];
 
         foreach (IToolchainProvider candidate in candidates)
         {

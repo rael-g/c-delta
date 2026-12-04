@@ -44,7 +44,7 @@ internal static class CompiledProgram
 
             var runner = new ProcessRunner();
             var bag = new DiagnosticBag();
-            IToolchainProvider? toolchain = ToolchainSelector.Select("auto", HostTarget, runner, Environment.GetEnvironmentVariable, PathSearch.Find, bag);
+            IToolchainProvider? toolchain = ToolchainSelector.Select("auto", HostTarget, true, runner, Environment.GetEnvironmentVariable, PathSearch.Find, bag);
             Assert.NotNull(toolchain);
             var objects = new List<string>();
             foreach (string source in sources)

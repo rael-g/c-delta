@@ -82,7 +82,7 @@ public sealed class BuildPipeline(IProcessRunner runner, Func<string, string?> e
             return null;
         }
 
-        IToolchainProvider? toolchain = ToolchainSelector.Select(options.Toolchain, target, runner, environment, PathSearch.Find, diagnostics);
+        IToolchainProvider? toolchain = ToolchainSelector.Select(options.Toolchain, target, target == HostTarget.Resolve(), runner, environment, PathSearch.Find, diagnostics);
         if (toolchain is null)
         {
             return null;

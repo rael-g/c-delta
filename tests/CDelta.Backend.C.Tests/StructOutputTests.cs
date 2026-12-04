@@ -45,7 +45,7 @@ public sealed class StructOutputTests
             File.WriteAllText(source, CBackend.Generate(module, new BackendOptions(false, true)).Program);
             var runner = new ProcessRunner();
             var bag = new CDelta.Diagnostics.DiagnosticBag();
-            IToolchainProvider? toolchain = ToolchainSelector.Select("auto", target, runner, Environment.GetEnvironmentVariable, PathSearch.Find, bag);
+            IToolchainProvider? toolchain = ToolchainSelector.Select("auto", target, target == "x86_64-linux-gnu", runner, Environment.GetEnvironmentVariable, PathSearch.Find, bag);
             Assert.NotNull(toolchain);
 
             ToolResult result = toolchain.Compile(new CompileRequest(source, Path.Combine(directory, "catalog.o"), target, OptimizeMode.Debug, [], []));
@@ -84,7 +84,7 @@ public sealed class StructOutputTests
             string source = Path.Combine(directory, "special.c");
             File.WriteAllText(source, CBackend.Generate(module, new BackendOptions(false, true)).Program);
             var bag = new CDelta.Diagnostics.DiagnosticBag();
-            IToolchainProvider? toolchain = ToolchainSelector.Select("auto", target, new ProcessRunner(), Environment.GetEnvironmentVariable, PathSearch.Find, bag);
+            IToolchainProvider? toolchain = ToolchainSelector.Select("auto", target, target == "x86_64-linux-gnu", new ProcessRunner(), Environment.GetEnvironmentVariable, PathSearch.Find, bag);
 
             ToolResult result = toolchain!.Compile(new CompileRequest(source, Path.Combine(directory, "special.o"), target, OptimizeMode.Debug, [], []));
 
