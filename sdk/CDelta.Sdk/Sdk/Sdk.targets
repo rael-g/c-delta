@@ -6,6 +6,14 @@
     <CDeltaImportsDirectory>$(MSBuildProjectDirectory)/obj/cdelta/imports/</CDeltaImportsDirectory>
   </PropertyGroup>
 
+  <PropertyGroup>
+    <AllocationPanics Condition="'$(AllocationPanics)' == '' And ($(CDeltaTarget.Contains('freestanding')) Or $(CDeltaTarget.Contains('-none-')))">Deny</AllocationPanics>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <CompilerVisibleProperty Include="AllocationPanics" />
+  </ItemGroup>
+
   <Target Name="CDeltaImports" BeforeTargets="BeforeCompile;CoreCompile;CompileDesignTime"
           Inputs="@(Compile);$(MSBuildProjectFullPath);$(CDeltaCdc)"
           Outputs="$(CDeltaImportsDirectory).stamp">

@@ -9,5 +9,8 @@ static class Program
     }
 
     [AllocationPanic]
-    static int Grow(int count) => count + 1;
+    static int Grow(int count) => Inner(count);
+
+    [AllocationPanic]
+    static int Inner(int count) => count + 1;
 }

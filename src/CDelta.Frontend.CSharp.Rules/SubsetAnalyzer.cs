@@ -17,6 +17,7 @@ public sealed class SubsetAnalyzer : DiagnosticAnalyzer
         new KindRule(DiagnosticCode.CD1002, SyntaxKind.RecordDeclaration, SyntaxKind.RecordStructDeclaration),
         new InheritanceRule(),
         new PropertyRule(),
+        new AllocationPanicRule(),
         new IndexerRule(),
         new KindRule(DiagnosticCode.CD1006, SyntaxKind.EventDeclaration, SyntaxKind.EventFieldDeclaration),
         new OperatorRule(),
