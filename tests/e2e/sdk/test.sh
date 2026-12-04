@@ -35,6 +35,8 @@ END
 
 dotnet build > "$work/build" 2>&1 || { cat "$work/build"; exit 1; }
 test -n "$(find bin/Debug -name my-app -type f)"
+test -f packages.lock.json
+dotnet restore --locked-mode > "$work/locked" 2>&1 || { cat "$work/locked"; exit 1; }
 
 set +e
 dotnet run > "$work/run" 2>&1

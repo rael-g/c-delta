@@ -14,6 +14,7 @@
     <CDeltaStdAssembly>$(CDeltaRoot)ref/CDelta.Std.dll</CDeltaStdAssembly>
     <CDeltaAnalyzerDirectory>$(CDeltaRoot)analyzers/</CDeltaAnalyzerDirectory>
     <CDeltaDiagnosticsDirectory>$(CDeltaRoot)analyzers/</CDeltaDiagnosticsDirectory>
+    <RestorePackagesWithLockFile Condition="'$(RestorePackagesWithLockFile)' == ''">true</RestorePackagesWithLockFile>
   </PropertyGroup>
 
   <PropertyGroup Condition="'$(CDeltaPackaged)' != 'true'">
