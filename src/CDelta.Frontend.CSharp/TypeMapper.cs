@@ -73,6 +73,12 @@ internal sealed partial class TypeMapper(ModuleBuilder builder, Func<Location, S
 
     public INamedTypeSymbol? SymbolOf(StructId structure) => _structs.FirstOrDefault(entry => entry.Value == structure).Key;
 
+    public static IEnumerable<ITypeParameterSymbol> AllTypeParameters(INamedTypeSymbol type) =>
+        (type.ContainingType is { } outer ? AllTypeParameters(outer) : []).Concat(type.TypeParameters);
+
+    public static IEnumerable<ITypeSymbol> AllTypeArguments(INamedTypeSymbol type) =>
+        (type.ContainingType is { } outer ? AllTypeArguments(outer) : []).Concat(type.TypeArguments);
+
     public StructId StructOf(INamedTypeSymbol type, Location location)
     {
         type = type.OriginalDefinition;
@@ -98,7 +104,7 @@ internal sealed partial class TypeMapper(ModuleBuilder builder, Func<Location, S
             minSize,
             []);
         _structs.Add(type, id);
-        builder.SetStructTypeParams(id, [.. type.TypeParameters.Select(parameter => parameter.Name)]);
+        builder.SetStructTypeParams(id, [.. AllTypeParameters(type).Select(parameter => parameter.Name)]);
         if (DocOf(type) is { } structDoc && ExportNameOf(type) is not null)
         {
             builder.AddDoc(id, structDoc);
@@ -599,7 +605,7 @@ internal sealed partial class TypeMapper(ModuleBuilder builder, Func<Location, S
             case INamedTypeSymbol opaque when IsOpaque(opaque):
                 return OpaqueOf(opaque, location);
             case INamedTypeSymbol { TypeKind: Microsoft.CodeAnalysis.TypeKind.Struct, SpecialType: SpecialType.None } named:
-                return builder.StructType(StructOf(named, location), [.. named.TypeArguments.Select(argument => Map(argument, location))]);
+                return builder.StructType(StructOf(named, location), [.. AllTypeArguments(named).Select(argument => Map(argument, location))]);
             case INamedTypeSymbol { TypeKind: Microsoft.CodeAnalysis.TypeKind.Enum } enumeration:
                 return builder.EnumType(EnumOf(enumeration, location));
             case INamedTypeSymbol { TypeKind: Microsoft.CodeAnalysis.TypeKind.Delegate } delegateType:

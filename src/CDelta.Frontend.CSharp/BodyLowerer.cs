@@ -1485,7 +1485,7 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
                 return _f.GlobalPlace(
                     frontend.DeclareGlobal(field.Field),
                     field.Field.ContainingType.IsGenericType
-                        ? [.. field.Field.ContainingType.TypeArguments.Select(argument => frontend.Types.Map(argument, declared))]
+                        ? [.. TypeMapper.AllTypeArguments(field.Field.ContainingType).Select(argument => frontend.Types.Map(argument, declared))]
                         : null);
             case IFieldReferenceOperation field when !TypeMapper.IsTypeInfo(field.Field.ContainingType):
                 PlaceId owner = PlaceOf(field.Instance!);
@@ -2120,13 +2120,9 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
     {
         Location location = target.Locations.FirstOrDefault() ?? Location.None;
         var arguments = new List<TypeId>();
-        if (target.ContainingType.IsGenericType)
-        {
-            arguments.AddRange(target.ContainingType.TypeArguments.Select(argument => frontend.Types.Map(argument, location)));
-        }
-
+        arguments.AddRange(TypeMapper.AllTypeArguments(target.ContainingType).Select(argument => frontend.Types.Map(argument, location)));
         arguments.AddRange(target.TypeArguments.Select(argument => frontend.Types.Map(argument, location)));
-        foreach (ITypeSymbol argument in target.ContainingType.TypeArguments.Concat(target.TypeArguments))
+        foreach (ITypeSymbol argument in TypeMapper.AllTypeArguments(target.ContainingType).Concat(target.TypeArguments))
         {
             frontend.Primitives.Ensure(argument);
         }

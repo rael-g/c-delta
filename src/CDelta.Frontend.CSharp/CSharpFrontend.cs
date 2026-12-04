@@ -356,7 +356,7 @@ public sealed class CSharpFrontend : IBodyProvider
     }
 
     private static IReadOnlyList<string> GlobalTypeParameters(IFieldSymbol field) =>
-        field.ContainingType.IsGenericType ? [.. field.ContainingType.TypeParameters.Select(parameter => parameter.Name)] : [];
+        [.. TypeMapper.AllTypeParameters(field.ContainingType).Select(parameter => parameter.Name)];
 
     private (TypeId Type, ConstId Initializer) ArrayGlobal(IFieldSymbol field, IArrayTypeSymbol array, Location location)
     {
@@ -464,11 +464,7 @@ public sealed class CSharpFrontend : IBodyProvider
     internal static IReadOnlyList<string> TypeParameterNames(IMethodSymbol method)
     {
         var names = new List<string>();
-        if (method.ContainingType.IsGenericType)
-        {
-            names.AddRange(method.ContainingType.TypeParameters.Select(parameter => parameter.Name));
-        }
-
+        names.AddRange(TypeMapper.AllTypeParameters(method.ContainingType).Select(parameter => parameter.Name));
         names.AddRange(method.TypeParameters.Select(parameter => parameter.Name));
         if (IsDefaultBody(method))
         {
@@ -814,7 +810,7 @@ public sealed class CSharpFrontend : IBodyProvider
         Location location = type.Locations.FirstOrDefault() ?? Location.None;
         TypeId concrete = _types.Map(type, location);
         TypeListId typeArgs = type.IsGenericType
-            ? Module.TypeList([.. type.TypeArguments.Select(argument => _types.Map(argument, location).Index)])
+            ? Module.TypeList([.. TypeMapper.AllTypeArguments(type).Select(argument => _types.Map(argument, location).Index)])
             : TypeListId.None;
         foreach (INamedTypeSymbol contract in type.AllInterfaces)
         {
@@ -831,7 +827,7 @@ public sealed class CSharpFrontend : IBodyProvider
                 if (IsDefaultBody(implementation))
                 {
                     arguments = Module.TypeList([
-                        .. implementation.ContainingType.TypeArguments.Select(argument => _types.Map(argument, location).Index),
+                        .. TypeMapper.AllTypeArguments(implementation.ContainingType).Select(argument => _types.Map(argument, location).Index),
                         concrete.Index,
                     ]);
                 }
