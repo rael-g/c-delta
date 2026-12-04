@@ -66,7 +66,7 @@ plus a thin hand-written layer where the semantics need it. Its public surface s
 |---|---|---|
 | `Std.Mem` | `Copy`, `Set`, `Eql`; extension members on `Span<T>` and `ReadOnlySpan<T>` with the meaning of C#'s span extensions: `IndexOf` and `LastIndexOf` of an element or a span (the element index, `-1` when absent), `StartsWith`, `EndsWith`; `Swap`, `AllocError`, `Create<T>`, `Destroy<T>`, `AllocSpan<T>`, `FreeSpan<T>`, `Dupe<T>` | CΔ loops, so that they run at comptime and on freestanding targets |
 | `Std.Heap` | `PageAllocator`, `CAllocator` (`malloc`, `realloc`, `free`), `FixedBufferAllocator`, `ArenaAllocator`, `VirtualArenaAllocator` ([below](#virtual-arena)), `DebugAllocator` | the OS page API, libc |
-| `Std.Collections` | `List<T>` (growable array, `Items` is a `Span<T>`), `Dictionary<TKey, TValue>` (a value indexer, `GetValueRef` for updates in place) and `HashSet<T>` (keys compared and hashed by the std's [equality](#equality)), `Dictionary<TKey, TValue, TComparer>` and `HashSet<T, TComparer>` with an `IEqualityComparer<T>` given at construction, `Queue<T>`, `Stack<T>`, `Pool<T>` (slots addressed by a `Handle<T>` of index and generation; a stale handle is an error value, not a dangling pointer); every growing operation takes the allocator given at construction and panics when memory runs out, `EnsureCapacity` returns a `Result`, and `Add` within the reserved capacity never allocates (D026) | itself |
+| `Std.Collections` | `List<T>` (growable array), `Dictionary<TKey, TValue>` and `HashSet<T>` (keys compared and hashed by the std's [equality](#equality) and [hashing](#hashing)), `Dictionary<TKey, TValue, TComparer>` and `HashSet<T, TComparer>` with an `IEqualityComparer<T>` given at construction, `Queue<T>`, `Stack<T>`, `Pool<T>` (slots addressed by a `Handle<T>` of index and generation; a stale handle is an error value, not a dangling pointer); every growing operation takes the allocator given at construction and panics when memory runs out, `EnsureCapacity` returns a `Result`, and `Add` within the reserved capacity never allocates (D026) | itself |
 | `Std.Text` | `StringBuilder` (a struct over an allocator, with an interpolated string handler for `Append($"...")`, `ToString()` giving a `string` over its buffer); extension members on `string`: `StartsWith`, `EndsWith`, `Contains`, `Split`, `SplitOnce`, `Trim`, `EqualsIgnoreCase`, `EnumerateRunes()` (the enumerator of `Rune` the `Std.Linq` operators take); `FromUtf8` validation; `string.Concat(allocator, ...)`, `ToUpper(allocator)`, `ToLower(allocator)`; static extensions `int.Parse(string)` and the other numeric types returning `Result`; `Ascii`; formatting of integers and floats | itself, since formatting runs at comptime |
 | `Std.Fmt` | `IWriter`, interpolated string handlers that format into a writer or a buffer, the `{value:spec}` format specifiers | itself, with comptime `TypeInfo` for structs and enums |
 | `Std.Io` | `IReader`, `IWriter`, `BufferedReader<T>`, `BufferedWriter<T>`, `Console` for the standard streams | `read`, `write`; Win32 handles |
@@ -95,26 +95,28 @@ this order:
 
 1. A type that allocates as it is used, such as `List<T>`, `Dictionary<TKey, TValue>` or
    `StringBuilder`, takes an `IAllocator allocator` as the first parameter of each constructor,
-   keeps it, and implements `IDisposable`, whose `Dispose` frees what it holds; any other member
-   that allocates takes `IAllocator allocator` as its first parameter, after `this` for an extension
-   member.
+   keeps it, and implements `IDisposable`, whose `Dispose` frees what it holds; a constructor that
+   would allocate, such as one with a capacity, is left out, and `EnsureCapacity` reserves instead.
+   Any other member that allocates takes `IAllocator allocator` as its first parameter, after `this`
+   for an extension member.
 2. A member that .NET makes throw for bad input or for the environment returns a result with the
-   error set of its module ([below](#error-sets)); an indexer that would throw so is left out, and
-   its `Try` or `GetValueOrDefault` form is kept. An index or a length out of range is illegal
-   behavior, as on spans, and is not reported by a `Result`.
+   error set of its module ([below](#error-sets)). An index or a length out of range, and a key an
+   indexer does not find, are illegal behavior, as on spans, and are not reported by a `Result`.
 3. A member that grows a collection as a side effect carries `[AllocationPanic]`, as the rules above
    say.
 4. A member that returns an `IEnumerable<T>` returns a public nested struct `Enumerator`, as
-   `List<T>.Enumerator` is in .NET.
+   `List<T>.Enumerator` is in .NET, with `bool MoveNext()` and the property `Current`, so that
+   `foreach` takes it ([language/subset.md](language/subset.md#statements)).
 5. Members of `object` (`Equals(object)`, `GetHashCode()`, `ToString()`) are not overridden:
-   equality is [below](#equality), hashing is in [the hashing rule](#formatting), and text is
+   equality is [below](#equality), hashing is in [the hashing rule](#hashing), and text is
    `Std.Fmt`.
 6. A type parameter that .NET constrains to `IEquatable<T>` or `IComparable<T>` for equality is left
    unconstrained and uses the std's equality; ordering keeps the .NET constraint.
-7. A property becomes a parameterless method of the same name and type, static when the property is:
-   `list.Count()`, `builder.Length()`, `Testing.Allocator()`, and an enumerator's `Current()`. A
-   setter is left out; what it does is reached through a method .NET also has (`EnsureCapacity`,
-   `TrimExcess`) or one this section gives. An indexer getter stays an indexer.
+7. A property other than an enumerator's `Current` becomes a parameterless method of the same name
+   and type, static when the property is: `list.Count()`, `builder.Length()`, `Testing.Allocator()`.
+   A setter is left out; what it does is reached through a method .NET also has (`EnsureCapacity`,
+   `TrimExcess`) or one this section gives. A type that is only data, as
+   `KeyValuePair<TKey, TValue>`, has fields instead. An indexer getter stays an indexer.
 
 A member without a .NET counterpart has its signature in this section. A member whose signature
 these rules leave open is a question to the owner, not a choice.
@@ -122,19 +124,25 @@ these rules leave open is a question to the owner, not a choice.
 ### Equality
 
 The std compares two values of one type the same way everywhere: `Mem.Eql`, the span extensions, the
-keys of `Dictionary` and `HashSet`, and `Assert.Equal`. A type that implements `IEquatable<T>` is
-compared by its `Equals`. Otherwise primitives and enums compare with `==`, `string` by its bytes,
-other spans and pointers by address and length, optionals by presence and then value, `[Union]`
-values by member and then value, and structs field by field in this same way.
+keys of `Dictionary` and `HashSet`, the members of `List<T>` that look for an item, and
+`Assert.Equal`. A type that implements `IEquatable<T>` is compared by its `Equals`. Otherwise
+primitives and enums compare with `==`, `string` by its bytes, other spans by address and length,
+pointers and function pointers by address, interface values, delegates and closures by both of their
+addresses, so that two are equal when they call the same function on the same target, optionals by
+presence and then value, `[Union]` values by member and then value, and structs, tuples, inline
+arrays and fixed buffers field by field and element by element in this same way. A struct whose
+fields overlap (`LayoutKind.Explicit`, an imported C union) has no such equality: comparing or
+hashing one without its own `Equals` is `CD5009`.
 
 Generic code reaches it through the .NET names, which the corelib declares and the core writes for
 each concrete type at instantiation ([compiler/ir.md](compiler/ir.md#places-operands-and-values)):
 `EqualityComparer<T>.Default.Equals(x, y)` is this equality, and
-`EqualityComparer<T>.Default.GetHashCode(obj)` is the hash of [the hashing rule](#formatting), which
-agrees with it: values equal by it hash the same. A type with its own `Equals` has no hash that
-agrees with it, since there is no `GetHashCode` to override, so hashing one, or a struct or optional
-that holds one, is `CD5008` at the instantiation that needs it; a table of such keys takes an
-`IEqualityComparer<T>`.
+`EqualityComparer<T>.Default.GetHashCode(obj)` is the hash of [the hashing rule](#hashing), which
+agrees with it: values equal by it hash the same. `EqualityComparer<T>` implements
+`IEqualityComparer<T>`, as in .NET, and is the comparer of `Dictionary<TKey, TValue>` and
+`HashSet<T>`. A type with its own `Equals` has no hash that agrees with it, since there is no
+`GetHashCode` to override, so hashing one, or a struct or optional that holds one, is `CD5008` at
+the instantiation that needs it; a table of such keys takes an `IEqualityComparer<T>`.
 
 ### Error sets
 
@@ -147,7 +155,8 @@ whichever set carries them.
 
 | Module | Error set |
 |---|---|
-| `Std.Mem`, `Std.Heap`, `Std.Collections` | `AllocError { OutOfMemory }` |
+| `Std.Mem`, `Std.Heap` | `AllocError { OutOfMemory }` |
+| `Std.Collections` | `CollectionError { DuplicateKey, CapacityExceeded }` |
 | `Std.Io`, `Std.Fs`, `Std.Process` | `IoError`, below |
 | `Std.Text` | `TextError { InvalidFormat, Overflow, InvalidUtf8 }` |
 | `Std.Fmt` | `FmtError { NoSpaceLeft }` |
@@ -289,6 +298,113 @@ returns `AssertError.Failed`; `Assert` carries `[StackTraceHidden]`.
 | `NotNull` | `expected a value, got null` |
 | `Error` | `expected error <expected>, got error <name>`, or `expected error <expected>, got ok` |
 | `Ok` | `expected ok, got error <name>` |
+
+### `Std.Collections`
+
+```csharp
+public struct List<T> : IDisposable
+{
+    public List(IAllocator allocator);
+    public int Count();
+    public int Capacity();
+    public ref T this[int index];
+    public Span<T> AsSpan();
+    [AllocationPanic] public void Add(T item);
+    [AllocationPanic] public void AddRange(ReadOnlySpan<T> items);
+    [AllocationPanic] public void Insert(int index, T item);
+    public Result<Void, CollectionError> AddWithinCapacity(T item);
+    public Result<int, AllocError> EnsureCapacity(int capacity);
+    public void TrimExcess();
+    public bool Contains(T item);
+    public int IndexOf(T item);
+    public bool Remove(T item);
+    public void RemoveAt(int index);
+    public void RemoveRange(int index, int count);
+    public void Clear();
+    public Enumerator GetEnumerator();
+    public void Dispose();
+
+    public struct Enumerator
+    {
+        public bool MoveNext();
+        public T Current { get; }
+    }
+}
+
+public struct KeyValuePair<TKey, TValue>
+{
+    public TKey Key;
+    public TValue Value;
+}
+
+public struct Dictionary<TKey, TValue, TComparer> : IDisposable
+    where TComparer : IEqualityComparer<TKey>
+{
+    public Dictionary(IAllocator allocator, TComparer comparer);
+    public int Count();
+    public TValue this[TKey key];
+    [AllocationPanic] public Result<Void, CollectionError> Add(TKey key, TValue value);
+    [AllocationPanic] public bool TryAdd(TKey key, TValue value);
+    [AllocationPanic] public ref TValue GetValueRefOrAddDefault(TKey key, out bool exists);
+    public Result<Void, CollectionError> AddWithinCapacity(TKey key, TValue value);
+    public Result<int, AllocError> EnsureCapacity(int capacity);
+    public ref TValue GetValueRefOrNullRef(TKey key);
+    public bool TryGetValue(TKey key, out TValue value);
+    public TValue GetValueOrDefault(TKey key);
+    public bool ContainsKey(TKey key);
+    public bool Remove(TKey key);
+    public bool Remove(TKey key, out TValue value);
+    public void Clear();
+    public Enumerator GetEnumerator();
+    public void Dispose();
+
+    public struct Enumerator
+    {
+        public bool MoveNext();
+        public KeyValuePair<TKey, TValue> Current { get; }
+    }
+}
+
+public struct HashSet<T, TComparer> : IDisposable where TComparer : IEqualityComparer<T>
+{
+    public HashSet(IAllocator allocator, TComparer comparer);
+    public int Count();
+    [AllocationPanic] public bool Add(T item);
+    public Result<bool, CollectionError> AddWithinCapacity(T item);
+    public Result<int, AllocError> EnsureCapacity(int capacity);
+    public bool Contains(T item);
+    public bool Remove(T item);
+    public void Clear();
+    public Enumerator GetEnumerator();
+    public void Dispose();
+
+    public struct Enumerator
+    {
+        public bool MoveNext();
+        public T Current { get; }
+    }
+}
+```
+
+`Dictionary<TKey, TValue>` and `HashSet<T>` have the same members with `EqualityComparer<TKey>` or
+`EqualityComparer<T>` as the comparer, and a constructor that takes only the allocator. These are
+the members of the first version; the rest of .NET's follow by the rules above.
+
+Growing doubles the capacity, starting at `4`, or takes the capacity asked for when it is larger;
+when the allocator refuses, a member with `[AllocationPanic]` panics with `out of memory`.
+`EnsureCapacity` returns the capacity it reached or `OutOfMemory`, and `TrimExcess` shrinks through
+`Resize` and keeps the memory when the allocator refuses. `AddWithinCapacity` never allocates: it is
+`CapacityExceeded` when the collection is full, and on a `Dictionary` `DuplicateKey` when the key is
+present, as `Add` is. `AsSpan()`, which .NET has as `CollectionsMarshal.AsSpan`, gives the items in
+use and is valid until the next call that adds or removes.
+
+The indexer of a `Dictionary` gives the value of a key and its absence is illegal behavior;
+`GetValueRefOrNullRef` and `GetValueRefOrAddDefault` keep the names of .NET's `CollectionsMarshal`,
+and `dict.GetValueRefOrAddDefault(key, out _) = value` inserts or replaces. A `Dictionary` and a
+`HashSet` enumerate in the order of insertion, and `Remove` moves the last entry into the place of
+the one it removes, so the order is the same on every run and every target. Adding, removing or
+clearing while an enumerator is in use is illegal behavior, found in safe modes by a count the
+enumerator compares; writing an item through a reference is not a change.
 
 ### `Std.Io`
 
@@ -441,7 +557,7 @@ public static class Directory
     public struct Enumerator : IDisposable
     {
         public Result<bool, IoError> MoveNext();
-        public DirectoryEntry Current();
+        public DirectoryEntry Current { get; }
         public void Dispose();
     }
 }
@@ -472,8 +588,10 @@ that holds a NUL byte is `InvalidName`. Names that come from the OS are not vali
 be passed back: on Windows UTF-16 converts to UTF-8 with a lone surrogate written as its three
 bytes, which converts back to the same unit. The `Path` members find components without allocating
 and give views of their argument; `\` and `/` both separate on Windows. The enumerator skips `.` and
-`..`, gives its entries in the order of the OS, and `Current().Name` is the bare name, valid until
-the next `MoveNext`, where .NET allocates a full path.
+`..`, gives its entries in the order of the OS, and `Current.Name` is the bare name, valid until the
+next `MoveNext`, where .NET allocates a full path. Reading a directory can fail midway, so its
+`MoveNext` returns a result and the walk is `while (entries.MoveNext().Try())`, not `foreach`, which
+would drop the error.
 
 ### `Std.Process`
 
@@ -542,7 +660,7 @@ public static class Text
 public struct StringRuneEnumerator
 {
     public bool MoveNext();
-    public Rune Current();
+    public Rune Current { get; }
 }
 ```
 
@@ -686,15 +804,33 @@ on the right when it is negative. `Fn` and `En` round the exact binary value to 
 away from zero, as .NET does. The numeric parsers of `Std.Text` accept what these specifiers
 write, and parsing a float rounds correctly to the nearest value, ties to even.
 
+### Hashing
+
 Hashing of `Dictionary` and `HashSet` without an `IEqualityComparer<T>` is
 `EqualityComparer<T>.Default.GetHashCode`, fixed and never seeded, so a table built at comptime
-stays valid at run time: strings and spans of bytes by 64-bit FNV-1a, other primitives and enums by
-their bits through a 64-bit multiply and xor-shift finalizer, with `-0.0` hashed as `0.0`, optionals
-by presence and then value, `[Union]` values by member and then value, structs by combining their
-fields in order, and the 64 bits folded to the `int` of `GetHashCode` by xor of their halves. Keys
-are equal by the std's [equality](#equality), never by their bytes, so padding does not count; a
-`NaN` key is never found again, as in .NET. It does not resist chosen collisions; a table filled
-from untrusted keys takes a seeded `IEqualityComparer<T>`.
+stays valid at run time. It computes a 64-bit value `h(v)`, with every operation modulo 2^64, and
+returns `(int)(uint)(h ^ (h >> 32))`:
+
+| Value | `h(v)` |
+|---|---|
+| `string`, a span of `byte` | FNV-1a over the bytes: start at `0xcbf29ce484222325`, and for each byte xor it in and multiply by `0x100000001b3` |
+| `bool`, an integer up to 64 bits, `char`, `Rune`, an enum, a pointer, a function pointer | `mix` of its bits zero-extended to 64: the underlying value of an enum, the address of a pointer |
+| `Half`, `float`, `double` | `mix` of its bits zero-extended to 64, with `-0.0` taken as `0.0` |
+| `Int128`, `UInt128` | `combine` of the low and then the high 64 bits |
+| another span | `combine` of the address and the length |
+| an interface value, a delegate, a closure | `combine` of the address of the target and then of the function or table |
+| an optional | `combine(0)` when absent, `combine(1, h(value))` when present |
+| a `[Union]` value | `combine` of the index of its member in declaration order and `h(value)` |
+| a struct, a tuple, an inline array, a fixed buffer | `combine` of `h` of each field in declaration order, or of each element |
+
+`mix(x)` is
+`x ^= x >> 33; x *= 0xff51afd7ed558ccd; x ^= x >> 33; x *= 0xc4ceb9fe1a85ec53; x ^= x >> 33`.
+`combine(p1, ..., pn)` starts at `0xcbf29ce484222325` and takes each part in order as
+`h = mix(h ^ p)`, so a struct without fields hashes to the start value. Keys are equal by the std's
+[equality](#equality), never by their bytes, so padding does not count; a `NaN` key is never found
+again, as in .NET. Addresses differ between comptime and run time, so a table built at comptime
+holds no key that hashes one. The hash does not resist chosen collisions; a table filled from
+untrusted keys takes a seeded `IEqualityComparer<T>`.
 
 The Unicode tables of `Std.Text` (general category, case mapping, display width) are
 `static readonly` data that comptime computes from the Unicode data files in `lib/std`, read with

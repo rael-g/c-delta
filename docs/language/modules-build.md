@@ -209,7 +209,7 @@ It is an MSBuild SDK-style project with the `.csproj` extension, so every C# IDE
 | `LinkLibC` | `true`, `false` | `true` unless the target OS is `freestanding` |
 | `CToolchain` | `zig`, `clang`, `gcc`, `msvc`, `tcc`, `auto` | `auto` |
 | `EmitC` | `true` to keep the generated C next to the output | `false` |
-| `AllocationPanics` | `Allow`, `Deny`: whether calls that panic when incidental growth runs out of memory compile ([memory.md](memory.md#where-memory-comes-from)) | `Deny` on `freestanding`, otherwise `Allow` |
+| `AllocationPanics` | `Allow`, `Deny`: whether the program may reach methods that panic when incidental growth runs out of memory; the root package's value applies to the whole program ([memory.md](memory.md#where-memory-comes-from)) | `Deny` on `freestanding`, otherwise `Allow` |
 | `Sanitize` | `None`, `Thread`, `Address`, `Undefined`: a sanitizer of the toolchain, in `Debug` only, where the toolchain has it | `None` |
 | `PackageName` | the C-visible name of the package (header name, library name), [below](#package-names) | the project name |
 | `Version` | the version of a library, `major.minor.patch`: its soname, and the version of its CMake and `pkg-config` files | `1.0.0` |

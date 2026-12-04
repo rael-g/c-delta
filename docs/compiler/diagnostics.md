@@ -23,10 +23,10 @@ src/Program.cs(12,9): note: 'Close' returns 'Result'; handle it or write '_ ='
 |---|---|---|
 | `CD0xxx` | driver, project, toolchain | driver, except `CD0014` (core) |
 | `CD1xxx` | removed C# constructs | subset analyzer (IDE and build) |
-| `CD2xxx` | types and memory | subset analyzer, except `CD2008` (core) |
+| `CD2xxx` | types and memory | subset analyzer, except `CD2008` (core) and `CD2011` (both) |
 | `CD3xxx` | errors and panics | subset analyzer, except `CD3010` (core) |
 | `CD4xxx` | comptime | core (build only) |
-| `CD5xxx` | generics, interfaces, delegates | subset analyzer, except `CD5005` and `CD5008` (core) |
+| `CD5xxx` | generics, interfaces, delegates | subset analyzer, except `CD5005`, `CD5008` and `CD5009` (core) |
 | `CD6xxx` | C interop | C frontend and subset analyzer, except `CD6010` (core) |
 | `CD9xxx` | internal compiler errors | driver |
 
@@ -54,7 +54,7 @@ A code is never reused for another meaning. A retired code stays in this table m
 | CD1001 | classes are not part of CΔ; use a struct, or a static class for a module | [../language/subset.md](../language/subset.md#types) |
 | CD1002 | records are not part of CΔ | [../language/subset.md](../language/subset.md#types) |
 | CD1003 | inheritance modifiers and `base` are not part of CΔ | [../language/subset.md](../language/subset.md#members) |
-| CD1004 | properties are not part of CΔ, except getter-only static abstract properties and their implementations; use a field or a method | [../language/subset.md](../language/subset.md#members) |
+| CD1004 | properties are not part of CΔ, except getter-only static abstract properties and their implementations and the getter-only `Current` of an enumerator; use a field or a method | [../language/subset.md](../language/subset.md#members) |
 | CD1005 | indexers have only a getter | [../language/subset.md](../language/subset.md#members) |
 | CD1006 | events are not part of CΔ | [../language/subset.md](../language/subset.md#members) |
 | CD1007 | implicit conversions and the operators `true`, `false`, `++`, `--` and compound assignment are not part of CΔ | [../language/subset.md](../language/subset.md#members) |
@@ -95,7 +95,7 @@ A code is never reused for another meaning. A retired code stays in this table m
 | CD2008 | a reference or pointer cannot be taken to a field that is not aligned | [../language/types.md](../language/types.md#layout) |
 | CD2009 | a lambda that captures a loop variable cannot be stored outside the loop | [../language/generics-interfaces-delegates.md](../language/generics-interfaces-delegates.md#lambdas-and-closures) |
 | CD2010 | a `Task` must be held by a `using` declaration, so it is joined before its scope ends | [../language/concurrency.md](../language/concurrency.md#tasks) |
-| CD2011 | this call panics when memory runs out, and `AllocationPanics` is `Deny`; reserve with `EnsureCapacity` and use `AddWithinCapacity` | [../language/memory.md](../language/memory.md#where-memory-comes-from) |
+| CD2011 | this reaches a method that panics when memory runs out, and `AllocationPanics` is `Deny`; reserve with `EnsureCapacity` and use `AddWithinCapacity` | [../language/memory.md](../language/memory.md#where-memory-comes-from) |
 | CD3001 | `Try` needs the function to return a `Result` | [../language/errors.md](../language/errors.md#try) |
 | CD3002 | the error set returned here lacks errors `Try` can propagate | [../language/errors.md](../language/errors.md#try) |
 | CD3003 | `ErrDefer` needs the function to return a `Result` | [../language/errors.md](../language/errors.md#errdefer) |
@@ -128,6 +128,7 @@ A code is never reused for another meaning. A retired code stays in this table m
 | CD5006 | `Interface<I>` needs an interface that is not a `[Union]` | [../language/generics-interfaces-delegates.md](../language/generics-interfaces-delegates.md#2-as-a-value-dynamic-dispatch) |
 | CD5007 | a delegate cannot be made from an instance method of a struct; use a lambda | [../language/generics-interfaces-delegates.md](../language/generics-interfaces-delegates.md#delegates) |
 | CD5008 | this type defines its own `Equals`, so the std has no hash that agrees with it; give the table an `IEqualityComparer<T>` | [../std.md](../std.md#equality) |
+| CD5009 | the fields of this type overlap, so the std cannot compare or hash it field by field; implement `IEquatable<T>` or give the table an `IEqualityComparer<T>` | [../std.md](../std.md#equality) |
 | CD6001 | the C header could not be read | [frontend-c.md](frontend-c.md#the-translation-unit) |
 | CD6002 | `[Import]` applies only to a `static partial class` | [../language/c-interop.md](../language/c-interop.md#importing-a-header) |
 | CD6003 | this C declaration could not be translated | [../language/c-interop.md](../language/c-interop.md#what-a-header-becomes) |

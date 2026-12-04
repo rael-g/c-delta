@@ -125,12 +125,13 @@ public ref T this[int index] => ref Items[index];
 public TValue this[TKey key] => Find(key);
 ```
 
-`list[i] = x` and `list[i].X++` write through the returned reference, as they write the element
-in C#. A setter does not exist because in C# `dict[key] = v` inserts, and inserting allocates.
-The indexer of `Dictionary` therefore returns a value, not a reference, so `dict[key] = v` does
-not compile instead of behaving differently (D156): insertion is `dict.Add(key, v).Try()`, an
-update in place is `dict.GetValueRef(key)`. A missing key in the getter is a panic, as
-`KeyNotFoundException` is in C#; `TryGetValue` is the fallible form.
+`list[i] = x` and `list[i].X++` write through the returned reference, as they write the element in
+C#. A setter does not exist because in C# `dict[key] = v` inserts, and inserting allocates. The
+indexer of `Dictionary` therefore returns a value, not a reference, so `dict[key] = v` does not
+compile instead of behaving differently (D156): insertion is `dict.Add(key, v).Try()`, and inserting
+or replacing is `dict.GetValueRefOrAddDefault(key, out _) = v`. A key the getter does not find is
+illegal behavior, a panic in safe modes, as `KeyNotFoundException` is in C#; `TryGetValue` is the
+fallible form.
 
 ## Enums
 

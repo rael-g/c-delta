@@ -1,7 +1,9 @@
 # Roadmap
 
-Milestones in order: M0, M1, M2, M3, MVP, M4 and onward. Each ends with acceptance criteria that are tests, not opinions. A milestone
-is done when its criteria pass in CI on every tier 1 target.
+Milestones in order: M0, M1, M2, M3, MVP, M4 and onward. Each ends with acceptance criteria that are
+tests, not opinions. A milestone is done when its criteria pass in CI on every tier 1 target. A
+decision that adds work names the milestone that does it here, in the same commit; work no milestone
+holds is not planned.
 
 ## M0: Foundation
 
@@ -181,10 +183,14 @@ In this order, each step tested by the ones before it:
 3. Cross compilation to every tier 1 target, the `auto` order of toolchains (D108) over the
    `clang` and `zig` providers, and `cdc test --target` with the `TestRunner` of each tier 1
    target.
-4. Dependencies (D164, D185): `SourceReference` by URL and hash or by `Path`, with recipes for C,
+4. Stack traces (D199): `StackTraces`, the capture of frames and the build identifier in the
+   runtime, `<PackageName>.symbols`, the resolution by `llvm-symbolizer` in `cdc run` and
+   `cdc test`, `cdc symbolize`, and the fourth parameter of `[PanicHandler]`, on every tier 1
+   target.
+5. Dependencies (D164, D185): `SourceReference` by URL and hash or by `Path`, with recipes for C,
    `PkgConfig` on `NativeLibrary`, the [linkage](language/modules-build.md#linkage) `Static` and
    `System`, `cdc add`, `cdc remove`, `CD0010`.
-5. The package format with the `CDelta` package type, NuGet packaging and lock files, `cdc publish`,
+6. The package format with the `CDelta` package type, NuGet packaging and lock files, `cdc publish`,
    the `CDelta.Cli` tool.
 
 Accepted when: `sdk` and `cross` end to end cases pass; the std's tests pass in all modes on every
@@ -192,7 +198,9 @@ tier 1 target, the aarch64 and Windows ones under their runners from a Linux hos
 opens in VS Code with completion and CΔ diagnostics; the `deps` end to end case builds a program
 with zlib from a `SourceReference` to a local archive and a system library through `PkgConfig`; the
 `test` end to end case runs tests beside the code and in a test project, and a failed assertion
-reports both values and the line of the call.
+reports both values and the line of the call; a panic in a test prints its frames resolved to
+files and lines on every tier 1 target, and `cdc symbolize` resolves the same report saved from a
+build in ReleaseSafe.
 
 ## M8: kabic
 

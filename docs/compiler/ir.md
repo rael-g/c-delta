@@ -157,6 +157,7 @@ Slices, stack memory and optionals:
 | `s.Slice(start, count)` | `slice(s, start, start + count)` with `binop add default` |
 | a switch expression whose arms match nothing | `panic` with "no switch arm matched", where Roslyn's graph throws |
 | `foreach (var r in s)` over a string | an `i32` offset local from `0`; while `offset < len s`, `intrinsic utf8.next(s, addr.mut %offset)` gives the scalar as `i32` and advances the offset; the `Rune` is `aggregate struct System.Text.Rune(scalar)` |
+| `foreach` over a value whose `GetEnumerator()` gives an enumerator | `call` of `GetEnumerator` into a `temp`; a loop that leaves when `call MoveNext` gives `false` and assigns the loop variable from `call get_Current`; when the enumerator implements `IDisposable`, its `Dispose` is a deferred body of the loop, as for `using` |
 | `fixed (T* p = a)` over a static array | `addr.mut a[0]` then `cast ptr.ptr` |
 | `stackalloc T[N]` with a constant `N` outside every loop, with or without an initializer | a `temp` local of type `array<T, N>` assigned the zero constant of its type, the initializer's `aggregate`, or nothing under `[SkipLocalsInit]`; then `addr.mut %arr[0]` and `cast ptr.ptr` to `T*` |
 | `stackalloc T[n]` with a run-time `n`, or any `stackalloc` inside a loop | `alloca T, n, init`: `n` converted to `usize` with `cast int.int default`, `init` `zero`, or `undef` under `[SkipLocalsInit]` |

@@ -752,6 +752,42 @@ and the std adds only overflow as a value, since `unchecked` already wraps and `
 panics. A type that keeps an allocator frees what it holds in `Dispose`, the .NET name for giving
 resources back.
 
+**D209. `foreach` over an enumerator is kept, and `Current` is the one instance property CΔ
+declares.** Restricting `foreach` to spans turned every walk over a dictionary, a set, a directory
+or the runes of a string into a `while` loop over `MoveNext`, in exactly the code the compiler of
+M10 is made of, and the walk cannot be written as C# without a `Current` property. The keyword
+announces the calls to `GetEnumerator`, `MoveNext`, `Current` and `Dispose` as `using` announces
+`Dispose`, which D004 already keeps, and the exception is one name in one shape whose meaning C#
+fixes, so no other property returns with it.
+
+**D210. The stack traces of D199 are a step of M7, and every decision that adds work names its
+milestone.** The std's tests and the port of M10 are where panics happen and where their frames pay,
+and resolving them needs the toolchains and runners of the step before. Work in no milestone is
+invisible to the implementer, which is how D199 went unplanned.
+
+**D211. `AllocationPanics` belongs to the program and covers every way a method is reached.** The
+setting promises that the program cannot panic by running out of memory during growth, and a promise
+that a delegate, an interface value, an export or a dependency escapes promises nothing. The root
+package's value decides, the core checks what is reached after instantiation, and a method that
+carries the attribute passes the risk to whoever reaches it instead of reporting its own calls.
+
+**D212. std.md fixes the hash exactly and gives every kind of value an equality or a diagnostic.**
+The hash is observable through `GetHashCode` and fixed so that tables built at comptime stay valid,
+so its constants are part of the surface and two implementations must agree on them. Values with
+identity, such as delegates and interface values, compare by address as pointers do, and a struct
+whose fields overlap has no meaning field by field, so it is refused instead of compared by
+whichever field is read. `EqualityComparer<T>` implements `IEqualityComparer<T>` so that the default
+table is the general one with the default comparer.
+
+**D213. The first `Std.Collections` is listed in std.md, enumerates in insertion order, and
+allocates only through `Add` and `EnsureCapacity`.** The derived rules give the signatures but not
+which members exist, and listing them makes the baseline a review instead of a guess. Insertion
+order makes output and golden files the same on every run, which the compiler of M10 needs. A
+constructor with a capacity would allocate where no `Result` can come back, so reserving is
+`EnsureCapacity`; `List<T>.Items` was a public field whose write broke the list, so the span is
+`AsSpan()`, as .NET's `CollectionsMarshal` gives it. A dictionary key the indexer does not find is
+illegal behavior as an index out of range is, which reconciles the derived rules with D150.
+
 ## Repository
 
 **D201. Documents and code are in English.**

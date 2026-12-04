@@ -102,6 +102,7 @@ including the std, cannot declare them.
 | Finalizers | Removed. `CD1008` |
 | Properties (including auto, `init`, `required`, partial, `field`) | Removed. `CD1004` |
 | `static abstract` properties with a getter only, in an interface, and the `static` getter-only properties that implement them | Kept: a named static value of a type parameter, `T.Zero` (D153) |
+| A getter-only instance property named `Current` in a struct or an interface that also declares `bool MoveNext()` | Kept: the enumerator `foreach` reads (D209) |
 | Indexers | Restricted: a getter only, returning a value or a `ref` (`ref T this[int i] => ...`); a `set` accessor is `CD1005` (D150) |
 | Events | Removed. `CD1006` |
 | Operators: unary `+ - ! ~`; binary `+ - * / % & \| ^ << >> >>>`; `== != < > <= >=`; their `checked` forms | Kept: a call to the operator method (D143) |
@@ -124,7 +125,7 @@ including the std, cannot declare them.
 | Feature | Status |
 |---|---|
 | Blocks, declarations, expression statements, `if`, `while`, `do`, `for` | Kept |
-| `foreach` | Kept over `Span<T>`, `ReadOnlySpan<T>`, `static readonly` arrays, inline arrays and `Range` (`0..n`) |
+| `foreach` | Kept over `Span<T>`, `ReadOnlySpan<T>`, `static readonly` arrays, inline arrays, `Range` (`0..n`), and a value whose `GetEnumerator()` gives an enumerator with `bool MoveNext()` and `Current`, disposed at the end when it implements `IDisposable` (D209) |
 | `switch` statements, `goto`, `goto case`, `goto default`, `break`, `continue`, `return` | Kept |
 | `switch` over an exhaustive enum without every member or `default` | Error. `CD2001` |
 | `checked`, `unchecked` blocks | Kept; see [types.md](types.md#integer-semantics) |

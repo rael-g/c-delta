@@ -42,9 +42,10 @@ call through a constraint is resolved statically.
 ## Interfaces
 
 An interface is a contract: method signatures, static abstract members, and optionally default
-method bodies. Interfaces may extend other interfaces. They declare no properties except
-getter-only static abstract ones, no indexer setters and no events (`CD1004` to `CD1006`); they may declare indexer getters and static abstract
-operators of the kept set.
+method bodies. Interfaces may extend other interfaces. They declare no properties except getter-only
+static abstract ones and the getter-only `Current` of an enumerator (D209), no indexer setters and
+no events (`CD1004` to `CD1006`); they may declare indexer getters and static abstract operators of
+the kept set.
 
 A struct implements an interface by listing it, as in C#. There are three ways to use one.
 

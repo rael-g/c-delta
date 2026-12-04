@@ -13,15 +13,23 @@ There is no other source. The language never allocates on its own: no construct,
 conversion allocates, and a function of the std that allocates takes an `IAllocator` parameter.
 
 Running out of memory is a `Result` where allocating is the purpose of the call, and a panic where
-it is a side effect of growing a collection or a buffer (D026). The panic goes through the
-program's `[PanicHandler]`, which on bare metal can reset or log and on wasm can tell the host
-before the trap. Code that must not panic reserves with `EnsureCapacity` and stays within it, and
-`AllocationPanics` turns the remaining risk into compile errors:
+it is a side effect of growing a collection or a buffer (D026). The panic goes through the program's
+`[PanicHandler]`, which on bare metal can reset or log and on wasm can tell the host before the
+trap. Code that must not panic reserves with `EnsureCapacity` and stays within it, and
+`AllocationPanics`, a property of the program, turns the remaining risk into compile errors:
 
 | `AllocationPanics` | Effect |
 |---|---|
 | `Allow` | a call carrying `[AllocationPanic]` panics when memory runs out |
-| `Deny` | such a call is `CD2011`; the fallible forms remain: `EnsureCapacity`, `AddWithinCapacity` and the allocator itself |
+| `Deny` | reaching such a method is `CD2011`; the fallible forms remain: `EnsureCapacity`, `AddWithinCapacity` and the allocator itself |
+
+The value of the root package applies to all the code the program reaches, its dependencies and the
+std included, after instantiation, so the guarantee covers the whole program. A method is reached
+when it is called, made into a delegate or a function pointer, put in the table of an interface
+value or of a `[Union]` interface, or exported. A call inside a method that itself carries
+`[AllocationPanic]` is not reported, since reaching that method is, so user code passes the risk to
+its callers by carrying the attribute too. The subset analyzer reports the direct calls of a package
+whose own value is `Deny` as they are written.
 
 ## Allocators
 
@@ -131,6 +139,8 @@ Each kind of illegal behavior, and how safe modes detect it:
 | Reaching `Unreachable()` | panic "reached unreachable code" |
 | `Debug.Assert` with a false condition | panic "assertion failed", followed by `: ` and its message when it has one |
 | An allocator given an alignment that is not a power of two | panic "alignment is not a power of two" |
+| A key that the indexer of a `Dictionary` does not find | panic "key not found" |
+| Adding to, removing from or clearing a collection of the std while one of its enumerators is in use | panic "collection modified during enumeration" |
 | Misaligned pointer cast | panic "incorrect alignment" |
 | Overlapping `Std.Mem.Copy` | panic "overlapping copy" |
 | Reading uninitialized memory | not detected; `0xAA` fill in Debug |
