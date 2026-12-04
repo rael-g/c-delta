@@ -284,7 +284,9 @@ internal static class CPrelude
         #define CD_NOINLINE __declspec(noinline)
         #endif
 
-        #if defined(_WIN32)
+        #if defined(CD_ABSOLUTE_FRAMES)
+        #define CD_IMAGE_BASE ((uintptr_t)0)
+        #elif defined(_WIN32)
         __declspec(dllimport) unsigned short __stdcall RtlCaptureStackBackTrace(unsigned long skip, unsigned long count, void** frames, unsigned long* hash);
         extern const char __ImageBase;
         #define CD_IMAGE_BASE ((uintptr_t)&__ImageBase)
@@ -311,7 +313,7 @@ internal static class CPrelude
         static CD_NOINLINE int32_t cd_stack_capture(uintptr_t* frames)
         {
             int32_t count = 0;
-        #if defined(_WIN32)
+        #if defined(_WIN32) && !defined(CD_ABSOLUTE_FRAMES)
             void* captured[CD_STACK_CAPACITY];
             unsigned short found = RtlCaptureStackBackTrace(0, CD_STACK_CAPACITY, captured, 0);
             for (unsigned short i = 0; i < found; i++)
@@ -343,6 +345,31 @@ internal static class CPrelude
             return count;
         }
 
+        static int32_t cd_stack_offsets(uintptr_t* frames)
+        {
+            int32_t count = cd_stack_capture(frames);
+            int32_t first = 0;
+            for (int32_t i = 0; i < count; i++)
+            {
+                if (frames[i] == cd_panic_site)
+                {
+                    first = i;
+                    break;
+                }
+            }
+
+            for (int32_t i = first; i < count; i++)
+            {
+                frames[i - first] = frames[i] - CD_IMAGE_BASE;
+            }
+
+            return count - first;
+        }
+
+        """;
+    public const string AbsoluteFrames = """
+        #define CD_ABSOLUTE_FRAMES 1
+
         """;
 
     public const string StackPrint = """
@@ -363,17 +390,7 @@ internal static class CPrelude
         static void cd_stack_print(void)
         {
             uintptr_t frames[CD_STACK_CAPACITY];
-            int32_t count = cd_stack_capture(frames);
-            int32_t first = 0;
-            for (int32_t i = 0; i < count; i++)
-            {
-                if (frames[i] == cd_panic_site)
-                {
-                    first = i;
-                    break;
-                }
-            }
-
+            int32_t count = cd_stack_offsets(frames);
             if (count == 0)
             {
                 return;
@@ -382,12 +399,12 @@ internal static class CPrelude
             cd_write_text("stack ");
             cd_write_text(cd_build_id);
             cd_write_text(":\n");
-            for (int32_t i = first; i < count; i++)
+            for (int32_t i = 0; i < count; i++)
             {
                 cd_write_text("  #");
-                cd_write_int(i - first);
+                cd_write_int(i);
                 cd_write_text(" +0x");
-                cd_write_hex(frames[i] - CD_IMAGE_BASE);
+                cd_write_hex(frames[i]);
                 cd_write_text("\n");
             }
         }

@@ -92,9 +92,15 @@ public static class CBackend
         }
 
         bool stacks = options.StackTraces && options.LinkLibC && defaultPanic;
+        bool handled = options.StackTraces && state.UsesPanic && handler is { } taking && TakesFrames(module, taking);
+        if (stacks || handled)
+        {
+            text.Append('\n').Append(options.LinkLibC ? string.Empty : CPrelude.AbsoluteFrames).Append(CPrelude.StackTraces);
+        }
+
         if (stacks)
         {
-            text.Append('\n').Append(CPrelude.StackTraces).Append(Packaged(CPrelude.StackPrint, options));
+            text.Append(Packaged(CPrelude.StackPrint, options));
         }
 
         if (defaultPanic)
@@ -234,7 +240,7 @@ public static class CBackend
 
         if (state.UsesPanic && handler is { } panicHandler)
         {
-            text.Append('\n').Append(PanicDispatch(module, names, panicHandler));
+            text.Append('\n').Append(PanicDispatch(module, names, panicHandler, handled));
         }
 
         if (globals.Length > 0)
@@ -447,6 +453,8 @@ public static class CBackend
 
     private const string PanicHandlerAttribute = "cdelta.PanicHandler";
 
+    private const int MessageAndPosition = 3;
+
     private static FunctionId? PanicHandler(Module module)
     {
         for (int i = 0; i < module.Functions.Count; i++)
@@ -464,15 +472,38 @@ public static class CBackend
         return null;
     }
 
-    private static string PanicDispatch(Module module, CNames names, FunctionId handler)
+    private static bool TakesFrames(Module module, FunctionId handler) =>
+        module.Functions[handler.Index].Params.Count > MessageAndPosition;
+
+    private static string PanicDispatch(Module module, CNames names, FunctionId handler, bool captures)
     {
         FunctionDecl function = module.Functions[handler.Index];
         string slice = CTypes.Spell(module, names, module.Params[function.Params.Start].Type);
-        return "static noreturn void cd_panic(const uint8_t* msg, int32_t msg_len, const char* file, int32_t line)\n{\n"
-            + "    " + slice + " message = { msg, msg_len };\n"
-            + "    " + slice + " path = { (const uint8_t*)file, (int32_t)__builtin_strlen(file) };\n"
-            + "    " + names.Function(handler) + "(message, path, line);\n"
-            + "    __builtin_trap();\n}\n";
+        StringBuilder text = new StringBuilder("static ").Append(captures ? "CD_NOINLINE " : string.Empty)
+            .Append("noreturn void cd_panic(const uint8_t* msg, int32_t msg_len, const char* file, int32_t line)\n{\n")
+            .Append("    ").Append(slice).Append(" message = { msg, msg_len };\n")
+            .Append("    ").Append(slice).Append(" path = { (const uint8_t*)file, (int32_t)__builtin_strlen(file) };\n");
+        string arguments = "message, path, line";
+        if (TakesFrames(module, handler))
+        {
+            string frames = CTypes.Spell(module, names, module.Params[function.Params.Start + MessageAndPosition].Type);
+            if (captures)
+            {
+                text.Append("    cd_panic_site = (uintptr_t)__builtin_return_address(0);\n")
+                    .Append("    uintptr_t captured[CD_STACK_CAPACITY];\n")
+                    .Append("    int32_t count = cd_stack_offsets(captured);\n")
+                    .Append("    (void)cd_build_id;\n")
+                    .Append("    ").Append(frames).Append(" returned = { captured, count };\n");
+            }
+            else
+            {
+                text.Append("    ").Append(frames).Append(" returned = { 0, 0 };\n");
+            }
+
+            arguments += ", returned";
+        }
+
+        return text.Append("    ").Append(names.Function(handler)).Append('(').Append(arguments).Append(");\n    __builtin_trap();\n}\n").ToString();
     }
 
     private static bool UsesInt128(Module module)

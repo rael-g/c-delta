@@ -10,6 +10,7 @@ namespace CDelta.Frontend.CSharp.Rules.Checks;
 internal sealed class ErrorRule : SubsetRule
 {
     private const string ResultType = "CDelta.Result";
+    private const int MessageAndPosition = 3;
 
     public override DiagnosticCode Code => DiagnosticCode.CD3001;
 
@@ -219,14 +220,16 @@ internal sealed class ErrorRule : SubsetRule
     private static bool HasHandlerSignature(IMethodSymbol method) =>
         method.IsStatic
         && method.ReturnsVoid
-        && method.Parameters.Length == 3
+        && (method.Parameters.Length == MessageAndPosition || method.Parameters.Length == MessageAndPosition + 1 && IsSpanOf(method.Parameters[MessageAndPosition].Type, SpecialType.System_UIntPtr))
         && IsByteSpan(method.Parameters[0].Type)
         && IsByteSpan(method.Parameters[1].Type)
         && method.Parameters[2].Type.SpecialType == SpecialType.System_Int32;
 
-    private static bool IsByteSpan(ITypeSymbol type) =>
+    private static bool IsByteSpan(ITypeSymbol type) => IsSpanOf(type, SpecialType.System_Byte);
+
+    private static bool IsSpanOf(ITypeSymbol type, SpecialType element) =>
         type is INamedTypeSymbol { Name: "ReadOnlySpan", TypeArguments.Length: 1 } named
-        && named.TypeArguments[0].SpecialType == SpecialType.System_Byte;
+        && named.TypeArguments[0].SpecialType == element;
 
     private static bool ReturnsNormally(Compilation compilation, IMethodSymbol method)
     {
