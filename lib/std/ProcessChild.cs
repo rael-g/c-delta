@@ -1,0 +1,370 @@
+using System;
+
+namespace Std;
+
+public unsafe partial struct Process : IDisposable
+{
+    public File StandardInput;
+    public File StandardOutput;
+    public File StandardError;
+    public int _id;
+    public int _exitCode;
+    public byte _state;
+
+    private const byte Running = 1;
+    private const byte Exited = 2;
+
+#if OS_WINDOWS || OS_FREESTANDING || OS_WASI
+    public static Result<Process, IoError> Start(IAllocator allocator, in ProcessStartInfo startInfo, ReadOnlySpan<string> arguments)
+    {
+        CompileError("Process.Start needs a POSIX system"u8);
+        return default;
+    }
+
+    public Result<Void, IoError> WaitForExit()
+    {
+        CompileError("Process.Start needs a POSIX system"u8);
+        return default;
+    }
+
+    public Result<Void, IoError> Kill()
+    {
+        CompileError("Process.Start needs a POSIX system"u8);
+        return default;
+    }
+
+    public void Dispose()
+    {
+        CompileError("Process.Start needs a POSIX system"u8);
+    }
+#else
+    private const int StandardStreams = 3;
+    private const int PipeEnds = 2;
+    private const int ReadEnd = 0;
+    private const int WriteEnd = 1;
+    private const int Unused = -1;
+    private const int DuplicateAbove = 0;
+    private const int SetDescriptorFlags = 2;
+    private const int CloseOnExec = 1;
+    private const int BrokenPipeSignal = 13;
+    private const int KillSignal = 9;
+    private const int SignalMask = 0x7F;
+    private const int ExitShift = 8;
+    private const int ExitMask = 0xFF;
+    private const int SignalledBase = 128;
+    private const int CannotExecute = 127;
+    private const int ArgvExtra = 2;
+
+    [DllImport("c")]
+    private static extern int fork();
+
+    [DllImport("c")]
+    private static extern int execvp(byte* file, byte** arguments);
+
+    [DllImport("c")]
+    private static extern void _exit(int code);
+
+    [DllImport("c")]
+    private static extern int pipe(int* ends);
+
+    [DllImport("c")]
+    private static extern int dup2(int descriptor, int target);
+
+    [DllImport("c")]
+    private static extern int fcntl(int descriptor, int command, __arglist);
+
+    [DllImport("c")]
+    private static extern int chdir(byte* path);
+
+    [DllImport("c")]
+    private static extern nint signal(int number, nint handler);
+
+    [DllImport("c")]
+    private static extern int kill(int process, int number);
+
+    [DllImport("c")]
+    private static extern int waitpid(int process, int* status, int options);
+
+    [DllImport("c")]
+    private static extern nint read(int descriptor, byte* bytes, nuint count);
+
+    [DllImport("c")]
+    private static extern nint write(int descriptor, byte* bytes, nuint count);
+
+    [DllImport("c")]
+    private static extern int close(int descriptor);
+
+    public static Result<Process, IoError> Start(IAllocator allocator, in ProcessStartInfo startInfo, ReadOnlySpan<string> arguments)
+    {
+        nuint table = (nuint)(arguments.Length + ArgvExtra) * (nuint)sizeof(nint);
+        nuint size = table + Terminated(startInfo.FileName).Try();
+        for (int i = 0; i < arguments.Length; i++)
+        {
+            size += Terminated(arguments[i]).Try();
+        }
+
+        if (startInfo.WorkingDirectory is { } directory)
+        {
+            size += Terminated(directory).Try();
+        }
+
+        if (!allocator.Alloc(size, (nuint)sizeof(nint)).TryGet(out Span<byte> memory, out _))
+        {
+            return IoError.OutOfMemory;
+        }
+
+        Defer(() => allocator.Free(memory));
+        fixed (byte* start = memory)
+        {
+            byte** argv = (byte**)start;
+            byte* text = start + table;
+            byte* file = Place(ref text, startInfo.FileName);
+            argv[0] = file;
+            for (int i = 0; i < arguments.Length; i++)
+            {
+                argv[i + 1] = Place(ref text, arguments[i]);
+            }
+
+            argv[arguments.Length + 1] = null;
+            byte* working = null;
+            if (startInfo.WorkingDirectory is { } wanted)
+            {
+                working = Place(ref text, wanted);
+            }
+
+            return Spawn(file, argv, working, startInfo.RedirectStandardInput, startInfo.RedirectStandardOutput, startInfo.RedirectStandardError);
+        }
+    }
+
+    public Result<Void, IoError> WaitForExit()
+    {
+        RequireStarted();
+        if (_state == Exited)
+        {
+            return default;
+        }
+
+        int status = 0;
+        while (waitpid(_id, &status, 0) < 0)
+        {
+            int code = CInterop.Errno();
+            if (code != Errno.Interrupted)
+            {
+                return Errno.ToError(code);
+            }
+        }
+
+        int number = status & SignalMask;
+        _exitCode = number == 0 ? (status >> ExitShift) & ExitMask : SignalledBase + number;
+        _state = Exited;
+        return default;
+    }
+
+    public Result<Void, IoError> Kill()
+    {
+        RequireStarted();
+        if (_state == Running && kill(_id, KillSignal) != 0)
+        {
+            return Errno.ToError(CInterop.Errno());
+        }
+
+        return default;
+    }
+
+    public void Dispose()
+    {
+        Release(ref StandardInput);
+        Release(ref StandardOutput);
+        Release(ref StandardError);
+    }
+
+    private static void Release(ref File stream)
+    {
+        if (stream.Handle > 0)
+        {
+            _ = close((int)stream.Handle);
+            stream = default;
+        }
+    }
+
+    private static Result<nuint, IoError> Terminated(string value)
+    {
+        ReadOnlySpan<byte> bytes = value;
+        if (bytes.IndexOf((byte)0) >= 0)
+        {
+            return IoError.InvalidName;
+        }
+
+        return (nuint)bytes.Length + 1;
+    }
+
+    private static byte* Place(ref byte* next, string value)
+    {
+        ReadOnlySpan<byte> bytes = value;
+        byte* placed = next;
+        Mem.Copy(bytes, new Span<byte>(placed, bytes.Length));
+        placed[bytes.Length] = 0;
+        next = placed + bytes.Length + 1;
+        return placed;
+    }
+
+    private static Result<Process, IoError> Spawn(byte* file, byte** argv, byte* working, bool input, bool output, bool error)
+    {
+        int* ends = stackalloc int[(StandardStreams + 1) * PipeEnds];
+        for (int i = 0; i < (StandardStreams + 1) * PipeEnds; i++)
+        {
+            ends[i] = Unused;
+        }
+
+        bool* wanted = stackalloc bool[StandardStreams + 1];
+        wanted[0] = input;
+        wanted[1] = output;
+        wanted[2] = error;
+        wanted[StandardStreams] = true;
+        for (int stream = 0; stream <= StandardStreams; stream++)
+        {
+            if (wanted[stream] && !Open(ends + stream * PipeEnds))
+            {
+                int code = CInterop.Errno();
+                CloseAll(ends);
+                return Errno.ToError(code);
+            }
+        }
+
+        int* report = ends + StandardStreams * PipeEnds;
+        int child = fork();
+        if (child == 0)
+        {
+            Become(file, argv, working, ends);
+        }
+
+        if (child < 0)
+        {
+            int code = CInterop.Errno();
+            CloseAll(ends);
+            return Errno.ToError(code);
+        }
+
+        _ = close(report[WriteEnd]);
+        report[WriteEnd] = Unused;
+        int failure = 0;
+        nint received = read(report[ReadEnd], (byte*)&failure, (nuint)sizeof(int));
+        while (received < 0 && CInterop.Errno() == Errno.Interrupted)
+        {
+            received = read(report[ReadEnd], (byte*)&failure, (nuint)sizeof(int));
+        }
+
+        if (received > 0)
+        {
+            int status = 0;
+            _ = waitpid(child, &status, 0);
+            CloseAll(ends);
+            return Errno.ToError(failure);
+        }
+
+        Process process = default;
+        process._id = child;
+        process._state = Running;
+        if (input) process.StandardInput = Keep(ends, 0, WriteEnd);
+        if (output) process.StandardOutput = Keep(ends, 1, ReadEnd);
+        if (error) process.StandardError = Keep(ends, 2, ReadEnd);
+        CloseAll(ends);
+        return process;
+    }
+
+    private static bool Open(int* ends)
+    {
+        if (pipe(ends) != 0)
+        {
+            return false;
+        }
+
+        return Reserve(ref ends[ReadEnd]) && Reserve(ref ends[WriteEnd]);
+    }
+
+    private static bool Reserve(ref int descriptor)
+    {
+        if (descriptor < StandardStreams)
+        {
+            int moved = fcntl(descriptor, DuplicateAbove, __arglist(StandardStreams));
+            if (moved < 0)
+            {
+                return false;
+            }
+
+            _ = close(descriptor);
+            descriptor = moved;
+        }
+
+        return fcntl(descriptor, SetDescriptorFlags, __arglist(CloseOnExec)) == 0;
+    }
+
+    private static File Keep(int* ends, int stream, int end)
+    {
+        int slot = stream * PipeEnds + end;
+        var kept = new File { Handle = ends[slot] };
+        ends[slot] = Unused;
+        return kept;
+    }
+
+    private static void CloseAll(int* ends)
+    {
+        for (int i = 0; i < (StandardStreams + 1) * PipeEnds; i++)
+        {
+            if (ends[i] != Unused)
+            {
+                _ = close(ends[i]);
+                ends[i] = Unused;
+            }
+        }
+    }
+
+    private static void Become(byte* file, byte** argv, byte* working, int* ends)
+    {
+        bool ready = true;
+        for (int stream = 0; stream < StandardStreams; stream++)
+        {
+            int descriptor = ends[stream * PipeEnds + (stream == 0 ? ReadEnd : WriteEnd)];
+            if (ready && descriptor != Unused)
+            {
+                ready = dup2(descriptor, stream) >= 0;
+            }
+        }
+
+        if (ready && (working == null || chdir(working) == 0))
+        {
+            _ = signal(BrokenPipeSignal, 0);
+            _ = execvp(file, argv);
+        }
+
+        int failure = CInterop.Errno();
+        _ = write(ends[StandardStreams * PipeEnds + WriteEnd], (byte*)&failure, (nuint)sizeof(int));
+        _exit(CannotExecute);
+    }
+#endif
+
+    public int Id()
+    {
+        RequireStarted();
+        return _id;
+    }
+
+    public int ExitCode()
+    {
+        if (_state != Exited)
+        {
+            Defect.Illegal("the exit code of a process that WaitForExit has not seen end"u8);
+        }
+
+        return _exitCode;
+    }
+
+    private void RequireStarted()
+    {
+        if (_state == 0)
+        {
+            Defect.Illegal("the process was not started"u8);
+        }
+    }
+
+}

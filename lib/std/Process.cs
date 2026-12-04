@@ -1,6 +1,6 @@
 namespace Std;
 
-public static unsafe class Process
+public unsafe partial struct Process
 {
     [DllImport("c")]
     private static extern void exit(int code);
