@@ -606,8 +606,18 @@ internal sealed partial class CFunctionWriter(
     private void WriteAssign(Statement statement)
     {
         Rvalue rvalue = _body.Rvalues[statement.Rvalue.Index];
-        string destination = Place(statement.Place);
         TypeId destinationType = IrTyper.OfPlace(module, _body, statement.Place);
+        if (module.Types[destinationType.Index].Kind == TypeKind.Void)
+        {
+            if (rvalue.Kind == RvalueKind.Call)
+            {
+                Statement(CallText(rvalue) + ";");
+            }
+
+            return;
+        }
+
+        string destination = Place(statement.Place);
         string cType = CTypes.Spell(module, names, destinationType);
         TypeKind kind = KindOf(destinationType);
         switch (rvalue.Kind)
