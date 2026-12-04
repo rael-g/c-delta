@@ -2507,7 +2507,8 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
             return AddressOfFirst(array, new TypeId(_module.Types[arrayType.Index].A), pointerType, span);
         }
 
-        return Emit(pointerType, _f.Cast(CastKind.SlicePtr, ArithMode.Default, LowerValue(source), pointerType), span);
+        CastKind kind = source is IAddressOfOperation ? CastKind.PtrPtr : CastKind.SlicePtr;
+        return Emit(pointerType, _f.Cast(kind, ArithMode.Default, LowerValue(source), pointerType), span);
     }
 
     private OperandId LowerCollectionExpression(ICollectionExpressionOperation collection)
