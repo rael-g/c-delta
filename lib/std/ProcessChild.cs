@@ -242,6 +242,11 @@ public unsafe partial struct Process : IDisposable
         {
             int code = CInterop.Errno();
             CloseAll(ends);
+            if (code == Errno.TryAgain)
+            {
+                return IoError.SystemResources;
+            }
+
             return Errno.ToError(code);
         }
 

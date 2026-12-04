@@ -3,6 +3,12 @@ namespace Std;
 internal static class Errno
 {
     public const int Interrupted = 4;
+    public const int CrossDevice = 18;
+#if OS_MACOS || OS_FREEBSD
+    public const int TryAgain = 35;
+#else
+    public const int TryAgain = 11;
+#endif
 
 #if OS_WASI
     private const int InvalidArgument = 28;
@@ -13,7 +19,7 @@ internal static class Errno
     private const int NoMemory = 48;
     private const int Access = 2;
     private const int Busy = 10;
-    private const int Exists = 20;
+    public const int Exists = 20;
     private const int NotADirectory = 54;
     private const int ADirectory = 31;
     private const int FileTableFull = 41;
@@ -35,7 +41,7 @@ internal static class Errno
     private const int NoMemory = 12;
     private const int Access = 13;
     private const int Busy = 16;
-    private const int Exists = 17;
+    public const int Exists = 17;
     private const int NotADirectory = 20;
     private const int ADirectory = 21;
     private const int FileTableFull = 23;
@@ -57,7 +63,7 @@ internal static class Errno
     private const int NoMemory = 12;
     private const int Access = 13;
     private const int Busy = 16;
-    private const int Exists = 17;
+    public const int Exists = 17;
     private const int NotADirectory = 20;
     private const int ADirectory = 21;
     private const int FileTableFull = 23;
