@@ -788,6 +788,14 @@ constructor with a capacity would allocate where no `Result` can come back, so r
 `AsSpan()`, as .NET's `CollectionsMarshal` gives it. A dictionary key the indexer does not find is
 illegal behavior as an index out of range is, which reconciles the derived rules with D150.
 
+**D214. Text is formatted into a `string` by `string.Format`, and a type formats itself through
+`IFormattable`.** No call gave formatted text owned by an allocator, and C# programmers look for
+formatting on `string`, so `string.Format` takes a buffer or an allocator with an interpolated
+string, and `Fmt.To` goes so that one call does one thing. `ToString()` stays not overridden: it
+returns text with nowhere to keep it, so a type that changes its text writes it to the `IWriter` it
+is given, with no limit on its length and reusing the formatting of its fields, and a static
+`IsValidFormat` keeps its specifiers checked at comptime as the primitives' are.
+
 ## Repository
 
 **D201. Documents and code are in English.**

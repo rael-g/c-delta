@@ -199,7 +199,8 @@ struct Player { public string Name; public int Score; }
   surrogate is `CD2007`), and `Std.Text.FromUtf8(bytes)` validates bytes from outside and returns
   a `Result`. `"text"u8` is kept and means the same bytes as a `ReadOnlySpan<byte>`.
 - Only constants concatenate (`CD1021`); building text at run time takes an allocator
-  (`string.Concat(allocator, ...)`) or a buffer (`Std.Fmt.To(buffer, $"...")`). An interpolated
+  (`string.Concat(allocator, ...)`, `string.Format(allocator, $"...")`) or a buffer
+  (`string.Format(buffer, $"...")`). An interpolated
   string is allowed only when converted to an interpolated string handler type, which is how the std
   formats without allocation ([std.md](../std.md)).
 - `System.Text.Rune` is a Unicode scalar value, the character of CΔ text. `char` remains only for

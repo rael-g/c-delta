@@ -16,7 +16,7 @@ and fits CΔ's rules, the std projects it instead of reimplementing it (D147).
 - Every public type is in namespace `Std`. A module (`Std.Mem`, `Std.Heap`) groups documentation and
   the folders of `lib/std`; it is not a namespace. A type takes the name of its .NET counterpart or
   the one its signature gives, and the members of a module that belong to no type are static members
-  of a class named after the last segment of the module (`Mem.Copy`, `Text.FromUtf8`, `Fmt.To`),
+  of a class named after the last segment of the module (`Mem.Copy`, `Text.FromUtf8`, `Fmt.Write`),
   except in `Std.C`, whose class is `CInterop` because `C` is the usual name of a class of imports,
   and `Std.Math`, whose class is `Checked` because `Math` is the corelib's.
 - A field that is not part of its type's contract has a name that starts with `_` (`_backing`,
@@ -68,7 +68,7 @@ plus a thin hand-written layer where the semantics need it. Its public surface s
 | `Std.Heap` | `PageAllocator`, `CAllocator` (`malloc`, `realloc`, `free`), `FixedBufferAllocator`, `ArenaAllocator`, `VirtualArenaAllocator` ([below](#virtual-arena)), `DebugAllocator` | the OS page API, libc |
 | `Std.Collections` | `List<T>` (growable array), `Dictionary<TKey, TValue>` and `HashSet<T>` (keys compared and hashed by the std's [equality](#equality) and [hashing](#hashing)), `Dictionary<TKey, TValue, TComparer>` and `HashSet<T, TComparer>` with an `IEqualityComparer<T>` given at construction, `Queue<T>`, `Stack<T>`, `Pool<T>` (slots addressed by a `Handle<T>` of index and generation; a stale handle is an error value, not a dangling pointer); every growing operation takes the allocator given at construction and panics when memory runs out, `EnsureCapacity` returns a `Result`, and `Add` within the reserved capacity never allocates (D026) | itself |
 | `Std.Text` | `StringBuilder` (a struct over an allocator, with an interpolated string handler for `Append($"...")`, `ToString()` giving a `string` over its buffer); extension members on `string`: `StartsWith`, `EndsWith`, `Contains`, `Split`, `SplitOnce`, `Trim`, `EqualsIgnoreCase`, `EnumerateRunes()` (the enumerator of `Rune` the `Std.Linq` operators take); `FromUtf8` validation; `string.Concat(allocator, ...)`, `ToUpper(allocator)`, `ToLower(allocator)`; static extensions `int.Parse(string)` and the other numeric types returning `Result`; `Ascii`; formatting of integers and floats | itself, since formatting runs at comptime |
-| `Std.Fmt` | `IWriter`, interpolated string handlers that format into a writer or a buffer, the `{value:spec}` format specifiers | itself, with comptime `TypeInfo` for structs and enums |
+| `Std.Fmt` | `IWriter`, interpolated string handlers that format into a writer, a buffer or an allocation, `string.Format(buffer, $"...")` and `string.Format(allocator, $"...")`, the `{value:spec}` format specifiers, `IFormattable` for a type that formats itself | itself, with comptime `TypeInfo` for structs and enums |
 | `Std.Io` | `IReader`, `IWriter`, `BufferedReader<T>`, `BufferedWriter<T>`, `Console` for the standard streams | `read`, `write`; Win32 handles |
 | `Std.Fs` | `File`, `Dir`, open, read, write, stat, iterate, paths | POSIX through libc; Win32 |
 | `Std.Process` | `Process` with `Args()`, `Exit`, `Run(Func<Result>)` and `Run(Func<Result<int>>)` giving the exit code of a failing `Main`, and child processes; `Environment` | libc; Win32 |
@@ -109,7 +109,7 @@ this order:
    `foreach` takes it ([language/subset.md](language/subset.md#statements)).
 5. Members of `object` (`Equals(object)`, `GetHashCode()`, `ToString()`) are not overridden:
    equality is [below](#equality), hashing is in [the hashing rule](#hashing), and text is
-   `Std.Fmt`.
+   `Std.Fmt`, where a type changes how it formats by implementing `IFormattable`.
 6. A type parameter that .NET constrains to `IEquatable<T>` or `IComparable<T>` for equality is left
    unconstrained and uses the std's equality; ordering keeps the .NET constraint.
 7. A property other than an enumerator's `Current` becomes a parameterless method of the same name
@@ -472,8 +472,22 @@ public static class Fmt
 {
     public static Result Write(
         IWriter writer, [InterpolatedStringHandlerArgument("writer")] ref WriterHandler handler);
-    public static Result<string, FmtError> To(
-        Span<byte> buffer, [InterpolatedStringHandlerArgument("buffer")] ref BufferHandler handler);
+
+    extension(string)
+    {
+        public static Result<string> Format(
+            Span<byte> buffer,
+            [InterpolatedStringHandlerArgument("buffer")] ref BufferHandler handler);
+        public static Result<string> Format(
+            IAllocator allocator,
+            [InterpolatedStringHandlerArgument("allocator")] ref AllocatorHandler handler);
+    }
+}
+
+public interface IFormattable
+{
+    Result Format(IWriter writer, ReadOnlySpan<byte> format);
+    static abstract bool IsValidFormat(ReadOnlySpan<byte> format);
 }
 
 [InterpolatedStringHandler]
@@ -489,15 +503,22 @@ public struct WriterHandler
 }
 ```
 
-`BufferHandler`, `ConsoleHandler` and `DebugHandler` have the same members, with the constructor
-`(int literalLength, int formattedCount, Span<byte> buffer)` for the first and
+`BufferHandler`, `AllocatorHandler`, `ConsoleHandler` and `DebugHandler` have the same members, with
+the constructor `(int literalLength, int formattedCount, Span<byte> buffer)` for the first,
+`(int literalLength, int formattedCount, IAllocator allocator)` for the second and
 `(int literalLength, int formattedCount)` for the others, which write to the standard output and to
 standard error; `StringBuilder.AppendInterpolatedStringHandler` is .NET's. Each formats into a stack
 buffer and writes it to its destination when it is full. An `Append` method returns `false` once a
 write has failed, so Roslyn skips the holes after it, and `Finish`, which `Fmt.Write` and the other
-methods that take a handler call, writes what is left and returns the first error. `Fmt.To` gives
-the text as a `string` over the start of `buffer`, or `NoSpaceLeft` when it does not fit. Formatting
-itself is [below](#formatting).
+methods that take a handler call, writes what is left and returns the first error.
+
+`string.Format(buffer, ...)` gives the text as a `string` over the start of `buffer`, or
+`NoSpaceLeft` when it does not fit. `string.Format(allocator, ...)` allocates `literalLength` plus
+16 bytes per hole, doubles the allocation when it is full, and resizes it to the length of the text
+at the end, so the `string` is exactly the allocation and is freed by passing it to the same
+allocator; running out of memory is `OutOfMemory`, and the allocation is freed. Both return
+`Result<string>` and not a single error set, since a type that formats itself passes on whatever
+error its `Format` returns. Formatting itself is [below](#formatting).
 
 ### `Std.Fs`
 
@@ -786,12 +807,14 @@ Console.Write($"{name}: {count} items, {ratio:F2}\n").Try();
 `Console.Write` takes a handler type of `Std.Fmt`. Roslyn lowers the interpolation into
 `AppendLiteral` and `AppendFormatted<T>(T value, ReadOnlySpan<byte> format)` calls on the handler,
 which writes into a fixed stack buffer and flushes to the writer: no allocation.
-`AppendFormatted<T>` dispatches on `T` at comptime (primitives, spans of `byte` as text, enums by
-name, `[Union]` values by member, structs field by field through `TypeInfo`).
+`AppendFormatted<T>` dispatches on `T` at comptime: a `T` that implements `IFormattable` formats
+itself, and otherwise primitives, spans of `byte` as text, enums by name, `[Union]` values by
+member, and structs field by field through `TypeInfo`.
 
 The format of an interpolation hole is always literal, so the `format` parameter of
 `AppendFormatted<T>` is `[Comptime]` (D022): a specifier `T` does not accept is `CD4004` at the
-hole, and the specifier is parsed by comptime, never at run time.
+hole, and the specifier is parsed by comptime, never at run time. For a `T` that implements
+`IFormattable`, comptime runs `T.IsValidFormat(format)`, and `false` is that `CD4004`.
 
 | Value | Specifiers |
 |---|---|
@@ -799,10 +822,17 @@ hole, and the specifier is parsed by comptime, never at run time.
 | `float`, `double`, `Half` | none (the shortest decimal that parses back to the same value), `Fn` (`n` digits after the point), `En`, `en` (scientific, `n` digits after the point) |
 | enums | none (the member name, or the number when no member matches), `D` |
 
-An alignment `{value,n}` pads with spaces to `n` characters, on the left when `n` is positive and
-on the right when it is negative. `Fn` and `En` round the exact binary value to `n` digits, ties
-away from zero, as .NET does. The numeric parsers of `Std.Text` accept what these specifiers
-write, and parsing a float rounds correctly to the nearest value, ties to even.
+An alignment `{value,n}` pads with spaces to `n` characters, on the left when `n` is positive and on
+the right when it is negative. `Fn` and `En` round the exact binary value to `n` digits, ties away
+from zero, as .NET does. The numeric parsers of `Std.Text` accept what these specifiers write, and
+parsing a float rounds correctly to the nearest value, ties to even.
+
+A type that implements `IFormattable` writes its text to `writer` with the `format` of the hole, the
+empty span when the hole has none, usually through `Fmt.Write(writer, $"...")` over its fields; the
+call is direct, never through an interface value. With an alignment, the handler first calls
+`Format` with a writer that only counts the bytes, pads by that count, and calls it again, so
+`Format` must write the same bytes both times; an alignment counts bytes for such a type, since only
+it knows its text.
 
 ### Hashing
 
