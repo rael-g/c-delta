@@ -12,7 +12,11 @@ grep -v -e '^ ' -e '^panic' -e '^error return trace:' "$work/all" > "$work/lines
 diff - "$work/lines" <<'END'
 ok Sample.Asserts.Holds
 fail Sample.Asserts.Mismatches
+assertion failed: expected error Text, got error Number
+error: Failed
 fail Sample.Asserts.Reports
+assertion failed: expected ok, got error Number
+error: Failed
 fail Sample.Program.Panics
 written before panicking
 ok Sample.Program.Parsing.Counts
@@ -23,9 +27,7 @@ ok Sample.Program.Parsing.Passes
 3 passed, 4 failed
 END
 grep -q '^panic: boom' "$work/all"
-grep -q '^panic: expected error Text, got error Number' "$work/all"
-grep -q '^panic: expected ok, got error Number' "$work/all"
-grep -q "Asserts.cs:$(grep -n 'Assert.Ok(Fails())' Asserts.cs | cut -d: -f1)" "$work/all"
+grep -q "Asserts.cs:$(grep -n 'Assert.Ok(Fails()).Try' Asserts.cs | cut -d: -f1)" "$work/all"
 
 $CDC test test.csproj --filter Parsing.Pass > "$work/one"
 diff - "$work/one" <<'END'

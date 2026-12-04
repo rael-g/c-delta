@@ -147,6 +147,7 @@ public System.Action<in T1, in T2, in T3>.Action(object object, System.IntPtr me
 public System.Action<in T1, in T2>.Action(object object, System.IntPtr method)
 public System.Action<in T>.Action(object object, System.IntPtr method)
 public System.AttributeUsageAttribute.AttributeUsageAttribute(System.AttributeTargets validOn)
+public System.Diagnostics.StackTraceHiddenAttribute.StackTraceHiddenAttribute()
 public System.Exception.Exception()
 public System.FlagsAttribute.FlagsAttribute()
 public System.Func<in T, out TResult>.Func(object object, System.IntPtr method)
@@ -461,6 +462,7 @@ public sealed class CDelta.UnionAttribute
 public sealed class CDelta.UnsupportedAttribute
 public sealed class CDelta.WeakAttribute
 public sealed class System.AttributeUsageAttribute
+public sealed class System.Diagnostics.StackTraceHiddenAttribute
 public sealed class System.FlagsAttribute
 public sealed class System.ParamArrayAttribute
 public sealed class System.Reflection.DefaultMemberAttribute

@@ -1,102 +1,69 @@
-using System.Runtime.CompilerServices;
+using System.Diagnostics;
 
 namespace Std;
 
-public static unsafe class Assert
+public enum AssertError
 {
-    public static void True(bool condition, [CallerFilePath] string file = "", [CallerLineNumber] int line = 0)
-    {
-        if (!condition)
-        {
-            throw Panic("expected true"u8, file, line);
-        }
-    }
+    Failed,
+}
 
-    public static void False(bool condition, [CallerFilePath] string file = "", [CallerLineNumber] int line = 0)
-    {
-        if (condition)
-        {
-            throw Panic("expected false"u8, file, line);
-        }
-    }
+[StackTraceHidden]
+public static class Assert
+{
+    public static Result True(bool condition) => condition ? default : Report("expected true"u8, ""u8, ""u8, ""u8);
 
-    public static T NotNull<T>(T? value, [CallerFilePath] string file = "", [CallerLineNumber] int line = 0) where T : struct
+    public static Result False(bool condition) => condition ? Report("expected false"u8, ""u8, ""u8, ""u8) : default;
+
+    public static Result<T> NotNull<T>(T? value) where T : struct
     {
         if (value is not { } present)
         {
-            throw Panic("expected a value, got null"u8, file, line);
+            Write("expected a value, got null"u8, ""u8, ""u8, ""u8);
+            return Fail(AssertError.Failed);
         }
 
         return present;
     }
 
-    public static void Error(Error expected, Result result, [CallerFilePath] string file = "", [CallerLineNumber] int line = 0)
-    {
-        if (!result.IsError)
-        {
-            ExpectedError(expected.Name, file, line);
-        }
+    public static Result Error(Error expected, Result result) =>
+        result.IsError ? SameError(expected.Name, result.Error.Name) : ExpectedError(expected.Name);
 
-        SameError(expected.Name, result.Error.Name, file, line);
-    }
+    public static Result Error<T>(Error expected, Result<T> result) =>
+        result.IsError ? SameError(expected.Name, result.Error.Name) : ExpectedError(expected.Name);
 
-    public static void Error<T>(Error expected, Result<T> result, [CallerFilePath] string file = "", [CallerLineNumber] int line = 0)
-    {
-        if (!result.IsError)
-        {
-            ExpectedError(expected.Name, file, line);
-        }
+    public static Result Ok(Result result) =>
+        result.IsError ? Report("expected ok, got error "u8, result.Error.Name, ""u8, ""u8) : default;
 
-        SameError(expected.Name, result.Error.Name, file, line);
-    }
-
-    public static void Ok(Result result, [CallerFilePath] string file = "", [CallerLineNumber] int line = 0)
+    public static Result<T> Ok<T>(Result<T> result)
     {
         if (result.IsError)
         {
-            UnexpectedError(result.Error.Name, file, line);
-        }
-    }
-
-    public static T Ok<T>(Result<T> result, [CallerFilePath] string file = "", [CallerLineNumber] int line = 0)
-    {
-        if (result.IsError)
-        {
-            UnexpectedError(result.Error.Name, file, line);
+            Write("expected ok, got error "u8, result.Error.Name, ""u8, ""u8);
+            return Fail(AssertError.Failed);
         }
 
         return result.Value;
     }
 
-    private static void SameError(ReadOnlySpan<byte> expected, ReadOnlySpan<byte> actual, string file, int line)
+    private static Result SameError(ReadOnlySpan<byte> expected, ReadOnlySpan<byte> actual) =>
+        Mem.Eql(expected, actual) ? default : Report("expected error "u8, expected, ", got error "u8, actual);
+
+    private static Result ExpectedError(ReadOnlySpan<byte> expected) =>
+        Report("expected error "u8, expected, ", got ok"u8, ""u8);
+
+    private static Result Report(ReadOnlySpan<byte> first, ReadOnlySpan<byte> second, ReadOnlySpan<byte> third, ReadOnlySpan<byte> fourth)
     {
-        if (!Mem.Eql(expected, actual))
-        {
-            Report("expected error "u8, expected, ", got error "u8, actual, file, line);
-        }
+        Write(first, second, third, fourth);
+        return Fail(AssertError.Failed);
     }
 
-    private static void ExpectedError(ReadOnlySpan<byte> expected, string file, int line) =>
-        Report("expected error "u8, expected, ", got ok"u8, ""u8, file, line);
-
-    private static void UnexpectedError(ReadOnlySpan<byte> actual, string file, int line) =>
-        Report("expected ok, got error "u8, actual, ""u8, ""u8, file, line);
-
-    private static void Report(
-        ReadOnlySpan<byte> first,
-        ReadOnlySpan<byte> second,
-        ReadOnlySpan<byte> third,
-        ReadOnlySpan<byte> fourth,
-        string file,
-        int line)
+    private static void Write(ReadOnlySpan<byte> first, ReadOnlySpan<byte> second, ReadOnlySpan<byte> third, ReadOnlySpan<byte> fourth)
     {
-        int length = first.Length + second.Length + third.Length + fourth.Length;
-        byte* storage = stackalloc byte[length];
-        var message = new Span<byte>(storage, length);
-        Mem.Copy(first, message);
-        Mem.Copy(second, message.Slice(first.Length));
-        Mem.Copy(third, message.Slice(first.Length + second.Length));
-        Mem.Copy(fourth, message.Slice(first.Length + second.Length + third.Length));
-        throw Panic(message, file, line);
+        Debug.Print("assertion failed: "u8);
+        Debug.Print(first);
+        Debug.Print(second);
+        Debug.Print(third);
+        Debug.Print(fourth);
+        Debug.Print("\n"u8);
     }
 }

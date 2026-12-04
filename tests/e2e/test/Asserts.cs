@@ -5,22 +5,26 @@ namespace Sample;
 static class Asserts
 {
     [Test]
-    static void Holds()
+    static Result Holds()
     {
-        Assert.True(true);
-        Assert.False(false);
+        Assert.True(true).Try();
+        Assert.False(false).Try();
         int? present = 4;
-        Assert.True(Assert.NotNull(present) == 4);
-        Assert.Ok(Succeeds());
-        Assert.True(Assert.Ok(Counts()) == 3);
-        Assert.Error(Fail(Wrong.Number), Fails());
+        Assert.True(Assert.NotNull(present).Try() == 4).Try();
+        Assert.Ok(Succeeds()).Try();
+        Assert.True(Assert.Ok(Counts()).Try() == 3).Try();
+        return Assert.Error(Fail(Wrong.Number), Fails());
     }
 
     [Test]
-    static void Reports() => Assert.Ok(Fails());
+    static Result Reports()
+    {
+        Assert.Ok(Fails()).Try();
+        return default;
+    }
 
     [Test]
-    static void Mismatches() => Assert.Error(Fail(Wrong.Text), Fails());
+    static Result Mismatches() => Assert.Error(Fail(Wrong.Text), Fails());
 
     static Result Succeeds() => default;
 

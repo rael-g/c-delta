@@ -1,4 +1,5 @@
 Std.AllocError.OutOfMemory = 0
+Std.AssertError.Failed = 0
 public CDelta.IAllocator Std.Heap.ArenaAllocator.Backing
 public CDelta.IAllocator Std.Heap.DebugAllocator.Backing
 public CDelta.Result<System.Span<byte>> Std.Heap.ArenaAllocator.Alloc(nuint size, nuint alignment)
@@ -18,15 +19,21 @@ public System.ReadOnlySpan<byte> Std.C.CString.AsSpan()
 public byte* Std.C.CString.Pointer
 public byte* Std.Heap.FixedBufferAllocator.Start
 public enum Std.AllocError
+public enum Std.AssertError
 public int Std.Heap.DebugAllocator.LiveCount
 public nuint Std.Heap.FixedBufferAllocator.Capacity
 public nuint Std.Heap.FixedBufferAllocator.Used
+public static CDelta.Result Std.Assert.Error(CDelta.Error expected, CDelta.Result result)
+public static CDelta.Result Std.Assert.Error<T>(CDelta.Error expected, CDelta.Result<T> result)
+public static CDelta.Result Std.Assert.False(bool condition)
+public static CDelta.Result Std.Assert.Ok(CDelta.Result result)
+public static CDelta.Result Std.Assert.True(bool condition)
 public static CDelta.Result Std.Mem.Create<T>(CDelta.IAllocator allocator, out T* value) where T : unmanaged
 public static CDelta.Result<System.Span<T>, Std.AllocError> Std.Mem.AllocSpan<T>(CDelta.IAllocator allocator, int length)
 public static CDelta.Result<System.Span<T>, Std.AllocError> Std.Mem.Dupe<T>(CDelta.IAllocator allocator, System.ReadOnlySpan<T> source)
+public static CDelta.Result<T> Std.Assert.NotNull<T>(T? value) where T : struct
+public static CDelta.Result<T> Std.Assert.Ok<T>(CDelta.Result<T> result)
 public static System.ReadOnlySpan<string> Std.Process.Args()
-public static T Std.Assert.NotNull<T>(T? value, string file = "", int line = 0) where T : struct
-public static T Std.Assert.Ok<T>(CDelta.Result<T> result, string file = "", int line = 0)
 public static bool Std.Mem.Eql(System.ReadOnlySpan<byte> a, System.ReadOnlySpan<byte> b)
 public static class Std.Assert
 public static class Std.Debug
@@ -34,11 +41,6 @@ public static class Std.Mem
 public static class Std.Process
 public static int Std.Process.Run(System.Func<CDelta.Result<int>> body)
 public static int Std.Process.Run(System.Func<CDelta.Result> body)
-public static void Std.Assert.Error(CDelta.Error expected, CDelta.Result result, string file = "", int line = 0)
-public static void Std.Assert.Error<T>(CDelta.Error expected, CDelta.Result<T> result, string file = "", int line = 0)
-public static void Std.Assert.False(bool condition, string file = "", int line = 0)
-public static void Std.Assert.Ok(CDelta.Result result, string file = "", int line = 0)
-public static void Std.Assert.True(bool condition, string file = "", int line = 0)
 public static void Std.Debug.Print(System.ReadOnlySpan<byte> text)
 public static void Std.Debug.PrintErrorTrace()
 public static void Std.Mem.Copy<T>(System.ReadOnlySpan<T> source, System.Span<T> destination)
