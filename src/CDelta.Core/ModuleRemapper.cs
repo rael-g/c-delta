@@ -36,6 +36,12 @@ internal sealed class ModuleRemapper(Module source, Module destination)
             case TypeKind.ErrorSet:
                 int[] names = source.TypeLists[node.A].Select(index => destination.Intern(source.Strings[index]).Index).ToArray();
                 return destination.Type(node with { A = destination.TypeList(names).Index });
+            case TypeKind.ErrorParam:
+                TypeId argument = Type(new TypeId(node.A));
+                TypeNode argumentNode = destination.Types[argument.Index];
+                return argumentNode.Kind == TypeKind.Enum
+                    ? new ModuleBuilder(destination).ErrorSetOf(MemberNames(destination.Enums[argumentNode.A]))
+                    : new ModuleBuilder(destination).ErrorSetOf(argument);
             case TypeKind.Fn:
             case TypeKind.Closure:
                 return destination.Type(node with { A = Sig(new SigId(node.A)).Index });
@@ -69,6 +75,9 @@ internal sealed class ModuleRemapper(Module source, Module destination)
                 return destination.Type(node);
         }
     }
+
+    private IEnumerable<string> MemberNames(EnumDecl declaration) =>
+        Enumerable.Range(declaration.Members.Start, declaration.Members.Count).Select(index => destination.Strings[destination.EnumMembers[index].Name.Index]);
 
     public EnumId Enum(EnumId id)
     {

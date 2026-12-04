@@ -460,7 +460,7 @@ internal sealed class FunctionVerifier(Module module, ModuleStage stage, Functio
                 return IrTyper.OfRvalue(module, body, rvalue);
             case RvalueKind.Errcode:
                 TypeId coded = OperandType(body, r.A);
-                if (!coded.IsNone && KindOf(coded) is not (TypeKind.ErrorSet or TypeKind.AnyError))
+                if (!coded.IsNone && KindOf(coded) is not (TypeKind.ErrorSet or TypeKind.ErrorParam or TypeKind.AnyError))
                 {
                     Fail("errcode of something that is not an error");
                 }
@@ -544,7 +544,7 @@ internal sealed class FunctionVerifier(Module module, ModuleStage stage, Functio
     {
         if (source == target || KindOf(target) == TypeKind.AnyError)
         {
-            return KindOf(source) is TypeKind.ErrorSet or TypeKind.AnyError;
+            return KindOf(source) is TypeKind.ErrorSet or TypeKind.ErrorParam or TypeKind.AnyError;
         }
 
         if (KindOf(source) != TypeKind.ErrorSet || KindOf(target) != TypeKind.ErrorSet)

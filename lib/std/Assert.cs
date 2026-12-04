@@ -31,6 +31,30 @@ public static class Assert
     public static Result Error<T>(Error expected, Result<T> result) =>
         result.IsError ? SameError(expected.Name, result.Error.Name) : ExpectedError(expected.Name);
 
+    public static Result Error<T, E>(E expected, Result<T, E> result) where E : struct, Enum
+    {
+        Error wanted = Fail(expected);
+        if (!result.IsError)
+        {
+            return ExpectedError(wanted.Name);
+        }
+
+        Error got = Fail(result.Error);
+        return SameError(wanted.Name, got.Name);
+    }
+
+    public static Result<T> Ok<T, E>(Result<T, E> result) where E : struct, Enum
+    {
+        if (result.IsError)
+        {
+            Error got = Fail(result.Error);
+            Write("expected ok, got error "u8, got.Name, ""u8, ""u8);
+            return Fail(AssertError.Failed);
+        }
+
+        return result.Value;
+    }
+
     public static Result Ok(Result result) =>
         result.IsError ? Report("expected ok, got error "u8, result.Error.Name, ""u8, ""u8) : default;
 

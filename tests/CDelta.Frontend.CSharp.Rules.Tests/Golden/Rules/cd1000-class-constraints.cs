@@ -32,6 +32,14 @@ static class Program
     {
     }
 
+    static void H<T>(T value) where T : struct, System.Enum
+    {
+    }
+
+    static void I<T>(T value) where T : System.Enum
+    {
+    }
+
     static void G<T>(T value) where T : unmanaged
     {
     }

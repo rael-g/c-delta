@@ -35,6 +35,8 @@ public sealed class ModuleBuilder(Module module)
         return Module.Type(new TypeNode(TypeKind.ErrorSet, TypeFlags.None, Module.TypeList(encoded).Index, 0));
     }
 
+    public TypeId ErrorSetOf(TypeId parameter) => Module.Type(new TypeNode(TypeKind.ErrorParam, TypeFlags.None, parameter.Index, 0));
+
     public ConstId ErrorConstant(TypeId type, string name) =>
         Module.Constant(new ConstNode(ConstKind.Error, type, Module.Intern(name).Index, BytesId.None, TypeListId.None));
 

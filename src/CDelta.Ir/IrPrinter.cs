@@ -140,6 +140,8 @@ public static partial class IrPrinter
                 return "result<" + TypeText(module, new TypeId(node.A)) + ", " + TypeText(module, new TypeId(node.B)) + ">";
             case TypeKind.ErrorSet:
                 return "errorset{" + string.Join(", ", module.TypeLists[node.A].Select(i => module.Strings[i])) + "}";
+            case TypeKind.ErrorParam:
+                return "errorset(" + TypeText(module, new TypeId(node.A)) + ")";
             case TypeKind.AnyError:
                 return "anyerror";
             case TypeKind.Array:

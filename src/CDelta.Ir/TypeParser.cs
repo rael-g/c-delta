@@ -136,6 +136,13 @@ internal sealed class TypeParser(Module module, ModuleBuilder builder)
             case "anyerror":
                 return builder.AnyError();
             case "errorset":
+                if (cursor.TryChar('('))
+                {
+                    TypeId parameter = ParseType(cursor);
+                    cursor.Expect(')');
+                    return builder.ErrorSetOf(parameter);
+                }
+
                 cursor.Expect('{');
                 var names = new List<string>();
                 do

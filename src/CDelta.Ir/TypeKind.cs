@@ -49,4 +49,5 @@ public enum TypeKind
     Union,
     Closure,
     ComptimeTypeInfo,
+    ErrorParam,
 }

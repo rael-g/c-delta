@@ -13,6 +13,8 @@ static class Asserts
         Assert.True(Assert.NotNull(present).Try() == 4).Try();
         Assert.Ok(Succeeds()).Try();
         Assert.True(Assert.Ok(Counts()).Try() == 3).Try();
+        Assert.Ok(Typed()).Try();
+        Assert.Error(Wrong.Text, Refused()).Try();
         return Assert.Error(Fail(Wrong.Number), Fails());
     }
 
@@ -25,6 +27,10 @@ static class Asserts
 
     [Test]
     static Result Mismatches() => Assert.Error(Fail(Wrong.Text), Fails());
+
+    static Result<int, Wrong> Typed() => 5;
+
+    static Result<int, Wrong> Refused() => Wrong.Text;
 
     static Result Succeeds() => default;
 

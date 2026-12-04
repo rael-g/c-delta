@@ -28,7 +28,7 @@ internal sealed partial class BodyLowerer
 
         return value is IConversionOperation { Operand.Type: { } source } conversion
             && IsResultType(conversion.Type)
-            && (IsErrorType(source) || source.TypeKind == Microsoft.CodeAnalysis.TypeKind.Enum);
+            && (IsErrorType(source) || TypeMapper.IsErrorEnum(source));
     }
 
     private bool TryLowerErrorOperation(IOperation operation, out OperandId? value)
@@ -140,7 +140,7 @@ internal sealed partial class BodyLowerer
 
     private OperandId ErrorOfEnum(IOperation enumValue, SourceSpan span)
     {
-        var enumType = (INamedTypeSymbol)enumValue.Type!;
+        ITypeSymbol enumType = enumValue.Type!;
         TypeId set = frontend.Types.ErrorSetOf(enumType);
         if (enumValue.ConstantValue is { HasValue: true, Value: { } constant })
         {
@@ -162,7 +162,7 @@ internal sealed partial class BodyLowerer
             return Emit(resultType, _f.ResultErr(resultType, LowerValue(conversion.Operand)), span);
         }
 
-        if (source.TypeKind == Microsoft.CodeAnalysis.TypeKind.Enum && source.Equals(((INamedTypeSymbol)conversion.Type!).TypeArguments.ElementAtOrDefault(1), SymbolEqualityComparer.Default))
+        if (TypeMapper.IsErrorEnum(source) && source.Equals(((INamedTypeSymbol)conversion.Type!).TypeArguments.ElementAtOrDefault(1), SymbolEqualityComparer.Default))
         {
             OperandId error = ErrorOfEnum(conversion.Operand, span);
             return Emit(resultType, _f.ResultErr(resultType, error), span);

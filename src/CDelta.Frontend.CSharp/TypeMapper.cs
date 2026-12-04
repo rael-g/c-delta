@@ -522,8 +522,17 @@ internal sealed partial class TypeMapper(ModuleBuilder builder, Func<Location, S
     private static bool IsVoidStruct(ITypeSymbol type) =>
         type is INamedTypeSymbol { Name: "Void", ContainingNamespace: { Name: "System" or "CDelta", ContainingNamespace.IsGlobalNamespace: true } };
 
-    public TypeId ErrorSetOf(INamedTypeSymbol enumeration) =>
-        builder.ErrorSetOf(enumeration.GetMembers().OfType<IFieldSymbol>().Where(f => f.HasConstantValue).Select(f => f.Name));
+    public static bool IsErrorEnum(ITypeSymbol? type) =>
+        type switch
+        {
+            ITypeParameterSymbol parameter => parameter.ConstraintTypes.Any(constraint => constraint.SpecialType == SpecialType.System_Enum),
+            _ => type?.TypeKind == Microsoft.CodeAnalysis.TypeKind.Enum,
+        };
+
+    public TypeId ErrorSetOf(ITypeSymbol enumeration) =>
+        enumeration is ITypeParameterSymbol
+            ? builder.ErrorSetOf(Map(enumeration, Location.None))
+            : builder.ErrorSetOf(((INamedTypeSymbol)enumeration).GetMembers().OfType<IFieldSymbol>().Where(f => f.HasConstantValue).Select(f => f.Name));
 
     public static bool IsTypeInfo(ITypeSymbol? type) => type is INamedTypeSymbol { Name: "TypeInfo", ContainingNamespace.Name: "CDelta", ContainingType: null };
 
@@ -572,7 +581,7 @@ internal sealed partial class TypeMapper(ModuleBuilder builder, Func<Location, S
                 TypeId payload = result.TypeArguments.Length == 0 || IsVoidStruct(result.TypeArguments[0])
                     ? builder.Primitive(TypeKind.Void)
                     : Map(result.TypeArguments[0], location);
-                TypeId error = result.TypeArguments.Length == 2 ? ErrorSetOf((INamedTypeSymbol)result.TypeArguments[1]) : builder.AnyError();
+                TypeId error = result.TypeArguments.Length == 2 ? ErrorSetOf(result.TypeArguments[1]) : builder.AnyError();
                 return builder.ResultOf(payload, error);
             case INamedTypeSymbol { Name: "Error", ContainingNamespace: { Name: "CDelta", ContainingNamespace.IsGlobalNamespace: true } }:
                 return builder.AnyError();

@@ -1,0 +1,15 @@
+module ErrorSetParameter stage lowered
+
+source 1 "$ROOT/ErrorSetParameter.cs" "ErrorSetParameter.cs"
+
+package 0 "ErrorSetParameter"
+
+fn "Program.Reject``1(``0)"<type E>(error: param E) -> result<i32, errorset(param E)> origin source(csharp) @1:4:27 {
+  local %0 error: param E param @1:4:27
+  local %1: errorset(param E) temp
+  local %2: result<i32, errorset(param E)> temp
+bb0:
+  %1 = cast enum.error copy %0 to errorset(param E)  @1:4:72
+  %2 = result.err result<i32, errorset(param E)> copy %1  @1:4:72
+  return copy %2  @1:4:72
+}

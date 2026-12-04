@@ -790,7 +790,7 @@ public sealed partial class Instantiator
         TypeNode node = _source.Types[type.Index];
         return node.Kind switch
         {
-            TypeKind.Param => true,
+            TypeKind.Param or TypeKind.ErrorParam => true,
             TypeKind.Struct or TypeKind.Interface => IrTypes.StructTypeArgs(_source, node).Any(argument => HasParam(new TypeId(argument))),
             _ => false,
         };
