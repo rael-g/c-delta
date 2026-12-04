@@ -1,0 +1,17 @@
+<Project>
+
+  <Import Project="../../../sdk/CDelta.Sdk/Sdk/Sdk.props" />
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <CIncludeDir Include="$(Prebuilt)/include" />
+    <NativeLibraryDir Include="$(Prebuilt)/lib" />
+    <NativeLibrary Include="shapes" />
+  </ItemGroup>
+
+  <Import Project="../../../sdk/CDelta.Sdk/Sdk/Sdk.targets" />
+
+</Project>

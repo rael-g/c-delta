@@ -5,7 +5,9 @@ namespace CDelta.Toolchain;
 
 public sealed class ProcessRunner : IProcessRunner
 {
-    public ToolResult Run(string executable, IReadOnlyList<string> arguments)
+    public ToolResult Run(string executable, IReadOnlyList<string> arguments) => Run(executable, arguments, new Dictionary<string, string>());
+
+    public ToolResult Run(string executable, IReadOnlyList<string> arguments, IReadOnlyDictionary<string, string> environment)
     {
         var info = new ProcessStartInfo(executable)
         {
@@ -16,6 +18,11 @@ public sealed class ProcessRunner : IProcessRunner
         foreach (string argument in arguments)
         {
             info.ArgumentList.Add(argument);
+        }
+
+        foreach ((string name, string value) in environment)
+        {
+            info.Environment[name] = value;
         }
 
         using var process = new Process { StartInfo = info };

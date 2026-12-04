@@ -301,6 +301,13 @@ public sealed class BuildPipeline(IProcessRunner runner, Func<string, string?> e
         bool usesCpp = owners.Any(o => o.CppSources.Count > 0);
         List<NativeLibrary> natives = [.. libraries.SelectMany(l => packaged.Links(l.Name, l.Static)).DistinctBy(l => l.Name)];
         List<string> linkerArguments = [.. plan?.LinkerArgs ?? [], .. layout?.LinkerArguments ?? [], .. packaged.LinkerArguments];
+        List<string> copied = library && !shared ? [] : SharedLibraries.Locate(
+            target,
+            [
+                .. from owner in Declared(options.Plan) from directory in owner.LibraryDirectories from native in natives where !native.Static select (directory, native.Name),
+                .. packaged.Found,
+            ]);
+        linkerArguments.AddRange(SharedLibraries.LinkerArguments(target, copied));
         ToolResult linked = library && !shared
             ? toolchain.Archive(new ArchiveRequest(objectPaths, output, target))
             : toolchain.Link(new LinkRequest(objectPaths, output, target, optimize, LibrariesOf(final), natives, [.. owners.SelectMany(o => o.LibraryDirectories).Distinct(StringComparer.Ordinal)], usesCpp, plan?.EntrySymbol, plan?.LinkerScript, linkerArguments, shared));
@@ -316,6 +323,8 @@ public sealed class BuildPipeline(IProcessRunner runner, Func<string, string?> e
             _symbols = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(output))!, packageName + StackSymbols.Extension);
             StackSymbols.Write(_symbols, identifier, generated.Functions);
         }
+
+        SharedLibraries.Copy(copied, Path.GetDirectoryName(Path.GetFullPath(output))!);
 
         if (headerPath is not null)
         {
@@ -459,7 +468,7 @@ public sealed class BuildPipeline(IProcessRunner runner, Func<string, string?> e
         var dependencies = new List<ProjectPlan>();
         foreach (ProjectPlan dependency in root.Dependencies ?? [])
         {
-            if (packaged.Resolve(dependency, runner, host, diagnostics) is not { } found)
+            if (packaged.Resolve(dependency, runner, host, SearchedByPkgConfig(root), diagnostics) is not { } found)
             {
                 return null;
             }
@@ -467,8 +476,13 @@ public sealed class BuildPipeline(IProcessRunner runner, Func<string, string?> e
             dependencies.Add(found);
         }
 
-        return packaged.Resolve(root, runner, host, diagnostics) is { } resolved ? resolved with { Dependencies = dependencies } : null;
+        return packaged.Resolve(root, runner, host, SearchedByPkgConfig(root), diagnostics) is { } resolved ? resolved with { Dependencies = dependencies } : null;
     }
+
+    private static IEnumerable<ProjectPlan> Declared(ProjectPlan? root) => root is null ? [] : [root, .. root.Dependencies ?? []];
+
+    private static List<string> SearchedByPkgConfig(ProjectPlan root) =>
+        [.. new[] { root }.Concat(root.Dependencies ?? []).SelectMany(plan => plan.PkgConfigPaths ?? []).Distinct(StringComparer.Ordinal)];
 
     private static bool TryParseMode(string text, out BuildMode mode) =>
         Enum.TryParse(text, false, out mode) && Enum.IsDefined(mode);
