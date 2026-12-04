@@ -8,6 +8,7 @@ internal struct Specifier
     public byte Letter;
     public int Precision;
 
+    [CompileErrorAtCaller]
     public static Specifier ForInteger(ReadOnlySpan<byte> format)
     {
         Specifier parsed = Parse(format);
@@ -19,6 +20,7 @@ internal struct Specifier
         return parsed;
     }
 
+    [CompileErrorAtCaller]
     public static bool ForEnum(ReadOnlySpan<byte> format)
     {
         if (format.Length == 0)
@@ -34,6 +36,7 @@ internal struct Specifier
         return true;
     }
 
+    [CompileErrorAtCaller]
     public static bool Absent(ReadOnlySpan<byte> format)
     {
         if (format.Length != 0)
@@ -44,8 +47,10 @@ internal struct Specifier
         return true;
     }
 
+    [CompileErrorAtCaller]
     public static void Refuse() => CompileError("the format specifier does not apply to this value"u8);
 
+    [CompileErrorAtCaller]
     private static Specifier Parse(ReadOnlySpan<byte> format)
     {
         Specifier parsed = default;

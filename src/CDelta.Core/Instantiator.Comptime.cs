@@ -85,16 +85,16 @@ public sealed partial class Instantiator : IComptimeHost
             _usedComptime = true;
         }
 
-        if (_usedComptime && !_diagnostics.HasError)
+        if (_usedComptime && !_diagnostics.HasError && _postponed.Count == 0)
         {
             ReachabilityCleanup.Run(_destination, _rootInstances);
         }
     }
 
-    private ComptimeEvaluator Evaluator()
+    private ComptimeEvaluator Evaluator(Func<FunctionId, ComptimeError, bool>? postpone = null)
     {
         BuildFacts facts = _facts ?? throw new InvalidOperationException("comptime needs the facts of the build");
-        return new ComptimeEvaluator(_destination, facts.Target, this, _diagnostics, facts);
+        return new ComptimeEvaluator(_destination, facts.Target, this, _diagnostics, facts) { Postpone = postpone };
     }
 
     private void ReportComptimeOnlyValues()
@@ -154,7 +154,7 @@ public sealed partial class Instantiator : IComptimeHost
                 Operand message = body.Operands[body.Args[call.Args.Start].Index];
                 if (message.Kind == OperandKind.Const && _destination.Constants[message.A] is { Kind: ConstKind.Bytes } text)
                 {
-                    _diagnostics.Add(DiagnosticCode.CD4004, location, new Note(null, System.Text.Encoding.UTF8.GetString(_destination.Bytes[text.Bytes.Index])));
+                    ReportAtCaller(new FunctionId(i), at, System.Text.Encoding.UTF8.GetString(_destination.Bytes[text.Bytes.Index]), at, []);
                 }
                 else
                 {
@@ -188,7 +188,7 @@ public sealed partial class Instantiator : IComptimeHost
         TypeId type = _destination.Functions[region.Index].Return;
         ConstId? result = _diagnostics.HasError
             ? null
-            : Evaluator().Evaluate(region);
+            : Evaluator((function, error) => PostponeToCaller(body, index, function, error)).Evaluate(region);
         _remap.Bindings = bindings;
         _depth = depth;
         _usedComptime = true;

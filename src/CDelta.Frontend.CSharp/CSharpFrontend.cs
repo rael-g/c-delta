@@ -447,6 +447,11 @@ public sealed class CSharpFrontend : IBodyProvider
             Builder.AddMarkerAttribute(function, IrTypes.AllocationPanicAttribute);
         }
 
+        if (method.GetAttributes().Any(item => item.AttributeClass?.ToDisplayString() == "CDelta.CompileErrorAtCallerAttribute"))
+        {
+            Builder.AddMarkerAttribute(function, IrTypes.CompileErrorAtCallerAttribute);
+        }
+
         AttributeData? quota = method.GetAttributes().FirstOrDefault(item => item.AttributeClass?.ToDisplayString() == "CDelta.ComptimeQuotaAttribute");
         if (quota is { ConstructorArguments: [{ Value: int branches }] })
         {

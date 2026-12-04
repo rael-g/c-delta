@@ -26,6 +26,8 @@ public sealed class ComptimeEvaluator(Module module, Target target, IComptimeHos
         }
     }
 
+    internal Func<FunctionId, ComptimeError, bool>? Postpone { get; init; }
+
     internal PartialFrame Partial(Body body, SafetyOverride safety)
     {
         var interpreter = new Interpreter(module, target, _layouts, host, Interpreter.DefaultQuota, facts);
@@ -47,14 +49,21 @@ public sealed class ComptimeEvaluator(Module module, Target target, IComptimeHos
         }
         catch (ComptimeError error)
         {
-            Report(error);
+            if (Postpone?.Invoke(function, error) != true)
+            {
+                Report(error);
+            }
+
             return null;
         }
     }
 
+    private Location At(SourceSpan span) =>
+        new(span.IsNone ? module.Name : module.Sources[span.File.Index].FullPath, span.Line, span.Column);
+
     internal void Report(ComptimeError error)
     {
-        string path = error.Span.IsNone ? module.Name : module.Sources[error.Span.File.Index].FullPath;
-        diagnostics.Add(error.Code, new Location(path, error.Span.Line, error.Span.Column), new Note(null, error.Message));
+        Location? origin = error.Origin is { } raised ? At(raised) : null;
+        diagnostics.Add(error.Code, At(error.Span), new Note(origin, error.Message));
     }
 }

@@ -18,24 +18,28 @@ public struct BufferHandler
         return _sink.Succeeding();
     }
 
+    [CompileErrorAtCaller]
     public bool AppendFormatted<T>(T value)
     {
         Values.Append(ref _sink, value, 0, ""u8);
         return _sink.Succeeding();
     }
 
+    [CompileErrorAtCaller]
     public bool AppendFormatted<T>(T value, [Comptime] ReadOnlySpan<byte> format)
     {
         Values.Append(ref _sink, value, 0, format);
         return _sink.Succeeding();
     }
 
+    [CompileErrorAtCaller]
     public bool AppendFormatted<T>(T value, int alignment)
     {
         Values.Append(ref _sink, value, alignment, ""u8);
         return _sink.Succeeding();
     }
 
+    [CompileErrorAtCaller]
     public bool AppendFormatted<T>(T value, int alignment, [Comptime] ReadOnlySpan<byte> format)
     {
         Values.Append(ref _sink, value, alignment, format);

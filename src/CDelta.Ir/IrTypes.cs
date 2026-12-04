@@ -12,15 +12,21 @@ public static class IrTypes
 
     public const string InlineArrayAttribute = "cdelta.InlineArray";
 
+    public const string CompileErrorAtCallerAttribute = "cdelta.CompileErrorAtCaller";
+
     public const string ComptimeQuotaAttribute = "cdelta.ComptimeQuota";
 
     public const string ComptimeQuotaArgument = "branches";
 
-    public static bool PanicsOnAllocation(Module module, FunctionDecl function)
+    public static bool PanicsOnAllocation(Module module, FunctionDecl function) => IsMarked(module, function, AllocationPanicAttribute);
+
+    public static bool ReportsCompileErrorsAtCaller(Module module, FunctionDecl function) => IsMarked(module, function, CompileErrorAtCallerAttribute);
+
+    private static bool IsMarked(Module module, FunctionDecl function, string attribute)
     {
         for (int i = 0; i < function.Attributes.Count; i++)
         {
-            if (module.Text(module.Attributes[function.Attributes.Start + i].Name) == AllocationPanicAttribute)
+            if (module.Text(module.Attributes[function.Attributes.Start + i].Name) == attribute)
             {
                 return true;
             }

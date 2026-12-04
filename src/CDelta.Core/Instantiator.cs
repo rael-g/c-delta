@@ -119,6 +119,7 @@ public sealed partial class Instantiator
 
         DrainPending();
         EvaluateInitializers();
+        ReportPostponed();
         ReportCompileErrors();
         ReportComptimeOnlyValues();
 
@@ -146,7 +147,10 @@ public sealed partial class Instantiator
 
             _remap.Bindings = instance.Bindings;
             _depth = instance.Depth;
+            FunctionId outer = _current;
+            _current = instance.Destination;
             _destination.Bodies[instance.Destination.Index] = CopyBody(body, declaration, instance.Constants, IsDefaultFunction(instance.Source));
+            _current = outer;
             _remap.Bindings = null;
         }
     }
@@ -680,7 +684,9 @@ public sealed partial class Instantiator
             body.Args.AddRange(kept);
         }
 
-        return call with { CalleeId = Reach(callee, typeArguments, constants).Index, Args = arguments, Aux = 0 };
+        FunctionId instance = Reach(callee, typeArguments, constants);
+        RecordCall(instance, span);
+        return call with { CalleeId = instance.Index, Args = arguments, Aux = 0 };
     }
 
     private ImplDecl FindImpl(TypeId concrete, TypeNode interfaceNode, out Dictionary<int, TypeId> bindings, out string key)

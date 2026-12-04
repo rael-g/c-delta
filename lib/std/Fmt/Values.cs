@@ -17,6 +17,7 @@ internal static unsafe class Values
 
     private delegate bool Validator(ReadOnlySpan<byte> format);
 
+    [CompileErrorAtCaller]
     public static void Append<T>(ref _FmtSink sink, T value, int alignment, [Comptime] ReadOnlySpan<byte> format)
     {
         fixed (byte* start = &Unsafe.As<T, byte>(ref value))
@@ -44,6 +45,7 @@ internal static unsafe class Values
         }
     }
 
+    [CompileErrorAtCaller]
     private static void Write([Comptime] TypeInfo type, ref _FmtSink sink, byte* value, [Comptime] ReadOnlySpan<byte> format)
     {
         if (Comptime(() => type.Implements(typeof(IFormattable))))
@@ -90,6 +92,7 @@ internal static unsafe class Values
         }
     }
 
+    [CompileErrorAtCaller]
     private static void WriteFormattable([Comptime] TypeInfo type, ref _FmtSink sink, byte* value, [Comptime] ReadOnlySpan<byte> format)
     {
         _ = Comptime(() => Accepts(type, format));
@@ -101,6 +104,7 @@ internal static unsafe class Values
         }
     }
 
+    [CompileErrorAtCaller]
     private static bool Accepts(TypeInfo type, ReadOnlySpan<byte> format)
     {
         Validator validator = type.Implementation(typeof(IFormattable))[ValidationMethod].As<Validator>();
@@ -112,6 +116,7 @@ internal static unsafe class Values
         return true;
     }
 
+    [CompileErrorAtCaller]
     private static void WriteInteger(ref _FmtSink sink, byte* value, int size, bool signed, [Comptime] Specifier specifier)
     {
         ulong bits = Read(value, size);
@@ -167,6 +172,7 @@ internal static unsafe class Values
         return *(ulong*)value;
     }
 
+    [CompileErrorAtCaller]
     private static void WriteEnum([Comptime] TypeInfo type, ref _FmtSink sink, byte* value, [Comptime] bool numeric)
     {
         ulong bits = Read(value, type.Size);
@@ -191,6 +197,7 @@ internal static unsafe class Values
 
     private static ulong Truncated(long value, int size) => unchecked((ulong)value) & (ulong.MaxValue >> (WidestInteger - size * BitsPerByte));
 
+    [CompileErrorAtCaller]
     private static void WriteElements([Comptime] TypeInfo element, ref _FmtSink sink, ReadOnlySpan<byte>* span)
     {
         ReadOnlySpan<byte> raw = *span;
@@ -211,6 +218,7 @@ internal static unsafe class Values
         }
     }
 
+    [CompileErrorAtCaller]
     private static void WriteStruct([Comptime] TypeInfo type, ref _FmtSink sink, byte* value)
     {
         sink.Append(type.Name);

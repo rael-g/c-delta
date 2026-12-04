@@ -116,6 +116,7 @@ public CDelta.BitsAttribute.BitsAttribute(int width)
 public CDelta.CMacroAttribute.CMacroAttribute()
 public CDelta.CMacroAttribute.CMacroAttribute(string template)
 public CDelta.CNameAttribute.CNameAttribute(string name)
+public CDelta.CompileErrorAtCallerAttribute.CompileErrorAtCallerAttribute()
 public CDelta.ComptimeAttribute.ComptimeAttribute()
 public CDelta.ComptimeQuotaAttribute.ComptimeQuotaAttribute(int branches)
 public CDelta.Error CDelta.Result.Error { get; }
@@ -462,6 +463,7 @@ public sealed class CDelta.AllocationPanicAttribute
 public sealed class CDelta.BitsAttribute
 public sealed class CDelta.CMacroAttribute
 public sealed class CDelta.CNameAttribute
+public sealed class CDelta.CompileErrorAtCallerAttribute
 public sealed class CDelta.ComptimeAttribute
 public sealed class CDelta.ComptimeQuotaAttribute
 public sealed class CDelta.ExportAttribute
