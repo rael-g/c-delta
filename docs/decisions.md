@@ -889,6 +889,25 @@ check and makes it fast, and a check of the build, the unit tests and one mode c
 regressions in seconds, leaving the other modes and targets for the push, which is when others see
 the work. Budgets keep both fast as the suite grows. Built in M7, before its next step.
 
+**D228. WebAssembly builds capture no stack trace and keep their function names.** The call stack of
+wasm is outside linear memory, so no frame chain exists to walk, and a shadow stack would cost every
+call of every build that keeps stack traces, Debug included. Refusing `StackTraces` there would fail
+every Debug build for wasm. The runtime already prints a trace when the panic traps, and it only
+needs the module's names.
+
+**D229. `StackTrace.BuildId()` is an IR intrinsic the C backend answers.** The identifier hashes the
+generated C, so it exists only after the backend runs and cannot be an IR constant; the backend
+reads it from the constant it already emits.
+
+**D230. The hash of a source reference is of the files it delivers, in a listing CΔ defines.** A
+digest of an archive's bytes breaks when a host compresses it again, and a commit has no bytes of
+its own; hashing what lands in the content root gives one rule for every form, independent of any
+tool's output format, and lets an archive and a commit of the same files share a lock.
+
+**D231. `ReadAllText` drops a leading UTF-8 mark without allocating it.** .NET programs expect the
+mark gone, and a string that starts after it could not be freed as returned (D220); reading the
+first bytes before allocating keeps both, with no copy.
+
 ## Repository
 
 **D201. Documents and code are in English.**

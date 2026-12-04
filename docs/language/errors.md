@@ -137,10 +137,14 @@ throw Unreachable();
 ### Stack traces
 
 In Debug and ReleaseSafe, and wherever the property `StackTraces` is set, a panic also reports the
-calls that led to it. Capturing them needs nothing of the platform: every function keeps a frame
-pointer, and the panic walks the chain of frames and records up to 32 return addresses, on a console
-or on bare metal as on a desktop. Turning addresses into files and lines needs the debug
-information, which the program does not carry at run time, so it happens on the host:
+calls that led to it. Capturing them needs nothing of the platform but its own stack: every function
+keeps a frame pointer, and the panic walks the chain of frames and records up to 32 return
+addresses, on a console or on bare metal as on a desktop. WebAssembly keeps its call stack outside
+the memory a program can read, so a wasm build captures nothing, its handler gets no frames and
+`StackTrace.BuildId()` is `0`, as where stack traces are off; the build keeps the module's function
+names instead, so the trap that ends the panic shows the runtime's own trace, by C names that the
+symbols file maps to IR names. Turning addresses into files and lines needs the debug information,
+which the program does not carry at run time, so it happens on the host:
 
 - the program writes each frame as its offset in its own image, with an identifier of the build;
 - `cdc run` and `cdc test` resolve those lines as they print the program's output, from the debug

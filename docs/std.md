@@ -614,16 +614,19 @@ descriptor or the Win32 `HANDLE`. A file is unbuffered: `Flush` does nothing and
 and drops the error of closing, as .NET does. `Delete` of a missing file succeeds and
 `CreateDirectory` creates the missing parents and accepts an existing directory, as in .NET;
 `Exists` is `false` on any error. `ReadAllText` fails with `InvalidUtf8` for bytes that are not
-UTF-8. `LastWriteTimeUnixNanoseconds` counts from 1970-01-01 UTC until `Std.Time` gives `DateTime`.
-`Open` refuses what .NET refuses with `ArgumentException` as illegal behavior: `CreateNew`,
-`Create`, `Truncate` and `Append` without write access, `Append` with read access, and a mode,
-access or origin outside its enum. `Seek` to a position before the start of the file is
-`InvalidSeek`, and on a pipe or a terminal it is `Unseekable` (on Windows, when `GetFileType` is not
-`FILE_TYPE_DISK`). A file opened with `Append` writes each `Write` at the end the file has when the
-write happens, in one step with the other processes that append to it (`O_APPEND`, and
-`FILE_APPEND_DATA` without `FILE_WRITE_DATA` on Windows); `Seek` moves and returns the position,
-which writes do not use. .NET instead writes at the position and refuses a seek before the length
-the file had on open, which another process that appends makes stale.
+UTF-8, and leaves out a leading UTF-8 byte order mark, as .NET does: it reads the first bytes before
+allocating, so the allocation holds the text alone. A UTF-16 or UTF-32 mark is not UTF-8 and fails,
+where .NET decodes it, and `WriteAllText` writes no mark. `LastWriteTimeUnixNanoseconds` counts from
+1970-01-01 UTC until `Std.Time` gives `DateTime`. `Open` refuses what .NET refuses with
+`ArgumentException` as illegal behavior: `CreateNew`, `Create`, `Truncate` and `Append` without
+write access, `Append` with read access, and a mode, access or origin outside its enum. `Seek` to a
+position before the start of the file is `InvalidSeek`, and on a pipe or a terminal it is
+`Unseekable` (on Windows, when `GetFileType` is not `FILE_TYPE_DISK`). A file opened with `Append`
+writes each `Write` at the end the file has when the write happens, in one step with the other
+processes that append to it (`O_APPEND`, and `FILE_APPEND_DATA` without `FILE_WRITE_DATA` on
+Windows); `Seek` moves and returns the position, which writes do not use. .NET instead writes at the
+position and refuses a seek before the length the file had on open, which another process that
+appends makes stale.
 
 A path is copied with its terminator into a stack buffer of the platform's longest path, converted
 to UTF-16 on Windows, so no call that takes one allocates; a longer path is `NameTooLong`, and one

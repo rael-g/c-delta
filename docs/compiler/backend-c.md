@@ -108,6 +108,7 @@ program uses it; each is `static` (`static inline` for arithmetic).
 | `noreturn void cd_default_panic(...)` | same parameters; the output below through `cd_libc_write_stderr`, then `cd_libc_abort()`; without libc `__builtin_trap()` |
 | `cd_trace`, `cd_trace_len` | ring of 32 `{ const char* file; int32_t line; }` and its count, `_Thread_local` when libc is linked and plain `static` otherwise |
 | `void cd_trace_push(const char* file, int32_t line)` | writes at `cd_trace_len % 32`, then increments |
+| `cd_build_id` | the build identifier, a `static const` of the C type of `u128`, `0` where stack traces are off; `intrinsic stack.buildid` reads it |
 | `void cd_trace_print(void)` | `intrinsic trace.print`: the trace block below, when `cd_trace_len > 0` |
 | `bool cd_text_eql(cd_T_slice_const_uint8_t a, cd_T_slice_const_uint8_t b)` | `intrinsic text.eql`: equal lengths and `__builtin_memcmp` |
 | `int32_t cd_utf8_next(cd_T_slice_const_uint8_t s, int32_t* offset)` | `intrinsic utf8.next`: decodes one scalar at `*offset` and advances past it; an invalid or truncated sequence gives `0xFFFD` and advances by one |
@@ -317,6 +318,7 @@ With `StackTraces`, the prelude has `cd_stack_capture`, which the panic calls be
   holding the caller's frame pointer and the return address (at `fp` and `fp + 1` on x86, x86_64 and
   AArch64, at `fp - 2` and `fp - 1` on RISC-V), and stops at 32 frames, at a null pointer, or at a
   frame pointer that is misaligned or does not grow toward the base of the stack;
+- on WebAssembly it records nothing, and the module keeps its name section in every mode;
 - offsets are taken from `__ehdr_start` on ELF, `__ImageBase` on Windows and `__dso_handle` on
   Mach-O; a freestanding program writes absolute addresses.
 

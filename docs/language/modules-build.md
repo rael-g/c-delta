@@ -77,11 +77,21 @@ assembly for the IDE. The format is in [../compiler/driver-toolchain-sdk.md](../
 
 ### Source references
 
-A `SourceReference` item names an archive (`.tar.gz`, `.tar.xz`, `.zip`) or a `git+https://...#<commit>`
-URL and the SHA-256 of its content (D164). A `file://` URL names a local archive, as tests and
-offline mirrors use. It is downloaded once into a cache addressed by that
+A `SourceReference` item names an archive (`.tar.gz`, `.tar.xz`, `.zip`) or a
+`git+https://...#<commit>` URL and the hash of its content (D164). A `file://` URL names a local
+archive, as tests and offline mirrors use. It is downloaded once into a cache addressed by that
 hash; the hash is its lock, and content that does not match is `CD0010`. A single directory at the
-top of an archive is removed, so the content root is what that directory holds.
+top of an archive is removed, so the content root is what that directory holds. A commit is fetched
+with `git` alone, without its submodules, and checked out with no conversion of line ends; its
+content root is the checkout without `.git`.
+
+The hash is of the files of the content root, not of the bytes that carried them, so the same files
+hash alike as a `.tar.gz`, a `.zip` or a commit, and a host that compresses an archive again changes
+nothing. It is the SHA-256 of a listing with one line per file, sorted by the ordinal bytes of the
+path: `f`, or `x` for a file with an execute permission, or `l` for a symbolic link, then a space,
+the SHA-256 of the file's bytes or of the link's target, a space, the path from the content root
+with `/` separators, and `\n`. Directories appear only through their files. `Hash` is `sha256-` and
+64 lowercase hexadecimal digits.
 
 - If the content root has a project file, it is a CΔ package and a dependency like a project
   reference.
