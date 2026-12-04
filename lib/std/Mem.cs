@@ -1,8 +1,12 @@
+using System.Collections.Generic;
+
 namespace Std;
 
 public static class Mem
 {
-    public static bool Eql(ReadOnlySpan<byte> a, ReadOnlySpan<byte> b)
+    private const int Absent = -1;
+
+    public static bool Eql<T>(ReadOnlySpan<T> a, ReadOnlySpan<T> b)
     {
         if (a.Length != b.Length)
         {
@@ -11,7 +15,7 @@ public static class Mem
 
         for (int i = 0; i < a.Length; i++)
         {
-            if (a[i] != b[i])
+            if (!EqualityComparer<T>.Default.Equals(a[i], b[i]))
             {
                 return false;
             }
@@ -19,6 +23,76 @@ public static class Mem
 
         return true;
     }
+
+    public static int IndexOf<T>(this ReadOnlySpan<T> span, T value)
+    {
+        for (int i = 0; i < span.Length; i++)
+        {
+            if (EqualityComparer<T>.Default.Equals(span[i], value))
+            {
+                return i;
+            }
+        }
+
+        return Absent;
+    }
+
+    public static int IndexOf<T>(this ReadOnlySpan<T> span, ReadOnlySpan<T> value)
+    {
+        for (int i = 0; i <= span.Length - value.Length; i++)
+        {
+            if (Eql(span.Slice(i, value.Length), value))
+            {
+                return i;
+            }
+        }
+
+        return Absent;
+    }
+
+    public static int LastIndexOf<T>(this ReadOnlySpan<T> span, T value)
+    {
+        for (int i = span.Length - 1; i >= 0; i--)
+        {
+            if (EqualityComparer<T>.Default.Equals(span[i], value))
+            {
+                return i;
+            }
+        }
+
+        return Absent;
+    }
+
+    public static int LastIndexOf<T>(this ReadOnlySpan<T> span, ReadOnlySpan<T> value)
+    {
+        for (int i = span.Length - value.Length; i >= 0; i--)
+        {
+            if (Eql(span.Slice(i, value.Length), value))
+            {
+                return i;
+            }
+        }
+
+        return Absent;
+    }
+
+    public static bool StartsWith<T>(this ReadOnlySpan<T> span, ReadOnlySpan<T> value) =>
+        value.Length <= span.Length && Eql(span.Slice(0, value.Length), value);
+
+    public static bool EndsWith<T>(this ReadOnlySpan<T> span, ReadOnlySpan<T> value) =>
+        value.Length <= span.Length && Eql(span.Slice(span.Length - value.Length), value);
+
+    public static int IndexOf<T>(this Span<T> span, T value) => IndexOf((ReadOnlySpan<T>)span, value);
+
+    public static int IndexOf<T>(this Span<T> span, ReadOnlySpan<T> value) => IndexOf((ReadOnlySpan<T>)span, value);
+
+    public static int LastIndexOf<T>(this Span<T> span, T value) => LastIndexOf((ReadOnlySpan<T>)span, value);
+
+    public static int LastIndexOf<T>(this Span<T> span, ReadOnlySpan<T> value) => LastIndexOf((ReadOnlySpan<T>)span, value);
+
+    public static bool StartsWith<T>(this Span<T> span, ReadOnlySpan<T> value) => StartsWith((ReadOnlySpan<T>)span, value);
+
+    public static bool EndsWith<T>(this Span<T> span, ReadOnlySpan<T> value) => EndsWith((ReadOnlySpan<T>)span, value);
 
     public static void Copy<T>(ReadOnlySpan<T> source, Span<T> destination)
     {

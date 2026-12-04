@@ -37,11 +37,23 @@ public static CDelta.Result<T> Std.Assert.NotNull<T>(T? value) where T : struct
 public static CDelta.Result<T> Std.Assert.Ok<T, E>(CDelta.Result<T, E> result) where E : struct, System.Enum
 public static CDelta.Result<T> Std.Assert.Ok<T>(CDelta.Result<T> result)
 public static System.ReadOnlySpan<string> Std.Process.Args()
-public static bool Std.Mem.Eql(System.ReadOnlySpan<byte> a, System.ReadOnlySpan<byte> b)
+public static bool Std.Mem.EndsWith<T>(this System.ReadOnlySpan<T> span, System.ReadOnlySpan<T> value)
+public static bool Std.Mem.EndsWith<T>(this System.Span<T> span, System.ReadOnlySpan<T> value)
+public static bool Std.Mem.Eql<T>(System.ReadOnlySpan<T> a, System.ReadOnlySpan<T> b)
+public static bool Std.Mem.StartsWith<T>(this System.ReadOnlySpan<T> span, System.ReadOnlySpan<T> value)
+public static bool Std.Mem.StartsWith<T>(this System.Span<T> span, System.ReadOnlySpan<T> value)
 public static class Std.Assert
 public static class Std.Debug
 public static class Std.Mem
 public static class Std.Process
+public static int Std.Mem.IndexOf<T>(this System.ReadOnlySpan<T> span, System.ReadOnlySpan<T> value)
+public static int Std.Mem.IndexOf<T>(this System.ReadOnlySpan<T> span, T value)
+public static int Std.Mem.IndexOf<T>(this System.Span<T> span, System.ReadOnlySpan<T> value)
+public static int Std.Mem.IndexOf<T>(this System.Span<T> span, T value)
+public static int Std.Mem.LastIndexOf<T>(this System.ReadOnlySpan<T> span, System.ReadOnlySpan<T> value)
+public static int Std.Mem.LastIndexOf<T>(this System.ReadOnlySpan<T> span, T value)
+public static int Std.Mem.LastIndexOf<T>(this System.Span<T> span, System.ReadOnlySpan<T> value)
+public static int Std.Mem.LastIndexOf<T>(this System.Span<T> span, T value)
 public static int Std.Process.Run(System.Func<CDelta.Result<int>> body)
 public static int Std.Process.Run(System.Func<CDelta.Result> body)
 public static void Std.Debug.Print(System.ReadOnlySpan<byte> text)
