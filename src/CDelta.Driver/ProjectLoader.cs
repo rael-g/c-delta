@@ -23,7 +23,18 @@ public static class ProjectLoader
         using var document = JsonDocument.Parse(result.StandardOutput);
         JsonElement properties = document.RootElement.GetProperty("Properties");
         JsonElement items = document.RootElement.GetProperty("Items");
-        string name = Property(properties, "PackageName") ?? Path.GetFileNameWithoutExtension(full);
+        string? explicitName = Property(properties, "PackageName");
+        string? name = explicitName is null ? PackageNames.Derive(Path.GetFileNameWithoutExtension(full))
+            : PackageNames.IsValid(explicitName) ? explicitName : null;
+        if (name is null)
+        {
+            string reason = explicitName is null
+                ? "no package name can be derived from the project file name; set PackageName"
+                : "the PackageName " + explicitName + " is not ASCII letters, digits, '.', '-' and '_' starting with a letter";
+            diagnostics.Add(DiagnosticCode.CD0001, new Location(projectPath, 0, 0), new Note(null, reason));
+            return null;
+        }
+
         string directory = Path.GetDirectoryName(full)!;
         return new ProjectPlan(
             full,

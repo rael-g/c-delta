@@ -22,13 +22,20 @@ internal static class InitCommand
         string version = typeof(InitCommand).Assembly.GetName().Version!.ToString(VersionParts);
         string project = "<Project Sdk=\"CDelta.Sdk/" + version + "\">\n\n  <PropertyGroup>\n    <OutputType>"
             + (library ? LibraryType : ExecutableType) + "</OutputType>\n  </PropertyGroup>\n\n</Project>\n";
+        var diagnostics = new DiagnosticBag();
+        string? packageName = PackageNames.Derive(name);
+        if (library && packageName is null)
+        {
+            diagnostics.Add(DiagnosticCode.CD0001, new Location(name, 0, 0), new Note(null, "no package name can be derived from the directory name"));
+            return Report(diagnostics);
+        }
+
         (string File, string Text)[] files =
         [
             (name + ".csproj", project),
-            library ? (LibraryFile, "public static class " + name + "\n{\n}\n") : (EntryFile, Entry),
+            library ? (LibraryFile, "public static class " + PackageNames.TypeName(packageName!) + "\n{\n}\n") : (EntryFile, Entry),
             (IgnoreFile, IgnoredDirectories),
         ];
-        var diagnostics = new DiagnosticBag();
         foreach ((string file, _) in files)
         {
             if (Path.Exists(Path.Combine(directory, file)))
@@ -39,12 +46,7 @@ internal static class InitCommand
 
         if (diagnostics.HasError)
         {
-            foreach (CDelta.Diagnostics.Diagnostic item in diagnostics.Items)
-            {
-                Console.Error.WriteLine(DiagnosticFormatter.Format(item));
-            }
-
-            return Failure;
+            return Report(diagnostics);
         }
 
         foreach ((string file, string text) in files)
@@ -53,5 +55,15 @@ internal static class InitCommand
         }
 
         return Success;
+    }
+
+    private static int Report(DiagnosticBag diagnostics)
+    {
+        foreach (CDelta.Diagnostics.Diagnostic item in diagnostics.Items)
+        {
+            Console.Error.WriteLine(DiagnosticFormatter.Format(item));
+        }
+
+        return Failure;
     }
 }

@@ -95,7 +95,13 @@ public sealed class BuildPipeline(IProcessRunner runner, Func<string, string?> e
 
         ProjectPlan? plan = options.Plan;
         bool test = options.IsTest || plan?.IsTestProject == true;
-        string packageName = plan?.PackageName ?? Path.GetFileNameWithoutExtension(sources[0].FullPath);
+        string? packageName = plan?.PackageName ?? PackageNames.Derive(Path.GetFileNameWithoutExtension(sources[0].FullPath));
+        if (packageName is null)
+        {
+            diagnostics.Add(DiagnosticCode.CD0001, new Location(sources[0].FullPath, 0, 0), new Note(null, "no package name can be derived from the file name; use a project that sets PackageName"));
+            return null;
+        }
+
         string intermediate = plan is null
             ? BuildPaths.IntermediateForFiles(environment, sources.ConvertAll(s => s.FullPath))
             : Path.Combine(plan.Directory, "obj", "cdelta");
