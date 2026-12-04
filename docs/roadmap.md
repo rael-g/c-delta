@@ -176,18 +176,18 @@ In this order, each step tested by the ones before it:
    a test fails by returning an error or panicking.
 2. The first version of the std ([std.md](std.md#first-version)), with its own tests, including the
    `string` members of `Std.Text`, the formatting and hashing of [std.md](std.md#formatting) with
-   `string.Format` and `IFormattable`, the incidental growth panics of D026, `Std.Testing` with
-   `Assert` and `Testing.Allocator()`. The comptime cost of the Unicode tables is measured: if it
-   adds more than one second to a build, comptime results are cached in the intermediate directory,
-   keyed by the compiler version, the target, the function, its arguments and the content of the
-   files it embeds.
+   `string.Format`, `IFormattable` and `TypeInfo.Implements`, the mode on constrained calls of
+   operators, the incidental growth panics of D026, `Std.Testing` with `Assert` and
+   `Testing.Allocator()`. The comptime cost of the Unicode tables is measured: if it adds more than
+   one second to a build, comptime results are cached in the intermediate directory, keyed by the
+   compiler version, the target, the function, its arguments and the content of the files it embeds.
 3. Cross compilation to every tier 1 target, the `auto` order of toolchains (D108) over the
    `clang` and `zig` providers, and `cdc test --target` with the `TestRunner` of each tier 1
    target.
 4. Stack traces (D199): `StackTraces`, the capture of frames and the build identifier in the
-   runtime, `<PackageName>.symbols`, the resolution by `llvm-symbolizer` in `cdc run` and
-   `cdc test`, `cdc symbolize`, and the fourth parameter of `[PanicHandler]`, on every tier 1
-   target.
+   runtime, `StackTrace.BuildId()`, `<PackageName>.symbols`, the resolution by `llvm-symbolizer` in
+   `cdc run` and `cdc test`, `cdc symbolize`, and the fourth parameter of `[PanicHandler]`, on every
+   tier 1 target.
 5. Dependencies (D164, D185): `SourceReference` by URL and hash or by `Path`, with recipes for C,
    `PkgConfig` on `NativeLibrary`, the [linkage](language/modules-build.md#linkage) `Static` and
    `System`, `cdc add`, `cdc remove`, `CD0010`.

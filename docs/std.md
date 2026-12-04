@@ -100,8 +100,11 @@ this order:
    Any other member that allocates takes `IAllocator allocator` as its first parameter, after `this`
    for an extension member.
 2. A member that .NET makes throw for bad input or for the environment returns a result with the
-   error set of its module ([below](#error-sets)). An index or a length out of range, and a key an
-   indexer does not find, are illegal behavior, as on spans, and are not reported by a `Result`.
+   error set of its module ([below](#error-sets)). An index or a length out of range, a key an
+   indexer does not find, an enum argument outside its members, and a combination of arguments the
+   member excludes (such as `FileMode.Append` with `FileAccess.Read`) are illegal behavior, as on
+   spans, and are not reported by a `Result`: they are mistakes of the calling code, not conditions
+   of its input or of the environment.
 3. A member that grows a collection as a side effect carries `[AllocationPanic]`, as the rules above
    say.
 4. A member that returns an `IEnumerable<T>` returns a public nested struct `Enumerator`, as
@@ -183,6 +186,8 @@ by a signal (`EINTR`) is retried, and any code the table does not name is `Unexp
 | `TooManyOpenFiles` | `EMFILE`, `ENFILE` | `ERROR_TOO_MANY_OPEN_FILES` |
 | `SystemResources` | `ENOMEM`, `ENOBUFS`, `EAGAIN` from `fork` or `posix_spawn` | `ERROR_NOT_ENOUGH_MEMORY`, `ERROR_OUTOFMEMORY` |
 | `InputOutput` | `EIO` | `ERROR_IO_DEVICE` |
+| `InvalidSeek` | `EINVAL` from `lseek` | `ERROR_NEGATIVE_SEEK` |
+| `Unseekable` | `ESPIPE` | |
 | `Unexpected` | any other | any other |
 
 The std adds members of its own to the set: `EndOfStream` when a read needs more bytes than the
@@ -207,7 +212,7 @@ public static class Mem
         where T : unmanaged;
     public static void Destroy<T>(IAllocator allocator, T* value) where T : unmanaged;
     public static Result<Span<T>, AllocError> AllocSpan<T>(IAllocator allocator, int length);
-    public static void FreeSpan<T>(IAllocator allocator, Span<T> span);
+    public static void FreeSpan<T>(IAllocator allocator, ReadOnlySpan<T> span);
     public static Result<Span<T>, AllocError> Dupe<T>(IAllocator allocator, ReadOnlySpan<T> source);
 }
 ```
@@ -456,9 +461,14 @@ public static class Console
 that. `Write` writes the whole buffer or fails, retrying short writes. The buffered types take their
 buffer from the caller and allocate nothing. `ReadLine` gives the next line without its `\n` or
 `\r\n`, as a `string` over the buffer that is valid until the next read, `null` at the end of the
-stream, `StreamTooLong` for a line longer than the buffer and `InvalidUtf8` for one that is not
-UTF-8. A `BufferedWriter` writes its buffer only when it is full or on `Flush`; it has no `Dispose`,
-since a write at the end of a scope could not report its error.
+stream, `StreamTooLong` when the buffer fills without a `\n` and `InvalidUtf8`, consuming the line,
+for a line that is not UTF-8. A line is read with its terminator, so a buffer of `n` bytes reads
+lines of at most `n - 1` bytes before `\n` and `n - 2` before `\r\n`, and a last line without
+terminator that fills the buffer is `StreamTooLong` as well, since the reader cannot look past a
+full buffer. After `StreamTooLong` the buffer still holds the start of the line, and `Read` gives
+it, so the caller can skip the line or read it in pieces. A `BufferedWriter` writes its buffer only
+when it is full or on `Flush`; it has no `Dispose`, since a write at the end of a scope could not
+report its error.
 
 `Console` writes each call to the standard output with one write after formatting into a stack
 buffer, keeping no buffer between calls, and returns its error, since a closed pipe is a real
@@ -516,9 +526,10 @@ methods that take a handler call, writes what is left and returns the first erro
 `NoSpaceLeft` when it does not fit. `string.Format(allocator, ...)` allocates `literalLength` plus
 16 bytes per hole, doubles the allocation when it is full, and resizes it to the length of the text
 at the end, so the `string` is exactly the allocation and is freed by passing it to the same
-allocator; running out of memory is `OutOfMemory`, and the allocation is freed. Both return
-`Result<string>` and not a single error set, since a type that formats itself passes on whatever
-error its `Format` returns. Formatting itself is [below](#formatting).
+allocator, as `allocator.Free(text)` ([language/memory.md](language/memory.md#allocators)); running
+out of memory is `OutOfMemory`, and the allocation is freed. Both return `Result<string>` and not a
+single error set, since a type that formats itself passes on whatever error its `Format` returns.
+Formatting itself is [below](#formatting).
 
 ### `Std.Fs`
 
@@ -602,6 +613,11 @@ and drops the error of closing, as .NET does. `Delete` of a missing file succeed
 `CreateDirectory` creates the missing parents and accepts an existing directory, as in .NET;
 `Exists` is `false` on any error. `ReadAllText` fails with `InvalidUtf8` for bytes that are not
 UTF-8. `LastWriteTimeUnixNanoseconds` counts from 1970-01-01 UTC until `Std.Time` gives `DateTime`.
+`Open` refuses what .NET refuses with `ArgumentException` as illegal behavior: `CreateNew`,
+`Create`, `Truncate` and `Append` without write access, `Append` with read access, and a mode,
+access or origin outside its enum. `Seek` to a position before the start of the file is
+`InvalidSeek`, and on a pipe or a terminal it is `Unseekable` (on Windows, when `GetFileType` is not
+`FILE_TYPE_DISK`).
 
 A path is copied with its terminator into a stack buffer of the platform's longest path, converted
 to UTF-16 on Windows, so no call that takes one allocates; a longer path is `NameTooLong`, and one
@@ -807,20 +823,40 @@ Console.Write($"{name}: {count} items, {ratio:F2}\n").Try();
 `Console.Write` takes a handler type of `Std.Fmt`. Roslyn lowers the interpolation into
 `AppendLiteral` and `AppendFormatted<T>(T value, ReadOnlySpan<byte> format)` calls on the handler,
 which writes into a fixed stack buffer and flushes to the writer: no allocation.
-`AppendFormatted<T>` dispatches on `T` at comptime: a `T` that implements `IFormattable` formats
-itself, and otherwise primitives, spans of `byte` as text, enums by name, `[Union]` values by
-member, and structs field by field through `TypeInfo`.
+`AppendFormatted<T>` dispatches on the `TypeInfo` of `T` at comptime, and so does every value it
+reaches inside another, a field or the member of a union: a type that implements `IFormattable`
+formats itself, found with `type.Implements(typeof(IFormattable))` and called through
+`type.Implementation(typeof(IFormattable))`
+([language/comptime.md](language/comptime.md#comptime-only-values)), and every other kind writes the
+text of the table below.
 
 The format of an interpolation hole is always literal, so the `format` parameter of
 `AppendFormatted<T>` is `[Comptime]` (D022): a specifier `T` does not accept is `CD4004` at the
 hole, and the specifier is parsed by comptime, never at run time. For a `T` that implements
-`IFormattable`, comptime runs `T.IsValidFormat(format)`, and `false` is that `CD4004`.
+`IFormattable`, comptime runs its `IsValidFormat(format)`, and `false` is that `CD4004`. A value
+written inside a struct, a tuple, a union, an optional or a span is written without specifier, so
+its formatter receives the empty span.
 
-| Value | Specifiers |
-|---|---|
-| integers | none (decimal), `D` and `Dn` (at least `n` digits), `X`, `x`, `Xn`, `xn` (hexadecimal), `B`, `Bn` (binary) |
-| `float`, `double`, `Half` | none (the shortest decimal that parses back to the same value), `Fn` (`n` digits after the point), `En`, `en` (scientific, `n` digits after the point) |
-| enums | none (the member name, or the number when no member matches), `D` |
+| Value | Without specifier | Specifiers |
+|---|---|---|
+| integers, `nint`, `nuint` | decimal, `-` for a negative | `D` and `Dn` (at least `n` digits), `X`, `x`, `Xn`, `xn` (hexadecimal), `B`, `Bn` (binary) |
+| `float`, `double`, `Half` | the shortest decimal that parses back to the same value, below | `Fn` (`n` digits after the point), `En`, `en` (scientific, `n` digits after the point) |
+| `bool` | `True`, `False`, as .NET writes them | |
+| `string`, a span of `byte`, a `char`, a `Rune` | the text itself, without quotes | |
+| enums | the member name, or the number when no member matches; a `[Flags]` enum the names of its set members in declaration order joined by `, `, or the number when bits remain | `D` |
+| a struct | `Name { Field = value, ... }` with the type's `Name`, the fields in declaration order and those whose name starts with `_` left out, as C# writes a record; `Name { }` without fields | |
+| a tuple | `(value, ...)`, as .NET writes a `ValueTuple` | |
+| a `[Union]` value | the text of the struct it holds | |
+| an optional | the text of its value, or nothing when it is absent, as .NET writes a null `Nullable<T>` | |
+| a span of another element, an inline array, a fixed buffer | `[value, ...]`, the elements as a collection expression lists them, `[]` when empty | |
+| a pointer | `0x` and the address in lowercase hexadecimal, as many digits as the pointer has nibbles | |
+| a `Result`, an error, an interface value, a delegate, a closure, a function pointer | `CD4004`: a result is handled before it is written, an error by its `Name`, and a value with identity has no text but its address, which a cast to a pointer writes | |
+
+A float without specifier is written as .NET's invariant culture writes it: the shortest digits that
+parse back to the same value, in positional notation when the decimal exponent of its first digit is
+at least `-5` and below `15` for `double`, `7` for `float` and `5` for `Half`, and otherwise in
+scientific notation as `1.5E+15` or `1E-05`, with a sign and at least two exponent digits; zero is
+`0`, negative zero `-0`, and the others are `Infinity`, `-Infinity` and `NaN`.
 
 An alignment `{value,n}` pads with spaces to `n` characters, on the left when `n` is positive and on
 the right when it is negative. `Fn` and `En` round the exact binary value to `n` digits, ties away
@@ -829,9 +865,10 @@ parsing a float rounds correctly to the nearest value, ties to even.
 
 A formatter is any type that implements `IFormattable`: it writes text to `writer` with the `format`
 of the hole, the empty span when the hole has none, usually through `Fmt.Write(writer, $"...")`, and
-the call is direct, never through an interface value. A data type may be its own formatter, which
-replaces its formatting field by field everywhere. Any other text is a separate formatter that holds
-the value, which gives one value several texts and formats a type its package does not own:
+it is called through the constant delegate of its method, never through an interface value. A data
+type may be its own formatter, which replaces its formatting field by field everywhere. Any other
+text is a separate formatter that holds the value, which gives one value several texts and formats a
+type its package does not own:
 
 ```csharp
 public readonly struct Vec3Csv(Vec3 value) : IFormattable

@@ -45,7 +45,8 @@ structurally equal. For each new instance:
    argument and names the instance.
 3. Resolve `constrained` callees through the `Impl` of the concrete type. A callee resolved to a
    default method gets a copy of its receiver unless the receiver is the `this` of a default
-   function ([ir.md](ir.md#impls-and-dispatch)).
+   function ([ir.md](ir.md#impls-and-dispatch)). A callee with a mode resolved to a primitive's
+   operator or conversion becomes that primitive's `binop`, `unop` or `cast` with the mode.
 4. Evaluate comptime regions and intrinsics whose operands are now known (section 2a). Replace
    `intrinsic value.eql` and `value.hash` by calls to `synthetic:eql<T>` and `synthetic:hash<T>` of
    the concrete operand type, made once per type: the equality and the hash of

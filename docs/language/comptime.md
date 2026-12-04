@@ -119,6 +119,8 @@ public readonly struct TypeInfo
     public readonly ReadOnlySpan<MethodInfo> Methods;
     public readonly ReadOnlySpan<TypeInfo> TypeArguments;
     public TypeInfo Element();
+    public bool Implements(Type interfaceType);
+    public ReadOnlySpan<MethodInfo> Implementation(Type interfaceType);
 }
 ```
 
@@ -170,6 +172,15 @@ program and its dependencies. Those of the corelib, such as `[Obsolete]`, `[Flag
 
 `Methods` lists the methods declared in the type, static and instance, of every visibility.
 Constructors, local functions, operators and generic methods are not listed.
+
+`Implements(typeof(I))` is `true` when the type implements the interface `I`, directly or through
+another interface it implements. `Implementation(typeof(I))` gives, for each method of `I` in
+declaration order, the method that implements it: the type's own, or the default body of `I` when
+the type has none; on a type that does not implement `I` it is `CD4015`. They take the `Type` of a
+`typeof` and not a `TypeInfo` because an interface with static abstract members cannot be the type
+argument of `TypeInfo.Of<T>()`. This is how generic code reaches an interface of a type it knows
+only as a `TypeInfo`, as the std's formatting does for `IFormattable`: by the interface the type
+declares, never by a method's name.
 
 ```csharp
 public readonly struct MethodInfo

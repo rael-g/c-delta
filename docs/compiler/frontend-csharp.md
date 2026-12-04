@@ -43,7 +43,7 @@ null`; nothing in it is ever executed.
 |---|---|
 | Required by Roslyn | `Object`, `ValueType`, `Enum`, `Void`, `Boolean`, `Char`, the integer and float types, `IntPtr`, `UIntPtr`, `String`, `Array`, `Attribute`, `AttributeUsageAttribute`, `AttributeTargets`, `Delegate`, `MulticastDelegate`, `Exception`, `Type`, `RuntimeTypeHandle`, `RuntimeFieldHandle`, `RuntimeMethodHandle`, `Nullable<T>`, `ParamArrayAttribute`, `FlagsAttribute`, `IDisposable`, `ValueTuple<...>` |
 | Spans and ranges | `Span<T>`, `ReadOnlySpan<T>` (ordinary structs, with intrinsic `Length`, indexers, slicing, enumerators), `Index`, `Range` and its enumerator extension |
-| Compiler services | `InlineArrayAttribute`, `IsExternalInit`, `InterpolatedStringHandlerAttribute`, `InterpolatedStringHandlerArgumentAttribute`, `MethodImplAttribute`, `SkipLocalsInitAttribute`, `CallerFilePathAttribute`, `CallerLineNumberAttribute`, `StackTraceHiddenAttribute`, `RuntimeHelpers` members collection expressions need, `Unsafe`, `CallConv*` types, `UnmanagedCallersOnlyAttribute`, `IsUnmanagedAttribute`, `ScopedRefAttribute`, `RefSafetyRulesAttribute` |
+| Compiler services | `InlineArrayAttribute`, `IsExternalInit`, `InterpolatedStringHandlerAttribute`, `InterpolatedStringHandlerArgumentAttribute`, `MethodImplAttribute`, `SkipLocalsInitAttribute`, `CallerFilePathAttribute`, `CallerLineNumberAttribute`, `StackTraceHiddenAttribute`, `StackTrace` with `BuildId()`, `RuntimeHelpers` members collection expressions need, `Unsafe`, `CallConv*` types, `UnmanagedCallersOnlyAttribute`, `IsUnmanagedAttribute`, `ScopedRefAttribute`, `RefSafetyRulesAttribute` |
 | Interop | `StructLayoutAttribute`, `LayoutKind`, `FieldOffsetAttribute`, `DllImportAttribute`, `CallingConvention`, `CLong`, `CULong`, `NFloat`, `MemoryMarshal` subset |
 | Equality | `IEquatable<T>`, `IEqualityComparer<T>`, and `EqualityComparer<T>` as a struct whose `Default` and members the core lowers ([../std.md](../std.md#equality)) |
 | Numerics | `INumber<T>`, `IBinaryInteger<T>`, `IFloatingPoint<T>`, the operator interfaces, `Int128`, `UInt128`, `Half`, and `Math` and `MathF` with every member of .NET's that a C99 `<math.h>` function or a compiler builtin computes |
@@ -190,6 +190,7 @@ branches, with explicit flow captures for evaluation order. The translation is t
 | `x.Value` of a `CLong` or a `CULong` | `cast int.int wrap` to `isize` or `usize` |
 | a user indexer access | `call direct` of the getter; a `ref` getter returns `ptr<T>`, copied into a temp and used as the place `(*%t)`, so `x[i] = v` and `x[i].F++` write through it |
 | an operator or conversion whose `OperatorMethod` is a user method | `call direct` of that method; Roslyn has already chosen the `checked` form in a checked context |
+| an operator or conversion on a type parameter, whose `OperatorMethod` is a method of an operator interface | `call constrained` of that method with the mode of its checked context |
 | a lifted operator (`IsLifted`) on optionals | expanded as C# defines it: arithmetic gives `optional.none` unless both operands have a payload; `==` is true when both have none and compares payloads when both have one; `< > <= >=` are false unless both have a payload |
 | `IIsPatternOperation` | pattern lowering, below |
 | enumerator calls of corelib spans and ranges | an index loop |
@@ -198,8 +199,9 @@ branches, with explicit flow captures for evaluation order. The translation is t
 ### Checked context
 
 Each arithmetic and conversion operation looks at its syntax ancestors: the nearest
-`checked(...)`, `checked { }`, `unchecked(...)` or `unchecked { }` gives the mode `checked` or
-`wrap`; none gives `default`.
+`checked(...)`, `checked { }`, `unchecked(...)` or `unchecked { }` gives the mode `trap` or
+`wrap`; none gives `default`. A `constrained` call of an operator or conversion method takes its
+mode the same way.
 
 ### `Defer`, `ErrDefer`, `using`
 

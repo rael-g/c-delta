@@ -138,15 +138,20 @@ The trace block appears only when the trace is not empty and lists the recorded 
 first, at most the last 32. `<file>` is the display path of the source ([ir.md](ir.md#grammar)).
 
 When stack traces are on, a block of frames follows, one return address per line as an offset from
-the start of the program's image, after the build identifier:
+the start of the program's image, after the build identifier written as 32 lowercase hexadecimal
+digits:
 
 ```
-stack <build id>:
+stack 0f3a9c2e7d4b1a6085e2c9f0b3d7a41e:
   #0 +0x1a2b3c
+  #1 +0x1a2a10
 ```
 
-`cdc` resolves such a block to `<file>:<line> in <Name>` lines, leaving out functions with
-`[StackTraceHidden]`, as [the frames](#frames) say.
+The offset is lowercase hexadecimal without leading zeros; a freestanding program writes the
+absolute address instead, without the `+`. `cdc` resolves such a block line by line to
+` #<n> <file>:<line> in <Name>`, keeping the number of each frame, leaving out functions with
+`[StackTraceHidden]` and keeping as it came a frame outside the program's functions, as [the
+frames](#frames) say.
 
 ### Output of an error from `Main`
 
@@ -316,12 +321,15 @@ With `StackTraces`, the prelude has `cd_stack_capture`, which the panic calls be
   Mach-O; a freestanding program writes absolute addresses.
 
 The build identifier is a constant of 128 bits, `cd_build_id`, the first half of the SHA-256 of the
-generated C and the compiler flags. The build writes `<PackageName>.symbols` next to its debug
-information: the build identifier, then one line per function with its C name, its IR `Name` and
-whether it carries `[StackTraceHidden]`. `cdc` resolves a block whose identifier matches with
+generated C, without the constant itself, and the compiler flags. The build writes
+`<PackageName>.symbols` next to its debug information, UTF-8 text with `\n` line ends: a first line
+`cdelta-symbols 1 <build id>`, then one line per function with three fields separated by a tab, its
+C name, `hidden` when it carries `[StackTraceHidden]` or `-`, and its IR `Name` last, so that the
+spaces a name holds need no quoting. `cdc` resolves a block whose identifier matches with
 `llvm-symbolizer` of the toolchain, inlined frames included, and turns C names into IR names through
-that file; a block without matching files, or without a symbolizer, is printed as it came, with a
-note.
+that file. A block it cannot resolve is printed as it came, followed by one line
+` note: not resolved: no symbols for build <build id>` or
+` note: not resolved: llvm-symbolizer not found`.
 
 ## C compiler flags
 

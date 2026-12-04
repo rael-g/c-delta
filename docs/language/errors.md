@@ -174,8 +174,12 @@ static void OnPanic(ReadOnlySpan<byte> message, ReadOnlySpan<byte> file, int lin
 ```
 
 A handler may take a fourth parameter, `ReadOnlySpan<nuint> returnAddresses`, the frames captured
-for the panic, empty where stack traces are off; a program on a console or on bare metal sends them
-with its report to be resolved by `cdc symbolize`.
+for the panic as the default handler writes them: offsets from the start of the image, or absolute
+addresses on a freestanding target, empty where stack traces are off. `StackTrace.BuildId()` of the
+corelib gives the build identifier as a `UInt128`, `0` where stack traces are off. A program on a
+console or on bare metal sends both with its report, and `cdc symbolize` reads them in the block
+format of the [default output](../compiler/backend-c.md#output-of-a-panic), which the handler writes
+with `{id:x32}` and `{offset:x}`.
 
 Only one `[PanicHandler]` may exist in a program (`CD3008`), and it must not return.
 

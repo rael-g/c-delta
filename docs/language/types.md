@@ -221,7 +221,15 @@ Every arithmetic operation and numeric cast happens in one of three contexts:
 | `unchecked` | inside `unchecked(...)` or an `unchecked { }` block | wraps (two's complement) or truncates |
 
 This is the C# model with its default context made a build mode choice, which C# already allows
-with its overflow-checking option. Concretely:
+with its overflow-checking option.
+
+The context belongs to the place where an operator is written, also when its operands have a type
+parameter: `unchecked(left + right)` with `T : INumber<T>` wraps when `T` is `int`, and `checked`
+panics in every mode. A struct that implements the operator interfaces gets its `operator checked`
+in a `checked` context, as C# chooses it, and its plain operator otherwise, so its own body decides
+what overflow means for it.
+
+Concretely:
 
 - `+ - *` and unary `-`, integer conversions between types, `++`, `--`, and compound assignments
   follow the table.

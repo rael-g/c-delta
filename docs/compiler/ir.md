@@ -268,8 +268,11 @@ Rvalue   := Operand
   holds, as `ptr<T> nullable many` (`const` for a `const` slice).
 - `Callee`: `direct(Function<args>)`, `indirect(Operand)` for function pointers,
   `closure(Operand)`, `dyn(Operand, method)`, `union(Operand, method)` (Lowered only, lowered by
-  the core into a `switch` on the tag), `constrained(param T, Interface.method)` (Lowered
-  only, resolved by instantiation).
+  the core into a `switch` on the tag), `constrained(param T, Interface.method, mode)` (Lowered
+  only, resolved by instantiation), where `mode` is given only for an operator or conversion method
+  of an operator interface: when instantiation resolves the call to a primitive's implementation,
+  it writes the `binop`, `unop` or `cast` of that primitive with this mode, and for any other
+  implementation it drops the mode and calls it.
 - A function with linkage `c.macro` has no body; `text` is the macro's name, or with `template`
   its template. A `direct` call of it is written by the backend as the macro, with the C spelling
   of the instance's type arguments.
@@ -372,6 +375,8 @@ bodies, and a `return`. Each backend and the interpreter therefore never deal wi
 | `typeinfo.fields(t)`, `typeinfo.members(t)`, `typeinfo.attributes(t)`, `typeinfo.methods(t)` | `slice` of `FieldInfo`, `EnumMemberInfo`, `AttributeInfo` or `MethodInfo`, `const` |
 | `typeinfo.typeargs(t)` | `slice<comptime.typeinfo> const` |
 | `typeinfo.element(t)` | `comptime.typeinfo` |
+| `typeinfo.implements(t, i)` | `bool`, with `i` the `type` of an interface |
+| `typeinfo.implementation(t, i)` | `slice` of `MethodInfo`, `const` |
 | `methodinfo.as(m, type D)` | the delegate constant of `MethodInfo.As<D>()` |
 
 - `FieldInfo`, `EnumMemberInfo`, `AttributeInfo`, `ArgumentInfo`, `ParameterInfo` and
@@ -596,7 +601,8 @@ rvalue      = operand
             | "intrinsic" ident "(" [operand {"," operand}] ")"
             | "comptime" ref [targs] "(" [operand {"," operand}] ")"
 callee      = "direct" ref [targs] | "indirect" operand | "closure" operand
-            | "dyn" operand int | "union" operand int | "constrained" "param" ident type ident
+            | "dyn" operand int | "union" operand int
+            | "constrained" "param" ident type ident [mode]
 mode        = "default" | "trap" | "wrap" | "assume"
 castkind    = "int.int" | "int.float" | "float.int" | "float.float" | "int.enum" | "enum.int"
             | "ptr.int" | "int.ptr" | "ptr.ptr" | "bitcast" | "slice.ptr" | "enum.error"

@@ -41,7 +41,7 @@ public interface IAllocator
 {
     Result<Span<byte>> Alloc(nuint size, nuint alignment);
     Result<Span<byte>> Resize(Span<byte> memory, nuint size, nuint alignment);
-    void Free(Span<byte> memory);
+    void Free(ReadOnlySpan<byte> memory);
 }
 ```
 
@@ -52,6 +52,12 @@ static dispatch takes a type parameter `TAlloc : IAllocator` instead.
 
 Allocation failure is a `Result` error (`Std.AllocError.OutOfMemory`), never a panic. An alignment
 is a power of two; passing another to any allocator is illegal behavior.
+
+`Free` takes a read-only span because giving memory back does not write it, so whatever the
+allocation is seen as converts to it: a `Span<byte>`, and a `string` the allocator owns, freed with
+`allocator.Free(text)`. The span must be exactly what `Alloc` or `Resize` gave, its start and its
+length; any other span is illegal behavior. Every member of the std that returns allocated memory,
+as a span or a `string`, returns exactly its allocation.
 
 ## Defer
 

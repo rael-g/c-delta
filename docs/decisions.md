@@ -799,6 +799,54 @@ is a service over data, as equality is with `IEqualityComparer<T>`: a separate f
 value several texts and formats types its package does not own, and a data type that is its own
 formatter is the shortcut for its one usual text, as `IEquatable<T>` is for equality.
 
+**D215. A mistake of the calling code is illegal behavior, and only conditions of the input or the
+environment are results.** .NET throws `ArgumentException` for an enum outside its members or a mode
+its other arguments exclude, and rule 2 turned every throw into a result, which would give `IoError`
+a member that no handling can recover from, since only changing the code does. Such arguments are
+mistakes as an index out of range is, so they take its answer; seeking before the start of a file or
+on a pipe depends on the file and stays an error, with members of its own.
+
+**D216. A buffered line is read with its terminator.** A reader with a full buffer cannot look past
+it to learn whether the line ends there, so the only rule that a fixed buffer can keep is that the
+line and its terminator fit; the caller then sizes the buffer for its longest line plus the
+terminator, and the same answer covers a last line without one. The start of a long line stays
+readable, so `StreamTooLong` loses nothing the caller might want.
+
+**D217. Comptime code finds the interfaces of a type through `TypeInfo.Implements` and
+`Implementation`.** C# checks a generic body once, so neither the hole of an unconstrained
+`AppendFormatted<T>` nor a field known only as a `TypeInfo` can call `IFormattable`, and matching
+methods by name would make formatting structural where the interface makes it declared. The std
+already walks values by `TypeInfo`, so the query belongs beside `Fields` and `Methods` and gives the
+methods as delegates through `As<TDelegate>()`; equality stays with the core (D206) because there
+the .NET name already exists and needs nothing new, while formatting is std code that needs a
+general answer, which any program walking types can use too.
+
+**D218. Every kind of value has a text without specifier or is `CD4004`.** The text is written once
+and read by people and by golden files, so each kind gets the text C# or .NET already gives it where
+one exists, `True`, a record's `Name { X = 1 }`, a `ValueTuple`'s `(1, 2)`, the float notation of
+the invariant culture, so that the compiler of M10 writes on CΔ what it wrote on .NET. Fields that
+start with `_` are left out because a program relies on nothing about them (D204). Results, errors
+and values with identity are refused instead of given an arbitrary text: a result is handled before
+it is shown, and an address is written only when a cast asks for it.
+
+**D219. The arithmetic context of an operator on a type parameter is the context where it is
+written.** C# has two operator names for three CΔ contexts, so a generic `unchecked(a + b)` called
+the primitive's default operator and panicked on `int`. The context belongs to the expression, and
+instantiation replaces a primitive's operator by the operation itself anyway, so the constrained
+call carries the mode and the primitive's operation takes it; a struct's operators keep deciding for
+themselves, as C# lets them.
+
+**D220. `IAllocator.Free` takes a read-only span.** The std hands out allocated text as `string`,
+which converts only to a read-only span, and freeing writes nothing to the memory, so the honest
+signature is the read-only one; it accepts both views with no new member. Every allocating member
+returns exactly its allocation, which `Free` needs.
+
+**D221. A panic report is plain text a handler can reproduce, and the symbols file is versioned and
+tab separated.** A program far from its host sends its frames home, so the block it writes must be
+what the default handler writes, which needs the build identifier at run time and an exact spelling
+of it and of the offsets. The symbols file starts with its own version so that `cdc` can refuse a
+file of another version, and puts the IR name last since only it holds spaces.
+
 ## Repository
 
 **D201. Documents and code are in English.**
