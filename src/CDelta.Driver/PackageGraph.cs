@@ -6,6 +6,7 @@ namespace CDelta.Driver;
 public static class PackageGraph
 {
     private const string StaticLinkage = "Static";
+    private const string SystemLinkage = "System";
 
     public static ProjectPlan? Load(IProcessRunner runner, string projectPath, DiagnosticBag diagnostics)
     {
@@ -84,6 +85,13 @@ public static class PackageGraph
                 return null;
             }
 
+            bool packaged = reference.Url is not null && Directory.GetFiles(root, "*.csproj").Length > 0;
+            if (packaged && IsSystem(reference))
+            {
+                diagnostics.Add(DiagnosticCode.CD9001, new Location(path, 0, 0), new Note(null, "Linkage System of a CΔ package is not supported yet"));
+                return null;
+            }
+
             ProjectPlan? source = reference.Url is not null && Directory.GetFiles(root, "*.csproj") is [var project]
                 ? Visit(runner, project, loaded, ordered, open, diagnostics)
                 : SourceLibrary(reference, root, path, loaded, ordered, diagnostics);
@@ -106,7 +114,7 @@ public static class PackageGraph
     private static string? SourceRoot(IProcessRunner runner, SourceReference reference, string referrer, DiagnosticBag diagnostics)
     {
         string? unsupported = reference.Recipe is not null ? "the Recipe of a SourceReference"
-            : reference.Linkage is { } linkage && !string.Equals(linkage, StaticLinkage, StringComparison.OrdinalIgnoreCase) ? "Linkage " + linkage + " of a SourceReference"
+            : reference.Linkage is { } linkage && !string.Equals(linkage, StaticLinkage, StringComparison.OrdinalIgnoreCase) && !IsSystem(reference) ? "Linkage " + linkage + " of a SourceReference"
             : null;
         if (unsupported is not null)
         {
@@ -160,6 +168,13 @@ public static class PackageGraph
             return known;
         }
 
+        bool system = IsSystem(reference);
+        if (system && reference.PkgConfig is null)
+        {
+            Report(diagnostics, referrer, "the SourceReference " + reference.Name + " has Linkage System and no PkgConfig");
+            return null;
+        }
+
         var library = new ProjectPlan(
             key,
             reference.Name,
@@ -168,11 +183,11 @@ public static class PackageGraph
             null,
             false,
             [],
-            [.. SourceGlob.Files(root, reference.Sources).Select(file => (file, string.Empty))],
+            system ? [] : [.. SourceGlob.Files(root, reference.Sources).Select(file => (file, string.Empty))],
             [],
-            [.. SourceGlob.Split(reference.IncludeDirs).Select(directory => Path.GetFullPath(directory, root))],
-            [.. SourceGlob.Split(reference.Defines)],
-            [],
+            system ? [] : [.. SourceGlob.Split(reference.IncludeDirs).Select(directory => Path.GetFullPath(directory, root))],
+            system ? [] : [.. SourceGlob.Split(reference.Defines)],
+            system ? [(reference.Name, false, reference.PkgConfig)] : [],
             [],
             [],
             null,
@@ -183,6 +198,9 @@ public static class PackageGraph
         ordered.Add(library);
         return library;
     }
+
+    private static bool IsSystem(SourceReference reference) =>
+        string.Equals(reference.Linkage, SystemLinkage, StringComparison.OrdinalIgnoreCase);
 
     private static void Report(DiagnosticBag diagnostics, string path, string note) =>
         diagnostics.Add(DiagnosticCode.CD0001, new Location(path, 0, 0), new Note(null, note));

@@ -9,4 +9,5 @@ public sealed record SourceReference(
     string? Defines,
     string? Recipe,
     string? Linkage,
-    string? Hash = null);
+    string? Hash = null,
+    string? PkgConfig = null);

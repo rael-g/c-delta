@@ -72,7 +72,8 @@ public static class ProjectLoader
                 Set(e, "Defines"),
                 Set(e, "Recipe"),
                 Set(e, "Linkage"),
-                Set(e, "Hash")))]);
+                Set(e, "Hash"),
+                Set(e, "PkgConfig")))]);
     }
 
     private static string? Property(JsonElement properties, string name) =>
