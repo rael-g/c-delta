@@ -7,12 +7,25 @@ internal struct Specifier
 
     public byte Letter;
     public int Precision;
+    public bool Precise;
 
     [CompileErrorAtCaller]
     public static Specifier ForInteger(ReadOnlySpan<byte> format)
     {
         Specifier parsed = Parse(format);
         if (parsed.Letter != 0 && parsed.Letter != (byte)'D' && parsed.Letter != (byte)'X' && parsed.Letter != (byte)'x' && parsed.Letter != (byte)'B')
+        {
+            Refuse();
+        }
+
+        return parsed;
+    }
+
+    [CompileErrorAtCaller]
+    public static Specifier ForFloat(ReadOnlySpan<byte> format)
+    {
+        Specifier parsed = Parse(format);
+        if (parsed.Letter != 0 && parsed.Letter != (byte)'F' && parsed.Letter != (byte)'E' && parsed.Letter != (byte)'e')
         {
             Refuse();
         }
@@ -60,6 +73,7 @@ internal struct Specifier
         }
 
         parsed.Letter = format[0];
+        parsed.Precise = format.Length > 1;
         for (int i = 1; i < format.Length; i++)
         {
             if (format[i] < (byte)'0' || format[i] > (byte)'9' || parsed.Precision > MostDigits)

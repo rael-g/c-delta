@@ -16,6 +16,15 @@ internal static unsafe class Values
     private const int OptionalPresence = 1;
     private const int UnionTag = 0;
     private const int LongestRune = 4;
+    private const int DoubleMantissa = 52;
+    private const int DoubleExponent = 11;
+    private const int DoublePositional = 15;
+    private const int SingleMantissa = 23;
+    private const int SingleExponent = 8;
+    private const int SinglePositional = 7;
+    private const int HalfMantissa = 10;
+    private const int HalfExponent = 5;
+    private const int HalfPositional = 5;
 
     private delegate Result Formatter(void* self, IWriter writer, ReadOnlySpan<byte> format);
 
@@ -89,6 +98,10 @@ internal static unsafe class Values
         else if (type.Kind == TypeKind.Int)
         {
             WriteInteger(ref sink, value, type.Size, type.Signed, Comptime(() => Specifier.ForInteger(format)));
+        }
+        else if (type.Kind == TypeKind.Float)
+        {
+            WriteFloat(ref sink, value, type.Size, Comptime(() => Specifier.ForFloat(format)));
         }
         else if (type.Kind == TypeKind.Enum)
         {
@@ -239,6 +252,24 @@ internal static unsafe class Values
     }
 
     private static ulong Truncated(long value, int size) => unchecked((ulong)value) & (ulong.MaxValue >> (WidestInteger - size * BitsPerByte));
+
+    private static void WriteFloat(ref _FmtSink sink, byte* value, int size, [Comptime] Specifier specifier)
+    {
+        ulong bits = Read(value, size);
+        bool precise = specifier.Precise;
+        if (size == sizeof(double))
+        {
+            FloatText.Write(ref sink, bits, DoubleMantissa, DoubleExponent, DoublePositional, specifier.Letter, specifier.Precision, precise);
+        }
+        else if (size == sizeof(float))
+        {
+            FloatText.Write(ref sink, bits, SingleMantissa, SingleExponent, SinglePositional, specifier.Letter, specifier.Precision, precise);
+        }
+        else
+        {
+            FloatText.Write(ref sink, bits, HalfMantissa, HalfExponent, HalfPositional, specifier.Letter, specifier.Precision, precise);
+        }
+    }
 
     [CompileErrorAtCaller]
     private static void WriteSequence([Comptime] TypeInfo element, ref _FmtSink sink, byte* first, int length)
