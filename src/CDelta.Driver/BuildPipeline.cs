@@ -97,7 +97,17 @@ public sealed class BuildPipeline(IProcessRunner runner, Func<string, string?> e
             return null;
         }
 
+        var packaged = new PkgConfig();
         ProjectPlan? plan = options.Plan;
+        if (plan is not null)
+        {
+            plan = Packaged(plan, packaged, target == HostTarget.Resolve(), diagnostics);
+            if (plan is null)
+            {
+                return null;
+            }
+        }
+
         bool test = options.IsTest || plan?.IsTestProject == true;
         bool? denied = plan?.AllocationPanics switch
         {
@@ -182,7 +192,7 @@ public sealed class BuildPipeline(IProcessRunner runner, Func<string, string?> e
                 .Order(StringComparer.Ordinal));
         }
 
-        return Native(options, diagnostics, toolchain, final, target, mode, intermediate, packageName, includeDirectories, messages, plan);
+        return Native(options, diagnostics, toolchain, final, target, mode, intermediate, packageName, includeDirectories, messages, plan, packaged);
     }
 
     private string? Native(
@@ -196,7 +206,8 @@ public sealed class BuildPipeline(IProcessRunner runner, Func<string, string?> e
         string packageName,
         List<string> includeDirectories,
         List<string> messages,
-        ProjectPlan? plan)
+        ProjectPlan? plan,
+        PkgConfig packaged)
     {
         bool debugInfo = mode is BuildMode.Debug or BuildMode.ReleaseSafe;
         bool library = plan is { OutputType: LibraryOutputType, IsTestProject: false } && !options.IsTest;
@@ -288,8 +299,8 @@ public sealed class BuildPipeline(IProcessRunner runner, Func<string, string?> e
 
         List<(string Name, bool Static, string? PkgConfig)> libraries = [.. owners.SelectMany(o => o.Libraries).DistinctBy(l => l.Name)];
         bool usesCpp = owners.Any(o => o.CppSources.Count > 0);
-        List<NativeLibrary> natives = [.. libraries.Select(l => new NativeLibrary(l.Name, l.Static))];
-        List<string> linkerArguments = [.. plan?.LinkerArgs ?? [], .. layout?.LinkerArguments ?? []];
+        List<NativeLibrary> natives = [.. libraries.SelectMany(l => packaged.Links(l.Name, l.Static)).DistinctBy(l => l.Name)];
+        List<string> linkerArguments = [.. plan?.LinkerArgs ?? [], .. layout?.LinkerArguments ?? [], .. packaged.LinkerArguments];
         ToolResult linked = library && !shared
             ? toolchain.Archive(new ArchiveRequest(objectPaths, output, target))
             : toolchain.Link(new LinkRequest(objectPaths, output, target, optimize, LibrariesOf(final), natives, [.. owners.SelectMany(o => o.LibraryDirectories).Distinct(StringComparer.Ordinal)], usesCpp, plan?.EntrySymbol, plan?.LinkerScript, linkerArguments, shared));
@@ -442,6 +453,22 @@ public sealed class BuildPipeline(IProcessRunner runner, Func<string, string?> e
     }
 
     private string? ResolveTarget(string requested) => requested == NativeTarget ? HostTarget.Resolve() : requested;
+
+    private ProjectPlan? Packaged(ProjectPlan root, PkgConfig packaged, bool host, DiagnosticBag diagnostics)
+    {
+        var dependencies = new List<ProjectPlan>();
+        foreach (ProjectPlan dependency in root.Dependencies ?? [])
+        {
+            if (packaged.Resolve(dependency, runner, host, diagnostics) is not { } found)
+            {
+                return null;
+            }
+
+            dependencies.Add(found);
+        }
+
+        return packaged.Resolve(root, runner, host, diagnostics) is { } resolved ? resolved with { Dependencies = dependencies } : null;
+    }
 
     private static bool TryParseMode(string text, out BuildMode mode) =>
         Enum.TryParse(text, false, out mode) && Enum.IsDefined(mode);
