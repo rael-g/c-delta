@@ -2534,8 +2534,22 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
             return AddressOfFirst(array, new TypeId(_module.Types[arrayType.Index].A), pointerType, span);
         }
 
-        CastKind kind = source is IAddressOfOperation ? CastKind.PtrPtr : CastKind.SlicePtr;
-        return Emit(pointerType, _f.Cast(kind, ArithMode.Default, LowerValue(source), pointerType), span);
+        OperandId pinned = LowerValue(source);
+        if (source is IAddressOfOperation)
+        {
+            return Emit(pointerType, _f.Cast(CastKind.PtrPtr, ArithMode.Default, pinned, pointerType), span);
+        }
+
+        TypeNode held = _module.Types[OperandType(pinned).Index];
+        TypeNode wanted = _module.Types[pointerType.Index];
+        if (held.Kind != TypeKind.Slice || !held.Flags.HasFlag(TypeFlags.Const) || wanted.Flags.HasFlag(TypeFlags.Const))
+        {
+            return Emit(pointerType, _f.Cast(CastKind.SlicePtr, ArithMode.Default, pinned, pointerType), span);
+        }
+
+        TypeId view = _builder.Pointer(new TypeId(wanted.A), wanted.Flags | TypeFlags.Const);
+        OperandId start = Emit(view, _f.Cast(CastKind.SlicePtr, ArithMode.Default, pinned, view), span);
+        return Emit(pointerType, _f.Cast(CastKind.PtrPtr, ArithMode.Default, start, pointerType), span);
     }
 
     private OperandId LowerCollectionExpression(ICollectionExpressionOperation collection)
