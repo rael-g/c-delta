@@ -1454,6 +1454,8 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
                     : _f.LocalPlace(_captures[(_cfg, reference.Id)]);
             case IParenthesizedOperation parenthesized:
                 return PlaceOf(parenthesized.Operand);
+            case IConversionOperation { IsImplicit: true, Conversion.IsIdentity: true } unchanged:
+                return PlaceOf(unchanged.Operand);
             case IInstanceReferenceOperation:
                 return _f.DerefPlace(_thisLocal);
             case IDeclarationExpressionOperation declaration:
