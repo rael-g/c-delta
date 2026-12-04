@@ -44,6 +44,81 @@ public struct BufferedReader<T> : IReader where T : IReader
         return count;
     }
 
+    public Result<string?> ReadLine()
+    {
+        int scanned = 0;
+        while (true)
+        {
+            for (int i = _start + scanned; i < _end; i++)
+            {
+                if (_buffer[i] == (byte)'\n')
+                {
+                    int length = i - _start;
+                    if (length > 0 && _buffer[i - 1] == (byte)'\r')
+                    {
+                        length--;
+                    }
+
+                    int first = _start;
+                    _start = i + 1;
+                    return Line(first, length);
+                }
+            }
+
+            scanned = _end - _start;
+            if (scanned == _buffer.Length)
+            {
+                return Fail(IoError.StreamTooLong);
+            }
+
+            Compact();
+            int count = Inner.Read(_buffer.Slice(_end)).Try();
+            if (count == 0)
+            {
+                if (scanned == 0)
+                {
+                    string? none = null;
+                    return none;
+                }
+
+                int first = _start;
+                _start = _end;
+                return Line(first, scanned);
+            }
+
+            _end += count;
+        }
+    }
+
+    private Result<string?> Line(int start, int length)
+    {
+        ReadOnlySpan<byte> bytes = _buffer.Slice(start, length);
+        if (!Utf8.IsValid(bytes))
+        {
+            return Fail(IoError.InvalidUtf8);
+        }
+
+        string? line = Utf8.Trusted(bytes);
+        return line;
+    }
+
+    private void Compact()
+    {
+        if (_start == 0)
+        {
+            return;
+        }
+
+        int kept = _end - _start;
+        for (int i = 0; i < kept; i++)
+        {
+            _buffer[i] = _buffer[_start + i];
+        }
+
+        _start = 0;
+        _end = kept;
+    }
+
     public Result ReadExactly(Span<byte> buffer)
     {
         int filled = 0;

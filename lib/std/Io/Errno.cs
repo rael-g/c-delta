@@ -5,6 +5,8 @@ internal static class Errno
     public const int Interrupted = 4;
 
 #if OS_WASI
+    private const int InvalidArgument = 28;
+    private const int IllegalSeek = 70;
     private const int NotPermitted = 63;
     private const int NoEntry = 44;
     private const int Input = 29;
@@ -25,6 +27,8 @@ internal static class Errno
     private const int NoBuffers = 42;
     private const int Quota = 19;
 #elif OS_MACOS || OS_FREEBSD
+    private const int InvalidArgument = 22;
+    private const int IllegalSeek = 29;
     private const int NotPermitted = 1;
     private const int NoEntry = 2;
     private const int Input = 5;
@@ -45,6 +49,8 @@ internal static class Errno
     private const int NoBuffers = 55;
     private const int Quota = 69;
 #else
+    private const int InvalidArgument = 22;
+    private const int IllegalSeek = 29;
     private const int NotPermitted = 1;
     private const int NoEntry = 2;
     private const int Input = 5;
@@ -82,7 +88,9 @@ internal static class Errno
         if (code == ProcessFilesFull || code == FileTableFull) return IoError.TooManyOpenFiles;
         if (code == NoMemory || code == NoBuffers) return IoError.SystemResources;
         if (code == Input) return IoError.InputOutput;
+        if (code == IllegalSeek) return IoError.Unseekable;
         return IoError.Unexpected;
     }
 
+    public static IoError ToSeekError(int code) => code == InvalidArgument ? IoError.InvalidSeek : ToError(code);
 }

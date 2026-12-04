@@ -6,27 +6,41 @@ Std.AllocError.OutOfMemory = 0
 Std.AssertError.Failed = 0
 Std.CollectionError.CapacityExceeded = 1
 Std.CollectionError.DuplicateKey = 0
+Std.FileAccess.Read = 1
+Std.FileAccess.ReadWrite = 3
+Std.FileAccess.Write = 2
+Std.FileMode.Append = 6
+Std.FileMode.Create = 2
+Std.FileMode.CreateNew = 1
+Std.FileMode.Open = 3
+Std.FileMode.OpenOrCreate = 4
+Std.FileMode.Truncate = 5
 Std.IoError.AccessDenied = 2
 Std.IoError.AlreadyExists = 1
 Std.IoError.BrokenPipe = 11
 Std.IoError.DirectoryNotEmpty = 5
-Std.IoError.EndOfStream = 16
+Std.IoError.EndOfStream = 18
 Std.IoError.FileBusy = 10
 Std.IoError.InputOutput = 14
 Std.IoError.InvalidName = 7
-Std.IoError.InvalidUtf8 = 18
+Std.IoError.InvalidSeek = 15
+Std.IoError.InvalidUtf8 = 20
 Std.IoError.IsDirectory = 3
 Std.IoError.NameTooLong = 6
 Std.IoError.NoSpaceLeft = 8
 Std.IoError.NotDirectory = 4
 Std.IoError.NotFound = 0
-Std.IoError.OutOfMemory = 19
+Std.IoError.OutOfMemory = 21
 Std.IoError.ReadOnlyFileSystem = 9
-Std.IoError.StreamTooLong = 17
+Std.IoError.StreamTooLong = 19
 Std.IoError.SystemResources = 13
 Std.IoError.TooManyOpenFiles = 12
-Std.IoError.Unexpected = 15
+Std.IoError.Unexpected = 17
+Std.IoError.Unseekable = 16
 Std.MathError.Overflow = 0
+Std.SeekOrigin.Begin = 0
+Std.SeekOrigin.Current = 1
+Std.SeekOrigin.End = 2
 Std.TextError.InvalidFormat = 0
 Std.TextError.InvalidUtf8 = 2
 Std.TextError.Overflow = 1
@@ -66,6 +80,9 @@ public CDelta.Result<int, Std.AllocError> Std.HashSet<T>.EnsureCapacity(int capa
 public CDelta.Result<int, Std.AllocError> Std.List<T>.EnsureCapacity(int capacity)
 public CDelta.Result<int> Std.BufferedReader<T>.Read(System.Span<byte> buffer)
 public CDelta.Result<int> Std.File.Read(System.Span<byte> buffer)
+public CDelta.Result<long, Std.IoError> Std.File.Length()
+public CDelta.Result<long, Std.IoError> Std.File.Seek(long offset, Std.SeekOrigin origin)
+public CDelta.Result<string?> Std.BufferedReader<T>.ReadLine()
 public Std.ArenaAllocator.ArenaAllocator(CDelta.IAllocator backing)
 public Std.BufferedReader<T>.BufferedReader(T inner, System.Span<byte> buffer)
 public Std.BufferedWriter<T>.BufferedWriter(T inner, System.Span<byte> buffer)
@@ -136,8 +153,11 @@ public byte* Std.FixedBufferAllocator._start
 public enum Std.AllocError
 public enum Std.AssertError
 public enum Std.CollectionError
+public enum Std.FileAccess
+public enum Std.FileMode
 public enum Std.IoError
 public enum Std.MathError
+public enum Std.SeekOrigin
 public enum Std.TextError
 public int Std.BufferedReader<T>._end
 public int Std.BufferedReader<T>._start
@@ -192,6 +212,7 @@ public static CDelta.Result<CDelta.Void, Std.AllocError> Std.Mem.Create<T>(CDelt
 public static CDelta.Result<CDelta.Void, Std.IoError> Std.File.Delete(string path)
 public static CDelta.Result<CDelta.Void, Std.IoError> Std.File.WriteAllBytes(string path, System.ReadOnlySpan<byte> bytes)
 public static CDelta.Result<Std.File, Std.IoError> Std.File.Create(string path)
+public static CDelta.Result<Std.File, Std.IoError> Std.File.Open(string path, Std.FileMode mode, Std.FileAccess access)
 public static CDelta.Result<Std.File, Std.IoError> Std.File.OpenRead(string path)
 public static CDelta.Result<System.Span<T>, Std.AllocError> Std.Mem.AllocSpan<T>(CDelta.IAllocator allocator, int length)
 public static CDelta.Result<System.Span<T>, Std.AllocError> Std.Mem.Dupe<T>(CDelta.IAllocator allocator, System.ReadOnlySpan<T> source)

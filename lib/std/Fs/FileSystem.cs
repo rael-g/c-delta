@@ -3,6 +3,7 @@ namespace Std;
 public unsafe partial struct File
 {
 #if OS_WASI
+    private const int ReadWriteAccess = 0x14000000;
     private const int ReadOnlyAccess = 0x04000000;
     private const int WriteOnlyAccess = 0x10000000;
     private const int CreateFlag = 0x1000;
@@ -10,6 +11,7 @@ public unsafe partial struct File
     private const int TruncateFlag = 0x8000;
     private const int CloseOnExecFlag = 0;
 #elif OS_MACOS
+    private const int ReadWriteAccess = 2;
     private const int ReadOnlyAccess = 0;
     private const int WriteOnlyAccess = 1;
     private const int CreateFlag = 0x200;
@@ -17,6 +19,7 @@ public unsafe partial struct File
     private const int TruncateFlag = 0x400;
     private const int CloseOnExecFlag = 0x1000000;
 #elif OS_FREEBSD
+    private const int ReadWriteAccess = 2;
     private const int ReadOnlyAccess = 0;
     private const int WriteOnlyAccess = 1;
     private const int CreateFlag = 0x200;
@@ -24,6 +27,7 @@ public unsafe partial struct File
     private const int TruncateFlag = 0x400;
     private const int CloseOnExecFlag = 0x100000;
 #else
+    private const int ReadWriteAccess = 2;
     private const int ReadOnlyAccess = 0;
     private const int WriteOnlyAccess = 1;
     private const int CreateFlag = 0x40;
@@ -32,11 +36,27 @@ public unsafe partial struct File
     private const int CloseOnExecFlag = 0x80000;
 #endif
     private const int NewFilePermissions = 0x1B6;
-    private const int FromEnd = 2;
-    private const int FromStart = 0;
     private const int CopyBufferSize = 4096;
 
 #if OS_WINDOWS || OS_FREESTANDING
+    public static Result<File, IoError> Open(string path, FileMode mode, FileAccess access)
+    {
+        CompileError("File needs a POSIX system"u8);
+        return default;
+    }
+
+    public Result<long, IoError> Seek(long offset, SeekOrigin origin)
+    {
+        CompileError("File needs a POSIX system"u8);
+        return default;
+    }
+
+    public Result<long, IoError> Length()
+    {
+        CompileError("File needs a POSIX system"u8);
+        return default;
+    }
+
     public static Result<File, IoError> OpenRead(string path)
     {
         CompileError("File needs a POSIX system"u8);
@@ -76,6 +96,79 @@ public unsafe partial struct File
     [DllImport("c")]
     private static extern long lseek(int descriptor, long offset, int origin);
 
+    public static Result<File, IoError> Open(string path, FileMode mode, FileAccess access)
+    {
+        RequireCompatible(mode, access);
+        int flags = AccessFlags(access) | ModeFlags(mode);
+        File file = OpenWith(path, flags).Try();
+        if (mode == FileMode.Append)
+        {
+            if (!file.Seek(0, SeekOrigin.End).TryGet(out _, out IoError error))
+            {
+                file.Dispose();
+                return error;
+            }
+        }
+
+        return file;
+    }
+
+    public Result<long, IoError> Seek(long offset, SeekOrigin origin)
+    {
+        if ((uint)origin > (uint)SeekOrigin.End)
+        {
+            Defect.Illegal("seek origin is not a member of SeekOrigin"u8);
+        }
+
+        long position = lseek((int)Handle, offset, (int)origin);
+        if (position < 0)
+        {
+            return Errno.ToSeekError(CInterop.Errno());
+        }
+
+        return position;
+    }
+
+    public Result<long, IoError> Length()
+    {
+        long position = Seek(0, SeekOrigin.Current).Try();
+        long length = Seek(0, SeekOrigin.End).Try();
+        _ = Seek(position, SeekOrigin.Begin).Try();
+        return length;
+    }
+
+    private static void RequireCompatible(FileMode mode, FileAccess access)
+    {
+        if (mode < FileMode.CreateNew || mode > FileMode.Append || access < FileAccess.Read || access > FileAccess.ReadWrite)
+        {
+            Defect.Illegal("file mode or access is not a member of its enum"u8);
+        }
+
+        bool writes = access != FileAccess.Read;
+        bool needsWrite = mode != FileMode.Open && mode != FileMode.OpenOrCreate;
+        if (needsWrite && !writes)
+        {
+            Defect.Illegal("this file mode needs write access"u8);
+        }
+
+        if (mode == FileMode.Append && access != FileAccess.Write)
+        {
+            Defect.Illegal("append mode excludes read access"u8);
+        }
+    }
+
+    private static int AccessFlags(FileAccess access) =>
+        access == FileAccess.Read ? ReadOnlyAccess : access == FileAccess.Write ? WriteOnlyAccess : ReadWriteAccess;
+
+    private static int ModeFlags(FileMode mode)
+    {
+        if (mode == FileMode.CreateNew) return CreateFlag | ExclusiveFlag;
+        if (mode == FileMode.Create) return CreateFlag | TruncateFlag;
+        if (mode == FileMode.Truncate) return TruncateFlag;
+        if (mode == FileMode.OpenOrCreate || mode == FileMode.Append) return CreateFlag;
+        return 0;
+    }
+
     public static Result<File, IoError> OpenRead(string path)
     {
         return OpenWith(path, ReadOnlyAccess);
@@ -106,11 +199,7 @@ public unsafe partial struct File
     {
         File file = OpenRead(path).Try();
         Defer(() => file.Dispose());
-        long length = lseek((int)file.Handle, 0, FromEnd);
-        if (length < 0 || lseek((int)file.Handle, 0, FromStart) < 0)
-        {
-            return Errno.ToError(CInterop.Errno());
-        }
+        long length = file.Length().Try();
 
         if (length > int.MaxValue)
         {

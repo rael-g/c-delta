@@ -17,6 +17,8 @@ public enum IoError
     TooManyOpenFiles,
     SystemResources,
     InputOutput,
+    InvalidSeek,
+    Unseekable,
     Unexpected,
     EndOfStream,
     StreamTooLong,
