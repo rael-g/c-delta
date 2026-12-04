@@ -157,7 +157,6 @@ public sealed partial class Instantiator
 
         FunctionId thunk = DeclareThunk(key, target, expected, method);
         _bound.Add(key, thunk);
-        _rootInstances.Add(thunk);
         return thunk;
     }
 
