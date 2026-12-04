@@ -94,6 +94,8 @@ end to end tests.
 ## Commands
 
 ```bash
+eng/check.sh
+eng/ci.sh
 dotnet build CDelta.slnx
 dotnet test CDelta.slnx
 tests/conformance/run.sh [--mode Debug] [--filter errors/]

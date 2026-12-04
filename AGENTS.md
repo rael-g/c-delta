@@ -55,6 +55,8 @@ design (D127).
 - Do not change `docs/` except typos, broken links and the binding support table of
   `docs/compiler/frontend-csharp.md`. Answers arrive as commits that change the documents.
 - A milestone is done when its acceptance criteria pass and `eng/ci.sh` exits `0`.
+- `eng/check.sh` passes before every commit; `eng/ci.sh` runs before every push, through the hook
+  ([docs/compiler/engineering.md](docs/compiler/engineering.md#ci)).
 
 ## Layout
 
@@ -69,6 +71,8 @@ design (D127).
 ## Commands
 
 ```bash
+eng/check.sh
+eng/ci.sh
 dotnet build CDelta.slnx
 dotnet test CDelta.slnx
 tests/conformance/run.sh
