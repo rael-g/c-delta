@@ -13,14 +13,17 @@ else
     done
 fi
 
-failed=0
-for name in "${cases[@]}"; do
-    if (cd "$root/tests/e2e/$name" && bash test.sh); then
+run_case() {
+    local name="$1" output status=ok
+    output="$(cd "$root/tests/e2e/$name" && bash test.sh 2>&1)" || status=FAIL
+    if [[ "$status" == ok ]]; then
         echo "ok   $name"
     else
-        echo "FAIL $name"
-        failed=1
+        printf '%s\nFAIL %s\n' "$output" "$name"
+        return 1
     fi
-done
+}
 
-exit "$failed"
+export root
+export -f run_case
+printf '%s\n' "${cases[@]}" | xargs -P "$(nproc)" -I {} bash -c 'run_case "$1"' run_case {}
