@@ -688,13 +688,30 @@ public sealed partial class Instantiator
         key = ImplKey(concrete, interfaceNode);
         Dictionary<string, ImplDecl> impls = Impls();
         bindings = [];
-        if (!impls.TryGetValue(key, out ImplDecl impl) && !TryMatchGeneric(concrete, interfaceNode, out impl, out bindings))
+        if (!impls.TryGetValue(key, out ImplDecl impl) && !TryMatchGeneric(concrete, interfaceNode.A, key, out impl, out bindings))
         {
             throw new InvalidOperationException("no impl of " + key + " was found");
         }
 
         return impl;
     }
+
+    private bool TryFindImpl(TypeId concrete, TypeNode contract, out ImplDecl impl, out Dictionary<int, TypeId> bindings)
+    {
+        string interfaceKey = _destination.Text(_destination.Interfaces[contract.A].Key);
+        string key = ImplKey(concrete, interfaceKey, IrTypes.StructTypeArgs(_destination, contract).Select(argument => new TypeId(argument)));
+        bindings = [];
+        if (Impls().TryGetValue(key, out impl))
+        {
+            return true;
+        }
+
+        int declared = SourceInterface(interfaceKey);
+        return declared >= 0 && TryMatchGeneric(concrete, declared, key, out impl, out bindings);
+    }
+
+    private int SourceInterface(string key) =>
+        Enumerable.Range(0, _source.Interfaces.Count).FirstOrDefault(index => _source.Text(_source.Interfaces[index].Key) == key, -1);
 
     private static Rvalue Blank(int impl) => default(Rvalue) with { Kind = RvalueKind.DynMake, Callee = CalleeKind.Direct, Aux = impl };
 
@@ -757,7 +774,7 @@ public sealed partial class Instantiator
         };
     }
 
-    private (FunctionId Method, List<TypeId> Arguments) ResolveConstrained(Rvalue rvalue)
+    private (FunctionId Function, List<TypeId> Arguments) ResolveConstrained(Rvalue rvalue)
     {
         ConstrainedRef reference = _source.ConstrainedRefs[rvalue.CalleeId];
         TypeId concrete = _remap.Bindings![reference.Param.Index];
@@ -765,6 +782,18 @@ public sealed partial class Instantiator
         ImplDecl impl = FindImpl(concrete, interfaceNode, out Dictionary<int, TypeId> bindings, out string key);
 
         string method = _source.Text(reference.Method);
+        if (ImplementingMethod(impl, bindings, method) is not { } found)
+        {
+            throw new InvalidOperationException("the impl " + key + " has no method " + method);
+        }
+
+        found.Arguments.AddRange(IrTypes.CallTypeArgs(_source, rvalue).Select(argument => _remap.Type(new TypeId(argument))));
+        _resolvedToDefault = IsDefaultFunction(found.Function);
+        return found;
+    }
+
+    private (FunctionId Function, List<TypeId> Arguments)? ImplementingMethod(ImplDecl impl, Dictionary<int, TypeId> bindings, string method)
+    {
         for (int i = 0; i < impl.Methods.Count; i++)
         {
             ImplMethod item = _source.ImplMethods[impl.Methods.Start + i];
@@ -782,12 +811,10 @@ public sealed partial class Instantiator
             }
 
             _remap.Bindings = saved;
-            arguments.AddRange(IrTypes.CallTypeArgs(_source, rvalue).Select(argument => _remap.Type(new TypeId(argument))));
-            _resolvedToDefault = IsDefaultFunction(item.Function);
             return (item.Function, arguments);
         }
 
-        throw new InvalidOperationException("the impl " + key + " has no method " + method);
+        return null;
     }
 
     private Dictionary<string, ImplDecl> Impls()
@@ -833,7 +860,7 @@ public sealed partial class Instantiator
         };
     }
 
-    private bool TryMatchGeneric(TypeId concrete, TypeNode interfaceNode, out ImplDecl found, out Dictionary<int, TypeId> bindings)
+    private bool TryMatchGeneric(TypeId concrete, int contract, string wanted, out ImplDecl found, out Dictionary<int, TypeId> bindings)
     {
         found = default;
         bindings = [];
@@ -843,12 +870,11 @@ public sealed partial class Instantiator
             return false;
         }
 
-        string wanted = ImplKey(concrete, interfaceNode);
         foreach (ImplDecl impl in _genericImpls)
         {
             TypeNode implNode = _source.Types[impl.Type.Index];
             TypeNode implInterface = _source.Types[impl.Interface.Index];
-            if (implNode.Kind != TypeKind.Struct || implNode.A != origin.Source.Index || implInterface.A != interfaceNode.A)
+            if (implNode.Kind != TypeKind.Struct || implNode.A != origin.Source.Index || implInterface.A != contract)
             {
                 continue;
             }
@@ -895,11 +921,9 @@ public sealed partial class Instantiator
         return same;
     }
 
-    private string ImplKey(TypeId type, TypeNode interfaceNode)
-    {
-        IEnumerable<string> arguments = IrTypes.StructTypeArgs(_source, interfaceNode)
-            .Select(argument => IrPrinter.TypeText(_destination, _remap.Type(new TypeId(argument))));
-        return IrPrinter.TypeText(_destination, type) + " : " + _source.Text(_source.Interfaces[interfaceNode.A].Key)
-            + "<" + string.Join(", ", arguments) + ">";
-    }
+    private string ImplKey(TypeId type, TypeNode interfaceNode) =>
+        ImplKey(type, _source.Text(_source.Interfaces[interfaceNode.A].Key), IrTypes.StructTypeArgs(_source, interfaceNode).Select(argument => _remap.Type(new TypeId(argument))));
+
+    private string ImplKey(TypeId type, string interfaceKey, IEnumerable<TypeId> arguments) =>
+        IrPrinter.TypeText(_destination, type) + " : " + interfaceKey + "<" + string.Join(", ", arguments.Select(argument => IrPrinter.TypeText(_destination, argument))) + ">";
 }

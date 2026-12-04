@@ -23,6 +23,7 @@ internal sealed partial class Interpreter
     private const string DeclaringMember = "declaring";
     private const string IndexMember = "index";
     private const string NoSuchMember = "the type has no such member";
+    private const string NotImplemented = "the type does not implement this interface";
 
     private enum ReflectedPassing
     {
@@ -111,31 +112,33 @@ internal sealed partial class Interpreter
 
     private List<Dictionary<string, Value>> MethodsOf(TypeId type, TypeId slice)
     {
-        var items = new List<Dictionary<string, Value>>();
         TypeNode node = _module.Types[type.Index];
-        if (node.Kind != TypeKind.Struct)
-        {
-            return items;
-        }
+        return node.Kind != TypeKind.Struct
+            ? []
+            : MethodItems(type, slice, _host.MethodsOf(new StructId(node.A)).Select((method, index) => (index, method)));
+    }
 
-        IReadOnlyList<ReflectedMethod> methods = _host.MethodsOf(new StructId(node.A));
+    private Value ImplementationMember(TypeId type, TypeId contract, TypeId slice, SourceSpan span) =>
+        _host.Implementation(type, contract) is { } methods
+            ? Described(slice, MethodItems(type, slice, methods))
+            : throw new ComptimeError(DiagnosticCode.CD4015, NotImplemented, span);
+
+    private List<Dictionary<string, Value>> MethodItems(TypeId type, TypeId slice, IEnumerable<(int Index, ReflectedMethod Method)> methods)
+    {
         StructDecl info = _module.Structs[_module.Types[_module.Types[slice.Index].A].A];
-        for (int i = 0; i < methods.Count; i++)
-        {
-            ReflectedMethod method = methods[i];
-            items.Add(new Dictionary<string, Value>
+        return
+        [
+            .. methods.Select(entry => new Dictionary<string, Value>
             {
-                [NameMember] = ByteSlice(System.Text.Encoding.UTF8.GetBytes(method.Name)),
-                [IsStaticMember] = Scalars.Encode(method.IsStatic ? 1 : 0, 1),
-                [ReturnTypeMember] = _memory.TypeHandle(method.Return.Index),
-                [ParametersMember] = ParametersOf(FieldType(info, ParametersMember), method),
-                [AttributesMember] = Attributed(FieldType(info, AttributesMember), method.Attributes),
+                [NameMember] = ByteSlice(System.Text.Encoding.UTF8.GetBytes(entry.Method.Name)),
+                [IsStaticMember] = Scalars.Encode(entry.Method.IsStatic ? 1 : 0, 1),
+                [ReturnTypeMember] = _memory.TypeHandle(entry.Method.Return.Index),
+                [ParametersMember] = ParametersOf(FieldType(info, ParametersMember), entry.Method),
+                [AttributesMember] = Attributed(FieldType(info, AttributesMember), entry.Method.Attributes),
                 [DeclaringMember] = _memory.TypeHandle(type.Index),
-                [IndexMember] = Scalars.Encode(i, SliceLengthSize),
-            });
-        }
-
-        return items;
+                [IndexMember] = Scalars.Encode(entry.Index, SliceLengthSize),
+            }),
+        ];
     }
 
     private TypeId FieldType(StructDecl declaration, string name) =>

@@ -14,6 +14,8 @@ public interface IComptimeHost
 
     IReadOnlyList<ReflectedMethod> MethodsOf(StructId structure);
 
+    IReadOnlyList<(int Index, ReflectedMethod Method)>? Implementation(TypeId type, TypeId contract);
+
     FunctionId Bind(StructId declaring, int method, TypeId delegateType, SourceSpan span);
 
     void Unbound(SourceSpan span);

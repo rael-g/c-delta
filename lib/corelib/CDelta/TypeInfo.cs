@@ -28,6 +28,10 @@ public readonly struct TypeInfo
 
     public TypeInfo Element() => throw null;
 
+    public bool Implements(Type interfaceType) => throw null;
+
+    public ReadOnlySpan<MethodInfo> Implementation(Type interfaceType) => throw null;
+
     public static bool operator ==(TypeInfo left, TypeInfo right) => throw null;
 
     public static bool operator !=(TypeInfo left, TypeInfo right) => throw null;

@@ -1616,7 +1616,9 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
         {
             return target.Name == "Of"
                 ? _f.Const(_builder.TypeConstant(frontend.Types.Map(target.TypeArguments[0], location), TypeKind.ComptimeTypeInfo))
-                : TypeInfoMember(target.Name, target.ReturnType, invocation.Instance!, span);
+                : target.Name is "Implements" or "Implementation"
+                    ? LowerImplementationQuery(invocation, span)
+                    : TypeInfoMember(target.Name, target.ReturnType, invocation.Instance!, span);
         }
 
         if (target is { Name: "Value", ContainingType: { Name: TypeMapper.ArgumentInfoName, ContainingNamespace.Name: "CDelta" } })
@@ -1819,6 +1821,16 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
         frame = CapturedFrame(flow.Syntax, location);
         string key = frontend.KeyOf(method) + "/lambda" + _lambdaCount++;
         return frontend.Closures.Lambda(lambda, key, location, _cfg.GetAnonymousFunctionControlFlowGraph(flow), frame);
+    }
+
+    private OperandId LowerImplementationQuery(IInvocationOperation invocation, SourceSpan span)
+    {
+        IMethodSymbol target = invocation.TargetMethod;
+        TypeId result = frontend.Types.Map(target.ReturnType, invocation.Syntax.GetLocation());
+        OperandId described = LowerValue(invocation.Instance!);
+        OperandId contract = LowerValue(invocation.Arguments[0].Value);
+        string intrinsic = IrTyper.TypeInfoPrefix + target.Name.ToLowerInvariant();
+        return Emit(result, _f.Intrinsic(intrinsic, [described, contract]), span);
     }
 
     private OperandId TypeInfoMember(string name, ITypeSymbol result, IOperation described, SourceSpan span)

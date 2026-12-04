@@ -331,6 +331,12 @@ internal sealed partial class Interpreter
                 or IrTyper.TypeInfoMethodsIntrinsic:
                 var described = new TypeId(_memory.ResolveType(Operand(body, frame, body.Args[rvalue.Args.Start], span), span));
                 return TypeInfoMember(name, described, IrTyper.OfRvalue(_module, body, id), span);
+            case IrTyper.TypeInfoImplementsIntrinsic or IrTyper.TypeInfoImplementationIntrinsic:
+                var subject = new TypeId(_memory.ResolveType(Operand(body, frame, body.Args[rvalue.Args.Start], span), span));
+                var contract = new TypeId(_memory.ResolveType(Operand(body, frame, body.Args[rvalue.Args.Start + 1], span), span));
+                return name == IrTyper.TypeInfoImplementsIntrinsic
+                    ? Scalars.Encode(_host.Implementation(subject, contract) is null ? 0 : 1, 1)
+                    : ImplementationMember(subject, contract, IrTyper.OfRvalue(_module, body, id), span);
             case IrTyper.MethodInfoAsIntrinsic:
                 Value method = Operand(body, frame, body.Args[rvalue.Args.Start], span);
                 return BoundDelegate(method, IrTyper.OfOperand(_module, body, body.Args[rvalue.Args.Start]), IrTyper.OfRvalue(_module, body, id), span);

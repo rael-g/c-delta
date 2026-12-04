@@ -33,6 +33,8 @@ public static class IrTyper
     public const string TypeInfoMembersIntrinsic = TypeInfoPrefix + "members";
     public const string TypeInfoAttributesIntrinsic = TypeInfoPrefix + "attributes";
     public const string TypeInfoMethodsIntrinsic = TypeInfoPrefix + "methods";
+    public const string TypeInfoImplementsIntrinsic = TypeInfoPrefix + "implements";
+    public const string TypeInfoImplementationIntrinsic = TypeInfoPrefix + "implementation";
     public const string MethodInfoPrefix = "methodinfo.";
     public const string MethodInfoAsIntrinsic = MethodInfoPrefix + "as";
     public const string TypeInfoTypeArgumentsIntrinsic = TypeInfoPrefix + "typeargs";
@@ -269,7 +271,7 @@ public static class IrTyper
                         return SliceOfStruct(module, EnumMemberInfoKey);
                     case TypeInfoAttributesIntrinsic:
                         return SliceOfStruct(module, AttributeInfoKey);
-                    case TypeInfoMethodsIntrinsic:
+                    case TypeInfoMethodsIntrinsic or TypeInfoImplementationIntrinsic:
                         return SliceOfStruct(module, MethodInfoKey);
                     case MethodInfoAsIntrinsic:
                         Operand delegated = body.Operands[body.Args[r.Args.Start + 1].Index];
@@ -280,7 +282,7 @@ public static class IrTyper
                         return module.Type(new TypeNode(TypeKind.Slice, TypeFlags.Const, module.Type(new TypeNode(TypeKind.U8, TypeFlags.None, 0, 0)).Index, 0));
                     case TypeInfoSizeIntrinsic or TypeInfoAlignmentIntrinsic:
                         return i32;
-                    case TypeInfoSignedIntrinsic:
+                    case TypeInfoSignedIntrinsic or TypeInfoImplementsIntrinsic:
                         return boolean;
                     case TypeInfoTypeArgumentsIntrinsic:
                         var types = new ModuleBuilder(module);

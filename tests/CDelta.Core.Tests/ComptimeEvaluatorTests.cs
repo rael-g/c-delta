@@ -12,6 +12,8 @@ public sealed class ComptimeEvaluatorTests
     {
         public IReadOnlyList<ReflectedMethod> MethodsOf(StructId structure) => [];
 
+        public IReadOnlyList<(int Index, ReflectedMethod Method)>? Implementation(TypeId type, TypeId contract) => null;
+
         public FunctionId Bind(StructId declaring, int method, TypeId delegateType, SourceSpan span) => FunctionId.None;
 
         public void Unbound(SourceSpan span)

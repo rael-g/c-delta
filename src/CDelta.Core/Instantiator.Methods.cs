@@ -12,18 +12,51 @@ public sealed partial class Instantiator
 
     private readonly Dictionary<StructId, List<(FunctionId Source, ReflectedMethod Method)>> _methods = [];
     private readonly Dictionary<string, FunctionId> _bound = [];
+    private readonly List<(FunctionId Source, IReadOnlyList<TypeId> Arguments)> _implementing = [];
     private readonly HashSet<SourceSpan> _unbound = [];
 
     IReadOnlyList<ReflectedMethod> IComptimeHost.MethodsOf(StructId structure) => [.. Listed(structure).Select(entry => entry.Method)];
+
+    IReadOnlyList<(int Index, ReflectedMethod Method)>? IComptimeHost.Implementation(TypeId type, TypeId contract)
+    {
+        TypeNode wanted = _destination.Types[contract.Index];
+        if (wanted.Kind == TypeKind.Dyn)
+        {
+            wanted = _destination.Types[wanted.A];
+        }
+
+        if (wanted.Kind != TypeKind.Interface || !TryFindImpl(type, wanted, out ImplDecl impl, out Dictionary<int, TypeId> bindings))
+        {
+            return null;
+        }
+
+        InterfaceDecl declaration = _source.Interfaces[SourceInterface(_destination.Text(_destination.Interfaces[wanted.A].Key))];
+        var found = new List<(int Index, ReflectedMethod Method)>();
+        for (int i = 0; i < declaration.Methods.Count; i++)
+        {
+            string name = _source.Text(_source.InterfaceMethods[declaration.Methods.Start + i].Name);
+            if (ImplementingMethod(impl, bindings, name) is not { } method)
+            {
+                continue;
+            }
+
+            _implementing.Add((method.Function, method.Arguments));
+            found.Add((-_implementing.Count, Reflect(method.Function, method.Arguments)));
+        }
+
+        return found;
+    }
 
     void IComptimeHost.Unbound(SourceSpan span) => _unbound.Add(span);
 
     FunctionId IComptimeHost.Bind(StructId declaring, int method, TypeId delegateType, SourceSpan span)
     {
-        (FunctionId source, ReflectedMethod reflected) = Listed(declaring)[method];
         Dictionary<int, TypeId>? saved = _remap.Bindings;
         int depth = _depth;
-        IReadOnlyList<TypeId> typeArguments = ((IComptimeHost)this).TypeArgumentsOf(declaring);
+        (FunctionId source, IReadOnlyList<TypeId> typeArguments) = method < 0
+            ? _implementing[-method - 1]
+            : (Listed(declaring)[method].Source, ((IComptimeHost)this).TypeArgumentsOf(declaring));
+        ReflectedMethod reflected = method < 0 ? Reflect(source, typeArguments) : Listed(declaring)[method].Method;
         FunctionId target = reflected.Parameters.Any(parameter => parameter.IsComptime)
             ? throw new ComptimeError(DiagnosticCode.CD4011, UnboundMethod, span)
             : Reach(source, typeArguments);

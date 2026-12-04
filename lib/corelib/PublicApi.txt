@@ -179,6 +179,7 @@ public System.Index.Index(int value, bool fromEnd = false)
 public System.Nullable<T>.Nullable(T value)
 public System.ParamArrayAttribute.ParamArrayAttribute()
 public System.Range.Range(System.Index start, System.Index end)
+public System.ReadOnlySpan<CDelta.MethodInfo> CDelta.TypeInfo.Implementation(System.Type interfaceType)
 public System.ReadOnlySpan<T> System.ReadOnlySpan<T>.Slice(int start)
 public System.ReadOnlySpan<T> System.ReadOnlySpan<T>.Slice(int start, int length)
 public System.ReadOnlySpan<T>.Enumerator System.ReadOnlySpan<T>.GetEnumerator()
@@ -269,6 +270,7 @@ public bool CDelta.Result<T, E>.IsError { get; }
 public bool CDelta.Result<T, E>.TryGet(out T value, out E error)
 public bool CDelta.Result<T>.IsError { get; }
 public bool CDelta.Result<T>.TryGet(out T value, out CDelta.Error error)
+public bool CDelta.TypeInfo.Implements(System.Type interfaceType)
 public bool System.AttributeUsageAttribute.AllowMultiple { get; set; }
 public bool System.AttributeUsageAttribute.Inherited { get; set; }
 public bool System.Collections.Generic.EqualityComparer<T>.Equals(T x, T y)
