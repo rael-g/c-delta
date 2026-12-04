@@ -25,6 +25,26 @@ static class Program
         return 0;
     }
 
+    static int Walk()
+    {
+        if (!Directory.EnumerateFileSystemEntries("tree").TryGet(out Directory.Enumerator entries, out _)) return 13;
+        Defer(() => entries.Dispose());
+        int files = 0;
+        int directories = 0;
+        while (true)
+        {
+            if (!entries.Next().TryGet(out DirectoryEntry? next, out _)) return 14;
+            if (next is not { } entry) break;
+            if (entry.Kind == FileKind.File && entry.Name == "a") files++;
+            if (entry.Kind == FileKind.Directory && entry.Name == "inner") directories++;
+        }
+
+        if (!File.GetStatus("tree/a").TryGet(out FileStatus status, out _) || status.Kind != FileKind.File || status.Length != 5) return 20;
+        if (!File.GetStatus("tree").TryGet(out FileStatus whole, out _) || whole.Kind != FileKind.Directory) return 21;
+        if (!File.GetStatus("tree/none").IsError) return 22;
+        return files == 1 && directories == 1 ? 0 : 15;
+    }
+
     static int Remove()
     {
         if (!Is(Directory.Delete("tree", false), IoError.DirectoryNotEmpty)) return 16;
@@ -37,6 +57,8 @@ static class Program
     {
         int files = Files();
         if (files != 0) return files;
+        int walked = Walk();
+        if (walked != 0) return walked;
         return Remove();
     }
 }

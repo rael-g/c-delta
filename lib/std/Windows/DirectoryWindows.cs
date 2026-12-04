@@ -67,10 +67,30 @@ public static unsafe partial class Directory
         return default;
     }
 
-    public static bool Exists(string path)
+    public static bool Exists(string path) => File.GetStatus(path).TryGet(out FileStatus status, out _) && status.Kind == FileKind.Directory;
+
+    public static Result<Enumerator, IoError> EnumerateFileSystemEntries(string path)
     {
         ushort* name = stackalloc ushort[WideText.Capacity];
-        return !WideText.Terminate(path, name).IsError && IsDirectory(name);
+        int length = WideText.Terminate(path, name).Try();
+        if (length + PatternLength >= WideText.Capacity)
+        {
+            return IoError.NameTooLong;
+        }
+
+        name[length] = Backslash;
+        name[length + 1] = Wildcard;
+        name[length + PatternLength] = 0;
+        Enumerator entries = default;
+        nint search = Win32.FindFirstFileW(name, entries._found);
+        if (search == Win32.InvalidHandle)
+        {
+            return Win32.LastError();
+        }
+
+        entries._search = search;
+        entries._waiting = true;
+        return entries;
     }
 
     public static Result<Void, IoError> Delete(string path, bool recursive)
@@ -204,6 +224,64 @@ public static unsafe partial class Directory
 
                 return Win32.Error(code);
             }
+        }
+    }
+
+    public unsafe struct Enumerator : IDisposable
+    {
+        public nint _search;
+        public bool _waiting;
+        public fixed uint _found[148];
+        public fixed byte _name[780];
+
+        public Result<DirectoryEntry?, IoError> Next()
+        {
+            fixed (uint* found = _found)
+            {
+                while (true)
+                {
+                    if (!_waiting && Win32.FindNextFileW(_search, found) == 0)
+                    {
+                        uint code = Win32.GetLastError();
+                        if (code == Win32.NoMoreFiles)
+                        {
+                            DirectoryEntry? end = null;
+                            return end;
+                        }
+
+                        return Win32.Error(code);
+                    }
+
+                    _waiting = false;
+                    ushort* units = (ushort*)((byte*)found + FoundNameOffset);
+                    if (units[0] == Dot && (units[1] == 0 || (units[1] == Dot && units[PatternLength] == 0)))
+                    {
+                        continue;
+                    }
+
+                    int count = 0;
+                    while (units[count] != 0)
+                    {
+                        count++;
+                    }
+
+                    uint attributes = found[FoundAttributeWord];
+                    FileKind kind = (attributes & Win32.ReparseAttribute) != 0 ? FileKind.SymbolicLink
+                        : (attributes & Win32.DirectoryAttribute) != 0 ? FileKind.Directory
+                        : FileKind.File;
+                    fixed (byte* name = _name)
+                    {
+                        int length = WideText.Decode(units, count, name);
+                        DirectoryEntry? entry = new DirectoryEntry { Name = Utf8.Trusted(new Span<byte>(name, length)), Kind = kind };
+                        return entry;
+                    }
+                }
+            }
+        }
+
+        public void Dispose()
+        {
+            _ = Win32.FindClose(_search);
         }
     }
 }

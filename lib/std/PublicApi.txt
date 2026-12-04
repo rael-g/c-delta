@@ -84,6 +84,7 @@ public CDelta.Result<CDelta.Void, Std.CollectionError> Std.List<T>.AddWithinCapa
 public CDelta.Result<CDelta.Void, Std.IoError> Std.Process.Kill()
 public CDelta.Result<CDelta.Void, Std.IoError> Std.Process.WaitForExit()
 public CDelta.Result<Std.CString, Std.AllocError> Std.CInterop.extension(string).ToCString(CDelta.IAllocator allocator)
+public CDelta.Result<Std.DirectoryEntry?, Std.IoError> Std.Directory.Enumerator.Next()
 public CDelta.Result<Std.FileStatus, Std.IoError> Std.File.GetStatus()
 public CDelta.Result<System.Span<byte>> Std.ArenaAllocator.Alloc(nuint size, nuint alignment)
 public CDelta.Result<System.Span<byte>> Std.ArenaAllocator.Resize(System.Span<byte> memory, nuint size, nuint alignment)
@@ -130,6 +131,7 @@ public Std.File Std.Process.StandardError
 public Std.File Std.Process.StandardInput
 public Std.File Std.Process.StandardOutput
 public Std.File Std._FmtSink._stream
+public Std.FileKind Std.DirectoryEntry.Kind
 public Std.FileKind Std.FileStatus.Kind
 public Std.FixedBufferAllocator.FixedBufferAllocator(System.Span<byte> buffer)
 public Std.Fmt.extension(string)
@@ -315,9 +317,12 @@ public static CDelta.Result<CDelta.Void, Std.IoError> Std.File.Delete(string pat
 public static CDelta.Result<CDelta.Void, Std.IoError> Std.File.Move(string sourceFileName, string destFileName)
 public static CDelta.Result<CDelta.Void, Std.IoError> Std.File.WriteAllBytes(string path, System.ReadOnlySpan<byte> bytes)
 public static CDelta.Result<CDelta.Void, Std.IoError> Std.File.WriteAllText(string path, string contents)
+public static CDelta.Result<Std.Directory.Enumerator, Std.IoError> Std.Directory.EnumerateFileSystemEntries(string path)
+public static CDelta.Result<Std.Directory.Enumerator, Std.IoError> Std.Directory.Enumerator.Open(byte* path)
 public static CDelta.Result<Std.File, Std.IoError> Std.File.Create(string path)
 public static CDelta.Result<Std.File, Std.IoError> Std.File.Open(string path, Std.FileMode mode, Std.FileAccess access)
 public static CDelta.Result<Std.File, Std.IoError> Std.File.OpenRead(string path)
+public static CDelta.Result<Std.FileStatus, Std.IoError> Std.File.GetStatus(string path)
 public static CDelta.Result<Std.Process, Std.IoError> Std.Process.Start(CDelta.IAllocator allocator, in Std.ProcessStartInfo startInfo, System.ReadOnlySpan<string> arguments)
 public static CDelta.Result<System.Span<T>, Std.AllocError> Std.Mem.AllocSpan<T>(CDelta.IAllocator allocator, int length)
 public static CDelta.Result<System.Span<T>, Std.AllocError> Std.Mem.Dupe<T>(CDelta.IAllocator allocator, System.ReadOnlySpan<T> source)
@@ -394,6 +399,7 @@ public static void Std.Mem.FreeSpan<T>(CDelta.IAllocator allocator, System.ReadO
 public static void Std.Mem.Set<T>(System.Span<T> destination, T value)
 public static void Std.Mem.Swap<T>(ref T a, ref T b)
 public static void Std.Process.Exit(int code)
+public string Std.DirectoryEntry.Name
 public string Std.ProcessStartInfo.FileName
 public string Std.Text.extension(string).Trim()
 public string Std.Text.extension(string).TrimEnd()
@@ -413,6 +419,8 @@ public struct Std.Dictionary<TKey, TValue, TComparer> where TComparer : System.C
 public struct Std.Dictionary<TKey, TValue, TComparer>.Enumerator
 public struct Std.Dictionary<TKey, TValue> : interface System.IDisposable
 public struct Std.Dictionary<TKey, TValue>.Enumerator
+public struct Std.Directory.Enumerator : interface System.IDisposable
+public struct Std.DirectoryEntry
 public struct Std.File : interface Std.IReader, interface Std.IWriter, interface System.IDisposable
 public struct Std.FileStatus
 public struct Std.FixedBufferAllocator : interface CDelta.IAllocator
@@ -439,6 +447,7 @@ public void Std.Dictionary<TKey, TValue, TComparer>.Clear()
 public void Std.Dictionary<TKey, TValue, TComparer>.Dispose()
 public void Std.Dictionary<TKey, TValue>.Clear()
 public void Std.Dictionary<TKey, TValue>.Dispose()
+public void Std.Directory.Enumerator.Dispose()
 public void Std.File.Dispose()
 public void Std.FixedBufferAllocator.Free(System.ReadOnlySpan<byte> memory)
 public void Std.FixedBufferAllocator.Reset()
@@ -461,3 +470,4 @@ public void Std._FmtSink.Reject(CDelta.Result failure)
 public void Std._FmtSink.Repeat(byte value, int count)
 public void* Std.ArenaAllocator._newest
 public void* Std.DebugAllocator._newest
+public void* Std.Directory.Enumerator._stream

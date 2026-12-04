@@ -134,16 +134,21 @@ public unsafe partial struct File
         return default;
     }
 
-    public static bool Exists(string path)
+    public static bool Exists(string path) => GetStatus(path).TryGet(out FileStatus status, out _) && status.Kind != FileKind.Directory;
+
+    public static Result<FileStatus, IoError> GetStatus(string path)
     {
         ushort* name = stackalloc ushort[WideText.Capacity];
-        if (WideText.Terminate(path, name).IsError)
+        _ = WideText.Terminate(path, name).Try();
+        nint handle = Win32.CreateFileW(name, Win32.ReadAttributes, Win32.ShareAll, null, Win32.OpenExisting, Win32.BackupSemantics, 0);
+        if (handle == Win32.InvalidHandle)
         {
-            return false;
+            return Win32.LastError();
         }
 
-        uint attributes = Win32.GetFileAttributesW(name);
-        return attributes != Win32.NoAttributes && (attributes & Win32.DirectoryAttribute) == 0;
+        var opened = new File { Handle = handle };
+        Defer(() => opened.Dispose());
+        return opened.GetStatus();
     }
 
     public static Result<Void, IoError> Move(string sourceFileName, string destFileName)
@@ -152,7 +157,8 @@ public unsafe partial struct File
         ushort* target = stackalloc ushort[WideText.Capacity];
         _ = WideText.Terminate(sourceFileName, source).Try();
         _ = WideText.Terminate(destFileName, target).Try();
-        if (!Exists(sourceFileName))
+        uint attributes = Win32.GetFileAttributesW(source);
+        if (attributes == Win32.NoAttributes || (attributes & Win32.DirectoryAttribute) != 0)
         {
             return IoError.NotFound;
         }

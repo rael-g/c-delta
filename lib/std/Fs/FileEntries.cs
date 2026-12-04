@@ -21,6 +21,12 @@ public unsafe partial struct File
         return default;
     }
 
+    public static Result<FileStatus, IoError> GetStatus(string path)
+    {
+        CompileError("File.GetStatus needs Linux, macOS or Windows"u8);
+        return default;
+    }
+
     public Result<FileStatus, IoError> GetStatus()
     {
         CompileError("File.GetStatus needs Linux or macOS"u8);
@@ -57,12 +63,20 @@ public unsafe partial struct File
         }
 
         NativeStatus status = default;
-        if (NativeStat.At(terminated, true, &status))
+        return NativeStat.At(terminated, true, &status) && NativeStat.Kind(status.Mode) != FileKind.Directory;
+    }
+
+    public static Result<FileStatus, IoError> GetStatus(string path)
+    {
+        byte* terminated = stackalloc byte[NativePath.Capacity];
+        NativePath.Terminate(path, terminated).Try();
+        NativeStatus status = default;
+        if (!NativeStat.At(terminated, true, &status))
         {
-            return NativeStat.Kind(status.Mode) != FileKind.Directory;
+            return Errno.ToError(CInterop.Errno());
         }
 
-        return NativeStat.At(terminated, false, &status) && NativeStat.Kind(status.Mode) == FileKind.SymbolicLink;
+        return NativeStat.Public(status);
     }
 
     public static Result<Void, IoError> Move(string sourceFileName, string destFileName)
@@ -71,13 +85,13 @@ public unsafe partial struct File
         byte* target = stackalloc byte[NativePath.Capacity];
         NativePath.Terminate(sourceFileName, source).Try();
         NativePath.Terminate(destFileName, target).Try();
-        if (!Exists(sourceFileName))
+        NativeStatus status = default;
+        if (!NativeStat.At(source, false, &status) || NativeStat.Kind(status.Mode) == FileKind.Directory)
         {
             return IoError.NotFound;
         }
 
-        NativeStatus status = default;
-        bool plain = NativeStat.At(source, false, &status) && NativeStat.Kind(status.Mode) == FileKind.File;
+        bool plain = NativeStat.Kind(status.Mode) == FileKind.File;
         if (plain && link(source, target) == 0)
         {
             return Delete(sourceFileName);

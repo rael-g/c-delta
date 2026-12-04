@@ -9,6 +9,9 @@ internal static unsafe class Win32
     public const uint GenericWrite = 0x40000000;
     public const uint AppendData = 0x00100004;
     public const uint ShareRead = 1;
+    public const uint ShareAll = 7;
+    public const uint ReadAttributes = 0x80;
+    public const uint BackupSemantics = 0x02000000;
     public const uint CreateNew = 1;
     public const uint CreateAlways = 2;
     public const uint OpenExisting = 3;

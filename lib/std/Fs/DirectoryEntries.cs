@@ -82,7 +82,7 @@ public static unsafe partial class Directory
 
     private static Result<Void, IoError> DeleteTree(byte* path, int length)
     {
-        DirectoryStream entries = DirectoryStream.Open(path).Try();
+        Enumerator entries = Enumerator.Open(path).Try();
         Result<Void, IoError> emptied = DeleteEntries(ref entries, path, length);
         entries.Dispose();
         path[length] = 0;
@@ -90,11 +90,11 @@ public static unsafe partial class Directory
         return RemoveEmpty(path);
     }
 
-    private static Result<Void, IoError> DeleteEntries(ref DirectoryStream entries, byte* path, int length)
+    private static Result<Void, IoError> DeleteEntries(ref Enumerator entries, byte* path, int length)
     {
-        while (entries.MoveNext().Try())
+        while (entries.Next().Try() is { } entry)
         {
-            ReadOnlySpan<byte> name = new Span<byte>(entries._name, entries._length);
+            ReadOnlySpan<byte> name = entry.Name;
             int end = length + 1 + name.Length;
             if (end >= NativePath.Capacity)
             {
@@ -104,7 +104,7 @@ public static unsafe partial class Directory
             path[length] = Separator;
             Mem.Copy(name, new Span<byte>(path + length + 1, name.Length));
             path[end] = 0;
-            if (entries._kind == FileKind.Directory)
+            if (entry.Kind == FileKind.Directory)
             {
                 DeleteTree(path, end).Try();
             }
