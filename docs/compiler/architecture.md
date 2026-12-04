@@ -85,15 +85,16 @@ These are invariants, checked by project references (a forbidden reference does 
 | `src/CDelta.Toolchain` | `net10.0` | C toolchain discovery and invocation, target triples |
 | `src/CDelta.Driver` | `net10.0` | project model, pipeline, caches |
 | `src/CDelta.Cli` | `net10.0` | the `cdc` command |
-| `src/CDelta.Build.Tasks` | `netstandard2.0` | MSBuild tasks that run `cdc` out of process |
 | `src/CDelta.Sdk.Generators` | `netstandard2.0` | source generators the SDK adds to every project: typed build options (D023) |
 | `sdk/CDelta.Sdk` | | MSBuild SDK: props, targets, packaging of corelib, std, analyzer |
 | `lib/corelib` | none: it defines `System.Object` itself | the corelib reference assembly |
 | `lib/std` | CΔ | the standard library |
 | `tests/*` | `net10.0` | see [testing.md](testing.md) |
 
-`CDelta.Build.Tasks` runs `cdc` as a separate process because MSBuild loads its own Roslyn, and two
-Roslyn versions in one process conflict.
+The SDK runs `cdc` as a separate process through MSBuild's `Exec`, since MSBuild loads its own
+Roslyn and two Roslyn versions in one process conflict, and no task assembly of its own is needed:
+`cdc` reads the project itself and prints diagnostics in the format `Exec` reports as errors and
+warnings.
 
 ## Host and portable projects
 
@@ -101,7 +102,7 @@ The projects split into two groups ([../decisions.md](../decisions.md), D116 to 
 
 | Group | Projects | Language |
 |---|---|---|
-| Host | `Frontend.CSharp`, `Frontend.CSharp.Rules`, `Diagnostics.Generator`, `Sdk.Generators`, `Build.Tasks`, the host part of `Cli` | C# on .NET, permanently |
+| Host | `Frontend.CSharp`, `Frontend.CSharp.Rules`, `Diagnostics.Generator`, `Sdk.Generators`, the host part of `Cli` | C# on .NET, permanently |
 | Portable | `Diagnostics`, `Ir`, `Core`, `Frontend.C`, `Backend.C`, `Projection`, `Projection.CSharp`, `Projection.Zig`, `Toolchain`, `Driver` | C# until M7, then CΔ ([../roadmap.md](../roadmap.md#m10-self-hosting)) |
 
 Code in a portable project follows these rules, which a test of the solution checks where it can:

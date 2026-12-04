@@ -24,9 +24,16 @@ what the prelude needs from libc lives in `<PackageName>.libc.c`:
 ```c
 #include <stdio.h>
 #include <stdlib.h>
-void cd_libc_write_stderr(const uint8_t* bytes, size_t length) { fwrite(bytes, 1, length, stderr); }
+void cd_libc_write_stderr(const uint8_t* bytes, size_t length) {
+    fflush(NULL);
+    fwrite(bytes, 1, length, stderr);
+}
 noreturn void cd_libc_abort(void) { abort(); }
 ```
+
+Writing to standard error first flushes every C stream, in every build, so what C code wrote through
+a buffered stream before a panic or an error report is neither lost to `abort` nor printed after the
+message. Both helpers run only on those paths.
 
 The two helpers are the only names of the program with external linkage besides exports, so their C
 names carry the package: `cd_libc_write_stderr` and `cd_libc_abort` stand here for

@@ -49,8 +49,8 @@ decisions.
 | `xunit.v3`, `xunit.runner.visualstudio`, `Microsoft.NET.Test.Sdk` | newest stable | tests |
 
 No other package is added without a decision. In particular there is no command line library (the
-`cdc` parser is written by hand in `CDelta.Cli`), no assertion, mocking or snapshot library, and no
-YAML library before M8.
+`cdc` parser is written by hand in `CDelta.Cli`), no MSBuild package (the SDK runs `cdc` through
+`Exec`), no assertion, mocking or snapshot library, and no YAML library before M8.
 
 If the 5.0.x line of Roslyn does not support exactly C# 14, stop: that is a question.
 

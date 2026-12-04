@@ -656,6 +656,18 @@ a decision, and adds measures with thresholds fixed from what M11 measures. Each
 with the same review scoped to what it changed, and 1.0 is declared after M11, since a design change
 found later costs an edition.
 
+**D194. A panic flushes C's buffered streams before its message, in every build.** CΔ's own streams
+write without a buffer, but C code a program links may write through `stdio`, and `abort` discards
+what is buffered, so the libc helper that writes to standard error calls `fflush(NULL)` first.
+Flushing only in test builds is rejected, since a test would then show output the real program loses
+when it panics; a flush that faults on corrupted state loses the message, which the process was
+losing anyway.
+
+**D195. The SDK runs `cdc` with `Exec`, and `CDelta.Build.Tasks` is removed from the host projects
+of D116.** `cdc` reads the project itself and prints diagnostics in the canonical format `Exec`
+already reports, so a task assembly adds an MSBuild package pinned to one SDK, a `netstandard2.0`
+assembly loaded into every MSBuild and IDE process, and nothing a build needs.
+
 ## Repository
 
 **D201. Documents and code are in English.**

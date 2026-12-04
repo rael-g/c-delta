@@ -274,7 +274,7 @@ produces no native output; `cdc build` produces it.
 | Target | Hooks | Does |
 |---|---|---|
 | `CDeltaImports` | before `BeforeCompile`, also in design-time builds | runs `cdc cimport` with inputs and outputs for incrementality; adds the stubs to `Compile` |
-| `CoreCompile` | replaced when not a design-time build | runs `cdc build` through the `Cdc` task with the evaluated items and properties |
+| `CoreCompile` | replaced when not a design-time build | runs `cdc build` on the project file through `Exec`, [below](#running-cdc) |
 | design-time `CoreCompile` | unchanged | the IDE still gets the Csc command line it needs for its language service |
 | `Run` | `RunCommand` | points `dotnet run` at the native output |
 | `VSTest` | replaced | runs `cdc test`, so `dotnet test` works |
@@ -282,6 +282,15 @@ produces no native output; `cdc build` produces it.
 | `CDeltaSources` | before restore and before `CDeltaImports`, also in design-time builds | downloads into the cache every `SourceReference` whose hash is not there |
 
 Outputs go to `bin/<Configuration>/<Target>/`.
+
+#### Running `cdc`
+
+Every target that runs `cdc` uses `Exec` with `IgnoreExitCode` and `ExitCode`. `Exec` turns each
+diagnostic line of `cdc`, in the format above, into an MSBuild error or warning and fails the target
+when it logged an error; an exit code other than `0` with no error logged, such as an internal
+error, fails the target through an `Error` task that names the code. `cdc` reads the project's
+properties and items itself, so the command line carries only the project file and the options the
+target sets.
 
 ### Package format
 
