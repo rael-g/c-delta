@@ -1,0 +1,44 @@
+namespace Std;
+
+public static unsafe class Environment
+{
+#if OS_WINDOWS || OS_FREESTANDING
+    public static Result<string?, AllocError> GetEnvironmentVariable(IAllocator allocator, string variable)
+    {
+        CompileError("Environment needs a POSIX system"u8);
+        return default;
+    }
+#else
+    [DllImport("c")]
+    private static extern byte* getenv(byte* name);
+
+    public static Result<string?, AllocError> GetEnvironmentVariable(IAllocator allocator, string variable)
+    {
+        ReadOnlySpan<byte> name = variable;
+        if (name.IndexOf((byte)0) >= 0)
+        {
+            string? unnamed = null;
+            return unnamed;
+        }
+
+        byte* terminated = stackalloc byte[name.Length + 1];
+        Mem.Copy(name, new Span<byte>(terminated, name.Length));
+        terminated[name.Length] = 0;
+        byte* value = getenv(terminated);
+        if (value == null)
+        {
+            string? unset = null;
+            return unset;
+        }
+
+        var held = new CString { Pointer = value };
+        if (!Mem.Dupe<byte>(allocator, held.AsSpan()).TryGet(out Span<byte> copy, out AllocError error))
+        {
+            return error;
+        }
+
+        string? found = Utf8.Trusted(copy);
+        return found;
+    }
+#endif
+}

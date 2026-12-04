@@ -202,6 +202,7 @@ public static CDelta.Result<TResult, Std.MathError> Std.Checked.Convert<TResult,
 public static CDelta.Result<string, Std.AllocError> Std.Path.Combine(CDelta.IAllocator allocator, string path1, string path2)
 public static CDelta.Result<string, Std.AllocError> Std.Text.extension(string).Concat(CDelta.IAllocator allocator, params System.ReadOnlySpan<string> values)
 public static CDelta.Result<string, Std.TextError> Std.Text.FromUtf8(System.ReadOnlySpan<byte> bytes)
+public static CDelta.Result<string?, Std.AllocError> Std.Environment.GetEnvironmentVariable(CDelta.IAllocator allocator, string variable)
 public static Std.File Std.Console.OpenStandardError()
 public static Std.File Std.Console.OpenStandardInput()
 public static Std.File Std.Console.OpenStandardOutput()
@@ -217,6 +218,7 @@ public static class Std.CInterop
 public static class Std.Checked
 public static class Std.Console
 public static class Std.Debug
+public static class Std.Environment
 public static class Std.Mem
 public static class Std.Path
 public static class Std.Process
