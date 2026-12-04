@@ -20,6 +20,7 @@ public sealed class BuildPipeline(IProcessRunner runner, Func<string, string?> e
     private const string PackagesDirectory = "packages";
     private const string WindowsMarker = "-windows-";
     private const string MacosMarker = "-macos-";
+    private const string WasmPrefix = "wasm";
     private const string LibraryOutputType = "Library";
     private const string SharedKind = "Shared";
 
@@ -198,9 +199,11 @@ public sealed class BuildPipeline(IProcessRunner runner, Func<string, string?> e
         bool debugInfo = mode is BuildMode.Debug or BuildMode.ReleaseSafe;
         bool library = plan is { OutputType: LibraryOutputType, IsTestProject: false } && !options.IsTest;
         bool shared = library && plan!.LibraryKind == SharedKind;
-        CBackendOutput generated = CBackend.Generate(final, new BackendOptions(debugInfo, true, library, packageName, plan?.Dependencies?.ToDictionary(d => d.PackageName, d => MajorOf(d.Version))));
+        bool stackTraces = plan?.StackTraces is { } wanted ? string.Equals(wanted, "true", StringComparison.OrdinalIgnoreCase) : debugInfo;
+        stackTraces &= !target.StartsWith(WasmPrefix, StringComparison.Ordinal);
+        CBackendOutput generated = CBackend.Generate(final, new BackendOptions(debugInfo, true, library, packageName, plan?.Dependencies?.ToDictionary(d => d.PackageName, d => MajorOf(d.Version)), stackTraces));
         string cPath = Path.Combine(intermediate, packageName + ".c");
-        File.WriteAllText(cPath, generated.Program);
+        File.WriteAllText(cPath, BuildIdentifier.Stamp(generated, target, mode.ToString(), toolchain.GetType().Name, plan?.Defines ?? []));
         var sources = new List<string> { cPath };
         if (generated.Libc is not null)
         {
@@ -237,7 +240,7 @@ public sealed class BuildPipeline(IProcessRunner runner, Func<string, string?> e
                 string objectPath = Path.Combine(directory, Path.GetFileNameWithoutExtension(unit) + suffix);
                 string[] extra = flags.Split(' ', StringSplitOptions.RemoveEmptyEntries);
                 List<string> searched = [.. visible.IncludeDirectories, .. includeDirectories.Except(owners.SelectMany(o => o.IncludeDirectories), StringComparer.Ordinal)];
-                ToolResult built = toolchain.Compile(new CompileRequest(unit, objectPath, target, optimize, searched, visible.Defines, extra, cpp, assembly, shared));
+                ToolResult built = toolchain.Compile(new CompileRequest(unit, objectPath, target, optimize, searched, visible.Defines, extra, cpp, assembly, shared, stackTraces && !assembly));
                 Trace(options, built, messages);
                 if (built.ExitCode != 0)
                 {
@@ -252,7 +255,7 @@ public sealed class BuildPipeline(IProcessRunner runner, Func<string, string?> e
         foreach (string source in sources)
         {
             string objectPath = Path.Combine(objects, Path.GetFileNameWithoutExtension(source) + ".o");
-            ToolResult compiled = toolchain.Compile(new CompileRequest(source, objectPath, target, optimize, includeDirectories, plan?.Defines ?? [], null, false, false, shared));
+            ToolResult compiled = toolchain.Compile(new CompileRequest(source, objectPath, target, optimize, includeDirectories, plan?.Defines ?? [], null, false, false, shared, stackTraces));
             Trace(options, compiled, messages);
             if (compiled.ExitCode != 0)
             {

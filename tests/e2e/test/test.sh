@@ -8,7 +8,7 @@ $CDC test test.csproj > "$work/all" 2> "$work/errors"
 status=$?
 set -e
 test "$status" = 1
-grep -v -e '^ ' -e '^panic' -e '^error return trace:' "$work/all" > "$work/lines"
+grep -v -e '^ ' -e '^panic' -e '^error return trace:' -e '^stack ' "$work/all" > "$work/lines"
 diff - "$work/lines" <<'END'
 ok Sample.Asserts.Holds
 fail Sample.Asserts.Mismatches

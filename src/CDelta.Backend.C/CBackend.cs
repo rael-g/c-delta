@@ -91,12 +91,19 @@ public static class CBackend
             text.Append('\n').Append(Packaged(CPrelude.ReportError, options));
         }
 
+        bool stacks = options.StackTraces && options.LinkLibC && defaultPanic;
+        if (stacks)
+        {
+            text.Append('\n').Append(CPrelude.StackTraces).Append(Packaged(CPrelude.StackPrint, options));
+        }
+
         if (defaultPanic)
         {
             if (options.LinkLibC)
             {
+                string printed = (state.UsesTrace ? "    cd_trace_print();\n" : string.Empty) + (stacks ? "    cd_stack_print();\n" : string.Empty);
                 string withLibc = Packaged(CPrelude.PanicWithLibc, options)
-                    .Replace("    @@TRACE_CALL@@\n", state.UsesTrace ? "    cd_trace_print();\n" : string.Empty);
+                    .Replace("    @@TRACE_CALL@@\n", printed);
                 text.Append('\n').Append(withLibc);
             }
             else
@@ -104,7 +111,7 @@ public static class CBackend
                 text.Append('\n').Append(CPrelude.PanicWithoutLibc);
             }
 
-            text.Append('\n').Append(CPrelude.PanicDirect);
+            text.Append('\n').Append(stacks ? CPrelude.PanicRecordingSite : CPrelude.PanicDirect);
         }
         else if (state.UsesPanic)
         {
@@ -416,6 +423,8 @@ public static class CBackend
 
         return text.ToString();
     }
+
+    public const string BuildIdPlaceholder = "@@CD_BUILD_ID@@";
 
     private const string PanicHandlerAttribute = "cdelta.PanicHandler";
 

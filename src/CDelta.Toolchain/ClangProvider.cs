@@ -25,7 +25,7 @@ public sealed class ClangProvider(IProcessRunner runner, string executable, stri
     public ToolResult Compile(CompileRequest request)
     {
         List<string> arguments = [.. TargetArguments(request.Target), "-c"];
-        CommonFlags.AddCompileFlags(arguments, request.Mode, !(request.Cpp || request.Assembly));
+        CommonFlags.AddCompileFlags(arguments, request.Mode, !(request.Cpp || request.Assembly), request.FramePointers);
         CommonFlags.AddSharedCompileFlags(arguments, request);
         foreach (string directory in request.IncludeDirectories)
         {

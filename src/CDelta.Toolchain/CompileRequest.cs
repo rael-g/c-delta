@@ -10,4 +10,5 @@ public readonly record struct CompileRequest(
     IReadOnlyList<string>? ExtraFlags = null,
     bool Cpp = false,
     bool Assembly = false,
-    bool SharedLibrary = false);
+    bool SharedLibrary = false,
+    bool FramePointers = false);

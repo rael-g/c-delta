@@ -32,7 +32,7 @@ public sealed class ZigProvider(IProcessRunner runner, string executable) : IToo
     public ToolResult Compile(CompileRequest request)
     {
         List<string> arguments = [request.Cpp ? "c++" : "cc", .. TargetTriples.ZigArguments(request.Target), "-c"];
-        CommonFlags.AddCompileFlags(arguments, request.Mode, !(request.Cpp || request.Assembly));
+        CommonFlags.AddCompileFlags(arguments, request.Mode, !(request.Cpp || request.Assembly), request.FramePointers);
         CommonFlags.AddSharedCompileFlags(arguments, request);
         arguments.Add("-fno-sanitize=undefined");
         foreach (string directory in request.IncludeDirectories)

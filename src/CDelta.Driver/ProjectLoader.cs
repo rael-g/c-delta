@@ -7,7 +7,7 @@ namespace CDelta.Driver;
 
 public static class ProjectLoader
 {
-    private const string Properties = "OutputType,OptimizeMode,PackageName,CToolchain,EmitC,CDeltaTarget,EntrySymbol,LinkerScript,LinkerArgs,LibraryKind,Version,IsTestProject,AllocationPanics,TestRunner";
+    private const string Properties = "OutputType,OptimizeMode,PackageName,CToolchain,EmitC,CDeltaTarget,EntrySymbol,LinkerScript,LinkerArgs,LibraryKind,Version,IsTestProject,AllocationPanics,TestRunner,StackTraces";
     private const string Items = "Compile,CSource,CppSource,AsmSource,CIncludeDir,CDefine,NativeLibrary,NativeLibraryDir,BuildOption,ProjectReference";
 
     public static ProjectPlan? Load(IProcessRunner runner, string projectPath, DiagnosticBag diagnostics)
@@ -61,7 +61,8 @@ public static class ProjectLoader
             string.Equals(Property(properties, "IsTestProject"), "true", StringComparison.OrdinalIgnoreCase),
             [.. Entries(items, "ProjectReference").Select(e => (Full(e, directory), Metadata(e, "Linkage") ?? string.Empty))],
             AllocationPanics: Property(properties, "AllocationPanics"),
-            TestRunner: Property(properties, "TestRunner"));
+            TestRunner: Property(properties, "TestRunner"),
+            StackTraces: Property(properties, "StackTraces"));
     }
 
     private static string? Property(JsonElement properties, string name) =>

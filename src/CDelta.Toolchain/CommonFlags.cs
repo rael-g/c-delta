@@ -2,8 +2,14 @@ namespace CDelta.Toolchain;
 
 internal static class CommonFlags
 {
-    public static void AddCompileFlags(List<string> arguments, OptimizeMode mode, bool cStandard = true)
+    public static void AddCompileFlags(List<string> arguments, OptimizeMode mode, bool cStandard = true, bool framePointers = false)
     {
+        if (framePointers)
+        {
+            arguments.Add("-fno-omit-frame-pointer");
+            arguments.Add("-mno-omit-leaf-frame-pointer");
+        }
+
         if (cStandard)
         {
             arguments.Add("-std=c11");

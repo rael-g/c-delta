@@ -274,6 +274,126 @@ internal static class CPrelude
 
         """;
 
+    public const string StackTraces = """
+        static const char cd_build_id[] = "@@CD_BUILD_ID@@";
+
+        #define CD_STACK_CAPACITY 32
+        #if defined(__GNUC__) || defined(__clang__)
+        #define CD_NOINLINE __attribute__((noinline))
+        #else
+        #define CD_NOINLINE __declspec(noinline)
+        #endif
+
+        #if defined(_WIN32)
+        __declspec(dllimport) unsigned short __stdcall RtlCaptureStackBackTrace(unsigned long skip, unsigned long count, void** frames, unsigned long* hash);
+        extern const char __ImageBase;
+        #define CD_IMAGE_BASE ((uintptr_t)&__ImageBase)
+        #elif defined(__APPLE__)
+        extern const char __dso_handle;
+        #define CD_IMAGE_BASE ((uintptr_t)&__dso_handle)
+        #elif !defined(__wasm__)
+        extern const char __ehdr_start[] __attribute__((visibility("hidden")));
+        #define CD_IMAGE_BASE ((uintptr_t)__ehdr_start)
+        #else
+        #define CD_IMAGE_BASE ((uintptr_t)0)
+        #endif
+
+        #if defined(__x86_64__) || defined(__i386__) || defined(__aarch64__)
+        #define CD_FRAME_NEXT 0
+        #define CD_FRAME_RETURN 1
+        #elif defined(__riscv)
+        #define CD_FRAME_NEXT (-2)
+        #define CD_FRAME_RETURN (-1)
+        #endif
+
+        static uintptr_t cd_panic_site;
+
+        static CD_NOINLINE int32_t cd_stack_capture(uintptr_t* frames)
+        {
+            int32_t count = 0;
+        #if defined(_WIN32)
+            void* captured[CD_STACK_CAPACITY];
+            unsigned short found = RtlCaptureStackBackTrace(0, CD_STACK_CAPACITY, captured, 0);
+            for (unsigned short i = 0; i < found; i++)
+            {
+                frames[count++] = (uintptr_t)captured[i];
+            }
+        #elif defined(CD_FRAME_NEXT)
+            uintptr_t* frame = (uintptr_t*)__builtin_frame_address(0);
+            while (count < CD_STACK_CAPACITY && frame != 0 && (uintptr_t)frame % sizeof(uintptr_t) == 0)
+            {
+                uintptr_t address = frame[CD_FRAME_RETURN];
+                uintptr_t* next = (uintptr_t*)frame[CD_FRAME_NEXT];
+                if (address == 0)
+                {
+                    break;
+                }
+
+                frames[count++] = address;
+                if ((uintptr_t)next <= (uintptr_t)frame)
+                {
+                    break;
+                }
+
+                frame = next;
+            }
+        #else
+            (void)frames;
+        #endif
+            return count;
+        }
+
+        """;
+
+    public const string StackPrint = """
+        static void cd_write_hex(uintptr_t value)
+        {
+            char digits[2 * sizeof(uintptr_t)];
+            size_t position = sizeof(digits);
+            do
+            {
+                digits[--position] = "0123456789abcdef"[value % 16];
+                value /= 16;
+            }
+            while (value != 0);
+
+            cd_@@PACKAGE@@_libc_write_stderr((const uint8_t*)(digits + position), sizeof(digits) - position);
+        }
+
+        static void cd_stack_print(void)
+        {
+            uintptr_t frames[CD_STACK_CAPACITY];
+            int32_t count = cd_stack_capture(frames);
+            int32_t first = 0;
+            for (int32_t i = 0; i < count; i++)
+            {
+                if (frames[i] == cd_panic_site)
+                {
+                    first = i;
+                    break;
+                }
+            }
+
+            if (count == 0)
+            {
+                return;
+            }
+
+            cd_write_text("stack ");
+            cd_write_text(cd_build_id);
+            cd_write_text(":\n");
+            for (int32_t i = first; i < count; i++)
+            {
+                cd_write_text("  #");
+                cd_write_int(i - first);
+                cd_write_text(" +0x");
+                cd_write_hex(frames[i] - CD_IMAGE_BASE);
+                cd_write_text("\n");
+            }
+        }
+
+        """;
+
     public const string ReportError = """
         static void cd_report_error(const uint8_t* name, int32_t len)
         {
@@ -316,6 +436,15 @@ internal static class CPrelude
     public const string PanicDirect = """
         static noreturn void cd_panic(const uint8_t* msg, int32_t msg_len, const char* file, int32_t line)
         {
+            cd_default_panic(msg, msg_len, file, line);
+        }
+
+        """;
+
+    public const string PanicRecordingSite = """
+        static CD_NOINLINE noreturn void cd_panic(const uint8_t* msg, int32_t msg_len, const char* file, int32_t line)
+        {
+            cd_panic_site = (uintptr_t)__builtin_return_address(0);
             cd_default_panic(msg, msg_len, file, line);
         }
 
