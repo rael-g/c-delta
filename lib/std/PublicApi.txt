@@ -216,6 +216,9 @@ public bool Std.List<T>.Remove(T item)
 public bool Std.ProcessStartInfo.RedirectStandardError
 public bool Std.ProcessStartInfo.RedirectStandardInput
 public bool Std.ProcessStartInfo.RedirectStandardOutput
+public bool Std.Text.extension(string).Contains(string part)
+public bool Std.Text.extension(string).EndsWith(string suffix)
+public bool Std.Text.extension(string).StartsWith(string prefix)
 public bool Std.WriterHandler.AppendFormatted<T>(T value)
 public bool Std.WriterHandler.AppendFormatted<T>(T value, System.ReadOnlySpan<byte> format)
 public bool Std.WriterHandler.AppendFormatted<T>(T value, int alignment)
@@ -343,6 +346,7 @@ public static Std._FmtSink Std._FmtSink.ToBuffer(System.Span<byte> buffer)
 public static Std._FmtSink Std._FmtSink.ToStream(Std.File stream)
 public static Std._FmtSink Std._FmtSink.ToWriter(Std.IWriter writer)
 public static System.ReadOnlySpan<string> Std.Process.Args()
+public static bool Std.Ascii.EqualsIgnoreCase(System.ReadOnlySpan<byte> left, System.ReadOnlySpan<byte> right)
 public static bool Std.Directory.Exists(string path)
 public static bool Std.File.Exists(string path)
 public static bool Std.Mem.EndsWith<T>(this System.ReadOnlySpan<T> span, System.ReadOnlySpan<T> value)
@@ -351,6 +355,7 @@ public static bool Std.Mem.Eql<T>(System.ReadOnlySpan<T> a, System.ReadOnlySpan<
 public static bool Std.Mem.StartsWith<T>(this System.ReadOnlySpan<T> span, System.ReadOnlySpan<T> value)
 public static bool Std.Mem.StartsWith<T>(this System.Span<T> span, System.ReadOnlySpan<T> value)
 public static bool Std.Path.IsPathRooted(string path)
+public static class Std.Ascii
 public static class Std.Assert
 public static class Std.CInterop
 public static class Std.Checked
@@ -389,6 +394,9 @@ public static void Std.Mem.Set<T>(System.Span<T> destination, T value)
 public static void Std.Mem.Swap<T>(ref T a, ref T b)
 public static void Std.Process.Exit(int code)
 public string Std.ProcessStartInfo.FileName
+public string Std.Text.extension(string).Trim()
+public string Std.Text.extension(string).TrimEnd()
+public string Std.Text.extension(string).TrimStart()
 public string? Std.ProcessStartInfo.WorkingDirectory
 public struct Std.AllocatorHandler
 public struct Std.ArenaAllocator : interface CDelta.IAllocator, interface System.IDisposable

@@ -14,6 +14,38 @@ public static class Text
 
     extension(string value)
     {
+        public bool StartsWith(string prefix)
+        {
+            ReadOnlySpan<byte> bytes = value;
+            return bytes.StartsWith((ReadOnlySpan<byte>)prefix);
+        }
+
+        public bool EndsWith(string suffix)
+        {
+            ReadOnlySpan<byte> bytes = value;
+            return bytes.EndsWith((ReadOnlySpan<byte>)suffix);
+        }
+
+        public bool Contains(string part)
+        {
+            ReadOnlySpan<byte> bytes = value;
+            return bytes.IndexOf((ReadOnlySpan<byte>)part) >= 0;
+        }
+
+        public string TrimStart()
+        {
+            ReadOnlySpan<byte> bytes = value;
+            return Utf8.Trusted(bytes.Slice(Whitespace.LeadingLength(bytes)));
+        }
+
+        public string TrimEnd()
+        {
+            ReadOnlySpan<byte> bytes = value;
+            return Utf8.Trusted(bytes.Slice(0, Whitespace.LengthWithoutTrailing(bytes)));
+        }
+
+        public string Trim() => value.TrimStart().TrimEnd();
+
         public (string Before, string After)? SplitOnce(string separator)
         {
             ReadOnlySpan<byte> bytes = value;
