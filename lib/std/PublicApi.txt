@@ -27,6 +27,10 @@ Std.IoError.SystemResources = 13
 Std.IoError.TooManyOpenFiles = 12
 Std.IoError.Unexpected = 15
 Std.MathError.Overflow = 0
+Std.TextError.InvalidFormat = 0
+Std.TextError.InvalidUtf8 = 2
+Std.TextError.Overflow = 1
+public (string Before, string After)? Std.Text.extension(string).SplitOnce(string separator)
 public CDelta.IAllocator Std.ArenaAllocator._backing
 public CDelta.IAllocator Std.DebugAllocator._backing
 public CDelta.IAllocator Std.Dictionary<TKey, TValue, TComparer>._allocator
@@ -84,6 +88,8 @@ public Std.HashSet<T>.Enumerator Std.HashSet<T>.GetEnumerator()
 public Std.HashSet<T>.HashSet(CDelta.IAllocator allocator)
 public Std.List<T>.Enumerator Std.List<T>.GetEnumerator()
 public Std.List<T>.List(CDelta.IAllocator allocator)
+public Std.Text.extension(string)
+public Std.Text.extension(string)
 public System.ReadOnlySpan<byte> Std.CString.AsSpan()
 public System.Span<Std.KeyValuePair<TKey, TValue>> Std.Dictionary<TKey, TValue, TComparer>.Enumerator._pairs
 public System.Span<Std.KeyValuePair<TKey, TValue>> Std.Dictionary<TKey, TValue, TComparer>._pairs
@@ -132,6 +138,7 @@ public enum Std.AssertError
 public enum Std.CollectionError
 public enum Std.IoError
 public enum Std.MathError
+public enum Std.TextError
 public int Std.BufferedReader<T>._end
 public int Std.BufferedReader<T>._start
 public int Std.BufferedWriter<T>._used
@@ -191,6 +198,8 @@ public static CDelta.Result<T> Std.Assert.NotNull<T>(T? value) where T : struct
 public static CDelta.Result<T> Std.Assert.Ok<T, E>(CDelta.Result<T, E> result) where E : struct, System.Enum
 public static CDelta.Result<T> Std.Assert.Ok<T>(CDelta.Result<T> result)
 public static CDelta.Result<TResult, Std.MathError> Std.Checked.Convert<TResult, T>(T value) where TResult : System.Numerics.IBinaryInteger<TResult> where T : System.Numerics.IBinaryInteger<T>
+public static CDelta.Result<string, Std.AllocError> Std.Text.extension(string).Concat(CDelta.IAllocator allocator, params System.ReadOnlySpan<string> values)
+public static CDelta.Result<string, Std.TextError> Std.Text.FromUtf8(System.ReadOnlySpan<byte> bytes)
 public static Std.File Std.Console.OpenStandardError()
 public static Std.File Std.Console.OpenStandardInput()
 public static Std.File Std.Console.OpenStandardOutput()
@@ -207,6 +216,7 @@ public static class Std.Console
 public static class Std.Debug
 public static class Std.Mem
 public static class Std.Process
+public static class Std.Text
 public static int Std.Mem.IndexOf<T>(this System.ReadOnlySpan<T> span, System.ReadOnlySpan<T> value)
 public static int Std.Mem.IndexOf<T>(this System.ReadOnlySpan<T> span, T value)
 public static int Std.Mem.IndexOf<T>(this System.Span<T> span, System.ReadOnlySpan<T> value)
