@@ -129,12 +129,31 @@ throw Unreachable();
   needs no `return`.
 - `Unreachable` in Debug and ReleaseSafe panics with "reached unreachable code". In ReleaseFast
   and ReleaseSmall reaching it is illegal behavior, so the C compiler may optimize on it.
-- A panic is reported at the position of its `throw`. `Panic(message, file, line)` reports it at the
-  given file and line instead, so a helper that checks for its caller, such as `Assert`, takes
-  `[CallerFilePath] string file` and `[CallerLineNumber] int line` and passes them on, and the
-  report names the caller's line. The position is an ordinary argument: nothing about the helper or
-  its callers is implicit.
 - Every safety check failure ([memory.md](memory.md#build-modes-and-illegal-behavior)) is a panic.
+
+### Stack traces
+
+In Debug and ReleaseSafe, and wherever the property `StackTraces` is set, a panic also reports the
+calls that led to it. Capturing them needs nothing of the platform: every function keeps a frame
+pointer, and the panic walks the chain of frames and records up to 32 return addresses, on a console
+or on bare metal as on a desktop. Turning addresses into files and lines needs the debug
+information, which the program does not carry at run time, so it happens on the host:
+
+- the program writes each frame as its offset in its own image, with an identifier of the build;
+- `cdc run` and `cdc test` resolve those lines as they print the program's output, from the debug
+  information of the build they made;
+- `cdc symbolize` resolves a saved report later, such as one a console or a device sent back, given
+  the build's output and its debug information.
+
+A function with `[StackTraceHidden]`, the attribute .NET gives the same meaning, is left out of a
+resolved trace, so a helper that checks for its caller and panics shows the caller's line first.
+Nothing is passed to the helper for it: the position comes from the return addresses the frames
+already hold. Inlined calls appear as their own frames, from the inlining records of the debug
+information.
+
+The error return trace of [above](#error-return-traces) is a different thing and stays: it records
+the `Try` that propagated an error, with no debug information and in every safe build, so a failure
+reported as an error names its lines even where stack traces are off.
 
 ### The panic handler
 
@@ -150,6 +169,10 @@ static void OnPanic(ReadOnlySpan<byte> message, ReadOnlySpan<byte> file, int lin
     throw Unreachable();
 }
 ```
+
+A handler may take a fourth parameter, `ReadOnlySpan<nuint> returnAddresses`, the frames captured
+for the panic, empty where stack traces are off; a program on a console or on bare metal sends them
+with its report to be resolved by `cdc symbolize`.
 
 Only one `[PanicHandler]` may exist in a program (`CD3008`), and it must not return.
 

@@ -215,6 +215,7 @@ It is an MSBuild SDK-style project with the `.csproj` extension, so every C# IDE
 | `Version` | the version of a library, `major.minor.patch`: its soname, and the version of its CMake and `pkg-config` files | `1.0.0` |
 | `ErrorReturnTrace` | `true`, `false` | `true` in safe modes |
 | `DebugSymbols` | `true`, `false` | `true` in Debug and ReleaseSafe |
+| `StackTraces` | `true`, `false`: frame pointers kept and frames captured on a panic ([errors.md](errors.md#stack-traces)) | `true` in Debug and ReleaseSafe |
 | `EntrySymbol` | the symbol the linker starts at, for freestanding targets | the toolchain's default |
 | `LinkerScript` | a linker script, relative to the project | none |
 | `LinkerArgs` | extra arguments passed to the linker unchanged | none |
@@ -324,17 +325,17 @@ A source file named `*.<os>.cs` (for example `Fs.windows.cs`) is compiled only f
 static class ParseTests
 {
     [Test]
-    static void DecimalDigits()
+    static Result DecimalDigits()
     {
-        Assert.Equal(42u, Assert.Ok(Parse.Decimal("42")));
-        Assert.Error(ParseError.Empty, Parse.Decimal(""));
+        Assert.Equal(42u, Assert.Ok(Parse.Decimal("42")).Try()).Try();
+        return Assert.Error(ParseError.Empty, Parse.Decimal(""));
     }
 
     [Theory]
     [InlineData("7", 7u)]
     [InlineData("4096", 4096u)]
-    static void DecimalValues(string text, uint expected)
-        => Assert.Equal(expected, Assert.Ok(Parse.Decimal(text)));
+    static Result DecimalValues(string text, uint expected)
+        => Assert.Equal(expected, Assert.Ok(Parse.Decimal(text)).Try());
 }
 ```
 
@@ -371,9 +372,13 @@ static class ParseTests
 - `[Test(Panics = "text")]` passes only when the test panics with a message containing the text.
   Where tests share one process it is reported as skipped.
 - `Assert` of `Std.Testing` keeps the names of xUnit: `True`, `False`, `Equal`, `NotEqual`, `Null`
-  and `NotNull` on optionals, `Error` with the expected error, and `Ok`, which gives the value. A
-  failed assertion panics with the values formatted by `Std.Fmt` and the file and line of the call,
-  which `[CallerFilePath]` and `[CallerLineNumber]` give it.
+  and `NotNull` on optionals, `Error` with the expected error, and `Ok`, which gives the value. An
+  assertion does not panic: it writes what failed to standard error, with the values formatted by
+  `Std.Fmt`, and returns the error `AssertError.Failed`, which the test propagates with `Try`. So a
+  failing test still runs its `Defer` and the leak check of its allocator, the error return trace
+  names the line of every `Try` it went through, the test's own line included, in every safe build
+  and with no debug information, and tests that share one process go on after a failed assertion;
+  only a panic ends them.
 - `Testing.Allocator` is a `DebugAllocator` per test; a leak fails the test.
 - A `ProjectReference` to an `Exe` project builds that executable first, for the same target and
   mode, and `Testing.Executable("name")` gives the path of its output, resolved when compiling; a

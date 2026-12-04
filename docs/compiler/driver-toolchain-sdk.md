@@ -9,6 +9,7 @@
 | `cdc build [project.csproj or files.cs]` | build the output |
 | `cdc run [project or file] [-- args]` | build and run an executable |
 | `cdc test [project] [--filter text] [--target t] [--list] [--json] [--report junit file]` | build and run the tests ([../language/modules-build.md](../language/modules-build.md#tests)) |
+| `cdc symbolize [report] --output dir` | resolve the stack blocks of a saved panic report, read from the file or standard input, with the `.symbols` file and debug information of the build in `dir` ([backend-c.md](backend-c.md#frames)) |
 | `cdc cimport [project]` | generate the import stubs only; the SDK runs it before every compile, including the IDE's design-time builds |
 | `cdc refasm [project]` | write the Roslyn reference assembly of a package, for publishing |
 | `cdc ir [project] --stage lowered or instantiated or final` | print the IR |

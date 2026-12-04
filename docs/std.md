@@ -179,31 +179,33 @@ public static class Testing
     public static IAllocator Allocator { get; }
 }
 
+public enum AssertError { Failed }
+
 public static class Assert
 {
-    public static void True(bool condition, [CallerFilePath] string file = "", [CallerLineNumber] int line = 0);
-    public static void False(bool condition, [CallerFilePath] string file = "", [CallerLineNumber] int line = 0);
-    public static void Equal<T>(T expected, T actual, [CallerFilePath] string file = "", [CallerLineNumber] int line = 0);
-    public static void NotEqual<T>(T expected, T actual, [CallerFilePath] string file = "", [CallerLineNumber] int line = 0);
-    public static void Null<T>(T? value, [CallerFilePath] string file = "", [CallerLineNumber] int line = 0) where T : struct;
-    public static T NotNull<T>(T? value, [CallerFilePath] string file = "", [CallerLineNumber] int line = 0) where T : struct;
-    public static void Error(Error expected, Result result, [CallerFilePath] string file = "", [CallerLineNumber] int line = 0);
-    public static void Error<T>(Error expected, Result<T> result, [CallerFilePath] string file = "", [CallerLineNumber] int line = 0);
-    public static void Error<T, E>(E expected, Result<T, E> result, [CallerFilePath] string file = "", [CallerLineNumber] int line = 0) where E : struct, Enum;
-    public static void Ok(Result result, [CallerFilePath] string file = "", [CallerLineNumber] int line = 0);
-    public static T Ok<T>(Result<T> result, [CallerFilePath] string file = "", [CallerLineNumber] int line = 0);
-    public static T Ok<T, E>(Result<T, E> result, [CallerFilePath] string file = "", [CallerLineNumber] int line = 0) where E : struct, Enum;
+    public static Result True(bool condition);
+    public static Result False(bool condition);
+    public static Result Equal<T>(T expected, T actual);
+    public static Result NotEqual<T>(T expected, T actual);
+    public static Result Null<T>(T? value) where T : struct;
+    public static Result<T> NotNull<T>(T? value) where T : struct;
+    public static Result Error(Error expected, Result result);
+    public static Result Error<T>(Error expected, Result<T> result);
+    public static Result Error<T, E>(E expected, Result<T, E> result) where E : struct, Enum;
+    public static Result Ok(Result result);
+    public static Result<T> Ok<T>(Result<T> result);
+    public static Result<T> Ok<T, E>(Result<T, E> result) where E : struct, Enum;
 }
 ```
 
 `Testing.Allocator` is an interface value over a `DebugAllocator` the generated `Main` makes before
-each test and disposes after it; a `LiveCount` other than `0` at the end fails the test with `leak:
-<n> blocks`. Outside a test it panics with `Testing.Allocator outside a test`. A failed assertion
-panics with the message of the table, its values formatted by `Std.Fmt` with their default format,
-at the file and line of the call through `Panic(message, file, line)`, so the panic report names the
-line of the test, not of `Assert`.
+each test and disposes after it, whether the test passed or not; a `LiveCount` other than `0` at the
+end fails the test with `leak: <n> blocks`. Outside a test it panics with `Testing.Allocator outside
+a test`. A failed assertion writes `assertion failed: ` and the message of the table to standard
+error, its values formatted by `Std.Fmt` with their default format, and returns
+`AssertError.Failed`; `Assert` carries `[StackTraceHidden]`.
 
-| Assertion | Panic message |
+| Assertion | Message |
 |---|---|
 | `True`, `False` | `expected true` or `expected false` |
 | `Equal` | `expected <expected>, got <actual>` |

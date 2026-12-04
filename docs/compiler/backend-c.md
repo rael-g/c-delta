@@ -104,7 +104,7 @@ program uses it; each is `static` (`static inline` for arithmetic).
 
 | Helper | Contract |
 |---|---|
-| `noreturn void cd_panic(const uint8_t* msg, int32_t msg_len, const uint8_t* file, int32_t file_len, int32_t line)` | calls the user's `[PanicHandler]` if there is one, else `cd_default_panic`; the file is the display path of the panic's span, or the `file` operand of a `panic ... at` |
+| `noreturn void cd_panic(const uint8_t* msg, int32_t msg_len, const char* file, int32_t line)` | calls the user's `[PanicHandler]` if there is one, else `cd_default_panic` |
 | `noreturn void cd_default_panic(...)` | same parameters; the output below through `cd_libc_write_stderr`, then `cd_libc_abort()`; without libc `__builtin_trap()` |
 | `cd_trace`, `cd_trace_len` | ring of 32 `{ const char* file; int32_t line; }` and its count, `_Thread_local` when libc is linked and plain `static` otherwise |
 | `void cd_trace_push(const char* file, int32_t line)` | writes at `cd_trace_len % 32`, then increments |
@@ -136,6 +136,17 @@ error return trace:
 
 The trace block appears only when the trace is not empty and lists the recorded entries oldest
 first, at most the last 32. `<file>` is the display path of the source ([ir.md](ir.md#grammar)).
+
+When stack traces are on, a block of frames follows, one return address per line as an offset from
+the start of the program's image, after the build identifier:
+
+```
+stack <build id>:
+  #0 +0x1a2b3c
+```
+
+`cdc` resolves such a block to `<file>:<line> in <Name>` lines, leaving out functions with
+`[StackTraceHidden]`, as [the frames](#frames) say.
 
 ### Output of an error from `Main`
 
@@ -292,6 +303,26 @@ They show `string` as its text, a slice as its elements, `result` as `Ok(value)`
 member, an exhaustive enum by member name, and every type and function by its CΔ name; they make
 stepping skip the prelude helpers.
 
+### Frames
+
+With `StackTraces`, the prelude has `cd_stack_capture`, which the panic calls before its handler:
+
+- on Windows it calls `RtlCaptureStackBackTrace`, which needs no frame pointer;
+- elsewhere it starts at `__builtin_frame_address(0)` and follows the chain of frame records, each
+  holding the caller's frame pointer and the return address (at `fp` and `fp + 1` on x86, x86_64 and
+  AArch64, at `fp - 2` and `fp - 1` on RISC-V), and stops at 32 frames, at a null pointer, or at a
+  frame pointer that is misaligned or does not grow toward the base of the stack;
+- offsets are taken from `__ehdr_start` on ELF, `__ImageBase` on Windows and `__dso_handle` on
+  Mach-O; a freestanding program writes absolute addresses.
+
+The build identifier is a constant of 128 bits, `cd_build_id`, the first half of the SHA-256 of the
+generated C and the compiler flags. The build writes `<PackageName>.symbols` next to its debug
+information: the build identifier, then one line per function with its C name, its IR `Name` and
+whether it carries `[StackTraceHidden]`. `cdc` resolves a block whose identifier matches with
+`llvm-symbolizer` of the toolchain, inlined frames included, and turns C names into IR names through
+that file; a block without matching files, or without a symbolizer, is printed as it came, with a
+note.
+
 ## C compiler flags
 
 | Flag | Why |
@@ -310,6 +341,8 @@ stepping skip the prelude helpers.
 | ReleaseSmall | `-Os` |
 
 MSVC receives the equivalent options (`/std:c11`, `/Od`, `/O2`, `/O1`, `/Zi`, `/fp:precise`).
+`StackTraces` adds `-fno-omit-frame-pointer -mno-omit-leaf-frame-pointer`, and `/Oy-` with MSVC on
+32-bit x86.
 
 ## Delivering C
 

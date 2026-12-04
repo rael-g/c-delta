@@ -21,7 +21,6 @@ The second table lists the C# names CΔ reuses.
 | `T Catch<T>(this Result<T> r, T fallback)` | payload or `fallback` | [errors.md](errors.md#handling) |
 | `Error Fail<E>(E error) where E : struct, Enum` | an error set member as `Error` | [errors.md](errors.md#error-unions) |
 | `Exception Panic(ReadOnlySpan<byte> message)` | operand of `throw`: panic | [errors.md](errors.md#panics) |
-| `Exception Panic(ReadOnlySpan<byte> message, string file, int line)` | operand of `throw`: panic reported at `file` and `line` | [errors.md](errors.md#panics) |
 | `Exception Unreachable()` | operand of `throw`: unreachable | [errors.md](errors.md#panics) |
 | `T Comptime<T>(Func<T> expr)` | evaluate at comptime | [comptime.md](comptime.md) |
 | `void Comptime(Action block)` | run at comptime | [comptime.md](comptime.md) |
@@ -62,6 +61,7 @@ The second table lists the C# names CΔ reuses.
 | `[Safety(bool enabled)]` | method, struct, module | override safety checks | [memory.md](memory.md#build-modes-and-illegal-behavior) |
 | `[AllocationPanic]` | method | panics when the growth it causes runs out of memory; `CD2011` under `AllocationPanics=Deny` | [memory.md](memory.md#where-memory-comes-from) |
 | `[PanicHandler]` | static method | replace the panic handler | [errors.md](errors.md#the-panic-handler) |
+| `[StackTraceHidden]` | method, type | leave the method, or every method of the type, out of resolved stack traces | [errors.md](errors.md#stack-traces) |
 | `[Test]`, `[Test(Panics = "text")]` | static method | a test, compiled only by `cdc test`; with `Panics`, one that passes only by panicking with that text | [modules-build.md](modules-build.md#tests) |
 | `[Theory]` | static method | a test run once per case of its `[InlineData]` and `[MemberData]` | [modules-build.md](modules-build.md#tests) |
 | `[InlineData(params object[] values)]` | `[Theory]` method | the arguments of one case | [modules-build.md](modules-build.md#tests) |
