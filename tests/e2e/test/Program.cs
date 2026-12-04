@@ -6,6 +6,7 @@ namespace Sample;
 public enum Wrong
 {
     Number,
+    Text,
 }
 
 static class Program
