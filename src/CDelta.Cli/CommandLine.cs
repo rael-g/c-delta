@@ -19,5 +19,6 @@ internal sealed record CommandLine(
     public const string Usage =
         "usage: cdc <build|run|test|cimport> <project.csproj or files.cs> [--filter text] [--target t] [--mode m] [-o path] [--emit-c] [--dump-ir stage] "
         + "[--toolchain name] [--option name=value] [--verbose] [--time] [--color mode] [-- args]\n"
-        + "       cdc init [--lib]";
+        + "       cdc init [--lib]\n"
+        + "       cdc symbolize [report] --output dir";
 }

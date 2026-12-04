@@ -4,5 +4,7 @@ public sealed record BuildResult(int ExitCode, string? OutputPath, IReadOnlyList
 {
     public IReadOnlyList<string> GeneratedC { get; init; } = [];
 
+    public string? Symbols { get; init; }
+
     public IReadOnlyList<string> Tests { get; init; } = [];
 }

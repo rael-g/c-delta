@@ -249,7 +249,26 @@ public static class CBackend
         string? libc = (defaultPanic || report || tracePrinted || entry) && options.LinkLibC
             ? Packaged(CPrelude.LibcUnit + (entry ? CPrelude.EntryUnit : string.Empty), options)
             : null;
-        return new CBackendOutput(text.ToString(), libc, CHeaderWriter.Write(module, names, options.PackageName, options.DependencyMajors));
+        string? functions = options.StackTraces ? FunctionTable(module, names, order) : null;
+        return new CBackendOutput(text.ToString(), libc, CHeaderWriter.Write(module, names, options.PackageName, options.DependencyMajors), functions);
+    }
+
+    private static string FunctionTable(Module module, CNames names, List<FunctionId> order)
+    {
+        var table = new StringBuilder();
+        foreach (FunctionId id in order)
+        {
+            if (module.Bodies[id.Index] is null || module.Functions[id.Index] is { Linkage: LinkageKind.Export, Origin.Kind: OriginKind.Synthetic })
+            {
+                continue;
+            }
+
+            FunctionDecl function = module.Functions[id.Index];
+            string visibility = IrTypes.IsHiddenFromStackTraces(module, function) ? "hidden" : "-";
+            table.Append(names.Function(id)).Append('\t').Append(visibility).Append('\t').Append(module.Text(function.Name)).Append('\n');
+        }
+
+        return table.ToString();
     }
 
     private static string Packaged(string template, BackendOptions options) =>

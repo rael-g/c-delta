@@ -452,12 +452,20 @@ public sealed class CSharpFrontend : IBodyProvider
             Builder.AddMarkerAttribute(function, IrTypes.CompileErrorAtCallerAttribute);
         }
 
+        if (IsStackTraceHidden(method) || IsStackTraceHidden(method.ContainingType))
+        {
+            Builder.AddMarkerAttribute(function, IrTypes.StackTraceHiddenAttribute);
+        }
+
         AttributeData? quota = method.GetAttributes().FirstOrDefault(item => item.AttributeClass?.ToDisplayString() == "CDelta.ComptimeQuotaAttribute");
         if (quota is { ConstructorArguments: [{ Value: int branches }] })
         {
             Builder.AddIntegerAttribute(function, IrTypes.ComptimeQuotaAttribute, IrTypes.ComptimeQuotaArgument, branches);
         }
     }
+
+    private static bool IsStackTraceHidden(ISymbol symbol) =>
+        symbol.GetAttributes().Any(item => item.AttributeClass?.ToDisplayString() == "System.Diagnostics.StackTraceHiddenAttribute");
 
     internal FunctionId DeclareRegion(ComptimeRegion region, string key, IReadOnlyList<string> typeParameters, Location location)
     {

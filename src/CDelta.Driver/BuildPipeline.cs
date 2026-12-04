@@ -26,17 +26,19 @@ public sealed class BuildPipeline(IProcessRunner runner, Func<string, string?> e
 
     private readonly List<string> _generated = [];
     private readonly List<string> _tests = [];
+    private string? _symbols;
 
     public BuildResult Build(CompilerOptions options)
     {
         _generated.Clear();
         _tests.Clear();
+        _symbols = null;
         var messages = new List<string>();
         var diagnostics = new DiagnosticBag();
         try
         {
             string? output = Run(options, diagnostics, messages);
-            return Finish(diagnostics, messages, output) with { GeneratedC = [.. _generated], Tests = [.. _tests] };
+            return Finish(diagnostics, messages, output) with { GeneratedC = [.. _generated], Tests = [.. _tests], Symbols = _symbols };
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
@@ -203,7 +205,8 @@ public sealed class BuildPipeline(IProcessRunner runner, Func<string, string?> e
         stackTraces &= !target.StartsWith(WasmPrefix, StringComparison.Ordinal);
         CBackendOutput generated = CBackend.Generate(final, new BackendOptions(debugInfo, true, library, packageName, plan?.Dependencies?.ToDictionary(d => d.PackageName, d => MajorOf(d.Version)), stackTraces));
         string cPath = Path.Combine(intermediate, packageName + ".c");
-        File.WriteAllText(cPath, BuildIdentifier.Stamp(generated, target, mode.ToString(), toolchain.GetType().Name, plan?.Defines ?? []));
+        string identifier = BuildIdentifier.Of(generated, target, mode.ToString(), toolchain.GetType().Name, plan?.Defines ?? []);
+        File.WriteAllText(cPath, BuildIdentifier.Stamp(generated, identifier));
         var sources = new List<string> { cPath };
         if (generated.Libc is not null)
         {
@@ -289,6 +292,12 @@ public sealed class BuildPipeline(IProcessRunner runner, Func<string, string?> e
         {
             diagnostics.Add(DiagnosticCode.CD0005, new Location(output, 0, 0), new Note(null, linked.StandardError.Trim()));
             return null;
+        }
+
+        if (generated.Functions is not null)
+        {
+            _symbols = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(output))!, packageName + StackSymbols.Extension);
+            StackSymbols.Write(_symbols, identifier, generated.Functions);
         }
 
         if (headerPath is not null)

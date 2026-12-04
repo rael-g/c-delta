@@ -1059,6 +1059,7 @@ internal sealed partial class CFunctionWriter(
                 state.UsesPanic = true;
                 Statement("{");
                 Statement(CTypes.Spell(module, names, IrTyper.OfOperand(module, _body, terminator.Operand)) + " message = " + OperandText(terminator.Operand) + ";");
+                Line(terminator.Span);
                 Statement("cd_panic(message.ptr, message.len, " + CConstants.StringLiteral(Encoding.UTF8.GetBytes(DisplayPath(terminator.Span))) + ", " + terminator.Span.Line + ");");
                 Statement("}");
                 break;

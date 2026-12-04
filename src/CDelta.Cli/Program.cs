@@ -11,6 +11,7 @@ internal static class Program
     private const string DefaultTarget = "native";
     private const string DefaultMode = "Debug";
     private const string DefaultToolchain = "auto";
+    private const int ForwardedBytes = 4096;
 
     private static int Main(string[] args)
     {
@@ -27,6 +28,11 @@ internal static class Program
         }
 
         var runner = new ProcessRunner();
+        if (command.Command == "symbolize")
+        {
+            return SymbolizeCommand.Run(runner, command.Files.Count == 0 ? null : command.Files[0], command.Output!);
+        }
+
         ProjectPlan? plan = null;
         if (command.Files.Count == 1 && command.Files[0].EndsWith(".csproj", StringComparison.OrdinalIgnoreCase))
         {
@@ -74,18 +80,34 @@ internal static class Program
             return result.ExitCode;
         }
 
-        return RunProgram(result.OutputPath!, command.ProgramArguments);
+        return RunProgram(result.OutputPath!, command.ProgramArguments, Resolver(runner, result.Symbols, result.OutputPath!));
     }
 
-    private static int RunProgram(string path, IReadOnlyList<string> arguments)
+    internal static StackResolver Resolver(IProcessRunner runner, string? symbols, string binary) =>
+        new(runner, PathSearch.Find, symbols is not null && StackSymbols.Read(symbols, binary) is { } build ? [build] : []);
+
+    private static int RunProgram(string path, IReadOnlyList<string> arguments, StackResolver resolver)
     {
-        var start = new ProcessStartInfo(path) { UseShellExecute = false };
+        var start = new ProcessStartInfo(path) { UseShellExecute = false, RedirectStandardError = true };
         foreach (string argument in arguments)
         {
             start.ArgumentList.Add(argument);
         }
 
         using Process process = Process.Start(start)!;
+        using (Stream errors = Console.OpenStandardError())
+        {
+            var filter = new StackFilter(resolver, errors);
+            byte[] buffer = new byte[ForwardedBytes];
+            int read;
+            while ((read = process.StandardError.BaseStream.Read(buffer)) > 0)
+            {
+                filter.Write(buffer.AsSpan(0, read));
+            }
+
+            filter.Complete();
+        }
+
         process.WaitForExit();
         return process.ExitCode;
     }

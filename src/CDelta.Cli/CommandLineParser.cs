@@ -9,13 +9,14 @@ internal static class CommandLineParser
 
     public static CommandLine? Parse(string[] args)
     {
-        if (args.Length == 0 || args[0] is not ("build" or "run" or "cimport" or "test" or "init"))
+        if (args.Length == 0 || args[0] is not ("build" or "run" or "cimport" or "test" or "init" or "symbolize"))
         {
             return null;
         }
 
         bool testing = args[0] == "test";
         bool initializing = args[0] == "init";
+        bool symbolizing = args[0] == "symbolize";
 
         var files = new List<string>();
         var programArguments = new List<string>();
@@ -39,8 +40,21 @@ internal static class CommandLineParser
                 return null;
             }
 
+            if (symbolizing && argument.StartsWith('-') && argument != "--output")
+            {
+                return null;
+            }
+
             switch (argument)
             {
+                case "--output" when symbolizing:
+                    if (i + 1 >= args.Length)
+                    {
+                        return null;
+                    }
+
+                    output = args[++i];
+                    break;
                 case "--lib" when initializing:
                     library = true;
                     break;
@@ -117,7 +131,14 @@ internal static class CommandLineParser
             files.Add(only);
         }
 
-        if (files.Count == 0 && !initializing)
+        if (symbolizing)
+        {
+            if (output is null || files.Count > 1)
+            {
+                return null;
+            }
+        }
+        else if (files.Count == 0 && !initializing)
         {
             return null;
         }

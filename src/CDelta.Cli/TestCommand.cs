@@ -45,7 +45,8 @@ internal static class TestCommand
                 executable,
                 directory,
                 [.. result.Tests.Where(name => filter is null || name.Contains(filter, StringComparison.Ordinal))],
-                command);
+                command,
+                Program.Resolver(runner, result.Symbols, executable));
         }
         finally
         {
@@ -53,7 +54,7 @@ internal static class TestCommand
         }
     }
 
-    private static int Report(string executable, string directory, List<string> tests, string? command)
+    private static int Report(string executable, string directory, List<string> tests, string? command, StackResolver resolver)
     {
         int passed = 0;
         int failed = 0;
@@ -69,7 +70,7 @@ internal static class TestCommand
             {
                 failed++;
                 Console.Out.WriteLine("fail " + test);
-                Console.Out.Write(written.Replace("\r\n", "\n", StringComparison.Ordinal));
+                Console.Out.Write(StackFilter.Apply(resolver, written.Replace("\r\n", "\n", StringComparison.Ordinal)));
             }
         }
 
