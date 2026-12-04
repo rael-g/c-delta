@@ -24,7 +24,10 @@ public sealed record ProjectPlan(
     string? LibraryKind = null,
     string Version = "1.0.0",
     IReadOnlyDictionary<string, BuildOption>? BuildOptions = null,
-    bool IsTestProject = false)
+    bool IsTestProject = false,
+    IReadOnlyList<(string Path, string Linkage)>? ProjectReferences = null,
+    IReadOnlyList<string>? References = null,
+    IReadOnlyList<ProjectPlan>? Dependencies = null)
 {
     public string Directory => System.IO.Path.GetDirectoryName(ProjectPath)!;
 }
