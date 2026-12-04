@@ -174,7 +174,9 @@ internal static class CPrelude
 
     public const string LibcUnit = """
         #define _POSIX_C_SOURCE 200809L
+        #if !defined(__wasi__)
         #include <signal.h>
+        #endif
         #include <stdint.h>
         #include <stddef.h>
         #include <stdnoreturn.h>
