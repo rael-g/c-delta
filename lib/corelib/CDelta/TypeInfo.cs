@@ -16,6 +16,10 @@ public readonly struct TypeInfo
 
     public readonly bool Signed;
 
+    public readonly bool Flags;
+
+    public readonly int Length;
+
     public readonly ReadOnlySpan<FieldInfo> Fields;
 
     public readonly ReadOnlySpan<EnumMemberInfo> Members;

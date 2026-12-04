@@ -33,6 +33,8 @@ public static class IrTyper
     public const string TypeInfoMembersIntrinsic = TypeInfoPrefix + "members";
     public const string TypeInfoAttributesIntrinsic = TypeInfoPrefix + "attributes";
     public const string TypeInfoMethodsIntrinsic = TypeInfoPrefix + "methods";
+    public const string TypeInfoFlagsIntrinsic = TypeInfoPrefix + "flags";
+    public const string TypeInfoLengthIntrinsic = TypeInfoPrefix + "length";
     public const string TypeInfoImplementsIntrinsic = TypeInfoPrefix + "implements";
     public const string TypeInfoImplementationIntrinsic = TypeInfoPrefix + "implementation";
     public const string MethodInfoPrefix = "methodinfo.";
@@ -280,9 +282,9 @@ public static class IrTyper
                         return module.EnumsByKey.TryGetValue(TypeKindEnumKey, out EnumId kinds) ? new ModuleBuilder(module).EnumType(kinds) : TypeId.None;
                     case TypeInfoNameIntrinsic:
                         return module.Type(new TypeNode(TypeKind.Slice, TypeFlags.Const, module.Type(new TypeNode(TypeKind.U8, TypeFlags.None, 0, 0)).Index, 0));
-                    case TypeInfoSizeIntrinsic or TypeInfoAlignmentIntrinsic:
+                    case TypeInfoSizeIntrinsic or TypeInfoAlignmentIntrinsic or TypeInfoLengthIntrinsic:
                         return i32;
-                    case TypeInfoSignedIntrinsic or TypeInfoImplementsIntrinsic:
+                    case TypeInfoSignedIntrinsic or TypeInfoImplementsIntrinsic or TypeInfoFlagsIntrinsic:
                         return boolean;
                     case TypeInfoTypeArgumentsIntrinsic:
                         var types = new ModuleBuilder(module);

@@ -7,6 +7,7 @@ public enum TypeKind
     Float,
     Pointer,
     Span,
+    Array,
     Struct,
     Enum,
     Union,

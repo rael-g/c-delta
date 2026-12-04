@@ -22,6 +22,9 @@ internal sealed partial class Interpreter
     private const string IsComptimeMember = "IsComptime";
     private const string DeclaringMember = "declaring";
     private const string IndexMember = "index";
+    private const string OptionalValueField = "Value";
+    private const string OptionalPresenceField = "HasValue";
+    private const string UnionTagField = "Tag";
     private const string NoSuchMember = "the type has no such member";
     private const string NotImplemented = "the type does not implement this interface";
 
@@ -40,6 +43,7 @@ internal sealed partial class Interpreter
         Float,
         Pointer,
         Span,
+        Array,
         Struct,
         Enum,
         Union,
@@ -67,9 +71,13 @@ internal sealed partial class Interpreter
             case IrTyper.TypeInfoTypeArgumentsIntrinsic:
                 return Handles(result, TypeArgumentsOf(node, span));
             case IrTyper.TypeInfoKindIntrinsic:
-                return Scalars.Encode((int)KindOf(node.Kind, span), KindSize);
+                return Scalars.Encode((int)(TryArray(type, out _, out _) ? ReflectedKind.Array : KindOf(node.Kind, span)), KindSize);
             case IrTyper.TypeInfoNameIntrinsic:
                 return ByteSlice(System.Text.Encoding.UTF8.GetBytes(NameOf(node, span)));
+            case IrTyper.TypeInfoFlagsIntrinsic:
+                return Scalars.Encode(IsFlags(node) ? 1 : 0, 1);
+            case IrTyper.TypeInfoLengthIntrinsic:
+                return Scalars.Encode(TryArray(type, out _, out int length) ? length : 0, SliceLengthSize);
             case IrTyper.TypeInfoSizeIntrinsic:
                 return Scalars.Encode(SizeOf(type), SliceLengthSize);
             case IrTyper.TypeInfoAlignmentIntrinsic:
@@ -78,7 +86,12 @@ internal sealed partial class Interpreter
                 TypeKind scalar = IrTypes.ScalarKind(_module, type);
                 return Scalars.Encode(IrTypes.IsInteger(scalar) && IrTypes.IsSigned(scalar, _target) ? 1 : 0, 1);
             default:
-                return node.Kind is TypeKind.Ptr or TypeKind.Slice or TypeKind.Optional or TypeKind.Array
+                if (TryArray(type, out TypeId element, out _))
+                {
+                    return _memory.TypeHandle(element.Index);
+                }
+
+                return node.Kind is TypeKind.Ptr or TypeKind.Slice or TypeKind.Optional
                     ? _memory.TypeHandle(node.A)
                     : throw new ComptimeError(DiagnosticCode.CD4010, NoSuchMember, span);
         }
@@ -88,7 +101,25 @@ internal sealed partial class Interpreter
     {
         TypeNode node = _module.Types[type.Index];
         var items = new List<Dictionary<string, Value>>();
-        if (node.Kind != TypeKind.Struct)
+        if (node.Kind == TypeKind.Optional)
+        {
+            var value = new TypeId(node.A);
+            items.Add(LaidOutField(OptionalValueField, 0, value));
+            items.Add(LaidOutField(OptionalPresenceField, SizeOf(value), new ModuleBuilder(_module).Primitive(TypeKind.Bool)));
+            return items;
+        }
+
+        if (node.Kind == TypeKind.Union)
+        {
+            _layouts.OfUnion(new UnionId(node.A));
+            UnionDecl union = _module.Unions[node.A];
+            int payload = PayloadOffset(type, SourceSpan.None);
+            items.Add(LaidOutField(UnionTagField, 0, union.Tag));
+            items.AddRange(UnionMembers(union).Select(member => LaidOutField(MemberName(member), payload, member)));
+            return items;
+        }
+
+        if (node.Kind != TypeKind.Struct || TryArray(type, out _, out _))
         {
             return items;
         }
@@ -108,6 +139,44 @@ internal sealed partial class Interpreter
         }
 
         return items;
+    }
+
+    private Dictionary<string, Value> LaidOutField(string name, int offset, TypeId type) => new()
+    {
+        [AttributesMember] = Attributed(SliceOfReflected(IrTyper.AttributeInfoKey), IdRange.Empty),
+        [NameMember] = ByteSlice(System.Text.Encoding.UTF8.GetBytes(name)),
+        [OffsetMember] = Scalars.Encode(offset, SliceLengthSize),
+        [TypeMember] = _memory.TypeHandle(type.Index),
+    };
+
+    private IEnumerable<TypeId> UnionMembers(UnionDecl union) =>
+        Enumerable.Range(union.Members.Start, union.Members.Count).Select(index => _module.UnionMembers[index]);
+
+    private string MemberName(TypeId member) => SimpleName(_module.Text(_module.Structs[_module.Types[member.Index].A].Name));
+
+    private bool TryArray(TypeId type, out TypeId element, out int length)
+    {
+        TypeNode node = _module.Types[type.Index];
+        if (node.Kind == TypeKind.Struct && IrTypes.IsInlineArray(_module, _module.Structs[node.A]))
+        {
+            node = _module.Types[IrSubstitution.FieldType(_module, node, 0).Index];
+        }
+
+        bool array = node.Kind == TypeKind.Array;
+        element = array ? new TypeId(node.A) : TypeId.None;
+        length = array ? node.B : 0;
+        return array;
+    }
+
+    private bool IsFlags(TypeNode node)
+    {
+        if (node.Kind != TypeKind.Enum)
+        {
+            return false;
+        }
+
+        IdRange attributes = _module.Enums[node.A].Attributes;
+        return Enumerable.Range(attributes.Start, attributes.Count).Any(index => _module.Text(_module.Attributes[index].Name) == IrTypes.FlagsAttribute);
     }
 
     private List<Dictionary<string, Value>> MethodsOf(TypeId type, TypeId slice)
@@ -192,6 +261,18 @@ internal sealed partial class Interpreter
     {
         TypeNode node = _module.Types[type.Index];
         var items = new List<Dictionary<string, Value>>();
+        if (node.Kind == TypeKind.Union)
+        {
+            StructDecl described = _module.Structs[_module.Types[_module.Types[slice.Index].A].A];
+            items.AddRange(UnionMembers(_module.Unions[node.A]).Select((member, tag) => new Dictionary<string, Value>
+            {
+                [NameMember] = ByteSlice(System.Text.Encoding.UTF8.GetBytes(MemberName(member))),
+                [ValueMember] = Scalars.Encode(tag, sizeof(long)),
+                [AttributesMember] = Attributed(FieldType(described, AttributesMember), IdRange.Empty),
+            }));
+            return items;
+        }
+
         if (node.Kind != TypeKind.Enum)
         {
             return items;
@@ -386,6 +467,10 @@ internal sealed partial class Interpreter
                 return SimpleName(_module.Text(_module.Structs[node.A].Name));
             case TypeKind.Enum:
                 return SimpleName(_module.Text(_module.Enums[node.A].Name));
+            case TypeKind.Union:
+                return SimpleName(_module.Text(_module.Unions[node.A].Name));
+            case TypeKind.Array:
+                return string.Empty;
             case TypeKind.Bool:
                 return nameof(Boolean);
             case TypeKind.I8:

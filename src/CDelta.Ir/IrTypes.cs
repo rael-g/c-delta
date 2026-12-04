@@ -12,6 +12,8 @@ public static class IrTypes
 
     public const string InlineArrayAttribute = "cdelta.InlineArray";
 
+    public const string FlagsAttribute = "cdelta.Flags";
+
     public const string CompileErrorAtCallerAttribute = "cdelta.CompileErrorAtCaller";
 
     public const string ComptimeQuotaAttribute = "cdelta.ComptimeQuota";

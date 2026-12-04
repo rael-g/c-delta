@@ -30,20 +30,21 @@ CDelta.Passing.Ref = 1
 CDelta.Passing.Value = 0
 CDelta.Result<System.Span<byte>> CDelta.IAllocator.Alloc(nuint size, nuint alignment)
 CDelta.Result<System.Span<byte>> CDelta.IAllocator.Resize(System.Span<byte> memory, nuint size, nuint alignment)
+CDelta.TypeKind.Array = 5
 CDelta.TypeKind.Bool = 0
-CDelta.TypeKind.Delegate = 10
-CDelta.TypeKind.Enum = 6
+CDelta.TypeKind.Delegate = 11
+CDelta.TypeKind.Enum = 7
 CDelta.TypeKind.Float = 2
-CDelta.TypeKind.FunctionPointer = 11
+CDelta.TypeKind.FunctionPointer = 12
 CDelta.TypeKind.Int = 1
-CDelta.TypeKind.Interface = 12
-CDelta.TypeKind.Optional = 8
+CDelta.TypeKind.Interface = 13
+CDelta.TypeKind.Optional = 9
 CDelta.TypeKind.Pointer = 3
-CDelta.TypeKind.Result = 9
+CDelta.TypeKind.Result = 10
 CDelta.TypeKind.Span = 4
-CDelta.TypeKind.Struct = 5
-CDelta.TypeKind.Union = 7
-CDelta.TypeKind.Void = 13
+CDelta.TypeKind.Struct = 6
+CDelta.TypeKind.Union = 8
+CDelta.TypeKind.Void = 14
 System.AttributeTargets.All = System.AttributeTargets.Assembly | System.AttributeTargets.Module | System.AttributeTargets.Class | System.AttributeTargets.Struct | System.AttributeTargets.Enum | System.AttributeTargets.Constructor | System.AttributeTargets.Method | System.AttributeTargets.Property | System.AttributeTargets.Field | System.AttributeTargets.Event | System.AttributeTargets.Interface | System.AttributeTargets.Parameter | System.AttributeTargets.Delegate | System.AttributeTargets.ReturnValue | System.AttributeTargets.GenericParameter
 System.AttributeTargets.Assembly = 1
 System.AttributeTargets.Class = 4
@@ -432,9 +433,11 @@ public readonly System.ReadOnlySpan<byte> CDelta.ParameterInfo.Name
 public readonly System.ReadOnlySpan<byte> CDelta.TypeInfo.Name
 public readonly bool CDelta.MethodInfo.IsStatic
 public readonly bool CDelta.ParameterInfo.IsComptime
+public readonly bool CDelta.TypeInfo.Flags
 public readonly bool CDelta.TypeInfo.Signed
 public readonly int CDelta.FieldInfo.Offset
 public readonly int CDelta.TypeInfo.Alignment
+public readonly int CDelta.TypeInfo.Length
 public readonly int CDelta.TypeInfo.Size
 public readonly int System.Text.Rune.Value
 public readonly long CDelta.EnumMemberInfo.Value
