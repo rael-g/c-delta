@@ -41,6 +41,7 @@ public unsafe partial struct File
 #endif
     private const int NewFilePermissions = 0x1B6;
     private const int CopyBufferSize = 4096;
+    private const int MarkLength = 3;
 
 #if OS_WINDOWS || OS_FREESTANDING
     public static Result<File, IoError> Open(string path, FileMode mode, FileAccess access)
@@ -80,6 +81,12 @@ public unsafe partial struct File
     }
 
     public static Result<Span<byte>, IoError> ReadAllBytes(IAllocator allocator, string path)
+    {
+        CompileError("File needs a POSIX system"u8);
+        return default;
+    }
+
+    public static Result<string, IoError> ReadAllText(IAllocator allocator, string path)
     {
         CompileError("File needs a POSIX system"u8);
         return default;
@@ -195,7 +202,40 @@ public unsafe partial struct File
         File file = OpenRead(path).Try();
         Defer(() => file.Dispose());
         long length = file.Length().Try();
+        return file.ReadRest(allocator, length);
+    }
 
+    public static Result<string, IoError> ReadAllText(IAllocator allocator, string path)
+    {
+        File file = OpenRead(path).Try();
+        Defer(() => file.Dispose());
+        long length = file.Length().Try();
+        if (length >= MarkLength)
+        {
+            byte* head = stackalloc byte[MarkLength];
+            file.Fill(new Span<byte>(head, MarkLength)).Try();
+            if (new ReadOnlySpan<byte>(head, MarkLength).StartsWith("\uFEFF"u8))
+            {
+                length -= MarkLength;
+            }
+            else
+            {
+                _ = file.Seek(0, SeekOrigin.Begin).Try();
+            }
+        }
+
+        Span<byte> bytes = file.ReadRest(allocator, length).Try();
+        if (!Text.FromUtf8(bytes).TryGet(out string text, out _))
+        {
+            Mem.FreeSpan<byte>(allocator, bytes);
+            return IoError.InvalidUtf8;
+        }
+
+        return text;
+    }
+
+    private Result<Span<byte>, IoError> ReadRest(IAllocator allocator, long length)
+    {
         if (length > int.MaxValue)
         {
             return IoError.OutOfMemory;
@@ -206,25 +246,30 @@ public unsafe partial struct File
             return IoError.OutOfMemory;
         }
 
+        if (!Fill(bytes).TryGet(out _, out IoError failure))
+        {
+            Mem.FreeSpan<byte>(allocator, bytes);
+            return failure;
+        }
+
+        return bytes;
+    }
+
+    private Result<Void, IoError> Fill(Span<byte> bytes)
+    {
         int filled = 0;
         while (filled < bytes.Length)
         {
-            if (!file.Receive(bytes.Slice(filled)).TryGet(out int count, out IoError error))
-            {
-                Mem.FreeSpan<byte>(allocator, bytes);
-                return error;
-            }
-
+            int count = Receive(bytes.Slice(filled)).Try();
             if (count == 0)
             {
-                Mem.FreeSpan<byte>(allocator, bytes);
                 return IoError.EndOfStream;
             }
 
             filled += count;
         }
 
-        return bytes;
+        return default;
     }
 
     public static Result<Void, IoError> WriteAllBytes(string path, ReadOnlySpan<byte> bytes)

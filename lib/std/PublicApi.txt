@@ -303,6 +303,7 @@ public static CDelta.Result<TResult, Std.MathError> Std.Checked.Convert<TResult,
 public static CDelta.Result<string, Std.AllocError> Std.Path.Combine(CDelta.IAllocator allocator, string path1, string path2)
 public static CDelta.Result<string, Std.AllocError> Std.Text.extension(string).Concat(CDelta.IAllocator allocator, params System.ReadOnlySpan<string> values)
 public static CDelta.Result<string, Std.IoError> Std.Directory.GetCurrentDirectory(CDelta.IAllocator allocator)
+public static CDelta.Result<string, Std.IoError> Std.File.ReadAllText(CDelta.IAllocator allocator, string path)
 public static CDelta.Result<string, Std.TextError> Std.Text.FromUtf8(System.ReadOnlySpan<byte> bytes)
 public static CDelta.Result<string> Std.Fmt.extension(string).Format(CDelta.IAllocator allocator, ref Std.AllocatorHandler handler)
 public static CDelta.Result<string> Std.Fmt.extension(string).Format(System.Span<byte> buffer, ref Std.BufferHandler handler)
