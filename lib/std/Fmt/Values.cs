@@ -12,6 +12,10 @@ internal static unsafe class Values
     private const int NibblesPerByte = 2;
     private const int FormatMethod = 0;
     private const int ValidationMethod = 1;
+    private const int OptionalValue = 0;
+    private const int OptionalPresence = 1;
+    private const int UnionTag = 0;
+    private const int LongestRune = 4;
 
     private delegate Result Formatter(void* self, IWriter writer, ReadOnlySpan<byte> format);
 
@@ -62,13 +66,41 @@ internal static unsafe class Values
             _ = Comptime(() => Specifier.Absent(format));
             sink.Append(*(ReadOnlySpan<byte>*)value);
         }
+        else if (type == TypeInfo.Of<System.Text.Rune>())
+        {
+            _ = Comptime(() => Specifier.Absent(format));
+            WriteRune(ref sink, *(int*)value);
+        }
+        else if (type.Kind == TypeKind.Optional)
+        {
+            _ = Comptime(() => Specifier.Absent(format));
+            WriteOptional(type, ref sink, value);
+        }
+        else if (type.Kind == TypeKind.Union)
+        {
+            _ = Comptime(() => Specifier.Absent(format));
+            WriteUnion(type, ref sink, value);
+        }
+        else if (type.Kind == TypeKind.Array)
+        {
+            _ = Comptime(() => Specifier.Absent(format));
+            WriteSequence(type.Element(), ref sink, value, type.Length);
+        }
         else if (type.Kind == TypeKind.Int)
         {
             WriteInteger(ref sink, value, type.Size, type.Signed, Comptime(() => Specifier.ForInteger(format)));
         }
         else if (type.Kind == TypeKind.Enum)
         {
-            WriteEnum(type, ref sink, value, Comptime(() => Specifier.ForEnum(format)));
+            bool numeric = Comptime(() => Specifier.ForEnum(format));
+            if (type.Flags)
+            {
+                WriteFlags(type, ref sink, value, numeric);
+            }
+            else
+            {
+                WriteEnum(type, ref sink, value, numeric);
+            }
         }
         else if (type.Kind == TypeKind.Pointer)
         {
@@ -79,12 +111,23 @@ internal static unsafe class Values
         else if (type.Kind == TypeKind.Span)
         {
             _ = Comptime(() => Specifier.Absent(format));
-            WriteElements(type.Element(), ref sink, (ReadOnlySpan<byte>*)value);
+            ReadOnlySpan<byte> raw = *(ReadOnlySpan<byte>*)value;
+            fixed (byte* first = raw)
+            {
+                WriteSequence(type.Element(), ref sink, first, raw.Length);
+            }
         }
         else if (type.Kind == TypeKind.Struct)
         {
             _ = Comptime(() => Specifier.Absent(format));
-            WriteStruct(type, ref sink, value);
+            if (Comptime(() => Mem.Eql<byte>(type.Name, "tuple"u8)))
+            {
+                WriteTuple(type, ref sink, value);
+            }
+            else
+            {
+                WriteStruct(type, ref sink, value);
+            }
         }
         else
         {
@@ -173,7 +216,7 @@ internal static unsafe class Values
     }
 
     [CompileErrorAtCaller]
-    private static void WriteEnum([Comptime] TypeInfo type, ref _FmtSink sink, byte* value, [Comptime] bool numeric)
+    private static void WriteEnum([Comptime] TypeInfo type, ref _FmtSink sink, byte* value, bool numeric)
     {
         ulong bits = Read(value, type.Size);
         bool named = false;
@@ -198,24 +241,116 @@ internal static unsafe class Values
     private static ulong Truncated(long value, int size) => unchecked((ulong)value) & (ulong.MaxValue >> (WidestInteger - size * BitsPerByte));
 
     [CompileErrorAtCaller]
-    private static void WriteElements([Comptime] TypeInfo element, ref _FmtSink sink, ReadOnlySpan<byte>* span)
+    private static void WriteSequence([Comptime] TypeInfo element, ref _FmtSink sink, byte* first, int length)
     {
-        ReadOnlySpan<byte> raw = *span;
-        fixed (byte* first = raw)
+        sink.Append("["u8);
+        for (int i = 0; i < length; i++)
         {
-            sink.Append("["u8);
-            for (int i = 0; i < raw.Length; i++)
+            if (i > 0)
             {
-                if (i > 0)
+                sink.Append(", "u8);
+            }
+
+            Write(element, ref sink, first + (nint)i * element.Size, ""u8);
+        }
+
+        sink.Append("]"u8);
+    }
+
+    [CompileErrorAtCaller]
+    private static void WriteOptional([Comptime] TypeInfo type, ref _FmtSink sink, byte* value)
+    {
+        if (*(bool*)(value + Comptime(() => type.Fields[OptionalPresence].Offset)))
+        {
+            Write(type.Element(), ref sink, value + Comptime(() => type.Fields[OptionalValue].Offset), ""u8);
+        }
+    }
+
+    [CompileErrorAtCaller]
+    private static void WriteUnion([Comptime] TypeInfo type, ref _FmtSink sink, byte* value)
+    {
+        ulong tag = Read(value, Comptime(() => type.Fields[UnionTag].Type.Size));
+        ulong member = 0;
+        bool beforeMembers = true;
+        foreach (var field in type.Fields)
+        {
+            if (!beforeMembers)
+            {
+                if (member == tag)
+                {
+                    Write(field.Type, ref sink, value + field.Offset, ""u8);
+                }
+
+                member++;
+            }
+
+            beforeMembers = false;
+        }
+    }
+
+    [CompileErrorAtCaller]
+    private static void WriteTuple([Comptime] TypeInfo type, ref _FmtSink sink, byte* value)
+    {
+        sink.Append("("u8);
+        bool first = true;
+        foreach (var field in type.Fields)
+        {
+            if (!first)
+            {
+                sink.Append(", "u8);
+            }
+
+            Write(field.Type, ref sink, value + field.Offset, ""u8);
+            first = false;
+        }
+
+        sink.Append(")"u8);
+    }
+
+    [CompileErrorAtCaller]
+    private static void WriteFlags([Comptime] TypeInfo type, ref _FmtSink sink, byte* value, bool numeric)
+    {
+        ulong bits = Read(value, type.Size);
+        ulong covered = 0;
+        bool zeroNamed = false;
+        foreach (var member in type.Members)
+        {
+            ulong flag = Truncated(member.Value, type.Size);
+            if ((bits & flag) == flag)
+            {
+                covered |= flag;
+                zeroNamed |= flag == 0;
+            }
+        }
+
+        if (numeric || covered != bits || (bits == 0 && !zeroNamed))
+        {
+            WriteDecimal(ref sink, bits, type.Size, type.Signed, 0);
+            return;
+        }
+
+        bool first = true;
+        foreach (var member in type.Members)
+        {
+            ulong flag = Truncated(member.Value, type.Size);
+            if ((bits & flag) == flag && (flag != 0 || bits == 0))
+            {
+                if (!first)
                 {
                     sink.Append(", "u8);
                 }
 
-                Write(element, ref sink, first + (nint)i * element.Size, ""u8);
+                sink.Append(member.Name);
+                first = false;
             }
-
-            sink.Append("]"u8);
         }
+    }
+
+    private static void WriteRune(ref _FmtSink sink, int scalar)
+    {
+        byte* encoded = stackalloc byte[LongestRune];
+        int length = Utf8.Encode(scalar, encoded);
+        sink.Append(new ReadOnlySpan<byte>(encoded, length));
     }
 
     [CompileErrorAtCaller]

@@ -14,11 +14,34 @@ internal static unsafe class Utf8
     private const int TwoBytePayload = 0x1F;
     private const int ThreeBytePayload = 0x0F;
     private const int FourBytePayload = 0x07;
+    private const int TwoByteMark = 0xC0;
+    private const int ThreeByteMark = 0xE0;
+    private const int FourByteMark = 0xF0;
     private const int SmallestThreeByte = 0x800;
     private const int SmallestFourByte = 0x10000;
     private const int FirstSurrogate = 0xD800;
     private const int LastSurrogate = 0xDFFF;
     private const int LastScalar = 0x10FFFF;
+
+    public static int Encode(int scalar, byte* destination)
+    {
+        if (scalar < AsciiLimit)
+        {
+            destination[0] = (byte)scalar;
+            return 1;
+        }
+
+        int length = scalar < SmallestThreeByte ? 2 : scalar < SmallestFourByte ? 3 : 4;
+        int mark = length == 2 ? TwoByteMark : length == 3 ? ThreeByteMark : FourByteMark;
+        for (int i = length - 1; i > 0; i--)
+        {
+            destination[i] = (byte)(ContinuationTag | (scalar & ContinuationPayload));
+            scalar >>= ContinuationBits;
+        }
+
+        destination[0] = (byte)(mark | scalar);
+        return length;
+    }
 
     public static bool IsValid(ReadOnlySpan<byte> bytes)
     {
