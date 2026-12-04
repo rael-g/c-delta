@@ -1,0 +1,15 @@
+public System.ReadOnlySpan<byte> Std.C.CString.AsSpan()
+public byte* Std.C.CString.Pointer
+public static System.ReadOnlySpan<string> Std.Process.Args()
+public static bool Std.Mem.Eql(System.ReadOnlySpan<byte> a, System.ReadOnlySpan<byte> b)
+public static class Std.Debug
+public static class Std.Mem
+public static class Std.Process
+public static int Std.Process.Run(System.Func<CDelta.Result<int>> body)
+public static int Std.Process.Run(System.Func<CDelta.Result> body)
+public static void Std.Debug.Print(System.ReadOnlySpan<byte> text)
+public static void Std.Debug.PrintErrorTrace()
+public static void Std.Mem.Copy(System.Span<byte> destination, System.ReadOnlySpan<byte> source)
+public static void Std.Mem.Set(System.Span<byte> destination, byte value)
+public static void Std.Process.Exit(int code)
+public struct Std.C.CString

@@ -1,0 +1,614 @@
+CDelta.Abi.Gnu = 0
+CDelta.Abi.Msvc = 2
+CDelta.Abi.Musl = 1
+CDelta.Abi.None = 3
+CDelta.Arch.Aarch64 = 1
+CDelta.Arch.Arm = 3
+CDelta.Arch.RiscV32 = 4
+CDelta.Arch.RiscV64 = 5
+CDelta.Arch.Wasm32 = 6
+CDelta.Arch.X86 = 2
+CDelta.Arch.X86_64 = 0
+CDelta.BuildMode.Debug = 0
+CDelta.BuildMode.ReleaseFast = 2
+CDelta.BuildMode.ReleaseSafe = 1
+CDelta.BuildMode.ReleaseSmall = 3
+CDelta.Endian.Big = 1
+CDelta.Endian.Little = 0
+CDelta.InterruptKind.Irq = 0
+CDelta.InterruptKind.Machine = 1
+CDelta.InterruptKind.Supervisor = 2
+CDelta.Os.FreeBsd = 3
+CDelta.Os.Freestanding = 5
+CDelta.Os.Linux = 0
+CDelta.Os.MacOs = 2
+CDelta.Os.Wasi = 4
+CDelta.Os.Windows = 1
+CDelta.Passing.In = 2
+CDelta.Passing.Out = 3
+CDelta.Passing.Ref = 1
+CDelta.Passing.Value = 0
+CDelta.Result<System.Span<byte>> CDelta.IAllocator.Alloc(nuint size, nuint alignment)
+CDelta.Result<System.Span<byte>> CDelta.IAllocator.Resize(System.Span<byte> memory, nuint size, nuint alignment)
+CDelta.TypeKind.Bool = 0
+CDelta.TypeKind.Delegate = 10
+CDelta.TypeKind.Enum = 6
+CDelta.TypeKind.Float = 2
+CDelta.TypeKind.FunctionPointer = 11
+CDelta.TypeKind.Int = 1
+CDelta.TypeKind.Interface = 12
+CDelta.TypeKind.Optional = 8
+CDelta.TypeKind.Pointer = 3
+CDelta.TypeKind.Result = 9
+CDelta.TypeKind.Span = 4
+CDelta.TypeKind.Struct = 5
+CDelta.TypeKind.Union = 7
+CDelta.TypeKind.Void = 13
+System.AttributeTargets.All = System.AttributeTargets.Assembly | System.AttributeTargets.Module | System.AttributeTargets.Class | System.AttributeTargets.Struct | System.AttributeTargets.Enum | System.AttributeTargets.Constructor | System.AttributeTargets.Method | System.AttributeTargets.Property | System.AttributeTargets.Field | System.AttributeTargets.Event | System.AttributeTargets.Interface | System.AttributeTargets.Parameter | System.AttributeTargets.Delegate | System.AttributeTargets.ReturnValue | System.AttributeTargets.GenericParameter
+System.AttributeTargets.Assembly = 1
+System.AttributeTargets.Class = 4
+System.AttributeTargets.Constructor = 32
+System.AttributeTargets.Delegate = 4096
+System.AttributeTargets.Enum = 16
+System.AttributeTargets.Event = 512
+System.AttributeTargets.Field = 256
+System.AttributeTargets.GenericParameter = 16384
+System.AttributeTargets.Interface = 1024
+System.AttributeTargets.Method = 64
+System.AttributeTargets.Module = 2
+System.AttributeTargets.Parameter = 2048
+System.AttributeTargets.Property = 128
+System.AttributeTargets.ReturnValue = 8192
+System.AttributeTargets.Struct = 8
+System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator()
+System.Runtime.InteropServices.CallingConvention.Cdecl = 2
+System.Runtime.InteropServices.CallingConvention.FastCall = 5
+System.Runtime.InteropServices.CallingConvention.StdCall = 3
+System.Runtime.InteropServices.CallingConvention.ThisCall = 4
+System.Runtime.InteropServices.CallingConvention.Winapi = 1
+System.Runtime.InteropServices.CharSet.Ansi = 2
+System.Runtime.InteropServices.CharSet.Auto = 4
+System.Runtime.InteropServices.CharSet.None = 1
+System.Runtime.InteropServices.CharSet.Unicode = 3
+System.Runtime.InteropServices.LayoutKind.Auto = 3
+System.Runtime.InteropServices.LayoutKind.Explicit = 2
+System.Runtime.InteropServices.LayoutKind.Sequential = 0
+System.Runtime.InteropServices.UnmanagedType.Bool = 2
+TResult System.Numerics.IAdditionOperators<TSelf, TOther, TResult>.operator +(TSelf left, TOther right)
+TResult System.Numerics.IAdditiveIdentity<TSelf, TResult>.AdditiveIdentity { get; }
+TResult System.Numerics.IComparisonOperators<TSelf, TOther, TResult>.operator <(TSelf left, TOther right)
+TResult System.Numerics.IComparisonOperators<TSelf, TOther, TResult>.operator <=(TSelf left, TOther right)
+TResult System.Numerics.IComparisonOperators<TSelf, TOther, TResult>.operator >(TSelf left, TOther right)
+TResult System.Numerics.IComparisonOperators<TSelf, TOther, TResult>.operator >=(TSelf left, TOther right)
+TResult System.Numerics.IDivisionOperators<TSelf, TOther, TResult>.operator /(TSelf left, TOther right)
+TResult System.Numerics.IEqualityOperators<TSelf, TOther, TResult>.operator !=(TSelf left, TOther right)
+TResult System.Numerics.IEqualityOperators<TSelf, TOther, TResult>.operator ==(TSelf left, TOther right)
+TResult System.Numerics.IMultiplicativeIdentity<TSelf, TResult>.MultiplicativeIdentity { get; }
+TResult System.Numerics.IMultiplyOperators<TSelf, TOther, TResult>.operator *(TSelf left, TOther right)
+TResult System.Numerics.ISubtractionOperators<TSelf, TOther, TResult>.operator -(TSelf left, TOther right)
+TSelf System.Numerics.INumberBase<TSelf>.One { get; }
+TSelf System.Numerics.INumberBase<TSelf>.Zero { get; }
+bool System.Collections.IEnumerator.MoveNext()
+bool System.IEquatable<T>.Equals(T other)
+object System.Collections.IEnumerator.Current { get; }
+protected System.Array.Array()
+protected System.Attribute.Attribute()
+protected System.Delegate.Delegate()
+protected System.Enum.Enum()
+protected System.MulticastDelegate.MulticastDelegate()
+protected System.Type.Type()
+protected System.ValueType.ValueType()
+public (T1, T2)
+public (T1, T2, T3)
+public (T1, T2, T3, T4)
+public (T1, T2, T3, T4, T5)
+public (T1, T2, T3, T4, T5, T6)
+public (T1, T2, T3, T4, T5, T6, T7)
+public CDelta.AlignAttribute.AlignAttribute(int bytes)
+public CDelta.BitsAttribute.BitsAttribute(int width)
+public CDelta.CMacroAttribute.CMacroAttribute()
+public CDelta.CMacroAttribute.CMacroAttribute(string template)
+public CDelta.CNameAttribute.CNameAttribute(string name)
+public CDelta.ComptimeAttribute.ComptimeAttribute()
+public CDelta.ComptimeQuotaAttribute.ComptimeQuotaAttribute(int branches)
+public CDelta.Error CDelta.Result.Error { get; }
+public CDelta.Error CDelta.Result<T>.Error { get; }
+public CDelta.ExportAttribute.ExportAttribute()
+public CDelta.ExportAttribute.ExportAttribute(string name)
+public CDelta.ImportAttribute.ImportAttribute(params string[] headers)
+public CDelta.InterruptAttribute.InterruptAttribute(CDelta.InterruptKind kind)
+public CDelta.NoAliasAttribute.NoAliasAttribute()
+public CDelta.NonExhaustiveAttribute.NonExhaustiveAttribute()
+public CDelta.OpaqueAttribute.OpaqueAttribute()
+public CDelta.PanicHandlerAttribute.PanicHandlerAttribute()
+public CDelta.SectionAttribute.SectionAttribute(string name)
+public CDelta.TestAttribute.TestAttribute()
+public CDelta.TypeInfo CDelta.TypeInfo.Element()
+public CDelta.UnionAttribute.UnionAttribute()
+public CDelta.UnsupportedAttribute.UnsupportedAttribute(string reason)
+public CDelta.WeakAttribute.WeakAttribute()
+public E CDelta.Result<T, E>.Error { get; }
+public System.Action.Action(object object, System.IntPtr method)
+public System.Action<in T1, in T2, in T3, in T4, in T5, in T6, in T7, in T8, in T9, in T10, in T11, in T12, in T13, in T14, in T15, in T16>.Action(object object, System.IntPtr method)
+public System.Action<in T1, in T2, in T3, in T4, in T5, in T6, in T7, in T8, in T9, in T10, in T11, in T12, in T13, in T14, in T15>.Action(object object, System.IntPtr method)
+public System.Action<in T1, in T2, in T3, in T4, in T5, in T6, in T7, in T8, in T9, in T10, in T11, in T12, in T13, in T14>.Action(object object, System.IntPtr method)
+public System.Action<in T1, in T2, in T3, in T4, in T5, in T6, in T7, in T8, in T9, in T10, in T11, in T12, in T13>.Action(object object, System.IntPtr method)
+public System.Action<in T1, in T2, in T3, in T4, in T5, in T6, in T7, in T8, in T9, in T10, in T11, in T12>.Action(object object, System.IntPtr method)
+public System.Action<in T1, in T2, in T3, in T4, in T5, in T6, in T7, in T8, in T9, in T10, in T11>.Action(object object, System.IntPtr method)
+public System.Action<in T1, in T2, in T3, in T4, in T5, in T6, in T7, in T8, in T9, in T10>.Action(object object, System.IntPtr method)
+public System.Action<in T1, in T2, in T3, in T4, in T5, in T6, in T7, in T8, in T9>.Action(object object, System.IntPtr method)
+public System.Action<in T1, in T2, in T3, in T4, in T5, in T6, in T7, in T8>.Action(object object, System.IntPtr method)
+public System.Action<in T1, in T2, in T3, in T4, in T5, in T6, in T7>.Action(object object, System.IntPtr method)
+public System.Action<in T1, in T2, in T3, in T4, in T5, in T6>.Action(object object, System.IntPtr method)
+public System.Action<in T1, in T2, in T3, in T4, in T5>.Action(object object, System.IntPtr method)
+public System.Action<in T1, in T2, in T3, in T4>.Action(object object, System.IntPtr method)
+public System.Action<in T1, in T2, in T3>.Action(object object, System.IntPtr method)
+public System.Action<in T1, in T2>.Action(object object, System.IntPtr method)
+public System.Action<in T>.Action(object object, System.IntPtr method)
+public System.AttributeUsageAttribute.AttributeUsageAttribute(System.AttributeTargets validOn)
+public System.Exception.Exception()
+public System.FlagsAttribute.FlagsAttribute()
+public System.Func<in T, out TResult>.Func(object object, System.IntPtr method)
+public System.Func<in T1, in T2, in T3, in T4, in T5, in T6, in T7, in T8, in T9, in T10, in T11, in T12, in T13, in T14, in T15, in T16, out TResult>.Func(object object, System.IntPtr method)
+public System.Func<in T1, in T2, in T3, in T4, in T5, in T6, in T7, in T8, in T9, in T10, in T11, in T12, in T13, in T14, in T15, out TResult>.Func(object object, System.IntPtr method)
+public System.Func<in T1, in T2, in T3, in T4, in T5, in T6, in T7, in T8, in T9, in T10, in T11, in T12, in T13, in T14, out TResult>.Func(object object, System.IntPtr method)
+public System.Func<in T1, in T2, in T3, in T4, in T5, in T6, in T7, in T8, in T9, in T10, in T11, in T12, in T13, out TResult>.Func(object object, System.IntPtr method)
+public System.Func<in T1, in T2, in T3, in T4, in T5, in T6, in T7, in T8, in T9, in T10, in T11, in T12, out TResult>.Func(object object, System.IntPtr method)
+public System.Func<in T1, in T2, in T3, in T4, in T5, in T6, in T7, in T8, in T9, in T10, in T11, out TResult>.Func(object object, System.IntPtr method)
+public System.Func<in T1, in T2, in T3, in T4, in T5, in T6, in T7, in T8, in T9, in T10, out TResult>.Func(object object, System.IntPtr method)
+public System.Func<in T1, in T2, in T3, in T4, in T5, in T6, in T7, in T8, in T9, out TResult>.Func(object object, System.IntPtr method)
+public System.Func<in T1, in T2, in T3, in T4, in T5, in T6, in T7, in T8, out TResult>.Func(object object, System.IntPtr method)
+public System.Func<in T1, in T2, in T3, in T4, in T5, in T6, in T7, out TResult>.Func(object object, System.IntPtr method)
+public System.Func<in T1, in T2, in T3, in T4, in T5, in T6, out TResult>.Func(object object, System.IntPtr method)
+public System.Func<in T1, in T2, in T3, in T4, in T5, out TResult>.Func(object object, System.IntPtr method)
+public System.Func<in T1, in T2, in T3, in T4, out TResult>.Func(object object, System.IntPtr method)
+public System.Func<in T1, in T2, in T3, out TResult>.Func(object object, System.IntPtr method)
+public System.Func<in T1, in T2, out TResult>.Func(object object, System.IntPtr method)
+public System.Func<out TResult>.Func(object object, System.IntPtr method)
+public System.Index System.Range.End { get; }
+public System.Index System.Range.Start { get; }
+public System.Index.Index(int value, bool fromEnd = false)
+public System.Nullable<T>.Nullable(T value)
+public System.ParamArrayAttribute.ParamArrayAttribute()
+public System.Range.Range(System.Index start, System.Index end)
+public System.ReadOnlySpan<T> System.ReadOnlySpan<T>.Slice(int start)
+public System.ReadOnlySpan<T> System.ReadOnlySpan<T>.Slice(int start, int length)
+public System.ReadOnlySpan<T>.Enumerator System.ReadOnlySpan<T>.GetEnumerator()
+public System.ReadOnlySpan<T>.ReadOnlySpan(T[] array)
+public System.ReadOnlySpan<T>.ReadOnlySpan(void* pointer, int length)
+public System.ReadOnlySpan<byte> CDelta.Error.Name { get; }
+public System.ReadOnlySpan<byte> string.Bytes { get; }
+public System.Reflection.DefaultMemberAttribute.DefaultMemberAttribute(string memberName)
+public System.Runtime.CompilerServices.CallConvCdecl.CallConvCdecl()
+public System.Runtime.CompilerServices.CallConvFastcall.CallConvFastcall()
+public System.Runtime.CompilerServices.CallConvMemberFunction.CallConvMemberFunction()
+public System.Runtime.CompilerServices.CallConvStdcall.CallConvStdcall()
+public System.Runtime.CompilerServices.CallConvSuppressGCTransition.CallConvSuppressGCTransition()
+public System.Runtime.CompilerServices.CallConvThiscall.CallConvThiscall()
+public System.Runtime.CompilerServices.CallerFilePathAttribute.CallerFilePathAttribute()
+public System.Runtime.CompilerServices.CallerLineNumberAttribute.CallerLineNumberAttribute()
+public System.Runtime.CompilerServices.ExtensionAttribute.ExtensionAttribute()
+public System.Runtime.CompilerServices.InlineArrayAttribute.InlineArrayAttribute(int length)
+public System.Runtime.CompilerServices.SkipLocalsInitAttribute.SkipLocalsInitAttribute()
+public System.Runtime.CompilerServices.TupleElementNamesAttribute.TupleElementNamesAttribute(string[] transformNames)
+public System.Runtime.InteropServices.CLong.CLong(int value)
+public System.Runtime.InteropServices.CLong.CLong(nint value)
+public System.Runtime.InteropServices.CULong.CULong(nuint value)
+public System.Runtime.InteropServices.CULong.CULong(uint value)
+public System.Runtime.InteropServices.CallingConvention System.Runtime.InteropServices.DllImportAttribute.CallingConvention
+public System.Runtime.InteropServices.CharSet System.Runtime.InteropServices.DllImportAttribute.CharSet
+public System.Runtime.InteropServices.DllImportAttribute.DllImportAttribute(string dllName)
+public System.Runtime.InteropServices.FieldOffsetAttribute.FieldOffsetAttribute(int offset)
+public System.Runtime.InteropServices.InAttribute.InAttribute()
+public System.Runtime.InteropServices.StructLayoutAttribute.StructLayoutAttribute(System.Runtime.InteropServices.LayoutKind layoutKind)
+public System.Runtime.InteropServices.UnmanagedCallersOnlyAttribute.UnmanagedCallersOnlyAttribute()
+public System.Span<T> System.Span<T>.Slice(int start)
+public System.Span<T> System.Span<T>.Slice(int start, int length)
+public System.Span<T>.Enumerator System.Span<T>.GetEnumerator()
+public System.Span<T>.Span(T[] array)
+public System.Span<T>.Span(void* pointer, int length)
+public System.Text.Rune string.Enumerator.Current { get; }
+public System.ThreadStaticAttribute.ThreadStaticAttribute()
+public System.Type[] System.Runtime.InteropServices.UnmanagedCallersOnlyAttribute.CallConvs
+public T CDelta.ArgumentInfo.Value<T>()
+public T CDelta.Result<T, E>.Value { get; }
+public T CDelta.Result<T>.Value { get; }
+public T System.Nullable<T>.GetValueOrDefault()
+public T System.Nullable<T>.GetValueOrDefault(T defaultValue)
+public T System.Nullable<T>.Value { get; }
+public T1 (T1, T2).Item1
+public T1 (T1, T2, T3).Item1
+public T1 (T1, T2, T3, T4).Item1
+public T1 (T1, T2, T3, T4, T5).Item1
+public T1 (T1, T2, T3, T4, T5, T6).Item1
+public T1 (T1, T2, T3, T4, T5, T6, T7).Item1
+public T1 System.ValueTuple<T1>.Item1
+public T2 (T1, T2).Item2
+public T2 (T1, T2, T3).Item2
+public T2 (T1, T2, T3, T4).Item2
+public T2 (T1, T2, T3, T4, T5).Item2
+public T2 (T1, T2, T3, T4, T5, T6).Item2
+public T2 (T1, T2, T3, T4, T5, T6, T7).Item2
+public T3 (T1, T2, T3).Item3
+public T3 (T1, T2, T3, T4).Item3
+public T3 (T1, T2, T3, T4, T5).Item3
+public T3 (T1, T2, T3, T4, T5, T6).Item3
+public T3 (T1, T2, T3, T4, T5, T6, T7).Item3
+public T4 (T1, T2, T3, T4).Item4
+public T4 (T1, T2, T3, T4, T5).Item4
+public T4 (T1, T2, T3, T4, T5, T6).Item4
+public T4 (T1, T2, T3, T4, T5, T6, T7).Item4
+public T5 (T1, T2, T3, T4, T5).Item5
+public T5 (T1, T2, T3, T4, T5, T6).Item5
+public T5 (T1, T2, T3, T4, T5, T6, T7).Item5
+public T6 (T1, T2, T3, T4, T5, T6).Item6
+public T6 (T1, T2, T3, T4, T5, T6, T7).Item6
+public T7 (T1, T2, T3, T4, T5, T6, T7).Item7
+public TDelegate CDelta.MethodInfo.As<TDelegate>()
+public abstract class System.Array
+public abstract class System.Attribute
+public abstract class System.Delegate
+public abstract class System.Enum
+public abstract class System.MulticastDelegate
+public abstract class System.Type
+public abstract class System.ValueType
+public bool
+public bool CDelta.Result.IsError { get; }
+public bool CDelta.Result<T, E>.IsError { get; }
+public bool CDelta.Result<T, E>.TryGet(out T value, out E error)
+public bool CDelta.Result<T>.IsError { get; }
+public bool CDelta.Result<T>.TryGet(out T value, out CDelta.Error error)
+public bool System.AttributeUsageAttribute.AllowMultiple { get; set; }
+public bool System.AttributeUsageAttribute.Inherited { get; set; }
+public bool System.Index.IsFromEnd { get; }
+public bool System.Nullable<T>.HasValue { get; }
+public bool System.RangeEnumerator.MoveNext()
+public bool System.ReadOnlySpan<T>.Enumerator.MoveNext()
+public bool System.Runtime.InteropServices.DllImportAttribute.BestFitMapping
+public bool System.Runtime.InteropServices.DllImportAttribute.PreserveSig
+public bool System.Runtime.InteropServices.DllImportAttribute.SetLastError
+public bool System.Runtime.InteropServices.DllImportAttribute.ThrowOnUnmappableChar
+public bool System.Span<T>.Enumerator.MoveNext()
+public bool string.Enumerator.MoveNext()
+public byte : interface System.Numerics.INumber<byte>, interface System.Numerics.INumberBase<byte>, interface System.Numerics.IAdditionOperators<byte, byte, byte>, interface System.Numerics.ISubtractionOperators<byte, byte, byte>, interface System.Numerics.IMultiplyOperators<byte, byte, byte>, interface System.Numerics.IDivisionOperators<byte, byte, byte>, interface System.Numerics.IEqualityOperators<byte, byte, bool>, interface System.Numerics.IAdditiveIdentity<byte, byte>, interface System.Numerics.IMultiplicativeIdentity<byte, byte>, interface System.Numerics.IComparisonOperators<byte, byte, bool>
+public byte string.this[int index] { get; }
+public char
+public class System.Exception
+public class System.Runtime.CompilerServices.CallConvCdecl
+public class System.Runtime.CompilerServices.CallConvFastcall
+public class System.Runtime.CompilerServices.CallConvMemberFunction
+public class System.Runtime.CompilerServices.CallConvStdcall
+public class System.Runtime.CompilerServices.CallConvSuppressGCTransition
+public class System.Runtime.CompilerServices.CallConvThiscall
+public const byte byte.MaxValue = 255
+public const byte byte.MinValue = 0
+public const double double.NaN = NaN
+public const double double.NegativeInfinity = -Infinity
+public const double double.PositiveInfinity = Infinity
+public const float float.NaN = NaN
+public const float float.NegativeInfinity = -Infinity
+public const float float.PositiveInfinity = Infinity
+public const int int.MaxValue = 2147483647
+public const int int.MinValue = -2147483648
+public const long long.MaxValue = 9223372036854775807
+public const long long.MinValue = -9223372036854775808
+public const sbyte sbyte.MaxValue = 127
+public const sbyte sbyte.MinValue = -128
+public const short short.MaxValue = 32767
+public const short short.MinValue = -32768
+public const string System.Runtime.CompilerServices.RuntimeFeature.DefaultImplementationsOfInterfaces = "DefaultImplementationsOfInterfaces"
+public const string System.Runtime.CompilerServices.RuntimeFeature.UnmanagedSignatureCallingConvention = "UnmanagedSignatureCallingConvention"
+public const string System.Runtime.CompilerServices.RuntimeFeature.VirtualStaticsInInterfaces = "VirtualStaticsInInterfaces"
+public const uint uint.MaxValue = 4294967295
+public const uint uint.MinValue = 0
+public const ulong ulong.MaxValue = 18446744073709551615
+public const ulong ulong.MinValue = 0
+public const ushort ushort.MaxValue = 65535
+public const ushort ushort.MinValue = 0
+public delegate TResult System.Func<in T, out TResult>(T arg)
+public delegate TResult System.Func<in T1, in T2, in T3, in T4, in T5, in T6, in T7, in T8, in T9, in T10, in T11, in T12, in T13, in T14, in T15, in T16, out TResult>(T1 arg1, T2 arg2, T3 arg3, T4 arg4, T5 arg5, T6 arg6, T7 arg7, T8 arg8, T9 arg9, T10 arg10, T11 arg11, T12 arg12, T13 arg13, T14 arg14, T15 arg15, T16 arg16)
+public delegate TResult System.Func<in T1, in T2, in T3, in T4, in T5, in T6, in T7, in T8, in T9, in T10, in T11, in T12, in T13, in T14, in T15, out TResult>(T1 arg1, T2 arg2, T3 arg3, T4 arg4, T5 arg5, T6 arg6, T7 arg7, T8 arg8, T9 arg9, T10 arg10, T11 arg11, T12 arg12, T13 arg13, T14 arg14, T15 arg15)
+public delegate TResult System.Func<in T1, in T2, in T3, in T4, in T5, in T6, in T7, in T8, in T9, in T10, in T11, in T12, in T13, in T14, out TResult>(T1 arg1, T2 arg2, T3 arg3, T4 arg4, T5 arg5, T6 arg6, T7 arg7, T8 arg8, T9 arg9, T10 arg10, T11 arg11, T12 arg12, T13 arg13, T14 arg14)
+public delegate TResult System.Func<in T1, in T2, in T3, in T4, in T5, in T6, in T7, in T8, in T9, in T10, in T11, in T12, in T13, out TResult>(T1 arg1, T2 arg2, T3 arg3, T4 arg4, T5 arg5, T6 arg6, T7 arg7, T8 arg8, T9 arg9, T10 arg10, T11 arg11, T12 arg12, T13 arg13)
+public delegate TResult System.Func<in T1, in T2, in T3, in T4, in T5, in T6, in T7, in T8, in T9, in T10, in T11, in T12, out TResult>(T1 arg1, T2 arg2, T3 arg3, T4 arg4, T5 arg5, T6 arg6, T7 arg7, T8 arg8, T9 arg9, T10 arg10, T11 arg11, T12 arg12)
+public delegate TResult System.Func<in T1, in T2, in T3, in T4, in T5, in T6, in T7, in T8, in T9, in T10, in T11, out TResult>(T1 arg1, T2 arg2, T3 arg3, T4 arg4, T5 arg5, T6 arg6, T7 arg7, T8 arg8, T9 arg9, T10 arg10, T11 arg11)
+public delegate TResult System.Func<in T1, in T2, in T3, in T4, in T5, in T6, in T7, in T8, in T9, in T10, out TResult>(T1 arg1, T2 arg2, T3 arg3, T4 arg4, T5 arg5, T6 arg6, T7 arg7, T8 arg8, T9 arg9, T10 arg10)
+public delegate TResult System.Func<in T1, in T2, in T3, in T4, in T5, in T6, in T7, in T8, in T9, out TResult>(T1 arg1, T2 arg2, T3 arg3, T4 arg4, T5 arg5, T6 arg6, T7 arg7, T8 arg8, T9 arg9)
+public delegate TResult System.Func<in T1, in T2, in T3, in T4, in T5, in T6, in T7, in T8, out TResult>(T1 arg1, T2 arg2, T3 arg3, T4 arg4, T5 arg5, T6 arg6, T7 arg7, T8 arg8)
+public delegate TResult System.Func<in T1, in T2, in T3, in T4, in T5, in T6, in T7, out TResult>(T1 arg1, T2 arg2, T3 arg3, T4 arg4, T5 arg5, T6 arg6, T7 arg7)
+public delegate TResult System.Func<in T1, in T2, in T3, in T4, in T5, in T6, out TResult>(T1 arg1, T2 arg2, T3 arg3, T4 arg4, T5 arg5, T6 arg6)
+public delegate TResult System.Func<in T1, in T2, in T3, in T4, in T5, out TResult>(T1 arg1, T2 arg2, T3 arg3, T4 arg4, T5 arg5)
+public delegate TResult System.Func<in T1, in T2, in T3, in T4, out TResult>(T1 arg1, T2 arg2, T3 arg3, T4 arg4)
+public delegate TResult System.Func<in T1, in T2, in T3, out TResult>(T1 arg1, T2 arg2, T3 arg3)
+public delegate TResult System.Func<in T1, in T2, out TResult>(T1 arg1, T2 arg2)
+public delegate TResult System.Func<out TResult>()
+public delegate void System.Action()
+public delegate void System.Action<in T1, in T2, in T3, in T4, in T5, in T6, in T7, in T8, in T9, in T10, in T11, in T12, in T13, in T14, in T15, in T16>(T1 arg1, T2 arg2, T3 arg3, T4 arg4, T5 arg5, T6 arg6, T7 arg7, T8 arg8, T9 arg9, T10 arg10, T11 arg11, T12 arg12, T13 arg13, T14 arg14, T15 arg15, T16 arg16)
+public delegate void System.Action<in T1, in T2, in T3, in T4, in T5, in T6, in T7, in T8, in T9, in T10, in T11, in T12, in T13, in T14, in T15>(T1 arg1, T2 arg2, T3 arg3, T4 arg4, T5 arg5, T6 arg6, T7 arg7, T8 arg8, T9 arg9, T10 arg10, T11 arg11, T12 arg12, T13 arg13, T14 arg14, T15 arg15)
+public delegate void System.Action<in T1, in T2, in T3, in T4, in T5, in T6, in T7, in T8, in T9, in T10, in T11, in T12, in T13, in T14>(T1 arg1, T2 arg2, T3 arg3, T4 arg4, T5 arg5, T6 arg6, T7 arg7, T8 arg8, T9 arg9, T10 arg10, T11 arg11, T12 arg12, T13 arg13, T14 arg14)
+public delegate void System.Action<in T1, in T2, in T3, in T4, in T5, in T6, in T7, in T8, in T9, in T10, in T11, in T12, in T13>(T1 arg1, T2 arg2, T3 arg3, T4 arg4, T5 arg5, T6 arg6, T7 arg7, T8 arg8, T9 arg9, T10 arg10, T11 arg11, T12 arg12, T13 arg13)
+public delegate void System.Action<in T1, in T2, in T3, in T4, in T5, in T6, in T7, in T8, in T9, in T10, in T11, in T12>(T1 arg1, T2 arg2, T3 arg3, T4 arg4, T5 arg5, T6 arg6, T7 arg7, T8 arg8, T9 arg9, T10 arg10, T11 arg11, T12 arg12)
+public delegate void System.Action<in T1, in T2, in T3, in T4, in T5, in T6, in T7, in T8, in T9, in T10, in T11>(T1 arg1, T2 arg2, T3 arg3, T4 arg4, T5 arg5, T6 arg6, T7 arg7, T8 arg8, T9 arg9, T10 arg10, T11 arg11)
+public delegate void System.Action<in T1, in T2, in T3, in T4, in T5, in T6, in T7, in T8, in T9, in T10>(T1 arg1, T2 arg2, T3 arg3, T4 arg4, T5 arg5, T6 arg6, T7 arg7, T8 arg8, T9 arg9, T10 arg10)
+public delegate void System.Action<in T1, in T2, in T3, in T4, in T5, in T6, in T7, in T8, in T9>(T1 arg1, T2 arg2, T3 arg3, T4 arg4, T5 arg5, T6 arg6, T7 arg7, T8 arg8, T9 arg9)
+public delegate void System.Action<in T1, in T2, in T3, in T4, in T5, in T6, in T7, in T8>(T1 arg1, T2 arg2, T3 arg3, T4 arg4, T5 arg5, T6 arg6, T7 arg7, T8 arg8)
+public delegate void System.Action<in T1, in T2, in T3, in T4, in T5, in T6, in T7>(T1 arg1, T2 arg2, T3 arg3, T4 arg4, T5 arg5, T6 arg6, T7 arg7)
+public delegate void System.Action<in T1, in T2, in T3, in T4, in T5, in T6>(T1 arg1, T2 arg2, T3 arg3, T4 arg4, T5 arg5, T6 arg6)
+public delegate void System.Action<in T1, in T2, in T3, in T4, in T5>(T1 arg1, T2 arg2, T3 arg3, T4 arg4, T5 arg5)
+public delegate void System.Action<in T1, in T2, in T3, in T4>(T1 arg1, T2 arg2, T3 arg3, T4 arg4)
+public delegate void System.Action<in T1, in T2, in T3>(T1 arg1, T2 arg2, T3 arg3)
+public delegate void System.Action<in T1, in T2>(T1 arg1, T2 arg2)
+public delegate void System.Action<in T>(T arg)
+public double : interface System.Numerics.INumber<double>, interface System.Numerics.INumberBase<double>, interface System.Numerics.IAdditionOperators<double, double, double>, interface System.Numerics.ISubtractionOperators<double, double, double>, interface System.Numerics.IMultiplyOperators<double, double, double>, interface System.Numerics.IDivisionOperators<double, double, double>, interface System.Numerics.IEqualityOperators<double, double, bool>, interface System.Numerics.IAdditiveIdentity<double, double>, interface System.Numerics.IMultiplicativeIdentity<double, double>, interface System.Numerics.IComparisonOperators<double, double, bool>
+public enum CDelta.Abi
+public enum CDelta.Arch
+public enum CDelta.BuildMode
+public enum CDelta.Endian
+public enum CDelta.InterruptKind
+public enum CDelta.Os
+public enum CDelta.Passing
+public enum CDelta.TypeKind
+public enum System.AttributeTargets
+public enum System.Runtime.InteropServices.CallingConvention
+public enum System.Runtime.InteropServices.CharSet
+public enum System.Runtime.InteropServices.LayoutKind
+public enum System.Runtime.InteropServices.UnmanagedType
+public float : interface System.Numerics.INumber<float>, interface System.Numerics.INumberBase<float>, interface System.Numerics.IAdditionOperators<float, float, float>, interface System.Numerics.ISubtractionOperators<float, float, float>, interface System.Numerics.IMultiplyOperators<float, float, float>, interface System.Numerics.IDivisionOperators<float, float, float>, interface System.Numerics.IEqualityOperators<float, float, bool>, interface System.Numerics.IAdditiveIdentity<float, float>, interface System.Numerics.IMultiplicativeIdentity<float, float>, interface System.Numerics.IComparisonOperators<float, float, bool>
+public int : interface System.Numerics.INumber<int>, interface System.Numerics.INumberBase<int>, interface System.Numerics.IAdditionOperators<int, int, int>, interface System.Numerics.ISubtractionOperators<int, int, int>, interface System.Numerics.IMultiplyOperators<int, int, int>, interface System.Numerics.IDivisionOperators<int, int, int>, interface System.Numerics.IEqualityOperators<int, int, bool>, interface System.Numerics.IAdditiveIdentity<int, int>, interface System.Numerics.IMultiplicativeIdentity<int, int>, interface System.Numerics.IComparisonOperators<int, int, bool>
+public int System.Array.Length { get; }
+public int System.Index.GetOffset(int length)
+public int System.Index.Value { get; }
+public int System.RangeEnumerator.Current { get; }
+public int System.ReadOnlySpan<T>.Length { get; }
+public int System.Runtime.CompilerServices.InlineArrayAttribute.Length { get; }
+public int System.Runtime.InteropServices.StructLayoutAttribute.Pack
+public int System.Runtime.InteropServices.StructLayoutAttribute.Size
+public int System.Span<T>.Length { get; }
+public int string.Count()
+public int string.IndexOf(string value)
+public int string.Length { get; }
+public interface CDelta.IAllocator
+public interface System.Collections.IEnumerable
+public interface System.Collections.IEnumerator
+public interface System.IDisposable
+public interface System.IEquatable<T>
+public interface System.Numerics.IAdditionOperators<TSelf, TOther, TResult> where TSelf : System.Numerics.IAdditionOperators<TSelf, TOther, TResult>
+public interface System.Numerics.IAdditiveIdentity<TSelf, TResult> where TSelf : System.Numerics.IAdditiveIdentity<TSelf, TResult>
+public interface System.Numerics.IComparisonOperators<TSelf, TOther, TResult> where TSelf : System.Numerics.IComparisonOperators<TSelf, TOther, TResult> : interface System.Numerics.IEqualityOperators<TSelf, TOther, TResult> where TSelf : System.Numerics.IComparisonOperators<TSelf, TOther, TResult>
+public interface System.Numerics.IDivisionOperators<TSelf, TOther, TResult> where TSelf : System.Numerics.IDivisionOperators<TSelf, TOther, TResult>
+public interface System.Numerics.IEqualityOperators<TSelf, TOther, TResult> where TSelf : System.Numerics.IEqualityOperators<TSelf, TOther, TResult>
+public interface System.Numerics.IMultiplicativeIdentity<TSelf, TResult> where TSelf : System.Numerics.IMultiplicativeIdentity<TSelf, TResult>
+public interface System.Numerics.IMultiplyOperators<TSelf, TOther, TResult> where TSelf : System.Numerics.IMultiplyOperators<TSelf, TOther, TResult>
+public interface System.Numerics.INumber<TSelf> where TSelf : System.Numerics.INumber<TSelf> : interface System.Numerics.INumberBase<TSelf> where TSelf : System.Numerics.INumber<TSelf>, interface System.Numerics.IAdditionOperators<TSelf, TSelf, TSelf> where TSelf : System.Numerics.INumber<TSelf> where TSelf : System.Numerics.INumber<TSelf> where TSelf : System.Numerics.INumber<TSelf>, interface System.Numerics.ISubtractionOperators<TSelf, TSelf, TSelf> where TSelf : System.Numerics.INumber<TSelf> where TSelf : System.Numerics.INumber<TSelf> where TSelf : System.Numerics.INumber<TSelf>, interface System.Numerics.IMultiplyOperators<TSelf, TSelf, TSelf> where TSelf : System.Numerics.INumber<TSelf> where TSelf : System.Numerics.INumber<TSelf> where TSelf : System.Numerics.INumber<TSelf>, interface System.Numerics.IDivisionOperators<TSelf, TSelf, TSelf> where TSelf : System.Numerics.INumber<TSelf> where TSelf : System.Numerics.INumber<TSelf> where TSelf : System.Numerics.INumber<TSelf>, interface System.Numerics.IEqualityOperators<TSelf, TSelf, bool> where TSelf : System.Numerics.INumber<TSelf> where TSelf : System.Numerics.INumber<TSelf>, interface System.Numerics.IAdditiveIdentity<TSelf, TSelf> where TSelf : System.Numerics.INumber<TSelf> where TSelf : System.Numerics.INumber<TSelf>, interface System.Numerics.IMultiplicativeIdentity<TSelf, TSelf> where TSelf : System.Numerics.INumber<TSelf> where TSelf : System.Numerics.INumber<TSelf>, interface System.Numerics.IComparisonOperators<TSelf, TSelf, bool> where TSelf : System.Numerics.INumber<TSelf> where TSelf : System.Numerics.INumber<TSelf>
+public interface System.Numerics.INumberBase<TSelf> where TSelf : System.Numerics.INumberBase<TSelf> : interface System.Numerics.IAdditionOperators<TSelf, TSelf, TSelf> where TSelf : System.Numerics.INumberBase<TSelf> where TSelf : System.Numerics.INumberBase<TSelf> where TSelf : System.Numerics.INumberBase<TSelf>, interface System.Numerics.ISubtractionOperators<TSelf, TSelf, TSelf> where TSelf : System.Numerics.INumberBase<TSelf> where TSelf : System.Numerics.INumberBase<TSelf> where TSelf : System.Numerics.INumberBase<TSelf>, interface System.Numerics.IMultiplyOperators<TSelf, TSelf, TSelf> where TSelf : System.Numerics.INumberBase<TSelf> where TSelf : System.Numerics.INumberBase<TSelf> where TSelf : System.Numerics.INumberBase<TSelf>, interface System.Numerics.IDivisionOperators<TSelf, TSelf, TSelf> where TSelf : System.Numerics.INumberBase<TSelf> where TSelf : System.Numerics.INumberBase<TSelf> where TSelf : System.Numerics.INumberBase<TSelf>, interface System.Numerics.IEqualityOperators<TSelf, TSelf, bool> where TSelf : System.Numerics.INumberBase<TSelf> where TSelf : System.Numerics.INumberBase<TSelf>, interface System.Numerics.IAdditiveIdentity<TSelf, TSelf> where TSelf : System.Numerics.INumberBase<TSelf> where TSelf : System.Numerics.INumberBase<TSelf>, interface System.Numerics.IMultiplicativeIdentity<TSelf, TSelf> where TSelf : System.Numerics.INumberBase<TSelf> where TSelf : System.Numerics.INumberBase<TSelf>
+public interface System.Numerics.ISubtractionOperators<TSelf, TOther, TResult> where TSelf : System.Numerics.ISubtractionOperators<TSelf, TOther, TResult>
+public long : interface System.Numerics.INumber<long>, interface System.Numerics.INumberBase<long>, interface System.Numerics.IAdditionOperators<long, long, long>, interface System.Numerics.ISubtractionOperators<long, long, long>, interface System.Numerics.IMultiplyOperators<long, long, long>, interface System.Numerics.IDivisionOperators<long, long, long>, interface System.Numerics.IEqualityOperators<long, long, bool>, interface System.Numerics.IAdditiveIdentity<long, long>, interface System.Numerics.IMultiplicativeIdentity<long, long>, interface System.Numerics.IComparisonOperators<long, long, bool>
+public nint System.Runtime.InteropServices.CLong.Value { get; }
+public nuint System.Runtime.InteropServices.CULong.Value { get; }
+public object
+public object.Object()
+public readonly CDelta.Passing CDelta.ParameterInfo.Passing
+public readonly CDelta.TypeInfo CDelta.ArgumentInfo.Type
+public readonly CDelta.TypeInfo CDelta.AttributeInfo.Type
+public readonly CDelta.TypeInfo CDelta.FieldInfo.Type
+public readonly CDelta.TypeInfo CDelta.MethodInfo.ReturnType
+public readonly CDelta.TypeInfo CDelta.ParameterInfo.Type
+public readonly CDelta.TypeKind CDelta.TypeInfo.Kind
+public readonly System.ReadOnlySpan<CDelta.ArgumentInfo> CDelta.AttributeInfo.Arguments
+public readonly System.ReadOnlySpan<CDelta.ArgumentInfo> CDelta.AttributeInfo.NamedArguments
+public readonly System.ReadOnlySpan<CDelta.AttributeInfo> CDelta.EnumMemberInfo.Attributes
+public readonly System.ReadOnlySpan<CDelta.AttributeInfo> CDelta.FieldInfo.Attributes
+public readonly System.ReadOnlySpan<CDelta.AttributeInfo> CDelta.MethodInfo.Attributes
+public readonly System.ReadOnlySpan<CDelta.AttributeInfo> CDelta.ParameterInfo.Attributes
+public readonly System.ReadOnlySpan<CDelta.AttributeInfo> CDelta.TypeInfo.Attributes
+public readonly System.ReadOnlySpan<CDelta.EnumMemberInfo> CDelta.TypeInfo.Members
+public readonly System.ReadOnlySpan<CDelta.FieldInfo> CDelta.TypeInfo.Fields
+public readonly System.ReadOnlySpan<CDelta.MethodInfo> CDelta.TypeInfo.Methods
+public readonly System.ReadOnlySpan<CDelta.ParameterInfo> CDelta.MethodInfo.Parameters
+public readonly System.ReadOnlySpan<CDelta.TypeInfo> CDelta.TypeInfo.TypeArguments
+public readonly System.ReadOnlySpan<byte> CDelta.ArgumentInfo.Name
+public readonly System.ReadOnlySpan<byte> CDelta.EnumMemberInfo.Name
+public readonly System.ReadOnlySpan<byte> CDelta.FieldInfo.Name
+public readonly System.ReadOnlySpan<byte> CDelta.MethodInfo.Name
+public readonly System.ReadOnlySpan<byte> CDelta.ParameterInfo.Name
+public readonly System.ReadOnlySpan<byte> CDelta.TypeInfo.Name
+public readonly bool CDelta.MethodInfo.IsStatic
+public readonly bool CDelta.ParameterInfo.IsComptime
+public readonly bool CDelta.TypeInfo.Signed
+public readonly int CDelta.FieldInfo.Offset
+public readonly int CDelta.TypeInfo.Alignment
+public readonly int CDelta.TypeInfo.Size
+public readonly int System.Text.Rune.Value
+public readonly long CDelta.EnumMemberInfo.Value
+public readonly readonly struct CDelta.ArgumentInfo
+public readonly readonly struct CDelta.AttributeInfo
+public readonly readonly struct CDelta.EnumMemberInfo
+public readonly readonly struct CDelta.FieldInfo
+public readonly readonly struct CDelta.MethodInfo
+public readonly readonly struct CDelta.ParameterInfo
+public readonly readonly struct CDelta.TypeInfo
+public readonly readonly struct System.Index
+public readonly readonly struct System.Range
+public readonly readonly struct System.ReadOnlySpan<T>
+public readonly readonly struct System.Span<T>
+public readonly readonly struct System.Text.Rune
+public readonly string
+public ref T System.Span<T>.Enumerator.Current { get; }
+public ref T System.Span<T>.GetPinnableReference()
+public ref T System.Span<T>.this[int index] { get; }
+public ref readonly T System.ReadOnlySpan<T>.Enumerator.Current { get; }
+public ref readonly T System.ReadOnlySpan<T>.GetPinnableReference()
+public ref readonly T System.ReadOnlySpan<T>.this[int index] { get; }
+public sbyte : interface System.Numerics.INumber<sbyte>, interface System.Numerics.INumberBase<sbyte>, interface System.Numerics.IAdditionOperators<sbyte, sbyte, sbyte>, interface System.Numerics.ISubtractionOperators<sbyte, sbyte, sbyte>, interface System.Numerics.IMultiplyOperators<sbyte, sbyte, sbyte>, interface System.Numerics.IDivisionOperators<sbyte, sbyte, sbyte>, interface System.Numerics.IEqualityOperators<sbyte, sbyte, bool>, interface System.Numerics.IAdditiveIdentity<sbyte, sbyte>, interface System.Numerics.IMultiplicativeIdentity<sbyte, sbyte>, interface System.Numerics.IComparisonOperators<sbyte, sbyte, bool>
+public sealed class CDelta.AlignAttribute
+public sealed class CDelta.BitsAttribute
+public sealed class CDelta.CMacroAttribute
+public sealed class CDelta.CNameAttribute
+public sealed class CDelta.ComptimeAttribute
+public sealed class CDelta.ComptimeQuotaAttribute
+public sealed class CDelta.ExportAttribute
+public sealed class CDelta.ImportAttribute
+public sealed class CDelta.InterruptAttribute
+public sealed class CDelta.NoAliasAttribute
+public sealed class CDelta.NonExhaustiveAttribute
+public sealed class CDelta.OpaqueAttribute
+public sealed class CDelta.PanicHandlerAttribute
+public sealed class CDelta.SectionAttribute
+public sealed class CDelta.TestAttribute
+public sealed class CDelta.UnionAttribute
+public sealed class CDelta.UnsupportedAttribute
+public sealed class CDelta.WeakAttribute
+public sealed class System.AttributeUsageAttribute
+public sealed class System.FlagsAttribute
+public sealed class System.ParamArrayAttribute
+public sealed class System.Reflection.DefaultMemberAttribute
+public sealed class System.Runtime.CompilerServices.CallerFilePathAttribute
+public sealed class System.Runtime.CompilerServices.CallerLineNumberAttribute
+public sealed class System.Runtime.CompilerServices.ExtensionAttribute
+public sealed class System.Runtime.CompilerServices.InlineArrayAttribute
+public sealed class System.Runtime.CompilerServices.SkipLocalsInitAttribute
+public sealed class System.Runtime.CompilerServices.TupleElementNamesAttribute
+public sealed class System.Runtime.InteropServices.DllImportAttribute
+public sealed class System.Runtime.InteropServices.FieldOffsetAttribute
+public sealed class System.Runtime.InteropServices.InAttribute
+public sealed class System.Runtime.InteropServices.StructLayoutAttribute
+public sealed class System.Runtime.InteropServices.UnmanagedCallersOnlyAttribute
+public sealed class System.ThreadStaticAttribute
+public short : interface System.Numerics.INumber<short>, interface System.Numerics.INumberBase<short>, interface System.Numerics.IAdditionOperators<short, short, short>, interface System.Numerics.ISubtractionOperators<short, short, short>, interface System.Numerics.IMultiplyOperators<short, short, short>, interface System.Numerics.IDivisionOperators<short, short, short>, interface System.Numerics.IEqualityOperators<short, short, bool>, interface System.Numerics.IAdditiveIdentity<short, short>, interface System.Numerics.IMultiplicativeIdentity<short, short>, interface System.Numerics.IComparisonOperators<short, short, bool>
+public static CDelta.Abi CDelta.Builtin.Abi { get; }
+public static CDelta.Arch CDelta.Builtin.Arch { get; }
+public static CDelta.BuildMode CDelta.Builtin.Mode { get; }
+public static CDelta.Endian CDelta.Builtin.Endian { get; }
+public static CDelta.Error CDelta.Intrinsics.Fail<E>(E error) where E : struct, System.Enum
+public static CDelta.IAllocator CDelta.Builtin.ComptimeAllocator { get; }
+public static CDelta.Os CDelta.Builtin.Os { get; }
+public static CDelta.Result.implicit operator CDelta.Result(CDelta.Error error)
+public static CDelta.Result<T, E>.implicit operator CDelta.Result<T, E>(E error)
+public static CDelta.Result<T, E>.implicit operator CDelta.Result<T, E>(T value)
+public static CDelta.Result<T>.implicit operator CDelta.Result<T>(CDelta.Error error)
+public static CDelta.Result<T>.implicit operator CDelta.Result<T>(T value)
+public static CDelta.TypeInfo CDelta.TypeInfo.Of<T>()
+public static I CDelta.Interface<I>.Of<T>(ref T value) where T : I
+public static System.Exception CDelta.Intrinsics.Panic(System.ReadOnlySpan<byte> message)
+public static System.Exception CDelta.Intrinsics.Unreachable()
+public static System.Index.implicit operator System.Index(int value)
+public static System.Nullable<T>.implicit operator T?(T value)
+public static System.RangeEnumerator System.RangeExtensions.GetEnumerator(this System.Range range)
+public static System.ReadOnlySpan<T> System.ReadOnlySpan<T>.Empty { get; }
+public static System.ReadOnlySpan<T> System.Runtime.InteropServices.MemoryMarshal.CreateReadOnlySpan<T>(ref readonly T reference, int length)
+public static System.ReadOnlySpan<T>.implicit operator System.ReadOnlySpan<T>(T[] array)
+public static System.ReadOnlySpan<byte> CDelta.Intrinsics.Embed(System.ReadOnlySpan<byte> path)
+public static System.ReadOnlySpan<string> CDelta.Startup.Args()
+public static System.Span<T> System.Runtime.InteropServices.MemoryMarshal.CreateSpan<T>(ref T reference, int length)
+public static System.Span<T>.implicit operator System.ReadOnlySpan<T>(System.Span<T> span)
+public static System.Span<T>.implicit operator System.Span<T>(T[] array)
+public static T CDelta.Builtin.Option<T>(System.ReadOnlySpan<byte> name)
+public static T CDelta.Intrinsics.Catch<T, E>(this CDelta.Result<T, E> r, T fallback) where E : struct, System.Enum
+public static T CDelta.Intrinsics.Catch<T>(this CDelta.Result<T> r, T fallback)
+public static T CDelta.Intrinsics.Comptime<T>(System.Func<T> expr)
+public static T CDelta.Intrinsics.Try<T, E>(this CDelta.Result<T, E> r) where E : struct, System.Enum
+public static T CDelta.Intrinsics.Try<T>(this CDelta.Result<T> r)
+public static TTo System.Runtime.CompilerServices.Unsafe.BitCast<TFrom, TTo>(TFrom source)
+public static bool CDelta.Builtin.IsTest { get; }
+public static bool CDelta.Builtin.LinkLibC { get; }
+public static bool CDelta.Builtin.SafetyChecks { get; }
+public static bool CDelta.TypeInfo.operator !=(CDelta.TypeInfo left, CDelta.TypeInfo right)
+public static bool CDelta.TypeInfo.operator ==(CDelta.TypeInfo left, CDelta.TypeInfo right)
+public static bool string.operator !=(string left, string right)
+public static bool string.operator ==(string left, string right)
+public static byte** CDelta.Startup.ArgValues()
+public static class CDelta.Builtin
+public static class CDelta.Interface<I>
+public static class CDelta.Intrinsics
+public static class CDelta.Startup
+public static class System.RangeExtensions
+public static class System.Runtime.CompilerServices.IsExternalInit
+public static class System.Runtime.CompilerServices.RuntimeFeature
+public static class System.Runtime.CompilerServices.Unsafe
+public static class System.Runtime.InteropServices.MemoryMarshal
+public static int CDelta.Builtin.PointerSize { get; }
+public static int CDelta.Startup.ArgCount()
+public static int System.Runtime.CompilerServices.Unsafe.SizeOf<T>()
+public static ref T System.Runtime.CompilerServices.Unsafe.Add<T>(ref T source, int elementOffset)
+public static ref T System.Runtime.CompilerServices.Unsafe.AsRef<T>(scoped ref readonly T source)
+public static ref TTo System.Runtime.CompilerServices.Unsafe.As<TFrom, TTo>(ref TFrom source)
+public static string.implicit operator System.ReadOnlySpan<byte>(string value)
+public static string.implicit operator byte*(string value)
+public static void CDelta.Intrinsics.CompileError(System.ReadOnlySpan<byte> message)
+public static void CDelta.Intrinsics.Comptime(System.Action block)
+public static void CDelta.Intrinsics.Defer(System.Action body)
+public static void CDelta.Intrinsics.ErrDefer(System.Action body)
+public static void CDelta.Intrinsics.ErrDefer(System.Action<CDelta.Error> body)
+public static void CDelta.Intrinsics.PrintErrorTrace()
+public static void CDelta.Intrinsics.Try(this CDelta.Result r)
+public static void System.Runtime.CompilerServices.Unsafe.SkipInit<T>(out T value)
+public string System.Runtime.InteropServices.DllImportAttribute.EntryPoint
+public string System.Runtime.InteropServices.DllImportAttribute.Value { get; }
+public string string.Slice(int start, int count)
+public string string.Substring(int start)
+public string string.Substring(int start, int length)
+public string.Enumerator string.EnumerateRunes()
+public string.Enumerator string.Enumerator.GetEnumerator()
+public string.Enumerator string.GetEnumerator()
+public string[] CDelta.ImportAttribute.Defines { get; set; }
+public string[] CDelta.ImportAttribute.IncludeDirs { get; set; }
+public string[] CDelta.ImportAttribute.Only { get; set; }
+public struct CDelta.Error
+public struct CDelta.Result
+public struct CDelta.Result<T, E> where E : struct, System.Enum
+public struct CDelta.Result<T>
+public struct System.IntPtr
+public struct System.Nullable<T> where T : struct
+public struct System.RangeEnumerator
+public struct System.ReadOnlySpan<T>.Enumerator
+public struct System.Runtime.InteropServices.CLong
+public struct System.Runtime.InteropServices.CULong
+public struct System.RuntimeArgumentHandle
+public struct System.RuntimeFieldHandle
+public struct System.RuntimeMethodHandle
+public struct System.RuntimeTypeHandle
+public struct System.Span<T>.Enumerator
+public struct System.TypedReference
+public struct System.UIntPtr
+public struct System.ValueTuple<T1>
+public struct string.Enumerator
+public uint : interface System.Numerics.INumber<uint>, interface System.Numerics.INumberBase<uint>, interface System.Numerics.IAdditionOperators<uint, uint, uint>, interface System.Numerics.ISubtractionOperators<uint, uint, uint>, interface System.Numerics.IMultiplyOperators<uint, uint, uint>, interface System.Numerics.IDivisionOperators<uint, uint, uint>, interface System.Numerics.IEqualityOperators<uint, uint, bool>, interface System.Numerics.IAdditiveIdentity<uint, uint>, interface System.Numerics.IMultiplicativeIdentity<uint, uint>, interface System.Numerics.IComparisonOperators<uint, uint, bool>
+public ulong : interface System.Numerics.INumber<ulong>, interface System.Numerics.INumberBase<ulong>, interface System.Numerics.IAdditionOperators<ulong, ulong, ulong>, interface System.Numerics.ISubtractionOperators<ulong, ulong, ulong>, interface System.Numerics.IMultiplyOperators<ulong, ulong, ulong>, interface System.Numerics.IDivisionOperators<ulong, ulong, ulong>, interface System.Numerics.IEqualityOperators<ulong, ulong, bool>, interface System.Numerics.IAdditiveIdentity<ulong, ulong>, interface System.Numerics.IMultiplicativeIdentity<ulong, ulong>, interface System.Numerics.IComparisonOperators<ulong, ulong, bool>
+public ushort : interface System.Numerics.INumber<ushort>, interface System.Numerics.INumberBase<ushort>, interface System.Numerics.IAdditionOperators<ushort, ushort, ushort>, interface System.Numerics.ISubtractionOperators<ushort, ushort, ushort>, interface System.Numerics.IMultiplyOperators<ushort, ushort, ushort>, interface System.Numerics.IDivisionOperators<ushort, ushort, ushort>, interface System.Numerics.IEqualityOperators<ushort, ushort, bool>, interface System.Numerics.IAdditiveIdentity<ushort, ushort>, interface System.Numerics.IMultiplicativeIdentity<ushort, ushort>, interface System.Numerics.IComparisonOperators<ushort, ushort, bool>
+public virtual TResult System.Func<in T, out TResult>.Invoke(T arg)
+public virtual TResult System.Func<in T1, in T2, in T3, in T4, in T5, in T6, in T7, in T8, in T9, in T10, in T11, in T12, in T13, in T14, in T15, in T16, out TResult>.Invoke(T1 arg1, T2 arg2, T3 arg3, T4 arg4, T5 arg5, T6 arg6, T7 arg7, T8 arg8, T9 arg9, T10 arg10, T11 arg11, T12 arg12, T13 arg13, T14 arg14, T15 arg15, T16 arg16)
+public virtual TResult System.Func<in T1, in T2, in T3, in T4, in T5, in T6, in T7, in T8, in T9, in T10, in T11, in T12, in T13, in T14, in T15, out TResult>.Invoke(T1 arg1, T2 arg2, T3 arg3, T4 arg4, T5 arg5, T6 arg6, T7 arg7, T8 arg8, T9 arg9, T10 arg10, T11 arg11, T12 arg12, T13 arg13, T14 arg14, T15 arg15)
+public virtual TResult System.Func<in T1, in T2, in T3, in T4, in T5, in T6, in T7, in T8, in T9, in T10, in T11, in T12, in T13, in T14, out TResult>.Invoke(T1 arg1, T2 arg2, T3 arg3, T4 arg4, T5 arg5, T6 arg6, T7 arg7, T8 arg8, T9 arg9, T10 arg10, T11 arg11, T12 arg12, T13 arg13, T14 arg14)
+public virtual TResult System.Func<in T1, in T2, in T3, in T4, in T5, in T6, in T7, in T8, in T9, in T10, in T11, in T12, in T13, out TResult>.Invoke(T1 arg1, T2 arg2, T3 arg3, T4 arg4, T5 arg5, T6 arg6, T7 arg7, T8 arg8, T9 arg9, T10 arg10, T11 arg11, T12 arg12, T13 arg13)
+public virtual TResult System.Func<in T1, in T2, in T3, in T4, in T5, in T6, in T7, in T8, in T9, in T10, in T11, in T12, out TResult>.Invoke(T1 arg1, T2 arg2, T3 arg3, T4 arg4, T5 arg5, T6 arg6, T7 arg7, T8 arg8, T9 arg9, T10 arg10, T11 arg11, T12 arg12)
+public virtual TResult System.Func<in T1, in T2, in T3, in T4, in T5, in T6, in T7, in T8, in T9, in T10, in T11, out TResult>.Invoke(T1 arg1, T2 arg2, T3 arg3, T4 arg4, T5 arg5, T6 arg6, T7 arg7, T8 arg8, T9 arg9, T10 arg10, T11 arg11)
+public virtual TResult System.Func<in T1, in T2, in T3, in T4, in T5, in T6, in T7, in T8, in T9, in T10, out TResult>.Invoke(T1 arg1, T2 arg2, T3 arg3, T4 arg4, T5 arg5, T6 arg6, T7 arg7, T8 arg8, T9 arg9, T10 arg10)
+public virtual TResult System.Func<in T1, in T2, in T3, in T4, in T5, in T6, in T7, in T8, in T9, out TResult>.Invoke(T1 arg1, T2 arg2, T3 arg3, T4 arg4, T5 arg5, T6 arg6, T7 arg7, T8 arg8, T9 arg9)
+public virtual TResult System.Func<in T1, in T2, in T3, in T4, in T5, in T6, in T7, in T8, out TResult>.Invoke(T1 arg1, T2 arg2, T3 arg3, T4 arg4, T5 arg5, T6 arg6, T7 arg7, T8 arg8)
+public virtual TResult System.Func<in T1, in T2, in T3, in T4, in T5, in T6, in T7, out TResult>.Invoke(T1 arg1, T2 arg2, T3 arg3, T4 arg4, T5 arg5, T6 arg6, T7 arg7)
+public virtual TResult System.Func<in T1, in T2, in T3, in T4, in T5, in T6, out TResult>.Invoke(T1 arg1, T2 arg2, T3 arg3, T4 arg4, T5 arg5, T6 arg6)
+public virtual TResult System.Func<in T1, in T2, in T3, in T4, in T5, out TResult>.Invoke(T1 arg1, T2 arg2, T3 arg3, T4 arg4, T5 arg5)
+public virtual TResult System.Func<in T1, in T2, in T3, in T4, out TResult>.Invoke(T1 arg1, T2 arg2, T3 arg3, T4 arg4)
+public virtual TResult System.Func<in T1, in T2, in T3, out TResult>.Invoke(T1 arg1, T2 arg2, T3 arg3)
+public virtual TResult System.Func<in T1, in T2, out TResult>.Invoke(T1 arg1, T2 arg2)
+public virtual TResult System.Func<out TResult>.Invoke()
+public virtual void System.Action.Invoke()
+public virtual void System.Action<in T1, in T2, in T3, in T4, in T5, in T6, in T7, in T8, in T9, in T10, in T11, in T12, in T13, in T14, in T15, in T16>.Invoke(T1 arg1, T2 arg2, T3 arg3, T4 arg4, T5 arg5, T6 arg6, T7 arg7, T8 arg8, T9 arg9, T10 arg10, T11 arg11, T12 arg12, T13 arg13, T14 arg14, T15 arg15, T16 arg16)
+public virtual void System.Action<in T1, in T2, in T3, in T4, in T5, in T6, in T7, in T8, in T9, in T10, in T11, in T12, in T13, in T14, in T15>.Invoke(T1 arg1, T2 arg2, T3 arg3, T4 arg4, T5 arg5, T6 arg6, T7 arg7, T8 arg8, T9 arg9, T10 arg10, T11 arg11, T12 arg12, T13 arg13, T14 arg14, T15 arg15)
+public virtual void System.Action<in T1, in T2, in T3, in T4, in T5, in T6, in T7, in T8, in T9, in T10, in T11, in T12, in T13, in T14>.Invoke(T1 arg1, T2 arg2, T3 arg3, T4 arg4, T5 arg5, T6 arg6, T7 arg7, T8 arg8, T9 arg9, T10 arg10, T11 arg11, T12 arg12, T13 arg13, T14 arg14)
+public virtual void System.Action<in T1, in T2, in T3, in T4, in T5, in T6, in T7, in T8, in T9, in T10, in T11, in T12, in T13>.Invoke(T1 arg1, T2 arg2, T3 arg3, T4 arg4, T5 arg5, T6 arg6, T7 arg7, T8 arg8, T9 arg9, T10 arg10, T11 arg11, T12 arg12, T13 arg13)
+public virtual void System.Action<in T1, in T2, in T3, in T4, in T5, in T6, in T7, in T8, in T9, in T10, in T11, in T12>.Invoke(T1 arg1, T2 arg2, T3 arg3, T4 arg4, T5 arg5, T6 arg6, T7 arg7, T8 arg8, T9 arg9, T10 arg10, T11 arg11, T12 arg12)
+public virtual void System.Action<in T1, in T2, in T3, in T4, in T5, in T6, in T7, in T8, in T9, in T10, in T11>.Invoke(T1 arg1, T2 arg2, T3 arg3, T4 arg4, T5 arg5, T6 arg6, T7 arg7, T8 arg8, T9 arg9, T10 arg10, T11 arg11)
+public virtual void System.Action<in T1, in T2, in T3, in T4, in T5, in T6, in T7, in T8, in T9, in T10>.Invoke(T1 arg1, T2 arg2, T3 arg3, T4 arg4, T5 arg5, T6 arg6, T7 arg7, T8 arg8, T9 arg9, T10 arg10)
+public virtual void System.Action<in T1, in T2, in T3, in T4, in T5, in T6, in T7, in T8, in T9>.Invoke(T1 arg1, T2 arg2, T3 arg3, T4 arg4, T5 arg5, T6 arg6, T7 arg7, T8 arg8, T9 arg9)
+public virtual void System.Action<in T1, in T2, in T3, in T4, in T5, in T6, in T7, in T8>.Invoke(T1 arg1, T2 arg2, T3 arg3, T4 arg4, T5 arg5, T6 arg6, T7 arg7, T8 arg8)
+public virtual void System.Action<in T1, in T2, in T3, in T4, in T5, in T6, in T7>.Invoke(T1 arg1, T2 arg2, T3 arg3, T4 arg4, T5 arg5, T6 arg6, T7 arg7)
+public virtual void System.Action<in T1, in T2, in T3, in T4, in T5, in T6>.Invoke(T1 arg1, T2 arg2, T3 arg3, T4 arg4, T5 arg5, T6 arg6)
+public virtual void System.Action<in T1, in T2, in T3, in T4, in T5>.Invoke(T1 arg1, T2 arg2, T3 arg3, T4 arg4, T5 arg5)
+public virtual void System.Action<in T1, in T2, in T3, in T4>.Invoke(T1 arg1, T2 arg2, T3 arg3, T4 arg4)
+public virtual void System.Action<in T1, in T2, in T3>.Invoke(T1 arg1, T2 arg2, T3 arg3)
+public virtual void System.Action<in T1, in T2>.Invoke(T1 arg1, T2 arg2)
+public virtual void System.Action<in T>.Invoke(T arg)
+public void
+void CDelta.IAllocator.Free(System.Span<byte> memory)
+void System.IDisposable.Dispose()
