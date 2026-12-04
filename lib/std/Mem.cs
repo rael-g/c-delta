@@ -44,12 +44,12 @@ public static class Mem
         b = held;
     }
 
-    public static unsafe Result Create<T>(IAllocator allocator, out T* value) where T : unmanaged
+    public static unsafe Result<CDelta.Void, AllocError> Create<T>(IAllocator allocator, out T* value) where T : unmanaged
     {
         value = null;
         if (!allocator.Alloc(SizeOf<T>(), AlignmentOf<T>()).TryGet(out Span<byte> bytes, out _))
         {
-            return Fail(AllocError.OutOfMemory);
+            return AllocError.OutOfMemory;
         }
 
         fixed (byte* start = bytes)

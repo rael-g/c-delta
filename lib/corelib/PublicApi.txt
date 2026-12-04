@@ -561,6 +561,7 @@ public struct CDelta.Error
 public struct CDelta.Result
 public struct CDelta.Result<T, E> where E : struct, System.Enum
 public struct CDelta.Result<T>
+public struct CDelta.Void
 public struct System.IntPtr
 public struct System.Nullable<T> where T : struct
 public struct System.RangeEnumerator

@@ -1,6 +1,5 @@
 using CDelta;
 using Std;
-using Std.Heap;
 
 static unsafe class Program
 {
@@ -28,11 +27,11 @@ static unsafe class Program
         if (!counted.Alloc(16, 8).TryGet(out Span<byte> b, out _)) return 5;
         if (!counted.Alloc(16, 8).TryGet(out Span<byte> d, out _)) return 6;
         counted.Free(b);
-        total += debug.LiveCount * 8;
+        total += debug.LiveCount() * 8;
         counted.Free(d);
-        total += debug.LiveCount * 16;
+        total += debug.LiveCount() * 16;
         debug.Dispose();
-        total += debug.LiveCount;
+        total += debug.LiveCount();
 
         var arena = new ArenaAllocator(system);
         IAllocator region = Interface<IAllocator>.Of(ref arena);
@@ -51,6 +50,14 @@ static unsafe class Program
         if (!mapped.Resize(large, 200000, 8).TryGet(out Span<byte> larger, out _)) return 9;
         total += larger[99999];
         mapped.Free(larger);
+        if (!mapped.Alloc(64, 1048576).TryGet(out Span<byte> distant, out _)) return 10;
+        fixed (byte* start = distant)
+        {
+            if ((nuint)start % 1048576 != 0) return 11;
+        }
+
+        distant[63] = 1;
+        mapped.Free(distant);
         return total;
     }
 }

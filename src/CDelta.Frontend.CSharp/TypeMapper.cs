@@ -520,7 +520,7 @@ internal sealed partial class TypeMapper(ModuleBuilder builder, Func<Location, S
     public static bool IsNullable(ITypeSymbol? type) => type?.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T;
 
     private static bool IsVoidStruct(ITypeSymbol type) =>
-        type is INamedTypeSymbol { Name: "Void", ContainingNamespace: { Name: "System", ContainingNamespace.IsGlobalNamespace: true } };
+        type is INamedTypeSymbol { Name: "Void", ContainingNamespace: { Name: "System" or "CDelta", ContainingNamespace.IsGlobalNamespace: true } };
 
     public TypeId ErrorSetOf(INamedTypeSymbol enumeration) =>
         builder.ErrorSetOf(enumeration.GetMembers().OfType<IFieldSymbol>().Where(f => f.HasConstantValue).Select(f => f.Name));
@@ -580,7 +580,7 @@ internal sealed partial class TypeMapper(ModuleBuilder builder, Func<Location, S
                 return builder.Primitive(TypeKind.CLong);
             case INamedTypeSymbol { Name: "CULong", ContainingNamespace.Name: "InteropServices" }:
                 return builder.Primitive(TypeKind.CULong);
-            case INamedTypeSymbol { Name: "Void", ContainingNamespace: { Name: "System", ContainingNamespace.IsGlobalNamespace: true } }:
+            case INamedTypeSymbol named when IsVoidStruct(named):
                 return builder.Primitive(TypeKind.Void);
             case INamedTypeSymbol opaque when IsOpaque(opaque):
                 return OpaqueOf(opaque, location);

@@ -1,7 +1,15 @@
-namespace Std.Heap;
+namespace Std;
 
 internal static unsafe class Raw
 {
+    public static void RequirePowerOfTwo(nuint alignment)
+    {
+        if (alignment == 0 || (alignment & (alignment - 1)) != 0)
+        {
+            throw Panic("alignment is not a power of two"u8);
+        }
+    }
+
     public static nuint AlignUp(nuint value, nuint alignment) => (value + alignment - 1) / alignment * alignment;
 
     public static Span<byte> Bytes(byte* start, nuint length) => new Span<byte>(start, (int)length);
@@ -35,28 +43,91 @@ internal static unsafe class Raw
 
 public unsafe struct PageAllocator : IAllocator
 {
-    private const nuint SmallestPage = 4096;
-
 #if OS_WINDOWS
-    private const uint CommitAndReserve = 0x3000;
+    private const uint Commit = 0x1000;
+    private const uint Reserve = 0x2000;
     private const uint ReleaseRegion = 0x8000;
+    private const uint NoAccess = 1;
     private const uint ReadWrite = 4;
+
+    private struct SystemInfo
+    {
+        public uint OemId;
+        public uint PageSize;
+        public void* MinimumAddress;
+        public void* MaximumAddress;
+        public nuint ProcessorMask;
+        public uint ProcessorCount;
+        public uint ProcessorType;
+        public uint AllocationGranularity;
+        public ushort ProcessorLevel;
+        public ushort ProcessorRevision;
+    }
+
+    private struct RegionInfo
+    {
+        public void* BaseAddress;
+        public void* AllocationBase;
+        public uint AllocationProtect;
+        public ushort PartitionId;
+        public nuint RegionSize;
+        public uint State;
+        public uint Protect;
+        public uint Kind;
+    }
+
+    [DllImport("kernel32")]
+    private static extern void GetSystemInfo(SystemInfo* info);
 
     [DllImport("kernel32")]
     private static extern void* VirtualAlloc(void* address, nuint size, uint kind, uint protection);
 
     [DllImport("kernel32")]
+    private static extern nuint VirtualQuery(void* address, RegionInfo* info, nuint length);
+
+    [DllImport("kernel32")]
     private static extern int VirtualFree(void* address, nuint size, uint kind);
 
-    private static byte* Map(nuint size) => (byte*)VirtualAlloc(null, size, CommitAndReserve, ReadWrite);
+    private static byte* Map(nuint size, nuint alignment)
+    {
+        SystemInfo system;
+        GetSystemInfo(&system);
+        if (alignment <= system.AllocationGranularity)
+        {
+            return (byte*)VirtualAlloc(null, size, Commit | Reserve, ReadWrite);
+        }
 
-    private static void Unmap(byte* start, nuint size) => _ = VirtualFree(start, 0, ReleaseRegion);
+        byte* reserved = (byte*)VirtualAlloc(null, size + alignment, Reserve, NoAccess);
+        if (reserved == null)
+        {
+            return null;
+        }
+
+        void* committed = VirtualAlloc((void*)Raw.AlignUp((nuint)reserved, alignment), size, Commit, ReadWrite);
+        if (committed == null)
+        {
+            _ = VirtualFree(reserved, 0, ReleaseRegion);
+        }
+
+        return (byte*)committed;
+    }
+
+    private static void Unmap(byte* start, nuint size)
+    {
+        RegionInfo region;
+        if (VirtualQuery(start, &region, (nuint)sizeof(RegionInfo)) != 0)
+        {
+            _ = VirtualFree(region.AllocationBase, 0, ReleaseRegion);
+        }
+    }
 #else
     private const int ReadWrite = 3;
 #if OS_MACOS
     private const int PrivateAnonymous = 0x1002;
+    private const int PageSizeName = 29;
 #else
     private const int PrivateAnonymous = 0x22;
+    private const int PageSizeName = 30;
 #endif
     private const int NoFile = -1;
     private const nint Failed = -1;
@@ -67,10 +138,39 @@ public unsafe struct PageAllocator : IAllocator
     [DllImport("c")]
     private static extern int munmap(void* address, nuint length);
 
-    private static byte* Map(nuint size)
+    [DllImport("c")]
+    private static extern CLong sysconf(int name);
+
+    private static byte* Map(nuint size, nuint alignment)
     {
-        void* mapped = mmap(null, size, ReadWrite, PrivateAnonymous, NoFile, 0);
-        return (nint)mapped == Failed ? null : (byte*)mapped;
+        nuint page = (nuint)(nint)sysconf(PageSizeName).Value;
+        nuint length = alignment <= page ? size : size + alignment;
+        void* mapped = mmap(null, length, ReadWrite, PrivateAnonymous, NoFile, 0);
+        if ((nint)mapped == Failed)
+        {
+            return null;
+        }
+
+        if (alignment <= page)
+        {
+            return (byte*)mapped;
+        }
+
+        nuint start = (nuint)mapped;
+        nuint aligned = Raw.AlignUp(start, alignment);
+        nuint end = Raw.AlignUp(start + length, page);
+        nuint tail = Raw.AlignUp(aligned + size, page);
+        if (aligned > start)
+        {
+            _ = munmap(mapped, aligned - start);
+        }
+
+        if (end > tail)
+        {
+            _ = munmap((void*)tail, end - tail);
+        }
+
+        return (byte*)aligned;
     }
 
     private static void Unmap(byte* start, nuint size) => _ = munmap(start, size);
@@ -78,17 +178,18 @@ public unsafe struct PageAllocator : IAllocator
 
     public Result<Span<byte>> Alloc(nuint size, nuint alignment)
     {
+        Raw.RequirePowerOfTwo(alignment);
         if (size == 0)
         {
             return default(Span<byte>);
         }
 
-        if (size > int.MaxValue || alignment > SmallestPage)
+        if (size > int.MaxValue)
         {
             return Fail(AllocError.OutOfMemory);
         }
 
-        byte* start = Map(size);
+        byte* start = Map(size, alignment);
         if (start == null)
         {
             return Fail(AllocError.OutOfMemory);
@@ -132,6 +233,7 @@ public unsafe struct CAllocator : IAllocator
 
     public Result<Span<byte>> Alloc(nuint size, nuint alignment)
     {
+        Raw.RequirePowerOfTwo(alignment);
         if (size == 0)
         {
             return default(Span<byte>);
@@ -154,6 +256,7 @@ public unsafe struct CAllocator : IAllocator
 
     public Result<Span<byte>> Resize(Span<byte> memory, nuint size, nuint alignment)
     {
+        Raw.RequirePowerOfTwo(alignment);
         if (memory.Length == 0)
         {
             return Alloc(size, alignment);
@@ -216,36 +319,38 @@ public unsafe struct CAllocator : IAllocator
 
 public unsafe struct FixedBufferAllocator : IAllocator
 {
-    public byte* Start;
-    public nuint Capacity;
-    public nuint Used;
+    public byte* _start;
+    public nuint _capacity;
+    public nuint _used;
 
     public FixedBufferAllocator(Span<byte> buffer)
     {
-        Start = Raw.Start(buffer);
-        Capacity = (nuint)buffer.Length;
-        Used = 0;
+        _start = Raw.Start(buffer);
+        _capacity = (nuint)buffer.Length;
+        _used = 0;
     }
 
     public Result<Span<byte>> Alloc(nuint size, nuint alignment)
     {
+        Raw.RequirePowerOfTwo(alignment);
         if (size == 0)
         {
             return default(Span<byte>);
         }
 
-        nuint offset = Raw.AlignUp((nuint)Start + Used, alignment) - (nuint)Start;
-        if (offset > Capacity || size > Capacity - offset)
+        nuint offset = Raw.AlignUp((nuint)_start + _used, alignment) - (nuint)_start;
+        if (offset > _capacity || size > _capacity - offset)
         {
             return Fail(AllocError.OutOfMemory);
         }
 
-        Used = offset + size;
-        return Raw.Bytes(Start + offset, size);
+        _used = offset + size;
+        return Raw.Bytes(_start + offset, size);
     }
 
     public Result<Span<byte>> Resize(Span<byte> memory, nuint size, nuint alignment)
     {
+        Raw.RequirePowerOfTwo(alignment);
         if (!Alloc(size, alignment).TryGet(out Span<byte> grown, out Error error))
         {
             return error;
@@ -260,7 +365,7 @@ public unsafe struct FixedBufferAllocator : IAllocator
     {
     }
 
-    public void Reset() => Used = 0;
+    public void Reset() => _used = 0;
 }
 
 internal unsafe struct ArenaBlock
@@ -275,37 +380,38 @@ public unsafe struct ArenaAllocator : IAllocator, IDisposable
     private const int MinimumBlock = 4096;
     private const int BlockAlignment = 16;
 
-    public IAllocator Backing;
-    public void* Newest;
+    public IAllocator _backing;
+    public void* _newest;
 
     public ArenaAllocator(IAllocator backing)
     {
-        Backing = backing;
-        Newest = null;
+        _backing = backing;
+        _newest = null;
     }
 
     public Result<Span<byte>> Alloc(nuint size, nuint alignment)
     {
+        Raw.RequirePowerOfTwo(alignment);
         if (size == 0)
         {
             return default(Span<byte>);
         }
 
-        ArenaBlock* block = (ArenaBlock*)Newest;
+        ArenaBlock* block = (ArenaBlock*)_newest;
         if (block == null || Offset(block, alignment) + size > block->Length)
         {
             nuint needed = (nuint)sizeof(ArenaBlock) + alignment + size;
             nuint length = needed < MinimumBlock ? MinimumBlock : needed;
-            if (!Backing.Alloc(length, BlockAlignment).TryGet(out Span<byte> bytes, out Error error))
+            if (!_backing.Alloc(length, BlockAlignment).TryGet(out Span<byte> bytes, out Error error))
             {
                 return error;
             }
 
             block = (ArenaBlock*)Raw.Start(bytes);
-            block->Previous = (ArenaBlock*)Newest;
+            block->Previous = (ArenaBlock*)_newest;
             block->Length = length;
             block->Used = (nuint)sizeof(ArenaBlock);
-            Newest = block;
+            _newest = block;
         }
 
         nuint offset = Offset(block, alignment);
@@ -315,6 +421,7 @@ public unsafe struct ArenaAllocator : IAllocator, IDisposable
 
     public Result<Span<byte>> Resize(Span<byte> memory, nuint size, nuint alignment)
     {
+        Raw.RequirePowerOfTwo(alignment);
         if (!Alloc(size, alignment).TryGet(out Span<byte> grown, out Error error))
         {
             return error;
@@ -331,15 +438,15 @@ public unsafe struct ArenaAllocator : IAllocator, IDisposable
 
     public void Reset()
     {
-        ArenaBlock* block = (ArenaBlock*)Newest;
+        ArenaBlock* block = (ArenaBlock*)_newest;
         while (block != null)
         {
             ArenaBlock* previous = block->Previous;
-            Backing.Free(Raw.Bytes((byte*)block, block->Length));
+            _backing.Free(Raw.Bytes((byte*)block, block->Length));
             block = previous;
         }
 
-        Newest = null;
+        _newest = null;
     }
 
     public void Dispose() => Reset();
@@ -359,26 +466,27 @@ public unsafe struct DebugAllocator : IAllocator, IDisposable
 {
     private const int HeaderAlignment = 16;
 
-    public IAllocator Backing;
-    public void* Newest;
-    public int LiveCount;
+    public IAllocator _backing;
+    public void* _newest;
+    public int _liveCount;
 
     public DebugAllocator(IAllocator backing)
     {
-        Backing = backing;
-        Newest = null;
-        LiveCount = 0;
+        _backing = backing;
+        _newest = null;
+        _liveCount = 0;
     }
 
     public Result<Span<byte>> Alloc(nuint size, nuint alignment)
     {
+        Raw.RequirePowerOfTwo(alignment);
         if (size == 0)
         {
             return default(Span<byte>);
         }
 
         nuint length = (nuint)sizeof(DebugBlock) + alignment + size;
-        if (!Backing.Alloc(length, HeaderAlignment).TryGet(out Span<byte> bytes, out Error error))
+        if (!_backing.Alloc(length, HeaderAlignment).TryGet(out Span<byte> bytes, out Error error))
         {
             return error;
         }
@@ -386,22 +494,23 @@ public unsafe struct DebugAllocator : IAllocator, IDisposable
         byte* start = Raw.Start(bytes);
         byte* data = (byte*)Raw.AlignUp((nuint)start + (nuint)sizeof(DebugBlock), alignment);
         DebugBlock* header = (DebugBlock*)(data - sizeof(DebugBlock));
-        header->Previous = (DebugBlock*)Newest;
+        header->Previous = (DebugBlock*)_newest;
         header->Next = null;
         header->Start = start;
         header->Length = length;
-        if (Newest != null)
+        if (_newest != null)
         {
-            ((DebugBlock*)Newest)->Next = header;
+            ((DebugBlock*)_newest)->Next = header;
         }
 
-        Newest = header;
-        LiveCount++;
+        _newest = header;
+        _liveCount++;
         return Raw.Bytes(data, size);
     }
 
     public Result<Span<byte>> Resize(Span<byte> memory, nuint size, nuint alignment)
     {
+        Raw.RequirePowerOfTwo(alignment);
         if (!Alloc(size, alignment).TryGet(out Span<byte> grown, out Error error))
         {
             return error;
@@ -413,6 +522,8 @@ public unsafe struct DebugAllocator : IAllocator, IDisposable
         return grown;
     }
 
+    public int LiveCount() => _liveCount;
+
     public void Free(Span<byte> memory)
     {
         if (memory.Length > 0)
@@ -423,9 +534,9 @@ public unsafe struct DebugAllocator : IAllocator, IDisposable
 
     public void Dispose()
     {
-        while (Newest != null)
+        while (_newest != null)
         {
-            Release((DebugBlock*)Newest);
+            Release((DebugBlock*)_newest);
         }
     }
 
@@ -442,10 +553,10 @@ public unsafe struct DebugAllocator : IAllocator, IDisposable
         }
         else
         {
-            Newest = header->Previous;
+            _newest = header->Previous;
         }
 
-        LiveCount--;
-        Backing.Free(Raw.Bytes(header->Start, header->Length));
+        _liveCount--;
+        _backing.Free(Raw.Bytes(header->Start, header->Length));
     }
 }

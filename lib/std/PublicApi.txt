@@ -1,34 +1,35 @@
 Std.AllocError.OutOfMemory = 0
 Std.AssertError.Failed = 0
-public CDelta.IAllocator Std.Heap.ArenaAllocator.Backing
-public CDelta.IAllocator Std.Heap.DebugAllocator.Backing
-public CDelta.Result<System.Span<byte>> Std.Heap.ArenaAllocator.Alloc(nuint size, nuint alignment)
-public CDelta.Result<System.Span<byte>> Std.Heap.ArenaAllocator.Resize(System.Span<byte> memory, nuint size, nuint alignment)
-public CDelta.Result<System.Span<byte>> Std.Heap.CAllocator.Alloc(nuint size, nuint alignment)
-public CDelta.Result<System.Span<byte>> Std.Heap.CAllocator.Resize(System.Span<byte> memory, nuint size, nuint alignment)
-public CDelta.Result<System.Span<byte>> Std.Heap.DebugAllocator.Alloc(nuint size, nuint alignment)
-public CDelta.Result<System.Span<byte>> Std.Heap.DebugAllocator.Resize(System.Span<byte> memory, nuint size, nuint alignment)
-public CDelta.Result<System.Span<byte>> Std.Heap.FixedBufferAllocator.Alloc(nuint size, nuint alignment)
-public CDelta.Result<System.Span<byte>> Std.Heap.FixedBufferAllocator.Resize(System.Span<byte> memory, nuint size, nuint alignment)
-public CDelta.Result<System.Span<byte>> Std.Heap.PageAllocator.Alloc(nuint size, nuint alignment)
-public CDelta.Result<System.Span<byte>> Std.Heap.PageAllocator.Resize(System.Span<byte> memory, nuint size, nuint alignment)
-public Std.Heap.ArenaAllocator.ArenaAllocator(CDelta.IAllocator backing)
-public Std.Heap.DebugAllocator.DebugAllocator(CDelta.IAllocator backing)
-public Std.Heap.FixedBufferAllocator.FixedBufferAllocator(System.Span<byte> buffer)
+public CDelta.IAllocator Std.ArenaAllocator._backing
+public CDelta.IAllocator Std.DebugAllocator._backing
+public CDelta.Result<System.Span<byte>> Std.ArenaAllocator.Alloc(nuint size, nuint alignment)
+public CDelta.Result<System.Span<byte>> Std.ArenaAllocator.Resize(System.Span<byte> memory, nuint size, nuint alignment)
+public CDelta.Result<System.Span<byte>> Std.CAllocator.Alloc(nuint size, nuint alignment)
+public CDelta.Result<System.Span<byte>> Std.CAllocator.Resize(System.Span<byte> memory, nuint size, nuint alignment)
+public CDelta.Result<System.Span<byte>> Std.DebugAllocator.Alloc(nuint size, nuint alignment)
+public CDelta.Result<System.Span<byte>> Std.DebugAllocator.Resize(System.Span<byte> memory, nuint size, nuint alignment)
+public CDelta.Result<System.Span<byte>> Std.FixedBufferAllocator.Alloc(nuint size, nuint alignment)
+public CDelta.Result<System.Span<byte>> Std.FixedBufferAllocator.Resize(System.Span<byte> memory, nuint size, nuint alignment)
+public CDelta.Result<System.Span<byte>> Std.PageAllocator.Alloc(nuint size, nuint alignment)
+public CDelta.Result<System.Span<byte>> Std.PageAllocator.Resize(System.Span<byte> memory, nuint size, nuint alignment)
+public Std.ArenaAllocator.ArenaAllocator(CDelta.IAllocator backing)
+public Std.DebugAllocator.DebugAllocator(CDelta.IAllocator backing)
+public Std.FixedBufferAllocator.FixedBufferAllocator(System.Span<byte> buffer)
 public System.ReadOnlySpan<byte> Std.C.CString.AsSpan()
 public byte* Std.C.CString.Pointer
-public byte* Std.Heap.FixedBufferAllocator.Start
+public byte* Std.FixedBufferAllocator._start
 public enum Std.AllocError
 public enum Std.AssertError
-public int Std.Heap.DebugAllocator.LiveCount
-public nuint Std.Heap.FixedBufferAllocator.Capacity
-public nuint Std.Heap.FixedBufferAllocator.Used
+public int Std.DebugAllocator.LiveCount()
+public int Std.DebugAllocator._liveCount
+public nuint Std.FixedBufferAllocator._capacity
+public nuint Std.FixedBufferAllocator._used
 public static CDelta.Result Std.Assert.Error(CDelta.Error expected, CDelta.Result result)
 public static CDelta.Result Std.Assert.Error<T>(CDelta.Error expected, CDelta.Result<T> result)
 public static CDelta.Result Std.Assert.False(bool condition)
 public static CDelta.Result Std.Assert.Ok(CDelta.Result result)
 public static CDelta.Result Std.Assert.True(bool condition)
-public static CDelta.Result Std.Mem.Create<T>(CDelta.IAllocator allocator, out T* value) where T : unmanaged
+public static CDelta.Result<CDelta.Void, Std.AllocError> Std.Mem.Create<T>(CDelta.IAllocator allocator, out T* value) where T : unmanaged
 public static CDelta.Result<System.Span<T>, Std.AllocError> Std.Mem.AllocSpan<T>(CDelta.IAllocator allocator, int length)
 public static CDelta.Result<System.Span<T>, Std.AllocError> Std.Mem.Dupe<T>(CDelta.IAllocator allocator, System.ReadOnlySpan<T> source)
 public static CDelta.Result<T> Std.Assert.NotNull<T>(T? value) where T : struct
@@ -49,20 +50,20 @@ public static void Std.Mem.FreeSpan<T>(CDelta.IAllocator allocator, System.Span<
 public static void Std.Mem.Set<T>(System.Span<T> destination, T value)
 public static void Std.Mem.Swap<T>(ref T a, ref T b)
 public static void Std.Process.Exit(int code)
+public struct Std.ArenaAllocator : interface CDelta.IAllocator, interface System.IDisposable
 public struct Std.C.CString
-public struct Std.Heap.ArenaAllocator : interface CDelta.IAllocator, interface System.IDisposable
-public struct Std.Heap.CAllocator : interface CDelta.IAllocator
-public struct Std.Heap.DebugAllocator : interface CDelta.IAllocator, interface System.IDisposable
-public struct Std.Heap.FixedBufferAllocator : interface CDelta.IAllocator
-public struct Std.Heap.PageAllocator : interface CDelta.IAllocator
-public void Std.Heap.ArenaAllocator.Dispose()
-public void Std.Heap.ArenaAllocator.Free(System.Span<byte> memory)
-public void Std.Heap.ArenaAllocator.Reset()
-public void Std.Heap.CAllocator.Free(System.Span<byte> memory)
-public void Std.Heap.DebugAllocator.Dispose()
-public void Std.Heap.DebugAllocator.Free(System.Span<byte> memory)
-public void Std.Heap.FixedBufferAllocator.Free(System.Span<byte> memory)
-public void Std.Heap.FixedBufferAllocator.Reset()
-public void Std.Heap.PageAllocator.Free(System.Span<byte> memory)
-public void* Std.Heap.ArenaAllocator.Newest
-public void* Std.Heap.DebugAllocator.Newest
+public struct Std.CAllocator : interface CDelta.IAllocator
+public struct Std.DebugAllocator : interface CDelta.IAllocator, interface System.IDisposable
+public struct Std.FixedBufferAllocator : interface CDelta.IAllocator
+public struct Std.PageAllocator : interface CDelta.IAllocator
+public void Std.ArenaAllocator.Dispose()
+public void Std.ArenaAllocator.Free(System.Span<byte> memory)
+public void Std.ArenaAllocator.Reset()
+public void Std.CAllocator.Free(System.Span<byte> memory)
+public void Std.DebugAllocator.Dispose()
+public void Std.DebugAllocator.Free(System.Span<byte> memory)
+public void Std.FixedBufferAllocator.Free(System.Span<byte> memory)
+public void Std.FixedBufferAllocator.Reset()
+public void Std.PageAllocator.Free(System.Span<byte> memory)
+public void* Std.ArenaAllocator._newest
+public void* Std.DebugAllocator._newest

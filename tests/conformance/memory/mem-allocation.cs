@@ -58,7 +58,8 @@ static unsafe class Program
         Mem.FreeSpan(allocator, copy);
         total += bump.Freed;
         total += Mem.AllocSpan<int>(none, 4).IsError ? 1 : 0;
-        total += Mem.Create<Point>(none, out _).IsError ? 1 : 0;
+        Result<Void, AllocError> refused = Mem.Create<Point>(none, out _);
+        total += refused.IsError && refused.Error == AllocError.OutOfMemory ? 1 : 0;
         return total;
     }
 }

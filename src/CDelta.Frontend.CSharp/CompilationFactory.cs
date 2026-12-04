@@ -15,6 +15,7 @@ public static class CompilationFactory
         global using System.Runtime.InteropServices;
         global using CDelta;
         global using static CDelta.Intrinsics;
+        global using Void = CDelta.Void;
         """;
 
     public static CSharpCompilation Create(
