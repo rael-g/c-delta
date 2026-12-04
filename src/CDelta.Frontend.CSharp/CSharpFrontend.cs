@@ -30,7 +30,7 @@ public sealed class CSharpFrontend : IBodyProvider
         typeQualificationStyle: SymbolDisplayTypeQualificationStyle.NameAndContainingTypesAndNamespaces);
 
     private readonly CSharpCompilation _compilation;
-    private readonly HashSet<string> _dependencyPaths = new(StringComparer.Ordinal);
+    private readonly List<CSharpCompilation> _compilations = [];
     private readonly DiagnosticBag _diagnostics;
     private readonly Dictionary<IMethodSymbol, FunctionId> _functions = new(SymbolEqualityComparer.Default);
     private const string InitializerKeySuffix = "/init";
@@ -63,25 +63,66 @@ public sealed class CSharpFrontend : IBodyProvider
         string packageName,
         IReadOnlyList<string> preprocessorSymbols,
         ImmutableArray<DiagnosticAnalyzer> analyzers,
-        DiagnosticBag diagnostics)
+        DiagnosticBag diagnostics,
+        IReadOnlyList<SourcePackage>? dependencies = null)
     {
-        CSharpCompilation compilation = CompilationFactory.Create(sources, corelibPath, packageName, preprocessorSymbols);
+        MetadataReference corelib = MetadataReference.CreateFromFile(corelibPath);
+        var built = new Dictionary<string, CSharpCompilation>(StringComparer.Ordinal);
+        var compilations = new List<CSharpCompilation>();
+        var errors = new List<string>();
+        foreach (SourcePackage package in dependencies ?? [])
+        {
+            CSharpCompilation dependency = CompilationFactory.Create(package.Sources, corelib, package.Name, preprocessorSymbols, package.References.Select(name => built[name]));
+            built.Add(package.Name, dependency);
+            compilations.Add(dependency);
+            errors.AddRange(ErrorsOf(dependency, analyzers));
+            if (errors.Count > 0)
+            {
+                break;
+            }
+        }
+
+        CSharpCompilation compilation = CompilationFactory.Create(sources, corelib, packageName, preprocessorSymbols, compilations);
+        compilations.Add(compilation);
+        if (errors.Count == 0)
+        {
+            errors.AddRange(ErrorsOf(compilation, analyzers));
+        }
+
         var builder = new ModuleBuilder(new Module(packageName));
         var frontend = new CSharpFrontend(compilation, builder, diagnostics)
         {
-            BindingErrors = ErrorsOf(compilation, analyzers),
+            BindingErrors = errors,
         };
-        foreach (SourceInput source in sources)
+        frontend._compilations.AddRange(compilations);
+        foreach (SourceInput source in (dependencies ?? []).SelectMany(package => package.Sources).Concat(sources))
         {
             frontend._sourceIds[source.FullPath] = builder.AddSource(source.FullPath, source.DisplayPath);
-            if (source.IsDependency)
-            {
-                frontend._dependencyPaths.Add(source.FullPath);
-            }
+        }
+
+        if (errors.Count == 0)
+        {
+            frontend.ReportSharedNames();
         }
 
         return frontend;
     }
+
+    private void ReportSharedNames()
+    {
+        foreach (IGrouping<string?, INamedTypeSymbol> shared in TypesOfAssembly()
+            .GroupBy(type => type.GetDocumentationCommentId(), StringComparer.Ordinal)
+            .Where(group => group.Count() > 1))
+        {
+            Report(DiagnosticCode.CD9001, shared.Last().Locations[0], "two packages of the build declare the type " + shared.Last().ToDisplayString());
+        }
+    }
+
+    internal SemanticModel ModelOf(SyntaxTree tree) =>
+        _compilations.First(compilation => compilation.ContainsSyntaxTree(tree)).GetSemanticModel(tree);
+
+    internal bool IsSourceAssembly(IAssemblySymbol assembly) =>
+        _compilations.Any(compilation => SymbolEqualityComparer.Default.Equals(compilation.Assembly, assembly));
 
     private static List<string> ErrorsOf(CSharpCompilation compilation, ImmutableArray<DiagnosticAnalyzer> analyzers)
     {
@@ -207,8 +248,6 @@ public sealed class CSharpFrontend : IBodyProvider
         }
     }
 
-    internal CSharpCompilation Compilation => _compilation;
-
     internal static bool IsDefaultBody(IMethodSymbol method) =>
         method.ContainingType.TypeKind == Microsoft.CodeAnalysis.TypeKind.Interface && TypeMapper.HasDefaultBody(method);
 
@@ -318,7 +357,7 @@ public sealed class CSharpFrontend : IBodyProvider
                 continue;
             }
 
-            SemanticModel model = _compilation.GetSemanticModel(initializer.SyntaxTree);
+            SemanticModel model = ModelOf(initializer.SyntaxTree);
             IEnumerable<Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax>? items = initializer.Value switch
             {
                 Microsoft.CodeAnalysis.CSharp.Syntax.CollectionExpressionSyntax collection =>
@@ -362,7 +401,7 @@ public sealed class CSharpFrontend : IBodyProvider
         {
             if (reference.GetSyntax() is Microsoft.CodeAnalysis.CSharp.Syntax.VariableDeclaratorSyntax { Initializer: { } initializer })
             {
-                SemanticModel model = _compilation.GetSemanticModel(initializer.SyntaxTree);
+                SemanticModel model = ModelOf(initializer.SyntaxTree);
                 Optional<object?> constant = model.GetConstantValue(initializer.Value);
                 if (constant.HasValue)
                 {
@@ -539,7 +578,7 @@ public sealed class CSharpFrontend : IBodyProvider
     private IEnumerable<IMethodSymbol> TestCandidates() =>
         MethodsOfAssembly()
             .Where(method => method.GetAttributes().Any(a => a.AttributeClass?.ToDisplayString() == TestType)
-                && method.Locations.Any(location => location.SourceTree is { } tree && !_dependencyPaths.Contains(tree.FilePath)))
+                && SymbolEqualityComparer.Default.Equals(method.ContainingAssembly, _compilation.Assembly))
             .OrderBy(m => m.GetDocumentationCommentId(), StringComparer.Ordinal);
 
     private IEnumerable<IMethodSymbol> ExportCandidates() =>
@@ -606,7 +645,11 @@ public sealed class CSharpFrontend : IBodyProvider
     private IEnumerable<INamedTypeSymbol> TypesOfAssembly()
     {
         var pending = new Stack<INamespaceOrTypeSymbol>();
-        pending.Push(_compilation.Assembly.GlobalNamespace);
+        foreach (CSharpCompilation compilation in _compilations)
+        {
+            pending.Push(compilation.Assembly.GlobalNamespace);
+        }
+
         var found = new List<INamedTypeSymbol>();
         while (pending.Count > 0)
         {
@@ -634,7 +677,11 @@ public sealed class CSharpFrontend : IBodyProvider
     private IEnumerable<IMethodSymbol> MethodsOfAssembly()
     {
         var pending = new Stack<INamespaceOrTypeSymbol>();
-        pending.Push(_compilation.Assembly.GlobalNamespace);
+        foreach (CSharpCompilation compilation in _compilations)
+        {
+            pending.Push(compilation.Assembly.GlobalNamespace);
+        }
+
         var found = new List<IMethodSymbol>();
         while (pending.Count > 0)
         {
@@ -714,7 +761,11 @@ public sealed class CSharpFrontend : IBodyProvider
             }
         }
 
-        Visit(_compilation.Assembly.GlobalNamespace);
+        foreach (CSharpCompilation compilation in _compilations)
+        {
+            Visit(compilation.Assembly.GlobalNamespace);
+        }
+
         return found
             .OrderBy(type => type.Locations[0].SourceTree?.FilePath, StringComparer.Ordinal)
             .ThenBy(type => type.Locations[0].SourceSpan.Start)

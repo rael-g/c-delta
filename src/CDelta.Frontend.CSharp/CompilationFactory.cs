@@ -19,9 +19,10 @@ public static class CompilationFactory
 
     public static CSharpCompilation Create(
         IReadOnlyList<SourceInput> sources,
-        string corelibPath,
+        MetadataReference corelib,
         string assemblyName,
-        IReadOnlyList<string> preprocessorSymbols)
+        IReadOnlyList<string> preprocessorSymbols,
+        IEnumerable<CSharpCompilation> dependencies)
     {
         var parse = new CSharpParseOptions(LanguageVersion.CSharp14, DocumentationMode.Parse, preprocessorSymbols: preprocessorSymbols);
         var trees = new List<SyntaxTree> { CSharpSyntaxTree.ParseText(GlobalUsings, parse, GlobalUsingsPath) };
@@ -36,7 +37,7 @@ public static class CompilationFactory
             .WithNullableContextOptions(NullableContextOptions.Disable)
             .WithDeterministic(true)
             .WithSpecificDiagnosticOptions(DiagnosticOptions());
-        return CSharpCompilation.Create(assemblyName, trees, [MetadataReference.CreateFromFile(corelibPath)], options);
+        return CSharpCompilation.Create(assemblyName, trees, [corelib, .. dependencies.Select(dependency => dependency.ToMetadataReference())], options);
     }
 
     private static bool HasTopLevelStatements(IReadOnlyList<SyntaxTree> trees) =>

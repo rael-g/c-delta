@@ -17,6 +17,7 @@ public sealed class BuildPipeline(IProcessRunner runner, Func<string, string?> e
     private const int InternalError = 3;
     private const string NativeTarget = "native";
     private const string TestSymbol = "TEST";
+    private const string StdPackage = "Std";
     private const string WindowsMarker = "-windows-";
     private const string MacosMarker = "-macos-";
     private const string LibraryOutputType = "Library";
@@ -107,10 +108,7 @@ public sealed class BuildPipeline(IProcessRunner runner, Func<string, string?> e
             : Path.Combine(plan.Directory, "obj", "cdelta");
         Directory.CreateDirectory(intermediate);
         List<string> includeDirectories = [.. plan?.IncludeDirectories ?? []];
-        foreach (string stdFile in LibraryLocator.StdSources(environment))
-        {
-            sources.Add(new SourceInput(stdFile, "std/" + Path.GetFileName(stdFile), File.ReadAllText(stdFile), true));
-        }
+        List<SourceInput> std = [.. LibraryLocator.StdSources(environment).Select(file => new SourceInput(file, "std/" + Path.GetFileName(file), File.ReadAllText(file)))];
 
         if (!ImportC(sources, toolchain, target, packageName, intermediate, includeDirectories, plan, diagnostics))
         {
@@ -122,7 +120,7 @@ public sealed class BuildPipeline(IProcessRunner runner, Func<string, string?> e
             return Path.Combine(intermediate, "imports");
         }
 
-        var frontend = CSharpFrontend.Create(sources, LibraryLocator.Corelib(environment), packageName, [.. BuildSymbols.For(target, options.Mode), .. test ? new[] { TestSymbol } : []], SubsetAnalyzers.Create(), diagnostics);
+        var frontend = CSharpFrontend.Create(sources, LibraryLocator.Corelib(environment), packageName, [.. BuildSymbols.For(target, options.Mode), .. test ? new[] { TestSymbol } : []], SubsetAnalyzers.Create(), diagnostics, [new SourcePackage(StdPackage, std, [])]);
         if (frontend.BindingErrors.Count > 0)
         {
             messages.AddRange(frontend.BindingErrors);

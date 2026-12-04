@@ -57,7 +57,7 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
         SyntaxNode syntax = initialized is null
             ? method.DeclaringSyntaxReferences[0].GetSyntax()
             : ((VariableDeclaratorSyntax)initialized.DeclaringSyntaxReferences[0].GetSyntax()).Initializer!;
-        SemanticModel model = _model = frontend.Compilation.GetSemanticModel(syntax.SyntaxTree);
+        SemanticModel model = _model = frontend.ModelOf(syntax.SyntaxTree);
         IOperation? operation = model.GetOperation(syntax);
         _cfg = region is not null ? region.Graph : frontend.Closures.TryGraph(method, out ControlFlowGraph lambdaGraph) ? lambdaGraph : operation switch
         {
@@ -2179,7 +2179,7 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
     }
 
     private bool IsUserAccessor(IPropertySymbol property) =>
-        SymbolEqualityComparer.Default.Equals(property.ContainingAssembly, frontend.Compilation.Assembly)
+        frontend.IsSourceAssembly(property.ContainingAssembly)
         || property.IsStatic && property.ContainingType.TypeKind == Microsoft.CodeAnalysis.TypeKind.Interface;
 
     private OperandId LowerPropertyGet(IPropertyReferenceOperation property)

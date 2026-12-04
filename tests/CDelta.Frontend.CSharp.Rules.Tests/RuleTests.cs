@@ -25,8 +25,9 @@ public sealed class RuleTests
         string path = Path.Combine(directory, name + ".cs");
         CSharpCompilation compilation = CompilationFactory.Create(
             [new SourceInput(path, name + ".cs", File.ReadAllText(path))],
-            Path.Combine(AppContext.BaseDirectory, "CDelta.Corelib.dll"),
+            MetadataReference.CreateFromFile(Path.Combine(AppContext.BaseDirectory, "CDelta.Corelib.dll")),
             "Rules",
+            [],
             []);
 
         System.Collections.Immutable.ImmutableArray<Diagnostic> all = await compilation
