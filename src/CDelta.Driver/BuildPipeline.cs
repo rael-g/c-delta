@@ -133,6 +133,15 @@ public sealed class BuildPipeline(IProcessRunner runner, Func<string, string?> e
             ? BuildPaths.IntermediateForFiles(environment, sources.ConvertAll(s => s.FullPath))
             : Path.Combine(plan.Directory, "obj", "cdelta");
         Directory.CreateDirectory(intermediate);
+        if (plan is not null)
+        {
+            plan = Configured(plan, intermediate, diagnostics);
+            if (plan is null)
+            {
+                return null;
+            }
+        }
+
         List<string> includeDirectories = [.. plan?.IncludeDirectories ?? []];
         List<SourceInput> std = [.. LibraryLocator.StdSources(environment).Select(file => new SourceInput(file, LibraryLocator.StdPackage + "/" + Path.GetFileName(file), File.ReadAllText(file)))];
 
@@ -483,6 +492,22 @@ public sealed class BuildPipeline(IProcessRunner runner, Func<string, string?> e
 
     private static List<string> SearchedByPkgConfig(ProjectPlan root) =>
         [.. new[] { root }.Concat(root.Dependencies ?? []).SelectMany(plan => plan.PkgConfigPaths ?? []).Distinct(StringComparer.Ordinal)];
+
+    private static ProjectPlan? Configured(ProjectPlan root, string intermediate, DiagnosticBag diagnostics)
+    {
+        var dependencies = new List<ProjectPlan>();
+        foreach (ProjectPlan dependency in root.Dependencies ?? [])
+        {
+            if (ConfigHeaders.Generate(dependency, Path.Combine(intermediate, PackagesDirectory, dependency.PackageName), diagnostics) is not { } generated)
+            {
+                return null;
+            }
+
+            dependencies.Add(generated);
+        }
+
+        return ConfigHeaders.Generate(root, intermediate, diagnostics) is { } configured ? configured with { Dependencies = dependencies } : null;
+    }
 
     private static bool TryParseMode(string text, out BuildMode mode) =>
         Enum.TryParse(text, false, out mode) && Enum.IsDefined(mode);

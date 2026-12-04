@@ -298,6 +298,7 @@ public static class PackageGraph
                 Defines = [.. library.Defines, .. held.Defines],
                 Libraries = held.Libraries,
                 LibraryDirectories = held.LibraryDirectories,
+                ConfigHeaders = held.ConfigHeaders,
             };
         }
 

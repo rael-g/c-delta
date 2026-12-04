@@ -8,7 +8,7 @@ internal static class RecipeLoader
 {
     private const string ProjectExtension = ".csproj";
 
-    private static readonly string[] _unsupported = ["CConfigHeader", "SourceReference", "PackageReference", "ProjectReference"];
+    private static readonly string[] _unsupported = ["SourceReference", "PackageReference", "ProjectReference"];
 
     public static ProjectPlan? Load(IProcessRunner runner, string recipe, string root, string name, string target, string referrer, DiagnosticBag diagnostics)
     {
@@ -58,6 +58,7 @@ internal static class RecipeLoader
                 AsmSources = [.. plan.AsmSources.Select(source => (Moved(source.Path), source.Flags))],
                 IncludeDirectories = [.. plan.IncludeDirectories.Select(Moved)],
                 LibraryDirectories = [.. plan.LibraryDirectories.Select(Moved)],
+                ConfigHeaders = [.. (plan.ConfigHeaders ?? []).Select(header => header with { Template = Moved(header.Template) })],
             };
         }
         finally
