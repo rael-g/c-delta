@@ -17,6 +17,7 @@ static class Program
         if (!again.IsError || again.Error != IoError.AlreadyExists) return 5;
 
         if (!File.Open(path, FileMode.Append, FileAccess.Write).TryGet(out File appended, out _)) return 6;
+        if (!appended.Seek(0, SeekOrigin.Begin).TryGet(out long moved, out _) || moved != 0) return 16;
         if (appended.Write(" world"u8).IsError) return 7;
         appended.Dispose();
 

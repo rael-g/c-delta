@@ -3,6 +3,7 @@ namespace Std;
 public unsafe partial struct File
 {
 #if OS_WASI
+    private const int AppendFlag = 1;
     private const int ReadWriteAccess = 0x14000000;
     private const int ReadOnlyAccess = 0x04000000;
     private const int WriteOnlyAccess = 0x10000000;
@@ -11,6 +12,7 @@ public unsafe partial struct File
     private const int TruncateFlag = 0x8000;
     private const int CloseOnExecFlag = 0;
 #elif OS_MACOS
+    private const int AppendFlag = 8;
     private const int ReadWriteAccess = 2;
     private const int ReadOnlyAccess = 0;
     private const int WriteOnlyAccess = 1;
@@ -19,6 +21,7 @@ public unsafe partial struct File
     private const int TruncateFlag = 0x400;
     private const int CloseOnExecFlag = 0x1000000;
 #elif OS_FREEBSD
+    private const int AppendFlag = 8;
     private const int ReadWriteAccess = 2;
     private const int ReadOnlyAccess = 0;
     private const int WriteOnlyAccess = 1;
@@ -27,6 +30,7 @@ public unsafe partial struct File
     private const int TruncateFlag = 0x400;
     private const int CloseOnExecFlag = 0x100000;
 #else
+    private const int AppendFlag = 0x400;
     private const int ReadWriteAccess = 2;
     private const int ReadOnlyAccess = 0;
     private const int WriteOnlyAccess = 1;
@@ -100,17 +104,7 @@ public unsafe partial struct File
     {
         RequireCompatible(mode, access);
         int flags = AccessFlags(access) | ModeFlags(mode);
-        File file = OpenWith(path, flags).Try();
-        if (mode == FileMode.Append)
-        {
-            if (!file.Seek(0, SeekOrigin.End).TryGet(out _, out IoError error))
-            {
-                file.Dispose();
-                return error;
-            }
-        }
-
-        return file;
+        return OpenWith(path, flags);
     }
 
     public Result<long, IoError> Seek(long offset, SeekOrigin origin)
@@ -165,7 +159,8 @@ public unsafe partial struct File
         if (mode == FileMode.CreateNew) return CreateFlag | ExclusiveFlag;
         if (mode == FileMode.Create) return CreateFlag | TruncateFlag;
         if (mode == FileMode.Truncate) return TruncateFlag;
-        if (mode == FileMode.OpenOrCreate || mode == FileMode.Append) return CreateFlag;
+        if (mode == FileMode.OpenOrCreate) return CreateFlag;
+        if (mode == FileMode.Append) return CreateFlag | AppendFlag;
         return 0;
     }
 
