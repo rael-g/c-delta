@@ -34,6 +34,16 @@ END
 grep -q '^panic: boom' "$work/all"
 grep -q "Asserts.cs:$(grep -n 'Assert.Ok(Fails()).Try' Asserts.cs | cut -d: -f1)" "$work/all"
 
+for target in aarch64-linux-gnu x86_64-windows-gnu; do
+    set +e
+    (ulimit -c 0 && WINEDEBUG=-all exec $CDC test test.csproj --target "$target" > "$work/$target" 2>&1)
+    status=$?
+    set -e
+    test "$status" = 1
+    grep -qE '^ #0 .*Program\.cs:[0-9]+ in Sample\.Program\.Panics' "$work/$target"
+    grep -q '^3 passed, 5 failed' "$work/$target"
+done
+
 $CDC test test.csproj --filter Parsing.Pass > "$work/one"
 diff - "$work/one" <<'END'
 ok Sample.Program.Parsing.Passes
