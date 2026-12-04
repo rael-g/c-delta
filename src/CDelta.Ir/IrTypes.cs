@@ -10,6 +10,8 @@ public static class IrTypes
 
     public const string AllocationPanicAttribute = "cdelta.AllocationPanic";
 
+    public const string InlineArrayAttribute = "cdelta.InlineArray";
+
     public const string ComptimeQuotaAttribute = "cdelta.ComptimeQuota";
 
     public const string ComptimeQuotaArgument = "branches";
@@ -19,6 +21,19 @@ public static class IrTypes
         for (int i = 0; i < function.Attributes.Count; i++)
         {
             if (module.Text(module.Attributes[function.Attributes.Start + i].Name) == AllocationPanicAttribute)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    public static bool IsInlineArray(Module module, StructDecl declaration)
+    {
+        for (int i = 0; i < declaration.Attributes.Count; i++)
+        {
+            if (module.Text(module.Attributes[declaration.Attributes.Start + i].Name) == InlineArrayAttribute)
             {
                 return true;
             }

@@ -8,7 +8,7 @@ internal sealed partial class BodyLowerer
 {
     private const string EqualityComparerType = "System.Collections.Generic.EqualityComparer<T>";
 
-    private static bool IsEqualityComparer(INamedTypeSymbol? type) => type?.OriginalDefinition.ToDisplayString() == EqualityComparerType;
+    internal static bool IsEqualityComparer(INamedTypeSymbol? type) => type?.OriginalDefinition.ToDisplayString() == EqualityComparerType;
 
     private bool TryLowerEqualityOperation(IOperation operation, out OperandId? value)
     {
@@ -24,6 +24,11 @@ internal sealed partial class BodyLowerer
                 OperandId left = Snapshot(LowerValue(invocation.Arguments[0].Value), span);
                 OperandId right = Snapshot(LowerValue(invocation.Arguments[1].Value), span);
                 value = Emit(_builder.Primitive(CDelta.Ir.TypeKind.Bool), _f.Intrinsic(IrTyper.ValueEqlIntrinsic, [left, right]), span);
+                return true;
+            case IInvocationOperation { TargetMethod.Name: "GetHashCode" } hashing when IsEqualityComparer(hashing.TargetMethod.ContainingType):
+                SourceSpan at = SpanOf(hashing);
+                OperandId hashed = Snapshot(LowerValue(hashing.Arguments[0].Value), at);
+                value = Emit(_builder.Primitive(CDelta.Ir.TypeKind.I32), _f.Intrinsic(IrTyper.ValueHashIntrinsic, [hashed]), at);
                 return true;
             default:
                 return false;

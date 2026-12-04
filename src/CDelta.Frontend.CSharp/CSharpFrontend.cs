@@ -237,6 +237,11 @@ public sealed class CSharpFrontend : IBodyProvider
             return new BodyLowerer(this, region.Lambda, null, region).Lower();
         }
 
+        if (_symbols[function.Index] is { } member && BodyLowerer.IsEqualityComparer(member.ContainingType))
+        {
+            return ComparerBodies.Lower(Module, function, member);
+        }
+
         _initializers.TryGetValue(function.Index, out IFieldSymbol? initialized);
         if ((initialized?.ContainingType.StaticConstructors.FirstOrDefault() ?? _symbols[function.Index]) is not { } method || method.IsExtern)
         {
@@ -951,6 +956,11 @@ public sealed class CSharpFrontend : IBodyProvider
         if (interrupt is not null)
         {
             attributes = [.. attributes, IrTypes.InterruptAttribute];
+        }
+
+        if (BodyLowerer.IsEqualityComparer(method.ContainingType))
+        {
+            origin = Origin.Synthetic;
         }
 
         FunctionId id = Builder.DeclareFunction(

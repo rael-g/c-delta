@@ -361,6 +361,7 @@ public enum System.Runtime.InteropServices.UnmanagedType
 public float : interface System.Numerics.INumber<float>, interface System.Numerics.INumberBase<float>, interface System.Numerics.IAdditionOperators<float, float, float>, interface System.Numerics.ISubtractionOperators<float, float, float>, interface System.Numerics.IMultiplyOperators<float, float, float>, interface System.Numerics.IDivisionOperators<float, float, float>, interface System.Numerics.IEqualityOperators<float, float, bool>, interface System.Numerics.IAdditiveIdentity<float, float>, interface System.Numerics.IMultiplicativeIdentity<float, float>, interface System.Numerics.IComparisonOperators<float, float, bool>
 public int : interface System.Numerics.INumber<int>, interface System.Numerics.INumberBase<int>, interface System.Numerics.IAdditionOperators<int, int, int>, interface System.Numerics.ISubtractionOperators<int, int, int>, interface System.Numerics.IMultiplyOperators<int, int, int>, interface System.Numerics.IDivisionOperators<int, int, int>, interface System.Numerics.IEqualityOperators<int, int, bool>, interface System.Numerics.IAdditiveIdentity<int, int>, interface System.Numerics.IMultiplicativeIdentity<int, int>, interface System.Numerics.IComparisonOperators<int, int, bool>
 public int System.Array.Length { get; }
+public int System.Collections.Generic.EqualityComparer<T>.GetHashCode(T obj)
 public int System.Index.GetOffset(int length)
 public int System.Index.Value { get; }
 public int System.RangeEnumerator.Current { get; }
@@ -567,7 +568,7 @@ public struct CDelta.Result
 public struct CDelta.Result<T, E> where E : struct, System.Enum
 public struct CDelta.Result<T>
 public struct CDelta.Void
-public struct System.Collections.Generic.EqualityComparer<T>
+public struct System.Collections.Generic.EqualityComparer<T> : interface System.Collections.Generic.IEqualityComparer<T>
 public struct System.IntPtr
 public struct System.Nullable<T> where T : struct
 public struct System.RangeEnumerator

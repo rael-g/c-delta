@@ -768,7 +768,7 @@ internal sealed partial class CFunctionWriter(
             first = false;
         }
 
-        return text.Append(" }").ToString();
+        return text.Append(first ? "0 }" : " }").ToString();
     }
 
     private string LenText(Rvalue rvalue)

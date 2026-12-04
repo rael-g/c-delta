@@ -587,10 +587,11 @@ public sealed partial class Instantiator
                 copy = copy with { CalleeId = Reach(new FunctionId(rvalue.CalleeId), []).Index };
             }
 
-            if (rvalue.Kind == RvalueKind.Intrinsic && _destination.Strings[copy.Aux] == IrTyper.ValueEqlIntrinsic)
+            if (rvalue.Kind == RvalueKind.Intrinsic && _destination.Strings[copy.Aux] is IrTyper.ValueEqlIntrinsic or IrTyper.ValueHashIntrinsic)
             {
                 TypeId compared = IrTyper.OfOperand(_destination, body, body.Args[copy.Args.Start]);
-                copy = copy with { Kind = RvalueKind.Call, Callee = CalleeKind.Direct, CalleeId = Equality(compared).Index, Aux = 0 };
+                FunctionId made = _destination.Strings[copy.Aux] == IrTyper.ValueEqlIntrinsic ? Equality(compared, span) : Hashing(compared, span);
+                copy = copy with { Kind = RvalueKind.Call, Callee = CalleeKind.Direct, CalleeId = made.Index, Aux = 0 };
             }
 
             if (rvalue.Kind == RvalueKind.DynMake)

@@ -1,3 +1,4 @@
+using CDelta.Diagnostics;
 using CDelta.Ir;
 
 namespace CDelta.Core;
@@ -6,10 +7,11 @@ public sealed partial class Instantiator
 {
     private const string EquatableKey = Module.CorelibPackage + Module.PackageSeparator + "System.IEquatable`1";
     private const string EqualsMethod = "Equals";
+    private const int AddressWords = 2;
 
     private readonly Dictionary<TypeId, FunctionId> _equalities = [];
 
-    private FunctionId Equality(TypeId type)
+    private FunctionId Equality(TypeId type, SourceSpan span)
     {
         if (_equalities.TryGetValue(type, out FunctionId existing))
         {
@@ -31,7 +33,7 @@ public sealed partial class Instantiator
         builder.SetBlock(different);
         builder.Return(builder.Const(_builder.BoolConstant(boolean, false)), SourceSpan.None);
         builder.SetBlock(entry);
-        var comparison = new Comparison(this, body, builder, different);
+        var comparison = new Comparison(this, body, builder, different, span);
         if (FindEquatable(type) is { } equals)
         {
             comparison.CallEquals(equals, builder.LocalPlace(left), builder.LocalPlace(right));
@@ -88,7 +90,54 @@ public sealed partial class Instantiator
         return null;
     }
 
-    private sealed class Comparison(Instantiator owner, Body body, FunctionBuilder builder, BlockId different)
+    private void RefuseOverlap(StructId id, SourceSpan span)
+    {
+        StructDecl declaration = _destination.Structs[id.Index];
+        if (declaration.Layout != StructLayoutKind.Explicit)
+        {
+            return;
+        }
+
+        var layouts = new TypeLayouts(_destination, _facts!.Target);
+        var ranges = Enumerable.Range(declaration.Fields.Start, declaration.Fields.Count)
+            .Select(index => _destination.Fields[index])
+            .Select(field => (field.Offset, End: field.Offset + layouts.Of(field.Type).Size))
+            .OrderBy(range => range.Offset)
+            .ToList();
+        if (ranges.Zip(ranges.Skip(1)).Any(pair => pair.Second.Offset < pair.First.End))
+        {
+            Refuse(DiagnosticCode.CD5009, span);
+        }
+    }
+
+    private void Refuse(DiagnosticCode code, SourceSpan span)
+    {
+        string path = span.IsNone ? _source.Name : _source.Sources[span.File.Index].FullPath;
+        _diagnostics.Add(code, new Location(path, span.Line, span.Column));
+    }
+
+    private OperandId Word(FunctionBuilder builder, PlaceId place, int index)
+    {
+        TypeId words = _builder.ArrayOf(_builder.Primitive(TypeKind.USize), AddressWords);
+        PlaceId reinterpreted = Reinterpret(builder, place, words);
+        TypeId position = _builder.Primitive(TypeKind.I32);
+        OperandId at = builder.Const(_builder.IntConstant(position, index));
+        return builder.Copy(builder.Project(reinterpreted, ProjectionKind.Index, at.Index));
+    }
+
+    private PlaceId Reinterpret(FunctionBuilder builder, PlaceId place, TypeId target)
+    {
+        TypeId source = IrTyper.OfPlace(_destination, builder.Body, place);
+        TypeId from = _builder.Pointer(source, TypeFlags.None);
+        LocalId address = builder.NewLocal(null, from, LocalKind.Temp, SourceSpan.None);
+        builder.Assign(builder.LocalPlace(address), builder.Addr(place, true), SourceSpan.None);
+        TypeId to = _builder.Pointer(target, TypeFlags.None);
+        LocalId viewed = builder.NewLocal(null, to, LocalKind.Temp, SourceSpan.None);
+        builder.Assign(builder.LocalPlace(viewed), builder.Cast(CastKind.PtrPtr, ArithMode.Default, builder.Copy(builder.LocalPlace(address)), to), SourceSpan.None);
+        return builder.DerefPlace(viewed);
+    }
+
+    private sealed class Comparison(Instantiator owner, Body body, FunctionBuilder builder, BlockId different, SourceSpan span)
     {
         private Module Module => owner._destination;
 
@@ -107,6 +156,7 @@ public sealed partial class Instantiator
             switch (node.Kind)
             {
                 case TypeKind.Struct:
+                    owner.RefuseOverlap(new StructId(node.A), span);
                     StructDecl declaration = Module.Structs[node.A];
                     for (int i = 0; i < declaration.Fields.Count; i++)
                     {
@@ -137,7 +187,15 @@ public sealed partial class Instantiator
                 case TypeKind.Union:
                     Members(left, right, Module.Unions[node.A]);
                     break;
-                case TypeKind.Dyn or TypeKind.Closure or TypeKind.Opaque:
+                case TypeKind.Dyn or TypeKind.Closure:
+                    TypeId word = owner._builder.Primitive(TypeKind.USize);
+                    for (int i = 0; i < AddressWords; i++)
+                    {
+                        Same(Emit(word, builder.Use(Word(left, i))), Emit(word, builder.Use(Word(right, i))));
+                    }
+
+                    break;
+                case TypeKind.Opaque:
                     throw new InvalidOperationException("no equality is defined for " + IrPrinter.TypeText(Module, type));
                 default:
                     Same(builder.Copy(left), builder.Copy(right));
@@ -145,13 +203,15 @@ public sealed partial class Instantiator
             }
         }
 
+        private OperandId Word(PlaceId place, int index) => owner.Word(builder, place, index);
+
         private TypeId Boolean => owner._builder.Primitive(TypeKind.Bool);
 
         private void Value(PlaceId left, PlaceId right, TypeId type)
         {
             if (Module.Types[type.Index].Kind is TypeKind.Struct or TypeKind.Union)
             {
-                FunctionId nested = owner.Equality(type);
+                FunctionId nested = owner.Equality(type, span);
                 Require(Emit(Boolean, builder.CallDirect(nested, [builder.Copy(left), builder.Copy(right)])));
                 return;
             }

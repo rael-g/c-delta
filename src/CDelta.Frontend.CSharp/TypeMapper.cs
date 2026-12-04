@@ -81,7 +81,7 @@ internal sealed partial class TypeMapper(ModuleBuilder builder, Func<Location, S
             return existing;
         }
 
-        if (type.TypeKind != Microsoft.CodeAnalysis.TypeKind.Struct || (!type.Locations.Any(l => l.IsInSource) && !IsReflectionStruct(type)))
+        if (type.TypeKind != Microsoft.CodeAnalysis.TypeKind.Struct || (!type.Locations.Any(l => l.IsInSource) && !IsReflectionStruct(type) && !BodyLowerer.IsEqualityComparer(type)))
         {
             throw new UnsupportedConstructException("the type " + type.ToDisplayString() + " is not supported yet", location);
         }
@@ -135,6 +135,11 @@ internal sealed partial class TypeMapper(ModuleBuilder builder, Func<Location, S
 
         builder.DefineFields(id, fields);
         module.Structs[id.Index] = module.Structs[id.Index] with { Attributes = builder.ExtendAttributes(module.Structs[id.Index].Attributes, AttributesOf(type)) };
+        if (IsInlineArray(type, out _, out _))
+        {
+            module.Structs[id.Index] = module.Structs[id.Index] with { Attributes = builder.ExtendAttributes(module.Structs[id.Index].Attributes, [(IrTypes.InlineArrayAttribute, TypeId.None, [])]) };
+        }
+
         StructDefined(type, id);
         return id;
     }
