@@ -2,7 +2,7 @@ using System.Numerics;
 
 namespace System;
 
-public struct Byte : INumber<byte>
+public struct Byte : IBinaryInteger<byte>
 {
     public const byte MinValue = 0;
     public const byte MaxValue = 255;

@@ -2,7 +2,7 @@ using System.Numerics;
 
 namespace System;
 
-public struct UInt64 : INumber<ulong>
+public struct UInt64 : IBinaryInteger<ulong>
 {
     public const ulong MinValue = 0;
     public const ulong MaxValue = 18446744073709551615;

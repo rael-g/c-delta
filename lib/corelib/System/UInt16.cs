@@ -2,7 +2,7 @@ using System.Numerics;
 
 namespace System;
 
-public struct UInt16 : INumber<ushort>
+public struct UInt16 : IBinaryInteger<ushort>
 {
     public const ushort MinValue = 0;
     public const ushort MaxValue = 65535;

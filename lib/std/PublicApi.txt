@@ -26,6 +26,7 @@ Std.IoError.StreamTooLong = 17
 Std.IoError.SystemResources = 13
 Std.IoError.TooManyOpenFiles = 12
 Std.IoError.Unexpected = 15
+Std.MathError.Overflow = 0
 public CDelta.IAllocator Std.ArenaAllocator._backing
 public CDelta.IAllocator Std.DebugAllocator._backing
 public CDelta.IAllocator Std.Dictionary<TKey, TValue, TComparer>._allocator
@@ -130,6 +131,7 @@ public enum Std.AllocError
 public enum Std.AssertError
 public enum Std.CollectionError
 public enum Std.IoError
+public enum Std.MathError
 public int Std.BufferedReader<T>._end
 public int Std.BufferedReader<T>._start
 public int Std.BufferedWriter<T>._used
@@ -181,9 +183,14 @@ public static CDelta.Result Std.Console.WriteLine(System.ReadOnlySpan<byte> valu
 public static CDelta.Result<CDelta.Void, Std.AllocError> Std.Mem.Create<T>(CDelta.IAllocator allocator, out T* value) where T : unmanaged
 public static CDelta.Result<System.Span<T>, Std.AllocError> Std.Mem.AllocSpan<T>(CDelta.IAllocator allocator, int length)
 public static CDelta.Result<System.Span<T>, Std.AllocError> Std.Mem.Dupe<T>(CDelta.IAllocator allocator, System.ReadOnlySpan<T> source)
+public static CDelta.Result<T, Std.MathError> Std.Checked.Add<T>(T left, T right) where T : System.Numerics.IBinaryInteger<T>
+public static CDelta.Result<T, Std.MathError> Std.Checked.Multiply<T>(T left, T right) where T : System.Numerics.IBinaryInteger<T>
+public static CDelta.Result<T, Std.MathError> Std.Checked.Negate<T>(T value) where T : System.Numerics.IBinaryInteger<T>
+public static CDelta.Result<T, Std.MathError> Std.Checked.Subtract<T>(T left, T right) where T : System.Numerics.IBinaryInteger<T>
 public static CDelta.Result<T> Std.Assert.NotNull<T>(T? value) where T : struct
 public static CDelta.Result<T> Std.Assert.Ok<T, E>(CDelta.Result<T, E> result) where E : struct, System.Enum
 public static CDelta.Result<T> Std.Assert.Ok<T>(CDelta.Result<T> result)
+public static CDelta.Result<TResult, Std.MathError> Std.Checked.Convert<TResult, T>(T value) where TResult : System.Numerics.IBinaryInteger<TResult> where T : System.Numerics.IBinaryInteger<T>
 public static Std.File Std.Console.OpenStandardError()
 public static Std.File Std.Console.OpenStandardInput()
 public static Std.File Std.Console.OpenStandardOutput()
@@ -195,6 +202,7 @@ public static bool Std.Mem.StartsWith<T>(this System.ReadOnlySpan<T> span, Syste
 public static bool Std.Mem.StartsWith<T>(this System.Span<T> span, System.ReadOnlySpan<T> value)
 public static class Std.Assert
 public static class Std.CInterop
+public static class Std.Checked
 public static class Std.Console
 public static class Std.Debug
 public static class Std.Mem

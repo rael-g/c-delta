@@ -2,7 +2,7 @@ using System.Numerics;
 
 namespace System;
 
-public struct SByte : INumber<sbyte>
+public struct SByte : IBinaryInteger<sbyte>
 {
     public const sbyte MinValue = -128;
     public const sbyte MaxValue = 127;
