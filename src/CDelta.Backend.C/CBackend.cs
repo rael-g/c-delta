@@ -135,6 +135,11 @@ public static class CBackend
             text.Append('\n').Append(CPrelude.EmulatedInt128);
         }
 
+        if (state.UsesBuildId)
+        {
+            text.Append('\n').Append(BuildIdConstant(module, captured));
+        }
+
         var structs = new CStructWriter(module, names);
         List<StructId> structOrder = structs.DependencyOrder();
         if (structOrder.Count > 0)
@@ -452,6 +457,10 @@ public static class CBackend
 
     public const string BuildIdPlaceholder = "@@CD_BUILD_ID@@";
 
+    public const string BuildIdHighPlaceholder = "@@CD_BUILD_HIGH@@";
+
+    public const string BuildIdLowPlaceholder = "@@CD_BUILD_LOW@@";
+
     private const string PanicHandlerAttribute = "cdelta.PanicHandler";
 
     private const int MessageAndPosition = 3;
@@ -493,7 +502,6 @@ public static class CBackend
                 text.Append("    cd_panic_site = (uintptr_t)__builtin_return_address(0);\n")
                     .Append("    uintptr_t captured[CD_STACK_CAPACITY];\n")
                     .Append("    int32_t count = cd_stack_offsets(captured);\n")
-                    .Append("    (void)cd_build_id;\n")
                     .Append("    ").Append(frames).Append(" returned = { captured, count };\n");
             }
             else
@@ -505,6 +513,15 @@ public static class CBackend
         }
 
         return text.Append("    ").Append(names.Function(handler)).Append('(').Append(arguments).Append(");\n    __builtin_trap();\n}\n").ToString();
+    }
+
+    private static string BuildIdConstant(Module module, bool captured)
+    {
+        string high = captured ? "0x" + BuildIdHighPlaceholder + "ULL" : "0";
+        string low = captured ? "0x" + BuildIdLowPlaceholder + "ULL" : "0";
+        return module.Target is { NativeInt128: false }
+            ? "static const cd_u128 cd_build_id = { " + low + ", " + high + " };\n"
+            : "static const unsigned __int128 cd_build_id = ((unsigned __int128)" + high + " << 64) | " + low + ";\n";
     }
 
     private static bool UsesInt128(Module module)

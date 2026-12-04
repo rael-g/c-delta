@@ -7,6 +7,7 @@ namespace CDelta.Driver;
 internal static class BuildIdentifier
 {
     private const int Digits = 32;
+    private const int HalfDigits = Digits / 2;
 
     public static string Of(CBackendOutput generated, string target, string mode, string toolchain, IReadOnlyList<string> defines)
     {
@@ -15,5 +16,8 @@ internal static class BuildIdentifier
     }
 
     public static string Stamp(CBackendOutput generated, string identifier) =>
-        generated.Program.Replace(CBackend.BuildIdPlaceholder, identifier, StringComparison.Ordinal);
+        generated.Program
+            .Replace(CBackend.BuildIdPlaceholder, identifier, StringComparison.Ordinal)
+            .Replace(CBackend.BuildIdHighPlaceholder, identifier[..HalfDigits], StringComparison.Ordinal)
+            .Replace(CBackend.BuildIdLowPlaceholder, identifier[HalfDigits..], StringComparison.Ordinal);
 }

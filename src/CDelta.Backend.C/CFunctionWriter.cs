@@ -711,6 +711,10 @@ internal sealed partial class CFunctionWriter(
                 state.UsesTextEql = true;
                 Statement(destination + " = cd_text_eql(" + arguments[0] + ", " + arguments[1] + ");");
                 break;
+            case IrTyper.StackBuildIdIntrinsic:
+                state.UsesBuildId = true;
+                Statement(destination + " = cd_build_id;");
+                break;
             case IrTyper.Utf8NextIntrinsic:
                 state.UsesUtf8Next = true;
                 Statement(destination + " = cd_utf8_next(" + arguments[0] + ", " + arguments[1] + ");");

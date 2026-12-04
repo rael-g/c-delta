@@ -275,8 +275,6 @@ internal static class CPrelude
         """;
 
     public const string StackTraces = """
-        static const char cd_build_id[] = "@@CD_BUILD_ID@@";
-
         #define CD_STACK_CAPACITY 32
         #if defined(__GNUC__) || defined(__clang__)
         #define CD_NOINLINE __attribute__((noinline))
@@ -387,6 +385,8 @@ internal static class CPrelude
             cd_@@PACKAGE@@_libc_write_stderr((const uint8_t*)(digits + position), sizeof(digits) - position);
         }
 
+        static const char cd_build_text[] = "@@CD_BUILD_ID@@";
+
         static void cd_stack_print(void)
         {
             uintptr_t frames[CD_STACK_CAPACITY];
@@ -397,7 +397,7 @@ internal static class CPrelude
             }
 
             cd_write_text("stack ");
-            cd_write_text(cd_build_id);
+            cd_write_text(cd_build_text);
             cd_write_text(":\n");
             for (int32_t i = 0; i < count; i++)
             {

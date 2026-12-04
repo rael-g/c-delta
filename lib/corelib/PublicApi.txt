@@ -593,6 +593,7 @@ public static System.ReadOnlySpan<string> CDelta.Startup.Args()
 public static System.Span<T> System.Runtime.InteropServices.MemoryMarshal.CreateSpan<T>(ref T reference, int length)
 public static System.Span<T>.implicit operator System.ReadOnlySpan<T>(System.Span<T> span)
 public static System.Span<T>.implicit operator System.Span<T>(T[] array)
+public static System.UInt128 System.Diagnostics.StackTrace.BuildId()
 public static System.UInt128 System.UInt128.operator %(System.UInt128 left, System.UInt128 right)
 public static System.UInt128 System.UInt128.operator &(System.UInt128 left, System.UInt128 right)
 public static System.UInt128 System.UInt128.operator *(System.UInt128 left, System.UInt128 right)
@@ -694,6 +695,7 @@ public static class CDelta.Builtin
 public static class CDelta.Interface<I>
 public static class CDelta.Intrinsics
 public static class CDelta.Startup
+public static class System.Diagnostics.StackTrace
 public static class System.RangeExtensions
 public static class System.Runtime.CompilerServices.IsExternalInit
 public static class System.Runtime.CompilerServices.RuntimeFeature

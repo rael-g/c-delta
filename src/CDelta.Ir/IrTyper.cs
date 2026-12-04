@@ -5,6 +5,7 @@ public static class IrTyper
     public const string ErrorNameIntrinsic = "error.name";
     public const string ErrorReportIntrinsic = "error.report";
     public const string TracePrintIntrinsic = "trace.print";
+    public const string StackBuildIdIntrinsic = "stack.buildid";
     public const string TextEqlIntrinsic = "text.eql";
     public const string ValueEqlIntrinsic = "value.eql";
     public const string ValueHashIntrinsic = "value.hash";
@@ -236,6 +237,8 @@ public static class IrTyper
 
                 switch (module.Strings[r.Aux])
                 {
+                    case StackBuildIdIntrinsic:
+                        return module.Type(new TypeNode(TypeKind.U128, TypeFlags.None, 0, 0));
                     case ErrorNameIntrinsic:
                         return module.Type(new TypeNode(TypeKind.Slice, TypeFlags.Const, module.Type(new TypeNode(TypeKind.U8, TypeFlags.None, 0, 0)).Index, 0));
                     case EmbedIntrinsic:
