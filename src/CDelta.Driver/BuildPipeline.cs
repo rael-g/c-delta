@@ -185,7 +185,7 @@ public sealed class BuildPipeline(IProcessRunner runner, Func<string, string?> e
         bool debugInfo = mode is BuildMode.Debug or BuildMode.ReleaseSafe;
         bool library = plan is { OutputType: LibraryOutputType, IsTestProject: false } && !options.IsTest;
         bool shared = library && plan!.LibraryKind == SharedKind;
-        CBackendOutput generated = CBackend.Generate(final, new BackendOptions(debugInfo, true, library, packageName));
+        CBackendOutput generated = CBackend.Generate(final, new BackendOptions(debugInfo, true, library, packageName, plan?.Dependencies?.ToDictionary(d => d.PackageName, d => MajorOf(d.Version))));
         string cPath = Path.Combine(intermediate, packageName + ".c");
         File.WriteAllText(cPath, generated.Program);
         var sources = new List<string> { cPath };
@@ -315,6 +315,9 @@ public sealed class BuildPipeline(IProcessRunner runner, Func<string, string?> e
 
         return output;
     }
+
+    private static int MajorOf(string version) =>
+        int.Parse(version.Split('.')[0], System.Globalization.CultureInfo.InvariantCulture);
 
     private static ProjectPlan WithInheritedC(ProjectPlan package, IReadOnlyList<ProjectPlan> graph)
     {

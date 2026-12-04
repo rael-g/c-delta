@@ -7,11 +7,12 @@ namespace CDelta.Backend.C;
 internal static partial class CHeaderWriter
 {
     private const string GuardSuffix = "_H";
+    private const int DefaultMajor = 1;
 
     [GeneratedRegex(@"^[A-Za-z_][A-Za-z0-9_]*$")]
     private static partial Regex Identifier();
 
-    public static string? Write(Module module, CNames names, string packageName)
+    public static string? Write(Module module, CNames names, string packageName, IReadOnlyDictionary<string, int>? dependencyMajors = null)
     {
         List<EnumId> enums = [.. IrPrinter.OrderedEnums(module).Where(id => !module.Enums[id.Index].ExportName.IsNone && IsRoot(module, module.Enums[id.Index].Key))];
         List<StructId> structs = [.. IrPrinter.OrderedStructs(module).Where(id => !module.Structs[id.Index].ExportName.IsNone && IsRoot(module, module.Structs[id.Index].Key))];
@@ -22,39 +23,55 @@ internal static partial class CHeaderWriter
             return null;
         }
 
-        string guard = Guard(packageName);
-        var text = new StringBuilder();
-        text.Append("#ifndef ").Append(guard).Append("\n#define ").Append(guard).Append("\n\n");
-        text.Append("#include <stdint.h>\n#include <stddef.h>\n#include <stdbool.h>\n\n");
-        text.Append("#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n");
-        foreach (EnumId id in enums)
-        {
-            WriteEnum(module, names, id, text);
-        }
-
-        var needed = new HashSet<int>();
-        var neededTypes = new HashSet<int>();
+        var needed = new Reached();
         foreach (StructId id in structs)
         {
-            ReachStruct(module, id.Index, needed, neededTypes);
+            ReachStruct(module, id.Index, needed);
         }
 
         foreach (GlobalId id in fields)
         {
-            Reach(module, module.Globals[id.Index].Type, needed, neededTypes);
+            Reach(module, module.Globals[id.Index].Type, needed);
         }
 
         foreach (FunctionId id in functions)
         {
             FunctionDecl function = module.Functions[id.Index];
-            Reach(module, function.Return, needed, neededTypes);
+            Reach(module, function.Return, needed);
             for (int i = 0; i < function.Params.Count; i++)
             {
-                Reach(module, module.Params[function.Params.Start + i].Type, needed, neededTypes);
+                Reach(module, module.Params[function.Params.Start + i].Type, needed);
             }
         }
 
-        WriteStructs(module, names, structs, needed, neededTypes, text);
+        string guard = Guard(packageName);
+        var text = new StringBuilder();
+        text.Append("#ifndef ").Append(guard).Append("\n#define ").Append(guard).Append("\n\n");
+        text.Append("#include <stdint.h>\n#include <stddef.h>\n#include <stdbool.h>\n\n");
+        text.Append("#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n");
+        foreach (EnumId id in IrPrinter.OrderedEnums(module).Where(id => needed.Enums.Contains(id.Index)))
+        {
+            EnumDecl declaration = module.Enums[id.Index];
+            if (DependencyGuard(module, declaration.Key, declaration.ExportName, dependencyMajors) is { } own)
+            {
+                var block = new StringBuilder();
+                WriteEnum(module, names, id, block);
+                text.Append(Guarded(own, block.ToString()));
+            }
+        }
+
+        foreach (EnumId id in enums)
+        {
+            WriteEnum(module, names, id, text);
+        }
+
+        WriteStructs(
+            module,
+            names,
+            structs,
+            needed,
+            id => DependencyGuard(module, module.Structs[id.Index].Key, module.Structs[id.Index].ExportName, dependencyMajors),
+            text);
         foreach (GlobalId id in fields)
         {
             GlobalDecl global = module.Globals[id.Index];
@@ -129,15 +146,15 @@ internal static partial class CHeaderWriter
         text.Append('\n');
     }
 
-    private static void WriteStructs(Module module, CNames names, List<StructId> exported, HashSet<int> needed, HashSet<int> neededTypes, StringBuilder text)
+    private static void WriteStructs(Module module, CNames names, List<StructId> exported, Reached needed, Func<StructId, string?> guardOf, StringBuilder text)
     {
-        if (needed.Count == 0)
+        if (needed.Structs.Count == 0)
         {
             return;
         }
 
         var writer = new CStructWriter(module, names);
-        List<StructId> order = [.. writer.DependencyOrder().Where(id => needed.Contains(id.Index))];
+        List<StructId> order = [.. writer.DependencyOrder().Where(id => needed.Structs.Contains(id.Index))];
         foreach (StructId id in order)
         {
             if (CNames.IsImported(module, module.Structs[id.Index].Origin))
@@ -151,8 +168,8 @@ internal static partial class CHeaderWriter
 
         text.Append('\n');
         List<(int ArrayType, int Struct)> typeOrder = [.. writer.TypeOrder(order)
-            .Where(entry => entry.ArrayType >= 0 ? neededTypes.Contains(entry.ArrayType) : needed.Contains(entry.Struct))];
-        text.Append(writer.Definitions(typeOrder));
+            .Where(entry => entry.ArrayType >= 0 ? needed.Types.Contains(entry.ArrayType) : needed.Structs.Contains(entry.Struct))];
+        text.Append(writer.Definitions(typeOrder, guardOf));
         foreach (StructId id in exported)
         {
             text.Append("_Static_assert(sizeof(").Append(names.Struct(id)).Append(") == ").Append(module.Structs[id.Index].Size)
@@ -162,9 +179,25 @@ internal static partial class CHeaderWriter
         text.Append('\n');
     }
 
-    private static void ReachStruct(Module module, int index, HashSet<int> structs, HashSet<int> types)
+    public static string Guarded(string guard, string declarations) =>
+        "#ifndef " + guard + "\n#define " + guard + "\n" + declarations + "#endif\n\n";
+
+    private static string? DependencyGuard(Module module, StringId key, StringId exportName, IReadOnlyDictionary<string, int>? majors)
     {
-        if (!structs.Add(index))
+        int package = module.PackageOf(module.Text(key));
+        if (package == 0 || exportName.IsNone)
+        {
+            return null;
+        }
+
+        string name = module.Packages[package];
+        int major = majors is not null && majors.TryGetValue(name, out int declared) ? declared : DefaultMajor;
+        return CNames.EscapePackage(name) + "_" + CNames.EscapePackage(module.Text(exportName)) + "_V" + major + GuardSuffix;
+    }
+
+    private static void ReachStruct(Module module, int index, Reached needed)
+    {
+        if (!needed.Structs.Add(index))
         {
             return;
         }
@@ -172,34 +205,37 @@ internal static partial class CHeaderWriter
         StructDecl declaration = module.Structs[index];
         for (int i = 0; i < declaration.Fields.Count; i++)
         {
-            Reach(module, module.Fields[declaration.Fields.Start + i].Type, structs, types);
+            Reach(module, module.Fields[declaration.Fields.Start + i].Type, needed);
         }
     }
 
-    private static void Reach(Module module, TypeId type, HashSet<int> structs, HashSet<int> types)
+    private static void Reach(Module module, TypeId type, Reached needed)
     {
         TypeNode node = module.Types[type.Index];
         switch (node.Kind)
         {
             case TypeKind.Struct:
-                ReachStruct(module, node.A, structs, types);
+                ReachStruct(module, node.A, needed);
+                break;
+            case TypeKind.Enum:
+                needed.Enums.Add(node.A);
                 break;
             case TypeKind.Ptr:
-                Reach(module, new TypeId(node.A), structs, types);
+                Reach(module, new TypeId(node.A), needed);
                 break;
             case TypeKind.Array or TypeKind.Optional or TypeKind.Result:
-                if (types.Add(type.Index))
+                if (needed.Types.Add(type.Index))
                 {
-                    Reach(module, new TypeId(node.A), structs, types);
+                    Reach(module, new TypeId(node.A), needed);
                 }
 
                 break;
             case TypeKind.Fn:
                 SigNode sig = module.Sigs[node.A];
-                Reach(module, sig.Return, structs, types);
+                Reach(module, sig.Return, needed);
                 foreach (int item in module.TypeLists[sig.Params.Index])
                 {
-                    Reach(module, SigParam.Decode(item).Type, structs, types);
+                    Reach(module, SigParam.Decode(item).Type, needed);
                 }
 
                 break;
@@ -248,5 +284,14 @@ internal static partial class CHeaderWriter
                 string spelled = CTypes.Spell(module, names, type);
                 return inner.Length == 0 ? spelled : spelled + " " + inner;
         }
+    }
+
+    private sealed class Reached
+    {
+        public HashSet<int> Structs { get; } = [];
+
+        public HashSet<int> Types { get; } = [];
+
+        public HashSet<int> Enums { get; } = [];
     }
 }

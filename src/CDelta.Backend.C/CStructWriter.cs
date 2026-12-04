@@ -63,7 +63,7 @@ internal sealed partial class CStructWriter(Module module, CNames names)
         return [.. IrPrinter.OrderedStructs(module).Where(id => !attributes.Contains(id.Index) && !IrTypes.ContainsComptimeOnly(module, new ModuleBuilder(module).StructType(id)))];
     }
 
-    public string Definitions(List<(int ArrayType, int Struct)> order)
+    public string Definitions(List<(int ArrayType, int Struct)> order, Func<StructId, string?>? guardOf = null)
     {
         var text = new StringBuilder();
         var defined = new HashSet<string>();
@@ -91,7 +91,9 @@ internal sealed partial class CStructWriter(Module module, CNames names)
             }
             else if (!CNames.IsImported(module, module.Structs[structIndex].Origin))
             {
-                text.Append(Definition(new StructId(structIndex))).Append('\n');
+                var id = new StructId(structIndex);
+                string definition = Definition(id) + "\n";
+                text.Append(guardOf?.Invoke(id) is { } guard ? CHeaderWriter.Guarded(guard, definition + Assertions([id])) : definition);
             }
         }
 

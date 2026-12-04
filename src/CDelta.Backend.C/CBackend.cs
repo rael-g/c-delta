@@ -233,7 +233,7 @@ public static class CBackend
             .Replace(CFunctionWriter.TraceSaveMarker, state.UsesTrace ? "uint32_t cd_trace_saved = cd_trace_len;" : string.Empty)
             .Replace(CFunctionWriter.TraceRestoreMarker, state.UsesTrace ? "cd_trace_len = cd_trace_saved;" : string.Empty));
         string? libc = (defaultPanic || report || tracePrinted) && options.LinkLibC ? Packaged(CPrelude.LibcUnit, options) : null;
-        return new CBackendOutput(text.ToString(), libc, CHeaderWriter.Write(module, names, options.PackageName));
+        return new CBackendOutput(text.ToString(), libc, CHeaderWriter.Write(module, names, options.PackageName, options.DependencyMajors));
     }
 
     private static string Packaged(string template, BackendOptions options) =>

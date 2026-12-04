@@ -30,3 +30,16 @@ public static class LibShared
 internal struct Marker
 {
 }
+
+[Export("lib_color")]
+public enum Color
+{
+    Red,
+}
+
+[Export("lib_point")]
+public struct Point
+{
+    public int X;
+    public Color Tint;
+}

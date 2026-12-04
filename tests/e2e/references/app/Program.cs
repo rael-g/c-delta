@@ -7,6 +7,9 @@ public static class App
 
     static int Main() => Answer() == Numbers.Double(21) && Shared.Value(new Marker()) + LibShared.Value() == 42 ? 7 : 1;
 
+    [Export("app_x")]
+    static int X(Point point) => point.X;
+
     [Export("app_value")]
     static int Exported() => Answer();
 }
