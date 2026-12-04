@@ -8,6 +8,8 @@ internal static unsafe class Values
     private const int HexadecimalBase = 16;
     private const int BinaryBase = 2;
     private const int WidestInteger = 64;
+    private const int WideBytes = 16;
+    private const int WidestDigits = 128;
     private const int BitsPerByte = 8;
     private const int NibblesPerByte = 2;
     private const int FormatMethod = 0;
@@ -94,6 +96,10 @@ internal static unsafe class Values
         {
             _ = Comptime(() => Specifier.Absent(format));
             WriteSequence(type.Element(), ref sink, value, type.Length);
+        }
+        else if (type.Kind == TypeKind.Int && Comptime(() => type.Size == WideBytes))
+        {
+            WriteWide(ref sink, *(UInt128*)value, type.Signed, Comptime(() => Specifier.ForInteger(format)));
         }
         else if (type.Kind == TypeKind.Int)
         {
@@ -188,6 +194,31 @@ internal static unsafe class Values
         {
             WriteDecimal(ref sink, bits, size, signed, specifier.Precision);
         }
+    }
+
+    private static void WriteWide(ref _FmtSink sink, UInt128 bits, bool signed, [Comptime] Specifier specifier)
+    {
+        bool upper = specifier.Letter == (byte)'X';
+        int radix = upper || specifier.Letter == (byte)'x' ? HexadecimalBase : specifier.Letter == (byte)'B' ? BinaryBase : DecimalBase;
+        if (radix == DecimalBase && signed && (bits >> (WidestDigits - 1)) != 0)
+        {
+            sink.Append("-"u8);
+            bits = unchecked((UInt128)0 - bits);
+        }
+
+        byte* digits = stackalloc byte[WidestDigits];
+        int start = WidestDigits;
+        do
+        {
+            int digit = (int)(bits % (UInt128)(ulong)radix);
+            start--;
+            digits[start] = (byte)(digit < DecimalBase ? '0' + digit : (upper ? 'A' : 'a') + digit - DecimalBase);
+            bits /= (UInt128)(ulong)radix;
+        }
+        while (bits != 0);
+
+        sink.Repeat((byte)'0', specifier.Precision - (WidestDigits - start));
+        sink.Append(new ReadOnlySpan<byte>(digits + start, WidestDigits - start));
     }
 
     private static void WriteDecimal(ref _FmtSink sink, ulong bits, int size, bool signed, int precision)

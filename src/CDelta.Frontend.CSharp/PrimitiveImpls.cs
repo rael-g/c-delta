@@ -35,7 +35,7 @@ internal sealed class PrimitiveImpls(CSharpFrontend frontend)
         ["get_MultiplicativeIdentity"] = MultiplicativeIdentity,
     };
 
-    private readonly HashSet<SpecialType> _declared = [];
+    private readonly HashSet<string> _declared = [];
     private readonly Dictionary<FunctionId, Synthesis> _bodies = [];
 
     private sealed record Synthesis(string Member, TypeId Result, IReadOnlyList<(string Name, TypeId Type)> Parameters);
@@ -52,9 +52,10 @@ internal sealed class PrimitiveImpls(CSharpFrontend frontend)
             }
         }
 
-        if (type is not INamedTypeSymbol { SpecialType: not SpecialType.None, TypeKind: Microsoft.CodeAnalysis.TypeKind.Struct } primitive
+        if (type is not INamedTypeSymbol { TypeKind: Microsoft.CodeAnalysis.TypeKind.Struct } primitive
+            || primitive.SpecialType == SpecialType.None && TypeMapper.WideKind(primitive) is null
             || primitive.AllInterfaces.IsEmpty
-            || !_declared.Add(primitive.SpecialType))
+            || !_declared.Add(primitive.Name))
         {
             return;
         }

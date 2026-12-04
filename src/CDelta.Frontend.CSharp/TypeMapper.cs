@@ -552,11 +552,27 @@ internal sealed partial class TypeMapper(ModuleBuilder builder, Func<Location, S
 
     public static bool IsTypeInfo(ITypeSymbol? type) => type is INamedTypeSymbol { Name: "TypeInfo", ContainingNamespace.Name: "CDelta", ContainingType: null };
 
+    public static TypeKind? WideKind(ITypeSymbol type) =>
+        type is INamedTypeSymbol { ContainingType: null, ContainingNamespace: { Name: "System", ContainingNamespace.IsGlobalNamespace: true }, Locations: var locations }
+        && !locations.Any(location => location.IsInSource)
+            ? type.Name switch
+            {
+                "Int128" => TypeKind.I128,
+                "UInt128" => TypeKind.U128,
+                _ => null,
+            }
+            : null;
+
     public TypeId Map(ITypeSymbol type, Location location)
     {
         if (IsTypeInfo(type))
         {
             return builder.Primitive(TypeKind.ComptimeTypeInfo);
+        }
+
+        if (WideKind(type) is { } wide)
+        {
+            return builder.Primitive(wide);
         }
 
         switch (type)
