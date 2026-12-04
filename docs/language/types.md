@@ -185,7 +185,7 @@ struct Player { public string Name; public int Score; }
 | `foreach (var r in s)` | each `Rune` (Unicode scalar) of the UTF-8; an invalid byte gives U+FFFD and advances by one |
 | `s.EnumerateRunes()` | the same runes as an enumerator, the only way into `Std.Linq`: `s.EnumerateRunes().Count()` gives the number C# gives; `string` itself is not a `Std.Linq` source, so `s.Count()` does not compile instead of counting other units |
 | conversion to `ReadOnlySpan<byte>` | implicit, the same bytes |
-| conversion to `byte*` | implicit from a constant only, NUL-terminated for C; a run-time `string` has no NUL (`CD1032`), use `Std.C.ToCString(s, allocator)` |
+| conversion to `byte*` | implicit from a constant only, NUL-terminated for C; a run-time `string` has no NUL (`CD1032`), use `s.ToCString(allocator)` of `Std.C` |
 | `default`, `""` | the empty string; `string` is never null, and `string?` is an optional |
 
 - The corelib declares `int Length`, `byte this[int]`, `int IndexOf(string)`,
@@ -198,9 +198,9 @@ struct Player { public string Name; public int Score; }
   surrogate is `CD2007`), and `Std.Text.FromUtf8(bytes)` validates bytes from outside and returns
   a `Result`. `"text"u8` is kept and means the same bytes as a `ReadOnlySpan<byte>`.
 - Only constants concatenate (`CD1021`); building text at run time takes an allocator
-  (`Std.Text.Concat(allocator, ...)`) or a buffer (`Std.Fmt.To(buffer, $"...")`). An interpolated
-  string is allowed only when converted to an interpolated string handler type, which is how the
-  std formats without allocation ([std.md](../std.md)).
+  (`string.Concat(allocator, ...)`) or a buffer (`Std.Fmt.To(buffer, $"...")`). An interpolated
+  string is allowed only when converted to an interpolated string handler type, which is how the std
+  formats without allocation ([std.md](../std.md)).
 - `System.Text.Rune` is a Unicode scalar value, the character of CΔ text. `char` remains only for
   constants (`'a'`, compared with a byte or a `Rune`); a `char` local, field, parameter or return is
   `CD1031`.

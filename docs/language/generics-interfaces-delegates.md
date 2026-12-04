@@ -10,9 +10,10 @@ call through a constraint is resolved statically.
 - Type checking happens once, on the generic definition, under C# rules: a generic body may only
   use what its constraints allow. This is stricter than duck-typed compile-time generics and it is
   what keeps CΔ valid C#.
-- Constraints: interfaces, `struct`, `unmanaged`, `new()`, `allows ref struct`, and type
-  parameters. `class`, `class?`, `notnull` and base class constraints cannot be satisfied and are
-  rejected by `CD1000`.
+- Constraints: interfaces, `struct`, `unmanaged`, `new()`, `allows ref struct`, type parameters, and
+  `struct` together with `Enum`, which makes the parameter an enum and so an error set
+  ([errors.md](errors.md#error-unions)). `class`, `class?`, `notnull` and other base class
+  constraints cannot be satisfied and are rejected by `CD1000`.
 - Static abstract and static virtual interface members are kept. They are the way to call a
   function of `T` without a value: `T.Zero`, `T.Parse(text)`. A static abstract property has a
   getter only, and a struct implements it with a `static` getter-only property, which is the one

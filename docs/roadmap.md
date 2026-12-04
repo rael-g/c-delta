@@ -174,7 +174,7 @@ In this order, each step tested by the ones before it:
    a test fails by returning an error or panicking.
 2. The first version of the std ([std.md](std.md#first-version)), with its own tests, including the
    `string` members of `Std.Text`, the formatting and hashing of [std.md](std.md#formatting), the
-   incidental growth panics of D026, `Std.Testing` with `Assert` and `Testing.Allocator`. The
+   incidental growth panics of D026, `Std.Testing` with `Assert` and `Testing.Allocator()`. The
    comptime cost of the Unicode tables is measured: if it adds more than one second to a build,
    comptime results are cached in the intermediate directory, keyed by the compiler version, the
    target, the function, its arguments and the content of the files it embeds.

@@ -90,7 +90,7 @@ The second table lists the C# names CΔ reuses.
 | `Unsafe.SkipInit`, `Unsafe.As`, `Unsafe.BitCast`, `Unsafe.SizeOf`, `Unsafe.Add`, `Unsafe.AsPointer`, `Unsafe.AsRef`, `Unsafe.IsNullRef`, `Unsafe.NullRef` | reinterpretation and raw references |
 | `MemoryMarshal.CreateSpan`, `MemoryMarshal.GetReference`, `MemoryMarshal.Cast` | span construction and reinterpretation |
 | `Interlocked.*`, `Volatile.Read`, `Volatile.Write` | atomics |
-| `Math.*`, `MathF.*` (the subset in the corelib) | mapped to C `<math.h>` or compiler builtins |
+| `Math.*`, `MathF.*` | mapped to C `<math.h>` or compiler builtins; a freestanding build that calls one no builtin computes links a libm of its own |
 | `CLong`, `CULong`, `NFloat` | C `long`, `unsigned long`, and a pointer-sized float |
 | `IDisposable` | the `using` contract |
 | `CallConvCdecl`, `CallConvStdcall`, `CallConvFastcall`, `CallConvThiscall`, `CallConvVectorcall` | calling conventions in `delegate* unmanaged[...]` and `[UnmanagedCallersOnly]`, only when not the target's default |

@@ -26,7 +26,7 @@ src/Program.cs(12,9): note: 'Close' returns 'Result'; handle it or write '_ ='
 | `CD2xxx` | types and memory | subset analyzer, except `CD2008` (core) |
 | `CD3xxx` | errors and panics | subset analyzer, except `CD3010` (core) |
 | `CD4xxx` | comptime | core (build only) |
-| `CD5xxx` | generics, interfaces, delegates | subset analyzer, except `CD5005` (core) |
+| `CD5xxx` | generics, interfaces, delegates | subset analyzer, except `CD5005` and `CD5008` (core) |
 | `CD6xxx` | C interop | C frontend and subset analyzer, except `CD6010` (core) |
 | `CD9xxx` | internal compiler errors | driver |
 
@@ -127,6 +127,7 @@ A code is never reused for another meaning. A retired code stays in this table m
 | CD5005 | generic instantiation nested too deeply | [../language/generics-interfaces-delegates.md](../language/generics-interfaces-delegates.md#generics) |
 | CD5006 | `Interface<I>` needs an interface that is not a `[Union]` | [../language/generics-interfaces-delegates.md](../language/generics-interfaces-delegates.md#2-as-a-value-dynamic-dispatch) |
 | CD5007 | a delegate cannot be made from an instance method of a struct; use a lambda | [../language/generics-interfaces-delegates.md](../language/generics-interfaces-delegates.md#delegates) |
+| CD5008 | this type defines its own `Equals`, so the std has no hash that agrees with it; give the table an `IEqualityComparer<T>` | [../std.md](../std.md#equality) |
 | CD6001 | the C header could not be read | [frontend-c.md](frontend-c.md#the-translation-unit) |
 | CD6002 | `[Import]` applies only to a `static partial class` | [../language/c-interop.md](../language/c-interop.md#importing-a-header) |
 | CD6003 | this C declaration could not be translated | [../language/c-interop.md](../language/c-interop.md#what-a-header-becomes) |

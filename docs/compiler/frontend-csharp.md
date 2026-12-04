@@ -45,8 +45,8 @@ null`; nothing in it is ever executed.
 | Spans and ranges | `Span<T>`, `ReadOnlySpan<T>` (ordinary structs, with intrinsic `Length`, indexers, slicing, enumerators), `Index`, `Range` and its enumerator extension |
 | Compiler services | `InlineArrayAttribute`, `IsExternalInit`, `InterpolatedStringHandlerAttribute`, `InterpolatedStringHandlerArgumentAttribute`, `MethodImplAttribute`, `SkipLocalsInitAttribute`, `CallerFilePathAttribute`, `CallerLineNumberAttribute`, `StackTraceHiddenAttribute`, `RuntimeHelpers` members collection expressions need, `Unsafe`, `CallConv*` types, `UnmanagedCallersOnlyAttribute`, `IsUnmanagedAttribute`, `ScopedRefAttribute`, `RefSafetyRulesAttribute` |
 | Interop | `StructLayoutAttribute`, `LayoutKind`, `FieldOffsetAttribute`, `DllImportAttribute`, `CallingConvention`, `CLong`, `CULong`, `NFloat`, `MemoryMarshal` subset |
-| Equality | `IEquatable<T>`, which the std's equality uses ([../std.md](../std.md#equality)) |
-| Numerics | `INumber<T>`, `IBinaryInteger<T>`, `IFloatingPoint<T>`, the operator interfaces, `Int128`, `UInt128`, `Half`, `Math`, `MathF` subset |
+| Equality | `IEquatable<T>`, `IEqualityComparer<T>`, and `EqualityComparer<T>` as a struct whose `Default` and members the core lowers ([../std.md](../std.md#equality)) |
+| Numerics | `INumber<T>`, `IBinaryInteger<T>`, `IFloatingPoint<T>`, the operator interfaces, `Int128`, `UInt128`, `Half`, and `Math` and `MathF` with every member of .NET's that a C99 `<math.h>` function or a compiler builtin computes |
 | Threading | `Interlocked`, `Volatile`, `ThreadStaticAttribute` |
 | Generic delegates | `Action<...>`, `Func<...>` up to 16 parameters |
 | CΔ | everything in [../language/intrinsics-attributes.md](../language/intrinsics-attributes.md), and `IAllocator` ([../language/memory.md](../language/memory.md#allocators)) |

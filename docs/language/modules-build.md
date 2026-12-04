@@ -379,7 +379,7 @@ static class ParseTests
   names the line of every `Try` it went through, the test's own line included, in every safe build
   and with no debug information, and tests that share one process go on after a failed assertion;
   only a panic ends them.
-- `Testing.Allocator` is a `DebugAllocator` per test; a leak fails the test.
+- `Testing.Allocator()` is a `DebugAllocator` per test; a leak fails the test.
 - A `ProjectReference` to an `Exe` project builds that executable first, for the same target and
   mode, and `Testing.Executable("name")` gives the path of its output, resolved when compiling; a
   name that is no such reference is `CD0013`. A test starts it with the child processes of

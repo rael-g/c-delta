@@ -42,13 +42,14 @@ and the allocators listed in [std.md](../std.md). An allocator is passed as an i
 (`Interface<IAllocator>.Of(ref arena)`), so allocating code is not generic over it; code that wants
 static dispatch takes a type parameter `TAlloc : IAllocator` instead.
 
-Allocation failure is a `Result` error (`Std.Mem.AllocError.OutOfMemory`), never a panic.
+Allocation failure is a `Result` error (`Std.AllocError.OutOfMemory`), never a panic. An alignment
+is a power of two; passing another to any allocator is illegal behavior.
 
 ## Defer
 
 ```csharp
-var file = Fs.Open(path).Try();
-Defer(() => file.Close());
+var file = File.OpenRead(path).Try();
+Defer(() => file.Dispose());
 ```
 
 - `Defer(() => body)` schedules `body` to run when the enclosing block exits: falling off its end,
@@ -128,6 +129,8 @@ Each kind of illegal behavior, and how safe modes detect it:
 | `Result.Value` on an error, `Result.Error` on a success | panic "attempt to unwrap error" or "attempt to read error of success" |
 | A switch expression with no matching arm | panic "no switch arm matched" (every mode, as C# throws) |
 | Reaching `Unreachable()` | panic "reached unreachable code" |
+| `Debug.Assert` with a false condition | panic "assertion failed", followed by `: ` and its message when it has one |
+| An allocator given an alignment that is not a power of two | panic "alignment is not a power of two" |
 | Misaligned pointer cast | panic "incorrect alignment" |
 | Overlapping `Std.Mem.Copy` | panic "overlapping copy" |
 | Reading uninitialized memory | not detected; `0xAA` fill in Debug |

@@ -105,6 +105,7 @@ the core creates them for the whole module.
 | `optional<T>` | |
 | `result<T, E>` | `E` is an error set or `anyerror`; `T` may be `void` |
 | `errorset{names}`, `anyerror` | |
+| `errorset(param E)` | the error set of a type parameter constrained to `struct, Enum`; `Lowered` only, instantiation replaces it by the `errorset` of its argument's member names |
 | `struct S<args>`, `enum E`, `union U`, `opaque O` | references to declarations |
 | `param T` | a type parameter; `Lowered` only |
 | `comptime.type`, `comptime.typeinfo` | comptime-only handles to a type: `System.Type` and `TypeInfo`; laid out with the size and alignment of a pointer ([below](#comptime)) |
@@ -310,6 +311,8 @@ Errors and results:
 | `r.Try()` in a function returning `result<U, F>` | `branch` on `haspayload r`; success: `r.payload(0)`; error: `err r`, `cast error.error` to `F` (or `anyerror`), the deferred bodies, `trace.push`, `return result.err` |
 | `error.Name` | `intrinsic error.name(e)`, of type `slice<u8> const`; the core replaces it by an index into the name table |
 | `PrintErrorTrace()` | the statement `intrinsic trace.print()` |
+| `EqualityComparer<T>.Default.Equals(x, y)` | `intrinsic value.eql(x, y)` of type `bool`; `EqualityComparer<T>.Default` itself is the empty aggregate |
+| `EqualityComparer<T>.Default.GetHashCode(obj)` | `intrinsic value.hash(obj)` of type `i32` |
 | an error from `Main`, in the synthetic entry point only | the statement `intrinsic error.report(name)`, with `name` a `slice<u8> const`: writes `error: <name>` and the trace block to standard error ([backend-c.md](backend-c.md#output-of-an-error-from-main)) |
 
 - On a `result` place, `haspayload` is true on success and `payload(0)` is the `T`; `err` gives
@@ -541,7 +544,7 @@ type        = "void" | "noreturn" | "bool" | int-type | "isize" | "usize" | "f16
             | "dyn" "<" type ">"
             | "optional" "<" type ">"
             | "result" "<" type "," type ">"
-            | "errorset" "{" ident {"," ident} "}" | "anyerror"
+            | "errorset" "{" ident {"," ident} "}" | "errorset" "(" "param" ident ")" | "anyerror"
             | ("struct" | "interface") ref [targs] | ("enum" | "union" | "opaque") ref
             | "param" ident | "comptime.type" | "comptime.typeinfo"
 int-type    = "i8" | "i16" | "i32" | "i64" | "i128" | "u8" | "u16" | "u32" | "u64" | "u128"

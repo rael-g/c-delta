@@ -7,9 +7,7 @@ This is a tour. Every rule here is stated precisely in the document it links to.
 ```csharp
 namespace Hello;
 
-using Std.Heap;
-using Std.Collections;
-using static Std.Debug;
+using Std;
 
 [Import("stdio.h")]
 static unsafe partial class C { }
@@ -18,18 +16,19 @@ static class Program
 {
     static Result Main()
     {
-        var gpa = new DebugAllocator();
-        Defer(() => gpa.Deinit());
+        var c = new CAllocator();
+        var gpa = new DebugAllocator(Interface<IAllocator>.Of(ref c));
+        Defer(() => gpa.Dispose());
         IAllocator allocator = Interface<IAllocator>.Of(ref gpa);
 
         var squares = new List<int>(allocator);
-        Defer(() => squares.Deinit());
+        Defer(() => squares.Dispose());
 
         for (int i = 0; i < 10; i++)
             squares.Add(i * i);
 
         foreach (var square in squares.Items)
-            Print($"{square}\n");
+            Console.WriteLine($"{square}").Try();
 
         C.puts("done");
         return default;
@@ -41,14 +40,16 @@ What to notice:
 
 - `static class` is a module: a namespace for functions and globals. It has no instances.
 - `[Import("stdio.h")]` reads the C header and fills the partial class with its declarations.
-- `new DebugAllocator()` constructs a struct on the stack. `new` never allocates in CΔ.
+- `new DebugAllocator(...)` constructs a struct on the stack. `new` never allocates in CΔ.
 - `Defer` runs its lambda body when the scope exits, in reverse order.
 - `Interface<IAllocator>.Of(ref gpa)` makes an interface value: a pointer to `gpa` plus a table of
   its methods. Nothing is copied or allocated.
-- `Append` may fail because memory may run out; it returns `Result`, and `Try` returns the error
-  to the caller if there is one.
+- `Add` grows the list and panics if memory runs out, since growing is incidental to it;
+  `EnsureCapacity` reserves memory first and returns a `Result` instead.
+- `Console.WriteLine` may fail, for one when standard output is a closed pipe; it returns `Result`,
+  and `Try` returns the error to the caller if there is one.
 - `Main` returns `Result`; an error becomes a non-zero exit code and a message.
-- `$"{square}\n"` does not build a string; it is lowered to direct writes by a formatting handler.
+- `$"{square}"` does not build a string; it is lowered to direct writes by a formatting handler.
 - `"done"` is a UTF-8, NUL-terminated literal in static memory, passed to `puts` as `byte*`.
 
 ## The mental model

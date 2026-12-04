@@ -56,7 +56,7 @@ package takes it over later. An area this document lacks is a gap to add here, n
 
 | .NET | CΔ | Answer | Basis or candidates |
 |---|---|---|---|
-| `Math`, `MathF`, checked arithmetic | `Std.Math` | std | libm, builtins |
+| `Math`, `MathF`, checked arithmetic | corelib `Math` and `MathF`; `checked(...)`; `Checked` of `Std.Math` for overflow as a value | language and std | libm, builtins |
 | generic math (`INumber<T>`) | static abstract members (D153) | language | |
 | `Random` | `Std.Random` | std | CΔ |
 | `Vector2`, `Vector3`, `Vector4`, `Matrix4x4`, `Quaternion`, `Plane` | | open | CΔ |

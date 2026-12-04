@@ -46,7 +46,11 @@ structurally equal. For each new instance:
 3. Resolve `constrained` callees through the `Impl` of the concrete type. A callee resolved to a
    default method gets a copy of its receiver unless the receiver is the `this` of a default
    function ([ir.md](ir.md#impls-and-dispatch)).
-4. Evaluate comptime regions and intrinsics whose operands are now known (section 2a).
+4. Evaluate comptime regions and intrinsics whose operands are now known (section 2a). Replace
+   `intrinsic value.eql` and `value.hash` by calls to `synthetic:eql<T>` and `synthetic:hash<T>` of
+   the concrete operand type, made once per type: the equality and the hash of
+   [../std.md](../std.md#equality), calling `Equals` through the `Impl` of a type that implements
+   `IEquatable<T>`, and `CD5008` for the hash of a type that does or of one that holds such a type.
 5. Fold constants, then remove branches whose condition is a constant. Calls in removed branches
    are never instantiated, which is what makes platform code and `CompileError` work. An instance
    the worklist reaches that still holds `compile.error` is `CD4004`, and one that still holds

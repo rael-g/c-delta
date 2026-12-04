@@ -704,6 +704,54 @@ write the failure and return `AssertError.Failed`, so a failing test runs its `D
 check, the error return trace names its line in every safe build, and tests that share one process
 survive a failed assertion.
 
+**D200. The std turns a .NET property into a parameterless method of the same name.** Properties
+stay out of the language because they make syntax call code (D004), and the std gets no exemption. A
+public field would let a program write a value its type maintains, such as the count of a
+`DebugAllocator`, and a choice per member would make every port a design question. A method keeps
+the .NET name and shows the call, and a C# reader who writes `list.Count` gets a compile error,
+never another meaning.
+
+**D204. Every std type is in namespace `Std`, a module only groups, and a field outside a type's
+contract starts with `_`.** One namespace keeps `using Std;` the only import a program needs and
+lets a module be split or merged without breaking a program. Fields are public in CΔ (D136), so the
+state of a type cannot be hidden; the leading `_`, which marks a private field in C#, shows at every
+use that the field is not contract, and exempting such fields from the growth rule of 1.0 lets the
+std change its representations.
+
+**D205. `PageAllocator` gives any power-of-two alignment by mapping more and keeping the aligned
+part.** Refusing alignments above 4096 failed requests the OS can serve and was wrong on targets
+with larger pages. Mapping `size + alignment` costs only address space, which POSIX trims and
+Windows keeps reserved, and the page size is read from the OS. An alignment that is not a power of
+two is illegal behavior for every allocator, since none can meet it.
+
+**D206. Generic code compares and hashes through `EqualityComparer<T>.Default`, which the core
+writes per type, and a type with its own equality is hashed only by a comparer.** C# checks a
+generic body once, so no CΔ code can ask whether `T` implements `IEquatable<T>` and call it, and
+reflection that could would be a second way to call members. The .NET name is what C# code already
+writes and needs nothing new in the language, and the core, which sees every concrete type, writes
+the equality and the hash the std defines. A type with its own `Equals` has no hash that agrees with
+it, since there is no `GetHashCode` to override, so the std refuses to hash it instead of building a
+table that loses keys; `IEqualityComparer<T>` replaces `IHasher<T>` and pairs equality with hashing
+as .NET does.
+
+**D207. A type parameter constrained to `struct, Enum` is an error set, which the IR carries until
+instantiation.** The corelib's `Fail<E>` already needs the constraint and generic helpers over
+errors, such as `Assert.Error<T, E>`, are ordinary C#, while instantiating such functions in the
+frontend would give generics two paths through the pipeline. `errorset(param E)` follows `param T`:
+it exists only in `Lowered` and becomes the set of its argument's member names.
+
+**D208. The std surface .NET lacks is written in std.md, with one error set per module, `Console`
+for standard output, `Debug.Assert` as illegal behavior and `<math.h>` in the corelib.** One set per
+module, mapped from `errno` and Win32 by a table, lets a caller match errors without reading every
+member, and since errors are identified by name, `NotFound` is one error from every module. Standard
+output returns its errors, because a closed pipe is a real failure, while `Debug.Print` drops them,
+since it reports other failures. An assertion states a fact the code relies on, so a false one is
+illegal behavior: checked where safety is on and assumed where it is off, which is what the modes
+are for. .NET's `Math` and `MathF` are corelib names already, so `<math.h>` is reached through them,
+and the std adds only overflow as a value, since `unchecked` already wraps and `checked` already
+panics. A type that keeps an allocator frees what it holds in `Dispose`, the .NET name for giving
+resources back.
+
 ## Repository
 
 **D201. Documents and code are in English.**

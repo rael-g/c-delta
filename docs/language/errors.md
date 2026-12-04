@@ -52,6 +52,9 @@ static Result<File> Open(ReadOnlySpan<byte> path)
 - `Fail(e)` converts any error set member to `Error`, which converts implicitly to `Result` and
   `Result<T>`. A generic conversion from every enum cannot be declared in C#, hence `Fail`.
 - `default` is success with the default payload: `return default;` ends a `Result` function.
+- Code generic over an error set takes it as a type parameter `where E : struct, Enum`:
+  `Result<T, E>`, `Fail(e)` and the conversions above work on it, and each instantiation has the
+  set of its type argument.
 
 ## Handling
 

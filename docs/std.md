@@ -13,15 +13,24 @@ and fits CΔ's rules, the std projects it instead of reimplementing it (D147).
   that grows a collection or a buffer as a side effect panics instead and carries
   `[AllocationPanic]`; `EnsureCapacity` reserves fallibly beforehand, and `AddWithinCapacity`
   returns an error instead of growing.
-- Everything is in namespace `Std`, one static class or struct per concept.
+- Every public type is in namespace `Std`. A module (`Std.Mem`, `Std.Heap`) groups documentation and
+  the folders of `lib/std`; it is not a namespace. A type takes the name of its .NET counterpart or
+  the one its signature gives, and the members of a module that belong to no type are static members
+  of a class named after the last segment of the module (`Mem.Copy`, `Text.FromUtf8`, `Fmt.To`),
+  except in `Std.C`, whose class is `CInterop` because `C` is the usual name of a class of imports,
+  and `Std.Math`, whose class is `Checked` because `Math` is the corelib's.
+- A field that is not part of its type's contract has a name that starts with `_` (`_backing`,
+  `_used`). Fields are public in CΔ, so such a field is in the baseline, but a program that reads or
+  writes one relies on nothing: it may change in any version.
 - Wrapping is an implementation detail: the public surface of the std speaks CΔ (spans, `Result`,
   allocators), never raw C types.
 - What needs the OS works through libc on targets that link it, and through the OS API where
   libc is absent or worse (Windows uses Win32 directly).
 - The std follows the same subset rules as user code; it gets no exemption.
-- From 1.0, the std and the corelib only grow; before 1.0 they change freely. A build has one of each, shared by packages of every edition, so nothing in it
-  is removed or changed incompatibly: a member that ages gets `[Obsolete]` naming its
-  replacement, and an incompatible change is a new member (D161).
+- From 1.0, the std and the corelib only grow; before 1.0 they change freely. A build has one of
+  each, shared by packages of every edition, so nothing in it is removed or changed incompatibly: a
+  member that ages gets `[Obsolete]` naming its replacement, and an incompatible change is a new
+  member (D161). The fields that start with `_` are exempt.
 
 ## What is CΔ and what is projected
 
@@ -57,21 +66,21 @@ plus a thin hand-written layer where the semantics need it. Its public surface s
 |---|---|---|
 | `Std.Mem` | `Copy`, `Set`, `Eql`; extension members on `Span<T>` and `ReadOnlySpan<T>` with the meaning of C#'s span extensions: `IndexOf` and `LastIndexOf` of an element or a span (the element index, `-1` when absent), `StartsWith`, `EndsWith`; `Swap`, `AllocError`, `Create<T>`, `Destroy<T>`, `AllocSpan<T>`, `FreeSpan<T>`, `Dupe<T>` | CΔ loops, so that they run at comptime and on freestanding targets |
 | `Std.Heap` | `PageAllocator`, `CAllocator` (`malloc`, `realloc`, `free`), `FixedBufferAllocator`, `ArenaAllocator`, `VirtualArenaAllocator` ([below](#virtual-arena)), `DebugAllocator` | the OS page API, libc |
-| `Std.Collections` | `List<T>` (growable array, `Items` is a `Span<T>`), `Dictionary<TKey, TValue>` (a value indexer, `GetValueRef` for updates in place) and `HashSet<T>` (hashing chosen at comptime from the key type: primitives, `string`, enums, structs field by field), `Dictionary<TKey, TValue, THasher>` and `HashSet<T, THasher>` with an `IHasher<T>`, `Queue<T>`, `Stack<T>`, `Pool<T>` (slots addressed by a `Handle<T>` of index and generation; a stale handle is an error value, not a dangling pointer); every growing operation takes the allocator given at construction and panics when memory runs out, `EnsureCapacity` returns a `Result`, and `Add` within the reserved capacity never allocates (D026) | itself |
-| `Std.Text` | `StringBuilder` (a struct over an allocator, with an interpolated string handler for `Append($"...")`, `ToString()` giving a `string` over its buffer); extension members on `string`: `StartsWith`, `EndsWith`, `Contains`, `Split`, `SplitOnce`, `Trim`, `EqualsIgnoreCase`, `EnumerateRunes()` (the enumerator of `Rune` the `Std.Linq` operators take); `FromUtf8` validation; `Concat(allocator, ...)`, `ToUpper(allocator)`, `ToLower(allocator)`; static extensions `int.Parse(string)` and the other numeric types returning `Result`; `Ascii`; formatting of integers and floats | itself, since formatting runs at comptime |
+| `Std.Collections` | `List<T>` (growable array, `Items` is a `Span<T>`), `Dictionary<TKey, TValue>` (a value indexer, `GetValueRef` for updates in place) and `HashSet<T>` (keys compared and hashed by the std's [equality](#equality)), `Dictionary<TKey, TValue, TComparer>` and `HashSet<T, TComparer>` with an `IEqualityComparer<T>` given at construction, `Queue<T>`, `Stack<T>`, `Pool<T>` (slots addressed by a `Handle<T>` of index and generation; a stale handle is an error value, not a dangling pointer); every growing operation takes the allocator given at construction and panics when memory runs out, `EnsureCapacity` returns a `Result`, and `Add` within the reserved capacity never allocates (D026) | itself |
+| `Std.Text` | `StringBuilder` (a struct over an allocator, with an interpolated string handler for `Append($"...")`, `ToString()` giving a `string` over its buffer); extension members on `string`: `StartsWith`, `EndsWith`, `Contains`, `Split`, `SplitOnce`, `Trim`, `EqualsIgnoreCase`, `EnumerateRunes()` (the enumerator of `Rune` the `Std.Linq` operators take); `FromUtf8` validation; `string.Concat(allocator, ...)`, `ToUpper(allocator)`, `ToLower(allocator)`; static extensions `int.Parse(string)` and the other numeric types returning `Result`; `Ascii`; formatting of integers and floats | itself, since formatting runs at comptime |
 | `Std.Fmt` | `IWriter`, interpolated string handlers that format into a writer or a buffer, the `{value:spec}` format specifiers | itself, with comptime `TypeInfo` for structs and enums |
-| `Std.Io` | `IReader`, `IWriter`, `BufferedReader<T>`, `BufferedWriter<T>`, standard streams | `read`, `write`; Win32 handles |
+| `Std.Io` | `IReader`, `IWriter`, `BufferedReader<T>`, `BufferedWriter<T>`, `Console` for the standard streams | `read`, `write`; Win32 handles |
 | `Std.Fs` | `File`, `Dir`, open, read, write, stat, iterate, paths | POSIX through libc; Win32 |
-| `Std.Process` | `Args()`, `Env`, `Exit`, `Run(Func<Result>)` and `Run(Func<Result<int>>)` giving the exit code of a failing `Main`, child processes | libc; Win32 |
+| `Std.Process` | `Process` with `Args()`, `Exit`, `Run(Func<Result>)` and `Run(Func<Result<int>>)` giving the exit code of a failing `Main`, and child processes; `Environment` | libc; Win32 |
 | `Std.Linq` | lazy queries over spans and enumerators, each operator a struct holding its source and delegate: `Where`, `Select`, `SelectMany`, `Take`, `Skip`, `TakeWhile`, `SkipWhile`, `Zip`, `Concat`; terminals `Count`, `Any`, `All`, `Sum`, `Min`, `Max`, `Aggregate`, `First` and `Last` as optionals; those that need memory take an allocator: `ToList(allocator)`, `OrderBy` and `GroupBy`. Method syntax only; query expressions stay removed (`CD1014`) | itself |
 | `Std.Time` | monotonic and wall clocks, `Sleep`, `Stopwatch`, `TimeSpan`, `DateTime` (UTC; time zones are later) | `clock_gettime`; Win32 |
 | `Std.Random` | `Random`, a struct with an explicit seed; `Random.Shared`, one per thread, seeded from the OS | itself; the OS for seeding |
 | `Std.Threading` | `Thread`, `ThreadLocal<T>`, `Atomic<T>`, `SpinWait`, `Mutex`, `RwLock`, `SpinLock`, `Condition`, `Semaphore`, `Barrier`, `CountdownEvent`, `ResetEvent`, `Once`, `Lazy<T>`, `CancellationTokenSource`, `CancellationToken` ([below](#concurrency)) | pthreads, Win32; futex, `WaitOnAddress`, `__ulock` |
-| `Std.Math` | the functions of `<math.h>`, checked and wrapping integer helpers with explicit overflow results | libm and compiler builtins |
-| `Std.Debug` | `Print` to standard error, `Assert`, `PrintErrorTrace`, stack traces where the platform gives them | `Std.Io`, libc `backtrace` where available |
+| `Std.Math` | `Checked`, integer arithmetic with overflow as an error value; the functions of `<math.h>` are the corelib's `Math` and `MathF`, and wrapping is `unchecked(...)` | compiler builtins |
+| `Std.Debug` | `Print` to standard error, `Assert`; the error return trace and stack traces are the runtime's ([language/errors.md](language/errors.md#stack-traces)) | `write`; Win32 handles |
 | `Std.Testing` | `Assert` ([tests](language/modules-build.md#tests)), `Allocator`, `Executable`, `TempDir` | `Std.Debug`, `Std.Fmt`; `Std.Fs` and `Std.Process` for `TempDir` and `Executable` |
 | `Std.NativeLibrary` | `NativeLibrary`, a library loaded at run time: `Load(string path)` giving `Result<NativeLibrary>`, `GetExport(string name)` giving `Result<nint>` for the caller to cast to a `delegate* unmanaged`, and `Free()`; the path and the name are copied with their terminator into a stack buffer of the platform's longest path, so loading allocates nothing, and a longer one is an error | `dlopen`, `dlsym`, `dlclose`; `LoadLibraryW`, `GetProcAddress`, `FreeLibrary` |
-| `Std.C` | helpers for C interop: `CString`, `ToCString(string, allocator)`, `Flexible<T>`, `errno` | libc |
+| `Std.C` | helpers for C interop: `CString`, `s.ToCString(allocator)`, `CInterop.Flexible`, `CInterop.Errno()` | libc |
 
 ## Signatures
 
@@ -85,13 +94,14 @@ name, type parameters, parameter names and order, and the overloads the subset c
 this order:
 
 1. A type that allocates as it is used, such as `List<T>`, `Dictionary<TKey, TValue>` or
-   `StringBuilder`, takes an `IAllocator allocator` as the first parameter of each constructor and
-   keeps it; any other member that allocates takes `IAllocator allocator` as its first parameter,
-   after `this` for an extension member.
-2. A member that .NET makes throw for bad input or for the environment returns a `Result`,
-   `Result<T>` for a value, with the error set of its module; a property or an indexer that would
-   throw so is left out, and its `Try` or `GetValueOrDefault` form is kept. An index or a length out
-   of range is illegal behavior, as on spans, and is not reported by a `Result`.
+   `StringBuilder`, takes an `IAllocator allocator` as the first parameter of each constructor,
+   keeps it, and implements `IDisposable`, whose `Dispose` frees what it holds; any other member
+   that allocates takes `IAllocator allocator` as its first parameter, after `this` for an extension
+   member.
+2. A member that .NET makes throw for bad input or for the environment returns a result with the
+   error set of its module ([below](#error-sets)); an indexer that would throw so is left out, and
+   its `Try` or `GetValueOrDefault` form is kept. An index or a length out of range is illegal
+   behavior, as on spans, and is not reported by a `Result`.
 3. A member that grows a collection as a side effect carries `[AllocationPanic]`, as the rules above
    say.
 4. A member that returns an `IEnumerable<T>` returns a public nested struct `Enumerator`, as
@@ -101,6 +111,10 @@ this order:
    `Std.Fmt`.
 6. A type parameter that .NET constrains to `IEquatable<T>` or `IComparable<T>` for equality is left
    unconstrained and uses the std's equality; ordering keeps the .NET constraint.
+7. A property becomes a parameterless method of the same name and type, static when the property is:
+   `list.Count()`, `builder.Length()`, `Testing.Allocator()`, and an enumerator's `Current()`. A
+   setter is left out; what it does is reached through a method .NET also has (`EnsureCapacity`,
+   `TrimExcess`) or one this section gives. An indexer getter stays an indexer.
 
 A member without a .NET counterpart has its signature in this section. A member whose signature
 these rules leave open is a question to the owner, not a choice.
@@ -110,9 +124,62 @@ these rules leave open is a question to the owner, not a choice.
 The std compares two values of one type the same way everywhere: `Mem.Eql`, the span extensions, the
 keys of `Dictionary` and `HashSet`, and `Assert.Equal`. A type that implements `IEquatable<T>` is
 compared by its `Equals`. Otherwise primitives and enums compare with `==`, `string` by its bytes,
-other spans and pointers by address and length, optionals by presence and then value, and structs
-field by field in this same way. The hash of a key agrees with this equality: values equal by it
-hash the same.
+other spans and pointers by address and length, optionals by presence and then value, `[Union]`
+values by member and then value, and structs field by field in this same way.
+
+Generic code reaches it through the .NET names, which the corelib declares and the core writes for
+each concrete type at instantiation ([compiler/ir.md](compiler/ir.md#places-operands-and-values)):
+`EqualityComparer<T>.Default.Equals(x, y)` is this equality, and
+`EqualityComparer<T>.Default.GetHashCode(obj)` is the hash of [the hashing rule](#formatting), which
+agrees with it: values equal by it hash the same. A type with its own `Equals` has no hash that
+agrees with it, since there is no `GetHashCode` to override, so hashing one, or a struct or optional
+that holds one, is `CD5008` at the instantiation that needs it; a table of such keys takes an
+`IEqualityComparer<T>`.
+
+### Error sets
+
+Every member that can fail returns `Result<T, E>`, or `Result<Void, E>` without a value, where `E`
+is the error set of its module. A member whose only failure is running out of memory returns
+`Result<T, AllocError>`, and one that passes on the errors of an `IReader` or `IWriter` the caller
+supplies returns `Result` or `Result<T>`. Errors are identified by name
+([language/errors.md](language/errors.md#error-sets)), so `OutOfMemory` and `NotFound` are one error
+whichever set carries them.
+
+| Module | Error set |
+|---|---|
+| `Std.Mem`, `Std.Heap`, `Std.Collections` | `AllocError { OutOfMemory }` |
+| `Std.Io`, `Std.Fs`, `Std.Process` | `IoError`, below |
+| `Std.Text` | `TextError { InvalidFormat, Overflow, InvalidUtf8 }` |
+| `Std.Fmt` | `FmtError { NoSpaceLeft }` |
+| `Std.Math` | `MathError { Overflow }` |
+| `Std.Testing` | `AssertError { Failed }` |
+
+`IoError` is what the OS reports, mapped from `errno` and from Win32 error codes; a call interrupted
+by a signal (`EINTR`) is retried, and any code the table does not name is `Unexpected`:
+
+| Member | `errno` | Win32 |
+|---|---|---|
+| `NotFound` | `ENOENT` | `ERROR_FILE_NOT_FOUND`, `ERROR_PATH_NOT_FOUND` |
+| `AlreadyExists` | `EEXIST` | `ERROR_FILE_EXISTS`, `ERROR_ALREADY_EXISTS` |
+| `AccessDenied` | `EACCES`, `EPERM` | `ERROR_ACCESS_DENIED` |
+| `IsDirectory` | `EISDIR` | |
+| `NotDirectory` | `ENOTDIR` | `ERROR_DIRECTORY` |
+| `DirectoryNotEmpty` | `ENOTEMPTY`, `EEXIST` from `rmdir` | `ERROR_DIR_NOT_EMPTY` |
+| `NameTooLong` | `ENAMETOOLONG` | `ERROR_FILENAME_EXCED_RANGE` |
+| `InvalidName` | | `ERROR_INVALID_NAME` |
+| `NoSpaceLeft` | `ENOSPC`, `EDQUOT` | `ERROR_DISK_FULL`, `ERROR_HANDLE_DISK_FULL` |
+| `ReadOnlyFileSystem` | `EROFS` | `ERROR_WRITE_PROTECT` |
+| `FileBusy` | `EBUSY`, `ETXTBSY` | `ERROR_SHARING_VIOLATION`, `ERROR_LOCK_VIOLATION` |
+| `BrokenPipe` | `EPIPE` | `ERROR_BROKEN_PIPE`, `ERROR_NO_DATA` |
+| `TooManyOpenFiles` | `EMFILE`, `ENFILE` | `ERROR_TOO_MANY_OPEN_FILES` |
+| `SystemResources` | `ENOMEM`, `ENOBUFS`, `EAGAIN` from `fork` or `posix_spawn` | `ERROR_NOT_ENOUGH_MEMORY`, `ERROR_OUTOFMEMORY` |
+| `InputOutput` | `EIO` | `ERROR_IO_DEVICE` |
+| `Unexpected` | any other | any other |
+
+The std adds members of its own to the set: `EndOfStream` when a read needs more bytes than the
+stream has, `StreamTooLong` when a line does not fit the buffer that reads it, `InvalidUtf8` when
+text read from outside is not UTF-8, `NameTooLong` and `InvalidName` for a path too long for the
+platform or holding a NUL byte, and `OutOfMemory` from an allocator the member was given.
 
 ### `Std.Mem`
 
@@ -127,7 +194,8 @@ public static class Mem
     public static void Set<T>(Span<T> destination, T value);
     public static bool Eql<T>(ReadOnlySpan<T> a, ReadOnlySpan<T> b);
     public static void Swap<T>(ref T a, ref T b);
-    public static Result Create<T>(IAllocator allocator, out T* value) where T : unmanaged;
+    public static Result<Void, AllocError> Create<T>(IAllocator allocator, out T* value)
+        where T : unmanaged;
     public static void Destroy<T>(IAllocator allocator, T* value) where T : unmanaged;
     public static Result<Span<T>, AllocError> AllocSpan<T>(IAllocator allocator, int length);
     public static void FreeSpan<T>(IAllocator allocator, Span<T> span);
@@ -160,7 +228,7 @@ public struct ArenaAllocator : IAllocator, IDisposable
 public struct DebugAllocator : IAllocator, IDisposable
 {
     public DebugAllocator(IAllocator backing);
-    public int LiveCount { get; }
+    public int LiveCount();
     public void Dispose();
 }
 ```
@@ -168,15 +236,22 @@ public struct DebugAllocator : IAllocator, IDisposable
 `PageAllocator` and `CAllocator` hold no state, so each value of them is the same allocator.
 `FixedBufferAllocator` and `ArenaAllocator` free nothing until `Reset` or `Dispose`, which free
 everything at once. `DebugAllocator` counts the blocks it has handed out and not had back in
-`LiveCount`, and its `Dispose` frees them to its backing allocator. `VirtualArenaAllocator` is
+`LiveCount()`, and its `Dispose` frees them to its backing allocator. `VirtualArenaAllocator` is
 [below](#virtual-arena).
+
+`PageAllocator` maps whole pages of the size the OS reports at run time (`sysconf(_SC_PAGESIZE)`,
+`GetSystemInfo`), never an assumed one. An alignment up to that size, or up to the allocation
+granularity on Windows, comes from the mapping itself. A larger one maps `size + alignment` bytes
+and keeps the aligned part: on POSIX it unmaps the head and the tail, and on Windows it reserves the
+whole range, commits the aligned part, and `Free` releases the reservation from the base
+`VirtualQuery` gives. Only an OS that refuses the mapping is `AllocError.OutOfMemory`.
 
 ### `Std.Testing`
 
 ```csharp
 public static class Testing
 {
-    public static IAllocator Allocator { get; }
+    public static IAllocator Allocator();
 }
 
 public enum AssertError { Failed }
@@ -198,12 +273,12 @@ public static class Assert
 }
 ```
 
-`Testing.Allocator` is an interface value over a `DebugAllocator` the generated `Main` makes before
-each test and disposes after it, whether the test passed or not; a `LiveCount` other than `0` at the
-end fails the test with `leak: <n> blocks`. Outside a test it panics with `Testing.Allocator outside
-a test`. A failed assertion writes `assertion failed: ` and the message of the table to standard
-error, its values formatted by `Std.Fmt` with their default format, and returns
-`AssertError.Failed`; `Assert` carries `[StackTraceHidden]`.
+`Testing.Allocator()` is an interface value over a `DebugAllocator` the generated `Main` makes
+before each test and disposes after it, whether the test passed or not; a `LiveCount()` other than
+`0` at the end fails the test with `leak: <n> blocks`. Outside a test it panics with
+`Testing.Allocator() outside a test`. A failed assertion writes `assertion failed: ` and the message
+of the table to standard error, its values formatted by `Std.Fmt` with their default format, and
+returns `AssertError.Failed`; `Assert` carries `[StackTraceHidden]`.
 
 | Assertion | Message |
 |---|---|
@@ -214,6 +289,336 @@ error, its values formatted by `Std.Fmt` with their default format, and returns
 | `NotNull` | `expected a value, got null` |
 | `Error` | `expected error <expected>, got error <name>`, or `expected error <expected>, got ok` |
 | `Ok` | `expected ok, got error <name>` |
+
+### `Std.Io`
+
+```csharp
+public interface IReader
+{
+    Result<int> Read(Span<byte> buffer);
+    Result ReadExactly(Span<byte> buffer);
+}
+
+public interface IWriter
+{
+    Result Write(ReadOnlySpan<byte> buffer);
+    Result Flush();
+}
+
+public struct BufferedReader<T> : IReader where T : IReader
+{
+    public T Inner;
+    public BufferedReader(T inner, Span<byte> buffer);
+    public Result<int> Read(Span<byte> buffer);
+    public Result ReadExactly(Span<byte> buffer);
+    public Result<string?> ReadLine();
+}
+
+public struct BufferedWriter<T> : IWriter where T : IWriter
+{
+    public T Inner;
+    public BufferedWriter(T inner, Span<byte> buffer);
+    public Result Write(ReadOnlySpan<byte> buffer);
+    public Result Flush();
+}
+
+public static class Console
+{
+    public static Result Write(ReadOnlySpan<byte> value);
+    public static Result Write(ref ConsoleHandler handler);
+    public static Result WriteLine();
+    public static Result WriteLine(ReadOnlySpan<byte> value);
+    public static Result WriteLine(ref ConsoleHandler handler);
+    public static File OpenStandardInput();
+    public static File OpenStandardOutput();
+    public static File OpenStandardError();
+}
+```
+
+`Read` returns the number of bytes read, `0` only at the end of the stream or for an empty buffer;
+`ReadExactly`, a default method, reads until the buffer is full and fails with `EndOfStream` before
+that. `Write` writes the whole buffer or fails, retrying short writes. The buffered types take their
+buffer from the caller and allocate nothing. `ReadLine` gives the next line without its `\n` or
+`\r\n`, as a `string` over the buffer that is valid until the next read, `null` at the end of the
+stream, `StreamTooLong` for a line longer than the buffer and `InvalidUtf8` for one that is not
+UTF-8. A `BufferedWriter` writes its buffer only when it is full or on `Flush`; it has no `Dispose`,
+since a write at the end of a scope could not report its error.
+
+`Console` writes each call to the standard output with one write after formatting into a stack
+buffer, keeping no buffer between calls, and returns its error, since a closed pipe is a real
+failure; `WriteLine` adds `\n`. On POSIX the entry point of an executable sets `SIGPIPE` to be
+ignored, so that a write to a closed pipe is `BrokenPipe` instead of a signal that ends the process.
+
+### `Std.Fmt`
+
+```csharp
+public static class Fmt
+{
+    public static Result Write(
+        IWriter writer, [InterpolatedStringHandlerArgument("writer")] ref WriterHandler handler);
+    public static Result<string, FmtError> To(
+        Span<byte> buffer, [InterpolatedStringHandlerArgument("buffer")] ref BufferHandler handler);
+}
+
+[InterpolatedStringHandler]
+public struct WriterHandler
+{
+    public WriterHandler(int literalLength, int formattedCount, IWriter writer);
+    public bool AppendLiteral(string value);
+    public bool AppendFormatted<T>(T value);
+    public bool AppendFormatted<T>(T value, [Comptime] ReadOnlySpan<byte> format);
+    public bool AppendFormatted<T>(T value, int alignment);
+    public bool AppendFormatted<T>(T value, int alignment, [Comptime] ReadOnlySpan<byte> format);
+    public Result Finish();
+}
+```
+
+`BufferHandler`, `ConsoleHandler` and `DebugHandler` have the same members, with the constructor
+`(int literalLength, int formattedCount, Span<byte> buffer)` for the first and
+`(int literalLength, int formattedCount)` for the others, which write to the standard output and to
+standard error; `StringBuilder.AppendInterpolatedStringHandler` is .NET's. Each formats into a stack
+buffer and writes it to its destination when it is full. An `Append` method returns `false` once a
+write has failed, so Roslyn skips the holes after it, and `Finish`, which `Fmt.Write` and the other
+methods that take a handler call, writes what is left and returns the first error. `Fmt.To` gives
+the text as a `string` over the start of `buffer`, or `NoSpaceLeft` when it does not fit. Formatting
+itself is [below](#formatting).
+
+### `Std.Fs`
+
+```csharp
+public enum FileMode { CreateNew = 1, Create, Open, OpenOrCreate, Truncate, Append }
+public enum FileAccess { Read = 1, Write, ReadWrite }
+public enum SeekOrigin { Begin, Current, End }
+public enum FileKind { File, Directory, SymbolicLink, Other }
+
+public struct FileStatus
+{
+    public FileKind Kind;
+    public long Length;
+    public long LastWriteTimeUnixNanoseconds;
+}
+
+public struct File : IReader, IWriter, IDisposable
+{
+    public nint Handle;
+    public static Result<File, IoError> Open(string path, FileMode mode, FileAccess access);
+    public static Result<File, IoError> OpenRead(string path);
+    public static Result<File, IoError> Create(string path);
+    public static bool Exists(string path);
+    public static Result<Void, IoError> Delete(string path);
+    public static Result<Void, IoError> Move(string sourceFileName, string destFileName);
+    public static Result<Void, IoError> Copy(string sourceFileName, string destFileName);
+    public static Result<FileStatus, IoError> GetStatus(string path);
+    public static Result<Span<byte>, IoError> ReadAllBytes(IAllocator allocator, string path);
+    public static Result<string, IoError> ReadAllText(IAllocator allocator, string path);
+    public static Result<Void, IoError> WriteAllBytes(string path, ReadOnlySpan<byte> bytes);
+    public static Result<Void, IoError> WriteAllText(string path, string contents);
+    public Result<int> Read(Span<byte> buffer);
+    public Result ReadExactly(Span<byte> buffer);
+    public Result Write(ReadOnlySpan<byte> buffer);
+    public Result Flush();
+    public Result<long, IoError> Seek(long offset, SeekOrigin origin);
+    public Result<long, IoError> Length();
+    public Result<FileStatus, IoError> GetStatus();
+    public void Dispose();
+}
+
+public struct DirectoryEntry
+{
+    public string Name;
+    public FileKind Kind;
+}
+
+public static class Directory
+{
+    public static Result<Void, IoError> CreateDirectory(string path);
+    public static Result<Void, IoError> Delete(string path, bool recursive);
+    public static bool Exists(string path);
+    public static Result<Enumerator, IoError> EnumerateFileSystemEntries(string path);
+    public static Result<string, IoError> GetCurrentDirectory(IAllocator allocator);
+    public static Result<Void, IoError> SetCurrentDirectory(string path);
+
+    public struct Enumerator : IDisposable
+    {
+        public Result<bool, IoError> MoveNext();
+        public DirectoryEntry Current();
+        public void Dispose();
+    }
+}
+
+public static class Path
+{
+    public static string GetFileName(string path);
+    public static string GetFileNameWithoutExtension(string path);
+    public static string GetExtension(string path);
+    public static string? GetDirectoryName(string path);
+    public static bool IsPathRooted(string path);
+    public static Result<string, AllocError> Combine(
+        IAllocator allocator, string path1, string path2);
+}
+```
+
+`File` joins .NET's static `File` and the instance members of `FileStream`, and `Handle` is the file
+descriptor or the Win32 `HANDLE`. A file is unbuffered: `Flush` does nothing and exists for
+`IWriter`, and a `BufferedReader<File>` or `BufferedWriter<File>` buffers it. `Dispose` closes it
+and drops the error of closing, as .NET does. `Delete` of a missing file succeeds and
+`CreateDirectory` creates the missing parents and accepts an existing directory, as in .NET;
+`Exists` is `false` on any error. `ReadAllText` fails with `InvalidUtf8` for bytes that are not
+UTF-8. `LastWriteTimeUnixNanoseconds` counts from 1970-01-01 UTC until `Std.Time` gives `DateTime`.
+
+A path is copied with its terminator into a stack buffer of the platform's longest path, converted
+to UTF-16 on Windows, so no call that takes one allocates; a longer path is `NameTooLong`, and one
+that holds a NUL byte is `InvalidName`. Names that come from the OS are not validated, so they can
+be passed back: on Windows UTF-16 converts to UTF-8 with a lone surrogate written as its three
+bytes, which converts back to the same unit. The `Path` members find components without allocating
+and give views of their argument; `\` and `/` both separate on Windows. The enumerator skips `.` and
+`..`, gives its entries in the order of the OS, and `Current().Name` is the bare name, valid until
+the next `MoveNext`, where .NET allocates a full path.
+
+### `Std.Process`
+
+```csharp
+public struct ProcessStartInfo
+{
+    public string FileName;
+    public string? WorkingDirectory;
+    public bool RedirectStandardInput;
+    public bool RedirectStandardOutput;
+    public bool RedirectStandardError;
+}
+
+public struct Process : IDisposable
+{
+    public File StandardInput;
+    public File StandardOutput;
+    public File StandardError;
+    public static ReadOnlySpan<string> Args();
+    public static void Exit(int code);
+    public static int Run(Func<Result> main);
+    public static int Run(Func<Result<int>> main);
+    public static Result<Process, IoError> Start(
+        IAllocator allocator, in ProcessStartInfo startInfo, ReadOnlySpan<string> arguments);
+    public int Id();
+    public Result<Void, IoError> WaitForExit();
+    public int ExitCode();
+    public Result<Void, IoError> Kill();
+    public void Dispose();
+}
+
+public static class Environment
+{
+    public static Result<string?, AllocError> GetEnvironmentVariable(
+        IAllocator allocator, string variable);
+}
+```
+
+`Start` searches `FileName` in `PATH` when it holds no separator, as `execvp` and `CreateProcessW`
+do, passes `arguments` after it as `argv` or as a command line quoted by the rules
+`CommandLineToArgvW` reverses, and uses the allocator only for the duration of the call. A
+redirected stream is a pipe in the matching field, and a stream that is not redirected is inherited
+and its field is the default `File`. `ExitCode()` before `WaitForExit` has succeeded is illegal
+behavior; a child ended by a signal has the exit code `128` plus the signal, as in .NET. `Dispose`
+closes the pipes and the handle without waiting. `GetEnvironmentVariable` copies the value, `null`
+when the variable is not set; there is no setter, since changing the environment of a running
+process races with every thread that reads it, and a child gets its environment from its parent.
+
+### `Std.Text`
+
+```csharp
+public static class Text
+{
+    public static Result<string, TextError> FromUtf8(ReadOnlySpan<byte> bytes);
+
+    extension(string value)
+    {
+        public (string Before, string After)? SplitOnce(string separator);
+        public bool EqualsIgnoreCase(string other);
+        public StringRuneEnumerator EnumerateRunes();
+        public static Result<string, AllocError> Concat(
+            IAllocator allocator, params ReadOnlySpan<string> values);
+    }
+}
+
+public struct StringRuneEnumerator
+{
+    public bool MoveNext();
+    public Rune Current();
+}
+```
+
+`FromUtf8` gives a `string` over the same bytes, or `InvalidUtf8`. `SplitOnce` splits at the first
+occurrence of `separator`, giving views on both sides, or `null` when it does not occur.
+`EqualsIgnoreCase` compares rune by rune after simple case folding, as .NET's `OrdinalIgnoreCase`;
+`Ascii.EqualsIgnoreCase` folds ASCII only. `EnumerateRunes` and its enumerator keep .NET's names.
+The numeric parsers return `InvalidFormat` for text that is not a number of the type, the empty text
+included, and `Overflow` for one out of its range.
+
+### `Std.Math`
+
+```csharp
+public static class Checked
+{
+    public static Result<T, MathError> Add<T>(T left, T right) where T : IBinaryInteger<T>;
+    public static Result<T, MathError> Subtract<T>(T left, T right) where T : IBinaryInteger<T>;
+    public static Result<T, MathError> Multiply<T>(T left, T right) where T : IBinaryInteger<T>;
+    public static Result<T, MathError> Negate<T>(T value) where T : IBinaryInteger<T>;
+    public static Result<TResult, MathError> Convert<TResult, T>(T value)
+        where TResult : IBinaryInteger<TResult> where T : IBinaryInteger<T>;
+}
+```
+
+Each gives the exact result or `Overflow` when it does not fit, through the compiler's overflow
+builtins. Division keeps the panic of its operator, since dividing by zero is a defect, not an
+outcome.
+
+### `Std.Debug`
+
+```csharp
+public static class Debug
+{
+    public static void Print(ReadOnlySpan<byte> text);
+    public static void Print(ref DebugHandler handler);
+    public static void Assert(bool condition);
+    public static void Assert(bool condition, string message);
+}
+```
+
+`Print` writes to standard error with one write and drops its error, since it reports other
+failures. `Assert` evaluates its condition in every mode, and a false one is illegal behavior
+([language/memory.md](language/memory.md#build-modes-and-illegal-behavior)): a panic
+`assertion failed`, followed by `: ` and the message when there is one, in Debug and ReleaseSafe,
+and a fact the optimizer may assume in ReleaseFast and ReleaseSmall. `Assert` carries
+`[StackTraceHidden]`.
+
+### `Std.C`
+
+```csharp
+public struct CString
+{
+    public byte* Pointer;
+    public ReadOnlySpan<byte> AsSpan();
+    public void Free(IAllocator allocator);
+}
+
+public static class CInterop
+{
+    public static ref int Errno();
+    public static Span<TElement> Flexible<TStruct, TElement>(TStruct* value, int length)
+        where TStruct : unmanaged where TElement : unmanaged;
+
+    extension(string value)
+    {
+        public Result<CString, AllocError> ToCString(IAllocator allocator);
+    }
+}
+```
+
+`ToCString` copies the bytes and a terminator into memory from the allocator, and `Free` gives a
+`CString` made so back to it. `Errno()` is the C `errno` of the calling thread as a reference, read
+and written as in C. `Flexible` gives the `length` elements of the flexible array member of
+`*value`, which start at the first offset after the last field of `TStruct` aligned for `TElement`,
+as C places them; a `TStruct` without `[CFlexible]`, or with another element type, is
+`CompileError`.
 
 ### The baseline
 
@@ -250,21 +655,21 @@ Pointer types cannot be type arguments in C#, which is why `Args` returns `CStri
 of these becomes generic or gains overloads in the first version without changing its behavior on
 bytes.
 
-Freestanding builds get `Std.Mem`, `Std.Heap.FixedBufferAllocator`, `Std.Collections`, `Std.Text`,
-`Std.Fmt`, `Std.Math` (the parts without libm) and `Std.Testing` (without `Executable` and
-`TempDir`); modules that need an OS fail to compile with `CompileError` when used.
+Freestanding builds get `Std.Mem`, `FixedBufferAllocator` of `Std.Heap`, `Std.Collections`,
+`Std.Text`, `Std.Fmt`, `Std.Math` and `Std.Testing` (without `Executable` and `TempDir`); modules
+that need an OS fail to compile with `CompileError` when used.
 
 ## Formatting
 
 ```csharp
-Print($"{name}: {count} items, {ratio:F2}\n");
+Console.Write($"{name}: {count} items, {ratio:F2}\n").Try();
 ```
 
-`Print` takes a handler type of `Std.Fmt`. Roslyn lowers the interpolation into `AppendLiteral`
-and `AppendFormatted<T>(T value, ReadOnlySpan<byte> format)` calls on the handler, which writes into
-a fixed stack buffer and flushes to the writer: no allocation. `AppendFormatted<T>` dispatches on
-`T` at comptime (primitives, spans of `byte` as text, enums by name, `[Union]` values by member,
-structs field by field through `TypeInfo`).
+`Console.Write` takes a handler type of `Std.Fmt`. Roslyn lowers the interpolation into
+`AppendLiteral` and `AppendFormatted<T>(T value, ReadOnlySpan<byte> format)` calls on the handler,
+which writes into a fixed stack buffer and flushes to the writer: no allocation.
+`AppendFormatted<T>` dispatches on `T` at comptime (primitives, spans of `byte` as text, enums by
+name, `[Union]` values by member, structs field by field through `TypeInfo`).
 
 The format of an interpolation hole is always literal, so the `format` parameter of
 `AppendFormatted<T>` is `[Comptime]` (D022): a specifier `T` does not accept is `CD4004` at the
@@ -281,14 +686,15 @@ on the right when it is negative. `Fn` and `En` round the exact binary value to 
 away from zero, as .NET does. The numeric parsers of `Std.Text` accept what these specifiers
 write, and parsing a float rounds correctly to the nearest value, ties to even.
 
-Hashing of `Dictionary` and `HashSet` without an `IHasher<T>` is fixed and never seeded, so a
-table built at comptime stays valid at run time: strings and spans of bytes by 64-bit FNV-1a, other
-primitives and enums by their bits through a 64-bit multiply and xor-shift finalizer, with `-0.0`
-hashed as `0.0`, structs by combining their fields in order. Keys are equal by the std's
-[equality](#equality), never by their bytes, so padding does not count; a `NaN` key is never found
-again, as in .NET. It
-does not resist chosen collisions; a table filled from untrusted keys takes a seeded
-`IHasher<T>`.
+Hashing of `Dictionary` and `HashSet` without an `IEqualityComparer<T>` is
+`EqualityComparer<T>.Default.GetHashCode`, fixed and never seeded, so a table built at comptime
+stays valid at run time: strings and spans of bytes by 64-bit FNV-1a, other primitives and enums by
+their bits through a 64-bit multiply and xor-shift finalizer, with `-0.0` hashed as `0.0`, optionals
+by presence and then value, `[Union]` values by member and then value, structs by combining their
+fields in order, and the 64 bits folded to the `int` of `GetHashCode` by xor of their halves. Keys
+are equal by the std's [equality](#equality), never by their bytes, so padding does not count; a
+`NaN` key is never found again, as in .NET. It does not resist chosen collisions; a table filled
+from untrusted keys takes a seeded `IEqualityComparer<T>`.
 
 The Unicode tables of `Std.Text` (general category, case mapping, display width) are
 `static readonly` data that comptime computes from the Unicode data files in `lib/std`, read with
