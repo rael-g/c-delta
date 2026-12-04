@@ -4,7 +4,7 @@ namespace Std;
 
 public static unsafe partial class Directory
 {
-#if OS_WINDOWS || OS_FREESTANDING || OS_WASI || OS_FREEBSD
+#if OS_FREESTANDING || OS_WASI || OS_FREEBSD
     public static Result<Void, IoError> Delete(string path, bool recursive)
     {
         CompileError("Directory.Delete needs Linux or macOS"u8);
@@ -16,7 +16,7 @@ public static unsafe partial class Directory
         CompileError("Directory.Exists needs Linux or macOS"u8);
         return false;
     }
-#else
+#elif !OS_WINDOWS
     [DllImport("c")]
     private static extern int rmdir(byte* path);
 

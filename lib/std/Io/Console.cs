@@ -39,16 +39,25 @@ public static unsafe class Console
 
     public static File OpenStandardInput()
     {
-        return new File { Handle = StandardInput };
+        return new File { Handle = StandardHandle(StandardInput) };
     }
 
     public static File OpenStandardOutput()
     {
-        return new File { Handle = StandardOutput };
+        return new File { Handle = StandardHandle(StandardOutput) };
     }
 
     public static File OpenStandardError()
     {
-        return new File { Handle = StandardError };
+        return new File { Handle = StandardHandle(StandardError) };
+    }
+
+    private static nint StandardHandle(int stream)
+    {
+#if OS_WINDOWS
+        return Win32.GetStdHandle(Win32.FirstStandardHandle - (uint)stream);
+#else
+        return stream;
+#endif
     }
 }

@@ -2,7 +2,7 @@ namespace Std;
 
 public unsafe partial struct File
 {
-#if OS_WINDOWS || OS_FREESTANDING || OS_WASI || OS_FREEBSD
+#if OS_FREESTANDING || OS_WASI || OS_FREEBSD
     public static bool Exists(string path)
     {
         CompileError("File.Exists needs Linux or macOS"u8);
@@ -26,7 +26,7 @@ public unsafe partial struct File
         CompileError("File.GetStatus needs Linux or macOS"u8);
         return default;
     }
-#else
+#elif !OS_WINDOWS
     private const int PermissionMask = 0x1FF;
     private const int TimesPerFile = 2;
     private const int PartsPerTime = 2;

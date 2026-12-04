@@ -43,7 +43,7 @@ public unsafe partial struct File
     private const int CopyBufferSize = 4096;
     private const int MarkLength = 3;
 
-#if OS_WINDOWS || OS_FREESTANDING
+#if OS_FREESTANDING
     public static Result<File, IoError> Open(string path, FileMode mode, FileAccess access)
     {
         CompileError("File needs a POSIX system"u8);
@@ -97,7 +97,7 @@ public unsafe partial struct File
         CompileError("File needs a POSIX system"u8);
         return default;
     }
-#else
+#elif !OS_WINDOWS
     [DllImport("c")]
     private static extern int open(byte* path, int flags, __arglist);
 
@@ -128,34 +128,6 @@ public unsafe partial struct File
         }
 
         return position;
-    }
-
-    public Result<long, IoError> Length()
-    {
-        long position = Seek(0, SeekOrigin.Current).Try();
-        long length = Seek(0, SeekOrigin.End).Try();
-        _ = Seek(position, SeekOrigin.Begin).Try();
-        return length;
-    }
-
-    private static void RequireCompatible(FileMode mode, FileAccess access)
-    {
-        if (mode < FileMode.CreateNew || mode > FileMode.Append || access < FileAccess.Read || access > FileAccess.ReadWrite)
-        {
-            Defect.Illegal("file mode or access is not a member of its enum"u8);
-        }
-
-        bool writes = access != FileAccess.Read;
-        bool needsWrite = mode != FileMode.Open && mode != FileMode.OpenOrCreate;
-        if (needsWrite && !writes)
-        {
-            Defect.Illegal("this file mode needs write access"u8);
-        }
-
-        if (mode == FileMode.Append && access != FileAccess.Write)
-        {
-            Defect.Illegal("append mode excludes read access"u8);
-        }
     }
 
     private static int AccessFlags(FileAccess access) =>
@@ -195,6 +167,56 @@ public unsafe partial struct File
         }
 
         return default;
+    }
+
+    private static Result<File, IoError> OpenWith(string path, int flags)
+    {
+        byte* terminated = stackalloc byte[NativePath.Capacity];
+        NativePath.Terminate(path, terminated).Try();
+        while (true)
+        {
+            int descriptor = open(terminated, flags | CloseOnExecFlag, __arglist(NewFilePermissions));
+            if (descriptor >= 0)
+            {
+                return new File { Handle = descriptor };
+            }
+
+            int code = CInterop.Errno();
+            if (code != Errno.Interrupted)
+            {
+                return Errno.ToError(code);
+            }
+        }
+    }
+#endif
+
+#if !OS_FREESTANDING
+    public Result<long, IoError> Length()
+    {
+        long position = Seek(0, SeekOrigin.Current).Try();
+        long length = Seek(0, SeekOrigin.End).Try();
+        _ = Seek(position, SeekOrigin.Begin).Try();
+        return length;
+    }
+
+    private static void RequireCompatible(FileMode mode, FileAccess access)
+    {
+        if (mode < FileMode.CreateNew || mode > FileMode.Append || access < FileAccess.Read || access > FileAccess.ReadWrite)
+        {
+            Defect.Illegal("file mode or access is not a member of its enum"u8);
+        }
+
+        bool writes = access != FileAccess.Read;
+        bool needsWrite = mode != FileMode.Open && mode != FileMode.OpenOrCreate;
+        if (needsWrite && !writes)
+        {
+            Defect.Illegal("this file mode needs write access"u8);
+        }
+
+        if (mode == FileMode.Append && access != FileAccess.Write)
+        {
+            Defect.Illegal("append mode excludes read access"u8);
+        }
     }
 
     public static Result<Span<byte>, IoError> ReadAllBytes(IAllocator allocator, string path)
@@ -277,26 +299,6 @@ public unsafe partial struct File
         File file = Create(path).Try();
         Defer(() => file.Dispose());
         return file.Send(bytes);
-    }
-
-    private static Result<File, IoError> OpenWith(string path, int flags)
-    {
-        byte* terminated = stackalloc byte[NativePath.Capacity];
-        NativePath.Terminate(path, terminated).Try();
-        while (true)
-        {
-            int descriptor = open(terminated, flags | CloseOnExecFlag, __arglist(NewFilePermissions));
-            if (descriptor >= 0)
-            {
-                return new File { Handle = descriptor };
-            }
-
-            int code = CInterop.Errno();
-            if (code != Errno.Interrupted)
-            {
-                return Errno.ToError(code);
-            }
-        }
     }
 #endif
 

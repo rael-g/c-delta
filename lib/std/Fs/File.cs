@@ -4,7 +4,7 @@ public unsafe partial struct File : IReader, IWriter, IDisposable
 {
     public nint Handle;
 
-#if OS_WINDOWS || OS_FREESTANDING
+#if OS_FREESTANDING
     public Result<int> Read(Span<byte> buffer)
     {
         CompileError("File needs a POSIX system"u8);
@@ -21,7 +21,7 @@ public unsafe partial struct File : IReader, IWriter, IDisposable
     {
         CompileError("File needs a POSIX system"u8);
     }
-#else
+#elif !OS_WINDOWS
     [DllImport("c")]
     private static extern nint read(int descriptor, byte* bytes, nuint count);
 
@@ -30,17 +30,6 @@ public unsafe partial struct File : IReader, IWriter, IDisposable
 
     [DllImport("c")]
     private static extern int close(int descriptor);
-
-    public Result<int> Read(Span<byte> buffer)
-    {
-        return Receive(buffer).Try();
-    }
-
-    public Result Write(ReadOnlySpan<byte> buffer)
-    {
-        Send(buffer).Try();
-        return default;
-    }
 
     private Result<int, IoError> Receive(Span<byte> buffer)
     {
@@ -96,6 +85,19 @@ public unsafe partial struct File : IReader, IWriter, IDisposable
     public void Dispose()
     {
         _ = close((int)Handle);
+    }
+#endif
+
+#if !OS_FREESTANDING
+    public Result<int> Read(Span<byte> buffer)
+    {
+        return Receive(buffer).Try();
+    }
+
+    public Result Write(ReadOnlySpan<byte> buffer)
+    {
+        Send(buffer).Try();
+        return default;
     }
 #endif
 

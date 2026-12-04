@@ -10,11 +10,12 @@ public unsafe partial struct Process : IDisposable
     public int _id;
     public int _exitCode;
     public byte _state;
+    public nint _handle;
 
     private const byte Running = 1;
     private const byte Exited = 2;
 
-#if OS_WINDOWS || OS_FREESTANDING || OS_WASI
+#if OS_FREESTANDING || OS_WASI
     public static Result<Process, IoError> Start(IAllocator allocator, in ProcessStartInfo startInfo, ReadOnlySpan<string> arguments)
     {
         CompileError("Process.Start needs a POSIX system"u8);
@@ -37,7 +38,7 @@ public unsafe partial struct Process : IDisposable
     {
         CompileError("Process.Start needs a POSIX system"u8);
     }
-#else
+#elif !OS_WINDOWS
     private const int StandardStreams = 3;
     private const int PipeEnds = 2;
     private const int ReadEnd = 0;

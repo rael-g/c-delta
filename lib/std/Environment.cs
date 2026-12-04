@@ -1,14 +1,14 @@
 namespace Std;
 
-public static unsafe class Environment
+public static unsafe partial class Environment
 {
-#if OS_WINDOWS || OS_FREESTANDING
+#if OS_FREESTANDING
     public static Result<string?, AllocError> GetEnvironmentVariable(IAllocator allocator, string variable)
     {
         CompileError("Environment needs a POSIX system"u8);
         return default;
     }
-#else
+#elif !OS_WINDOWS
     [DllImport("c")]
     private static extern byte* getenv(byte* name);
 

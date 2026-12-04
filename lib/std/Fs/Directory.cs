@@ -2,7 +2,7 @@ namespace Std;
 
 public static unsafe partial class Directory
 {
-#if OS_WINDOWS || OS_FREESTANDING
+#if OS_FREESTANDING
     public static Result<Void, IoError> CreateDirectory(string path)
     {
         CompileError("Directory needs a POSIX system"u8);
@@ -20,7 +20,7 @@ public static unsafe partial class Directory
         CompileError("Directory needs a POSIX system"u8);
         return default;
     }
-#else
+#elif !OS_WINDOWS
     private const uint NewDirectoryPermissions = 0x1FF;
     private const byte Separator = (byte)'/';
 

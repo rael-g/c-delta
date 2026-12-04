@@ -21,7 +21,9 @@ static class Program
         _ = Console.WriteLine($"{Directory.CreateDirectory("std-directory.tmp/one/two/note").IsError}");
         string start = Directory.GetCurrentDirectory(heap).Try();
         Directory.SetCurrentDirectory(Root).Try();
-        _ = Console.WriteLine($"{File.OpenRead("one/two/note").IsError}");
+        bool readable = File.OpenRead("one/two/note").TryGet(out File reopened, out _);
+        if (readable) reopened.Dispose();
+        _ = Console.WriteLine($"{!readable}");
         Directory.SetCurrentDirectory(start).Try();
         heap.Free(start);
         File.Delete("std-directory.tmp/one/two/note").Try();

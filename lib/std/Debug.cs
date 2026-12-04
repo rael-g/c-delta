@@ -4,10 +4,14 @@ namespace Std;
 
 public static unsafe class Debug
 {
+#if !OS_WINDOWS
     private const int StandardError = 2;
+#endif
 
+#if !OS_WINDOWS
     [DllImport("c")]
     private static extern nint write(int descriptor, byte* bytes, nuint count);
+#endif
 
     [StackTraceHidden]
     public static void Assert(bool condition)
@@ -53,7 +57,12 @@ public static unsafe class Debug
     {
         fixed (byte* bytes = text)
         {
+#if OS_WINDOWS
+            uint written = 0;
+            _ = Win32.WriteFile(Console.OpenStandardError().Handle, bytes, (uint)text.Length, &written, null);
+#else
             _ = write(StandardError, bytes, (nuint)text.Length);
+#endif
         }
     }
 }
