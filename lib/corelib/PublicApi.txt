@@ -193,6 +193,9 @@ public System.Runtime.CompilerServices.CallerFilePathAttribute.CallerFilePathAtt
 public System.Runtime.CompilerServices.CallerLineNumberAttribute.CallerLineNumberAttribute()
 public System.Runtime.CompilerServices.ExtensionAttribute.ExtensionAttribute()
 public System.Runtime.CompilerServices.InlineArrayAttribute.InlineArrayAttribute(int length)
+public System.Runtime.CompilerServices.InterpolatedStringHandlerArgumentAttribute.InterpolatedStringHandlerArgumentAttribute(params string[] arguments)
+public System.Runtime.CompilerServices.InterpolatedStringHandlerArgumentAttribute.InterpolatedStringHandlerArgumentAttribute(string argument)
+public System.Runtime.CompilerServices.InterpolatedStringHandlerAttribute.InterpolatedStringHandlerAttribute()
 public System.Runtime.CompilerServices.SkipLocalsInitAttribute.SkipLocalsInitAttribute()
 public System.Runtime.CompilerServices.TupleElementNamesAttribute.TupleElementNamesAttribute(string[] transformNames)
 public System.Runtime.InteropServices.CLong.CLong(int value)
@@ -475,6 +478,8 @@ public sealed class System.Runtime.CompilerServices.CallerFilePathAttribute
 public sealed class System.Runtime.CompilerServices.CallerLineNumberAttribute
 public sealed class System.Runtime.CompilerServices.ExtensionAttribute
 public sealed class System.Runtime.CompilerServices.InlineArrayAttribute
+public sealed class System.Runtime.CompilerServices.InterpolatedStringHandlerArgumentAttribute
+public sealed class System.Runtime.CompilerServices.InterpolatedStringHandlerAttribute
 public sealed class System.Runtime.CompilerServices.SkipLocalsInitAttribute
 public sealed class System.Runtime.CompilerServices.TupleElementNamesAttribute
 public sealed class System.Runtime.InteropServices.DllImportAttribute
@@ -565,6 +570,7 @@ public string.Enumerator string.GetEnumerator()
 public string[] CDelta.ImportAttribute.Defines { get; set; }
 public string[] CDelta.ImportAttribute.IncludeDirs { get; set; }
 public string[] CDelta.ImportAttribute.Only { get; set; }
+public string[] System.Runtime.CompilerServices.InterpolatedStringHandlerArgumentAttribute.Arguments { get; }
 public struct CDelta.Error
 public struct CDelta.Result
 public struct CDelta.Result<T, E> where E : struct, System.Enum
