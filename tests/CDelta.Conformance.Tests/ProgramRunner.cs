@@ -23,6 +23,7 @@ internal static class ProgramRunner
             RedirectStandardOutput = true,
             RedirectStandardError = true,
             UseShellExecute = false,
+            WorkingDirectory = Path.GetDirectoryName(program),
         };
         foreach (string argument in command.Value.arguments)
         {
