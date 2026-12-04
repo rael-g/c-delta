@@ -222,8 +222,8 @@ that grew is made faster or moved to a later level; no level runs a suite twice.
 Conformance and end to end cases run in parallel, as many at once as the machine has processors.
 Each case builds in its own temporary and intermediate directories and the driver keeps no mutable
 static state, so cases share nothing; the compiler itself stays on one thread
-([Parallelism](#parallelism)). `tests/conformance/run.sh` without options runs what `eng/ci.sh` runs, and
-`--mode`, `--target` and `--filter` narrow it.
+([Parallelism](#parallelism)). `tests/conformance/run.sh` without options runs what `eng/ci.sh`
+runs, and `--mode`, `--target` and `--filter` narrow it.
 
 `eng/setup-dev.sh` sets `core.hooksPath` to `eng/hooks`. The hook runs `eng/ci.sh` in `dev` and
 refuses the push when it fails.
