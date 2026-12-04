@@ -540,6 +540,18 @@ internal sealed class FunctionVerifier(Module module, ModuleStage stage, Functio
         return r.Type;
     }
 
+    private bool AddsConst(TypeId source, TypeId target)
+    {
+        if (source.IsNone || target.IsNone)
+        {
+            return false;
+        }
+
+        TypeNode from = module.Types[source.Index];
+        TypeNode to = module.Types[target.Index];
+        return from.Kind == TypeKind.Ptr && to.Kind == TypeKind.Ptr && from.A == to.A && to.Flags == (from.Flags | TypeFlags.Const);
+    }
+
     private bool ErrorFits(TypeId source, TypeId target)
     {
         if (source == target || KindOf(target) == TypeKind.AnyError)
@@ -1006,7 +1018,7 @@ internal sealed class FunctionVerifier(Module module, ModuleStage stage, Functio
         for (int i = 0; i < r.Args.Count; i++)
         {
             TypeId argument = OperandType(body, body.Args[r.Args.Start + i]);
-            if (i < parameters.Count && argument != parameters[i])
+            if (i < parameters.Count && argument != parameters[i] && !(i == 0 && AddsConst(argument, parameters[i])))
             {
                 Fail("a call argument has the wrong type");
             }
