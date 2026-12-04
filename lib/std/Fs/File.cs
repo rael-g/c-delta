@@ -1,6 +1,6 @@
 namespace Std;
 
-public unsafe struct File : IReader, IWriter, IDisposable
+public unsafe partial struct File : IReader, IWriter, IDisposable
 {
     public nint Handle;
 
@@ -33,6 +33,17 @@ public unsafe struct File : IReader, IWriter, IDisposable
 
     public Result<int> Read(Span<byte> buffer)
     {
+        return Receive(buffer).Try();
+    }
+
+    public Result Write(ReadOnlySpan<byte> buffer)
+    {
+        Send(buffer).Try();
+        return default;
+    }
+
+    private Result<int, IoError> Receive(Span<byte> buffer)
+    {
         if (buffer.Length == 0)
         {
             return 0;
@@ -51,13 +62,13 @@ public unsafe struct File : IReader, IWriter, IDisposable
                 int code = CInterop.Errno();
                 if (code != Errno.Interrupted)
                 {
-                    return Fail(Errno.ToError(code));
+                    return Errno.ToError(code);
                 }
             }
         }
     }
 
-    public Result Write(ReadOnlySpan<byte> buffer)
+    private Result<Void, IoError> Send(ReadOnlySpan<byte> buffer)
     {
         fixed (byte* bytes = buffer)
         {
@@ -74,7 +85,7 @@ public unsafe struct File : IReader, IWriter, IDisposable
                 int code = CInterop.Errno();
                 if (code != Errno.Interrupted)
                 {
-                    return Fail(Errno.ToError(code));
+                    return Errno.ToError(code);
                 }
             }
         }
