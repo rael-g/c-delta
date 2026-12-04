@@ -23,6 +23,8 @@ internal sealed class LocalUses
         if (body.Blocks[block].Terminator is { } terminator)
         {
             uses.Operand(terminator.Operand);
+            uses.Operand(terminator.File);
+            uses.Operand(terminator.Line);
         }
 
         return uses;

@@ -252,7 +252,15 @@ internal sealed class Unroller
                     else
                     {
                         IdRange cases = copier.Cases(ending.Cases, Map);
-                        terminator = ending with { Operand = copier.Operand(Specialize(known, ending.Operand, ending.Span)), Then = Map(ending.Then), Else = Map(ending.Else), Cases = cases };
+                        terminator = ending with
+                        {
+                            Operand = copier.Operand(Specialize(known, ending.Operand, ending.Span)),
+                            File = ending.File.IsNone ? OperandId.None : copier.Operand(Specialize(known, ending.File, ending.Span)),
+                            Line = ending.Line.IsNone ? OperandId.None : copier.Operand(Specialize(known, ending.Line, ending.Span)),
+                            Then = Map(ending.Then),
+                            Else = Map(ending.Else),
+                            Cases = cases,
+                        };
                     }
                 }
 

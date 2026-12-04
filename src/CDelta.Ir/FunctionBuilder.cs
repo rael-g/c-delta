@@ -245,8 +245,10 @@ public sealed class FunctionBuilder(Module module, Body body)
     public void Unreachable(UnreachableMode mode, SourceSpan span) =>
         Terminate(new Terminator(TermKind.Unreachable, OperandId.None, BlockId.None, BlockId.None, IdRange.Empty, mode, span));
 
-    public void Panic(OperandId message, SourceSpan span) =>
-        Terminate(new Terminator(TermKind.Panic, message, BlockId.None, BlockId.None, IdRange.Empty, UnreachableMode.Default, span));
+    public void Panic(OperandId message, SourceSpan span) => Panic(message, OperandId.None, OperandId.None, span);
+
+    public void Panic(OperandId message, OperandId file, OperandId line, SourceSpan span) =>
+        Terminate(new Terminator(TermKind.Panic, message, BlockId.None, BlockId.None, IdRange.Empty, UnreachableMode.Default, span) { File = file, Line = line });
 
     private static Rvalue Blank(RvalueKind kind) =>
         new(kind, 0, ArithMode.Default, OperandId.None, OperandId.None, TypeId.None, CalleeKind.Direct, -1, IdRange.Empty, PlaceId.None, 0);

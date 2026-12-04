@@ -264,12 +264,12 @@ internal static class CPrelude
         """;
 
     public const string PanicWithLibc = """
-        static noreturn void cd_default_panic(const uint8_t* msg, int32_t msg_len, const char* file, int32_t line)
+        static noreturn void cd_default_panic(const uint8_t* msg, int32_t msg_len, const uint8_t* file, int32_t file_len, int32_t line)
         {
             cd_write_text("panic: ");
             cd_@@PACKAGE@@_libc_write_stderr(msg, (size_t)msg_len);
             cd_write_text("\n  at ");
-            cd_write_text(file);
+            cd_@@PACKAGE@@_libc_write_stderr(file, (size_t)file_len);
             cd_write_text(":");
             cd_write_int(line);
             cd_write_text("\n");
@@ -280,11 +280,12 @@ internal static class CPrelude
         """;
 
     public const string PanicWithoutLibc = """
-        static noreturn void cd_default_panic(const uint8_t* msg, int32_t msg_len, const char* file, int32_t line)
+        static noreturn void cd_default_panic(const uint8_t* msg, int32_t msg_len, const uint8_t* file, int32_t file_len, int32_t line)
         {
             (void)msg;
             (void)msg_len;
             (void)file;
+            (void)file_len;
             (void)line;
             __builtin_trap();
         }
@@ -292,15 +293,15 @@ internal static class CPrelude
         """;
 
     public const string PanicDirect = """
-        static noreturn void cd_panic(const uint8_t* msg, int32_t msg_len, const char* file, int32_t line)
+        static noreturn void cd_panic(const uint8_t* msg, int32_t msg_len, const uint8_t* file, int32_t file_len, int32_t line)
         {
-            cd_default_panic(msg, msg_len, file, line);
+            cd_default_panic(msg, msg_len, file, file_len, line);
         }
 
         """;
 
     public const string PanicPrototype = """
-        static noreturn void cd_panic(const uint8_t* msg, int32_t msg_len, const char* file, int32_t line);
+        static noreturn void cd_panic(const uint8_t* msg, int32_t msg_len, const uint8_t* file, int32_t file_len, int32_t line);
 
         """;
 }

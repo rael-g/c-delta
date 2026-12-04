@@ -12,4 +12,7 @@ public static class Reporter
     }
 
     public static void Own() => Report();
+
+    public static void Fail([CallerFilePath] string file = "", [CallerLineNumber] int line = 0) =>
+        throw Panic("\nfailed for the caller"u8, file, line);
 }

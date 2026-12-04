@@ -35,4 +35,6 @@ public static class Intrinsics
     public static Exception Unreachable() => throw null;
 
     public static Exception Panic(ReadOnlySpan<byte> message) => throw null;
+
+    public static Exception Panic(ReadOnlySpan<byte> message, string file, int line) => throw null;
 }

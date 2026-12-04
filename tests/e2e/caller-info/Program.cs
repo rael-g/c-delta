@@ -6,5 +6,6 @@ static class Program
     {
         Reporter.Report();
         Reporter.Own();
+        Reporter.Fail();
     }
 }

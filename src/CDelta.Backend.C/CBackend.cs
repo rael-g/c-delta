@@ -359,7 +359,7 @@ public static class CBackend
                 string lowerBound = signed && bits < 64 ? "v > (" + low + " - 1.0)" : signed ? "v >= " + low : "v > -1.0";
                 text.Append("static inline ").Append(targetC).Append(" cd_f2i_trap_").Append(from).Append('_').Append(to).Append('(').Append(sourceC)
                     .Append(" v, const char* file, int32_t line)\n{\n    if (!(").Append(lowerBound).Append(" && v < ").Append(high)
-                    .Append("))\n    {\n        cd_panic((const uint8_t*)\"float cast out of range\", 23, file, line);\n    }\n    return (").Append(targetC).Append(")v;\n}\n\n");
+                    .Append("))\n    {\n        cd_panic((const uint8_t*)\"float cast out of range\", 23, (const uint8_t*)file, (int32_t)__builtin_strlen(file), line);\n    }\n    return (").Append(targetC).Append(")v;\n}\n\n");
             }
             else
             {
@@ -431,9 +431,9 @@ public static class CBackend
     {
         FunctionDecl function = module.Functions[handler.Index];
         string slice = CTypes.Spell(module, names, module.Params[function.Params.Start].Type);
-        return "static noreturn void cd_panic(const uint8_t* msg, int32_t msg_len, const char* file, int32_t line)\n{\n"
+        return "static noreturn void cd_panic(const uint8_t* msg, int32_t msg_len, const uint8_t* file, int32_t file_len, int32_t line)\n{\n"
             + "    " + slice + " message = { msg, msg_len };\n"
-            + "    " + slice + " path = { (const uint8_t*)file, (int32_t)__builtin_strlen(file) };\n"
+            + "    " + slice + " path = { file, file_len };\n"
             + "    " + names.Function(handler) + "(message, path, line);\n"
             + "    __builtin_trap();\n}\n";
     }

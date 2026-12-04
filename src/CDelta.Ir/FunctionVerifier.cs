@@ -240,6 +240,12 @@ internal sealed class FunctionVerifier(Module module, ModuleStage stage, Functio
                 break;
             default:
                 OperandType(body, terminator.Operand);
+                if (!terminator.File.IsNone)
+                {
+                    OperandType(body, terminator.File);
+                    OperandType(body, terminator.Line);
+                }
+
                 break;
         }
     }
@@ -1183,9 +1189,12 @@ internal sealed class FunctionVerifier(Module module, ModuleStage stage, Functio
         if (body.Blocks[block].Terminator is Terminator terminator)
         {
             _span = terminator.Span;
-            if (!terminator.Operand.IsNone)
+            foreach (OperandId operand in (OperandId[])[terminator.Operand, terminator.File, terminator.Line])
             {
-                ReadOperand(body, terminator.Operand, state, report);
+                if (!operand.IsNone)
+                {
+                    ReadOperand(body, operand, state, report);
+                }
             }
         }
 

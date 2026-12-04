@@ -290,7 +290,13 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
         {
             if (thrown.TargetMethod.Name == "Panic")
             {
-                _f.Panic(Snapshot(LowerValue(thrown.Arguments[0].Value), span), span);
+                var values = new OperandId[] { OperandId.None, OperandId.None, OperandId.None };
+                foreach (IArgumentOperation argument in thrown.Arguments)
+                {
+                    values[argument.Parameter!.Ordinal] = Snapshot(LowerValue(argument.Value), span);
+                }
+
+                _f.Panic(values[0], values[1], values[2], span);
             }
             else
             {
