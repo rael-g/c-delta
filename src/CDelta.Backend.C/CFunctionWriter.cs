@@ -97,6 +97,13 @@ internal sealed partial class CFunctionWriter(
 
     public const string TraceSaveMarker = "@@TRACE_SAVE@@";
 
+    public const string EntryMarker = "@@ENTRY@@";
+
+    private const string EntryName = "main";
+
+    private bool IsProcessEntry() =>
+        _function.Linkage == LinkageKind.Export && _function.Origin.Kind == OriginKind.Synthetic && module.Text(_function.ExportName) == EntryName;
+
     public const string TraceRestoreMarker = "@@TRACE_RESTORE@@";
 
     private static string? InterruptAttributeText(Module module, FunctionDecl function) =>
@@ -126,6 +133,12 @@ internal sealed partial class CFunctionWriter(
                 _text.Append(Indent).Append(CTypes.Spell(module, names, type)).Append(' ').Append(_locals[i])
                     .Append(unread[i] ? " CD_UNUSED" : string.Empty).Append(";\n");
             }
+        }
+
+        if (IsProcessEntry())
+        {
+            state.HasEntry = true;
+            _text.Append(Indent).Append(EntryMarker).Append('\n');
         }
 
         if (IrTypes.InterruptKindOf(module, _function) is not null)

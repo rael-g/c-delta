@@ -154,7 +154,27 @@ internal static class CPrelude
 
         """;
 
+    public const string EntryProtocol = """
+        void cd_@@PACKAGE@@_libc_ignore_broken_pipe(void);
+
+        """;
+
+    public const string EntryUnit = """
+
+        void cd_@@PACKAGE@@_libc_ignore_broken_pipe(void)
+        {
+        #ifdef SIGPIPE
+            signal(SIGPIPE, SIG_IGN);
+        #endif
+        }
+
+        """;
+
+    public const string EntryCall = "cd_@@PACKAGE@@_libc_ignore_broken_pipe();";
+
     public const string LibcUnit = """
+        #define _POSIX_C_SOURCE 200809L
+        #include <signal.h>
         #include <stdint.h>
         #include <stddef.h>
         #include <stdnoreturn.h>

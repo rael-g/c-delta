@@ -25,4 +25,6 @@ internal sealed class CEmitState
     public SortedSet<int> ErrorFromEnums { get; } = [];
 
     public SortedSet<int> ErrorToEnums { get; } = [];
+
+    public bool HasEntry { get; set; }
 }

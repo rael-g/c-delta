@@ -10,6 +10,8 @@
 #define CD_UNUSED
 #endif
 
+void cd_golden_libc_ignore_broken_pipe(void);
+
 void cd_golden_libc_write_stderr(const uint8_t* bytes, size_t length);
 noreturn void cd_golden_libc_abort(void);
 
@@ -95,6 +97,7 @@ int main(int argc CD_UNUSED, char** argv CD_UNUSED)
 {
     int32_t t2;
     int t3;
+    cd_golden_libc_ignore_broken_pipe();
     t2 = cd_Sample_Program_Main();
     t3 = (int)t2;
     return t3;

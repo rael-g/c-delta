@@ -68,6 +68,12 @@ public static class CBackend
             }
         }
 
+        bool entry = state.HasEntry && options.LinkLibC;
+        if (entry)
+        {
+            text.Append('\n').Append(Packaged(CPrelude.EntryProtocol, options));
+        }
+
         bool defaultPanic = state.UsesPanic && handler is null;
         bool report = state.UsesReport && options.LinkLibC;
         bool tracePrinted = state.UsesTracePrint && options.LinkLibC;
@@ -230,9 +236,12 @@ public static class CBackend
         }
 
         text.Append(definitions.ToString()
+            .Replace("    " + CFunctionWriter.EntryMarker + "\n", entry ? "    " + Packaged(CPrelude.EntryCall, options) + "\n" : string.Empty)
             .Replace(CFunctionWriter.TraceSaveMarker, state.UsesTrace ? "uint32_t cd_trace_saved = cd_trace_len;" : string.Empty)
             .Replace(CFunctionWriter.TraceRestoreMarker, state.UsesTrace ? "cd_trace_len = cd_trace_saved;" : string.Empty));
-        string? libc = (defaultPanic || report || tracePrinted) && options.LinkLibC ? Packaged(CPrelude.LibcUnit, options) : null;
+        string? libc = (defaultPanic || report || tracePrinted || entry) && options.LinkLibC
+            ? Packaged(CPrelude.LibcUnit + (entry ? CPrelude.EntryUnit : string.Empty), options)
+            : null;
         return new CBackendOutput(text.ToString(), libc, CHeaderWriter.Write(module, names, options.PackageName, options.DependencyMajors));
     }
 
