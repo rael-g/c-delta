@@ -15,6 +15,11 @@ internal static class Program
 
     private static int Main(string[] args)
     {
+        if (args is ["add" or "remove", ..])
+        {
+            return DependencyCommand.Run(new ProcessRunner(), args, Directory.GetCurrentDirectory());
+        }
+
         CommandLine? command = CommandLineParser.Parse(args);
         if (command is null)
         {

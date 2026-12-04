@@ -30,28 +30,45 @@ internal static partial class SourceCache
             return content;
         }
 
+        string? fetched = Store(runner, reference.Url!, cache, hash, out string actual, out string? failure);
+        if (failure is not null)
+        {
+            Report(diagnostics, DiagnosticCode.CD0001, referrer, "the SourceReference " + reference.Name + " could not be fetched: " + failure);
+        }
+        else if (fetched is null)
+        {
+            Report(diagnostics, DiagnosticCode.CD0010, referrer, reference.Name + " has the hash " + actual);
+        }
+
+        return fetched;
+    }
+
+    public static string? Add(IProcessRunner runner, string url, Func<string, string?> environment, out string hash, out string? failure) =>
+        Store(runner, url, Path.Combine(BuildPaths.CacheRoot(environment), CacheDirectory), null, out hash, out failure);
+
+    private static string? Store(IProcessRunner runner, string url, string cache, string? expected, out string actual, out string? failure)
+    {
+        actual = string.Empty;
         string work = Path.Combine(cache, Path.GetRandomFileName());
         string unpacked = Path.Combine(work, "content");
         Directory.CreateDirectory(unpacked);
         try
         {
-            string url = reference.Url!;
             bool commit = url.StartsWith(GitPrefix, StringComparison.Ordinal);
-            string? failure = commit ? Checkout(runner, url[GitPrefix.Length..], unpacked) : Unpack(runner, url, work, unpacked);
+            failure = commit ? Checkout(runner, url[GitPrefix.Length..], unpacked) : Unpack(runner, url, work, unpacked);
             if (failure is not null)
             {
-                Report(diagnostics, DiagnosticCode.CD0001, referrer, "the SourceReference " + reference.Name + " could not be fetched: " + failure);
                 return null;
             }
 
             string root = commit ? unpacked : ContentRoot(unpacked);
-            string actual = ContentHash.Of(root);
-            if (actual != hash)
+            actual = ContentHash.Of(root);
+            if (expected is not null && actual != expected)
             {
-                Report(diagnostics, DiagnosticCode.CD0010, referrer, reference.Name + " has the hash " + actual);
                 return null;
             }
 
+            string content = Path.Combine(cache, actual);
             try
             {
                 Directory.Move(root, content);
@@ -66,6 +83,14 @@ internal static partial class SourceCache
         {
             Discard(work);
         }
+    }
+
+    public static string NameOf(string url)
+    {
+        string address = url.Split(CommitSeparator)[0].TrimEnd('/');
+        string file = address[(address.LastIndexOf('/') + 1)..];
+        string? extension = _tarExtensions.Append(ZipExtension).Append(GitMetadata).FirstOrDefault(known => file.EndsWith(known, StringComparison.Ordinal));
+        return extension is null ? file : file[..^extension.Length];
     }
 
     private static string ContentRoot(string unpacked)

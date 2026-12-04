@@ -1,0 +1,253 @@
+using System.Xml.Linq;
+using CDelta.Diagnostics;
+using CDelta.Toolchain;
+
+namespace CDelta.Driver;
+
+public sealed class DependencyEditor(IProcessRunner runner, Func<string, string?> environment, Func<string, string?> find)
+{
+    private const string ProjectPattern = "*.csproj";
+    private const string UrlMark = "://";
+    private const char VersionSeparator = '@';
+    private const string ItemGroup = "ItemGroup";
+    private const string Include = "Include";
+    private const string PackageReference = "PackageReference";
+    private const string ProjectReference = "ProjectReference";
+    private const string SourceReferenceItem = "SourceReference";
+    private const string NativeLibraryItem = "NativeLibrary";
+    private const string IncludeDirectory = "CIncludeDir";
+    private const string CSource = "CSource";
+    private const string CppSource = "CppSource";
+    private const string AsmSource = "AsmSource";
+    private const string PkgConfigProgram = "pkg-config";
+    private const string Indent = "  ";
+
+    private static readonly Dictionary<string, string> _sourceItems = new(StringComparer.OrdinalIgnoreCase)
+    {
+        [".c"] = CSource,
+        [".cpp"] = CppSource,
+        [".cc"] = CppSource,
+        [".cxx"] = CppSource,
+        [".s"] = AsmSource,
+    };
+
+    private static readonly string[] _headerExtensions = [".h", ".hpp", ".hh", ".hxx"];
+
+    private static readonly string[] _removable =
+        [PackageReference, ProjectReference, SourceReferenceItem, NativeLibraryItem, IncludeDirectory, CSource, CppSource, AsmSource];
+
+    public DiagnosticBag Diagnostics { get; } = new();
+
+    public bool Add(string directory, string dependency, bool system, string? linkage, string? name)
+    {
+        if (Project(directory) is not { } project)
+        {
+            return false;
+        }
+
+        if (system)
+        {
+            return AddSystem(project, dependency, linkage);
+        }
+
+        if (dependency.Contains(UrlMark, StringComparison.Ordinal))
+        {
+            return AddUrl(project, dependency, linkage, name);
+        }
+
+        string full = Path.GetFullPath(dependency, directory);
+        string relative = Relative(directory, full);
+        if (Directory.Exists(full))
+        {
+            return AddDirectory(project, full, relative, linkage, name);
+        }
+
+        if (_sourceItems.TryGetValue(Path.GetExtension(dependency), out string? item) && (File.Exists(full) || dependency.Contains('*')))
+        {
+            return Write(project, item, relative, []);
+        }
+
+        int at = dependency.IndexOf(VersionSeparator);
+        if (at > 0 && !dependency.Contains('/'))
+        {
+            return AddPackage(project, dependency[..at], dependency[(at + 1)..], linkage);
+        }
+
+        return Fail(project, dependency + " is not a package, a URL, a source file or a directory");
+    }
+
+    public bool Remove(string directory, string dependency)
+    {
+        if (Project(directory) is not { } project)
+        {
+            return false;
+        }
+
+        var document = XDocument.Load(project, LoadOptions.PreserveWhitespace);
+        string relative = Relative(directory, Path.GetFullPath(dependency, directory));
+        List<XElement> matching =
+        [
+            .. document.Root!.Elements(ItemGroup).Elements()
+                .Where(element => _removable.Contains(element.Name.LocalName)
+                    && new[] { element.Attribute(Include)?.Value, element.Attribute("Path")?.Value }
+                        .Any(value => value is not null && (value == dependency || Normalized(value) == relative))),
+        ];
+        if (matching.Count == 0)
+        {
+            return Fail(project, "no item of the project names " + dependency);
+        }
+
+        foreach (XElement element in matching)
+        {
+            XElement group = element.Parent!;
+            Detach(element);
+            if (!group.HasElements)
+            {
+                Detach(group);
+            }
+        }
+
+        Save(document, project);
+        return true;
+    }
+
+    private static string Normalized(string path) => path.Replace('\\', '/').TrimEnd('/');
+
+    private static string Relative(string directory, string full) => Normalized(Path.GetRelativePath(directory, full));
+
+    private static void Detach(XElement element)
+    {
+        if (element.PreviousNode is XText text && string.IsNullOrWhiteSpace(text.Value))
+        {
+            text.Remove();
+        }
+
+        element.Remove();
+    }
+
+    private static void Save(XDocument document, string project) => File.WriteAllText(
+        project,
+        (document.Declaration is { } declaration ? declaration + "\n" : string.Empty) + document.ToString(SaveOptions.DisableFormatting).TrimEnd() + "\n");
+
+    private static bool Write(string project, string item, string include, IReadOnlyList<(string Name, string? Value)> metadata)
+    {
+        var document = XDocument.Load(project, LoadOptions.PreserveWhitespace);
+        var element = new XElement(item, new XAttribute(Include, include));
+        foreach ((string name, string? value) in metadata)
+        {
+            if (value is not null)
+            {
+                element.SetAttributeValue(name, value);
+            }
+        }
+
+        XElement root = document.Root!;
+        XElement? last = root.Elements(ItemGroup).Where(group => group.Attribute("Condition") is null).Elements(item).LastOrDefault();
+        if (last is not null)
+        {
+            last.AddAfterSelf(new XText("\n" + Indent + Indent), element);
+        }
+        else
+        {
+            var group = new XElement(ItemGroup, new XText("\n" + Indent + Indent), element, new XText("\n" + Indent));
+            XElement? targets = root.Elements("Import").LastOrDefault(import => import.ElementsBeforeSelf("PropertyGroup").Any());
+            if (targets is not null)
+            {
+                targets.AddBeforeSelf(group, new XText("\n\n" + Indent));
+            }
+            else
+            {
+                if (root.LastNode is XText trailing && string.IsNullOrWhiteSpace(trailing.Value))
+                {
+                    trailing.Remove();
+                }
+
+                root.Add(new XText("\n\n" + Indent), group, new XText("\n\n"));
+            }
+        }
+
+        Save(document, project);
+        return true;
+    }
+
+    private string? Project(string directory)
+    {
+        if (Directory.GetFiles(directory, ProjectPattern) is [var only])
+        {
+            return only;
+        }
+
+        Fail(directory, "the directory needs exactly one project file");
+        return null;
+    }
+
+    private bool AddSystem(string project, string name, string? linkage)
+    {
+        if (find(PkgConfigProgram) is not { } program || runner.Run(program, ["--exists", name]).ExitCode != 0)
+        {
+            return Fail(project, "pkg-config does not find " + name);
+        }
+
+        return Write(project, NativeLibraryItem, name, [("PkgConfig", name), ("Linkage", linkage)]);
+    }
+
+    private bool AddUrl(string project, string url, string? linkage, string? name)
+    {
+        if (SourceCache.Add(runner, url, environment, out string hash, out string? failure) is null)
+        {
+            return Fail(project, url + " could not be fetched: " + failure);
+        }
+
+        return Write(project, SourceReferenceItem, name ?? SourceCache.NameOf(url), [("Url", url), ("Hash", hash), ("Linkage", linkage)]);
+    }
+
+    private bool AddDirectory(string project, string full, string relative, string? linkage, string? name)
+    {
+        if (Directory.GetFiles(full, ProjectPattern) is [var referenced])
+        {
+            return Write(project, ProjectReference, Relative(Path.GetDirectoryName(project)!, referenced), [("Linkage", linkage)]);
+        }
+
+        List<string> extensions = [.. Directory.EnumerateFiles(full, "*", SearchOption.AllDirectories).Select(Path.GetExtension).OfType<string>()];
+        if (extensions.Any(_sourceItems.ContainsKey))
+        {
+            return Write(project, SourceReferenceItem, name ?? Path.GetFileName(full), [("Path", relative), ("Linkage", linkage)]);
+        }
+
+        if (extensions.Any(extension => _headerExtensions.Contains(extension, StringComparer.OrdinalIgnoreCase)))
+        {
+            return Write(project, IncludeDirectory, relative, []);
+        }
+
+        return Fail(project, relative + " holds no project file, C source or header");
+    }
+
+    private bool AddPackage(string project, string name, string version, string? linkage)
+    {
+        ToolResult added = runner.Run("dotnet", ["add", project, "package", name, "--version", version]);
+        if (added.ExitCode != 0)
+        {
+            return Fail(project, "dotnet add package failed: " + added.StandardOutput.Trim() + added.StandardError.Trim());
+        }
+
+        if (linkage is null)
+        {
+            return true;
+        }
+
+        var document = XDocument.Load(project, LoadOptions.PreserveWhitespace);
+        foreach (XElement element in document.Root!.Elements(ItemGroup).Elements(PackageReference).Where(element => element.Attribute(Include)?.Value == name))
+        {
+            element.SetAttributeValue("Linkage", linkage);
+        }
+
+        Save(document, project);
+        return true;
+    }
+
+    private bool Fail(string path, string note)
+    {
+        Diagnostics.Add(DiagnosticCode.CD0001, new Location(path, 0, 0), new Note(null, note));
+        return false;
+    }
+}
