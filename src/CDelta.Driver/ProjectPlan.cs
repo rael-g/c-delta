@@ -27,7 +27,8 @@ public sealed record ProjectPlan(
     bool IsTestProject = false,
     IReadOnlyList<(string Path, string Linkage)>? ProjectReferences = null,
     IReadOnlyList<string>? References = null,
-    IReadOnlyList<ProjectPlan>? Dependencies = null)
+    IReadOnlyList<ProjectPlan>? Dependencies = null,
+    string? AllocationPanics = null)
 {
     public string Directory => System.IO.Path.GetDirectoryName(ProjectPath)!;
 }

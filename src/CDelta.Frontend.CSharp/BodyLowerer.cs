@@ -1830,7 +1830,7 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
         var declared = new ComptimeRegion(flow.Symbol, _cfg.GetAnonymousFunctionControlFlowGraph(flow), captures, owner, key);
         IReadOnlyList<string> typeParameters = CSharpFrontend.TypeParameterNames(owner);
         FunctionId function = frontend.DeclareRegion(declared, key, typeParameters, location);
-        frontend.CopyQuota(owner, function);
+        frontend.CopyCompilerAttributes(owner, function);
         RvalueId value = _f.Comptime(
             function,
             [.. captures.Select(captured => _f.Copy(_f.LocalPlace(_locals[captured])))],

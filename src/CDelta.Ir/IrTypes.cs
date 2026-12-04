@@ -8,9 +8,24 @@ public static class IrTypes
 
     public const string InterruptKindArgument = "kind";
 
+    public const string AllocationPanicAttribute = "cdelta.AllocationPanic";
+
     public const string ComptimeQuotaAttribute = "cdelta.ComptimeQuota";
 
     public const string ComptimeQuotaArgument = "branches";
+
+    public static bool PanicsOnAllocation(Module module, FunctionDecl function)
+    {
+        for (int i = 0; i < function.Attributes.Count; i++)
+        {
+            if (module.Text(module.Attributes[function.Attributes.Start + i].Name) == AllocationPanicAttribute)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     public static int? InterruptKindOf(Module module, FunctionDecl function) =>
         IntegerArgument(module, function, InterruptAttribute, InterruptKindArgument);

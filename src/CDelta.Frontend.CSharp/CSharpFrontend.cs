@@ -421,8 +421,13 @@ public sealed class CSharpFrontend : IBodyProvider
         return ZeroConstant(type);
     }
 
-    internal void CopyQuota(IMethodSymbol method, FunctionId function)
+    internal void CopyCompilerAttributes(IMethodSymbol method, FunctionId function)
     {
+        if (method.GetAttributes().Any(item => item.AttributeClass?.ToDisplayString() == "CDelta.AllocationPanicAttribute"))
+        {
+            Builder.AddMarkerAttribute(function, IrTypes.AllocationPanicAttribute);
+        }
+
         AttributeData? quota = method.GetAttributes().FirstOrDefault(item => item.AttributeClass?.ToDisplayString() == "CDelta.ComptimeQuotaAttribute");
         if (quota is { ConstructorArguments: [{ Value: int branches }] })
         {
@@ -966,7 +971,7 @@ public sealed class CSharpFrontend : IBodyProvider
             module.Functions[id.Index] = module.Functions[id.Index] with { MacroTemplate = macroTemplate };
         }
 
-        CopyQuota(method, id);
+        CopyCompilerAttributes(method, id);
         if (interrupt is { ConstructorArguments: [{ Value: int kind }] })
         {
             Builder.SetAttributeArguments(

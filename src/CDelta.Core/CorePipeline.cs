@@ -12,6 +12,11 @@ public static class CorePipeline
         DllImportPass.Run(instantiated, diagnostics);
         InterruptPass.Run(instantiated, options.Target.Triple, diagnostics);
         SectionPass.Run(instantiated, options.Target.Triple, diagnostics);
+        if (options.DeniesAllocationPanics)
+        {
+            AllocationPanicPass.Run(instantiated, diagnostics);
+        }
+
         if (diagnostics.HasError)
         {
             return null;

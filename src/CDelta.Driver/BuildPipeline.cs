@@ -96,6 +96,19 @@ public sealed class BuildPipeline(IProcessRunner runner, Func<string, string?> e
 
         ProjectPlan? plan = options.Plan;
         bool test = options.IsTest || plan?.IsTestProject == true;
+        bool? denied = plan?.AllocationPanics switch
+        {
+            null => BuildSymbols.IsFreestanding(target),
+            "Allow" => false,
+            "Deny" => true,
+            _ => null,
+        };
+        if (denied is not { } deniesAllocationPanics)
+        {
+            diagnostics.Add(DiagnosticCode.CD0001, new Location("cdc", 0, 0), new Note(null, "unknown AllocationPanics " + plan!.AllocationPanics));
+            return null;
+        }
+
         string? packageName = plan?.PackageName ?? PackageNames.Derive(Path.GetFileNameWithoutExtension(sources[0].FullPath));
         if (packageName is null)
         {
@@ -151,7 +164,7 @@ public sealed class BuildPipeline(IProcessRunner runner, Func<string, string?> e
         }
 
         var bodies = new CachingBodyProvider(frontend, frontend.Builder);
-        Module? final = CorePipeline.Run(frontend.Module, bodies, new CoreOptions(mode, targetData, BuildOptions: Merged(plan?.BuildOptions, options.BuildOptions), PackageRoot: plan?.Directory ?? Path.GetDirectoryName(sources[0].FullPath)!, IsTest: test), diagnostics);
+        Module? final = CorePipeline.Run(frontend.Module, bodies, new CoreOptions(mode, targetData, BuildOptions: Merged(plan?.BuildOptions, options.BuildOptions), PackageRoot: plan?.Directory ?? Path.GetDirectoryName(sources[0].FullPath)!, IsTest: test, DeniesAllocationPanics: deniesAllocationPanics), diagnostics);
         DumpIr(options, intermediate, frontend.Module, final);
         if (final is null)
         {

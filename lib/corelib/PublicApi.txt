@@ -105,6 +105,7 @@ public (T1, T2, T3, T4, T5)
 public (T1, T2, T3, T4, T5, T6)
 public (T1, T2, T3, T4, T5, T6, T7)
 public CDelta.AlignAttribute.AlignAttribute(int bytes)
+public CDelta.AllocationPanicAttribute.AllocationPanicAttribute()
 public CDelta.BitsAttribute.BitsAttribute(int width)
 public CDelta.CMacroAttribute.CMacroAttribute()
 public CDelta.CMacroAttribute.CMacroAttribute(string template)
@@ -441,6 +442,7 @@ public ref readonly T System.ReadOnlySpan<T>.GetPinnableReference()
 public ref readonly T System.ReadOnlySpan<T>.this[int index] { get; }
 public sbyte : interface System.Numerics.INumber<sbyte>, interface System.Numerics.INumberBase<sbyte>, interface System.Numerics.IAdditionOperators<sbyte, sbyte, sbyte>, interface System.Numerics.ISubtractionOperators<sbyte, sbyte, sbyte>, interface System.Numerics.IMultiplyOperators<sbyte, sbyte, sbyte>, interface System.Numerics.IDivisionOperators<sbyte, sbyte, sbyte>, interface System.Numerics.IEqualityOperators<sbyte, sbyte, bool>, interface System.Numerics.IAdditiveIdentity<sbyte, sbyte>, interface System.Numerics.IMultiplicativeIdentity<sbyte, sbyte>, interface System.Numerics.IComparisonOperators<sbyte, sbyte, bool>
 public sealed class CDelta.AlignAttribute
+public sealed class CDelta.AllocationPanicAttribute
 public sealed class CDelta.BitsAttribute
 public sealed class CDelta.CMacroAttribute
 public sealed class CDelta.CNameAttribute

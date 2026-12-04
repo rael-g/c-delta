@@ -458,6 +458,12 @@ public sealed class ModuleBuilder(Module module)
             Attributes = AppendAttribute(Module.Functions[id.Index].Attributes, name, [(argument, IntConstant(Primitive(TypeKind.I32), value))]),
         };
 
+    public void AddMarkerAttribute(FunctionId id, string name) =>
+        Module.Functions[id.Index] = Module.Functions[id.Index] with
+        {
+            Attributes = AppendAttribute(Module.Functions[id.Index].Attributes, name, []),
+        };
+
     public static string? DocOf(Module module, IdRange attributes)
     {
         for (int i = 0; i < attributes.Count; i++)
