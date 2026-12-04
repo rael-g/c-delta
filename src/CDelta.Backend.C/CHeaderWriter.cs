@@ -105,16 +105,7 @@ internal static partial class CHeaderWriter
         text.Append(" */\n");
     }
 
-    private static string Guard(string packageName)
-    {
-        var text = new StringBuilder();
-        foreach (char c in packageName)
-        {
-            text.Append(char.IsAsciiLetterOrDigit(c) ? char.ToUpperInvariant(c) : '_');
-        }
-
-        return text.Append(GuardSuffix).ToString();
-    }
+    private static string Guard(string packageName) => CNames.EscapePackage(packageName) + GuardSuffix;
 
     private static void WriteEnum(Module module, CNames names, EnumId id, StringBuilder text)
     {

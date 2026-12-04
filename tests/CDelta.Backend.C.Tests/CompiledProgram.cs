@@ -13,6 +13,8 @@ internal static class CompiledProgram
 {
     private const string HostTarget = "x86_64-linux-gnu";
 
+    private const string PackageName = "golden";
+
     public static Module Final(Module lowered, BuildMode mode)
     {
         TargetTable.TryGet(HostTarget, out Target target);
@@ -23,14 +25,14 @@ internal static class CompiledProgram
     }
 
     public static string Generate(Module final, bool lineDirectives) =>
-        CBackend.Generate(final, new BackendOptions(lineDirectives, true)).Program.Replace(GoldenFile.RepositoryRoot(), "$ROOT");
+        CBackend.Generate(final, new BackendOptions(lineDirectives, true, PackageName: PackageName)).Program.Replace(GoldenFile.RepositoryRoot(), "$ROOT");
 
     public static (int ExitCode, string Error) Run(Module final, OptimizeMode mode)
     {
         string directory = Directory.CreateTempSubdirectory("cdelta-backend").FullName;
         try
         {
-            CBackendOutput generated = CBackend.Generate(final, new BackendOptions(false, true));
+            CBackendOutput generated = CBackend.Generate(final, new BackendOptions(false, true, PackageName: PackageName));
             var sources = new List<string>();
             File.WriteAllText(Path.Combine(directory, "program.c"), generated.Program);
             sources.Add(Path.Combine(directory, "program.c"));

@@ -146,9 +146,11 @@ internal static class CPrelude
 
         """;
 
+    public const string PackageMarker = "@@PACKAGE@@";
+
     public const string LibcProtocol = """
-        void cd_libc_write_stderr(const uint8_t* bytes, size_t length);
-        noreturn void cd_libc_abort(void);
+        void cd_@@PACKAGE@@_libc_write_stderr(const uint8_t* bytes, size_t length);
+        noreturn void cd_@@PACKAGE@@_libc_abort(void);
 
         """;
 
@@ -159,12 +161,12 @@ internal static class CPrelude
         #include <stdio.h>
         #include <stdlib.h>
 
-        void cd_libc_write_stderr(const uint8_t* bytes, size_t length)
+        void cd_@@PACKAGE@@_libc_write_stderr(const uint8_t* bytes, size_t length)
         {
             fwrite(bytes, 1, length, stderr);
         }
 
-        noreturn void cd_libc_abort(void)
+        noreturn void cd_@@PACKAGE@@_libc_abort(void)
         {
             abort();
         }
@@ -226,7 +228,7 @@ internal static class CPrelude
                 length++;
             }
 
-            cd_libc_write_stderr((const uint8_t*)text, length);
+            cd_@@PACKAGE@@_libc_write_stderr((const uint8_t*)text, length);
         }
 
         static void cd_write_int(int32_t value)
@@ -244,7 +246,7 @@ internal static class CPrelude
                 digits[--position] = '-';
             }
 
-            cd_libc_write_stderr((const uint8_t*)(digits + position), (size_t)(16 - position));
+            cd_@@PACKAGE@@_libc_write_stderr((const uint8_t*)(digits + position), (size_t)(16 - position));
         }
 
         """;
@@ -253,7 +255,7 @@ internal static class CPrelude
         static void cd_report_error(const uint8_t* name, int32_t len)
         {
             cd_write_text("error: ");
-            cd_libc_write_stderr(name, (size_t)len);
+            cd_@@PACKAGE@@_libc_write_stderr(name, (size_t)len);
             cd_write_text("\n");
             cd_trace_print();
         }
@@ -264,14 +266,14 @@ internal static class CPrelude
         static noreturn void cd_default_panic(const uint8_t* msg, int32_t msg_len, const char* file, int32_t line)
         {
             cd_write_text("panic: ");
-            cd_libc_write_stderr(msg, (size_t)msg_len);
+            cd_@@PACKAGE@@_libc_write_stderr(msg, (size_t)msg_len);
             cd_write_text("\n  at ");
             cd_write_text(file);
             cd_write_text(":");
             cd_write_int(line);
             cd_write_text("\n");
             @@TRACE_CALL@@
-            cd_libc_abort();
+            cd_@@PACKAGE@@_libc_abort();
         }
 
         """;

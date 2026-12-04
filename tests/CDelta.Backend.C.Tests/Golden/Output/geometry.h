@@ -1,5 +1,5 @@
-#ifndef GEOMETRY_H
-#define GEOMETRY_H
+#ifndef geometry_H
+#define geometry_H
 
 #include <stdint.h>
 #include <stddef.h>

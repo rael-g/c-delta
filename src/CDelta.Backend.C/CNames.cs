@@ -158,6 +158,13 @@ internal sealed class CNames
         return text.ToString();
     }
 
+    public static string EscapePackage(string packageName)
+    {
+        var text = new StringBuilder();
+        AppendEscaped(text, packageName);
+        return text.ToString();
+    }
+
     private static string Mangle(string path)
     {
         var text = new StringBuilder();
@@ -169,19 +176,24 @@ internal sealed class CNames
                 text.Append('_');
             }
 
-            foreach (char c in segments[s])
-            {
-                if (c is >= 'a' and <= 'z' or >= 'A' and <= 'Z' or >= '0' and <= '9')
-                {
-                    text.Append(c);
-                }
-                else
-                {
-                    text.Append("_x").Append(((int)c).ToString("X2"));
-                }
-            }
+            AppendEscaped(text, segments[s]);
         }
 
         return text.ToString();
+    }
+
+    private static void AppendEscaped(StringBuilder text, string part)
+    {
+        foreach (char c in part)
+        {
+            if (char.IsAsciiLetterOrDigit(c))
+            {
+                text.Append(c);
+            }
+            else
+            {
+                text.Append("_x").Append(((int)c).ToString("X2"));
+            }
+        }
     }
 }

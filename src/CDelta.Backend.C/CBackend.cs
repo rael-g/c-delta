@@ -73,23 +73,23 @@ public static class CBackend
         bool tracePrinted = state.UsesTracePrint && options.LinkLibC;
         if (options.LinkLibC && (defaultPanic || report || tracePrinted))
         {
-            text.Append('\n').Append(CPrelude.LibcProtocol).Append('\n').Append(CPrelude.LibcWriters);
+            text.Append('\n').Append(Packaged(CPrelude.LibcProtocol, options)).Append('\n').Append(Packaged(CPrelude.LibcWriters, options));
             if (state.UsesTrace)
             {
-                text.Append(CPrelude.TracePrint);
+                text.Append(Packaged(CPrelude.TracePrint, options));
             }
         }
 
         if (report)
         {
-            text.Append('\n').Append(CPrelude.ReportError);
+            text.Append('\n').Append(Packaged(CPrelude.ReportError, options));
         }
 
         if (defaultPanic)
         {
             if (options.LinkLibC)
             {
-                string withLibc = CPrelude.PanicWithLibc
+                string withLibc = Packaged(CPrelude.PanicWithLibc, options)
                     .Replace("    @@TRACE_CALL@@\n", state.UsesTrace ? "    cd_trace_print();\n" : string.Empty);
                 text.Append('\n').Append(withLibc);
             }
@@ -232,9 +232,12 @@ public static class CBackend
         text.Append(definitions.ToString()
             .Replace(CFunctionWriter.TraceSaveMarker, state.UsesTrace ? "uint32_t cd_trace_saved = cd_trace_len;" : string.Empty)
             .Replace(CFunctionWriter.TraceRestoreMarker, state.UsesTrace ? "cd_trace_len = cd_trace_saved;" : string.Empty));
-        string? libc = (defaultPanic || report || tracePrinted) && options.LinkLibC ? CPrelude.LibcUnit : null;
+        string? libc = (defaultPanic || report || tracePrinted) && options.LinkLibC ? Packaged(CPrelude.LibcUnit, options) : null;
         return new CBackendOutput(text.ToString(), libc, CHeaderWriter.Write(module, names, options.PackageName));
     }
+
+    private static string Packaged(string template, BackendOptions options) =>
+        template.Replace(CPrelude.PackageMarker, CNames.EscapePackage(options.PackageName));
 
     private static List<GlobalId> ReferencedFirst(Module module)
     {

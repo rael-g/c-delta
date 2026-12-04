@@ -10,8 +10,8 @@
 #define CD_UNUSED
 #endif
 
-void cd_libc_write_stderr(const uint8_t* bytes, size_t length);
-noreturn void cd_libc_abort(void);
+void cd_golden_libc_write_stderr(const uint8_t* bytes, size_t length);
+noreturn void cd_golden_libc_abort(void);
 
 static void cd_write_text(const char* text)
 {
@@ -21,7 +21,7 @@ static void cd_write_text(const char* text)
         length++;
     }
 
-    cd_libc_write_stderr((const uint8_t*)text, length);
+    cd_golden_libc_write_stderr((const uint8_t*)text, length);
 }
 
 static void cd_write_int(int32_t value)
@@ -39,19 +39,19 @@ static void cd_write_int(int32_t value)
         digits[--position] = '-';
     }
 
-    cd_libc_write_stderr((const uint8_t*)(digits + position), (size_t)(16 - position));
+    cd_golden_libc_write_stderr((const uint8_t*)(digits + position), (size_t)(16 - position));
 }
 
 static noreturn void cd_default_panic(const uint8_t* msg, int32_t msg_len, const char* file, int32_t line)
 {
     cd_write_text("panic: ");
-    cd_libc_write_stderr(msg, (size_t)msg_len);
+    cd_golden_libc_write_stderr(msg, (size_t)msg_len);
     cd_write_text("\n  at ");
     cd_write_text(file);
     cd_write_text(":");
     cd_write_int(line);
     cd_write_text("\n");
-    cd_libc_abort();
+    cd_golden_libc_abort();
 }
 
 static noreturn void cd_panic(const uint8_t* msg, int32_t msg_len, const char* file, int32_t line)
