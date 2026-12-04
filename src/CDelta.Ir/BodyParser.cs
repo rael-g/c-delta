@@ -202,16 +202,7 @@ internal sealed class BodyParser(
                 return;
             case "panic":
                 OperandId message = ParseOperand(cursor);
-                OperandId file = OperandId.None;
-                OperandId at = OperandId.None;
-                if (cursor.TryWord("at"))
-                {
-                    file = ParseOperand(cursor);
-                    cursor.Expect(',');
-                    at = ParseOperand(cursor);
-                }
-
-                _f.Panic(message, file, at, SpanParser.Parse(cursor));
+                _f.Panic(message, SpanParser.Parse(cursor));
                 return;
             default:
                 throw cursor.Error("unknown instruction " + word);

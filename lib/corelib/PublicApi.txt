@@ -494,7 +494,6 @@ public static CDelta.Result<T>.implicit operator CDelta.Result<T>(T value)
 public static CDelta.TypeInfo CDelta.TypeInfo.Of<T>()
 public static I CDelta.Interface<I>.Of<T>(ref T value) where T : I
 public static System.Exception CDelta.Intrinsics.Panic(System.ReadOnlySpan<byte> message)
-public static System.Exception CDelta.Intrinsics.Panic(System.ReadOnlySpan<byte> message, string file, int line)
 public static System.Exception CDelta.Intrinsics.Unreachable()
 public static System.Index.implicit operator System.Index(int value)
 public static System.Nullable<T>.implicit operator T?(T value)

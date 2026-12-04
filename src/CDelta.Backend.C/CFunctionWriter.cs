@@ -189,15 +189,9 @@ internal sealed partial class CFunctionWriter(
                 }
             }
 
-            if (block.Terminator is Terminator terminator)
+            if (block.Terminator is Terminator terminator && !terminator.Operand.IsNone)
             {
-                foreach (OperandId operand in (OperandId[])[terminator.Operand, terminator.File, terminator.Line])
-                {
-                    if (!operand.IsNone)
-                    {
-                        MarkOperandReads(operand, read);
-                    }
-                }
+                MarkOperandReads(terminator.Operand, read);
             }
         }
 
@@ -340,13 +334,7 @@ internal sealed partial class CFunctionWriter(
         state.UsesPanic = true;
         byte[] bytes = Encoding.UTF8.GetBytes(message);
         return "cd_panic((const uint8_t*)" + CConstants.StringLiteral(bytes) + ", " + bytes.Length + ", "
-            + FileArguments(span) + ", " + span.Line + ");";
-    }
-
-    private string FileArguments(SourceSpan span)
-    {
-        byte[] path = Encoding.UTF8.GetBytes(DisplayPath(span));
-        return "(const uint8_t*)" + CConstants.StringLiteral(path) + ", " + path.Length;
+            + CConstants.StringLiteral(Encoding.UTF8.GetBytes(DisplayPath(span))) + ", " + span.Line + ");";
     }
 
     private string Place(PlaceId id)
@@ -1058,15 +1046,7 @@ internal sealed partial class CFunctionWriter(
                 state.UsesPanic = true;
                 Statement("{");
                 Statement(CTypes.Spell(module, names, IrTyper.OfOperand(module, _body, terminator.Operand)) + " message = " + OperandText(terminator.Operand) + ";");
-                if (terminator.File.IsNone)
-                {
-                    Statement("cd_panic(message.ptr, message.len, " + FileArguments(terminator.Span) + ", " + terminator.Span.Line + ");");
-                }
-                else
-                {
-                    Statement(CTypes.Spell(module, names, IrTyper.OfOperand(module, _body, terminator.File)) + " file = " + OperandText(terminator.File) + ";");
-                    Statement("cd_panic(message.ptr, message.len, file.ptr, file.len, " + OperandText(terminator.Line) + ");");
-                }
+                Statement("cd_panic(message.ptr, message.len, " + CConstants.StringLiteral(Encoding.UTF8.GetBytes(DisplayPath(terminator.Span))) + ", " + terminator.Span.Line + ");");
                 Statement("}");
                 break;
             default:

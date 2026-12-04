@@ -42,21 +42,21 @@ static void cd_write_int(int32_t value)
     cd_golden_libc_write_stderr((const uint8_t*)(digits + position), (size_t)(16 - position));
 }
 
-static noreturn void cd_default_panic(const uint8_t* msg, int32_t msg_len, const uint8_t* file, int32_t file_len, int32_t line)
+static noreturn void cd_default_panic(const uint8_t* msg, int32_t msg_len, const char* file, int32_t line)
 {
     cd_write_text("panic: ");
     cd_golden_libc_write_stderr(msg, (size_t)msg_len);
     cd_write_text("\n  at ");
-    cd_golden_libc_write_stderr(file, (size_t)file_len);
+    cd_write_text(file);
     cd_write_text(":");
     cd_write_int(line);
     cd_write_text("\n");
     cd_golden_libc_abort();
 }
 
-static noreturn void cd_panic(const uint8_t* msg, int32_t msg_len, const uint8_t* file, int32_t file_len, int32_t line)
+static noreturn void cd_panic(const uint8_t* msg, int32_t msg_len, const char* file, int32_t line)
 {
-    cd_default_panic(msg, msg_len, file, file_len, line);
+    cd_default_panic(msg, msg_len, file, line);
 }
 
 static int32_t cd_Sample_Program_Divide(int32_t, int32_t);
@@ -75,7 +75,7 @@ static int32_t cd_Sample_Program_Divide(int32_t a, int32_t b)
 #line 3 "$ROOT/Program.cs"
     t4 = (b != ((int32_t)0));
 #line 3 "$ROOT/Program.cs"
-    if (__builtin_expect(!(t4), 0)) cd_panic((const uint8_t*)"division by zero", 16, (const uint8_t*)"Program.cs", 10, 3);
+    if (__builtin_expect(!(t4), 0)) cd_panic((const uint8_t*)"division by zero", 16, "Program.cs", 3);
 #line 3 "$ROOT/Program.cs"
     t5 = (a == ((int32_t)(-2147483647 - 1)));
 #line 3 "$ROOT/Program.cs"
@@ -85,11 +85,11 @@ static int32_t cd_Sample_Program_Divide(int32_t a, int32_t b)
 #line 3 "$ROOT/Program.cs"
     t8 = !t7;
 #line 3 "$ROOT/Program.cs"
-    if (__builtin_expect(!(t8), 0)) cd_panic((const uint8_t*)"integer overflow", 16, (const uint8_t*)"Program.cs", 10, 3);
+    if (__builtin_expect(!(t8), 0)) cd_panic((const uint8_t*)"integer overflow", 16, "Program.cs", 3);
 #line 3 "$ROOT/Program.cs"
     t2 = (int32_t)(a / b);
 #line 3 "$ROOT/Program.cs"
-    if (__builtin_expect(__builtin_add_overflow(t2, ((int32_t)1), &t3), 0)) cd_panic((const uint8_t*)"integer overflow", 16, (const uint8_t*)"Program.cs", 10, 3);
+    if (__builtin_expect(__builtin_add_overflow(t2, ((int32_t)1), &t3), 0)) cd_panic((const uint8_t*)"integer overflow", 16, "Program.cs", 3);
 #line 3 "$ROOT/Program.cs"
     return t3;
 }

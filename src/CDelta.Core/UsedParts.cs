@@ -25,8 +25,6 @@ internal sealed class UsedParts
             if (block.Terminator is { } terminator)
             {
                 Operand(terminator.Operand);
-                Operand(terminator.File);
-                Operand(terminator.Line);
             }
         }
     }

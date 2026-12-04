@@ -893,13 +893,6 @@ public static partial class IrPrinter
             default:
                 text.Append("panic ");
                 PrintOperand(module, body, terminator.Operand, text);
-                if (!terminator.File.IsNone)
-                {
-                    text.Append(" at ");
-                    PrintOperand(module, body, terminator.File, text);
-                    text.Append(", ");
-                    PrintOperand(module, body, terminator.Line, text);
-                }
                 break;
         }
 
