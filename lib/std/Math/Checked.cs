@@ -6,6 +6,11 @@ public static class Checked
 {
     public static Result<T, MathError> Add<T>(T left, T right) where T : IBinaryInteger<T>
     {
+        if (Unsafe.SizeOf<T>() == WideChecked.Width)
+        {
+            return WideChecked.Add(left, right);
+        }
+
         if (TypeInfo.Of<T>().Signed)
         {
             long a = Integers.Signed(left);
@@ -21,6 +26,11 @@ public static class Checked
 
     public static Result<T, MathError> Subtract<T>(T left, T right) where T : IBinaryInteger<T>
     {
+        if (Unsafe.SizeOf<T>() == WideChecked.Width)
+        {
+            return WideChecked.Subtract(left, right);
+        }
+
         if (TypeInfo.Of<T>().Signed)
         {
             long a = Integers.Signed(left);
@@ -36,6 +46,11 @@ public static class Checked
 
     public static Result<T, MathError> Multiply<T>(T left, T right) where T : IBinaryInteger<T>
     {
+        if (Unsafe.SizeOf<T>() == WideChecked.Width)
+        {
+            return WideChecked.Multiply(left, right);
+        }
+
         if (TypeInfo.Of<T>().Signed)
         {
             long a = Integers.Signed(left);
@@ -63,6 +78,11 @@ public static class Checked
 
     public static Result<T, MathError> Negate<T>(T value) where T : IBinaryInteger<T>
     {
+        if (Unsafe.SizeOf<T>() == WideChecked.Width)
+        {
+            return WideChecked.Negate(value);
+        }
+
         if (TypeInfo.Of<T>().Signed)
         {
             long a = Integers.Signed(value);
@@ -75,6 +95,11 @@ public static class Checked
     public static Result<TResult, MathError> Convert<TResult, T>(T value)
         where TResult : IBinaryInteger<TResult> where T : IBinaryInteger<T>
     {
+        if (Unsafe.SizeOf<T>() == WideChecked.Width || Unsafe.SizeOf<TResult>() == WideChecked.Width)
+        {
+            return WideChecked.Convert<TResult, T>(value);
+        }
+
         if (TypeInfo.Of<T>().Signed)
         {
             long signed = Integers.Signed(value);
