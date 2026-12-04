@@ -155,6 +155,8 @@ already allows.
   per case with the same name (`try-propagates.cs` and `try-propagates.ir`, `vec2.ir` and
   `vec2.c`). A shared helper compares the output with the expected file and, when
   `CDELTA_UPDATE_GOLDEN=1`, writes it instead.
+- **Public API baselines** of the std and the corelib are compared as golden files, with the same
+  update variable ([../std.md](../std.md#the-baseline)).
 - **Analyzer tests** do not use the Roslyn analyzer testing packages, which assume the BCL. A
   helper compiles a source against the corelib, runs the analyzer and the suppressor through
   `CompilationWithAnalyzers`, and compares the diagnostics with a `.diagnostics` file in the

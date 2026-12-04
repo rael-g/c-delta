@@ -73,6 +73,152 @@ plus a thin hand-written layer where the semantics need it. Its public surface s
 | `Std.NativeLibrary` | `NativeLibrary`, a library loaded at run time: `Load(string path)` giving `Result<NativeLibrary>`, `GetExport(string name)` giving `Result<nint>` for the caller to cast to a `delegate* unmanaged`, and `Free()`; the path and the name are copied with their terminator into a stack buffer of the platform's longest path, so loading allocates nothing, and a longer one is an error | `dlopen`, `dlsym`, `dlclose`; `LoadLibraryW`, `GetProcAddress`, `FreeLibrary` |
 | `Std.C` | helpers for C interop: `CString`, `ToCString(string, allocator)`, `Flexible<T>`, `errno` | libc |
 
+## Signatures
+
+The public surface of the std follows these rules, so that a member's signature is derived, not
+chosen.
+
+### Derived from .NET
+
+A member with a .NET counterpart of the same name and purpose keeps the counterpart's signature: its
+name, type parameters, parameter names and order, and the overloads the subset can express. Then, in
+this order:
+
+1. A type that allocates as it is used, such as `List<T>`, `Dictionary<TKey, TValue>` or
+   `StringBuilder`, takes an `IAllocator allocator` as the first parameter of each constructor and
+   keeps it; any other member that allocates takes `IAllocator allocator` as its first parameter,
+   after `this` for an extension member.
+2. A member that .NET makes throw for bad input or for the environment returns a `Result`,
+   `Result<T>` for a value, with the error set of its module; a property or an indexer that would
+   throw so is left out, and its `Try` or `GetValueOrDefault` form is kept. An index or a length out
+   of range is illegal behavior, as on spans, and is not reported by a `Result`.
+3. A member that grows a collection as a side effect carries `[AllocationPanic]`, as the rules above
+   say.
+4. A member that returns an `IEnumerable<T>` returns a public nested struct `Enumerator`, as
+   `List<T>.Enumerator` is in .NET.
+5. Members of `object` (`Equals(object)`, `GetHashCode()`, `ToString()`) are not overridden:
+   equality is [below](#equality), hashing is in [the hashing rule](#formatting), and text is
+   `Std.Fmt`.
+6. A type parameter that .NET constrains to `IEquatable<T>` or `IComparable<T>` for equality is left
+   unconstrained and uses the std's equality; ordering keeps the .NET constraint.
+
+A member without a .NET counterpart has its signature in this section. A member whose signature
+these rules leave open is a question to the owner, not a choice.
+
+### Equality
+
+The std compares two values of one type the same way everywhere: `Mem.Eql`, the span extensions, the
+keys of `Dictionary` and `HashSet`, and `Assert.Equal`. A type that implements `IEquatable<T>` is
+compared by its `Equals`. Otherwise primitives and enums compare with `==`, `string` by its bytes,
+other spans and pointers by address and length, optionals by presence and then value, and structs
+field by field in this same way. The hash of a key agrees with this equality: values equal by it
+hash the same.
+
+### `Std.Mem`
+
+```csharp
+namespace Std;
+
+public enum AllocError { OutOfMemory }
+
+public static class Mem
+{
+    public static void Copy<T>(ReadOnlySpan<T> source, Span<T> destination);
+    public static void Set<T>(Span<T> destination, T value);
+    public static bool Eql<T>(ReadOnlySpan<T> a, ReadOnlySpan<T> b);
+    public static void Swap<T>(ref T a, ref T b);
+    public static Result Create<T>(IAllocator allocator, out T* value) where T : unmanaged;
+    public static void Destroy<T>(IAllocator allocator, T* value) where T : unmanaged;
+    public static Result<Span<T>, AllocError> AllocSpan<T>(IAllocator allocator, int length);
+    public static void FreeSpan<T>(IAllocator allocator, Span<T> span);
+    public static Result<Span<T>, AllocError> Dupe<T>(IAllocator allocator, ReadOnlySpan<T> source);
+}
+```
+
+`Copy` and `Set` keep the order of .NET's `CopyTo` and `Fill`, source before destination; a
+destination shorter than the source is illegal behavior. `Create<T>` gives its pointer through `out`
+because a pointer type is not a type argument in C#, so it cannot be the value of a `Result`.
+`Destroy` and `FreeSpan` give memory back to the allocator that made it, which is the caller's to
+pass.
+
+### `Std.Heap`
+
+```csharp
+public struct PageAllocator : IAllocator { }
+public struct CAllocator : IAllocator { }
+public struct FixedBufferAllocator : IAllocator
+{
+    public FixedBufferAllocator(Span<byte> buffer);
+    public void Reset();
+}
+public struct ArenaAllocator : IAllocator, IDisposable
+{
+    public ArenaAllocator(IAllocator backing);
+    public void Reset();
+    public void Dispose();
+}
+public struct DebugAllocator : IAllocator, IDisposable
+{
+    public DebugAllocator(IAllocator backing);
+    public int LiveCount { get; }
+    public void Dispose();
+}
+```
+
+`PageAllocator` and `CAllocator` hold no state, so each value of them is the same allocator.
+`FixedBufferAllocator` and `ArenaAllocator` free nothing until `Reset` or `Dispose`, which free
+everything at once. `DebugAllocator` counts the blocks it has handed out and not had back in
+`LiveCount`, and its `Dispose` frees them to its backing allocator. `VirtualArenaAllocator` is
+[below](#virtual-arena).
+
+### `Std.Testing`
+
+```csharp
+public static class Testing
+{
+    public static IAllocator Allocator { get; }
+}
+
+public static class Assert
+{
+    public static void True(bool condition, [CallerFilePath] string file = "", [CallerLineNumber] int line = 0);
+    public static void False(bool condition, [CallerFilePath] string file = "", [CallerLineNumber] int line = 0);
+    public static void Equal<T>(T expected, T actual, [CallerFilePath] string file = "", [CallerLineNumber] int line = 0);
+    public static void NotEqual<T>(T expected, T actual, [CallerFilePath] string file = "", [CallerLineNumber] int line = 0);
+    public static void Null<T>(T? value, [CallerFilePath] string file = "", [CallerLineNumber] int line = 0) where T : struct;
+    public static T NotNull<T>(T? value, [CallerFilePath] string file = "", [CallerLineNumber] int line = 0) where T : struct;
+    public static void Error(Error expected, Result result, [CallerFilePath] string file = "", [CallerLineNumber] int line = 0);
+    public static void Error<T>(Error expected, Result<T> result, [CallerFilePath] string file = "", [CallerLineNumber] int line = 0);
+    public static void Error<T, E>(E expected, Result<T, E> result, [CallerFilePath] string file = "", [CallerLineNumber] int line = 0) where E : struct, Enum;
+    public static void Ok(Result result, [CallerFilePath] string file = "", [CallerLineNumber] int line = 0);
+    public static T Ok<T>(Result<T> result, [CallerFilePath] string file = "", [CallerLineNumber] int line = 0);
+    public static T Ok<T, E>(Result<T, E> result, [CallerFilePath] string file = "", [CallerLineNumber] int line = 0) where E : struct, Enum;
+}
+```
+
+`Testing.Allocator` is an interface value over a `DebugAllocator` the generated `Main` makes before
+each test and disposes after it; a `LiveCount` other than `0` at the end fails the test with `leak:
+<n> blocks`. Outside a test it panics with `Testing.Allocator outside a test`. A failed assertion
+panics with the message of the table, its values formatted by `Std.Fmt` with their default format,
+at the file and line of the call, so the panic report names the line of the test, not of `Assert`.
+
+| Assertion | Panic message |
+|---|---|
+| `True`, `False` | `expected true` or `expected false` |
+| `Equal` | `expected <expected>, got <actual>` |
+| `NotEqual` | `expected a value other than <expected>` |
+| `Null` | `expected null, got <value>` |
+| `NotNull` | `expected a value, got null` |
+| `Error` | `expected error <expected>, got error <name>`, or `expected error <expected>, got ok` |
+| `Ok` | `expected ok, got error <name>` |
+
+### The baseline
+
+The public surface of the std and of the corelib is listed in `lib/std/PublicApi.txt` and
+`lib/corelib/PublicApi.txt`: one line per public type and member in C# declaration syntax, sorted
+ordinally. A test compares each with what the compilation declares, as golden files are compared, so
+every change to the surface shows in the diff of the file and is reviewed as design.
+
 ## First version
 
 The first version holds what the samples and the compiler of M10 need: the modules above except
@@ -135,9 +281,9 @@ write, and parsing a float rounds correctly to the nearest value, ties to even.
 Hashing of `Dictionary` and `HashSet` without an `IHasher<T>` is fixed and never seeded, so a
 table built at comptime stays valid at run time: strings and spans of bytes by 64-bit FNV-1a, other
 primitives and enums by their bits through a 64-bit multiply and xor-shift finalizer, with `-0.0`
-hashed as `0.0`, structs by combining their fields in order. Keys are equal by `IEquatable<T>`
-when the type implements it, and otherwise by `==` on primitives and field by field on structs,
-never by their bytes, so padding does not count; a `NaN` key is never found again, as in .NET. It
+hashed as `0.0`, structs by combining their fields in order. Keys are equal by the std's
+[equality](#equality), never by their bytes, so padding does not count; a `NaN` key is never found
+again, as in .NET. It
 does not resist chosen collisions; a table filled from untrusted keys takes a seeded
 `IHasher<T>`.
 

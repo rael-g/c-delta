@@ -85,8 +85,8 @@ libraries the program chose to link.
 | imported C declaration | its C name, or its typedef name when the IR says so |
 | `[DllImport]` function | its C name |
 | other function or global | `cd_` + path segments joined by `_`, characters outside `[A-Za-z0-9]` written `_xHH` |
-| functions sharing a `Name` | every one of them gets `__` + 8 hex digits of a hash of its key qualified by its package, `<PackageName>/<Key>` ([ir.md](ir.md#module)) |
-| generic instance | + `__` + 8 hex digits of a hash of its instance key, written as in the text format with every key qualified by its package (`<PackageName>/<Key><targs>`) |
+| functions sharing a `Name` | every one of them gets `__` + 8 hex digits of a hash of its key qualified by its package, `<PackageName>::<Key>` ([ir.md](ir.md#module)) |
+| generic instance | + `__` + 8 hex digits of a hash of its instance key, written as in the text format with every key qualified by its package (`<PackageName>::<Key><targs>`) |
 | type | the same scheme with `cd_T_` |
 | local | its source name if it is a valid C identifier, not a C keyword and not shadowing; otherwise `l<n>`; temps `t<n>` |
 

@@ -672,9 +672,26 @@ assembly loaded into every MSBuild and IDE process, and nothing a build needs.
 is its own Roslyn compilation, so two packages may declare one full name, as C# assemblies may, and
 only the export header of the root package is generated; both need the package in the IR, not in a
 flag or in keys made unique only where they collide, which would rename declarations when an
-unrelated package is added. A key is unique within its package, references to other packages are
-written `<PackageName>/<Key>` as display paths are, and C names and caches hash the qualified key of
-every package, the root included, so they do not change with the package being built.
+unrelated package is added. The corelib is a package of the table; tuple structs, whose identity is
+their structure, and C and synthetic declarations belong to none. A key is unique within its
+package, references to other packages are written `<PackageName>::<Key>`, since keys already contain
+`/`, and C names and caches hash the qualified key of every package, the root included, so they do
+not change with the package being built.
+
+**D197. Exported types of dependencies reached by root exports are declared in the header, each in a
+guard of its own with the major version.** Rejecting them would forbid a library from using the
+types of its own dependencies in its API, and including the dependency's header has no header to
+include, since the CΔ code of every package is compiled into the output. A guard per type lets two
+headers carry one type, and the major version in it makes an incompatible pair fail to compile
+instead of mixing layouts.
+
+**D198. The std's signatures are derived from .NET by fixed rules, the rest are written in std.md,
+and baselines show every change.** Writing every member by hand would copy .NET with noise, and
+letting the implementer choose would make design of implementation. The rules turn a .NET signature
+into a CΔ one (allocator first, `Result` for what throws, illegal behavior for ranges), the members
+.NET lacks are given in full, one equality serves every comparison, so `IEquatable<T>` joins the
+corelib and the span extensions need no constraint, and the baselines of the std and the corelib put
+every change to their surface in a reviewed diff.
 
 ## Repository
 

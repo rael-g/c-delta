@@ -213,11 +213,18 @@ library ([../compiler/driver-toolchain-sdk.md](../compiler/driver-toolchain-sdk.
   C++;
 - the export name of every declaration of package `0` of the module, the package being built
   ([../compiler/ir.md](../compiler/ir.md#module)), the declared name when `[Export]` gives none; the
-  exports of dependencies keep their linkage and are not declared;
+  exports of dependencies keep their linkage and are not declared, except their types;
 - function pointer types spelled in full (`int32_t (*callback)(int32_t)`), with no typedef;
 - exported enums, then structs in dependency order, then fields, then function prototypes;
 - the doc comments of exported declarations, as C comments;
 - `_Static_assert` on the size of every exported struct.
+
+An exported enum or struct of a dependency that the signature of a root export reaches, directly or
+through the fields of another such type, is declared too, each in a guard of its own: the
+dependency's package name and the type's export name, written as the main guard is, joined by `_`,
+then `_V` and the dependency's major version and `_H` (`geom_Vec2_V1_H`). Two headers that carry one
+type of one major version then declare it once, as the soname rule treats one major version as one
+ABI, and two different major versions are a C redefinition error instead of a silent mismatch.
 
 ### Output kinds
 

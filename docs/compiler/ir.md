@@ -61,7 +61,10 @@ Module
 
 Every declaration has an id (its index in its table), a `Package`, a `Key`, a `Name`, a `Span`, a
 list of `Attributes`, and an `Origin`. A declaration of `Source` origin belongs to the package whose
-compilation declared it; C and synthetic declarations belong to none, since C has one namespace and
+compilation declared it; a corelib declaration belongs to the corelib, which is in the table under
+its assembly name `CDelta.Corelib` like any other package. A declaration whose identity is its
+structure, such as a tuple struct, belongs to no package, so every package that names the same
+structure names one declaration; so do C and synthetic declarations, since C has one namespace and
 the core creates them for the whole module.
 
 - `Key` is unique among the declarations of its kind in its package, and with the package is how the
@@ -69,10 +72,10 @@ the core creates them for the whole module.
   without its kind prefix (`Hello.Program.Count(System.Int32)`, ``Std.List`1``), the C frontend the
   C name prefixed with `c:` (`c:fopen`), and the core `synthetic:` followed by a description
   (`synthetic:main`). A declaration of a package other than `0` is referred to as
-  `<PackageName>/<Key>` (`CDelta.Std/Std.Mem.Eql(...)`), as display paths are, so two packages may
-  declare the same full name. Every identity that leaves the module, a C name or a cache key, uses
-  this qualified form for every package, `0` included, so it does not depend on which package is
-  being built.
+  `<PackageName>::<Key>` (`CDelta.Std::Std.Mem.Eql(...)`); `::` occurs in no key and no package
+  name, while keys do contain `/` (`<method key>/lambda0`). Every identity that leaves the module, a
+  C name or a cache key, uses this qualified form for every package, `0` included, so it does not
+  depend on which package is being built.
 - `Name` is the path used for display and for C names (`Hello.Program.Count`). Two functions may
   share a `Name`; only the qualified key is unique.
 
