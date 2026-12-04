@@ -18,6 +18,13 @@ public sealed class CSharpFrontend : IBodyProvider
     private const string PanicHandlerAttribute = "cdelta.PanicHandler";
     private const string TestRootAttribute = "cdelta.Test";
     private const string TestType = "CDelta.TestAttribute";
+    private const string TestScopeType = "Std.TestScope";
+    private static readonly (string Name, string Role)[] _testScopeRoles =
+    [
+        ("Begin", "cdelta.TestSetUp"),
+        ("End", "cdelta.TestTearDown"),
+        ("ReportLeak", "cdelta.TestLeakReport"),
+    ];
     private const string ExportAttribute = "cdelta.Export";
     private const string ExportType = "CDelta.ExportAttribute";
     private const string InterruptType = "CDelta.InterruptAttribute";
@@ -162,6 +169,11 @@ public sealed class CSharpFrontend : IBodyProvider
         foreach (IMethodSymbol method in tests ? TestCandidates() : [])
         {
             roots.Add(Declare(method, [TestRootAttribute]));
+        }
+
+        foreach ((IMethodSymbol method, string role) in tests ? TestScopeMethods() : [])
+        {
+            roots.Add(Declare(method, [role]));
         }
 
         foreach (IMethodSymbol method in PanicHandlerCandidates())
@@ -534,6 +546,12 @@ public sealed class CSharpFrontend : IBodyProvider
                 return Builder.NullConstant(type);
             case TypeKind.F32 or TypeKind.F64 or TypeKind.F16:
                 return Builder.FloatConstant(type, 0);
+            case TypeKind.Slice:
+                TypeId elementPointer = Builder.Pointer(new TypeId(node.A), TypeFlags.Nullable | TypeFlags.Many | (node.Flags & TypeFlags.Const));
+                return Builder.AggregateConstant(type, [Builder.NullConstant(elementPointer), Builder.IntConstant(Builder.Primitive(TypeKind.I32), 0)]);
+            case TypeKind.Dyn or TypeKind.Closure:
+                TypeId word = Builder.Pointer(Builder.Primitive(TypeKind.Void), TypeFlags.Nullable | TypeFlags.Many);
+                return Builder.AggregateConstant(type, [Builder.NullConstant(word), Builder.NullConstant(word)]);
             case TypeKind.Array:
                 var elements = new List<ConstId>();
                 for (int i = 0; i < node.B; i++)
@@ -592,6 +610,20 @@ public sealed class CSharpFrontend : IBodyProvider
             .Where(method => method.GetAttributes().Any(a => a.AttributeClass?.ToDisplayString() == TestType)
                 && SymbolEqualityComparer.Default.Equals(method.ContainingAssembly, _compilation.Assembly))
             .OrderBy(m => m.GetDocumentationCommentId(), StringComparer.Ordinal);
+
+    private IEnumerable<(IMethodSymbol Method, string Role)> TestScopeMethods()
+    {
+        INamedTypeSymbol? scope = _compilations.Select(compilation => compilation.Assembly.GetTypeByMetadataName(TestScopeType)).FirstOrDefault(type => type is not null);
+        if (scope is null)
+        {
+            yield break;
+        }
+
+        foreach ((string name, string role) in _testScopeRoles)
+        {
+            yield return (scope.GetMembers(name).OfType<IMethodSymbol>().Single(), role);
+        }
+    }
 
     private IEnumerable<IMethodSymbol> ExportCandidates() =>
         MethodsOfAssembly()

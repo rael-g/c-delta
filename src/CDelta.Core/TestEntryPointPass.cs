@@ -55,6 +55,8 @@ internal static class TestEntryPointPass
             _stream = _builder.Pointer(_builder.Primitive(TypeKind.Void), TypeFlags.Nullable | TypeFlags.Many);
         }
 
+        private sealed record Outcome(LocalId Failed, LocalId? Result, LocalId? Errored, LocalId? Blocks, LocalId? Leaked);
+
         public void Emit(List<FunctionId> tests)
         {
             FunctionId main = _builder.DeclareFunction(
@@ -123,22 +125,16 @@ internal static class TestEntryPointPass
 
         private void RunOne(FunctionId test)
         {
-            LocalId? result = Call(test);
-            if (result is not { } value)
+            Outcome outcome = Execute(test);
+            LocalId status = Temp(_int);
+            _f.Assign(_f.LocalPlace(status), _f.Use(Number(Passed)), SourceSpan.None);
+            When(outcome.Failed, () =>
             {
-                Exit(Passed);
-                return;
-            }
-
-            BlockId passed = _f.NewBlock();
-            BlockId failed = _f.NewBlock();
-            Branch(Succeeded(value), passed, failed);
-            _f.SetBlock(passed);
-            Exit(Passed);
-            _f.SetBlock(failed);
-            Flush();
-            Report(value);
-            Exit(Failed);
+                Flush();
+                _f.Assign(_f.LocalPlace(status), _f.Use(Number(Failed)), SourceSpan.None);
+                Explain(outcome);
+            });
+            _f.Return(Copy(status), SourceSpan.None);
         }
 
         private void RunAll(List<FunctionId> tests)
@@ -149,28 +145,18 @@ internal static class TestEntryPointPass
             _f.Assign(_f.LocalPlace(failed), _f.Use(Number(0)), SourceSpan.None);
             foreach (FunctionId test in tests)
             {
-                LocalId? result = Call(test);
-                if (result is not { } value)
+                Outcome outcome = Execute(test);
+                When(Compare(BinOp.Eq, Copy(outcome.Failed), _f.Const(_builder.BoolConstant(_bool, false))), () =>
                 {
                     Print(PassedPrefix + NameOf(test));
                     Increment(passed);
-                    continue;
-                }
-
-                BlockId good = _f.NewBlock();
-                BlockId bad = _f.NewBlock();
-                BlockId done = _f.NewBlock();
-                Branch(Succeeded(value), good, bad);
-                _f.SetBlock(good);
-                Print(PassedPrefix + NameOf(test));
-                Increment(passed);
-                _f.Goto(done, SourceSpan.None);
-                _f.SetBlock(bad);
-                Print(FailedPrefix + NameOf(test));
-                Report(value);
-                Increment(failed);
-                _f.Goto(done, SourceSpan.None);
-                _f.SetBlock(done);
+                });
+                When(outcome.Failed, () =>
+                {
+                    Print(FailedPrefix + NameOf(test));
+                    Explain(outcome);
+                    Increment(failed);
+                });
             }
 
             FunctionId format = External("printf", [_text], true, _int);
@@ -182,6 +168,92 @@ internal static class TestEntryPointPass
             Exit(Passed);
             _f.SetBlock(some);
             Exit(Failed);
+        }
+
+        private Outcome Execute(FunctionId test)
+        {
+            SetUp();
+            LocalId? result = Call(test);
+            LocalId? blocks = TearDown();
+            LocalId failed = Temp(_bool);
+            _f.Assign(_f.LocalPlace(failed), _f.Use(_f.Const(_builder.BoolConstant(_bool, false))), SourceSpan.None);
+            LocalId? errored = null;
+            if (result is { } value)
+            {
+                errored = Temp(_bool);
+                _f.Assign(_f.LocalPlace(errored.Value), _f.Binop(BinOp.Eq, ArithMode.Default, Succeeded(value), _f.Const(_builder.BoolConstant(_bool, false))), SourceSpan.None);
+                _f.Assign(_f.LocalPlace(failed), _f.Use(Copy(errored.Value)), SourceSpan.None);
+            }
+
+            LocalId? leaked = null;
+            if (blocks is { } count)
+            {
+                leaked = Temp(_bool);
+                OperandId none = _f.Const(_builder.IntConstant(_body.Locals[count.Index].Type, 0));
+                _f.Assign(_f.LocalPlace(leaked.Value), _f.Binop(BinOp.Ne, ArithMode.Default, Copy(count), none), SourceSpan.None);
+                When(Copy(leaked.Value), () => _f.Assign(_f.LocalPlace(failed), _f.Use(_f.Const(_builder.BoolConstant(_bool, true))), SourceSpan.None));
+            }
+
+            return new Outcome(failed, result, errored, blocks, leaked);
+        }
+
+        private void Explain(Outcome outcome)
+        {
+            if (outcome is { Result: { } value, Errored: { } errored })
+            {
+                When(errored, () => Report(value));
+            }
+
+            if (outcome is { Blocks: { } blocks, Leaked: { } leaked } && Role(RootsPass.TestLeakReportAttribute) is { } report)
+            {
+                When(leaked, () => _f.CallStatement(_f.CallDirect(report, [Copy(blocks)]), SourceSpan.None));
+            }
+        }
+
+        private void When(LocalId condition, Action body) => When(Copy(condition), body);
+
+        private void When(OperandId condition, Action body)
+        {
+            BlockId taken = _f.NewBlock();
+            BlockId after = _f.NewBlock();
+            Branch(condition, taken, after);
+            _f.SetBlock(taken);
+            body();
+            _f.Goto(after, SourceSpan.None);
+            _f.SetBlock(after);
+        }
+
+        private void SetUp()
+        {
+            if (Role(RootsPass.TestSetUpAttribute) is { } begin)
+            {
+                _f.CallStatement(_f.CallDirect(begin, []), SourceSpan.None);
+            }
+        }
+
+        private LocalId? TearDown()
+        {
+            if (Role(RootsPass.TestTearDownAttribute) is not { } end)
+            {
+                return null;
+            }
+
+            LocalId blocks = Temp(_module.Functions[end.Index].Return);
+            _f.Assign(_f.LocalPlace(blocks), _f.CallDirect(end, []), SourceSpan.None);
+            return blocks;
+        }
+
+        private FunctionId? Role(string attribute)
+        {
+            for (int i = 0; i < _module.Functions.Count; i++)
+            {
+                if (RootsPass.HasAttribute(_module, _module.Functions[i], attribute))
+                {
+                    return new FunctionId(i);
+                }
+            }
+
+            return null;
         }
 
         private LocalId? Call(FunctionId test)

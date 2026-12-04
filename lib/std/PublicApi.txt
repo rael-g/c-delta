@@ -178,6 +178,7 @@ public ref TValue Std.Dictionary<TKey, TValue, TComparer>.GetValueRefOrAddDefaul
 public ref TValue Std.Dictionary<TKey, TValue, TComparer>.GetValueRefOrNullRef(TKey key)
 public ref TValue Std.Dictionary<TKey, TValue>.GetValueRefOrAddDefault(TKey key, out bool exists)
 public ref TValue Std.Dictionary<TKey, TValue>.GetValueRefOrNullRef(TKey key)
+public static CDelta.IAllocator Std.Testing.Allocator()
 public static CDelta.Result Std.Assert.Error(CDelta.Error expected, CDelta.Result result)
 public static CDelta.Result Std.Assert.Error<T, E>(E expected, CDelta.Result<T, E> result) where E : struct, System.Enum
 public static CDelta.Result Std.Assert.Error<T>(CDelta.Error expected, CDelta.Result<T> result)
@@ -219,6 +220,7 @@ public static class Std.Debug
 public static class Std.Mem
 public static class Std.Path
 public static class Std.Process
+public static class Std.Testing
 public static class Std.Text
 public static int Std.Mem.IndexOf<T>(this System.ReadOnlySpan<T> span, System.ReadOnlySpan<T> value)
 public static int Std.Mem.IndexOf<T>(this System.ReadOnlySpan<T> span, T value)
