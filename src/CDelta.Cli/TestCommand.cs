@@ -10,6 +10,10 @@ internal static class TestCommand
     private const int Failure = 1;
     private const string RunOption = "--run";
     private const string NativeTarget = "native";
+    private const string UnixShell = "/bin/sh";
+    private const string UnixShellOption = "-c";
+    private const string UnixJoinedStreams = "exec \"$0\" \"$@\" 2>&1";
+    private const string WindowsShell = "cmd.exe";
 
     public static int Run(IProcessRunner runner, CompilerOptions options, string? filter)
     {
@@ -49,7 +53,7 @@ internal static class TestCommand
         int failed = 0;
         foreach (string test in runnable ? tests : [])
         {
-            (int status, string errors) = Start(executable, directory, test);
+            (int status, string written) = Start(executable, directory, test);
             if (status == Success)
             {
                 passed++;
@@ -59,7 +63,7 @@ internal static class TestCommand
             {
                 failed++;
                 Console.Out.WriteLine("fail " + test);
-                Console.Out.Write(errors);
+                Console.Out.Write(written);
             }
         }
 
@@ -68,22 +72,25 @@ internal static class TestCommand
         return failed == 0 && skipped == 0 ? Success : Failure;
     }
 
-    private static (int Status, string Errors) Start(string executable, string directory, string test)
+    private static (int Status, string Written) Start(string executable, string directory, string test)
     {
-        var start = new ProcessStartInfo(executable)
-        {
-            UseShellExecute = false,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            WorkingDirectory = directory,
-        };
-        start.ArgumentList.Add(RunOption);
-        start.ArgumentList.Add(test);
+        ProcessStartInfo start = JoinedStreams(executable, test);
+        start.UseShellExecute = false;
+        start.RedirectStandardOutput = true;
+        start.WorkingDirectory = directory;
         using Process process = Process.Start(start)!;
-        Task<string> printed = process.StandardOutput.ReadToEndAsync();
-        string errors = process.StandardError.ReadToEnd();
-        printed.Wait();
+        string written = process.StandardOutput.ReadToEnd();
         process.WaitForExit();
-        return (process.ExitCode, errors);
+        return (process.ExitCode, written);
+    }
+
+    private static ProcessStartInfo JoinedStreams(string executable, string test)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return new ProcessStartInfo(WindowsShell, "/s /c \"\"" + executable + "\" " + RunOption + " \"" + test + "\" 2>&1\"");
+        }
+
+        return new ProcessStartInfo(UnixShell, [UnixShellOption, UnixJoinedStreams, executable, RunOption, test]);
     }
 }

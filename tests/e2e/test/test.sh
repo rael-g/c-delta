@@ -13,6 +13,7 @@ diff - "$work/lines" <<'END'
 fail Sample.Program.Panics
 ok Sample.Program.Parsing.Counts
 fail Sample.Program.Parsing.Fails
+written before failing
 error: Number
 ok Sample.Program.Parsing.Passes
 2 passed, 2 failed
@@ -50,7 +51,7 @@ Sample.Program.Parsing.Fails
 Sample.Program.Parsing.Passes
 END
 
-"$work/runner" --run Sample.Program.Parsing.Passes
+"$work/runner" --run Sample.Program.Parsing.Passes > /dev/null
 set +e
 "$work/runner" --run Sample.Program.Missing
 status=$?
@@ -65,7 +66,9 @@ set -e
 test "$status" = 1
 diff - "$work/single" <<'END'
 ok Sample.Program.Parsing.Counts
+written before failing
 fail Sample.Program.Parsing.Fails
+written while passing
 ok Sample.Program.Parsing.Passes
 2 passed, 1 failed
 END

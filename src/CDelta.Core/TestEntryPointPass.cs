@@ -136,6 +136,7 @@ internal static class TestEntryPointPass
             _f.SetBlock(passed);
             Exit(Passed);
             _f.SetBlock(failed);
+            Flush();
             Report(value);
             Exit(Failed);
         }
@@ -248,7 +249,7 @@ internal static class TestEntryPointPass
             for (int i = 0; i < _module.Functions.Count; i++)
             {
                 FunctionDecl declared = _module.Functions[i];
-                if (declared.Linkage == LinkageKind.Extern && !declared.ExportName.IsNone && _module.Text(declared.ExportName) == name)
+                if (declared.Linkage == LinkageKind.Extern && !declared.Origin.CName.IsNone && _module.Text(declared.Origin.CName) == name)
                 {
                     return new FunctionId(i);
                 }

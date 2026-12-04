@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using CDelta;
 
 namespace Sample;
@@ -11,16 +12,29 @@ static class Program
 {
     static int Main() => 7;
 
+    [DllImport("c", EntryPoint = "puts")]
+    static extern unsafe int Puts(byte* text);
+
+    static unsafe void Say(ReadOnlySpan<byte> text)
+    {
+        fixed (byte* pointer = text) Puts(pointer);
+    }
+
     static class Parsing
     {
         [Test]
         static void Passes()
         {
+            Say("written while passing"u8);
             if (!Builtin.IsTest) throw Panic("not a test build"u8);
         }
 
         [Test]
-        static Result Fails() => Fail(Wrong.Number);
+        static Result Fails()
+        {
+            Say("written before failing"u8);
+            return Fail(Wrong.Number);
+        }
 
         [Test]
         static Result<int> Counts() => 3;
