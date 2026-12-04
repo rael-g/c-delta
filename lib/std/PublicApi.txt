@@ -1,7 +1,16 @@
 Std.AllocError.OutOfMemory = 0
 Std.AssertError.Failed = 0
+Std.CollectionError.CapacityExceeded = 1
+Std.CollectionError.DuplicateKey = 0
 public CDelta.IAllocator Std.ArenaAllocator._backing
 public CDelta.IAllocator Std.DebugAllocator._backing
+public CDelta.IAllocator Std.Dictionary<TKey, TValue, TComparer>._allocator
+public CDelta.IAllocator Std.List<T>._allocator
+public CDelta.Result<CDelta.Void, Std.CollectionError> Std.Dictionary<TKey, TValue, TComparer>.Add(TKey key, TValue value)
+public CDelta.Result<CDelta.Void, Std.CollectionError> Std.Dictionary<TKey, TValue, TComparer>.AddWithinCapacity(TKey key, TValue value)
+public CDelta.Result<CDelta.Void, Std.CollectionError> Std.Dictionary<TKey, TValue>.Add(TKey key, TValue value)
+public CDelta.Result<CDelta.Void, Std.CollectionError> Std.Dictionary<TKey, TValue>.AddWithinCapacity(TKey key, TValue value)
+public CDelta.Result<CDelta.Void, Std.CollectionError> Std.List<T>.AddWithinCapacity(T item)
 public CDelta.Result<System.Span<byte>> Std.ArenaAllocator.Alloc(nuint size, nuint alignment)
 public CDelta.Result<System.Span<byte>> Std.ArenaAllocator.Resize(System.Span<byte> memory, nuint size, nuint alignment)
 public CDelta.Result<System.Span<byte>> Std.CAllocator.Alloc(nuint size, nuint alignment)
@@ -12,18 +21,107 @@ public CDelta.Result<System.Span<byte>> Std.FixedBufferAllocator.Alloc(nuint siz
 public CDelta.Result<System.Span<byte>> Std.FixedBufferAllocator.Resize(System.Span<byte> memory, nuint size, nuint alignment)
 public CDelta.Result<System.Span<byte>> Std.PageAllocator.Alloc(nuint size, nuint alignment)
 public CDelta.Result<System.Span<byte>> Std.PageAllocator.Resize(System.Span<byte> memory, nuint size, nuint alignment)
+public CDelta.Result<bool, Std.CollectionError> Std.HashSet<T, TComparer>.AddWithinCapacity(T item)
+public CDelta.Result<bool, Std.CollectionError> Std.HashSet<T>.AddWithinCapacity(T item)
+public CDelta.Result<int, Std.AllocError> Std.Dictionary<TKey, TValue, TComparer>.EnsureCapacity(int capacity)
+public CDelta.Result<int, Std.AllocError> Std.Dictionary<TKey, TValue>.EnsureCapacity(int capacity)
+public CDelta.Result<int, Std.AllocError> Std.HashSet<T, TComparer>.EnsureCapacity(int capacity)
+public CDelta.Result<int, Std.AllocError> Std.HashSet<T>.EnsureCapacity(int capacity)
+public CDelta.Result<int, Std.AllocError> Std.List<T>.EnsureCapacity(int capacity)
 public Std.ArenaAllocator.ArenaAllocator(CDelta.IAllocator backing)
 public Std.DebugAllocator.DebugAllocator(CDelta.IAllocator backing)
+public Std.Dictionary<T, bool, TComparer> Std.HashSet<T, TComparer>._table
+public Std.Dictionary<T, bool, TComparer>.Enumerator Std.HashSet<T, TComparer>.Enumerator._inner
+public Std.Dictionary<TKey, TValue, System.Collections.Generic.EqualityComparer<TKey>> Std.Dictionary<TKey, TValue>._table
+public Std.Dictionary<TKey, TValue, System.Collections.Generic.EqualityComparer<TKey>>.Enumerator Std.Dictionary<TKey, TValue>.Enumerator._inner
+public Std.Dictionary<TKey, TValue, TComparer>.Dictionary(CDelta.IAllocator allocator, TComparer comparer)
+public Std.Dictionary<TKey, TValue, TComparer>.Enumerator Std.Dictionary<TKey, TValue, TComparer>.GetEnumerator()
+public Std.Dictionary<TKey, TValue>.Dictionary(CDelta.IAllocator allocator)
+public Std.Dictionary<TKey, TValue>.Enumerator Std.Dictionary<TKey, TValue>.GetEnumerator()
 public Std.FixedBufferAllocator.FixedBufferAllocator(System.Span<byte> buffer)
+public Std.HashSet<T, System.Collections.Generic.EqualityComparer<T>> Std.HashSet<T>._set
+public Std.HashSet<T, System.Collections.Generic.EqualityComparer<T>>.Enumerator Std.HashSet<T>.Enumerator._inner
+public Std.HashSet<T, TComparer>.Enumerator Std.HashSet<T, TComparer>.GetEnumerator()
+public Std.HashSet<T, TComparer>.HashSet(CDelta.IAllocator allocator, TComparer comparer)
+public Std.HashSet<T>.Enumerator Std.HashSet<T>.GetEnumerator()
+public Std.HashSet<T>.HashSet(CDelta.IAllocator allocator)
+public Std.List<T>.Enumerator Std.List<T>.GetEnumerator()
+public Std.List<T>.List(CDelta.IAllocator allocator)
 public System.ReadOnlySpan<byte> Std.CString.AsSpan()
+public System.Span<Std.KeyValuePair<TKey, TValue>> Std.Dictionary<TKey, TValue, TComparer>.Enumerator._pairs
+public System.Span<Std.KeyValuePair<TKey, TValue>> Std.Dictionary<TKey, TValue, TComparer>._pairs
+public System.Span<T> Std.List<T>.Enumerator._items
+public System.Span<T> Std.List<T>._items
+public System.Span<int> Std.Dictionary<TKey, TValue, TComparer>._buckets
+public System.Span<int> Std.Dictionary<TKey, TValue, TComparer>._hashes
+public System.Span<int> Std.Dictionary<TKey, TValue, TComparer>._next
+public TComparer Std.Dictionary<TKey, TValue, TComparer>._comparer
+public TKey Std.KeyValuePair<TKey, TValue>.Key
+public TValue Std.Dictionary<TKey, TValue, TComparer>.GetValueOrDefault(TKey key)
+public TValue Std.Dictionary<TKey, TValue, TComparer>.this[TKey key] { get; }
+public TValue Std.Dictionary<TKey, TValue>.GetValueOrDefault(TKey key)
+public TValue Std.Dictionary<TKey, TValue>.this[TKey key] { get; }
+public TValue Std.KeyValuePair<TKey, TValue>.Value
+public bool Std.Dictionary<TKey, TValue, TComparer>.ContainsKey(TKey key)
+public bool Std.Dictionary<TKey, TValue, TComparer>.Enumerator.MoveNext()
+public bool Std.Dictionary<TKey, TValue, TComparer>.Remove(TKey key)
+public bool Std.Dictionary<TKey, TValue, TComparer>.Remove(TKey key, out TValue value)
+public bool Std.Dictionary<TKey, TValue, TComparer>.TryAdd(TKey key, TValue value)
+public bool Std.Dictionary<TKey, TValue, TComparer>.TryGetValue(TKey key, out TValue value)
+public bool Std.Dictionary<TKey, TValue>.ContainsKey(TKey key)
+public bool Std.Dictionary<TKey, TValue>.Enumerator.MoveNext()
+public bool Std.Dictionary<TKey, TValue>.Remove(TKey key)
+public bool Std.Dictionary<TKey, TValue>.Remove(TKey key, out TValue value)
+public bool Std.Dictionary<TKey, TValue>.TryAdd(TKey key, TValue value)
+public bool Std.Dictionary<TKey, TValue>.TryGetValue(TKey key, out TValue value)
+public bool Std.HashSet<T, TComparer>.Add(T item)
+public bool Std.HashSet<T, TComparer>.Contains(T item)
+public bool Std.HashSet<T, TComparer>.Enumerator.MoveNext()
+public bool Std.HashSet<T, TComparer>.Remove(T item)
+public bool Std.HashSet<T>.Add(T item)
+public bool Std.HashSet<T>.Contains(T item)
+public bool Std.HashSet<T>.Enumerator.MoveNext()
+public bool Std.HashSet<T>.Remove(T item)
+public bool Std.List<T>.Enumerator.MoveNext()
+public bool Std.List<T>.Remove(T item)
 public byte* Std.CString.Pointer
 public byte* Std.FixedBufferAllocator._start
 public enum Std.AllocError
 public enum Std.AssertError
+public enum Std.CollectionError
 public int Std.DebugAllocator.LiveCount()
 public int Std.DebugAllocator._liveCount
+public int Std.Dictionary<TKey, TValue, TComparer>.Enumerator._expected
+public int Std.Dictionary<TKey, TValue, TComparer>.Enumerator._index
+public int Std.Dictionary<TKey, TValue, TComparer>._count
+public int Std.Dictionary<TKey, TValue, TComparer>._version
+public int Std.List<T>.Enumerator._expected
+public int Std.List<T>.Enumerator._index
+public int Std.List<T>._count
+public int Std.List<T>._version
+public int* Std.Dictionary<TKey, TValue, TComparer>.Enumerator._current
+public int* Std.List<T>.Enumerator._current
 public nuint Std.FixedBufferAllocator._capacity
 public nuint Std.FixedBufferAllocator._used
+public readonly Std.KeyValuePair<TKey, TValue> Std.Dictionary<TKey, TValue, TComparer>.Enumerator.Current { get; }
+public readonly Std.KeyValuePair<TKey, TValue> Std.Dictionary<TKey, TValue>.Enumerator.Current { get; }
+public readonly System.Span<T> Std.List<T>.AsSpan()
+public readonly T Std.HashSet<T, TComparer>.Enumerator.Current { get; }
+public readonly T Std.HashSet<T>.Enumerator.Current { get; }
+public readonly T Std.List<T>.Enumerator.Current { get; }
+public readonly bool Std.List<T>.Contains(T item)
+public readonly int Std.Dictionary<TKey, TValue, TComparer>.Count()
+public readonly int Std.Dictionary<TKey, TValue>.Count()
+public readonly int Std.HashSet<T, TComparer>.Count()
+public readonly int Std.HashSet<T>.Count()
+public readonly int Std.List<T>.Capacity()
+public readonly int Std.List<T>.Count()
+public readonly int Std.List<T>.IndexOf(T item)
+public ref T Std.List<T>.this[int index] { get; }
+public ref TValue Std.Dictionary<TKey, TValue, TComparer>.GetValueRefOrAddDefault(TKey key, out bool exists)
+public ref TValue Std.Dictionary<TKey, TValue, TComparer>.GetValueRefOrNullRef(TKey key)
+public ref TValue Std.Dictionary<TKey, TValue>.GetValueRefOrAddDefault(TKey key, out bool exists)
+public ref TValue Std.Dictionary<TKey, TValue>.GetValueRefOrNullRef(TKey key)
 public static CDelta.Result Std.Assert.Error(CDelta.Error expected, CDelta.Result result)
 public static CDelta.Result Std.Assert.Error<T, E>(E expected, CDelta.Result<T, E> result) where E : struct, System.Enum
 public static CDelta.Result Std.Assert.Error<T>(CDelta.Error expected, CDelta.Result<T> result)
@@ -72,7 +170,18 @@ public struct Std.ArenaAllocator : interface CDelta.IAllocator, interface System
 public struct Std.CAllocator : interface CDelta.IAllocator
 public struct Std.CString
 public struct Std.DebugAllocator : interface CDelta.IAllocator, interface System.IDisposable
+public struct Std.Dictionary<TKey, TValue, TComparer> where TComparer : System.Collections.Generic.IEqualityComparer<TKey> : interface System.IDisposable
+public struct Std.Dictionary<TKey, TValue, TComparer>.Enumerator
+public struct Std.Dictionary<TKey, TValue> : interface System.IDisposable
+public struct Std.Dictionary<TKey, TValue>.Enumerator
 public struct Std.FixedBufferAllocator : interface CDelta.IAllocator
+public struct Std.HashSet<T, TComparer> where TComparer : System.Collections.Generic.IEqualityComparer<T> : interface System.IDisposable
+public struct Std.HashSet<T, TComparer>.Enumerator
+public struct Std.HashSet<T> : interface System.IDisposable
+public struct Std.HashSet<T>.Enumerator
+public struct Std.KeyValuePair<TKey, TValue>
+public struct Std.List<T> : interface System.IDisposable
+public struct Std.List<T>.Enumerator
 public struct Std.PageAllocator : interface CDelta.IAllocator
 public void Std.ArenaAllocator.Dispose()
 public void Std.ArenaAllocator.Free(System.Span<byte> memory)
@@ -81,8 +190,24 @@ public void Std.CAllocator.Free(System.Span<byte> memory)
 public void Std.CString.Free(CDelta.IAllocator allocator)
 public void Std.DebugAllocator.Dispose()
 public void Std.DebugAllocator.Free(System.Span<byte> memory)
+public void Std.Dictionary<TKey, TValue, TComparer>.Clear()
+public void Std.Dictionary<TKey, TValue, TComparer>.Dispose()
+public void Std.Dictionary<TKey, TValue>.Clear()
+public void Std.Dictionary<TKey, TValue>.Dispose()
 public void Std.FixedBufferAllocator.Free(System.Span<byte> memory)
 public void Std.FixedBufferAllocator.Reset()
+public void Std.HashSet<T, TComparer>.Clear()
+public void Std.HashSet<T, TComparer>.Dispose()
+public void Std.HashSet<T>.Clear()
+public void Std.HashSet<T>.Dispose()
+public void Std.List<T>.Add(T item)
+public void Std.List<T>.AddRange(System.ReadOnlySpan<T> items)
+public void Std.List<T>.Clear()
+public void Std.List<T>.Dispose()
+public void Std.List<T>.Insert(int index, T item)
+public void Std.List<T>.RemoveAt(int index)
+public void Std.List<T>.RemoveRange(int index, int count)
+public void Std.List<T>.TrimExcess()
 public void Std.PageAllocator.Free(System.Span<byte> memory)
 public void* Std.ArenaAllocator._newest
 public void* Std.DebugAllocator._newest
