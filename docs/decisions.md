@@ -908,6 +908,67 @@ tool's output format, and lets an archive and a commit of the same files share a
 mark gone, and a string that starts after it could not be freed as returned (D220); reading the
 first bytes before allocating keeps both, with no copy.
 
+**D232. The file of a `CConfigHeader` is its `Header`, and a test evaluates every documented item in
+MSBuild.** MSBuild reserves `Output`, and the documents named it because nothing checked a name
+against MSBuild; the test makes the table of items a contract MSBuild has accepted. Built in M7.
+
+**D233. A `Dynamic` package's C is an unversioned shared library that exports every external
+symbol.** It travels next to the output and is never installed for others, so a version in its name
+only adds links, and C sources carry no export marks, so the default visibility is the only one that
+lets the program reach them.
+
+**D234. A fallible enumerator is a `Next()` that returns the item or `null`, not `MoveNext` and
+`Current`.** The property is kept only for what `foreach` reads (D209), and `foreach` would drop the
+error; `Next()` is the shape `ReadLine` already has, needs no exception to the subset, and has no
+state between two calls to get wrong.
+
+**D235. `File.GetStatus(path)` follows symbolic links, as opening the path does.** A status that
+describes something other than what `Open` would open misleads, and the one walk that must not
+follow links, a recursive delete, already sees a link as the kind of its directory entry.
+
+**D236. The numeric parsers are .NET's with the invariant culture and default styles.** A grammar of
+CΔ's own would make `int.Parse(" 42")` mean something else than in C#, which the review counts as a
+defect; .NET's styles already accept every text the formatting writes, and culture is the only part
+CΔ drops.
+
+**D237. `StringBuilder`, `Split` and the case mappings are listed in `Std.Text`, and the Unicode
+data files are kept in `lib/std/Unicode/` with their license.** The rules cannot derive members
+whose .NET versions return the builder, an array or culture-dependent text, so they are listed. The
+data files are the definition of the characters, not code of anyone's, and the std must compute its
+tables with no dependency on the host or the network, so they are the one exception to keeping
+third-party work out of the repository. `EqualsIgnoreCase` maps to uppercase, as .NET's
+`OrdinalIgnoreCase` does, so no case folding file is needed.
+
+**D238. The `deps` end to end case packs a C library of its own, and takes zlib from the system.**
+Committing a release of zlib would bring third-party work into the repository and downloading it
+would need the network; a small library of the case exercises the same `SourceReference`, archive
+and hash, and the system's zlib exercises `PkgConfig`.
+
+**D239. A flexible array member is described as the last field of its struct, an `Array` of length
+`0`.** It is layout, which `TypeInfo` gives as fields (D225), so `CInterop.Flexible` is CΔ over
+`Fields` and the corelib's attributes stay unlisted.
+
+**D240. A CΔ NuGet package carries its project directory, and a consumer builds it as a
+`ProjectReference`.** A `package.props` would describe the package a second time, in a format of its
+own that drifts from the project file; the project file already holds everything, including
+conditions on the target.
+
+**D241. `cdc publish` archives the output with the licenses of every package it carries, and keeps
+symbols beside it.** Distributing a program means distributing the notices of the code linked into
+it, found by the names every license file uses, while the symbols serve the publisher, not the user.
+
+**D242. `cdc fetch` downloads the source references, and the SDK target runs it.** Fetching needs a
+command of its own so that a build can run offline afterwards and CI can fetch once; `cdc build`
+fetches too, so a build without MSBuild needs no extra step.
+
+**D243. A package linked as `System` keeps none of its C items, and `pkg-config` gives all of its
+C.** Its include directories and defines describe how its own sources build; the system's library
+was built with its own, which its `pkg-config` file publishes, and mixing the two can read a struct
+as another version declares it.
+
+**D244. `cdc add` and `cdc remove` take `--project` or `--file`.** A directory may hold several
+file-based programs and none is the default, so only a named file says which one to edit.
+
 ## Repository
 
 **D201. Documents and code are in English.**

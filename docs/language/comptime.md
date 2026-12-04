@@ -157,13 +157,15 @@ public readonly struct ArgumentInfo
 }
 ```
 
-`Fields` are the instance fields in declaration order. The `Value` of an enum member is converted
-to `long`, so a `ulong` member above `long.MaxValue` reads as its bits. `Arguments` are the
-constructor arguments in order, with an empty `Name`; `NamedArguments` are the fields and
-properties set by name. The `Type` of an argument is that of its constant, where a string is
-`ReadOnlySpan<byte>`, an array is `ReadOnlySpan<E>` and a `typeof` is `TypeInfo`; `Value<T>()`
-with any other `T` is `CD4004`. `TypeArguments` are those of a constructed generic struct,
-nullable or span, so the `T` of an attribute `On<T>` is read from its type; the `Name` of a
+`Fields` are the instance fields in declaration order; a struct with `[CFlexible]` has its flexible
+array member last, an `Array` of `Length` `0` of the attribute's element type, named by it, at the
+first offset after the other fields aligned for the element, and not counted in `Size`. The `Value`
+of an enum member is converted to `long`, so a `ulong` member above `long.MaxValue` reads as its
+bits. `Arguments` are the constructor arguments in order, with an empty `Name`; `NamedArguments` are
+the fields and properties set by name. The `Type` of an argument is that of its constant, where a
+string is `ReadOnlySpan<byte>`, an array is `ReadOnlySpan<E>` and a `typeof` is `TypeInfo`;
+`Value<T>()` with any other `T` is `CD4004`. `TypeArguments` are those of a constructed generic
+struct, nullable or span, so the `T` of an attribute `On<T>` is read from its type; the `Name` of a
 constructed type is that of its definition, `OnAttribute`. Reading the `TypeArguments` of a
 `Result`, a delegate, an interface value or a union is `CD4010`.
 

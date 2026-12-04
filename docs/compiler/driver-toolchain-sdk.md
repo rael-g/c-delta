@@ -11,7 +11,8 @@
 | `cdc test [project] [--filter text] [--target t] [--list] [--json] [--report junit file]` | build and run the tests ([../language/modules-build.md](../language/modules-build.md#tests)) |
 | `cdc symbolize [report] --output dir` | resolve the stack blocks of a saved panic report, read from the file or standard input, with the `.symbols` file and debug information of the build in `dir` ([backend-c.md](backend-c.md#frames)) |
 | `cdc cimport [project]` | generate the import stubs only; the SDK runs it before every compile, including the IDE's design-time builds |
-| `cdc refasm [project]` | write the Roslyn reference assembly of a package, for publishing |
+| `cdc refasm [project] [-o file]` | write the Roslyn reference assembly of a package, for packing; by default `obj/cdelta/ref/<PackageName>.dll` |
+| `cdc fetch [project]` | download into the cache every `SourceReference` of the build whose hash is not there, verifying it; `cdc build` fetches what is missing too |
 | `cdc ir [project] --stage lowered or instantiated or final` | print the IR |
 | `cdc fmt [paths] [--check]` | format sources with Roslyn's formatter and the one CΔ style |
 | `cdc fix --edition <n> [project]` | move a package to edition `n`, applying the code fixes of every rule that changed, and set `CDeltaEdition` |
@@ -22,11 +23,11 @@
 | `cdc cmake` | print the directory of the CMake package `CDelta`, [below](#cmake-projects) |
 | `cdc version` | compiler, corelib, Roslyn, libclang and toolchain versions |
 | `cdc toolchain install <target>` | install the pinned toolchain pack for a target ([below](#toolchain-packs)) |
-| `cdc add <dependency> [--linkage l] [--name n]` | add a dependency to the project, [below](#adding-dependencies) |
-| `cdc remove <name or path>` | remove the items `cdc add` would have written for it |
+| `cdc add <dependency> [--project p or --file f.cs] [--linkage l] [--name n]` | add a dependency to the project, [below](#adding-dependencies) |
+| `cdc remove <name or path> [--project p or --file f.cs]` | remove the items `cdc add` would have written for it |
 | `cdc deps [project]` | print the resolved dependency graph: each dependency, where it comes from, its linkage, and the reference that decided it ([../language/modules-build.md](../language/modules-build.md#resolution)) |
 | `cdc recipe <name>` | write a draft recipe for the C library of the `SourceReference` item `name` to `recipes/<name>.props` and point its `Recipe` at it |
-| `cdc publish [project] --target t` | build in the project's release mode and write `<PackageName>-<version>-<target>` as `.tar.gz`, or `.zip` for Windows, with the output, its header and its license files |
+| `cdc publish [project] --target t [-o dir]` | build in the project's release mode and write an archive of the output, [below](#publishing) |
 
 Common options: `--target`, `--mode`, `-o`, `--emit-c`, `--dump-ir <stage>`, `--toolchain`,
 `--option name=value`, `--verbose`, `--time`, `--color`.
@@ -81,14 +82,33 @@ value is exit code `2` with a usage line.
 | a directory with headers only | a `CIncludeDir` |
 | `--system <name>` | a `NativeLibrary` with `PkgConfig`, once `pkg-config` finds it; `CD0001` otherwise |
 
-`--linkage` sets `Linkage`. In a [file-based program](#file-based-programs) `cdc add` writes the
-`#:package` directive or the `#:property` of the item into the file; a URL or a vendored library
-there is `CD0011`, since they need a project.
+`--linkage` sets `Linkage`. `cdc add` and `cdc remove` edit the project file of the current
+directory, or the one `--project` names; with `--file`, a [file-based
+program](#file-based-programs), into which they write the `#:package` directive or the `#:property`
+of the item, since a directory may hold several programs and none is the default. A URL or a
+vendored library in a file-based program is `CD0011`, since they need a project. With neither option
+and no project file in the directory, or two, it is `CD0001`.
 
 `cdc recipe` lists the C sources of the content as `CSource` items, the directories holding
 headers as `CIncludeDir` items, and the templates (`*.h.in`, `*.h.cmake`) as `CConfigHeader`
 items with every name of the template and no values, so the draft builds only once `CD0012` has
 been answered for each.
+
+### Publishing
+
+`cdc publish` builds with the `OptimizeMode` the project evaluates with `Configuration=Release`,
+`ReleaseSafe` unless it says otherwise, and writes `<PackageName>-<Version>-<target>.tar.gz`, or
+`.zip` for a Windows target, into `bin/Release/<target>/`, or into the directory `-o` names. The
+archive holds one directory of the same name, with:
+
+| Path | Contents |
+|---|---|
+| the output | the executable, or the prefix of a library output, with the shared libraries copied next to it |
+| `licenses/<PackageName>/` | for every package whose code or C the output carries, the root package's included: the files at its root named `LICENSE*`, `COPYING*` or `NOTICE*` |
+
+`<PackageName>.symbols` and the debug information are written next to the archive, not in it, so a
+report sent back is resolved with `cdc symbolize` from what the publisher kept. A package linked as
+`System` is the system's to license, and has no entry.
 
 ### Outputs and intermediate files
 
@@ -280,7 +300,7 @@ produces no native output; `cdc build` produces it.
 | `Run` | `RunCommand` | points `dotnet run` at the native output |
 | `VSTest` | replaced | runs `cdc test`, so `dotnet test` works |
 | `Pack` | extended | packs a CΔ package, with `PackageType` `CDelta` |
-| `CDeltaSources` | before restore and before `CDeltaImports`, also in design-time builds | downloads into the cache every `SourceReference` whose hash is not there |
+| `CDeltaSources` | before restore and before `CDeltaImports`, also in design-time builds | runs `cdc fetch` |
 
 Outputs go to `bin/<Configuration>/<Target>/`.
 
@@ -296,19 +316,24 @@ target sets.
 ### Package format
 
 A CΔ NuGet package has the NuGet package type `CDelta`, so feeds can filter CΔ packages and a
-reference to a package without it is `CD0001` with a note that it is not a CΔ package. It
-contains:
+reference to a package without it is `CD0001` with a note that it is not a CΔ package. It carries
+the package as its project directory, so a consumer builds it exactly as a `ProjectReference` to
+that directory, and no second description of its items exists:
 
 | Path | Contents |
 |---|---|
-| `cdelta/src/**` | the package's CΔ sources |
-| `cdelta/native/include/**`, `cdelta/native/src/**` | its C headers and C sources |
-| `cdelta/package.props` | its C items, defines and native libraries |
-| `ref/net10.0/<Name>.dll` | its Roslyn reference assembly, for the IDE of consumers |
-| `build/<Name>.props` | adds the above to a consumer's build |
+| `cdelta/<PackageName>.csproj` and every file under it | the project file and the files of its items, under their paths from the project directory |
+| `ref/net10.0/<PackageName>.dll` | its Roslyn reference assembly, written by `cdc refasm`, which NuGet gives the consumer's IDE |
+| `build/<PackageId>.props` | one item, `<CDeltaPackage Include="$(MSBuildThisFileDirectory)../cdelta/<PackageName>.csproj" />` |
 
-The consumer's IDE binds against the reference assembly; the consumer's `cdc` compiles the
-sources, so whole-program compilation holds across packages.
+`Pack` copies the project file and the files its items name, and refuses with `CD0001` an item
+outside the project directory, whose path would not survive the copy; files generated into `obj/`
+are generated again in the consumer's build. The package's own `PackageReference` items become the
+dependencies of the NuGet package. The consumer's `cdc` reads the `CDeltaPackage` items of its
+evaluation, matches each to its `PackageReference` by package id through `project.assets.json`,
+which gives its `Linkage`, and evaluates the project file as for a `ProjectReference`: the IDE binds
+against the reference assembly, and `cdc` compiles the sources, so whole-program compilation holds
+across packages.
 
 ## CMake projects
 

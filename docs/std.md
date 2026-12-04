@@ -590,8 +590,7 @@ public static class Directory
 
     public struct Enumerator : IDisposable
     {
-        public Result<bool, IoError> MoveNext();
-        public DirectoryEntry Current { get; }
+        public Result<DirectoryEntry?, IoError> Next();
         public void Dispose();
     }
 }
@@ -626,7 +625,11 @@ writes each `Write` at the end the file has when the write happens, in one step 
 processes that append to it (`O_APPEND`, and `FILE_APPEND_DATA` without `FILE_WRITE_DATA` on
 Windows); `Seek` moves and returns the position, which writes do not use. .NET instead writes at the
 position and refuses a seek before the length the file had on open, which another process that
-appends makes stale.
+appends makes stale. `GetStatus(path)` and `Exists` follow symbolic links, as opening the path does:
+they describe the target, and a link whose target is missing is `NotFound`, as opening it would be
+(on Windows by opening the path without `FILE_FLAG_OPEN_REPARSE_POINT` and asking the handle). A
+link itself is seen only as the `Kind` of a directory entry, which never follows it, so a recursive
+`Delete` removes a link and not what it points to.
 
 A path is copied with its terminator into a stack buffer of the platform's longest path, converted
 to UTF-16 on Windows, so no call that takes one allocates; a longer path is `NameTooLong`, and one
@@ -634,10 +637,11 @@ that holds a NUL byte is `InvalidName`. Names that come from the OS are not vali
 be passed back: on Windows UTF-16 converts to UTF-8 with a lone surrogate written as its three
 bytes, which converts back to the same unit. The `Path` members find components without allocating
 and give views of their argument; `\` and `/` both separate on Windows. The enumerator skips `.` and
-`..`, gives its entries in the order of the OS, and `Current.Name` is the bare name, valid until the
-next `MoveNext`, where .NET allocates a full path. Reading a directory can fail midway, so its
-`MoveNext` returns a result and the walk is `while (entries.MoveNext().Try())`, not `foreach`, which
-would drop the error.
+`..`, gives its entries in the order of the OS, and an entry's `Name` is the bare name, valid until
+the next `Next`, where .NET allocates a full path. Reading a directory can fail midway, so `Next`
+returns a result, the entry or `null` at the end, as `ReadLine` does, and the walk is
+`while (entries.Next().Try() is { } entry)`; it is not a `foreach` enumerator, which would drop the
+error, so it has no `MoveNext` and no `Current`.
 
 ### `Std.Process`
 
@@ -696,11 +700,34 @@ public static class Text
     extension(string value)
     {
         public (string Before, string After)? SplitOnce(string separator);
+        public StringSplitEnumerator Split(
+            string separator, StringSplitOptions options = StringSplitOptions.None);
         public bool EqualsIgnoreCase(string other);
         public StringRuneEnumerator EnumerateRunes();
+        public Result<string, AllocError> ToUpper(IAllocator allocator);
+        public Result<string, AllocError> ToLower(IAllocator allocator);
         public static Result<string, AllocError> Concat(
             IAllocator allocator, params ReadOnlySpan<string> values);
     }
+
+    extension(int)
+    {
+        public static Result<int, TextError> Parse(string s);
+    }
+
+    extension(bool)
+    {
+        public static Result<bool, TextError> Parse(string value);
+    }
+}
+
+public enum StringSplitOptions { None = 0, RemoveEmptyEntries = 1, TrimEntries = 2 }
+
+public struct StringSplitEnumerator
+{
+    public StringSplitEnumerator GetEnumerator();
+    public bool MoveNext();
+    public string Current { get; }
 }
 
 public struct StringRuneEnumerator
@@ -708,14 +735,57 @@ public struct StringRuneEnumerator
     public bool MoveNext();
     public Rune Current { get; }
 }
+
+public struct StringBuilder : IWriter, IDisposable
+{
+    public StringBuilder(IAllocator allocator);
+    public int Length();
+    public int Capacity();
+    public string AsString();
+    public Result<int, AllocError> EnsureCapacity(int capacity);
+    [AllocationPanic] public void Append(string value);
+    [AllocationPanic] public void Append(Rune value);
+    [AllocationPanic] public void Append(
+        [InterpolatedStringHandlerArgument("")] ref AppendInterpolatedStringHandler handler);
+    [AllocationPanic] public void AppendLine();
+    [AllocationPanic] public void AppendLine(string value);
+    [AllocationPanic] public void Insert(int index, string value);
+    [AllocationPanic] public void Replace(string oldValue, string newValue);
+    public void Remove(int startIndex, int length);
+    public void Clear();
+    public Result Write(ReadOnlySpan<byte> buffer);
+    public Result Flush();
+    public void Dispose();
+}
 ```
 
 `FromUtf8` gives a `string` over the same bytes, or `InvalidUtf8`. `SplitOnce` splits at the first
 occurrence of `separator`, giving views on both sides, or `null` when it does not occur.
-`EqualsIgnoreCase` compares rune by rune after simple case folding, as .NET's `OrdinalIgnoreCase`;
-`Ascii.EqualsIgnoreCase` folds ASCII only. `EnumerateRunes` and its enumerator keep .NET's names.
-The numeric parsers return `InvalidFormat` for text that is not a number of the type, the empty text
-included, and `Overflow` for one out of its range.
+`Split` gives the parts as views, in order, through an enumerator `foreach` takes, where .NET
+allocates an array; an empty `separator` gives the whole text as one part, and `options` keeps
+.NET's meaning. `EqualsIgnoreCase` compares rune by rune after the simple uppercase mapping of each,
+as .NET's `OrdinalIgnoreCase` does; `Ascii.EqualsIgnoreCase` maps ASCII only. `ToUpper` and
+`ToLower` apply the simple mappings, as .NET's `ToUpperInvariant` and `ToLowerInvariant`, and
+allocate exactly the length of the result, which a mapping can change in UTF-8. `EnumerateRunes` and
+its enumerator keep .NET's names.
+
+`StringBuilder` follows the rules [above](#derived-from-net): its `Append` members return `void`,
+since a struct cannot return a reference to itself, so the chained calls of .NET do not compile;
+`AsString()` gives its text as a view, valid until the next change, in place of `ToString()`, which
+rule 5 leaves to `Object`; formatting is `Append($"...")`, and the numeric overloads of .NET's
+`Append` are left out for it. As an `IWriter` it takes the output of `Fmt.Write` and of any
+formatter, and its `Write` returns `OutOfMemory` instead of panicking, since it already returns a
+result.
+
+The numeric parsers exist for every integer and float type, `int` above standing for each, and parse
+as .NET's `Parse` with the invariant culture and the default styles: for integers leading and
+trailing white space (U+0009 to U+000D and U+0020) and a leading `+` or `-`; for floats also a
+decimal point, an exponent and `,` as the thousands separator, and `Infinity`, `-Infinity` and `NaN`
+with ASCII case ignored. They return `InvalidFormat` for any other text, the empty text included,
+and `Overflow` for an integer out of its range; a float out of range is an infinity, as in .NET.
+`bool.Parse` accepts `True` and `False`, ASCII case ignored, with white space around them.
+Hexadecimal and binary parsing, .NET's `NumberStyles`, waits for the BCL parity arc. So every text
+the formatting writes without specifier or with `D`, `Fn` and `En` parses back.
 
 ### `Std.Math`
 
@@ -781,8 +851,9 @@ public static class CInterop
 `CString` made so back to it. `Errno()` is the C `errno` of the calling thread as a reference, read
 and written as in C. `Flexible` gives the `length` elements of the flexible array member of
 `*value`, which start at the first offset after the last field of `TStruct` aligned for `TElement`,
-as C places them; a `TStruct` without `[CFlexible]`, or with another element type, is
-`CompileError`.
+as C places them. It is CΔ over `TypeInfo`, which describes that member as the last of the `Fields`
+([language/comptime.md](language/comptime.md#comptime-only-values)); a `TStruct` without one, or
+with another element type, is `CompileError`.
 
 ### The baseline
 
@@ -925,8 +996,9 @@ holds no key that hashes one. The hash does not resist chosen collisions; a tabl
 untrusted keys takes a seeded `IEqualityComparer<T>`.
 
 The Unicode tables of `Std.Text` (general category, case mapping, display width) are
-`static readonly` data that comptime computes from the Unicode data files in `lib/std`, read with
-`Embed`, under a raised `[ComptimeQuota]` (D022).
+`static readonly` data that comptime computes from the Unicode data files in `lib/std/Unicode/`,
+`UnicodeData.txt` and `EastAsianWidth.txt` of the Unicode version of the .NET the frontend targets,
+kept with the Unicode license file, read with `Embed`, under a raised `[ComptimeQuota]` (D022).
 
 ### Virtual arena
 

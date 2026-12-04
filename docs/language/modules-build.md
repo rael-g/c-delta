@@ -124,7 +124,7 @@ the reference that brings it says with `Linkage`:
 
 | Reference | `Linkage` | Without it |
 |---|---|---|
-| `PackageReference`, `ProjectReference`, `SourceReference` | `Static`: the package's C sources in the output; `Dynamic`: the package's C sources as a shared library of their own; `System`: the library of the system named by the package's `PkgConfig`, and `CD0001` without one | `Static` |
+| `PackageReference`, `ProjectReference`, `SourceReference` | `Static`: the package's C sources in the output; `Dynamic`: the package's C sources as a shared library of their own; `System`: the library of the system named by the package's `PkgConfig`, and `CD0001` without one; `pkg-config` then gives all of its C, so only the package's CΔ sources and annotation manifest remain | `Static` |
 | `NativeLibrary` | `Static`, `Dynamic` | the one the linker finds first, which is the shared one when both exist |
 
 - `Linkage` applies to C. The CΔ code of every package is compiled into the output, so a shared
@@ -133,8 +133,19 @@ the reference that brings it says with `Linkage`:
   symbols: two outputs that carry the same such dependency collide when linked together, as two C
   libraries that vendor one do, and the dependency is then given `Dynamic` or `System` linkage. The
   header of an output declares the exports of its root package only.
+- A `Dynamic` package's C is built into `lib<PackageName>.so` (soname the same),
+  `lib<PackageName>.dylib` (install name `@rpath/lib<PackageName>.dylib`) or `<PackageName>.dll`,
+  without a version, since it travels with the output and is never installed for others. Its C keeps
+  the default visibility, since C sources carry no export marks of CΔ: every external symbol is
+  exported, on Windows through `--export-all-symbols` on `gnu` and, on `msvc`, a module definition
+  file the driver writes from the external symbols of its objects.
 - The packages a `Dynamic` package depends on are `Dynamic` as well, unless `System`, so no C is
   linked into two binaries; one that a nearer reference makes `Static` is `CD0001`.
+- A package linked as `System` keeps none of its C items: not its sources, `CConfigHeader`,
+  `CIncludeDir`, `CDefine` or `NativeLibrary` items, which describe how its own sources build, while
+  the system's library was built by the system with its own, and publishes what a user of its
+  headers needs in the `Cflags` and `Libs` of its `pkg-config` file. Mixing the package's headers or
+  macros with the system's library could read a struct as another version declares it.
 - A `Static` library with `PkgConfig` is resolved with `pkg-config --static`, so the libraries it
   needs privately are linked too.
 - `pkg-config` is asked only when the target is the host, or when a `PkgConfigPath` holds files
@@ -265,8 +276,11 @@ written `_xHH`, as the C names of the backend are, so two names never give the s
 | `PackageReference`, `ProjectReference` | `Linkage` | as in MSBuild; `Linkage` chooses how the package's C is linked |
 | `NativeLibraryDir` | | library search directories |
 | `PkgConfigPath` | | directories `pkg-config` searches before `PKG_CONFIG_PATH` |
-| `CConfigHeader` | `Style` (`CMake`, `Autoconf`), `Output`, `Values` | a header generated from a template, [below](#generated-c-headers) |
+| `CConfigHeader` | `Style` (`CMake`, `Autoconf`), `Header`, `Values` | a header generated from a template, [below](#generated-c-headers) |
 | `BuildOption` | `Value`, `Type` | a value read by `Builtin.Option<T>(name)`, and a field of `BuildOptions` |
+
+A test evaluates every item of this table with all its metadata, as an attribute and as a child
+element, through MSBuild, so no name MSBuild reserves reaches a project.
 
 ### Build options
 
@@ -299,9 +313,9 @@ empty value means not defined.
 | `CMake` | `#cmakedefine NAME` and `#cmakedefine NAME text` by `#define`, or by `/* #undef NAME */` when `NAME` is not defined; `#cmakedefine01 NAME` by `#define NAME 1` or `0`; `${NAME}` and `@NAME@` by the value |
 | `Autoconf` | `#undef NAME` by `#define NAME value`, or by `/* #undef NAME */` when `NAME` is not defined |
 
-The header is written at `Output` under `config/` in the intermediate directory, which is a
-`CIncludeDir` of the package. A name of the template that `Values` does not list is `CD0012`, so a
-recipe never leaves a setting undefined by omission.
+The header is written at the path `Header` gives under `config/` in the intermediate directory,
+which is a `CIncludeDir` of the package. A name of the template that `Values` does not list is
+`CD0012`, so a recipe never leaves a setting undefined by omission.
 
 ## Targets
 

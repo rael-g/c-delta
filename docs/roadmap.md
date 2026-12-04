@@ -198,7 +198,8 @@ In this order, each step tested by the ones before it:
 Accepted when: `sdk` and `cross` end to end cases pass; the std's tests pass in all modes on every
 tier 1 target, the aarch64 and Windows ones under their runners from a Linux host; a sample project
 opens in VS Code with completion and CΔ diagnostics; the `deps` end to end case builds a program
-with zlib from a `SourceReference` to a local archive and a system library through `PkgConfig`; the
+with a C library of the case's own from a `SourceReference` to a local archive it packs from its
+directory, and with zlib of the system through `PkgConfig`; the
 `test` end to end case runs tests beside the code and in a test project, and a failed assertion
 reports both values and the line of the call; a panic in a test prints its frames resolved to
 files and lines on every tier 1 target, and `cdc symbolize` resolves the same report saved from a

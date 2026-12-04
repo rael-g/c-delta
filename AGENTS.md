@@ -87,7 +87,8 @@ Tools run in the distrobox `dev`: `distrobox enter dev -- bash -lc 'cd ~/Projeto
   state.
 - A magic number becomes a named constant, never a commented literal.
 - No em dash in any text.
-- No reference to third-party work in code, comments, documents or credits.
+- No reference to third-party work in code, comments, documents or credits. The Unicode data files
+  of `lib/std/Unicode/` and their license are the one exception.
 - Conventional Commits, one line, one logical task per commit, staged selectively. No
   `Co-Authored-By`.
 - Every commit builds alone.
