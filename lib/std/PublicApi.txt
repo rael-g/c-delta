@@ -198,6 +198,7 @@ public static CDelta.Result<T> Std.Assert.NotNull<T>(T? value) where T : struct
 public static CDelta.Result<T> Std.Assert.Ok<T, E>(CDelta.Result<T, E> result) where E : struct, System.Enum
 public static CDelta.Result<T> Std.Assert.Ok<T>(CDelta.Result<T> result)
 public static CDelta.Result<TResult, Std.MathError> Std.Checked.Convert<TResult, T>(T value) where TResult : System.Numerics.IBinaryInteger<TResult> where T : System.Numerics.IBinaryInteger<T>
+public static CDelta.Result<string, Std.AllocError> Std.Path.Combine(CDelta.IAllocator allocator, string path1, string path2)
 public static CDelta.Result<string, Std.AllocError> Std.Text.extension(string).Concat(CDelta.IAllocator allocator, params System.ReadOnlySpan<string> values)
 public static CDelta.Result<string, Std.TextError> Std.Text.FromUtf8(System.ReadOnlySpan<byte> bytes)
 public static Std.File Std.Console.OpenStandardError()
@@ -209,12 +210,14 @@ public static bool Std.Mem.EndsWith<T>(this System.Span<T> span, System.ReadOnly
 public static bool Std.Mem.Eql<T>(System.ReadOnlySpan<T> a, System.ReadOnlySpan<T> b)
 public static bool Std.Mem.StartsWith<T>(this System.ReadOnlySpan<T> span, System.ReadOnlySpan<T> value)
 public static bool Std.Mem.StartsWith<T>(this System.Span<T> span, System.ReadOnlySpan<T> value)
+public static bool Std.Path.IsPathRooted(string path)
 public static class Std.Assert
 public static class Std.CInterop
 public static class Std.Checked
 public static class Std.Console
 public static class Std.Debug
 public static class Std.Mem
+public static class Std.Path
 public static class Std.Process
 public static class Std.Text
 public static int Std.Mem.IndexOf<T>(this System.ReadOnlySpan<T> span, System.ReadOnlySpan<T> value)
@@ -228,6 +231,10 @@ public static int Std.Mem.LastIndexOf<T>(this System.Span<T> span, T value)
 public static int Std.Process.Run(System.Func<CDelta.Result<int>> body)
 public static int Std.Process.Run(System.Func<CDelta.Result> body)
 public static ref int Std.CInterop.Errno()
+public static string Std.Path.GetExtension(string path)
+public static string Std.Path.GetFileName(string path)
+public static string Std.Path.GetFileNameWithoutExtension(string path)
+public static string? Std.Path.GetDirectoryName(string path)
 public static void Std.Debug.Assert(bool condition)
 public static void Std.Debug.Assert(bool condition, string message)
 public static void Std.Debug.Print(System.ReadOnlySpan<byte> text)
