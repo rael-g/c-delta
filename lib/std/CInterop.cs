@@ -15,19 +15,22 @@ public static unsafe class CInterop
 
     public static ref int Errno() => ref *ErrnoLocation();
 
-    public static Result<CString, AllocError> ToCString(this string value, IAllocator allocator)
+    extension(string value)
     {
-        ReadOnlySpan<byte> bytes = value;
-        if (!Mem.AllocSpan<byte>(allocator, bytes.Length + 1).TryGet(out Span<byte> copy, out AllocError error))
+        public Result<CString, AllocError> ToCString(IAllocator allocator)
         {
-            return error;
-        }
+            ReadOnlySpan<byte> bytes = value;
+            if (!Mem.AllocSpan<byte>(allocator, bytes.Length + 1).TryGet(out Span<byte> copy, out AllocError error))
+            {
+                return error;
+            }
 
-        Mem.Copy(bytes, copy);
-        copy[bytes.Length] = 0;
-        fixed (byte* start = copy)
-        {
-            return new CString { Pointer = start };
+            Mem.Copy(bytes, copy);
+            copy[bytes.Length] = 0;
+            fixed (byte* start = copy)
+            {
+                return new CString { Pointer = start };
+            }
         }
     }
 }

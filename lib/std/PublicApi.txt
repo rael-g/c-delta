@@ -41,6 +41,7 @@ public CDelta.Result<CDelta.Void, Std.CollectionError> Std.Dictionary<TKey, TVal
 public CDelta.Result<CDelta.Void, Std.CollectionError> Std.Dictionary<TKey, TValue>.Add(TKey key, TValue value)
 public CDelta.Result<CDelta.Void, Std.CollectionError> Std.Dictionary<TKey, TValue>.AddWithinCapacity(TKey key, TValue value)
 public CDelta.Result<CDelta.Void, Std.CollectionError> Std.List<T>.AddWithinCapacity(T item)
+public CDelta.Result<Std.CString, Std.AllocError> Std.CInterop.extension(string).ToCString(CDelta.IAllocator allocator)
 public CDelta.Result<System.Span<byte>> Std.ArenaAllocator.Alloc(nuint size, nuint alignment)
 public CDelta.Result<System.Span<byte>> Std.ArenaAllocator.Resize(System.Span<byte> memory, nuint size, nuint alignment)
 public CDelta.Result<System.Span<byte>> Std.CAllocator.Alloc(nuint size, nuint alignment)
@@ -63,6 +64,7 @@ public CDelta.Result<int> Std.File.Read(System.Span<byte> buffer)
 public Std.ArenaAllocator.ArenaAllocator(CDelta.IAllocator backing)
 public Std.BufferedReader<T>.BufferedReader(T inner, System.Span<byte> buffer)
 public Std.BufferedWriter<T>.BufferedWriter(T inner, System.Span<byte> buffer)
+public Std.CInterop.extension(string)
 public Std.DebugAllocator.DebugAllocator(CDelta.IAllocator backing)
 public Std.Dictionary<T, bool, TComparer> Std.HashSet<T, TComparer>._table
 public Std.Dictionary<T, bool, TComparer>.Enumerator Std.HashSet<T, TComparer>.Enumerator._inner
@@ -177,7 +179,6 @@ public static CDelta.Result Std.Console.Write(System.ReadOnlySpan<byte> value)
 public static CDelta.Result Std.Console.WriteLine()
 public static CDelta.Result Std.Console.WriteLine(System.ReadOnlySpan<byte> value)
 public static CDelta.Result<CDelta.Void, Std.AllocError> Std.Mem.Create<T>(CDelta.IAllocator allocator, out T* value) where T : unmanaged
-public static CDelta.Result<Std.CString, Std.AllocError> Std.CInterop.ToCString(this string value, CDelta.IAllocator allocator)
 public static CDelta.Result<System.Span<T>, Std.AllocError> Std.Mem.AllocSpan<T>(CDelta.IAllocator allocator, int length)
 public static CDelta.Result<System.Span<T>, Std.AllocError> Std.Mem.Dupe<T>(CDelta.IAllocator allocator, System.ReadOnlySpan<T> source)
 public static CDelta.Result<T> Std.Assert.NotNull<T>(T? value) where T : struct
