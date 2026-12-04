@@ -1,11 +1,41 @@
+CDelta.Result Std.IReader.ReadExactly(System.Span<byte> buffer)
+CDelta.Result Std.IWriter.Flush()
+CDelta.Result Std.IWriter.Write(System.ReadOnlySpan<byte> buffer)
+CDelta.Result<int> Std.IReader.Read(System.Span<byte> buffer)
 Std.AllocError.OutOfMemory = 0
 Std.AssertError.Failed = 0
 Std.CollectionError.CapacityExceeded = 1
 Std.CollectionError.DuplicateKey = 0
+Std.IoError.AccessDenied = 2
+Std.IoError.AlreadyExists = 1
+Std.IoError.BrokenPipe = 11
+Std.IoError.DirectoryNotEmpty = 5
+Std.IoError.EndOfStream = 16
+Std.IoError.FileBusy = 10
+Std.IoError.InputOutput = 14
+Std.IoError.InvalidName = 7
+Std.IoError.InvalidUtf8 = 18
+Std.IoError.IsDirectory = 3
+Std.IoError.NameTooLong = 6
+Std.IoError.NoSpaceLeft = 8
+Std.IoError.NotDirectory = 4
+Std.IoError.NotFound = 0
+Std.IoError.OutOfMemory = 19
+Std.IoError.ReadOnlyFileSystem = 9
+Std.IoError.StreamTooLong = 17
+Std.IoError.SystemResources = 13
+Std.IoError.TooManyOpenFiles = 12
+Std.IoError.Unexpected = 15
 public CDelta.IAllocator Std.ArenaAllocator._backing
 public CDelta.IAllocator Std.DebugAllocator._backing
 public CDelta.IAllocator Std.Dictionary<TKey, TValue, TComparer>._allocator
 public CDelta.IAllocator Std.List<T>._allocator
+public CDelta.Result Std.BufferedReader<T>.ReadExactly(System.Span<byte> buffer)
+public CDelta.Result Std.BufferedWriter<T>.Flush()
+public CDelta.Result Std.BufferedWriter<T>.Write(System.ReadOnlySpan<byte> buffer)
+public CDelta.Result Std.File.Flush()
+public CDelta.Result Std.File.ReadExactly(System.Span<byte> buffer)
+public CDelta.Result Std.File.Write(System.ReadOnlySpan<byte> buffer)
 public CDelta.Result<CDelta.Void, Std.CollectionError> Std.Dictionary<TKey, TValue, TComparer>.Add(TKey key, TValue value)
 public CDelta.Result<CDelta.Void, Std.CollectionError> Std.Dictionary<TKey, TValue, TComparer>.AddWithinCapacity(TKey key, TValue value)
 public CDelta.Result<CDelta.Void, Std.CollectionError> Std.Dictionary<TKey, TValue>.Add(TKey key, TValue value)
@@ -28,7 +58,11 @@ public CDelta.Result<int, Std.AllocError> Std.Dictionary<TKey, TValue>.EnsureCap
 public CDelta.Result<int, Std.AllocError> Std.HashSet<T, TComparer>.EnsureCapacity(int capacity)
 public CDelta.Result<int, Std.AllocError> Std.HashSet<T>.EnsureCapacity(int capacity)
 public CDelta.Result<int, Std.AllocError> Std.List<T>.EnsureCapacity(int capacity)
+public CDelta.Result<int> Std.BufferedReader<T>.Read(System.Span<byte> buffer)
+public CDelta.Result<int> Std.File.Read(System.Span<byte> buffer)
 public Std.ArenaAllocator.ArenaAllocator(CDelta.IAllocator backing)
+public Std.BufferedReader<T>.BufferedReader(T inner, System.Span<byte> buffer)
+public Std.BufferedWriter<T>.BufferedWriter(T inner, System.Span<byte> buffer)
 public Std.DebugAllocator.DebugAllocator(CDelta.IAllocator backing)
 public Std.Dictionary<T, bool, TComparer> Std.HashSet<T, TComparer>._table
 public Std.Dictionary<T, bool, TComparer>.Enumerator Std.HashSet<T, TComparer>.Enumerator._inner
@@ -52,9 +86,13 @@ public System.Span<Std.KeyValuePair<TKey, TValue>> Std.Dictionary<TKey, TValue, 
 public System.Span<Std.KeyValuePair<TKey, TValue>> Std.Dictionary<TKey, TValue, TComparer>._pairs
 public System.Span<T> Std.List<T>.Enumerator._items
 public System.Span<T> Std.List<T>._items
+public System.Span<byte> Std.BufferedReader<T>._buffer
+public System.Span<byte> Std.BufferedWriter<T>._buffer
 public System.Span<int> Std.Dictionary<TKey, TValue, TComparer>._buckets
 public System.Span<int> Std.Dictionary<TKey, TValue, TComparer>._hashes
 public System.Span<int> Std.Dictionary<TKey, TValue, TComparer>._next
+public T Std.BufferedReader<T>.Inner
+public T Std.BufferedWriter<T>.Inner
 public TComparer Std.Dictionary<TKey, TValue, TComparer>._comparer
 public TKey Std.KeyValuePair<TKey, TValue>.Key
 public TValue Std.Dictionary<TKey, TValue, TComparer>.GetValueOrDefault(TKey key)
@@ -89,6 +127,10 @@ public byte* Std.FixedBufferAllocator._start
 public enum Std.AllocError
 public enum Std.AssertError
 public enum Std.CollectionError
+public enum Std.IoError
+public int Std.BufferedReader<T>._end
+public int Std.BufferedReader<T>._start
+public int Std.BufferedWriter<T>._used
 public int Std.DebugAllocator.LiveCount()
 public int Std.DebugAllocator._liveCount
 public int Std.Dictionary<TKey, TValue, TComparer>.Enumerator._expected
@@ -101,6 +143,9 @@ public int Std.List<T>._count
 public int Std.List<T>._version
 public int* Std.Dictionary<TKey, TValue, TComparer>.Enumerator._current
 public int* Std.List<T>.Enumerator._current
+public interface Std.IReader
+public interface Std.IWriter
+public nint Std.File.Handle
 public nuint Std.FixedBufferAllocator._capacity
 public nuint Std.FixedBufferAllocator._used
 public readonly Std.KeyValuePair<TKey, TValue> Std.Dictionary<TKey, TValue, TComparer>.Enumerator.Current { get; }
@@ -128,6 +173,9 @@ public static CDelta.Result Std.Assert.Error<T>(CDelta.Error expected, CDelta.Re
 public static CDelta.Result Std.Assert.False(bool condition)
 public static CDelta.Result Std.Assert.Ok(CDelta.Result result)
 public static CDelta.Result Std.Assert.True(bool condition)
+public static CDelta.Result Std.Console.Write(System.ReadOnlySpan<byte> value)
+public static CDelta.Result Std.Console.WriteLine()
+public static CDelta.Result Std.Console.WriteLine(System.ReadOnlySpan<byte> value)
 public static CDelta.Result<CDelta.Void, Std.AllocError> Std.Mem.Create<T>(CDelta.IAllocator allocator, out T* value) where T : unmanaged
 public static CDelta.Result<Std.CString, Std.AllocError> Std.CInterop.ToCString(this string value, CDelta.IAllocator allocator)
 public static CDelta.Result<System.Span<T>, Std.AllocError> Std.Mem.AllocSpan<T>(CDelta.IAllocator allocator, int length)
@@ -135,6 +183,9 @@ public static CDelta.Result<System.Span<T>, Std.AllocError> Std.Mem.Dupe<T>(CDel
 public static CDelta.Result<T> Std.Assert.NotNull<T>(T? value) where T : struct
 public static CDelta.Result<T> Std.Assert.Ok<T, E>(CDelta.Result<T, E> result) where E : struct, System.Enum
 public static CDelta.Result<T> Std.Assert.Ok<T>(CDelta.Result<T> result)
+public static Std.File Std.Console.OpenStandardError()
+public static Std.File Std.Console.OpenStandardInput()
+public static Std.File Std.Console.OpenStandardOutput()
 public static System.ReadOnlySpan<string> Std.Process.Args()
 public static bool Std.Mem.EndsWith<T>(this System.ReadOnlySpan<T> span, System.ReadOnlySpan<T> value)
 public static bool Std.Mem.EndsWith<T>(this System.Span<T> span, System.ReadOnlySpan<T> value)
@@ -143,6 +194,7 @@ public static bool Std.Mem.StartsWith<T>(this System.ReadOnlySpan<T> span, Syste
 public static bool Std.Mem.StartsWith<T>(this System.Span<T> span, System.ReadOnlySpan<T> value)
 public static class Std.Assert
 public static class Std.CInterop
+public static class Std.Console
 public static class Std.Debug
 public static class Std.Mem
 public static class Std.Process
@@ -167,6 +219,8 @@ public static void Std.Mem.Set<T>(System.Span<T> destination, T value)
 public static void Std.Mem.Swap<T>(ref T a, ref T b)
 public static void Std.Process.Exit(int code)
 public struct Std.ArenaAllocator : interface CDelta.IAllocator, interface System.IDisposable
+public struct Std.BufferedReader<T> where T : Std.IReader : interface Std.IReader
+public struct Std.BufferedWriter<T> where T : Std.IWriter : interface Std.IWriter
 public struct Std.CAllocator : interface CDelta.IAllocator
 public struct Std.CString
 public struct Std.DebugAllocator : interface CDelta.IAllocator, interface System.IDisposable
@@ -174,6 +228,7 @@ public struct Std.Dictionary<TKey, TValue, TComparer> where TComparer : System.C
 public struct Std.Dictionary<TKey, TValue, TComparer>.Enumerator
 public struct Std.Dictionary<TKey, TValue> : interface System.IDisposable
 public struct Std.Dictionary<TKey, TValue>.Enumerator
+public struct Std.File : interface Std.IReader, interface Std.IWriter, interface System.IDisposable
 public struct Std.FixedBufferAllocator : interface CDelta.IAllocator
 public struct Std.HashSet<T, TComparer> where TComparer : System.Collections.Generic.IEqualityComparer<T> : interface System.IDisposable
 public struct Std.HashSet<T, TComparer>.Enumerator
@@ -194,6 +249,7 @@ public void Std.Dictionary<TKey, TValue, TComparer>.Clear()
 public void Std.Dictionary<TKey, TValue, TComparer>.Dispose()
 public void Std.Dictionary<TKey, TValue>.Clear()
 public void Std.Dictionary<TKey, TValue>.Dispose()
+public void Std.File.Dispose()
 public void Std.FixedBufferAllocator.Free(System.Span<byte> memory)
 public void Std.FixedBufferAllocator.Reset()
 public void Std.HashSet<T, TComparer>.Clear()
