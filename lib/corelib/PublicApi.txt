@@ -88,8 +88,10 @@ TResult System.Numerics.IMultiplyOperators<TSelf, TOther, TResult>.operator *(TS
 TResult System.Numerics.ISubtractionOperators<TSelf, TOther, TResult>.operator -(TSelf left, TOther right)
 TSelf System.Numerics.INumberBase<TSelf>.One { get; }
 TSelf System.Numerics.INumberBase<TSelf>.Zero { get; }
+bool System.Collections.Generic.IEqualityComparer<T>.Equals(T x, T y)
 bool System.Collections.IEnumerator.MoveNext()
 bool System.IEquatable<T>.Equals(T other)
+int System.Collections.Generic.IEqualityComparer<T>.GetHashCode(T obj)
 object System.Collections.IEnumerator.Current { get; }
 protected System.Array.Array()
 protected System.Attribute.Attribute()
@@ -262,6 +264,7 @@ public bool CDelta.Result<T>.IsError { get; }
 public bool CDelta.Result<T>.TryGet(out T value, out CDelta.Error error)
 public bool System.AttributeUsageAttribute.AllowMultiple { get; set; }
 public bool System.AttributeUsageAttribute.Inherited { get; set; }
+public bool System.Collections.Generic.EqualityComparer<T>.Equals(T x, T y)
 public bool System.Index.IsFromEnd { get; }
 public bool System.Nullable<T>.HasValue { get; }
 public bool System.RangeEnumerator.MoveNext()
@@ -370,6 +373,7 @@ public int string.Count()
 public int string.IndexOf(string value)
 public int string.Length { get; }
 public interface CDelta.IAllocator
+public interface System.Collections.Generic.IEqualityComparer<T>
 public interface System.Collections.IEnumerable
 public interface System.Collections.IEnumerator
 public interface System.IDisposable
@@ -493,6 +497,7 @@ public static CDelta.Result<T>.implicit operator CDelta.Result<T>(CDelta.Error e
 public static CDelta.Result<T>.implicit operator CDelta.Result<T>(T value)
 public static CDelta.TypeInfo CDelta.TypeInfo.Of<T>()
 public static I CDelta.Interface<I>.Of<T>(ref T value) where T : I
+public static System.Collections.Generic.EqualityComparer<T> System.Collections.Generic.EqualityComparer<T>.Default { get; }
 public static System.Exception CDelta.Intrinsics.Panic(System.ReadOnlySpan<byte> message)
 public static System.Exception CDelta.Intrinsics.Unreachable()
 public static System.Index.implicit operator System.Index(int value)
@@ -562,6 +567,7 @@ public struct CDelta.Result
 public struct CDelta.Result<T, E> where E : struct, System.Enum
 public struct CDelta.Result<T>
 public struct CDelta.Void
+public struct System.Collections.Generic.EqualityComparer<T>
 public struct System.IntPtr
 public struct System.Nullable<T> where T : struct
 public struct System.RangeEnumerator

@@ -819,6 +819,8 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
                 return LowerTextBytes(utf8.Value, SpanOf(utf8));
             case IOperation when TryLowerErrorOperation(operation, out OperandId? errorValue):
                 return errorValue;
+            case IOperation when TryLowerEqualityOperation(operation, out OperandId? equalityValue):
+                return equalityValue;
             case IBinaryOperation binary:
                 return LowerBinary(binary);
             case IUnaryOperation unary:
