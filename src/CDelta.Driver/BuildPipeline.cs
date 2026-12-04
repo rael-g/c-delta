@@ -15,6 +15,7 @@ public sealed class BuildPipeline(IProcessRunner runner, Func<string, string?> e
     private const int Success = 0;
     private const int CompileErrors = 1;
     private const int InternalError = 3;
+    private const string DynamicLinkage = "Dynamic";
     private const string NativeTarget = "native";
     private const string TestSymbol = "TEST";
     private const string PackagesDirectory = "packages";
@@ -242,16 +243,32 @@ public sealed class BuildPipeline(IProcessRunner runner, Func<string, string?> e
             File.WriteAllText(headerPath, generated.Header);
         }
 
+        LibraryLayout? layout = library
+            ? new LibraryLayout(Path.GetFullPath(options.OutputPath ?? ProjectPrefix(plan!, target, mode)), packageName, plan!.Version, shared, target)
+            : null;
+        string output = layout?.Artifact ?? options.OutputPath ?? (plan is null ? DefaultOutput(packageName, target) : ProjectOutput(plan, target, mode));
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(output))!);
+        if (layout is not null)
+        {
+            Directory.CreateDirectory(layout.IncludeDirectory);
+            Directory.CreateDirectory(Path.GetDirectoryName(layout.ImportLibrary ?? output)!);
+        }
+
         string objects = Path.Combine(intermediate, "objects");
         Directory.CreateDirectory(objects);
         OptimizeMode optimize = Enum.Parse<OptimizeMode>(mode.ToString());
         var objectPaths = new List<string>();
+        var shipped = new List<string>();
+        string placed = Path.GetDirectoryName(Path.GetFullPath(output))!;
+        Directory.CreateDirectory(placed);
         List<ProjectPlan> owners = plan is null ? [] : [plan, .. plan.Dependencies ?? []];
         foreach (ProjectPlan owner in owners)
         {
             ProjectPlan visible = WithInheritedC(owner, plan!.Dependencies ?? []);
             string directory = owner == plan ? objects : Path.Combine(objects, owner.PackageName);
             Directory.CreateDirectory(directory);
+            bool apart = owner != plan && string.Equals(owner.Linkage, DynamicLinkage, StringComparison.OrdinalIgnoreCase);
+            var own = new List<string>();
             IEnumerable<(string Path, string Flags, string Suffix, bool Cpp, bool Assembly)> units =
             [
                 .. owner.CSources.Select(c => (c.Path, c.Flags, ".c.o", false, false)),
@@ -262,14 +279,14 @@ public sealed class BuildPipeline(IProcessRunner runner, Func<string, string?> e
             {
                 string stem = Path.Combine(directory, Path.GetFileNameWithoutExtension(unit));
                 string objectPath = stem + suffix;
-                for (int copy = 1; objectPaths.Contains(objectPath); copy++)
+                for (int copy = 1; objectPaths.Contains(objectPath) || own.Contains(objectPath); copy++)
                 {
                     objectPath = stem + "." + copy + suffix;
                 }
 
                 string[] extra = flags.Split(' ', StringSplitOptions.RemoveEmptyEntries);
                 List<string> searched = [.. visible.IncludeDirectories, .. includeDirectories.Except(owners.SelectMany(o => o.IncludeDirectories), StringComparer.Ordinal)];
-                ToolResult built = toolchain.Compile(new CompileRequest(unit, objectPath, target, optimize, searched, visible.Defines, extra, cpp, assembly, shared, frames && !assembly));
+                ToolResult built = toolchain.Compile(new CompileRequest(unit, objectPath, target, optimize, searched, visible.Defines, extra, cpp, assembly, shared || apart, frames && !assembly, apart));
                 Trace(options, built, messages);
                 if (built.ExitCode != 0)
                 {
@@ -277,10 +294,26 @@ public sealed class BuildPipeline(IProcessRunner runner, Func<string, string?> e
                     return null;
                 }
 
-                objectPaths.Add(objectPath);
+                (apart ? own : objectPaths).Add(objectPath);
+            }
+
+            if (apart && own.Count > 0)
+            {
+                var built = new PackageLibrary(owner.PackageName, target, placed, directory);
+                List<NativeLibrary> needed = [.. owners.SelectMany(o => o.Libraries).DistinctBy(l => l.Name).SelectMany(l => packaged.Links(l.Name, l.Static))];
+                ToolResult sharing = toolchain.Link(new LinkRequest([.. own, .. shipped], built.Path, target, optimize, [], needed, [.. owners.SelectMany(o => o.LibraryDirectories).Distinct(StringComparer.Ordinal)], owner.CppSources.Count > 0, null, null, [.. built.LinkerArguments, .. packaged.LinkerArguments], true));
+                Trace(options, sharing, messages);
+                if (sharing.ExitCode != 0)
+                {
+                    diagnostics.Add(DiagnosticCode.CD0005, new Location(built.Path, 0, 0), new Note(null, sharing.StandardError.Trim()));
+                    return null;
+                }
+
+                shipped.Add(built.Linked);
             }
         }
 
+        objectPaths.AddRange(shipped);
         foreach (string source in sources)
         {
             string objectPath = Path.Combine(objects, Path.GetFileNameWithoutExtension(source) + ".o");
@@ -295,17 +328,6 @@ public sealed class BuildPipeline(IProcessRunner runner, Func<string, string?> e
             objectPaths.Add(objectPath);
         }
 
-        LibraryLayout? layout = library
-            ? new LibraryLayout(Path.GetFullPath(options.OutputPath ?? ProjectPrefix(plan!, target, mode)), packageName, plan!.Version, shared, target)
-            : null;
-        string output = layout?.Artifact ?? options.OutputPath ?? (plan is null ? DefaultOutput(packageName, target) : ProjectOutput(plan, target, mode));
-        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(output))!);
-        if (layout is not null)
-        {
-            Directory.CreateDirectory(layout.IncludeDirectory);
-            Directory.CreateDirectory(Path.GetDirectoryName(layout.ImportLibrary ?? output)!);
-        }
-
         List<(string Name, bool Static, string? PkgConfig)> libraries = [.. owners.SelectMany(o => o.Libraries).DistinctBy(l => l.Name)];
         bool usesCpp = owners.Any(o => o.CppSources.Count > 0);
         List<NativeLibrary> natives = [.. libraries.SelectMany(l => packaged.Links(l.Name, l.Static)).DistinctBy(l => l.Name)];
@@ -316,7 +338,7 @@ public sealed class BuildPipeline(IProcessRunner runner, Func<string, string?> e
                 .. from owner in Declared(options.Plan) from directory in owner.LibraryDirectories from native in natives where !native.Static select (directory, native.Name),
                 .. packaged.Found,
             ]);
-        linkerArguments.AddRange(SharedLibraries.LinkerArguments(target, copied));
+        linkerArguments.AddRange(SharedLibraries.LinkerArguments(target, [.. copied, .. shipped]));
         ToolResult linked = library && !shared
             ? toolchain.Archive(new ArchiveRequest(objectPaths, output, target))
             : toolchain.Link(new LinkRequest(objectPaths, output, target, optimize, LibrariesOf(final), natives, [.. owners.SelectMany(o => o.LibraryDirectories).Distinct(StringComparer.Ordinal)], usesCpp, plan?.EntrySymbol, plan?.LinkerScript, linkerArguments, shared));

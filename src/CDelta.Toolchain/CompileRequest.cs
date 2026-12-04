@@ -11,4 +11,5 @@ public readonly record struct CompileRequest(
     bool Cpp = false,
     bool Assembly = false,
     bool SharedLibrary = false,
-    bool FramePointers = false);
+    bool FramePointers = false,
+    bool ExportsEverything = false);

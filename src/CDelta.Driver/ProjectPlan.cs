@@ -33,7 +33,9 @@ public sealed record ProjectPlan(
     string? StackTraces = null,
     IReadOnlyList<SourceReference>? SourceReferences = null,
     IReadOnlyList<string>? PkgConfigPaths = null,
-    IReadOnlyList<ConfigHeader>? ConfigHeaders = null)
+    IReadOnlyList<ConfigHeader>? ConfigHeaders = null,
+    string? Linkage = null,
+    string? PkgConfig = null)
 {
     public string Directory => System.IO.Path.GetDirectoryName(ProjectPath)!;
 }

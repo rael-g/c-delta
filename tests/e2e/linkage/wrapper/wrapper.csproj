@@ -1,0 +1,12 @@
+<Project>
+  <Import Project="../../../../sdk/CDelta.Sdk/Sdk/Sdk.props" />
+  <PropertyGroup>
+    <OutputType>None</OutputType>
+    <PkgConfig>zlib</PkgConfig>
+  </PropertyGroup>
+  <ItemGroup>
+    <CSource Include="broken.c" />
+    <CDefine Include="WRAPPER_BROKEN" />
+  </ItemGroup>
+  <Import Project="../../../../sdk/CDelta.Sdk/Sdk/Sdk.targets" />
+</Project>

@@ -1,0 +1,12 @@
+<Project>
+  <Import Project="../../../../sdk/CDelta.Sdk/Sdk/Sdk.props" />
+  <PropertyGroup>
+    <OutputType>None</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../base/base.csproj" />
+    <CSource Include="shapes.c" />
+    <CIncludeDir Include="." />
+  </ItemGroup>
+  <Import Project="../../../../sdk/CDelta.Sdk/Sdk/Sdk.targets" />
+</Project>

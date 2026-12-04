@@ -61,7 +61,10 @@ internal static class CommonFlags
         if (request.SharedLibrary)
         {
             arguments.Add("-fPIC");
-            arguments.Add("-fvisibility=hidden");
+            if (!request.ExportsEverything)
+            {
+                arguments.Add("-fvisibility=hidden");
+            }
         }
     }
 

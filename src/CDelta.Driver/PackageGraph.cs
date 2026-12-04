@@ -6,7 +6,9 @@ namespace CDelta.Driver;
 public static class PackageGraph
 {
     private const string StaticLinkage = "Static";
+    private const string DynamicLinkage = "Dynamic";
     private const string SystemLinkage = "System";
+    private const string SourceKey = "source:";
 
     public static ProjectPlan? Load(IProcessRunner runner, string projectPath, DiagnosticBag diagnostics, string? target = null)
     {
@@ -67,14 +69,8 @@ public static class PackageGraph
         }
 
         var references = new SortedSet<string>(StringComparer.Ordinal);
-        foreach ((string reference, string linkage) in plan.ProjectReferences ?? [])
+        foreach ((string reference, _) in plan.ProjectReferences ?? [])
         {
-            if (linkage.Length > 0 && !string.Equals(linkage, StaticLinkage, StringComparison.OrdinalIgnoreCase))
-            {
-                diagnostics.Add(DiagnosticCode.CD9001, new Location(path, 0, 0), new Note(null, "Linkage " + linkage + " of a ProjectReference is not supported yet"));
-                return null;
-            }
-
             ProjectPlan? dependency = Visit(runner, reference, build, loaded, ordered, open, diagnostics);
             if (dependency is null)
             {
@@ -94,16 +90,9 @@ public static class PackageGraph
                 return null;
             }
 
-            bool packaged = reference.Url is not null && Directory.GetFiles(root, "*.csproj").Length > 0;
-            if (packaged && IsSystem(reference))
-            {
-                diagnostics.Add(DiagnosticCode.CD9001, new Location(referrer, 0, 0), new Note(null, "Linkage System of a CΔ package is not supported yet"));
-                return null;
-            }
-
             ProjectPlan? source = reference.Url is not null && Directory.GetFiles(root, "*.csproj") is [var project]
                 ? Visit(runner, project, build, loaded, ordered, open, diagnostics)
-                : SourceLibrary(runner, reference, root, referrer, build.Target!, loaded, ordered, diagnostics);
+                : SourceLibrary(runner, reference with { Linkage = build.LinkageOf(SourceKey + reference.Name) }, root, referrer, build.Target!, loaded, ordered, diagnostics);
             if (source is null)
             {
                 return null;
@@ -114,7 +103,12 @@ public static class PackageGraph
         }
 
         open.Remove(path);
-        ProjectPlan resolved = plan with { References = [.. references] };
+        string linkage = build.LinkageOf(path);
+        if (Linked(plan with { References = [.. references], Linkage = linkage }, diagnostics) is not { } resolved)
+        {
+            return null;
+        }
+
         loaded.Add(path, resolved);
         ordered.Add(resolved);
         return resolved;
@@ -135,18 +129,27 @@ public static class PackageGraph
                     return false;
                 }
 
-                next.AddRange((plan.ProjectReferences ?? []).Select(reference => reference.Path));
+                bool carried = path != rootPath && Is(build.LinkageOf(path), DynamicLinkage);
+                foreach ((string reference, string linkage) in plan.ProjectReferences ?? [])
+                {
+                    if (!Decide(build, reference, linkage, null, carried, distance, path, diagnostics))
+                    {
+                        return false;
+                    }
+
+                    next.Add(reference);
+                }
+
                 foreach (SourceReference reference in plan.SourceReferences ?? [])
                 {
-                    if (!build.Chosen.TryGetValue(reference.Name, out (SourceReference Reference, string Referrer, int Distance) chosen))
+                    if (!Decide(build, SourceKey + reference.Name, reference.Linkage, reference.Hash, carried, distance, path, diagnostics))
                     {
-                        build.Chosen.Add(reference.Name, (reference, path, distance));
-                        added.Add(reference.Name);
-                    }
-                    else if (chosen.Distance == distance && Disagree(chosen.Reference, reference))
-                    {
-                        Report(diagnostics, path, "two references to " + reference.Name + " at the same distance from the root disagree on a hash or a linkage");
                         return false;
+                    }
+
+                    if (build.Chosen.TryAdd(reference.Name, (reference, path, distance)))
+                    {
+                        added.Add(reference.Name);
                     }
                 }
             }
@@ -166,6 +169,7 @@ public static class PackageGraph
 
                 if (Directory.GetFiles(root, "*.csproj") is [var project])
                 {
+                    build.Decisions.TryAdd(project, build.Decisions[SourceKey + name]);
                     next.Add(project);
                 }
             }
@@ -176,9 +180,59 @@ public static class PackageGraph
         return true;
     }
 
-    private static bool Disagree(SourceReference first, SourceReference second) =>
-        !string.Equals(first.Hash, second.Hash, StringComparison.Ordinal)
-        || !string.Equals(first.Linkage ?? StaticLinkage, second.Linkage ?? StaticLinkage, StringComparison.OrdinalIgnoreCase);
+    private static bool Decide(Selection build, string key, string? declared, string? hash, bool carried, int distance, string referrer, DiagnosticBag diagnostics)
+    {
+        string wanted = declared is { Length: > 0 } ? declared : StaticLinkage;
+        string linkage = carried && !Is(wanted, SystemLinkage) ? DynamicLinkage : wanted;
+        if (!build.Decisions.TryGetValue(key, out Decision? decided))
+        {
+            build.Decisions.Add(key, new Decision(linkage, hash, distance));
+            return true;
+        }
+
+        string name = key.StartsWith(SourceKey, StringComparison.Ordinal) ? key[SourceKey.Length..] : Path.GetFileNameWithoutExtension(key);
+        if (decided.Distance == distance && (!Is(decided.Linkage, linkage) || !string.Equals(decided.Hash, hash, StringComparison.Ordinal)))
+        {
+            Report(diagnostics, referrer, "two references to " + name + " at the same distance from the root disagree on a hash or a linkage");
+            return false;
+        }
+
+        if (carried && Is(linkage, DynamicLinkage) && Is(decided.Linkage, StaticLinkage))
+        {
+            Report(diagnostics, referrer, name + " is a dependency of a Dynamic package and a nearer reference makes it Static");
+            return false;
+        }
+
+        return true;
+    }
+
+    private static ProjectPlan? Linked(ProjectPlan plan, DiagnosticBag diagnostics)
+    {
+        if (!Is(plan.Linkage, SystemLinkage))
+        {
+            return plan;
+        }
+
+        if (plan.PkgConfig is not { Length: > 0 } package)
+        {
+            Report(diagnostics, plan.ProjectPath, "the package " + plan.PackageName + " has Linkage System and no PkgConfig");
+            return null;
+        }
+
+        return plan with
+        {
+            CSources = [],
+            CppSources = [],
+            AsmSources = [],
+            ConfigHeaders = [],
+            IncludeDirectories = [],
+            Defines = [],
+            LibraryDirectories = [],
+            Libraries = [(plan.PackageName, false, package)],
+        };
+    }
+
+    private static bool Is(string? linkage, string expected) => string.Equals(linkage, expected, StringComparison.OrdinalIgnoreCase);
 
     private static ProjectPlan? Evaluate(IProcessRunner runner, string path, Selection build, DiagnosticBag diagnostics)
     {
@@ -199,14 +253,6 @@ public static class PackageGraph
 
     private static string? SourceRoot(IProcessRunner runner, SourceReference reference, string referrer, DiagnosticBag diagnostics)
     {
-        string? unsupported = reference.Linkage is { } linkage && !string.Equals(linkage, StaticLinkage, StringComparison.OrdinalIgnoreCase) && !IsSystem(reference) ? "Linkage " + linkage + " of a SourceReference"
-            : null;
-        if (unsupported is not null)
-        {
-            diagnostics.Add(DiagnosticCode.CD9001, new Location(referrer, 0, 0), new Note(null, unsupported + " is not supported yet"));
-            return null;
-        }
-
         if (reference.Url is not null)
         {
             if (reference.Path is not null)
@@ -280,7 +326,8 @@ public static class PackageGraph
             null,
             null,
             [],
-            References: []);
+            References: [],
+            Linkage: reference.Linkage);
         if (reference.Recipe is { } recipe && !system)
         {
             string written = Path.GetFullPath(recipe, Path.GetDirectoryName(referrer)!);
@@ -307,14 +354,19 @@ public static class PackageGraph
         return library;
     }
 
-    private static bool IsSystem(SourceReference reference) =>
-        string.Equals(reference.Linkage, SystemLinkage, StringComparison.OrdinalIgnoreCase);
+    private static bool IsSystem(SourceReference reference) => Is(reference.Linkage, SystemLinkage);
+
+    private sealed record Decision(string Linkage, string? Hash, int Distance);
 
     private sealed class Selection
     {
         public string? Target { get; set; }
 
         public Dictionary<string, ProjectPlan> Evaluated { get; } = new(StringComparer.Ordinal);
+
+        public Dictionary<string, Decision> Decisions { get; } = new(StringComparer.Ordinal);
+
+        public string LinkageOf(string key) => Decisions.TryGetValue(key, out Decision? decision) ? decision.Linkage : StaticLinkage;
 
         public Dictionary<string, (SourceReference Reference, string Referrer, int Distance)> Chosen { get; } = new(StringComparer.OrdinalIgnoreCase);
     }
