@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+root="$(git rev-parse --show-toplevel)"
+unset GIT_DIR GIT_WORK_TREE
+host_mount=/run/host
+if [[ -d "${root#"$host_mount"}" ]]; then
+    root="${root#"$host_mount"}"
+fi
+
+if [[ ! -f /run/.containerenv ]] && command -v distrobox > /dev/null 2>&1; then
+    exec distrobox enter dev -- bash -lc 'exec "$0/eng/ci.sh"' "$root" < /dev/null
+fi
+
+exec "$root/eng/ci.sh" < /dev/null
