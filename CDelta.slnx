@@ -11,7 +11,6 @@
   <Folder Name="/src/">
     <Project Path="src/CDelta.Backend.C/CDelta.Backend.C.csproj" />
     <Project Path="src/CDelta.Projection.CSharp/CDelta.Projection.CSharp.csproj" />
-    <Project Path="src/CDelta.Build.Tasks/CDelta.Build.Tasks.csproj" />
     <Project Path="src/CDelta.Cli/CDelta.Cli.csproj" />
     <Project Path="src/CDelta.Core/CDelta.Core.csproj" />
     <Project Path="src/CDelta.Diagnostics.Generator/CDelta.Diagnostics.Generator.csproj" />
