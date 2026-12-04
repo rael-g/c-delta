@@ -13,6 +13,10 @@ public static unsafe class Console
         return output.Write(value);
     }
 
+    public static Result Write(ref ConsoleHandler handler) => handler.Finish();
+
+    public static Result WriteLine(ref ConsoleHandler handler) => handler.FinishLine();
+
     public static Result WriteLine()
     {
         return Write("\n"u8);

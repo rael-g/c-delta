@@ -1,0 +1,46 @@
+using System.Runtime.CompilerServices;
+
+namespace Std;
+
+[InterpolatedStringHandler]
+public struct WriterHandler
+{
+    public _FmtSink _sink;
+
+    public WriterHandler(int literalLength, int formattedCount, IWriter writer)
+    {
+        _sink = _FmtSink.ToWriter(writer);
+    }
+
+    public bool AppendLiteral(string value)
+    {
+        _sink.Append(value);
+        return _sink.Succeeding();
+    }
+
+    public bool AppendFormatted<T>(T value)
+    {
+        Values.Append(ref _sink, value, 0, ""u8);
+        return _sink.Succeeding();
+    }
+
+    public bool AppendFormatted<T>(T value, [Comptime] ReadOnlySpan<byte> format)
+    {
+        Values.Append(ref _sink, value, 0, format);
+        return _sink.Succeeding();
+    }
+
+    public bool AppendFormatted<T>(T value, int alignment)
+    {
+        Values.Append(ref _sink, value, alignment, ""u8);
+        return _sink.Succeeding();
+    }
+
+    public bool AppendFormatted<T>(T value, int alignment, [Comptime] ReadOnlySpan<byte> format)
+    {
+        Values.Append(ref _sink, value, alignment, format);
+        return _sink.Succeeding();
+    }
+
+    public Result Finish() => _sink.Finish();
+}

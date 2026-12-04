@@ -44,6 +44,11 @@ public static unsafe class Debug
 #endif
     }
 
+    public static void Print(ref DebugHandler handler)
+    {
+        _ = handler.Finish();
+    }
+
     public static void Print(ReadOnlySpan<byte> text)
     {
         fixed (byte* bytes = text)
