@@ -2566,7 +2566,7 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
         }
 
         OperandId pinned = LowerValue(source);
-        if (source is IAddressOfOperation)
+        if (source is IAddressOfOperation || IsPointer(pinned))
         {
             return Emit(pointerType, _f.Cast(CastKind.PtrPtr, ArithMode.Default, pinned, pointerType), span);
         }
