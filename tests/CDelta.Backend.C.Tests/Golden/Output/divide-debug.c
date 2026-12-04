@@ -65,6 +65,7 @@ static int32_t cd_Sample_Program_Divide(int32_t, int32_t);
 static int32_t cd_Sample_Program_Main(void);
 int main(int, char**);
 
+#line 3 "$ROOT/Program.cs"
 static int32_t cd_Sample_Program_Divide(int32_t a, int32_t b)
 {
     int32_t t2;
@@ -96,6 +97,7 @@ static int32_t cd_Sample_Program_Divide(int32_t a, int32_t b)
     return t3;
 }
 
+#line 3 "$ROOT/Program.cs"
 static int32_t cd_Sample_Program_Main(void)
 {
     int32_t t0;

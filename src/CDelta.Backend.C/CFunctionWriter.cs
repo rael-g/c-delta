@@ -124,6 +124,7 @@ internal sealed partial class CFunctionWriter(
             state.UsesUnusedMarker |= flag;
         }
 
+        Line(_function.Span);
         _text.Append(Signature(module, id, names, true, _locals, unread, options.SharedLibrary)).Append('\n').Append("{\n");
         for (int i = _function.Params.Count; i < _body.Locals.Count; i++)
         {

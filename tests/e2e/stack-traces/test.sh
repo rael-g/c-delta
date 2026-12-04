@@ -17,6 +17,12 @@ frames() {
     grep -qE '^ #2 .*Program\.cs:14 in Sample\.Program\.Main$' "$1"
 }
 
+inlined() {
+    grep -qE '^ #[0-9] .*Program\.cs:7 in Sample\.Program\.Inner$' "$1"
+    grep -qE '^ #[0-9] .*Program\.cs:10 in Sample\.Program\.Outer$' "$1"
+    grep -qE '^ #[0-9] .*Program\.cs:14 in Sample\.Program\.Main$' "$1"
+}
+
 report Debug
 grep -qE '^stack [0-9a-f]{32}:$' "$work/Debug"
 frames "$work/Debug"
@@ -24,17 +30,26 @@ frames "$work/Debug"
 report ReleaseFast
 ! grep -q '^stack ' "$work/ReleaseFast"
 
-for target in x86_64-linux-gnu x86_64-linux-musl x86_64-windows-gnu; do
-    $CDC build stack-traces.csproj --target "$target" -o "$work/$target/stack-traces"
-    binary="$work/$target/stack-traces"
-    runner=
-    case $target in *windows*) runner=wine ;; esac
+sysroot="${CDELTA_SYSROOT_AARCH64_LINUX_GNU:-/usr/aarch64-linux-gnu}"
+saved() {
+    local target="$1" mode="$2" runner=
+    $CDC build stack-traces.csproj --target "$target" --mode "$mode" -o "$work/$target/stack-traces"
+    case $target in
+        *windows*) runner=wine ;;
+        aarch64-*) runner="qemu-aarch64 -L $sysroot" ;;
+    esac
     set +e
-    $runner "$binary" 2> "$work/saved"
+    (ulimit -c 0 && exec $runner "$work/$target/stack-traces" 2> "$work/saved")
     set -e
     grep -qE '^  #0 \+0x[0-9a-f]+' "$work/saved"
     $CDC symbolize "$work/saved" --output "$work/$target" > "$work/resolved"
+}
+
+for target in x86_64-linux-gnu x86_64-linux-musl aarch64-linux-gnu x86_64-windows-gnu; do
+    saved "$target" Debug
     frames "$work/resolved"
+    saved "$target" ReleaseSafe
+    inlined "$work/resolved"
 done
 
 rm "$work/x86_64-windows-gnu/stack-traces.symbols"
