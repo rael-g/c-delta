@@ -14,7 +14,13 @@ public static class PackageGraph
         var loaded = new Dictionary<string, ProjectPlan>(StringComparer.Ordinal);
         var ordered = new List<ProjectPlan>();
         var open = new HashSet<string>(StringComparer.Ordinal);
-        ProjectPlan? root = Visit(runner, Path.GetFullPath(projectPath), build, loaded, ordered, open, diagnostics);
+        string rootPath = Path.GetFullPath(projectPath);
+        if (!Choose(runner, rootPath, build, diagnostics))
+        {
+            return null;
+        }
+
+        ProjectPlan? root = Visit(runner, rootPath, build, loaded, ordered, open, diagnostics);
         if (root is null)
         {
             return null;
@@ -54,13 +60,12 @@ public static class PackageGraph
             return null;
         }
 
-        ProjectPlan? plan = ProjectLoader.Load(runner, path, diagnostics);
+        ProjectPlan? plan = Evaluate(runner, path, build, diagnostics);
         if (plan is null)
         {
             return null;
         }
 
-        build.Target ??= plan.Target ?? HostTarget.Resolve() ?? string.Empty;
         var references = new SortedSet<string>(StringComparer.Ordinal);
         foreach ((string reference, string linkage) in plan.ProjectReferences ?? [])
         {
@@ -80,9 +85,10 @@ public static class PackageGraph
             references.UnionWith(dependency.References ?? []);
         }
 
-        foreach (SourceReference reference in plan.SourceReferences ?? [])
+        foreach (SourceReference declared in plan.SourceReferences ?? [])
         {
-            string? root = SourceRoot(runner, reference, path, diagnostics);
+            (SourceReference reference, string referrer, _) = build.Chosen[declared.Name];
+            string? root = SourceRoot(runner, reference, referrer, diagnostics);
             if (root is null)
             {
                 return null;
@@ -91,13 +97,13 @@ public static class PackageGraph
             bool packaged = reference.Url is not null && Directory.GetFiles(root, "*.csproj").Length > 0;
             if (packaged && IsSystem(reference))
             {
-                diagnostics.Add(DiagnosticCode.CD9001, new Location(path, 0, 0), new Note(null, "Linkage System of a CΔ package is not supported yet"));
+                diagnostics.Add(DiagnosticCode.CD9001, new Location(referrer, 0, 0), new Note(null, "Linkage System of a CΔ package is not supported yet"));
                 return null;
             }
 
             ProjectPlan? source = reference.Url is not null && Directory.GetFiles(root, "*.csproj") is [var project]
                 ? Visit(runner, project, build, loaded, ordered, open, diagnostics)
-                : SourceLibrary(runner, reference, root, path, build.Target, loaded, ordered, diagnostics);
+                : SourceLibrary(runner, reference, root, referrer, build.Target!, loaded, ordered, diagnostics);
             if (source is null)
             {
                 return null;
@@ -112,6 +118,83 @@ public static class PackageGraph
         loaded.Add(path, resolved);
         ordered.Add(resolved);
         return resolved;
+    }
+
+    private static bool Choose(IProcessRunner runner, string rootPath, Selection build, DiagnosticBag diagnostics)
+    {
+        var seen = new HashSet<string>(StringComparer.Ordinal) { rootPath };
+        List<string> level = [rootPath];
+        for (int distance = 1; level.Count > 0; distance++)
+        {
+            var next = new List<string>();
+            var added = new List<string>();
+            foreach (string path in level)
+            {
+                if (Evaluate(runner, path, build, diagnostics) is not { } plan)
+                {
+                    return false;
+                }
+
+                next.AddRange((plan.ProjectReferences ?? []).Select(reference => reference.Path));
+                foreach (SourceReference reference in plan.SourceReferences ?? [])
+                {
+                    if (!build.Chosen.TryGetValue(reference.Name, out (SourceReference Reference, string Referrer, int Distance) chosen))
+                    {
+                        build.Chosen.Add(reference.Name, (reference, path, distance));
+                        added.Add(reference.Name);
+                    }
+                    else if (chosen.Distance == distance && Disagree(chosen.Reference, reference))
+                    {
+                        Report(diagnostics, path, "two references to " + reference.Name + " at the same distance from the root disagree on a hash or a linkage");
+                        return false;
+                    }
+                }
+            }
+
+            foreach (string name in added)
+            {
+                (SourceReference reference, string referrer, _) = build.Chosen[name];
+                if (reference.Url is null)
+                {
+                    continue;
+                }
+
+                if (SourceRoot(runner, reference, referrer, diagnostics) is not { } root)
+                {
+                    return false;
+                }
+
+                if (Directory.GetFiles(root, "*.csproj") is [var project])
+                {
+                    next.Add(project);
+                }
+            }
+
+            level = [.. next.Where(seen.Add)];
+        }
+
+        return true;
+    }
+
+    private static bool Disagree(SourceReference first, SourceReference second) =>
+        !string.Equals(first.Hash, second.Hash, StringComparison.Ordinal)
+        || !string.Equals(first.Linkage ?? StaticLinkage, second.Linkage ?? StaticLinkage, StringComparison.OrdinalIgnoreCase);
+
+    private static ProjectPlan? Evaluate(IProcessRunner runner, string path, Selection build, DiagnosticBag diagnostics)
+    {
+        if (!build.Evaluated.TryGetValue(path, out ProjectPlan? plan))
+        {
+            plan = ProjectLoader.Load(runner, path, diagnostics);
+            if (plan is null)
+            {
+                return null;
+            }
+
+            build.Target ??= plan.Target ?? HostTarget.Resolve() ?? string.Empty;
+            build.Evaluated.Add(path, plan);
+        }
+
+        return plan;
     }
 
     private static string? SourceRoot(IProcessRunner runner, SourceReference reference, string referrer, DiagnosticBag diagnostics)
@@ -229,6 +312,10 @@ public static class PackageGraph
     private sealed class Selection
     {
         public string? Target { get; set; }
+
+        public Dictionary<string, ProjectPlan> Evaluated { get; } = new(StringComparer.Ordinal);
+
+        public Dictionary<string, (SourceReference Reference, string Referrer, int Distance)> Chosen { get; } = new(StringComparer.OrdinalIgnoreCase);
     }
 
     private static void Report(DiagnosticBag diagnostics, string path, string note) =>
