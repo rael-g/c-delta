@@ -43,7 +43,7 @@ package takes it over later. An area this document lacks is a gap to add here, n
 | .NET | CΔ | Answer | Basis or candidates |
 |---|---|---|---|
 | `string`, `StringBuilder`, `Rune` | UTF-8 `string`, `Std.Text` | std | CΔ |
-| interpolation, `string.Format`, `ToString(format)` | `Std.Fmt`: `string.Format` over a buffer or an allocator with an interpolated string, a type's own text through `IFormattable`, specifiers checked at comptime | std | CΔ |
+| interpolation, `string.Format`, `ToString(format)` | `Std.Fmt`: `string.Format` over a buffer or an allocator with an interpolated string, other text through a formatter (`IFormattable`), specifiers checked at comptime | std | CΔ |
 | `int.Parse` and the other numbers | `Std.Text` | std | CΔ |
 | `Encoding` (UTF-16, Latin-1) | | open | CΔ; UTF-16 is needed by the wide Win32 API |
 | `Regex` | `Std.Regex` | std | PCRE2 |

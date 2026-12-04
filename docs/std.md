@@ -68,7 +68,7 @@ plus a thin hand-written layer where the semantics need it. Its public surface s
 | `Std.Heap` | `PageAllocator`, `CAllocator` (`malloc`, `realloc`, `free`), `FixedBufferAllocator`, `ArenaAllocator`, `VirtualArenaAllocator` ([below](#virtual-arena)), `DebugAllocator` | the OS page API, libc |
 | `Std.Collections` | `List<T>` (growable array), `Dictionary<TKey, TValue>` and `HashSet<T>` (keys compared and hashed by the std's [equality](#equality) and [hashing](#hashing)), `Dictionary<TKey, TValue, TComparer>` and `HashSet<T, TComparer>` with an `IEqualityComparer<T>` given at construction, `Queue<T>`, `Stack<T>`, `Pool<T>` (slots addressed by a `Handle<T>` of index and generation; a stale handle is an error value, not a dangling pointer); every growing operation takes the allocator given at construction and panics when memory runs out, `EnsureCapacity` returns a `Result`, and `Add` within the reserved capacity never allocates (D026) | itself |
 | `Std.Text` | `StringBuilder` (a struct over an allocator, with an interpolated string handler for `Append($"...")`, `ToString()` giving a `string` over its buffer); extension members on `string`: `StartsWith`, `EndsWith`, `Contains`, `Split`, `SplitOnce`, `Trim`, `EqualsIgnoreCase`, `EnumerateRunes()` (the enumerator of `Rune` the `Std.Linq` operators take); `FromUtf8` validation; `string.Concat(allocator, ...)`, `ToUpper(allocator)`, `ToLower(allocator)`; static extensions `int.Parse(string)` and the other numeric types returning `Result`; `Ascii`; formatting of integers and floats | itself, since formatting runs at comptime |
-| `Std.Fmt` | `IWriter`, interpolated string handlers that format into a writer, a buffer or an allocation, `string.Format(buffer, $"...")` and `string.Format(allocator, $"...")`, the `{value:spec}` format specifiers, `IFormattable` for a type that formats itself | itself, with comptime `TypeInfo` for structs and enums |
+| `Std.Fmt` | `IWriter`, interpolated string handlers that format into a writer, a buffer or an allocation, `string.Format(buffer, $"...")` and `string.Format(allocator, $"...")`, the `{value:spec}` format specifiers, `IFormattable` for formatters | itself, with comptime `TypeInfo` for structs and enums |
 | `Std.Io` | `IReader`, `IWriter`, `BufferedReader<T>`, `BufferedWriter<T>`, `Console` for the standard streams | `read`, `write`; Win32 handles |
 | `Std.Fs` | `File`, `Dir`, open, read, write, stat, iterate, paths | POSIX through libc; Win32 |
 | `Std.Process` | `Process` with `Args()`, `Exit`, `Run(Func<Result>)` and `Run(Func<Result<int>>)` giving the exit code of a failing `Main`, and child processes; `Environment` | libc; Win32 |
@@ -109,7 +109,7 @@ this order:
    `foreach` takes it ([language/subset.md](language/subset.md#statements)).
 5. Members of `object` (`Equals(object)`, `GetHashCode()`, `ToString()`) are not overridden:
    equality is [below](#equality), hashing is in [the hashing rule](#hashing), and text is
-   `Std.Fmt`, where a type changes how it formats by implementing `IFormattable`.
+   `Std.Fmt`, where text other than the default comes from a formatter (`IFormattable`).
 6. A type parameter that .NET constrains to `IEquatable<T>` or `IComparable<T>` for equality is left
    unconstrained and uses the std's equality; ordering keeps the .NET constraint.
 7. A property other than an enumerator's `Current` becomes a parameterless method of the same name
@@ -827,12 +827,27 @@ the right when it is negative. `Fn` and `En` round the exact binary value to `n`
 from zero, as .NET does. The numeric parsers of `Std.Text` accept what these specifiers write, and
 parsing a float rounds correctly to the nearest value, ties to even.
 
-A type that implements `IFormattable` writes its text to `writer` with the `format` of the hole, the
-empty span when the hole has none, usually through `Fmt.Write(writer, $"...")` over its fields; the
-call is direct, never through an interface value. With an alignment, the handler first calls
-`Format` with a writer that only counts the bytes, pads by that count, and calls it again, so
-`Format` must write the same bytes both times; an alignment counts bytes for such a type, since only
-it knows its text.
+A formatter is any type that implements `IFormattable`: it writes text to `writer` with the `format`
+of the hole, the empty span when the hole has none, usually through `Fmt.Write(writer, $"...")`, and
+the call is direct, never through an interface value. A data type may be its own formatter, which
+replaces its formatting field by field everywhere. Any other text is a separate formatter that holds
+the value, which gives one value several texts and formats a type its package does not own:
+
+```csharp
+public readonly struct Vec3Csv(Vec3 value) : IFormattable
+{
+    public Result Format(IWriter writer, ReadOnlySpan<byte> format) =>
+        Fmt.Write(writer, $"{value.X} {value.Y} {value.Z}");
+
+    public static bool IsValidFormat(ReadOnlySpan<byte> format) => format.Length == 0;
+}
+
+Console.WriteLine($"{new Vec3Csv(position)}").Try();
+```
+
+With an alignment, the handler first calls `Format` with a writer that only counts the bytes, pads
+by that count, and calls it again, so `Format` must write the same bytes both times; an alignment
+counts bytes for a formatter, since only it knows its text.
 
 ### Hashing
 
