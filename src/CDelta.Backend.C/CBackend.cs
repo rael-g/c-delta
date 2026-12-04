@@ -91,8 +91,9 @@ public static class CBackend
             text.Append('\n').Append(Packaged(CPrelude.ReportError, options));
         }
 
-        bool stacks = options.StackTraces && options.LinkLibC && defaultPanic;
-        bool handled = options.StackTraces && state.UsesPanic && handler is { } taking && TakesFrames(module, taking);
+        bool captured = options.StackTraces && options.FrameCapture;
+        bool stacks = captured && options.LinkLibC && defaultPanic;
+        bool handled = captured && state.UsesPanic && handler is { } taking && TakesFrames(module, taking);
         if (stacks || handled)
         {
             text.Append('\n').Append(options.LinkLibC ? string.Empty : CPrelude.AbsoluteFrames).Append(CPrelude.StackTraces);

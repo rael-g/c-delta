@@ -213,8 +213,8 @@ public sealed class BuildPipeline(IProcessRunner runner, Func<string, string?> e
         bool library = plan is { OutputType: LibraryOutputType, IsTestProject: false } && !options.IsTest;
         bool shared = library && plan!.LibraryKind == SharedKind;
         bool stackTraces = plan?.StackTraces is { } wanted ? string.Equals(wanted, "true", StringComparison.OrdinalIgnoreCase) : debugInfo;
-        stackTraces &= !target.StartsWith(WasmPrefix, StringComparison.Ordinal);
-        CBackendOutput generated = CBackend.Generate(final, new BackendOptions(debugInfo, true, library, packageName, plan?.Dependencies?.ToDictionary(d => d.PackageName, d => MajorOf(d.Version)), stackTraces));
+        bool frames = stackTraces && !target.StartsWith(WasmPrefix, StringComparison.Ordinal);
+        CBackendOutput generated = CBackend.Generate(final, new BackendOptions(debugInfo, true, library, packageName, plan?.Dependencies?.ToDictionary(d => d.PackageName, d => MajorOf(d.Version)), stackTraces, frames));
         string cPath = Path.Combine(intermediate, packageName + ".c");
         string identifier = BuildIdentifier.Of(generated, target, mode.ToString(), toolchain.GetType().Name, plan?.Defines ?? []);
         File.WriteAllText(cPath, BuildIdentifier.Stamp(generated, identifier));
@@ -260,7 +260,7 @@ public sealed class BuildPipeline(IProcessRunner runner, Func<string, string?> e
 
                 string[] extra = flags.Split(' ', StringSplitOptions.RemoveEmptyEntries);
                 List<string> searched = [.. visible.IncludeDirectories, .. includeDirectories.Except(owners.SelectMany(o => o.IncludeDirectories), StringComparer.Ordinal)];
-                ToolResult built = toolchain.Compile(new CompileRequest(unit, objectPath, target, optimize, searched, visible.Defines, extra, cpp, assembly, shared, stackTraces && !assembly));
+                ToolResult built = toolchain.Compile(new CompileRequest(unit, objectPath, target, optimize, searched, visible.Defines, extra, cpp, assembly, shared, frames && !assembly));
                 Trace(options, built, messages);
                 if (built.ExitCode != 0)
                 {
@@ -275,7 +275,7 @@ public sealed class BuildPipeline(IProcessRunner runner, Func<string, string?> e
         foreach (string source in sources)
         {
             string objectPath = Path.Combine(objects, Path.GetFileNameWithoutExtension(source) + ".o");
-            ToolResult compiled = toolchain.Compile(new CompileRequest(source, objectPath, target, optimize, includeDirectories, plan?.Defines ?? [], null, false, false, shared, stackTraces));
+            ToolResult compiled = toolchain.Compile(new CompileRequest(source, objectPath, target, optimize, includeDirectories, plan?.Defines ?? [], null, false, false, shared, frames));
             Trace(options, compiled, messages);
             if (compiled.ExitCode != 0)
             {

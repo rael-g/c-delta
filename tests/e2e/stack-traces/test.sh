@@ -40,3 +40,6 @@ done
 rm "$work/x86_64-windows-gnu/stack-traces.symbols"
 $CDC symbolize "$work/saved" --output "$work/x86_64-windows-gnu" > "$work/unresolved"
 grep -qE '^ note: not resolved: no symbols for build [0-9a-f]{32}' "$work/unresolved"
+
+$CDC build stack-traces.csproj --target wasm32-wasi-musl -o "$work/wasm/stack-traces.wasm"
+grep -qP '_Program_Inner\t-\tSample\.Program\.Inner$' "$work/wasm/stack-traces.symbols"
