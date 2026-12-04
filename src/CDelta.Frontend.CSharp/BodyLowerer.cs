@@ -677,6 +677,14 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
         _ => operation.Kind == OperationKind.ImplicitIndexerReference || IsPointerForm(operation),
     };
 
+    private static IFlowCaptureReferenceOperation? ReferencedCapture(IOperation node) => node switch
+    {
+        IAssignmentOperation { Target: IFlowCaptureReferenceOperation assigned } => assigned,
+        IInvocationOperation { TargetMethod.IsStatic: false, Instance: IFlowCaptureReferenceOperation { Type.IsValueType: true } receiver } => receiver,
+        IArgumentOperation { Parameter.RefKind: not RefKind.None, Value: IFlowCaptureReferenceOperation passed } => passed,
+        _ => null,
+    };
+
     private HashSet<CaptureId> AssignedCaptures()
     {
         if (_assignedCaptures.TryGetValue(_cfg, out HashSet<CaptureId>? known))
@@ -691,7 +699,7 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
             {
                 foreach (IOperation node in root.DescendantsAndSelf())
                 {
-                    if (node is IAssignmentOperation { Target: IFlowCaptureReferenceOperation target })
+                    if (ReferencedCapture(node) is { } target)
                     {
                         ids.Add(target.Id);
                     }
