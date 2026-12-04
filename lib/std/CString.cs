@@ -1,4 +1,4 @@
-namespace Std.C;
+namespace Std;
 
 public unsafe struct CString
 {
@@ -7,6 +7,11 @@ public unsafe struct CString
     public ReadOnlySpan<byte> AsSpan()
     {
         return new ReadOnlySpan<byte>(Pointer, Length());
+    }
+
+    public void Free(IAllocator allocator)
+    {
+        allocator.Free(new Span<byte>(Pointer, Length() + 1));
     }
 
     private int Length()

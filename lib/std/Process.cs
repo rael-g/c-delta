@@ -41,7 +41,7 @@ public static unsafe class Process
         Debug.Print("error: "u8);
         Debug.Print(error.Name);
         Debug.Print("\n"u8);
-        Debug.PrintErrorTrace();
+        PrintErrorTrace();
     }
 
     public static void Exit(int code)
