@@ -240,7 +240,13 @@ public sealed class BuildPipeline(IProcessRunner runner, Func<string, string?> e
             ];
             foreach ((string unit, string flags, string suffix, bool cpp, bool assembly) in units)
             {
-                string objectPath = Path.Combine(directory, Path.GetFileNameWithoutExtension(unit) + suffix);
+                string stem = Path.Combine(directory, Path.GetFileNameWithoutExtension(unit));
+                string objectPath = stem + suffix;
+                for (int copy = 1; objectPaths.Contains(objectPath); copy++)
+                {
+                    objectPath = stem + "." + copy + suffix;
+                }
+
                 string[] extra = flags.Split(' ', StringSplitOptions.RemoveEmptyEntries);
                 List<string> searched = [.. visible.IncludeDirectories, .. includeDirectories.Except(owners.SelectMany(o => o.IncludeDirectories), StringComparer.Ordinal)];
                 ToolResult built = toolchain.Compile(new CompileRequest(unit, objectPath, target, optimize, searched, visible.Defines, extra, cpp, assembly, shared, stackTraces && !assembly));

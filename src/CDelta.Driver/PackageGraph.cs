@@ -76,11 +76,87 @@ public static class PackageGraph
             references.UnionWith(dependency.References ?? []);
         }
 
+        foreach (SourceReference reference in plan.SourceReferences ?? [])
+        {
+            ProjectPlan? library = VendoredLibrary(reference, path, loaded, ordered, diagnostics);
+            if (library is null)
+            {
+                return null;
+            }
+
+            references.Add(library.PackageName);
+        }
+
         open.Remove(path);
         ProjectPlan resolved = plan with { References = [.. references] };
         loaded.Add(path, resolved);
         ordered.Add(resolved);
         return resolved;
+    }
+
+    private static ProjectPlan? VendoredLibrary(
+        SourceReference reference,
+        string referrer,
+        Dictionary<string, ProjectPlan> loaded,
+        List<ProjectPlan> ordered,
+        DiagnosticBag diagnostics)
+    {
+        string? unsupported = reference.Url is not null ? "a SourceReference by Url"
+            : reference.Recipe is not null ? "the Recipe of a SourceReference"
+            : reference.Linkage is { } linkage && !string.Equals(linkage, StaticLinkage, StringComparison.OrdinalIgnoreCase) ? "Linkage " + linkage + " of a SourceReference"
+            : null;
+        if (unsupported is not null)
+        {
+            diagnostics.Add(DiagnosticCode.CD9001, new Location(referrer, 0, 0), new Note(null, unsupported + " is not supported yet"));
+            return null;
+        }
+
+        if (reference.Path is not { } root || !Directory.Exists(root))
+        {
+            Report(diagnostics, referrer, "the SourceReference " + reference.Name + " names no directory");
+            return null;
+        }
+
+        if (Directory.EnumerateFiles(root, "*.csproj").Any())
+        {
+            Report(diagnostics, referrer, "the Path of the SourceReference " + reference.Name + " holds a project file; use a ProjectReference");
+            return null;
+        }
+
+        if (!PackageNames.IsValid(reference.Name))
+        {
+            Report(diagnostics, referrer, "the SourceReference " + reference.Name + " is not a package name");
+            return null;
+        }
+
+        string key = Path.Combine(root, reference.Name);
+        if (loaded.TryGetValue(key, out ProjectPlan? known))
+        {
+            return known;
+        }
+
+        var library = new ProjectPlan(
+            key,
+            reference.Name,
+            null,
+            null,
+            null,
+            false,
+            [],
+            [.. SourceGlob.Files(root, reference.Sources).Select(file => (file, string.Empty))],
+            [],
+            [.. SourceGlob.Split(reference.IncludeDirs).Select(directory => Path.GetFullPath(directory, root))],
+            [.. SourceGlob.Split(reference.Defines)],
+            [],
+            [],
+            [],
+            null,
+            null,
+            [],
+            References: []);
+        loaded.Add(key, library);
+        ordered.Add(library);
+        return library;
     }
 
     private static void Report(DiagnosticBag diagnostics, string path, string note) =>

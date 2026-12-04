@@ -1,0 +1,15 @@
+<Project>
+
+  <Import Project="../../../sdk/CDelta.Sdk/Sdk/Sdk.props" />
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <SourceReference Include="shapes" Path="vendor/shapes" Sources="src/**/*.c" IncludeDirs="include" Defines="SHAPES_SCALE=3" />
+  </ItemGroup>
+
+  <Import Project="../../../sdk/CDelta.Sdk/Sdk/Sdk.targets" />
+
+</Project>

@@ -30,7 +30,8 @@ public sealed record ProjectPlan(
     IReadOnlyList<ProjectPlan>? Dependencies = null,
     string? AllocationPanics = null,
     string? TestRunner = null,
-    string? StackTraces = null)
+    string? StackTraces = null,
+    IReadOnlyList<SourceReference>? SourceReferences = null)
 {
     public string Directory => System.IO.Path.GetDirectoryName(ProjectPath)!;
 }

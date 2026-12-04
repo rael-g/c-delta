@@ -8,7 +8,7 @@ namespace CDelta.Driver;
 public static class ProjectLoader
 {
     private const string Properties = "OutputType,OptimizeMode,PackageName,CToolchain,EmitC,CDeltaTarget,EntrySymbol,LinkerScript,LinkerArgs,LibraryKind,Version,IsTestProject,AllocationPanics,TestRunner,StackTraces";
-    private const string Items = "Compile,CSource,CppSource,AsmSource,CIncludeDir,CDefine,NativeLibrary,NativeLibraryDir,BuildOption,ProjectReference";
+    private const string Items = "Compile,CSource,CppSource,AsmSource,CIncludeDir,CDefine,NativeLibrary,NativeLibraryDir,BuildOption,ProjectReference,SourceReference";
 
     public static ProjectPlan? Load(IProcessRunner runner, string projectPath, DiagnosticBag diagnostics)
     {
@@ -62,7 +62,16 @@ public static class ProjectLoader
             [.. Entries(items, "ProjectReference").Select(e => (Full(e, directory), Metadata(e, "Linkage") ?? string.Empty))],
             AllocationPanics: Property(properties, "AllocationPanics"),
             TestRunner: Property(properties, "TestRunner"),
-            StackTraces: Property(properties, "StackTraces"));
+            StackTraces: Property(properties, "StackTraces"),
+            SourceReferences: [.. Entries(items, "SourceReference").Select(e => new SourceReference(
+                Identity(e),
+                Set(e, "Url"),
+                Set(e, "Path") is { } vendored ? Path.GetFullPath(vendored, directory) : null,
+                Set(e, "Sources"),
+                Set(e, "IncludeDirs"),
+                Set(e, "Defines"),
+                Set(e, "Recipe"),
+                Set(e, "Linkage")))]);
     }
 
     private static string? Property(JsonElement properties, string name) =>
@@ -77,6 +86,8 @@ public static class ProjectLoader
         entry.TryGetProperty("FullPath", out JsonElement full) && full.GetString() is { Length: > 0 } path
             ? path
             : Path.GetFullPath(Identity(entry), directory);
+
+    private static string? Set(JsonElement entry, string name) => Metadata(entry, name) is { Length: > 0 } text ? text : null;
 
     private static string? Metadata(JsonElement entry, string name) =>
         entry.TryGetProperty(name, out JsonElement value) ? value.GetString() : null;
