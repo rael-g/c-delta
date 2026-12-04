@@ -651,7 +651,7 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
 
     private void LowerCapture(IFlowCaptureOperation capture)
     {
-        if (AssignedCaptures().Contains(capture.Id) && capture.Value is ILocalReferenceOperation or IParameterReferenceOperation or IFieldReferenceOperation or IArrayElementReferenceOperation)
+        if (AssignedCaptures().Contains(capture.Id) && IsStorage(capture.Value))
         {
             _captureAliases[(_cfg, capture.Id)] = PlaceOf(capture.Value);
             return;
@@ -666,6 +666,16 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
 
         _f.Assign(_f.LocalPlace(local), _f.Use(value), SpanOf(capture));
     }
+
+    private static bool IsStorage(IOperation operation) => operation switch
+    {
+        ILocalReferenceOperation or IParameterReferenceOperation or IFieldReferenceOperation or IArrayElementReferenceOperation => true,
+        IInlineArrayAccessOperation or IInstanceReferenceOperation => true,
+        IPropertyReferenceOperation property => property.Property.RefKind != RefKind.None
+            || (property.Property.IsIndexer && TypeMapper.IsSpanLike(property.Instance?.Type)),
+        IInvocationOperation invocation => invocation.TargetMethod.RefKind != RefKind.None,
+        _ => operation.Kind == OperationKind.ImplicitIndexerReference || IsPointerForm(operation),
+    };
 
     private HashSet<CaptureId> AssignedCaptures()
     {
