@@ -1,5 +1,7 @@
 <Project>
 
+  <Import Project="Sdk.targets" Sdk="Microsoft.NET.Sdk" />
+
   <PropertyGroup>
     <CDeltaImportsDirectory>$(MSBuildProjectDirectory)/obj/cdelta/imports/</CDeltaImportsDirectory>
   </PropertyGroup>
@@ -7,14 +9,11 @@
   <Target Name="CDeltaImports" BeforeTargets="BeforeCompile;CoreCompile;CompileDesignTime"
           Inputs="@(Compile);$(MSBuildProjectFullPath);$(CDeltaCdc)"
           Outputs="$(CDeltaImportsDirectory).stamp">
-    <Exec Command="dotnet &quot;$(CDeltaCdc)&quot; cimport &quot;$(MSBuildProjectFullPath)&quot;" />
+    <Exec Command="dotnet &quot;$(CDeltaCdc)&quot; cimport &quot;$(MSBuildProjectFullPath)&quot;" IgnoreExitCode="true">
+      <Output TaskParameter="ExitCode" PropertyName="CDeltaExitCode" />
+    </Exec>
+    <Error Condition="'$(CDeltaExitCode)' != '0'" Text="cdc cimport exited with code $(CDeltaExitCode)" />
     <WriteLinesToFile File="$(CDeltaImportsDirectory).stamp" Lines="imports" Overwrite="true" />
-  </Target>
-
-  <Target Name="CDeltaCompileAsLibrary" BeforeTargets="CoreCompile">
-    <PropertyGroup>
-      <OutputType>Library</OutputType>
-    </PropertyGroup>
   </Target>
 
   <Target Name="CDeltaAddImports" BeforeTargets="BeforeCompile;CoreCompile;CompileDesignTime" DependsOnTargets="CDeltaImports">
@@ -22,5 +21,13 @@
       <Compile Include="$(CDeltaImportsDirectory)*.g.cs" CDeltaGenerated="true" />
     </ItemGroup>
   </Target>
+
+  <Target Name="CDeltaCompileAsLibrary" BeforeTargets="CoreCompile" Condition="'$(DesignTimeBuild)' == 'true'">
+    <PropertyGroup>
+      <OutputType>Library</OutputType>
+    </PropertyGroup>
+  </Target>
+
+  <Import Project="CDelta.Build.targets" Condition="'$(DesignTimeBuild)' != 'true'" />
 
 </Project>

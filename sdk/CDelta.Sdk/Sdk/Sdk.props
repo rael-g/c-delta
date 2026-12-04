@@ -1,10 +1,33 @@
 <Project>
 
+  <Import Project="Sdk.props" Sdk="Microsoft.NET.Sdk" />
+
   <PropertyGroup>
+    <CDeltaPackaged>false</CDeltaPackaged>
+    <CDeltaPackaged Condition="Exists('$(MSBuildThisFileDirectory)../tools/cdc/cdc.dll')">true</CDeltaPackaged>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(CDeltaPackaged)' == 'true'">
+    <CDeltaRoot>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../'))</CDeltaRoot>
+    <CDeltaCdc Condition="'$(CDeltaCdc)' == ''">$(CDeltaRoot)tools/cdc/cdc.dll</CDeltaCdc>
+    <CDeltaCorelibAssembly>$(CDeltaRoot)ref/CDelta.Corelib.dll</CDeltaCorelibAssembly>
+    <CDeltaStdAssembly>$(CDeltaRoot)ref/CDelta.Std.dll</CDeltaStdAssembly>
+    <CDeltaAnalyzerDirectory>$(CDeltaRoot)analyzers/</CDeltaAnalyzerDirectory>
+    <CDeltaDiagnosticsDirectory>$(CDeltaRoot)analyzers/</CDeltaDiagnosticsDirectory>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(CDeltaPackaged)' != 'true'">
     <CDeltaRoot>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../../../'))</CDeltaRoot>
     <CDeltaArtifacts>$(CDeltaRoot)artifacts/bin/</CDeltaArtifacts>
     <CDeltaConfiguration Condition="'$(CDeltaConfiguration)' == ''">debug</CDeltaConfiguration>
     <CDeltaCdc Condition="'$(CDeltaCdc)' == ''">$(CDeltaArtifacts)CDelta.Cli/$(CDeltaConfiguration)/cdc.dll</CDeltaCdc>
+    <CDeltaCorelibAssembly>$(CDeltaArtifacts)CDelta.Corelib/$(CDeltaConfiguration)/CDelta.Corelib.dll</CDeltaCorelibAssembly>
+    <CDeltaStdAssembly>$(CDeltaArtifacts)CDelta.Std/$(CDeltaConfiguration)/CDelta.Std.dll</CDeltaStdAssembly>
+    <CDeltaAnalyzerDirectory>$(CDeltaArtifacts)CDelta.Frontend.CSharp.Rules/$(CDeltaConfiguration)/</CDeltaAnalyzerDirectory>
+    <CDeltaDiagnosticsDirectory>$(CDeltaArtifacts)CDelta.Diagnostics/$(CDeltaConfiguration)/</CDeltaDiagnosticsDirectory>
+  </PropertyGroup>
+
+  <PropertyGroup>
     <CDeltaEdition Condition="'$(CDeltaEdition)' == ''">1</CDeltaEdition>
 
     <TargetFramework>net10.0</TargetFramework>
@@ -35,14 +58,14 @@
 
   <ItemGroup>
     <Reference Include="CDelta.Corelib">
-      <HintPath>$(CDeltaArtifacts)CDelta.Corelib/$(CDeltaConfiguration)/CDelta.Corelib.dll</HintPath>
+      <HintPath>$(CDeltaCorelibAssembly)</HintPath>
     </Reference>
     <Reference Include="CDelta.Std">
-      <HintPath>$(CDeltaArtifacts)CDelta.Std/$(CDeltaConfiguration)/CDelta.Std.dll</HintPath>
+      <HintPath>$(CDeltaStdAssembly)</HintPath>
     </Reference>
     <Compile Include="$(MSBuildThisFileDirectory)GlobalUsings.cs" Visible="false" CDeltaGenerated="true" />
-    <Analyzer Include="$(CDeltaArtifacts)CDelta.Frontend.CSharp.Rules/$(CDeltaConfiguration)/CDelta.Frontend.CSharp.Rules.dll" />
-    <Analyzer Include="$(CDeltaArtifacts)CDelta.Diagnostics/$(CDeltaConfiguration)/CDelta.Diagnostics.dll" />
+    <Analyzer Include="$(CDeltaAnalyzerDirectory)CDelta.Frontend.CSharp.Rules.dll" />
+    <Analyzer Include="$(CDeltaDiagnosticsDirectory)CDelta.Diagnostics.dll" />
   </ItemGroup>
 
 </Project>

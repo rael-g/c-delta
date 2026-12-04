@@ -1,0 +1,42 @@
+<Project>
+
+  <PropertyGroup>
+    <ProduceReferenceAssembly>false</ProduceReferenceAssembly>
+    <CopyBuildOutputToOutputDirectory>false</CopyBuildOutputToOutputDirectory>
+    <CopyOutputSymbolsToOutputDirectory>false</CopyOutputSymbolsToOutputDirectory>
+    <GenerateDependencyFile>false</GenerateDependencyFile>
+    <GenerateRuntimeConfigurationFiles>false</GenerateRuntimeConfigurationFiles>
+    <_CDeltaTargetOption Condition="'$(CDeltaTarget)' != ''">--target $(CDeltaTarget)</_CDeltaTargetOption>
+    <_CDeltaTriple>$(CDeltaTarget)</_CDeltaTriple>
+    <_CDeltaArchitecture>$([System.Runtime.InteropServices.RuntimeInformation]::ProcessArchitecture)</_CDeltaArchitecture>
+    <_CDeltaArchitecture Condition="'$(_CDeltaArchitecture)' == 'X64'">x86_64</_CDeltaArchitecture>
+    <_CDeltaArchitecture Condition="'$(_CDeltaArchitecture)' == 'Arm64'">aarch64</_CDeltaArchitecture>
+    <_CDeltaSystem Condition="$([MSBuild]::IsOSPlatform('Windows'))">windows-gnu</_CDeltaSystem>
+    <_CDeltaSystem Condition="$([MSBuild]::IsOSPlatform('OSX'))">macos-none</_CDeltaSystem>
+    <_CDeltaSystem Condition="$([MSBuild]::IsOSPlatform('Linux'))">linux-gnu</_CDeltaSystem>
+    <_CDeltaSystem Condition="$([MSBuild]::IsOSPlatform('Linux')) And Exists('/lib/ld-musl-$(_CDeltaArchitecture).so.1')">linux-musl</_CDeltaSystem>
+    <_CDeltaTriple Condition="'$(_CDeltaTriple)' == '' Or '$(_CDeltaTriple)' == 'native'">$(_CDeltaArchitecture)-$(_CDeltaSystem)</_CDeltaTriple>
+    <_CDeltaFolder>Release</_CDeltaFolder>
+    <_CDeltaFolder Condition="'$(OptimizeMode)' == 'Debug'">Debug</_CDeltaFolder>
+    <_CDeltaPackageName>$(PackageName)</_CDeltaPackageName>
+    <_CDeltaPackageName Condition="'$(_CDeltaPackageName)' == ''">$([System.Text.RegularExpressions.Regex]::Replace('$(MSBuildProjectName)', '[^A-Za-z0-9._-]', '_'))</_CDeltaPackageName>
+    <_CDeltaExecutableExtension Condition="$(_CDeltaTriple.Contains('windows'))">.exe</_CDeltaExecutableExtension>
+    <RunCommand>$(MSBuildProjectDirectory)/bin/$(_CDeltaFolder)/$(_CDeltaTriple)/$(_CDeltaPackageName)$(_CDeltaExecutableExtension)</RunCommand>
+    <RunArguments>$(StartArguments)</RunArguments>
+  </PropertyGroup>
+
+  <Target Name="CoreCompile" DependsOnTargets="$(CoreCompileDependsOn)">
+    <Exec Command="dotnet &quot;$(CDeltaCdc)&quot; build &quot;$(MSBuildProjectFullPath)&quot; --mode $(OptimizeMode) $(_CDeltaTargetOption)" IgnoreExitCode="true">
+      <Output TaskParameter="ExitCode" PropertyName="CDeltaExitCode" />
+    </Exec>
+    <Error Condition="'$(CDeltaExitCode)' != '0'" Text="cdc build exited with code $(CDeltaExitCode)" />
+  </Target>
+
+  <Target Name="VSTest">
+    <Exec Command="dotnet &quot;$(CDeltaCdc)&quot; test &quot;$(MSBuildProjectFullPath)&quot; --mode $(OptimizeMode) $(_CDeltaTargetOption)" IgnoreExitCode="true" StandardOutputImportance="high">
+      <Output TaskParameter="ExitCode" PropertyName="CDeltaExitCode" />
+    </Exec>
+    <Error Condition="'$(CDeltaExitCode)' != '0'" Text="cdc test exited with code $(CDeltaExitCode)" />
+  </Target>
+
+</Project>

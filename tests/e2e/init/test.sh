@@ -41,7 +41,7 @@ grep -q 'CD0001' "$work/file"
 mkdir "$work/named"
 cp "$work/fresh/Program.cs" "$work/named/"
 cat > "$work/named/named.csproj" <<END
-<Project Sdk="Microsoft.NET.Sdk">
+<Project>
   <Import Project="$PWD/../../../sdk/CDelta.Sdk/Sdk/Sdk.props" />
   <PropertyGroup>
     <OutputType>Exe</OutputType>
