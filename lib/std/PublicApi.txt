@@ -265,10 +265,13 @@ public ref TValue Std.Dictionary<TKey, TValue, TComparer>.GetValueRefOrNullRef(T
 public ref TValue Std.Dictionary<TKey, TValue>.GetValueRefOrAddDefault(TKey key, out bool exists)
 public ref TValue Std.Dictionary<TKey, TValue>.GetValueRefOrNullRef(TKey key)
 public static CDelta.IAllocator Std.Testing.Allocator()
+public static CDelta.Result Std.Assert.Equal<T>(T expected, T actual)
 public static CDelta.Result Std.Assert.Error(CDelta.Error expected, CDelta.Result result)
 public static CDelta.Result Std.Assert.Error<T, E>(E expected, CDelta.Result<T, E> result) where E : struct, System.Enum
 public static CDelta.Result Std.Assert.Error<T>(CDelta.Error expected, CDelta.Result<T> result)
 public static CDelta.Result Std.Assert.False(bool condition)
+public static CDelta.Result Std.Assert.NotEqual<T>(T expected, T actual)
+public static CDelta.Result Std.Assert.Null<T>(T? value) where T : struct
 public static CDelta.Result Std.Assert.Ok(CDelta.Result result)
 public static CDelta.Result Std.Assert.True(bool condition)
 public static CDelta.Result Std.Console.Write(System.ReadOnlySpan<byte> value)

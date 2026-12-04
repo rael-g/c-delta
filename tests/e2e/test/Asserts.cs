@@ -37,4 +37,18 @@ static class Asserts
     static Result<int> Counts() => 3;
 
     static Result Fails() => Fail(Wrong.Number);
+
+    [Test]
+    static Result Unequal()
+    {
+        int? nothing = null;
+        Assert.Equal(7, 7).Try();
+        Assert.NotEqual("left", "right").Try();
+        Assert.Null(nothing).Try();
+        _ = Assert.NotEqual(5, 5);
+        int? something = 9;
+        _ = Assert.Null(something);
+        Assert.Equal("left", "right").Try();
+        return default;
+    }
 }

@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Diagnostics;
 
 namespace Std;
@@ -13,6 +14,42 @@ public static class Assert
     public static Result True(bool condition) => condition ? default : Report("expected true"u8, ""u8, ""u8, ""u8);
 
     public static Result False(bool condition) => condition ? Report("expected false"u8, ""u8, ""u8, ""u8) : default;
+
+    [CompileErrorAtCaller]
+    public static Result Equal<T>(T expected, T actual)
+    {
+        if (EqualityComparer<T>.Default.Equals(expected, actual))
+        {
+            return default;
+        }
+
+        Debug.Print($"assertion failed: expected {expected}, got {actual}\n");
+        return Fail(AssertError.Failed);
+    }
+
+    [CompileErrorAtCaller]
+    public static Result NotEqual<T>(T expected, T actual)
+    {
+        if (!EqualityComparer<T>.Default.Equals(expected, actual))
+        {
+            return default;
+        }
+
+        Debug.Print($"assertion failed: expected a value other than {expected}\n");
+        return Fail(AssertError.Failed);
+    }
+
+    [CompileErrorAtCaller]
+    public static Result Null<T>(T? value) where T : struct
+    {
+        if (value is not { } present)
+        {
+            return default;
+        }
+
+        Debug.Print($"assertion failed: expected null, got {present}\n");
+        return Fail(AssertError.Failed);
+    }
 
     public static Result<T> NotNull<T>(T? value) where T : struct
     {

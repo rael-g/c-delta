@@ -17,6 +17,11 @@ error: Failed
 fail Sample.Asserts.Reports
 assertion failed: expected ok, got error Number
 error: Failed
+fail Sample.Asserts.Unequal
+assertion failed: expected a value other than 5
+assertion failed: expected null, got 9
+assertion failed: expected left, got right
+error: Failed
 fail Sample.Program.Panics
 written before panicking
 ok Sample.Program.Parsing.Counts
@@ -24,7 +29,7 @@ fail Sample.Program.Parsing.Fails
 written before failing
 error: Number
 ok Sample.Program.Parsing.Passes
-3 passed, 4 failed
+3 passed, 5 failed
 END
 grep -q '^panic: boom' "$work/all"
 grep -q "Asserts.cs:$(grep -n 'Assert.Ok(Fails()).Try' Asserts.cs | cut -d: -f1)" "$work/all"
