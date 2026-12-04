@@ -7,6 +7,16 @@ public struct UInt128 : IBinaryInteger<UInt128>
     private ulong _lower;
     private ulong _upper;
 
+    public UInt128(ulong upper, ulong lower) => throw null;
+
+    public static UInt128 MaxValue => throw null;
+
+    public static UInt128 MinValue => throw null;
+
+    public static UInt128 One => throw null;
+
+    public static UInt128 Zero => throw null;
+
     public static UInt128 operator +(UInt128 left, UInt128 right) => throw null;
 
     public static UInt128 operator checked +(UInt128 left, UInt128 right) => throw null;

@@ -178,6 +178,7 @@ public System.Func<out TResult>.Func(object object, System.IntPtr method)
 public System.Index System.Range.End { get; }
 public System.Index System.Range.Start { get; }
 public System.Index.Index(int value, bool fromEnd = false)
+public System.Int128.Int128(ulong upper, ulong lower)
 public System.Nullable<T>.Nullable(T value)
 public System.ParamArrayAttribute.ParamArrayAttribute()
 public System.Range.Range(System.Index start, System.Index end)
@@ -224,6 +225,7 @@ public System.Span<T>.Span(void* pointer, int length)
 public System.Text.Rune string.Enumerator.Current { get; }
 public System.ThreadStaticAttribute.ThreadStaticAttribute()
 public System.Type[] System.Runtime.InteropServices.UnmanagedCallersOnlyAttribute.CallConvs
+public System.UInt128.UInt128(ulong upper, ulong lower)
 public T CDelta.ArgumentInfo.Value<T>()
 public T CDelta.Result<T, E>.Value { get; }
 public T CDelta.Result<T>.Value { get; }
@@ -519,6 +521,11 @@ public static System.Collections.Generic.EqualityComparer<T> System.Collections.
 public static System.Exception CDelta.Intrinsics.Panic(System.ReadOnlySpan<byte> message)
 public static System.Exception CDelta.Intrinsics.Unreachable()
 public static System.Index.implicit operator System.Index(int value)
+public static System.Int128 System.Int128.MaxValue { get; }
+public static System.Int128 System.Int128.MinValue { get; }
+public static System.Int128 System.Int128.NegativeOne { get; }
+public static System.Int128 System.Int128.One { get; }
+public static System.Int128 System.Int128.Zero { get; }
 public static System.Int128 System.Int128.operator %(System.Int128 left, System.Int128 right)
 public static System.Int128 System.Int128.operator &(System.Int128 left, System.Int128 right)
 public static System.Int128 System.Int128.operator *(System.Int128 left, System.Int128 right)
@@ -594,6 +601,10 @@ public static System.Span<T> System.Runtime.InteropServices.MemoryMarshal.Create
 public static System.Span<T>.implicit operator System.ReadOnlySpan<T>(System.Span<T> span)
 public static System.Span<T>.implicit operator System.Span<T>(T[] array)
 public static System.UInt128 System.Diagnostics.StackTrace.BuildId()
+public static System.UInt128 System.UInt128.MaxValue { get; }
+public static System.UInt128 System.UInt128.MinValue { get; }
+public static System.UInt128 System.UInt128.One { get; }
+public static System.UInt128 System.UInt128.Zero { get; }
 public static System.UInt128 System.UInt128.operator %(System.UInt128 left, System.UInt128 right)
 public static System.UInt128 System.UInt128.operator &(System.UInt128 left, System.UInt128 right)
 public static System.UInt128 System.UInt128.operator *(System.UInt128 left, System.UInt128 right)

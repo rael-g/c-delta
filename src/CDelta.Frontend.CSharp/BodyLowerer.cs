@@ -13,6 +13,9 @@ namespace CDelta.Frontend.CSharp;
 
 internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol method, IFieldSymbol? initialized = null, ComptimeRegion? region = null)
 {
+    private const int WideHalves = 2;
+    private const int WideHalfBits = 64;
+    private const int WideSignBit = 127;
     private const string MemoryMarshalType = "System.Runtime.InteropServices.MemoryMarshal";
     private const string CallerFilePathType = "System.Runtime.CompilerServices.CallerFilePathAttribute";
     private const int ArgumentTypeField = 1;
@@ -726,6 +729,11 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
         {
             TypeId answered = frontend.Types.Map(builtin.Type, location);
             return Emit(answered, _f.Intrinsic(IrTyper.BuiltinPrefix + builtin.Name.ToLowerInvariant(), []), SpanOf(operation));
+        }
+
+        if (operation is IPropertyReferenceOperation { Property: { IsStatic: true } bound } && TypeMapper.WideKind(bound.ContainingType) is { } boundKind)
+        {
+            return LowerWideBound(bound.Name, frontend.Types.Map(bound.Type, location), boundKind == TypeKind.I128, SpanOf(operation));
         }
 
         if (operation is IFieldReferenceOperation { Instance: { } described } member && TypeMapper.IsTypeInfo(member.Field.ContainingType))
@@ -2361,6 +2369,46 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
         return Emit(pointer, _f.Addr(place, mutable), span);
     }
 
+    private OperandId LowerWideBound(string name, TypeId type, bool signed, SourceSpan span)
+    {
+        OperandId Constant(int value) => _f.Const(frontend.Builder.IntConstant(type, value));
+        if (name is "Zero")
+        {
+            return Constant(0);
+        }
+
+        if (name is "One")
+        {
+            return Constant(1);
+        }
+
+        if (name is "NegativeOne")
+        {
+            return Emit(type, _f.Binop(BinOp.Sub, ArithMode.Wrap, Constant(0), Constant(1)), span);
+        }
+
+        if (!signed)
+        {
+            return name is "MinValue" ? Constant(0) : Emit(type, _f.Binop(BinOp.Sub, ArithMode.Wrap, Constant(0), Constant(1)), span);
+        }
+
+        OperandId smallest = Emit(type, _f.Binop(BinOp.Shl, ArithMode.Wrap, Constant(1), Constant(WideSignBit)), span);
+        return name is "MinValue" ? smallest : Emit(type, _f.Binop(BinOp.Sub, ArithMode.Wrap, smallest, Constant(1)), span);
+    }
+
+    private OperandId LowerWideCreation(IObjectCreationOperation creation, TypeId type, SourceSpan span)
+    {
+        var halves = new OperandId[WideHalves];
+        foreach (IArgumentOperation argument in creation.Arguments)
+        {
+            halves[argument.Parameter!.Ordinal] = Emit(type, _f.Cast(CastKind.IntInt, ArithMode.Wrap, LowerValue(argument.Value), type), span);
+        }
+
+        OperandId distance = _f.Const(frontend.Builder.IntConstant(type, WideHalfBits));
+        OperandId upper = Emit(type, _f.Binop(BinOp.Shl, ArithMode.Wrap, halves[0], distance), span);
+        return Emit(type, _f.Binop(BinOp.Or, ArithMode.Wrap, upper, halves[1]), span);
+    }
+
     private OperandId LowerObjectCreation(IObjectCreationOperation creation)
     {
         Location location = creation.Syntax.GetLocation();
@@ -2377,6 +2425,11 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
             ITypeSymbol argumentType = creation.Arguments[0].Value.Type!;
             bool wide = argumentType.SpecialType is SpecialType.System_IntPtr or SpecialType.System_UIntPtr;
             return Emit(type, _f.Cast(CastKind.IntInt, wide ? ArithMode.Trap : ArithMode.Wrap, LowerValue(creation.Arguments[0].Value), type), span);
+        }
+
+        if (constructor is not null && TypeMapper.WideKind(constructor.ContainingType) is not null && creation.Arguments.Length == WideHalves)
+        {
+            return LowerWideCreation(creation, type, span);
         }
 
         if (constructor is not null && TypeMapper.IsNullable(constructor.ContainingType) && creation.Arguments.Length == 1)
