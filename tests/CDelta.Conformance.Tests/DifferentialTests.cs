@@ -33,7 +33,7 @@ public sealed class DifferentialTests
             string output = Path.Combine(directory, "program");
             var options = new CompilerOptions([source], target, mode, output, "auto", false, null, false, false);
 
-            BuildResult result = new BuildPipeline(new ProcessRunner(), Environment.GetEnvironmentVariable).Build(options);
+            BuildResult result = new BuildPipeline(new ProcessRunner(), IsolatedBuild.Environment(directory)).Build(options);
 
             Assert.True(result.ExitCode == 0, string.Join("\n", result.Messages));
             if (ProgramRunner.CanRun(target))

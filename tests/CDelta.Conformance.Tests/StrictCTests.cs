@@ -51,7 +51,7 @@ public sealed class StrictCTests
             }
 
             var options = new CompilerOptions([isolated], target, Mode, Path.Combine(directory, "reference"), "clang", true, null, false, false);
-            BuildResult result = new BuildPipeline(new ProcessRunner(), Environment.GetEnvironmentVariable).Build(options);
+            BuildResult result = new BuildPipeline(new ProcessRunner(), IsolatedBuild.Environment(directory)).Build(options);
             Assert.True(result.ExitCode == 0, string.Join("\n", result.Messages));
 
             string program = Path.Combine(directory, "sanitized");

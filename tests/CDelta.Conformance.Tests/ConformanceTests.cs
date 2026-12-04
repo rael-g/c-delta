@@ -25,7 +25,7 @@ public sealed partial class ConformanceTests
         {
             string output = Path.Combine(directory, "program" + (target.Contains("-windows-", StringComparison.Ordinal) ? ".exe" : string.Empty));
             var options = new CompilerOptions([source], target, mode, output, "auto", false, null, false, false);
-            BuildResult result = new BuildPipeline(new ProcessRunner(), Environment.GetEnvironmentVariable).Build(options);
+            BuildResult result = new BuildPipeline(new ProcessRunner(), IsolatedBuild.Environment(directory)).Build(options);
 
             if (File.Exists(stem + ".diagnostics"))
             {

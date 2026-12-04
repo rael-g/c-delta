@@ -8,6 +8,9 @@ internal static class CaseDiscovery
     private static readonly string[] _allModes = ["Debug", "ReleaseSafe", "ReleaseFast", "ReleaseSmall"];
     private static readonly string[] _safeModes = ["Debug", "ReleaseSafe"];
 
+    private const string NativeTarget = "native";
+    private static readonly string[] _foreignTargets = ["aarch64-linux-gnu", "x86_64-windows-gnu"];
+
     public static string Root() => Path.Combine(GoldenFile.RepositoryRoot(), "tests", "conformance");
 
     public static IEnumerable<ConformanceCase> Cases()
@@ -28,22 +31,26 @@ internal static class CaseDiscovery
             string stem = path[..^".cs".Length];
             string[] modes = ReadList(stem + ".modes") ?? (File.Exists(stem + ".panic") ? _safeModes : _allModes);
             string[] targets = ReadList(stem + ".targets") ?? [host];
-            if (targetFilter is null)
-            {
-                targets = targets.Where(t => t == host || t == "native").ToArray();
-            }
+            targets = [.. targets.Select(t => t == NativeTarget ? host : t).Distinct(StringComparer.Ordinal)];
             foreach (string mode in modes)
             {
                 foreach (string target in targets)
                 {
-                    if ((modeFilter is null || modeFilter == mode) && (targetFilter is null || targetFilter == target))
+                    if ((modeFilter is null || modeFilter == mode) && Selected(target, targetFilter, host))
                     {
-                        yield return new ConformanceCase(relative, mode, target == "native" ? host : target);
+                        yield return new ConformanceCase(relative, mode, target);
                     }
                 }
             }
         }
     }
+
+    private static bool Selected(string target, string? filter, string host) => filter switch
+    {
+        null => target == host || _foreignTargets.Contains(target, StringComparer.Ordinal),
+        NativeTarget => target == host,
+        _ => target == filter,
+    };
 
     private static string[]? ReadList(string path) =>
         File.Exists(path)
