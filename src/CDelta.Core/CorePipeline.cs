@@ -14,7 +14,7 @@ public static class CorePipeline
         }
 
         List<FunctionId> roots = RootsPass.Find(lowered);
-        Module instantiated = new Instantiator(lowered, provider, diagnostics, new BuildFacts(options.Mode, options.Target, true, options.IsTest, options.BuildOptions ?? new Dictionary<string, BuildOption>(), options.PackageRoot, options.DependencyRoots, options.ComptimeCache)).Run(roots);
+        Module instantiated = new Instantiator(lowered, provider, diagnostics, new BuildFacts(options.Mode, options.Target, options.LinkLibC, options.IsTest, options.BuildOptions ?? new Dictionary<string, BuildOption>(), options.PackageRoot, options.DependencyRoots, options.ComptimeCache)).Run(roots);
         DllImportPass.Run(instantiated, diagnostics);
         InterruptPass.Run(instantiated, options.Target.Triple, diagnostics);
         SectionPass.Run(instantiated, options.Target.Triple, diagnostics);

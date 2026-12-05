@@ -42,6 +42,11 @@ internal static class CommonFlags
 
     public static void AddLinkerOptions(List<string> arguments, LinkRequest request)
     {
+        if (request.NoStandardLibrary)
+        {
+            arguments.Add("-nostdlib");
+        }
+
         if (request.Stripped)
         {
             arguments.Add(StripDebugAtLink);

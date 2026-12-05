@@ -8,7 +8,7 @@ public static class BuildSymbols
 
     private static string OsOf(string[] parts) => parts[1] == "none" ? Freestanding : parts[1];
 
-    public static IReadOnlyList<string> For(string target, string mode)
+    public static IReadOnlyList<string> For(string target, string mode, bool? linkLibC = null)
     {
         string[] parts = target.Split('-');
         string architecture = parts[0] switch
@@ -35,7 +35,7 @@ public static class BuildSymbols
             symbols.Add("ABI_" + parts[2].ToUpperInvariant());
         }
 
-        if (os != Freestanding)
+        if (linkLibC ?? os != Freestanding)
         {
             symbols.Add("LINK_LIBC");
         }

@@ -27,7 +27,7 @@ public static class HookRunner
             }
 
             var found = new DiagnosticBag();
-            var facts = new BuildFacts(options.Mode, options.Target, true, options.IsTest, options.BuildOptions ?? new Dictionary<string, BuildOption>(), options.PackageRoot, options.DependencyRoots, null);
+            var facts = new BuildFacts(options.Mode, options.Target, options.LinkLibC, options.IsTest, options.BuildOptions ?? new Dictionary<string, BuildOption>(), options.PackageRoot, options.DependencyRoots, null);
             HookOutput? output = new Instantiator(module, provider, found, facts).RunHook(hook, types, inputs, caching);
             foreach (Diagnostic item in found.Items)
             {

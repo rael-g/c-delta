@@ -138,6 +138,19 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
             return null;
         }
 
+        bool? libc = plan?.LinkLibC?.ToUpperInvariant() switch
+        {
+            null => !BuildSymbols.IsFreestanding(target),
+            "TRUE" => true,
+            "FALSE" => false,
+            _ => null,
+        };
+        if (libc is not { } linksLibC)
+        {
+            diagnostics.Add(DiagnosticCode.CD0001, new Location(Location.Tool, 0, 0), new Note(null, "unknown LinkLibC " + plan!.LinkLibC));
+            return null;
+        }
+
         string? packageName = plan?.PackageName ?? PackageNames.Derive(Path.GetFileNameWithoutExtension(sources[0].FullPath));
         if (packageName is null)
         {
@@ -173,9 +186,9 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
         }
 
         List<SourcePackage> packages = [new SourcePackage(LibraryLocator.StdPackage, std, [])];
-        string[] symbols = [.. BuildSymbols.For(target, options.Mode), .. test ? new[] { TestSymbol } : []];
+        string[] symbols = [.. BuildSymbols.For(target, options.Mode, linksLibC), .. test ? new[] { TestSymbol } : []];
         string corelib = LibraryLocator.Corelib(environment);
-        var hooked = new CoreOptions(mode, targetData, BuildOptions: Merged(plan?.BuildOptions, options.BuildOptions), IsTest: test, DependencyRoots: EmbedRoots(plan), ComptimeCache: BuildPaths.ComptimeResults(environment));
+        var hooked = new CoreOptions(mode, targetData, BuildOptions: Merged(plan?.BuildOptions, options.BuildOptions), IsTest: test, DependencyRoots: EmbedRoots(plan), ComptimeCache: BuildPaths.ComptimeResults(environment), LinkLibC: linksLibC);
         foreach (ProjectPlan dependency in plan?.Dependencies ?? [])
         {
             ProjectPlan visible = WithInheritedC(dependency, plan!.Dependencies!);
@@ -249,7 +262,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
         }
 
         var bodies = new CachingBodyProvider(frontend, frontend.Builder);
-        Module? final = _times.Measure(Stage.Core, () => CorePipeline.Run(frontend.Module, bodies, new CoreOptions(mode, targetData, BuildOptions: Merged(plan?.BuildOptions, options.BuildOptions), PackageRoot: plan?.Directory ?? Path.GetDirectoryName(sources[0].FullPath)!, IsTest: test, DeniesAllocationPanics: deniesAllocationPanics, DependencyRoots: EmbedRoots(plan), ComptimeCache: BuildPaths.ComptimeResults(environment)), diagnostics));
+        Module? final = _times.Measure(Stage.Core, () => CorePipeline.Run(frontend.Module, bodies, new CoreOptions(mode, targetData, BuildOptions: Merged(plan?.BuildOptions, options.BuildOptions), PackageRoot: plan?.Directory ?? Path.GetDirectoryName(sources[0].FullPath)!, IsTest: test, DeniesAllocationPanics: deniesAllocationPanics, DependencyRoots: EmbedRoots(plan), ComptimeCache: BuildPaths.ComptimeResults(environment), LinkLibC: linksLibC), diagnostics));
         DumpIr(options, intermediate, frontend.Module, final);
         if (final is null)
         {
@@ -269,7 +282,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
                 .Order(StringComparer.Ordinal));
         }
 
-        return Native(options, diagnostics, toolchain, final, target, mode, intermediate, packageName, includeDirectories, messages, plan, packaged);
+        return Native(options, linksLibC, diagnostics, toolchain, final, target, mode, intermediate, packageName, includeDirectories, messages, plan, packaged);
     }
 
     private static List<SourcePackage> Reachable(List<SourcePackage> built, IReadOnlyList<string> references)
@@ -304,6 +317,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
 
     private string? Native(
         CompilerOptions options,
+        bool linksLibC,
         DiagnosticBag diagnostics,
         IToolchainProvider toolchain,
         Module final,
@@ -321,7 +335,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
         bool shared = library && plan!.LibraryKind == SharedKind;
         bool stackTraces = plan?.StackTraces is { } wanted ? string.Equals(wanted, "true", StringComparison.OrdinalIgnoreCase) : debugInfo;
         bool frames = stackTraces && !target.StartsWith(WasmPrefix, StringComparison.Ordinal);
-        CBackendOutput generated = _times.Measure(Stage.Generate, () => CBackend.Generate(final, new BackendOptions(debugInfo, true, library, packageName, plan?.Dependencies?.ToDictionary(d => d.PackageName, d => MajorOf(d.Version)), stackTraces, frames)));
+        CBackendOutput generated = _times.Measure(Stage.Generate, () => CBackend.Generate(final, new BackendOptions(debugInfo, linksLibC, library, packageName, plan?.Dependencies?.ToDictionary(d => d.PackageName, d => MajorOf(d.Version)), stackTraces, frames)));
         string cPath = Path.Combine(intermediate, packageName + ".c");
         string identifier = BuildIdentifier.Of(generated, target, mode.ToString(), toolchain.GetType().Name, plan?.Defines ?? []);
         File.WriteAllText(cPath, BuildIdentifier.Stamp(generated, identifier));
@@ -440,7 +454,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
         linkerArguments.AddRange(SharedLibraries.LinkerArguments(target, [.. copied, .. shipped]));
         ToolResult linked = _times.Measure(Stage.Link, () => library && !shared
             ? toolchain.Archive(new ArchiveRequest(objectPaths, output, target))
-            : toolchain.Link(new LinkRequest(objectPaths, output, target, optimize, LibrariesOf(final), natives, [.. owners.SelectMany(o => o.LibraryDirectories).Distinct(StringComparer.Ordinal)], usesCpp, plan?.EntrySymbol, plan?.LinkerScript, linkerArguments, shared, options.Stripped)));
+            : toolchain.Link(new LinkRequest(objectPaths, output, target, optimize, LibrariesOf(final), natives, [.. owners.SelectMany(o => o.LibraryDirectories).Distinct(StringComparer.Ordinal)], usesCpp, plan?.EntrySymbol, plan?.LinkerScript, linkerArguments, shared, options.Stripped, !linksLibC && !BuildSymbols.IsFreestanding(target))));
         Trace(options, linked, messages);
         if (linked.ExitCode != 0)
         {

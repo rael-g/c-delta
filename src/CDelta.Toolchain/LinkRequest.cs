@@ -13,4 +13,5 @@ public readonly record struct LinkRequest(
     string? LinkerScript = null,
     IReadOnlyList<string>? LinkerArgs = null,
     bool Shared = false,
-    bool Stripped = false);
+    bool Stripped = false,
+    bool NoStandardLibrary = false);
