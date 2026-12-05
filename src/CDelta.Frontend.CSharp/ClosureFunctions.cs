@@ -51,6 +51,7 @@ internal sealed class ClosureFunctions(CSharpFrontend frontend)
         }
 
         FunctionId id = Declare(lambda, key, location, frame is null ? ContextType() : frontend.Builder.Pointer(frame.Type, TypeFlags.None));
+        frontend.Builder.SetTypeParams(id, CSharpFrontend.EnclosingTypeParameterNames(lambda));
         _keys.Add(lambda, key);
         _lambdas.Add(lambda, id);
         frontend.RegisterSymbol(lambda, id);

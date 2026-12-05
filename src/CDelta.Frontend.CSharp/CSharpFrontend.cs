@@ -491,6 +491,19 @@ public sealed partial class CSharpFrontend : IBodyProvider
         return id;
     }
 
+    internal static IReadOnlyList<string> EnclosingTypeParameterNames(IMethodSymbol function)
+    {
+        if (function.MethodKind is not (MethodKind.AnonymousFunction or MethodKind.LocalFunction))
+        {
+            return TypeParameterNames(function);
+        }
+
+        IReadOnlyList<string> enclosing = function.ContainingSymbol is IMethodSymbol method
+            ? EnclosingTypeParameterNames(method)
+            : [.. TypeMapper.AllTypeParameters(function.ContainingType).Select(parameter => parameter.Name)];
+        return [.. enclosing, .. function.TypeParameters.Select(parameter => parameter.Name)];
+    }
+
     internal static IReadOnlyList<string> TypeParameterNames(IMethodSymbol method)
     {
         var names = new List<string>();

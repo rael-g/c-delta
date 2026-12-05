@@ -806,7 +806,15 @@ internal sealed class FunctionVerifier(Module module, ModuleStage stage, Functio
         }
 
         FunctionDecl function = module.Functions[r.CalleeId];
-        if (function.Params.Count == 0 || context.IsNone || module.Params[function.Params.Start].Type != context)
+        int[] typeArgs = IrTypes.CallTypeArgs(module, r);
+        if (typeArgs.Length != function.TypeParams.Count)
+        {
+            Fail("closure.make passes " + typeArgs.Length + " type arguments to a function with " + function.TypeParams.Count + " type parameters");
+            return TypeId.None;
+        }
+
+        if (function.Params.Count == 0 || context.IsNone
+            || IrSubstitution.Apply(module, module.Params[function.Params.Start].Type, IrSubstitution.Bind(module, function, typeArgs)) != context)
         {
             Fail("closure.make needs a function whose first parameter has the type of the context");
             return TypeId.None;

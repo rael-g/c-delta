@@ -250,8 +250,22 @@ public sealed class ModuleBuilder(Module module)
         return FunctionPointer(Signature(declaration.Conv, parameters, declaration.Return, declaration.Variadic, declaration.ReturnMode));
     }
 
-    public TypeId ClosureTypeOf(FunctionId function)
+    public TypeId ClosureTypeOf(FunctionId function, IReadOnlyList<TypeId>? typeArgs = null)
     {
+        if (typeArgs is { Count: > 0 })
+        {
+            TypeId declared = ClosureTypeOf(function);
+            SigNode generic = Module.Sigs[Module.Types[declared.Index].A];
+            Dictionary<int, TypeId> bindings = IrSubstitution.Bind(Module, Module.Functions[function.Index], [.. typeArgs.Select(type => type.Index)]);
+            var applied = new List<SigParam>();
+            foreach (SigParam parameter in Module.TypeLists[generic.Params.Index].Select(SigParam.Decode))
+            {
+                applied.Add(new SigParam(IrSubstitution.Apply(Module, parameter.Type, bindings), parameter.Mode));
+            }
+
+            return ClosureType(Signature(CallConv.Default, applied, IrSubstitution.Apply(Module, generic.Return, bindings), false, generic.ReturnMode));
+        }
+
         FunctionDecl declaration = Module.Functions[function.Index];
         var parameters = new List<SigParam>();
         for (int i = 1; i < declaration.Params.Count; i++)

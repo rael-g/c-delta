@@ -432,7 +432,18 @@ internal sealed class BodyParser(
                     throw cursor.Error("unknown function " + closureKey);
                 }
 
-                return _f.ClosureMake(closureFunction, ParseOperand(cursor));
+                var closureArguments = new List<TypeId>();
+                if (cursor.TryChar('<'))
+                {
+                    do
+                    {
+                        closureArguments.Add(types.ParseType(cursor));
+                    }
+                    while (cursor.TryChar(','));
+                    cursor.Expect('>');
+                }
+
+                return _f.ClosureMake(closureFunction, ParseOperand(cursor), closureArguments);
             case "dyn.make":
                 cursor.ReadWord();
                 return ParseDynMake(cursor);

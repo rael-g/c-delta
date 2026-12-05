@@ -1789,11 +1789,12 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
     private OperandId? LowerLocalFunctionCall(IInvocationOperation invocation, IMethodSymbol target, SourceSpan span)
     {
         Location location = invocation.Syntax.GetLocation();
-        RegisterLocalFunction(target, location);
-        FunctionId function = frontend.Closures.Lambda(target, string.Empty, location, null!);
-        var arguments = new List<OperandId> { ContextFor(target, span, location) };
+        IMethodSymbol definition = target.OriginalDefinition;
+        RegisterLocalFunction(definition, location);
+        FunctionId function = frontend.Closures.Lambda(definition, string.Empty, location, null!);
+        var arguments = new List<OperandId> { ContextFor(definition, span, location) };
         arguments.AddRange(invocation.Arguments.Select(argument => LowerArgument(argument, span)));
-        RvalueId call = _f.CallDirect(function, arguments);
+        RvalueId call = _f.CallDirect(function, arguments, NestedArguments(definition, target.TypeArguments, location));
         TypeId returnType = CallReturnType(target);
         if (_module.Types[returnType.Index].Kind == TypeKind.Void)
         {
@@ -1829,10 +1830,13 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
         {
             case IFlowAnonymousFunctionOperation flow:
                 function = LambdaFunction(flow, location, out FrameInfo? captured);
-                return Emit(closureType, _f.ClosureMake(function, captured is null ? _f.Const(_builder.NullConstant(frontend.Closures.ContextType())) : ContextFor(flow.Symbol, span, location)), span);
+                OperandId held = captured is null ? _f.Const(_builder.NullConstant(frontend.Closures.ContextType())) : ContextFor(flow.Symbol, span, location);
+                return Emit(closureType, _f.ClosureMake(function, held, NestedArguments(flow.Symbol, [], location)), span);
             case IMethodReferenceOperation { Method.MethodKind: MethodKind.LocalFunction } local:
-                RegisterLocalFunction(local.Method, location);
-                return Emit(closureType, _f.ClosureMake(frontend.Closures.Lambda(local.Method, string.Empty, location, null!), ContextFor(local.Method, span, location)), span);
+                IMethodSymbol referenced = local.Method.OriginalDefinition;
+                RegisterLocalFunction(referenced, location);
+                FunctionId nested = frontend.Closures.Lambda(referenced, string.Empty, location, null!);
+                return Emit(closureType, _f.ClosureMake(nested, ContextFor(referenced, span, location), NestedArguments(referenced, local.Method.TypeArguments, location)), span);
             case IMethodReferenceOperation { Method: { IsStatic: true } staticMethod }:
                 function = frontend.Closures.Thunk(staticMethod, location);
                 break;
@@ -1844,14 +1848,22 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
         return Emit(closureType, _f.ClosureMake(function, context), span);
     }
 
+    private List<TypeId> NestedArguments(IMethodSymbol nested, IReadOnlyList<ITypeSymbol> own, Location location)
+    {
+        int count = CSharpFrontend.EnclosingTypeParameterNames(nested).Count;
+        var arguments = CSharpFrontend.EnclosingTypeParameterNames(nested).Take(count - nested.TypeParameters.Length).Select(_builder.ParamType).ToList();
+        foreach (ITypeSymbol argument in own)
+        {
+            frontend.Primitives.Ensure(argument);
+            arguments.Add(frontend.Types.Map(argument, location));
+        }
+
+        return arguments;
+    }
+
     private FunctionId LambdaFunction(IFlowAnonymousFunctionOperation flow, Location location, out FrameInfo? frame)
     {
         IMethodSymbol lambda = flow.Symbol;
-        if (method.IsGenericMethod || method.ContainingType.IsGenericType)
-        {
-            throw new UnsupportedConstructException("a lambda inside a generic method is not supported yet", location);
-        }
-
         frame = CapturedFrame(flow.Syntax);
         string key = frontend.KeyOf(method) + "/lambda" + _lambdaCount++;
         return frontend.Closures.Lambda(lambda, key, location, _cfg.GetAnonymousFunctionControlFlowGraph(flow), frame);
@@ -1933,11 +1945,6 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
 
     private void RegisterLocalFunction(IMethodSymbol localFunction, Location location)
     {
-        if (method.IsGenericMethod || method.ContainingType.IsGenericType)
-        {
-            throw new UnsupportedConstructException("a local function inside a generic method is not supported yet", location);
-        }
-
         if (frontend.Closures.TryGraph(localFunction, out _))
         {
             return;
@@ -2060,7 +2067,13 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
 
         string key = frontend.KeyOf(method) + "/frame";
         StructId frameStruct = _builder.DeclareStruct(key, key, span, Origin.FromSource(_module.Intern("csharp")), fields, StructLayoutKind.C, 0, 0, []);
-        _ownFrame = new FrameInfo(_builder.StructType(frameStruct), index, _outerFrame);
+        IReadOnlyList<string> generic = CSharpFrontend.EnclosingTypeParameterNames(method);
+        if (generic.Count > 0)
+        {
+            _builder.SetStructTypeParams(frameStruct, generic);
+        }
+
+        _ownFrame = new FrameInfo(_builder.StructType(frameStruct, [.. generic.Select(_builder.ParamType)]), index, _outerFrame);
         _frameLocal = _f.NewLocal("frame", _ownFrame.Type, LocalKind.User, span);
     }
 

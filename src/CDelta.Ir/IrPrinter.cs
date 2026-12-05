@@ -1245,7 +1245,14 @@ public static partial class IrPrinter
                 PrintOperand(module, body, rvalue.A, text);
                 break;
             case RvalueKind.ClosureMake:
-                text.Append("closure.make ").Append(Reference(module.Text(module.Functions[rvalue.CalleeId].Key))).Append(' ');
+                text.Append("closure.make ").Append(Reference(module.Text(module.Functions[rvalue.CalleeId].Key)));
+                int[] closureArgs = IrTypes.CallTypeArgs(module, rvalue);
+                if (closureArgs.Length > 0)
+                {
+                    text.Append('<').Append(string.Join(", ", closureArgs.Select(arg => TypeText(module, new TypeId(arg))))).Append('>');
+                }
+
+                text.Append(' ');
                 PrintOperand(module, body, rvalue.A, text);
                 break;
             case RvalueKind.UnionMake:

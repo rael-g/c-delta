@@ -131,8 +131,14 @@ public sealed class FunctionBuilder(Module module, Body body)
 
     public RvalueId Tag(PlaceId place) => AddRvalue(Blank(RvalueKind.Tag) with { Place = place });
 
-    public RvalueId ClosureMake(FunctionId function, OperandId context) =>
-        AddRvalue(Blank(RvalueKind.ClosureMake) with { CalleeId = function.Index, A = context, Type = new ModuleBuilder(module).ClosureTypeOf(function) });
+    public RvalueId ClosureMake(FunctionId function, OperandId context, IReadOnlyList<TypeId>? typeArgs = null) =>
+        AddRvalue(Blank(RvalueKind.ClosureMake) with
+        {
+            CalleeId = function.Index,
+            A = context,
+            Type = new ModuleBuilder(module).ClosureTypeOf(function, typeArgs),
+            Aux = typeArgs is { Count: > 0 } ? module.TypeList([.. typeArgs.Select(type => type.Index)]).Index + 1 : 0,
+        });
 
     public RvalueId CallClosure(OperandId closure, IReadOnlyList<OperandId> args) =>
         AddRvalue(Blank(RvalueKind.Call) with { Callee = CalleeKind.Closure, CalleeId = closure.Index, Args = AddArgs(args) });

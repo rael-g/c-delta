@@ -600,7 +600,8 @@ public sealed partial class Instantiator
 
             if (rvalue.Kind == RvalueKind.ClosureMake)
             {
-                copy = copy with { CalleeId = Reach(new FunctionId(rvalue.CalleeId), []).Index };
+                var closureArguments = IrTypes.CallTypeArgs(_source, rvalue).Select(argument => _remap.Type(new TypeId(argument))).ToList();
+                copy = copy with { CalleeId = Reach(new FunctionId(rvalue.CalleeId), closureArguments, []).Index, Aux = 0 };
             }
 
             if (rvalue.Kind == RvalueKind.Intrinsic && _destination.Strings[copy.Aux] is IrTyper.ValueEqlIntrinsic or IrTyper.ValueHashIntrinsic)
