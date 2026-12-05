@@ -28,8 +28,11 @@ internal static class CPrelude
         """;
 
     public const string EmulatedInt128 = """
+        #ifndef CD_INT128_TYPES
+        #define CD_INT128_TYPES
         typedef struct { uint64_t lo; uint64_t hi; } cd_i128;
         typedef struct { uint64_t lo; uint64_t hi; } cd_u128;
+        #endif
 
         """;
 

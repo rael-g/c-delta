@@ -20,4 +20,5 @@ public sealed record CompilerOptions(
     IReadOnlyDictionary<string, string>? Overlays = null,
     bool GenerateOnly = false,
     BindingSession? Session = null,
-    TimeSpan LoadTime = default);
+    TimeSpan LoadTime = default,
+    bool EmulatedInt128 = false);

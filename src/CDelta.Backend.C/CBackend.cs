@@ -31,7 +31,7 @@ public static class CBackend
         text.Append(CPrelude.Includes);
         if (UsesInt128(module))
         {
-            text.Append('\n').Append(module.Target is { NativeInt128: false } ? CPrelude.EmulatedInt128 : CPrelude.NativeInt128);
+            text.Append('\n').Append(module.Target is { NativeInt128: false } ? CPrelude.EmulatedInt128 + "\n" + CInt128.Helpers : CPrelude.NativeInt128);
         }
 
         if (options.SharedLibrary)
@@ -430,25 +430,41 @@ public static class CBackend
             string sourceC = CTypes.Primitive(IrTypesByName(from));
             string targetC = CTypes.Primitive(toKind);
             string high = (System.Numerics.BigInteger.One << (signed ? bits - 1 : bits)).ToString() + ".0";
+            bool wide = toKind is TypeKind.I128 or TypeKind.U128;
+            bool emulated = wide && !target.NativeInt128;
+            string zero = emulated ? targetC + "_from_u64(0)" : "0";
+            string least = !signed ? zero : wide ? WideLimit(targetC, emulated, true, true) : MinLiteral(bits);
+            string greatest = wide ? WideLimit(targetC, emulated, signed, false) : MaxLiteral(bits, signed, targetC);
+            string converted = emulated ? targetC + "_from_double((double)v)" : "(" + targetC + ")v";
             string low = signed ? "-" + high : "0.0";
             if (trap)
             {
                 string lowerBound = signed && bits < 64 ? "v > (" + low + " - 1.0)" : signed ? "v >= " + low : "v > -1.0";
                 text.Append("static inline ").Append(targetC).Append(" cd_f2i_trap_").Append(from).Append('_').Append(to).Append('(').Append(sourceC)
                     .Append(" v, const char* file, int32_t line)\n{\n    if (!(").Append(lowerBound).Append(" && v < ").Append(high)
-                    .Append("))\n    {\n        cd_panic((const uint8_t*)\"float cast out of range\", 23, file, line);\n    }\n    return (").Append(targetC).Append(")v;\n}\n\n");
+                    .Append("))\n    {\n        cd_panic((const uint8_t*)\"float cast out of range\", 23, file, line);\n    }\n    return ").Append(converted).Append(";\n}\n\n");
             }
             else
             {
                 text.Append("static inline ").Append(targetC).Append(" cd_f2i_wrap_").Append(from).Append('_').Append(to).Append('(').Append(sourceC)
-                    .Append(" v)\n{\n    if (v != v)\n    {\n        return 0;\n    }\n    if (v <= ").Append(low).Append(")\n    {\n        return ")
-                    .Append(signed ? MinLiteral(bits) : "0").Append(";\n    }\n    if (v >= ").Append(high).Append(")\n    {\n        return ")
-                    .Append(MaxLiteral(bits, signed, targetC)).Append(";\n    }\n    return (").Append(targetC).Append(")v;\n}\n\n");
+                    .Append(" v)\n{\n    if (v != v)\n    {\n        return ").Append(zero).Append(";\n    }\n    if (v <= ").Append(low).Append(")\n    {\n        return ")
+                    .Append(least).Append(";\n    }\n    if (v >= ").Append(high).Append(")\n    {\n        return ")
+                    .Append(greatest).Append(";\n    }\n    return ").Append(converted).Append(";\n}\n\n");
             }
 
         }
 
         return text.ToString();
+    }
+
+    private static string WideLimit(string type, bool emulated, bool signed, bool lowest)
+    {
+        string low = lowest ? "0" : "UINT64_MAX";
+        string high = !signed ? "UINT64_MAX" : lowest ? "((uint64_t)1 << 63)" : "(uint64_t)INT64_MAX";
+        string bits = emulated
+            ? "cd_u128_make(" + low + ", " + high + ")"
+            : "(((cd_u128)" + high + " << 64) | (cd_u128)" + low + ")";
+        return !signed ? bits : emulated ? type + "_of(" + bits + ")" : "(" + type + ")" + bits;
     }
 
     private static string MinLiteral(int bits) => bits == 64 ? "(-9223372036854775807LL - 1)" : "(" + (-(System.Numerics.BigInteger.One << (bits - 1))) + ")";

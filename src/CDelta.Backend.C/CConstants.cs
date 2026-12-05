@@ -126,6 +126,8 @@ internal static class CConstants
                 }
 
                 return text.Append(" }").ToString();
+            case ConstKind.Int when IsEmulatedWide(module, constant):
+                return "{ " + Low(constant.Value) + "ULL, " + High(constant.Value) + "ULL }";
             case ConstKind.Dyn:
                 var self = new ConstId(module.TypeLists[constant.Items.Index][0]);
                 return "{ .self = (void*)" + Spell(module, names, self) + ", .table = " + CBackend.TableName((int)constant.Value) + " }";
@@ -197,14 +199,26 @@ internal static class CConstants
     public static string EnumLiteral(Module module, EnumDecl declaration, Int128 value, string type) =>
         Integer(module, new ConstNode(ConstKind.Int, declaration.Underlying, value, BytesId.None, TypeListId.None), type);
 
+    private static bool IsEmulatedWide(Module module, ConstNode constant) =>
+        module.Target is { NativeInt128: false } && IrTypes.ScalarKind(module, constant.Type) is TypeKind.I128 or TypeKind.U128;
+
+    private static ulong Low(Int128 value) => (ulong)(value & ulong.MaxValue);
+
+    private static ulong High(Int128 value) => (ulong)((value >> HalfBits) & ulong.MaxValue);
+
     private static string Integer(Module module, ConstNode constant, string type)
     {
         TypeKind kind = IrTypes.ScalarKind(module, constant.Type);
         Int128 value = constant.Value;
         if (kind is TypeKind.I128 or TypeKind.U128)
         {
-            ulong low = (ulong)(value & ulong.MaxValue);
-            ulong high = (ulong)((value >> HalfBits) & ulong.MaxValue);
+            if (IsEmulatedWide(module, constant))
+            {
+                return "((" + type + "){ " + Low(value) + "ULL, " + High(value) + "ULL })";
+            }
+
+            ulong low = Low(value);
+            ulong high = High(value);
             string unsignedType = CTypes.Unsigned(kind);
             return "((" + type + ")(((" + unsignedType + ")" + high + "ULL << " + HalfBits + ") | " + low + "ULL))";
         }

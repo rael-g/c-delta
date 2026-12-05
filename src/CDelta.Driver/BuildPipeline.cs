@@ -88,6 +88,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
             return null;
         }
 
+        targetData = options.EmulatedInt128 ? targetData with { NativeInt128 = false } : targetData;
         if (!TryParseMode(options.Mode, out BuildMode mode))
         {
             diagnostics.Add(DiagnosticCode.CD0001, new Location("cdc", 0, 0), new Note(null, "unknown mode " + options.Mode));

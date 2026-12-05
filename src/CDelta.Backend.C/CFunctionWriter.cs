@@ -816,6 +816,85 @@ internal sealed partial class CFunctionWriter(
 
     private void Statement(string text) => _text.Append(Indent).Append(text).Append('\n');
 
+    private bool Emulated(TypeKind kind) => module.Target is { NativeInt128: false } && kind is TypeKind.I128 or TypeKind.U128;
+
+    private static string WideName(TypeKind kind) => kind == TypeKind.I128 ? "cd_i128" : "cd_u128";
+
+    private void WriteWideBinop(BinOp op, ArithMode mode, TypeKind kind, string destination, string a, string b, TypeKind countKind, SourceSpan span)
+    {
+        string type = WideName(kind);
+        if (op >= BinOp.Eq)
+        {
+            Statement(destination + " = (" + type + "_cmp(" + a + ", " + b + ") " + CompareOperator(op) + " 0);");
+            return;
+        }
+
+        if (op is BinOp.Add or BinOp.Sub or BinOp.Mul && mode == ArithMode.Trap)
+        {
+            Statement("if (__builtin_expect(" + type + "_" + WideOperation(op) + "_overflow(" + a + ", " + b + ", &" + destination + "), 0)) " + PanicCall(IntegerOverflow, span));
+            return;
+        }
+
+        if (op is BinOp.Shl or BinOp.Shr)
+        {
+            string count = Emulated(countKind) ? "(" + b + ").lo" : b;
+            Statement(destination + " = " + type + "_" + WideOperation(op) + "(" + a + ", " + ShiftCount(count, IrTypes.BitWidth(kind, module.Target!.Value)) + ");");
+            return;
+        }
+
+        Statement(destination + " = " + type + "_" + WideOperation(op) + "(" + a + ", " + b + ");");
+    }
+
+    private static string WideOperation(BinOp op) => op switch
+    {
+        BinOp.Add => "add",
+        BinOp.Sub => "sub",
+        BinOp.Mul => "mul",
+        BinOp.Div => "div",
+        BinOp.Rem => "rem",
+        BinOp.Shl => "shl",
+        BinOp.Shr => "shr",
+        BinOp.And => "and",
+        BinOp.Or => "or",
+        _ => "xor",
+    };
+
+    private string WideConversion(string value, TypeKind from, TypeKind to, string targetType)
+    {
+        if (!Emulated(to))
+        {
+            return "(" + targetType + ")(" + value + ").lo";
+        }
+
+        if (Emulated(from))
+        {
+            return from == to ? value : to == TypeKind.I128 ? "cd_i128_of(" + value + ")" : "cd_i128_bits(" + value + ")";
+        }
+
+        return WideName(to) + (IrTypes.IsSigned(from, module.Target) ? "_from_i64((int64_t)" : "_from_u64((uint64_t)") + value + ")";
+    }
+
+    private string Negative(string value, TypeKind kind) =>
+        !Emulated(kind) ? "(" + value + " < 0)" : kind == TypeKind.I128 ? "cd_i128_negative(" + value + ")" : "false";
+
+    private void WriteWideCast(Rvalue rvalue, string destination, string cType, string a, TypeId sourceType, TypeKind from, TypeKind to, SourceSpan span)
+    {
+        Statement(destination + " = " + WideConversion(a, from, to, cType) + ";");
+        if (rvalue.Mode != ArithMode.Trap || Fits(from, to))
+        {
+            return;
+        }
+
+        string back = Emulated(from)
+            ? WideConversion(destination, to, from, CTypes.Spell(module, names, sourceType))
+            : "(" + CTypes.Spell(module, names, sourceType) + ")(" + destination + ").lo";
+        string changed = Emulated(from) ? "(" + WideName(from) + "_cmp(" + back + ", " + a + ") != 0)" : "(" + back + " != " + a + ")";
+        bool fromSigned = IrTypes.IsSigned(from, module.Target);
+        bool toSigned = IrTypes.IsSigned(to, module.Target);
+        string signCheck = fromSigned == toSigned ? string.Empty : " || " + (fromSigned ? Negative(a, from) : Negative(destination, to));
+        Statement("if (__builtin_expect((" + changed + signCheck + "), 0)) " + PanicCall(CastTruncated, span));
+    }
+
     private void WriteBinop(Rvalue rvalue, string destination, string cType, SourceSpan span)
     {
         var op = (BinOp)rvalue.Op;
@@ -825,6 +904,12 @@ internal sealed partial class CFunctionWriter(
         if (operandKind == TypeKind.Ptr && op < BinOp.Eq)
         {
             Statement(destination + " = (" + cType + ")(" + a + " " + (op == BinOp.Add ? "+" : "-") + " " + b + ");");
+            return;
+        }
+
+        if (Emulated(operandKind))
+        {
+            WriteWideBinop(op, rvalue.Mode, operandKind, destination, a, b, KindOf(IrTyper.OfOperand(module, _body, rvalue.B)), span);
             return;
         }
 
@@ -851,6 +936,12 @@ internal sealed partial class CFunctionWriter(
 
         string unsignedType = CTypes.Unsigned(operandKind);
         int width = IrTypes.BitWidth(operandKind, module.Target!.Value);
+        TypeKind countKind = KindOf(IrTyper.OfOperand(module, _body, rvalue.B));
+        if (op is BinOp.Shl or BinOp.Shr && Emulated(countKind))
+        {
+            b = "(" + b + ").lo";
+        }
+
         switch (op)
         {
             case BinOp.Add or BinOp.Sub or BinOp.Mul:
@@ -927,6 +1018,26 @@ internal sealed partial class CFunctionWriter(
     private void WriteUnop(Rvalue rvalue, string destination, string cType, TypeKind kind, SourceSpan span)
     {
         string a = OperandText(rvalue.A);
+        if (Emulated(kind) && (UnOp)rvalue.Op is not (UnOp.Not or UnOp.FNeg))
+        {
+            string type = WideName(kind);
+            string zero = type + "_from_u64(0)";
+            if ((UnOp)rvalue.Op == UnOp.BitNot)
+            {
+                Statement(destination + " = " + type + "_not(" + a + ");");
+            }
+            else if (rvalue.Mode == ArithMode.Trap)
+            {
+                Statement("if (__builtin_expect(" + type + "_sub_overflow(" + zero + ", " + a + ", &" + destination + "), 0)) " + PanicCall(IntegerOverflow, span));
+            }
+            else
+            {
+                Statement(destination + " = " + type + "_sub(" + zero + ", " + a + ");");
+            }
+
+            return;
+        }
+
         switch ((UnOp)rvalue.Op)
         {
             case UnOp.Not:
@@ -976,6 +1087,10 @@ internal sealed partial class CFunctionWriter(
             case CastKind.Bitcast:
                 Statement(destination + " = " + a + ";");
                 return;
+            case CastKind.IntFloat when Emulated(KindOf(IrTyper.OfOperand(module, _body, rvalue.A))):
+                TypeKind wide = KindOf(IrTyper.OfOperand(module, _body, rvalue.A));
+                Statement(destination + " = (" + cType + ")" + WideName(wide) + (KindOf(rvalue.Type) == TypeKind.F32 ? "_to_float(" : "_to_double(") + a + ");");
+                return;
             case CastKind.IntFloat:
             case CastKind.FloatFloat:
                 Statement(destination + " = (" + cType + ")" + a + ";");
@@ -1001,6 +1116,12 @@ internal sealed partial class CFunctionWriter(
         TypeId sourceType = IrTyper.OfOperand(module, _body, rvalue.A);
         TypeKind from = KindOf(sourceType);
         TypeKind to = KindOf(rvalue.Type);
+        if (Emulated(from) || Emulated(to))
+        {
+            WriteWideCast(rvalue, destination, cType, a, sourceType, from, to, span);
+            return;
+        }
+
         Statement(destination + " = (" + cType + ")" + a + ";");
         if (rvalue.Mode == ArithMode.Trap && !Fits(from, to))
         {
