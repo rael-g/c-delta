@@ -20,9 +20,11 @@ internal sealed partial class CNames
     private readonly string[] _enumNames;
     private readonly string[] _unionNames;
     private readonly HashSet<string> _taken = [];
+    private readonly HashSet<int> _contextFunctions;
 
     public CNames(Module module)
     {
+        _contextFunctions = ContextFunctions(module);
         _enumNames = new string[module.Enums.Count];
         for (int i = 0; i < module.Enums.Count; i++)
         {
@@ -113,6 +115,33 @@ internal sealed partial class CNames
     public string Union(UnionId id) => _unionNames[id.Index];
 
     public string Global(GlobalId id) => _globalNames[id.Index];
+
+    public bool TakesContext(FunctionId id) => _contextFunctions.Contains(id.Index);
+
+    private static HashSet<int> ContextFunctions(Module module)
+    {
+        var found = new HashSet<int>();
+        foreach (Body? body in module.Bodies)
+        {
+            foreach (Rvalue rvalue in body?.Rvalues ?? [])
+            {
+                if (rvalue.Kind == RvalueKind.ClosureMake)
+                {
+                    found.Add(rvalue.CalleeId);
+                }
+            }
+        }
+
+        foreach (ConstNode constant in module.Constants)
+        {
+            if (constant.Kind == ConstKind.Function && module.Types[constant.Type.Index].Kind == TypeKind.Closure)
+            {
+                found.Add((int)constant.Value);
+            }
+        }
+
+        return found;
+    }
 
     public bool IsTaken(string name) => _taken.Contains(name) || CKeywords.IsReserved(name);
 

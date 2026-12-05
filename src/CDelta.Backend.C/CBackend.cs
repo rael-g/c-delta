@@ -29,6 +29,11 @@ public static class CBackend
         FunctionId? handler = PanicHandler(module);
         var text = new StringBuilder(ImportLines(module));
         text.Append(CPrelude.Includes);
+        if (UsesInt128(module))
+        {
+            text.Append('\n').Append(module.Target is { NativeInt128: false } ? CPrelude.EmulatedInt128 : CPrelude.NativeInt128);
+        }
+
         if (options.SharedLibrary)
         {
             text.Append('\n').Append(CPrelude.ExportMarker);
@@ -128,11 +133,6 @@ public static class CBackend
         if (state.FloatCasts.Count > 0)
         {
             text.Append('\n').Append(FloatCastHelpers(module, state));
-        }
-
-        if (module.Target is { NativeInt128: false } && UsesInt128(module))
-        {
-            text.Append('\n').Append(CPrelude.EmulatedInt128);
         }
 
         if (state.UsesBuildId)
@@ -238,6 +238,11 @@ public static class CBackend
             globals.Append(GlobalText(module, names, id, options.SharedLibrary));
         }
 
+        if (module.Functions.Any(function => function.Origin.Kind == OriginKind.CLibrary))
+        {
+            text.Append('\n').Append(CPrelude.DeclaredBuiltins);
+        }
+
         text.Append('\n').Append(prototypes);
         if (module.Impls.Count > 0)
         {
@@ -340,7 +345,9 @@ public static class CBackend
                     ImplMethod candidate = module.ImplMethods[impl.Methods.Start + i];
                     if (candidate.Name == method.Name)
                     {
-                        entry = "(cd_fn)" + names.Function(candidate.Function);
+                        string thunk = "cd_dyn_" + index + "_" + slot;
+                        text.Append(DispatchThunk(module, names, thunk, impl, slot, candidate.Function));
+                        entry = "(cd_fn)" + thunk;
                     }
                 }
 
@@ -351,6 +358,23 @@ public static class CBackend
         }
 
         return text.ToString();
+    }
+
+    private static string DispatchThunk(Module module, CNames names, string thunk, ImplDecl impl, int slot, FunctionId target)
+    {
+        (List<TypeId> parameters, TypeId result, _) = IrTypes.InterfaceMethodSignature(module, impl.Interface, slot)!.Value;
+        string returned = CTypes.Spell(module, names, result);
+        string self = CTypes.Spell(module, names, module.Params[module.Functions[target.Index].Params.Start].Type);
+        var declared = new StringBuilder("void* self");
+        StringBuilder passed = new StringBuilder("(").Append(self).Append(")self");
+        for (int i = 0; i < parameters.Count; i++)
+        {
+            declared.Append(", ").Append(CTypes.Spell(module, names, parameters[i])).Append(" a").Append(i);
+            passed.Append(", a").Append(i);
+        }
+
+        string call = names.Function(target) + "(" + passed + ");";
+        return "static " + returned + " " + thunk + "(" + declared + ")\n{\n    " + (returned == "void" ? call : "return " + call) + "\n}\n";
     }
 
     private static string ErrorHelpers(Module module, CNames names, CEmitState state)
@@ -521,7 +545,7 @@ public static class CBackend
         string low = captured ? "0x" + BuildIdLowPlaceholder + "ULL" : "0";
         return module.Target is { NativeInt128: false }
             ? "static const cd_u128 cd_build_id = { " + low + ", " + high + " };\n"
-            : "static const unsigned __int128 cd_build_id = ((unsigned __int128)" + high + " << 64) | " + low + ";\n";
+            : "static const cd_u128 cd_build_id = ((cd_u128)" + high + " << 64) | " + low + ";\n";
     }
 
     private static bool UsesInt128(Module module)

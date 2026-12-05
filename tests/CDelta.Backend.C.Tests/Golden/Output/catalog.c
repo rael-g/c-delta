@@ -4,6 +4,12 @@
 #include <stdalign.h>
 #include <stdnoreturn.h>
 
+#ifndef CD_INT128_TYPES
+#define CD_INT128_TYPES
+__extension__ typedef __int128 cd_i128;
+__extension__ typedef unsigned __int128 cd_u128;
+#endif
+
 typedef struct cd_T_Arrays cd_T_Arrays;
 typedef struct cd_T_BitsFull cd_T_BitsFull;
 typedef struct cd_T_BitsMixedTypes cd_T_BitsMixedTypes;
@@ -193,7 +199,7 @@ struct cd_T_Slices
 struct cd_T_Wide
 {
     int8_t f0;
-    __int128 f1;
+    cd_i128 f1;
     int8_t f2;
 };
 

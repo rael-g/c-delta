@@ -20,14 +20,14 @@ public sealed class DynProgramTests
           fn Add(i32) -> i32
         }
 
-        fn Gen.AAdd(this: ref struct Gen.A, n: i32) -> i32 origin source(csharp) @1:4:1 {
+        fn Gen.AAdd(this: ref ptr<struct Gen.A>, n: i32) -> i32 origin source(csharp) @1:4:1 {
           local %0 this: ptr<struct Gen.A> param
           local %1 n: i32 param
         bb0:
           return copy %1  @1:4:3
         }
 
-        fn Gen.AGet(this: ref struct Gen.A) -> i32 origin source(csharp) @1:3:1 {
+        fn Gen.AGet(this: ref ptr<struct Gen.A>) -> i32 origin source(csharp) @1:3:1 {
           local %0 this: ptr<struct Gen.A> param
         bb0:
           return const i32 40  @1:3:3

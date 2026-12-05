@@ -48,6 +48,7 @@ internal static partial class CHeaderWriter
         var text = new StringBuilder();
         text.Append("#ifndef ").Append(guard).Append("\n#define ").Append(guard).Append("\n\n");
         text.Append("#include <stdint.h>\n#include <stddef.h>\n#include <stdbool.h>\n\n");
+        int preamble = text.Length;
         text.Append("#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n");
         foreach (EnumId id in IrPrinter.OrderedEnums(module).Where(id => needed.Enums.Contains(id.Index)))
         {
@@ -91,6 +92,12 @@ internal static partial class CHeaderWriter
         }
 
         text.Append("\n#ifdef __cplusplus\n}\n#endif\n\n#endif\n");
+        string written = text.ToString();
+        if (written.Contains("cd_i128", StringComparison.Ordinal) || written.Contains("cd_u128", StringComparison.Ordinal))
+        {
+            text.Insert(preamble, (module.Target is { NativeInt128: false } ? CPrelude.EmulatedInt128 : CPrelude.NativeInt128) + "\n");
+        }
+
         return text.ToString();
     }
 

@@ -11,6 +11,22 @@ internal static class CPrelude
 
         """;
 
+    public const string DeclaredBuiltins = """
+        #if defined(__GNUC__) && !defined(__clang__)
+        #pragma GCC diagnostic ignored "-Wbuiltin-declaration-mismatch"
+        #endif
+
+        """;
+
+    public const string NativeInt128 = """
+        #ifndef CD_INT128_TYPES
+        #define CD_INT128_TYPES
+        __extension__ typedef __int128 cd_i128;
+        __extension__ typedef unsigned __int128 cd_u128;
+        #endif
+
+        """;
+
     public const string EmulatedInt128 = """
         typedef struct { uint64_t lo; uint64_t hi; } cd_i128;
         typedef struct { uint64_t lo; uint64_t hi; } cd_u128;

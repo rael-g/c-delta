@@ -40,8 +40,6 @@ internal static class CTypes
             case TypeKind.Opaque:
                 OpaqueDecl opaque = module.Opaques[node.A];
                 return module.Text(opaque.Origin.CName);
-            case TypeKind.I128 or TypeKind.U128 when module.Target is { NativeInt128: false }:
-                return node.Kind == TypeKind.I128 ? "cd_i128" : "cd_u128";
             default:
                 return Primitive(node.Kind);
         }
@@ -107,12 +105,12 @@ internal static class CTypes
         TypeKind.I16 => "int16_t",
         TypeKind.I32 => "int32_t",
         TypeKind.I64 => "int64_t",
-        TypeKind.I128 => "__int128",
+        TypeKind.I128 => "cd_i128",
         TypeKind.U8 => "uint8_t",
         TypeKind.U16 => "uint16_t",
         TypeKind.U32 => "uint32_t",
         TypeKind.U64 => "uint64_t",
-        TypeKind.U128 => "unsigned __int128",
+        TypeKind.U128 => "cd_u128",
         TypeKind.ISize => "intptr_t",
         TypeKind.USize => "uintptr_t",
         TypeKind.F32 => "float",
@@ -137,7 +135,7 @@ internal static class CTypes
         TypeKind.I16 or TypeKind.U16 => "uint16_t",
         TypeKind.I32 or TypeKind.U32 => "uint32_t",
         TypeKind.I64 or TypeKind.U64 => "uint64_t",
-        TypeKind.I128 or TypeKind.U128 => "unsigned __int128",
+        TypeKind.I128 or TypeKind.U128 => "cd_u128",
         TypeKind.ISize or TypeKind.USize => "uintptr_t",
         TypeKind.CChar or TypeKind.CSChar or TypeKind.CUChar => "unsigned char",
         TypeKind.CShort or TypeKind.CUShort => "unsigned short",

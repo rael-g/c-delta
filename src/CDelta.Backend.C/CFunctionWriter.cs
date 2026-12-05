@@ -12,6 +12,7 @@ internal sealed partial class CFunctionWriter(
     CEmitState state)
 {
     private const string Indent = "    ";
+    private const string ContextParameter = "cd_context";
     private const string UnknownFile = "<unknown>";
     private const string IntegerOverflow = "integer overflow";
     private const string AllocaFill = "0xAA";
@@ -71,7 +72,8 @@ internal sealed partial class CFunctionWriter(
             }
 
             ParamDecl parameter = module.Params[function.Params.Start + i];
-            text.Append(CTypes.Spell(module, names, parameter.Type));
+            bool context = i == 0 && names.TakesContext(id);
+            text.Append(context ? "void*" : CTypes.Spell(module, names, parameter.Type));
             if (parameter.NoAlias)
             {
                 text.Append(" restrict");
@@ -79,7 +81,7 @@ internal sealed partial class CFunctionWriter(
 
             if (withNames)
             {
-                text.Append(' ').Append(localNames![i]);
+                text.Append(' ').Append(context ? ContextParameter : localNames![i]);
                 if (unread is not null && unread[i])
                 {
                     text.Append(" CD_UNUSED");
@@ -126,6 +128,12 @@ internal sealed partial class CFunctionWriter(
 
         Line(_function.Span);
         _text.Append(Signature(module, id, names, true, _locals, unread, options.SharedLibrary)).Append('\n').Append("{\n");
+        if (names.TakesContext(id) && !unread[0])
+        {
+            string context = CTypes.Spell(module, names, module.Params[_function.Params.Start].Type);
+            _text.Append(Indent).Append(context).Append(' ').Append(_locals[0]).Append(" = (").Append(context).Append(")").Append(ContextParameter).Append(";\n");
+        }
+
         for (int i = _function.Params.Count; i < _body.Locals.Count; i++)
         {
             TypeId type = _body.Locals[i].Type;
@@ -743,7 +751,7 @@ internal sealed partial class CFunctionWriter(
         TypeId container = IrTyper.OfPlace(module, _body, rvalue.Place);
         string baseText = Place(rvalue.Place) + (module.Types[container.Index].Kind == TypeKind.Array ? ".e" : ".ptr");
         string start = OperandText(rvalue.A);
-        Statement(destination + " = (" + cType + "){ " + baseText + " + " + start + ", "
+        Statement(destination + " = (" + cType + "){ " + start + " == 0 ? " + baseText + " : " + baseText + " + " + start + ", "
             + "(int32_t)(" + OperandText(rvalue.B) + " - " + start + ") };");
     }
 

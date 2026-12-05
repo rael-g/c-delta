@@ -8,53 +8,40 @@ internal static class StrictC
     private const string Mode = "Debug";
     private const string Variable = "CDELTA_STRICT_C";
     private const string Disabled = "off";
+    private const string HeaderExtension = ".h";
 
     public static bool Covers(string mode, string target) =>
         mode == Mode && target == CaseDiscovery.Host() && Environment.GetEnvironmentVariable(Variable) != Disabled;
 
     public static void Check(string stem, IReadOnlyList<string> generated, string directory)
     {
+        string headers = Path.Combine(Path.GetDirectoryName(stem)!, "headers");
+        List<string> sources = [.. generated.Where(file => !file.EndsWith(HeaderExtension, StringComparison.Ordinal))];
+        Compile("gcc", ["-fsyntax-only"], headers, sources);
         string program = Path.Combine(directory, "sanitized");
-        foreach (string compiler in new[] { "clang", "gcc" })
+        Compile("clang", ["-fsanitize=address,undefined,function", "-fno-sanitize-recover=all", "-o", program], headers, sources);
+        if (!File.Exists(stem + ".panic"))
         {
-            var arguments = new List<string> { "-std=c11", "-Wall", "-Wextra", "-pedantic", "-O0", "-g" };
-            if (compiler == "clang")
-            {
-                arguments.Add("-Werror");
-            }
+            Run(stem, program);
+        }
+    }
 
-            if (compiler == "gcc")
-            {
-                arguments.Add("-fsanitize=address,undefined");
-                arguments.Add("-fno-sanitize-recover=undefined");
-            }
-            else
-            {
-                arguments.Add("-fsyntax-only");
-            }
-
-            string headers = Path.Combine(Path.GetDirectoryName(stem)!, "headers");
-            if (Directory.Exists(headers))
-            {
-                arguments.Add("-I" + headers);
-            }
-
-            arguments.AddRange(generated);
-            if (compiler == "gcc")
-            {
-                arguments.Add("-o");
-                arguments.Add(program);
-            }
-
-            ToolResult compiled = new ProcessRunner().Run(compiler, arguments);
-            Assert.True(compiled.ExitCode == 0, compiled.CommandLine + "\n" + compiled.StandardError);
+    private static void Compile(string compiler, IReadOnlyList<string> action, string headers, IReadOnlyList<string> sources)
+    {
+        var arguments = new List<string> { "-std=c11", "-O0", "-g", "-Wall", "-Wextra", "-Werror", "-pedantic" };
+        arguments.AddRange(action);
+        if (Directory.Exists(headers))
+        {
+            arguments.Add("-I" + headers);
         }
 
-        if (File.Exists(stem + ".panic"))
-        {
-            return;
-        }
+        arguments.AddRange(sources);
+        ToolResult compiled = new ProcessRunner().Run(compiler, arguments);
+        Assert.True(compiled.ExitCode == 0, compiled.CommandLine + "\n" + compiled.StandardError);
+    }
 
+    private static void Run(string stem, string program)
+    {
         var start = new ProcessStartInfo(program) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
         using Process process = Process.Start(start)!;
         string output = process.StandardOutput.ReadToEnd();

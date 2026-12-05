@@ -256,7 +256,7 @@ public unsafe struct StringBuilder : IWriter, IDisposable
         {
             fixed (byte* own = _bytes)
             {
-                inside = added.Length > 0 && source >= own && source < own + _bytes.Length;
+                inside = added.Length > 0 && _bytes.Length > 0 && source >= own && source < own + _bytes.Length;
             }
         }
 
