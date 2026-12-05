@@ -22,6 +22,11 @@ internal static class Program
             return DependencyCommand.Run(new ProcessRunner(), args, Directory.GetCurrentDirectory());
         }
 
+        if (args is ["lsp"])
+        {
+            return new LanguageServer(new ProcessRunner(), Console.OpenStandardInput(), Console.OpenStandardOutput()).Run();
+        }
+
         if (args is ["recipe", var named])
         {
             return DependencyCommand.Recipe(new ProcessRunner(), named, Directory.GetCurrentDirectory());

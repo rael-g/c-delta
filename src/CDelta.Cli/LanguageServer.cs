@@ -1,0 +1,134 @@
+using System.Text.Json.Nodes;
+using CDelta.Toolchain;
+
+namespace CDelta.Cli;
+
+internal sealed class LanguageServer(IProcessRunner runner, Stream input, Stream output)
+{
+    private const int FullSynchronization = 1;
+    private const int UnknownMethod = -32601;
+    private const string Source = "cdc";
+
+    private readonly LanguageChannel _channel = new(input, output);
+    private readonly ProjectCheck _check = new(runner);
+    private readonly Dictionary<string, string> _open = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, HashSet<string>> _published = new(StringComparer.Ordinal);
+    private bool _shutDown;
+
+    public int Run()
+    {
+        while (_channel.Read() is { } message)
+        {
+            string? method = message["method"]?.GetValue<string>();
+            JsonNode? id = message["id"]?.DeepClone();
+            JsonNode? parameters = message["params"];
+            switch (method)
+            {
+                case "initialize":
+                    Reply(id, new JsonObject
+                    {
+                        ["capabilities"] = new JsonObject
+                        {
+                            ["textDocumentSync"] = new JsonObject { ["openClose"] = true, ["change"] = FullSynchronization, ["save"] = true },
+                        },
+                        ["serverInfo"] = new JsonObject { ["name"] = Source },
+                    });
+                    break;
+                case "shutdown":
+                    _shutDown = true;
+                    Reply(id, null);
+                    break;
+                case "exit":
+                    return _shutDown ? 0 : 1;
+                case "textDocument/didOpen":
+                    Edited(parameters!, parameters!["textDocument"]!["text"]!.GetValue<string>(), true);
+                    break;
+                case "textDocument/didChange":
+                    Edited(parameters!, parameters!["contentChanges"]!.AsArray()[^1]!["text"]!.GetValue<string>(), false);
+                    break;
+                case "textDocument/didSave":
+                    string saved = PathOf(parameters!);
+                    Analyze(saved, true);
+                    break;
+                case "textDocument/didClose":
+                    string closed = PathOf(parameters!);
+                    _open.Remove(closed);
+                    Analyze(closed, false);
+                    break;
+                default:
+                    if (method is not null && id is not null)
+                    {
+                        _channel.Write(new JsonObject { ["id"] = id, ["error"] = new JsonObject { ["code"] = UnknownMethod, ["message"] = method } });
+                    }
+
+                    break;
+            }
+        }
+
+        return 1;
+    }
+
+    private static string PathOf(JsonNode parameters) => new Uri(parameters["textDocument"]!["uri"]!.GetValue<string>()).LocalPath;
+
+    private void Reply(JsonNode? id, JsonNode? result) => _channel.Write(new JsonObject { ["id"] = id, ["result"] = result });
+
+    private void Edited(JsonNode parameters, string text, bool opened)
+    {
+        string path = PathOf(parameters);
+        _open[path] = text;
+        Analyze(path, opened);
+    }
+
+    private void Analyze(string document, bool reload)
+    {
+        string? project = ProjectCheck.ProjectOf(document);
+        if (project is not null && reload)
+        {
+            _check.Forget(project);
+        }
+
+        if (project is null && !File.Exists(document))
+        {
+            return;
+        }
+
+        string scope = project ?? document;
+        ILookup<string, EditorDiagnostic> found = _check.Run(project, document, _open).ToLookup(item => item.Path, StringComparer.Ordinal);
+        HashSet<string> before = _published.GetValueOrDefault(scope) ?? [];
+        HashSet<string> reported = [.. found.Select(group => group.Key)];
+        foreach (string path in reported.Union(before).Append(document).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal))
+        {
+            Publish(path, found[path]);
+        }
+
+        _published[scope] = reported;
+    }
+
+    private void Publish(string path, IEnumerable<EditorDiagnostic> diagnostics)
+    {
+        var items = new JsonArray();
+        foreach (EditorDiagnostic item in diagnostics)
+        {
+            items.Add(new JsonObject
+            {
+                ["range"] = new JsonObject { ["start"] = Position(item, 0), ["end"] = Position(item, 1) },
+                ["severity"] = item.Severity,
+                ["code"] = item.Code,
+                ["source"] = Source,
+                ["message"] = item.Message,
+            });
+        }
+
+        _channel.Write(new JsonObject
+        {
+            ["method"] = "textDocument/publishDiagnostics",
+            ["params"] = new JsonObject { ["uri"] = new Uri(path).AbsoluteUri, ["diagnostics"] = items },
+        });
+    }
+
+    private static JsonObject Position(EditorDiagnostic item, int width) => new()
+    {
+        ["line"] = Math.Max(item.Line - 1, 0),
+        ["character"] = Math.Max(item.Column - 1, 0) + width,
+    };
+}

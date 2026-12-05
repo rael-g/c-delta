@@ -162,7 +162,7 @@ public sealed class BuildPipeline(IProcessRunner runner, Func<string, string?> e
         foreach (ProjectPlan dependency in plan?.Dependencies ?? [])
         {
             ProjectPlan visible = WithInheritedC(dependency, plan!.Dependencies!);
-            List<SourceInput> own = ReadPackageSources(dependency.Sources, dependency.Directory, dependency.PackageName + "/", diagnostics);
+            List<SourceInput> own = ReadPackageSources(dependency.Sources, dependency.Directory, dependency.PackageName + "/", options.Overlays, diagnostics);
             if (diagnostics.HasError
                 || !ImportC(own, toolchain, target, dependency.PackageName, Path.Combine(intermediate, PackagesDirectory, dependency.PackageName), includeDirectories, visible, diagnostics))
             {
@@ -212,6 +212,11 @@ public sealed class BuildPipeline(IProcessRunner runner, Func<string, string?> e
         if (final is null)
         {
             return null;
+        }
+
+        if (options.CheckOnly)
+        {
+            return intermediate;
         }
 
         if (test)
@@ -663,22 +668,23 @@ public sealed class BuildPipeline(IProcessRunner runner, Func<string, string?> e
     }
 
     private static List<SourceInput> ReadSources(CompilerOptions options, DiagnosticBag diagnostics) =>
-        ReadPackageSources(options.Files, options.Plan?.Directory ?? Path.GetDirectoryName(Path.GetFullPath(options.Files[0]))!, string.Empty, diagnostics);
+        ReadPackageSources(options.Files, options.Plan?.Directory ?? Path.GetDirectoryName(Path.GetFullPath(options.Files[0]))!, string.Empty, options.Overlays, diagnostics);
 
-    private static List<SourceInput> ReadPackageSources(IReadOnlyList<string> files, string root, string prefix, DiagnosticBag diagnostics)
+    private static List<SourceInput> ReadPackageSources(IReadOnlyList<string> files, string root, string prefix, IReadOnlyDictionary<string, string>? overlays, DiagnosticBag diagnostics)
     {
         var sources = new List<SourceInput>();
         foreach (string file in files)
         {
             string full = Path.GetFullPath(file);
-            if (!File.Exists(full))
+            string? unsaved = overlays?.GetValueOrDefault(full);
+            if (unsaved is null && !File.Exists(full))
             {
                 diagnostics.Add(DiagnosticCode.CD0001, new Location(file, 0, 0), new Note(null, "file not found"));
                 continue;
             }
 
             string display = prefix + Path.GetRelativePath(root, full).Replace('\\', '/');
-            sources.Add(new SourceInput(full, display, File.ReadAllText(full)));
+            sources.Add(new SourceInput(full, display, unsaved ?? File.ReadAllText(full)));
         }
 
         return sources;
