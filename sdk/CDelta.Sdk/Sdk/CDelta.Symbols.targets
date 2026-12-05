@@ -1,0 +1,29 @@
+<Project>
+
+  <PropertyGroup>
+    <_CDeltaTriple>$(CDeltaTarget)</_CDeltaTriple>
+    <_CDeltaArchitecture>$([System.Runtime.InteropServices.RuntimeInformation]::ProcessArchitecture)</_CDeltaArchitecture>
+    <_CDeltaArchitecture Condition="'$(_CDeltaArchitecture)' == 'X64'">x86_64</_CDeltaArchitecture>
+    <_CDeltaArchitecture Condition="'$(_CDeltaArchitecture)' == 'Arm64'">aarch64</_CDeltaArchitecture>
+    <_CDeltaSystem Condition="$([MSBuild]::IsOSPlatform('Windows'))">windows-gnu</_CDeltaSystem>
+    <_CDeltaSystem Condition="$([MSBuild]::IsOSPlatform('OSX'))">macos-none</_CDeltaSystem>
+    <_CDeltaSystem Condition="$([MSBuild]::IsOSPlatform('Linux'))">linux-gnu</_CDeltaSystem>
+    <_CDeltaSystem Condition="$([MSBuild]::IsOSPlatform('Linux')) And Exists('/lib/ld-musl-$(_CDeltaArchitecture).so.1')">linux-musl</_CDeltaSystem>
+    <_CDeltaTriple Condition="'$(_CDeltaTriple)' == '' Or '$(_CDeltaTriple)' == 'native'">$(_CDeltaArchitecture)-$(_CDeltaSystem)</_CDeltaTriple>
+    <_CDeltaArchitectureSymbol>$(_CDeltaTriple.Split('-')[0].ToUpperInvariant())</_CDeltaArchitectureSymbol>
+    <_CDeltaArchitectureSymbol Condition="$(_CDeltaTriple.StartsWith('thumb'))">ARM</_CDeltaArchitectureSymbol>
+    <_CDeltaArchitectureSymbol Condition="$(_CDeltaTriple.StartsWith('riscv32'))">RISCV32</_CDeltaArchitectureSymbol>
+    <_CDeltaSystemSymbol>$(_CDeltaTriple.Split('-')[1].ToUpperInvariant())</_CDeltaSystemSymbol>
+    <_CDeltaSystemSymbol Condition="'$(_CDeltaSystemSymbol)' == 'NONE'">FREESTANDING</_CDeltaSystemSymbol>
+    <DefineConstants>$(DefineConstants);ARCH_$(_CDeltaArchitectureSymbol);OS_$(_CDeltaSystemSymbol)</DefineConstants>
+    <DefineConstants Condition="$(_CDeltaTriple.EndsWith('-gnu'))">$(DefineConstants);ABI_GNU</DefineConstants>
+    <DefineConstants Condition="$(_CDeltaTriple.EndsWith('-musl'))">$(DefineConstants);ABI_MUSL</DefineConstants>
+    <DefineConstants Condition="$(_CDeltaTriple.EndsWith('-msvc'))">$(DefineConstants);ABI_MSVC</DefineConstants>
+    <DefineConstants Condition="'$(_CDeltaSystemSymbol)' != 'FREESTANDING'">$(DefineConstants);LINK_LIBC</DefineConstants>
+    <DefineConstants Condition="'$(OptimizeMode)' == 'Debug'">$(DefineConstants);MODE_DEBUG</DefineConstants>
+    <DefineConstants Condition="'$(OptimizeMode)' == 'ReleaseSafe'">$(DefineConstants);MODE_RELEASE_SAFE</DefineConstants>
+    <DefineConstants Condition="'$(OptimizeMode)' == 'ReleaseFast'">$(DefineConstants);MODE_RELEASE_FAST</DefineConstants>
+    <DefineConstants Condition="'$(OptimizeMode)' == 'ReleaseSmall'">$(DefineConstants);MODE_RELEASE_SMALL</DefineConstants>
+  </PropertyGroup>
+
+</Project>

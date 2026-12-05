@@ -2,6 +2,8 @@
 
   <Import Project="Sdk.targets" Sdk="Microsoft.NET.Sdk" />
 
+  <Import Project="CDelta.Symbols.targets" />
+
   <PropertyGroup>
     <CDeltaImportsDirectory>$(MSBuildProjectDirectory)/obj/cdelta/imports/</CDeltaImportsDirectory>
   </PropertyGroup>

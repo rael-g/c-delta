@@ -51,14 +51,6 @@
     <NoWarn>$(NoWarn);CS0626;CS8524</NoWarn>
     <OptimizeMode Condition="'$(OptimizeMode)' == '' And '$(Configuration)' == 'Release'">ReleaseSafe</OptimizeMode>
     <OptimizeMode Condition="'$(OptimizeMode)' == ''">Debug</OptimizeMode>
-    <DefineConstants>$(DefineConstants);LINK_LIBC</DefineConstants>
-    <DefineConstants Condition="$([MSBuild]::IsOSPlatform('Linux'))">$(DefineConstants);OS_LINUX</DefineConstants>
-    <DefineConstants Condition="$([MSBuild]::IsOSPlatform('Windows'))">$(DefineConstants);OS_WINDOWS</DefineConstants>
-    <DefineConstants Condition="$([MSBuild]::IsOSPlatform('OSX'))">$(DefineConstants);OS_MACOS</DefineConstants>
-    <DefineConstants Condition="'$(OptimizeMode)' == 'Debug'">$(DefineConstants);MODE_DEBUG</DefineConstants>
-    <DefineConstants Condition="'$(OptimizeMode)' == 'ReleaseSafe'">$(DefineConstants);MODE_RELEASE_SAFE</DefineConstants>
-    <DefineConstants Condition="'$(OptimizeMode)' == 'ReleaseFast'">$(DefineConstants);MODE_RELEASE_FAST</DefineConstants>
-    <DefineConstants Condition="'$(OptimizeMode)' == 'ReleaseSmall'">$(DefineConstants);MODE_RELEASE_SMALL</DefineConstants>
   </PropertyGroup>
 
   <ItemGroup>
