@@ -72,3 +72,11 @@ status=$?
 set -e
 test "$status" = 1
 grep -q 'config.h.in(4,1): error CD0012' "$work/errors"
+
+sed -i 's/;SHAPES_OFF=/;SHAPES_OFF=;SCALE/' "$work/recipe/recipes/shapes.props"
+set +e
+$CDC build "$work/recipe/recipe.csproj" -o "$work/recipe/unanswered" > "$work/errors" 2>&1
+status=$?
+set -e
+test "$status" = 1
+grep -q 'config.h.in(4,1): error CD0012' "$work/errors"

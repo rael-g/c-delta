@@ -52,7 +52,10 @@ internal static partial class ConfigHeaders
         foreach (string pair in SourceGlob.Split(list))
         {
             int at = pair.IndexOf(Assignment);
-            values[at < 0 ? pair : pair[..at]] = at < 0 ? string.Empty : pair[(at + 1)..];
+            if (at >= 0)
+            {
+                values[pair[..at]] = pair[(at + 1)..];
+            }
         }
 
         return values;
