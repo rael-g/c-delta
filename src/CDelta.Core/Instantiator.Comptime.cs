@@ -49,10 +49,21 @@ public sealed partial class Instantiator : IComptimeHost
             throw new ComptimeError(DiagnosticCode.CD4008, OutsidePackage, span);
         }
 
-        string directory = Path.GetDirectoryName(_source.Sources[span.File.Index].FullPath)!;
-        string full = Path.GetFullPath(Path.Combine(directory, path));
+        string source = _source.Sources[span.File.Index].FullPath;
+        string packagePrefix = string.Empty;
+        foreach (EmbedRoot dependency in _facts!.DependencyRoots ?? [])
+        {
+            if (Contains(dependency.Directory, source))
+            {
+                root = dependency.Directory;
+                packagePrefix = dependency.PackageName + "/";
+                break;
+            }
+        }
+
+        string full = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(source)!, path));
         string relative = Path.GetRelativePath(root, full).Replace('\\', '/');
-        if (Path.IsPathRooted(relative) || relative == ".." || relative.StartsWith("../", StringComparison.Ordinal) || !File.Exists(full))
+        if (!Contains(root, full) || !File.Exists(full))
         {
             throw new ComptimeError(DiagnosticCode.CD4008, OutsidePackage, span);
         }
@@ -63,9 +74,15 @@ public sealed partial class Instantiator : IComptimeHost
         }
 
         byte[] data = File.ReadAllBytes(full);
-        GlobalId created = data.Length == 0 ? GlobalId.None : DeclareEmbedded(relative, data);
+        GlobalId created = data.Length == 0 ? GlobalId.None : DeclareEmbedded(packagePrefix + relative, data);
         _embedded.Add(full, created);
         return created;
+    }
+
+    private static bool Contains(string directory, string file)
+    {
+        string relative = Path.GetRelativePath(directory, file).Replace('\\', '/');
+        return !Path.IsPathRooted(relative) && relative != ".." && !relative.StartsWith("../", StringComparison.Ordinal);
     }
 
     private GlobalId DeclareEmbedded(string relative, byte[] data)

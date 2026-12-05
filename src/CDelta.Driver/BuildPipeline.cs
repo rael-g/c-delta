@@ -193,7 +193,7 @@ public sealed class BuildPipeline(IProcessRunner runner, Func<string, string?> e
         }
 
         var bodies = new CachingBodyProvider(frontend, frontend.Builder);
-        Module? final = CorePipeline.Run(frontend.Module, bodies, new CoreOptions(mode, targetData, BuildOptions: Merged(plan?.BuildOptions, options.BuildOptions), PackageRoot: plan?.Directory ?? Path.GetDirectoryName(sources[0].FullPath)!, IsTest: test, DeniesAllocationPanics: deniesAllocationPanics), diagnostics);
+        Module? final = CorePipeline.Run(frontend.Module, bodies, new CoreOptions(mode, targetData, BuildOptions: Merged(plan?.BuildOptions, options.BuildOptions), PackageRoot: plan?.Directory ?? Path.GetDirectoryName(sources[0].FullPath)!, IsTest: test, DeniesAllocationPanics: deniesAllocationPanics, DependencyRoots: EmbedRoots(plan)), diagnostics);
         DumpIr(options, intermediate, frontend.Module, final);
         if (final is null)
         {
@@ -210,6 +210,10 @@ public sealed class BuildPipeline(IProcessRunner runner, Func<string, string?> e
 
         return Native(options, diagnostics, toolchain, final, target, mode, intermediate, packageName, includeDirectories, messages, plan, packaged);
     }
+
+    private EmbedRoot[] EmbedRoots(ProjectPlan? plan) =>
+        [new EmbedRoot(LibraryLocator.StdPackage, LibraryLocator.StdRoot(environment)),
+            .. (plan?.Dependencies ?? []).Select(dependency => new EmbedRoot(dependency.PackageName, dependency.Directory))];
 
     private static string? WriteReference(CSharpFrontend frontend, string path, List<string> messages)
     {

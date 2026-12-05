@@ -132,6 +132,19 @@ status=$?
 set -e
 test "$status" = 14 || { cat "$work/consumed"; exit 1; }
 
+package data Library Sample.Data ''
+echo 'abcd' > "$work/data/letters.txt"
+echo 'using static CDelta.Intrinsics; namespace Sample; public static class Letters { public static int Count() => Embed("letters.txt").Length; }' > "$work/data/Letters.cs"
+
+package reader Exe Sample.Reader '    <ProjectReference Include="../data/data.csproj" />'
+echo 'static class Program { static int Main() => Sample.Letters.Count(); }' > "$work/reader/Program.cs"
+cd "$work/reader"
+set +e
+dotnet run > "$work/read" 2>&1
+status=$?
+set -e
+test "$status" = 5 || { cat "$work/read"; exit 1; }
+
 package outside Library Sample.Outside '    <CSource Include="../base/native/seven.c" />'
 cd "$work/outside"
 set +e

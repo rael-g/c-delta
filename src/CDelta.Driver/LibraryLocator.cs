@@ -10,12 +10,14 @@ public static class LibraryLocator
 
     public static IReadOnlyList<string> StdSources(Func<string, string?> environment)
     {
-        string? root = environment(LibraryVariable);
-        string directory = Path.Combine(root ?? Path.Combine(AppContext.BaseDirectory, "lib"), StdDirectory);
+        string directory = StdRoot(environment);
         return Directory.Exists(directory)
             ? [.. Directory.GetFiles(directory, "*.cs", SearchOption.AllDirectories).Order(StringComparer.Ordinal)]
             : [];
     }
+
+    public static string StdRoot(Func<string, string?> environment) =>
+        Path.GetFullPath(Path.Combine(environment(LibraryVariable) ?? Path.Combine(AppContext.BaseDirectory, "lib"), StdDirectory));
 
     public static string Corelib(Func<string, string?> environment)
     {
