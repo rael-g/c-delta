@@ -29,10 +29,7 @@ internal static class TestCommand
             string executable = Path.Combine(output.FullName, "tests" + (windows ? ".exe" : string.Empty));
             var pipeline = new BuildPipeline(runner, Environment.GetEnvironmentVariable);
             BuildResult result = pipeline.Build(options with { OutputPath = executable });
-            foreach (string message in result.Messages)
-            {
-                Console.Error.WriteLine(message);
-            }
+            DiagnosticStream.Write(result.Messages);
 
             if (result.ExitCode != Success)
             {

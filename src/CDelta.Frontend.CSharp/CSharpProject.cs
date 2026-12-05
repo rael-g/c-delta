@@ -61,28 +61,39 @@ public sealed class CSharpProject
 
     public CSharpFrontend Bind(DiagnosticBag diagnostics)
     {
-        List<string> errors = _dependencyErrors.Count > 0 ? _dependencyErrors : ErrorsOf(_compilation, _analyzers);
-        return CSharpFrontend.Over(_compilation, _compilations, errors, _sources, _dependencies, diagnostics);
+        ImmutableArray<Microsoft.CodeAnalysis.Diagnostic> reported = _dependencyErrors.Count > 0 ? [] : Reported(_compilation, _analyzers);
+        List<string> errors = _dependencyErrors.Count > 0 ? _dependencyErrors : Lines(reported.Where(IsError));
+        return CSharpFrontend.Over(_compilation, _compilations, errors, _sources, _dependencies, diagnostics, reported);
     }
 
-    private static List<string> ErrorsOf(CSharpCompilation compilation, ImmutableArray<DiagnosticAnalyzer> analyzers)
+    internal static bool IsError(Microsoft.CodeAnalysis.Diagnostic diagnostic) => diagnostic.Severity == DiagnosticSeverity.Error;
+
+    internal static List<string> Lines(IEnumerable<Microsoft.CodeAnalysis.Diagnostic> reported) => [.. reported.Select(diagnostic => Format(diagnostic, IsError(diagnostic)))];
+
+    private static List<string> ErrorsOf(CSharpCompilation compilation, ImmutableArray<DiagnosticAnalyzer> analyzers) =>
+        Lines(Reported(compilation, analyzers).Where(IsError));
+
+    private static ImmutableArray<Microsoft.CodeAnalysis.Diagnostic> Reported(CSharpCompilation compilation, ImmutableArray<DiagnosticAnalyzer> analyzers)
     {
         ImmutableArray<Microsoft.CodeAnalysis.Diagnostic> all = analyzers.IsDefaultOrEmpty
             ? compilation.GetDiagnostics()
             : compilation.WithAnalyzers(analyzers).GetAllDiagnosticsAsync().GetAwaiter().GetResult();
-        return all
-            .Where(d => d.Severity == DiagnosticSeverity.Error && !d.IsSuppressed)
-            .OrderBy(d => d.Location.GetLineSpan().Path, StringComparer.Ordinal)
-            .ThenBy(d => d.Location.SourceSpan.Start)
-            .ThenBy(d => d.Id, StringComparer.Ordinal)
-            .Select(FormatBindingError)
-            .ToList();
+        return
+        [
+            .. all
+                .Where(d => d.Severity >= DiagnosticSeverity.Warning && !d.IsSuppressed)
+                .OrderBy(d => d.Location.GetLineSpan().Path, StringComparer.Ordinal)
+                .ThenBy(d => d.Location.SourceSpan.Start)
+                .ThenBy(d => d.Id, StringComparer.Ordinal),
+        ];
     }
 
-    private static string FormatBindingError(Microsoft.CodeAnalysis.Diagnostic diagnostic)
+    internal static string Format(Microsoft.CodeAnalysis.Diagnostic diagnostic, bool error)
     {
         FileLinePositionSpan span = diagnostic.Location.GetLineSpan();
-        return span.Path + "(" + (span.StartLinePosition.Line + 1) + "," + (span.StartLinePosition.Character + 1) + "): error "
-            + diagnostic.Id + ": " + diagnostic.GetMessage(System.Globalization.CultureInfo.InvariantCulture);
+        string where = diagnostic.Location.IsInSource
+            ? span.Path + "(" + (span.StartLinePosition.Line + 1) + "," + (span.StartLinePosition.Character + 1) + ")"
+            : CDelta.Diagnostics.Location.Tool;
+        return where + (error ? ": error " : ": warning ") + diagnostic.Id + ": " + diagnostic.GetMessage(System.Globalization.CultureInfo.InvariantCulture);
     }
 }

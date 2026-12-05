@@ -65,10 +65,7 @@ internal static class PublishCommand
     private static BuildResult Build(IProcessRunner runner, CompilerOptions options)
     {
         BuildResult result = new BuildPipeline(runner, Environment.GetEnvironmentVariable).Build(options);
-        foreach (string message in result.Messages)
-        {
-            Console.Error.WriteLine(message);
-        }
+        DiagnosticStream.Write(result.Messages);
 
         return result;
     }

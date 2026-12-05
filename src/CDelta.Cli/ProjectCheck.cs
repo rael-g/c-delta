@@ -22,7 +22,7 @@ internal sealed partial class ProjectCheck(IProcessRunner runner)
     private readonly Dictionary<string, ProjectPlan> _plans = new(StringComparer.Ordinal);
     private readonly Dictionary<string, BindingSession> _sessions = new(StringComparer.Ordinal);
 
-    [GeneratedRegex(@"^(?<path>.+?)\((?<line>[0-9]+),(?<column>[0-9]+)\): (?<kind>error|warning|note)(?: (?<code>[A-Z]+[0-9]+))?: (?<text>.*)$")]
+    [GeneratedRegex(@"^(?:(?<path>.+?)\((?<line>[0-9]+),(?<column>[0-9]+)\)|cdc): (?<kind>error|warning|note)(?: (?<code>[A-Z]+[0-9]+))?: (?<text>.*)$")]
     private static partial Regex Reported();
 
     public static bool IsCDelta(string project) => File.ReadAllText(project).Contains(SdkName, StringComparison.Ordinal);
@@ -79,6 +79,8 @@ internal sealed partial class ProjectCheck(IProcessRunner runner)
         return Parsed(new BuildPipeline(runner, Environment.GetEnvironmentVariable).Build(options).Messages, document);
     }
 
+    private static int Number(Group group) => group.Success ? int.Parse(group.Value, CultureInfo.InvariantCulture) : 0;
+
     private static List<EditorDiagnostic> Parsed(IEnumerable<string> messages, string document)
     {
         var found = new List<EditorDiagnostic>();
@@ -90,8 +92,8 @@ internal sealed partial class ProjectCheck(IProcessRunner runner)
                 string path = match.Groups["path"].Value;
                 found.Add(new EditorDiagnostic(
                     File.Exists(path) ? Path.GetFullPath(path) : document,
-                    int.Parse(match.Groups["line"].Value, CultureInfo.InvariantCulture),
-                    int.Parse(match.Groups["column"].Value, CultureInfo.InvariantCulture),
+                    Number(match.Groups["line"]),
+                    Number(match.Groups["column"]),
                     match.Groups["kind"].Value == WarningKind ? WarningSeverity : ErrorSeverity,
                     match.Groups["code"].Value,
                     match.Groups["text"].Value));

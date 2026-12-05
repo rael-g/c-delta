@@ -170,8 +170,8 @@ public sealed partial class BuildPipeline
                 continue;
             }
 
-            string path = item.Path.Length > 0 ? item.Path : package.Plan?.ProjectPath ?? package.Name;
-            messages.Add(path + "(" + item.Line + "," + item.Column + "): " + (error ? "error " : "warning ") + item.Id + ": " + item.Message);
+            string where = item.Path.Length > 0 ? item.Path + "(" + item.Line + "," + item.Column + ")" : Location.Tool;
+            messages.Add(where + ": " + (error ? "error " : "warning ") + item.Id + ": " + item.Message);
             failed |= error;
         }
 

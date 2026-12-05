@@ -39,6 +39,7 @@ internal static class Program
             return InvalidInvocation;
         }
 
+        DiagnosticStream.Mode = command.Color;
         if (command.Command == "init")
         {
             return InitCommand.Run(Directory.GetCurrentDirectory(), command.Library);
@@ -59,10 +60,7 @@ internal static class Program
             plan = PackageGraph.Load(runner, command.Files[0], loading, command.Target == DefaultTarget ? null : command.Target, publishing ? PublishCommand.Configuration : null);
             if (plan is null)
             {
-                foreach (CDelta.Diagnostics.Diagnostic item in loading.Items)
-                {
-                    Console.Error.WriteLine(DiagnosticFormatter.Format(item));
-                }
+                DiagnosticStream.Write(loading.Items.Select(DiagnosticFormatter.Format));
 
                 return CompileErrors;
             }
@@ -102,10 +100,7 @@ internal static class Program
 
         var pipeline = new BuildPipeline(runner, Environment.GetEnvironmentVariable);
         BuildResult result = pipeline.Build(options);
-        foreach (string message in result.Messages)
-        {
-            Console.Error.WriteLine(message);
-        }
+        DiagnosticStream.Write(result.Messages);
 
         if (result.ExitCode != 0 || command.Command is "build" or "cimport" or "refasm" or "generate")
         {

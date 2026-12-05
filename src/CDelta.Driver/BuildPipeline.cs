@@ -59,7 +59,11 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
 
     private static BuildResult Finish(DiagnosticBag diagnostics, List<string> messages, string? output)
     {
-        foreach (CDelta.Diagnostics.Diagnostic item in diagnostics.Items)
+        foreach (CDelta.Diagnostics.Diagnostic item in diagnostics.Items
+            .OrderBy(item => item.Location.Path, StringComparer.Ordinal)
+            .ThenBy(item => item.Location.Line)
+            .ThenBy(item => item.Location.Column)
+            .ThenBy(item => item.Code.ToString(), StringComparer.Ordinal))
         {
             messages.Add(DiagnosticFormatter.Format(item));
         }
@@ -205,9 +209,10 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
         }
 
         CSharpFrontend frontend = _times.Measure(Stage.Bind, () => (options.Session ?? new BindingSession()).Bind(CheckedRole, sources, corelib, packageName, symbols, SubsetAnalyzers.Create(), packages, diagnostics));
-        if (frontend.BindingErrors.Count > 0)
+        (IReadOnlyList<string> reported, bool rejected) = frontend.Report(plan?.NoWarn ?? [], plan?.WarningsAsErrors ?? []);
+        messages.AddRange(reported);
+        if (rejected)
         {
-            messages.AddRange(frontend.BindingErrors);
             return null;
         }
 
@@ -381,7 +386,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
                 Trace(options, built, messages);
                 if (built.ExitCode != 0)
                 {
-                    diagnostics.Add(DiagnosticCode.CD0004, new Location(unit, 0, 0), new Note(null, built.StandardError.Trim()));
+                    diagnostics.Add(DiagnosticCode.CD0004, new Location(unit, 0, 0), ToolMessages.Notes(built.StandardError));
                     return null;
                 }
 
@@ -396,7 +401,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
                 Trace(options, sharing, messages);
                 if (sharing.ExitCode != 0)
                 {
-                    diagnostics.Add(DiagnosticCode.CD0005, new Location(built.Path, 0, 0), new Note(null, sharing.StandardError.Trim()));
+                    diagnostics.Add(DiagnosticCode.CD0005, new Location(built.Path, 0, 0), ToolMessages.Notes(sharing.StandardError));
                     return null;
                 }
 
@@ -412,7 +417,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
             Trace(options, compiled, messages);
             if (compiled.ExitCode != 0)
             {
-                diagnostics.Add(DiagnosticCode.CD0003, new Location(source, 0, 0), new Note(null, compiled.StandardError.Trim()));
+                diagnostics.Add(DiagnosticCode.CD0003, new Location(source, 0, 0), ToolMessages.Notes(compiled.StandardError));
                 return null;
             }
 
@@ -436,7 +441,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
         Trace(options, linked, messages);
         if (linked.ExitCode != 0)
         {
-            diagnostics.Add(DiagnosticCode.CD0005, new Location(output, 0, 0), new Note(null, linked.StandardError.Trim()));
+            diagnostics.Add(DiagnosticCode.CD0005, new Location(output, 0, 0), ToolMessages.Notes(linked.StandardError));
             return null;
         }
 
@@ -550,6 +555,10 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
         if (options.Verbose)
         {
             messages.Add(result.CommandLine);
+            if (result.StandardError.Trim() is { Length: > 0 } raw)
+            {
+                messages.Add(raw);
+            }
         }
     }
 

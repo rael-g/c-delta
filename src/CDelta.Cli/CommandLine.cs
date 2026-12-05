@@ -14,7 +14,8 @@ internal sealed record CommandLine(
     bool Time,
     IReadOnlyDictionary<string, string> BuildOptions,
     string? Filter = null,
-    bool Library = false)
+    bool Library = false,
+    string Color = "auto")
 {
     public const string Usage =
         "usage: cdc <build|run|test|cimport> <project.csproj or files.cs> [--filter text] [--target t] [--mode m] [-o path] [--emit-c] [--dump-ir stage] "

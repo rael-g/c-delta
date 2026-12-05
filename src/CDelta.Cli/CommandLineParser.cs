@@ -30,6 +30,7 @@ internal static class CommandLineParser
         bool time = false;
         bool library = false;
         string? filter = null;
+        string color = DiagnosticStream.Automatic;
         var buildOptions = new Dictionary<string, string>();
 
         for (int i = 1; i < args.Length; i++)
@@ -100,6 +101,14 @@ internal static class CommandLineParser
                         case "--dump-ir":
                             dumpIr = value;
                             break;
+                        case "--color":
+                            if (!DiagnosticStream.IsMode(value))
+                            {
+                                return null;
+                            }
+
+                            color = value;
+                            break;
                         case "--toolchain":
                             toolchain = value;
                             break;
@@ -157,6 +166,6 @@ internal static class CommandLineParser
             return null;
         }
 
-        return new CommandLine(args[0], files, programArguments, target, mode, output, toolchain, emitC, dumpIr, verbose, time, buildOptions, filter, library);
+        return new CommandLine(args[0], files, programArguments, target, mode, output, toolchain, emitC, dumpIr, verbose, time, buildOptions, filter, library, color);
     }
 }

@@ -59,10 +59,7 @@ internal static class InitCommand
 
     private static int Report(DiagnosticBag diagnostics)
     {
-        foreach (CDelta.Diagnostics.Diagnostic item in diagnostics.Items)
-        {
-            Console.Error.WriteLine(DiagnosticFormatter.Format(item));
-        }
+        DiagnosticStream.Write(diagnostics.Items.Select(DiagnosticFormatter.Format));
 
         return Failure;
     }

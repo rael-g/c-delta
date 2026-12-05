@@ -1,0 +1,56 @@
+set -euo pipefail
+
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+sdk="$(cd ../../../sdk/CDelta.Sdk/Sdk && pwd)"
+escape="$(printf '\033')"
+
+fails() {
+    set +e
+    $CDC build "$@" -o "$work/out" > "$work/standard" 2> "$work/errors"
+    status=$?
+    set -e
+    test "$status" = 1
+    test ! -s "$work/standard"
+}
+
+cat > "$work/main.cs" <<'END'
+static class Program
+{
+    static int Main()
+    {
+        int value = 0;
+        value = value;
+        return value;
+    }
+}
+END
+$CDC build "$work/main.cs" -o "$work/out" > "$work/standard" 2> "$work/errors"
+test ! -s "$work/standard"
+grep -q "^$work/main.cs(6,9): warning CS1717: " "$work/errors"
+$CDC build "$work/main.cs" -o "$work/out" --color always 2> "$work/colored"
+grep -q "): ${escape}\[33mwarning${escape}\[0m CS1717: " "$work/colored"
+sed "s/${escape}\[[0-9]*m//g" "$work/colored" | cmp - "$work/errors"
+
+fails "$work/main.cs" --target nowhere
+grep -q '^cdc: error CD0006: ' "$work/errors"
+grep -q '^cdc: note: target nowhere$' "$work/errors"
+
+mkdir "$work/project"
+cat > "$work/project/app.csproj" <<END
+<Project>
+  <Import Project="$sdk/Sdk.props" />
+  <ItemGroup>
+    <CSource Include="broken.c" />
+  </ItemGroup>
+  <Import Project="$sdk/Sdk.targets" />
+</Project>
+END
+cp "$work/main.cs" "$work/project/main.cs"
+printf 'int one(void) { return missing; }\n' > "$work/project/broken.c"
+fails "$work/project/app.csproj"
+grep -q "^$work/project/broken.c(0,0): error CD0004: " "$work/errors"
+grep -q "^$work/project/broken.c(1,24): note: error: " "$work/errors"
+test "$(grep -cvE '^(.+\([0-9]+,[0-9]+\)|cdc): (error|warning|note)' "$work/errors")" = 0
+fails "$work/project/app.csproj" --verbose
+grep -q "^$work/project/broken.c:1:24: error: " "$work/errors"

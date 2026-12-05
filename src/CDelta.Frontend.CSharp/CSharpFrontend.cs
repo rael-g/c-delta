@@ -68,6 +68,29 @@ public sealed partial class CSharpFrontend : IBodyProvider
 
     public IReadOnlyList<string> BindingErrors { get; private init; } = [];
 
+    private ImmutableArray<Microsoft.CodeAnalysis.Diagnostic> Reported { get; init; } = [];
+
+    /// <summary>The errors and warnings of the C# binding of the package, one line each, in order.</summary>
+    public (IReadOnlyList<string> Lines, bool Failed) Report(IReadOnlyCollection<string> silenced, IReadOnlyCollection<string> promoted)
+    {
+        var lines = new List<string>();
+        bool failed = BindingErrors.Count > 0;
+        foreach (Microsoft.CodeAnalysis.Diagnostic diagnostic in Reported)
+        {
+            bool error = CSharpProject.IsError(diagnostic);
+            if (!error && silenced.Contains(diagnostic.Id))
+            {
+                continue;
+            }
+
+            bool raised = error || promoted.Contains(diagnostic.Id);
+            failed |= raised;
+            lines.Add(CSharpProject.Format(diagnostic, raised));
+        }
+
+        return (Reported.IsEmpty ? BindingErrors : lines, failed);
+    }
+
     public IReadOnlyList<string> EmitReference(Stream target)
     {
         EmitResult emitted = _compilation.Emit(target, options: new EmitOptions(metadataOnly: true, includePrivateMembers: false));
@@ -90,12 +113,14 @@ public sealed partial class CSharpFrontend : IBodyProvider
         IReadOnlyList<string> errors,
         IReadOnlyList<SourceInput> sources,
         IReadOnlyList<SourcePackage> dependencies,
-        DiagnosticBag diagnostics)
+        DiagnosticBag diagnostics,
+        ImmutableArray<Microsoft.CodeAnalysis.Diagnostic> reported = default)
     {
         var builder = new ModuleBuilder(new Module(compilation.AssemblyName!));
         var frontend = new CSharpFrontend(compilation, builder, diagnostics)
         {
             BindingErrors = errors,
+            Reported = reported.IsDefault ? [] : reported,
         };
         frontend._compilations.AddRange(compilations);
         frontend._compilations.Add(compilation);

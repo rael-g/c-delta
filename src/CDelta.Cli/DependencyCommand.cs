@@ -88,10 +88,7 @@ internal static class DependencyCommand
 
     private static int Report(DependencyEditor editor, bool done)
     {
-        foreach (CDelta.Diagnostics.Diagnostic item in editor.Diagnostics.Items)
-        {
-            Console.Error.WriteLine(DiagnosticFormatter.Format(item));
-        }
+        DiagnosticStream.Write(editor.Diagnostics.Items.Select(DiagnosticFormatter.Format));
 
         return done ? Success : Failure;
     }
