@@ -248,19 +248,34 @@ public unsafe struct StringBuilder : IWriter, IDisposable
         }
     }
 
-    private bool Splice(int at, int removed, ReadOnlySpan<byte> added)
+    private readonly bool Aliases(ReadOnlySpan<byte> added)
     {
-        int length = checked(_length - removed + added.Length);
-        bool inside = false;
+        if (added.Length == 0)
+        {
+            return false;
+        }
+
         fixed (byte* source = added)
         {
             fixed (byte* own = _bytes)
             {
-                inside = added.Length > 0 && _bytes.Length > 0 && source >= own && source < own + _bytes.Length;
+                for (int i = 0; i < _bytes.Length; i++)
+                {
+                    if (own + i == source)
+                    {
+                        return true;
+                    }
+                }
             }
         }
 
-        if (length > _bytes.Length || (inside && at < _length))
+        return false;
+    }
+
+    private bool Splice(int at, int removed, ReadOnlySpan<byte> added)
+    {
+        int length = checked(_length - removed + added.Length);
+        if (length > _bytes.Length || (at < _length && Aliases(added)))
         {
             int capacity = length > _bytes.Length ? Storage.Grown(_bytes.Length, length) : _bytes.Length;
             if (!Mem.AllocSpan<byte>(_allocator, capacity).TryGet(out Span<byte> moved, out _))
