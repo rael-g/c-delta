@@ -41,7 +41,8 @@ public sealed record ProjectPlan(
     string? AssetsFile = null,
     IReadOnlyList<(string Item, string Path)>? Inputs = null,
     IReadOnlyList<string>? NoWarn = null,
-    IReadOnlyList<string>? WarningsAsErrors = null)
+    IReadOnlyList<string>? WarningsAsErrors = null,
+    IReadOnlyList<string>? Headers = null)
 {
     public string Directory => System.IO.Path.GetDirectoryName(ProjectPath)!;
 }

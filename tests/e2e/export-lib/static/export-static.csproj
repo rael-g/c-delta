@@ -12,6 +12,9 @@
 
   <ItemGroup>
     <Compile Include="../Geometry.cs" />
+    <CIncludeDir Include="../public" />
+    <CHeader Include="../public/geometry/nested.h" />
+    <CHeader Include="../plain.h" />
   </ItemGroup>
 
   <Import Project="../../../../sdk/CDelta.Sdk/Sdk/Sdk.targets" />

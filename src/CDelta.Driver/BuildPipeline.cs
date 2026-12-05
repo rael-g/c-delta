@@ -456,6 +456,11 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
 
         if (layout is not null)
         {
+            if (!InstallHeaders(plan!, layout, diagnostics))
+            {
+                return null;
+            }
+
             WritePackage(layout, libraries, usesCpp, toolchain);
         }
 
@@ -500,6 +505,30 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
             Defines = [.. package.Defines.Concat(inherited.SelectMany(other => other.Defines)).Distinct(StringComparer.Ordinal)],
         };
     }
+
+    private static bool InstallHeaders(ProjectPlan plan, LibraryLayout layout, DiagnosticBag diagnostics)
+    {
+        foreach (string header in plan.Headers ?? [])
+        {
+            if (!File.Exists(header))
+            {
+                diagnostics.Add(DiagnosticCode.CD0001, new Location(header, 0, 0), new Note(null, "file not found"));
+                return false;
+            }
+
+            string target = Path.Combine(layout.IncludeDirectory, InstalledName(header, plan.IncludeDirectories));
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            File.Copy(header, target, true);
+        }
+
+        return true;
+    }
+
+    private static string InstalledName(string header, IReadOnlyList<string> includeDirectories) =>
+        includeDirectories
+            .Select(directory => Path.GetRelativePath(directory, header))
+            .FirstOrDefault(relative => !Path.IsPathRooted(relative) && relative.Split(Path.DirectorySeparatorChar)[0] != "..")
+        ?? Path.GetFileName(header);
 
     private static void WritePackage(LibraryLayout layout, List<(string Name, bool Static, string? PkgConfig)> libraries, bool usesCpp, IToolchainProvider toolchain)
     {
