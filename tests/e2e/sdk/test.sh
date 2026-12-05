@@ -145,6 +145,40 @@ status=$?
 set -e
 test "$status" = 5 || { cat "$work/read"; exit 1; }
 
+package lower Library Sample.Lower ''
+echo 'namespace Sample; public static class Lower { public static int Eight() => 8; }' > "$work/lower/Lower.cs"
+cd "$work/lower"
+packs
+
+package upper Library Sample.Upper '    <ProjectReference Include="../lower/lower.csproj" Linkage="Static" />'
+echo 'namespace Sample; public static class Upper { public static int Nine() => Lower.Eight() + 1; }' > "$work/upper/Upper.cs"
+cd "$work/upper"
+packs
+
+package above Exe Sample.Above '    <PackageReference Include="Sample.Upper" Version="1.0.0" />'
+echo 'static class Program { static int Main() => Sample.Upper.Nine(); }' > "$work/above/Program.cs"
+cd "$work/above"
+set +e
+dotnet run > "$work/above.log" 2>&1
+status=$?
+set -e
+test "$status" = 9 || { cat "$work/above.log"; exit 1; }
+unzip -p "$work/feed/Sample.Upper.1.0.0.nupkg" cdelta/upper.csproj | grep -q '<PackageReference Include="Sample.Lower" Version="1.0.0" Linkage="Static" />'
+
+dotnet new classlib -o "$work/foreign" -n Sample.Foreign > /dev/null
+cd "$work/foreign"
+dotnet pack -o "$work/feed" > "$work/foreign.log" 2>&1 || { cat "$work/foreign.log"; exit 1; }
+
+package mixed Exe Sample.Mixed '    <PackageReference Include="Sample.Foreign" Version="1.0.0" />'
+echo 'static class Program { static int Main() => 0; }' > "$work/mixed/Program.cs"
+cd "$work/mixed"
+set +e
+dotnet build > "$work/mixed.log" 2>&1
+status=$?
+set -e
+test "$status" != 0 || { cat "$work/mixed.log"; exit 1; }
+grep -q 'error CD0001' "$work/mixed.log" || { cat "$work/mixed.log"; exit 1; }
+
 package outside Library Sample.Outside '    <CSource Include="../base/native/seven.c" />'
 cd "$work/outside"
 set +e

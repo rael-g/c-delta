@@ -11,7 +11,80 @@
     <PackageReference>
       <PrivateAssets>contentfiles;analyzers</PrivateAssets>
     </PackageReference>
+    <ProjectReference>
+      <PrivateAssets>contentfiles;analyzers</PrivateAssets>
+    </ProjectReference>
   </ItemDefinitionGroup>
+
+  <UsingTask TaskName="CDeltaPackProjectFile" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <Source Required="true" />
+      <Destination Required="true" />
+      <References ParameterType="Microsoft.Build.Framework.ITaskItem[]" />
+      <Identities ParameterType="Microsoft.Build.Framework.ITaskItem[]" />
+    </ParameterGroup>
+    <Task>
+      <Using Namespace="System" />
+      <Using Namespace="System.IO" />
+      <Using Namespace="System.Linq" />
+      <Using Namespace="System.Xml.Linq" />
+      <Code Type="Fragment" Language="cs"><![CDATA[
+        var document = XDocument.Load(Source, LoadOptions.PreserveWhitespace);
+        var directory = Path.GetDirectoryName(Path.GetFullPath(Source));
+        Func<string, string> full = path => Path.GetFullPath(Path.Combine(directory, path.Replace('\\', '/')));
+        foreach (var reference in References ?? Array.Empty<Microsoft.Build.Framework.ITaskItem>())
+        {
+            var path = reference.GetMetadata("FullPath");
+            var identity = (Identities ?? Array.Empty<Microsoft.Build.Framework.ITaskItem>()).FirstOrDefault(item => item.GetMetadata("FullPath") == path);
+            if (identity == null)
+            {
+                Log.LogError(null, "CD0001", null, Source, 0, 0, 0, 0, "the referenced project " + path + " does not pack as a CΔ package");
+                continue;
+            }
+
+            var elements = document.Descendants().Where(element => element.Name.LocalName == "ProjectReference" && element.Attribute("Include") != null && full(element.Attribute("Include").Value) == path).ToList();
+            if (elements.Count == 0)
+            {
+                Log.LogError(null, "CD0001", null, Source, 0, 0, 0, 0, "the ProjectReference to " + path + " is not written as a path in the project file, so it cannot be packed");
+                continue;
+            }
+
+            foreach (var element in elements)
+            {
+                var package = new XElement(element.Name.Namespace + "PackageReference", new XAttribute("Include", identity.GetMetadata("PackageId")), new XAttribute("Version", identity.GetMetadata("PackageVersion")));
+                var linkage = reference.GetMetadata("Linkage");
+                if (linkage.Length > 0)
+                {
+                    package.Add(new XAttribute("Linkage", linkage));
+                }
+
+                var condition = element.Attribute("Condition");
+                if (condition != null)
+                {
+                    package.Add(new XAttribute("Condition", condition.Value));
+                }
+
+                element.ReplaceWith(package);
+            }
+        }
+
+        if (!Log.HasLoggedErrors)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(Destination)));
+            document.Save(Destination);
+        }
+      ]]></Code>
+    </Task>
+  </UsingTask>
+
+  <Target Name="CDeltaPackIdentity" Returns="@(_CDeltaIdentity)">
+    <ItemGroup>
+      <_CDeltaIdentity Include="$(MSBuildProjectFullPath)" Condition="'$(PackageType)' == 'CDelta' And '$(IsPackable)' != 'false'">
+        <PackageId>$(PackageId)</PackageId>
+        <PackageVersion>$(PackageVersion)</PackageVersion>
+      </_CDeltaIdentity>
+    </ItemGroup>
+  </Target>
 
   <Target Name="CDeltaPackContent">
     <PropertyGroup>
@@ -53,7 +126,10 @@
     </Exec>
     <Error Condition="'$(CDeltaExitCode)' != '0'" Text="cdc refasm exited with code $(CDeltaExitCode)" />
 
-    <Copy SourceFiles="$(MSBuildProjectFullPath)" DestinationFiles="$(_CDeltaPackDirectory)$(_CDeltaPackName).csproj" />
+    <MSBuild Projects="@(ProjectReference->'%(FullPath)')" Targets="CDeltaPackIdentity" SkipNonexistentTargets="true" Condition="'@(ProjectReference)' != ''">
+      <Output TaskParameter="TargetOutputs" ItemName="_CDeltaReferencedIdentity" />
+    </MSBuild>
+    <CDeltaPackProjectFile Source="$(MSBuildProjectFullPath)" Destination="$(_CDeltaPackDirectory)$(_CDeltaPackName).csproj" References="@(ProjectReference)" Identities="@(_CDeltaReferencedIdentity)" />
     <WriteLinesToFile File="$(_CDeltaPackDirectory)$(PackageId).props" Overwrite="true"
                       Lines="&lt;Project&gt;&lt;ItemGroup&gt;&lt;CDeltaPackage Include=&quot;%24(MSBuildThisFileDirectory)../cdelta/$(_CDeltaPackName).csproj&quot; /&gt;&lt;/ItemGroup&gt;&lt;/Project&gt;" />
 

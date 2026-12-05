@@ -282,6 +282,12 @@ public static class PackageGraph
                 build.Carry(plan);
             }
 
+            if (build.ForeignReference(plan) is { } foreign)
+            {
+                Report(diagnostics, path, "the package " + foreign + " is not a CΔ package");
+                return null;
+            }
+
             plan = plan with { ProjectReferences = [.. plan.ProjectReferences ?? [], .. build.CarriedBy(plan)] };
             build.Evaluated.Add(path, plan);
         }
@@ -422,16 +428,27 @@ public static class PackageGraph
 
         private Dictionary<string, string> Packages { get; } = new(StringComparer.OrdinalIgnoreCase);
 
+        private HashSet<string> Foreign { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+        public string? ForeignReference(ProjectPlan plan) =>
+            (plan.PackageReferences ?? []).Select(reference => reference.Name).FirstOrDefault(Foreign.Contains);
+
         public void Carry(ProjectPlan root)
         {
-            if (root.CarriedPackages is not { Count: > 0 } carried || root.AssetsFile is not { } assets || !File.Exists(assets))
+            if (root.PackageReferences is not { Count: > 0 } || root.AssetsFile is not { } assets || !File.Exists(assets))
             {
                 return;
             }
 
-            foreach ((string id, string directory) in PackageAssets.Directories(assets))
+            IReadOnlyList<string> carried = root.CarriedPackages ?? [];
+            foreach ((string id, PackageAsset package) in PackageAssets.Read(assets))
             {
-                if (carried.FirstOrDefault(project => project.StartsWith(directory, StringComparison.Ordinal)) is { } project)
+                if (!package.IsCDelta && !package.IsBuildOnly)
+                {
+                    Foreign.Add(id);
+                }
+
+                if (carried.FirstOrDefault(project => project.StartsWith(package.Directory, StringComparison.Ordinal)) is { } project)
                 {
                     Packages[id] = project;
                 }

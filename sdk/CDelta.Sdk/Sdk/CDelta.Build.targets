@@ -16,9 +16,14 @@
     <RunArguments>$(StartArguments)</RunArguments>
   </PropertyGroup>
 
-  <ItemGroup>
-    <ProjectReference Update="@(ProjectReference)" ReferenceOutputAssembly="false" Private="false" />
-  </ItemGroup>
+  <Target Name="CDeltaProjectReferences" BeforeTargets="AssignProjectConfiguration">
+    <ItemGroup>
+      <ProjectReference>
+        <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+        <Private>false</Private>
+      </ProjectReference>
+    </ItemGroup>
+  </Target>
 
   <Target Name="CoreCompile" DependsOnTargets="$(CoreCompileDependsOn)">
     <Exec Command="dotnet &quot;$(CDeltaCdc)&quot; build &quot;$(MSBuildProjectFullPath)&quot; --mode $(OptimizeMode) $(_CDeltaTargetOption)" IgnoreExitCode="true">
