@@ -197,9 +197,17 @@ serial point. The C compiler is invoked once per translation unit.
 | Generated C | hash of the final IR module | object file |
 | Comptime results | compiler version, target, hash of the IR of the `static readonly` initializer or comptime region and of every function it reaches, content of the files it embeds | the value, as IR constants |
 
-Caches live in `obj/cdelta/` per project and in the user's cache directory for packages and comptime
-results, which depend on nothing of the project, so every project and every clean build share them.
-Incremental compilation of CΔ code below the module level is a later milestone; whole-program
+The C import and object caches live in `obj/cdelta/` of the project, since their keys hold the
+project's headers, sources and flags. Packages, fetched sources and comptime results live in the
+user's cache directory: they depend on nothing of the project, so every project and every clean
+build share them.
+
+Every entry is written to a temporary file in its directory and renamed into place, so concurrent
+builds never read half an entry, and holds the SHA-256 of its contents, so a damaged entry is a
+miss. Reading a comptime result sets its modification time; a build deletes the comptime results
+unread for 30 days, at most once a day, which also removes those of older compilers. Packages and
+fetched sources are never evicted, since a project names them by hash and would need the network
+again. Incremental compilation of CΔ code below the module level is a later milestone; whole-program
 compilation is correct first.
 
 ## Internal errors
