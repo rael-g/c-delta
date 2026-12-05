@@ -159,6 +159,8 @@ internal sealed partial class CStructWriter(Module module, CNames names)
             case TypeKind.Struct:
                 VisitStruct(new StructId(node.A), visitedStructs, visitedTypes, order);
                 break;
+            case TypeKind.Array when node.B == 0:
+                break;
             case TypeKind.Array:
             case TypeKind.Optional:
             case TypeKind.Result:

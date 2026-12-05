@@ -14,6 +14,8 @@ public static class IrTypes
 
     public const string FlagsAttribute = "cdelta.Flags";
 
+    public const string FlexibleAttribute = "cdelta.CFlexible";
+
     public const string CompileErrorAtCallerAttribute = "cdelta.CompileErrorAtCaller";
 
     public const string StackTraceHiddenAttribute = "cdelta.StackTraceHidden";

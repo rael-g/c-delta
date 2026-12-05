@@ -114,6 +114,7 @@ public (T1, T2, T3, T4, T5, T6, T7)
 public CDelta.AlignAttribute.AlignAttribute(int bytes)
 public CDelta.AllocationPanicAttribute.AllocationPanicAttribute()
 public CDelta.BitsAttribute.BitsAttribute(int width)
+public CDelta.CFlexibleAttribute.CFlexibleAttribute(string name, System.Type element)
 public CDelta.CMacroAttribute.CMacroAttribute()
 public CDelta.CMacroAttribute.CMacroAttribute(string template)
 public CDelta.CNameAttribute.CNameAttribute(string name)
@@ -466,6 +467,7 @@ public sbyte : interface System.Numerics.IBinaryInteger<sbyte>, interface System
 public sealed class CDelta.AlignAttribute
 public sealed class CDelta.AllocationPanicAttribute
 public sealed class CDelta.BitsAttribute
+public sealed class CDelta.CFlexibleAttribute
 public sealed class CDelta.CMacroAttribute
 public sealed class CDelta.CNameAttribute
 public sealed class CDelta.CompileErrorAtCallerAttribute

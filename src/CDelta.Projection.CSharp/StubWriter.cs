@@ -181,6 +181,11 @@ public static class StubWriter
                     case TypeKind.Struct:
                         StructDecl declaration = module.Structs[node.A];
                         keep.Add("struct:" + module.Text(declaration.Key));
+                        if (FlexibleMemberOf(declaration.Attributes) is { } flexible)
+                        {
+                            pending.Push(flexible.Element);
+                        }
+
                         for (int i = 0; i < declaration.Fields.Count; i++)
                         {
                             pending.Push(module.Fields[declaration.Fields.Start + i].Type);
@@ -214,6 +219,7 @@ public static class StubWriter
                 members.Append(Indent).Append("[Unsupported(").Append(Quote(reason)).Append(")]\n");
             }
 
+            WriteFlexible(members, declaration);
             switch (declaration.Layout)
             {
                 case StructLayoutKind.Explicit:
@@ -254,6 +260,30 @@ public static class StubWriter
             }
 
             members.Append(Indent).Append("}\n\n");
+        }
+
+        private (string Name, TypeId Element)? FlexibleMemberOf(IdRange attributes)
+        {
+            for (int i = 0; i < attributes.Count; i++)
+            {
+                AttributeNode attribute = module.Attributes[attributes.Start + i];
+                if (module.Text(attribute.Name) == IrTypes.FlexibleAttribute)
+                {
+                    ConstNode name = module.Constants[module.AttributeArgs[attribute.Args.Start].Value.Index];
+                    ConstNode element = module.Constants[module.AttributeArgs[attribute.Args.Start + 1].Value.Index];
+                    return (Encoding.UTF8.GetString(module.Bytes[name.Bytes.Index]), new TypeId((int)element.Value));
+                }
+            }
+
+            return null;
+        }
+
+        private void WriteFlexible(StringBuilder members, StructDecl declaration)
+        {
+            if (FlexibleMemberOf(declaration.Attributes) is { } flexible && module.Types[flexible.Element.Index].Kind != TypeKind.Array)
+            {
+                members.Append(Indent).Append("[CFlexible(").Append(Quote(flexible.Name)).Append(", typeof(").Append(Spell(flexible.Element)).Append("))]\n");
+            }
         }
 
         private string FieldArray(TypeNode array, string name)

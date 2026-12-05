@@ -352,6 +352,7 @@ public static Std._FmtSink Std._FmtSink.ToBuffer(System.Span<byte> buffer)
 public static Std._FmtSink Std._FmtSink.ToStream(Std.File stream)
 public static Std._FmtSink Std._FmtSink.ToWriter(Std.IWriter writer)
 public static System.ReadOnlySpan<string> Std.Process.Args()
+public static System.Span<TElement> Std.CInterop.Flexible<TStruct, TElement>(TStruct* value, int length) where TStruct : unmanaged where TElement : unmanaged
 public static bool Std.Ascii.EqualsIgnoreCase(System.ReadOnlySpan<byte> left, System.ReadOnlySpan<byte> right)
 public static bool Std.Directory.Exists(string path)
 public static bool Std.File.Exists(string path)

@@ -286,12 +286,12 @@ public static unsafe class CHeaderReader
         TypeId result;
         try
         {
-            result = translator.Translate(cursor.ResultType);
+            result = translator.TranslateByValue(cursor.ResultType);
             for (uint i = 0; i < (uint)cursor.NumArguments; i++)
             {
                 CXCursor parameter = cursor.GetArgument(i);
                 string parameterName = parameter.Spelling.ToString();
-                parameters.Add(new ParamDecl(module.Intern(parameterName.Length > 0 ? parameterName : "p" + i), translator.Translate(parameter.Type), ParamMode.Value, parameter.Type.IsRestrictQualified));
+                parameters.Add(new ParamDecl(module.Intern(parameterName.Length > 0 ? parameterName : "p" + i), translator.TranslateByValue(parameter.Type), ParamMode.Value, parameter.Type.IsRestrictQualified));
             }
         }
         catch (UnsupportedTypeException exception)

@@ -6,6 +6,7 @@ namespace CDelta.Frontend.CSharp;
 
 internal sealed partial class TypeMapper(ModuleBuilder builder, Func<Location, SourceSpan> spanOf)
 {
+    private const string FlexibleAttributeType = "CDelta.CFlexibleAttribute";
     private const string Language = "csharp";
     private const string ArgumentConstantField = "constant";
     public const string ArgumentInfoName = "ArgumentInfo";
@@ -144,6 +145,20 @@ internal sealed partial class TypeMapper(ModuleBuilder builder, Func<Location, S
         if (IsInlineArray(type, out _, out _))
         {
             module.Structs[id.Index] = module.Structs[id.Index] with { Attributes = builder.ExtendAttributes(module.Structs[id.Index].Attributes, [(IrTypes.InlineArrayAttribute, TypeId.None, [])]) };
+        }
+
+        foreach (AttributeData attribute in type.GetAttributes())
+        {
+            if (attribute.AttributeClass?.ToDisplayString() == FlexibleAttributeType
+                && attribute.ConstructorArguments is [{ Value: string member }, { Value: ITypeSymbol element }])
+            {
+                module.Structs[id.Index] = module.Structs[id.Index] with
+                {
+                    Attributes = builder.ExtendAttributes(
+                        module.Structs[id.Index].Attributes,
+                        [(IrTypes.FlexibleAttribute, TypeId.None, [(null, builder.TextConstant(member)), (null, builder.TypeConstant(Map(element, Location.None)))])]),
+                };
+            }
         }
 
         StructDefined(type, id);

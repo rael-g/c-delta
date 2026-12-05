@@ -138,7 +138,31 @@ internal sealed partial class Interpreter
             });
         }
 
+        if (FlexibleMemberOf(declaration) is { } flexible)
+        {
+            FieldDecl? last = declaration.Fields.Count > 0 ? _module.Fields[declaration.Fields.Start + declaration.Fields.Count - 1] : null;
+            int end = last is { } field ? field.Offset + SizeOf(field.Type) : 0;
+            int alignment = declaration.Layout == StructLayoutKind.Packed ? 1 : AlignOf(flexible.Element);
+            items.Add(LaidOutField(flexible.Name, (end + alignment - 1) / alignment * alignment, new ModuleBuilder(_module).ArrayOf(flexible.Element, 0)));
+        }
+
         return items;
+    }
+
+    private (string Name, TypeId Element)? FlexibleMemberOf(StructDecl declaration)
+    {
+        for (int i = 0; i < declaration.Attributes.Count; i++)
+        {
+            AttributeNode attribute = _module.Attributes[declaration.Attributes.Start + i];
+            if (_module.Text(attribute.Name) == IrTypes.FlexibleAttribute)
+            {
+                ConstNode name = _module.Constants[_module.AttributeArgs[attribute.Args.Start].Value.Index];
+                ConstNode element = _module.Constants[_module.AttributeArgs[attribute.Args.Start + 1].Value.Index];
+                return (System.Text.Encoding.UTF8.GetString(_module.Bytes[name.Bytes.Index]), new TypeId((int)element.Value));
+            }
+        }
+
+        return null;
     }
 
     private Dictionary<string, Value> LaidOutField(string name, int offset, TypeId type) => new()

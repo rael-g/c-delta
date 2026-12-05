@@ -120,6 +120,38 @@ internal sealed unsafe class CTypeTranslator(ModuleBuilder builder, int importId
         return _namedTypedefs.TryGetValue(name, out IrTypeKind kind) ? kind : null;
     }
 
+    public TypeId TranslateByValue(CXType type)
+    {
+        CXType canonical = type.CanonicalType;
+        if (canonical.kind == CXTypeKind.CXType_Record && EndsInFlexibleMember(canonical.Declaration.Definition))
+        {
+            throw new UnsupportedTypeException("a struct with a flexible array member by value");
+        }
+
+        return Translate(type);
+    }
+
+    private static bool EndsInFlexibleMember(CXCursor definition)
+    {
+        if (definition.IsNull)
+        {
+            return false;
+        }
+
+        bool flexible = false;
+        CXCursorVisitor visitor = (field, _, _) =>
+        {
+            if (field.kind == CXCursorKind.CXCursor_FieldDecl)
+            {
+                flexible = field.Type.CanonicalType.kind == CXTypeKind.CXType_IncompleteArray;
+            }
+
+            return CXChildVisitResult.CXChildVisit_Continue;
+        };
+        definition.VisitChildren(visitor, default);
+        return flexible;
+    }
+
     public SigId TranslateSignature(CXType function)
     {
         var parameters = new List<SigParam>();
@@ -232,6 +264,7 @@ internal sealed unsafe class CTypeTranslator(ModuleBuilder builder, int importId
         var fields = new List<FieldDecl>();
         int anonymousMembers = 0;
         UnsupportedTypeException? failure = null;
+        (string Name, TypeId Element)? flexible = null;
         string parent = builder.Module.Text(builder.Module.Structs[id.Index].Key);
         CXCursorVisitor visitor = (field, _, _) =>
         {
@@ -243,6 +276,15 @@ internal sealed unsafe class CTypeTranslator(ModuleBuilder builder, int importId
             CXType fieldType = field.Type;
             if (fieldType.CanonicalType.kind == CXTypeKind.CXType_IncompleteArray)
             {
+                try
+                {
+                    flexible = (field.Spelling.ToString(), Translate(fieldType.CanonicalType.ArrayElementType));
+                }
+                catch (UnsupportedTypeException)
+                {
+                    flexible = null;
+                }
+
                 return CXChildVisitResult.CXChildVisit_Continue;
             }
 
@@ -284,6 +326,16 @@ internal sealed unsafe class CTypeTranslator(ModuleBuilder builder, int importId
         }
 
         builder.DefineFields(id, fields);
+        if (flexible is { } member && failure is null)
+        {
+            builder.Module.Structs[id.Index] = builder.Module.Structs[id.Index] with
+            {
+                Attributes = builder.ExtendAttributes(
+                    builder.Module.Structs[id.Index].Attributes,
+                    [(IrTypes.FlexibleAttribute, TypeId.None, [(null, builder.TextConstant(member.Name)), (null, builder.TypeConstant(member.Element))])]),
+            };
+        }
+
         StructDecl current = builder.Module.Structs[id.Index];
         builder.Module.Structs[id.Index] = current with
         {

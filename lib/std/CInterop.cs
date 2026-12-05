@@ -1,6 +1,6 @@
 namespace Std;
 
-public static unsafe class CInterop
+public static unsafe partial class CInterop
 {
 #if OS_WINDOWS
     [DllImport("c", EntryPoint = "_errno")]
