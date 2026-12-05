@@ -108,6 +108,7 @@ the core creates them for the whole module.
 | `errorset(param E)` | the error set of a type parameter constrained to `struct, Enum`; `Lowered` only, instantiation replaces it by the `errorset` of its argument's member names |
 | `struct S<args>`, `enum E`, `union U`, `opaque O` | references to declarations |
 | `param T` | a type parameter; `Lowered` only |
+| `unknown "Name"` | a type the binding could not resolve, with the name written in the source; only in a hook view ([below](#compilation-hooks)) |
 | `comptime.type`, `comptime.typeinfo` | comptime-only handles to a type: `System.Type` and `TypeInfo`; laid out with the size and alignment of a pointer ([below](#comptime)) |
 
 Parameter passing modes are part of the signature: `value`, `ref`, `ref.readonly`, `out`. A
@@ -184,19 +185,26 @@ Slices, stack memory and optionals:
 ### Declarations of types
 
 ```
-Struct   name, type params, fields (name, type, attributes, [Bits n], [Align n]),
+Struct   name, namespace, partial, type params, fields (name, type, attributes, [Bits n], [Align n]),
          layout: c | c.packed(n) | auto | explicit(offsets), min size, min alignment, export name,
          computed: size, alignment, field offsets (Final)
-Enum     name, backing integer type, members (name, value, attributes), exhaustive flag,
-         export name
-Union    name, interface, members (struct types), computed: tag type, payload size, alignment,
-         member tags
-Interface name, type params, methods (signature, has default body), static members,
-         extends
+Enum     name, namespace, partial, backing integer type, members (name, value, attributes),
+         exhaustive flag, export name
+Union    name, namespace, interface, members (struct types), computed: tag type, payload size,
+         alignment, member tags
+Interface name, namespace, partial, type params, methods (signature, has default body),
+         static members, extends
 Opaque   name
 ```
 
 Untagged C unions are structs with explicit layout and every offset `0`.
+
+`namespace` is the namespace that declares a source type, dotted, empty for the global namespace
+and for a declaration with no source, and that of the outermost type for a nested one. `partial`
+marks a type declared `partial`. The `Span` of a type declaration is where its name is written, in
+the first file of a partial type. They answer `Namespace`, `Partial` and `Location` of `TypeInfo`
+([../language/comptime.md](../language/comptime.md#comptime-only-values)), which the `Key` cannot:
+a nested type's key does not say where the namespace ends.
 
 ## Globals
 
@@ -370,7 +378,9 @@ bodies, and a `return`. Each backend and the interpreter therefore never deal wi
 | Intrinsic | Result |
 |---|---|
 | `typeinfo.kind(t)` | `enum TypeKind` |
-| `typeinfo.name(t)` | `slice<u8> const` |
+| `typeinfo.name(t)`, `typeinfo.namespace(t)` | `slice<u8> const` |
+| `typeinfo.partial(t)` | `bool` |
+| `typeinfo.location(t)` | `struct SourceLocation` |
 | `typeinfo.size(t)`, `typeinfo.alignment(t)` | `i32` |
 | `typeinfo.signed(t)`, `typeinfo.flags(t)` | `bool` |
 | `typeinfo.length(t)` | `i32` |
@@ -400,6 +410,42 @@ bodies, and a `return`. Each backend and the interpreter therefore never deal wi
 | `compile.error(message)` | `void`, a statement |
 
 - A type is comptime-only when it is `comptime.type` or `comptime.typeinfo`, or contains one.
+- The `Location` of a declaration, a field or a method is its `Span`, as a `SourceLocation` whose
+  `Path` is the display path of its source file, and is empty for a declaration with no span.
+
+### Compilation hooks
+
+A compilation hook is a function with the attribute `cdelta.CompilationHook`. The core runs it in
+the interpreter like a comptime initializer, with arguments it builds itself:
+
+- `Compilation` is a corelib struct. Its `Types` is a constant slice of `comptime.typeinfo`, one
+  per type declaration of package `0` with `Source` origin, in the order of its source files and
+  then of their spans, nested types after the type that holds them. Its `Inputs` is a constant
+  slice of `InputInfo` whose `Path` is the item as written in the project and whose `Contents` is
+  an internal global holding the file's bytes, as `embed` makes.
+- `SourceOutput` and `DiagnosticOutput` are corelib structs with no fields, comptime-only like
+  `comptime.typeinfo`, so no run-time code holds one.
+
+| Intrinsic | Result |
+|---|---|
+| `compilation.references(t)`, `compilation.references(m)` | `slice` of `ReferenceInfo`, `const`, with `t` a `comptime.typeinfo` and `m` a `MethodInfo` |
+| `hook.add(name, source)` | `void`, a statement; `name` and `source` are `slice<u8> const` |
+| `hook.report(id, severity, location, message)` | `void`, a statement; `severity` is `enum Severity`, `location` a `struct SourceLocation` |
+
+`References` of `Compilation` lowers to `compilation.references`, `Add` of `SourceOutput` to
+`hook.add`, and `Report` of `DiagnosticOutput` to `hook.report`. The interpreter collects what
+`hook.add` and `hook.report` give, in order, as the output of the hook; anywhere but under a hook
+they are `CD4010`.
+
+A hook with a `SourceOutput` runs over a **hook view**: a `Lowered` module with the module attribute
+`cdelta.HookView`, which the frontend lowers from the first binding, before the hooks' sources
+exist ([frontend-csharp.md](frontend-csharp.md#hook-view)). It holds every type declaration of
+package `0`, the methods comptime reflection lists for them, the bodies of the hooks and of what
+they reach, and the modules of the packages it references, as a build of it would. `unknown` is
+valid only in a hook view, as a field, parameter or return type; it has the kind `Unknown`, its
+name is its `Name`, and reading any other member of its `TypeInfo` is `CD4010`. A hook with only a
+`DiagnosticOutput` runs over the ordinary `Lowered` module of the package, where no `unknown`
+remains.
 
 ## Impls and dispatch
 
@@ -513,14 +559,15 @@ cimport     = "cimport" int "{" NL {("header" | "define" | "include") string NL}
 origin      = "origin" ( "source" "(" ident ")" | "cheader" "(" int "," string ")"
                        | "clibrary" "(" string "," string ")" | "synthetic" )
 
-struct      = attrs "struct" ref [tparams] [layout] ["size" int "align" int] ["minsize" int]
+struct      = attrs "struct" ref [tparams] [nspace] [layout] ["size" int "align" int] ["minsize" int]
               ["minalign" int] ["export" "(" string ")"]
               [origin] span "{" NL {field} "}" NL
+nspace      = "namespace" string ["partial"] | "partial"
 layout      = "layout" ("c" | "c.packed" "(" int ")" | "auto" | "explicit")
 field       = attrs ident ":" type ["align" int] ["bits" int ["at" int]] ["@" int] NL
-enum        = attrs "enum" ref ":" type ["exhaustive"] ["export" "(" string ")"] [origin] span "{" NL {attrs ident "=" int NL} "}" NL
-union       = attrs "union" ref "of" type ["tag" type "size" int "align" int] span "{" NL {type ["=" int] NL} "}" NL
-interface   = attrs "interface" ref [tparams] ["extends" type {"," type}] span "{" NL {imethod} "}" NL
+enum        = attrs "enum" ref [nspace] ":" type ["exhaustive"] ["export" "(" string ")"] [origin] span "{" NL {attrs ident "=" int NL} "}" NL
+union       = attrs "union" ref [nspace] "of" type ["tag" type "size" int "align" int] span "{" NL {type ["=" int] NL} "}" NL
+interface   = attrs "interface" ref [tparams] [nspace] ["extends" type {"," type}] span "{" NL {imethod} "}" NL
 imethod     = ["static"] "fn" ident sig ["default" ref] NL
 opaque      = attrs "opaque" ref [origin] span NL
 global      = attrs "global" ref [tparams] ":" type {gflag} ["=" (constant | "comptime" ref [targs])]
@@ -554,7 +601,7 @@ type        = "void" | "noreturn" | "bool" | int-type | "isize" | "usize" | "f16
             | "result" "<" type "," type ">"
             | "errorset" "{" ident {"," ident} "}" | "errorset" "(" "param" ident ")" | "anyerror"
             | ("struct" | "interface") ref [targs] | ("enum" | "union" | "opaque") ref
-            | "param" ident | "comptime.type" | "comptime.typeinfo"
+            | "param" ident | "comptime.type" | "comptime.typeinfo" | "unknown" string
 int-type    = "i8" | "i16" | "i32" | "i64" | "i128" | "u8" | "u16" | "u32" | "u64" | "u128"
 sig         = "(" [[pmode] type {"," [pmode] type}] ["," "..."] ")" "->" [pmode] type ["cc" conv]
 
@@ -712,7 +759,7 @@ The verifier checks, at the stage the module claims:
 - every reference resolves (types, functions, globals, locals, blocks);
 - every operand and place is typed consistently with its use;
 - every block ends in exactly one terminator and is reachable from the entry, or is removed;
-- no construct appears outside the stages that allow it;
+- no construct appears outside the stages that allow it, and `unknown` only in a hook view;
 - every local is assigned before use on every path (`undef` counts as assigned);
 - `Final`: every struct has a layout, every `dyn` has a table, every error has a code, no
   `default` mode remains, and every extern declaration has an origin;
@@ -731,5 +778,8 @@ A failure is always a compiler bug (`CD9002`).
   and comptime arguments itself, so a frontend lowers each body once. `ImmutableArray<FunctionId>
   Methods(StructId)` declares, the first time it is asked, the methods comptime reflection lists
   for a struct, in declaration order; their bodies are still lowered only when reached.
+  `ImmutableArray<Reference> References(StructId or FunctionId)` gives the uses of a declaration in
+  the sources of package `0`, each with the type declaration that holds it and its span, for
+  `compilation.references`.
 - `Target`: triple, pointer size, endianness, C type sizes and alignments, and the C ABI rules for
   struct layout.

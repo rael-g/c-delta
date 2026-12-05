@@ -1056,6 +1056,21 @@ API in M10.
 mapping case started together and each computed the tables, so a lock beside the entry makes the
 others wait for the first and read its result.
 
+**D258. A compilation hook is ordinary comptime over a hook view of the IR.** The interpreter
+already runs IR and answers reflection from IR declarations, so a hook needs only what the IR
+lacked: the namespace and the `partial` of a declaration, a type the binding could not resolve, and
+intrinsics for references and for what a hook writes. The view is lowered from the first binding,
+holding every declaration but only the bodies the hooks reach, so the errors of code that waits for
+generated sources never stop the hooks. A hook whose own code has errors does not run, and its
+errors are reported by the second binding, which alone can tell a reach into a generated source.
+Its output is cached in the project, keyed by what it can read, so editing a body reruns no hook
+that did not ask for references.
+
+**D259. The VS Code extension is JavaScript with no package dependency.** VS Code runs extensions
+only as JavaScript, but `cdc lsp` publishes nothing but diagnostics, so speaking the protocol takes
+a few messages and needs neither a client library nor Node packages in the repository. It is not
+published in M7, and the editor part of the acceptance is checked by hand.
+
 ## Repository
 
 **D201. Documents and code are in English.**

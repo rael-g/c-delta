@@ -170,6 +170,12 @@ of that stage is reported together.
 | 10 | Generate | Backend.C | final IR | `.c` and `.h` |
 | 11 | Compile and link | Toolchain | `.c`, C sources, libraries | the output |
 
+A package with [compilation hooks](../language/comptime.md#compilation-hooks) that generate sources
+binds twice: stage 6 binds it without the hooks' sources, the frontend lowers the hook view, the
+core runs those hooks, and stage 6 binds again with their sources when one changed. The hooks that
+only report run over the package's `Lowered` module before stage 9
+([core-passes.md](core-passes.md#2b-compilation-hooks)).
+
 Stages 8 and 9 interleave: the core asks the frontend for the body of a function when an
 instantiation first reaches it, through an interface defined in `CDelta.Ir`
 (`IBodyProvider`), so that only reachable code is lowered. The C frontend implements the same
@@ -196,10 +202,11 @@ serial point. The C compiler is invoked once per translation unit.
 | C import | hash of headers read (transitively), defines, include paths, target, libclang version | IR declarations and generated stubs |
 | C sources | hash of the source and its includes, flags, target, toolchain | object file |
 | Generated C | hash of the final IR module | object file |
+| Hook output | compiler version, target, the hook's qualified key, hash of the IR of the hook and of every function it reaches, of every type declaration of the module it ran over with the methods reflection lists, contents of the package's `CDeltaInput` files, and contents of every source of the package when it asked for references | the sources it added and the diagnostics it reported |
 | Comptime results | compiler version, target, hash of the IR of the `static readonly` initializer or comptime region and of every function it reaches, content of the files it embeds | the value, as IR constants |
 
-The C import and object caches live in `obj/cdelta/` of the project, since their keys hold the
-project's headers, sources and flags. Packages, fetched sources and comptime results live in the
+The C import, hook output and object caches live in `obj/cdelta/` of the project, since their keys
+hold the project's headers, declarations, sources and flags. Packages, fetched sources and comptime results live in the
 user's cache directory: they depend on nothing of the project, so every project and every clean
 build share them.
 

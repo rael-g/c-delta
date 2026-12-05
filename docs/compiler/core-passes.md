@@ -112,6 +112,27 @@ An interpreter over IR, inside the core, used for comptime regions, static initi
   a function with `cdelta.ComptimeQuota(n)` raises it to `n` if lower
   ([../language/comptime.md](../language/comptime.md#what-comptime-code-can-do)).
 
+### 2b. Compilation hooks
+
+The core runs the hooks of a module on request, outside the order above, through
+`Core.RunHooks(module, kind)`: the hooks with a `SourceOutput` over a hook view, those with only a
+`DiagnosticOutput` over the `Lowered` module of the package, before the passes run on it. A hook is a
+static method that is not generic, returns `void`, and takes `Compilation`, `SourceOutput` and
+`DiagnosticOutput` or only the first and the last, in that order; any other is `CD4019`. Each hook
+is a root of its own: the core instantiates it and what it reaches as pass 2 does, builds its
+arguments ([ir.md](ir.md#compilation-hooks)) and interprets it with the rules of section 2a and the
+quota of its function. Hooks run in the order of their qualified keys and share nothing: no
+memoized call, no global initialized by one is seen by another.
+
+- `compilation.references` asks `IBodyProvider.References` once per declaration and makes each use
+  a `ReferenceInfo`.
+- The output of a hook is the list of its `hook.add` and `hook.report` calls in order. The name of
+  `hook.add` is checked here (`CD4018`), and so is the `id` of `hook.report` (`CD4016`).
+- An error of the interpreter in a hook (`CD4001` to `CD4010`) is reported at its call with the
+  chain of calls from the hook as notes, and that hook's output is dropped.
+
+The output is cached by the driver ([architecture.md](architecture.md#caching)).
+
 ## 3. Unions and dispatch tables
 
 - Each `Union` gets its tag type (the smallest unsigned integer that counts its members), its

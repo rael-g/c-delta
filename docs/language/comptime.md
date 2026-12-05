@@ -422,14 +422,17 @@ public enum Severity { Warning = 1, Error = 2 }
   hook that asks depends on every source of the package.
 - A hook with a `SourceOutput` parameter runs before a second binding and sees the package without
   generated sources: a type that a hook generates is `Unknown` where a declaration names it, with
-  only its `Name`, and the errors of the first binding are not reported. `Add` writes the source to
+  only its `Name`, reading any other member of it is `CD4010`, and the errors of the first binding
+  outside the hooks and what they call are not reported. `Add` writes the source to
   `obj/cdelta/generated/<Namespace>.<Type>.<Method>/<name>.cs`, named by the hook, and the sources
-  join the package in the order of those paths. A hook does not see what another hook generates, and
+  join the package in the order of those paths. A name is letters, digits, `.`, `_` and `-`, does
+  not start with `.`, and is given once per hook, or it is `CD4018`. A hook does not see what another hook generates, and
   the second binding happens only when a generated source changed.
 - A hook with only a `DiagnosticOutput` runs after the second binding, over the final program.
 - `Report` gives a diagnostic at a location of the package. Its `id` belongs to the project, and
   `NoWarn` and `WarningsAsErrors` apply to it as to any warning; an `id` that starts with `CD`, or
   is not a letter followed by letters and digits, is `CD4016`.
+- A hook has one of the two signatures above, static and not generic, or it is `CD4019`.
 - A hook runs in the package that declares it and in every package that references that one. It
   and every method it calls must bind without generated sources: a hook whose calls reach a
   declaration that a hook of the same package generates is `CD4017`, with the chain of calls as

@@ -149,6 +149,26 @@ with a violation is still an error, which keeps the IDE and the build consistent
   signature refers to it. Its body is lowered only when the core asks.
 - The frontend keeps the map from each `FunctionId` it declared to its Roslyn symbol.
 
+## Hook view
+
+A [compilation hook](../language/comptime.md#compilation-hooks) is a method with
+`[CompilationHook]`, declared with the attribute `cdelta.CompilationHook`. When package `0` declares
+or references a hook with a `SourceOutput`, the driver binds it first without the hooks' sources,
+and the frontend lowers from that binding a hook view ([ir.md](ir.md#compilation-hooks)):
+
+- Every type declaration of package `0`, with its fields, and the methods reflection lists when the
+  core asks, even where the binding has errors. A type the binding could not resolve is
+  `unknown "Name"`, with the name as written and no type arguments.
+- The hooks of package `0` and the functions they reach, lowered only when the core asks, as in a
+  build. A hook whose reach holds an error of the first binding does not run in it; its errors are
+  those of the second binding, where a reach into a generated source is `CD4017`.
+- The hooks of referenced packages, from their own modules, which already hold their generated
+  sources.
+
+The other errors of the first binding are not reported. `IBodyProvider.References` walks the syntax
+trees of package `0` with their semantic models and returns every use of the symbol in source
+order, with the type declaration that encloses it.
+
 ## Symbols to IR
 
 | Roslyn | IR |

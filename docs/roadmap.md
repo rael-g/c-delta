@@ -203,9 +203,10 @@ In this order, each step tested by the ones before it:
    decision before step 8.
 8. Compilation hooks ([language/comptime.md](language/comptime.md#compilation-hooks)) over the
    interpreter: `[CompilationHook]`, `Compilation`, the `Namespace`, `Partial`, `Location` and
-   `Unknown` of `TypeInfo`, the two bindings, `CDeltaInput`, the cache of a hook's output, `CD4016`,
-   `CD4017`, `cdc generate` and the `CDeltaGenerate` target; `cdc lsp`; the SDK without the analyzer
-   and the suppressor, `CS8509` in `NoWarn` and decided by `CD2001`; the library and the C program
+   `Unknown` of `TypeInfo`, the two bindings, the hook view of the IR, `CDeltaInput`, the cache of a
+   hook's output, `CD4016` to `CD4019`, `cdc generate` and the `CDeltaGenerate` target; `cdc lsp`
+   and the VS Code extension of `editors/vscode/`; the SDK without the analyzer and the suppressor,
+   `CS8509` in `NoWarn` and decided by `CD2001`; the library and the C program
    of the spike in the repository as `src/CDelta.Roslyn` and the end to end case `roslyn` (D251,
    D256), with the functions of the spike: `cdr_open`, `cdr_change`, `cdr_diagnostics` of the whole
    package, `cdr_ir`, `cdr_free` and `cdr_close`.
@@ -215,7 +216,8 @@ tier 1 target, the aarch64 and Windows ones under their runners from a Linux hos
 opens in VS Code with completion from the C# language server and CΔ diagnostics from `cdc lsp`, the
 IDE loading no assembly of CΔ; a sample whose hook generates the members of a partial struct from a
 `CDeltaInput` file builds, shows those members in the IDE, and reports a diagnostic of a second hook
-in `cdc` and in VS Code; the `deps` end to end case builds a program with a C library of the case's
+in `cdc` and in VS Code, the owner checking what happens in VS Code by hand, since no test drives
+the editor; the `deps` end to end case builds a program with a C library of the case's
 own from a `SourceReference` to a local archive it packs from its directory, and with zlib of the
 system through `PkgConfig`; the `test` end to end case runs tests beside the code and in a test
 project, and a failed assertion reports both values and the line of the call; a panic in a test

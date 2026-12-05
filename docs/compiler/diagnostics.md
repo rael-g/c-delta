@@ -123,6 +123,8 @@ A code is never reused for another meaning. A retired code stays in this table m
 | CD4015 | this type does not implement the interface whose implementation is asked for | [../language/comptime.md](../language/comptime.md#comptime-only-values) |
 | CD4016 | a diagnostic id of a compilation hook must be a letter followed by letters and digits, and not start with `CD` | [../language/comptime.md](../language/comptime.md#compilation-hooks) |
 | CD4017 | this compilation hook reaches a declaration that a hook of its own package generates | [../language/comptime.md](../language/comptime.md#compilation-hooks) |
+| CD4018 | the name of a generated source must be letters, digits, `.`, `_` and `-`, not start with `.`, and be unique in its hook | [../language/comptime.md](../language/comptime.md#compilation-hooks) |
+| CD4019 | a compilation hook is a static, non generic `void` method taking `Compilation`, `SourceOutput` and `DiagnosticOutput`, or `Compilation` and `DiagnosticOutput` | [../language/comptime.md](../language/comptime.md#compilation-hooks) |
 | CD5001 | a struct converts to an interface only through `Interface<I>.Of(ref x)`, or to a `[Union]` interface | [../language/generics-interfaces-delegates.md](../language/generics-interfaces-delegates.md#2-as-a-value-dynamic-dispatch) |
 | CD5002 | a `[Union]` member must be a non-generic, non-ref struct of the same package | [../language/generics-interfaces-delegates.md](../language/generics-interfaces-delegates.md#3-as-a-tagged-union-union) |
 | CD5003 | variance is not part of CΔ | [../language/subset.md](../language/subset.md#types) |

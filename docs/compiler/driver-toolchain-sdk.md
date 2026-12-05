@@ -432,7 +432,15 @@ publishes only diagnostics: the subset rules, comptime errors, and what the comp
 report. It keeps a session of `cdelta-roslyn` per project, so a change rebinds only what it touches,
 runs the hooks again when a source or input they read changes, and writes their sources to
 `obj/cdelta/generated/`, where the C# language server sees them. The CΔ extension for VS Code
-starts it for `.cs` files of a CΔ project; any editor with an LSP client starts it by configuration.
+starts it in a workspace that holds a project of `CDelta.Sdk`; any editor with an LSP client starts
+it by configuration, and `cdc lsp` publishes nothing for a file outside every CΔ project.
+
+The extension lives in `editors/vscode/`. It is JavaScript, which VS Code requires of an extension,
+with no package dependency and no build step: since `cdc lsp` only publishes diagnostics, the
+extension speaks the protocol itself over the standard input and output of `cdc lsp`, sending the
+opened, changed, saved and closed documents and showing the diagnostics it receives. It runs `cdc`
+from the setting `cdelta.cdcPath`, or from `PATH`. Until it is published, it runs from its directory
+with `code --extensionDevelopmentPath=editors/vscode`.
 Completion and navigation stay with the C# language server, which runs on .NET: editing with them
 needs .NET, building does not.
 
