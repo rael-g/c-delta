@@ -28,6 +28,14 @@ static unsafe class Program
         return total;
     }
 
+    [SkipLocalsInit]
+    static int Fixed()
+    {
+        int* memory = stackalloc int[4];
+        memory[3] = 9;
+        return memory[3];
+    }
+
     static int Zeroed(int length)
     {
         byte* memory = stackalloc byte[length];
@@ -44,6 +52,11 @@ static unsafe class Program
         if (Looped() != 3)
         {
             return 2;
+        }
+
+        if (Fixed() != 9)
+        {
+            return 4;
         }
 
         return Zeroed(16) == 0 ? 0 : 3;

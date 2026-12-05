@@ -2830,7 +2830,8 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
         }
         else
         {
-            _f.Assign(_f.LocalPlace(storage), _f.Use(Zero(arrayType, span)), span);
+            OperandId initial = StackInit(operation.Syntax) == AllocaInit.Undef ? _f.Undef(arrayType) : Zero(arrayType, span);
+            _f.Assign(_f.LocalPlace(storage), _f.Use(initial), span);
         }
 
         return AddressOfFirst(storage, element, pointerType, span);
