@@ -87,9 +87,10 @@ value is exit code `2` with a usage line.
 `--linkage` sets `Linkage`. `cdc add` and `cdc remove` edit the project file of the current
 directory, or the one `--project` names; with `--file`, a [file-based
 program](#file-based-programs), into which they write the `#:package` directive or the `#:property`
-of the item, since a directory may hold several programs and none is the default. A URL or a
-vendored library in a file-based program is `CD0011`, since they need a project. With neither option
-and no project file in the directory, or two, it is `CD0001`.
+of the item, since a directory may hold several programs and none is the default; `--system` there
+writes `NativePkgConfig`. A URL, a vendored library or `--linkage` in a file-based program is
+`CD0011`, since they need a project. With neither option and no project file in the directory, or
+two, it is `CD0001`.
 
 `cdc recipe` lists the C sources of the content as `CSource` items, the directories holding
 headers as `CIncludeDir` items, and the templates (`*.h.in`, `*.h.cmake`) as `CConfigHeader`
@@ -108,9 +109,10 @@ archive holds one directory of the same name, with:
 | the output | the executable, or the prefix of a library output, with the shared libraries copied next to it |
 | `licenses/<PackageName>/` | for every package whose code or C the output carries, the root package's included: the files at its root named `LICENSE*`, `COPYING*` or `NOTICE*` |
 
-`<PackageName>.symbols` and the debug information are written next to the archive, not in it, so a
-report sent back is resolved with `cdc symbolize` from what the publisher kept. A package linked as
-`System` is the system's to license, and has no entry.
+The binaries in the archive are stripped of their debug information. Next to the archive, not in it,
+are `<PackageName>.symbols` and the output as built, with its debug information, under its own name,
+so a report sent back is resolved with `cdc symbolize --output` on that directory from what the
+publisher kept. A package linked as `System` is the system's to license, and has no entry.
 
 ### Outputs and intermediate files
 
@@ -324,9 +326,12 @@ project file and the command line carries only it, the project file and the opti
 ### Package format
 
 A CΔ NuGet package has the NuGet package type `CDelta`, so feeds can filter CΔ packages and a
-reference to a package without it is `CD0001` with a note that it is not a CΔ package. It carries
-the package as its project directory, so a consumer builds it exactly as a `ProjectReference` to
-that directory, and no second description of its items exists:
+reference to a package without it is `CD0001` with a note that it is not a CΔ package, unless the
+package holds only MSBuild files under `build/`, as a [dependency
+provider](../language/modules-build.md#dependency-providers) does, which only `dotnet build` runs
+and `cdc` alone reports as `CD0001`. It carries the package as its project directory, so a consumer
+builds it exactly as a `ProjectReference` to that directory, and no second description of its items
+exists:
 
 | Path | Contents |
 |---|---|
@@ -337,14 +342,18 @@ that directory, and no second description of its items exists:
 `Pack` copies the project file and the files its items name, and refuses with `CD0001` an item
 outside the project directory, whose path would not survive the copy; files generated into `obj/`
 are generated again in the consumer's build, and a package's compilation hooks are its sources. The
-package's own `PackageReference` items become the dependencies of the NuGet package. Through
-MSBuild, the consumer's `cdc` reads the `CDeltaPackage` items of MSBuild's evaluation, matches each
-to its `PackageReference` by package id through `project.assets.json`, which gives its `Linkage`,
-and evaluates the project file as for a `ProjectReference`. Building alone, `cdc fetch` resolves the
-`PackageReference` items itself, from the feeds of `nuget.config` by NuGet's version rules,
-downloads each package into its cache and reads its `cdelta/` directory directly, with no `.props`
-and no `project.assets.json`. In both cases the IDE binds against the reference assembly, and `cdc`
-compiles the sources, so whole-program compilation holds across packages.
+package's own `PackageReference` items become the dependencies of the NuGet package. A
+`ProjectReference` becomes a dependency on the package of the referenced project, whose project must
+pack as a CΔ package, or it is `CD0001`: the copied project file has the `ProjectReference` replaced
+by a `PackageReference` to that package id and version, with the same `Linkage`, so the package's
+project file stays the one description of its references. Through MSBuild, the consumer's `cdc`
+reads the `CDeltaPackage` items of MSBuild's evaluation, matches each to its `PackageReference` by
+package id through `project.assets.json`, which gives its `Linkage`, and evaluates the project file
+as for a `ProjectReference`. Building alone, `cdc fetch` resolves the `PackageReference` items
+itself, from the feeds of `nuget.config` by NuGet's version rules, downloads each package into its
+cache and reads its `cdelta/` directory directly, with no `.props` and no `project.assets.json`. In
+both cases the IDE binds against the reference assembly, and `cdc` compiles the sources, so
+whole-program compilation holds across packages.
 
 ## CMake projects
 

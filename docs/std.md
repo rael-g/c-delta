@@ -710,9 +710,9 @@ public static class Text
             IAllocator allocator, params ReadOnlySpan<string> values);
     }
 
-    extension(int)
+    extension<T>(T) where T : INumber<T>
     {
-        public static Result<int, TextError> Parse(string s);
+        [CompileErrorAtCaller] public static Result<T, TextError> Parse(string s);
     }
 
     extension(bool)
@@ -775,17 +775,24 @@ since a struct cannot return a reference to itself, so the chained calls of .NET
 rule 5 leaves to `Object`; formatting is `Append($"...")`, and the numeric overloads of .NET's
 `Append` are left out for it. As an `IWriter` it takes the output of `Fmt.Write` and of any
 formatter, and its `Write` returns `OutOfMemory` instead of panicking, since it already returns a
-result.
+result. `AppendLine` appends `\n` on every target, as `Console.WriteLine` does. The interpolated
+`Append` panics, in every mode and naming the error, when a formatter returns an error: the
+builder's own writes fail only by running out of memory, which is the allocation panic, so any other
+error is the formatter's; code whose formatters can fail writes through `Fmt.Write`, which returns
+it.
 
-The numeric parsers exist for every integer and float type, `int` above standing for each, and parse
-as .NET's `Parse` with the invariant culture and the default styles: for integers leading and
-trailing white space (U+0009 to U+000D and U+0020) and a leading `+` or `-`; for floats also a
-decimal point, an exponent and `,` as the thousands separator, and `Infinity`, `-Infinity` and `NaN`
-with ASCII case ignored. They return `InvalidFormat` for any other text, the empty text included,
-and `Overflow` for an integer out of its range; a float out of range is an infinity, as in .NET.
-`bool.Parse` accepts `True` and `False`, ASCII case ignored, with white space around them.
-Hexadecimal and binary parsing, .NET's `NumberStyles`, waits for the BCL parity arc. So every text
-the formatting writes without specifier or with `D`, `Fn` and `En` parses back.
+`int.Parse(s)` and the parsers of the other numeric types are one generic static extension, since C#
+lowers every static extension member to a method of its class and parsers that differ only in their
+return type would collide there. `T` is chosen at comptime by its `TypeInfo`; a `T` that is not an
+integer or float type is a `CompileError` at the call. The parsers parse as .NET's `Parse` with the
+invariant culture and the default styles: for integers leading and trailing white space (U+0009 to
+U+000D and U+0020) and a leading `+` or `-`; for floats also a decimal point, an exponent and `,` as
+the thousands separator, and `Infinity`, `-Infinity` and `NaN` with ASCII case ignored. They return
+`InvalidFormat` for any other text, the empty text included, and `Overflow` for an integer out of
+its range; a float out of range is an infinity, as in .NET. `bool.Parse` accepts `True` and `False`,
+ASCII case ignored, with white space around them. Hexadecimal and binary parsing, .NET's
+`NumberStyles`, waits for the BCL parity arc. So every text the formatting writes without specifier
+or with `D`, `Fn` and `En` parses back.
 
 ### `Std.Math`
 

@@ -992,6 +992,27 @@ it, and writes the hooks' sources again as files change. This replaces D023 and 
 NativeAOT spike of D158 into the spike above; the hooks and `cdc lsp` come in M7, over the
 interpreter of today, and `cdelta-roslyn` with the native `cdc` in M10.
 
+**D246. The numeric `Parse` is one generic static extension over `INumber<T>`.** C# lowers each
+static extension member to a method of its class, so one `Parse(string)` per receiver collides by
+return type; a class per receiver would add a public name per type that no caller writes. One
+generic extension keeps `int.Parse(s)` and dispatches on `TypeInfo` at comptime.
+
+**D247. The interpolated `StringBuilder.Append` panics when a formatter fails.** Its writes fail only
+by running out of memory, already the allocation panic, so another error is a broken formatter;
+returning a result would break the shape of .NET's `Append`, and `Fmt.Write` exists for formatters
+that can fail.
+
+**D248. A file-based program reaches `pkg-config` through the list property `NativePkgConfig`.** A
+directive carries no metadata, and probing `pkg-config` for every `NativeLibrary` would make the
+link depend on what the machine has installed.
+
+**D249. Packing turns a `ProjectReference` into a `PackageReference` in the copied project file.**
+The package's project file stays the one description of its references, and the consumer needs no
+rule for a reference whose path is missing.
+
+**D250. A recipe holds no `PackageReference`.** Restore never reads a recipe, so such a package would
+be neither restored nor locked.
+
 ## Repository
 
 **D201. Documents and code are in English.**

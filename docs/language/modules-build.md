@@ -62,8 +62,9 @@ assembly for the IDE. The format is in [../compiler/driver-toolchain-sdk.md](../
   NuGet unifies versions; a conflict it cannot unify is `CD0001`.
 - A package's references are its dependencies wherever it is used: `PackageReference` and
   `ProjectReference` are transitive, a CΔ package referenced by its sources brings its own references, and a
-  recipe holds the `PackageReference`, `SourceReference` and `NativeLibrary` items of the libraries
-  it needs.
+  recipe holds the `SourceReference` and `NativeLibrary` items of the libraries it needs. A recipe
+  holds no `PackageReference`, which no restore would see: a C library that needs a CΔ package is a
+  project.
 - Where two references to one package disagree, on a hash or a linkage, the one nearest the root
   wins, as NuGet chooses versions; two at the same distance are `CD0001`.
 - A package's `CIncludeDir` and `CDefine` items apply to its imports and C sources and to those of
@@ -255,7 +256,8 @@ so such a project, and a [dependency provider](#dependency-providers), builds on
 In a [file-based program](../compiler/driver-toolchain-sdk.md#file-based-programs), the properties
 `CSource`, `CIncludeDir`, `CDefine` and `NativeLibrary` hold lists separated by `;`, globs allowed
 for `CSource` and `NAME` or `NAME=value` for `CDefine`. The SDK turns them into the items of the
-same name, without metadata, so the file builds the same under `cdc`, the IDE and `dotnet run`.
+same name, without metadata, and the list `NativePkgConfig` into `NativeLibrary` items whose
+`PkgConfig` is each name, so the file builds the same under `cdc`, the IDE and `dotnet run`.
 
 ### Package names
 
@@ -315,7 +317,7 @@ internal static class BuildOptions
 
 A `CConfigHeader` fills the template a C library's build would turn into a header, such as a
 `config.h.in`, without running that build. `Values` holds `NAME=value` pairs separated by `;`; an
-empty value means not defined.
+empty value means not defined, and a `NAME` without `=` is listed but not answered yet.
 
 | `Style` | Replaces |
 |---|---|
@@ -323,8 +325,9 @@ empty value means not defined.
 | `Autoconf` | `#undef NAME` by `#define NAME value`, or by `/* #undef NAME */` when `NAME` is not defined |
 
 The header is written at the path `Header` gives under `config/` in the intermediate directory,
-which is a `CIncludeDir` of the package. A name of the template that `Values` does not list is
-`CD0012`, so a recipe never leaves a setting undefined by omission.
+which is a `CIncludeDir` of the package. A name of the template that `Values` does not list, or
+lists without `=`, is `CD0012`, so a recipe never leaves a setting undefined by omission. The draft
+of `cdc recipe` lists every name of its templates without `=`.
 
 ## Targets
 
