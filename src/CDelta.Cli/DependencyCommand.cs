@@ -66,7 +66,7 @@ internal static class DependencyCommand
             return Usage();
         }
 
-        var editor = new DependencyEditor(runner, Environment.GetEnvironmentVariable, PathSearch.Find);
+        DependencyEditor editor = Editor(runner);
         bool done = (adding, file) switch
         {
             (true, null) => editor.Add(directory, dependency, system, linkage, name, project),
@@ -74,6 +74,19 @@ internal static class DependencyCommand
             (true, { } program) => editor.AddToFile(directory, program, dependency, system, linkage),
             (false, { } program) => editor.RemoveFromFile(directory, program, dependency),
         };
+        return Report(editor, done);
+    }
+
+    public static int Recipe(IProcessRunner runner, string name, string directory)
+    {
+        DependencyEditor editor = Editor(runner);
+        return Report(editor, editor.Recipe(directory, name));
+    }
+
+    private static DependencyEditor Editor(IProcessRunner runner) => new(runner, Environment.GetEnvironmentVariable, PathSearch.Find);
+
+    private static int Report(DependencyEditor editor, bool done)
+    {
         foreach (CDelta.Diagnostics.Diagnostic item in editor.Diagnostics.Items)
         {
             Console.Error.WriteLine(DiagnosticFormatter.Format(item));

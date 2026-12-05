@@ -80,3 +80,30 @@ status=$?
 set -e
 test "$status" = 1
 grep -q 'config.h.in(4,1): error CD0012' "$work/errors"
+
+mkdir -p "$work/draft/shapes/include" "$work/draft/shapes/src"
+cp "$work/recipe/recipe.csproj" "$work/draft/draft.csproj"
+echo 'static class Program { static void Main() { } }' > "$work/draft/Program.cs"
+sed -i 's#<SourceReference[^>]*/>#<SourceReference Include="shapes" Path="shapes" />#' "$work/draft/draft.csproj"
+printf '#define SIZED 1\n' > "$work/draft/shapes/include/size.h"
+printf '#cmakedefine WIDE\n#define SCALE @SCALE@\n' > "$work/draft/shapes/config.h.in"
+echo 'int sized(void) { return 1; }' > "$work/draft/shapes/src/sized.c"
+(cd "$work/draft" && $CDC recipe shapes)
+grep -q 'Recipe="recipes/shapes.props"' "$work/draft/draft.csproj"
+grep -q '<CSource Include="src/sized.c" />' "$work/draft/recipes/shapes.props"
+grep -q '<CIncludeDir Include="include" />' "$work/draft/recipes/shapes.props"
+grep -q '<CConfigHeader Include="config.h.in" Style="CMake" Header="config.h" Values="WIDE;SCALE" />' "$work/draft/recipes/shapes.props"
+set +e
+$CDC build "$work/draft/draft.csproj" -o "$work/draft/program" > "$work/errors" 2>&1
+status=$?
+set -e
+test "$status" = 1
+grep -q 'config.h.in(1,1): error CD0012' "$work/errors" || { cat "$work/errors"; exit 1; }
+sed -i 's/Values="WIDE;SCALE"/Values="WIDE=;SCALE=2"/' "$work/draft/recipes/shapes.props"
+$CDC build "$work/draft/draft.csproj" -o "$work/draft/program"
+set +e
+(cd "$work/draft" && $CDC recipe shapes > "$work/errors" 2>&1)
+status=$?
+set -e
+test "$status" = 1
+grep -q 'error CD0001' "$work/errors"

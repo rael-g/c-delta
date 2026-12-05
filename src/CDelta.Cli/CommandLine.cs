@@ -24,6 +24,7 @@ internal sealed record CommandLine(
         + "       cdc fetch [project]\n"
         + "       cdc refasm [project] [-o file]\n"
         + "       cdc publish [project] --target t [-o dir]\n"
+        + "       cdc recipe <name>\n"
         + "       cdc add <dependency> [--system] [--project p | --file f.cs] [--linkage l] [--name n]\n"
         + "       cdc remove <name or path> [--project p | --file f.cs]";
 }

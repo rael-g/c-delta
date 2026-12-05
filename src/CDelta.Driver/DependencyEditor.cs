@@ -22,6 +22,9 @@ public sealed class DependencyEditor(IProcessRunner runner, Func<string, string?
     private const string AsmSource = "AsmSource";
     private const string PkgConfigProgram = "pkg-config";
     private const string Indent = "  ";
+    private const string RecipesDirectory = "recipes";
+    private const string RecipeExtension = ".props";
+    private const string RecipeMetadata = "Recipe";
 
     private static readonly Dictionary<string, string> _sourceItems = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -38,6 +41,49 @@ public sealed class DependencyEditor(IProcessRunner runner, Func<string, string?
         [PackageReference, ProjectReference, SourceReferenceItem, NativeLibraryItem, IncludeDirectory, CSource, CppSource, AsmSource];
 
     public DiagnosticBag Diagnostics { get; } = new();
+
+    public bool Recipe(string directory, string name)
+    {
+        if (Project(directory, null) is not { } project || ProjectLoader.Load(runner, project, Diagnostics) is not { } plan)
+        {
+            return false;
+        }
+
+        if ((plan.SourceReferences ?? []).FirstOrDefault(item => item.Name == name) is not { } reference)
+        {
+            return Fail(project, "the project has no SourceReference named " + name);
+        }
+
+        string? root = reference.Url is null ? reference.Path : SourceCache.Fetch(runner, reference, project, environment, Diagnostics);
+        if (root is null || !Directory.Exists(root))
+        {
+            return reference.Url is null && Fail(project, "the SourceReference " + name + " names no directory");
+        }
+
+        string relative = RecipesDirectory + "/" + name + RecipeExtension;
+        string recipe = Path.Combine(Path.GetDirectoryName(project)!, RecipesDirectory, name + RecipeExtension);
+        if (File.Exists(recipe))
+        {
+            return Fail(recipe, "the recipe already exists");
+        }
+
+        var document = XDocument.Load(project, LoadOptions.PreserveWhitespace);
+        List<XElement> items = [.. document.Root!.Elements(ItemGroup).Elements(SourceReferenceItem).Where(element => element.Attribute(Include)?.Value == name)];
+        if (items.Count == 0)
+        {
+            return Fail(project, "the project file does not write the SourceReference " + name);
+        }
+
+        foreach (XElement item in items)
+        {
+            item.SetAttributeValue(RecipeMetadata, relative);
+        }
+
+        Directory.CreateDirectory(Path.GetDirectoryName(recipe)!);
+        File.WriteAllText(recipe, RecipeDraft.Of(root) + "\n");
+        Save(document, project);
+        return true;
+    }
 
     public bool Add(string directory, string dependency, bool system, string? linkage, string? name, string? projectPath = null)
     {

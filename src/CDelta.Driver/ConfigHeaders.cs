@@ -46,6 +46,28 @@ internal static partial class ConfigHeaders
         return plan with { IncludeDirectories = [directory, .. plan.IncludeDirectories] };
     }
 
+    public static bool UsesCMake(string text) => text.Split('\n').Select(line => line.TrimEnd('\r')).Any(line => Define().IsMatch(line) || Boolean().IsMatch(line)) || Reference().IsMatch(text);
+
+    public static IReadOnlyList<string> Names(IEnumerable<string> lines, bool cmake)
+    {
+        var names = new List<string>();
+        foreach (string line in lines)
+        {
+            IEnumerable<string> found = !cmake ? Captured(Undefine().Match(line))
+                : Boolean().Match(line) is { Success: true } boolean ? Captured(boolean)
+                : Define().Match(line) is { Success: true } define ? Captured(define).Concat(Referenced(define.Groups[4].Value))
+                : Referenced(line);
+            names.AddRange(found.Where(name => !names.Contains(name)).ToList());
+        }
+
+        return names;
+    }
+
+    private static string[] Captured(Match match) => match.Success ? [match.Groups[3].Value] : [];
+
+    private static IEnumerable<string> Referenced(string text) =>
+        Reference().Matches(text).Select(match => match.Groups[1].Success ? match.Groups[1].Value : match.Groups[2].Value);
+
     private static Dictionary<string, string> Values(string? list)
     {
         var values = new Dictionary<string, string>(StringComparer.Ordinal);
