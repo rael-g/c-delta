@@ -296,6 +296,12 @@ No decision tree is built: the C compiler optimizes chains of comparisons.
   every access to them becomes a field access of the frame.
 - Each lambda becomes an IR function whose first parameter is a pointer to the frame. Its delegate
   value is `closure.make(function, addr(frame))`.
+- A lambda or local function is itself a function with a frame when it holds captured locals of its
+  own. A nested function that reaches locals of more than one enclosing function gets them through
+  a chain: each frame whose function is nested holds, as its first field, the pointer to the frame
+  of the function that encloses it, and an access walks that chain as far as the local's frame.
+- In a generic method, the frame struct and every lambda declare the method's type parameters, and
+  the frame and `closure.make` name them with the method's `param` types.
 - A lambda that captures nothing becomes a function with an ignored context parameter, and its
   delegate has a null context; converted to a function pointer it is used directly.
 - `CD2002` looks at the operation that consumes a capturing delegate: `return`, assignment to a

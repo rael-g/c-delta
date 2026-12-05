@@ -236,7 +236,8 @@ The build mode and `[Safety]` overrides decide, per function, whether checks are
 
 ## 8. Debug instrumentation
 
-With checks on: `fill.undef` after `Unsafe.SkipInit` and after the array local of a constant
+With checks on: `fill.undef` after every assignment of `undef`, which is how `Unsafe.SkipInit`
+lowers, and after the array local of a constant
 `stackalloc` under `[SkipLocalsInit]`, and `alloca` with `undef` becomes `alloca` with `fill`. The
 frontend emits every `trace.push`, `trace.save` and `trace.restore`; this pass keeps them when
 `ErrorReturnTrace` is enabled and removes them otherwise; with the trace kept, an `[Interrupt]`

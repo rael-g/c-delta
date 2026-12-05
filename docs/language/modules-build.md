@@ -253,6 +253,11 @@ so such a project, and a [dependency provider](#dependency-providers), builds on
 | `TestRunner` | the command that runs a test executable of a target the host cannot run | `qemu-<arch> -L` with `CDELTA_SYSROOT_<TARGET>` for Linux on another architecture, `wine` for Windows on Linux, none otherwise |
 | `PkgConfig` | the `pkg-config` name of the library the package's C sources build, for the `System` [linkage](#linkage) | none |
 
+`OutputType` `None` is a package that produces nothing of its own: a build binds and checks its
+sources, runs the subset checker and stops, `cdc run` of it is `CD0001`, and `cdc test`, `Pack` and
+a reference to it work as for a `Library`, whose CΔ is compiled into each consumer's output. It is
+how a package meant only for other CΔ packages is built and checked alone.
+
 In a [file-based program](../compiler/driver-toolchain-sdk.md#file-based-programs), the properties
 `CSource`, `CIncludeDir`, `CDefine` and `NativeLibrary` hold lists separated by `;`, globs allowed
 for `CSource` and `NAME` or `NAME=value` for `CDefine`. The SDK turns them into the items of the
@@ -279,7 +284,7 @@ written `_xHH`, as the C names of the backend are, so two names never give the s
 | `AsmSource` | `Flags` | assembly sources (`.s`, `.S`) assembled by the toolchain and linked |
 | `CppSource` | `Flags` | C++ sources compiled by the toolchain's C++ compiler (`clang++`, `g++`, `zig c++`, `cl`) and linked with its C++ library; CΔ reaches them only through `extern "C"` declarations |
 | `CIncludeDir` | | include directories for imports and C sources, also of dependents ([resolution](#resolution)) |
-| `CHeader` | | the public headers of a library, installed in `include/` of its prefix under their path relative to the `CIncludeDir` that holds them, else by file name |
+| `CHeader` | | the public headers of a library, installed in `include/` of its prefix under their path relative to the `CIncludeDir` that holds them, else by file name; two headers installed under one path, the generated `<PackageName>.h` included, are `CD0001` |
 | `CDefine` | `Value` | macros for imports and C sources, also of dependents |
 | `NativeLibrary` | `Linkage` ([below](#linkage)), `PkgConfig` | libraries compiled elsewhere; with `PkgConfig="name"`, flags and paths come from `pkg-config` |
 | `SourceReference` | `Url` and `Hash`, or `Path`; `Linkage`; and for a C library `Sources`, `IncludeDirs`, `Defines`, `Recipe`, `PkgConfig` | a dependency given by its sources, [below](#source-references) |

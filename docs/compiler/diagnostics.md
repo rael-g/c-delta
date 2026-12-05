@@ -16,8 +16,10 @@ src/Program.cs(12,9): note: 'Close' returns 'Result'; handle it or write '_ ='
 - What is specific to the occurrence (names, the expected set, the other declaration) goes in
   notes, each on its own line with its own location or the diagnostic's. A diagnostic has zero or
   more notes, in a fixed order chosen by the rule.
-- A diagnostic with no location in a source, such as a project or toolchain error, starts with
-  `cdc` instead: `cdc: error CD0002: no C toolchain supports the target, ...`.
+- A diagnostic about a file as a whole, such as a project file, a C source the C compiler rejected
+  or an output that failed to link, has the path and no position: `app.csproj: error CD0001: ...`.
+  One about no file, such as a toolchain error, starts with `cdc` instead:
+  `cdc: error CD0002: no C toolchain supports the target, ...`. No line is written `(0,0)`.
 - Roslyn's errors and warnings keep their codes and messages (`warning CS0168: ...`), and so do the
   warnings a [compilation hook](../language/comptime.md#compilation-hooks) reports, with its `id`.
 - The C compiler's and the linker's own messages become notes of `CD0004` or `CD0005`, each with the
@@ -40,7 +42,7 @@ no machine-readable format of its own.
 |---|---|---|
 | `CD0xxx` | driver, project, toolchain | driver, except `CD0014` (core) |
 | `CD1xxx` | removed C# constructs | subset analyzer (IDE and build) |
-| `CD2xxx` | types and memory | subset analyzer, except `CD2008` (core) and `CD2011` (both) |
+| `CD2xxx` | types and memory | subset analyzer, except `CD2008` and `CD2012` (core) and `CD2011` (both) |
 | `CD3xxx` | errors and panics | subset analyzer, except `CD3010` (core) |
 | `CD4xxx` | comptime | core (build only) |
 | `CD5xxx` | generics, interfaces, delegates | subset analyzer, except `CD5005`, `CD5008` and `CD5009` (core) |
@@ -113,6 +115,7 @@ A code is never reused for another meaning. A retired code stays in this table m
 | CD2009 | a lambda that captures a loop variable cannot be stored outside the loop | [../language/generics-interfaces-delegates.md](../language/generics-interfaces-delegates.md#lambdas-and-closures) |
 | CD2010 | a `Task` must be held by a `using` declaration, so it is joined before its scope ends | [../language/concurrency.md](../language/concurrency.md#tasks) |
 | CD2011 | this reaches a method that panics when memory runs out, and `AllocationPanics` is `Deny`; reserve with `EnsureCapacity` and use `AddWithinCapacity` | [../language/memory.md](../language/memory.md#where-memory-comes-from) |
+| CD2012 | `Unsafe.BitCast` needs two types of the same size | [../language/types.md](../language/types.md) |
 | CD3001 | `Try` needs the function to return a `Result` | [../language/errors.md](../language/errors.md#try) |
 | CD3002 | the error set returned here lacks errors `Try` can propagate | [../language/errors.md](../language/errors.md#try) |
 | CD3003 | `ErrDefer` needs the function to return a `Result` | [../language/errors.md](../language/errors.md#errdefer) |

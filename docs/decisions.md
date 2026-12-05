@@ -1083,6 +1083,10 @@ server is the protocol every editor speaks, so a JSON or SARIF output would be a
 new reader. The format now also covers diagnostics with no source location, the warnings of Roslyn
 and of hooks, the messages of the C compiler and the linker, the stream, the order and color.
 
+**D262. `OutputType` `None` checks a package and produces nothing.** A CΔ package for other CΔ
+packages is compiled into each consumer, so built alone it has nothing to emit; `None` binds and
+checks it, which a `Library` would do while also writing a C library nobody asked for.
+
 ## Repository
 
 **D201. Documents and code are in English.**

@@ -137,6 +137,9 @@ Pointer operations:
 | `sizeof(T)`, `Unsafe.SizeOf<T>()` | `sizeof T`, of type `i32` |
 | `typeof(X)` | the constant `const comptime.type type X` |
 | `typeof(A) == typeof(B)`, `!=` | `binop eq` or `ne` on the two type constants |
+| `Unsafe.SkipInit(out x)` | `x = undef T`, an assignment the C backend writes as nothing |
+| `Unsafe.BitCast<TFrom, TTo>(v)` | `cast bitcast` to `TTo`; types of different sizes are `CD2012`, reported by instantiation once both are concrete |
+| `new T()` on a type parameter with `new()` | `call new(param T)`, of type `param T`: instantiation calls the parameterless constructor `T` declares, as the frontend lowers `new S()`, or writes the zero constant of `T` when it declares none |
 
 Pointer operations have no mode and no safety check: an offset outside the object is illegal
 behavior that is not detected.
@@ -251,7 +254,7 @@ Rvalue   := Operand
           | optional.some(Operand) | optional.none(Type)
           | result.ok(Type, Operand) | result.err(Type, Operand)
           | union.make(Type, member, Operand)
-          | closure.make(Function, Operand context)
+          | closure.make(Function<args>, Operand context)
           | dyn.make(Impl, Operand self)
           | len(Place) | tag(Place) | haspayload(Place) | err(Place) | errcode(Operand)
           | slice(Place, Operand start, Operand end)
@@ -274,7 +277,10 @@ Rvalue   := Operand
   `ptr.int`, `int.ptr`, `ptr.ptr`, `bitcast`, `slice.ptr`, `enum.error`, `error.enum`,
   `error.error`. `slice.ptr` gives the pointer a slice
   holds, as `ptr<T> nullable many` (`const` for a `const` slice).
-- `Callee`: `direct(Function<args>)`, `indirect(Operand)` for function pointers,
+- `closure.make` names its function with type arguments, as `call` does: the lambda of a generic
+  method declares the method's type parameters and is given them as `param` types.
+- `Callee`: `direct(Function<args>)`, `indirect(Operand)` for function pointers, `new(param T)`
+  (Lowered only, resolved by instantiation),
   `closure(Operand)`, `dyn(Operand, method)`, `union(Operand, method)` (Lowered only, lowered by
   the core into a `switch` on the tag), `constrained(param T, Interface.method, mode)` (Lowered
   only, resolved by instantiation), where `mode` is given only for an operator or conversion method
@@ -652,7 +658,7 @@ rvalue      = operand
             | "comptime" ref [targs] "(" [operand {"," operand}] ")"
 callee      = "direct" ref [targs] | "indirect" operand | "closure" operand
             | "dyn" operand int | "union" operand int
-            | "constrained" "param" ident type ident [mode]
+            | "constrained" "param" ident type ident [mode] | "new" "param" ident
 mode        = "default" | "trap" | "wrap" | "assume"
 castkind    = "int.int" | "int.float" | "float.int" | "float.float" | "int.enum" | "enum.int"
             | "ptr.int" | "int.ptr" | "ptr.ptr" | "bitcast" | "slice.ptr" | "enum.error"
