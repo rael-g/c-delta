@@ -16,6 +16,12 @@ static class Program
     [DllImport("c", EntryPoint = "puts")]
     static extern unsafe int Puts(byte* text);
 
+    [DllImport("c", EntryPoint = "printf")]
+    static extern unsafe void Print(byte* text);
+
+    [DllImport("c", EntryPoint = "strcmp")]
+    static extern unsafe long Compare(byte* left, byte* right);
+
     static unsafe void Say(ReadOnlySpan<byte> text)
     {
         fixed (byte* pointer = text) Puts(pointer);
@@ -24,9 +30,14 @@ static class Program
     static class Parsing
     {
         [Test]
-        static void Passes()
+        static unsafe void Passes()
         {
             Say("written while passing"u8);
+            fixed (byte* format = ""u8)
+            {
+                Print(format);
+                if (Compare(format, format) != 0) throw Panic("unequal"u8);
+            }
             if (!Builtin.IsTest) throw Panic("not a test build"u8);
         }
 

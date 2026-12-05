@@ -170,6 +170,23 @@ internal static class CPrelude
 
         """;
 
+    public const string LibcWriteStdout = "cd_@@PACKAGE@@_libc_write_stdout";
+
+    public const string StdoutProtocol = """
+        void cd_@@PACKAGE@@_libc_write_stdout(const uint8_t* bytes, size_t length);
+
+        """;
+
+    public const string StdoutUnit = """
+
+        void cd_@@PACKAGE@@_libc_write_stdout(const uint8_t* bytes, size_t length)
+        {
+            fwrite(bytes, 1, length, stdout);
+            fflush(stdout);
+        }
+
+        """;
+
     public const string EntryProtocol = """
         void cd_@@PACKAGE@@_libc_ignore_broken_pipe(void);
 

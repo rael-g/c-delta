@@ -5,13 +5,16 @@ namespace CDelta.Core;
 
 internal static class TestEntryPointPass
 {
-    private const string ExternPrefix = "synthetic:test.";
-    private const string CLibrary = "c";
+    private const string WriteName = "cd_libc_write_stdout";
     private const string ListOption = "--list";
     private const string RunOption = "--run";
     private const string PassedPrefix = "ok ";
     private const string FailedPrefix = "fail ";
-    private const string SummaryFormat = "%d passed, %d failed\n";
+    private const string PassedSuffix = " passed, ";
+    private const string FailedSuffix = " failed\n";
+    private const string Digits = "0123456789";
+    private const string LineEnd = "\n";
+    private const int Radix = 10;
     private const int ListArguments = 2;
     private const int RunArguments = 3;
     private const int OptionPosition = 1;
@@ -39,7 +42,7 @@ internal static class TestEntryPointPass
         private readonly TypeId _bool;
         private readonly TypeId _text;
         private readonly TypeId _arguments;
-        private readonly TypeId _stream;
+        private readonly TypeId _slice;
 
         public Emitter(Module module)
         {
@@ -48,11 +51,12 @@ internal static class TestEntryPointPass
             _f = new FunctionBuilder(module, _body);
             _int = _builder.Primitive(TypeKind.CInt);
             _bool = _builder.Primitive(TypeKind.Bool);
-            _text = _builder.Pointer(_builder.Primitive(TypeKind.CChar), TypeFlags.Nullable | TypeFlags.Many | TypeFlags.Const);
+            TypeId u8 = _builder.Primitive(TypeKind.U8);
+            _text = _builder.Pointer(u8, TypeFlags.Nullable | TypeFlags.Many | TypeFlags.Const);
+            _slice = _builder.SliceOf(u8, true);
             _arguments = _builder.Pointer(
                 _builder.Pointer(_builder.Primitive(TypeKind.CChar), TypeFlags.Nullable | TypeFlags.Many),
                 TypeFlags.Nullable | TypeFlags.Many);
-            _stream = _builder.Pointer(_builder.Primitive(TypeKind.Void), TypeFlags.Nullable | TypeFlags.Many);
         }
 
         private sealed record Outcome(LocalId Failed, LocalId? Result, LocalId? Errored, LocalId? Blocks, LocalId? Leaked);
@@ -87,11 +91,11 @@ internal static class TestEntryPointPass
             _f.SetBlock(list);
             BlockId listed = _f.NewBlock();
             BlockId invalid = _f.NewBlock();
-            Branch(Matches(Argument(values, OptionPosition), Literal(ListOption)), listed, invalid);
+            Branch(Matches(Argument(values, OptionPosition), ListOption), listed, invalid);
             _f.SetBlock(listed);
             foreach (FunctionId test in tests)
             {
-                Print(NameOf(test));
+                Write(NameOf(test) + LineEnd);
             }
 
             Exit(Passed);
@@ -101,14 +105,14 @@ internal static class TestEntryPointPass
             Branch(Compare(BinOp.Eq, Copy(count), Number(RunArguments)), three, invalid);
             _f.SetBlock(three);
             BlockId run = _f.NewBlock();
-            Branch(Matches(Argument(values, OptionPosition), Literal(RunOption)), run, invalid);
+            Branch(Matches(Argument(values, OptionPosition), RunOption), run, invalid);
             _f.SetBlock(run);
-            OperandId wanted = Argument(values, NamePosition);
+            LocalId wanted = Argument(values, NamePosition);
             foreach (FunctionId test in tests)
             {
                 BlockId selected = _f.NewBlock();
                 BlockId next = _f.NewBlock();
-                Branch(Matches(wanted, Literal(NameOf(test))), selected, next);
+                Branch(Matches(wanted, NameOf(test)), selected, next);
                 _f.SetBlock(selected);
                 RunOne(test);
                 _f.SetBlock(next);
@@ -130,7 +134,6 @@ internal static class TestEntryPointPass
             _f.Assign(_f.LocalPlace(status), _f.Use(Number(Passed)), SourceSpan.None);
             When(outcome.Failed, () =>
             {
-                Flush();
                 _f.Assign(_f.LocalPlace(status), _f.Use(Number(Failed)), SourceSpan.None);
                 Explain(outcome);
             });
@@ -148,19 +151,21 @@ internal static class TestEntryPointPass
                 Outcome outcome = Execute(test);
                 When(Compare(BinOp.Eq, Copy(outcome.Failed), _f.Const(_builder.BoolConstant(_bool, false))), () =>
                 {
-                    Print(PassedPrefix + NameOf(test));
+                    Write(PassedPrefix + NameOf(test) + LineEnd);
                     Increment(passed);
                 });
                 When(outcome.Failed, () =>
                 {
-                    Print(FailedPrefix + NameOf(test));
+                    Write(FailedPrefix + NameOf(test) + LineEnd);
                     Explain(outcome);
                     Increment(failed);
                 });
             }
 
-            FunctionId format = External("printf", [_text], true, _int);
-            Discard(format, [Passing(format, 0, Literal(SummaryFormat)), Copy(passed), Copy(failed)]);
+            WriteCount(passed, tests.Count);
+            Write(PassedSuffix);
+            WriteCount(failed, tests.Count);
+            Write(FailedSuffix);
             BlockId none = _f.NewBlock();
             BlockId some = _f.NewBlock();
             Branch(Compare(BinOp.Eq, Copy(failed), Number(0)), none, some);
@@ -277,65 +282,98 @@ internal static class TestEntryPointPass
 
         private string NameOf(FunctionId test) => _module.Text(_module.Functions[test.Index].Name);
 
-        private void Print(string line)
+        private void Write(string text) => Write(Literal(text), Encoding.UTF8.GetByteCount(text));
+
+        private void Write(OperandId bytes, int length)
         {
-            FunctionId print = External("puts", [_text], false, _int);
-            Discard(print, [Passing(print, 0, Literal(line))]);
-            Flush();
+            TypeId size = _builder.Primitive(TypeKind.USize);
+            _f.CallStatement(_f.CallDirect(Writer(size), [bytes, _f.Const(_builder.IntConstant(size, length))]), SourceSpan.None);
         }
 
-        private void Flush()
+        private void WriteCount(LocalId count, int greatest)
         {
-            FunctionId flush = External("fflush", [_stream], false, _int);
-            Discard(flush, [_f.Const(_builder.NullConstant(_module.Params[_module.Functions[flush.Index].Params.Start].Type))]);
-        }
-
-        private OperandId Matches(OperandId left, OperandId right)
-        {
-            FunctionId compare = External("strcmp", [_text, _text], false, _int);
-            LocalId difference = Temp(_module.Functions[compare.Index].Return);
-            _f.Assign(_f.LocalPlace(difference), _f.CallDirect(compare, [Passing(compare, 0, left), Passing(compare, 1, right)]), SourceSpan.None);
-            return Compare(BinOp.Eq, Copy(difference), _f.Const(_builder.IntConstant(_body.Locals[difference.Index].Type, 0)));
-        }
-
-        private OperandId Argument(LocalId values, int position)
-        {
-            OperandId offset = _f.Const(_builder.IntConstant(_builder.Primitive(TypeKind.ISize), position));
-            LocalId slot = Temp(_arguments);
-            _f.Assign(_f.LocalPlace(slot), _f.Binop(BinOp.Add, ArithMode.Wrap, Copy(values), offset), SourceSpan.None);
-            var element = new TypeId(_module.Types[_arguments.Index].A);
-            OperandId raw = Compute(element, _f.Use(_f.Copy(_f.DerefPlace(slot))));
-            return Compute(_text, _f.Cast(CastKind.PtrPtr, ArithMode.Default, raw, _text));
-        }
-
-        private OperandId Passing(FunctionId function, int parameter, OperandId value)
-        {
-            TypeId expected = _module.Params[_module.Functions[function.Index].Params.Start + parameter].Type;
-            return IrTyper.OfOperand(_module, _body, value) == expected
-                ? value
-                : Compute(expected, _f.Cast(CastKind.PtrPtr, ArithMode.Default, value, expected));
-        }
-
-        private FunctionId External(string name, IReadOnlyList<TypeId> parameters, bool variadic, TypeId result)
-        {
-            for (int i = 0; i < _module.Functions.Count; i++)
+            int place = 1;
+            while (greatest / place >= Radix)
             {
-                FunctionDecl declared = _module.Functions[i];
-                if (declared.Linkage == LinkageKind.Extern && !declared.Origin.CName.IsNone && _module.Text(declared.Origin.CName) == name)
-                {
-                    return new FunctionId(i);
-                }
+                place *= Radix;
             }
 
-            var origin = Origin.FromLibrary(_module.Intern(CLibrary), _module.Intern(name));
-            List<ParamDecl> declarations = [.. parameters.Select((type, i) => new ParamDecl(_module.Intern("a" + i), type, ParamMode.Value))];
-            return _builder.DeclareFunction(ExternPrefix + name, name, SourceSpan.None, origin, declarations, variadic, result, CallConv.Default, LinkageKind.Extern, name, []);
+            for (; place > 1; place /= Radix)
+            {
+                BlockId shown = _f.NewBlock();
+                BlockId after = _f.NewBlock();
+                Branch(Compare(BinOp.Ge, Copy(count), Number(place)), shown, after);
+                _f.SetBlock(shown);
+                WriteDigit(count, place);
+                _f.Goto(after, SourceSpan.None);
+                _f.SetBlock(after);
+            }
+
+            WriteDigit(count, 1);
         }
 
-        private void Discard(FunctionId function, IReadOnlyList<OperandId> arguments)
+        private void WriteDigit(LocalId count, int place)
         {
-            LocalId ignored = Temp(_module.Functions[function.Index].Return);
-            _f.Assign(_f.LocalPlace(ignored), _f.CallDirect(function, arguments), SourceSpan.None);
+            OperandId shifted = Compute(_int, _f.Binop(BinOp.Div, ArithMode.Wrap, Copy(count), Number(place)));
+            OperandId digit = Compute(_int, _f.Binop(BinOp.Rem, ArithMode.Wrap, shifted, Number(Radix)));
+            TypeId offset = _builder.Primitive(TypeKind.ISize);
+            OperandId position = Compute(offset, _f.Cast(CastKind.IntInt, ArithMode.Wrap, digit, offset));
+            Write(Compute(_text, _f.Binop(BinOp.Add, ArithMode.Wrap, Literal(Digits), position)), 1);
+        }
+
+        private FunctionId Writer(TypeId size)
+        {
+            if (_module.FunctionsByKey.TryGetValue(IrTypes.LibcWriteStdoutKey, out FunctionId declared))
+            {
+                return declared;
+            }
+
+            List<ParamDecl> parameters =
+            [
+                new ParamDecl(_module.Intern("bytes"), _text, ParamMode.Value),
+                new ParamDecl(_module.Intern("length"), size, ParamMode.Value),
+            ];
+            Origin origin = Origin.Synthetic with { CName = _module.Intern(WriteName) };
+            return _builder.DeclareFunction(IrTypes.LibcWriteStdoutKey, WriteName, SourceSpan.None, origin, parameters, false, _builder.Primitive(TypeKind.Void), CallConv.Default, LinkageKind.Extern, WriteName, []);
+        }
+
+        private LocalId Argument(LocalId values, int position)
+        {
+            TypeId offsetType = _builder.Primitive(TypeKind.ISize);
+            TypeId u8 = _builder.Primitive(TypeKind.U8);
+            LocalId slot = Temp(_arguments);
+            _f.Assign(_f.LocalPlace(slot), _f.Binop(BinOp.Add, ArithMode.Wrap, Copy(values), _f.Const(_builder.IntConstant(offsetType, position))), SourceSpan.None);
+            var element = new TypeId(_module.Types[_arguments.Index].A);
+            OperandId pointer = Compute(element, _f.Use(_f.Copy(_f.DerefPlace(slot))));
+            OperandId start = Compute(_text, _f.Cast(CastKind.PtrPtr, ArithMode.Default, pointer, _text));
+            LocalId length = Temp(_int);
+            _f.Assign(_f.LocalPlace(length), _f.Use(Number(0)), SourceSpan.None);
+            BlockId scan = _f.NewBlock();
+            BlockId advance = _f.NewBlock();
+            BlockId done = _f.NewBlock();
+            _f.Goto(scan, SourceSpan.None);
+            _f.SetBlock(scan);
+            OperandId reached = Compute(offsetType, _f.Cast(CastKind.IntInt, ArithMode.Wrap, Copy(length), offsetType));
+            LocalId at = Temp(_text);
+            _f.Assign(_f.LocalPlace(at), _f.Binop(BinOp.Add, ArithMode.Wrap, start, reached), SourceSpan.None);
+            Branch(Compare(BinOp.Eq, _f.Copy(_f.DerefPlace(at)), _f.Const(_builder.IntConstant(u8, 0))), done, advance);
+            _f.SetBlock(advance);
+            Increment(length);
+            _f.Goto(scan, SourceSpan.None);
+            _f.SetBlock(done);
+            LocalId measured = Temp(_slice);
+            TypeId count = _builder.Primitive(TypeKind.I32);
+            OperandId items = Compute(count, _f.Cast(CastKind.IntInt, ArithMode.Wrap, Copy(length), count));
+            _f.Assign(_f.LocalPlace(measured), _f.Aggregate(_slice, [start, items]), SourceSpan.None);
+            return measured;
+        }
+
+        private OperandId Matches(LocalId argument, string expected)
+        {
+            TypeId count = _builder.Primitive(TypeKind.I32);
+            LocalId wanted = Temp(_slice);
+            _f.Assign(_f.LocalPlace(wanted), _f.Aggregate(_slice, [Literal(expected), _f.Const(_builder.IntConstant(count, Encoding.UTF8.GetByteCount(expected)))]), SourceSpan.None);
+            return Compute(_bool, _f.Intrinsic(IrTyper.TextEqlIntrinsic, [Copy(argument), Copy(wanted)]));
         }
 
         private OperandId Literal(string text) => _f.Const(_builder.BytesConstant(_text, Encoding.UTF8.GetBytes(text)));

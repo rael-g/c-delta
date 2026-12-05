@@ -22,7 +22,7 @@ internal sealed partial class CNames
     private readonly HashSet<string> _taken = [];
     private readonly HashSet<int> _contextFunctions;
 
-    public CNames(Module module)
+    public CNames(Module module, string packageName)
     {
         _contextFunctions = ContextFunctions(module);
         _enumNames = new string[module.Enums.Count];
@@ -97,7 +97,9 @@ internal sealed partial class CNames
         for (int i = 0; i < module.Functions.Count; i++)
         {
             FunctionDecl function = module.Functions[i];
-            string name = NameOf(module, function, byName[module.Text(function.Name)] > 1);
+            string name = module.Text(function.Key) == IrTypes.LibcWriteStdoutKey
+                ? CPrelude.LibcWriteStdout.Replace(CPrelude.PackageMarker, EscapePackage(packageName))
+                : NameOf(module, function, byName[module.Text(function.Name)] > 1);
             _functionNames[i] = name;
             _taken.Add(name);
         }

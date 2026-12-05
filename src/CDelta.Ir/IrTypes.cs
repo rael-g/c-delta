@@ -250,6 +250,8 @@ public static class IrTypes
     public static int[] CallTypeArgs(Module module, Rvalue call) =>
         call.Aux > 0 ? module.TypeLists[call.Aux - 1] : [];
 
+    public const string LibcWriteStdoutKey = "synthetic:libc.write_stdout";
+
     public static string Name(TypeKind kind) => kind switch
     {
         TypeKind.Void => "void",
