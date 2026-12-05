@@ -42,6 +42,12 @@ public static partial class Text
             return new StringSplitEnumerator { _remaining = value, _separator = separator, _current = "", _options = options };
         }
 
+        public bool EqualsIgnoreCase(string other) => CaseMapping.EqualsUpper(value, other);
+
+        public Result<string, AllocError> ToUpper(IAllocator allocator) => CaseMapping.Map(allocator, value, CaseTables.Mappings.Upper);
+
+        public Result<string, AllocError> ToLower(IAllocator allocator) => CaseMapping.Map(allocator, value, CaseTables.Mappings.Lower);
+
         public string TrimStart()
         {
             ReadOnlySpan<byte> bytes = value;

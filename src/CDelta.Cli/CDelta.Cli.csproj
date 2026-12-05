@@ -16,6 +16,7 @@
     <ProjectReference Include="..\CDelta.Driver\CDelta.Driver.csproj" />
     <ProjectReference Include="..\..\lib\corelib\CDelta.Corelib.csproj" ReferenceOutputAssembly="false" OutputItemType="CorelibAssembly" />
       <None Include="..\..\lib\std\**\*.cs" CopyToOutputDirectory="PreserveNewest" Link="lib/std/%(RecursiveDir)%(Filename)%(Extension)" />
+      <None Include="..\..\lib\std\Unicode\*.txt" CopyToOutputDirectory="PreserveNewest" Link="lib/std/Unicode/%(Filename)%(Extension)" />
 </ItemGroup>
 
   <Target Name="CopyCorelib" BeforeTargets="AssignTargetPaths">
