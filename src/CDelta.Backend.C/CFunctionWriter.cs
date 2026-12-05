@@ -418,11 +418,19 @@ internal sealed partial class CFunctionWriter(
 
     private TypeKind KindOf(TypeId type) => IrTypes.ScalarKind(module, type);
 
+    private bool IsUndefined(RvalueId id)
+    {
+        Rvalue value = _body.Rvalues[id.Index];
+        return value.Kind == RvalueKind.Use && _body.Operands[value.A.Index].Kind == OperandKind.Undef;
+    }
+
     private void WriteStatement(Statement statement)
     {
         Line(statement.Span);
         switch (statement.Kind)
         {
+            case StatementKind.Assign when IsUndefined(statement.Rvalue):
+                break;
             case StatementKind.Assign:
                 WriteAssign(statement);
                 break;
@@ -449,6 +457,10 @@ internal sealed partial class CFunctionWriter(
                     Statement("}");
                 }
 
+                break;
+            case StatementKind.FillUndef:
+                string filled = Place(statement.Place);
+                Statement("__builtin_memset(&(" + filled + "), " + AllocaFill + ", sizeof(" + filled + "));");
                 break;
             case StatementKind.TracePush:
                 state.UsesTrace = true;
@@ -1085,7 +1097,16 @@ internal sealed partial class CFunctionWriter(
                 Statement(destination + " = " + a + ".ptr;");
                 return;
             case CastKind.Bitcast:
-                Statement(destination + " = " + a + ";");
+                string reinterpreted = CTypes.Spell(module, names, IrTyper.OfOperand(module, _body, rvalue.A));
+                if (reinterpreted == cType)
+                {
+                    Statement(destination + " = " + a + ";");
+                }
+                else
+                {
+                    Statement("{ " + reinterpreted + " cd_from = " + a + "; __builtin_memcpy(&(" + destination + "), &cd_from, sizeof(" + destination + ")); }");
+                }
+
                 return;
             case CastKind.IntFloat when Emulated(KindOf(IrTyper.OfOperand(module, _body, rvalue.A))):
                 TypeKind wide = KindOf(IrTyper.OfOperand(module, _body, rvalue.A));

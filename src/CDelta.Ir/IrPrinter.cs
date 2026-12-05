@@ -885,6 +885,10 @@ public static partial class IrPrinter
             case StatementKind.TraceSave:
                 text.Append("trace.save %").Append(statement.Aux);
                 break;
+            case StatementKind.FillUndef:
+                text.Append("fill.undef ");
+                PrintPlace(module, body, statement.Place, text);
+                break;
             case StatementKind.TraceRestore:
                 text.Append("trace.restore %").Append(statement.Aux);
                 break;

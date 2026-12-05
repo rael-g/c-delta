@@ -57,6 +57,12 @@ internal sealed class FunctionSafety(Module module, Body body, Target target, bo
                 }
 
                 rewritten.Add(id);
+                if (checksOn && IsUndefined(statement))
+                {
+                    var fill = new Statement(StatementKind.FillUndef, statement.Place, RvalueId.None, OperandId.None, 0, StringId.None, statement.Span);
+                    body.Statements.Add(fill);
+                    rewritten.Add(new StatementId(body.Statements.Count - 1));
+                }
             }
 
             if (checksOn && block.Terminator is Terminator ending && !ending.Operand.IsNone)
@@ -76,6 +82,17 @@ internal sealed class FunctionSafety(Module module, Body body, Target target, bo
                 };
             }
         }
+    }
+
+    private bool IsUndefined(Statement statement)
+    {
+        if (statement.Kind != StatementKind.Assign)
+        {
+            return false;
+        }
+
+        Rvalue value = body.Rvalues[statement.Rvalue.Index];
+        return value.Kind == RvalueKind.Use && body.Operands[value.A.Index].Kind == OperandKind.Undef;
     }
 
     private void InsertEnumCheck(Statement statement, List<StatementId> sink)

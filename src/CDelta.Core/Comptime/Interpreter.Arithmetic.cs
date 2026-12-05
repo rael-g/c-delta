@@ -6,6 +6,7 @@ namespace CDelta.Core.Comptime;
 
 internal sealed partial class Interpreter
 {
+    private const string ResizingBitcast = "the two types differ in size";
     private const string DivisionByZero = "division by zero";
     private const int HalfSize = 2;
     private const int SingleSize = 4;
@@ -319,6 +320,8 @@ internal sealed partial class Interpreter
                 return FloatToInteger(ReadFloat(source, sourceType, span), target, rvalue.Mode, span);
             case CastKind.PtrInt or CastKind.IntPtr:
                 throw new ComptimeError(DiagnosticCode.CD4010, PointerToInteger, span);
+            case CastKind.Bitcast when SizeOf(sourceType) != size:
+                throw new ComptimeError(DiagnosticCode.CD2012, ResizingBitcast, span);
             case CastKind.PtrPtr or CastKind.Bitcast or CastKind.ErrorError:
                 return source;
             case CastKind.SlicePtr:

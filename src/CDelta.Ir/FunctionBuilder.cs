@@ -227,6 +227,9 @@ public sealed class FunctionBuilder(Module module, Body body)
     public void TraceRestore(LocalId local, SourceSpan span) =>
         Emit(new Statement(StatementKind.TraceRestore, PlaceId.None, RvalueId.None, OperandId.None, local.Index, StringId.None, span));
 
+    public void FillUndef(PlaceId place, SourceSpan span) =>
+        Emit(new Statement(StatementKind.FillUndef, place, RvalueId.None, OperandId.None, 0, StringId.None, span));
+
     public void Goto(BlockId target, SourceSpan span) =>
         Terminate(new Terminator(TermKind.Goto, OperandId.None, target, BlockId.None, IdRange.Empty, UnreachableMode.Default, span));
 

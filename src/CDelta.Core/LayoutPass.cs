@@ -37,6 +37,11 @@ public static class LayoutPass
             foreach (StatementId id in block.Statements)
             {
                 Statement statement = body.Statements[id.Index];
+                if (!statement.Rvalue.IsNone && Resizes(module, layouts, body, body.Rvalues[statement.Rvalue.Index]))
+                {
+                    diagnostics.Add(DiagnosticCode.CD2012, At(module, statement.Span));
+                }
+
                 if (statement.Rvalue.IsNone || body.Rvalues[statement.Rvalue.Index].Kind != RvalueKind.Addr)
                 {
                     continue;
@@ -44,12 +49,18 @@ public static class LayoutPass
 
                 if (TakesMisalignedField(module, layouts, body, body.Rvalues[statement.Rvalue.Index].Place))
                 {
-                    string path = statement.Span.IsNone ? module.Name : module.Sources[statement.Span.File.Index].FullPath;
-                    diagnostics.Add(DiagnosticCode.CD2008, new Location(path, statement.Span.Line, statement.Span.Column));
+                    diagnostics.Add(DiagnosticCode.CD2008, At(module, statement.Span));
                 }
             }
         }
     }
+
+    private static Location At(Module module, SourceSpan span) =>
+        new(span.IsNone ? module.Name : module.Sources[span.File.Index].FullPath, span.Line, span.Column);
+
+    private static bool Resizes(Module module, TypeLayouts layouts, Body body, Rvalue value) =>
+        value.Kind == RvalueKind.Cast && (CastKind)value.Op == CastKind.Bitcast
+        && layouts.Of(IrTyper.OfOperand(module, body, value.A)).Size != layouts.Of(value.Type).Size;
 
     private static bool TakesMisalignedField(Module module, TypeLayouts layouts, Body body, PlaceId id)
     {

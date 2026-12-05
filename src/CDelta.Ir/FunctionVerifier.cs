@@ -174,6 +174,14 @@ internal sealed class FunctionVerifier(Module module, ModuleStage stage, Functio
                 break;
             case StatementKind.TracePush:
                 break;
+            case StatementKind.FillUndef:
+                if (stage != ModuleStage.Final)
+                {
+                    Fail("fill.undef is only allowed in the final stage");
+                }
+
+                PlaceType(body, statement.Place);
+                break;
             default:
                 if (statement.Aux < 0 || statement.Aux >= body.Locals.Count)
                 {

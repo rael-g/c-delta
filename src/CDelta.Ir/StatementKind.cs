@@ -11,4 +11,5 @@ public enum StatementKind
     TracePush,
     TraceSave,
     TraceRestore,
+    FillUndef,
 }

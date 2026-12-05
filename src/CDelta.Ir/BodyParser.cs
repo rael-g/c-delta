@@ -114,6 +114,11 @@ internal sealed class BodyParser(
                 string message = cursor.ReadString();
                 _f.Check(kind, condition, message, SpanParser.Parse(cursor));
                 return;
+            case "fill.undef":
+                cursor.ReadWord();
+                PlaceId filled = ParsePlace(cursor);
+                _f.FillUndef(filled, SpanParser.Parse(cursor));
+                return;
             case "trace.push":
                 cursor.ReadWord();
                 _f.TracePush(SpanParser.Parse(cursor));

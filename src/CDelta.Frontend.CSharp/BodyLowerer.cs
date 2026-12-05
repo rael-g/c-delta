@@ -1659,6 +1659,13 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
             return LowerSpanFromReference(invocation, span);
         }
 
+        if (target is { Name: "SkipInit", ContainingType.Name: "Unsafe" } && target.ContainingType.ToDisplayString() == "System.Runtime.CompilerServices.Unsafe")
+        {
+            PlaceId skipped = PlaceOf(invocation.Arguments[0].Value);
+            _f.Assign(skipped, _f.Use(_f.Undef(IrTyper.OfPlace(_module, _body, skipped))), span);
+            return null;
+        }
+
         if (target.ContainingType.ToDisplayString() == "System.Runtime.CompilerServices.Unsafe" && LowerUnsafe(invocation, target, span) is { } raw)
         {
             return raw;
@@ -2322,6 +2329,12 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
             TypeId address = _builder.Primitive(TypeKind.USize);
             OperandId held = Emit(address, _f.Cast(CastKind.PtrInt, ArithMode.Default, LowerArgument(invocation.Arguments[0], span), address), span);
             return Emit(_builder.Primitive(TypeKind.Bool), _f.Binop(BinOp.Eq, ArithMode.Default, held, _f.Const(_builder.IntConstant(address, 0))), span);
+        }
+
+        if (target.Name == "BitCast")
+        {
+            TypeId reinterpreted = frontend.Types.Map(target.TypeArguments[1], location);
+            return Emit(reinterpreted, _f.Cast(CastKind.Bitcast, ArithMode.Default, LowerArgument(invocation.Arguments[0], span), reinterpreted), span);
         }
 
         if (target.Name == "AsPointer")
