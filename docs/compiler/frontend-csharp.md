@@ -9,7 +9,19 @@ published with NativeAOT, with Roslyn inside, that `cdc` calls through a C API (
 a session per project: open the project with its references, add, change or remove a document, and
 ask for the diagnostics of a document or for the IR of the package. The session keeps Roslyn's
 compilation and replaces only the syntax tree of a changed document, so a change rebinds only what
-it touches. The library loads no assembly at run time. The trimming warnings NativeAOT reports
+it touches. The library loads no assembly at run time.
+
+| Function | Meaning |
+|---|---|
+| `void* cdr_open(const char* lib, const char* project)` | a session over the project, with the corelib and std of `lib` |
+| `void cdr_change(void* session, const char* path, const char* text)` | adds the document or replaces its text |
+| `void cdr_remove(void* session, const char* path)` | removes the document |
+| `char* cdr_diagnostics(void* session, const char* path)` | the diagnostics of the document, or of the whole package when `path` is null, one per line in `cdc`'s format |
+| `char* cdr_ir(void* session)` | the IR of the package |
+| `void cdr_free(char* text)` | frees a text the library returned |
+| `void cdr_close(void* session)` | ends the session |
+
+Texts are UTF-8 and NUL-terminated. The trimming warnings NativeAOT reports
 inside Roslyn are accepted: CI compares the library's diagnostics and IR with the managed frontend's
 over the conformance sources (D251).
 

@@ -206,9 +206,9 @@ In this order, each step tested by the ones before it:
    `Unknown` of `TypeInfo`, the two bindings, `CDeltaInput`, the cache of a hook's output, `CD4016`,
    `CD4017`, `cdc generate` and the `CDeltaGenerate` target; `cdc lsp`; the SDK without the analyzer
    and the suppressor, `CS8509` in `NoWarn` and decided by `CD2001`; the library and the C program
-   of the spike in the repository as the start of `cdelta-roslyn` (D251), with a CI job that
-   publishes it and checks that its diagnostics and IR are byte identical to the managed
-   frontend's over the conformance sources.
+   of the spike in the repository as `src/CDelta.Roslyn` and the end to end case `roslyn` (D251,
+   D256), with the functions of the spike: `cdr_open`, `cdr_change`, `cdr_diagnostics` of the whole
+   package, `cdr_ir`, `cdr_free` and `cdr_close`.
 
 Accepted when: `sdk` and `cross` end to end cases pass; the std's tests pass in all modes on every
 tier 1 target, the aarch64 and Windows ones under their runners from a Linux host; a sample project
@@ -252,7 +252,8 @@ comptime interpreter, with the compilation hooks; `Diagnostics`, whose registry 
 `Toolchain`, `Driver` and `Cli`; `Frontend.C` over `clang-c/Index.h`; `Projection` and
 `Projection.CSharp`. Then `cdc` is native (D245).
 
-- The binary IR format, and `cdelta-roslyn` with the C API of the spike of M7, which `cdc` calls
+- The binary IR format, and `cdelta-roslyn` with the whole C API of
+  [compiler/frontend-csharp.md](compiler/frontend-csharp.md), which `cdc` calls
   for the binding and the IR of each package and `cdc lsp` for its sessions, published on a CI
   runner of each host OS, since NativeAOT compiles only for the OS it runs on.
 - The project file read by `cdc` itself

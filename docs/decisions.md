@@ -1036,6 +1036,26 @@ commands, and conformance and end to end ran one after the other. `Debug` and `R
 checks and the optimizer, so `ReleaseSafe` and `ReleaseSmall` move to the hosted level, by the rule
 that what grows moves to a later level.
 
+**D255. Strict C is one Clang build under ASan and UBSan, with the function sanitizer, and a GCC
+syntax check, both with `-Werror`.** Clang's sanitizers cover GCC's and add the check of calls
+through a function pointer of another type, so a second sanitized build would only cost time.
+Turning the checks fully on found backend defects, not defects of the check: functions called
+through pointers of another type in `dyn`, allocators and closures, a zero offset added to the null
+pointer of an empty slice, and `__int128` rejected by `-pedantic`. The backend calls only functions
+of the pointer's exact type, never offsets a null pointer, and names extension types through
+`__extension__` typedefs.
+
+**D256. `cdelta-roslyn` is the project `src/CDelta.Roslyn`, and the `roslyn` end to end case runs
+only at the hosted level.** Publishing takes about 60 s, more than an end to end case may take, so
+`eng/ci.sh --full` publishes it as a step and the case runs the C program; trimming changes only
+with Roslyn or the frontend, which the managed suite already checks before every push. Until `cdc`
+is native nothing else calls the library, so it has the spike's functions now and the rest of its
+API in M10.
+
+**D257. Builds that miss the same comptime result compute it once.** The six builds of the case
+mapping case started together and each computed the tables, so a lock beside the entry makes the
+others wait for the first and read its result.
+
 ## Repository
 
 **D201. Documents and code are in English.**

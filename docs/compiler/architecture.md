@@ -83,6 +83,7 @@ These are invariants, checked by project references (a forbidden reference does 
 | `src/CDelta.Projection` (M8) | `net10.0` | shared analyses of IR declarations for projections |
 | `src/CDelta.Projection.Zig` (M12) | CΔ | IR declarations to idiomatic Zig bindings |
 | `src/CDelta.Toolchain` | `net10.0` | C toolchain discovery and invocation, target triples |
+| `src/CDelta.Roslyn` | `net10.0`, NativeAOT | the library `cdelta-roslyn`: `Frontend.CSharp` and `Frontend.CSharp.Rules` behind the C API of [frontend-csharp.md](frontend-csharp.md) |
 | `src/CDelta.Driver` | `net10.0` | project model, pipeline, caches |
 | `src/CDelta.Cli` | `net10.0` | the `cdc` command |
 | `sdk/CDelta.Sdk` | | MSBuild SDK: props, targets, packaging of `cdc`, corelib, std |
@@ -201,6 +202,10 @@ The C import and object caches live in `obj/cdelta/` of the project, since their
 project's headers, sources and flags. Packages, fetched sources and comptime results live in the
 user's cache directory: they depend on nothing of the project, so every project and every clean
 build share them.
+
+A build that misses a comptime result takes an exclusive lock on `<key>.lock` beside it, which the
+system releases if the build dies, and reads the entry again once it holds the lock, so builds that
+need the same result at once compute it once.
 
 Every entry is written to a temporary file in its directory and renamed into place, so concurrent
 builds never read half an entry, and holds the SHA-256 of its contents, so a damaged entry is a

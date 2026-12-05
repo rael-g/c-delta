@@ -171,7 +171,7 @@ then the exit code `1`, written by `cd_report_error`. The error name table is al
 |---|---|
 | `bool` | `bool` |
 | `iN`, `uN` for 8 to 64 | `intN_t`, `uintN_t` |
-| `i128`, `u128` | `__int128`, `unsigned __int128` where the compiler has them; otherwise a struct of two `uint64_t` with helper functions |
+| `i128`, `u128` | `cd_i128` and `cd_u128`, declared `__extension__ typedef __int128 cd_i128;` and its unsigned form where the compiler has them; otherwise a struct of two `uint64_t` with helper functions |
 | `isize`, `usize` | `intptr_t`, `uintptr_t` |
 | `f16` | `_Float16` where available, otherwise a struct of `uint16_t` converted through helpers |
 | `f32`, `f64` | `float`, `double` |
@@ -225,8 +225,9 @@ reading of clang), on every build.
   by `__builtin_memset` with `0` and for `fill` with `0xAA`; `undef` writes nothing. The byte
   count is computed in `size_t` without a check: a count that overflows it is illegal behavior,
   like any stack overflow.
-- `slice(place, a, b)` is `{ base + a, b - a }`, where `base` is the slice's `ptr` or the array's
-  `e`.
+- `slice(place, a, b)` is `{ a == 0 ? base : base + a, b - a }`, where `base` is the slice's `ptr`
+  or the array's `e`: the empty slice has a null `ptr`, and adding even `0` to a null pointer is
+  undefined in C.
 
 ### Arithmetic
 
@@ -264,6 +265,10 @@ if (__builtin_expect(!(i < s.len), 0)) cd_panic_bounds(i, s.len, "Program.cs", 1
   are pointers.
 - `closure` calls pass the context first. `dyn` calls load the function from the table and pass
   `self` first.
+- A call through a function pointer always reaches a function of exactly the pointer's type, since
+  any other call is undefined in C: the function of a closure takes `void* ctx` and converts it in
+  its body, a table of `dyn` holds the thunks that take `void* self`, and the backend never casts a
+  function to another function type.
 - Calls of a function with linkage `c.macro` are written as a call of the macro name, as the bare
   name for a function with no parameters and the `template` form, or as the template with its
   arguments and the C spellings of the instance's type arguments substituted. A `ref` argument is written as the lvalue it points to, `(*t)`,
@@ -337,7 +342,7 @@ that file. A block it cannot resolve is printed as it came, followed by one line
 
 | Flag | Why |
 |---|---|
-| `-std=c11` | the generated C is C11, with compiler extensions guarded by feature tests |
+| `-std=c11` | the generated C is C11, with compiler extensions guarded by feature tests; an extension type is named once, by a `typedef` marked `__extension__`, so `-pedantic` accepts it |
 | `-fno-strict-aliasing` | CΔ allows reinterpreting memory through pointers, as C# does |
 | `-ffp-contract=off` | no fused multiply-add contraction, as C# |
 | `-fwrapv` is **not** used | `assume` relies on signed overflow being undefined |

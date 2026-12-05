@@ -65,11 +65,12 @@ The cases of one run share one comptime cache, whose key holds everything a resu
 
 ## Strict C
 
-CI compiles the C that each conformance case generated in its `Debug` build on the host, never a
-second build of it, with `-std=c11 -Wall -Wextra -Werror
--pedantic` (extensions allowed only behind feature tests), with Clang and with GCC, and runs it
-under UBSan and ASan, built with each of the two, in
-Debug mode. A sanitizer report on a program without illegal behavior is a backend bug.
+CI checks the C that each conformance case generated in its `Debug` build on the host, never a
+second build of it, with `-std=c11 -O0 -g -Wall -Wextra -Werror -pedantic` (extensions allowed only
+behind feature tests): GCC checks it with `-fsyntax-only`, and Clang builds it with
+`-fsanitize=address,undefined,function -fno-sanitize-recover=all` and runs it. Clang's sanitizers
+cover GCC's and add calls through a function pointer of another type, so one sanitized build is
+enough. A warning, or a sanitizer report on a program without illegal behavior, is a backend bug.
 
 ## Layouts
 
@@ -94,6 +95,7 @@ check on every real build.
 | `sdk-embed` | a package carries the files its sources embed |
 | `sdk-rejected` | a package that is not CΔ and an item outside the project directory are `CD0001` |
 | `sdk-defines` | the conditional symbols of a target through MSBuild |
+| `roslyn` | a C program opens a session of `cdelta-roslyn` on each conformance source, changes a document, and compares the diagnostics and the IR with the managed frontend's; hosted level only |
 | `ide` | a design-time build produces the import stubs and the hooks' sources, and `cdc lsp` publishes the CΔ diagnostics of a source with errors and updates them after an edit |
 
 Each case proves one thing, in its own directories, and takes at most 30 s in `dev`; a case that
