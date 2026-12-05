@@ -10,6 +10,7 @@ internal sealed partial class Interpreter
     private const int HalfSize = 2;
     private const int SingleSize = 4;
     private const uint ShiftCountMask = uint.MaxValue;
+    private const int NarrowBits = 32;
 
     private BigInteger ReadInteger(Value value, TypeId type, SourceSpan span)
     {
@@ -49,6 +50,11 @@ internal sealed partial class Interpreter
         if (op is >= BinOp.FAdd and <= BinOp.FRem or >= BinOp.FEq)
         {
             return FloatBinop(op, ReadFloat(left, operandType, span), ReadFloat(right, operandType, span), operandType);
+        }
+
+        if (NarrowBinop(rvalue, left, right, operandType, span) is { } narrow)
+        {
+            return narrow;
         }
 
         BigInteger x = ReadInteger(left, operandType, span);
@@ -100,6 +106,82 @@ internal sealed partial class Interpreter
             default:
                 return Scalars.Encode(x ^ y, size);
         }
+    }
+
+    private Value? NarrowBinop(Rvalue rvalue, Value left, Value right, TypeId operandType, SourceSpan span)
+    {
+        if (NarrowOperation((BinOp)rvalue.Op, operandType) is not { } operation || right.Size != left.Size)
+        {
+            return null;
+        }
+
+        RequireDefined(left, span);
+        RequireDefined(right, span);
+        long result = Compute(operation, rvalue.Mode, Scalars.Narrow(left.Bytes, operation.Signed), Scalars.Narrow(right.Bytes, operation.Signed), span);
+        return operation.Op >= BinOp.Eq ? Scalars.Flag(result != 0) : Scalars.Truncate(result, left.Size);
+    }
+
+    private NarrowOp? NarrowOperation(BinOp op, TypeId operandType)
+    {
+        TypeKind scalar = IrTypes.ScalarKind(_module, operandType);
+        if (!IrTypes.IsInteger(scalar) || op is not (BinOp.Add or BinOp.Sub or BinOp.Mul or >= BinOp.Eq and <= BinOp.Ge))
+        {
+            return null;
+        }
+
+        int width = IrTypes.BitWidth(scalar, _target);
+        bool signed = IrTypes.IsSigned(scalar, _target);
+        return width > NarrowBits || op == BinOp.Mul && !signed ? null : new NarrowOp(op, width, signed);
+    }
+
+    private static long Compute(NarrowOp operation, ArithMode mode, long x, long y, SourceSpan span) => operation.Op switch
+    {
+        BinOp.Eq => x == y ? 1 : 0,
+        BinOp.Ne => x != y ? 1 : 0,
+        BinOp.Lt => x < y ? 1 : 0,
+        BinOp.Le => x <= y ? 1 : 0,
+        BinOp.Gt => x > y ? 1 : 0,
+        BinOp.Ge => x >= y ? 1 : 0,
+        BinOp.Add => Checked(x + y, operation.Width, operation.Signed, mode, span),
+        BinOp.Sub => Checked(x - y, operation.Width, operation.Signed, mode, span),
+        _ => Checked(x * y, operation.Width, operation.Signed, mode, span),
+    };
+
+    private static long Checked(long result, int width, bool signed, ArithMode mode, SourceSpan span)
+    {
+        long limit = 1L << (signed ? width - 1 : width);
+        if (mode != ArithMode.Wrap && (result >= limit || result < (signed ? -limit : 0)))
+        {
+            throw new ComptimeError(DiagnosticCode.CD4007, IntegerOverflow, span);
+        }
+
+        return result;
+    }
+
+    private Value? NarrowCast(ArithMode mode, Value source, TypeId sourceType, TypeId targetType, int size, SourceSpan span)
+    {
+        if (NarrowConversion(sourceType, targetType) is not { } conversion)
+        {
+            return null;
+        }
+
+        RequireDefined(source, span);
+        return Scalars.Truncate(Checked(Scalars.Narrow(source.Bytes, conversion.FromSigned), conversion.Width, conversion.Signed, mode, span), size);
+    }
+
+    private (bool FromSigned, int Width, bool Signed)? NarrowConversion(TypeId sourceType, TypeId targetType)
+    {
+        TypeKind from = IrTypes.ScalarKind(_module, sourceType);
+        TypeKind to = IrTypes.ScalarKind(_module, targetType);
+        if (!IrTypes.IsInteger(from) || !IrTypes.IsInteger(to))
+        {
+            return null;
+        }
+
+        int width = IrTypes.BitWidth(to, _target);
+        return width > NarrowBits || IrTypes.BitWidth(from, _target) > NarrowBits
+            ? null
+            : (IrTypes.IsSigned(from, _target), width, IrTypes.IsSigned(to, _target));
     }
 
     private static int ShiftCount(BigInteger count, int width) => (int)((long)(count & ShiftCountMask) & (width - 1));
@@ -216,6 +298,8 @@ internal sealed partial class Interpreter
         int size = SizeOf(target);
         switch ((CastKind)rvalue.Op)
         {
+            case CastKind.IntInt when NarrowCast(rvalue.Mode, source, sourceType, target, size, span) is { } narrow:
+                return narrow;
             case CastKind.IntInt:
                 BigInteger number = ReadInteger(source, sourceType, span);
                 TypeKind to = IrTypes.ScalarKind(_module, target);

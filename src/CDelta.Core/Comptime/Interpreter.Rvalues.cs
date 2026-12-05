@@ -187,7 +187,7 @@ internal sealed partial class Interpreter
         TypeNode node = _module.Types[type.Index];
         if (node.Kind == TypeKind.Array)
         {
-            return Scalars.Encode(node.B, SliceLengthSize);
+            return Scalars.Truncate(node.B, SliceLengthSize);
         }
 
         return _memory.Read(address with { Offset = address.Offset + _target.PointerSize }, SliceLengthSize, span);

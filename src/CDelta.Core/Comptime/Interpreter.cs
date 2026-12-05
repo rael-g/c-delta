@@ -21,6 +21,8 @@ internal sealed partial class Interpreter
     private readonly Dictionary<int, Body> _checked = [];
     private readonly Dictionary<int, Allocation> _globals = [];
     private readonly Dictionary<int, Pointer> _byteConstants = [];
+    private readonly Dictionary<int, Value> _scalarConstants = [];
+    private int[] _sizes = [];
     private readonly Dictionary<string, int> _errorCodes = [];
     private readonly List<string> _errorNames = [];
     private readonly BuildFacts? _facts;
@@ -78,7 +80,7 @@ internal sealed partial class Interpreter
             _safety = caller;
             foreach (Allocation local in frame)
             {
-                local.Live = false;
+                _memory.Release(local);
             }
         }
     }
@@ -182,7 +184,7 @@ internal sealed partial class Interpreter
                     next = terminator.Then.Index;
                     break;
                 case TermKind.Branch:
-                    next = Truth(Operand(body, frame, terminator.Operand, terminator.Span), terminator.Span) ? terminator.Then.Index : terminator.Else.Index;
+                    next = Condition(body, frame, terminator.Operand, terminator.Span) ? terminator.Then.Index : terminator.Else.Index;
                     break;
                 case TermKind.Switch:
                     next = SwitchTarget(body, frame, terminator);
@@ -232,6 +234,8 @@ internal sealed partial class Interpreter
     {
         switch (statement.Kind)
         {
+            case StatementKind.Assign when AssignInPlace(body, frame, statement):
+                break;
             case StatementKind.Assign:
                 Value assigned = Rvalue(body, frame, statement.Rvalue, statement.Span);
                 (Pointer destination, _) = Place(body, frame, statement.Place, statement.Span);
@@ -242,7 +246,7 @@ internal sealed partial class Interpreter
                 Rvalue(body, frame, statement.Rvalue, statement.Span);
                 break;
             case StatementKind.Check:
-                if (!Truth(Operand(body, frame, statement.Operand, statement.Span), statement.Span))
+                if (!Condition(body, frame, statement.Operand, statement.Span))
                 {
                     throw new ComptimeError(DiagnosticCode.CD4007, _module.Text(statement.Message), statement.Span);
                 }
@@ -267,7 +271,23 @@ internal sealed partial class Interpreter
 
     private TypeKind Kind(TypeId type) => _module.Types[type.Index].Kind;
 
-    private int SizeOf(TypeId type) => _layouts.Of(type).Size;
+    private int SizeOf(TypeId type)
+    {
+        if (type.Index >= _sizes.Length)
+        {
+            Array.Resize(ref _sizes, Math.Max(_module.Types.Count, type.Index + 1));
+        }
+
+        int known = _sizes[type.Index];
+        if (known != 0)
+        {
+            return known - 1;
+        }
+
+        int size = _layouts.Of(type).Size;
+        _sizes[type.Index] = size + 1;
+        return size;
+    }
 
     private int AlignOf(TypeId type) => _layouts.Of(type).Alignment;
 }

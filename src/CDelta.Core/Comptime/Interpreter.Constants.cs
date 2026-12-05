@@ -17,7 +17,13 @@ internal sealed partial class Interpreter
             case ConstKind.Int:
             case ConstKind.Float:
             case ConstKind.Bool:
-                return Scalars.Encode((BigInteger)node.Value, size);
+                if (!_scalarConstants.TryGetValue(id.Index, out Value? scalar))
+                {
+                    scalar = Scalars.Encode((BigInteger)node.Value, size);
+                    _scalarConstants.Add(id.Index, scalar);
+                }
+
+                return scalar;
             case ConstKind.Type:
                 return _memory.TypeHandle((int)node.Value);
             case ConstKind.Function:
@@ -73,6 +79,13 @@ internal sealed partial class Interpreter
         var result = Value.Zero(size);
         switch (type.Kind)
         {
+            case TypeKind.Array when Kind(new TypeId(type.A)) == TypeKind.U8 && items.All(item => _module.Constants[item].Kind == ConstKind.Int):
+                for (int i = 0; i < items.Length; i++)
+                {
+                    result.Bytes[i] = (byte)_module.Constants[items[i]].Value;
+                }
+
+                break;
             case TypeKind.Array:
                 int elementSize = SizeOf(new TypeId(type.A));
                 for (int i = 0; i < items.Length; i++)

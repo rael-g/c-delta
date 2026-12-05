@@ -17,9 +17,9 @@ internal sealed class Allocation(int id, int size, AllocationKind kind)
 {
     public int Id { get; } = id;
 
-    public byte[] Data { get; } = new byte[size];
+    public byte[] Data { get; private set; } = new byte[size];
 
-    public bool[] Defined { get; } = new bool[size];
+    public bool[] Defined { get; private set; } = new bool[size];
 
     public AllocationKind Kind { get; } = kind;
 
@@ -28,6 +28,13 @@ internal sealed class Allocation(int id, int size, AllocationKind kind)
     public int Alignment { get; init; }
 
     public GlobalId Global { get; set; } = GlobalId.None;
+
+    public void Release()
+    {
+        Live = false;
+        Data = [];
+        Defined = [];
+    }
 }
 
 internal sealed class Memory(int pointerSize)
@@ -35,6 +42,8 @@ internal sealed class Memory(int pointerSize)
     private const string OutOfBounds = "access outside the memory of an allocation";
     private const string DeadAllocation = "access to memory that was released";
     private const string BadPointer = "use of a pointer that points to nothing";
+
+    private static readonly Allocation _released = new(-1, 0, AllocationKind.Frame) { Live = false };
 
     private readonly List<Allocation> _allocations = [];
     private readonly List<Pointer> _pointers = [];
@@ -56,6 +65,12 @@ internal sealed class Memory(int pointerSize)
         var allocation = new Allocation(_allocations.Count, size, AllocationKind.Heap) { Alignment = alignment };
         _allocations.Add(allocation);
         return allocation;
+    }
+
+    public void Release(Allocation local)
+    {
+        local.Release();
+        _allocations[local.Id] = _released;
     }
 
     public Allocation Get(int id) => _allocations[id];
@@ -136,9 +151,9 @@ internal sealed class Memory(int pointerSize)
     {
         Allocation allocation = Check(pointer, size, span);
         byte[] bytes = new byte[size];
-        bool[] defined = new bool[size];
         Array.Copy(allocation.Data, pointer.Offset, bytes, 0, size);
-        Array.Copy(allocation.Defined, pointer.Offset, defined, 0, size);
+        ReadOnlySpan<bool> held = allocation.Defined.AsSpan(pointer.Offset, size);
+        bool[]? defined = held.Contains(false) ? held.ToArray() : null;
         return new Value(bytes, defined);
     }
 
@@ -156,7 +171,7 @@ internal sealed class Memory(int pointerSize)
         }
 
         Array.Copy(value.Bytes, 0, allocation.Data, pointer.Offset, value.Size);
-        Array.Copy(value.Defined, 0, allocation.Defined, pointer.Offset, value.Size);
+        value.CopyDefinitionTo(allocation.Defined, pointer.Offset);
     }
 
     private Allocation Check(Pointer pointer, int size, SourceSpan span)

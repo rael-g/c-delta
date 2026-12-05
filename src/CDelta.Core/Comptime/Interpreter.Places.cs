@@ -105,6 +105,9 @@ internal sealed partial class Interpreter
         Operand operand = body.Operands[id.Index];
         switch (operand.Kind)
         {
+            case OperandKind.Copy when body.Places[operand.A] is { Base: PlaceBase.Local, Projections.Count: 0 } local:
+                Allocation slot = frame[local.Id];
+                return _memory.Read(new Pointer(slot.Id, 0), slot.Data.Length, span);
             case OperandKind.Copy:
                 (Pointer address, TypeId type) = Place(body, frame, new PlaceId(operand.A), span);
                 return _memory.Read(address, SizeOf(type), span);
