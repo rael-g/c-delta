@@ -332,6 +332,11 @@ public static class IrTyper
                         : IrTypes.InterfaceMethodSignature(module, new TypeId(module.Types[dynType.Index].A), r.Aux)?.Return ?? TypeId.None;
                 }
 
+                if (r.Callee == CalleeKind.New)
+                {
+                    return r.Type;
+                }
+
                 if (r.Callee == CalleeKind.Closure)
                 {
                     TypeId closureType = OfOperand(module, body, new OperandId(r.CalleeId));

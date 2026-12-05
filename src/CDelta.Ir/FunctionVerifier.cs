@@ -1000,6 +1000,11 @@ internal sealed class FunctionVerifier(Module module, ModuleStage stage, Functio
             return UnionCallType(body, r);
         }
 
+        if (r.Callee == CalleeKind.New)
+        {
+            return NewCallType(r);
+        }
+
         if (r.Callee == CalleeKind.Closure)
         {
             return ClosureCallType(body, r);
@@ -1021,6 +1026,17 @@ internal sealed class FunctionVerifier(Module module, ModuleStage stage, Functio
 
         CheckArguments(body, r, types, sig.Variadic);
         return sig.Return;
+    }
+
+    private TypeId NewCallType(Rvalue r)
+    {
+        if (stage != ModuleStage.Lowered || r.Type.IsNone || KindOf(r.Type) != TypeKind.Param || r.Args.Count != 0)
+        {
+            Fail("a new call outside Lowered, of a type that is not a type parameter, or with arguments");
+            return TypeId.None;
+        }
+
+        return r.Type;
     }
 
     private void CheckArguments(Body body, Rvalue r, List<TypeId> parameters, bool variadic)

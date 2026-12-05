@@ -572,6 +572,7 @@ public sealed partial class Instantiator
 
         var defaultCalls = new List<int>();
         var unionCalls = new List<(int Index, Rvalue Before)>();
+        var newCalls = new List<(int Index, SourceSpan Span)>();
         int count = body.Rvalues.Count;
         for (int i = 0; i < count; i++)
         {
@@ -596,6 +597,11 @@ public sealed partial class Instantiator
             {
                 unionCalls.Add((i, copy));
                 copy = copy with { Callee = CalleeKind.Direct, CalleeId = UnionDispatcher(source, rvalue).Index, Aux = 0 };
+            }
+
+            if (rvalue.Kind == RvalueKind.Call && rvalue.Callee == CalleeKind.New)
+            {
+                newCalls.Add((i, span));
             }
 
             if (rvalue.Kind == RvalueKind.ClosureMake)
@@ -655,6 +661,7 @@ public sealed partial class Instantiator
             body.Rvalues[index] = call with { Args = new IdRange(start, original.Args.Count + 1) };
         }
 
+        CopyNewCalls(body, newCalls);
         CopyDefaultReceivers(body, defaultCalls, insideDefault);
     }
 

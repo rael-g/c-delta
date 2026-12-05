@@ -517,6 +517,7 @@ internal sealed class BodyParser(
         string kind = cursor.ReadWord();
         FunctionId callee = FunctionId.None;
         OperandId indirect = OperandId.None;
+        TypeId created = TypeId.None;
         var typeArgs = new List<TypeId>();
         int constrainedRef = -1;
         ArithMode constrainedMode = ArithMode.Default;
@@ -542,6 +543,11 @@ internal sealed class BodyParser(
         {
             indirect = ParseOperand(cursor);
             constrainedRef = kind == "closure" ? 0 : cursor.ReadInt();
+        }
+        else if (kind == "new")
+        {
+            cursor.ExpectWord("param");
+            created = new ModuleBuilder(module).ParamType(cursor.ReadWord());
         }
         else if (kind == "constrained")
         {
@@ -594,6 +600,11 @@ internal sealed class BodyParser(
         if (kind == "union")
         {
             return _f.CallUnion(indirect, constrainedRef, arguments);
+        }
+
+        if (kind == "new")
+        {
+            return _f.CallNew(created);
         }
 
         if (kind == "closure")

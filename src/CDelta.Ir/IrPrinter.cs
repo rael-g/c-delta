@@ -1300,6 +1300,10 @@ public static partial class IrPrinter
                         text.Append('<').Append(string.Join(", ", constrainedArgs.Select(arg => TypeText(module, new TypeId(arg))))).Append('>');
                     }
                 }
+                else if (rvalue.Callee == CalleeKind.New)
+                {
+                    text.Append("new ").Append(TypeText(module, rvalue.Type));
+                }
                 else if (rvalue.Callee == CalleeKind.Closure)
                 {
                     text.Append("closure ");

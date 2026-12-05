@@ -823,6 +823,9 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
                 return TestPattern(isPattern.Pattern, PlaceOf(isPattern.Value), SpanOf(operation));
             case IObjectCreationOperation creation:
                 return LowerObjectCreation(creation);
+            case ITypeParameterObjectCreationOperation:
+                TypeId created = frontend.Types.Map(operation.Type!, location);
+                return Emit(created, _f.CallNew(created), SpanOf(operation));
             case IDefaultValueOperation when TypeMapper.IsNullable(operation.Type):
                 TypeId none = frontend.Types.Map(operation.Type!, location);
                 return Emit(none, _f.OptionalNone(new TypeId(_module.Types[none.Index].A)), SpanOf(operation));

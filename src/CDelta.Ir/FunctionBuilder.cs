@@ -143,6 +143,9 @@ public sealed class FunctionBuilder(Module module, Body body)
     public RvalueId CallClosure(OperandId closure, IReadOnlyList<OperandId> args) =>
         AddRvalue(Blank(RvalueKind.Call) with { Callee = CalleeKind.Closure, CalleeId = closure.Index, Args = AddArgs(args) });
 
+    public RvalueId CallNew(TypeId param) =>
+        AddRvalue(Blank(RvalueKind.Call) with { Callee = CalleeKind.New, Type = param });
+
     public RvalueId CallIndirect(OperandId callee, IReadOnlyList<OperandId> args) =>
         AddRvalue(Blank(RvalueKind.Call) with { Callee = CalleeKind.Indirect, CalleeId = callee.Index, Args = AddArgs(args) });
 

@@ -868,6 +868,16 @@ public sealed partial class CSharpFrontend : IBodyProvider
         }
     }
 
+    private void DeclareParameterlessConstructor(INamedTypeSymbol type)
+    {
+        if (type.TypeKind == Microsoft.CodeAnalysis.TypeKind.Struct
+            && type.OriginalDefinition.InstanceConstructors.FirstOrDefault(
+                constructor => constructor.Parameters.IsEmpty && !constructor.IsImplicitlyDeclared && !constructor.DeclaringSyntaxReferences.IsEmpty) is { } declared)
+        {
+            Declare(declared);
+        }
+    }
+
     private void DeclareImpls(INamedTypeSymbol type, StructId id)
     {
         Location location = type.Locations.FirstOrDefault() ?? Location.None;
@@ -875,6 +885,7 @@ public sealed partial class CSharpFrontend : IBodyProvider
         TypeListId typeArgs = type.IsGenericType
             ? Module.TypeList([.. TypeMapper.AllTypeArguments(type).Select(argument => _types.Map(argument, location).Index)])
             : TypeListId.None;
+        DeclareParameterlessConstructor(type);
         foreach (INamedTypeSymbol contract in type.AllInterfaces)
         {
             var methods = new List<ImplMethod>();

@@ -8,4 +8,5 @@ public enum CalleeKind
     Dyn,
     Union,
     Closure,
+    New,
 }
