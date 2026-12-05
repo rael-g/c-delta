@@ -5,7 +5,12 @@ using TypeKind = CDelta.Ir.TypeKind;
 
 namespace CDelta.Frontend.CSharp;
 
-internal sealed record FrameInfo(TypeId Type, Dictionary<ISymbol, int> Index);
+internal sealed record FrameInfo(TypeId Type, Dictionary<ISymbol, int> Index, FrameInfo? Enclosing)
+{
+    public const int EnclosingField = 0;
+
+    public bool Reaches(ISymbol symbol) => Index.ContainsKey(symbol) || Enclosing?.Reaches(symbol) == true;
+}
 
 internal sealed class ClosureFunctions(CSharpFrontend frontend)
 {

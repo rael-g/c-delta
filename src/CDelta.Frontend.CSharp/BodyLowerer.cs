@@ -53,6 +53,7 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
     private FrameInfo? _outerFrame;
     private LocalId _frameLocal = LocalId.None;
     private LocalId _ctxLocal = LocalId.None;
+    private const string EnclosingName = "enclosing";
     private bool _prologueDone;
     private readonly List<ISymbol> _frameSymbols = [];
 
@@ -1851,7 +1852,7 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
             throw new UnsupportedConstructException("a lambda inside a generic method is not supported yet", location);
         }
 
-        frame = CapturedFrame(flow.Syntax, location);
+        frame = CapturedFrame(flow.Syntax);
         string key = frontend.KeyOf(method) + "/lambda" + _lambdaCount++;
         return frontend.Closures.Lambda(lambda, key, location, _cfg.GetAnonymousFunctionControlFlowGraph(flow), frame);
     }
@@ -1918,17 +1919,16 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
                 && !symbol.DeclaringSyntaxReferences.Any(reference => nested.Span.Contains(reference.Span)));
     }
 
-    private FrameInfo? CapturedFrame(SyntaxNode syntax, Location location)
+    private FrameInfo? CapturedFrame(SyntaxNode syntax)
     {
-        ISymbol[] referenced = [.. _model.AnalyzeDataFlow(syntax)!.ReadInside.Concat(_model.AnalyzeDataFlow(syntax)!.WrittenInside)];
-        bool own = _ownFrame is not null && referenced.Any(symbol => _ownFrame.Index.ContainsKey(symbol));
-        bool outer = _outerFrame is not null && referenced.Any(symbol => _outerFrame.Index.ContainsKey(symbol));
-        if (own && outer)
+        DataFlowAnalysis analysis = _model.AnalyzeDataFlow(syntax)!;
+        ISymbol[] referenced = [.. analysis.ReadInside.Concat(analysis.WrittenInside)];
+        if (_ownFrame is not null && referenced.Any(_ownFrame.Index.ContainsKey))
         {
-            throw new UnsupportedConstructException("a lambda that captures variables of two enclosing functions is not supported yet", location);
+            return _ownFrame;
         }
 
-        return own ? _ownFrame : outer ? _outerFrame : null;
+        return _outerFrame is not null && referenced.Any(_outerFrame.Reaches) ? _outerFrame : null;
     }
 
     private void RegisterLocalFunction(IMethodSymbol localFunction, Location location)
@@ -1943,7 +1943,7 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
             return;
         }
 
-        FrameInfo? frame = CapturedFrame(localFunction.DeclaringSyntaxReferences[0].GetSyntax(), location);
+        FrameInfo? frame = CapturedFrame(localFunction.DeclaringSyntaxReferences[0].GetSyntax());
         string key = frontend.KeyOf(method) + "/" + localFunction.Name;
         frontend.Closures.Lambda(localFunction, key, location, _cfg.GetLocalFunctionControlFlowGraph(localFunction), frame);
     }
@@ -1961,12 +1961,40 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
             return Emit(pointer, _f.Addr(_f.LocalPlace(_frameLocal), true), span);
         }
 
-        if (ReferenceEquals(_outerFrame, frame))
+        if (_outerFrame is not null && Walk(candidate => ReferenceEquals(candidate, frame), span) is { } reached)
         {
-            return _f.Copy(_f.LocalPlace(_ctxLocal));
+            return _f.Copy(_f.LocalPlace(reached.Pointer));
         }
 
         throw new UnsupportedConstructException("a nested function is reached from outside the function that owns its captured variables", location);
+    }
+
+    private (FrameInfo Frame, LocalId Pointer)? Walk(Func<FrameInfo, bool> wanted, SourceSpan span)
+    {
+        int steps = 0;
+        FrameInfo? found = _outerFrame;
+        while (found is not null && !wanted(found))
+        {
+            found = found.Enclosing;
+            steps++;
+        }
+
+        if (found is null)
+        {
+            return null;
+        }
+
+        FrameInfo frame = _outerFrame!;
+        LocalId pointer = _ctxLocal;
+        for (; steps > 0; steps--)
+        {
+            frame = frame.Enclosing!;
+            LocalId next = NewTemp(_builder.Pointer(frame.Type, TypeFlags.None));
+            _f.Assign(_f.LocalPlace(next), _f.Use(_f.Copy(_f.Project(_f.DerefPlace(pointer), ProjectionKind.Field, FrameInfo.EnclosingField))), span);
+            pointer = next;
+        }
+
+        return (frame, pointer);
     }
 
     private PlaceId? CapturedPlace(ISymbol symbol)
@@ -1976,9 +2004,9 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
             return _f.Project(_f.LocalPlace(_frameLocal), ProjectionKind.Field, own);
         }
 
-        if (_outerFrame is not null && _outerFrame.Index.TryGetValue(symbol, out int outer))
+        if (_outerFrame is not null && Walk(candidate => candidate.Index.ContainsKey(symbol), frontend.SpanOf(method.Locations[0])) is { } reached)
         {
-            return _f.Project(_f.DerefPlace(_ctxLocal), ProjectionKind.Field, outer);
+            return _f.Project(_f.DerefPlace(reached.Pointer), ProjectionKind.Field, reached.Frame.Index[symbol]);
         }
 
         return null;
@@ -2017,6 +2045,12 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
         Location location = method.Locations[0];
         var fields = new List<FieldDecl>();
         var index = new Dictionary<ISymbol, int>(SymbolEqualityComparer.Default);
+        if (_outerFrame is not null)
+        {
+            TypeId enclosing = _builder.Pointer(_outerFrame.Type, TypeFlags.None);
+            fields.Add(new FieldDecl(_module.Intern(EnclosingName), enclosing, IdRange.Empty, FieldDecl.NoBits, FieldDecl.NoOffset, FieldDecl.NoBitOffset));
+        }
+
         foreach (ISymbol symbol in _frameSymbols)
         {
             ITypeSymbol type = symbol is ILocalSymbol local ? local.Type : ((IParameterSymbol)symbol).Type;
@@ -2026,7 +2060,7 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
 
         string key = frontend.KeyOf(method) + "/frame";
         StructId frameStruct = _builder.DeclareStruct(key, key, span, Origin.FromSource(_module.Intern("csharp")), fields, StructLayoutKind.C, 0, 0, []);
-        _ownFrame = new FrameInfo(_builder.StructType(frameStruct), index);
+        _ownFrame = new FrameInfo(_builder.StructType(frameStruct), index, _outerFrame);
         _frameLocal = _f.NewLocal("frame", _ownFrame.Type, LocalKind.User, span);
     }
 
@@ -2038,6 +2072,11 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
         }
 
         _f.Assign(_f.LocalPlace(_frameLocal), _f.Use(Zero(_ownFrame.Type, span)), span);
+        if (_ownFrame.Enclosing is not null)
+        {
+            _f.Assign(_f.Project(_f.LocalPlace(_frameLocal), ProjectionKind.Field, FrameInfo.EnclosingField), _f.Use(_f.Copy(_f.LocalPlace(_ctxLocal))), span);
+        }
+
         foreach (ISymbol symbol in _frameSymbols)
         {
             if (symbol is IParameterSymbol parameter)
