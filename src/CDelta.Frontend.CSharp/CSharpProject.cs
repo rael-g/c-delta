@@ -1,0 +1,88 @@
+using System.Collections.Immutable;
+using CDelta.Diagnostics;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.Diagnostics;
+
+namespace CDelta.Frontend.CSharp;
+
+/// <summary>The compilations of a package and its dependencies, kept while its documents change.</summary>
+public sealed class CSharpProject
+{
+    private readonly ImmutableArray<DiagnosticAnalyzer> _analyzers;
+    private readonly IReadOnlyList<SourcePackage> _dependencies;
+    private readonly List<CSharpCompilation> _compilations = [];
+    private readonly List<string> _dependencyErrors = [];
+    private readonly List<SourceInput> _sources;
+    private CSharpCompilation _compilation;
+
+    public CSharpProject(
+        IReadOnlyList<SourceInput> sources,
+        string corelibPath,
+        string packageName,
+        IReadOnlyList<string> preprocessorSymbols,
+        ImmutableArray<DiagnosticAnalyzer> analyzers,
+        IReadOnlyList<SourcePackage>? dependencies = null)
+    {
+        _analyzers = analyzers;
+        _dependencies = dependencies ?? [];
+        _sources = [.. sources];
+        MetadataReference corelib = MetadataReference.CreateFromFile(corelibPath);
+        var built = new Dictionary<string, CSharpCompilation>(StringComparer.Ordinal);
+        foreach (SourcePackage package in _dependencies)
+        {
+            CSharpCompilation dependency = CompilationFactory.Create(package.Sources, corelib, package.Name, preprocessorSymbols, package.References.Select(name => built[name]));
+            built.Add(package.Name, dependency);
+            _compilations.Add(dependency);
+            if (_dependencyErrors.Count == 0)
+            {
+                _dependencyErrors.AddRange(ErrorsOf(dependency, analyzers));
+            }
+        }
+
+        _compilation = CompilationFactory.Create(sources, corelib, packageName, preprocessorSymbols, _compilations);
+    }
+
+    /// <summary>Adds the document or replaces the text of the one with the same full path.</summary>
+    public void Change(SourceInput source)
+    {
+        int index = _sources.FindIndex(existing => existing.FullPath == source.FullPath);
+        if (index < 0)
+        {
+            _sources.Add(source);
+        }
+        else
+        {
+            _sources[index] = source;
+        }
+
+        _compilation = CompilationFactory.Replace(_compilation, source);
+    }
+
+    public CSharpFrontend Bind(DiagnosticBag diagnostics)
+    {
+        List<string> errors = _dependencyErrors.Count > 0 ? _dependencyErrors : ErrorsOf(_compilation, _analyzers);
+        return CSharpFrontend.Over(_compilation, _compilations, errors, _sources, _dependencies, diagnostics);
+    }
+
+    private static List<string> ErrorsOf(CSharpCompilation compilation, ImmutableArray<DiagnosticAnalyzer> analyzers)
+    {
+        ImmutableArray<Microsoft.CodeAnalysis.Diagnostic> all = analyzers.IsDefaultOrEmpty
+            ? compilation.GetDiagnostics()
+            : compilation.WithAnalyzers(analyzers).GetAllDiagnosticsAsync().GetAwaiter().GetResult();
+        return all
+            .Where(d => d.Severity == DiagnosticSeverity.Error && !d.IsSuppressed)
+            .OrderBy(d => d.Location.GetLineSpan().Path, StringComparer.Ordinal)
+            .ThenBy(d => d.Location.SourceSpan.Start)
+            .ThenBy(d => d.Id, StringComparer.Ordinal)
+            .Select(FormatBindingError)
+            .ToList();
+    }
+
+    private static string FormatBindingError(Microsoft.CodeAnalysis.Diagnostic diagnostic)
+    {
+        FileLinePositionSpan span = diagnostic.Location.GetLineSpan();
+        return span.Path + "(" + (span.StartLinePosition.Line + 1) + "," + (span.StartLinePosition.Character + 1) + "): error "
+            + diagnostic.Id + ": " + diagnostic.GetMessage(System.Globalization.CultureInfo.InvariantCulture);
+    }
+}

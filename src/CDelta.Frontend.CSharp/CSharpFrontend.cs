@@ -81,45 +81,32 @@ public sealed partial class CSharpFrontend : IBodyProvider
         IReadOnlyList<string> preprocessorSymbols,
         ImmutableArray<DiagnosticAnalyzer> analyzers,
         DiagnosticBag diagnostics,
-        IReadOnlyList<SourcePackage>? dependencies = null)
+        IReadOnlyList<SourcePackage>? dependencies = null) =>
+        new CSharpProject(sources, corelibPath, packageName, preprocessorSymbols, analyzers, dependencies).Bind(diagnostics);
+
+    internal static CSharpFrontend Over(
+        CSharpCompilation compilation,
+        IReadOnlyList<CSharpCompilation> compilations,
+        IReadOnlyList<string> errors,
+        IReadOnlyList<SourceInput> sources,
+        IReadOnlyList<SourcePackage> dependencies,
+        DiagnosticBag diagnostics)
     {
-        MetadataReference corelib = MetadataReference.CreateFromFile(corelibPath);
-        var built = new Dictionary<string, CSharpCompilation>(StringComparer.Ordinal);
-        var compilations = new List<CSharpCompilation>();
-        var errors = new List<string>();
-        foreach (SourcePackage package in dependencies ?? [])
-        {
-            CSharpCompilation dependency = CompilationFactory.Create(package.Sources, corelib, package.Name, preprocessorSymbols, package.References.Select(name => built[name]));
-            built.Add(package.Name, dependency);
-            compilations.Add(dependency);
-            errors.AddRange(ErrorsOf(dependency, analyzers));
-            if (errors.Count > 0)
-            {
-                break;
-            }
-        }
-
-        CSharpCompilation compilation = CompilationFactory.Create(sources, corelib, packageName, preprocessorSymbols, compilations);
-        compilations.Add(compilation);
-        if (errors.Count == 0)
-        {
-            errors.AddRange(ErrorsOf(compilation, analyzers));
-        }
-
-        var builder = new ModuleBuilder(new Module(packageName));
+        var builder = new ModuleBuilder(new Module(compilation.AssemblyName!));
         var frontend = new CSharpFrontend(compilation, builder, diagnostics)
         {
             BindingErrors = errors,
         };
         frontend._compilations.AddRange(compilations);
+        frontend._compilations.Add(compilation);
         builder.Module.Packages.Add(CDelta.Ir.Module.CorelibPackage);
-        foreach (SourcePackage package in dependencies ?? [])
+        for (int i = 0; i < dependencies.Count; i++)
         {
-            frontend._packages.Add(built[package.Name].Assembly, package.Name);
-            builder.Module.Packages.Add(package.Name);
+            frontend._packages.Add(compilations[i].Assembly, dependencies[i].Name);
+            builder.Module.Packages.Add(dependencies[i].Name);
         }
 
-        foreach (SourceInput source in (dependencies ?? []).SelectMany(package => package.Sources).Concat(sources))
+        foreach (SourceInput source in dependencies.SelectMany(package => package.Sources).Concat(sources))
         {
             frontend._sourceIds[source.FullPath] = builder.AddSource(source.FullPath, source.DisplayPath);
         }
@@ -145,27 +132,6 @@ public sealed partial class CSharpFrontend : IBodyProvider
 
     internal bool IsSourceAssembly(IAssemblySymbol assembly) =>
         _compilations.Any(compilation => SymbolEqualityComparer.Default.Equals(compilation.Assembly, assembly));
-
-    private static List<string> ErrorsOf(CSharpCompilation compilation, ImmutableArray<DiagnosticAnalyzer> analyzers)
-    {
-        ImmutableArray<Microsoft.CodeAnalysis.Diagnostic> all = analyzers.IsDefaultOrEmpty
-            ? compilation.GetDiagnostics()
-            : compilation.WithAnalyzers(analyzers).GetAllDiagnosticsAsync().GetAwaiter().GetResult();
-        return all
-            .Where(d => d.Severity == DiagnosticSeverity.Error && !d.IsSuppressed)
-            .OrderBy(d => d.Location.GetLineSpan().Path, StringComparer.Ordinal)
-            .ThenBy(d => d.Location.SourceSpan.Start)
-            .ThenBy(d => d.Id, StringComparer.Ordinal)
-            .Select(FormatBindingError)
-            .ToList();
-    }
-
-    private static string FormatBindingError(Microsoft.CodeAnalysis.Diagnostic diagnostic)
-    {
-        FileLinePositionSpan span = diagnostic.Location.GetLineSpan();
-        return span.Path + "(" + (span.StartLinePosition.Line + 1) + "," + (span.StartLinePosition.Character + 1) + "): error "
-            + diagnostic.Id + ": " + diagnostic.GetMessage(System.Globalization.CultureInfo.InvariantCulture);
-    }
 
     public IReadOnlyList<FunctionId> DeclareRoots(bool tests = false)
     {

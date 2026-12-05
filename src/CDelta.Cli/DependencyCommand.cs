@@ -1,3 +1,4 @@
+using CDelta.Diagnostics;
 using CDelta.Driver;
 using CDelta.Toolchain;
 

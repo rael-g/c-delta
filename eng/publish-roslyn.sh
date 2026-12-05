@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$root"
+
+case "$(uname -m)" in
+    aarch64) runtime=linux-arm64 ;;
+    *) runtime=linux-x64 ;;
+esac
+
+dotnet publish src/CDelta.Roslyn -c Release -r "$runtime" -o artifacts/roslyn

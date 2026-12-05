@@ -23,6 +23,7 @@
     <Project Path="src/CDelta.Frontend.CSharp.Rules/CDelta.Frontend.CSharp.Rules.csproj" />
     <Project Path="src/CDelta.Frontend.CSharp/CDelta.Frontend.CSharp.csproj" />
     <Project Path="src/CDelta.Ir/CDelta.Ir.csproj" />
+    <Project Path="src/CDelta.Roslyn/CDelta.Roslyn.csproj" />
     <Project Path="src/CDelta.Toolchain/CDelta.Toolchain.csproj" />
   </Folder>
   <Folder Name="/lib/">

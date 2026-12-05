@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <PublishAot>true</PublishAot>
+    <NativeLib>Shared</NativeLib>
+    <NativeBinaryPrefix></NativeBinaryPrefix>
+    <ILLinkTreatWarningsAsErrors>false</ILLinkTreatWarningsAsErrors>
+    <IlcTreatWarningsAsErrors>false</IlcTreatWarningsAsErrors>
+    <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <AssemblyName>cdelta-roslyn</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\CDelta.Frontend.CSharp\CDelta.Frontend.CSharp.csproj" />
+    <ProjectReference Include="..\CDelta.Frontend.CSharp.Rules\CDelta.Frontend.CSharp.Rules.csproj" />
+  </ItemGroup>
+
+</Project>

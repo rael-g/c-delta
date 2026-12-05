@@ -4,11 +4,16 @@ set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 export CDC="dotnet $root/artifacts/bin/CDelta.Cli/debug/cdc.dll"
 
+hosted_case=roslyn
+
 if [[ $# -gt 0 ]]; then
     cases=("$@")
 else
     cases=()
     for directory in "$root"/tests/e2e/*/; do
+        if [[ "$(basename "$directory")" == "$hosted_case" && -z "${CDELTA_FULL:-}" ]]; then
+            continue
+        fi
         cases+=("$(basename "$directory")")
     done
 fi

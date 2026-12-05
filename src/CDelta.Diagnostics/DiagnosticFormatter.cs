@@ -1,7 +1,6 @@
 using System.Text;
-using CDelta.Diagnostics;
 
-namespace CDelta.Driver;
+namespace CDelta.Diagnostics;
 
 public static class DiagnosticFormatter
 {

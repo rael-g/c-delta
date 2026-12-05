@@ -29,10 +29,10 @@ public static class CompilationFactory
         var trees = new List<SyntaxTree> { CSharpSyntaxTree.ParseText(GlobalUsings, parse, GlobalUsingsPath) };
         foreach (SourceInput source in sources)
         {
-            trees.Add(CSharpSyntaxTree.ParseText(source.Text, parse, source.FullPath));
+            trees.Add(Parse(source, parse));
         }
 
-        CSharpCompilationOptions options = new CSharpCompilationOptions(HasTopLevelStatements(trees) ? OutputKind.ConsoleApplication : OutputKind.DynamicallyLinkedLibrary)
+        CSharpCompilationOptions options = new CSharpCompilationOptions(KindOf(trees))
             .WithAllowUnsafe(true)
             .WithOverflowChecks(false)
             .WithNullableContextOptions(NullableContextOptions.Disable)
@@ -41,7 +41,22 @@ public static class CompilationFactory
         return CSharpCompilation.Create(assemblyName, trees, [corelib, .. dependencies.Select(dependency => dependency.ToMetadataReference())], options);
     }
 
-    private static bool HasTopLevelStatements(IReadOnlyList<SyntaxTree> trees) =>
+    internal static CSharpCompilation Replace(CSharpCompilation compilation, SourceInput source)
+    {
+        var parse = (CSharpParseOptions)compilation.SyntaxTrees[0].Options;
+        SyntaxTree tree = Parse(source, parse);
+        CSharpCompilation changed = compilation.SyntaxTrees.FirstOrDefault(existing => existing.FilePath == source.FullPath) is { } previous
+            ? compilation.ReplaceSyntaxTree(previous, tree)
+            : compilation.AddSyntaxTrees(tree);
+        return changed.WithOptions(changed.Options.WithOutputKind(KindOf(changed.SyntaxTrees)));
+    }
+
+    private static SyntaxTree Parse(SourceInput source, CSharpParseOptions options) => CSharpSyntaxTree.ParseText(source.Text, options, source.FullPath);
+
+    private static OutputKind KindOf(IEnumerable<SyntaxTree> trees) =>
+        HasTopLevelStatements(trees) ? OutputKind.ConsoleApplication : OutputKind.DynamicallyLinkedLibrary;
+
+    private static bool HasTopLevelStatements(IEnumerable<SyntaxTree> trees) =>
         trees.Any(tree => tree.GetRoot().ChildNodes().Any(node => node is Microsoft.CodeAnalysis.CSharp.Syntax.GlobalStatementSyntax));
 
     private static Dictionary<string, ReportDiagnostic> DiagnosticOptions()

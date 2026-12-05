@@ -17,6 +17,9 @@ touch "$CDELTA_CASE_TIMES"
 trap 'bash eng/slowest.sh "$CDELTA_CASE_TIMES"; rm -rf "$logs"' EXIT
 
 dotnet build CDelta.slnx
+if [[ -n "${CDELTA_FULL:-}" ]]; then
+    eng/publish-roslyn.sh
+fi
 
 tests/e2e/run.sh > "$logs/e2e" 2>&1 &
 cases=$!
