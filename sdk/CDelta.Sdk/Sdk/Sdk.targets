@@ -14,6 +14,14 @@
     <CompilerVisibleProperty Include="AllocationPanics" />
   </ItemGroup>
 
+  <Target Name="CDeltaSources" BeforeTargets="Restore;CDeltaImports"
+          Condition="'@(SourceReference)' != '' Or '@(ProjectReference)' != ''">
+    <Exec Command="dotnet &quot;$(CDeltaCdc)&quot; fetch &quot;$(MSBuildProjectFullPath)&quot;" IgnoreExitCode="true">
+      <Output TaskParameter="ExitCode" PropertyName="CDeltaExitCode" />
+    </Exec>
+    <Error Condition="'$(CDeltaExitCode)' != '0'" Text="cdc fetch exited with code $(CDeltaExitCode)" />
+  </Target>
+
   <Target Name="CDeltaImports" BeforeTargets="BeforeCompile;CoreCompile;CompileDesignTime"
           Inputs="@(Compile);$(MSBuildProjectFullPath);$(CDeltaCdc)"
           Outputs="$(CDeltaImportsDirectory).stamp">

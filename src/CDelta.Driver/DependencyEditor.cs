@@ -38,9 +38,9 @@ public sealed class DependencyEditor(IProcessRunner runner, Func<string, string?
 
     public DiagnosticBag Diagnostics { get; } = new();
 
-    public bool Add(string directory, string dependency, bool system, string? linkage, string? name)
+    public bool Add(string directory, string dependency, bool system, string? linkage, string? name, string? projectPath = null)
     {
-        if (Project(directory) is not { } project)
+        if (Project(directory, projectPath) is not { } project)
         {
             return false;
         }
@@ -56,7 +56,7 @@ public sealed class DependencyEditor(IProcessRunner runner, Func<string, string?
         }
 
         string full = Path.GetFullPath(dependency, directory);
-        string relative = Relative(directory, full);
+        string relative = Relative(Path.GetDirectoryName(project)!, full);
         if (Directory.Exists(full))
         {
             return AddDirectory(project, full, relative, linkage, name);
@@ -67,24 +67,23 @@ public sealed class DependencyEditor(IProcessRunner runner, Func<string, string?
             return Write(project, item, relative, []);
         }
 
-        int at = dependency.IndexOf(VersionSeparator);
-        if (at > 0 && !dependency.Contains('/'))
+        if (PackageOf(dependency) is { } package)
         {
-            return AddPackage(project, dependency[..at], dependency[(at + 1)..], linkage);
+            return AddPackage(project, package.Name, package.Version, linkage);
         }
 
         return Fail(project, dependency + " is not a package, a URL, a source file or a directory");
     }
 
-    public bool Remove(string directory, string dependency)
+    public bool Remove(string directory, string dependency, string? projectPath = null)
     {
-        if (Project(directory) is not { } project)
+        if (Project(directory, projectPath) is not { } project)
         {
             return false;
         }
 
         var document = XDocument.Load(project, LoadOptions.PreserveWhitespace);
-        string relative = Relative(directory, Path.GetFullPath(dependency, directory));
+        string relative = Relative(Path.GetDirectoryName(project)!, Path.GetFullPath(dependency, directory));
         List<XElement> matching =
         [
             .. document.Root!.Elements(ItemGroup).Elements()
@@ -170,8 +169,145 @@ public sealed class DependencyEditor(IProcessRunner runner, Func<string, string?
         return true;
     }
 
-    private string? Project(string directory)
+    public bool AddToFile(string directory, string file, string dependency, bool system, string? linkage)
     {
+        if (Program(directory, file) is not { } program)
+        {
+            return false;
+        }
+
+        if (linkage is not null)
+        {
+            return Reject(program, "a directive of a file-based program holds no Linkage");
+        }
+
+        var directives = FileDirectives.Load(program);
+        if (system)
+        {
+            if (!FoundByPkgConfig(dependency))
+            {
+                return Fail(program, "pkg-config does not find " + dependency);
+            }
+
+            directives.AddEntry(NativeLibraryItem, dependency);
+            directives.Save();
+            return true;
+        }
+
+        if (dependency.Contains(UrlMark, StringComparison.Ordinal))
+        {
+            return Reject(program, "a URL needs a project");
+        }
+
+        string full = Path.GetFullPath(dependency, directory);
+        string relative = Relative(Path.GetDirectoryName(program)!, full);
+        if (Directory.Exists(full))
+        {
+            if (Directory.GetFiles(full, ProjectPattern) is [var referenced])
+            {
+                directives.AddProject(Relative(Path.GetDirectoryName(program)!, referenced));
+            }
+            else
+            {
+                List<string> extensions = Extensions(full);
+                if (extensions.Any(_sourceItems.ContainsKey))
+                {
+                    return Reject(program, "a vendored library needs a project");
+                }
+
+                if (!extensions.Any(IsHeader))
+                {
+                    return Fail(program, relative + " holds no project file, C source or header");
+                }
+
+                directives.AddEntry(IncludeDirectory, relative);
+            }
+        }
+        else if (_sourceItems.TryGetValue(Path.GetExtension(dependency), out string? item) && (File.Exists(full) || dependency.Contains('*')))
+        {
+            if (!FileDirectives.Holds(item))
+            {
+                return Reject(program, "a " + item + " item needs a project");
+            }
+
+            directives.AddEntry(item, relative);
+        }
+        else if (PackageOf(dependency) is { } package)
+        {
+            directives.AddPackage(package.Name, package.Version);
+        }
+        else
+        {
+            return Fail(program, dependency + " is not a package, a source file or a directory");
+        }
+
+        directives.Save();
+        return true;
+    }
+
+    public bool RemoveFromFile(string directory, string file, string dependency)
+    {
+        if (Program(directory, file) is not { } program)
+        {
+            return false;
+        }
+
+        var directives = FileDirectives.Load(program);
+        if (!directives.Remove(dependency, Relative(Path.GetDirectoryName(program)!, Path.GetFullPath(dependency, directory))))
+        {
+            return Fail(program, "no directive of the file names " + dependency);
+        }
+
+        directives.Save();
+        return true;
+    }
+
+    private static List<string> Extensions(string directory) =>
+        [.. Directory.EnumerateFiles(directory, "*", SearchOption.AllDirectories).Select(Path.GetExtension).OfType<string>()];
+
+    private static bool IsHeader(string extension) => _headerExtensions.Contains(extension, StringComparer.OrdinalIgnoreCase);
+
+    private static (string Name, string Version)? PackageOf(string dependency)
+    {
+        int at = dependency.IndexOf(VersionSeparator);
+        return at > 0 && !dependency.Contains('/') ? (dependency[..at], dependency[(at + 1)..]) : null;
+    }
+
+    private bool FoundByPkgConfig(string name) =>
+        find(PkgConfigProgram) is { } program && runner.Run(program, ["--exists", name]).ExitCode == 0;
+
+    private string? Program(string directory, string file)
+    {
+        string full = Path.GetFullPath(file, directory);
+        if (File.Exists(full))
+        {
+            return full;
+        }
+
+        Fail(full, "the file does not exist");
+        return null;
+    }
+
+    private bool Reject(string path, string note)
+    {
+        Diagnostics.Add(DiagnosticCode.CD0011, new Location(path, 0, 0), new Note(null, note));
+        return false;
+    }
+
+    private string? Project(string directory, string? named)
+    {
+        if (named is not null)
+        {
+            string full = Path.GetFullPath(named, directory);
+            if (File.Exists(full))
+            {
+                return full;
+            }
+
+            Fail(full, "the project file does not exist");
+            return null;
+        }
+
         if (Directory.GetFiles(directory, ProjectPattern) is [var only])
         {
             return only;
@@ -183,7 +319,7 @@ public sealed class DependencyEditor(IProcessRunner runner, Func<string, string?
 
     private bool AddSystem(string project, string name, string? linkage)
     {
-        if (find(PkgConfigProgram) is not { } program || runner.Run(program, ["--exists", name]).ExitCode != 0)
+        if (!FoundByPkgConfig(name))
         {
             return Fail(project, "pkg-config does not find " + name);
         }
@@ -208,13 +344,13 @@ public sealed class DependencyEditor(IProcessRunner runner, Func<string, string?
             return Write(project, ProjectReference, Relative(Path.GetDirectoryName(project)!, referenced), [("Linkage", linkage)]);
         }
 
-        List<string> extensions = [.. Directory.EnumerateFiles(full, "*", SearchOption.AllDirectories).Select(Path.GetExtension).OfType<string>()];
+        List<string> extensions = Extensions(full);
         if (extensions.Any(_sourceItems.ContainsKey))
         {
             return Write(project, SourceReferenceItem, name ?? Path.GetFileName(full), [("Path", relative), ("Linkage", linkage)]);
         }
 
-        if (extensions.Any(extension => _headerExtensions.Contains(extension, StringComparer.OrdinalIgnoreCase)))
+        if (extensions.Any(IsHeader))
         {
             return Write(project, IncludeDirectory, relative, []);
         }

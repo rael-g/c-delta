@@ -12,6 +12,8 @@ internal static class DependencyCommand
     private const string LinkageOption = "--linkage";
     private const string NameOption = "--name";
     private const string SystemOption = "--system";
+    private const string ProjectOption = "--project";
+    private const string FileOption = "--file";
 
     private static readonly string[] _linkages = ["Static", "Dynamic", "System"];
 
@@ -21,6 +23,8 @@ internal static class DependencyCommand
         string? dependency = null;
         string? linkage = null;
         string? name = null;
+        string? project = null;
+        string? file = null;
         bool system = false;
         for (int i = 1; i < args.Length; i++)
         {
@@ -33,6 +37,14 @@ internal static class DependencyCommand
             else if (adding && argument == NameOption && valued)
             {
                 name = args[++i];
+            }
+            else if (argument == ProjectOption && valued && project is null && file is null)
+            {
+                project = args[++i];
+            }
+            else if (argument == FileOption && valued && project is null && file is null)
+            {
+                file = args[++i];
             }
             else if (adding && argument == SystemOption && valued && dependency is null)
             {
@@ -55,7 +67,13 @@ internal static class DependencyCommand
         }
 
         var editor = new DependencyEditor(runner, Environment.GetEnvironmentVariable, PathSearch.Find);
-        bool done = adding ? editor.Add(directory, dependency, system, linkage, name) : editor.Remove(directory, dependency);
+        bool done = (adding, file) switch
+        {
+            (true, null) => editor.Add(directory, dependency, system, linkage, name, project),
+            (false, null) => editor.Remove(directory, dependency, project),
+            (true, { } program) => editor.AddToFile(directory, program, dependency, system, linkage),
+            (false, { } program) => editor.RemoveFromFile(directory, program, dependency),
+        };
         foreach (CDelta.Diagnostics.Diagnostic item in editor.Diagnostics.Items)
         {
             Console.Error.WriteLine(DiagnosticFormatter.Format(item));

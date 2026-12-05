@@ -7,6 +7,8 @@ namespace CDelta.Cli;
 
 internal static class Program
 {
+    private const int Success = 0;
+    private const int CompileErrors = 1;
     private const int InvalidInvocation = 2;
     private const string DefaultTarget = "native";
     private const string DefaultMode = "Debug";
@@ -50,8 +52,13 @@ internal static class Program
                     Console.Error.WriteLine(DiagnosticFormatter.Format(item));
                 }
 
-                return 1;
+                return CompileErrors;
             }
+        }
+
+        if (command.Command == "fetch")
+        {
+            return Success;
         }
 
         var options = new CompilerOptions(

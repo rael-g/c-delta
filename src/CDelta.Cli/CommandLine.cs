@@ -21,6 +21,7 @@ internal sealed record CommandLine(
         + "[--toolchain name] [--option name=value] [--verbose] [--time] [--color mode] [-- args]\n"
         + "       cdc init [--lib]\n"
         + "       cdc symbolize [report] --output dir\n"
-        + "       cdc add <dependency> [--system] [--linkage l] [--name n]\n"
-        + "       cdc remove <name or path>";
+        + "       cdc fetch [project]\n"
+        + "       cdc add <dependency> [--system] [--project p | --file f.cs] [--linkage l] [--name n]\n"
+        + "       cdc remove <name or path> [--project p | --file f.cs]";
 }

@@ -65,3 +65,40 @@ for name in native/one.c 'native/*.s' headers ../lib/lib.csproj local shapes-1.0
     $CDC remove "$name"
 done
 diff "$work/original.csproj" app.csproj
+
+printf '#!/usr/bin/env cdc\nusing Std;\n' > tool.cs
+cp tool.cs "$work/original.cs"
+$CDC add --file tool.cs native/one.c
+$CDC add --file tool.cs 'native/*.c'
+$CDC add --file tool.cs headers
+$CDC add --file tool.cs ../lib
+$CDC add --file tool.cs Some.Package@1.2.3
+$CDC add --file tool.cs --system zlib
+
+grep -qxF '#:property CSource=native/one.c;native/*.c' tool.cs
+grep -qxF '#:property CIncludeDir=headers' tool.cs
+grep -qxF '#:project ../lib/lib.csproj' tool.cs
+grep -qxF '#:package Some.Package@1.2.3' tool.cs
+grep -qxF '#:property NativeLibrary=zlib' tool.cs
+test "$(head -1 tool.cs)" = '#!/usr/bin/env cdc'
+test "$(tail -1 tool.cs)" = 'using Std;'
+
+for dependency in vendored "file://$work/shapes-1.0.tar.gz" 'native/*.s'; do
+    set +e
+    $CDC add --file tool.cs "$dependency" > "$work/errors" 2>&1
+    status=$?
+    set -e
+    test "$status" = 1
+    grep -q 'error CD0011' "$work/errors"
+done
+
+for name in native/one.c 'native/*.c' headers ../lib/lib.csproj Some.Package zlib; do
+    $CDC remove --file tool.cs "$name"
+done
+diff "$work/original.cs" tool.cs
+
+cd "$work"
+$CDC add --project app/app.csproj app/headers
+grep -q '<CIncludeDir Include="headers" />' app/app.csproj
+$CDC remove --project app/app.csproj app/headers
+diff original.csproj app/app.csproj
