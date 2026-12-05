@@ -1,6 +1,6 @@
 namespace Std;
 
-public static class Text
+public static partial class Text
 {
     public static Result<string, TextError> FromUtf8(ReadOnlySpan<byte> bytes)
     {
