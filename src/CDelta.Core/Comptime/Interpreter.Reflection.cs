@@ -53,13 +53,25 @@ internal sealed partial class Interpreter
         FunctionPointer,
         Interface,
         Void,
+        Unknown,
     }
 
     private Value TypeInfoMember(string name, TypeId type, TypeId result, SourceSpan span)
     {
         TypeNode node = _module.Types[type.Index];
+        if (node.Kind == TypeKind.Unknown && name is not (IrTyper.TypeInfoKindIntrinsic or IrTyper.TypeInfoNameIntrinsic))
+        {
+            throw new ComptimeError(DiagnosticCode.CD4010, NoSuchMember, span);
+        }
+
         switch (name)
         {
+            case IrTyper.TypeInfoNamespaceIntrinsic:
+                return ByteSlice(System.Text.Encoding.UTF8.GetBytes(NamespaceOf(node)));
+            case IrTyper.TypeInfoPartialIntrinsic:
+                return Scalars.Encode(IsPartial(node) ? 1 : 0, 1);
+            case IrTyper.TypeInfoLocationIntrinsic:
+                return Location(result, SpanOfType(node));
             case IrTyper.TypeInfoFieldsIntrinsic:
                 return Described(result, FieldsOf(type));
             case IrTyper.TypeInfoMembersIntrinsic:
@@ -133,6 +145,7 @@ internal sealed partial class Interpreter
             {
                 [AttributesMember] = Attributed(SliceOfReflected(IrTyper.AttributeInfoKey), field.Attributes),
                 [NameMember] = ByteSlice(System.Text.Encoding.UTF8.GetBytes(_module.Text(field.Name))),
+                [LocationMember] = Location(SourceLocationType(), field.Span),
                 [OffsetMember] = Scalars.Encode(field.Offset, SliceLengthSize),
                 [TypeMember] = _memory.TypeHandle(IrSubstitution.FieldType(_module, node, i).Index),
             });
@@ -169,6 +182,7 @@ internal sealed partial class Interpreter
     {
         [AttributesMember] = Attributed(SliceOfReflected(IrTyper.AttributeInfoKey), IdRange.Empty),
         [NameMember] = ByteSlice(System.Text.Encoding.UTF8.GetBytes(name)),
+        [LocationMember] = Location(SourceLocationType(), null),
         [OffsetMember] = Scalars.Encode(offset, SliceLengthSize),
         [TypeMember] = _memory.TypeHandle(type.Index),
     };
@@ -224,6 +238,7 @@ internal sealed partial class Interpreter
             .. methods.Select(entry => new Dictionary<string, Value>
             {
                 [NameMember] = ByteSlice(System.Text.Encoding.UTF8.GetBytes(entry.Method.Name)),
+                [LocationMember] = Location(SourceLocationType(), entry.Method.Span),
                 [IsStaticMember] = Scalars.Encode(entry.Method.IsStatic ? 1 : 0, 1),
                 [ReturnTypeMember] = _memory.TypeHandle(entry.Method.Return.Index),
                 [ParametersMember] = ParametersOf(FieldType(info, ParametersMember), entry.Method),
@@ -318,12 +333,44 @@ internal sealed partial class Interpreter
         return items;
     }
 
+    private string NamespaceOf(TypeNode node)
+    {
+        StringId? space = node.Kind switch
+        {
+            TypeKind.Struct => _module.Structs[node.A].Namespace,
+            TypeKind.Enum => _module.Enums[node.A].Namespace,
+            TypeKind.Union => _module.Unions[node.A].Namespace,
+            TypeKind.Interface => _module.Interfaces[node.A].Namespace,
+            _ => null,
+        };
+        return space is { IsNone: false } named ? _module.Text(named) : string.Empty;
+    }
+
+    private bool IsPartial(TypeNode node) => node.Kind switch
+    {
+        TypeKind.Struct => _module.Structs[node.A].Partial,
+        TypeKind.Enum => _module.Enums[node.A].Partial,
+        TypeKind.Interface => _module.Interfaces[node.A].Partial,
+        _ => false,
+    };
+
+    private SourceSpan? SpanOfType(TypeNode node) => node.Kind switch
+    {
+        TypeKind.Struct => _host.IsConstructed(new StructId(node.A)) ? null : _module.Structs[node.A].Span,
+        TypeKind.Enum => _module.Enums[node.A].Span,
+        TypeKind.Union => _module.Unions[node.A].Span,
+        TypeKind.Interface => _module.Interfaces[node.A].Span,
+        _ => null,
+    };
+
     private IdRange AttributesOfType(TypeNode node) => node.Kind switch
     {
         TypeKind.Struct => _module.Structs[node.A].Attributes,
         TypeKind.Enum => _module.Enums[node.A].Attributes,
         _ => IdRange.Empty,
     };
+
+    private TypeId SourceLocationType() => new ModuleBuilder(_module).StructType(_module.StructsByKey[IrTyper.SourceLocationKey]);
 
     private TypeId SliceOfReflected(string key) => new ModuleBuilder(_module).SliceOf(new ModuleBuilder(_module).StructType(_module.StructsByKey[key]), true);
 
@@ -479,6 +526,7 @@ internal sealed partial class Interpreter
         TypeKind.Fn => ReflectedKind.FunctionPointer,
         TypeKind.Interface or TypeKind.Dyn => ReflectedKind.Interface,
         TypeKind.Void => ReflectedKind.Void,
+        TypeKind.Unknown => ReflectedKind.Unknown,
         _ when IrTypes.IsInteger(kind) => ReflectedKind.Int,
         _ => throw new ComptimeError(DiagnosticCode.CD4010, NoSuchMember, span),
     };
@@ -493,6 +541,10 @@ internal sealed partial class Interpreter
                 return SimpleName(_module.Text(_module.Enums[node.A].Name));
             case TypeKind.Union:
                 return SimpleName(_module.Text(_module.Unions[node.A].Name));
+            case TypeKind.Interface:
+                return SimpleName(_module.Text(_module.Interfaces[node.A].Name));
+            case TypeKind.Unknown:
+                return _module.Strings[node.A];
             case TypeKind.Array:
                 return string.Empty;
             case TypeKind.Bool:

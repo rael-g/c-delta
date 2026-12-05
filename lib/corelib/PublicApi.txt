@@ -30,6 +30,8 @@ CDelta.Passing.Ref = 1
 CDelta.Passing.Value = 0
 CDelta.Result<System.Span<byte>> CDelta.IAllocator.Alloc(nuint size, nuint alignment)
 CDelta.Result<System.Span<byte>> CDelta.IAllocator.Resize(System.Span<byte> memory, nuint size, nuint alignment)
+CDelta.Severity.Error = 2
+CDelta.Severity.Warning = 1
 CDelta.TypeKind.Array = 5
 CDelta.TypeKind.Bool = 0
 CDelta.TypeKind.Delegate = 11
@@ -44,6 +46,7 @@ CDelta.TypeKind.Result = 10
 CDelta.TypeKind.Span = 4
 CDelta.TypeKind.Struct = 6
 CDelta.TypeKind.Union = 8
+CDelta.TypeKind.Unknown = 15
 CDelta.TypeKind.Void = 14
 System.AttributeTargets.All = System.AttributeTargets.Assembly | System.AttributeTargets.Module | System.AttributeTargets.Class | System.AttributeTargets.Struct | System.AttributeTargets.Enum | System.AttributeTargets.Constructor | System.AttributeTargets.Method | System.AttributeTargets.Property | System.AttributeTargets.Field | System.AttributeTargets.Event | System.AttributeTargets.Interface | System.AttributeTargets.Parameter | System.AttributeTargets.Delegate | System.AttributeTargets.ReturnValue | System.AttributeTargets.GenericParameter
 System.AttributeTargets.Assembly = 1
@@ -118,6 +121,7 @@ public CDelta.CFlexibleAttribute.CFlexibleAttribute(string name, System.Type ele
 public CDelta.CMacroAttribute.CMacroAttribute()
 public CDelta.CMacroAttribute.CMacroAttribute(string template)
 public CDelta.CNameAttribute.CNameAttribute(string name)
+public CDelta.CompilationHookAttribute.CompilationHookAttribute()
 public CDelta.CompileErrorAtCallerAttribute.CompileErrorAtCallerAttribute()
 public CDelta.ComptimeAttribute.ComptimeAttribute()
 public CDelta.ComptimeQuotaAttribute.ComptimeQuotaAttribute(int branches)
@@ -184,6 +188,8 @@ public System.Nullable<T>.Nullable(T value)
 public System.ParamArrayAttribute.ParamArrayAttribute()
 public System.Range.Range(System.Index start, System.Index end)
 public System.ReadOnlySpan<CDelta.MethodInfo> CDelta.TypeInfo.Implementation(System.Type interfaceType)
+public System.ReadOnlySpan<CDelta.ReferenceInfo> CDelta.Compilation.References(CDelta.MethodInfo method)
+public System.ReadOnlySpan<CDelta.ReferenceInfo> CDelta.Compilation.References(CDelta.TypeInfo type)
 public System.ReadOnlySpan<T> System.ReadOnlySpan<T>.Slice(int start)
 public System.ReadOnlySpan<T> System.ReadOnlySpan<T>.Slice(int start, int length)
 public System.ReadOnlySpan<T>.Enumerator System.ReadOnlySpan<T>.GetEnumerator()
@@ -369,6 +375,7 @@ public enum CDelta.Endian
 public enum CDelta.InterruptKind
 public enum CDelta.Os
 public enum CDelta.Passing
+public enum CDelta.Severity
 public enum CDelta.TypeKind
 public enum System.AttributeTargets
 public enum System.Runtime.InteropServices.CallingConvention
@@ -413,11 +420,16 @@ public nuint System.Runtime.InteropServices.CULong.Value { get; }
 public object
 public object.Object()
 public readonly CDelta.Passing CDelta.ParameterInfo.Passing
+public readonly CDelta.SourceLocation CDelta.FieldInfo.Location
+public readonly CDelta.SourceLocation CDelta.MethodInfo.Location
+public readonly CDelta.SourceLocation CDelta.ReferenceInfo.Location
+public readonly CDelta.SourceLocation CDelta.TypeInfo.Location
 public readonly CDelta.TypeInfo CDelta.ArgumentInfo.Type
 public readonly CDelta.TypeInfo CDelta.AttributeInfo.Type
 public readonly CDelta.TypeInfo CDelta.FieldInfo.Type
 public readonly CDelta.TypeInfo CDelta.MethodInfo.ReturnType
 public readonly CDelta.TypeInfo CDelta.ParameterInfo.Type
+public readonly CDelta.TypeInfo CDelta.ReferenceInfo.Within
 public readonly CDelta.TypeKind CDelta.TypeInfo.Kind
 public readonly System.ReadOnlySpan<CDelta.ArgumentInfo> CDelta.AttributeInfo.Arguments
 public readonly System.ReadOnlySpan<CDelta.ArgumentInfo> CDelta.AttributeInfo.NamedArguments
@@ -428,20 +440,29 @@ public readonly System.ReadOnlySpan<CDelta.AttributeInfo> CDelta.ParameterInfo.A
 public readonly System.ReadOnlySpan<CDelta.AttributeInfo> CDelta.TypeInfo.Attributes
 public readonly System.ReadOnlySpan<CDelta.EnumMemberInfo> CDelta.TypeInfo.Members
 public readonly System.ReadOnlySpan<CDelta.FieldInfo> CDelta.TypeInfo.Fields
+public readonly System.ReadOnlySpan<CDelta.InputInfo> CDelta.Compilation.Inputs
 public readonly System.ReadOnlySpan<CDelta.MethodInfo> CDelta.TypeInfo.Methods
 public readonly System.ReadOnlySpan<CDelta.ParameterInfo> CDelta.MethodInfo.Parameters
+public readonly System.ReadOnlySpan<CDelta.TypeInfo> CDelta.Compilation.Types
 public readonly System.ReadOnlySpan<CDelta.TypeInfo> CDelta.TypeInfo.TypeArguments
 public readonly System.ReadOnlySpan<byte> CDelta.ArgumentInfo.Name
 public readonly System.ReadOnlySpan<byte> CDelta.EnumMemberInfo.Name
 public readonly System.ReadOnlySpan<byte> CDelta.FieldInfo.Name
+public readonly System.ReadOnlySpan<byte> CDelta.InputInfo.Contents
+public readonly System.ReadOnlySpan<byte> CDelta.InputInfo.Path
 public readonly System.ReadOnlySpan<byte> CDelta.MethodInfo.Name
 public readonly System.ReadOnlySpan<byte> CDelta.ParameterInfo.Name
+public readonly System.ReadOnlySpan<byte> CDelta.SourceLocation.Path
 public readonly System.ReadOnlySpan<byte> CDelta.TypeInfo.Name
+public readonly System.ReadOnlySpan<byte> CDelta.TypeInfo.Namespace
 public readonly bool CDelta.MethodInfo.IsStatic
 public readonly bool CDelta.ParameterInfo.IsComptime
 public readonly bool CDelta.TypeInfo.Flags
+public readonly bool CDelta.TypeInfo.Partial
 public readonly bool CDelta.TypeInfo.Signed
 public readonly int CDelta.FieldInfo.Offset
+public readonly int CDelta.SourceLocation.Column
+public readonly int CDelta.SourceLocation.Line
 public readonly int CDelta.TypeInfo.Alignment
 public readonly int CDelta.TypeInfo.Length
 public readonly int CDelta.TypeInfo.Size
@@ -449,10 +470,14 @@ public readonly int System.Text.Rune.Value
 public readonly long CDelta.EnumMemberInfo.Value
 public readonly readonly struct CDelta.ArgumentInfo
 public readonly readonly struct CDelta.AttributeInfo
+public readonly readonly struct CDelta.Compilation
 public readonly readonly struct CDelta.EnumMemberInfo
 public readonly readonly struct CDelta.FieldInfo
+public readonly readonly struct CDelta.InputInfo
 public readonly readonly struct CDelta.MethodInfo
 public readonly readonly struct CDelta.ParameterInfo
+public readonly readonly struct CDelta.ReferenceInfo
+public readonly readonly struct CDelta.SourceLocation
 public readonly readonly struct CDelta.TypeInfo
 public readonly readonly struct System.Index
 public readonly readonly struct System.Range
@@ -473,6 +498,7 @@ public sealed class CDelta.BitsAttribute
 public sealed class CDelta.CFlexibleAttribute
 public sealed class CDelta.CMacroAttribute
 public sealed class CDelta.CNameAttribute
+public sealed class CDelta.CompilationHookAttribute
 public sealed class CDelta.CompileErrorAtCallerAttribute
 public sealed class CDelta.ComptimeAttribute
 public sealed class CDelta.ComptimeQuotaAttribute
@@ -743,10 +769,12 @@ public string[] CDelta.ImportAttribute.Defines { get; set; }
 public string[] CDelta.ImportAttribute.IncludeDirs { get; set; }
 public string[] CDelta.ImportAttribute.Only { get; set; }
 public string[] System.Runtime.CompilerServices.InterpolatedStringHandlerArgumentAttribute.Arguments { get; }
+public struct CDelta.DiagnosticOutput
 public struct CDelta.Error
 public struct CDelta.Result
 public struct CDelta.Result<T, E> where E : struct, System.Enum
 public struct CDelta.Result<T>
+public struct CDelta.SourceOutput
 public struct CDelta.Void
 public struct System.Collections.Generic.EqualityComparer<T> : interface System.Collections.Generic.IEqualityComparer<T>
 public struct System.Int128 : interface System.Numerics.IBinaryInteger<System.Int128>, interface System.Numerics.INumber<System.Int128>, interface System.Numerics.INumberBase<System.Int128>, interface System.Numerics.IAdditionOperators<System.Int128, System.Int128, System.Int128>, interface System.Numerics.ISubtractionOperators<System.Int128, System.Int128, System.Int128>, interface System.Numerics.IMultiplyOperators<System.Int128, System.Int128, System.Int128>, interface System.Numerics.IDivisionOperators<System.Int128, System.Int128, System.Int128>, interface System.Numerics.IEqualityOperators<System.Int128, System.Int128, bool>, interface System.Numerics.IAdditiveIdentity<System.Int128, System.Int128>, interface System.Numerics.IMultiplicativeIdentity<System.Int128, System.Int128>, interface System.Numerics.IComparisonOperators<System.Int128, System.Int128, bool>
@@ -804,5 +832,7 @@ public virtual void System.Action<in T1, in T2, in T3>.Invoke(T1 arg1, T2 arg2, 
 public virtual void System.Action<in T1, in T2>.Invoke(T1 arg1, T2 arg2)
 public virtual void System.Action<in T>.Invoke(T arg)
 public void
+public void CDelta.DiagnosticOutput.Report(System.ReadOnlySpan<byte> id, CDelta.Severity severity, CDelta.SourceLocation location, System.ReadOnlySpan<byte> message)
+public void CDelta.SourceOutput.Add(System.ReadOnlySpan<byte> name, System.ReadOnlySpan<byte> source)
 void CDelta.IAllocator.Free(System.ReadOnlySpan<byte> memory)
 void System.IDisposable.Dispose()

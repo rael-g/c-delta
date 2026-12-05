@@ -34,25 +34,37 @@ internal sealed partial class TypeMapper
 
     private TypeId AttributeType(INamedTypeSymbol type, Location location)
     {
-        INamedTypeSymbol definition = type.OriginalDefinition;
-        if (!_attributeStructs.TryGetValue(definition, out StructId id))
+        StructId id = FieldlessOf(type.OriginalDefinition);
+        return builder.StructType(id, [.. type.TypeArguments.Select(argument => Map(argument, location))]);
+    }
+
+    private StructId FieldlessOf(INamedTypeSymbol definition)
+    {
+        if (_attributeStructs.TryGetValue(definition, out StructId existing))
         {
-            Module module = builder.Module;
-            id = builder.BeginStruct(
-                KeyFor(definition),
-                definition.ToDisplayString(_nameFormat),
-                spanOf(definition.Locations.FirstOrDefault(item => item.IsInSource) ?? Location.None),
-                Origin.FromSource(module.Intern(Language)),
-                StructLayoutKind.C,
-                0,
-                0,
-                []);
-            _attributeStructs.Add(definition, id);
-            builder.SetStructTypeParams(id, [.. definition.TypeParameters.Select(parameter => parameter.Name)]);
-            builder.DefineFields(id, []);
+            return existing;
         }
 
-        return builder.StructType(id, [.. type.TypeArguments.Select(argument => Map(argument, location))]);
+        Module module = builder.Module;
+        StructId id = builder.BeginStruct(
+            KeyFor(definition),
+            definition.ToDisplayString(_nameFormat),
+            spanOf(definition.Locations.FirstOrDefault(item => item.IsInSource) ?? Location.None),
+            Origin.FromSource(module.Intern(Language)),
+            StructLayoutKind.C,
+            0,
+            0,
+            []);
+        _attributeStructs.Add(definition, id);
+        builder.SetStructTypeParams(id, [.. definition.TypeParameters.Select(parameter => parameter.Name)]);
+        builder.DefineFields(id, []);
+        module.Structs[id.Index] = module.Structs[id.Index] with { Namespace = NamespaceOf(definition), Partial = IsPartial(definition) };
+        if (definition.IsStatic)
+        {
+            _structs.Add(definition, id);
+        }
+
+        return id;
     }
 
     private ConstId AttributeConstant(TypedConstant argument, Location location)

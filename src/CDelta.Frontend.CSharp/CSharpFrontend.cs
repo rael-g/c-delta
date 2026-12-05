@@ -224,6 +224,11 @@ public sealed partial class CSharpFrontend : IBodyProvider
             return new BodyLowerer(this, region.Lambda, null, region).Lower();
         }
 
+        if (HasErrors(function))
+        {
+            return null;
+        }
+
         if (_symbols[function.Index] is { } member && BodyLowerer.IsEqualityComparer(member.ContainingType))
         {
             return ComparerBodies.Lower(Module, function, member);

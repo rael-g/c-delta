@@ -328,7 +328,8 @@ internal sealed partial class Interpreter
             case IrTyper.TypeInfoKindIntrinsic or IrTyper.TypeInfoNameIntrinsic or IrTyper.TypeInfoSizeIntrinsic
                 or IrTyper.TypeInfoAlignmentIntrinsic or IrTyper.TypeInfoSignedIntrinsic or IrTyper.TypeInfoElementIntrinsic
                 or IrTyper.TypeInfoFieldsIntrinsic or IrTyper.TypeInfoMembersIntrinsic or IrTyper.TypeInfoTypeArgumentsIntrinsic or IrTyper.TypeInfoAttributesIntrinsic
-                or IrTyper.TypeInfoMethodsIntrinsic or IrTyper.TypeInfoFlagsIntrinsic or IrTyper.TypeInfoLengthIntrinsic:
+                or IrTyper.TypeInfoMethodsIntrinsic or IrTyper.TypeInfoFlagsIntrinsic or IrTyper.TypeInfoLengthIntrinsic
+                or IrTyper.TypeInfoNamespaceIntrinsic or IrTyper.TypeInfoPartialIntrinsic or IrTyper.TypeInfoLocationIntrinsic:
                 var described = new TypeId(_memory.ResolveType(Operand(body, frame, body.Args[rvalue.Args.Start], span), span));
                 return TypeInfoMember(name, described, IrTyper.OfRvalue(_module, body, id), span);
             case IrTyper.TypeInfoImplementsIntrinsic or IrTyper.TypeInfoImplementationIntrinsic:
@@ -337,6 +338,12 @@ internal sealed partial class Interpreter
                 return name == IrTyper.TypeInfoImplementsIntrinsic
                     ? Scalars.Encode(_host.Implementation(subject, contract) is null ? 0 : 1, 1)
                     : ImplementationMember(subject, contract, IrTyper.OfRvalue(_module, body, id), span);
+            case IrTyper.CompilationReferencesIntrinsic:
+                return References(body, frame, rvalue, IrTyper.OfRvalue(_module, body, id), span);
+            case IrTyper.HookAddIntrinsic:
+                return Add(body, frame, rvalue, span);
+            case IrTyper.HookReportIntrinsic:
+                return Report(body, frame, rvalue, span);
             case IrTyper.MethodInfoAsIntrinsic:
                 Value method = Operand(body, frame, body.Args[rvalue.Args.Start], span);
                 return BoundDelegate(method, IrTyper.OfOperand(_module, body, body.Args[rvalue.Args.Start]), IrTyper.OfRvalue(_module, body, id), span);

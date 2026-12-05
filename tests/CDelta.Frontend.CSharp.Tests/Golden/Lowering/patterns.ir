@@ -6,8 +6,8 @@ package 0 "Golden"
 package 1 "CDelta.Corelib"
 
 struct Point layout c origin source(csharp) @1:1:8 {
-  X: i32
-  Y: i32
+  X: i32 @1:3:16
+  Y: i32 @1:4:16
 }
 
 fn "Program.Describe(System.Int32)"(value: i32) -> i32 origin source(csharp) @1:9:16 {

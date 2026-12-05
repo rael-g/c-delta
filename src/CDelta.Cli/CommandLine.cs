@@ -23,6 +23,7 @@ internal sealed record CommandLine(
         + "       cdc init [--lib]\n"
         + "       cdc symbolize [report] --output dir\n"
         + "       cdc fetch [project]\n"
+        + "       cdc generate [project]\n"
         + "       cdc refasm [project] [-o file]\n"
         + "       cdc publish [project] --target t [-o dir]\n"
         + "       cdc recipe <name>\n"

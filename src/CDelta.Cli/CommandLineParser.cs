@@ -9,7 +9,7 @@ internal static class CommandLineParser
 
     public static CommandLine? Parse(string[] args)
     {
-        if (args.Length == 0 || args[0] is not ("build" or "run" or "cimport" or "test" or "init" or "symbolize" or "fetch" or "refasm" or "publish"))
+        if (args.Length == 0 || args[0] is not ("build" or "run" or "cimport" or "test" or "init" or "symbolize" or "fetch" or "refasm" or "publish" or "generate"))
         {
             return null;
         }
@@ -134,12 +134,13 @@ internal static class CommandLineParser
             return null;
         }
 
-        if ((testing || fetching || referencing || publishing) && files.Count == 0 && Directory.GetFiles(Directory.GetCurrentDirectory(), "*.csproj") is [var only])
+        bool generating = args[0] == "generate";
+        if ((testing || fetching || referencing || publishing || generating) && files.Count == 0 && Directory.GetFiles(Directory.GetCurrentDirectory(), "*.csproj") is [var only])
         {
             files.Add(only);
         }
 
-        if ((fetching || referencing || publishing) && (files.Count > 1 || files.Any(file => !file.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase))))
+        if ((fetching || referencing || publishing || generating) && (files.Count > 1 || files.Any(file => !file.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase))))
         {
             return null;
         }

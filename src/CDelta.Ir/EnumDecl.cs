@@ -9,4 +9,6 @@ public readonly record struct EnumDecl(
     TypeId Underlying,
     bool Exhaustive,
     IdRange Members,
-    StringId ExportName);
+    StringId ExportName,
+    StringId? Namespace = null,
+    bool Partial = false);

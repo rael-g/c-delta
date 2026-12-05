@@ -17,4 +17,5 @@ public enum TypeKind
     FunctionPointer,
     Interface,
     Void,
+    Unknown,
 }

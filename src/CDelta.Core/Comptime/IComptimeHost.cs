@@ -19,4 +19,10 @@ public interface IComptimeHost
     FunctionId Bind(StructId declaring, int method, TypeId delegateType, SourceSpan span);
 
     void Unbound(SourceSpan span);
+
+    bool IsConstructed(StructId structure);
+
+    IReadOnlyList<Reference> References(TypeId type);
+
+    IReadOnlyList<Reference> References(StructId declaring, int method);
 }

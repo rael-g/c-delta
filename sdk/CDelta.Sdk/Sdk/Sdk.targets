@@ -40,6 +40,17 @@
     </ItemGroup>
   </Target>
 
+  <Target Name="CDeltaGenerate" AfterTargets="CDeltaImports" BeforeTargets="BeforeCompile;CoreCompile;CompileDesignTime"
+          Condition="'$(DesignTimeBuild)' == 'true'">
+    <Exec Command="dotnet &quot;$(CDeltaCdc)&quot; generate &quot;$(MSBuildProjectFullPath)&quot;" IgnoreExitCode="true" />
+  </Target>
+
+  <Target Name="CDeltaAddGenerated" AfterTargets="CDeltaGenerate" BeforeTargets="BeforeCompile;CoreCompile;CompileDesignTime">
+    <ItemGroup>
+      <Compile Include="$(MSBuildProjectDirectory)/obj/cdelta/generated/**/*.cs" CDeltaGenerated="true" />
+    </ItemGroup>
+  </Target>
+
   <Target Name="CDeltaCompileAsLibrary" BeforeTargets="CoreCompile" Condition="'$(DesignTimeBuild)' == 'true'">
     <PropertyGroup>
       <OutputType>Library</OutputType>

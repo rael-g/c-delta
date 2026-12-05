@@ -7,8 +7,8 @@ namespace CDelta.Driver;
 
 public static class ProjectLoader
 {
-    private const string Properties = "OutputType,OptimizeMode,PackageName,CToolchain,EmitC,CDeltaTarget,EntrySymbol,LinkerScript,LinkerArgs,LibraryKind,Version,IsTestProject,AllocationPanics,TestRunner,StackTraces,PkgConfig,ProjectAssetsFile";
-    private const string Items = "Compile,CSource,CppSource,AsmSource,CIncludeDir,CDefine,NativeLibrary,NativeLibraryDir,BuildOption,ProjectReference,SourceReference,PkgConfigPath,CConfigHeader,PackageReference,CDeltaPackage";
+    private const string Properties = "OutputType,OptimizeMode,PackageName,CToolchain,EmitC,CDeltaTarget,EntrySymbol,LinkerScript,LinkerArgs,LibraryKind,Version,IsTestProject,AllocationPanics,TestRunner,StackTraces,PkgConfig,ProjectAssetsFile,NoWarn,WarningsAsErrors";
+    private const string Items = "Compile,CSource,CppSource,AsmSource,CIncludeDir,CDefine,NativeLibrary,NativeLibraryDir,BuildOption,ProjectReference,SourceReference,PkgConfigPath,CConfigHeader,PackageReference,CDeltaPackage,CDeltaInput";
 
     public static ProjectPlan? Load(IProcessRunner runner, string projectPath, DiagnosticBag diagnostics, string? configuration = null)
     {
@@ -79,8 +79,14 @@ public static class ProjectLoader
             PkgConfig: Property(properties, "PkgConfig"),
             PackageReferences: [.. Entries(items, "PackageReference").Select(e => (Identity(e), Metadata(e, "Linkage") ?? string.Empty))],
             CarriedPackages: [.. Entries(items, "CDeltaPackage").Select(e => Full(e, directory))],
-            AssetsFile: Property(properties, "ProjectAssetsFile") is { } assets ? Path.GetFullPath(assets, directory) : null);
+            AssetsFile: Property(properties, "ProjectAssetsFile") is { } assets ? Path.GetFullPath(assets, directory) : null,
+            Inputs: [.. Entries(items, "CDeltaInput").Select(e => (Identity(e), Full(e, directory)))],
+            NoWarn: Ids(Property(properties, "NoWarn")),
+            WarningsAsErrors: Ids(Property(properties, "WarningsAsErrors")));
     }
+
+    private static string[] Ids(string? listed) =>
+        (listed ?? string.Empty).Split([';', ',', ' '], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
     private static string? Property(JsonElement properties, string name) =>
         properties.TryGetProperty(name, out JsonElement value) && value.GetString() is { Length: > 0 } text ? text : null;

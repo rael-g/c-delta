@@ -17,7 +17,7 @@ public static partial class IrPrinter
         "switch", "return", "unreachable", "panic", "default", "trap", "wrap", "assume", "true", "false", "null",
         "bytes", "bits", "nullable", "many", "volatile", "ref", "out", "internal", "export", "extern", "weak",
         "inline", "always", "never", "cc", "safety", "on", "off", "type", "user", "temp", "to", "ptr", "slice",
-        "array", "optional", "result", "errorset", "anyerror", "alloca", "zero", "fill", "void", "noreturn", "bool", "isize", "usize",
+        "array", "namespace", "partial", "unknown", "optional", "result", "errorset", "anyerror", "alloca", "zero", "fill", "void", "noreturn", "bool", "isize", "usize",
     ];
 
     [GeneratedRegex(@"^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*$")]
@@ -167,6 +167,8 @@ public static partial class IrPrinter
                 return "errorset{" + string.Join(", ", module.TypeLists[node.A].Select(i => module.Strings[i])) + "}";
             case TypeKind.ErrorParam:
                 return "errorset(" + TypeText(module, new TypeId(node.A)) + ")";
+            case TypeKind.Unknown:
+                return "unknown " + Quote(module.Strings[node.A]);
             case TypeKind.AnyError:
                 return "anyerror";
             case TypeKind.Array:
@@ -300,7 +302,9 @@ public static partial class IrPrinter
             PrintAttribute(module, module.Attributes[declaration.Attributes.Start + i], text);
         }
 
-        text.Append("enum ").Append(Reference(module.Text(declaration.Key))).Append(": ").Append(TypeText(module, declaration.Underlying));
+        text.Append("enum ").Append(Reference(module.Text(declaration.Key)));
+        PrintScope(module, declaration.Namespace, declaration.Partial, text);
+        text.Append(": ").Append(TypeText(module, declaration.Underlying));
         if (declaration.Exhaustive)
         {
             text.Append(" exhaustive");
@@ -518,6 +522,7 @@ public static partial class IrPrinter
                 .Append('>');
         }
 
+        PrintScope(module, declaration.Namespace, declaration.Partial, text);
         text.Append(" layout ").Append(declaration.Layout switch
         {
             StructLayoutKind.C => "c",
@@ -575,6 +580,11 @@ public static partial class IrPrinter
                 text.Append(" @").Append(field.Offset);
             }
 
+            if (field.Span is { IsNone: false } placed)
+            {
+                text.Append(' ').Append(Span(placed));
+            }
+
             text.Append('\n');
         }
 
@@ -589,11 +599,26 @@ public static partial class IrPrinter
         }
     }
 
+    private static void PrintScope(Module module, StringId? space, bool partial, StringBuilder text)
+    {
+        if (space is { IsNone: false } named)
+        {
+            text.Append(" namespace ").Append(Quote(module.Text(named)));
+        }
+
+        if (partial)
+        {
+            text.Append(" partial");
+        }
+    }
+
     private static string Span(SourceSpan span) => "@" + (span.File.Index + 1) + ":" + span.Line + ":" + span.Column;
 
     private static void PrintUnion(Module module, UnionDecl union, StringBuilder text)
     {
-        text.Append("union ").Append(Reference(module.Text(union.Key))).Append(" of ").Append(TypeText(module, union.Interface));
+        text.Append("union ").Append(Reference(module.Text(union.Key)));
+        PrintScope(module, union.Namespace, false, text);
+        text.Append(" of ").Append(TypeText(module, union.Interface));
         if (union.Size != UnionDecl.NotComputed)
         {
             text.Append(" tag ").Append(TypeText(module, union.Tag)).Append(" size ").Append(union.Size).Append(" align ").Append(union.Alignment);
@@ -625,6 +650,7 @@ public static partial class IrPrinter
                 .Append('>');
         }
 
+        PrintScope(module, declaration.Namespace, declaration.Partial, text);
         if (declaration.Bases.Count > 0)
         {
             text.Append(" extends ").Append(string.Join(

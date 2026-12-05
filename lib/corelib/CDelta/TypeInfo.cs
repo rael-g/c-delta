@@ -10,6 +10,12 @@ public readonly struct TypeInfo
 
     public readonly ReadOnlySpan<byte> Name;
 
+    public readonly ReadOnlySpan<byte> Namespace;
+
+    public readonly bool Partial;
+
+    public readonly SourceLocation Location;
+
     public readonly int Size;
 
     public readonly int Alignment;

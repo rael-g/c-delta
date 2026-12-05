@@ -1,0 +1,184 @@
+using System.Security.Cryptography;
+using System.Text;
+using CDelta.Core;
+using CDelta.Core.Hooks;
+using CDelta.Diagnostics;
+using CDelta.Frontend.CSharp;
+using CDelta.Ir;
+
+namespace CDelta.Driver;
+
+public sealed partial class BuildPipeline
+{
+    private const string HookMarker = "CompilationHook";
+    private const string GeneratedDirectory = "generated";
+    private const string HookResultsDirectory = "hooks";
+    private const string GeneratedDisplay = "obj/cdelta/generated/";
+    private const string GeneratedExtension = ".cs";
+    private const string ChainNote = "called from here";
+
+    private sealed record HookedPackage(
+        string Name,
+        List<SourceInput> Sources,
+        IReadOnlyList<SourcePackage> Dependencies,
+        ProjectPlan? Plan,
+        string Intermediate,
+        string Prefix,
+        string Root,
+        string Corelib,
+        IReadOnlyList<string> Symbols,
+        CoreOptions Options);
+
+    private static bool UsesHooks(HookedPackage package) =>
+        package.Sources.Concat(package.Dependencies.Where(item => item.Name != LibraryLocator.StdPackage).SelectMany(item => item.Sources))
+            .Any(source => source.Text.Contains(HookMarker, StringComparison.Ordinal));
+
+    private static HashSet<string>? Generate(HookedPackage package, DiagnosticBag diagnostics, List<string> messages)
+    {
+        string generated = Path.Combine(package.Intermediate, GeneratedDirectory);
+        var written = new SortedDictionary<string, byte[]>(StringComparer.Ordinal);
+        bool failed = false;
+        if (UsesHooks(package))
+        {
+            CSharpFrontend view = new CSharpProject(package.Sources, package.Corelib, package.Name, package.Symbols, [], package.Dependencies).Bind(diagnostics);
+            if (view.HasGeneratingHooks && view.DeclareHooks(true))
+            {
+                IReadOnlyList<HookResult> results = Hooks(view, package, HookKind.Generate, diagnostics);
+                foreach (HookResult result in results)
+                {
+                    foreach (HookSource source in result.Sources)
+                    {
+                        written[result.Method + "/" + source.Name + GeneratedExtension] = source.Contents;
+                    }
+
+                    failed |= Report(result, package, messages);
+                }
+            }
+        }
+
+        if (diagnostics.HasError || failed)
+        {
+            return null;
+        }
+
+        var paths = new HashSet<string>(StringComparer.Ordinal);
+        foreach ((string relative, byte[] contents) in written)
+        {
+            string path = Path.GetFullPath(Path.Combine(generated, relative));
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            if (!File.Exists(path) || !File.ReadAllBytes(path).AsSpan().SequenceEqual(contents))
+            {
+                File.WriteAllBytes(path, contents);
+            }
+
+            paths.Add(path);
+            package.Sources.Add(new SourceInput(path, package.Prefix + GeneratedDisplay + relative, Encoding.UTF8.GetString(contents)));
+        }
+
+        if (Directory.Exists(generated))
+        {
+            foreach (string stale in Directory.EnumerateFiles(generated, "*" + GeneratedExtension, SearchOption.AllDirectories).Where(path => !paths.Contains(Path.GetFullPath(path))).ToList())
+            {
+                File.Delete(stale);
+            }
+        }
+
+        return paths;
+    }
+
+    private static bool Check(CSharpFrontend frontend, HookedPackage package, IReadOnlySet<string> generated, DiagnosticBag diagnostics, List<string> messages)
+    {
+        if (!UsesHooks(package))
+        {
+            return true;
+        }
+
+        foreach ((SourceSpan hook, IReadOnlyList<SourceSpan> calls) in frontend.HooksReaching(generated))
+        {
+            diagnostics.Add(DiagnosticCode.CD4017, At(frontend.Module, hook), [.. calls.Select(call => new Note(At(frontend.Module, call), ChainNote))]);
+        }
+
+        if (diagnostics.HasError || !frontend.DeclareHooks(false))
+        {
+            return !diagnostics.HasError;
+        }
+
+        bool failed = false;
+        foreach (HookResult result in Hooks(frontend, package, HookKind.Check, diagnostics))
+        {
+            failed |= Report(result, package, messages);
+        }
+
+        return !failed && !diagnostics.HasError;
+    }
+
+    private static bool CheckDependency(HookedPackage package, IReadOnlySet<string> generated, DiagnosticBag diagnostics, List<string> messages)
+    {
+        if (!UsesHooks(package))
+        {
+            return true;
+        }
+
+        CSharpFrontend frontend = new CSharpProject(package.Sources, package.Corelib, package.Name, package.Symbols, [], package.Dependencies).Bind(diagnostics);
+        if (frontend.BindingErrors.Count > 0)
+        {
+            messages.AddRange(frontend.BindingErrors);
+            return false;
+        }
+
+        return Check(frontend, package, generated, diagnostics, messages);
+    }
+
+    private static IReadOnlyList<HookResult> Hooks(CSharpFrontend frontend, HookedPackage package, HookKind kind, DiagnosticBag diagnostics)
+    {
+        var inputs = new List<HookInput>();
+        foreach ((string item, string path) in package.Plan?.Inputs ?? [])
+        {
+            if (!File.Exists(path))
+            {
+                diagnostics.Add(DiagnosticCode.CD0001, new Location(path, 0, 0), new Note(null, "file not found"));
+                return [];
+            }
+
+            inputs.Add(new HookInput(item, File.ReadAllBytes(path)));
+        }
+
+        var cache = new HookCaching(Path.Combine(package.Intermediate, HookResultsDirectory), SourcesHash(package.Sources));
+        return HookRunner.Run(frontend.Module, new CachingBodyProvider(frontend, frontend.Builder), package.Options, kind, inputs, cache, diagnostics);
+    }
+
+    private static string SourcesHash(IEnumerable<SourceInput> sources)
+    {
+        var text = new StringBuilder();
+        foreach (SourceInput source in sources)
+        {
+            text.Append(source.DisplayPath).Append('\0').Append(source.Text.Length).Append('\0').Append(source.Text);
+        }
+
+        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text.ToString())));
+    }
+
+    private static bool Report(HookResult result, HookedPackage package, List<string> messages)
+    {
+        bool failed = false;
+        foreach (HookDiagnostic item in result.Diagnostics)
+        {
+            bool error = item.IsError || Listed(package.Plan?.WarningsAsErrors, item.Id);
+            if (!item.IsError && Listed(package.Plan?.NoWarn, item.Id))
+            {
+                continue;
+            }
+
+            string path = item.Path.Length > 0 ? item.Path : package.Plan?.ProjectPath ?? package.Name;
+            messages.Add(path + "(" + item.Line + "," + item.Column + "): " + (error ? "error " : "warning ") + item.Id + ": " + item.Message);
+            failed |= error;
+        }
+
+        return failed;
+    }
+
+    private static bool Listed(IReadOnlyList<string>? ids, string id) => ids?.Contains(id, StringComparer.Ordinal) == true;
+
+    private static Location At(Module module, SourceSpan span) =>
+        new(span.IsNone ? module.Name : module.Sources[span.File.Index].FullPath, span.Line, span.Column);
+}

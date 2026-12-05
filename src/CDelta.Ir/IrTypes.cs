@@ -132,6 +132,11 @@ public static class IrTypes
         }
 
         StructDecl declaration = module.Structs[node.A];
+        if (module.Text(declaration.Key) is IrTyper.SourceOutputKey or IrTyper.DiagnosticOutputKey)
+        {
+            return true;
+        }
+
         for (int i = 0; i < declaration.Fields.Count; i++)
         {
             if (ContainsComptimeOnly(module, IrSubstitution.FieldType(module, node, i), seen))

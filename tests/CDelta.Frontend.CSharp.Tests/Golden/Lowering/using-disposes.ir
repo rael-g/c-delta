@@ -6,7 +6,7 @@ package 0 "Golden"
 package 1 "CDelta.Corelib"
 
 struct Handle layout c origin source(csharp) @1:1:8 {
-  Id: i32
+  Id: i32 @1:3:16
 }
 
 interface "CDelta.Corelib::System.IDisposable" @0:0:0 {

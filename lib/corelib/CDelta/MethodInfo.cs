@@ -6,6 +6,8 @@ public readonly struct MethodInfo
 {
     public readonly ReadOnlySpan<byte> Name;
 
+    public readonly SourceLocation Location;
+
     public readonly bool IsStatic;
 
     public readonly TypeInfo ReturnType;

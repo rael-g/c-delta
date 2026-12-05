@@ -14,7 +14,9 @@ public readonly record struct StructDecl(
     int Alignment,
     IdRange TypeParams = default,
     int MinAlign = 0,
-    StringId ExportName = default)
+    StringId ExportName = default,
+    StringId? Namespace = null,
+    bool Partial = false)
 {
     public const int NotComputed = -1;
 }

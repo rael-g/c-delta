@@ -121,7 +121,8 @@ public sealed partial class Instantiator
             isStatic,
             Referred(_remap.Type(declaration.Return), declaration.ReturnMode),
             parameters,
-            _remap.CopyAttributes(declaration.Attributes));
+            _remap.CopyAttributes(declaration.Attributes),
+            declaration.Span);
         _remap.Bindings = saved;
         return reflected;
     }

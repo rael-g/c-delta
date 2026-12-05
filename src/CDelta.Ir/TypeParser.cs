@@ -135,6 +135,8 @@ internal sealed class TypeParser(Module module, ModuleBuilder builder)
                 return builder.ResultOf(valueType, errorType);
             case "anyerror":
                 return builder.AnyError();
+            case "unknown":
+                return builder.Unknown(cursor.ReadString());
             case "errorset":
                 if (cursor.TryChar('('))
                 {

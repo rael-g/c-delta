@@ -17,4 +17,5 @@ public sealed record CompilerOptions(
     bool ReferenceOnly = false,
     bool Stripped = false,
     bool CheckOnly = false,
-    IReadOnlyDictionary<string, string>? Overlays = null);
+    IReadOnlyDictionary<string, string>? Overlays = null,
+    bool GenerateOnly = false);

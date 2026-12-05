@@ -231,6 +231,8 @@ public sealed class ModuleBuilder(Module module)
         Module.Unions[id.Index] = Module.Unions[id.Index] with { Members = new IdRange(start, members.Count) };
     }
 
+    public TypeId Unknown(string name) => Module.Type(new TypeNode(TypeKind.Unknown, TypeFlags.None, Module.Intern(name).Index, 0));
+
     public TypeId UnionType(UnionId id) => Module.Type(new TypeNode(TypeKind.Union, TypeFlags.None, id.Index, 0));
 
     public TypeId ClosureType(SigId sig) => Module.Type(new TypeNode(TypeKind.Closure, TypeFlags.None, sig.Index, 0));

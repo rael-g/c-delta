@@ -70,7 +70,13 @@ internal sealed partial class TypeMapper(ModuleBuilder builder, Func<Location, S
     }
 
     private static bool IsReflectionStruct(INamedTypeSymbol type) =>
-        type is { Name: "FieldInfo" or "EnumMemberInfo" or "AttributeInfo" or "ParameterInfo" or ArgumentInfoName or MethodInfoName, ContainingNamespace.Name: "CDelta", ContainingType: null };
+        type is
+        {
+            Name: "FieldInfo" or "EnumMemberInfo" or "AttributeInfo" or "ParameterInfo" or ArgumentInfoName or MethodInfoName
+                or "SourceLocation" or "Compilation" or "InputInfo" or "ReferenceInfo" or "SourceOutput" or "DiagnosticOutput",
+            ContainingNamespace.Name: "CDelta",
+            ContainingType: null,
+        };
 
     public INamedTypeSymbol? SymbolOf(StructId structure) => _structs.FirstOrDefault(entry => entry.Value == structure).Key;
 
@@ -105,6 +111,7 @@ internal sealed partial class TypeMapper(ModuleBuilder builder, Func<Location, S
             minSize,
             []);
         _structs.Add(type, id);
+        module.Structs[id.Index] = module.Structs[id.Index] with { Namespace = NamespaceOf(type), Partial = IsPartial(type) };
         builder.SetStructTypeParams(id, [.. AllTypeParameters(type).Select(parameter => parameter.Name)]);
         if (DocOf(type) is { } structDoc && ExportNameOf(type) is not null)
         {
@@ -179,6 +186,7 @@ internal sealed partial class TypeMapper(ModuleBuilder builder, Func<Location, S
             spanOf(type.Locations.FirstOrDefault() ?? Location.None),
             [.. type.TypeParameters.Select(parameter => parameter.Name)]);
         _interfaces.Add(type, id);
+        builder.Module.Interfaces[id.Index] = builder.Module.Interfaces[id.Index] with { Namespace = NamespaceOf(type), Partial = IsPartial(type) };
         if (!type.Interfaces.IsEmpty)
         {
             builder.DefineInterfaceBases(id, [.. type.Interfaces.Select(contract => InterfaceType(contract, location))]);
@@ -270,6 +278,7 @@ internal sealed partial class TypeMapper(ModuleBuilder builder, Func<Location, S
             spanOf(contract.Locations.FirstOrDefault() ?? Location.None),
             InterfaceType(contract, location));
         _unions.Add(contract, id);
+        builder.Module.Unions[id.Index] = builder.Module.Unions[id.Index] with { Namespace = NamespaceOf(contract) };
         builder.DefineUnionMembers(id, [.. ImplementersOf(contract).Select(member => Map(member, location))]);
         return id;
     }
@@ -476,6 +485,7 @@ internal sealed partial class TypeMapper(ModuleBuilder builder, Func<Location, S
         }
 
         _enums.Add(type, id);
+        builder.Module.Enums[id.Index] = builder.Module.Enums[id.Index] with { Namespace = NamespaceOf(type), Partial = IsPartial(type) };
         if (type.GetAttributes().Any(a => a.AttributeClass?.ToDisplayString() == "System.FlagsAttribute"))
         {
             builder.Module.Enums[id.Index] = builder.Module.Enums[id.Index] with { Attributes = builder.ExtendAttributes(builder.Module.Enums[id.Index].Attributes, [(IrTypes.FlagsAttribute, TypeId.None, [])]) };
@@ -595,6 +605,8 @@ internal sealed partial class TypeMapper(ModuleBuilder builder, Func<Location, S
 
         switch (type)
         {
+            case IErrorTypeSymbol unresolved when HookView:
+                return builder.Unknown(unresolved.Name);
             case ITypeParameterSymbol parameter:
                 return builder.ParamType(parameter.Name);
             case IFunctionPointerTypeSymbol function:
@@ -737,7 +749,7 @@ internal sealed partial class TypeMapper(ModuleBuilder builder, Func<Location, S
             throw new UnsupportedConstructException("a field of an explicit layout needs [FieldOffset]", location);
         }
 
-        return new FieldDecl(builder.Module.Intern(field.Name), type, builder.AddAttributes(AttributesOf(field)), width, offset, FieldDecl.NoBitOffset, AlignOf(field));
+        return new FieldDecl(builder.Module.Intern(field.Name), type, builder.AddAttributes(AttributesOf(field)), width, offset, FieldDecl.NoBitOffset, AlignOf(field), field.Locations.Any(item => item.IsInSource) ? spanOf(location) : null);
     }
 
     public static bool IsInlineArray(ITypeSymbol type, out int length, out ITypeSymbol? element)

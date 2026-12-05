@@ -50,4 +50,5 @@ public enum TypeKind
     Closure,
     ComptimeTypeInfo,
     ErrorParam,
+    Unknown,
 }

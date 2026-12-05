@@ -16,6 +16,8 @@ public sealed class TypeLayouts(Module module, Target target)
         TypeNode node = module.Types[type.Index];
         switch (node.Kind)
         {
+            case TypeKind.Unknown:
+                return new TypeSizes(0, 1);
             case TypeKind.Ptr:
             case TypeKind.Fn:
                 return new TypeSizes(target.PointerSize, target.PointerSize);

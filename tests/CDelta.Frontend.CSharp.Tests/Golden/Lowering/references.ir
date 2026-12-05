@@ -6,7 +6,7 @@ package 0 "Golden"
 package 1 "CDelta.Corelib"
 
 struct Box layout c origin source(csharp) @1:1:8 {
-  Value: i32
+  Value: i32 @1:3:16
 }
 
 fn "Program.Bump(System.Int32@,System.Int32)"(target: ref ptr<i32>, by: i32) -> void origin source(csharp) @1:8:17 {

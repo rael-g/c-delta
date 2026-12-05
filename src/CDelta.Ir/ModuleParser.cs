@@ -308,6 +308,12 @@ internal sealed class ModuleParser
         }
     }
 
+    private (StringId? Namespace, bool Partial) ParseScope(IrCursor cursor)
+    {
+        StringId? space = cursor.TryWord("namespace") ? _module.Intern(cursor.ReadString()) : null;
+        return (space, cursor.TryWord("partial"));
+    }
+
     private List<string> ParseTypeParams(IrCursor cursor)
     {
         var typeParams = new List<string>();
@@ -338,6 +344,7 @@ internal sealed class ModuleParser
         var header = new IrCursor(_lines[start], start + 1);
         header.ExpectWord("union");
         UnionId id = _module.UnionsByKey[header.ReadReference()];
+        (StringId? space, _) = ParseScope(header);
         header.ExpectWord("of");
         TypeId contract = _types.ParseType(header);
         TypeId tag = TypeId.None;
@@ -364,7 +371,7 @@ internal sealed class ModuleParser
         }
 
         _builder.DefineUnionMembers(id, members);
-        _module.Unions[id.Index] = _module.Unions[id.Index] with { Interface = contract, Span = ParseSpan(header), Tag = tag, Size = size, Alignment = alignment };
+        _module.Unions[id.Index] = _module.Unions[id.Index] with { Interface = contract, Namespace = space, Span = ParseSpan(header), Tag = tag, Size = size, Alignment = alignment };
     }
 
     private void DeclareInterfaceShell(int start)
@@ -373,6 +380,7 @@ internal sealed class ModuleParser
         cursor.ExpectWord("interface");
         string key = cursor.ReadReference();
         List<string> typeParams = ParseTypeParams(cursor);
+        (StringId? space, bool partial) = ParseScope(cursor);
         if (cursor.TryWord("extends"))
         {
             while (cursor.Peek != '@')
@@ -381,7 +389,8 @@ internal sealed class ModuleParser
             }
         }
 
-        _builder.DeclareInterface(key, key, ParseSpan(cursor), typeParams);
+        InterfaceId id = _builder.DeclareInterface(key, key, ParseSpan(cursor), typeParams);
+        _module.Interfaces[id.Index] = _module.Interfaces[id.Index] with { Namespace = space, Partial = partial };
     }
 
     private void DefineInterface(int start, int end)
@@ -390,6 +399,7 @@ internal sealed class ModuleParser
         header.ExpectWord("interface");
         InterfaceId id = _module.InterfacesByKey[header.ReadReference()];
         ParseTypeParams(header);
+        ParseScope(header);
         if (header.TryWord("extends"))
         {
             var bases = new List<TypeId>();
@@ -490,6 +500,7 @@ internal sealed class ModuleParser
         var cursor = new IrCursor(_lines[start], start + 1);
         cursor.ExpectWord("enum");
         string key = cursor.ReadReference();
+        (StringId? space, bool partial) = ParseScope(cursor);
         cursor.Expect(':');
         TypeId underlying = _types.ParseType(cursor);
         bool exhaustive = cursor.TryWord("exhaustive");
@@ -535,7 +546,7 @@ internal sealed class ModuleParser
 
         IdRange range = Named(attributes);
 
-        _module.Enums[enumId.Index] = _module.Enums[enumId.Index] with { Attributes = range };
+        _module.Enums[enumId.Index] = _module.Enums[enumId.Index] with { Attributes = range, Namespace = space, Partial = partial };
     }
 
     private void DeclareStructShell(int start, List<PendingAttribute> attributes)
@@ -555,6 +566,7 @@ internal sealed class ModuleParser
             cursor.Expect('>');
         }
 
+        (StringId? space, bool partial) = ParseScope(cursor);
         cursor.ExpectWord("layout");
         string layoutWord = cursor.ReadWord();
         int pack = 0;
@@ -605,6 +617,8 @@ internal sealed class ModuleParser
         {
             Size = size,
             Alignment = align,
+            Namespace = space,
+            Partial = partial,
             MinAlign = minAlign,
             ExportName = structExport is null ? StringId.None : _module.Intern(structExport),
         };
@@ -643,12 +657,23 @@ internal sealed class ModuleParser
                     offset = bitOffset / 8;
                 }
             }
-            else if (cursor.TryChar('@'))
+
+            SourceSpan? placed = null;
+            while (cursor.TryChar('@'))
             {
-                offset = cursor.ReadInt();
+                int first = cursor.ReadInt();
+                if (!cursor.TryChar(':'))
+                {
+                    offset = first;
+                    continue;
+                }
+
+                int line = cursor.ReadInt();
+                cursor.Expect(':');
+                placed = new SourceSpan(new SourceId(first - 1), line, cursor.ReadInt());
             }
 
-            fields.Add(new FieldDecl(_module.Intern(name), type, Named(attributes), bits, offset, bitOffset, fieldAlign));
+            fields.Add(new FieldDecl(_module.Intern(name), type, Named(attributes), bits, offset, bitOffset, fieldAlign, placed));
             attributes = [];
         }
 

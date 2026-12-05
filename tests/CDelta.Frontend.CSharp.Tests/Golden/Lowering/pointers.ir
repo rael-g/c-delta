@@ -6,8 +6,8 @@ package 0 "Golden"
 package 1 "CDelta.Corelib"
 
 struct Node layout c origin source(csharp) @1:1:8 {
-  Value: i32
-  Next: i32
+  Value: i32 @1:3:16
+  Next: i32 @1:4:16
 }
 
 #[cdelta.EntryPoint]

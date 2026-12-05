@@ -26,6 +26,19 @@ public static class IrTyper
     public const string TypeInfoPrefix = "typeinfo.";
     public const string TypeInfoKindIntrinsic = TypeInfoPrefix + "kind";
     public const string TypeInfoNameIntrinsic = TypeInfoPrefix + "name";
+    public const string TypeInfoNamespaceIntrinsic = TypeInfoPrefix + "namespace";
+    public const string TypeInfoPartialIntrinsic = TypeInfoPrefix + "partial";
+    public const string TypeInfoLocationIntrinsic = TypeInfoPrefix + "location";
+    public const string CompilationReferencesIntrinsic = "compilation.references";
+    public const string HookAddIntrinsic = "hook.add";
+    public const string HookReportIntrinsic = "hook.report";
+    public const string SourceLocationKey = CorelibKeys + "CDelta.SourceLocation";
+    public const string ReferenceInfoKey = CorelibKeys + "CDelta.ReferenceInfo";
+    public const string InputInfoKey = CorelibKeys + "CDelta.InputInfo";
+    public const string CompilationKey = CorelibKeys + "CDelta.Compilation";
+    public const string SourceOutputKey = CorelibKeys + "CDelta.SourceOutput";
+    public const string DiagnosticOutputKey = CorelibKeys + "CDelta.DiagnosticOutput";
+    public const string SeverityKey = CorelibKeys + "CDelta.Severity";
     public const string TypeInfoSizeIntrinsic = TypeInfoPrefix + "size";
     public const string TypeInfoAlignmentIntrinsic = TypeInfoPrefix + "alignment";
     public const string TypeInfoSignedIntrinsic = TypeInfoPrefix + "signed";
@@ -230,7 +243,7 @@ public static class IrTyper
             case RvalueKind.Errcode:
                 return module.Type(new TypeNode(TypeKind.U16, TypeFlags.None, 0, 0));
             case RvalueKind.Intrinsic:
-                if (module.Strings[r.Aux] is ErrorReportIntrinsic or TracePrintIntrinsic or CompileErrorIntrinsic)
+                if (module.Strings[r.Aux] is ErrorReportIntrinsic or TracePrintIntrinsic or CompileErrorIntrinsic or HookAddIntrinsic or HookReportIntrinsic)
                 {
                     return module.Type(new TypeNode(TypeKind.Void, TypeFlags.None, 0, 0));
                 }
@@ -283,7 +296,13 @@ public static class IrTyper
                         return delegated.Kind == OperandKind.Const ? new TypeId((int)module.Constants[delegated.A].Value) : TypeId.None;
                     case TypeInfoKindIntrinsic:
                         return module.EnumsByKey.TryGetValue(TypeKindEnumKey, out EnumId kinds) ? new ModuleBuilder(module).EnumType(kinds) : TypeId.None;
-                    case TypeInfoNameIntrinsic:
+                    case TypeInfoLocationIntrinsic:
+                        return module.StructsByKey.TryGetValue(SourceLocationKey, out StructId location) ? new ModuleBuilder(module).StructType(location) : TypeId.None;
+                    case TypeInfoPartialIntrinsic:
+                        return boolean;
+                    case CompilationReferencesIntrinsic:
+                        return SliceOfStruct(module, ReferenceInfoKey);
+                    case TypeInfoNameIntrinsic or TypeInfoNamespaceIntrinsic:
                         return module.Type(new TypeNode(TypeKind.Slice, TypeFlags.Const, module.Type(new TypeNode(TypeKind.U8, TypeFlags.None, 0, 0)).Index, 0));
                     case TypeInfoSizeIntrinsic or TypeInfoAlignmentIntrinsic or TypeInfoLengthIntrinsic:
                         return i32;

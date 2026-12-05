@@ -9,6 +9,11 @@ internal sealed class CachingBodyProvider(IBodyProvider inner, ModuleBuilder bui
 
     public Body? Lower(FunctionId function)
     {
+        if (function.Index < builder.Module.Bodies.Count && builder.Module.Bodies[function.Index] is { } lowered)
+        {
+            return lowered;
+        }
+
         Body? body = inner.Lower(function);
         if (body is not null)
         {
@@ -17,4 +22,16 @@ internal sealed class CachingBodyProvider(IBodyProvider inner, ModuleBuilder bui
 
         return body;
     }
+
+    public bool HasErrors(FunctionId function) => inner.HasErrors(function);
+
+    public ImmutableArray<Reference> References(StructId structure) => inner.References(structure);
+
+    public ImmutableArray<Reference> References(EnumId enumeration) => inner.References(enumeration);
+
+    public ImmutableArray<Reference> References(UnionId union) => inner.References(union);
+
+    public ImmutableArray<Reference> References(InterfaceId contract) => inner.References(contract);
+
+    public ImmutableArray<Reference> References(FunctionId function) => inner.References(function);
 }

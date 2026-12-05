@@ -10,6 +10,12 @@ public sealed class ComptimeEvaluatorTests
 
     private sealed class ModuleHost(Module module) : IComptimeHost
     {
+        public bool IsConstructed(StructId structure) => false;
+
+        public IReadOnlyList<Reference> References(TypeId type) => [];
+
+        public IReadOnlyList<Reference> References(StructId declaring, int method) => [];
+
         public IReadOnlyList<ReflectedMethod> MethodsOf(StructId structure) => [];
 
         public IReadOnlyList<(int Index, ReflectedMethod Method)>? Implementation(TypeId type, TypeId contract) => null;

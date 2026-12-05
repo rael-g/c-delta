@@ -16,6 +16,8 @@ internal sealed class ModuleRemapper(Module source, Module destination)
 
     public StringId String(StringId id) => id.IsNone ? id : destination.Intern(source.Text(id));
 
+    private StringId? Scope(StringId? space) => space is { } named ? String(named) : null;
+
     public TypeId Type(TypeId id)
     {
         if (id.IsNone)
@@ -71,6 +73,8 @@ internal sealed class ModuleRemapper(Module source, Module destination)
                 }
 
                 throw new InvalidOperationException("the type parameter " + source.Strings[node.A] + " is not bound");
+            case TypeKind.Unknown:
+                return destination.Type(node with { A = String(new StringId(node.A)).Index });
             default:
                 return destination.Type(node);
         }
@@ -110,7 +114,7 @@ internal sealed class ModuleRemapper(Module source, Module destination)
             destination.EnumMembers[copies.Start + i] = destination.EnumMembers[copies.Start + i] with { Attributes = memberAttributes };
         }
 
-        destination.Enums[created.Index] = destination.Enums[created.Index] with { ExportName = String(declaration.ExportName), Attributes = CopyAttributes(declaration.Attributes) };
+        destination.Enums[created.Index] = destination.Enums[created.Index] with { Namespace = Scope(declaration.Namespace), Partial = declaration.Partial, ExportName = String(declaration.ExportName), Attributes = CopyAttributes(declaration.Attributes) };
         _enums.Add(id.Index, created);
         return created;
     }
@@ -133,6 +137,7 @@ internal sealed class ModuleRemapper(Module source, Module destination)
         }
 
         builder.DefineUnionMembers(created, members);
+        destination.Unions[created.Index] = destination.Unions[created.Index] with { Namespace = Scope(declaration.Namespace) };
         return created;
     }
 
@@ -192,6 +197,7 @@ internal sealed class ModuleRemapper(Module source, Module destination)
             Origin = Origin(declaration.Origin),
             Fields = new IdRange(fieldStart, fields.Count),
             Attributes = attributes,
+            Namespace = Scope(declaration.Namespace),
             TypeParams = IdRange.Empty,
             ExportName = StringId.None,
         };
@@ -266,6 +272,7 @@ internal sealed class ModuleRemapper(Module source, Module destination)
             Origin = Origin(declaration.Origin),
             Fields = new IdRange(fieldStart, fields.Count),
             Attributes = attributes,
+            Namespace = Scope(declaration.Namespace),
             ExportName = String(declaration.ExportName),
         };
         return created;
@@ -303,6 +310,7 @@ internal sealed class ModuleRemapper(Module source, Module destination)
         }
 
         builder.DefineInterfaceMethods(created, methods);
+        destination.Interfaces[created.Index] = destination.Interfaces[created.Index] with { Namespace = Scope(declaration.Namespace), Partial = declaration.Partial };
         return created;
     }
 

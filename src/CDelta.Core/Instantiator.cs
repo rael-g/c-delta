@@ -137,6 +137,12 @@ public sealed partial class Instantiator
             FunctionDecl declaration = _source.Functions[id.Index];
             if (body is null)
             {
+                if (_provider.HasErrors(id))
+                {
+                    _blocked = true;
+                    continue;
+                }
+
                 if (declaration.Linkage == LinkageKind.Internal)
                 {
                     ReportMissingBody(declaration);

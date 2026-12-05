@@ -71,6 +71,10 @@ internal sealed partial class Interpreter
         {
             return Execute(body, frame);
         }
+        catch (ComptimeError error) when (Hook is not null && Chain(error, site))
+        {
+            throw;
+        }
         catch (ComptimeError error) when (error.Code == DiagnosticCode.CD4004 && IrTypes.ReportsCompileErrorsAtCaller(_module, declaration))
         {
             throw new ComptimeError(error.Code, error.Message, site) { Origin = error.Origin ?? error.Span };
@@ -83,6 +87,12 @@ internal sealed partial class Interpreter
                 _memory.Release(local);
             }
         }
+    }
+
+    private static bool Chain(ComptimeError error, SourceSpan site)
+    {
+        error.Chain.Add(site);
+        return false;
     }
 
     public Value Pure(Body body, RvalueId rvalue, SafetyOverride safety, SourceSpan span) => Evaluate(body, [], rvalue, safety, span);

@@ -168,6 +168,7 @@ internal sealed class ComptimeIdentity(Module module, BuildFacts facts, IComptim
     {
         string name = module.Strings[rvalue.Aux];
         _usesBuild |= name.StartsWith(IrTyper.BuiltinPrefix, StringComparison.Ordinal) && name != IrTyper.BuiltinComptimeAllocatorIntrinsic;
+        _unknown |= name == IrTyper.TypeInfoLocationIntrinsic;
         if (name != IrTyper.EmbedIntrinsic)
         {
             return;

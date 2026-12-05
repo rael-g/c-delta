@@ -10,7 +10,7 @@ using CDelta.Toolchain;
 
 namespace CDelta.Driver;
 
-public sealed class BuildPipeline(IProcessRunner runner, Func<string, string?> environment)
+public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, string?> environment)
 {
     private const int Success = 0;
     private const int CompileErrors = 1;
@@ -159,21 +159,43 @@ public sealed class BuildPipeline(IProcessRunner runner, Func<string, string?> e
         }
 
         List<SourcePackage> packages = [new SourcePackage(LibraryLocator.StdPackage, std, [])];
+        string[] symbols = [.. BuildSymbols.For(target, options.Mode), .. test ? new[] { TestSymbol } : []];
+        string corelib = LibraryLocator.Corelib(environment);
+        var hooked = new CoreOptions(mode, targetData, BuildOptions: Merged(plan?.BuildOptions, options.BuildOptions), IsTest: test, DependencyRoots: EmbedRoots(plan), ComptimeCache: BuildPaths.ComptimeResults(environment));
         foreach (ProjectPlan dependency in plan?.Dependencies ?? [])
         {
             ProjectPlan visible = WithInheritedC(dependency, plan!.Dependencies!);
             List<SourceInput> own = ReadPackageSources(dependency.Sources, dependency.Directory, dependency.PackageName + "/", options.Overlays, diagnostics);
-            if (diagnostics.HasError
-                || !ImportC(own, toolchain, target, dependency.PackageName, Path.Combine(intermediate, PackagesDirectory, dependency.PackageName), includeDirectories, visible, diagnostics))
+            string owned = Path.Combine(intermediate, PackagesDirectory, dependency.PackageName);
+            if (diagnostics.HasError || !ImportC(own, toolchain, target, dependency.PackageName, owned, includeDirectories, visible, diagnostics))
+            {
+                return null;
+            }
+
+            string[] references = [LibraryLocator.StdPackage, .. dependency.References ?? []];
+            var built = new HookedPackage(dependency.PackageName, own, Reachable(packages, references), dependency, owned, dependency.PackageName + "/", dependency.Directory, corelib, symbols, hooked with { PackageRoot = dependency.Directory });
+            if (Generate(built, diagnostics, messages) is not { } added || (!options.GenerateOnly && !CheckDependency(built, added, diagnostics, messages)))
             {
                 return null;
             }
 
             includeDirectories.AddRange(dependency.IncludeDirectories);
-            packages.Add(new SourcePackage(dependency.PackageName, own, [LibraryLocator.StdPackage, .. dependency.References ?? []]));
+            packages.Add(new SourcePackage(dependency.PackageName, own, references));
         }
 
-        var frontend = CSharpFrontend.Create(sources, LibraryLocator.Corelib(environment), packageName, [.. BuildSymbols.For(target, options.Mode), .. test ? new[] { TestSymbol } : []], SubsetAnalyzers.Create(), diagnostics, packages);
+        string root = plan?.Directory ?? Path.GetDirectoryName(sources[0].FullPath)!;
+        var main = new HookedPackage(packageName, sources, packages, plan, intermediate, string.Empty, root, corelib, symbols, hooked with { PackageRoot = root });
+        if (Generate(main, diagnostics, messages) is not { } generatedSources)
+        {
+            return null;
+        }
+
+        if (options.GenerateOnly)
+        {
+            return Path.Combine(intermediate, GeneratedDirectory);
+        }
+
+        var frontend = CSharpFrontend.Create(sources, corelib, packageName, symbols, SubsetAnalyzers.Create(), diagnostics, packages);
         if (frontend.BindingErrors.Count > 0)
         {
             messages.AddRange(frontend.BindingErrors);
@@ -206,6 +228,11 @@ public sealed class BuildPipeline(IProcessRunner runner, Func<string, string?> e
             return null;
         }
 
+        if (!Check(frontend, main, generatedSources, diagnostics, messages))
+        {
+            return null;
+        }
+
         var bodies = new CachingBodyProvider(frontend, frontend.Builder);
         Module? final = CorePipeline.Run(frontend.Module, bodies, new CoreOptions(mode, targetData, BuildOptions: Merged(plan?.BuildOptions, options.BuildOptions), PackageRoot: plan?.Directory ?? Path.GetDirectoryName(sources[0].FullPath)!, IsTest: test, DeniesAllocationPanics: deniesAllocationPanics, DependencyRoots: EmbedRoots(plan), ComptimeCache: BuildPaths.ComptimeResults(environment)), diagnostics);
         DumpIr(options, intermediate, frontend.Module, final);
@@ -228,6 +255,17 @@ public sealed class BuildPipeline(IProcessRunner runner, Func<string, string?> e
         }
 
         return Native(options, diagnostics, toolchain, final, target, mode, intermediate, packageName, includeDirectories, messages, plan, packaged);
+    }
+
+    private static List<SourcePackage> Reachable(List<SourcePackage> built, IReadOnlyList<string> references)
+    {
+        var wanted = new HashSet<string>(references, StringComparer.Ordinal);
+        foreach (SourcePackage package in Enumerable.Reverse(built).Where(package => wanted.Contains(package.Name)))
+        {
+            wanted.UnionWith(package.References);
+        }
+
+        return [.. built.Where(package => wanted.Contains(package.Name))];
     }
 
     private EmbedRoot[] EmbedRoots(ProjectPlan? plan) =>

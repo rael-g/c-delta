@@ -1637,6 +1637,11 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
                     : TypeInfoMember(target.Name, target.ReturnType, invocation.Instance!, span);
         }
 
+        if (LowerHookCall(invocation, span, out OperandId? hooked))
+        {
+            return hooked;
+        }
+
         if (target is { Name: "Value", ContainingType: { Name: TypeMapper.ArgumentInfoName, ContainingNamespace.Name: "CDelta" } })
         {
             return LowerArgumentValue(invocation, frontend.Types.Map(target.TypeArguments[0], location), span);
