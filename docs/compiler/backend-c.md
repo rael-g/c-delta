@@ -8,7 +8,7 @@ it is meant to be read: names are recognizable and `#line` maps every statement 
 | File | Contents |
 |---|---|
 | `<PackageName>.c` | the whole program as one translation unit |
-| `<PackageName>.libc.c` | the two functions that need libc headers, when libc is linked and the program can panic or return an error from `Main` |
+| `<PackageName>.libc.c` | the functions that need libc headers, when libc is linked and the program can panic, return an error from `Main` or is a test build |
 | `<PackageName>.h` | the export header, when there are exports ([../language/c-interop.md](../language/c-interop.md#generated-header)) |
 
 One translation unit for the whole program keeps the backend simple and gives the C compiler
@@ -29,19 +29,28 @@ void cd_libc_write_stderr(const uint8_t* bytes, size_t length) {
     fwrite(bytes, 1, length, stderr);
 }
 noreturn void cd_libc_abort(void) { abort(); }
+void cd_libc_write_stdout(const uint8_t* bytes, size_t length) {
+    fwrite(bytes, 1, length, stdout);
+    fflush(stdout);
+}
 ```
+
+`cd_libc_write_stdout` exists only in a test build, for the synthetic test `Main`. No synthetic code
+calls a libc function by its own name, since the program may declare that name with another
+signature; what it needs from libc is a function of this file.
 
 Writing to standard error first flushes every C stream, in every build, so what C code wrote through
 a buffered stream before a panic or an error report is neither lost to `abort` nor printed after the
-message. Both helpers run only on those paths.
+message. `cd_libc_write_stderr` and `cd_libc_abort` run only on those paths.
 
-The two helpers are the only names of the program with external linkage besides exports, so their C
-names carry the package: `cd_libc_write_stderr` and `cd_libc_abort` stand here for
-`cd_<P>_libc_write_stderr` and `cd_<P>_libc_abort`, where `<P>` is the package name written as
+These helpers are the only names of the program with external linkage besides exports, so their C
+names carry the package: `cd_libc_write_stderr`, `cd_libc_abort` and `cd_libc_write_stdout` stand
+here for `cd_<P>_libc_write_stderr`, `cd_<P>_libc_abort` and `cd_<P>_libc_write_stdout`, where `<P>`
+is the package name written as
 [../language/modules-build.md](../language/modules-build.md#package-names) says. The program's unit
-declares these two prototypes and does everything else itself: the panic and trace texts, including
-line numbers, are formatted in plain C and written with `cd_libc_write_stderr`. Float functions,
-atomics and traps use compiler builtins (`__builtin_fmod`, `__atomic_*`, `__builtin_trap`), never
+declares their prototypes and does everything else itself: the panic and trace texts, including line
+numbers, are formatted in plain C and written with `cd_libc_write_stderr`. Float functions, atomics
+and traps use compiler builtins (`__builtin_fmod`, `__atomic_*`, `__builtin_trap`), never
 `<math.h>`, `<stdatomic.h>` or `<threads.h>`.
 
 A `[DllImport]` function whose C name an imported header also declares gets no prototype: calls go

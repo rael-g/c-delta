@@ -34,6 +34,12 @@
 Common options: `--target`, `--mode`, `-o`, `--emit-c`, `--dump-ir <stage>`, `--toolchain`,
 `--option name=value`, `--verbose`, `--time`, `--color`.
 
+`--time` writes to standard error, after the build, one line per stage, `time: <stage> <n> ms`,
+then `time: total <n> ms`, in this order: `load`, `toolchain`, `imports` (scanning, reading C and
+the stubs), `bind` (with the subset checker), `hooks`, `core` (with the lowering it asks for),
+`generate`, `compile`, `link`. A stage summed over packages or files is one line; a stage the build
+skipped or answered from a cache still has its line, so two builds compare line by line.
+
 Given `.cs` files instead of a project, `cdc` builds them as one executable package with the
 default properties, so a single file program needs no project file. Its package root is the
 directory of the first file, and its `PackageName` is derived from that file's stem

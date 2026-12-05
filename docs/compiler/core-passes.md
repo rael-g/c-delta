@@ -116,13 +116,13 @@ An interpreter over IR, inside the core, used for comptime regions, static initi
 
 The core runs the hooks of a module on request, outside the order above, through
 `Core.RunHooks(module, kind)`: the hooks with a `SourceOutput` over a hook view, those with only a
-`DiagnosticOutput` over the `Lowered` module of the package, before the passes run on it. A hook is a
-static method that is not generic, returns `void`, and takes `Compilation`, `SourceOutput` and
+`DiagnosticOutput` over the `Lowered` module of the package, before the passes run on it. A hook is
+a static method that is not generic, returns `void`, and takes `Compilation`, `SourceOutput` and
 `DiagnosticOutput` or only the first and the last, in that order; any other is `CD4019`. Each hook
 is a root of its own: the core instantiates it and what it reaches as pass 2 does, builds its
 arguments ([ir.md](ir.md#compilation-hooks)) and interprets it with the rules of section 2a and the
-quota of its function. Hooks run in the order of their qualified keys and share nothing: no
-memoized call, no global initialized by one is seen by another.
+quota of its function. Hooks run in the order of their qualified keys and share nothing: no memoized
+call, no global initialized by one is seen by another.
 
 - `compilation.references` asks `IBodyProvider.References` once per declaration and makes each use
   a `ReferenceInfo`.
@@ -172,6 +172,10 @@ of the source set is a compiler bug, since `CD3002` already rejected it in the s
   per line. With no argument it runs every test and prints the lines of `cdc test`
   ([../language/modules-build.md](../language/modules-build.md#tests)), exiting `1` if any failed,
   which is how a target without processes runs them. Tests are in ordinal order of their names.
+  It calls no libc function: it compares the argument with the names by `text.eql` over the
+  measured arguments, formats counts itself, and writes through `cd_<P>_libc_write_stdout` and
+  `cd_<P>_libc_write_stderr` ([backend-c.md](backend-c.md#output)), which it declares as synthetic
+  `extern` functions.
 
 ## 6. Layout
 

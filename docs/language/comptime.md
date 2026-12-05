@@ -411,8 +411,9 @@ public struct DiagnosticOutput
 public enum Severity { Warning = 1, Error = 2 }
 ```
 
-- `Types` are the types the package declares, in the order of their files and then of their
-  declarations; a static class is a `Struct` with no `Fields`, as an attribute class is.
+- `Types` are the structs, enums, unions and interfaces the package declares, in the order of their
+  files and then of their declarations; a static class is a `Struct` with no `Fields`, as an
+  attribute class is. Delegates are not listed.
 - `Inputs` are the files of the package's `CDeltaInput` items
   ([modules-build.md](modules-build.md#items)), in item order. A hook reads nothing else: the rules
   of [What comptime code can do](#what-comptime-code-can-do) hold, so its output depends only on

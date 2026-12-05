@@ -202,7 +202,7 @@ serial point. The C compiler is invoked once per translation unit.
 | C import | hash of headers read (transitively), defines, include paths, target, libclang version | IR declarations and generated stubs |
 | C sources | hash of the source and its includes, flags, target, toolchain | object file |
 | Generated C | hash of the final IR module | object file |
-| Hook output | compiler version, target, the hook's qualified key, hash of the IR of the hook and of every function it reaches, of every type declaration of the module it ran over with the methods reflection lists, contents of the package's `CDeltaInput` files, and contents of every source of the package when it asked for references | the sources it added and the diagnostics it reported |
+| Hook output | compiler version, target, the hook's qualified key, hash of the IR of the hook and of every function it reaches, of every type declaration of the module it ran over with the methods reflection lists and their positions, contents of the package's `CDeltaInput` files, and contents of every source of the package when it asked for references | the sources it added and the diagnostics it reported |
 | Comptime results | compiler version, target, hash of the IR of the `static readonly` initializer or comptime region and of every function it reaches, content of the files it embeds | the value, as IR constants |
 
 The C import, hook output and object caches live in `obj/cdelta/` of the project, since their keys
@@ -235,5 +235,5 @@ stack trace. In compiler Debug builds, the IR verifier runs after every pass and
 |---|---|
 | `--dump-ir <stage>` | print the IR after a stage to `obj/cdelta/ir/` |
 | `--emit-c` | keep the generated C |
-| `--time` | time per stage |
+| `--time` | time per stage, on standard error ([driver-toolchain-sdk.md](driver-toolchain-sdk.md#command-line)) |
 | `--verbose` | the toolchain command lines |

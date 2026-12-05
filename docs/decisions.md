@@ -1063,13 +1063,19 @@ intrinsics for references and for what a hook writes. The view is lowered from t
 holding every declaration but only the bodies the hooks reach, so the errors of code that waits for
 generated sources never stop the hooks. A hook whose own code has errors does not run, and its
 errors are reported by the second binding, which alone can tell a reach into a generated source.
-Its output is cached in the project, keyed by what it can read, so editing a body reruns no hook
-that did not ask for references.
+Its output is cached in the project, keyed by what it can read, positions included, since a stored
+diagnostic points at them; editing a body that moves no declaration reruns no hook that did not ask
+for references.
 
 **D259. The VS Code extension is JavaScript with no package dependency.** VS Code runs extensions
 only as JavaScript, but `cdc lsp` publishes nothing but diagnostics, so speaking the protocol takes
 a few messages and needs neither a client library nor Node packages in the repository. It is not
 published in M7, and the editor part of the acceptance is checked by hand.
+
+**D260. Synthetic code reaches libc only through the helpers of `<PackageName>.libc.c`.** A test
+build stopped because its runner called `printf`, which the program also declared with another
+signature. The program's unit already declares no libc name for that reason; the test runner now
+follows the same rule, with one more helper that writes to standard output.
 
 ## Repository
 

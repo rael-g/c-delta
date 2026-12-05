@@ -419,7 +419,8 @@ A compilation hook is a function with the attribute `cdelta.CompilationHook`. Th
 the interpreter like a comptime initializer, with arguments it builds itself:
 
 - `Compilation` is a corelib struct. Its `Types` is a constant slice of `comptime.typeinfo`, one
-  per type declaration of package `0` with `Source` origin, in the order of its source files and
+  per struct, enum, union and interface declaration of package `0` with `Source` origin, so a
+  delegate, which declares no type in the IR, is not listed, in the order of its source files and
   then of their spans, nested types after the type that holds them. Its `Inputs` is a constant
   slice of `InputInfo` whose `Path` is the item as written in the project and whose `Contents` is
   an internal global holding the file's bytes, as `embed` makes.
@@ -564,7 +565,7 @@ struct      = attrs "struct" ref [tparams] [nspace] [layout] ["size" int "align"
               [origin] span "{" NL {field} "}" NL
 nspace      = "namespace" string ["partial"] | "partial"
 layout      = "layout" ("c" | "c.packed" "(" int ")" | "auto" | "explicit")
-field       = attrs ident ":" type ["align" int] ["bits" int ["at" int]] ["@" int] NL
+field       = attrs ident ":" type ["align" int] ["bits" int ["at" int]] ["@" int] [span] NL
 enum        = attrs "enum" ref [nspace] ":" type ["exhaustive"] ["export" "(" string ")"] [origin] span "{" NL {attrs ident "=" int NL} "}" NL
 union       = attrs "union" ref [nspace] "of" type ["tag" type "size" int "align" int] span "{" NL {type ["=" int] NL} "}" NL
 interface   = attrs "interface" ref [tparams] [nspace] ["extends" type {"," type}] span "{" NL {imethod} "}" NL
