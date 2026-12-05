@@ -19,6 +19,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
     private const string NativeTarget = "native";
     private const string TestSymbol = "TEST";
     private const string PackagesDirectory = "packages";
+    private const string ObjectCacheDirectory = "object-cache";
     private const string WindowsMarker = "-windows-";
     private const string MacosMarker = "-macos-";
     private const string WasmPrefix = "wasm";
@@ -352,6 +353,8 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
 
         string objects = Path.Combine(intermediate, "objects");
         Directory.CreateDirectory(objects);
+        toolchain.MeetsMinimumVersion(out string toolchainVersion);
+        var compiler = new ObjectCache(Path.Combine(intermediate, ObjectCacheDirectory), toolchain, toolchainVersion);
         OptimizeMode optimize = Enum.Parse<OptimizeMode>(mode.ToString());
         var objectPaths = new List<string>();
         var shipped = new List<string>();
@@ -382,7 +385,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
 
                 string[] extra = flags.Split(' ', StringSplitOptions.RemoveEmptyEntries);
                 List<string> searched = [.. visible.IncludeDirectories, .. includeDirectories.Except(owners.SelectMany(o => o.IncludeDirectories), StringComparer.Ordinal)];
-                ToolResult built = _times.Measure(Stage.Compile, () => toolchain.Compile(new CompileRequest(unit, objectPath, target, optimize, searched, visible.Defines, extra, cpp, assembly, shared || apart, frames && !assembly, apart, options.Stripped)));
+                ToolResult built = _times.Measure(Stage.Compile, () => compiler.Compile(new CompileRequest(unit, objectPath, target, optimize, searched, visible.Defines, extra, cpp, assembly, shared || apart, frames && !assembly, apart, options.Stripped)));
                 Trace(options, built, messages);
                 if (built.ExitCode != 0)
                 {
@@ -413,7 +416,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
         foreach (string source in sources)
         {
             string objectPath = Path.Combine(objects, Path.GetFileNameWithoutExtension(source) + ".o");
-            ToolResult compiled = _times.Measure(Stage.Compile, () => toolchain.Compile(new CompileRequest(source, objectPath, target, optimize, includeDirectories, plan?.Defines ?? [], null, false, false, shared, frames, Stripped: options.Stripped)));
+            ToolResult compiled = _times.Measure(Stage.Compile, () => compiler.Compile(new CompileRequest(source, objectPath, target, optimize, includeDirectories, plan?.Defines ?? [], null, false, false, shared, frames, Stripped: options.Stripped)));
             Trace(options, compiled, messages);
             if (compiled.ExitCode != 0)
             {
@@ -554,7 +557,11 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
     {
         if (options.Verbose)
         {
-            messages.Add(result.CommandLine);
+            if (result.CommandLine.Length > 0)
+            {
+                messages.Add(result.CommandLine);
+            }
+
             if (result.StandardError.Trim() is { Length: > 0 } raw)
             {
                 messages.Add(raw);

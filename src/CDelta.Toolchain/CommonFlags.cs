@@ -66,6 +66,13 @@ internal static class CommonFlags
 
     public static void AddSharedCompileFlags(List<string> arguments, CompileRequest request)
     {
+        if (request.Dependencies is { } dependencies)
+        {
+            arguments.Add("-MD");
+            arguments.Add("-MF");
+            arguments.Add(dependencies);
+        }
+
         if (request.Stripped)
         {
             arguments.Add(NoDebugInfo);
