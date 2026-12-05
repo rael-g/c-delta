@@ -228,4 +228,16 @@ public sealed class ProviderTests
 
         Assert.Equal(found, provider is not null);
     }
+
+    [Fact]
+    public void SelectionRefusesClangForAForeignTargetWithoutASysroot()
+    {
+        var runner = new FakeProcessRunner((_, _) => Ok("clang version 18.1.3"));
+        var bag = new DiagnosticBag();
+
+        IToolchainProvider? provider = ToolchainSelector.Select("clang", "aarch64-linux-gnu", false, runner, _ => null, name => name, bag);
+
+        Assert.Null(provider);
+        Assert.Contains(bag.Items, d => d.Code == DiagnosticCode.CD0002);
+    }
 }

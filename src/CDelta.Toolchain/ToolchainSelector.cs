@@ -20,7 +20,7 @@ public static class ToolchainSelector
     {
         string? sysroot = isHost ? null : environment(SysrootVariable(target));
         IToolchainProvider? Zig() => (environment("CDELTA_ZIG") ?? findOnPath("zig")) is { } zig ? new ZigProvider(runner, zig) : null;
-        IToolchainProvider? Clang() => (environment("CDELTA_CLANG") ?? findOnPath("clang")) is { } clang ? new ClangProvider(runner, clang, sysroot) : null;
+        IToolchainProvider? Clang() => (isHost || sysroot is not null) && (environment("CDELTA_CLANG") ?? findOnPath("clang")) is { } clang ? new ClangProvider(runner, clang, sysroot) : null;
         IEnumerable<Func<IToolchainProvider?>> order = preference switch
         {
             "zig" => [Zig],
