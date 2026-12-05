@@ -7,18 +7,23 @@ internal static class CaseDiscovery
 {
     private static readonly string[] _allModes = ["Debug", "ReleaseSafe", "ReleaseFast", "ReleaseSmall"];
     private static readonly string[] _safeModes = ["Debug", "ReleaseSafe"];
+    private static readonly string[] _pushModes = ["Debug", "ReleaseFast"];
+    private const string FullVariable = "CDELTA_FULL";
 
     private const string NativeTarget = "native";
     private static readonly string[] _foreignTargets = ["aarch64-linux-gnu", "x86_64-windows-gnu"];
 
     public static string Root() => Path.Combine(GoldenFile.RepositoryRoot(), "tests", "conformance");
 
+    public static string Host() => HostTarget.Resolve() ?? "x86_64-linux-gnu";
+
     public static IEnumerable<ConformanceCase> Cases()
     {
         string? modeFilter = Environment.GetEnvironmentVariable("CDELTA_MODE");
         string? targetFilter = Environment.GetEnvironmentVariable("CDELTA_TARGET");
         string? textFilter = Environment.GetEnvironmentVariable("CDELTA_FILTER");
-        string host = HostTarget.Resolve() ?? "x86_64-linux-gnu";
+        bool everyMode = modeFilter is not null || Environment.GetEnvironmentVariable(FullVariable) is { Length: > 0 };
+        string host = Host();
         string root = Root();
         foreach (string path in Directory.GetFiles(root, "*.cs", SearchOption.AllDirectories).Order(StringComparer.Ordinal))
         {
@@ -32,7 +37,7 @@ internal static class CaseDiscovery
             string[] modes = ReadList(stem + ".modes") ?? (File.Exists(stem + ".panic") ? _safeModes : _allModes);
             string[] targets = ReadList(stem + ".targets") ?? [host];
             targets = [.. targets.Select(t => t == NativeTarget ? host : t).Distinct(StringComparer.Ordinal)];
-            foreach (string mode in modes)
+            foreach (string mode in everyMode ? modes : [.. modes.Intersect(_pushModes, StringComparer.Ordinal)])
             {
                 foreach (string target in targets)
                 {

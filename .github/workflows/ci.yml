@@ -26,4 +26,4 @@ jobs:
         run: bash eng/setup-dev.sh
 
       - name: Run CI
-        run: bash eng/ci.sh
+        run: bash eng/ci.sh --full

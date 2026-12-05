@@ -14,8 +14,11 @@ else
 fi
 
 run_case() {
-    local name="$1" output status=ok
+    local name="$1" output status=ok began="$(date +%s.%N)"
     output="$(cd "$root/tests/e2e/$name" && bash test.sh 2>&1)" || status=FAIL
+    if [[ -n "${CDELTA_CASE_TIMES:-}" ]]; then
+        awk -v began="$began" -v ended="$(date +%s.%N)" -v name="$name" 'BEGIN { printf "%.1f e2e %s\n", ended - began, name }' >> "$CDELTA_CASE_TIMES"
+    fi
     if [[ "$status" == ok ]]; then
         echo "ok   $name"
     else

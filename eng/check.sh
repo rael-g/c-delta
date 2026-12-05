@@ -9,5 +9,9 @@ if [[ -n "$staged" ]] && ! grep -qv '^docs/' <<< "$staged"; then
     exit 0
 fi
 
+CDELTA_CASE_TIMES="$(mktemp)"
+export CDELTA_CASE_TIMES
+trap 'bash eng/slowest.sh "$CDELTA_CASE_TIMES"; rm -f "$CDELTA_CASE_TIMES"' EXIT
+
 dotnet build CDelta.slnx
-CDELTA_MODE=Debug CDELTA_TARGET=native dotnet test CDelta.slnx --no-build --filter 'FullyQualifiedName!~StrictCTests'
+CDELTA_MODE=Debug CDELTA_TARGET=native CDELTA_STRICT_C=off dotnet test CDelta.slnx --no-build

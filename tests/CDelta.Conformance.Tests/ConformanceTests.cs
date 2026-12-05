@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text.RegularExpressions;
 using CDelta.Driver;
 using CDelta.Toolchain;
@@ -21,10 +22,12 @@ public sealed partial class ConformanceTests
         string source = Path.Combine(CaseDiscovery.Root(), relativePath);
         string stem = source[..^".cs".Length];
         string directory = Directory.CreateTempSubdirectory("cdelta-conformance").FullName;
+        var elapsed = Stopwatch.StartNew();
         try
         {
+            bool strict = StrictC.Covers(mode, target);
             string output = Path.Combine(directory, "program" + (target.Contains("-windows-", StringComparison.Ordinal) ? ".exe" : string.Empty));
-            var options = new CompilerOptions([source], target, mode, output, "auto", false, null, false, false);
+            var options = new CompilerOptions([source], target, mode, output, "auto", strict, null, false, false);
             BuildResult result = new BuildPipeline(new ProcessRunner(), IsolatedBuild.Environment(directory)).Build(options);
 
             if (File.Exists(stem + ".diagnostics"))
@@ -41,10 +44,15 @@ public sealed partial class ConformanceTests
 
             (int exitCode, string standardOutput, string standardError) = ProgramRunner.Run(target, output);
             AssertRun(stem, exitCode, standardOutput, standardError);
+            if (strict)
+            {
+                StrictC.Check(stem, result.GeneratedC, directory);
+            }
         }
         finally
         {
             Directory.Delete(directory, true);
+            CaseTimes.Record(elapsed.Elapsed, $"conformance {relativePath} {mode} {target}");
         }
     }
 

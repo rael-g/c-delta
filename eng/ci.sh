@@ -3,11 +3,25 @@ set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$root"
-unset CDELTA_MODE CDELTA_TARGET CDELTA_FILTER
+unset CDELTA_MODE CDELTA_TARGET CDELTA_FILTER CDELTA_FULL CDELTA_STRICT_C
+
+case "${1:-}" in
+    "") ;;
+    --full) export CDELTA_FULL=1 ;;
+    *) echo "usage: ci.sh [--full]" >&2; exit 2 ;;
+esac
+
+logs="$(mktemp -d)"
+export CDELTA_CASE_TIMES="$logs/times"
+touch "$CDELTA_CASE_TIMES"
+trap 'bash eng/slowest.sh "$CDELTA_CASE_TIMES"; rm -rf "$logs"' EXIT
 
 dotnet build CDelta.slnx
-dotnet test CDelta.slnx --no-build
 
-if [[ -x tests/e2e/run.sh ]]; then
-    tests/e2e/run.sh
-fi
+tests/e2e/run.sh > "$logs/e2e" 2>&1 &
+cases=$!
+status=0
+dotnet test CDelta.slnx --no-build || status=1
+wait "$cases" || status=1
+cat "$logs/e2e"
+exit "$status"
