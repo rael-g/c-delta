@@ -46,6 +46,9 @@ Std.MathError.Overflow = 0
 Std.SeekOrigin.Begin = 0
 Std.SeekOrigin.Current = 1
 Std.SeekOrigin.End = 2
+Std.StringSplitOptions.None = 0
+Std.StringSplitOptions.RemoveEmptyEntries = 1
+Std.StringSplitOptions.TrimEntries = 2
 Std.TextError.InvalidFormat = 0
 Std.TextError.InvalidUtf8 = 2
 Std.TextError.Overflow = 1
@@ -60,6 +63,7 @@ public CDelta.IAllocator Std.ArenaAllocator._backing
 public CDelta.IAllocator Std.DebugAllocator._backing
 public CDelta.IAllocator Std.Dictionary<TKey, TValue, TComparer>._allocator
 public CDelta.IAllocator Std.List<T>._allocator
+public CDelta.IAllocator Std.StringBuilder._allocator
 public CDelta.IAllocator Std._FmtSink._allocator
 public CDelta.Result Std.AllocatorHandler.Finish()
 public CDelta.Result Std.BufferHandler.Finish()
@@ -71,6 +75,8 @@ public CDelta.Result Std.DebugHandler.Finish()
 public CDelta.Result Std.File.Flush()
 public CDelta.Result Std.File.ReadExactly(System.Span<byte> buffer)
 public CDelta.Result Std.File.Write(System.ReadOnlySpan<byte> buffer)
+public CDelta.Result Std.StringBuilder.Flush()
+public CDelta.Result Std.StringBuilder.Write(System.ReadOnlySpan<byte> buffer)
 public CDelta.Result Std.WriterHandler.Finish()
 public CDelta.Result Std._FmtSink.Finish()
 public CDelta.Result Std._FmtSink.Flush()
@@ -103,6 +109,7 @@ public CDelta.Result<int, Std.AllocError> Std.Dictionary<TKey, TValue>.EnsureCap
 public CDelta.Result<int, Std.AllocError> Std.HashSet<T, TComparer>.EnsureCapacity(int capacity)
 public CDelta.Result<int, Std.AllocError> Std.HashSet<T>.EnsureCapacity(int capacity)
 public CDelta.Result<int, Std.AllocError> Std.List<T>.EnsureCapacity(int capacity)
+public CDelta.Result<int, Std.AllocError> Std.StringBuilder.EnsureCapacity(int capacity)
 public CDelta.Result<int> Std.BufferedReader<T>.Read(System.Span<byte> buffer)
 public CDelta.Result<int> Std.File.Read(System.Span<byte> buffer)
 public CDelta.Result<long, Std.IoError> Std.File.Length()
@@ -144,6 +151,9 @@ public Std.HashSet<T>.HashSet(CDelta.IAllocator allocator)
 public Std.IWriter Std._FmtSink._writer
 public Std.List<T>.Enumerator Std.List<T>.GetEnumerator()
 public Std.List<T>.List(CDelta.IAllocator allocator)
+public Std.StringBuilder.StringBuilder(CDelta.IAllocator allocator)
+public Std.StringSplitEnumerator Std.Text.extension(string).Split(string separator, Std.StringSplitOptions options = Std.StringSplitOptions.None)
+public Std.StringSplitOptions Std.StringSplitEnumerator._options
 public Std.Text.extension(string)
 public Std.Text.extension(string)
 public Std.WriterHandler.WriterHandler(int literalLength, int formattedCount, Std.IWriter writer)
@@ -160,6 +170,7 @@ public System.Span<T> Std.List<T>.Enumerator._items
 public System.Span<T> Std.List<T>._items
 public System.Span<byte> Std.BufferedReader<T>._buffer
 public System.Span<byte> Std.BufferedWriter<T>._buffer
+public System.Span<byte> Std.StringBuilder._bytes
 public System.Span<byte> Std._FmtSink._target
 public System.Span<int> Std.Dictionary<TKey, TValue, TComparer>._buckets
 public System.Span<int> Std.Dictionary<TKey, TValue, TComparer>._hashes
@@ -218,6 +229,8 @@ public bool Std.List<T>.Remove(T item)
 public bool Std.ProcessStartInfo.RedirectStandardError
 public bool Std.ProcessStartInfo.RedirectStandardInput
 public bool Std.ProcessStartInfo.RedirectStandardOutput
+public bool Std.StringSplitEnumerator.MoveNext()
+public bool Std.StringSplitEnumerator._done
 public bool Std.Text.extension(string).Contains(string part)
 public bool Std.Text.extension(string).EndsWith(string suffix)
 public bool Std.Text.extension(string).StartsWith(string prefix)
@@ -240,6 +253,7 @@ public enum Std.FileMode
 public enum Std.IoError
 public enum Std.MathError
 public enum Std.SeekOrigin
+public enum Std.StringSplitOptions
 public enum Std.TextError
 public enum Std._SinkKind
 public int Std.BufferedReader<T>._end
@@ -259,6 +273,7 @@ public int Std.Process.ExitCode()
 public int Std.Process.Id()
 public int Std.Process._exitCode
 public int Std.Process._id
+public int Std.StringBuilder._length
 public int Std._FmtSink.ByteCount
 public int Std._FmtSink.CharacterCount
 public int Std._FmtSink._used
@@ -275,6 +290,7 @@ public nuint Std.FixedBufferAllocator._capacity
 public nuint Std.FixedBufferAllocator._used
 public readonly Std.KeyValuePair<TKey, TValue> Std.Dictionary<TKey, TValue, TComparer>.Enumerator.Current { get; }
 public readonly Std.KeyValuePair<TKey, TValue> Std.Dictionary<TKey, TValue>.Enumerator.Current { get; }
+public readonly Std.StringSplitEnumerator Std.StringSplitEnumerator.GetEnumerator()
 public readonly System.Span<T> Std.List<T>.AsSpan()
 public readonly T Std.HashSet<T, TComparer>.Enumerator.Current { get; }
 public readonly T Std.HashSet<T>.Enumerator.Current { get; }
@@ -287,6 +303,10 @@ public readonly int Std.HashSet<T>.Count()
 public readonly int Std.List<T>.Capacity()
 public readonly int Std.List<T>.Count()
 public readonly int Std.List<T>.IndexOf(T item)
+public readonly int Std.StringBuilder.Capacity()
+public readonly int Std.StringBuilder.Length()
+public readonly string Std.StringBuilder.AsString()
+public readonly string Std.StringSplitEnumerator.Current { get; }
 public ref T Std.List<T>.this[int index] { get; }
 public ref TValue Std.Dictionary<TKey, TValue, TComparer>.GetValueRefOrAddDefault(TKey key, out bool exists)
 public ref TValue Std.Dictionary<TKey, TValue, TComparer>.GetValueRefOrNullRef(TKey key)
@@ -402,6 +422,9 @@ public static void Std.Mem.Swap<T>(ref T a, ref T b)
 public static void Std.Process.Exit(int code)
 public string Std.DirectoryEntry.Name
 public string Std.ProcessStartInfo.FileName
+public string Std.StringSplitEnumerator._current
+public string Std.StringSplitEnumerator._remaining
+public string Std.StringSplitEnumerator._separator
 public string Std.Text.extension(string).Trim()
 public string Std.Text.extension(string).TrimEnd()
 public string Std.Text.extension(string).TrimStart()
@@ -435,6 +458,8 @@ public struct Std.List<T>.Enumerator
 public struct Std.PageAllocator : interface CDelta.IAllocator
 public struct Std.Process : interface System.IDisposable
 public struct Std.ProcessStartInfo
+public struct Std.StringBuilder : interface Std.IWriter, interface System.IDisposable
+public struct Std.StringSplitEnumerator
 public struct Std.WriterHandler
 public struct Std._FmtSink : interface Std.IWriter
 public void Std.ArenaAllocator.Dispose()
@@ -466,6 +491,13 @@ public void Std.List<T>.RemoveRange(int index, int count)
 public void Std.List<T>.TrimExcess()
 public void Std.PageAllocator.Free(System.ReadOnlySpan<byte> memory)
 public void Std.Process.Dispose()
+public void Std.StringBuilder.Append(System.Text.Rune value)
+public void Std.StringBuilder.Append(string value)
+public void Std.StringBuilder.Clear()
+public void Std.StringBuilder.Dispose()
+public void Std.StringBuilder.Insert(int index, string value)
+public void Std.StringBuilder.Remove(int startIndex, int length)
+public void Std.StringBuilder.Replace(string oldValue, string newValue)
 public void Std._FmtSink.Append(System.ReadOnlySpan<byte> bytes)
 public void Std._FmtSink.Reject(CDelta.Result failure)
 public void Std._FmtSink.Repeat(byte value, int count)

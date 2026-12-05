@@ -32,6 +32,16 @@ public static class Text
             return bytes.IndexOf((ReadOnlySpan<byte>)part) >= 0;
         }
 
+        public StringSplitEnumerator Split(string separator, StringSplitOptions options = StringSplitOptions.None)
+        {
+            if ((options & ~(StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)) != 0)
+            {
+                Defect.Illegal("split options are not members of StringSplitOptions"u8);
+            }
+
+            return new StringSplitEnumerator { _remaining = value, _separator = separator, _current = "", _options = options };
+        }
+
         public string TrimStart()
         {
             ReadOnlySpan<byte> bytes = value;
