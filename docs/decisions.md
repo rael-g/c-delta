@@ -1013,6 +1013,22 @@ rule for a reference whose path is missing.
 **D250. A recipe holds no `PackageReference`.** Restore never reads a recipe, so such a package would
 be neither restored nor locked.
 
+**D251. `cdelta-roslyn` is published with NativeAOT, and the hosted fallback of D245 is dropped.**
+The spike published the frontend and the subset checker for `linux-x64` as a library of 36 MB that
+depends only on libc and libm, bound a project with the std in about 0.15 s, and gave diagnostics
+and IR byte identical to the managed frontend over every conformance source. Trimming warns inside
+Roslyn without any case hitting it, so a CI comparison over the conformance sources, not a
+suppression, is what keeps that true.
+
+**D252. A package carries the files its sources embed, listed by `cdc` from the `Embed` calls.**
+The path of an `Embed` is a constant, so the compiler knows every file without an item that could be
+forgotten and break the package only for its consumers.
+
+**D253. Comptime results are cached per user, and the interpreter has a budget for the std's
+tables.** The tables depend only on the std, the compiler and the target, so one result serves every
+project and every clean build; a scan of 2 MB that takes 49 s and 800 MB is a defect of the
+interpreter, and an intrinsic for that scan would hide it from every other comptime program.
+
 ## Repository
 
 **D201. Documents and code are in English.**

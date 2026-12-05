@@ -8,7 +8,10 @@ It is the one part of the compiler written in C#, and from M10 it is `cdelta-ros
 published with NativeAOT, with Roslyn inside, that `cdc` calls through a C API (D245). The API keeps
 a session per project: open the project with its references, add, change or remove a document, and
 ask for the diagnostics of a document or for the IR of the package. The session keeps Roslyn's
-compilation, so a change rebinds only what it touches. The library loads no assembly at run time.
+compilation and replaces only the syntax tree of a changed document, so a change rebinds only what
+it touches. The library loads no assembly at run time. The trimming warnings NativeAOT reports
+inside Roslyn are accepted: CI compares the library's diagnostics and IR with the managed frontend's
+over the conformance sources (D251).
 
 ## Roslyn compilation
 

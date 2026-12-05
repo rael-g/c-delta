@@ -195,10 +195,12 @@ serial point. The C compiler is invoked once per translation unit.
 | C import | hash of headers read (transitively), defines, include paths, target, libclang version | IR declarations and generated stubs |
 | C sources | hash of the source and its includes, flags, target, toolchain | object file |
 | Generated C | hash of the final IR module | object file |
+| Comptime results | compiler version, target, hash of the IR of the `static readonly` initializer or comptime region and of every function it reaches, content of the files it embeds | the value, as IR constants |
 
-Caches live in `obj/cdelta/` per project and in a global cache directory for packages. Incremental
-compilation of CΔ code below the module level is a later milestone; whole-program compilation is
-correct first.
+Caches live in `obj/cdelta/` per project and in the user's cache directory for packages and comptime
+results, which depend on nothing of the project, so every project and every clean build share them.
+Incremental compilation of CΔ code below the module level is a later milestone; whole-program
+compilation is correct first.
 
 ## Internal errors
 

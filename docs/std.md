@@ -69,7 +69,7 @@ plus a thin hand-written layer where the semantics need it. Its public surface s
 | `Std.Mem` | `Copy`, `Set`, `Eql`; extension members on `Span<T>` and `ReadOnlySpan<T>` with the meaning of C#'s span extensions: `IndexOf` and `LastIndexOf` of an element or a span (the element index, `-1` when absent), `StartsWith`, `EndsWith`; `Swap`, `AllocError`, `Create<T>`, `Destroy<T>`, `AllocSpan<T>`, `FreeSpan<T>`, `Dupe<T>` | CΔ loops, so that they run at comptime and on freestanding targets |
 | `Std.Heap` | `PageAllocator`, `CAllocator` (`malloc`, `realloc`, `free`), `FixedBufferAllocator`, `ArenaAllocator`, `VirtualArenaAllocator` ([below](#virtual-arena)), `DebugAllocator` | the OS page API, libc |
 | `Std.Collections` | `List<T>` (growable array), `Dictionary<TKey, TValue>` and `HashSet<T>` (keys compared and hashed by the std's [equality](#equality) and [hashing](#hashing)), `Dictionary<TKey, TValue, TComparer>` and `HashSet<T, TComparer>` with an `IEqualityComparer<T>` given at construction, `Queue<T>`, `Stack<T>`, `Pool<T>` (slots addressed by a `Handle<T>` of index and generation; a stale handle is an error value, not a dangling pointer); every growing operation takes the allocator given at construction and panics when memory runs out, `EnsureCapacity` returns a `Result`, and `Add` within the reserved capacity never allocates (D026) | itself |
-| `Std.Text` | `StringBuilder` (a struct over an allocator, with an interpolated string handler for `Append($"...")`, `ToString()` giving a `string` over its buffer); extension members on `string`: `StartsWith`, `EndsWith`, `Contains`, `Split`, `SplitOnce`, `Trim`, `EqualsIgnoreCase`, `EnumerateRunes()` (the enumerator of `Rune` the `Std.Linq` operators take); `FromUtf8` validation; `string.Concat(allocator, ...)`, `ToUpper(allocator)`, `ToLower(allocator)`; static extensions `int.Parse(string)` and the other numeric types returning `Result`; `Ascii`; formatting of integers and floats | itself, since formatting runs at comptime |
+| `Std.Text` | `StringBuilder` (a struct over an allocator, with an interpolated string handler for `Append($"...")`, `ToString()` giving a `string` over its buffer); extension members on `string`: `StartsWith`, `EndsWith`, `Contains`, `Split`, `SplitOnce`, `Trim`, `EqualsIgnoreCase`; `FromUtf8` validation; `string.Concat(allocator, ...)`, `ToUpper(allocator)`, `ToLower(allocator)`; static extensions `int.Parse(string)` and the other numeric types returning `Result`; `Ascii`; formatting of integers and floats | itself, since formatting runs at comptime |
 | `Std.Fmt` | `IWriter`, interpolated string handlers that format into a writer, a buffer or an allocation, `string.Format(buffer, $"...")` and `string.Format(allocator, $"...")`, the `{value:spec}` format specifiers, `IFormattable` for formatters | itself, with comptime `TypeInfo` for structs and enums |
 | `Std.Io` | `IReader`, `IWriter`, `BufferedReader<T>`, `BufferedWriter<T>`, `Console` for the standard streams | `read`, `write`; Win32 handles |
 | `Std.Fs` | `File`, `Dir`, open, read, write, stat, iterate, paths | POSIX through libc; Win32 |
@@ -703,7 +703,6 @@ public static class Text
         public StringSplitEnumerator Split(
             string separator, StringSplitOptions options = StringSplitOptions.None);
         public bool EqualsIgnoreCase(string other);
-        public StringRuneEnumerator EnumerateRunes();
         public Result<string, AllocError> ToUpper(IAllocator allocator);
         public Result<string, AllocError> ToLower(IAllocator allocator);
         public static Result<string, AllocError> Concat(
@@ -728,12 +727,6 @@ public struct StringSplitEnumerator
     public StringSplitEnumerator GetEnumerator();
     public bool MoveNext();
     public string Current { get; }
-}
-
-public struct StringRuneEnumerator
-{
-    public bool MoveNext();
-    public Rune Current { get; }
 }
 
 public struct StringBuilder : IWriter, IDisposable
@@ -765,9 +758,11 @@ occurrence of `separator`, giving views on both sides, or `null` when it does no
 allocates an array; an empty `separator` gives the whole text as one part, and `options` keeps
 .NET's meaning. `EqualsIgnoreCase` compares rune by rune after the simple uppercase mapping of each,
 as .NET's `OrdinalIgnoreCase` does; `Ascii.EqualsIgnoreCase` maps ASCII only. `ToUpper` and
-`ToLower` apply the simple mappings, as .NET's `ToUpperInvariant` and `ToLowerInvariant`, and
-allocate exactly the length of the result, which a mapping can change in UTF-8. `EnumerateRunes` and
-its enumerator keep .NET's names.
+`ToLower` apply the simple mappings of `UnicodeData.txt` except those of U+0130 and U+0131, which
+stay unchanged, as .NET's `ToUpperInvariant` and `ToLowerInvariant` leave them, so
+`EqualsIgnoreCase` does not equate `"ı"` with `"I"` nor `"İ"` with `"i"`; they allocate exactly the
+length of the result, which a mapping can change in UTF-8. `EnumerateRunes()` is not an extension:
+the corelib declares it on `string` ([language/types.md](language/types.md#text)).
 
 `StringBuilder` follows the rules [above](#derived-from-net): its `Append` members return `void`,
 since a struct cannot return a reference to itself, so the chained calls of .NET do not compile;

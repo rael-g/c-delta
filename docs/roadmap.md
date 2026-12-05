@@ -178,10 +178,10 @@ In this order, each step tested by the ones before it:
    `string` members of `Std.Text`, the formatting and hashing of [std.md](std.md#formatting) with
    `string.Format`, `IFormattable`, `TypeInfo.Implements`, the `TypeInfo` of arrays, optionals and
    unions and `[CompileErrorAtCaller]`, the mode on constrained calls of operators, the incidental
-   growth panics of D026, `Std.Testing` with `Assert` and `Testing.Allocator()`. The comptime cost
-   of the Unicode tables is measured: if it adds more than one second to a build, comptime results
-   are cached in the intermediate directory, keyed by the compiler version, the target, the
-   function, its arguments and the content of the files it embeds.
+   growth panics of D026, `Std.Testing` with `Assert` and `Testing.Allocator()`. The interpreter
+   computes the Unicode tables in under 5 s and 256 MB with a Release `cdc` on the CI machine, and
+   comptime results are cached per user, as
+   [compiler/architecture.md](compiler/architecture.md#caching) describes (D253).
 3. Cross compilation to every tier 1 target, the `auto` order of toolchains (D108) over the
    `clang` and `zig` providers, and `cdc test --target` with the `TestRunner` of each tier 1
    target.
@@ -203,7 +203,10 @@ In this order, each step tested by the ones before it:
    interpreter: `[CompilationHook]`, `Compilation`, the `Namespace`, `Partial`, `Location` and
    `Unknown` of `TypeInfo`, the two bindings, `CDeltaInput`, the cache of a hook's output, `CD4016`,
    `CD4017`, `cdc generate` and the `CDeltaGenerate` target; `cdc lsp`; the SDK without the analyzer
-   and the suppressor, `CS8509` in `NoWarn` and decided by `CD2001`.
+   and the suppressor, `CS8509` in `NoWarn` and decided by `CD2001`; the library and the C program
+   of the spike in the repository as the start of `cdelta-roslyn` (D251), with a CI job that
+   publishes it and checks that its diagnostics and IR are byte identical to the managed
+   frontend's over the conformance sources.
 
 Accepted when: `sdk` and `cross` end to end cases pass; the std's tests pass in all modes on every
 tier 1 target, the aarch64 and Windows ones under their runners from a Linux host; a sample project
@@ -248,7 +251,8 @@ comptime interpreter, with the compilation hooks; `Diagnostics`, whose registry 
 `Projection.CSharp`. Then `cdc` is native (D245).
 
 - The binary IR format, and `cdelta-roslyn` with the C API of the spike of M7, which `cdc` calls
-  for the binding and the IR of each package and `cdc lsp` for its sessions.
+  for the binding and the IR of each package and `cdc lsp` for its sessions, published on a CI
+  runner of each host OS, since NativeAOT compiles only for the OS it runs on.
 - The project file read by `cdc` itself
   ([language/modules-build.md](language/modules-build.md#the-project-file)), with `--evaluation`
   from the SDK, and `cdc fetch` resolving `PackageReference` from the feeds without restore.

@@ -193,6 +193,9 @@ struct Player { public string Name; public int Score; }
   `string Substring(int)`, `string Substring(int, int)` and `int Count()` on `string`, so a use
   binds instead of being a missing member, and every reference to them is `CD1034`, in `cdc` and
   in the IDE. Their bodies are never compiled.
+- The corelib declares `GetEnumerator()` and `EnumerateRunes()` on `string`, both returning
+  `System.Text.StringRuneEnumerator`, a struct with `GetEnumerator()`, `MoveNext()` and `Current`,
+  as .NET's `EnumerateRunes()` returns.
 - A `string` owns nothing. It points into static memory or into a buffer someone else owns, like
   a span; it must not outlive that buffer.
 - `string` is UTF-8 by convention, not by proof: literals are valid by construction (a lone

@@ -126,7 +126,8 @@ publisher kept. A package linked as `System` is the system's to license, and has
   resolved triple, also when the project says `native`.
 - `<cache>` is `$XDG_CACHE_HOME/cdelta`, else `~/.cache/cdelta`; on Windows
   `%LOCALAPPDATA%\cdelta`. `<id>` is the first 16 hex digits of the SHA-256 of the sorted full
-  paths of the files.
+  paths of the files. `<cache>/comptime/` holds the comptime results of
+  [architecture.md](architecture.md#caching).
 - A library output is a prefix, laid out as an installed C library:
 
   | Path | Contents |
@@ -335,12 +336,15 @@ exists:
 
 | Path | Contents |
 |---|---|
-| `cdelta/<PackageName>.csproj` and every file under it | the project file and the files of its items, under their paths from the project directory |
+| `cdelta/<PackageName>.csproj` and every file under it | the project file, the files of its items and the files its sources embed, under their paths from the project directory |
 | `ref/net10.0/<PackageName>.dll` | its Roslyn reference assembly, written by `cdc refasm`, which NuGet gives the consumer's IDE |
 | `build/<PackageId>.props` | one item, `<CDeltaPackage Include="$(MSBuildThisFileDirectory)../cdelta/<PackageName>.csproj" />` |
 
-`Pack` copies the project file and the files its items name, and refuses with `CD0001` an item
-outside the project directory, whose path would not survive the copy; files generated into `obj/`
+`Pack` copies the project file, the files its items name and every file an `Embed` call of its
+sources reads, and refuses with `CD0001` an item outside the project directory, whose path would not
+survive the copy. `cdc` lists the embedded files from the constant path of every call (`CD4003`),
+also in code that comptime prunes for some target, so the package holds what each target embeds and
+no item repeats what the source already says; files generated into `obj/`
 are generated again in the consumer's build, and a package's compilation hooks are its sources. The
 package's own `PackageReference` items become the dependencies of the NuGet package. A
 `ProjectReference` becomes a dependency on the package of the referenced project, whose project must
