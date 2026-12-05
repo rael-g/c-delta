@@ -79,7 +79,7 @@ grep -qxF '#:property CSource=native/one.c;native/*.c' tool.cs
 grep -qxF '#:property CIncludeDir=headers' tool.cs
 grep -qxF '#:project ../lib/lib.csproj' tool.cs
 grep -qxF '#:package Some.Package@1.2.3' tool.cs
-grep -qxF '#:property NativeLibrary=zlib' tool.cs
+grep -qxF '#:property NativePkgConfig=zlib' tool.cs
 test "$(head -1 tool.cs)" = '#!/usr/bin/env cdc'
 test "$(tail -1 tool.cs)" = 'using Std;'
 

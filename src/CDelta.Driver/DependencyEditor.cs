@@ -15,6 +15,7 @@ public sealed class DependencyEditor(IProcessRunner runner, Func<string, string?
     private const string ProjectReference = "ProjectReference";
     private const string SourceReferenceItem = "SourceReference";
     private const string NativeLibraryItem = "NativeLibrary";
+    private const string PkgConfigProperty = "NativePkgConfig";
     private const string IncludeDirectory = "CIncludeDir";
     private const string CSource = "CSource";
     private const string CppSource = "CppSource";
@@ -189,7 +190,7 @@ public sealed class DependencyEditor(IProcessRunner runner, Func<string, string?
                 return Fail(program, "pkg-config does not find " + dependency);
             }
 
-            directives.AddEntry(NativeLibraryItem, dependency);
+            directives.AddEntry(PkgConfigProperty, dependency);
             directives.Save();
             return true;
         }

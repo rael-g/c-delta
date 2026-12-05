@@ -11,7 +11,7 @@ internal sealed class FileDirectives
     private const char ListSeparator = ';';
     private const char VersionSeparator = '@';
 
-    private static readonly string[] _listProperties = ["CSource", "CIncludeDir", "CDefine", "NativeLibrary"];
+    private static readonly string[] _listProperties = ["CSource", "CIncludeDir", "CDefine", "NativeLibrary", "NativePkgConfig"];
 
     private readonly string _path;
     private readonly string _newline;
