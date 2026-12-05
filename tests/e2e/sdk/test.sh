@@ -147,7 +147,8 @@ test "$status" = 5 || { cat "$work/read"; exit 1; }
 
 cd "$work/data"
 packs
-unzip -l "$work/feed/Sample.Data.1.0.0.nupkg" | grep -qE "cdelta/+letters\.txt"
+unzip -l "$work/feed/Sample.Data.1.0.0.nupkg" > "$work/data.listing"
+grep -qE "cdelta/+letters\.txt" "$work/data.listing"
 
 package packaged Exe Sample.Packaged '    <PackageReference Include="Sample.Data" Version="1.0.0" />'
 echo 'static class Program { static int Main() => Sample.Letters.Count(); }' > "$work/packaged/Program.cs"
@@ -176,7 +177,8 @@ dotnet run > "$work/above.log" 2>&1
 status=$?
 set -e
 test "$status" = 9 || { cat "$work/above.log"; exit 1; }
-unzip -p "$work/feed/Sample.Upper.1.0.0.nupkg" cdelta/upper.csproj | grep -q '<PackageReference Include="Sample.Lower" Version="1.0.0" Linkage="Static" />'
+unzip -p "$work/feed/Sample.Upper.1.0.0.nupkg" cdelta/upper.csproj > "$work/upper.csproj"
+grep -q '<PackageReference Include="Sample.Lower" Version="1.0.0" Linkage="Static" />' "$work/upper.csproj"
 
 dotnet new classlib -o "$work/foreign" -n Sample.Foreign > /dev/null
 cd "$work/foreign"

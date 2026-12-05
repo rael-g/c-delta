@@ -15,8 +15,10 @@ test -x "$published/app"
 test -f "$published/licenses/app/LICENSE"
 test -f "$published/licenses/base/NOTICE.txt"
 test ! -e "$published/app.symbols"
-llvm-readelf -S "$work/linux/app" | grep -q '\.debug_info'
-! llvm-readelf -S "$published/app" | grep -q '\.debug_info'
+llvm-readelf -S "$work/linux/app" > "$work/built.sections"
+llvm-readelf -S "$published/app" > "$work/published.sections"
+grep -q '\.debug_info' "$work/built.sections"
+! grep -q '\.debug_info' "$work/published.sections"
 
 set +e
 "$published/app" 2> "$work/report"
@@ -26,7 +28,8 @@ grep -q 'Program.cs:7' "$work/resolved" || { cat "$work/report" "$work/resolved"
 
 $CDC publish app/app.csproj --target x86_64-windows-gnu
 test -f app/bin/Release/x86_64-windows-gnu/app-2.1.0-x86_64-windows-gnu.zip
-unzip -l app/bin/Release/x86_64-windows-gnu/app-2.1.0-x86_64-windows-gnu.zip | grep -q 'app-2.1.0-x86_64-windows-gnu/app.exe'
+unzip -l app/bin/Release/x86_64-windows-gnu/app-2.1.0-x86_64-windows-gnu.zip > "$work/zip.listing"
+grep -q 'app-2.1.0-x86_64-windows-gnu/app.exe' "$work/zip.listing"
 
 $CDC publish base/base.csproj --target x86_64-linux-gnu -o "$work/library"
 tar -tzf "$work/library/base-1.0.0-x86_64-linux-gnu.tar.gz" > "$work/listing"
