@@ -163,7 +163,7 @@ Slices, stack memory and optionals:
 | `foreach (var r in s)` over a string | an `i32` offset local from `0`; while `offset < len s`, `intrinsic utf8.next(s, addr.mut %offset)` gives the scalar as `i32` and advances the offset; the `Rune` is `aggregate struct System.Text.Rune(scalar)` |
 | `foreach` over a value whose `GetEnumerator()` gives an enumerator | `call` of `GetEnumerator` into a `temp`; a loop that leaves when `call MoveNext` gives `false` and assigns the loop variable from `call get_Current`; when the enumerator implements `IDisposable`, its `Dispose` is a deferred body of the loop, as for `using` |
 | `fixed (T* p = a)` over a static array | `addr.mut a[0]` then `cast ptr.ptr` |
-| `stackalloc T[N]` with a constant `N` outside every loop, with or without an initializer | a `temp` local of type `array<T, N>` assigned the zero constant of its type, the initializer's `aggregate`, or nothing under `[SkipLocalsInit]`; then `addr.mut %arr[0]` and `cast ptr.ptr` to `T*` |
+| `stackalloc T[N]` with a constant `N` outside every loop, with or without an initializer | a `temp` local of type `array<T, N>` assigned the zero constant of its type, the initializer's `aggregate`, or `undef` under `[SkipLocalsInit]`, as `Unsafe.SkipInit` is; then `addr.mut %arr[0]` and `cast ptr.ptr` to `T*` |
 | `stackalloc T[n]` with a run-time `n`, or any `stackalloc` inside a loop | `alloca T, n, init`: `n` converted to `usize` with `cast int.int default`, `init` `zero`, or `undef` under `[SkipLocalsInit]` |
 | `x.HasValue`, `x != null`, `x is not null` | `haspayload x`, negated by `unop not` for `== null` and `is null` |
 | `x.Value`, and a cast from `T?` to `T` | the place `x.payload(0)` |
