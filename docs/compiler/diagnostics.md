@@ -16,6 +16,23 @@ src/Program.cs(12,9): note: 'Close' returns 'Result'; handle it or write '_ ='
 - What is specific to the occurrence (names, the expected set, the other declaration) goes in
   notes, each on its own line with its own location or the diagnostic's. A diagnostic has zero or
   more notes, in a fixed order chosen by the rule.
+- A diagnostic with no location in a source, such as a project or toolchain error, starts with
+  `cdc` instead: `cdc: error CD0002: no C toolchain supports the target, ...`.
+- Roslyn's errors and warnings keep their codes and messages (`warning CS0168: ...`), and so do the
+  warnings a [compilation hook](../language/comptime.md#compilation-hooks) reports, with its `id`.
+- The C compiler's and the linker's own messages become notes of `CD0004` or `CD0005`, each with the
+  location the tool gave, so they are read the same way; the tool's raw output is printed only with
+  `--verbose`.
+- Diagnostics go to standard error, and nothing else a build prints shares their format. Within a
+  stage they are ordered by path in ordinal order, then line, column and code, each followed by its
+  notes, so two builds of the same input print the same lines.
+- `--color` colors only the severity word and never changes the text, so a tool that strips the
+  escape sequences reads the same line. `auto` colors only when standard error is a terminal.
+
+One line per diagnostic in the format of MSBuild is the interface of every consumer that is not an
+editor: MSBuild, the CI, scripts and agents read it with no configuration. Editors get the same
+diagnostics from `cdc lsp` ([driver-toolchain-sdk.md](driver-toolchain-sdk.md#ide)), so `cdc` has
+no machine-readable format of its own.
 
 ## Ranges
 

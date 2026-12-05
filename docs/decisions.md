@@ -1077,6 +1077,12 @@ build stopped because its runner called `printf`, which the program also declare
 signature. The program's unit already declares no libc name for that reason; the test runner now
 follows the same rule, with one more helper that writes to standard output.
 
+**D261. `cdc` prints diagnostics only as lines in the format of MSBuild, and editors read them from
+`cdc lsp`.** That line is what MSBuild, the CI, scripts and agents already parse, and the language
+server is the protocol every editor speaks, so a JSON or SARIF output would be a third format for no
+new reader. The format now also covers diagnostics with no source location, the warnings of Roslyn
+and of hooks, the messages of the C compiler and the linker, the stream, the order and color.
+
 ## Repository
 
 **D201. Documents and code are in English.**
