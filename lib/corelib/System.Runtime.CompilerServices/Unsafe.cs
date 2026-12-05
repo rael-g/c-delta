@@ -14,6 +14,8 @@ public static unsafe class Unsafe
 
     public static int SizeOf<T>() => throw null;
 
+    public static void* AsPointer<T>(ref readonly T value) => throw null;
+
     public static void SkipInit<T>(out T value) => throw null;
 
     public static TTo BitCast<TFrom, TTo>(TFrom source) => throw null;

@@ -2324,6 +2324,12 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
             return Emit(_builder.Primitive(TypeKind.Bool), _f.Binop(BinOp.Eq, ArithMode.Default, held, _f.Const(_builder.IntConstant(address, 0))), span);
         }
 
+        if (target.Name == "AsPointer")
+        {
+            TypeId raw = frontend.Types.Map(target.ReturnType, location);
+            return Emit(raw, _f.Cast(CastKind.PtrPtr, ArithMode.Default, LowerArgument(invocation.Arguments[0], span), raw), span);
+        }
+
         if (target.Name is not ("As" or "AsRef" or "Add") || (target.Name == "As" && target.TypeArguments.Length != 2))
         {
             return null;
