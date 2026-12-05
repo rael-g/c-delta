@@ -8,6 +8,8 @@ public static class Intrinsics
 
     public static void CompileError(ReadOnlySpan<byte> message) => throw null;
 
+    public static void CompileError(ReadOnlySpan<byte> message, SourceLocation location) => throw null;
+
     public static ReadOnlySpan<byte> Embed(ReadOnlySpan<byte> path) => throw null;
 
     public static T Comptime<T>(Func<T> expr) => throw null;

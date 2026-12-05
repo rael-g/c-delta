@@ -5,6 +5,8 @@ namespace CDelta.Core.Comptime;
 
 public sealed class ComptimeEvaluator(Module module, Target target, IComptimeHost host, DiagnosticBag diagnostics, BuildFacts? facts = null)
 {
+    internal const string CalledFromHere = "called from here";
+
     private readonly TypeLayouts _layouts = new(module, target);
 
     internal ConstId? TryFold(Body body, RvalueId rvalue, TypeId type, SafetyOverride safety, SourceSpan span)
@@ -64,6 +66,12 @@ public sealed class ComptimeEvaluator(Module module, Target target, IComptimeHos
     internal void Report(ComptimeError error)
     {
         Location? origin = error.Origin is { } raised ? At(raised) : null;
+        if (error.Target is { } target)
+        {
+            diagnostics.Add(error.Code, target, new Note(null, error.Message), new Note(At(error.Span), CalledFromHere));
+            return;
+        }
+
         diagnostics.Add(error.Code, At(error.Span), new Note(origin, error.Message));
     }
 }

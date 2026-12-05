@@ -753,6 +753,7 @@ public static ref TTo System.Runtime.CompilerServices.Unsafe.As<TFrom, TTo>(ref 
 public static string.implicit operator System.ReadOnlySpan<byte>(string value)
 public static string.implicit operator byte*(string value)
 public static void CDelta.Intrinsics.CompileError(System.ReadOnlySpan<byte> message)
+public static void CDelta.Intrinsics.CompileError(System.ReadOnlySpan<byte> message, CDelta.SourceLocation location)
 public static void CDelta.Intrinsics.Comptime(System.Action block)
 public static void CDelta.Intrinsics.Defer(System.Action body)
 public static void CDelta.Intrinsics.ErrDefer(System.Action body)

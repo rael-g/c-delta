@@ -177,7 +177,20 @@ public sealed partial class Instantiator : IComptimeHost
                 Operand message = body.Operands[body.Args[call.Args.Start].Index];
                 if (message.Kind == OperandKind.Const && _destination.Constants[message.A] is { Kind: ConstKind.Bytes } text)
                 {
-                    ReportAtCaller(new FunctionId(i), at, System.Text.Encoding.UTF8.GetString(_destination.Bytes[text.Bytes.Index]), at, []);
+                    Location? target = null;
+                    if (call.Args.Count > 1)
+                    {
+                        OperandId placed = body.Args[call.Args.Start + 1];
+                        if (body.Operands[placed.Index].Kind != OperandKind.Const)
+                        {
+                            _diagnostics.Add(DiagnosticCode.CD4003, location);
+                            continue;
+                        }
+
+                        target = ErrorTarget(body, placed, at);
+                    }
+
+                    ReportAtCaller(new FunctionId(i), at, System.Text.Encoding.UTF8.GetString(_destination.Bytes[text.Bytes.Index]), at, target, []);
                 }
                 else
                 {
@@ -185,6 +198,15 @@ public sealed partial class Instantiator : IComptimeHost
                 }
             }
         }
+
+        ReportTargeted();
+    }
+
+    private Location? ErrorTarget(Body body, OperandId operand, SourceSpan span)
+    {
+        BuildFacts facts = _facts ?? throw new InvalidOperationException("comptime needs the facts of the build");
+        var interpreter = new Interpreter(_destination, facts.Target, new TypeLayouts(_destination, facts.Target), this, Interpreter.DefaultQuota, facts);
+        return interpreter.ErrorTarget(body, [], operand, span);
     }
 
     private bool IsComptimeOnly(TypeId type) => IrTypes.ContainsComptimeOnly(_destination, type);

@@ -11,6 +11,8 @@ internal sealed class ComptimeError(DiagnosticCode code, string message, SourceS
 
     public SourceSpan? Origin { get; init; }
 
+    public Location? Target { get; init; }
+
     public List<SourceSpan> Chain { get; } = [];
 }
 

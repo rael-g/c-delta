@@ -161,6 +161,27 @@ internal sealed partial class Interpreter
         return Value.Zero(0);
     }
 
+    /// <summary>The place a location value names, or <c>null</c> for an empty one.</summary>
+    internal Location? ErrorTarget(Body body, Allocation[] frame, OperandId operand, SourceSpan span)
+    {
+        TypeId type = IrTyper.OfOperand(_module, body, operand);
+        Value location = Operand(body, frame, operand, span);
+        _layouts.OfStruct(new StructId(_module.Types[type.Index].A));
+        StructDecl declaration = _module.Structs[_module.Types[type.Index].A];
+        FieldDecl path = Named(declaration, PathMember);
+        Value held = location.Part(path.Offset, SizeOf(path.Type));
+        if (SliceBytes(held, span) is not { Length: > 0 } bytes)
+        {
+            return null;
+        }
+
+        string file = Encoding.UTF8.GetString(bytes);
+        return new Location(
+            _module.Sources.FirstOrDefault(source => source.DisplayPath == file) is { FullPath: { } full } ? full : file,
+            Coordinate(location, Named(declaration, LineMember)),
+            Coordinate(location, Named(declaration, ColumnMember)));
+    }
+
     private static int Coordinate(Value location, FieldDecl field) =>
         (int)(BigInteger)Scalars.Decode(location.Part(field.Offset, SliceLengthSize), 0, SliceLengthSize, true);
 

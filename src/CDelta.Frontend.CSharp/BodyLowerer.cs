@@ -1690,7 +1690,13 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
 
         if (target is { Name: "CompileError", ContainingType: { Name: "Intrinsics", ContainingNamespace.Name: "CDelta" } })
         {
-            _f.IntrinsicStatement(_f.Intrinsic(IrTyper.CompileErrorIntrinsic, [LowerValue(invocation.Arguments[0].Value)]), span);
+            var lowered = new OperandId[invocation.Arguments.Length];
+            foreach (IArgumentOperation argument in invocation.Arguments)
+            {
+                lowered[argument.Parameter!.Ordinal] = LowerValue(argument.Value);
+            }
+
+            _f.IntrinsicStatement(_f.Intrinsic(IrTyper.CompileErrorIntrinsic, lowered), span);
             return null;
         }
 

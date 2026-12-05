@@ -316,7 +316,8 @@ internal sealed partial class Interpreter
                 return Embedded(_host.EmbeddedFile(path, span), SizeOf(IrTyper.OfRvalue(_module, body, id)), span);
             case IrTyper.CompileErrorIntrinsic:
                 byte[] message = SliceBytes(Operand(body, frame, body.Args[rvalue.Args.Start], span), span);
-                throw new ComptimeError(DiagnosticCode.CD4004, System.Text.Encoding.UTF8.GetString(message), span);
+                Location? target = rvalue.Args.Count > 1 ? ErrorTarget(body, frame, body.Args[rvalue.Args.Start + 1], span) : null;
+                throw new ComptimeError(DiagnosticCode.CD4004, System.Text.Encoding.UTF8.GetString(message), span) { Target = target };
             case IrTyper.ErrorNameIntrinsic:
                 Value error = Operand(body, frame, body.Args[rvalue.Args.Start], span);
                 RequireDefined(error, span);

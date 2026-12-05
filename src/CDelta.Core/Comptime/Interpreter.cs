@@ -77,7 +77,7 @@ internal sealed partial class Interpreter
         }
         catch (ComptimeError error) when (error.Code == DiagnosticCode.CD4004 && IrTypes.ReportsCompileErrorsAtCaller(_module, declaration))
         {
-            throw new ComptimeError(error.Code, error.Message, site) { Origin = error.Origin ?? error.Span };
+            throw new ComptimeError(error.Code, error.Message, site) { Origin = error.Origin ?? error.Span, Target = error.Target };
         }
         finally
         {
