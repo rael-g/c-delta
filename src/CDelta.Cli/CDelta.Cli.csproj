@@ -7,6 +7,7 @@
     <PackageId>CDelta.Cli</PackageId>
     <PackAsTool>true</PackAsTool>
     <ToolCommandName>cdc</ToolCommandName>
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
     <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
     <PackageOutputPath>$(ArtifactsPath)/packages</PackageOutputPath>
   </PropertyGroup>
