@@ -81,25 +81,9 @@ public static class PackageGraph
             references.UnionWith(dependency.References ?? []);
         }
 
-        foreach (SourceReference declared in plan.SourceReferences ?? [])
+        if (!VisitSources(runner, plan.SourceReferences, references, build, loaded, ordered, open, diagnostics))
         {
-            (SourceReference reference, string referrer, _) = build.Chosen[declared.Name];
-            string? root = SourceRoot(runner, reference, referrer, diagnostics);
-            if (root is null)
-            {
-                return null;
-            }
-
-            ProjectPlan? source = reference.Url is not null && Directory.GetFiles(root, "*.csproj") is [var project]
-                ? Visit(runner, project, build, loaded, ordered, open, diagnostics)
-                : SourceLibrary(runner, reference with { Linkage = build.LinkageOf(SourceKey + reference.Name) }, root, referrer, build.Target!, loaded, ordered, diagnostics);
-            if (source is null)
-            {
-                return null;
-            }
-
-            references.Add(source.PackageName);
-            references.UnionWith(source.References ?? []);
+            return null;
         }
 
         open.Remove(path);
@@ -112,6 +96,39 @@ public static class PackageGraph
         loaded.Add(path, resolved);
         ordered.Add(resolved);
         return resolved;
+    }
+
+    private static bool VisitSources(
+        IProcessRunner runner,
+        IReadOnlyList<SourceReference>? declared,
+        SortedSet<string> references,
+        Selection build,
+        Dictionary<string, ProjectPlan> loaded,
+        List<ProjectPlan> ordered,
+        HashSet<string> open,
+        DiagnosticBag diagnostics)
+    {
+        foreach (SourceReference item in declared ?? [])
+        {
+            (SourceReference reference, string referrer, _) = build.Chosen[item.Name];
+            if (SourceRoot(runner, reference, referrer, diagnostics) is not { } root)
+            {
+                return false;
+            }
+
+            ProjectPlan? source = reference.Url is not null && Directory.GetFiles(root, "*.csproj") is [var project]
+                ? Visit(runner, project, build, loaded, ordered, open, diagnostics)
+                : SourceLibrary(runner, reference with { Linkage = build.LinkageOf(SourceKey + reference.Name) }, root, referrer, build, loaded, ordered, open, diagnostics);
+            if (source is null)
+            {
+                return false;
+            }
+
+            references.Add(source.PackageName);
+            references.UnionWith(source.References ?? []);
+        }
+
+        return true;
     }
 
     private static bool Choose(IProcessRunner runner, string rootPath, Selection build, DiagnosticBag diagnostics)
@@ -157,7 +174,7 @@ public static class PackageGraph
             foreach (string name in added)
             {
                 (SourceReference reference, string referrer, _) = build.Chosen[name];
-                if (reference.Url is null)
+                if (reference.Url is null && reference.Recipe is null)
                 {
                     continue;
                 }
@@ -171,6 +188,21 @@ public static class PackageGraph
                 {
                     build.Decisions.TryAdd(project, build.Decisions[SourceKey + name]);
                     next.Add(project);
+                }
+                else if (reference.Recipe is { } recipe && !Is(build.LinkageOf(SourceKey + name), SystemLinkage))
+                {
+                    string written = Path.GetFullPath(recipe, Path.GetDirectoryName(referrer)!);
+                    if (RecipeLoader.Load(runner, written, root, name, build.Target!, referrer, diagnostics) is not { } held)
+                    {
+                        return false;
+                    }
+
+                    build.Recipes[name] = held;
+                    if (build.Evaluated.TryAdd(written, held with { ProjectPath = written, ProjectReferences = [] }))
+                    {
+                        build.Decisions.TryAdd(written, build.Decisions[SourceKey + name]);
+                        next.Add(written);
+                    }
                 }
             }
 
@@ -290,9 +322,10 @@ public static class PackageGraph
         SourceReference reference,
         string root,
         string referrer,
-        string target,
+        Selection build,
         Dictionary<string, ProjectPlan> loaded,
         List<ProjectPlan> ordered,
+        HashSet<string> open,
         DiagnosticBag diagnostics)
     {
         if (!PackageNames.IsValid(reference.Name))
@@ -334,14 +367,22 @@ public static class PackageGraph
             [],
             References: [],
             Linkage: reference.Linkage);
-        if (reference.Recipe is { } recipe && !system)
+        if (reference.Recipe is not null && !system)
         {
-            string written = Path.GetFullPath(recipe, Path.GetDirectoryName(referrer)!);
-            if (RecipeLoader.Load(runner, written, root, reference.Name, target, referrer, diagnostics) is not { } held)
+            ProjectPlan held = build.Recipes[reference.Name];
+            if (!open.Add(key))
+            {
+                Report(diagnostics, referrer, "the recipes of " + reference.Name + " depend on each other in a cycle");
+                return null;
+            }
+
+            var references = new SortedSet<string>(StringComparer.Ordinal);
+            if (!VisitSources(runner, held.SourceReferences, references, build, loaded, ordered, open, diagnostics))
             {
                 return null;
             }
 
+            open.Remove(key);
             library = library with
             {
                 CSources = [.. library.CSources, .. held.CSources],
@@ -352,6 +393,7 @@ public static class PackageGraph
                 Libraries = held.Libraries,
                 LibraryDirectories = held.LibraryDirectories,
                 ConfigHeaders = held.ConfigHeaders,
+                References = [.. references],
             };
         }
 
@@ -369,6 +411,8 @@ public static class PackageGraph
         public string? Target { get; set; }
 
         public Dictionary<string, ProjectPlan> Evaluated { get; } = new(StringComparer.Ordinal);
+
+        public Dictionary<string, ProjectPlan> Recipes { get; } = new(StringComparer.OrdinalIgnoreCase);
 
         public Dictionary<string, Decision> Decisions { get; } = new(StringComparer.Ordinal);
 
