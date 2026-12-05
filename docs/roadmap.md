@@ -179,8 +179,10 @@ In this order, each step tested by the ones before it:
    `string.Format`, `IFormattable`, `TypeInfo.Implements`, the `TypeInfo` of arrays, optionals and
    unions and `[CompileErrorAtCaller]`, the mode on constrained calls of operators, the incidental
    growth panics of D026, `Std.Testing` with `Assert` and `Testing.Allocator()`. The interpreter
-   computes the Unicode tables in under 5 s and 256 MB with a Release `cdc` on the CI machine, and
-   comptime results are cached per user, as
+   computes the Unicode tables in under 5 s and 256 MB with a Release `cdc` on the CI machine,
+   measured as what a build of a program that maps case adds, with no cached result, to the build
+   of an empty program: the rest of the process is the frontend's and changes with the native
+   `cdc`. Comptime results are cached per user, as
    [compiler/architecture.md](compiler/architecture.md#caching) describes (D253).
 3. Cross compilation to every tier 1 target, the `auto` order of toolchains (D108) over the
    `clang` and `zig` providers, and `cdc test --target` with the `TestRunner` of each tier 1
