@@ -254,7 +254,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
         bool executable = plan?.OutputType is not (LibraryOutputType or NoOutputType);
         if (roots.Count == 0 && !test && executable && plan?.CSources.Count is null or 0)
         {
-            diagnostics.Add(DiagnosticCode.CD0007, new Location(sources[0].FullPath, 1, 1));
+            diagnostics.Add(DiagnosticCode.CD0007, sources.Count > 0 ? new Location(sources[0].FullPath, 1, 1) : new Location(plan!.ProjectPath, 0, 0));
             return null;
         }
 
