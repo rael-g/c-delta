@@ -1,0 +1,18 @@
+set -euo pipefail
+
+source ../sdk-common.sh
+
+application
+
+cd "$work/my-app"
+defines() {
+    dotnet msbuild -getProperty:DefineConstants "$@" | tr ';' '\n'
+}
+defines -p:CDeltaTarget=aarch64-windows-gnu > "$work/symbols"
+for symbol in ARCH_AARCH64 OS_WINDOWS ABI_GNU LINK_LIBC MODE_DEBUG; do
+    grep -qx "$symbol" "$work/symbols" || { cat "$work/symbols"; exit 1; }
+done
+defines -p:CDeltaTarget=thumbv7em-none-eabihf > "$work/symbols"
+grep -qx ARCH_ARM "$work/symbols"
+grep -qx OS_FREESTANDING "$work/symbols"
+! grep -qE '^(LINK_LIBC|ABI_.*|OS_LINUX)$' "$work/symbols"
