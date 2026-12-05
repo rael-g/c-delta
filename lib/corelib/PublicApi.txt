@@ -138,6 +138,7 @@ public CDelta.PanicHandlerAttribute.PanicHandlerAttribute()
 public CDelta.SectionAttribute.SectionAttribute(string name)
 public CDelta.TestAttribute.TestAttribute()
 public CDelta.TypeInfo CDelta.TypeInfo.Element()
+public CDelta.TypeInfo? CDelta.TypeInfo.DeclaringType { get; }
 public CDelta.UnionAttribute.UnionAttribute()
 public CDelta.UnsupportedAttribute.UnsupportedAttribute(string reason)
 public CDelta.WeakAttribute.WeakAttribute()

@@ -303,7 +303,7 @@ public static partial class IrPrinter
         }
 
         text.Append("enum ").Append(Reference(module.Text(declaration.Key)));
-        PrintScope(module, declaration.Namespace, declaration.Partial, text);
+        PrintScope(module, declaration.Namespace, declaration.Partial, declaration.Declaring, text);
         text.Append(": ").Append(TypeText(module, declaration.Underlying));
         if (declaration.Exhaustive)
         {
@@ -522,7 +522,7 @@ public static partial class IrPrinter
                 .Append('>');
         }
 
-        PrintScope(module, declaration.Namespace, declaration.Partial, text);
+        PrintScope(module, declaration.Namespace, declaration.Partial, declaration.Declaring, text);
         text.Append(" layout ").Append(declaration.Layout switch
         {
             StructLayoutKind.C => "c",
@@ -599,7 +599,7 @@ public static partial class IrPrinter
         }
     }
 
-    private static void PrintScope(Module module, StringId? space, bool partial, StringBuilder text)
+    private static void PrintScope(Module module, StringId? space, bool partial, TypeId? declaring, StringBuilder text)
     {
         if (space is { IsNone: false } named)
         {
@@ -610,6 +610,11 @@ public static partial class IrPrinter
         {
             text.Append(" partial");
         }
+
+        if (declaring is { IsNone: false } outer)
+        {
+            text.Append(" in ").Append(TypeText(module, outer));
+        }
     }
 
     private static string Span(SourceSpan span) => "@" + (span.File.Index + 1) + ":" + span.Line + ":" + span.Column;
@@ -617,7 +622,7 @@ public static partial class IrPrinter
     private static void PrintUnion(Module module, UnionDecl union, StringBuilder text)
     {
         text.Append("union ").Append(Reference(module.Text(union.Key)));
-        PrintScope(module, union.Namespace, false, text);
+        PrintScope(module, union.Namespace, false, union.Declaring, text);
         text.Append(" of ").Append(TypeText(module, union.Interface));
         if (union.Size != UnionDecl.NotComputed)
         {
@@ -650,7 +655,7 @@ public static partial class IrPrinter
                 .Append('>');
         }
 
-        PrintScope(module, declaration.Namespace, declaration.Partial, text);
+        PrintScope(module, declaration.Namespace, declaration.Partial, declaration.Declaring, text);
         if (declaration.Bases.Count > 0)
         {
             text.Append(" extends ").Append(string.Join(

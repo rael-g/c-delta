@@ -168,6 +168,7 @@ internal sealed partial class TypeMapper(ModuleBuilder builder, Func<Location, S
             }
         }
 
+        module.Structs[id.Index] = module.Structs[id.Index] with { Declaring = DeclaringOf(type, true) };
         StructDefined(type, id);
         return id;
     }
@@ -187,6 +188,7 @@ internal sealed partial class TypeMapper(ModuleBuilder builder, Func<Location, S
             [.. type.TypeParameters.Select(parameter => parameter.Name)]);
         _interfaces.Add(type, id);
         builder.Module.Interfaces[id.Index] = builder.Module.Interfaces[id.Index] with { Namespace = NamespaceOf(type), Partial = IsPartial(type) };
+        builder.Module.Interfaces[id.Index] = builder.Module.Interfaces[id.Index] with { Declaring = DeclaringOf(type, false) };
         if (!type.Interfaces.IsEmpty)
         {
             builder.DefineInterfaceBases(id, [.. type.Interfaces.Select(contract => InterfaceType(contract, location))]);
@@ -278,7 +280,7 @@ internal sealed partial class TypeMapper(ModuleBuilder builder, Func<Location, S
             spanOf(contract.Locations.FirstOrDefault() ?? Location.None),
             InterfaceType(contract, location));
         _unions.Add(contract, id);
-        builder.Module.Unions[id.Index] = builder.Module.Unions[id.Index] with { Namespace = NamespaceOf(contract) };
+        builder.Module.Unions[id.Index] = builder.Module.Unions[id.Index] with { Namespace = NamespaceOf(contract), Declaring = DeclaringOf(contract, false) };
         builder.DefineUnionMembers(id, [.. ImplementersOf(contract).Select(member => Map(member, location))]);
         return id;
     }
@@ -485,7 +487,7 @@ internal sealed partial class TypeMapper(ModuleBuilder builder, Func<Location, S
         }
 
         _enums.Add(type, id);
-        builder.Module.Enums[id.Index] = builder.Module.Enums[id.Index] with { Namespace = NamespaceOf(type), Partial = IsPartial(type) };
+        builder.Module.Enums[id.Index] = builder.Module.Enums[id.Index] with { Namespace = NamespaceOf(type), Partial = IsPartial(type), Declaring = DeclaringOf(type, false) };
         if (type.GetAttributes().Any(a => a.AttributeClass?.ToDisplayString() == "System.FlagsAttribute"))
         {
             builder.Module.Enums[id.Index] = builder.Module.Enums[id.Index] with { Attributes = builder.ExtendAttributes(builder.Module.Enums[id.Index].Attributes, [(IrTypes.FlagsAttribute, TypeId.None, [])]) };

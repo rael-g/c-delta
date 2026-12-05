@@ -36,6 +36,8 @@ public readonly struct TypeInfo
 
     public readonly ReadOnlySpan<TypeInfo> TypeArguments;
 
+    public TypeInfo? DeclaringType => throw null;
+
     public TypeInfo Element() => throw null;
 
     public bool Implements(Type interfaceType) => throw null;

@@ -16,7 +16,8 @@ public readonly record struct StructDecl(
     int MinAlign = 0,
     StringId ExportName = default,
     StringId? Namespace = null,
-    bool Partial = false)
+    bool Partial = false,
+    TypeId? Declaring = null)
 {
     public const int NotComputed = -1;
 }

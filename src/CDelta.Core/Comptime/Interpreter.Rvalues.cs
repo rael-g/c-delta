@@ -330,7 +330,7 @@ internal sealed partial class Interpreter
                 or IrTyper.TypeInfoAlignmentIntrinsic or IrTyper.TypeInfoSignedIntrinsic or IrTyper.TypeInfoElementIntrinsic
                 or IrTyper.TypeInfoFieldsIntrinsic or IrTyper.TypeInfoMembersIntrinsic or IrTyper.TypeInfoTypeArgumentsIntrinsic or IrTyper.TypeInfoAttributesIntrinsic
                 or IrTyper.TypeInfoMethodsIntrinsic or IrTyper.TypeInfoFlagsIntrinsic or IrTyper.TypeInfoLengthIntrinsic
-                or IrTyper.TypeInfoNamespaceIntrinsic or IrTyper.TypeInfoPartialIntrinsic or IrTyper.TypeInfoLocationIntrinsic:
+                or IrTyper.TypeInfoNamespaceIntrinsic or IrTyper.TypeInfoPartialIntrinsic or IrTyper.TypeInfoLocationIntrinsic or IrTyper.TypeInfoDeclaringIntrinsic:
                 var described = new TypeId(_memory.ResolveType(Operand(body, frame, body.Args[rvalue.Args.Start], span), span));
                 return TypeInfoMember(name, described, IrTyper.OfRvalue(_module, body, id), span);
             case IrTyper.TypeInfoImplementsIntrinsic or IrTyper.TypeInfoImplementationIntrinsic:

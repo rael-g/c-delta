@@ -39,6 +39,25 @@ public sealed class IrRoundTripTests
     }
 
     [Fact]
+    public void ADeclaringTypeSurvivesTheText()
+    {
+        Module module = SampleModules.Arithmetic(ModuleStage.Lowered, ArithMode.Default);
+        var builder = new ModuleBuilder(module);
+        StructId inner = builder.BeginStruct("Outer.Inner", "Outer.Inner", SourceSpan.None, Origin.FromSource(module.Intern("csharp")), StructLayoutKind.C, 0, 0, []);
+        StructId outer = builder.BeginStruct("Outer", "Outer", SourceSpan.None, Origin.FromSource(module.Intern("csharp")), StructLayoutKind.C, 0, 0, []);
+        builder.SetStructTypeParams(outer, ["T"]);
+        builder.SetStructTypeParams(inner, ["T"]);
+        module.Structs[inner.Index] = module.Structs[inner.Index] with { Declaring = builder.StructType(outer, [builder.ParamType("T")]) };
+        string text = IrPrinter.Print(module);
+
+        IrParseResult parsed = IrParser.Parse(text);
+
+        Assert.True(parsed.Module is not null, parsed.Error + " (line " + parsed.Line + ")");
+        Assert.Contains(" in struct Outer<param T>", text);
+        Assert.Equal(text, IrPrinter.Print(parsed.Module!));
+    }
+
+    [Fact]
     public void AMalformedTextIsAnErrorValue()
     {
         IrParseResult parsed = IrParser.Parse("module X stage lowered\n\nfn broken(\n");

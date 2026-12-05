@@ -742,6 +742,11 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
             return TypeInfoMember(member.Field.Name, member.Type!, described, SpanOf(operation));
         }
 
+        if (operation is IPropertyReferenceOperation { Instance: { } subject } computed && TypeMapper.IsTypeInfo(computed.Property.ContainingType))
+        {
+            return TypeInfoMember(computed.Property.Name, computed.Type!, subject, SpanOf(operation));
+        }
+
         switch (operation)
         {
             case IPropertyReferenceOperation length when length.Property.Name == "Length"
@@ -1909,7 +1914,12 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
     private OperandId TypeInfoMember(string name, ITypeSymbol result, IOperation described, SourceSpan span)
     {
         TypeId type = frontend.Types.Map(result, described.Syntax.GetLocation());
-        string intrinsic = name == "TypeArguments" ? IrTyper.TypeInfoTypeArgumentsIntrinsic : IrTyper.TypeInfoPrefix + name.ToLowerInvariant();
+        string intrinsic = name switch
+        {
+            "TypeArguments" => IrTyper.TypeInfoTypeArgumentsIntrinsic,
+            "DeclaringType" => IrTyper.TypeInfoDeclaringIntrinsic,
+            _ => IrTyper.TypeInfoPrefix + name.ToLowerInvariant(),
+        };
         return Emit(type, _f.Intrinsic(intrinsic, [LowerValue(described)]), span);
     }
 

@@ -68,6 +68,8 @@ internal sealed partial class Interpreter
         {
             case IrTyper.TypeInfoNamespaceIntrinsic:
                 return ByteSlice(System.Text.Encoding.UTF8.GetBytes(NamespaceOf(node)));
+            case IrTyper.TypeInfoDeclaringIntrinsic:
+                return DeclaringOf(node, result);
             case IrTyper.TypeInfoPartialIntrinsic:
                 return Scalars.Encode(IsPartial(node) ? 1 : 0, 1);
             case IrTyper.TypeInfoLocationIntrinsic:
@@ -344,6 +346,26 @@ internal sealed partial class Interpreter
             _ => null,
         };
         return space is { IsNone: false } named ? _module.Text(named) : string.Empty;
+    }
+
+    private Value DeclaringOf(TypeNode node, TypeId result)
+    {
+        TypeId? declaring = node.Kind switch
+        {
+            TypeKind.Struct => _module.Structs[node.A].Declaring,
+            TypeKind.Enum => _module.Enums[node.A].Declaring,
+            TypeKind.Union => _module.Unions[node.A].Declaring,
+            TypeKind.Interface => _module.Interfaces[node.A].Declaring,
+            _ => null,
+        };
+        var held = Value.Zero(SizeOf(result));
+        if (declaring is { IsNone: false } outer)
+        {
+            held.Put(0, _memory.TypeHandle(outer.Index));
+            held.Put(SizeOf(new TypeId(_module.Types[result.Index].A)), Scalars.Encode(OptionalSome, OptionalHasSize));
+        }
+
+        return held;
     }
 
     private bool IsPartial(TypeNode node) => node.Kind switch

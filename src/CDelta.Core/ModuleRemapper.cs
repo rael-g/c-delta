@@ -116,6 +116,7 @@ internal sealed class ModuleRemapper(Module source, Module destination)
 
         destination.Enums[created.Index] = destination.Enums[created.Index] with { Namespace = Scope(declaration.Namespace), Partial = declaration.Partial, ExportName = String(declaration.ExportName), Attributes = CopyAttributes(declaration.Attributes) };
         _enums.Add(id.Index, created);
+        destination.Enums[created.Index] = destination.Enums[created.Index] with { Declaring = Declaring(declaration.Declaring) };
         return created;
     }
 
@@ -138,6 +139,7 @@ internal sealed class ModuleRemapper(Module source, Module destination)
 
         builder.DefineUnionMembers(created, members);
         destination.Unions[created.Index] = destination.Unions[created.Index] with { Namespace = Scope(declaration.Namespace) };
+        destination.Unions[created.Index] = destination.Unions[created.Index] with { Declaring = Declaring(declaration.Declaring) };
         return created;
     }
 
@@ -185,6 +187,7 @@ internal sealed class ModuleRemapper(Module source, Module destination)
             fields.Add(field with { Name = String(field.Name), Type = Type(field.Type), Attributes = CopyAttributes(field.Attributes) });
         }
 
+        TypeId? declaring = Declaring(declaration.Declaring);
         Bindings = saved;
         int fieldStart = destination.Fields.Count;
         destination.Fields.AddRange(fields);
@@ -200,9 +203,12 @@ internal sealed class ModuleRemapper(Module source, Module destination)
             Namespace = Scope(declaration.Namespace),
             TypeParams = IdRange.Empty,
             ExportName = StringId.None,
+            Declaring = declaring,
         };
         return created;
     }
+
+    private TypeId? Declaring(TypeId? declaring) => declaring is { IsNone: false } outer ? Type(outer) : null;
 
     public StructId? Origin(StructId mapped)
     {
@@ -275,6 +281,7 @@ internal sealed class ModuleRemapper(Module source, Module destination)
             Namespace = Scope(declaration.Namespace),
             ExportName = String(declaration.ExportName),
         };
+        destination.Structs[created.Index] = destination.Structs[created.Index] with { Declaring = Declaring(declaration.Declaring) };
         return created;
     }
 
@@ -311,6 +318,7 @@ internal sealed class ModuleRemapper(Module source, Module destination)
 
         builder.DefineInterfaceMethods(created, methods);
         destination.Interfaces[created.Index] = destination.Interfaces[created.Index] with { Namespace = Scope(declaration.Namespace), Partial = declaration.Partial };
+        destination.Interfaces[created.Index] = destination.Interfaces[created.Index] with { Declaring = Declaring(declaration.Declaring) };
         return created;
     }
 

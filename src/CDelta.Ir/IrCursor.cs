@@ -8,6 +8,26 @@ internal sealed class IrCursor(string text, int line)
 
     public int Line { get; } = line;
 
+    public IrCursor Fork() => new(text, Line) { _position = _position };
+
+    public void SkipTypeArguments()
+    {
+        if (!TryChar('<'))
+        {
+            return;
+        }
+
+        for (int depth = 1; depth > 0; _position++)
+        {
+            if (_position >= text.Length)
+            {
+                throw Error("expected '>'");
+            }
+
+            depth += text[_position] == '<' ? 1 : text[_position] == '>' ? -1 : 0;
+        }
+    }
+
     public bool AtEnd
     {
         get

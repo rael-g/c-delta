@@ -11,4 +11,5 @@ public readonly record struct EnumDecl(
     IdRange Members,
     StringId ExportName,
     StringId? Namespace = null,
-    bool Partial = false);
+    bool Partial = false,
+    TypeId? Declaring = null);

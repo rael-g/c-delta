@@ -24,6 +24,23 @@ internal sealed partial class TypeMapper
         };
     }
 
+    private TypeId? DeclaringOf(INamedTypeSymbol type, bool generic)
+    {
+        if (type.ContainingType?.OriginalDefinition is not { TypeKind: Microsoft.CodeAnalysis.TypeKind.Struct or Microsoft.CodeAnalysis.TypeKind.Interface } outer
+            || !type.Locations.Any(location => location.IsInSource)
+            || IsOpaque(outer)
+            || IsUnion(outer))
+        {
+            return null;
+        }
+
+        Location location = outer.Locations[0];
+        List<TypeId> arguments = generic ? [.. AllTypeParameters(outer).Select(parameter => builder.ParamType(parameter.Name))] : [];
+        return outer.TypeKind == Microsoft.CodeAnalysis.TypeKind.Struct
+            ? builder.StructType(StructOf(outer, location), arguments)
+            : builder.InterfaceType(InterfaceOf(outer, location), arguments);
+    }
+
     private StringId? NamespaceOf(INamedTypeSymbol type) =>
         type.Locations.Any(location => location.IsInSource) && type.ContainingNamespace is { IsGlobalNamespace: false } space
             ? builder.Module.Intern(space.ToDisplayString())

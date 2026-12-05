@@ -49,6 +49,7 @@ public static class IrTyper
     public const string TypeInfoMethodsIntrinsic = TypeInfoPrefix + "methods";
     public const string TypeInfoFlagsIntrinsic = TypeInfoPrefix + "flags";
     public const string TypeInfoLengthIntrinsic = TypeInfoPrefix + "length";
+    public const string TypeInfoDeclaringIntrinsic = TypeInfoPrefix + "declaring";
     public const string TypeInfoImplementsIntrinsic = TypeInfoPrefix + "implements";
     public const string TypeInfoImplementationIntrinsic = TypeInfoPrefix + "implementation";
     public const string AttributeIsIntrinsic = "attribute.is";
@@ -317,6 +318,9 @@ public static class IrTyper
                     case TypeInfoTypeArgumentsIntrinsic:
                         var types = new ModuleBuilder(module);
                         return types.SliceOf(module.Type(new TypeNode(TypeKind.ComptimeTypeInfo, TypeFlags.None, 0, 0)), true);
+                    case TypeInfoDeclaringIntrinsic:
+                        var optionals = new ModuleBuilder(module);
+                        return optionals.OptionalOf(module.Type(new TypeNode(TypeKind.ComptimeTypeInfo, TypeFlags.None, 0, 0)));
                     case TypeInfoElementIntrinsic:
                         return module.Type(new TypeNode(TypeKind.ComptimeTypeInfo, TypeFlags.None, 0, 0));
                     default:

@@ -9,6 +9,7 @@ internal sealed class ModuleParser
     private ModuleBuilder _builder = null!;
     private TypeParser _types = null!;
     private readonly List<(int Index, string Function, int Line)> _pendingDefaults = [];
+    private readonly List<(IrCursor Cursor, Action<TypeId> Assign)> _pendingDeclaring = [];
     private readonly List<(GlobalId Global, string Function, int Line)> _pendingInitializers = [];
 
     private readonly Func<string, Target?>? _targets;
@@ -97,6 +98,11 @@ internal sealed class ModuleParser
             {
                 DefineUnion(start, end);
             }
+        }
+
+        foreach ((IrCursor declaring, Action<TypeId> assign) in _pendingDeclaring)
+        {
+            assign(_types.ParseType(declaring));
         }
 
         foreach ((int start, _, _) in items.Where(item => FirstWord(_lines[item.Start]) == "impl"))
@@ -308,10 +314,28 @@ internal sealed class ModuleParser
         }
     }
 
-    private (StringId? Namespace, bool Partial) ParseScope(IrCursor cursor)
+    private (StringId? Namespace, bool Partial, IrCursor? Declaring) ParseScope(IrCursor cursor)
     {
         StringId? space = cursor.TryWord("namespace") ? _module.Intern(cursor.ReadString()) : null;
-        return (space, cursor.TryWord("partial"));
+        bool partial = cursor.TryWord("partial");
+        if (!cursor.TryWord("in"))
+        {
+            return (space, partial, null);
+        }
+
+        IrCursor declaring = cursor.Fork();
+        cursor.ReadWord();
+        cursor.ReadReference();
+        cursor.SkipTypeArguments();
+        return (space, partial, declaring);
+    }
+
+    private void DeferDeclaring(IrCursor? declaring, Action<TypeId> assign)
+    {
+        if (declaring is not null)
+        {
+            _pendingDeclaring.Add((declaring, assign));
+        }
     }
 
     private List<string> ParseTypeParams(IrCursor cursor)
@@ -344,7 +368,8 @@ internal sealed class ModuleParser
         var header = new IrCursor(_lines[start], start + 1);
         header.ExpectWord("union");
         UnionId id = _module.UnionsByKey[header.ReadReference()];
-        (StringId? space, _) = ParseScope(header);
+        (StringId? space, _, IrCursor? declaring) = ParseScope(header);
+        DeferDeclaring(declaring, type => _module.Unions[id.Index] = _module.Unions[id.Index] with { Declaring = type });
         header.ExpectWord("of");
         TypeId contract = _types.ParseType(header);
         TypeId tag = TypeId.None;
@@ -380,7 +405,7 @@ internal sealed class ModuleParser
         cursor.ExpectWord("interface");
         string key = cursor.ReadReference();
         List<string> typeParams = ParseTypeParams(cursor);
-        (StringId? space, bool partial) = ParseScope(cursor);
+        (StringId? space, bool partial, IrCursor? declaring) = ParseScope(cursor);
         if (cursor.TryWord("extends"))
         {
             while (cursor.Peek != '@')
@@ -391,6 +416,7 @@ internal sealed class ModuleParser
 
         InterfaceId id = _builder.DeclareInterface(key, key, ParseSpan(cursor), typeParams);
         _module.Interfaces[id.Index] = _module.Interfaces[id.Index] with { Namespace = space, Partial = partial };
+        DeferDeclaring(declaring, type => _module.Interfaces[id.Index] = _module.Interfaces[id.Index] with { Declaring = type });
     }
 
     private void DefineInterface(int start, int end)
@@ -500,7 +526,7 @@ internal sealed class ModuleParser
         var cursor = new IrCursor(_lines[start], start + 1);
         cursor.ExpectWord("enum");
         string key = cursor.ReadReference();
-        (StringId? space, bool partial) = ParseScope(cursor);
+        (StringId? space, bool partial, IrCursor? declaring) = ParseScope(cursor);
         cursor.Expect(':');
         TypeId underlying = _types.ParseType(cursor);
         bool exhaustive = cursor.TryWord("exhaustive");
@@ -547,6 +573,7 @@ internal sealed class ModuleParser
         IdRange range = Named(attributes);
 
         _module.Enums[enumId.Index] = _module.Enums[enumId.Index] with { Attributes = range, Namespace = space, Partial = partial };
+        DeferDeclaring(declaring, type => _module.Enums[enumId.Index] = _module.Enums[enumId.Index] with { Declaring = type });
     }
 
     private void DeclareStructShell(int start, List<PendingAttribute> attributes)
@@ -566,7 +593,7 @@ internal sealed class ModuleParser
             cursor.Expect('>');
         }
 
-        (StringId? space, bool partial) = ParseScope(cursor);
+        (StringId? space, bool partial, IrCursor? declaring) = ParseScope(cursor);
         cursor.ExpectWord("layout");
         string layoutWord = cursor.ReadWord();
         int pack = 0;
@@ -623,6 +650,7 @@ internal sealed class ModuleParser
             ExportName = structExport is null ? StringId.None : _module.Intern(structExport),
         };
         _builder.SetStructTypeParams(id, typeParams);
+        DeferDeclaring(declaring, type => _module.Structs[id.Index] = _module.Structs[id.Index] with { Declaring = type });
     }
 
     private void DefineStruct(int start, int end)
