@@ -1,28 +1,7 @@
 using Std;
 
-ref struct Writer
+static class Hooks
 {
-    public Span<byte> Buffer;
-    public int Length;
-
-    public Writer(Span<byte> buffer)
-    {
-        Buffer = buffer;
-        Length = 0;
-    }
-
-    public ReadOnlySpan<byte> Written() => Buffer.Slice(0, Length);
-
-    public void Append(ReadOnlySpan<byte> text)
-    {
-        for (int i = 0; i < text.Length; i++) Buffer[Length++] = text[i];
-    }
-}
-
-static unsafe class Hooks
-{
-    private const int SourceCapacity = 1024;
-
     [CompilationHook]
     static void Generate(Compilation compilation, SourceOutput sources, DiagnosticOutput diagnostics)
     {
@@ -30,31 +9,21 @@ static unsafe class Hooks
         {
             if (!IsFromInput(type)) continue;
 
-            byte* storage = stackalloc byte[SourceCapacity];
-            var buffer = new Span<byte>(storage, SourceCapacity);
-            var writer = new Writer(buffer);
-            writer.Append("partial struct "u8);
-            writer.Append(type.Name);
-            writer.Append("\n{\n"u8);
+            var source = new StringBuilder(Builtin.ComptimeAllocator);
+            source.Append($"partial struct {Text.FromUtf8(type.Name).Value}\n{{\n");
             int count = 0;
-            ReadOnlySpan<byte> text = compilation.Inputs[0].Contents;
-            int start = 0;
-            for (int i = 0; i < text.Length; i++)
+            foreach (var input in compilation.Inputs)
             {
-                if (text[i] != (byte)'\n') continue;
-
-                writer.Append("    public int "u8);
-                writer.Append(text.Slice(start, i - start));
-                writer.Append(";\n"u8);
-                start = i + 1;
-                count++;
+                foreach (var field in Text.FromUtf8(input.Contents).Value.Split("\n", StringSplitOptions.RemoveEmptyEntries))
+                {
+                    source.Append($"    public int {field};\n");
+                    count++;
+                }
             }
 
-            writer.Append("    public const int FieldCount = "u8);
-            Span<byte> digit = [(byte)('0' + count)];
-            writer.Append(digit);
-            writer.Append(";\n}\n"u8);
-            sources.Add(type.Name, writer.Written());
+            source.Append($"    public const int FieldCount = {count};\n}}\n");
+            sources.Add(type.Name, source.AsString());
+            source.Dispose();
         }
     }
 
