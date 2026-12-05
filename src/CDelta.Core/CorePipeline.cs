@@ -1,3 +1,4 @@
+using CDelta.Core.Comptime;
 using CDelta.Diagnostics;
 using CDelta.Ir;
 
@@ -7,6 +8,11 @@ public static class CorePipeline
 {
     public static Module? Run(Module lowered, IBodyProvider provider, CoreOptions options, DiagnosticBag diagnostics)
     {
+        if (options.ComptimeCache is { } results)
+        {
+            new ComptimeCache(results).Evict();
+        }
+
         List<FunctionId> roots = RootsPass.Find(lowered);
         Module instantiated = new Instantiator(lowered, provider, diagnostics, new BuildFacts(options.Mode, options.Target, true, options.IsTest, options.BuildOptions ?? new Dictionary<string, BuildOption>(), options.PackageRoot, options.DependencyRoots, options.ComptimeCache)).Run(roots);
         DllImportPass.Run(instantiated, diagnostics);

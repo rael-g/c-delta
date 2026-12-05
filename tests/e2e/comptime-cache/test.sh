@@ -56,7 +56,7 @@ expect() {
 }
 
 entries() {
-    find "$results" -type f | wc -l
+    find "$results" -type f ! -name ".*" | wc -l
 }
 
 stored() {
@@ -66,9 +66,20 @@ stored() {
 program first 10 abc
 expect first 33
 stored 1
-listing="$(ls --full-time "$results")"
+entry="$(find "$results" -type f ! -name ".*")"
+inode="$(stat -c %i "$entry")"
+touch -d '10 days ago' "$entry"
 expect first 33
-test "$(ls --full-time "$results")" = "$listing"
+test "$(stat -c %i "$entry")" = "$inode"
+test -n "$(find "$entry" -mmin -5)"
+
+touch -d '40 days ago' "$results/abandoned"
+expect first 33
+test -e "$results/abandoned"
+touch -d '2 days ago' "$results/.evicted"
+expect first 33
+test ! -e "$results/abandoned"
+test -e "$entry"
 
 program second 10 abc
 expect second 33
