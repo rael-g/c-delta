@@ -1,0 +1,28 @@
+{
+  "name": "cdelta",
+  "displayName": "CΔ",
+  "description": "CΔ diagnostics from cdc lsp, beside the C# language server.",
+  "version": "0.1.0",
+  "publisher": "cdelta",
+  "private": true,
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "main": "./extension.js",
+  "activationEvents": [
+    "workspaceContains:**/*.csproj"
+  ],
+  "contributes": {
+    "configuration": {
+      "title": "CΔ",
+      "properties": {
+        "cdelta.cdcPath": {
+          "type": "string",
+          "default": "",
+          "description": "The cdc executable that runs the language server. When empty, cdc is taken from PATH."
+        }
+      }
+    }
+  }
+}

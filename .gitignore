@@ -4,5 +4,6 @@ build/
 artifacts/
 .vs/
 .vscode/
+!samples/**/.vscode/
 .idea/
 *.user
