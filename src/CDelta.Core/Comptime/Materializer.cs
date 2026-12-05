@@ -11,7 +11,7 @@ internal sealed class Materializer(Module module, Target target, TypeLayouts lay
     private const string PointerResult = "a comptime result holds a pointer";
     private const string DynResult = "a comptime result holds an interface value";
     private const string UnionResult = "a comptime result holds a union";
-    private const string HeapKeyPrefix = "synthetic:heap:";
+    internal const string HeapKeyPrefix = "synthetic:heap:";
 
     private readonly ModuleBuilder _builder = new(module);
 

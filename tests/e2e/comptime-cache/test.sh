@@ -1,0 +1,90 @@
+set -euo pipefail
+
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+export XDG_CACHE_HOME="$work/cache"
+results="$XDG_CACHE_HOME/cdelta/comptime"
+
+program() {
+    mkdir -p "$work/$1"
+    cat > "$work/$1/main.cs" <<END
+using System;
+using CDelta;
+using Std;
+using static CDelta.Intrinsics;
+
+static unsafe class Program
+{
+    public struct Table
+    {
+        public int* Items;
+        public int Length;
+        public int Letters;
+    }
+
+    public static readonly Table Built = Build();
+
+    static Table Build()
+    {
+        int* local = stackalloc int[4];
+        var items = new Span<int>(local, 4);
+        for (int i = 0; i < items.Length; i++)
+        {
+            items[i] = i * $2;
+        }
+
+        Mem.Dupe<int>(Builtin.ComptimeAllocator, items).TryGet(out Span<int> kept, out _);
+        fixed (int* start = kept)
+        {
+            return new Table { Items = start, Length = kept.Length, Letters = Embed("letters.txt").Length };
+        }
+    }
+
+    static int Main() => Built.Items[Built.Length - 1] + Built.Letters;
+}
+END
+    printf '%s' "$3" > "$work/$1/letters.txt"
+}
+
+expect() {
+    $CDC build "$work/$1/main.cs" -o "$work/$1/main" > "$work/log" 2>&1 || { cat "$work/log"; exit 1; }
+    set +e
+    "$work/$1/main"
+    status=$?
+    set -e
+    test "$status" = "$2" || { echo "$1: exit $status, expected $2"; exit 1; }
+}
+
+entries() {
+    find "$results" -type f | wc -l
+}
+
+stored() {
+    test "$(entries)" = "$1" || { echo "$(entries) entries, expected $1"; exit 1; }
+}
+
+program first 10 abc
+expect first 33
+stored 1
+listing="$(ls --full-time "$results")"
+expect first 33
+test "$(ls --full-time "$results")" = "$listing"
+
+program second 10 abc
+expect second 33
+stored 1
+
+program first 20 abc
+expect first 63
+stored 2
+
+program first 20 abcde
+expect first 65
+stored 3
+
+for entry in "$results"/*; do
+    printf 'x' >> "$entry"
+done
+expect first 65
+stored 3
+expect first 65

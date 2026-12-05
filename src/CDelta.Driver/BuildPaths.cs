@@ -7,6 +7,7 @@ internal static class BuildPaths
 {
     private const string CacheName = "cdelta";
     private const string FilesDirectory = "files";
+    private const string ComptimeDirectory = "comptime";
     private const int IdLength = 16;
 
     public static string CacheRoot(Func<string, string?> environment)
@@ -24,6 +25,8 @@ internal static class BuildPaths
 
         return Path.Combine(environment("HOME") ?? Path.GetTempPath(), ".cache", CacheName);
     }
+
+    public static string ComptimeResults(Func<string, string?> environment) => Path.Combine(CacheRoot(environment), ComptimeDirectory);
 
     public static string IntermediateForFiles(Func<string, string?> environment, IReadOnlyList<string> fullPaths)
     {

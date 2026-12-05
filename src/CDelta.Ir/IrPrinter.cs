@@ -118,6 +118,31 @@ public static partial class IrPrinter
         return text.ToString();
     }
 
+    /// <summary>The declaration of one function, with its body, without source positions.</summary>
+    public static string FunctionIdentity(Module module, FunctionId id) => Unplaced(text => PrintFunction(module, id, text));
+
+    /// <summary>The declaration of one struct, without source positions.</summary>
+    public static string StructIdentity(Module module, StructId id) => Unplaced(text => PrintStruct(module, id, text));
+
+    /// <summary>The declaration of one enum, without source positions.</summary>
+    public static string EnumIdentity(Module module, EnumId id) => Unplaced(text => PrintEnum(module, id, text));
+
+    /// <summary>The declaration of one interface, without source positions.</summary>
+    public static string InterfaceIdentity(Module module, InterfaceId id) => Unplaced(text => PrintInterface(module, module.Interfaces[id.Index], text));
+
+    /// <summary>The declaration of one implementation.</summary>
+    public static string ImplIdentity(Module module, int impl) => Unplaced(text => PrintImpl(module, module.Impls[impl], text));
+
+    private static string Unplaced(Action<StringBuilder> print)
+    {
+        var text = new StringBuilder();
+        print(text);
+        return QuotedOrPosition().Replace(text.ToString(), match => match.Groups[1].Success ? match.Value : string.Empty);
+    }
+
+    [GeneratedRegex(@"(""(?:\\.|[^""\\])*"")|@[0-9]+:[0-9]+:[0-9]+")]
+    private static partial Regex QuotedOrPosition();
+
     public static string TypeText(Module module, TypeId type)
     {
         TypeNode node = module.Types[type.Index];

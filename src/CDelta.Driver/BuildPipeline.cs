@@ -207,7 +207,7 @@ public sealed class BuildPipeline(IProcessRunner runner, Func<string, string?> e
         }
 
         var bodies = new CachingBodyProvider(frontend, frontend.Builder);
-        Module? final = CorePipeline.Run(frontend.Module, bodies, new CoreOptions(mode, targetData, BuildOptions: Merged(plan?.BuildOptions, options.BuildOptions), PackageRoot: plan?.Directory ?? Path.GetDirectoryName(sources[0].FullPath)!, IsTest: test, DeniesAllocationPanics: deniesAllocationPanics, DependencyRoots: EmbedRoots(plan)), diagnostics);
+        Module? final = CorePipeline.Run(frontend.Module, bodies, new CoreOptions(mode, targetData, BuildOptions: Merged(plan?.BuildOptions, options.BuildOptions), PackageRoot: plan?.Directory ?? Path.GetDirectoryName(sources[0].FullPath)!, IsTest: test, DeniesAllocationPanics: deniesAllocationPanics, DependencyRoots: EmbedRoots(plan), ComptimeCache: BuildPaths.ComptimeResults(environment)), diagnostics);
         DumpIr(options, intermediate, frontend.Module, final);
         if (final is null)
         {

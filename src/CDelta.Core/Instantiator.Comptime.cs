@@ -18,8 +18,14 @@ public sealed partial class Instantiator : IComptimeHost
     private readonly List<FunctionId> _rootInstances = [];
     private bool _usedComptime;
 
-    IReadOnlyList<TypeId> IComptimeHost.TypeArgumentsOf(StructId structure) =>
-        _remap.Instances.TryGetValue(structure, out (StructId Source, IReadOnlyList<TypeId> Arguments) origin) ? origin.Arguments : [];
+    private readonly Dictionary<int, string> _identities = [];
+    private int _reflections;
+
+    IReadOnlyList<TypeId> IComptimeHost.TypeArgumentsOf(StructId structure)
+    {
+        _reflections++;
+        return _remap.Instances.TryGetValue(structure, out (StructId Source, IReadOnlyList<TypeId> Arguments) origin) ? origin.Arguments : [];
+    }
 
     Body? IComptimeHost.BodyOf(FunctionId function) => _destination.Bodies[function.Index];
 
@@ -205,11 +211,63 @@ public sealed partial class Instantiator : IComptimeHost
         TypeId type = _destination.Functions[region.Index].Return;
         ConstId? result = _diagnostics.HasError
             ? null
-            : Evaluator((function, error) => PostponeToCaller(body, index, function, error)).Evaluate(region);
+            : Cached(region, Evaluator((function, error) => PostponeToCaller(body, index, function, error)), out _);
         _remap.Bindings = bindings;
         _depth = depth;
         _usedComptime = true;
         return result ?? _builder.UndefConstant(type);
+    }
+
+    private ConstId? Cached(FunctionId function, ComptimeEvaluator evaluator, out string? identity)
+    {
+        identity = null;
+        if (_facts?.ComptimeCache is not { } directory)
+        {
+            return evaluator.Evaluate(function);
+        }
+
+        identity = new ComptimeIdentity(_destination, _facts, this, PendingInitializer, _identities).Of(function);
+        if (identity is null || _diagnostics.HasError)
+        {
+            return evaluator.Evaluate(function);
+        }
+
+        var cache = new ComptimeCache(directory);
+        var codec = new ComptimeResultCodec(_destination);
+        if (cache.Read(identity) is { } stored && codec.Decode(stored, Materializer.HeapKeyPrefix) is { } found)
+        {
+            return found;
+        }
+
+        int globals = _destination.Globals.Count;
+        int diagnostics = _diagnostics.Items.Count;
+        int reflections = _reflections;
+        int uninitialized = _uninitialized.Count;
+        ConstId? result = evaluator.Evaluate(function);
+        bool alone = _uninitialized.Count == uninitialized;
+        if (result is { } value && _diagnostics.Items.Count == diagnostics && _reflections == reflections
+            && codec.Encode(value, alone ? globals : int.MaxValue, Materializer.HeapKeyPrefix) is { } payload)
+        {
+            cache.Write(identity, payload);
+        }
+
+        return result;
+    }
+
+    private FunctionId? PendingInitializer(GlobalId global)
+    {
+        if (!_uninitialized.TryGetValue(global.Index, out (FunctionId Function, IReadOnlyList<TypeId> TypeArguments) pending))
+        {
+            return null;
+        }
+
+        Dictionary<int, TypeId>? bindings = _remap.Bindings;
+        int depth = _depth;
+        FunctionId initializer = Reach(pending.Function, pending.TypeArguments);
+        DrainPending();
+        _remap.Bindings = bindings;
+        _depth = depth;
+        return initializer;
     }
 
     private void Initialize(GlobalId global)
@@ -218,9 +276,15 @@ public sealed partial class Instantiator : IComptimeHost
         (FunctionId function, IReadOnlyList<TypeId> typeArguments) = _uninitialized[global.Index];
         FunctionId initializer = Reach(function, typeArguments);
         DrainPending();
+        string? identity = null;
         ConstId? result = _diagnostics.HasError
             ? null
-            : Evaluator().Evaluate(initializer);
+            : Cached(initializer, Evaluator(), out identity);
+        if (result is not null && identity is not null)
+        {
+            _identities[global.Index] = identity;
+        }
+
         if (result is null)
         {
             _failed.Add(global.Index);

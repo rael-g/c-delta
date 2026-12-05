@@ -15,10 +15,15 @@ public sealed partial class Instantiator
     private readonly List<(FunctionId Source, IReadOnlyList<TypeId> Arguments)> _implementing = [];
     private readonly HashSet<SourceSpan> _unbound = [];
 
-    IReadOnlyList<ReflectedMethod> IComptimeHost.MethodsOf(StructId structure) => [.. Listed(structure).Select(entry => entry.Method)];
+    IReadOnlyList<ReflectedMethod> IComptimeHost.MethodsOf(StructId structure)
+    {
+        _reflections++;
+        return [.. Listed(structure).Select(entry => entry.Method)];
+    }
 
     IReadOnlyList<(int Index, ReflectedMethod Method)>? IComptimeHost.Implementation(TypeId type, TypeId contract)
     {
+        _reflections++;
         TypeNode wanted = _destination.Types[contract.Index];
         if (wanted.Kind == TypeKind.Dyn)
         {
@@ -47,10 +52,15 @@ public sealed partial class Instantiator
         return found;
     }
 
-    void IComptimeHost.Unbound(SourceSpan span) => _unbound.Add(span);
+    void IComptimeHost.Unbound(SourceSpan span)
+    {
+        _reflections++;
+        _unbound.Add(span);
+    }
 
     FunctionId IComptimeHost.Bind(StructId declaring, int method, TypeId delegateType, SourceSpan span)
     {
+        _reflections++;
         Dictionary<int, TypeId>? saved = _remap.Bindings;
         int depth = _depth;
         (FunctionId source, IReadOnlyList<TypeId> typeArguments) = method < 0
