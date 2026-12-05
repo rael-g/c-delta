@@ -22,7 +22,7 @@ internal sealed partial class ProjectCheck(IProcessRunner runner)
     private readonly Dictionary<string, ProjectPlan> _plans = new(StringComparer.Ordinal);
     private readonly Dictionary<string, BindingSession> _sessions = new(StringComparer.Ordinal);
 
-    [GeneratedRegex(@"^(?:(?<path>.+?)\((?<line>[0-9]+),(?<column>[0-9]+)\)|cdc): (?<kind>error|warning|note)(?: (?<code>[A-Z]+[0-9]+))?: (?<text>.*)$")]
+    [GeneratedRegex(@"^(?<path>.+?)(?:\((?<line>[0-9]+),(?<column>[0-9]+)\))?: (?<kind>error|warning|note)(?: (?<code>[A-Z]+[0-9]+))?: (?<text>.*)$")]
     private static partial Regex Reported();
 
     public static bool IsCDelta(string project) => File.ReadAllText(project).Contains(SdkName, StringComparison.Ordinal);

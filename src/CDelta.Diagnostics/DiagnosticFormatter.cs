@@ -18,5 +18,5 @@ public static class DiagnosticFormatter
     }
 
     private static string Where(Location location) =>
-        location.Path == Location.Tool ? Location.Tool : location.Path + "(" + location.Line + "," + location.Column + ")";
+        location.Path == Location.Tool || location.Line == 0 ? location.Path : location.Path + "(" + location.Line + "," + location.Column + ")";
 }

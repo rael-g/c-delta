@@ -98,6 +98,13 @@ internal static class Program
             return TestCommand.Run(runner, options, command.Filter);
         }
 
+        if (command.Command == "run" && plan?.OutputType == BuildPipeline.NoOutputType)
+        {
+            var refused = new Diagnostic(DiagnosticCode.CD0001, new Location(plan.ProjectPath, 0, 0), [new Note(null, "a package of OutputType None has no program to run")]);
+            DiagnosticStream.Write([DiagnosticFormatter.Format(refused)]);
+            return CompileErrors;
+        }
+
         var pipeline = new BuildPipeline(runner, Environment.GetEnvironmentVariable);
         BuildResult result = pipeline.Build(options);
         DiagnosticStream.Write(result.Messages);

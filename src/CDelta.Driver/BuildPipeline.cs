@@ -24,6 +24,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
     private const string MacosMarker = "-macos-";
     private const string WasmPrefix = "wasm";
     private const string LibraryOutputType = "Library";
+    public const string NoOutputType = "None";
     private const string SharedKind = "Shared";
     private const string ReferenceDirectory = "ref";
     private const string EmbeddedListExtension = ".embeds";
@@ -249,7 +250,8 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
         }
 
         IReadOnlyList<FunctionId> roots = _times.Measure(Stage.Bind, () => frontend.DeclareRoots(test));
-        bool executable = plan?.OutputType != LibraryOutputType;
+        bool produces = test || plan?.OutputType != NoOutputType;
+        bool executable = plan?.OutputType is not (LibraryOutputType or NoOutputType);
         if (roots.Count == 0 && !test && executable && plan?.CSources.Count is null or 0)
         {
             diagnostics.Add(DiagnosticCode.CD0007, new Location(sources[0].FullPath, 1, 1));
@@ -259,6 +261,11 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
         if (!_times.Measure(Stage.Hooks, () => Check(frontend, main, generatedSources, diagnostics, messages)))
         {
             return null;
+        }
+
+        if (!produces)
+        {
+            return intermediate;
         }
 
         var bodies = new CachingBodyProvider(frontend, frontend.Builder);
@@ -479,7 +486,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
 
         if (layout is not null)
         {
-            if (!InstallHeaders(plan!, layout, diagnostics))
+            if (!InstallHeaders(plan!, layout, headerPath is not null, diagnostics))
             {
                 return null;
             }
@@ -529,8 +536,14 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
         };
     }
 
-    private static bool InstallHeaders(ProjectPlan plan, LibraryLayout layout, DiagnosticBag diagnostics)
+    private static bool InstallHeaders(ProjectPlan plan, LibraryLayout layout, bool exported, DiagnosticBag diagnostics)
     {
+        var installed = new HashSet<string>(StringComparer.Ordinal);
+        if (exported)
+        {
+            installed.Add(layout.Header);
+        }
+
         foreach (string header in plan.Headers ?? [])
         {
             if (!File.Exists(header))
@@ -540,6 +553,12 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
             }
 
             string target = Path.Combine(layout.IncludeDirectory, InstalledName(header, plan.IncludeDirectories));
+            if (!installed.Add(target))
+            {
+                diagnostics.Add(DiagnosticCode.CD0001, new Location(header, 0, 0), new Note(null, "another header is installed as " + Path.GetRelativePath(layout.IncludeDirectory, target)));
+                return false;
+            }
+
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
             File.Copy(header, target, true);
         }

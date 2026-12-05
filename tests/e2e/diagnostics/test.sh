@@ -49,8 +49,22 @@ END
 cp "$work/main.cs" "$work/project/main.cs"
 printf 'int one(void) { return missing; }\n' > "$work/project/broken.c"
 fails "$work/project/app.csproj"
-grep -q "^$work/project/broken.c(0,0): error CD0004: " "$work/errors"
+grep -q "^$work/project/broken.c: error CD0004: " "$work/errors"
 grep -q "^$work/project/broken.c(1,24): note: error: " "$work/errors"
-test "$(grep -cvE '^(.+\([0-9]+,[0-9]+\)|cdc): (error|warning|note)' "$work/errors")" = 0
+test "$(grep -cvE '^[^ ].*: (error|warning|note)' "$work/errors")" = 0
 fails "$work/project/app.csproj" --verbose
 grep -q "^$work/project/broken.c:1:24: error: " "$work/errors"
+
+! grep -q '(0,0)' "$work/errors"
+
+mkdir "$work/none"
+sed 's#<ItemGroup>#<PropertyGroup><OutputType>None</OutputType></PropertyGroup>\n  <ItemGroup>#; s#<CSource Include="broken.c" />##' "$work/project/app.csproj" > "$work/none/app.csproj"
+echo 'public static class Numbers { public static int One() => 1; }' > "$work/none/numbers.cs"
+$CDC build "$work/none/app.csproj" 2> "$work/errors" || { cat "$work/errors"; exit 1; }
+test ! -e "$work/none/bin"
+set +e
+$CDC run "$work/none/app.csproj" 2> "$work/errors"
+status=$?
+set -e
+test "$status" = 1
+grep -q "^$work/none/app.csproj: error CD0001: " "$work/errors"

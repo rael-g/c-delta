@@ -170,7 +170,7 @@ public sealed partial class BuildPipeline
                 continue;
             }
 
-            string where = item.Path.Length > 0 ? item.Path + "(" + item.Line + "," + item.Column + ")" : Location.Tool;
+            string where = item.Path.Length == 0 ? Location.Tool : item.Line == 0 ? item.Path : item.Path + "(" + item.Line + "," + item.Column + ")";
             messages.Add(where + ": " + (error ? "error " : "warning ") + item.Id + ": " + item.Message);
             failed |= error;
         }

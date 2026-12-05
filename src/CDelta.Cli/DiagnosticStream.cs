@@ -12,7 +12,7 @@ internal static partial class DiagnosticStream
     private const string Yellow = "\u001b[33m";
     private const string ErrorWord = "error";
 
-    [GeneratedRegex(@"(?m)^(?<where>(?:.+?\([0-9]+,[0-9]+\)|cdc): )(?<severity>error|warning)(?= )")]
+    [GeneratedRegex(@"(?m)^(?<where>(?:(?!: )[^\n])+: )(?<severity>error|warning)(?= )")]
     private static partial Regex Severity();
 
     public static string Mode { get; set; } = Automatic;

@@ -36,6 +36,19 @@ cmake --build "$work/cmake-static" > /dev/null
 check_run "$work/cmake-static/consumer"
 
 test -f static/obj/cdelta/CMakeLists.txt
+sed 's#<CHeader Include="../plain.h" />#<CHeader Include="../plain.h" /><CHeader Include="../public/geometry.h" />#' static/export-static.csproj > static/clash.csproj.tmp
+mkdir "$work/clash"
+cp -r Geometry.cs public plain.h "$work/clash/"
+echo '' > "$work/clash/public/geometry.h"
+mkdir "$work/clash/static"
+sed "s#\.\./\.\./\.\./\.\./#$PWD/../../../#g" static/clash.csproj.tmp > "$work/clash/static/clash.csproj"
+rm static/clash.csproj.tmp
+set +e
+$CDC build "$work/clash/static/clash.csproj" > "$work/clash.log" 2>&1
+status=$?
+set -e
+test "$status" = 1
+grep -q 'public/geometry.h: error CD0001: ' "$work/clash.log"
 mkdir "$work/vendor"
 cat > "$work/vendor/CMakeLists.txt" <<VENDOR
 cmake_minimum_required(VERSION 3.15)
