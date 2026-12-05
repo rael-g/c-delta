@@ -124,6 +124,7 @@ public readonly struct TypeInfo
     public readonly ReadOnlySpan<AttributeInfo> Attributes;
     public readonly ReadOnlySpan<MethodInfo> Methods;
     public readonly ReadOnlySpan<TypeInfo> TypeArguments;
+    public readonly TypeInfo? DeclaringType;
     public TypeInfo Element();
     public bool Implements(Type interfaceType);
     public ReadOnlySpan<MethodInfo> Implementation(Type interfaceType);
@@ -152,6 +153,7 @@ public readonly struct AttributeInfo
     public readonly TypeInfo Type;
     public readonly ReadOnlySpan<ArgumentInfo> Arguments;
     public readonly ReadOnlySpan<ArgumentInfo> NamedArguments;
+    public bool Is(Type attributeType);
 }
 
 public readonly struct ArgumentInfo
@@ -163,7 +165,9 @@ public readonly struct ArgumentInfo
 ```
 
 `Namespace` is empty for the global namespace and `Partial` is `true` for a type declared
-`partial`. `Location` is where the declaration's name is written, in the first file of a partial
+`partial`. `DeclaringType` is the type a nested type is declared in, and `null` for any other, so a
+[compilation hook](#compilation-hooks) writes the `partial` declarations that enclose a nested type
+it completes. `Location` is where the declaration's name is written, in the first file of a partial
 type, and is empty for a type with no source, such as `int` or a constructed type.
 
 ```csharp
@@ -204,7 +208,11 @@ the member held is the one whose `Value` equals `Tag`.
 `Attributes` lists the applications of attribute classes declared outside the corelib, in the
 program and its dependencies. Those of the corelib, such as `[Obsolete]`, `[Flags]`,
 `[StructLayout]` and CΔ's own, are read by the compiler and not listed. An attribute class is a
-`TypeInfo` of kind `Struct` with no fields, never a value.
+`TypeInfo` of kind `Struct` with no fields, never a value. `Is(typeof(A))` is `true` when the
+attribute's class is `A`, and `Is(typeof(On<>))` when it is any construction of the generic class
+`On<T>`; an attribute is recognized by its class, never by comparing its `Name`, which another
+namespace may share. `typeof` of an unbound generic type is valid only as the argument of `Is`, and
+anywhere else is `CD4010`.
 
 `Methods` lists the methods declared in the type, static and instance, of every visibility.
 Constructors, local functions, operators and generic methods are not listed.
@@ -322,6 +330,22 @@ static int BitsOf<T>() where T : unmanaged
 }
 ```
 
+`CompileError("message", location)` reports the error at `location` instead, a `SourceLocation`
+known at comptime, with a note where it would have been reported without it: the call site, or the
+calls of `[CompileErrorAtCaller]`. An empty location reports it there, as without one. This is how a
+library that reads a type through `TypeInfo` points at the field or method it rejects, as an
+analyzer would:
+
+```csharp
+static VariantType Variant(FieldInfo field)
+{
+    if (field.Type == TypeInfo.Of<float>()) return VariantType.Float;
+    if (field.Type == TypeInfo.Of<Vector3>()) return VariantType.Vec3;
+    CompileError("a scene cannot write a field of this type", field.Location);
+    return default;
+}
+```
+
 `Comptime(() => { if (!cond) CompileError("..."); })` is the static assertion.
 
 ## Builtin
@@ -427,8 +451,8 @@ public enum Severity { Warning = 1, Error = 2 }
   outside the hooks and what they call are not reported. `Add` writes the source to
   `obj/cdelta/generated/<Namespace>.<Type>.<Method>/<name>.cs`, named by the hook, and the sources
   join the package in the order of those paths. A name is letters, digits, `.`, `_` and `-`, does
-  not start with `.`, and is given once per hook, or it is `CD4018`. A hook does not see what another hook generates, and
-  the second binding happens only when a generated source changed.
+  not start with `.`, and is given once per hook, or it is `CD4018`. A hook does not see what
+  another hook generates, and the second binding happens only when a generated source changed.
 - A hook with only a `DiagnosticOutput` runs after the second binding, over the final program.
 - `Report` gives a diagnostic at a location of the package. Its `id` belongs to the project, and
   `NoWarn` and `WarningsAsErrors` apply to it as to any warning; an `id` that starts with `CD`, or

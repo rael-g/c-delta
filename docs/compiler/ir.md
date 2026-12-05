@@ -188,26 +188,28 @@ Slices, stack memory and optionals:
 ### Declarations of types
 
 ```
-Struct   name, namespace, partial, type params, fields (name, type, attributes, [Bits n], [Align n]),
+Struct   name, namespace, partial, declaring, type params,
+         fields (name, type, attributes, [Bits n], [Align n]),
          layout: c | c.packed(n) | auto | explicit(offsets), min size, min alignment, export name,
          computed: size, alignment, field offsets (Final)
-Enum     name, namespace, partial, backing integer type, members (name, value, attributes),
-         exhaustive flag, export name
-Union    name, namespace, interface, members (struct types), computed: tag type, payload size,
-         alignment, member tags
-Interface name, namespace, partial, type params, methods (signature, has default body),
+Enum     name, namespace, partial, declaring, backing integer type,
+         members (name, value, attributes), exhaustive flag, export name
+Union    name, namespace, declaring, interface, members (struct types),
+         computed: tag type, payload size, alignment, member tags
+Interface name, namespace, partial, declaring, type params, methods (signature, has default body),
          static members, extends
 Opaque   name
 ```
 
 Untagged C unions are structs with explicit layout and every offset `0`.
 
-`namespace` is the namespace that declares a source type, dotted, empty for the global namespace
-and for a declaration with no source, and that of the outermost type for a nested one. `partial`
-marks a type declared `partial`. The `Span` of a type declaration is where its name is written, in
-the first file of a partial type. They answer `Namespace`, `Partial` and `Location` of `TypeInfo`
-([../language/comptime.md](../language/comptime.md#comptime-only-values)), which the `Key` cannot:
-a nested type's key does not say where the namespace ends.
+`namespace` is the namespace that declares a source type, dotted, empty for the global namespace and
+for a declaration with no source, and that of the outermost type for a nested one. `partial` marks a
+type declared `partial`, and `declaring` names the struct or interface declaration a nested type is
+declared in. The `Span` of a type declaration is where its name is written, in the first file of a
+partial type. They answer `Namespace`, `Partial`, `DeclaringType` and `Location` of `TypeInfo`
+([../language/comptime.md](../language/comptime.md#comptime-only-values)), which the `Key` cannot: a
+nested type's key does not say where the namespace ends.
 
 ## Globals
 
@@ -386,6 +388,7 @@ bodies, and a `return`. Each backend and the interpreter therefore never deal wi
 | `typeinfo.kind(t)` | `enum TypeKind` |
 | `typeinfo.name(t)`, `typeinfo.namespace(t)` | `slice<u8> const` |
 | `typeinfo.partial(t)` | `bool` |
+| `typeinfo.declaring(t)` | `optional<comptime.typeinfo>` |
 | `typeinfo.location(t)` | `struct SourceLocation` |
 | `typeinfo.size(t)`, `typeinfo.alignment(t)` | `i32` |
 | `typeinfo.signed(t)`, `typeinfo.flags(t)` | `bool` |
@@ -396,6 +399,7 @@ bodies, and a `return`. Each backend and the interpreter therefore never deal wi
 | `typeinfo.implements(t, i)` | `bool`, with `i` the `type` of an interface |
 | `typeinfo.implementation(t, i)` | `slice` of `MethodInfo`, `const` |
 | `methodinfo.as(m, type D)` | the delegate constant of `MethodInfo.As<D>()` |
+| `attribute.is(a, type A)` | `bool`, with `a` an `AttributeInfo` and `A` the type of its class; a generic struct named without type arguments matches every construction of it |
 
 - `FieldInfo`, `EnumMemberInfo`, `AttributeInfo`, `ArgumentInfo`, `ParameterInfo` and
   `MethodInfo` are ordinary corelib structs, whose `Type` fields are `comptime.typeinfo`; a
@@ -413,7 +417,7 @@ bodies, and a `return`. Each backend and the interpreter therefore never deal wi
 | `builtin.option(type T, name)` | `T`, with `name` a `slice<u8> const` |
 | `builtin.comptimeallocator` | `dyn<interface IAllocator>`, interpreter only |
 | `embed(path)` | `slice<u8> const` over an internal global holding the file's bytes |
-| `compile.error(message)` | `void`, a statement |
+| `compile.error(message)`, `compile.error(message, location)` | `void`, a statement; `location` is a `struct SourceLocation` |
 
 - A type is comptime-only when it is `comptime.type` or `comptime.typeinfo`, or contains one.
 - The `Location` of a declaration, a field or a method is its `Span`, as a `SourceLocation` whose
@@ -569,7 +573,7 @@ origin      = "origin" ( "source" "(" ident ")" | "cheader" "(" int "," string "
 struct      = attrs "struct" ref [tparams] [nspace] [layout] ["size" int "align" int] ["minsize" int]
               ["minalign" int] ["export" "(" string ")"]
               [origin] span "{" NL {field} "}" NL
-nspace      = "namespace" string ["partial"] | "partial"
+nspace      = "namespace" string ["partial"] ["in" type] | "partial" ["in" type] | "in" type
 layout      = "layout" ("c" | "c.packed" "(" int ")" | "auto" | "explicit")
 field       = attrs ident ":" type ["align" int] ["bits" int ["at" int]] ["@" int] [span] NL
 enum        = attrs "enum" ref [nspace] ":" type ["exhaustive"] ["export" "(" string ")"] [origin] span "{" NL {attrs ident "=" int NL} "}" NL

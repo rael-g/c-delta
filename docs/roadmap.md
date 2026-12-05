@@ -202,8 +202,9 @@ In this order, each step tested by the ones before it:
    the library self-contained and hosted through the .NET hosting API. The result is recorded as a
    decision before step 8.
 8. Compilation hooks ([language/comptime.md](language/comptime.md#compilation-hooks)) over the
-   interpreter: `[CompilationHook]`, `Compilation`, the `Namespace`, `Partial`, `Location` and
-   `Unknown` of `TypeInfo`, the two bindings, the hook view of the IR, `CDeltaInput`, the cache of a
+   interpreter: `[CompilationHook]`, `Compilation`, the `Namespace`, `Partial`, `Location`,
+   `Unknown` and `DeclaringType` of `TypeInfo`, `AttributeInfo.Is` and `CompileError` at a location
+   (D263), the two bindings, the hook view of the IR, `CDeltaInput`, the cache of a
    hook's output, `CD4016` to `CD4019`, `cdc generate` and the `CDeltaGenerate` target; `cdc lsp`
    and the VS Code extension of `editors/vscode/`; the SDK without the analyzer and the suppressor,
    `CS8509` in `NoWarn` and decided by `CD2001`; the library and the C program

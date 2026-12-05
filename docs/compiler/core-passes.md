@@ -59,6 +59,8 @@ structurally equal. For each new instance:
    `builtin.comptimeallocator` is `CD4005`; the interpreter reports `CD4004` when it executes one.
    In a function with `cdelta.CompileErrorAtCaller`, the code is reported at each call that reached
    the instance, walking out through callers with the attribute, with a note at the `compile.error`.
+   A `compile.error` with a non-empty location is reported there instead, with a note at each place
+   it would otherwise have been reported; its location is a constant (`CD4003`).
    A loop with a comptime-known count that reads a comptime-only value is unrolled here, each
    iteration counted against the instance's branch quota, the function's `cdelta.ComptimeQuota`
    or the default; exceeding it is `CD4002`.
