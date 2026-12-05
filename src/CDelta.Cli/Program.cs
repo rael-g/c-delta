@@ -40,11 +40,12 @@ internal static class Program
             return SymbolizeCommand.Run(runner, command.Files.Count == 0 ? null : command.Files[0], command.Output!);
         }
 
+        bool publishing = command.Command == "publish";
         ProjectPlan? plan = null;
         if (command.Files.Count == 1 && command.Files[0].EndsWith(".csproj", StringComparison.OrdinalIgnoreCase))
         {
             var loading = new DiagnosticBag();
-            plan = PackageGraph.Load(runner, command.Files[0], loading, command.Target == DefaultTarget ? null : command.Target);
+            plan = PackageGraph.Load(runner, command.Files[0], loading, command.Target == DefaultTarget ? null : command.Target, publishing ? PublishCommand.Configuration : null);
             if (plan is null)
             {
                 foreach (CDelta.Diagnostics.Diagnostic item in loading.Items)
@@ -76,6 +77,11 @@ internal static class Program
             command.BuildOptions,
             command.Command == "test",
             command.Command == "refasm");
+        if (publishing)
+        {
+            return PublishCommand.Run(runner, options, command.Output);
+        }
+
         if (command.Command == "test")
         {
             return TestCommand.Run(runner, options, command.Filter);

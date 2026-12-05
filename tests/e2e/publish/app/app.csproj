@@ -1,0 +1,10 @@
+<Project>
+  <Import Project="../../../../sdk/CDelta.Sdk/Sdk/Sdk.props" />
+  <PropertyGroup>
+    <Version>2.1.0</Version>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../base/base.csproj" />
+  </ItemGroup>
+  <Import Project="../../../../sdk/CDelta.Sdk/Sdk/Sdk.targets" />
+</Project>

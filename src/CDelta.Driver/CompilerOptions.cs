@@ -14,4 +14,5 @@ public sealed record CompilerOptions(
     bool ImportsOnly = false,
     IReadOnlyDictionary<string, string>? BuildOptions = null,
     bool IsTest = false,
-    bool ReferenceOnly = false);
+    bool ReferenceOnly = false,
+    bool Stripped = false);

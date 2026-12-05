@@ -10,10 +10,10 @@ public static class ProjectLoader
     private const string Properties = "OutputType,OptimizeMode,PackageName,CToolchain,EmitC,CDeltaTarget,EntrySymbol,LinkerScript,LinkerArgs,LibraryKind,Version,IsTestProject,AllocationPanics,TestRunner,StackTraces,PkgConfig,ProjectAssetsFile";
     private const string Items = "Compile,CSource,CppSource,AsmSource,CIncludeDir,CDefine,NativeLibrary,NativeLibraryDir,BuildOption,ProjectReference,SourceReference,PkgConfigPath,CConfigHeader,PackageReference,CDeltaPackage";
 
-    public static ProjectPlan? Load(IProcessRunner runner, string projectPath, DiagnosticBag diagnostics)
+    public static ProjectPlan? Load(IProcessRunner runner, string projectPath, DiagnosticBag diagnostics, string? configuration = null)
     {
         string full = Path.GetFullPath(projectPath);
-        ToolResult result = runner.Run("dotnet", ["msbuild", full, "-getProperty:" + Properties, "-getItem:" + Items, "-nologo"]);
+        ToolResult result = runner.Run("dotnet", ["msbuild", full, "-getProperty:" + Properties, "-getItem:" + Items, "-nologo", .. configuration is null ? Array.Empty<string>() : ["-property:Configuration=" + configuration]]);
         if (result.ExitCode != 0)
         {
             diagnostics.Add(DiagnosticCode.CD0001, new Location(projectPath, 0, 0), new Note(null, "the project could not be evaluated: " + result.StandardOutput.Trim() + result.StandardError.Trim()));

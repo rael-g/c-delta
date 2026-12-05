@@ -10,9 +10,9 @@ public static class PackageGraph
     private const string SystemLinkage = "System";
     private const string SourceKey = "source:";
 
-    public static ProjectPlan? Load(IProcessRunner runner, string projectPath, DiagnosticBag diagnostics, string? target = null)
+    public static ProjectPlan? Load(IProcessRunner runner, string projectPath, DiagnosticBag diagnostics, string? target = null, string? configuration = null)
     {
-        var build = new Selection { Target = target };
+        var build = new Selection { Target = target, Configuration = configuration };
         var loaded = new Dictionary<string, ProjectPlan>(StringComparer.Ordinal);
         var ordered = new List<ProjectPlan>();
         var open = new HashSet<string>(StringComparer.Ordinal);
@@ -270,7 +270,7 @@ public static class PackageGraph
     {
         if (!build.Evaluated.TryGetValue(path, out ProjectPlan? plan))
         {
-            plan = ProjectLoader.Load(runner, path, diagnostics);
+            plan = ProjectLoader.Load(runner, path, diagnostics, build.Configuration);
             if (plan is null)
             {
                 return null;
@@ -415,6 +415,8 @@ public static class PackageGraph
     private sealed class Selection
     {
         public string? Target { get; set; }
+
+        public string? Configuration { get; init; }
 
         public Dictionary<string, ProjectPlan> Evaluated { get; } = new(StringComparer.Ordinal);
 

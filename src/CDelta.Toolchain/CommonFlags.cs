@@ -2,6 +2,9 @@ namespace CDelta.Toolchain;
 
 internal static class CommonFlags
 {
+    private const string StripDebugAtLink = "-Wl,-S";
+    private const string NoDebugInfo = "-g0";
+
     public static void AddCompileFlags(List<string> arguments, OptimizeMode mode, bool cStandard = true, bool framePointers = false)
     {
         if (framePointers)
@@ -39,6 +42,11 @@ internal static class CommonFlags
 
     public static void AddLinkerOptions(List<string> arguments, LinkRequest request)
     {
+        if (request.Stripped)
+        {
+            arguments.Add(StripDebugAtLink);
+        }
+
         if (request.EntrySymbol is { Length: > 0 } entry)
         {
             arguments.Add("-Wl,--entry=" + entry);
@@ -58,6 +66,11 @@ internal static class CommonFlags
 
     public static void AddSharedCompileFlags(List<string> arguments, CompileRequest request)
     {
+        if (request.Stripped)
+        {
+            arguments.Add(NoDebugInfo);
+        }
+
         if (request.SharedLibrary)
         {
             arguments.Add("-fPIC");

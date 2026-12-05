@@ -311,7 +311,7 @@ public sealed class BuildPipeline(IProcessRunner runner, Func<string, string?> e
 
                 string[] extra = flags.Split(' ', StringSplitOptions.RemoveEmptyEntries);
                 List<string> searched = [.. visible.IncludeDirectories, .. includeDirectories.Except(owners.SelectMany(o => o.IncludeDirectories), StringComparer.Ordinal)];
-                ToolResult built = toolchain.Compile(new CompileRequest(unit, objectPath, target, optimize, searched, visible.Defines, extra, cpp, assembly, shared || apart, frames && !assembly, apart));
+                ToolResult built = toolchain.Compile(new CompileRequest(unit, objectPath, target, optimize, searched, visible.Defines, extra, cpp, assembly, shared || apart, frames && !assembly, apart, options.Stripped));
                 Trace(options, built, messages);
                 if (built.ExitCode != 0)
                 {
@@ -326,7 +326,7 @@ public sealed class BuildPipeline(IProcessRunner runner, Func<string, string?> e
             {
                 var built = new PackageLibrary(owner.PackageName, target, placed, directory);
                 List<NativeLibrary> needed = [.. owners.SelectMany(o => o.Libraries).DistinctBy(l => l.Name).SelectMany(l => packaged.Links(l.Name, l.Static))];
-                ToolResult sharing = toolchain.Link(new LinkRequest([.. own, .. shipped], built.Path, target, optimize, [], needed, [.. owners.SelectMany(o => o.LibraryDirectories).Distinct(StringComparer.Ordinal)], owner.CppSources.Count > 0, null, null, [.. built.LinkerArguments, .. packaged.LinkerArguments], true));
+                ToolResult sharing = toolchain.Link(new LinkRequest([.. own, .. shipped], built.Path, target, optimize, [], needed, [.. owners.SelectMany(o => o.LibraryDirectories).Distinct(StringComparer.Ordinal)], owner.CppSources.Count > 0, null, null, [.. built.LinkerArguments, .. packaged.LinkerArguments], true, options.Stripped));
                 Trace(options, sharing, messages);
                 if (sharing.ExitCode != 0)
                 {
@@ -342,7 +342,7 @@ public sealed class BuildPipeline(IProcessRunner runner, Func<string, string?> e
         foreach (string source in sources)
         {
             string objectPath = Path.Combine(objects, Path.GetFileNameWithoutExtension(source) + ".o");
-            ToolResult compiled = toolchain.Compile(new CompileRequest(source, objectPath, target, optimize, includeDirectories, plan?.Defines ?? [], null, false, false, shared, frames));
+            ToolResult compiled = toolchain.Compile(new CompileRequest(source, objectPath, target, optimize, includeDirectories, plan?.Defines ?? [], null, false, false, shared, frames, Stripped: options.Stripped));
             Trace(options, compiled, messages);
             if (compiled.ExitCode != 0)
             {
@@ -366,7 +366,7 @@ public sealed class BuildPipeline(IProcessRunner runner, Func<string, string?> e
         linkerArguments.AddRange(SharedLibraries.LinkerArguments(target, [.. copied, .. shipped]));
         ToolResult linked = library && !shared
             ? toolchain.Archive(new ArchiveRequest(objectPaths, output, target))
-            : toolchain.Link(new LinkRequest(objectPaths, output, target, optimize, LibrariesOf(final), natives, [.. owners.SelectMany(o => o.LibraryDirectories).Distinct(StringComparer.Ordinal)], usesCpp, plan?.EntrySymbol, plan?.LinkerScript, linkerArguments, shared));
+            : toolchain.Link(new LinkRequest(objectPaths, output, target, optimize, LibrariesOf(final), natives, [.. owners.SelectMany(o => o.LibraryDirectories).Distinct(StringComparer.Ordinal)], usesCpp, plan?.EntrySymbol, plan?.LinkerScript, linkerArguments, shared, options.Stripped));
         Trace(options, linked, messages);
         if (linked.ExitCode != 0)
         {
@@ -461,7 +461,7 @@ public sealed class BuildPipeline(IProcessRunner runner, Func<string, string?> e
     private static string ProjectOutput(ProjectPlan plan, string target, BuildMode mode) =>
         Path.Combine(plan.Directory, "bin", mode == BuildMode.Debug ? "Debug" : "Release", target, OutputName(plan, target));
 
-    private static string OutputName(ProjectPlan plan, string target)
+    public static string OutputName(ProjectPlan plan, string target)
     {
         bool windows = target.Contains(WindowsMarker, StringComparison.Ordinal);
         if (plan.OutputType != LibraryOutputType)
