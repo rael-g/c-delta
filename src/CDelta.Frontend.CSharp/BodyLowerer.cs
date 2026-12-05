@@ -2782,6 +2782,8 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
         return Emit(type, _f.Slice(place, _f.Const(_builder.IntConstant(i32, 0)), end), span);
     }
 
+    private const string SkipLocalsInitType = "System.Runtime.CompilerServices.SkipLocalsInitAttribute";
+
     private OperandId LowerStackAlloc(IOperation operation)
     {
         Location location = operation.Syntax.GetLocation();
@@ -2800,12 +2802,12 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
         {
             TypeId usize = _builder.Primitive(TypeKind.USize);
             OperandId length = Emit(usize, _f.Cast(CastKind.IntInt, ArithMode.Default, LowerValue(size), usize), span);
-            return Emit(pointerType, _f.Alloca(element, length, AllocaInit.Zero), span);
+            return Emit(pointerType, _f.Alloca(element, length, StackInit(operation.Syntax)), span);
         }
 
         if (IsInLoop(operation.Syntax))
         {
-            return LowerLoopStackAlloc(elements, element, pointerType, count, span);
+            return LowerLoopStackAlloc(elements, element, pointerType, count, StackInit(operation.Syntax), span);
         }
 
         TypeId arrayType = _builder.ArrayOf(element, count);
@@ -2828,6 +2830,22 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
         return AddressOfFirst(storage, element, pointerType, span);
     }
 
+    private AllocaInit StackInit(SyntaxNode node)
+    {
+        for (ISymbol? symbol = frontend.ModelOf(node.SyntaxTree).GetEnclosingSymbol(node.SpanStart); symbol is not null; symbol = symbol.ContainingSymbol)
+        {
+            if (SkipsLocalsInit(symbol) || symbol is IMethodSymbol { AssociatedSymbol: { } owner } && SkipsLocalsInit(owner))
+            {
+                return AllocaInit.Undef;
+            }
+        }
+
+        return AllocaInit.Zero;
+    }
+
+    private static bool SkipsLocalsInit(ISymbol symbol) =>
+        symbol.GetAttributes().Any(attribute => attribute.AttributeClass?.ToDisplayString() == SkipLocalsInitType);
+
     private static bool IsInLoop(SyntaxNode node)
     {
         foreach (SyntaxNode ancestor in node.Ancestors())
@@ -2844,10 +2862,10 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
         return false;
     }
 
-    private OperandId LowerLoopStackAlloc(List<IOperation> elements, TypeId element, TypeId pointerType, int count, SourceSpan span)
+    private OperandId LowerLoopStackAlloc(List<IOperation> elements, TypeId element, TypeId pointerType, int count, AllocaInit init, SourceSpan span)
     {
         TypeId usize = _builder.Primitive(TypeKind.USize);
-        OperandId memory = Emit(pointerType, _f.Alloca(element, _f.Const(_builder.IntConstant(usize, count)), AllocaInit.Zero), span);
+        OperandId memory = Emit(pointerType, _f.Alloca(element, _f.Const(_builder.IntConstant(usize, count)), init), span);
         if (elements.Count == 0)
         {
             return memory;
