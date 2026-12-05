@@ -6,6 +6,9 @@ internal sealed class ComptimeCache(string directory)
 {
     private const string PartialSuffix = ".partial";
     private const string EvictionStamp = ".evicted";
+    private const string LockSuffix = ".lock";
+
+    private static readonly TimeSpan _lockRetry = TimeSpan.FromMilliseconds(50);
 
     private static readonly TimeSpan _unreadLimit = TimeSpan.FromDays(30);
     private static readonly TimeSpan _evictionInterval = TimeSpan.FromDays(1);
@@ -32,6 +35,27 @@ internal sealed class ComptimeCache(string directory)
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
+        }
+    }
+
+    public IDisposable? Lock(string key)
+    {
+        string path = Path.Combine(directory, key + LockSuffix);
+        while (true)
+        {
+            try
+            {
+                Directory.CreateDirectory(directory);
+                return new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+            }
+            catch (IOException) when (File.Exists(path))
+            {
+                Thread.Sleep(_lockRetry);
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                return null;
+            }
         }
     }
 

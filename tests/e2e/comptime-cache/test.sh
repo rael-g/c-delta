@@ -56,7 +56,7 @@ expect() {
 }
 
 entries() {
-    find "$results" -type f ! -name ".*" | wc -l
+    find "$results" -type f ! -name ".*" ! -name "*.lock" | wc -l
 }
 
 stored() {
@@ -66,7 +66,7 @@ stored() {
 program first 10 abc
 expect first 33
 stored 1
-entry="$(find "$results" -type f ! -name ".*")"
+entry="$(find "$results" -type f ! -name ".*" ! -name "*.lock")"
 inode="$(stat -c %i "$entry")"
 touch -d '10 days ago' "$entry"
 expect first 33
@@ -93,7 +93,7 @@ program first 20 abcde
 expect first 65
 stored 3
 
-for entry in "$results"/*; do
+for entry in $(find "$results" -type f ! -name "*.lock"); do
     printf 'x' >> "$entry"
 done
 expect first 65

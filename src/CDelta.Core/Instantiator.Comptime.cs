@@ -234,9 +234,15 @@ public sealed partial class Instantiator : IComptimeHost
 
         var cache = new ComptimeCache(directory);
         var codec = new ComptimeResultCodec(_destination);
-        if (cache.Read(identity) is { } stored && codec.Decode(stored, Materializer.HeapKeyPrefix) is { } found)
+        if (Stored(cache, codec, identity) is { } found)
         {
             return found;
+        }
+
+        using IDisposable? exclusive = cache.Lock(identity);
+        if (Stored(cache, codec, identity) is { } computed)
+        {
+            return computed;
         }
 
         int globals = _destination.Globals.Count;
@@ -253,6 +259,9 @@ public sealed partial class Instantiator : IComptimeHost
 
         return result;
     }
+
+    private static ConstId? Stored(ComptimeCache cache, ComptimeResultCodec codec, string identity) =>
+        cache.Read(identity) is { } entry ? codec.Decode(entry, Materializer.HeapKeyPrefix) : null;
 
     private FunctionId? PendingInitializer(GlobalId global)
     {
