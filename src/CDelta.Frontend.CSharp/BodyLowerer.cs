@@ -1916,12 +1916,12 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
         ISymbol[] referenced = [.. _model.AnalyzeDataFlow(syntax)!.ReadInside.Concat(_model.AnalyzeDataFlow(syntax)!.WrittenInside)];
         bool own = _ownFrame is not null && referenced.Any(symbol => _ownFrame.Index.ContainsKey(symbol));
         bool outer = _outerFrame is not null && referenced.Any(symbol => _outerFrame.Index.ContainsKey(symbol));
-        if (outer)
+        if (own && outer)
         {
-            throw new UnsupportedConstructException("a lambda that captures a variable of an outer function is not supported yet", location);
+            throw new UnsupportedConstructException("a lambda that captures variables of two enclosing functions is not supported yet", location);
         }
 
-        return own ? _ownFrame : null;
+        return own ? _ownFrame : outer ? _outerFrame : null;
     }
 
     private void RegisterLocalFunction(IMethodSymbol localFunction, Location location)
