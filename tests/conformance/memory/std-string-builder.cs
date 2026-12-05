@@ -63,6 +63,17 @@ static class Program
         return builder.AsString() == "ac42!" ? 0 : 20;
     }
 
+    static int Formats(IAllocator heap)
+    {
+        var builder = new StringBuilder(heap);
+        builder.Append($"a{1}b{25,4}|{builder.Length()}");
+        builder.AppendLine();
+        builder.AppendLine("x");
+        int result = builder.AsString() == "a1b  25|8\nx\n" ? 0 : 40;
+        builder.Dispose();
+        return result;
+    }
+
     static int Main()
     {
         int splits = Splits();
@@ -71,6 +82,8 @@ static class Program
         var debug = new DebugAllocator(Interface<IAllocator>.Of(ref c));
         int built = Builds(Interface<IAllocator>.Of(ref debug));
         if (built != 0) return built;
+        int formatted = Formats(Interface<IAllocator>.Of(ref debug));
+        if (formatted != 0) return formatted;
         return debug.LiveCount() == 0 ? 0 : 30;
     }
 }

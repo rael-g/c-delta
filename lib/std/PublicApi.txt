@@ -75,6 +75,7 @@ public CDelta.Result Std.DebugHandler.Finish()
 public CDelta.Result Std.File.Flush()
 public CDelta.Result Std.File.ReadExactly(System.Span<byte> buffer)
 public CDelta.Result Std.File.Write(System.ReadOnlySpan<byte> buffer)
+public CDelta.Result Std.StringBuilder.AppendInterpolatedStringHandler.Finish()
 public CDelta.Result Std.StringBuilder.Flush()
 public CDelta.Result Std.StringBuilder.Write(System.ReadOnlySpan<byte> buffer)
 public CDelta.Result Std.WriterHandler.Finish()
@@ -151,6 +152,7 @@ public Std.HashSet<T>.HashSet(CDelta.IAllocator allocator)
 public Std.IWriter Std._FmtSink._writer
 public Std.List<T>.Enumerator Std.List<T>.GetEnumerator()
 public Std.List<T>.List(CDelta.IAllocator allocator)
+public Std.StringBuilder.AppendInterpolatedStringHandler.AppendInterpolatedStringHandler(int literalLength, int formattedCount, in Std.StringBuilder stringBuilder)
 public Std.StringBuilder.StringBuilder(CDelta.IAllocator allocator)
 public Std.StringSplitEnumerator Std.Text.extension(string).Split(string separator, Std.StringSplitOptions options = Std.StringSplitOptions.None)
 public Std.StringSplitOptions Std.StringSplitEnumerator._options
@@ -163,6 +165,7 @@ public Std._FmtSink Std.AllocatorHandler._sink
 public Std._FmtSink Std.BufferHandler._sink
 public Std._FmtSink Std.ConsoleHandler._sink
 public Std._FmtSink Std.DebugHandler._sink
+public Std._FmtSink Std.StringBuilder.AppendInterpolatedStringHandler._sink
 public Std._FmtSink Std.WriterHandler._sink
 public Std._SinkKind Std._FmtSink._kind
 public System.ReadOnlySpan<byte> Std.CString.AsSpan()
@@ -231,6 +234,11 @@ public bool Std.List<T>.Remove(T item)
 public bool Std.ProcessStartInfo.RedirectStandardError
 public bool Std.ProcessStartInfo.RedirectStandardInput
 public bool Std.ProcessStartInfo.RedirectStandardOutput
+public bool Std.StringBuilder.AppendInterpolatedStringHandler.AppendFormatted<T>(T value)
+public bool Std.StringBuilder.AppendInterpolatedStringHandler.AppendFormatted<T>(T value, System.ReadOnlySpan<byte> format)
+public bool Std.StringBuilder.AppendInterpolatedStringHandler.AppendFormatted<T>(T value, int alignment)
+public bool Std.StringBuilder.AppendInterpolatedStringHandler.AppendFormatted<T>(T value, int alignment, System.ReadOnlySpan<byte> format)
+public bool Std.StringBuilder.AppendInterpolatedStringHandler.AppendLiteral(string value)
 public bool Std.StringSplitEnumerator.MoveNext()
 public bool Std.StringSplitEnumerator._done
 public bool Std.Text.extension(string).Contains(string part)
@@ -463,6 +471,7 @@ public struct Std.PageAllocator : interface CDelta.IAllocator
 public struct Std.Process : interface System.IDisposable
 public struct Std.ProcessStartInfo
 public struct Std.StringBuilder : interface Std.IWriter, interface System.IDisposable
+public struct Std.StringBuilder.AppendInterpolatedStringHandler
 public struct Std.StringSplitEnumerator
 public struct Std.WriterHandler
 public struct Std._FmtSink : interface Std.IWriter
@@ -496,7 +505,10 @@ public void Std.List<T>.TrimExcess()
 public void Std.PageAllocator.Free(System.ReadOnlySpan<byte> memory)
 public void Std.Process.Dispose()
 public void Std.StringBuilder.Append(System.Text.Rune value)
+public void Std.StringBuilder.Append(ref Std.StringBuilder.AppendInterpolatedStringHandler handler)
 public void Std.StringBuilder.Append(string value)
+public void Std.StringBuilder.AppendLine()
+public void Std.StringBuilder.AppendLine(string value)
 public void Std.StringBuilder.Clear()
 public void Std.StringBuilder.Dispose()
 public void Std.StringBuilder.Insert(int index, string value)

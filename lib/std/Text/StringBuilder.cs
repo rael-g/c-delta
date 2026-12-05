@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Text;
 
 namespace Std;
@@ -60,6 +61,31 @@ public unsafe struct StringBuilder : IWriter, IDisposable
         {
             Storage.OutOfMemory();
         }
+    }
+
+    [AllocationPanic]
+    public void Append([InterpolatedStringHandlerArgument("")] ref AppendInterpolatedStringHandler handler)
+    {
+        Result written = handler.Finish();
+        if (written.IsError)
+        {
+            if (Mem.Eql<byte>(written.Error.Name, "OutOfMemory"u8))
+            {
+                Storage.OutOfMemory();
+            }
+
+            throw Panic(written.Error.Name);
+        }
+    }
+
+    [AllocationPanic]
+    public void AppendLine() => Append("\n");
+
+    [AllocationPanic]
+    public void AppendLine(string value)
+    {
+        Append(value);
+        AppendLine();
     }
 
     [AllocationPanic]
@@ -160,6 +186,58 @@ public unsafe struct StringBuilder : IWriter, IDisposable
         Mem.FreeSpan<byte>(_allocator, _bytes);
         _bytes = default;
         _length = 0;
+    }
+
+    [InterpolatedStringHandler]
+    public struct AppendInterpolatedStringHandler
+    {
+        public _FmtSink _sink;
+
+        public AppendInterpolatedStringHandler(int literalLength, int formattedCount, in StringBuilder stringBuilder)
+        {
+            _sink = _FmtSink.ToWriter(Interface<IWriter>.Of(ref Unsafe.AsRef(in stringBuilder)));
+        }
+
+        public bool AppendLiteral(string value)
+        {
+            _sink.Append(value);
+            return Written();
+        }
+
+        [CompileErrorAtCaller]
+        public bool AppendFormatted<T>(T value)
+        {
+            Values.Append(ref _sink, value, 0, ""u8);
+            return Written();
+        }
+
+        [CompileErrorAtCaller]
+        public bool AppendFormatted<T>(T value, [Comptime] ReadOnlySpan<byte> format)
+        {
+            Values.Append(ref _sink, value, 0, format);
+            return Written();
+        }
+
+        [CompileErrorAtCaller]
+        public bool AppendFormatted<T>(T value, int alignment)
+        {
+            Values.Append(ref _sink, value, alignment, ""u8);
+            return Written();
+        }
+
+        [CompileErrorAtCaller]
+        public bool AppendFormatted<T>(T value, int alignment, [Comptime] ReadOnlySpan<byte> format)
+        {
+            Values.Append(ref _sink, value, alignment, format);
+            return Written();
+        }
+
+        public Result Finish() => _sink.Finish();
+
+        private bool Written()
+        {
+            return !_sink.Finish().IsError;
+        }
     }
 
     private readonly void RequireBoundary(int index)
