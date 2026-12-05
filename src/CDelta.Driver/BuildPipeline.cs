@@ -25,6 +25,7 @@ public sealed class BuildPipeline(IProcessRunner runner, Func<string, string?> e
     private const string LibraryOutputType = "Library";
     private const string SharedKind = "Shared";
     private const string ReferenceDirectory = "ref";
+    private const string EmbeddedListExtension = ".embeds";
 
     private readonly List<string> _generated = [];
     private readonly List<string> _tests = [];
@@ -181,7 +182,20 @@ public sealed class BuildPipeline(IProcessRunner runner, Func<string, string?> e
 
         if (options.ReferenceOnly)
         {
-            return WriteReference(frontend, options.OutputPath ?? Path.Combine(intermediate, ReferenceDirectory, packageName + ".dll"), messages);
+            string? reference = WriteReference(frontend, options.OutputPath ?? Path.Combine(intermediate, ReferenceDirectory, packageName + ".dll"), messages);
+            if (reference is null)
+            {
+                return null;
+            }
+
+            IReadOnlyList<string> embedded = frontend.EmbeddedFiles(plan?.Directory ?? Path.GetDirectoryName(sources[0].FullPath)!);
+            if (diagnostics.HasError)
+            {
+                return null;
+            }
+
+            File.WriteAllLines(reference + EmbeddedListExtension, embedded);
+            return reference;
         }
 
         IReadOnlyList<FunctionId> roots = frontend.DeclareRoots(test);

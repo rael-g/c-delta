@@ -93,6 +93,15 @@
       <_CDeltaPackDirectory>$(MSBuildProjectDirectory)/obj/cdelta/pack/</_CDeltaPackDirectory>
     </PropertyGroup>
 
+    <Exec Command="dotnet &quot;$(CDeltaCdc)&quot; refasm &quot;$(MSBuildProjectFullPath)&quot; -o &quot;$(_CDeltaPackDirectory)$(_CDeltaPackName).dll&quot;" IgnoreExitCode="true">
+      <Output TaskParameter="ExitCode" PropertyName="CDeltaExitCode" />
+    </Exec>
+    <Error Condition="'$(CDeltaExitCode)' != '0'" Text="cdc refasm exited with code $(CDeltaExitCode)" />
+
+    <ReadLinesFromFile File="$(_CDeltaPackDirectory)$(_CDeltaPackName).dll.embeds">
+      <Output TaskParameter="Lines" ItemName="_CDeltaPackFile" />
+    </ReadLinesFromFile>
+
     <ItemGroup>
       <_CDeltaPackFolder Include="@(CIncludeDir->'%(FullPath)')" />
       <_CDeltaPackFolder Include="@(SourceReference->'%(Path)')" Condition="'%(SourceReference.Path)' != ''" />
@@ -120,11 +129,6 @@
     </ItemGroup>
 
     <Error Condition="'@(_CDeltaPackOutside)' != ''" Code="CD0001" Text="%(_CDeltaPackOutside.Identity) is outside the project directory, so it cannot be packed" />
-
-    <Exec Command="dotnet &quot;$(CDeltaCdc)&quot; refasm &quot;$(MSBuildProjectFullPath)&quot; -o &quot;$(_CDeltaPackDirectory)$(_CDeltaPackName).dll&quot;" IgnoreExitCode="true">
-      <Output TaskParameter="ExitCode" PropertyName="CDeltaExitCode" />
-    </Exec>
-    <Error Condition="'$(CDeltaExitCode)' != '0'" Text="cdc refasm exited with code $(CDeltaExitCode)" />
 
     <MSBuild Projects="@(ProjectReference->'%(FullPath)')" Targets="CDeltaPackIdentity" SkipNonexistentTargets="true" Condition="'@(ProjectReference)' != ''">
       <Output TaskParameter="TargetOutputs" ItemName="_CDeltaReferencedIdentity" />

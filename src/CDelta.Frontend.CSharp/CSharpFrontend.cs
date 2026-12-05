@@ -12,7 +12,7 @@ using TypeKind = CDelta.Ir.TypeKind;
 
 namespace CDelta.Frontend.CSharp;
 
-public sealed class CSharpFrontend : IBodyProvider
+public sealed partial class CSharpFrontend : IBodyProvider
 {
     private const string OperatorPrefix = "op_";
     private const string CheckedOperatorPrefix = "op_Checked";

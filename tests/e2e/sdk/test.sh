@@ -145,6 +145,19 @@ status=$?
 set -e
 test "$status" = 5 || { cat "$work/read"; exit 1; }
 
+cd "$work/data"
+packs
+unzip -l "$work/feed/Sample.Data.1.0.0.nupkg" | grep -qE "cdelta/+letters\.txt"
+
+package packaged Exe Sample.Packaged '    <PackageReference Include="Sample.Data" Version="1.0.0" />'
+echo 'static class Program { static int Main() => Sample.Letters.Count(); }' > "$work/packaged/Program.cs"
+cd "$work/packaged"
+set +e
+dotnet run > "$work/packaged.log" 2>&1
+status=$?
+set -e
+test "$status" = 5 || { cat "$work/packaged.log"; exit 1; }
+
 package lower Library Sample.Lower ''
 echo 'namespace Sample; public static class Lower { public static int Eight() => 8; }' > "$work/lower/Lower.cs"
 cd "$work/lower"
