@@ -339,6 +339,8 @@ internal sealed partial class Interpreter
                 return name == IrTyper.TypeInfoImplementsIntrinsic
                     ? Scalars.Encode(_host.Implementation(subject, contract) is null ? 0 : 1, 1)
                     : ImplementationMember(subject, contract, IrTyper.OfRvalue(_module, body, id), span);
+            case IrTyper.AttributeIsIntrinsic:
+                return Scalars.Encode(AttributeIs(body, frame, rvalue, span) ? 1 : 0, 1);
             case IrTyper.CompilationReferencesIntrinsic:
                 return References(body, frame, rvalue, IrTyper.OfRvalue(_module, body, id), span);
             case IrTyper.HookAddIntrinsic:

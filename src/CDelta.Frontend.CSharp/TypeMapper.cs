@@ -603,6 +603,11 @@ internal sealed partial class TypeMapper(ModuleBuilder builder, Func<Location, S
             return builder.Primitive(wide);
         }
 
+        if (type is INamedTypeSymbol { Name: "Type", ContainingType: null, ContainingNamespace: { Name: "System", ContainingNamespace.IsGlobalNamespace: true } })
+        {
+            return builder.Primitive(TypeKind.ComptimeType);
+        }
+
         switch (type)
         {
             case IErrorTypeSymbol unresolved when HookView:

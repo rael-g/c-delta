@@ -12,6 +12,9 @@ public interface IComptimeHost
 
     IReadOnlyList<TypeId> TypeArgumentsOf(StructId structure);
 
+    /// <summary>Whether a struct is a construction of a generic struct named without type arguments.</summary>
+    bool Constructs(StructId open, StructId made);
+
     IReadOnlyList<ReflectedMethod> MethodsOf(StructId structure);
 
     IReadOnlyList<(int Index, ReflectedMethod Method)>? Implementation(TypeId type, TypeId contract);

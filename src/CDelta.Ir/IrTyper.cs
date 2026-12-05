@@ -51,6 +51,7 @@ public static class IrTyper
     public const string TypeInfoLengthIntrinsic = TypeInfoPrefix + "length";
     public const string TypeInfoImplementsIntrinsic = TypeInfoPrefix + "implements";
     public const string TypeInfoImplementationIntrinsic = TypeInfoPrefix + "implementation";
+    public const string AttributeIsIntrinsic = "attribute.is";
     public const string MethodInfoPrefix = "methodinfo.";
     public const string MethodInfoAsIntrinsic = MethodInfoPrefix + "as";
     public const string TypeInfoTypeArgumentsIntrinsic = TypeInfoPrefix + "typeargs";
@@ -243,6 +244,11 @@ public static class IrTyper
             case RvalueKind.Errcode:
                 return module.Type(new TypeNode(TypeKind.U16, TypeFlags.None, 0, 0));
             case RvalueKind.Intrinsic:
+                if (module.Strings[r.Aux] == AttributeIsIntrinsic)
+                {
+                    return module.Type(new TypeNode(TypeKind.Bool, TypeFlags.None, 0, 0));
+                }
+
                 if (module.Strings[r.Aux] is ErrorReportIntrinsic or TracePrintIntrinsic or CompileErrorIntrinsic or HookAddIntrinsic or HookReportIntrinsic)
                 {
                     return module.Type(new TypeNode(TypeKind.Void, TypeFlags.None, 0, 0));

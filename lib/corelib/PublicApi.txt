@@ -279,6 +279,7 @@ public abstract class System.MulticastDelegate
 public abstract class System.Type
 public abstract class System.ValueType
 public bool
+public bool CDelta.AttributeInfo.Is(System.Type attributeType)
 public bool CDelta.Result.IsError { get; }
 public bool CDelta.Result<T, E>.IsError { get; }
 public bool CDelta.Result<T, E>.TryGet(out T value, out E error)

@@ -28,6 +28,8 @@ public sealed class ComptimeEvaluatorTests
 
         public IReadOnlyList<TypeId> TypeArgumentsOf(StructId structure) => [];
 
+        public bool Constructs(StructId open, StructId made) => false;
+
         public Body? BodyOf(FunctionId function) => module.Bodies[function.Index];
 
         public void EnsureGlobal(GlobalId global)

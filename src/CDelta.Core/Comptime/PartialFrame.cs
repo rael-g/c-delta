@@ -118,7 +118,7 @@ internal sealed class PartialFrame(Module module, Body body, SafetyOverride safe
             or RvalueKind.OptionalSome or RvalueKind.OptionalNone or RvalueKind.Tag => true,
         RvalueKind.Intrinsic => module.Strings[rvalue.Aux].StartsWith(IrTyper.TypeInfoPrefix, StringComparison.Ordinal)
             || module.Strings[rvalue.Aux].StartsWith(IrTyper.BuiltinPrefix, StringComparison.Ordinal)
-            || module.Strings[rvalue.Aux] == IrTyper.MethodInfoAsIntrinsic,
+            || module.Strings[rvalue.Aux] is IrTyper.MethodInfoAsIntrinsic or IrTyper.AttributeIsIntrinsic,
         _ => false,
     };
 

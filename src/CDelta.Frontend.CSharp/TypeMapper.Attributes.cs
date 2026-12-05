@@ -32,6 +32,9 @@ internal sealed partial class TypeMapper
         return listed;
     }
 
+    public TypeId AttributeClass(INamedTypeSymbol type, Location location) =>
+        type.IsUnboundGenericType ? builder.StructType(FieldlessOf(type.OriginalDefinition)) : AttributeType(type, location);
+
     private TypeId AttributeType(INamedTypeSymbol type, Location location)
     {
         StructId id = FieldlessOf(type.OriginalDefinition);

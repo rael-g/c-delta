@@ -374,6 +374,19 @@ internal sealed partial class Interpreter
 
     private TypeId SliceOfReflected(string key) => new ModuleBuilder(_module).SliceOf(new ModuleBuilder(_module).StructType(_module.StructsByKey[key]), true);
 
+    private bool AttributeIs(Body body, Allocation[] frame, Rvalue rvalue, SourceSpan span)
+    {
+        OperandId subject = body.Args[rvalue.Args.Start];
+        var info = new StructId(_module.Types[IrTyper.OfOperand(_module, body, subject).Index].A);
+        _layouts.OfStruct(info);
+        Value held = Operand(body, frame, subject, span);
+        var applied = new TypeId(_memory.ResolveType(held.Part(Named(_module.Structs[info.Index], TypeMember).Offset, _target.PointerSize), span));
+        var asked = new TypeId(_memory.ResolveType(Operand(body, frame, body.Args[rvalue.Args.Start + 1], span), span));
+        return applied == asked
+            || _module.Types[applied.Index].Kind == TypeKind.Struct && _module.Types[asked.Index].Kind == TypeKind.Struct
+                && _host.Constructs(new StructId(_module.Types[asked.Index].A), new StructId(_module.Types[applied.Index].A));
+    }
+
     private Value Attributed(TypeId slice, IdRange attributes)
     {
         var items = new List<Dictionary<string, Value>>();

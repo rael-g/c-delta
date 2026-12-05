@@ -835,6 +835,9 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
                 return _f.FnRef(frontend.Declare(referenced));
             case IAddressOfOperation address:
                 return LowerAddressOf(address);
+            case ITypeOfOperation { TypeOperand: INamedTypeSymbol { IsUnboundGenericType: true } }:
+                frontend.Report(CDelta.Diagnostics.DiagnosticCode.CD4010, location, UnboundOutsideIs);
+                return _f.Const(_builder.TypeConstant(_builder.Primitive(TypeKind.Void)));
             case ITypeOfOperation typeOf:
                 return _f.Const(_builder.TypeConstant(frontend.Types.Map(typeOf.TypeOperand, location)));
             case IFunctionPointerInvocationOperation pointerCall:
@@ -1641,6 +1644,16 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
                     : TypeInfoMember(target.Name, target.ReturnType, invocation.Instance!, span);
         }
 
+        if (IsAttributeIs(target))
+        {
+            OperandId described = LowerValue(invocation.Instance!);
+            IOperation asked = invocation.Arguments[0].Value;
+            OperandId type = asked is ITypeOfOperation { TypeOperand: INamedTypeSymbol { TypeKind: Microsoft.CodeAnalysis.TypeKind.Class } attributeClass }
+                ? _f.Const(_builder.TypeConstant(frontend.Types.AttributeClass(attributeClass, location)))
+                : LowerValue(asked);
+            return Emit(_builder.Primitive(TypeKind.Bool), _f.Intrinsic(IrTyper.AttributeIsIntrinsic, [described, type]), span);
+        }
+
         if (LowerHookCall(invocation, span, out OperandId? hooked))
         {
             return hooked;
@@ -1877,6 +1890,11 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
         string key = frontend.KeyOf(method) + "/lambda" + _lambdaCount++;
         return frontend.Closures.Lambda(lambda, key, location, _cfg.GetAnonymousFunctionControlFlowGraph(flow), frame);
     }
+
+    private static bool IsAttributeIs(IMethodSymbol target) =>
+        target is { Name: "Is", ContainingType: { Name: "AttributeInfo", ContainingNamespace.Name: "CDelta" } };
+
+    private const string UnboundOutsideIs = "an unbound generic type is only the argument of AttributeInfo.Is";
 
     private OperandId LowerImplementationQuery(IInvocationOperation invocation, SourceSpan span)
     {

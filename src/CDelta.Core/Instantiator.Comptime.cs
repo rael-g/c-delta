@@ -27,6 +27,12 @@ public sealed partial class Instantiator : IComptimeHost
         return _remap.Instances.TryGetValue(structure, out (StructId Source, IReadOnlyList<TypeId> Arguments) origin) ? origin.Arguments : [];
     }
 
+    bool IComptimeHost.Constructs(StructId open, StructId made) =>
+        _destination.Structs[open.Index].TypeParams.Count > 0
+        && !_remap.Instances.ContainsKey(open)
+        && _remap.Instances.ContainsKey(made)
+        && _remap.Origin(made) == _remap.Origin(open);
+
     Body? IComptimeHost.BodyOf(FunctionId function) => _destination.Bodies[function.Index];
 
     void IComptimeHost.EnsureGlobal(GlobalId global)

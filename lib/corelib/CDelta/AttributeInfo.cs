@@ -9,4 +9,6 @@ public readonly struct AttributeInfo
     public readonly ReadOnlySpan<ArgumentInfo> Arguments;
 
     public readonly ReadOnlySpan<ArgumentInfo> NamedArguments;
+
+    public bool Is(Type attributeType) => throw null;
 }
