@@ -29,7 +29,7 @@ the official monorepo, each named `CDelta.<area>`, whose package name is the roo
 | .NET | CΔ | Answer | Basis or candidates |
 |---|---|---|---|
 | ASP.NET Core minimal APIs | `CDelta.Web` | package | over `CDelta.Native.Facil`, the projection of facil.io ([roadmap.md](roadmap.md#later)) |
-| Razor, Scriban and other templates | | open | `CDelta.Templates`: the template read with `Embed` and compiled by a generator |
+| Razor, Scriban and other templates | | open | `CDelta.Templates`: the template read with `Embed` and compiled by a compilation hook |
 
 ## Data
 

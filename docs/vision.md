@@ -87,8 +87,9 @@ These follow from the north and decide most design questions directly.
 - Not .NET: it does not run on the CLR or Mono, does not use the BCL, does not produce assemblies
   to execute, and does not interoperate with managed code.
 - Not a dialect: it has no syntax of its own.
-- Not fully self-hosted: a small .NET host keeps Roslyn and MSBuild; the rest of the compiler is
-  ported to CΔ after M7 (D116).
+- Not dependent on .NET to compile: `cdc` is a native CΔ program and reaches Roslyn as a native
+  library, so building with CΔ needs no .NET; only building `cdc` itself, and the IDE's C# language
+  service, use it (D245).
 - Not a C replacement for every C feature: inline assembly, `long double`, and arbitrary
   preprocessor macros are reached through C sources, not through CΔ syntax.
 

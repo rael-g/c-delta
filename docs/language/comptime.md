@@ -100,9 +100,10 @@ is read and written in place at run time, and growing it fails as running out of
 
 `System.Type` (from `typeof`) and `TypeInfo` exist only at comptime. `TypeKind` is `Bool`, `Int`,
 `Float`, `Pointer`, `Span`, `Array`, `Struct`, `Enum`, `Union`, `Optional`, `Result`, `Delegate`,
-`FunctionPointer`, `Interface` or `Void`. Comparing them, reading them and branching on them is
-fine; storing one into runtime state is `CD4005`. A struct that holds one, as `FieldInfo` holds the
-`TypeInfo` of its field, is comptime-only too.
+`FunctionPointer`, `Interface`, `Void` or `Unknown`, the last only in the view of a [compilation
+hook](#compilation-hooks). Comparing them, reading them and branching on them is fine; storing one
+into runtime state is `CD4005`. A struct that holds one, as `FieldInfo` holds the `TypeInfo` of its
+field, is comptime-only too.
 
 ```csharp
 public readonly struct TypeInfo
@@ -110,6 +111,9 @@ public readonly struct TypeInfo
     public static TypeInfo Of<T>();
     public readonly TypeKind Kind;
     public readonly ReadOnlySpan<byte> Name;
+    public readonly ReadOnlySpan<byte> Namespace;
+    public readonly bool Partial;
+    public readonly SourceLocation Location;
     public readonly int Size;
     public readonly int Alignment;
     public readonly bool Signed;
@@ -130,6 +134,7 @@ public readonly struct TypeInfo
 public readonly struct FieldInfo
 {
     public readonly ReadOnlySpan<byte> Name;
+    public readonly SourceLocation Location;
     public readonly int Offset;
     public readonly TypeInfo Type;
     public readonly ReadOnlySpan<AttributeInfo> Attributes;
@@ -154,6 +159,19 @@ public readonly struct ArgumentInfo
     public readonly ReadOnlySpan<byte> Name;
     public readonly TypeInfo Type;
     public T Value<T>();
+}
+```
+
+`Namespace` is empty for the global namespace and `Partial` is `true` for a type declared
+`partial`. `Location` is where the declaration's name is written, in the first file of a partial
+type, and is empty for a type with no source, such as `int` or a constructed type.
+
+```csharp
+public readonly struct SourceLocation
+{
+    public readonly ReadOnlySpan<byte> Path;
+    public readonly int Line;
+    public readonly int Column;
 }
 ```
 
@@ -204,6 +222,7 @@ declares, never by a method's name.
 public readonly struct MethodInfo
 {
     public readonly ReadOnlySpan<byte> Name;
+    public readonly SourceLocation Location;
     public readonly bool IsStatic;
     public readonly TypeInfo ReturnType;
     public readonly ReadOnlySpan<ParameterInfo> Parameters;
@@ -340,9 +359,84 @@ all code. When one branch uses declarations that exist only on one platform (a h
 only on Windows), use `#if` on the build symbols ([modules-build.md](modules-build.md)) or a file
 selected by the build.
 
-## What comptime does not do
+## Compilation hooks
 
-It does not produce new types or new declarations, because Roslyn must see every declaration
-before comptime runs. Generics produce types; declarations that must be generated come from a
-Roslyn source generator ([modules-build.md](modules-build.md#generated-sources)), which can leave
-the computing to comptime.
+Comptime does not create types or declarations inside an expression, because Roslyn must see every
+declaration before comptime runs. Generics produce types; the declarations that must be generated,
+and the rules a project checks over its whole program, come from a compilation hook: a static method
+marked `[CompilationHook]`, run by the interpreter once per build of the package that declares it
+or references it.
+
+```csharp
+[CompilationHook]
+public static void Generate(
+    Compilation compilation, SourceOutput sources, DiagnosticOutput diagnostics);
+
+[CompilationHook]
+public static void Check(Compilation compilation, DiagnosticOutput diagnostics);
+```
+
+```csharp
+public readonly struct Compilation
+{
+    public readonly ReadOnlySpan<TypeInfo> Types;
+    public readonly ReadOnlySpan<InputInfo> Inputs;
+    public ReadOnlySpan<ReferenceInfo> References(TypeInfo type);
+    public ReadOnlySpan<ReferenceInfo> References(MethodInfo method);
+}
+
+public readonly struct InputInfo
+{
+    public readonly ReadOnlySpan<byte> Path;
+    public readonly ReadOnlySpan<byte> Contents;
+}
+
+public readonly struct ReferenceInfo
+{
+    public readonly TypeInfo Within;
+    public readonly SourceLocation Location;
+}
+
+public struct SourceOutput
+{
+    public void Add(ReadOnlySpan<byte> name, ReadOnlySpan<byte> source);
+}
+
+public struct DiagnosticOutput
+{
+    public void Report(ReadOnlySpan<byte> id, Severity severity, SourceLocation location,
+        ReadOnlySpan<byte> message);
+}
+
+public enum Severity { Warning = 1, Error = 2 }
+```
+
+- `Types` are the types the package declares, in the order of their files and then of their
+  declarations; a static class is a `Struct` with no `Fields`, as an attribute class is.
+- `Inputs` are the files of the package's `CDeltaInput` items
+  ([modules-build.md](modules-build.md#items)), in item order. A hook reads nothing else: the rules
+  of [What comptime code can do](#what-comptime-code-can-do) hold, so its output depends only on
+  what it reads, and a build reuses that output while what it read is unchanged.
+- `References` gives every use of the type or method in the package's sources, in source order,
+  with the type whose declaration holds it. They are computed only when a hook asks for them, and a
+  hook that asks depends on every source of the package.
+- A hook with a `SourceOutput` parameter runs before a second binding and sees the package without
+  generated sources: a type that a hook generates is `Unknown` where a declaration names it, with
+  only its `Name`, and the errors of the first binding are not reported. `Add` writes the source to
+  `obj/cdelta/generated/<Namespace>.<Type>.<Method>/<name>.cs`, named by the hook, and the sources
+  join the package in the order of those paths. A hook does not see what another hook generates, and
+  the second binding happens only when a generated source changed.
+- A hook with only a `DiagnosticOutput` runs after the second binding, over the final program.
+- `Report` gives a diagnostic at a location of the package. Its `id` belongs to the project, and
+  `NoWarn` and `WarningsAsErrors` apply to it as to any warning; an `id` that starts with `CD`, or
+  is not a letter followed by letters and digits, is `CD4016`.
+- A hook runs in the package that declares it and in every package that references that one. It
+  and every method it calls must bind without generated sources: a hook whose calls reach a
+  declaration that a hook of the same package generates is `CD4017`, with the chain of calls as
+  notes.
+
+A hook writes declarations and leaves what can be computed to comptime: a partial struct marked by
+an attribute gets its members from the hook, and the tables describing it are `static readonly`
+fields that comptime fills from `TypeInfo`. The use of an API, such as a format string or a constant
+argument out of range, is checked where the API is called, by a `[Comptime]` parameter and
+`CompileError`, and needs no hook.

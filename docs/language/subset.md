@@ -12,8 +12,9 @@ registered in [../compiler/diagnostics.md](../compiler/diagnostics.md).
 - The subset checker walks every syntax tree and every operation tree. It is an **allowlist**:
   syntax kinds and operation kinds it does not know are rejected with `CD1000`. A new C# version
   therefore adds nothing to CΔ until each new construct is reviewed and added here.
-- The same checker runs as a Roslyn analyzer in the IDE, so violations appear while typing. It
-  applies the rules of the package's edition, read from `CDeltaEdition`.
+- The same checker reaches the IDE through `cdc lsp`
+  ([../compiler/driver-toolchain-sdk.md](../compiler/driver-toolchain-sdk.md#ide)), so violations
+  appear while typing. It applies the rules of the package's edition, read from `CDeltaEdition`.
 - Some Roslyn warnings are errors in CΔ; see the table at the end.
 
 ## The rule behind the cuts
@@ -181,12 +182,13 @@ including the std, cannot declare them.
 | CS0219 | Local assigned and never used |
 | CS0162 | Unreachable code |
 | CS8321 | Local function declared and never used |
-| CS8509 | Switch expression does not handle every value; suppressed at a site where CΔ proves exhaustiveness itself (a `[Union]` value covering every member), and `CD2001` decides instead |
 | CS8500 | Address of a managed type |
 
 Discards (`_ = expr;`) are the way to say a value is deliberately unused.
 
-Site-specific suppression uses a Roslyn `DiagnosticSuppressor`, so the IDE and the compiler agree.
+A Roslyn diagnostic that CΔ decides otherwise at some sites is not suppressed site by site, since
+the IDE runs no code of CΔ's: it is in the table below, off in the compiler and in the IDE through
+`NoWarn`, and a rule of the compiler reports it where CΔ means it.
 
 ## Roslyn warnings that are suppressed
 
@@ -194,4 +196,5 @@ Site-specific suppression uses a Roslyn `DiagnosticSuppressor`, so the IDE and t
 |---|---|
 | CS0626 | An `extern` method without `DllImport` is the normal form of an imported C function |
 | CS8524 | Unnamed enum values are handled by `CD2001` according to whether the enum is exhaustive |
+| CS8509 | A switch expression that does not handle every value is `CD2001`, which also accepts a `[Union]` value that covers every member |
 | CS0660, CS0661 | A type declaring `==` and `!=` has no `Equals` or `GetHashCode` to override; there is no object model |

@@ -1053,9 +1053,8 @@ check, so a structure of nodes and their links is one copyable, position indepen
 is written or read with one copy; and a reader that checks such a block from untrusted bytes
 through `TypeInfo` before handing it out.
 
-Checked views as `ref struct` types (a scoped span over stack or arena memory), and a separate
-analyzer package with the memory lints of [language/memory.md](language/memory.md#lifetimes),
-outside the std and installed by choice.
+Checked views as `ref struct` types (a scoped span over stack or arena memory), and the memory lints
+of [language/memory.md](language/memory.md#lifetimes), rules of the compiler a project turns on.
 
 Projected modules that close the largest BCL gaps, each over a library that meets the criteria
 above:
@@ -1073,6 +1072,6 @@ above:
 program needs it, in the order of the table unless a program asks otherwise; a library is
 replaced only by a decision.
 
-Asset files as declarations (D023): a generator of `CDelta.Sdk.Generators` that turns the files a
-project marks as assets into a static class with a member per file, its path or its `Embed`
-contents, under a name derived from the file name.
+Asset files as declarations: a [compilation hook](language/comptime.md#compilation-hooks) of the std
+that turns the files a project marks as assets into a static class with a member per file, its path
+or its `Embed` contents, under a name derived from the file name.

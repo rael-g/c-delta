@@ -16,7 +16,7 @@
 | Unit | `tests/CDelta.Ir.Tests` | builder, verifier, printer and parser round trip |
 | Unit | `tests/CDelta.Core.Tests` | each pass on IR written in the text format; the interpreter |
 | Unit | `tests/CDelta.Frontend.CSharp.Tests` | lowering of each construct to IR, golden |
-| Unit | `tests/CDelta.Frontend.CSharp.Rules.Tests` | each analyzer rule, accepted and rejected sources |
+| Unit | `tests/CDelta.Frontend.CSharp.Rules.Tests` | each subset rule, accepted and rejected sources |
 | Unit | `tests/CDelta.Frontend.C.Tests` | headers to IR declarations and stubs, golden |
 | Unit | `tests/CDelta.Backend.C.Tests` | IR to C, golden, and compiled |
 | Unit | `tests/CDelta.Driver.Tests` | project loading, option mapping, toolchain discovery with fakes |
@@ -86,7 +86,7 @@ check on every real build.
 | `vulkan-headers` | importing a large header (types, enums, function pointers) without running it |
 | `cross` | building `hello` for every tier 1 and 2 target from one host |
 | `sdk` | `dotnet build`, `dotnet run`, `dotnet test` and `dotnet pack` on a sample project |
-| `ide` | a design-time build produces the import stubs and analyzer diagnostics |
+| `ide` | a design-time build produces the import stubs and the hooks' sources, and `cdc lsp` publishes the CΔ diagnostics of a source with errors and updates them after an edit |
 
 The C libraries come from the system or from the cases' own `native/` directories, as in kabic's
 end to end tests.

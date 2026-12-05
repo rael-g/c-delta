@@ -10,6 +10,8 @@
 | `cdc run [project or file] [-- args]` | build and run an executable |
 | `cdc test [project] [--filter text] [--target t] [--list] [--json] [--report junit file]` | build and run the tests ([../language/modules-build.md](../language/modules-build.md#tests)) |
 | `cdc symbolize [report] --output dir` | resolve the stack blocks of a saved panic report, read from the file or standard input, with the `.symbols` file and debug information of the build in `dir` ([backend-c.md](backend-c.md#frames)) |
+| `cdc generate [project]` | run the [compilation hooks](../language/comptime.md#compilation-hooks) of the project and write their sources to `obj/cdelta/generated/`; the SDK runs it in design-time builds |
+| `cdc lsp` | serve the diagnostics of CΔ to an editor over the Language Server Protocol on standard input and output, [below](#ide) |
 | `cdc cimport [project]` | generate the import stubs only; the SDK runs it before every compile, including the IDE's design-time builds |
 | `cdc refasm [project] [-o file]` | write the Roslyn reference assembly of a package, for packing; by default `obj/cdelta/ref/<PackageName>.dll` |
 | `cdc fetch [project]` | download into the cache every `SourceReference` of the build whose hash is not there, verifying it; `cdc build` fetches what is missing too |
@@ -171,10 +173,11 @@ C# IDE parse.
 
 `CDelta.Driver` owns the pipeline of [architecture.md](architecture.md#the-pipeline).
 
-- **Project model.** A `BuildPlan` is built from a `.csproj` by asking MSBuild for its evaluated
-  properties and items (`dotnet msbuild -getProperty -getItem` on the project, which needs no
-  MSBuild in process), or from the command line for single files. Package references are resolved
-  from `project.assets.json`, written by restore.
+- **Project model.** A `BuildPlan` is built from a `.csproj` read by `cdc` itself
+  ([../language/modules-build.md](../language/modules-build.md#the-project-file)), from the
+  evaluation MSBuild hands it through `dotnet build` ([below](#running-cdc)), or from the command
+  line for single files. Package references are resolved by `cdc fetch`, or from
+  `project.assets.json` when restore wrote it ([below](#package-format)).
 - **Packages.** Each package in the plan has its sources, C items, properties and references. The
   plan is ordered topologically; a cycle is `CD0001`.
 - **Options.** A single immutable `CompilerOptions` record built from the plan is the only
@@ -263,14 +266,14 @@ architecture and OS from the .NET runtime; on Linux the ABI is `musl` when a fil
 ## Before the SDK package
 
 Until M7 the SDK exists only as files in `sdk/CDelta.Sdk/Sdk/`. From the first step of M7 the
-build also packs it, with `cdc`, the corelib, the std and the analyzer, into
+build also packs it, with `cdc`, the corelib and the std, into
 `artifacts/packages/CDelta.Sdk.<version>.nupkg`, which the end to end cases restore through a
 `nuget.config` naming that directory; the metadata for publishing comes with NuGet packaging.
 
 A CΔ project in this repository (the std, samples, end to end cases) starts with `<Project>` and
 imports `Sdk.props` and `Sdk.targets` by relative path. Before M7 these files contain the
 `Sdk.props` settings below and only the `CDeltaImports` target, which runs the `cdc` built in
-`artifacts/`. `dotnet build` on such a project therefore checks it (Roslyn and the analyzer) and
+`artifacts/`. `dotnet build` on such a project therefore checks it with Roslyn and
 produces no native output; `cdc build` produces it.
 
 ## The MSBuild SDK
@@ -284,7 +287,9 @@ produces no native output; `cdc build` produces it.
   disabled and `Nullable` disabled, so Roslyn sees no BCL.
 - References the corelib and the std reference assemblies shipped in the SDK.
 - Adds the global usings file of [frontend-csharp.md](frontend-csharp.md#roslyn-compilation).
-- Adds the subset analyzer and suppressor, and the generators of `CDelta.Sdk.Generators` (D023).
+- Adds the sources in `obj/cdelta/generated/` to `Compile`, so the IDE sees what the compilation
+  hooks generate. It adds no analyzer, suppressor or generator: no code of CΔ runs inside the IDE's
+  C# language service (D245).
 - Sets `LangVersion` from `CDeltaEdition`, `AllowUnsafeBlocks`, the promoted warnings in `WarningsAsErrors` and the
   suppressed ones in `NoWarn`.
 - Sets `DefineConstants` to the build symbols of the target and mode, so the IDE evaluates `#if`
@@ -295,6 +300,7 @@ produces no native output; `cdc build` produces it.
 | Target | Hooks | Does |
 |---|---|---|
 | `CDeltaImports` | before `BeforeCompile`, also in design-time builds | runs `cdc cimport` with inputs and outputs for incrementality; adds the stubs to `Compile` |
+| `CDeltaGenerate` | after `CDeltaImports`, in design-time builds | runs `cdc generate`, so a project opened in the IDE has its generated sources before `cdc lsp` starts |
 | `CoreCompile` | replaced when not a design-time build | runs `cdc build` on the project file through `Exec`, [below](#running-cdc) |
 | design-time `CoreCompile` | unchanged | the IDE still gets the Csc command line it needs for its language service |
 | `Run` | `RunCommand` | points `dotnet run` at the native output |
@@ -309,9 +315,11 @@ Outputs go to `bin/<Configuration>/<Target>/`.
 Every target that runs `cdc` uses `Exec` with `IgnoreExitCode` and `ExitCode`. `Exec` turns each
 diagnostic line of `cdc`, in the format above, into an MSBuild error or warning and fails the target
 when it logged an error; an exit code other than `0` with no error logged, such as an internal
-error, fails the target through an `Error` task that names the code. `cdc` reads the project's
-properties and items itself, so the command line carries only the project file and the options the
-target sets.
+error, fails the target through an `Error` task that names the code. The target writes MSBuild's
+evaluation of the properties and items of
+[../language/modules-build.md](../language/modules-build.md#the-project-file) to
+`obj/cdelta/evaluation.json` and passes it as `--evaluation`, so `cdc` reads that instead of the
+project file and the command line carries only it, the project file and the options the target sets.
 
 ### Package format
 
@@ -328,12 +336,15 @@ that directory, and no second description of its items exists:
 
 `Pack` copies the project file and the files its items name, and refuses with `CD0001` an item
 outside the project directory, whose path would not survive the copy; files generated into `obj/`
-are generated again in the consumer's build. The package's own `PackageReference` items become the
-dependencies of the NuGet package. The consumer's `cdc` reads the `CDeltaPackage` items of its
-evaluation, matches each to its `PackageReference` by package id through `project.assets.json`,
-which gives its `Linkage`, and evaluates the project file as for a `ProjectReference`: the IDE binds
-against the reference assembly, and `cdc` compiles the sources, so whole-program compilation holds
-across packages.
+are generated again in the consumer's build, and a package's compilation hooks are its sources. The
+package's own `PackageReference` items become the dependencies of the NuGet package. Through
+MSBuild, the consumer's `cdc` reads the `CDeltaPackage` items of MSBuild's evaluation, matches each
+to its `PackageReference` by package id through `project.assets.json`, which gives its `Linkage`,
+and evaluates the project file as for a `ProjectReference`. Building alone, `cdc fetch` resolves the
+`PackageReference` items itself, from the feeds of `nuget.config` by NuGet's version rules,
+downloads each package into its cache and reads its `cdelta/` directory directly, with no `.props`
+and no `project.assets.json`. In both cases the IDE binds against the reference assembly, and `cdc`
+compiles the sources, so whole-program compilation holds across packages.
 
 ## CMake projects
 
@@ -361,44 +372,56 @@ chooses.
 
 ## Distribution
 
-- `CDelta.Sdk` on NuGet contains `cdc` (framework-dependent on the .NET that runs MSBuild), the
-  corelib, the std sources and reference assembly, and the analyzer.
-- The .NET tool `CDelta.Cli` installs the same `cdc` for command-line use, as the command `cdc`.
-- If the NativeAOT spike of D158 succeeds, self-contained `cdc` archives per host OS are also
-  published, with an install script.
+- An archive of `cdc` per host OS and architecture, with an install script: the native `cdc`, the
+  library `cdelta-roslyn` ([frontend-csharp.md](frontend-csharp.md)), the corelib, and the std
+  sources and reference assembly. It runs without .NET installed (D245).
+- `CDelta.Sdk` on NuGet contains the same files, for `dotnet build` and the IDE.
 - None contains a C toolchain; `cdc toolchain` explains what is missing and `cdc toolchain
   install` adds a toolchain pack.
 
+Until M10 `cdc` is a .NET program, framework-dependent on the .NET that runs MSBuild, and the .NET
+tool `CDelta.Cli` installs it for command-line use.
+
 ### Bootstrap
 
-`cdc` builds from source with a .NET SDK and a C compiler, and no `cdc` binary. Only `cdelta-core`
-is written in CΔ, so only it needs a compiler of CΔ to build; the host is C# and builds with
-`dotnet`.
+`cdc` builds from source with a .NET SDK and a C compiler, and no `cdc` binary. `cdc` is written in
+CΔ, so it needs a compiler of CΔ to build; `cdelta-roslyn` is C# and builds with the .NET SDK, which
+is why building from source needs it while running `cdc` does not.
 
-- The source archive of each release holds `bootstrap/cdelta-core-<target>.c`, the C that release
-  generates for `cdelta-core` on each tier 1 target, since the generated C resolves the target at
+- The source archive of each release holds `bootstrap/cdc-<target>.c`, the C that release
+  generates for `cdc` on each tier 1 target, since the generated C resolves the target at
   comptime. The repository does not hold it: generated C in history would be out of date at every
   commit and would bury its diffs.
 - The bootstrap C compiles with `gcc` and with `clang` of the host as C11 with the flags of [the
-  providers](#toolchains), into the shared library the host loads.
-- CI builds `cdelta-core` from the bootstrap C with `gcc`, builds the compiler's source with it, and
+  providers](#toolchains), into `cdc`.
+- CI builds `cdc` from the bootstrap C with `gcc`, builds the compiler's source with it, and
   requires the same C byte for byte, so anyone can check that the archive holds what its source
   generates.
 - From a checkout, `eng/bootstrap.sh` fetches the bootstrap C of the previous release, which the
-  source compiles with ([../roadmap.md](../roadmap.md#m10-self-hosting)), builds `cdelta-core` with
-  the C compiler of the host, and then builds the checkout with it. It installs nothing: a missing
-  .NET SDK or C compiler is reported with the package to install.
+  source compiles with ([../roadmap.md](../roadmap.md#m10-self-hosting)), builds `cdelta-roslyn`
+  with the .NET SDK and `cdc` with the C compiler of the host, and then builds the checkout with it.
+  It installs nothing: a missing .NET SDK or C compiler is reported with the package to install.
 
 ## IDE
 
 What works with no IDE plugin, because CΔ is C#:
 
 - syntax highlighting, completion, navigation, find references, rename and refactorings;
-- Roslyn errors and CΔ diagnostics as you type, through the analyzer;
+- Roslyn errors as you type, and the members the compilation hooks generate, through the sources the
+  SDK adds from `obj/cdelta/generated/`;
 - C import declarations, through the design-time stubs, with C doc comments;
 - formatting with `cdc fmt` or the IDE's C# formatter;
 - debugging the native output with a native debugger (GDB, LLDB, the Visual Studio debugger),
   stepping through `.cs` sources thanks to `#line`.
+
+The diagnostics of CΔ come from `cdc lsp`, a language server that runs beside the C# one and
+publishes only diagnostics: the subset rules, comptime errors, and what the compilation hooks
+report. It keeps a session of `cdelta-roslyn` per project, so a change rebinds only what it touches,
+runs the hooks again when a source or input they read changes, and writes their sources to
+`obj/cdelta/generated/`, where the C# language server sees them. The CΔ extension for VS Code
+starts it for `.cs` files of a CΔ project; any editor with an LSP client starts it by configuration.
+Completion and navigation stay with the C# language server, which runs on .NET: editing with them
+needs .NET, building does not.
 
 `samples/` includes a VS Code launch configuration for LLDB.
 

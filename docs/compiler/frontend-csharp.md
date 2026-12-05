@@ -4,6 +4,12 @@ The C# frontend turns CΔ sources into `Lowered` Delta IR. Roslyn does parsing, 
 checking, overload resolution, definite assignment, ref safety, flow analysis and control flow
 lowering. The frontend adds the subset rules and the translation to IR.
 
+It is the one part of the compiler written in C#, and from M10 it is `cdelta-roslyn`: a library
+published with NativeAOT, with Roslyn inside, that `cdc` calls through a C API (D245). The API keeps
+a session per project: open the project with its references, add, change or remove a document, and
+ask for the diagnostics of a document or for the IR of the package. The session keeps Roslyn's
+compilation, so a change rebinds only what it touches. The library loads no assembly at run time.
+
 ## Roslyn compilation
 
 One `CSharpCompilation` per package, created by the driver in dependency order.
@@ -20,8 +26,7 @@ One `CSharpCompilation` per package, created by the driver in dependency order.
 | Preprocessor symbols | the build symbols of [../language/modules-build.md](../language/modules-build.md#conditional-compilation) |
 | References | the corelib, and `ToMetadataReference()` of each dependency's compilation; never the BCL |
 | Specific diagnostic options | the promotions and suppressions of [../language/subset.md](../language/subset.md) |
-| Syntax trees | the package's sources, the generated import stubs, and the SDK's global usings file |
-| Generators | the incremental generators of the package's `Analyzer` items, run by `CSharpGeneratorDriver` with its `AdditionalFiles` and analyzer config options before any check; their trees join the compilation |
+| Syntax trees | the package's sources, the generated import stubs, the sources of its [compilation hooks](../language/comptime.md#compilation-hooks) from the second binding on, and the SDK's global usings file |
 
 The global usings file contains:
 
@@ -99,20 +104,18 @@ the corelib's assembly identity against the compiler's (`CD0008`).
 
 ## Subset checker
 
-`CDelta.Frontend.CSharp.Rules` targets `netstandard2.0` so that it loads in every IDE. It contains:
+`CDelta.Frontend.CSharp.Rules` is part of the frontend and is never loaded by an IDE, which gets its
+diagnostics from `cdc lsp`. It contains:
 
 - `SubsetAnalyzer`, a `DiagnosticAnalyzer` that registers syntax node actions for the syntactic
   rules and operation actions for the semantic ones;
-- `SubsetSuppressor`, a `DiagnosticSuppressor` for the site-specific suppressions (`CS8509` on a
-  `[Union]` switch that CΔ proves exhaustive);
 - the allowlists of `SyntaxKind` and `OperationKind`; anything outside them is `CD1000`.
 
-The compiler runs the same analyzer and suppressor through `CompilationWithAnalyzers`, together
-with the analyzers of the package's `Analyzer` items, over the compilation that includes generated
-trees, so the diagnostics of `cdc` and of the IDE are the same by construction. Every `CD1xxx`, `CD2xxx`,
-`CD3xxx` and `CD5xxx` code is produced here, except those that need instantiation (`CD5005`) or
-comptime; those come from the core. Each rule is a small class with its code, its registration and
-its tests.
+The compiler runs the analyzer through `CompilationWithAnalyzers` over the compilation that includes
+the hooks' sources, and `cdc lsp` publishes what `cdc` reports, so the diagnostics of `cdc` and of
+the IDE are the same by construction. Every `CD1xxx`, `CD2xxx`, `CD3xxx` and `CD5xxx` code is
+produced here, except those that need instantiation (`CD5005`) or comptime; those come from the
+core. Each rule is a small class with its code, its registration and its tests.
 
 ## Reachability
 

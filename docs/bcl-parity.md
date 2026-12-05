@@ -30,7 +30,7 @@ package takes it over later. An area this document lacks is a gap to add here, n
 | `ArrayPool`, `ObjectPool` | `Pool<T>`, `ObjectPool<T>` | std | CΔ |
 | LINQ | `Std.Linq` | std | CΔ |
 | reflection, `Activator` | comptime `TypeInfo` (D176) | language | |
-| source generators | Roslyn generators (D023) | language | |
+| source generators | compilation hooks (D245) | language | |
 | `Convert` (Base64, hex), `BinaryPrimitives`, `BitConverter` | | open | CΔ |
 | `Guid`, `Uri`, `Version` | | open | CΔ |
 | `Console` (lines, keys, colors, size, redirection) | `Print` only | open | CΔ over termios and the Win32 console |

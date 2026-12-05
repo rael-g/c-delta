@@ -194,16 +194,28 @@ In this order, each step tested by the ones before it:
    `System`, `cdc add`, `cdc remove`, `CD0010`.
 6. The package format with the `CDelta` package type, NuGet packaging and lock files, `cdc publish`,
    the `CDelta.Cli` tool.
+7. The spike of D245: the C# frontend and the subset checker published with NativeAOT as a library
+   with a C API that keeps a session, called from a C program that opens a sample project, binds
+   it, changes a document and reads the diagnostics and the IR. If NativeAOT fails, the same with
+   the library self-contained and hosted through the .NET hosting API. The result is recorded as a
+   decision before step 8.
+8. Compilation hooks ([language/comptime.md](language/comptime.md#compilation-hooks)) over the
+   interpreter: `[CompilationHook]`, `Compilation`, the `Namespace`, `Partial`, `Location` and
+   `Unknown` of `TypeInfo`, the two bindings, `CDeltaInput`, the cache of a hook's output, `CD4016`,
+   `CD4017`, `cdc generate` and the `CDeltaGenerate` target; `cdc lsp`; the SDK without the analyzer
+   and the suppressor, `CS8509` in `NoWarn` and decided by `CD2001`.
 
 Accepted when: `sdk` and `cross` end to end cases pass; the std's tests pass in all modes on every
 tier 1 target, the aarch64 and Windows ones under their runners from a Linux host; a sample project
-opens in VS Code with completion and CΔ diagnostics; the `deps` end to end case builds a program
-with a C library of the case's own from a `SourceReference` to a local archive it packs from its
-directory, and with zlib of the system through `PkgConfig`; the
-`test` end to end case runs tests beside the code and in a test project, and a failed assertion
-reports both values and the line of the call; a panic in a test prints its frames resolved to
-files and lines on every tier 1 target, and `cdc symbolize` resolves the same report saved from a
-build in ReleaseSafe.
+opens in VS Code with completion from the C# language server and CΔ diagnostics from `cdc lsp`, the
+IDE loading no assembly of CΔ; a sample whose hook generates the members of a partial struct from a
+`CDeltaInput` file builds, shows those members in the IDE, and reports a diagnostic of a second hook
+in `cdc` and in VS Code; the `deps` end to end case builds a program with a C library of the case's
+own from a `SourceReference` to a local archive it packs from its directory, and with zlib of the
+system through `PkgConfig`; the `test` end to end case runs tests beside the code and in a test
+project, and a failed assertion reports both values and the line of the call; a panic in a test
+prints its frames resolved to files and lines on every tier 1 target, and `cdc symbolize` resolves
+the same report saved from a build in ReleaseSafe.
 
 ## M8: kabic
 
@@ -228,16 +240,24 @@ toolchain differential test passes.
 
 ## M10: Self-hosting
 
-The portable projects of [compiler/architecture.md](compiler/architecture.md#host-and-portable-projects)
-become CΔ, one at a time, in this order: `Backend.C`; the IR model, printer, parser and verifier;
-the core passes; the comptime interpreter; `Toolchain` and `Driver`; `Frontend.C` over
-`clang-c/Index.h`; `Projection` and `Projection.CSharp`.
+The portable projects of
+[compiler/architecture.md](compiler/architecture.md#host-and-portable-projects) become CΔ, one at a
+time, in this order: `Backend.C`; the IR model, printer, parser and verifier; the core passes; the
+comptime interpreter, with the compilation hooks; `Diagnostics`, whose registry a hook generates;
+`Toolchain`, `Driver` and `Cli`; `Frontend.C` over `clang-c/Index.h`; `Projection` and
+`Projection.CSharp`. Then `cdc` is native (D245).
 
-- The binary IR format and the `cdelta-core` C API.
+- The binary IR format, and `cdelta-roslyn` with the C API of the spike of M7, which `cdc` calls
+  for the binding and the IR of each package and `cdc lsp` for its sessions.
+- The project file read by `cdc` itself
+  ([language/modules-build.md](language/modules-build.md#the-project-file)), with `--evaluation`
+  from the SDK, and `cdc fetch` resolving `PackageReference` from the feeds without restore.
+- The archives of `cdc` per host OS of
+  [compiler/driver-toolchain-sdk.md](compiler/driver-toolchain-sdk.md#distribution).
 - The bootstrap of [compiler/driver-toolchain-sdk.md](compiler/driver-toolchain-sdk.md#bootstrap):
-  the C of `cdelta-core` for every tier 1 target in the release source archive, `eng/bootstrap.sh`,
-  and the CI job that builds `cdelta-core` from that C with `gcc` and checks that the result
-  regenerates the same C.
+  the C of `cdc` for every tier 1 target in the release source archive, `eng/bootstrap.sh`, and the
+  CI job that builds `cdc` from that C with `gcc` and checks that the result regenerates the same
+  C.
 - Every defect or friction of the language, the std or the design met while porting is recorded as a
   finding of [quality-review.md](quality-review.md#findings-while-working), for M11.
 - While a component exists in both languages, both run in CI and must give identical output on
@@ -248,8 +268,9 @@ the core passes; the comptime interpreter; `Toolchain` and `Driver`; `Frontend.C
 
 Accepted when: every portable project is CΔ; the compiler built by itself produces C identical to
 the compiler built by the previous release on the whole conformance suite; a compiler built from the
-bootstrap C with `gcc` regenerates that C byte for byte; the host contains only the projects listed
-as host.
+bootstrap C with `gcc` regenerates that C byte for byte; the only C# left is `Frontend.CSharp` and
+`Frontend.CSharp.Rules`, inside `cdelta-roslyn`; on a machine with no .NET installed, the archive of
+`cdc` builds, tests and runs a sample project with a package reference, and `cdc lsp` serves it.
 
 ## M11: Consolidation
 
@@ -342,8 +363,6 @@ Measured before it is optimized (D158).
 - The generated C split by module, with object files cached by the SHA-256 of their C.
 - The parallelism of [compiler/architecture.md](compiler/architecture.md#parallelism), over the
   `Std.Threading` of the BCL parity arc.
-- A spike publishing `cdc` with NativeAOT, which decides whether builds can run without the .NET
-  SDK and keeps the source generators, since they are assemblies loaded at build time.
 - The `tcc` provider for `Debug` builds (D108).
 
 Accepted when: a one-line change to a sample of a few thousand lines rebuilds and runs in Debug in
@@ -363,15 +382,13 @@ Accepted when: the conformance suite and the toolchain differential test pass on
 - `cdc fmt`.
 - Debugging (D159): the formatters of [compiler/backend-c.md](compiler/backend-c.md#debug-information)
   and a launch configuration written by `cdc init`.
-- Source generators and analyzers of `Analyzer` items run by `cdc` as by the IDE (D023,
-  [language/modules-build.md](language/modules-build.md#generated-sources)), and
-  `CDelta.Sdk.Generators` with the typed build options.
+- The `BuildOptions` class that `cdc` generates
+  ([language/modules-build.md](language/modules-build.md#build-options)).
 - Editions (D161): `CDeltaEdition`, `LangVersion` per package, `cdc fix --edition`.
 - Documentation of the std in the generated reference.
 
 Accepted when: the `debug` end to end case inspects a `string`, a `Result` and a `[Union]` value
-in GDB and LLDB; a sample with a source generator builds and shows the generated members in `cdc`
-and in the IDE.
+in GDB and LLDB; a sample reads a typed field of `BuildOptions`, and the IDE completes it.
 
 ### C parity
 
@@ -485,7 +502,7 @@ Not scheduled; each starts when a real program needs it, with its gaps reviewed 
 - **A migrator** in `CDelta.Data`: SQL scripts applied in order, each in its own transaction,
   and recorded with its checksum in a table, refusing to continue when an applied script was
   edited. The scripts of a `migrations/` directory are embedded in the program, listed by the
-  asset generator (D023) and read with `Embed`, so their order and checksums are computed and
+  asset hook of the std and read with `Embed`, so their order and checksums are computed and
   checked when compiling and a malformed or duplicated name is a compile error. A script holds many
   statements, run by the provider as one batch where the engine allows it (SQLite and libpq do),
   so semicolons in triggers and literals need no splitting. Files use the `-- migrate:up` and
