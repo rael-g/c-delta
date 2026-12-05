@@ -245,6 +245,12 @@ public static class PackageGraph
             }
 
             build.Target ??= plan.Target ?? HostTarget.Resolve() ?? string.Empty;
+            if (build.Evaluated.Count == 0)
+            {
+                build.Carry(plan);
+            }
+
+            plan = plan with { ProjectReferences = [.. plan.ProjectReferences ?? [], .. build.CarriedBy(plan)] };
             build.Evaluated.Add(path, plan);
         }
 
@@ -369,6 +375,29 @@ public static class PackageGraph
         public string LinkageOf(string key) => Decisions.TryGetValue(key, out Decision? decision) ? decision.Linkage : StaticLinkage;
 
         public Dictionary<string, (SourceReference Reference, string Referrer, int Distance)> Chosen { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+        private Dictionary<string, string> Packages { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+        public void Carry(ProjectPlan root)
+        {
+            if (root.CarriedPackages is not { Count: > 0 } carried || root.AssetsFile is not { } assets || !File.Exists(assets))
+            {
+                return;
+            }
+
+            foreach ((string id, string directory) in PackageAssets.Directories(assets))
+            {
+                if (carried.FirstOrDefault(project => project.StartsWith(directory, StringComparison.Ordinal)) is { } project)
+                {
+                    Packages[id] = project;
+                }
+            }
+        }
+
+        public IEnumerable<(string Path, string Linkage)> CarriedBy(ProjectPlan plan) =>
+            from reference in plan.PackageReferences ?? []
+            where Packages.ContainsKey(reference.Name)
+            select (Packages[reference.Name], reference.Linkage);
     }
 
     private static void Report(DiagnosticBag diagnostics, string path, string note) =>

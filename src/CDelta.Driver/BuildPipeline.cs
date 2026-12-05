@@ -24,6 +24,7 @@ public sealed class BuildPipeline(IProcessRunner runner, Func<string, string?> e
     private const string WasmPrefix = "wasm";
     private const string LibraryOutputType = "Library";
     private const string SharedKind = "Shared";
+    private const string ReferenceDirectory = "ref";
 
     private readonly List<string> _generated = [];
     private readonly List<string> _tests = [];
@@ -178,6 +179,11 @@ public sealed class BuildPipeline(IProcessRunner runner, Func<string, string?> e
             return null;
         }
 
+        if (options.ReferenceOnly)
+        {
+            return WriteReference(frontend, options.OutputPath ?? Path.Combine(intermediate, ReferenceDirectory, packageName + ".dll"), messages);
+        }
+
         IReadOnlyList<FunctionId> roots = frontend.DeclareRoots(test);
         bool executable = plan?.OutputType != LibraryOutputType;
         if (roots.Count == 0 && !test && executable && plan?.CSources.Count is null or 0)
@@ -203,6 +209,21 @@ public sealed class BuildPipeline(IProcessRunner runner, Func<string, string?> e
         }
 
         return Native(options, diagnostics, toolchain, final, target, mode, intermediate, packageName, includeDirectories, messages, plan, packaged);
+    }
+
+    private static string? WriteReference(CSharpFrontend frontend, string path, List<string> messages)
+    {
+        using var image = new MemoryStream();
+        IReadOnlyList<string> errors = frontend.EmitReference(image);
+        if (errors.Count > 0)
+        {
+            messages.AddRange(errors);
+            return null;
+        }
+
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
+        File.WriteAllBytes(path, image.ToArray());
+        return path;
     }
 
     private string? Native(

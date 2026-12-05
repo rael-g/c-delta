@@ -1,0 +1,70 @@
+<Project>
+
+  <PropertyGroup>
+    <PackageType Condition="'$(PackageType)' == ''">CDelta</PackageType>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <NoWarn>$(NoWarn);NU5128</NoWarn>
+    <TargetsForTfmSpecificContentInPackage>$(TargetsForTfmSpecificContentInPackage);CDeltaPackContent</TargetsForTfmSpecificContentInPackage>
+  </PropertyGroup>
+
+  <ItemDefinitionGroup>
+    <PackageReference>
+      <PrivateAssets>contentfiles;analyzers</PrivateAssets>
+    </PackageReference>
+  </ItemDefinitionGroup>
+
+  <Target Name="CDeltaPackContent">
+    <PropertyGroup>
+      <_CDeltaPackName>$(PackageName)</_CDeltaPackName>
+      <_CDeltaPackName Condition="'$(_CDeltaPackName)' == ''">$([System.Text.RegularExpressions.Regex]::Replace('$(MSBuildProjectName)', '[^A-Za-z0-9._-]', '_'))</_CDeltaPackName>
+      <_CDeltaPackDirectory>$(MSBuildProjectDirectory)/obj/cdelta/pack/</_CDeltaPackDirectory>
+    </PropertyGroup>
+
+    <ItemGroup>
+      <_CDeltaPackFolder Include="@(CIncludeDir->'%(FullPath)')" />
+      <_CDeltaPackFolder Include="@(SourceReference->'%(Path)')" Condition="'%(SourceReference.Path)' != ''" />
+    </ItemGroup>
+
+    <ItemGroup>
+      <_CDeltaPackFile Include="@(Compile->'%(FullPath)')" Condition="'%(Compile.CDeltaGenerated)' != 'true'" />
+      <_CDeltaPackFile Include="@(CSource->'%(FullPath)');@(CppSource->'%(FullPath)');@(AsmSource->'%(FullPath)')" />
+      <_CDeltaPackFile Include="@(CHeader->'%(FullPath)');@(CConfigHeader->'%(FullPath)')" />
+      <_CDeltaPackFile Include="@(SourceReference->'%(Recipe)')" Condition="'%(SourceReference.Recipe)' != ''" />
+      <_CDeltaPackFile Include="$(LinkerScript)" Condition="'$(LinkerScript)' != ''" />
+      <_CDeltaPackFile Include="%(_CDeltaPackFolder.Identity)/**/*" Condition="'%(_CDeltaPackFolder.Identity)' != ''" />
+    </ItemGroup>
+
+    <ItemGroup>
+      <_CDeltaPackPath Include="@(_CDeltaPackFile->'%(FullPath)'->Distinct())" />
+      <_CDeltaPackEntry Include="@(_CDeltaPackPath)">
+        <Relative>$([MSBuild]::MakeRelative('$(MSBuildProjectDirectory)/', '%(Identity)').Replace('\', '/'))</Relative>
+      </_CDeltaPackEntry>
+    </ItemGroup>
+
+    <ItemGroup>
+      <_CDeltaPackEntry Remove="@(_CDeltaPackEntry)" Condition="$([System.String]::new('%(Relative)').StartsWith('obj/')) Or $([System.String]::new('%(Relative)').StartsWith('bin/'))" />
+      <_CDeltaPackOutside Include="@(_CDeltaPackEntry)" Condition="$([System.String]::new('%(Relative)').StartsWith('../')) Or $([System.IO.Path]::IsPathRooted('%(Relative)'))" />
+    </ItemGroup>
+
+    <Error Condition="'@(_CDeltaPackOutside)' != ''" Code="CD0001" Text="%(_CDeltaPackOutside.Identity) is outside the project directory, so it cannot be packed" />
+
+    <Exec Command="dotnet &quot;$(CDeltaCdc)&quot; refasm &quot;$(MSBuildProjectFullPath)&quot; -o &quot;$(_CDeltaPackDirectory)$(_CDeltaPackName).dll&quot;" IgnoreExitCode="true">
+      <Output TaskParameter="ExitCode" PropertyName="CDeltaExitCode" />
+    </Exec>
+    <Error Condition="'$(CDeltaExitCode)' != '0'" Text="cdc refasm exited with code $(CDeltaExitCode)" />
+
+    <Copy SourceFiles="$(MSBuildProjectFullPath)" DestinationFiles="$(_CDeltaPackDirectory)$(_CDeltaPackName).csproj" />
+    <WriteLinesToFile File="$(_CDeltaPackDirectory)$(PackageId).props" Overwrite="true"
+                      Lines="&lt;Project&gt;&lt;ItemGroup&gt;&lt;CDeltaPackage Include=&quot;%24(MSBuildThisFileDirectory)../cdelta/$(_CDeltaPackName).csproj&quot; /&gt;&lt;/ItemGroup&gt;&lt;/Project&gt;" />
+
+    <ItemGroup>
+      <TfmSpecificPackageFile Include="@(_CDeltaPackEntry)">
+        <PackagePath>cdelta/$([System.IO.Path]::GetDirectoryName('%(Relative)'))/</PackagePath>
+      </TfmSpecificPackageFile>
+      <TfmSpecificPackageFile Include="$(_CDeltaPackDirectory)$(_CDeltaPackName).csproj" PackagePath="cdelta/" />
+      <TfmSpecificPackageFile Include="$(_CDeltaPackDirectory)$(_CDeltaPackName).dll" PackagePath="ref/net10.0/" />
+      <TfmSpecificPackageFile Include="$(_CDeltaPackDirectory)$(PackageId).props" PackagePath="build/" />
+    </ItemGroup>
+  </Target>
+
+</Project>

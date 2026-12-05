@@ -35,7 +35,10 @@ public sealed record ProjectPlan(
     IReadOnlyList<string>? PkgConfigPaths = null,
     IReadOnlyList<ConfigHeader>? ConfigHeaders = null,
     string? Linkage = null,
-    string? PkgConfig = null)
+    string? PkgConfig = null,
+    IReadOnlyList<(string Name, string Linkage)>? PackageReferences = null,
+    IReadOnlyList<string>? CarriedPackages = null,
+    string? AssetsFile = null)
 {
     public string Directory => System.IO.Path.GetDirectoryName(ProjectPath)!;
 }

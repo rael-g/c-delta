@@ -22,6 +22,7 @@ internal sealed record CommandLine(
         + "       cdc init [--lib]\n"
         + "       cdc symbolize [report] --output dir\n"
         + "       cdc fetch [project]\n"
+        + "       cdc refasm [project] [-o file]\n"
         + "       cdc add <dependency> [--system] [--project p | --file f.cs] [--linkage l] [--name n]\n"
         + "       cdc remove <name or path> [--project p | --file f.cs]";
 }

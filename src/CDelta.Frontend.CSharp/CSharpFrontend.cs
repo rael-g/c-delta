@@ -3,6 +3,7 @@ using CDelta.Ir;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Diagnostics;
+using Microsoft.CodeAnalysis.Emit;
 using Microsoft.CodeAnalysis.Text;
 using DiagnosticBag = CDelta.Diagnostics.DiagnosticBag;
 using DiagnosticCode = CDelta.Diagnostics.DiagnosticCode;
@@ -66,6 +67,12 @@ public sealed class CSharpFrontend : IBodyProvider
     public Module Module => Builder.Module;
 
     public IReadOnlyList<string> BindingErrors { get; private init; } = [];
+
+    public IReadOnlyList<string> EmitReference(Stream target)
+    {
+        EmitResult emitted = _compilation.Emit(target, options: new EmitOptions(metadataOnly: true, includePrivateMembers: false));
+        return emitted.Success ? [] : [.. emitted.Diagnostics.Where(item => item.Severity == DiagnosticSeverity.Error).Select(item => item.ToString())];
+    }
 
     public static CSharpFrontend Create(
         IReadOnlyList<SourceInput> sources,

@@ -7,8 +7,8 @@ namespace CDelta.Driver;
 
 public static class ProjectLoader
 {
-    private const string Properties = "OutputType,OptimizeMode,PackageName,CToolchain,EmitC,CDeltaTarget,EntrySymbol,LinkerScript,LinkerArgs,LibraryKind,Version,IsTestProject,AllocationPanics,TestRunner,StackTraces,PkgConfig";
-    private const string Items = "Compile,CSource,CppSource,AsmSource,CIncludeDir,CDefine,NativeLibrary,NativeLibraryDir,BuildOption,ProjectReference,SourceReference,PkgConfigPath,CConfigHeader";
+    private const string Properties = "OutputType,OptimizeMode,PackageName,CToolchain,EmitC,CDeltaTarget,EntrySymbol,LinkerScript,LinkerArgs,LibraryKind,Version,IsTestProject,AllocationPanics,TestRunner,StackTraces,PkgConfig,ProjectAssetsFile";
+    private const string Items = "Compile,CSource,CppSource,AsmSource,CIncludeDir,CDefine,NativeLibrary,NativeLibraryDir,BuildOption,ProjectReference,SourceReference,PkgConfigPath,CConfigHeader,PackageReference,CDeltaPackage";
 
     public static ProjectPlan? Load(IProcessRunner runner, string projectPath, DiagnosticBag diagnostics)
     {
@@ -76,7 +76,10 @@ public static class ProjectLoader
                 Set(e, "PkgConfig")))],
             PkgConfigPaths: [.. Entries(items, "PkgConfigPath").Select(e => Full(e, directory))],
             ConfigHeaders: [.. Entries(items, "CConfigHeader").Select(e => new ConfigHeader(Full(e, directory), Set(e, "Style"), Set(e, "Header"), Set(e, "Values")))],
-            PkgConfig: Property(properties, "PkgConfig"));
+            PkgConfig: Property(properties, "PkgConfig"),
+            PackageReferences: [.. Entries(items, "PackageReference").Select(e => (Identity(e), Metadata(e, "Linkage") ?? string.Empty))],
+            CarriedPackages: [.. Entries(items, "CDeltaPackage").Select(e => Full(e, directory))],
+            AssetsFile: Property(properties, "ProjectAssetsFile") is { } assets ? Path.GetFullPath(assets, directory) : null);
     }
 
     private static string? Property(JsonElement properties, string name) =>

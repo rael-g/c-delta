@@ -44,6 +44,8 @@
     </PropertyGroup>
   </Target>
 
+  <Import Project="CDelta.Pack.targets" />
+
   <Import Project="CDelta.Build.targets" Condition="'$(DesignTimeBuild)' != 'true'" />
 
 </Project>

@@ -74,7 +74,8 @@ internal static class Program
             plan,
             command.Command == "cimport",
             command.BuildOptions,
-            command.Command == "test");
+            command.Command == "test",
+            command.Command == "refasm");
         if (command.Command == "test")
         {
             return TestCommand.Run(runner, options, command.Filter);
@@ -87,7 +88,7 @@ internal static class Program
             Console.Error.WriteLine(message);
         }
 
-        if (result.ExitCode != 0 || command.Command is "build" or "cimport")
+        if (result.ExitCode != 0 || command.Command is "build" or "cimport" or "refasm")
         {
             return result.ExitCode;
         }
