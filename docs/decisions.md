@@ -1096,6 +1096,12 @@ the attribute's class through `typeof`, generic ones included, instead of compar
 `TypeInfo.DeclaringType` lets a hook complete a nested type. Helpers for writing the declarations a
 hook generates wait for real hooks to show what they need.
 
+**D264. `cdc` loads no extension.** The migration plan had `cdc project` load extensions such as
+kabic's factories, which a native `cdc` could only do by loading foreign native code into the
+compiler, against the reason for D245. An extension of the CΔ projection is a compilation hook of
+the library's package, which the interpreter runs sandboxed; an extension of another language is
+part of that language's plugin, which already runs as its own process.
+
 ## Repository
 
 **D201. Documents and code are in English.**

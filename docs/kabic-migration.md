@@ -71,7 +71,7 @@ survives.
 | `Kabic.Zig` writer | `CDelta.Projection.Zig` |
 | `Kabic.Bindings` (raw bindings through ClangSharp) | the raw layer of `CDelta.Projection.CSharp`, written from the IR as the import stubs are (D107) |
 | `Kabic.Pipeline`, domains, regeneration, drift | `cdc project` command and its domain manifest |
-| `Kabic.Factories` and other extensions | extensions loaded by `cdc project`, outside the core repository |
+| `Kabic.Factories` and other extensions | for the CΔ projection, [compilation hooks](language/comptime.md#compilation-hooks) of the library's package; for another language, part of that language's plugin; `cdc` loads no extension (D264) |
 | checks (reconstruction, API coverage) | `cdc project --check` |
 
 `CDelta.Projection` and the projections depend only on `CDelta.Ir`.
@@ -117,7 +117,17 @@ from kabic's manifests may exist if it is cheaper than rewriting them.
 2. Run [the clean room](#the-clean-room) and record the vocabulary of facts it finds.
 3. Review every candidate above against CΔ's design and that vocabulary, and record what is kept,
    changed or dropped, before any of it is built; the review is a gap review like those of the
-   milestones.
+   milestones. It weighs, as a hypothesis to test against the clean room and not as a decision:
+   - the CΔ projection run inside every build, as the import stubs are, instead of generated once
+     by `cdc project`, so it never drifts from its headers;
+   - the idiomatic logic (an owner and its destructor, an error convention to `Result`, the
+     two-call enumeration, flags) as generic comptime helpers of the std, so the generated code
+     only binds each C function to a helper, as D263 leaves generation the exception;
+   - what hooks would need to complete C imports: the imported declarations, free functions and
+     their `ann.` annotations in their view, which `Compilation` does not hold today;
+   - how a fact corrected in a `CDelta.Native.*` package is reviewed when its effect is not written
+     in the repository;
+   - the interpreter's speed over an API of thousands of declarations, such as Vulkan.
 4. Build the annotations of the C frontend, `CDelta.Projection` and the CΔ projection, taking
    kabic's tests as cases where they still apply, and run the zlib, sqlite and vulkan end to end
    cases through `cdc project --lang cdelta`. This is M8.
