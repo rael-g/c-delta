@@ -761,13 +761,13 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
             case IPropertyReferenceOperation { Property.Name: "Bytes", Instance: { } text } when TypeMapper.IsString(text.Type):
                 TypeId bytesType = frontend.Types.Map(operation.Type!, location);
                 return Emit(bytesType, _f.Cast(CastKind.Bitcast, ArithMode.Default, LowerValue(text), bytesType), SpanOf(operation));
-            case IPropertyReferenceOperation { Property.Name: "Current", Instance: { } runes } when runes.Type?.ContainingType?.SpecialType == SpecialType.System_String:
+            case IPropertyReferenceOperation { Property.Name: "Current", Instance: { } runes } when TypeMapper.IsRuneEnumerator(runes.Type):
                 return LowerRuneCurrent(runes, SpanOf(operation));
             case IInvocationOperation { TargetMethod.Name: "GetEnumerator" or "EnumerateRunes" } textEnumeration when TypeMapper.IsString(textEnumeration.TargetMethod.ContainingType):
                 return LowerStringEnumerator(textEnumeration);
-            case IInvocationOperation { TargetMethod.Name: "GetEnumerator", Instance: { } runeEnumerator } when runeEnumerator.Type?.ContainingType?.SpecialType == SpecialType.System_String:
+            case IInvocationOperation { TargetMethod.Name: "GetEnumerator", Instance: { } runeEnumerator } when TypeMapper.IsRuneEnumerator(runeEnumerator.Type):
                 return Snapshot(LowerValue(runeEnumerator), SpanOf(runeEnumerator));
-            case IInvocationOperation { TargetMethod.Name: "MoveNext" } textAdvance when textAdvance.TargetMethod.ContainingType.ContainingType?.SpecialType == SpecialType.System_String:
+            case IInvocationOperation { TargetMethod.Name: "MoveNext" } textAdvance when TypeMapper.IsRuneEnumerator(textAdvance.TargetMethod.ContainingType):
                 return LowerStringMoveNext(textAdvance);
             case IPropertyReferenceOperation { Property.GetMethod: { } } userProperty when IsUserAccessor(userProperty.Property):
                 return LowerPropertyGet(userProperty);

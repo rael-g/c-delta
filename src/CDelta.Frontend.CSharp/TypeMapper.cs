@@ -378,6 +378,9 @@ internal sealed partial class TypeMapper(ModuleBuilder builder, Func<Location, S
 
     public static bool IsString(ITypeSymbol? type) => type?.SpecialType == SpecialType.System_String;
 
+    public static bool IsRuneEnumerator(ITypeSymbol? type) =>
+        type is { Name: "StringRuneEnumerator", ContainingNamespace: { Name: "Text", ContainingNamespace.Name: "System" } };
+
     public TypeId TextType() => builder.SliceOf(builder.Primitive(TypeKind.U8), true, true);
 
     public StructId RuneStruct()
@@ -612,7 +615,7 @@ internal sealed partial class TypeMapper(ModuleBuilder builder, Func<Location, S
                 return builder.StructType(TupleOf(tuple, location));
             case INamedTypeSymbol { SpecialType: SpecialType.System_String }:
                 return TextType();
-            case INamedTypeSymbol { Name: "Enumerator", ContainingType.SpecialType: SpecialType.System_String }:
+            case INamedTypeSymbol runeEnumerator when IsRuneEnumerator(runeEnumerator):
                 return builder.StructType(StringEnumeratorStruct());
             case INamedTypeSymbol { Name: "Rune", ContainingNamespace: { Name: "Text", ContainingNamespace.Name: "System" } }:
                 return builder.StructType(RuneStruct());

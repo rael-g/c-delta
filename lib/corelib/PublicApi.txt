@@ -223,7 +223,10 @@ public System.Span<T> System.Span<T>.Slice(int start, int length)
 public System.Span<T>.Enumerator System.Span<T>.GetEnumerator()
 public System.Span<T>.Span(T[] array)
 public System.Span<T>.Span(void* pointer, int length)
-public System.Text.Rune string.Enumerator.Current { get; }
+public System.Text.Rune System.Text.StringRuneEnumerator.Current { get; }
+public System.Text.StringRuneEnumerator System.Text.StringRuneEnumerator.GetEnumerator()
+public System.Text.StringRuneEnumerator string.EnumerateRunes()
+public System.Text.StringRuneEnumerator string.GetEnumerator()
 public System.ThreadStaticAttribute.ThreadStaticAttribute()
 public System.Type[] System.Runtime.InteropServices.UnmanagedCallersOnlyAttribute.CallConvs
 public System.UInt128.UInt128(ulong upper, ulong lower)
@@ -288,7 +291,7 @@ public bool System.Runtime.InteropServices.DllImportAttribute.PreserveSig
 public bool System.Runtime.InteropServices.DllImportAttribute.SetLastError
 public bool System.Runtime.InteropServices.DllImportAttribute.ThrowOnUnmappableChar
 public bool System.Span<T>.Enumerator.MoveNext()
-public bool string.Enumerator.MoveNext()
+public bool System.Text.StringRuneEnumerator.MoveNext()
 public byte : interface System.Numerics.IBinaryInteger<byte>, interface System.Numerics.INumber<byte>, interface System.Numerics.INumberBase<byte>, interface System.Numerics.IAdditionOperators<byte, byte, byte>, interface System.Numerics.ISubtractionOperators<byte, byte, byte>, interface System.Numerics.IMultiplyOperators<byte, byte, byte>, interface System.Numerics.IDivisionOperators<byte, byte, byte>, interface System.Numerics.IEqualityOperators<byte, byte, bool>, interface System.Numerics.IAdditiveIdentity<byte, byte>, interface System.Numerics.IMultiplicativeIdentity<byte, byte>, interface System.Numerics.IComparisonOperators<byte, byte, bool>
 public byte string.this[int index] { get; }
 public char
@@ -736,9 +739,6 @@ public string System.Runtime.InteropServices.DllImportAttribute.Value { get; }
 public string string.Slice(int start, int count)
 public string string.Substring(int start)
 public string string.Substring(int start, int length)
-public string.Enumerator string.EnumerateRunes()
-public string.Enumerator string.Enumerator.GetEnumerator()
-public string.Enumerator string.GetEnumerator()
 public string[] CDelta.ImportAttribute.Defines { get; set; }
 public string[] CDelta.ImportAttribute.IncludeDirs { get; set; }
 public string[] CDelta.ImportAttribute.Only { get; set; }
@@ -761,11 +761,11 @@ public struct System.RuntimeFieldHandle
 public struct System.RuntimeMethodHandle
 public struct System.RuntimeTypeHandle
 public struct System.Span<T>.Enumerator
+public struct System.Text.StringRuneEnumerator
 public struct System.TypedReference
 public struct System.UInt128 : interface System.Numerics.IBinaryInteger<System.UInt128>, interface System.Numerics.INumber<System.UInt128>, interface System.Numerics.INumberBase<System.UInt128>, interface System.Numerics.IAdditionOperators<System.UInt128, System.UInt128, System.UInt128>, interface System.Numerics.ISubtractionOperators<System.UInt128, System.UInt128, System.UInt128>, interface System.Numerics.IMultiplyOperators<System.UInt128, System.UInt128, System.UInt128>, interface System.Numerics.IDivisionOperators<System.UInt128, System.UInt128, System.UInt128>, interface System.Numerics.IEqualityOperators<System.UInt128, System.UInt128, bool>, interface System.Numerics.IAdditiveIdentity<System.UInt128, System.UInt128>, interface System.Numerics.IMultiplicativeIdentity<System.UInt128, System.UInt128>, interface System.Numerics.IComparisonOperators<System.UInt128, System.UInt128, bool>
 public struct System.UIntPtr : interface System.Numerics.IBinaryInteger<nuint>, interface System.Numerics.INumber<nuint>, interface System.Numerics.INumberBase<nuint>, interface System.Numerics.IAdditionOperators<nuint, nuint, nuint>, interface System.Numerics.ISubtractionOperators<nuint, nuint, nuint>, interface System.Numerics.IMultiplyOperators<nuint, nuint, nuint>, interface System.Numerics.IDivisionOperators<nuint, nuint, nuint>, interface System.Numerics.IEqualityOperators<nuint, nuint, bool>, interface System.Numerics.IAdditiveIdentity<nuint, nuint>, interface System.Numerics.IMultiplicativeIdentity<nuint, nuint>, interface System.Numerics.IComparisonOperators<nuint, nuint, bool>
 public struct System.ValueTuple<T1>
-public struct string.Enumerator
 public uint : interface System.Numerics.IBinaryInteger<uint>, interface System.Numerics.INumber<uint>, interface System.Numerics.INumberBase<uint>, interface System.Numerics.IAdditionOperators<uint, uint, uint>, interface System.Numerics.ISubtractionOperators<uint, uint, uint>, interface System.Numerics.IMultiplyOperators<uint, uint, uint>, interface System.Numerics.IDivisionOperators<uint, uint, uint>, interface System.Numerics.IEqualityOperators<uint, uint, bool>, interface System.Numerics.IAdditiveIdentity<uint, uint>, interface System.Numerics.IMultiplicativeIdentity<uint, uint>, interface System.Numerics.IComparisonOperators<uint, uint, bool>
 public ulong : interface System.Numerics.IBinaryInteger<ulong>, interface System.Numerics.INumber<ulong>, interface System.Numerics.INumberBase<ulong>, interface System.Numerics.IAdditionOperators<ulong, ulong, ulong>, interface System.Numerics.ISubtractionOperators<ulong, ulong, ulong>, interface System.Numerics.IMultiplyOperators<ulong, ulong, ulong>, interface System.Numerics.IDivisionOperators<ulong, ulong, ulong>, interface System.Numerics.IEqualityOperators<ulong, ulong, bool>, interface System.Numerics.IAdditiveIdentity<ulong, ulong>, interface System.Numerics.IMultiplicativeIdentity<ulong, ulong>, interface System.Numerics.IComparisonOperators<ulong, ulong, bool>
 public ushort : interface System.Numerics.IBinaryInteger<ushort>, interface System.Numerics.INumber<ushort>, interface System.Numerics.INumberBase<ushort>, interface System.Numerics.IAdditionOperators<ushort, ushort, ushort>, interface System.Numerics.ISubtractionOperators<ushort, ushort, ushort>, interface System.Numerics.IMultiplyOperators<ushort, ushort, ushort>, interface System.Numerics.IDivisionOperators<ushort, ushort, ushort>, interface System.Numerics.IEqualityOperators<ushort, ushort, bool>, interface System.Numerics.IAdditiveIdentity<ushort, ushort>, interface System.Numerics.IMultiplicativeIdentity<ushort, ushort>, interface System.Numerics.IComparisonOperators<ushort, ushort, bool>
