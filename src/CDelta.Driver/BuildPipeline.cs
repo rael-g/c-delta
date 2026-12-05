@@ -30,6 +30,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
 
     private readonly List<string> _generated = [];
     private readonly List<string> _tests = [];
+    private readonly StageTimes _times = new();
     private string? _symbols;
 
     public BuildResult Build(CompilerOptions options)
@@ -37,20 +38,24 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
         _generated.Clear();
         _tests.Clear();
         _symbols = null;
+        _times.Restart(options.LoadTime);
         var messages = new List<string>();
         var diagnostics = new DiagnosticBag();
         try
         {
             string? output = Run(options, diagnostics, messages);
-            return Finish(diagnostics, messages, output) with { GeneratedC = [.. _generated], Tests = [.. _tests], Symbols = _symbols };
+            return Timed(options, Finish(diagnostics, messages, output) with { GeneratedC = [.. _generated], Tests = [.. _tests], Symbols = _symbols });
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
             diagnostics.Add(DiagnosticCode.CD9001, new Location("cdc", 0, 0), new Note(null, exception.ToString()));
             BuildResult result = Finish(diagnostics, messages, null);
-            return result with { ExitCode = InternalError };
+            return Timed(options, result with { ExitCode = InternalError });
         }
     }
+
+    private BuildResult Timed(CompilerOptions options, BuildResult result) =>
+        options.Time ? result with { Messages = [.. result.Messages, .. _times.Lines()] } : result;
 
     private static BuildResult Finish(DiagnosticBag diagnostics, List<string> messages, string? output)
     {
@@ -89,13 +94,13 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
             return null;
         }
 
-        IToolchainProvider? toolchain = ToolchainSelector.Select(options.Toolchain, target, target == HostTarget.Resolve(), runner, environment, PathSearch.Find, diagnostics);
+        IToolchainProvider? toolchain = _times.Measure(Stage.Toolchain, () => ToolchainSelector.Select(options.Toolchain, target, target == HostTarget.Resolve(), runner, environment, PathSearch.Find, diagnostics));
         if (toolchain is null)
         {
             return null;
         }
 
-        List<SourceInput> sources = ReadSources(options, diagnostics);
+        List<SourceInput> sources = _times.Measure(Stage.Load, () => ReadSources(options, diagnostics));
         if (diagnostics.HasError)
         {
             return null;
@@ -105,7 +110,8 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
         ProjectPlan? plan = options.Plan;
         if (plan is not null)
         {
-            plan = Packaged(plan, packaged, target == HostTarget.Resolve(), diagnostics);
+            ProjectPlan declared = plan;
+            plan = _times.Measure(Stage.Load, () => Packaged(declared, packaged, target == HostTarget.Resolve(), diagnostics));
             if (plan is null)
             {
                 return null;
@@ -149,7 +155,8 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
         List<string> includeDirectories = [.. plan?.IncludeDirectories ?? []];
         List<SourceInput> std = [.. LibraryLocator.StdSources(environment).Select(file => new SourceInput(file, LibraryLocator.StdPackage + "/" + Path.GetFileName(file), File.ReadAllText(file)))];
 
-        if (!ImportC(sources, toolchain, target, packageName, intermediate, includeDirectories, plan is null ? null : WithInheritedC(plan, plan.Dependencies ?? []), diagnostics))
+        ProjectPlan? imported = plan is null ? null : WithInheritedC(plan, plan.Dependencies ?? []);
+        if (!_times.Measure(Stage.Imports, () => ImportC(sources, toolchain, target, packageName, intermediate, includeDirectories, imported, diagnostics)))
         {
             return null;
         }
@@ -166,16 +173,16 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
         foreach (ProjectPlan dependency in plan?.Dependencies ?? [])
         {
             ProjectPlan visible = WithInheritedC(dependency, plan!.Dependencies!);
-            List<SourceInput> own = ReadPackageSources(dependency.Sources, dependency.Directory, dependency.PackageName + "/", options.Overlays, diagnostics);
+            List<SourceInput> own = _times.Measure(Stage.Load, () => ReadPackageSources(dependency.Sources, dependency.Directory, dependency.PackageName + "/", options.Overlays, diagnostics));
             string owned = Path.Combine(intermediate, PackagesDirectory, dependency.PackageName);
-            if (diagnostics.HasError || !ImportC(own, toolchain, target, dependency.PackageName, owned, includeDirectories, visible, diagnostics))
+            if (diagnostics.HasError || !_times.Measure(Stage.Imports, () => ImportC(own, toolchain, target, dependency.PackageName, owned, includeDirectories, visible, diagnostics)))
             {
                 return null;
             }
 
             string[] references = [LibraryLocator.StdPackage, .. dependency.References ?? []];
             var built = new HookedPackage(dependency.PackageName, own, Reachable(packages, references), dependency, owned, dependency.PackageName + "/", dependency.Directory, corelib, symbols, hooked with { PackageRoot = dependency.Directory });
-            if (Generate(built, options.Session, diagnostics, messages) is not { } added || (!options.GenerateOnly && !CheckDependency(built, added, diagnostics, messages)))
+            if (_times.Measure(Stage.Hooks, () => Generate(built, options.Session, diagnostics, messages)) is not { } added || (!options.GenerateOnly && !CheckDependency(built, added, diagnostics, messages)))
             {
                 return null;
             }
@@ -186,7 +193,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
 
         string root = plan?.Directory ?? Path.GetDirectoryName(sources[0].FullPath)!;
         var main = new HookedPackage(packageName, sources, packages, plan, intermediate, string.Empty, root, corelib, symbols, hooked with { PackageRoot = root });
-        if (Generate(main, options.Session, diagnostics, messages) is not { } generatedSources)
+        if (_times.Measure(Stage.Hooks, () => Generate(main, options.Session, diagnostics, messages)) is not { } generatedSources)
         {
             return null;
         }
@@ -196,7 +203,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
             return Path.Combine(intermediate, GeneratedDirectory);
         }
 
-        CSharpFrontend frontend = (options.Session ?? new BindingSession()).Bind(CheckedRole, sources, corelib, packageName, symbols, SubsetAnalyzers.Create(), packages, diagnostics);
+        CSharpFrontend frontend = _times.Measure(Stage.Bind, () => (options.Session ?? new BindingSession()).Bind(CheckedRole, sources, corelib, packageName, symbols, SubsetAnalyzers.Create(), packages, diagnostics));
         if (frontend.BindingErrors.Count > 0)
         {
             messages.AddRange(frontend.BindingErrors);
@@ -205,7 +212,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
 
         if (options.ReferenceOnly)
         {
-            string? reference = WriteReference(frontend, options.OutputPath ?? Path.Combine(intermediate, ReferenceDirectory, packageName + ".dll"), messages);
+            string? reference = _times.Measure(Stage.Bind, () => WriteReference(frontend, options.OutputPath ?? Path.Combine(intermediate, ReferenceDirectory, packageName + ".dll"), messages));
             if (reference is null)
             {
                 return null;
@@ -221,7 +228,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
             return reference;
         }
 
-        IReadOnlyList<FunctionId> roots = frontend.DeclareRoots(test);
+        IReadOnlyList<FunctionId> roots = _times.Measure(Stage.Bind, () => frontend.DeclareRoots(test));
         bool executable = plan?.OutputType != LibraryOutputType;
         if (roots.Count == 0 && !test && executable && plan?.CSources.Count is null or 0)
         {
@@ -229,13 +236,13 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
             return null;
         }
 
-        if (!Check(frontend, main, generatedSources, diagnostics, messages))
+        if (!_times.Measure(Stage.Hooks, () => Check(frontend, main, generatedSources, diagnostics, messages)))
         {
             return null;
         }
 
         var bodies = new CachingBodyProvider(frontend, frontend.Builder);
-        Module? final = CorePipeline.Run(frontend.Module, bodies, new CoreOptions(mode, targetData, BuildOptions: Merged(plan?.BuildOptions, options.BuildOptions), PackageRoot: plan?.Directory ?? Path.GetDirectoryName(sources[0].FullPath)!, IsTest: test, DeniesAllocationPanics: deniesAllocationPanics, DependencyRoots: EmbedRoots(plan), ComptimeCache: BuildPaths.ComptimeResults(environment)), diagnostics);
+        Module? final = _times.Measure(Stage.Core, () => CorePipeline.Run(frontend.Module, bodies, new CoreOptions(mode, targetData, BuildOptions: Merged(plan?.BuildOptions, options.BuildOptions), PackageRoot: plan?.Directory ?? Path.GetDirectoryName(sources[0].FullPath)!, IsTest: test, DeniesAllocationPanics: deniesAllocationPanics, DependencyRoots: EmbedRoots(plan), ComptimeCache: BuildPaths.ComptimeResults(environment)), diagnostics));
         DumpIr(options, intermediate, frontend.Module, final);
         if (final is null)
         {
@@ -307,7 +314,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
         bool shared = library && plan!.LibraryKind == SharedKind;
         bool stackTraces = plan?.StackTraces is { } wanted ? string.Equals(wanted, "true", StringComparison.OrdinalIgnoreCase) : debugInfo;
         bool frames = stackTraces && !target.StartsWith(WasmPrefix, StringComparison.Ordinal);
-        CBackendOutput generated = CBackend.Generate(final, new BackendOptions(debugInfo, true, library, packageName, plan?.Dependencies?.ToDictionary(d => d.PackageName, d => MajorOf(d.Version)), stackTraces, frames));
+        CBackendOutput generated = _times.Measure(Stage.Generate, () => CBackend.Generate(final, new BackendOptions(debugInfo, true, library, packageName, plan?.Dependencies?.ToDictionary(d => d.PackageName, d => MajorOf(d.Version)), stackTraces, frames)));
         string cPath = Path.Combine(intermediate, packageName + ".c");
         string identifier = BuildIdentifier.Of(generated, target, mode.ToString(), toolchain.GetType().Name, plan?.Defines ?? []);
         File.WriteAllText(cPath, BuildIdentifier.Stamp(generated, identifier));
@@ -369,7 +376,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
 
                 string[] extra = flags.Split(' ', StringSplitOptions.RemoveEmptyEntries);
                 List<string> searched = [.. visible.IncludeDirectories, .. includeDirectories.Except(owners.SelectMany(o => o.IncludeDirectories), StringComparer.Ordinal)];
-                ToolResult built = toolchain.Compile(new CompileRequest(unit, objectPath, target, optimize, searched, visible.Defines, extra, cpp, assembly, shared || apart, frames && !assembly, apart, options.Stripped));
+                ToolResult built = _times.Measure(Stage.Compile, () => toolchain.Compile(new CompileRequest(unit, objectPath, target, optimize, searched, visible.Defines, extra, cpp, assembly, shared || apart, frames && !assembly, apart, options.Stripped)));
                 Trace(options, built, messages);
                 if (built.ExitCode != 0)
                 {
@@ -384,7 +391,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
             {
                 var built = new PackageLibrary(owner.PackageName, target, placed, directory);
                 List<NativeLibrary> needed = [.. owners.SelectMany(o => o.Libraries).DistinctBy(l => l.Name).SelectMany(l => packaged.Links(l.Name, l.Static))];
-                ToolResult sharing = toolchain.Link(new LinkRequest([.. own, .. shipped], built.Path, target, optimize, [], needed, [.. owners.SelectMany(o => o.LibraryDirectories).Distinct(StringComparer.Ordinal)], owner.CppSources.Count > 0, null, null, [.. built.LinkerArguments, .. packaged.LinkerArguments], true, options.Stripped));
+                ToolResult sharing = _times.Measure(Stage.Link, () => toolchain.Link(new LinkRequest([.. own, .. shipped], built.Path, target, optimize, [], needed, [.. owners.SelectMany(o => o.LibraryDirectories).Distinct(StringComparer.Ordinal)], owner.CppSources.Count > 0, null, null, [.. built.LinkerArguments, .. packaged.LinkerArguments], true, options.Stripped)));
                 Trace(options, sharing, messages);
                 if (sharing.ExitCode != 0)
                 {
@@ -400,7 +407,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
         foreach (string source in sources)
         {
             string objectPath = Path.Combine(objects, Path.GetFileNameWithoutExtension(source) + ".o");
-            ToolResult compiled = toolchain.Compile(new CompileRequest(source, objectPath, target, optimize, includeDirectories, plan?.Defines ?? [], null, false, false, shared, frames, Stripped: options.Stripped));
+            ToolResult compiled = _times.Measure(Stage.Compile, () => toolchain.Compile(new CompileRequest(source, objectPath, target, optimize, includeDirectories, plan?.Defines ?? [], null, false, false, shared, frames, Stripped: options.Stripped)));
             Trace(options, compiled, messages);
             if (compiled.ExitCode != 0)
             {
@@ -422,9 +429,9 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
                 .. packaged.Found,
             ]);
         linkerArguments.AddRange(SharedLibraries.LinkerArguments(target, [.. copied, .. shipped]));
-        ToolResult linked = library && !shared
+        ToolResult linked = _times.Measure(Stage.Link, () => library && !shared
             ? toolchain.Archive(new ArchiveRequest(objectPaths, output, target))
-            : toolchain.Link(new LinkRequest(objectPaths, output, target, optimize, LibrariesOf(final), natives, [.. owners.SelectMany(o => o.LibraryDirectories).Distinct(StringComparer.Ordinal)], usesCpp, plan?.EntrySymbol, plan?.LinkerScript, linkerArguments, shared, options.Stripped));
+            : toolchain.Link(new LinkRequest(objectPaths, output, target, optimize, LibrariesOf(final), natives, [.. owners.SelectMany(o => o.LibraryDirectories).Distinct(StringComparer.Ordinal)], usesCpp, plan?.EntrySymbol, plan?.LinkerScript, linkerArguments, shared, options.Stripped)));
         Trace(options, linked, messages);
         if (linked.ExitCode != 0)
         {

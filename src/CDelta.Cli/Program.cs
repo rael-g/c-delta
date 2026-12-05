@@ -52,6 +52,7 @@ internal static class Program
 
         bool publishing = command.Command == "publish";
         ProjectPlan? plan = null;
+        long loadBegan = Stopwatch.GetTimestamp();
         if (command.Files.Count == 1 && command.Files[0].EndsWith(".csproj", StringComparison.OrdinalIgnoreCase))
         {
             var loading = new DiagnosticBag();
@@ -87,7 +88,8 @@ internal static class Program
             command.BuildOptions,
             command.Command == "test",
             command.Command == "refasm",
-            GenerateOnly: command.Command == "generate");
+            GenerateOnly: command.Command == "generate",
+            LoadTime: Stopwatch.GetElapsedTime(loadBegan));
         if (publishing)
         {
             return PublishCommand.Run(runner, options, command.Output);

@@ -113,21 +113,21 @@ public sealed partial class BuildPipeline
         return !failed && !diagnostics.HasError;
     }
 
-    private static bool CheckDependency(HookedPackage package, IReadOnlySet<string> generated, DiagnosticBag diagnostics, List<string> messages)
+    private bool CheckDependency(HookedPackage package, IReadOnlySet<string> generated, DiagnosticBag diagnostics, List<string> messages)
     {
         if (!UsesHooks(package))
         {
             return true;
         }
 
-        CSharpFrontend frontend = new CSharpProject(package.Sources, package.Corelib, package.Name, package.Symbols, [], package.Dependencies).Bind(diagnostics);
+        CSharpFrontend frontend = _times.Measure(Stage.Bind, () => new CSharpProject(package.Sources, package.Corelib, package.Name, package.Symbols, [], package.Dependencies).Bind(diagnostics));
         if (frontend.BindingErrors.Count > 0)
         {
             messages.AddRange(frontend.BindingErrors);
             return false;
         }
 
-        return Check(frontend, package, generated, diagnostics, messages);
+        return _times.Measure(Stage.Hooks, () => Check(frontend, package, generated, diagnostics, messages));
     }
 
     private static IReadOnlyList<HookResult> Hooks(CSharpFrontend frontend, HookedPackage package, HookKind kind, DiagnosticBag diagnostics)

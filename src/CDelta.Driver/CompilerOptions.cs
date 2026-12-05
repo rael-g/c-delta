@@ -19,4 +19,5 @@ public sealed record CompilerOptions(
     bool CheckOnly = false,
     IReadOnlyDictionary<string, string>? Overlays = null,
     bool GenerateOnly = false,
-    BindingSession? Session = null);
+    BindingSession? Session = null,
+    TimeSpan LoadTime = default);
