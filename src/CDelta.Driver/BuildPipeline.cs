@@ -26,6 +26,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
     private const string SharedKind = "Shared";
     private const string ReferenceDirectory = "ref";
     private const string EmbeddedListExtension = ".embeds";
+    private const string CheckedRole = "checked";
 
     private readonly List<string> _generated = [];
     private readonly List<string> _tests = [];
@@ -174,7 +175,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
 
             string[] references = [LibraryLocator.StdPackage, .. dependency.References ?? []];
             var built = new HookedPackage(dependency.PackageName, own, Reachable(packages, references), dependency, owned, dependency.PackageName + "/", dependency.Directory, corelib, symbols, hooked with { PackageRoot = dependency.Directory });
-            if (Generate(built, diagnostics, messages) is not { } added || (!options.GenerateOnly && !CheckDependency(built, added, diagnostics, messages)))
+            if (Generate(built, options.Session, diagnostics, messages) is not { } added || (!options.GenerateOnly && !CheckDependency(built, added, diagnostics, messages)))
             {
                 return null;
             }
@@ -185,7 +186,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
 
         string root = plan?.Directory ?? Path.GetDirectoryName(sources[0].FullPath)!;
         var main = new HookedPackage(packageName, sources, packages, plan, intermediate, string.Empty, root, corelib, symbols, hooked with { PackageRoot = root });
-        if (Generate(main, diagnostics, messages) is not { } generatedSources)
+        if (Generate(main, options.Session, diagnostics, messages) is not { } generatedSources)
         {
             return null;
         }
@@ -195,7 +196,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
             return Path.Combine(intermediate, GeneratedDirectory);
         }
 
-        var frontend = CSharpFrontend.Create(sources, corelib, packageName, symbols, SubsetAnalyzers.Create(), diagnostics, packages);
+        CSharpFrontend frontend = (options.Session ?? new BindingSession()).Bind(CheckedRole, sources, corelib, packageName, symbols, SubsetAnalyzers.Create(), packages, diagnostics);
         if (frontend.BindingErrors.Count > 0)
         {
             messages.AddRange(frontend.BindingErrors);

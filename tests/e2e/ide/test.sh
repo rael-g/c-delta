@@ -43,6 +43,14 @@ send "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didChange\",\"params\":{\"t
 await '"diagnostics":\[\]' 1
 send "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didChange\",\"params\":{\"textDocument\":{\"uri\":\"$uri\"},\"contentChanges\":[{\"text\":\"static class Program { static int Main() => missing; }\"}]}}"
 await '"code":"CS0103"' 1
+mkdir "$work/plain"
+printf 'static class Other { }\n' > "$work/plain/Other.cs"
+send "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{\"uri\":\"file://$work/plain/Other.cs\",\"text\":\"static class Other { int x = ; }\"}}}"
+printf 'static class Hooks\n{\n    [CompilationHook]\n    static void Check(Compilation compilation, DiagnosticOutput diagnostics) => diagnostics.Report("AP0001"u8, Severity.Warning, default, "seen by the hook"u8);\n}\n' > Hooks.cs
+send "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{\"uri\":\"file://$work/app/Hooks.cs\",\"text\":\"static class Hooks { [CompilationHook] static void Check(Compilation compilation, DiagnosticOutput diagnostics) => diagnostics.Report(\\\"AP0001\\\"u8, Severity.Warning, default, \\\"seen by the hook\\\"u8); }\"}}}"
+send "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didChange\",\"params\":{\"textDocument\":{\"uri\":\"$uri\"},\"contentChanges\":[{\"text\":\"static class Program { static int Main() => 0; }\"}]}}"
+await 'seen by the hook' 1
+! grep -q 'plain/Other.cs' "$work/out" || { cat "$work/out"; exit 1; }
 send '{"jsonrpc":"2.0","id":2,"method":"shutdown"}'
 await '"id":2' 1
 send '{"jsonrpc":"2.0","method":"exit"}'

@@ -17,10 +17,15 @@ internal sealed partial class ProjectCheck(IProcessRunner runner)
     private const string NoteKind = "note";
     private const string WarningKind = "warning";
 
+    private const string SdkName = "CDelta.Sdk";
+
     private readonly Dictionary<string, ProjectPlan> _plans = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, BindingSession> _sessions = new(StringComparer.Ordinal);
 
     [GeneratedRegex(@"^(?<path>.+?)\((?<line>[0-9]+),(?<column>[0-9]+)\): (?<kind>error|warning|note)(?: (?<code>[A-Z]+[0-9]+))?: (?<text>.*)$")]
     private static partial Regex Reported();
+
+    public static bool IsCDelta(string project) => File.ReadAllText(project).Contains(SdkName, StringComparison.Ordinal);
 
     public static string? ProjectOf(string file)
     {
@@ -37,10 +42,9 @@ internal sealed partial class ProjectCheck(IProcessRunner runner)
 
     public void Forget(string project) => _plans.Remove(project);
 
-    public IReadOnlyList<EditorDiagnostic> Run(string? project, string document, IReadOnlyDictionary<string, string> overlays)
+    public IReadOnlyList<EditorDiagnostic> Run(string project, string document, IReadOnlyDictionary<string, string> overlays)
     {
-        ProjectPlan? plan = null;
-        if (project is not null && !_plans.TryGetValue(project, out plan))
+        if (!_plans.TryGetValue(project, out ProjectPlan? plan))
         {
             var loading = new DiagnosticBag();
             plan = PackageGraph.Load(runner, project, loading);
@@ -52,19 +56,26 @@ internal sealed partial class ProjectCheck(IProcessRunner runner)
             _plans.Add(project, plan);
         }
 
+        if (!_sessions.TryGetValue(project, out BindingSession? session))
+        {
+            session = new BindingSession();
+            _sessions.Add(project, session);
+        }
+
         var options = new CompilerOptions(
-            plan?.Sources ?? [document],
-            plan?.Target ?? DefaultTarget,
-            plan?.OptimizeMode ?? DefaultMode,
+            plan.Sources,
+            plan.Target ?? DefaultTarget,
+            plan.OptimizeMode ?? DefaultMode,
             null,
-            plan?.Toolchain ?? DefaultToolchain,
+            plan.Toolchain ?? DefaultToolchain,
             false,
             null,
             false,
             false,
             plan,
             CheckOnly: true,
-            Overlays: overlays);
+            Overlays: overlays,
+            Session: session);
         return Parsed(new BuildPipeline(runner, Environment.GetEnvironmentVariable).Build(options).Messages, document);
     }
 

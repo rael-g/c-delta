@@ -16,6 +16,7 @@ public sealed partial class BuildPipeline
     private const string GeneratedDisplay = "obj/cdelta/generated/";
     private const string GeneratedExtension = ".cs";
     private const string ChainNote = "called from here";
+    private const string ViewRole = "view";
 
     private sealed record HookedPackage(
         string Name,
@@ -33,14 +34,14 @@ public sealed partial class BuildPipeline
         package.Sources.Concat(package.Dependencies.Where(item => item.Name != LibraryLocator.StdPackage).SelectMany(item => item.Sources))
             .Any(source => source.Text.Contains(HookMarker, StringComparison.Ordinal));
 
-    private static HashSet<string>? Generate(HookedPackage package, DiagnosticBag diagnostics, List<string> messages)
+    private static HashSet<string>? Generate(HookedPackage package, BindingSession? session, DiagnosticBag diagnostics, List<string> messages)
     {
         string generated = Path.Combine(package.Intermediate, GeneratedDirectory);
         var written = new SortedDictionary<string, byte[]>(StringComparer.Ordinal);
         bool failed = false;
         if (UsesHooks(package))
         {
-            CSharpFrontend view = new CSharpProject(package.Sources, package.Corelib, package.Name, package.Symbols, [], package.Dependencies).Bind(diagnostics);
+            CSharpFrontend view = (session ?? new BindingSession()).Bind(ViewRole, [.. package.Sources], package.Corelib, package.Name, package.Symbols, [], package.Dependencies, diagnostics);
             if (view.HasGeneratingHooks && view.DeclareHooks(true))
             {
                 IReadOnlyList<HookResult> results = Hooks(view, package, HookKind.Generate, diagnostics);
