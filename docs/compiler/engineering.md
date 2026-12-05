@@ -212,23 +212,25 @@ full CI runs once per push:
 | Level | Command | When | Runs | Budget |
 |---|---|---|---|---|
 | check | `eng/check.sh` | before every commit | `dotnet build CDelta.slnx`, every test project but conformance, and conformance in `Debug` on the host; nothing when every staged path is under `docs/` | 1 minute |
-| CI | `eng/ci.sh` | before every push, by the hook `eng/hooks/pre-push` | the build; every test project but conformance; conformance once, in all four modes on the host and on `aarch64-linux-gnu` and `x86_64-windows-gnu` through the runners above, with strict C and sanitizers ([testing.md](testing.md#strict-c)); end to end cases | 3 minutes |
-| hosted | `.github/workflows/ci.yml` | every push to `main` and every pull request | `eng/ci.sh` unchanged | |
+| CI | `eng/ci.sh` | before every push, by the hook `eng/hooks/pre-push` | the build; every test project but conformance; conformance once, in `Debug` and `ReleaseFast` on the host and on the foreign targets a case lists, through the runners above, with strict C and sanitizers on the C of the `Debug` build on the host ([testing.md](testing.md#strict-c)); end to end cases, at the same time as conformance | 3 minutes |
+| hosted | `.github/workflows/ci.yml` | every push to `main` and every pull request | `eng/ci.sh --full`: the CI level with conformance in all four modes | |
 
 Budgets are wall time in the distrobox `dev` on the owner's machine. A level that exceeds its budget
 is a finding ([../quality-review.md](../quality-review.md#findings-while-working)), and the part
-that grew is made faster or moved to a later level; no level runs a suite twice.
+that grew is made faster or moved to a later level; no level runs a suite twice, and no case builds
+the same program twice. Every run of a level ends with its ten slowest cases and their times, so a
+case that grows is seen before the budget is exceeded.
 
 Conformance and end to end cases run in parallel, as many at once as the machine has processors.
 Each case builds in its own temporary and intermediate directories and the driver keeps no mutable
 static state, so cases share nothing; the compiler itself stays on one thread
 ([Parallelism](#parallelism)). `tests/conformance/run.sh` without options runs what `eng/ci.sh`
-runs, and `--mode`, `--target` and `--filter` narrow it.
+runs, `--full` what the hosted level runs, and `--mode`, `--target` and `--filter` narrow it.
 
 `eng/setup-dev.sh` sets `core.hooksPath` to `eng/hooks`. The hook runs `eng/ci.sh` in `dev` and
 refuses the push when it fails.
 
-"Passes in CI" in [../roadmap.md](../roadmap.md) means `eng/ci.sh` exits `0`. Each step only runs
-the parts that exist at the current milestone. The hosted workflow runs on Ubuntu 24.04, the image
-of `dev`: it installs the .NET SDK of `global.json` and the `zig` of `dev`, then runs
-`eng/setup-dev.sh` and `eng/ci.sh` unchanged.
+"Passes in CI" in [../roadmap.md](../roadmap.md) means `eng/ci.sh --full` exits `0`. Each step only
+runs the parts that exist at the current milestone. The hosted workflow runs on Ubuntu 24.04, the
+image of `dev`: it installs the .NET SDK of `global.json` and the `zig` of `dev`, then runs
+`eng/setup-dev.sh` and `eng/ci.sh --full`.

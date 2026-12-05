@@ -1029,6 +1029,13 @@ tables.** The tables depend only on the std, the compiler and the target, so one
 project and every clean build; a scan of 2 MB that takes 49 s and 800 MB is a defect of the
 interpreter, and an intrinsic for that scan would hide it from every other comptime program.
 
+**D254. The pre-push level runs conformance in two modes, and no case pays twice for the same
+work.** The level took 404 s against 3 minutes: one case recomputed the Unicode tables in each of
+its 13 runs, the strict C check built every case a second time, one end to end case chained 25
+commands, and conformance and end to end ran one after the other. `Debug` and `ReleaseFast` hold the
+checks and the optimizer, so `ReleaseSafe` and `ReleaseSmall` move to the hosted level, by the rule
+that what grows moves to a later level.
+
 ## Repository
 
 **D201. Documents and code are in English.**

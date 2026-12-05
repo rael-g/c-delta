@@ -46,11 +46,13 @@ tests/conformance/
 | `.exitcode` | the expected exit code, `0` when absent |
 | `.diagnostics` | the build fails with exactly these `path(line,col): code` lines |
 | `.panic` | the program panics: the first line of standard error is `panic: ` followed by this file's content, and the exit status is not `0` (safe modes only) |
-| `.modes` | the build modes to run in, all four when absent |
+| `.modes` | the build modes to run in, all four when absent; the CI level runs only the `Debug` and `ReleaseFast` among them ([engineering.md](engineering.md#ci)) |
 | `.targets` | the targets to run on, the host when absent |
 
 The runner is an xunit theory over the directory, one case per file and mode. Directories mirror
 the language documents (`types`, `errors`, `memory`, `generics`, `comptime`, `interop`, `subset`).
+The cases of one run share one comptime cache, whose key holds everything a result depends on
+([architecture.md](architecture.md#caching)); every other cache stays per case.
 
 ## Differential tests
 
@@ -63,7 +65,8 @@ the language documents (`types`, `errors`, `memory`, `generics`, `comptime`, `in
 
 ## Strict C
 
-CI compiles all generated C of the conformance suite with `-std=c11 -Wall -Wextra -Werror
+CI compiles the C that each conformance case generated in its `Debug` build on the host, never a
+second build of it, with `-std=c11 -Wall -Wextra -Werror
 -pedantic` (extensions allowed only behind feature tests), with Clang and with GCC, and runs it
 under UBSan and ASan, built with each of the two, in
 Debug mode. A sanitizer report on a program without illegal behavior is a backend bug.
@@ -85,8 +88,17 @@ check on every real build.
 | `zlib`, `sqlite` | importing real headers, linking real libraries, round trips of data |
 | `vulkan-headers` | importing a large header (types, enums, function pointers) without running it |
 | `cross` | building `hello` for every tier 1 and 2 target from one host |
-| `sdk` | `dotnet build`, `dotnet run`, `dotnet test` and `dotnet pack` on a sample project |
+| `sdk` | `dotnet build`, `dotnet run`, `dotnet test`, a Release build, a rejected source and a design-time build on a sample project |
+| `sdk-tool` | the .NET tool `CDelta.Cli` installed from the local feed builds a file |
+| `sdk-pack` | `dotnet pack` and a consumer of the packages, through `PackageReference` and through a `ProjectReference` packed as a dependency |
+| `sdk-embed` | a package carries the files its sources embed |
+| `sdk-rejected` | a package that is not CΔ and an item outside the project directory are `CD0001` |
+| `sdk-defines` | the conditional symbols of a target through MSBuild |
 | `ide` | a design-time build produces the import stubs and the hooks' sources, and `cdc lsp` publishes the CΔ diagnostics of a source with errors and updates them after an edit |
+
+Each case proves one thing, in its own directories, and takes at most 30 s in `dev`; a case that
+grows past that is split by what it proves, never extended with another feature, since the run of
+the cases lasts as long as its longest case.
 
 The C libraries come from the system or from the cases' own `native/` directories, as in kabic's
 end to end tests.
