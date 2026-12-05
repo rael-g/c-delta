@@ -42,4 +42,5 @@ grep -q 'error CD1' "$work/rejected" || { cat "$work/rejected"; exit 1; }
 
 echo 'static class Program { static void Main() { } }' > Program.cs
 dotnet msbuild -t:Compile -p:DesignTimeBuild=true -p:SkipCompilerExecution=true -p:ProvideCommandLineArgs=true -getItem:CscCommandLineArgs > "$work/design" 2>&1 || { cat "$work/design"; exit 1; }
-grep -q 'CDelta.Frontend.CSharp.Rules.dll' "$work/design" || { cat "$work/design"; exit 1; }
+grep -q 'CDelta.Corelib.dll' "$work/design" || { cat "$work/design"; exit 1; }
+! grep -qE '/analyzer:[^"]*CDelta' "$work/design" || { cat "$work/design"; exit 1; }

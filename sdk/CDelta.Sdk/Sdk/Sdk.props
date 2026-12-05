@@ -16,8 +16,6 @@
     <CDeltaCdc Condition="'$(CDeltaCdc)' == ''">$(CDeltaRoot)tools/cdc/cdc.dll</CDeltaCdc>
     <CDeltaCorelibAssembly>$(CDeltaRoot)ref/CDelta.Corelib.dll</CDeltaCorelibAssembly>
     <CDeltaStdAssembly>$(CDeltaRoot)ref/CDelta.Std.dll</CDeltaStdAssembly>
-    <CDeltaAnalyzerDirectory>$(CDeltaRoot)analyzers/</CDeltaAnalyzerDirectory>
-    <CDeltaDiagnosticsDirectory>$(CDeltaRoot)analyzers/</CDeltaDiagnosticsDirectory>
     <RestorePackagesWithLockFile Condition="'$(RestorePackagesWithLockFile)' == ''">true</RestorePackagesWithLockFile>
   </PropertyGroup>
 
@@ -28,8 +26,6 @@
     <CDeltaCdc Condition="'$(CDeltaCdc)' == ''">$(CDeltaArtifacts)CDelta.Cli/$(CDeltaConfiguration)/cdc.dll</CDeltaCdc>
     <CDeltaCorelibAssembly>$(CDeltaArtifacts)CDelta.Corelib/$(CDeltaConfiguration)/CDelta.Corelib.dll</CDeltaCorelibAssembly>
     <CDeltaStdAssembly>$(CDeltaArtifacts)CDelta.Std/$(CDeltaConfiguration)/CDelta.Std.dll</CDeltaStdAssembly>
-    <CDeltaAnalyzerDirectory>$(CDeltaArtifacts)CDelta.Frontend.CSharp.Rules/$(CDeltaConfiguration)/</CDeltaAnalyzerDirectory>
-    <CDeltaDiagnosticsDirectory>$(CDeltaArtifacts)CDelta.Diagnostics/$(CDeltaConfiguration)/</CDeltaDiagnosticsDirectory>
   </PropertyGroup>
 
   <PropertyGroup>
@@ -47,8 +43,8 @@
     <UseAppHost>false</UseAppHost>
     <LangVersion Condition="'$(CDeltaEdition)' == '1'">14</LangVersion>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <WarningsAsErrors>$(WarningsAsErrors);CS0168;CS0219;CS0162;CS8321;CS8509;CS8500</WarningsAsErrors>
-    <NoWarn>$(NoWarn);CS0626;CS8524</NoWarn>
+    <WarningsAsErrors>$(WarningsAsErrors);CS0168;CS0219;CS0162;CS8321;CS8500</WarningsAsErrors>
+    <NoWarn>$(NoWarn);CS0626;CS8524;CS8509;CS0660;CS0661</NoWarn>
     <OptimizeMode Condition="'$(OptimizeMode)' == '' And '$(Configuration)' == 'Release'">ReleaseSafe</OptimizeMode>
     <OptimizeMode Condition="'$(OptimizeMode)' == ''">Debug</OptimizeMode>
   </PropertyGroup>
@@ -61,8 +57,6 @@
       <HintPath>$(CDeltaStdAssembly)</HintPath>
     </Reference>
     <Compile Include="$(MSBuildThisFileDirectory)GlobalUsings.cs" Visible="false" CDeltaGenerated="true" />
-    <Analyzer Include="$(CDeltaAnalyzerDirectory)CDelta.Frontend.CSharp.Rules.dll" />
-    <Analyzer Include="$(CDeltaDiagnosticsDirectory)CDelta.Diagnostics.dll" />
   </ItemGroup>
 
 </Project>

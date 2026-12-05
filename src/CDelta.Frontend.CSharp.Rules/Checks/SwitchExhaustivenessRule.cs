@@ -130,6 +130,11 @@ internal sealed class SwitchExhaustivenessRule : SubsetRule
 
         if (value.Type is not INamedTypeSymbol { TypeKind: TypeKind.Enum } enumType)
         {
+            if (switchOperation is ISwitchExpressionOperation { IsExhaustive: false } && !hasDefault && !patterns.Any(IsCatchAll))
+            {
+                Report(context, switchOperation);
+            }
+
             return;
         }
 

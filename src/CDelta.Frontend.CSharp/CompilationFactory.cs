@@ -6,8 +6,8 @@ namespace CDelta.Frontend.CSharp;
 public static class CompilationFactory
 {
     private const string GlobalUsingsPath = "<global-usings>";
-    private static readonly string[] _promoted = ["CS0168", "CS0219", "CS0162", "CS8321", "CS8509", "CS8500"];
-    private static readonly string[] _suppressed = ["CS0626", "CS8524"];
+    private static readonly string[] _promoted = ["CS0168", "CS0219", "CS0162", "CS8321", "CS8500"];
+    private static readonly string[] _suppressed = ["CS0626", "CS8524", "CS8509", "CS0660", "CS0661"];
 
     private const string GlobalUsings = """
         global using System;

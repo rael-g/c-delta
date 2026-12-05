@@ -18,7 +18,6 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\CDelta.Cli\CDelta.Cli.csproj" ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true" />
     <ProjectReference Include="..\..\lib\std\CDelta.Std.csproj" ReferenceOutputAssembly="false" />
-    <ProjectReference Include="..\..\src\CDelta.Frontend.CSharp.Rules\CDelta.Frontend.CSharp.Rules.csproj" ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true" />
     <None Include="Sdk\*" Pack="true" PackagePath="Sdk/" />
   </ItemGroup>
 
@@ -28,8 +27,6 @@
       <TfmSpecificPackageFile Include="@(_Tool)" PackagePath="tools/cdc/" />
       <TfmSpecificPackageFile Include="$(ProducedBy)/CDelta.Corelib/$(ProducedIn)/CDelta.Corelib.dll" PackagePath="ref/" />
       <TfmSpecificPackageFile Include="$(ProducedBy)/CDelta.Std/$(ProducedIn)/CDelta.Std.dll" PackagePath="ref/" />
-      <TfmSpecificPackageFile Include="$(ProducedBy)/CDelta.Frontend.CSharp.Rules/$(ProducedIn)/CDelta.Frontend.CSharp.Rules.dll" PackagePath="analyzers/" />
-      <TfmSpecificPackageFile Include="$(ProducedBy)/CDelta.Diagnostics/$(ProducedIn)/CDelta.Diagnostics.dll" PackagePath="analyzers/" />
     </ItemGroup>
   </Target>
 
