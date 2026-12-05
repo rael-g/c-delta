@@ -14,9 +14,11 @@ echo 'namespace Sample; public static class Upper { public static int Nine() => 
 cd "$work/upper"
 packs
 
-package above Exe Sample.Above '    <PackageReference Include="Sample.Upper" Version="1.0.0" />'
+package above Exe Sample.Above ''
 echo 'static class Program { static int Main() => Sample.Upper.Nine(); }' > "$work/above/Program.cs"
 cd "$work/above"
+$CDC add Sample.Upper@1.0.0 > "$work/add" 2>&1 || { cat "$work/add"; exit 1; }
+grep -q '<PackageReference Include="Sample.Upper" Version="1.0.0" />' above.csproj
 set +e
 dotnet run > "$work/above.log" 2>&1
 status=$?

@@ -84,3 +84,38 @@ test -d "$work/fetched/cache/cdelta/sources/$hash"
 project restored "file://$work/shapes.tar.gz" "$hash"
 XDG_CACHE_HOME="$work/restored/cache" dotnet restore "$work/restored/app.csproj" > /dev/null
 test -d "$work/restored/cache/cdelta/sources/$hash"
+
+mkdir -p "$work/maths-1.0"
+cat > "$work/maths-1.0/maths.csproj" <<XML
+<Project>
+  <Import Project="$sdk/Sdk.props" />
+  <PropertyGroup>
+    <OutputType>Library</OutputType>
+  </PropertyGroup>
+  <Import Project="$sdk/Sdk.targets" />
+</Project>
+XML
+echo 'namespace Maths; public static class Numbers { public static int Eight() => 8; }' > "$work/maths-1.0/Numbers.cs"
+maths="sha256-$(hash_of "$work/maths-1.0")"
+tar -czf "$work/maths.tar.gz" -C "$work" maths-1.0
+mkdir "$work/package"
+cat > "$work/package/app.csproj" <<XML
+<Project>
+  <Import Project="$sdk/Sdk.props" />
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <CToolchain>clang</CToolchain>
+  </PropertyGroup>
+  <ItemGroup>
+    <SourceReference Include="maths" Url="file://$work/maths.tar.gz" Hash="$maths" />
+  </ItemGroup>
+  <Import Project="$sdk/Sdk.targets" />
+</Project>
+XML
+echo 'static class Program { static int Main() => Maths.Numbers.Eight(); }' > "$work/package/Program.cs"
+build package
+set +e
+"$work/package/program"
+status=$?
+set -e
+test "$status" = 8
