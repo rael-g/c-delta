@@ -1,0 +1,9 @@
+namespace CDelta.Projection;
+
+public enum CallbackParamRole
+{
+    Plain,
+    Context,
+    Count,
+    TextSpan,
+}

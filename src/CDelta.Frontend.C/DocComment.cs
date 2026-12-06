@@ -56,7 +56,8 @@ internal static class DocComment
         int colon = text.IndexOf(':', StringComparison.Ordinal);
         if (colon >= 0 && (open < 0 || colon < open) && text[..colon].Trim() is { Length: > 0 } parameter && !parameter.Contains(' ', StringComparison.Ordinal))
         {
-            if (kind != SiteKind.Function)
+            bool position = kind == SiteKind.Typedef && parameter.All(char.IsAsciiDigit);
+            if (kind != SiteKind.Function && !position)
             {
                 diagnostics.Add(DiagnosticCode.CD6017, where, new Note(null, "only the comment of a function names a parameter in an @ann line"));
                 return;

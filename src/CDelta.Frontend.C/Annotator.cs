@@ -37,6 +37,10 @@ internal sealed class Annotator(ModuleBuilder builder, DiagnosticBag diagnostics
 
     private sealed record Applied(string Name, List<(string? Name, ConstId Value)> Arguments, bool Manifest, bool Derived);
 
+    private const char CallbackSeparator = '.';
+    private const string CallbackMark = "cb";
+    private const string NullWord = "null";
+
     private readonly Dictionary<Place, List<Applied>> _applied = [];
     private readonly HashSet<(string, int, int, string)> _reported = [];
     private Dictionary<string, (TypeId Type, Int128 Value)>? _members;
@@ -51,7 +55,8 @@ internal sealed class Annotator(ModuleBuilder builder, DiagnosticBag diagnostics
         {
             if (IsTypedef(annotation, pending))
             {
-                if (annotation.Member is not null)
+                bool callbackParameter = annotation.Member is { Length: > 0 } position && position.All(char.IsAsciiDigit);
+                if (annotation.Member is not null && !callbackParameter)
                 {
                     Report(annotation, "no annotation sits on a member of the typedef " + annotation.Key);
                     continue;
@@ -59,9 +64,18 @@ internal sealed class Annotator(ModuleBuilder builder, DiagnosticBag diagnostics
 
                 foreach (TypedefUse use in Uses())
                 {
-                    if (use.Typedef == annotation.Key)
+                    if (use.Typedef != annotation.Key)
+                    {
+                        continue;
+                    }
+
+                    if (!callbackParameter)
                     {
                         derived.Add(annotation with { Kind = use.Kind, Key = use.Key, Member = use.Member, Derived = true });
+                    }
+                    else if (use.Kind == SiteKind.Function && use.Member is not null)
+                    {
+                        derived.Add(annotation with { Kind = use.Kind, Key = use.Key, Member = use.Member + CallbackSeparator + annotation.Member, Derived = true });
                     }
                 }
             }
@@ -155,7 +169,7 @@ internal sealed class Annotator(ModuleBuilder builder, DiagnosticBag diagnostics
 
     private void Add(PendingAnnotation pending)
     {
-        if (!Resolve(pending, out Place place, out AnnotationTargets target, out List<string> siblings))
+        if (!Resolve(pending, out Place place, out AnnotationTargets target, out List<string> siblings, out int callback))
         {
             return;
         }
@@ -190,18 +204,20 @@ internal sealed class Annotator(ModuleBuilder builder, DiagnosticBag diagnostics
             _applied[place] = list;
         }
 
-        if (!pending.Derived && list.Exists(item => item.Name == parsed.Name && !item.Derived && item.Manifest == pending.Manifest))
+        string stored = callback < 0 ? parsed.Name : AnnotationVocabulary.Namespace + CallbackMark + callback.ToString(CultureInfo.InvariantCulture) + "." + parsed.Name[AnnotationVocabulary.Namespace.Length..];
+        if (!pending.Derived && list.Exists(item => item.Name == stored && !item.Derived && item.Manifest == pending.Manifest))
         {
             Report(pending, "the annotation " + parsed.Name + " is given twice on one declaration");
             return;
         }
 
-        list.RemoveAll(item => item.Name == parsed.Name);
-        list.Add(new Applied(parsed.Name, arguments, pending.Manifest, pending.Derived));
+        list.RemoveAll(item => item.Name == stored);
+        list.Add(new Applied(stored, arguments, pending.Manifest, pending.Derived));
     }
 
-    private bool Resolve(PendingAnnotation pending, out Place place, out AnnotationTargets target, out List<string> siblings)
+    private bool Resolve(PendingAnnotation pending, out Place place, out AnnotationTargets target, out List<string> siblings, out int callback)
     {
+        callback = -1;
         place = default;
         target = AnnotationTargets.None;
         siblings = [];
@@ -220,30 +236,60 @@ internal sealed class Annotator(ModuleBuilder builder, DiagnosticBag diagnostics
             case SiteKind.Function when module.FunctionsByKey.TryGetValue(pending.Key, out FunctionId function):
             {
                 FunctionDecl declaration = module.Functions[function.Index];
+                string? member = pending.Member;
+                string? callbackText = null;
+                if (member is not null && member.IndexOf(CallbackSeparator, StringComparison.Ordinal) is var separator and > 0)
+                {
+                    callbackText = member[(separator + 1)..];
+                    member = member[..separator];
+                }
+
                 int found = -1;
                 for (int i = 0; i < declaration.Params.Count; i++)
                 {
                     string name = module.Text(module.Params[declaration.Params.Start + i].Name);
                     siblings.Add(name);
-                    if (name == pending.Member || IsPosition(pending.Member, i, name))
+                    if (name == member || IsPosition(member, i, name))
                     {
                         found = i;
                     }
                 }
 
-                if (pending.Member is not null && found < 0)
+                if (member is not null && found < 0)
                 {
                     if (!pending.Strict)
                     {
                         return false;
                     }
 
-                    Report(pending, "the function " + pending.Key + " has no parameter " + pending.Member);
+                    Report(pending, "the function " + pending.Key + " has no parameter " + member);
                     return false;
                 }
 
-                place = new Place(pending.Member is null ? PlaceKind.Function : PlaceKind.Parameter, function.Index, found);
-                target = pending.Member is null ? AnnotationTargets.Function : AnnotationTargets.Parameter;
+                if (callbackText is not null)
+                {
+                    TypeNode fn = module.Types[module.Params[declaration.Params.Start + found].Type.Index];
+                    int count = fn.Kind == Ir.TypeKind.Fn ? module.TypeLists[module.Sigs[fn.A].Params.Index].Length : 0;
+                    if (!int.TryParse(callbackText, NumberStyles.None, CultureInfo.InvariantCulture, out callback) || callback >= count)
+                    {
+                        callback = -1;
+                        if (pending.Strict)
+                        {
+                            Report(pending, "the parameter " + member + " of " + pending.Key + " is not a function pointer with a parameter at position " + callbackText);
+                        }
+
+                        return false;
+                    }
+
+                    siblings.Clear();
+                    for (int i = 0; i < count; i++)
+                    {
+                        siblings.Add("p" + i.ToString(CultureInfo.InvariantCulture));
+                    }
+                }
+
+                place = new Place(member is null ? PlaceKind.Function : PlaceKind.Parameter, function.Index, found);
+                target = member is null ? AnnotationTargets.Function : AnnotationTargets.Parameter;
                 return true;
             }
 
@@ -420,6 +466,11 @@ internal sealed class Annotator(ModuleBuilder builder, DiagnosticBag diagnostics
                 Report(pending, "the argument " + argument.Name + " is an integer");
                 return null;
             case ArgumentKind.Value:
+                if (value == NullWord)
+                {
+                    return builder.NullConstant(builder.Pointer(builder.Primitive(Ir.TypeKind.Void), TypeFlags.None));
+                }
+
                 if (TryInteger(value, out Int128 literal))
                 {
                     return builder.IntConstant(builder.Primitive(Ir.TypeKind.I64), literal);

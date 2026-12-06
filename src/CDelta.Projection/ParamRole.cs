@@ -14,4 +14,5 @@ public enum ParamRole
     Callback,
     Context,
     Tagged,
+    Dropped,
 }

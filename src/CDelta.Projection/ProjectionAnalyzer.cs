@@ -442,21 +442,54 @@ public static class ProjectionAnalyzer
             }
         }
 
-        private string? CallbackRefusal(TypeId type, int contextIndex)
+        private string? ShapeCallback(FunctionDecl function, int index, ref ParamShape item)
         {
-            SigNode sig = module.Sigs[module.Types[type.Index].A];
+            ParamDecl parameter = module.Params[function.Params.Start + index];
+            SigNode sig = module.Sigs[module.Types[parameter.Type.Index].A];
             int[] parameters = module.TypeLists[sig.Params.Index];
-            if (contextIndex < 0 || contextIndex >= parameters.Length || IsPointerLike(sig.Return))
+            item.CallbackParams = [];
+            if (item.ContextIndex < 0 || item.ContextIndex >= parameters.Length || IsPointerLike(sig.Return))
             {
                 return ReasonRawPointer;
             }
 
             for (int i = 0; i < parameters.Length; i++)
             {
-                TypeId parameter = SigParam.Decode(parameters[i]).Type;
-                if (i == contextIndex ? module.Types[parameter.Index].Kind != TypeKind.Ptr : IsPointerLike(parameter))
+                item.CallbackParams.Add(new CallbackParamShape { Count = ParamShape.None });
+            }
+
+            for (int i = 0; i < parameters.Length; i++)
+            {
+                TypeId type = SigParam.Decode(parameters[i]).Type;
+                TypeNode node = module.Types[type.Index];
+                CallbackParamShape shape = item.CallbackParams[i];
+                var set = new AnnotationSet(module, parameter.Attributes, i);
+                if (i == item.ContextIndex)
+                {
+                    if (node.Kind != TypeKind.Ptr)
+                    {
+                        return ReasonRawPointer;
+                    }
+
+                    shape.Role = CallbackParamRole.Context;
+                }
+                else if (set.Has("ann.text") && set.Integer("ann.text", "depth") == 1 && set.Integer("ann.sequence", "count") is { } count && count >= 0 && count < parameters.Length && count != i && count != item.ContextIndex && node.Kind == TypeKind.Ptr && module.Types[node.A].Kind == TypeKind.Ptr && !IsPointerLike(SigParam.Decode(parameters[(int)count]).Type))
+                {
+                    shape.Role = CallbackParamRole.TextSpan;
+                    shape.Count = (int)count;
+                    shape.ConstPointee = module.Types[node.A].Flags.HasFlag(TypeFlags.Const) || node.Flags.HasFlag(TypeFlags.Const);
+                    CallbackParamShape counter = item.CallbackParams[(int)count];
+                    counter.Role = CallbackParamRole.Count;
+                    item.CallbackParams[(int)count] = counter;
+                }
+                else if (IsPointerLike(type))
                 {
                     return ReasonRawPointer;
+                }
+
+                if (item.CallbackParams[i].Role != CallbackParamRole.Count || shape.Role != CallbackParamRole.Plain)
+                {
+                    item.CallbackParams[i] = shape;
                 }
             }
 
@@ -467,6 +500,19 @@ public static class ProjectionAnalyzer
             module.Types[type.Index].Kind is TypeKind.Ptr or TypeKind.Fn or TypeKind.Array;
 
         private string? ShapeParam(FunctionDecl function, ParamDecl parameter, int index, string key, ref ParamShape item, ref FunctionShape shape)
+        {
+            string? reason = ShapeParamCore(function, parameter, index, key, ref item, ref shape);
+            if (reason == ReasonRawPointer && item.Role is ParamRole.Plain or ParamRole.Out or ParamRole.InOut or ParamRole.Text && new AnnotationSet(module, parameter.Attributes).Argument("ann.default", "value") is { } value)
+            {
+                item.Role = ParamRole.Dropped;
+                item.Default = value;
+                return null;
+            }
+
+            return reason;
+        }
+
+        private string? ShapeParamCore(FunctionDecl function, ParamDecl parameter, int index, string key, ref ParamShape item, ref FunctionShape shape)
         {
             var set = new AnnotationSet(module, parameter.Attributes);
             TypeNode type = module.Types[parameter.Type.Index];
@@ -508,7 +554,7 @@ public static class ProjectionAnalyzer
 
             if (item.Role == ParamRole.Callback)
             {
-                return CallbackRefusal(parameter.Type, item.ContextIndex);
+                return ShapeCallback(function, index, ref item);
             }
 
             if (type.Kind == TypeKind.Fn || set.Has("ann.context"))

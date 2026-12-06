@@ -12,3 +12,8 @@ int reconfigure(struct config* config);
 
 struct buffer { void* data; void (*release)(void* data); };
 struct buffer make_buffer(int size);
+
+int visit_names(int (*cb)(const char** names, int count, void* user), void* user);
+typedef void (*names_fn)(char** names, int count, void* user);
+void each_names(names_fn each, void* user);
+int open_with(int mode, const void* allocator);

@@ -3,15 +3,23 @@ using CDelta.Ir;
 
 namespace CDelta.Projection;
 
-public readonly struct AnnotationSet(Module module, IdRange range)
+public readonly struct AnnotationSet(Module module, IdRange range, int callback = AnnotationSet.NoCallback)
 {
+    public const int NoCallback = -1;
     public const string Prefix = "ann.";
     public const string TypedefName = "c.typedef";
+
+    private const string CallbackMark = "cb";
 
     public bool Has(string name) => Find(name) is not null;
 
     public AttributeNode? Find(string name)
     {
+        if (callback != NoCallback)
+        {
+            name = Prefix + CallbackMark + callback.ToString(System.Globalization.CultureInfo.InvariantCulture) + "." + name[Prefix.Length..];
+        }
+
         for (int i = 0; i < range.Count; i++)
         {
             AttributeNode node = module.Attributes[range.Start + i];

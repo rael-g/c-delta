@@ -412,7 +412,7 @@ internal sealed class ProjectionEmitter(ProjectionAnalysis analysis, ProjectionW
         text.Append(Indent).Append(Indent).Append(Indent).Append("public void Dispose()\n").Append(Indent).Append(Indent).Append(Indent).Append("{\n");
         text.Append(Indent).Append(Indent).Append(Indent).Append(Indent).Append("self.").Append(Identifier(owner.Release)).Append("(self.").Append(Identifier(owner.ValueField)).Append(");\n");
         text.Append(Indent).Append(Indent).Append(Indent).Append("}\n").Append(Indent).Append(Indent).Append("}\n");
-        _apiMembers.Add((owner.Key, text.ToString().TrimEnd('\n'), "Dispose() -> void"));
+        _apiMembers.Add((owner.Key, text.ToString().TrimEnd('\n'), "Dispose(this " + raw + " value) -> void"));
     }
 
     private string ReleaseArguments(FunctionShape release)
@@ -674,6 +674,9 @@ internal sealed class ProjectionEmitter(ProjectionAnalysis analysis, ProjectionW
                     pre.Add(local + "Tagged." + Identifier(item.TagField) + " = " + TagValue(PointeeOf(item.Type), item) + ";");
                     args.Add("&" + local + "Tagged");
                     break;
+                case ParamRole.Dropped:
+                    args.Add(DefaultValue(item.Default!.Value, Raw(item.Type)));
+                    break;
                 case ParamRole.Context:
                     args.Add("Unsafe.AsPointer(ref " + Local(shape, shape.Params[item.Callback]) + ")");
                     break;
@@ -804,15 +807,30 @@ internal sealed class ProjectionEmitter(ProjectionAnalysis analysis, ProjectionW
         for (int i = 0; i < encoded.Length; i++)
         {
             TypeId type = SigParam.Decode(encoded[i]).Type;
-            string argument = ArgumentPrefix + visible.Count.ToString(CultureInfo.InvariantCulture);
+            string argument = ArgumentPrefix + i.ToString(CultureInfo.InvariantCulture);
+            CallbackParamShape role = item.CallbackParams![i];
             if (i == item.ContextIndex)
             {
                 trampolineParameters.Add("void* " + ContextLocal);
                 continue;
             }
 
-            visible.Add(Projected(type) + " " + argument);
             trampolineParameters.Add(Raw(type) + " " + argument);
+            if (role.Role == CallbackParamRole.Count)
+            {
+                continue;
+            }
+
+            if (role.Role == CallbackParamRole.TextSpan)
+            {
+                string spanType = (role.ConstPointee ? "ReadOnlySpan<" : "Span<") + "CString>";
+                string length = ArgumentPrefix + role.Count.ToString(CultureInfo.InvariantCulture);
+                visible.Add(spanType + " " + argument);
+                invoked.Add("new " + spanType + "((CString*)" + argument + ", checked((int)" + length + "))");
+                continue;
+            }
+
+            visible.Add(Projected(type) + " " + argument);
             invoked.Add(IsProjectedEnum(_module.Types[type.Index]) ? "(" + Projected(type) + ")" + argument : argument);
         }
 
@@ -1024,6 +1042,11 @@ internal sealed class ProjectionEmitter(ProjectionAnalysis analysis, ProjectionW
 
     private static string DefaultValue(ConstNode constant, string type)
     {
+        if (constant.Kind == ConstKind.Null)
+        {
+            return type.EndsWith('*') || type == "nint" || type == "nuint" ? "null" : "default";
+        }
+
         string value = constant.Kind == ConstKind.Bool ? (constant.Value != 0 ? "true" : "false") : constant.Value.ToString(CultureInfo.InvariantCulture);
         return type is "bool" or "int" or "uint" or "long" or "ulong" or "short" or "ushort" or "byte" or "sbyte" or "nint" or "nuint" ? value : "(" + type + ")" + value;
     }

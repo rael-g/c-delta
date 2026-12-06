@@ -99,6 +99,12 @@ internal static class Fixtures
         visit_text.user ann.context(callback: cb, index: 1, scope: call)
         scan_later.user ann.context(callback: cb, index: 0, scope: owner)
         config ann.chain(tag: kind, next: next) ann.tag(value: TAG_CONFIG)
+        visit_names.cb ann.stop(when: nonzero)
+        visit_names.user ann.context(callback: cb, index: 2, scope: call)
+        visit_names.cb.0 ann.text(depth: 1) ann.sequence(count: 1)
+        each_names.user ann.context(callback: each, index: 2, scope: call)
+        names_fn.0 ann.text(depth: 1) ann.sequence(count: 1)
+        open_with.allocator ann.optional ann.default(value: null)
         configure.applied ann.out
         buffer ann.owner(value: data, release: release)
         """,

@@ -27,6 +27,17 @@ namespace Forms
             return raw;
         }
 
+        private static void NamesFnTrampoline(byte** arg0, int arg1, void* context)
+        {
+            NamesFn callback = Unsafe.AsRef<NamesFn>(context);
+            callback(new Span<CString>((CString*)arg0, checked((int)arg1)));
+        }
+
+        public static void EachNames(NamesFn each)
+        {
+            Imports.C.each_names(&NamesFnTrampoline, Unsafe.AsPointer(ref each));
+        }
+
         private static void EachValueEachTrampoline(int arg0, void* context)
         {
             EachValueEach callback = Unsafe.AsRef<EachValueEach>(context);
@@ -44,10 +55,16 @@ namespace Forms
             return raw;
         }
 
-        private static int VisitFnTrampoline(void* context, int arg0)
+        public static int OpenWith(int mode)
+        {
+            int raw = Imports.C.open_with(mode, null);
+            return raw;
+        }
+
+        private static int VisitFnTrampoline(void* context, int arg1)
         {
             VisitFn callback = Unsafe.AsRef<VisitFn>(context);
-            return (int)(callback(arg0) ? 0 : 1);
+            return (int)(callback(arg1) ? 0 : 1);
         }
 
         public static int VisitAll(int first, int last, VisitFn visit)
@@ -55,9 +72,23 @@ namespace Forms
             int raw = Imports.C.visit_all(first, last, &VisitFnTrampoline, Unsafe.AsPointer(ref visit));
             return raw;
         }
+
+        private static int VisitNamesCbTrampoline(byte** arg0, int arg1, void* context)
+        {
+            VisitNamesCb callback = Unsafe.AsRef<VisitNamesCb>(context);
+            return (int)(callback(new ReadOnlySpan<CString>((CString*)arg0, checked((int)arg1))) ? 0 : 1);
+        }
+
+        public static int VisitNames(VisitNamesCb cb)
+        {
+            int raw = Imports.C.visit_names(&VisitNamesCbTrampoline, Unsafe.AsPointer(ref cb));
+            return raw;
+        }
     }
 
     public unsafe delegate void EachValueEach(int arg0);
+
+    public unsafe delegate void NamesFn(Span<CString> arg0);
 
     public enum TagKind : uint
     {
@@ -65,5 +96,7 @@ namespace Forms
         Config = 7,
     }
 
-    public unsafe delegate bool VisitFn(int arg0);
+    public unsafe delegate bool VisitFn(int arg1);
+
+    public unsafe delegate bool VisitNamesCb(ReadOnlySpan<CString> arg0);
 }

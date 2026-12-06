@@ -1,16 +1,23 @@
 class Api
-  Dispose() -> void
+  Dispose(this Imports.C.buffer value) -> void
   Configure(in Imports.C.config config, out int applied) -> int
+  EachNames(NamesFn each) -> void
   EachValue(int first, int last, EachValueEach each) -> void
   MakeBuffer(int size) -> Imports.C.buffer
+  OpenWith(int mode) -> int
   VisitAll(int first, int last, VisitFn visit) -> int
+  VisitNames(VisitNamesCb cb) -> int
 delegate EachValueEach
   Invoke(int arg0) -> void
+delegate NamesFn
+  Invoke(Span<CString> arg0) -> void
 enum TagKind
   None = 0
   Config = 7
 delegate VisitFn
-  Invoke(int arg0) -> bool
+  Invoke(int arg1) -> bool
+delegate VisitNamesCb
+  Invoke(ReadOnlySpan<CString> arg0) -> bool
 skip reconfigure: raw pointer
 skip scan_later: ann.context
 skip visit_text: raw pointer
