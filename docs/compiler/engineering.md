@@ -224,14 +224,15 @@ src` answers the same from the sources.
 
 ## Tests of CΔ code
 
-Every package of CΔ code in the repository, `lib/std` and the official packages of `packages/`,
-has unit tests of its own: `[Test]` methods beside the code they test, in the same file
+Every package of CΔ code in the repository, `lib/std` and the official packages of `packages/`, has
+unit tests of its own: `[Test]` methods beside the code they test, in the same file
 ([../language/modules-build.md](../language/modules-build.md#tests)), run by `cdc test` on the
-package. A test depends on no other implementation of a contract: an interface or a C table it
-needs is a substitute ([../substitutes.md](../substitutes.md)), and a test that composes real
-implementations is a conformance or end to end case. Conformance cases check the language and the
-compiler; they do not stand in for the unit tests of the std. `eng/ci.sh` runs `cdc test` on every
-such package in the CI level, on the host.
+package. A test depends on no other implementation of a contract: an interface or a C table it needs
+is a substitute ([../substitutes.md](../substitutes.md)), or in the std, which that package depends
+on, a small struct of the test that implements it; and a test that composes real implementations is
+a conformance or end to end case. Conformance cases check the language and the compiler; they do not
+stand in for the unit tests of the std. `eng/ci.sh` runs `cdc test` on every such package in the CI
+level, on the host.
 
 ## Coverage
 
