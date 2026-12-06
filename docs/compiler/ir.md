@@ -734,6 +734,10 @@ language has, such as `warn_unused_result`, is read from it.
 | `ann.sequence(count, written)` | pointer parameter or field | the pointer and `count` are one sequence of elements of the pointee, bytes for `void`; `count` names a parameter or field; when it names an `ann.inout` pointer, it goes in as the capacity and comes out as the count produced; `written`, optional, names an `ann.out` pointer that receives the count produced | `Span<T>`, `ReadOnlySpan<T>`, an array |
 | `ann.enumerate(count, items, incomplete)` | function | called with `items` null, it writes the count to `count`; called again with room, it fills `items`; `incomplete`, optional, is the status returned when the room was too small | a method returning an array |
 | `ann.text(depth)` | `char` pointer or array, field | UTF-8 text ending at the first NUL, or of the length of its `ann.sequence` with no NUL required; `depth` 1 says it of the elements of a pointer to pointers | `string` |
+| `ann.enum(type)` | integer parameter, field, return | the integer holds one member of the enum `type` | that enum |
+| `ann.bool` | integer parameter, field, return | the integer is a boolean, zero false | `bool` |
+| `ann.id` | integer parameter, field, return | the integer identifies something and is never computed with | a struct of its own |
+| `ann.default(value)` | parameter, field | the value a caller passes when it has no reason to choose | a default argument or initializer |
 | `ann.flags(type)` | integer parameter, field, return; enum | the integer holds bits of the members of `type`; on an enum, its members are bits | a `[Flags]` enum |
 | `ann.chain(tag, next)` | struct | the struct begins a chain of structs that extend it: `tag`, a field, identifies each struct of the chain, and `next`, a pointer field, links the following one | a builder or a chained interface |
 | `ann.tag(value)` | struct | the value its chain's `tag` field holds | a constant of the struct |
@@ -742,12 +746,18 @@ language has, such as `warn_unused_result`, is read from it.
 | `ann.consumes` | pointer parameter | the call ends the argument, which is not used after it | `Dispose`, or a method that invalidates the object |
 | `ann.parent(param)` | function | the value it creates must be ended before the argument `param`; a `release` of that value may take the parent too | the child holding a reference to its parent |
 | `ann.borrowed(scope, param)` | return, `ann.out` parameter, field, parameter of a callback | another owns the pointee, valid for `scope`: `static` for the whole program, `call` during the call that hands it over, `owner` while the argument named by `param` lives, `next` until the next call taking that argument | a copy, or a view valid for that scope |
+| `ann.kept(release, key)` | pointer parameter | the callee keeps the pointer after it returns, until `release` is called with the argument `key`, a parameter of this function | a reference held alive until released |
 | `ann.pinned` | struct | an initialized value must not move, since it holds its own address or is held by address | a class, or a pinned value |
 | `ann.status(type, success, mask)` | function, enum | the return is a status: `success` is `zero`, `nonnegative` or a list of members, every other value is an error named by a member of `type`, an unknown one included; `mask`, optional, keeps the bits that select the member; on an enum, it holds for every return of that enum | an exception, or a `Try` method |
-| `ann.context(callback, index, scope)` | `void` pointer parameter or field | the pointer is handed back unchanged to the function pointer `callback` as its parameter `index`, so the two are one closure, which lives for `scope`, `call` or `owner` | a delegate capturing state |
+| `ann.context(callback, index, scope)` | `void` pointer parameter or field | the pointer is handed back unchanged to the function pointer `callback` as its parameter `index`, so the two are one closure, which lives for `scope`: `call`, `once` when it is called exactly once after the function returns, `owner`, or `kept` as the `ann.kept` of the same parameter says | a delegate capturing state |
 | `ann.stop(when)` | function pointer parameter, field or type | the callback's return asks to stop when it is `nonzero` or `true` | a `bool` returned by the delegate |
 | `ann.table(self)` | struct of function pointers | every slot takes a pointer to the struct as its parameter `self`, and an implementation fills the slots with functions over its own state | an interface |
 | `ann.hidden` | field | state of the implementation that the caller never reads | a private field |
+
+An annotation on a C typedef, from a tag in its doc comment or a manifest line keyed by it, holds
+for every parameter, field and return of that typedef, which keeps its name as `c.typedef`: one line
+gives `VkBool32` `ann.bool`, and one `VkInstanceCreateFlags`
+`ann.flags(type: VkInstanceCreateFlagBits)`.
 
 The clean room also met facts that are not annotations: a version packed into an integer and the
 value types of a settings bag, written only in a specification; which threads may call a function,

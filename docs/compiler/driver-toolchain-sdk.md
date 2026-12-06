@@ -11,6 +11,7 @@
 | `cdc test [project] [--filter text] [--target t] [--list] [--json] [--report junit file]` | build and run the tests ([../language/modules-build.md](../language/modules-build.md#tests)) |
 | `cdc symbolize [report] --output dir` | resolve the stack blocks of a saved panic report, read from the file or standard input, with the `.symbols` file and debug information of the build in `dir` ([backend-c.md](backend-c.md#frames)) |
 | `cdc generate [project]` | run the [compilation hooks](../language/comptime.md#compilation-hooks) of the project and write their sources to `obj/cdelta/generated/`; the SDK runs it in design-time builds |
+| `cdc project [project] --surface \| --check` | write the surface of every projected import of the project to its `<Namespace>.surface`, or fail when the surface the build projects differs ([../language/c-interop.md](../language/c-interop.md#projection)); with `--lang` and a domain manifest, write the projection for another language ([../kabic-migration.md](../kabic-migration.md#the-command)) |
 | `cdc lsp` | serve the diagnostics of CΔ to an editor over the Language Server Protocol on standard input and output, [below](#ide) |
 | `cdc cimport [project]` | generate the import stubs only; the SDK runs it before every compile, including the IDE's design-time builds |
 | `cdc refasm [project] [-o file]` | write the Roslyn reference assembly of a package, for packing; by default `obj/cdelta/ref/<PackageName>.dll` |

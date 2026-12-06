@@ -76,6 +76,43 @@ survives.
 
 `CDelta.Projection` and the projections depend only on `CDelta.Ir`.
 
+## Review
+
+The candidates against CΔ's design and the vocabulary of D267, once the clean room was done (D268):
+
+| kabic | Outcome |
+|---|---|
+| `Kabic.Reader` | changed: `CDelta.Frontend.C` already reads on libclang, which evaluates constants, so the probing of macros is not needed; the reader's edge cases (anonymous members, bit-field widths, names of the parameters of function pointer types, unnamed parameters, macros with no value) become cases of the C frontend |
+| `Kabic.Core` model and `CType` | dropped: IR declarations and types replace them; the cases of pointer depth, the position of `const`, array extents and typedef chains become IR cases |
+| the classifier | changed into the analyses of `CDelta.Projection`: its shapes of a function (fallible, answering through `out`, plain), its sequences and its refusals stay, the refusals as diagnostics; owners, factories and tables come from annotations, never from names or field types; enumerations, chains, parents and flags are new |
+| `Convention` | changed into the options of a projection: name rules, prefixes and the escape of names that would start with a digit; the result type moves to `ann.status`, and the hand lists of what is not projected become diagnostics |
+| the C# writer | changed: the CΔ mode first, carrying none of .NET's marshalling; a check that no public member of the projected surface exposes a raw pointer; output formatted when written |
+| the Zig writer | kept for after M10; its test comparing every record layout, offset, enum value and constant with the C compiler becomes a test of the C frontend now |
+| `Kabic.Bindings` | dropped: the raw layer is the import stubs with the changes of D107; its rules of header ownership and of what a `const` pointer reaches become cases |
+| the pipeline, domains, drift | changed: the CΔ projection is made in every build, so it never drifts; a projection written to files, for C# and Zig, keeps a check that rebuilds it and compares, removes stale files and checks coverage |
+| factories and other extensions | dropped as extensions (D264): what is generic, a creator returning an owner, is annotations and projection; what serves KernelEngine alone is a hook of its package, designed when KernelEngine switches, since kabic has no test of it |
+| the checks | kept in `cdc project --check`, coverage over IR declarations instead of scanning header text |
+
+The hypotheses of step 3:
+
+- **The CΔ projection runs in every build.** kabic committed its output, and needed a drift check,
+  a reconstruction check and a coverage check to trust it, and still met stale files and hand edits.
+  An import with `Project` set is projected in the build, as its stubs are, cached with them and
+  written beside them in `obj/cdelta/imports/` for the IDE
+  ([language/c-interop.md](language/c-interop.md#projection)).
+- **Generic helpers carry the idiomatic logic.** Comptime creates no declarations, and a projection
+  is mostly declarations: owner structs, flag enums, chain builders. The projection therefore
+  generates the declarations, and their bodies call generic helpers of the std where one fits, such
+  as a status to a `Result` or a two-call enumeration, so the generated code stays thin.
+- **Hooks do not need C imports now.** The projection is compiler code, not a hook; only a library's
+  own extension would be, and the first, KernelEngine's, is designed when it switches (step 6).
+- **A fact corrected in a package is reviewed through its surface.** With no committed output, a
+  package that annotates a library commits the surface of its projection, the signatures it
+  produces, and `cdc project --check` fails when the surface differs, so the change shows as a
+  diff of that file.
+- **The interpreter is not on the path.** Projecting Vulkan's 775 functions, 1446 structs and 358
+  enums runs compiler code, not comptime.
+
 ## The command
 
 ```bash
@@ -117,17 +154,7 @@ from kabic's manifests may exist if it is cheaper than rewriting them.
 2. Run [the clean room](#the-clean-room) and record the vocabulary of facts it finds.
 3. Review every candidate above against CΔ's design and that vocabulary, and record what is kept,
    changed or dropped, before any of it is built; the review is a gap review like those of the
-   milestones. It weighs, as a hypothesis to test against the clean room and not as a decision:
-   - the CΔ projection run inside every build, as the import stubs are, instead of generated once
-     by `cdc project`, so it never drifts from its headers;
-   - the idiomatic logic (an owner and its destructor, an error convention to `Result`, the
-     two-call enumeration, flags) as generic comptime helpers of the std, so the generated code
-     only binds each C function to a helper, as D263 leaves generation the exception;
-   - what hooks would need to complete C imports: the imported declarations, free functions and
-     their `ann.` annotations in their view, which `Compilation` does not hold today;
-   - how a fact corrected in a `CDelta.Native.*` package is reviewed when its effect is not written
-     in the repository;
-   - the interpreter's speed over an API of thousands of declarations, such as Vulkan.
+   milestones. Its outcome is [the review](#review).
 4. Build the annotations of the C frontend, `CDelta.Projection` and the CΔ projection, taking
    kabic's tests as cases where they still apply, and run the zlib, sqlite and vulkan end to end
    cases through `cdc project --lang cdelta`. This is M8.

@@ -236,11 +236,15 @@ The steps of [kabic-migration.md](kabic-migration.md) that give CΔ its own proj
 
 - The clean room of the annotation vocabulary (D170) and the review of kabic's pieces against it,
   then the doc tags (D183) of the C frontend and the annotation manifest read into annotations.
-- `CDelta.Projection` and the CΔ projection mode of `CDelta.Projection.CSharp`, run by
-  `cdc project --lang cdelta` with its domain manifest.
+- `CDelta.Projection` and the CΔ projection mode of `CDelta.Projection.CSharp`, run in the build
+  for an import with `Project` ([language/c-interop.md](language/c-interop.md#projection)), with
+  the `CProjection` options, `cdc project --surface` and `--check` (D268).
+- A test of the C frontend comparing the layout of every imported record, its offsets, enum values
+  and constants with what the C compiler computes.
 
-Accepted when: the vocabulary of the clean room and the review of kabic's pieces are recorded; the zlib, sqlite and vulkan end to
-end cases, projected into CΔ through `cdc project`, compile and pass their runtime checks.
+Accepted when: the vocabulary of the clean room and the review of kabic's pieces are recorded; the
+zlib, sqlite and vulkan end to end cases, with their imports projected into CΔ in the build, compile
+and pass their runtime checks, and `cdc project --check` passes against their surfaces.
 
 ## M9: Hardening
 

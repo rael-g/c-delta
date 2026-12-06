@@ -20,6 +20,7 @@ static unsafe partial class C { }
 | `Defines` | macros defined before the headers, `NAME` or `NAME=value` |
 | `IncludeDirs` | extra include directories, relative to the project |
 | `Only` | C name prefixes to keep; everything else in the headers is skipped |
+| `Project` | the namespace of the idiomatic [projection](#projection) of the import |
 
 Include directories, defines and the target that apply to every import come from the project
 ([modules-build.md](modules-build.md)).
@@ -137,6 +138,29 @@ static unsafe partial class C
 A template that names an argument or a type argument the method does not have is `CD6011`. An
 argument of a `[Comptime]` `string` parameter is written as its text, unquoted, which is how a
 macro receives a field or a member name.
+
+## Projection
+
+```csharp
+[Import("sqlite3.h", Only = ["sqlite3_"], Project = "Sqlite")]
+static unsafe partial class C { }
+```
+
+The raw import is the default and stays as it is. With `Project`, the build also projects the
+import into idiomatic CΔ in the namespace it names, from the import's annotations
+([../compiler/ir.md](../compiler/ir.md#annotations)) and the package's `CAnnotations` manifests: a
+pointer and its count become a span, a status a `Result`, an owner a struct with `Dispose`, text a
+`string`, a callback and its context a delegate, a table of function pointers an interface. The
+projected source is generated beside the import stubs in `obj/cdelta/imports/`, cached with them,
+and seen by the IDE. Its policy, the choices no annotation states such as how names are spelled,
+comes from a `CProjection` item of the project, whose format `CDelta.Projection` defines; without
+one the projection keeps C names with the import's prefix removed.
+
+A package that annotates a library commits the surface of each projection, its signatures as
+text, in a `<Namespace>.surface` file beside the manifest, which `cdc project --surface` writes;
+`cdc project --check` fails when the surface the build projects differs, so a corrected fact is
+reviewed as a diff of that file. The C# and Zig projections of the same imports are written to
+files by `cdc project` ([../kabic-migration.md](../kabic-migration.md#the-command)).
 
 ## Declaring a C function by hand
 
