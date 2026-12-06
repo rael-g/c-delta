@@ -1224,6 +1224,13 @@ tested by installing them, and attached to a GitHub release with notes written f
 Conventional Commits. Packages go to no NuGet feed until there is a reason to, and the workflow's
 dry run lets a change to it be tried without publishing.
 
+**D278. Every package of CΔ code has unit tests of its own, and coverage counts them.** The std was
+tested only through conformance cases, which check the language and the compiler and reach the std
+by accident. Each package of CΔ code in the repository gets `[Test]` methods beside its code, with
+substitutes for the contracts it depends on, run by `cdc test` in the CI level; its coverage comes
+from those runs under `kcov`, which `cdc test --runner` makes possible on the host, and the report
+shows each module, so the least tested area stands out before any floor is set.
+
 ## Repository
 
 **D201. Documents and code are in English.**

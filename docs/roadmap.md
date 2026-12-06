@@ -258,14 +258,17 @@ and pass their runtime checks, and `cdc project --check` passes against their su
   ([compiler/engineering.md](compiler/engineering.md#coverage)).
 - `CDelta.Testing.Substitutes` ([substitutes.md](substitutes.md)), moved here from the arc
   Testing (D276).
+- Unit tests of the std, and `cdc test` of every package of CΔ code in the CI level
+  ([compiler/engineering.md](compiler/engineering.md#tests-of-cδ-code)) (D278).
 - Releases: the release workflow of
   [compiler/engineering.md](compiler/engineering.md#releases) (D277).
 
-Accepted when: the conformance suite passes on every provider of every tier 1 target, the
-toolchain differential test passes, `eng/docs.sh` passes with no undocumented public declaration
-of the corelib or the std, `eng/coverage.sh` writes a report of both parts, and the `substitutes`
-end to end case tests code against a substitute of an interface and of a C table, each with a slot
-that has a way back and one that has none.
+Accepted when: the conformance suite passes on every provider of every tier 1 target, the toolchain
+differential test passes, `eng/docs.sh` passes with no undocumented public declaration of the
+corelib or the std, `eng/coverage.sh` writes a report of both parts, `cdc test` of the std passes in
+`eng/ci.sh` with every public type of the std reached by its own tests, and the `substitutes` end to
+end case tests code against a substitute of an interface and of a C table, each with a slot that has
+a way back and one that has none.
 
 ## M10: Self-hosting
 

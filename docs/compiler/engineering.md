@@ -222,17 +222,33 @@ public type or member of `lib/corelib` or `lib/std` has no doc comment. The docu
 stay the specification; the reference only says what each declaration is, and `docir query <name>
 src` answers the same from the sources.
 
+## Tests of CΔ code
+
+Every package of CΔ code in the repository, `lib/std` and the official packages of `packages/`,
+has unit tests of its own: `[Test]` methods beside the code they test, in the same file
+([../language/modules-build.md](../language/modules-build.md#tests)), run by `cdc test` on the
+package. A test depends on no other implementation of a contract: an interface or a C table it
+needs is a substitute ([../substitutes.md](../substitutes.md)), and a test that composes real
+implementations is a conformance or end to end case. Conformance cases check the language and the
+compiler; they do not stand in for the unit tests of the std. `eng/ci.sh` runs `cdc test` on every
+such package in the CI level, on the host.
+
 ## Coverage
 
 `eng/coverage.sh` measures what the tests reach and writes one report under `artifacts/coverage/`,
-with no threshold: it shows untested code, it does not gate a level.
+with no threshold: it shows untested code, it does not gate a level yet. A floor that only rises is
+decided once the report of every part exists.
 
 - The compiler: every test project runs with the code coverage collector of `dotnet test`, and
   the report generator, a local tool pinned in `.config/dotnet-tools.json`, merges the results.
-- CΔ code: the conformance cases run in `Debug` on `x86_64-linux-gnu` under `kcov`, which reads
-  the line table of the program; since the C backend writes `#line` directives
-  ([backend-c.md](backend-c.md)), lines are counted in the `.cs` sources. Only the lines of
-  `lib/std` count, so neither the cases themselves nor generated C inflate the figure.
+- CΔ code: `cdc test` of every package of CΔ code, and the conformance cases, run in `Debug` on
+  `x86_64-linux-gnu` under `kcov` (`cdc test --runner kcov ...`), which reads the line table of the
+  program; since the C backend writes `#line` directives ([backend-c.md](backend-c.md)), lines are
+  counted in the `.cs` sources. Only the lines of the packages count, so neither test cases nor
+  generated C inflate the figure.
+
+The report gives, besides the totals, a table per module: per project of the compiler, and per
+namespace of each package of CΔ code, so the least tested area is visible at a glance.
 
 ## CI
 
