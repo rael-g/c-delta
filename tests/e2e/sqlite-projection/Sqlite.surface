@@ -6,20 +6,32 @@ class Api
   Row = 100
   Libversion() -> string
   LibversionNumber() -> int
-  Open(CString filename, out Database ppDb) -> int
+  Open(CString filename) -> Result<Database, SqliteStatusError>
 struct Database
+  Close() -> Result<Void, SqliteStatusError>
   Dispose() -> void
   CloseV2() -> int
   Errmsg() -> string
+  Exec(CString sql, ExecCallback callback) -> Result<Void, SqliteStatusError>
+delegate ExecCallback
+  Invoke(Span<CString> arg2, Span<CString> arg3) -> bool
+enum SqliteStatus
+  Ok = 0
+  Row = 100
+  Done = 101
+  OkLoadPermanently = 256
+  OkSymlink = 512
+enum SqliteStatusError
+  Unknown = 0
 struct Statement
   ColumnInt(int iCol) -> int
   ColumnInt64(int iCol) -> long
   ColumnText(int iCol) -> string?
+  Close() -> Result<Void, SqliteStatusError>
   Dispose() -> void
-  Step() -> int
+  Step() -> Result<SqliteStatus, SqliteStatusError>
 skip sqlite3_column_text16: raw pointer
 skip sqlite3_errmsg16: raw pointer
-skip sqlite3_exec: raw pointer
 skip sqlite3_open16: raw pointer
 skip sqlite3_open_v2: raw pointer
 skip sqlite3_prepare_v2: raw pointer

@@ -1,4 +1,5 @@
 class Api
+  CreateInstance(in Raw.VkInstanceCreateInfo pCreateInfo, out Instance pInstance) -> ResultCode
   EnumerateInstanceExtensionProperties(CString? pLayerName, Span<Raw.VkExtensionProperties> pProperties) -> ResultCode
   EnumerateInstanceExtensionPropertiesCount(CString? pLayerName) -> ResultCode
   EnumerateInstanceVersion(out uint pApiVersion) -> ResultCode
@@ -71,5 +72,4 @@ enum ResultCode
   PipelineCompileRequiredExt = 1000297000
   ErrorPipelineCompileRequiredExt = 1000297000
   MaxEnum = 2147483647
-skip vkCreateInstance: ann.tag
 skip vkEnumeratePhysicalDevices: raw pointer

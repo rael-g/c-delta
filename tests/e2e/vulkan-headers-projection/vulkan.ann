@@ -4,4 +4,6 @@ vkEnumerateInstanceVersion.pApiVersion ann.out
 vkCreateInstance.pInstance ann.out ann.owned(release: vkDestroyInstance)
 vkEnumeratePhysicalDevices ann.enumerate(count: pPhysicalDeviceCount, items: pPhysicalDevices, incomplete: VK_INCOMPLETE)
 VkQueueFlagBits ann.flags(type: VkQueueFlagBits)
-VkInstanceCreateInfo ann.tag(value: VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO)
+VkInstanceCreateInfo ann.chain(tag: sType, next: pNext) ann.tag(value: VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO)
+vkCreateInstance.pAllocator ann.optional ann.default(value: null)
+vkDestroyInstance.pAllocator ann.optional ann.default(value: null)

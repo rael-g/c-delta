@@ -1,3 +1,9 @@
+sqlite3_open ann.status(type: "SQLITE_", success: zero, mask: 255)
+sqlite3_close ann.status(type: "SQLITE_", success: zero, mask: 255)
+sqlite3_exec ann.status(type: "SQLITE_", success: zero, mask: 255)
+sqlite3_prepare_v2 ann.status(type: "SQLITE_", success: zero, mask: 255)
+sqlite3_step ann.status(type: "SQLITE_", success: SQLITE_ROW, success: SQLITE_DONE, mask: 255)
+sqlite3_finalize ann.status(type: "SQLITE_", success: zero, mask: 255)
 sqlite3_open.ppDb ann.out(when: always) ann.owned(release: sqlite3_close)
 sqlite3_open.filename ann.text
 sqlite3_close.0 ann.consumes
@@ -9,3 +15,6 @@ sqlite3_exec.callback ann.stop(when: nonzero)
 sqlite3_exec.3 ann.context(callback: callback, index: 0, scope: call)
 sqlite3_column_text ann.text ann.optional
 sqlite3_libversion ann.text
+sqlite3_exec.callback.2 ann.text(depth: 1) ann.sequence(count: 1) ann.borrowed(scope: call)
+sqlite3_exec.callback.3 ann.text(depth: 1) ann.sequence(count: 1) ann.borrowed(scope: call)
+sqlite3_exec.errmsg ann.out ann.owned(release: sqlite3_free) ann.text ann.default(value: null)

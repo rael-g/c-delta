@@ -4,9 +4,21 @@ class Api
   MemError = -4
   Ok = 0
   StreamError = -2
-  Compress(Span<byte> dest, ReadOnlySpan<byte> source) -> int
+  Compress(Span<byte> dest, ReadOnlySpan<byte> source) -> Result<Span<byte>, ZlibStatusError>
   CompressBound(CULong sourceLen) -> CULong
-  Uncompress(Span<byte> dest, ReadOnlySpan<byte> source) -> int
+  Uncompress(Span<byte> dest, ReadOnlySpan<byte> source) -> Result<Span<byte>, ZlibStatusError>
   ZlibVersion() -> string
+enum ZlibStatus
+  BufError = -5
+  MemError = -4
+  DataError = -3
+  StreamError = -2
+  Ok = 0
+enum ZlibStatusError
+  BufError = -5
+  MemError = -4
+  DataError = -3
+  StreamError = -2
+  Unknown = 0
 skip compress2: raw pointer
 skip uncompress2: raw pointer

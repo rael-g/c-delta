@@ -1,3 +1,5 @@
+compress ann.status(type: "Z_", success: zero)
+uncompress ann.status(type: "Z_", success: zero)
 compress.dest ann.sequence(count: destLen)
 compress.destLen ann.inout
 compress.source ann.sequence(count: sourceLen)

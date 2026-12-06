@@ -23,12 +23,14 @@ static unsafe class Program
             original[i] = (byte)(i % Period);
         }
 
-        if ((int)Api.CompressBound(new CULong((nuint)Size)).Value > Capacity || Api.Compress(packed, original) != Api.Ok)
+        Result<Span<byte>, ZlibStatusError> compressed = Api.Compress(packed, original);
+        if ((int)Api.CompressBound(new CULong((nuint)Size)).Value > Capacity || compressed.IsError)
         {
             return 1;
         }
 
-        if (Api.Uncompress(restored, packed) != Api.Ok)
+        Result<Span<byte>, ZlibStatusError> inflated = Api.Uncompress(restored, compressed.Value);
+        if (inflated.IsError || inflated.Value.Length != Size)
         {
             return 2;
         }
