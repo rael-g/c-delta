@@ -26,6 +26,9 @@ tests/e2e/run.sh > "$logs/e2e" 2>&1 &
 cases=$!
 status=0
 dotnet test CDelta.slnx --no-build || status=1
+if [[ -n "${CDELTA_FULL:-}" ]]; then
+    tests/conformance/run.sh --toolchain-differential || status=1
+fi
 wait "$cases" || status=1
 cat "$logs/e2e"
 if [[ "$status" == 0 && -z "$(git status --porcelain --untracked-files=no)" ]]; then
