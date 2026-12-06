@@ -47,7 +47,7 @@ tests/conformance/
 | `.diagnostics` | the build fails with exactly these `path(line,col): code` lines |
 | `.panic` | the program panics: the first line of standard error is `panic: ` followed by this file's content, and the exit status is not `0` (safe modes only) |
 | `.modes` | the build modes to run in, all four when absent; the CI level runs only the `Debug` and `ReleaseFast` among them ([engineering.md](engineering.md#ci)) |
-| `.targets` | the targets to run on, the host when absent |
+| `.targets` | the targets to run on, the host when absent; `native` names the host's own target, so a case listing it runs on every host CI validates |
 
 The runner is an xunit theory over the directory, one case per file and mode. Directories mirror
 the language documents (`types`, `errors`, `memory`, `generics`, `comptime`, `interop`, `subset`).
