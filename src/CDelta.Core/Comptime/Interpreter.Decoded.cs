@@ -13,9 +13,7 @@ internal sealed partial class Interpreter
 
     private delegate int Jump(Allocation[] frame);
 
-    private readonly record struct Step(Operation? Fast, Statement Source);
-
-    private sealed record DecodedBlock(Step[] Steps, Jump? Next);
+    private sealed record DecodedBlock(Operation?[] Steps, Statement[] Sources, Jump? Next);
 
     private readonly record struct Scalar(int Size, int Width, bool Signed)
     {
@@ -41,8 +39,9 @@ internal sealed partial class Interpreter
         for (int i = 0; i < blocks.Length; i++)
         {
             Block block = body.Blocks[i];
-            Step[] steps = [.. block.Statements.Select(id => body.Statements[id.Index]).Select(statement => new Step(Decode(body, statement), statement))];
-            blocks[i] = new DecodedBlock(steps, block.Terminator is { } terminator ? DecodeJump(body, terminator) : null);
+            Statement[] sources = [.. block.Statements.Select(id => body.Statements[id.Index])];
+            Operation?[] steps = [.. sources.Select(statement => Decode(body, statement))];
+            blocks[i] = new DecodedBlock(steps, sources, block.Terminator is { } terminator ? DecodeJump(body, terminator) : null);
         }
 
         _decoded.Add(body, blocks);
@@ -125,6 +124,12 @@ internal sealed partial class Interpreter
             }), scalar);
         }
 
+        if (operand.Kind == OperandKind.Copy && body.Places[operand.A] is { Base: PlaceBase.Local, Projections.Count: 0 } whole
+            && SizeOf(body.Locals[whole.Id].Type) == scalar.Size)
+        {
+            return (LocalSource(whole.Id, scalar), scalar);
+        }
+
         if (operand.Kind != OperandKind.Copy || DecodePlace(body, new PlaceId(operand.A), scalar.Size) is not { } locate)
         {
             return null;
@@ -142,6 +147,19 @@ internal sealed partial class Interpreter
             return true;
         }), scalar);
     }
+
+    private static Source LocalSource(int local, Scalar scalar) => (Allocation[] frame, out Int128 value) =>
+    {
+        Allocation allocation = frame[local];
+        if (!IsWritten(allocation, 0, scalar.Size))
+        {
+            value = 0;
+            return false;
+        }
+
+        value = Load(allocation.Data, 0, scalar);
+        return true;
+    };
 
     private static bool IsWritten(Allocation allocation, int offset, int size) => !allocation.Defined.AsSpan(offset, size).Contains(false);
 
@@ -276,8 +294,27 @@ internal sealed partial class Interpreter
             return DecodeCopy(body, statement.Place, rvalue.A, SizeOf(type));
         }
 
-        if (ScalarOf(type) is not { } result || Computation(body, rvalue, result) is not { } compute
-            || DecodePlace(body, statement.Place, result.Size) is not { } target)
+        if (ScalarOf(type) is not { } result || Computation(body, rvalue, result) is not { } compute)
+        {
+            return null;
+        }
+
+        if (body.Places[statement.Place.Index] is { Base: PlaceBase.Local, Projections.Count: 0 } slot)
+        {
+            int local = slot.Id;
+            return frame =>
+            {
+                if (!compute(frame, out Int128 value))
+                {
+                    return false;
+                }
+
+                Keep(frame[local], 0, result.Size, value);
+                return true;
+            };
+        }
+
+        if (DecodePlace(body, statement.Place, result.Size) is not { } target)
         {
             return null;
         }

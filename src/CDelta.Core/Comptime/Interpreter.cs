@@ -180,11 +180,12 @@ internal sealed partial class Interpreter
         while (true)
         {
             DecodedBlock decoded = blocks[current];
-            foreach (Step step in decoded.Steps)
+            Operation?[] steps = decoded.Steps;
+            for (int i = 0; i < steps.Length; i++)
             {
-                if (step.Fast is null || !step.Fast(frame))
+                if (steps[i] is not { } fast || !fast(frame))
                 {
-                    ExecuteStatement(body, frame, step.Source);
+                    ExecuteStatement(body, frame, decoded.Sources[i]);
                 }
             }
 
