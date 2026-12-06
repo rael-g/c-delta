@@ -1,0 +1,23 @@
+class Api
+  Done = 101
+  Ok = 0
+  OkLoadPermanently = 256
+  OkSymlink = 512
+  Row = 100
+  Libversion() -> string
+  LibversionNumber() -> int
+  Open(CString filename, out Database ppDb) -> int
+struct Database
+  CloseV2() -> int
+  Errmsg() -> string
+struct Statement
+  ColumnInt(int iCol) -> int
+  ColumnInt64(int iCol) -> long
+  ColumnText(int iCol) -> string?
+  Step() -> int
+skip sqlite3_column_text16: raw pointer
+skip sqlite3_errmsg16: raw pointer
+skip sqlite3_exec: callback
+skip sqlite3_open16: raw pointer
+skip sqlite3_open_v2: raw pointer
+skip sqlite3_prepare_v2: raw pointer

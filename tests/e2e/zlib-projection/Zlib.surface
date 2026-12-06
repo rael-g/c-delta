@@ -1,0 +1,12 @@
+class Api
+  BufError = -5
+  DataError = -3
+  MemError = -4
+  Ok = 0
+  StreamError = -2
+  Compress(Span<byte> dest, ReadOnlySpan<byte> source) -> int
+  CompressBound(CULong sourceLen) -> CULong
+  Uncompress(Span<byte> dest, ReadOnlySpan<byte> source) -> int
+  ZlibVersion() -> string
+skip compress2: raw pointer
+skip uncompress2: raw pointer

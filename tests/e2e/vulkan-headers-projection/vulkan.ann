@@ -1,0 +1,7 @@
+vkEnumerateInstanceExtensionProperties ann.enumerate(count: pPropertyCount, items: pProperties, incomplete: VK_INCOMPLETE)
+vkEnumerateInstanceExtensionProperties.pLayerName ann.text ann.optional
+vkEnumerateInstanceVersion.pApiVersion ann.out
+vkCreateInstance.pInstance ann.out ann.owned(release: vkDestroyInstance)
+vkEnumeratePhysicalDevices ann.enumerate(count: pPhysicalDeviceCount, items: pPhysicalDevices, incomplete: VK_INCOMPLETE)
+VkQueueFlagBits ann.flags(type: VkQueueFlagBits)
+VkInstanceCreateInfo ann.tag(value: VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO)

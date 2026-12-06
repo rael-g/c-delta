@@ -1,0 +1,46 @@
+using Zlib;
+
+[Import("zlib.h", Only = ["compress", "uncompress", "compressBound", "zlibVersion", "Z_OK", "Z_MEM_ERROR", "Z_BUF_ERROR", "Z_DATA_ERROR", "Z_STREAM_ERROR"], Project = "Zlib")]
+public static unsafe partial class Raw { }
+
+static unsafe class Program
+{
+    private const int Size = 4096;
+    private const int Capacity = 2 * Size;
+    private const int Period = 7;
+    private const int Success = 42;
+
+    static int Main()
+    {
+        byte* originalStorage = stackalloc byte[Size];
+        byte* restoredStorage = stackalloc byte[Size];
+        byte* packedStorage = stackalloc byte[Capacity];
+        var original = new Span<byte>(originalStorage, Size);
+        var restored = new Span<byte>(restoredStorage, Size);
+        var packed = new Span<byte>(packedStorage, Capacity);
+        for (int i = 0; i < Size; i++)
+        {
+            original[i] = (byte)(i % Period);
+        }
+
+        if ((int)Api.CompressBound(new CULong((nuint)Size)).Value > Capacity || Api.Compress(packed, original) != Api.Ok)
+        {
+            return 1;
+        }
+
+        if (Api.Uncompress(restored, packed) != Api.Ok)
+        {
+            return 2;
+        }
+
+        for (int i = 0; i < Size; i++)
+        {
+            if (restored[i] != original[i])
+            {
+                return 3;
+            }
+        }
+
+        return Api.ZlibVersion().Bytes.Length > 0 ? Success : 4;
+    }
+}

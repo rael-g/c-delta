@@ -1,0 +1,4 @@
+prefix sqlite3_ SQLITE_
+name sqlite3 Database
+name sqlite3_stmt Statement
+free sqlite3_libversion

@@ -1,0 +1,3 @@
+prefix VK_ Vk vk
+name VkInstance_T Instance
+name VkResult ResultCode

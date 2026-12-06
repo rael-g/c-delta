@@ -1,0 +1,11 @@
+sqlite3_open.ppDb ann.out(when: always) ann.owned(release: sqlite3_close)
+sqlite3_open.filename ann.text
+sqlite3_close.0 ann.consumes
+sqlite3_prepare_v2.zSql ann.sequence(count: nByte) ann.text
+sqlite3_prepare_v2.ppStmt ann.out ann.owned(release: sqlite3_finalize)
+sqlite3_errmsg ann.text ann.borrowed(scope: next, param: 0)
+sqlite3_exec.sql ann.text
+sqlite3_exec.callback ann.stop(when: nonzero)
+sqlite3_exec.3 ann.context(callback: callback, index: 0, scope: call)
+sqlite3_column_text ann.text ann.optional
+sqlite3_libversion ann.text

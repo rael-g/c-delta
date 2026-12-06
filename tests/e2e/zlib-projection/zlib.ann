@@ -1,0 +1,7 @@
+compress.dest ann.sequence(count: destLen)
+compress.destLen ann.inout
+compress.source ann.sequence(count: sourceLen)
+uncompress.dest ann.sequence(count: destLen)
+uncompress.destLen ann.inout
+uncompress.source ann.sequence(count: sourceLen)
+zlibVersion ann.text
