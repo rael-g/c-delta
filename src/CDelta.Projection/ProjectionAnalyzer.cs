@@ -34,6 +34,7 @@ public static class ProjectionAnalyzer
         private readonly HashSet<string> _enums = [];
         private readonly HashSet<string> _structs = [];
         private readonly HashSet<int> _seenTypes = [];
+        private readonly HashSet<int> _seenFieldTypes = [];
         private readonly List<HashSet<Int128>> _successes = [];
         private readonly List<bool> _nonNegative = [];
 
@@ -171,9 +172,9 @@ public static class ProjectionAnalyzer
             }
         }
 
-        private void Reach(TypeId type)
+        private void Reach(TypeId type, bool field = false)
         {
-            if (!_seenTypes.Add(type.Index))
+            if (!(field ? _seenFieldTypes : _seenTypes).Add(type.Index))
             {
                 return;
             }
@@ -182,17 +183,21 @@ public static class ProjectionAnalyzer
             switch (node.Kind)
             {
                 case TypeKind.Ptr or TypeKind.Slice or TypeKind.Array or TypeKind.Optional:
-                    Reach(new TypeId(node.A));
+                    Reach(new TypeId(node.A), field);
                     break;
                 case TypeKind.Enum:
-                    _enums.Add(module.Text(module.Enums[node.A].Key));
+                    if (!field)
+                    {
+                        _enums.Add(module.Text(module.Enums[node.A].Key));
+                    }
+
                     break;
                 case TypeKind.Struct:
                     StructDecl declaration = module.Structs[node.A];
                     _structs.Add(module.Text(declaration.Key));
                     for (int i = 0; i < declaration.Fields.Count; i++)
                     {
-                        Reach(module.Fields[declaration.Fields.Start + i].Type);
+                        Reach(module.Fields[declaration.Fields.Start + i].Type, true);
                     }
 
                     break;

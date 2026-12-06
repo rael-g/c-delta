@@ -56,7 +56,7 @@ public sealed class AnalysisTests
         ProjectionAnalysis analysis = Fixtures.Vulkan.Analyze(Fixtures.Vulkan.Import());
         StatusType status = Assert.Single(analysis.StatusTypes);
         Assert.True(status.FromEnum);
-        Assert.Equal("Result", status.Name);
+        Assert.Equal("ResultCode", status.Name);
         FunctionShape extensions = Shape(analysis, "vkEnumerateInstanceExtensionProperties");
         Assert.True(extensions.EnumerateCount >= 0);
         Assert.Equal(ReturnRole.Status, extensions.Return);

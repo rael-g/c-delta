@@ -28,6 +28,8 @@ internal static class Fixtures
         """
         prefix Z_
         name gzFile_s GzFile
+        name gzopen.0 path
+        name gzopen.1 mode
         """,
         module =>
         {
@@ -79,7 +81,7 @@ internal static class Fixtures
         ["vulkan/vulkan_core.h"],
         ["vkEnumerateInstanceExtensionProperties", "vkEnumerateInstanceVersion", "vkCreateInstance", "vkDestroyInstance", "vkEnumeratePhysicalDevices", "VkQueueFlagBits", "VkResult"],
         """
-        VkResult ann.status(type: VkResult, success: VK_SUCCESS, success: VK_INCOMPLETE)
+        VkResult ann.status(type: VkResult, success: VK_SUCCESS)
         vkEnumerateInstanceExtensionProperties ann.enumerate(count: pPropertyCount, items: pProperties, incomplete: VK_INCOMPLETE)
         vkEnumerateInstanceExtensionProperties.pLayerName ann.text ann.optional
         vkEnumerateInstanceVersion.pApiVersion ann.out
@@ -91,6 +93,7 @@ internal static class Fixtures
         """
         prefix VK_ Vk vk
         name VkInstance_T Instance
+        name VkResult ResultCode
         """,
         _ => { });
 
