@@ -22,6 +22,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
     private const string ObjectCacheDirectory = "object-cache";
     private const string WindowsMarker = "-windows-";
     private const string MacosMarker = "-macos-";
+    private const string DebugSymbolExtractor = "dsymutil";
     private const string WasmPrefix = "wasm";
     private const string LibraryOutputType = "Library";
     public const string NoOutputType = "None";
@@ -473,6 +474,10 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
         {
             _symbols = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(output))!, packageName + StackSymbols.Extension);
             StackSymbols.Write(_symbols, identifier, generated.Functions);
+            if (target.Contains(MacosMarker, StringComparison.Ordinal) && debugInfo && !options.Stripped && PathSearch.Find(DebugSymbolExtractor) is { } extractor)
+            {
+                Trace(options, runner.Run(extractor, [output]), messages);
+            }
         }
 
         SharedLibraries.Copy(copied, Path.GetDirectoryName(Path.GetFullPath(output))!);

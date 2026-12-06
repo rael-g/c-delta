@@ -51,7 +51,7 @@ public sealed partial class StackResolver(IProcessRunner runner, Func<string, st
         ulong call = returned == 0 ? 0 : returned - 1;
         if (match.Groups[2].Length > 0)
         {
-            if (ElfImage.Base(symbols.Binary) is { } start)
+            if ((ElfImage.Base(symbols.Binary) ?? MachImage.Base(symbols.Binary)) is { } start)
             {
                 call += start;
             }
