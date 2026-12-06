@@ -9,7 +9,7 @@ status=$?
 set -e
 test "$status" = 1
 grep -v -e '^ ' -e '^error return trace:' -e '^stack ' "$work/all" > "$work/lines"
-diff - "$work/lines" <<'END'
+diff --strip-trailing-cr - "$work/lines" <<'END'
 ok Sample.Allocations.Frees
 fail Sample.Allocations.Leaks
 leak: 2 blocks

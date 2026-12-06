@@ -34,4 +34,4 @@ run_case() {
 
 export root
 export -f run_case
-printf '%s\n' "${cases[@]}" | xargs -P "$(nproc)" -I {} bash -c 'run_case "$1"' run_case {}
+printf '%s\n' "${cases[@]}" | xargs -P "$(getconf _NPROCESSORS_ONLN)" -I {} bash -c 'run_case "$1"' run_case {}

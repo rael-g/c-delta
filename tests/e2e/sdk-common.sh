@@ -5,6 +5,10 @@ cache="${XDG_CACHE_HOME:-$HOME/.cache}"
 mkdir -p "$cache"
 work="$(mktemp -d "$cache/cdelta-sdk.XXXXXX")"
 trap 'rm -rf "$work"' EXIT
+if command -v cygpath > /dev/null; then
+    packages="$(cygpath -m "$packages")"
+    work="$(cygpath -m "$work")"
+fi
 export NUGET_PACKAGES="$work/restored"
 export MSBUILDDISABLENODEREUSE=1
 
@@ -46,6 +50,7 @@ packs() {
     dotnet pack -o "$work/feed" > "$work/pack" 2>&1 || { cat "$work/pack"; exit 1; }
 }
 
-sed -i "s|<clear />|&<add key=\"local\" value=\"$work/feed\" />|" "$work/nuget.config"
+sed "s|<clear />|&<add key=\"local\" value=\"$work/feed\" />|" "$work/nuget.config" > "$work/nuget.with-feed"
+mv "$work/nuget.with-feed" "$work/nuget.config"
 mkdir -p "$work/feed"
 

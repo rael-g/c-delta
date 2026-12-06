@@ -16,7 +16,7 @@ static class Program
 END
 
 dotnet build > "$work/build" 2>&1 || { cat "$work/build"; exit 1; }
-test -n "$(find bin/Debug -name my-app -type f)"
+test -n "$(find bin/Debug \( -name my-app -o -name my-app.exe \) -type f)"
 test -f packages.lock.json
 dotnet restore --locked-mode > "$work/locked" 2>&1 || { cat "$work/locked"; exit 1; }
 
@@ -30,7 +30,7 @@ dotnet test > "$work/test" 2>&1 || { cat "$work/test"; exit 1; }
 grep -q '1 passed, 0 failed' "$work/test" || { cat "$work/test"; exit 1; }
 
 dotnet build -c Release > "$work/release" 2>&1 || { cat "$work/release"; exit 1; }
-test -n "$(find bin/Release -name my-app -type f)"
+test -n "$(find bin/Release \( -name my-app -o -name my-app.exe \) -type f)"
 
 echo 'static class Program { static void Main() { object boxed = 1; } }' > Program.cs
 set +e
