@@ -724,7 +724,9 @@ An annotation sits on a function, which covers its return, on a parameter, on a 
 Its arguments are named constants, never positional: a parameter or field as a string of its name,
 or as an integer of its zero-based position when it has no name; a function as a function
 reference; an enum as its type; a member as its value; and a word of the table, such as `always`,
-`next` or `nonzero`, as a string. Only `success` of `ann.status` may be given more than once, and
+`next` or `nonzero`, as a string. In a doc tag or a manifest, names and words are written bare and
+a string that is a value of its own, such as the prefix `type` of `ann.status`, in double quotes
+(`ann.status(type: "Z_", success: zero)`). Only `success` of `ann.status` may be given more than once, and
 its values form a list. Only what the declaration's types
 do not say is annotated: `const` already says a pointer is read only, and an attribute the source
 language has, such as `warn_unused_result`, is read from it.

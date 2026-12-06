@@ -153,8 +153,11 @@ pointer and its count become a span, a status a `Result`, an owner a struct with
 `string`, a callback and its context a delegate, a table of function pointers an interface. The
 projected source is generated beside the import stubs in `obj/cdelta/imports/`, cached with them,
 and seen by the IDE. Its policy, the choices no annotation states, comes from a `CProjection` item
-of the project: a text file of one option per line, `#` starting a comment, whose keys name
-declarations as manifests do. What each annotation projects to is
+of the project named `<Namespace>.projection`, which applies to the import projected into that
+namespace: a text file of one option per line, `#` starting a comment, whose keys name declarations
+as manifests do. A `CProjection` file no import projects into, or two imports projecting into one
+namespace, is `CD6018`. The projected types take the accessibility of the class that carries
+`[Import]`. What each annotation projects to is
 [../compiler/projection.md](../compiler/projection.md).
 
 ```text
@@ -179,11 +182,13 @@ with a digit keeps the last word of the removed prefix (`KE_MOUSE_BUTTON_1` beco
 a name that is a C# keyword is written with `@`. An option that does not parse, or a key that names
 nothing, is `CD6018`.
 
-A package that annotates a library commits the surface of each projection, its signatures as
-text, in a `<Namespace>.surface` file beside the manifest, which `cdc project --surface` writes;
-`cdc project --check` fails when the surface the build projects differs, so a corrected fact is
-reviewed as a diff of that file. The C# and Zig projections of the same imports are written to
-files by `cdc project` ([../kabic-migration.md](../kabic-migration.md#the-command)).
+A package that annotates a library commits the surface of each projection, its signatures as text,
+in a `<Namespace>.surface` file beside its `<Namespace>.projection`, or in the project's directory
+without one, which `cdc project --surface` writes; `cdc project --check` fails when the surface the
+build projects differs, printing the lines of each in order, `-` for the committed one and `+` for
+the build's, as a diff of the two sequences, so a corrected fact is reviewed as a diff of that file.
+The C# and Zig projections of the same imports are written to files by `cdc project`
+([../kabic-migration.md](../kabic-migration.md#the-command)).
 
 ## Declaring a C function by hand
 
