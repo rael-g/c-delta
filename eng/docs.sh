@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$root"
+
+out="artifacts/reference"
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+
+docir read lib/corelib -o "$work/corelib.json"
+docir read lib/std -o "$work/std.json"
+docir read src -o "$work/src.json"
+
+docir link "$work/corelib.json" "$work/std.json" "$work/src.json" --strict -o "$work/linked.json"
+
+python3 -I - "$work/corelib.json" "$work/std.json" <<'PY'
+import json
+import sys
+
+undocumented = []
+
+
+def visit(symbol, reachable):
+    reachable = reachable and symbol["visibility"] == "public"
+    if reachable and symbol["kind"] not in ("module", "namespace") and not symbol["doc"]["blocks"]:
+        location = symbol["locations"][0]
+        undocumented.append(f'{location["file"]}:{location["line"]}: {symbol["signature"]}')
+    for member in symbol["members"]:
+        visit(member, reachable)
+
+
+for path in sys.argv[1:]:
+    with open(path, encoding="utf-8") as document:
+        for symbol in json.load(document)["symbols"]:
+            visit(symbol, True)
+
+if undocumented:
+    print("\n".join(undocumented), file=sys.stderr)
+    print(f"{len(undocumented)} public declarations have no doc comment", file=sys.stderr)
+    sys.exit(1)
+PY
+
+rm -rf "$out"
+mkdir -p "$(dirname "$out")"
+docir write markdown "$work/linked.json" --pages --title "CDelta reference" -o "$out"

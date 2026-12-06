@@ -17,6 +17,7 @@ touch "$CDELTA_CASE_TIMES"
 trap 'bash eng/slowest.sh "$CDELTA_CASE_TIMES"; rm -rf "$logs"' EXIT
 
 dotnet build CDelta.slnx
+eng/docs.sh
 if [[ -n "${CDELTA_FULL:-}" ]]; then
     eng/publish-roslyn.sh
 fi
