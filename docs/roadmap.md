@@ -388,7 +388,7 @@ under one second on the CI machine; every stress program stays within its budget
 
 ### Toolchains
 
-- The MSVC provider.
+- The MSVC provider, with the module definition file of `Dynamic` linkage on `msvc`.
 - Toolchain packs with `cdc toolchain install` (D108, D163).
 - Cross compilation to every tier 2 target, and tier 2 runners.
 
