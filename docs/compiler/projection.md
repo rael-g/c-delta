@@ -22,8 +22,11 @@ A projection reads declarations, their types and their annotations
 A declaration is refused, and its raw import stays, when its projected signature would expose a raw
 pointer other than an owner's `Handle`, when it uses a form this document does not define yet
 (`ann.kept`, `ann.table`, `ann.context` with a scope other than `call`, a variadic function), or
-when the options `skip` it. A refusal is not a diagnostic: it is a line of the surface, so a
-package sees it as a diff. Annotations that contradict each other are `CD6017` where they are
+when the options `skip` it or a type its projection names. A refusal is not a diagnostic: it is a
+line of the surface, so a package sees it as a diff. Its reason is one of `variadic`, `skip`,
+`raw pointer`, `duplicate`, or the name of the annotation whose form is not defined, such as
+`ann.kept`. Only the declarations the import's `Only` prefixes keep are projected, as for the
+stubs. Annotations that contradict each other are `CD6017` where they are
 read.
 
 ## Output
@@ -47,7 +50,7 @@ it is bound, checked and lowered with the package.
 | integer constant | `public const` of `Api` with the C value and type |
 | enum | an enum with the same underlying type; a member drops the prefixes, then the words that repeat the enum's C name at its start (`VK_FORMAT_R8_UNORM` of `VkFormat` is `R8Unorm`) |
 | enum with `ann.flags` | the same, with `[Flags]` |
-| owner | `public struct <Name> { public <raw>* Handle; public void Dispose(); }`; `Dispose` calls `release` with `Handle` when it is not null and sets it to null; when `release` has a status, the struct also has `Close()`, which returns its `Result`, and `Dispose` discards it |
+| owner | `public struct <Name> { public <raw>* Handle; public void Dispose(); }`; `Dispose` calls `release` with `Handle`, and `default` for its other parameters, when it is not null and sets it to null; when `release` has a status, the struct also has `Close()`, which returns its `Result`, and `Dispose` discards it; `release` itself is not projected as a method |
 | struct with `ann.owner(value, release)` | the raw struct is used, and the projection adds an extension `Dispose()` that calls the function in `release` with `value` |
 | other struct, union | the raw declaration is used as it is |
 
@@ -57,18 +60,21 @@ raw import with it.
 ### Status
 
 A status type is the enum named by `type`, or, when `type` is a string, the integer constants that
-start with it, which the projection gathers into `public enum <Namespace>Status`. Its errors become
+start with it, which the projection gathers into `public enum <Namespace>Status` of the C type they
+share; constants of different types are `CD6017` on the annotation. Its errors become
 `public enum <Name>Error`, where `<Name>` is the projected name of the status type: the members
-that are not successes, then `Unknown` for a value no member names. `mask` selects the bits read
+that are not successes, with their C values, the first in key order where several share a value,
+then `Unknown`, one past the highest value, or the smallest unused non-negative value when that
+does not fit, for a value no member names. `mask` selects the bits read
 before the member is matched.
 
 | Return | Projection |
 |---|---|
 | a status with one success and no `ann.out` parameter | `Result<Void, <Name>Error>` |
-| a status with one success and one `ann.out` parameter | `Result<T, <Name>Error>`, `T` the parameter's projected type; the parameter leaves the signature |
+| a status with one success and one `ann.out` parameter | `Result<T, <Name>Error>`, `T` the parameter's projected type; the parameter leaves the signature; an owned value the call wrote though it failed, as `ann.out(when: always)` allows, is released before the error returns |
 | a status with several successes | `Result<<Status>, <Name>Error>`, the success that was returned |
 | `ann.owned` pointer | the owner struct; `T?` when it is also `ann.optional` |
-| `ann.text` pointer | a `string` over the bytes up to the NUL, or of the length of its sequence; `string?` when `ann.optional` |
+| `ann.text` pointer | a `string` over the bytes up to the NUL, or of the length of its sequence, not validated (`string` is UTF-8 by convention); null gives `""`, or `null` as `string?` when `ann.optional` |
 | `ann.bool`, `ann.enum(type)`, `ann.flags(type)` | `bool`, that enum, that enum |
 | other | the raw type, or a refusal when it is a pointer |
 
@@ -99,27 +105,30 @@ for to stop.
 A function with `ann.enumerate(count, items, incomplete)` gives two members: `<Name>Count(...)`,
 which calls it with `items` null and returns the count, and `<Name>(..., Span<T> items)`, which
 calls it with room and returns the part filled, in its `Result` when it has a status; `incomplete`
-counts as a success there. Nothing is allocated: the caller owns the span.
+counts as a success there only, so the status lists the other successes. Nothing is allocated: the
+caller owns the span.
 
 ### Names
 
 Methods and functions take the C name without the prefixes in the `functions` style; members of a
-receiver keep it as it is, so `sqlite3_close` on `Database` is `Close`. Two members that would have
+receiver keep it as it is, so `sqlite3_close` on `Database` is `Close`, and the name is not
+shortened by the owner's. Two members that would have
 one name and one signature are a refusal of the second, in key order.
 
 ## Surface
 
 The surface of a projection is its file `<Namespace>.surface`: a line per projected type, `struct`,
 `enum`, `delegate` or `class Api` and its name, with its members on the lines after it, indented by
-two spaces, each as its name, its parameters as C# and `->` its return; enum members as `Name =
-value`. Types are sorted by name and members by IR key, then a line `skip <key>: <reason>` follows
-per refusal, sorted by key. `cdc project --surface` writes it, and `cdc project --check` fails when
-the build's surface differs from the committed one, printing the difference.
+two spaces, each as its name, its parameters as C# and `->` its return; enum members and the
+constants of `Api` as `Name = value`. Types are sorted by name and members by IR key, then a line
+`skip <key>: <reason>` follows per refusal, sorted by key. `cdc project --surface` writes it, and
+`cdc project --check` fails when the build's surface differs from the committed one, printing the
+difference.
 
 ```text
 struct Database
   Close() -> Result<Void, SqliteStatusError>
   Exec(CString sql) -> Result<Void, SqliteStatusError>
-  Prepare(string sql) -> Result<Statement, SqliteStatusError>
 skip sqlite3_mprintf: variadic
+skip sqlite3_prepare_v2: raw pointer
 ```
