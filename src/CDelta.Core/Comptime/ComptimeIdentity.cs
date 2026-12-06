@@ -219,7 +219,10 @@ internal sealed class ComptimeIdentity(Module module, BuildFacts facts, IComptim
         }
         else if (!global.Initializer.IsNone)
         {
-            Line(IrPrinter.ConstantText(module, global.Initializer));
+            ConstNode initial = module.Constants[global.Initializer.Index];
+            Line(initial.Kind == ConstKind.Bytes
+                ? "bytes " + Hash(module.Bytes[initial.Bytes.Index])
+                : IrPrinter.ConstantText(module, global.Initializer));
             Constant(global.Initializer);
         }
     }

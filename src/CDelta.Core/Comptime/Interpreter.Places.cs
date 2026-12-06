@@ -120,6 +120,17 @@ internal sealed partial class Interpreter
         }
     }
 
+    private byte[]? EmbeddedBytes(GlobalDecl declaration)
+    {
+        if (declaration.Initializer.IsNone || _module.Types[declaration.Type.Index].Kind != TypeKind.Array)
+        {
+            return null;
+        }
+
+        ConstNode initial = _module.Constants[declaration.Initializer.Index];
+        return initial.Kind == ConstKind.Bytes ? _module.Bytes[initial.Bytes.Index] : null;
+    }
+
     private Allocation GlobalAllocation(GlobalId id, SourceSpan span)
     {
         if (_globals.TryGetValue(id.Index, out Allocation? existing))
@@ -139,10 +150,13 @@ internal sealed partial class Interpreter
             throw new ComptimeError(DiagnosticCode.CD4001, ExternCall, span);
         }
 
-        Allocation allocation = _memory.Allocate(SizeOf(declaration.Type), AllocationKind.Global);
+        byte[]? embedded = EmbeddedBytes(declaration);
+        Allocation allocation = embedded is null
+            ? _memory.Allocate(SizeOf(declaration.Type), AllocationKind.Global)
+            : _memory.AllocateOver(embedded, AllocationKind.Global);
         allocation.Global = id;
         _globals.Add(id.Index, allocation);
-        if (!declaration.Initializer.IsNone)
+        if (embedded is null && !declaration.Initializer.IsNone)
         {
             Value initial = ConstantValue(declaration.Initializer);
             Array.Copy(initial.Bytes, allocation.Data, initial.Size);

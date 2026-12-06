@@ -101,7 +101,7 @@ public sealed partial class Instantiator : IComptimeHost
     {
         TypeId element = _builder.Primitive(TypeKind.U8);
         TypeId type = _builder.ArrayOf(element, data.Length);
-        ConstId initializer = _builder.AggregateConstant(type, [.. data.Select(item => _builder.IntConstant(element, item))]);
+        ConstId initializer = _builder.BytesConstant(type, data);
         string key = EmbeddedKeyPrefix + relative;
         return _builder.DeclareGlobal(key, key, SourceSpan.None, Ir.Origin.Synthetic, type, false, false, initializer, LinkageKind.Internal, null);
     }

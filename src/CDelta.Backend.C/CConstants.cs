@@ -24,7 +24,7 @@ internal static class CConstants
             case ConstKind.Null:
                 return "((" + type + ")0)";
             case ConstKind.Bytes:
-                if (module.Types[constant.Type.Index].Kind == TypeKind.Slice)
+                if (module.Types[constant.Type.Index].Kind is TypeKind.Slice or TypeKind.Array)
                 {
                     return "(" + type + ")" + Initializer(module, names, id);
                 }
@@ -50,6 +50,8 @@ internal static class CConstants
         TypeNode node = module.Types[constant.Type.Index];
         switch (constant.Kind)
         {
+            case ConstKind.Bytes when node.Kind == TypeKind.Array:
+                return "{ { " + string.Join(", ", module.Bytes[constant.Bytes.Index]) + " } }";
             case ConstKind.Bytes when node.Kind == TypeKind.Slice:
                 byte[] data = module.Bytes[constant.Bytes.Index];
                 string element = CTypes.Spell(module, names, new TypeId(node.A));

@@ -53,6 +53,13 @@ internal sealed partial class Interpreter
     private Value BytesValue(ConstNode node, int size)
     {
         byte[] data = _module.Bytes[node.Bytes.Index];
+        if (_module.Types[node.Type.Index].Kind == TypeKind.Array)
+        {
+            var held = Value.Zero(size);
+            Array.Copy(data, held.Bytes, data.Length);
+            return held;
+        }
+
         if (!_byteConstants.TryGetValue(node.Bytes.Index, out Pointer pointer))
         {
             Allocation allocation = _memory.Allocate(data.Length + 1, AllocationKind.Constant);

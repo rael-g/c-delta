@@ -13,11 +13,11 @@ internal enum AllocationKind
     Constant,
 }
 
-internal sealed class Allocation(int id, int size, AllocationKind kind)
+internal sealed class Allocation(int id, int size, AllocationKind kind, byte[]? shared = null)
 {
     public int Id { get; } = id;
 
-    public byte[] Data { get; private set; } = new byte[size];
+    public byte[] Data { get; private set; } = shared ?? new byte[size];
 
     public bool[] Defined { get; private set; } = new bool[size];
 
@@ -56,6 +56,15 @@ internal sealed class Memory(int pointerSize)
     public Allocation Allocate(int size, AllocationKind kind)
     {
         var allocation = new Allocation(_allocations.Count, size, kind);
+        _allocations.Add(allocation);
+        return allocation;
+    }
+
+    /// <summary>An allocation over bytes that are never written, all of them defined.</summary>
+    public Allocation AllocateOver(byte[] data, AllocationKind kind)
+    {
+        var allocation = new Allocation(_allocations.Count, data.Length, kind, data);
+        Array.Fill(allocation.Defined, true);
         _allocations.Add(allocation);
         return allocation;
     }
