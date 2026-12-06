@@ -3,30 +3,35 @@ namespace Std;
 public unsafe partial struct File
 {
 #if OS_FREESTANDING || OS_WASI || OS_FREEBSD
+    /// <summary>Returns whether <c>path</c> names an existing entry that is not a directory, following links; false on any error.</summary>
     public static bool Exists(string path)
     {
         CompileError("File.Exists needs Linux or macOS"u8);
         return false;
     }
 
+    /// <summary>Moves the file <c>sourceFileName</c> to <c>destFileName</c>.</summary>
     public static Result<Void, IoError> Move(string sourceFileName, string destFileName)
     {
         CompileError("File.Move needs Linux or macOS"u8);
         return default;
     }
 
+    /// <summary>Copies the file <c>sourceFileName</c> to <c>destFileName</c>.</summary>
     public static Result<Void, IoError> Copy(string sourceFileName, string destFileName)
     {
         CompileError("File.Copy needs Linux or macOS"u8);
         return default;
     }
 
+    /// <summary>Returns the status of <c>path</c>, following links; a link to a missing target is <c>NotFound</c>.</summary>
     public static Result<FileStatus, IoError> GetStatus(string path)
     {
         CompileError("File.GetStatus needs Linux, macOS or Windows"u8);
         return default;
     }
 
+    /// <summary>Returns the status of the open file.</summary>
     public Result<FileStatus, IoError> GetStatus()
     {
         CompileError("File.GetStatus needs Linux or macOS"u8);
@@ -54,6 +59,7 @@ public unsafe partial struct File
     [DllImport("c")]
     private static extern int futimens(int descriptor, long* times);
 
+    /// <summary>Returns whether <c>path</c> names an existing entry that is not a directory, following links; false on any error.</summary>
     public static bool Exists(string path)
     {
         byte* terminated = stackalloc byte[NativePath.Capacity];
@@ -66,6 +72,7 @@ public unsafe partial struct File
         return NativeStat.At(terminated, true, &status) && NativeStat.Kind(status.Mode) != FileKind.Directory;
     }
 
+    /// <summary>Returns the status of <c>path</c>, following links; a link to a missing target is <c>NotFound</c>.</summary>
     public static Result<FileStatus, IoError> GetStatus(string path)
     {
         byte* terminated = stackalloc byte[NativePath.Capacity];
@@ -79,6 +86,7 @@ public unsafe partial struct File
         return NativeStat.Public(status);
     }
 
+    /// <summary>Moves the file <c>sourceFileName</c> to <c>destFileName</c>.</summary>
     public static Result<Void, IoError> Move(string sourceFileName, string destFileName)
     {
         byte* source = stackalloc byte[NativePath.Capacity];
@@ -122,6 +130,7 @@ public unsafe partial struct File
         return Delete(sourceFileName);
     }
 
+    /// <summary>Copies the file <c>sourceFileName</c> to <c>destFileName</c>.</summary>
     public static Result<Void, IoError> Copy(string sourceFileName, string destFileName)
     {
         File source = OpenRead(sourceFileName).Try();
@@ -148,6 +157,7 @@ public unsafe partial struct File
         return copied;
     }
 
+    /// <summary>Returns the status of the open file.</summary>
     public Result<FileStatus, IoError> GetStatus()
     {
         NativeStatus status = default;

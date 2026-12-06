@@ -5,12 +5,14 @@ namespace Std;
 public static unsafe partial class Directory
 {
 #if OS_FREESTANDING || OS_WASI || OS_FREEBSD
+    /// <summary>Deletes the directory, with its contents when <c>recursive</c>; a link is removed and not followed.</summary>
     public static Result<Void, IoError> Delete(string path, bool recursive)
     {
         CompileError("Directory.Delete needs Linux or macOS"u8);
         return default;
     }
 
+    /// <summary>Returns whether <c>path</c> is a directory, false on any error.</summary>
     public static bool Exists(string path)
     {
         CompileError("Directory.Exists needs Linux or macOS"u8);
@@ -23,6 +25,7 @@ public static unsafe partial class Directory
     [DllImport("c")]
     private static extern int unlink(byte* path);
 
+    /// <summary>Deletes the directory, with its contents when <c>recursive</c>; a link is removed and not followed.</summary>
     public static Result<Void, IoError> Delete(string path, bool recursive)
     {
         byte* terminated = stackalloc byte[NativePath.Capacity];
@@ -42,6 +45,7 @@ public static unsafe partial class Directory
         return recursive ? DeleteTree(terminated, bytes.Length) : RemoveEmpty(terminated);
     }
 
+    /// <summary>Returns whether <c>path</c> is a directory, false on any error.</summary>
     public static bool Exists(string path)
     {
         byte* terminated = stackalloc byte[NativePath.Capacity];

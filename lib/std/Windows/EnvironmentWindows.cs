@@ -3,6 +3,7 @@ namespace Std;
 
 public static unsafe partial class Environment
 {
+    /// <summary>Returns a copy of the value of <c>variable</c> from <c>allocator</c>, or null when it is not set.</summary>
     public static Result<string?, AllocError> GetEnvironmentVariable(IAllocator allocator, string variable)
     {
         ushort* name = stackalloc ushort[WideText.Capacity];

@@ -13,6 +13,7 @@ public unsafe partial struct File
     private const long EpochDistance = 116444736000000000;
     private const long NanosecondsPerTick = 100;
 
+    /// <summary>Opens <c>path</c> in <c>mode</c> with <c>access</c>; a combination the modes exclude, such as <c>Append</c> with read access, is illegal behavior.</summary>
     public static Result<File, IoError> Open(string path, FileMode mode, FileAccess access)
     {
         RequireCompatible(mode, access);
@@ -30,8 +31,10 @@ public unsafe partial struct File
         return OpenWith(path, rights, disposition);
     }
 
+    /// <summary>Opens <c>path</c> for reading.</summary>
     public static Result<File, IoError> OpenRead(string path) => OpenWith(path, Win32.GenericRead, Win32.OpenExisting);
 
+    /// <summary>Creates or truncates <c>path</c> for writing.</summary>
     public static Result<File, IoError> Create(string path) => OpenWith(path, Win32.GenericWrite, Win32.CreateAlways);
 
     private static Result<File, IoError> OpenWith(string path, uint rights, uint disposition)
@@ -92,11 +95,13 @@ public unsafe partial struct File
         return default;
     }
 
+    /// <summary>Closes the file and drops the error of closing.</summary>
     public void Dispose()
     {
         _ = Win32.CloseHandle(Handle);
     }
 
+    /// <summary>Moves the position and returns the new one; before the start is <c>InvalidSeek</c> and a pipe or terminal is <c>Unseekable</c>.</summary>
     public Result<long, IoError> Seek(long offset, SeekOrigin origin)
     {
         if ((uint)origin > (uint)SeekOrigin.End)
@@ -118,6 +123,7 @@ public unsafe partial struct File
         return position;
     }
 
+    /// <summary>Deletes the file; a missing file succeeds.</summary>
     public static Result<Void, IoError> Delete(string path)
     {
         ushort* name = stackalloc ushort[WideText.Capacity];
@@ -134,8 +140,10 @@ public unsafe partial struct File
         return default;
     }
 
+    /// <summary>Returns whether <c>path</c> names an existing entry that is not a directory, following links; false on any error.</summary>
     public static bool Exists(string path) => GetStatus(path).TryGet(out FileStatus status, out _) && status.Kind != FileKind.Directory;
 
+    /// <summary>Returns the status of <c>path</c>, following links; a link to a missing target is <c>NotFound</c>.</summary>
     public static Result<FileStatus, IoError> GetStatus(string path)
     {
         ushort* name = stackalloc ushort[WideText.Capacity];
@@ -151,6 +159,7 @@ public unsafe partial struct File
         return opened.GetStatus();
     }
 
+    /// <summary>Moves the file <c>sourceFileName</c> to <c>destFileName</c>.</summary>
     public static Result<Void, IoError> Move(string sourceFileName, string destFileName)
     {
         ushort* source = stackalloc ushort[WideText.Capacity];
@@ -171,6 +180,7 @@ public unsafe partial struct File
         return default;
     }
 
+    /// <summary>Copies the file <c>sourceFileName</c> to <c>destFileName</c>.</summary>
     public static Result<Void, IoError> Copy(string sourceFileName, string destFileName)
     {
         ushort* source = stackalloc ushort[WideText.Capacity];
@@ -185,6 +195,7 @@ public unsafe partial struct File
         return default;
     }
 
+    /// <summary>Returns the status of the open file.</summary>
     public Result<FileStatus, IoError> GetStatus()
     {
         uint* information = stackalloc uint[InformationWords];

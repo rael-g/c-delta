@@ -44,54 +44,63 @@ public unsafe partial struct File
     private const int MarkLength = 3;
 
 #if OS_FREESTANDING
+    /// <summary>Opens <c>path</c> in <c>mode</c> with <c>access</c>; a combination the modes exclude, such as <c>Append</c> with read access, is illegal behavior.</summary>
     public static Result<File, IoError> Open(string path, FileMode mode, FileAccess access)
     {
         CompileError("File needs a POSIX system"u8);
         return default;
     }
 
+    /// <summary>Moves the position and returns the new one; before the start is <c>InvalidSeek</c> and a pipe or terminal is <c>Unseekable</c>.</summary>
     public Result<long, IoError> Seek(long offset, SeekOrigin origin)
     {
         CompileError("File needs a POSIX system"u8);
         return default;
     }
 
+    /// <summary>Returns the length of the file in bytes.</summary>
     public Result<long, IoError> Length()
     {
         CompileError("File needs a POSIX system"u8);
         return default;
     }
 
+    /// <summary>Opens <c>path</c> for reading.</summary>
     public static Result<File, IoError> OpenRead(string path)
     {
         CompileError("File needs a POSIX system"u8);
         return default;
     }
 
+    /// <summary>Creates or truncates <c>path</c> for writing.</summary>
     public static Result<File, IoError> Create(string path)
     {
         CompileError("File needs a POSIX system"u8);
         return default;
     }
 
+    /// <summary>Deletes the file; a missing file succeeds.</summary>
     public static Result<Void, IoError> Delete(string path)
     {
         CompileError("File needs a POSIX system"u8);
         return default;
     }
 
+    /// <summary>Reads the whole file into memory from <c>allocator</c>.</summary>
     public static Result<Span<byte>, IoError> ReadAllBytes(IAllocator allocator, string path)
     {
         CompileError("File needs a POSIX system"u8);
         return default;
     }
 
+    /// <summary>Reads the whole file as text into memory from <c>allocator</c>, leaving out a UTF-8 byte order mark; bytes that are not UTF-8 are <c>InvalidUtf8</c>.</summary>
     public static Result<string, IoError> ReadAllText(IAllocator allocator, string path)
     {
         CompileError("File needs a POSIX system"u8);
         return default;
     }
 
+    /// <summary>Creates or truncates <c>path</c> and writes <c>bytes</c>.</summary>
     public static Result<Void, IoError> WriteAllBytes(string path, ReadOnlySpan<byte> bytes)
     {
         CompileError("File needs a POSIX system"u8);
@@ -107,6 +116,7 @@ public unsafe partial struct File
     [DllImport("c")]
     private static extern long lseek(int descriptor, long offset, int origin);
 
+    /// <summary>Opens <c>path</c> in <c>mode</c> with <c>access</c>; a combination the modes exclude, such as <c>Append</c> with read access, is illegal behavior.</summary>
     public static Result<File, IoError> Open(string path, FileMode mode, FileAccess access)
     {
         RequireCompatible(mode, access);
@@ -114,6 +124,7 @@ public unsafe partial struct File
         return OpenWith(path, flags);
     }
 
+    /// <summary>Moves the position and returns the new one; before the start is <c>InvalidSeek</c> and a pipe or terminal is <c>Unseekable</c>.</summary>
     public Result<long, IoError> Seek(long offset, SeekOrigin origin)
     {
         if ((uint)origin > (uint)SeekOrigin.End)
@@ -143,16 +154,19 @@ public unsafe partial struct File
         return 0;
     }
 
+    /// <summary>Opens <c>path</c> for reading.</summary>
     public static Result<File, IoError> OpenRead(string path)
     {
         return OpenWith(path, ReadOnlyAccess);
     }
 
+    /// <summary>Creates or truncates <c>path</c> for writing.</summary>
     public static Result<File, IoError> Create(string path)
     {
         return OpenWith(path, WriteOnlyAccess | CreateFlag | TruncateFlag);
     }
 
+    /// <summary>Deletes the file; a missing file succeeds.</summary>
     public static Result<Void, IoError> Delete(string path)
     {
         byte* terminated = stackalloc byte[NativePath.Capacity];
@@ -191,6 +205,7 @@ public unsafe partial struct File
 #endif
 
 #if !OS_FREESTANDING
+    /// <summary>Returns the length of the file in bytes.</summary>
     public Result<long, IoError> Length()
     {
         long position = Seek(0, SeekOrigin.Current).Try();
@@ -219,6 +234,7 @@ public unsafe partial struct File
         }
     }
 
+    /// <summary>Reads the whole file into memory from <c>allocator</c>.</summary>
     public static Result<Span<byte>, IoError> ReadAllBytes(IAllocator allocator, string path)
     {
         File file = OpenRead(path).Try();
@@ -227,6 +243,7 @@ public unsafe partial struct File
         return file.ReadRest(allocator, length);
     }
 
+    /// <summary>Reads the whole file as text into memory from <c>allocator</c>, leaving out a UTF-8 byte order mark; bytes that are not UTF-8 are <c>InvalidUtf8</c>.</summary>
     public static Result<string, IoError> ReadAllText(IAllocator allocator, string path)
     {
         File file = OpenRead(path).Try();
@@ -294,6 +311,7 @@ public unsafe partial struct File
         return default;
     }
 
+    /// <summary>Creates or truncates <c>path</c> and writes <c>bytes</c>.</summary>
     public static Result<Void, IoError> WriteAllBytes(string path, ReadOnlySpan<byte> bytes)
     {
         File file = Create(path).Try();
@@ -302,5 +320,6 @@ public unsafe partial struct File
     }
 #endif
 
+    /// <summary>Creates or truncates <c>path</c> and writes <c>contents</c>, with no byte order mark.</summary>
     public static Result<Void, IoError> WriteAllText(string path, string contents) => WriteAllBytes(path, contents);
 }

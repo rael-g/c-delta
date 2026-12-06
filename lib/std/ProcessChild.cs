@@ -4,36 +4,47 @@ namespace Std;
 
 public unsafe partial struct Process : IDisposable
 {
+    /// <summary>The pipe to the child's standard input when redirected, otherwise the default file.</summary>
     public File StandardInput;
+    /// <summary>The pipe from the child's standard output when redirected, otherwise the default file.</summary>
     public File StandardOutput;
+    /// <summary>The pipe from the child's standard error when redirected, otherwise the default file.</summary>
     public File StandardError;
+    /// <summary>State of the implementation; not part of the contract.</summary>
     public int _id;
+    /// <summary>State of the implementation; not part of the contract.</summary>
     public int _exitCode;
+    /// <summary>State of the implementation; not part of the contract.</summary>
     public byte _state;
+    /// <summary>State of the implementation; not part of the contract.</summary>
     public nint _handle;
 
     private const byte Running = 1;
     private const byte Exited = 2;
 
 #if OS_FREESTANDING || OS_WASI
+    /// <summary>Starts the program of <c>startInfo</c> with <c>arguments</c>, searching <c>PATH</c> when the name has no separator; <c>allocator</c> is used only during the call.</summary>
     public static Result<Process, IoError> Start(IAllocator allocator, in ProcessStartInfo startInfo, ReadOnlySpan<string> arguments)
     {
         CompileError("Process.Start needs a POSIX system"u8);
         return default;
     }
 
+    /// <summary>Waits until the child ends.</summary>
     public Result<Void, IoError> WaitForExit()
     {
         CompileError("Process.Start needs a POSIX system"u8);
         return default;
     }
 
+    /// <summary>Ends the child by force.</summary>
     public Result<Void, IoError> Kill()
     {
         CompileError("Process.Start needs a POSIX system"u8);
         return default;
     }
 
+    /// <summary>Closes the pipes and the handle without waiting for the child.</summary>
     public void Dispose()
     {
         CompileError("Process.Start needs a POSIX system"u8);
@@ -95,6 +106,7 @@ public unsafe partial struct Process : IDisposable
     [DllImport("c")]
     private static extern int close(int descriptor);
 
+    /// <summary>Starts the program of <c>startInfo</c> with <c>arguments</c>, searching <c>PATH</c> when the name has no separator; <c>allocator</c> is used only during the call.</summary>
     public static Result<Process, IoError> Start(IAllocator allocator, in ProcessStartInfo startInfo, ReadOnlySpan<string> arguments)
     {
         nuint table = (nuint)(arguments.Length + ArgvExtra) * (nuint)sizeof(nint);
@@ -137,6 +149,7 @@ public unsafe partial struct Process : IDisposable
         }
     }
 
+    /// <summary>Waits until the child ends.</summary>
     public Result<Void, IoError> WaitForExit()
     {
         RequireStarted();
@@ -161,6 +174,7 @@ public unsafe partial struct Process : IDisposable
         return default;
     }
 
+    /// <summary>Ends the child by force.</summary>
     public Result<Void, IoError> Kill()
     {
         RequireStarted();
@@ -172,6 +186,7 @@ public unsafe partial struct Process : IDisposable
         return default;
     }
 
+    /// <summary>Closes the pipes and the handle without waiting for the child.</summary>
     public void Dispose()
     {
         Release(ref StandardInput);
@@ -349,12 +364,14 @@ public unsafe partial struct Process : IDisposable
     }
 #endif
 
+    /// <summary>Returns the identifier of the child.</summary>
     public int Id()
     {
         RequireStarted();
         return _id;
     }
 
+    /// <summary>Returns the exit code of the child, 128 plus the signal when a signal ended it; calling it before <c>WaitForExit</c> has succeeded is illegal behavior.</summary>
     public int ExitCode()
     {
         if (_state != Exited)

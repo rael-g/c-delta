@@ -23,6 +23,7 @@ public unsafe partial struct Process
     private const ushort Space = ' ';
     private const ushort Tab = '\t';
 
+    /// <summary>Starts the program of <c>startInfo</c> with <c>arguments</c>, searching <c>PATH</c> when the name has no separator; <c>allocator</c> is used only during the call.</summary>
     public static Result<Process, IoError> Start(IAllocator allocator, in ProcessStartInfo startInfo, ReadOnlySpan<string> arguments)
     {
         ReadOnlySpan<byte> file = startInfo.FileName;
@@ -68,6 +69,7 @@ public unsafe partial struct Process
         }
     }
 
+    /// <summary>Waits until the child ends.</summary>
     public Result<Void, IoError> WaitForExit()
     {
         RequireStarted();
@@ -87,6 +89,7 @@ public unsafe partial struct Process
         return default;
     }
 
+    /// <summary>Ends the child by force.</summary>
     public Result<Void, IoError> Kill()
     {
         RequireStarted();
@@ -102,6 +105,7 @@ public unsafe partial struct Process
         return default;
     }
 
+    /// <summary>Closes the pipes and the handle without waiting for the child.</summary>
     public void Dispose()
     {
         Release(ref StandardInput);

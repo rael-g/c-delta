@@ -1,12 +1,18 @@
 namespace Std;
 
+/// <summary>A reader that buffers another reader in memory the caller gives.</summary>
 public struct BufferedReader<T> : IReader where T : IReader
 {
+    /// <summary>The reader that is buffered.</summary>
     public T Inner;
+    /// <summary>State of the implementation; not part of the contract.</summary>
     public Span<byte> _buffer;
+    /// <summary>State of the implementation; not part of the contract.</summary>
     public int _start;
+    /// <summary>State of the implementation; not part of the contract.</summary>
     public int _end;
 
+    /// <summary>Buffers <c>inner</c> in <c>buffer</c>.</summary>
     public BufferedReader(T inner, Span<byte> buffer)
     {
         Inner = inner;
@@ -15,6 +21,7 @@ public struct BufferedReader<T> : IReader where T : IReader
         _end = 0;
     }
 
+    /// <summary>Reads up to <c>buffer.Length</c> bytes, from the buffer first, and returns the count, 0 only at the end of the stream.</summary>
     public Result<int> Read(Span<byte> buffer)
     {
         if (buffer.Length == 0)
@@ -44,6 +51,7 @@ public struct BufferedReader<T> : IReader where T : IReader
         return count;
     }
 
+    /// <summary>Returns the next line without its terminator as a view of the buffer, valid until the next read, or null at the end of the stream; <c>StreamTooLong</c> when the buffer fills, <c>InvalidUtf8</c> for a line that is not UTF-8.</summary>
     public Result<string?> ReadLine()
     {
         int scanned = 0;
@@ -119,6 +127,7 @@ public struct BufferedReader<T> : IReader where T : IReader
         _end = kept;
     }
 
+    /// <summary>Reads until <c>buffer</c> is full, or fails with <c>EndOfStream</c> before that.</summary>
     public Result ReadExactly(Span<byte> buffer)
     {
         int filled = 0;

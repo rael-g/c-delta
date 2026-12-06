@@ -1,5 +1,6 @@
 namespace Std;
 
+/// <summary>Operations on paths that allocate nothing, except <c>Combine</c>.</summary>
 public static class Path
 {
     private const int None = -1;
@@ -14,12 +15,14 @@ public static class Path
     private const byte Preferred = Slash;
 #endif
 
+    /// <summary>Returns the last component of <c>path</c>, as a view of it.</summary>
     public static string GetFileName(string path)
     {
         ReadOnlySpan<byte> bytes = path;
         return Utf8.Trusted(bytes.Slice(NameStart(bytes)));
     }
 
+    /// <summary>Returns the last component of <c>path</c> without its extension, as a view of it.</summary>
     public static string GetFileNameWithoutExtension(string path)
     {
         ReadOnlySpan<byte> bytes = path;
@@ -28,6 +31,7 @@ public static class Path
         return Utf8.Trusted(dot == None ? name : name.Slice(0, dot));
     }
 
+    /// <summary>Returns the extension of the last component of <c>path</c>, with its dot, as a view of it, or an empty text when there is none.</summary>
     public static string GetExtension(string path)
     {
         ReadOnlySpan<byte> bytes = path;
@@ -36,6 +40,7 @@ public static class Path
         return dot == None || dot == name.Length - 1 ? "" : Utf8.Trusted(name.Slice(dot));
     }
 
+    /// <summary>Returns the part of <c>path</c> before its last component, as a view of it, or null when there is none.</summary>
     public static string? GetDirectoryName(string path)
     {
         ReadOnlySpan<byte> bytes = path;
@@ -54,11 +59,13 @@ public static class Path
         return Utf8.Trusted(bytes.Slice(0, end));
     }
 
+    /// <summary>Returns whether <c>path</c> is rooted.</summary>
     public static bool IsPathRooted(string path)
     {
         return RootLength(path) > 0;
     }
 
+    /// <summary>Joins <c>path1</c> and <c>path2</c> with the platform's separator, unless one is already there, into memory from <c>allocator</c>; a rooted <c>path2</c> replaces <c>path1</c>.</summary>
     public static Result<string, AllocError> Combine(IAllocator allocator, string path1, string path2)
     {
         ReadOnlySpan<byte> first = path1;

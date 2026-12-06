@@ -1,20 +1,24 @@
 namespace Std;
 
+/// <summary>Operations on directories.</summary>
 public static unsafe partial class Directory
 {
 #if OS_FREESTANDING
+    /// <summary>Creates the directory and its missing parents; an existing directory is accepted.</summary>
     public static Result<Void, IoError> CreateDirectory(string path)
     {
         CompileError("Directory needs a POSIX system"u8);
         return default;
     }
 
+    /// <summary>Returns the current directory as text from <c>allocator</c>.</summary>
     public static Result<string, IoError> GetCurrentDirectory(IAllocator allocator)
     {
         CompileError("Directory needs a POSIX system"u8);
         return default;
     }
 
+    /// <summary>Makes <c>path</c> the current directory.</summary>
     public static Result<Void, IoError> SetCurrentDirectory(string path)
     {
         CompileError("Directory needs a POSIX system"u8);
@@ -39,6 +43,7 @@ public static unsafe partial class Directory
     [DllImport("c")]
     private static extern byte* getcwd(byte* buffer, nuint size);
 
+    /// <summary>Creates the directory and its missing parents; an existing directory is accepted.</summary>
     public static Result<Void, IoError> CreateDirectory(string path)
     {
         byte* terminated = stackalloc byte[NativePath.Capacity];
@@ -58,6 +63,7 @@ public static unsafe partial class Directory
         return Make(terminated);
     }
 
+    /// <summary>Returns the current directory as text from <c>allocator</c>.</summary>
     public static Result<string, IoError> GetCurrentDirectory(IAllocator allocator)
     {
         byte* buffer = stackalloc byte[NativePath.Capacity];
@@ -75,6 +81,7 @@ public static unsafe partial class Directory
         return Utf8.Trusted(copy);
     }
 
+    /// <summary>Makes <c>path</c> the current directory.</summary>
     public static Result<Void, IoError> SetCurrentDirectory(string path)
     {
         byte* terminated = stackalloc byte[NativePath.Capacity];

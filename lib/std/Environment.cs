@@ -1,8 +1,10 @@
 namespace Std;
 
+/// <summary>Access to the environment of the process.</summary>
 public static unsafe partial class Environment
 {
 #if OS_FREESTANDING
+    /// <summary>Returns a copy of the value of <c>variable</c> from <c>allocator</c>, or null when it is not set.</summary>
     public static Result<string?, AllocError> GetEnvironmentVariable(IAllocator allocator, string variable)
     {
         CompileError("Environment needs a POSIX system"u8);
@@ -12,6 +14,7 @@ public static unsafe partial class Environment
     [DllImport("c")]
     private static extern byte* getenv(byte* name);
 
+    /// <summary>Returns a copy of the value of <c>variable</c> from <c>allocator</c>, or null when it is not set.</summary>
     public static Result<string?, AllocError> GetEnvironmentVariable(IAllocator allocator, string variable)
     {
         ReadOnlySpan<byte> name = variable;

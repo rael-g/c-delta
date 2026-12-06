@@ -1,11 +1,16 @@
 namespace Std;
 
+/// <summary>A writer that buffers another writer in memory the caller gives.</summary>
 public struct BufferedWriter<T> : IWriter where T : IWriter
 {
+    /// <summary>The writer that is buffered.</summary>
     public T Inner;
+    /// <summary>State of the implementation; not part of the contract.</summary>
     public Span<byte> _buffer;
+    /// <summary>State of the implementation; not part of the contract.</summary>
     public int _used;
 
+    /// <summary>Buffers <c>inner</c> in <c>buffer</c>.</summary>
     public BufferedWriter(T inner, Span<byte> buffer)
     {
         Inner = inner;
@@ -13,6 +18,7 @@ public struct BufferedWriter<T> : IWriter where T : IWriter
         _used = 0;
     }
 
+    /// <summary>Buffers <c>buffer</c>, writing to the inner writer only when the buffer is full.</summary>
     public Result Write(ReadOnlySpan<byte> buffer)
     {
         if (_buffer.Length == 0)
@@ -47,6 +53,7 @@ public struct BufferedWriter<T> : IWriter where T : IWriter
         return default;
     }
 
+    /// <summary>Writes the buffered bytes to the inner writer and flushes it.</summary>
     public Result Flush()
     {
         Drain().Try();

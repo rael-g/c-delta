@@ -1,22 +1,27 @@
 namespace Std;
 
+/// <summary>An unbuffered open file, a reader and a writer; it must be disposed.</summary>
 public unsafe partial struct File : IReader, IWriter, IDisposable
 {
+    /// <summary>The file descriptor or the Win32 handle.</summary>
     public nint Handle;
 
 #if OS_FREESTANDING
+    /// <summary>Reads up to <c>buffer.Length</c> bytes and returns the count, 0 only at the end of the file or for an empty buffer.</summary>
     public Result<int> Read(Span<byte> buffer)
     {
         CompileError("File needs a POSIX system"u8);
         return 0;
     }
 
+    /// <summary>Writes the whole buffer or fails.</summary>
     public Result Write(ReadOnlySpan<byte> buffer)
     {
         CompileError("File needs a POSIX system"u8);
         return default;
     }
 
+    /// <summary>Closes the file and drops the error of closing.</summary>
     public void Dispose()
     {
         CompileError("File needs a POSIX system"u8);
@@ -82,6 +87,7 @@ public unsafe partial struct File : IReader, IWriter, IDisposable
         return default;
     }
 
+    /// <summary>Closes the file and drops the error of closing.</summary>
     public void Dispose()
     {
         _ = close((int)Handle);
@@ -89,11 +95,13 @@ public unsafe partial struct File : IReader, IWriter, IDisposable
 #endif
 
 #if !OS_FREESTANDING
+    /// <summary>Reads up to <c>buffer.Length</c> bytes and returns the count, 0 only at the end of the file or for an empty buffer.</summary>
     public Result<int> Read(Span<byte> buffer)
     {
         return Receive(buffer).Try();
     }
 
+    /// <summary>Writes the whole buffer or fails.</summary>
     public Result Write(ReadOnlySpan<byte> buffer)
     {
         Send(buffer).Try();
@@ -101,6 +109,7 @@ public unsafe partial struct File : IReader, IWriter, IDisposable
     }
 #endif
 
+    /// <summary>Reads until the buffer is full, or fails with <c>EndOfStream</c> before that.</summary>
     public Result ReadExactly(Span<byte> buffer)
     {
         int filled = 0;
@@ -118,6 +127,7 @@ public unsafe partial struct File : IReader, IWriter, IDisposable
         return default;
     }
 
+    /// <summary>Does nothing; a file is unbuffered.</summary>
     public Result Flush()
     {
         return default;

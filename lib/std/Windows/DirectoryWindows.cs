@@ -13,6 +13,7 @@ public static unsafe partial class Directory
     private const ushort Dot = '.';
     private const int PatternLength = 2;
 
+    /// <summary>Creates the directory and its missing parents; an existing directory is accepted.</summary>
     public static Result<Void, IoError> CreateDirectory(string path)
     {
         ushort* name = stackalloc ushort[WideText.Capacity];
@@ -38,6 +39,7 @@ public static unsafe partial class Directory
         return Make(name);
     }
 
+    /// <summary>Returns the current directory as text from <c>allocator</c>.</summary>
     public static Result<string, IoError> GetCurrentDirectory(IAllocator allocator)
     {
         ushort* name = stackalloc ushort[WideText.Capacity];
@@ -55,6 +57,7 @@ public static unsafe partial class Directory
         return copy;
     }
 
+    /// <summary>Makes <c>path</c> the current directory.</summary>
     public static Result<Void, IoError> SetCurrentDirectory(string path)
     {
         ushort* name = stackalloc ushort[WideText.Capacity];
@@ -67,8 +70,10 @@ public static unsafe partial class Directory
         return default;
     }
 
+    /// <summary>Returns whether <c>path</c> is a directory, false on any error.</summary>
     public static bool Exists(string path) => File.GetStatus(path).TryGet(out FileStatus status, out _) && status.Kind == FileKind.Directory;
 
+    /// <summary>Opens the entries of the directory at <c>path</c>.</summary>
     public static Result<Enumerator, IoError> EnumerateFileSystemEntries(string path)
     {
         ushort* name = stackalloc ushort[WideText.Capacity];
@@ -93,6 +98,7 @@ public static unsafe partial class Directory
         return entries;
     }
 
+    /// <summary>Deletes the directory, with its contents when <c>recursive</c>; a link is removed and not followed.</summary>
     public static Result<Void, IoError> Delete(string path, bool recursive)
     {
         ushort* name = stackalloc ushort[WideText.Capacity];
@@ -227,13 +233,19 @@ public static unsafe partial class Directory
         }
     }
 
+    /// <summary>The entries of a directory, read one by one with <c>Next</c>; it is not a <c>foreach</c> enumerator.</summary>
     public unsafe struct Enumerator : IDisposable
     {
+        /// <summary>State of the implementation; not part of the contract.</summary>
         public nint _search;
+        /// <summary>State of the implementation; not part of the contract.</summary>
         public bool _waiting;
+        /// <summary>State of the implementation; not part of the contract.</summary>
         public fixed uint _found[148];
+        /// <summary>State of the implementation; not part of the contract.</summary>
         public fixed byte _name[780];
 
+        /// <summary>Returns the next entry, or null at the end, skipping <c>.</c> and <c>..</c>; the name is valid until the next call.</summary>
         public Result<DirectoryEntry?, IoError> Next()
         {
             fixed (uint* found = _found)
@@ -279,6 +291,7 @@ public static unsafe partial class Directory
             }
         }
 
+        /// <summary>Closes the directory.</summary>
         public void Dispose()
         {
             _ = Win32.FindClose(_search);
