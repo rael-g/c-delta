@@ -55,7 +55,7 @@ exposes them under its own name.
 | flexible array member | omitted; the struct gets `[CFlexible("name", typeof(T))]` and the std helper `CInterop.Flexible<TStruct, TElement>` reaches the elements |
 | enum | `public enum` with the underlying type clang reports, non-exhaustive; constants with their values |
 | `typedef` of a struct, union or enum | the record takes the typedef name; the tag name, if different, is recorded in `[CName]` |
-| other `typedef` | replaced by its underlying type everywhere |
+| other `typedef` | replaced by its underlying type everywhere; one that no declaration uses imports nothing |
 | object-like macro evaluating to an integer, float, character or string constant | `public const` with the C type of the expression |
 | object-like macro evaluating to a constant address: an integer constant cast to a pointer, possibly offset | `[CMacro] public static readonly` field of the pointer type; reading it emits the macro, writing it is a compile error as for any `readonly` field, and taking its address or a `ref` to it is `CD6012`, since a macro has no address |
 | other object-like macro | skipped |
