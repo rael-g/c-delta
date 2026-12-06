@@ -272,6 +272,20 @@ architecture and OS from the .NET runtime; on Linux the ABI is `musl` when a fil
 | 2 | `x86_64-linux-musl`, `aarch64-macos-none`, `x86_64-windows-msvc`, `wasm32-wasi-musl` | built by CI on every change, tests executed when a runner exists |
 | 3 | `*-freestanding-none` and the embedded targets | built by CI |
 
+### Hosts
+
+`cdc` and the SDK run on three hosts, each with a CI runner of its OS that runs on every change
+and on demand:
+
+| Host | Native target | CI on that host |
+|---|---|---|
+| Linux on `x86_64` | `x86_64-linux-gnu` | the full CI, cross targets and their runners included |
+| Windows on `x86_64` | `x86_64-windows-gnu` | the build of the compiler, the conformance suite and the std's tests for the native target, the `sdk` end to end case |
+| macOS on `aarch64` | `aarch64-macos-none` | the same as Windows |
+
+A target runner such as wine or an emulator executes programs for a target from the Linux host; it
+does not run `cdc` on that OS, so it validates the generated program and not the host.
+
 ## Before the SDK package
 
 Until M7 the SDK exists only as files in `sdk/CDelta.Sdk/Sdk/`. From the first step of M7 the

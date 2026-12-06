@@ -211,9 +211,14 @@ In this order, each step tested by the ones before it:
    of the spike in the repository as `src/CDelta.Roslyn` and the end to end case `roslyn` (D251,
    D256), with the functions of the spike: `cdr_open`, `cdr_change`, `cdr_diagnostics` of the whole
    package, `cdr_ir`, `cdr_free` and `cdr_close`.
+9. The CI runners of the Windows and macOS hosts
+   ([compiler/driver-toolchain-sdk.md](compiler/driver-toolchain-sdk.md#hosts), D266), with the
+   joined streams of a test under `cmd.exe`.
 
 Accepted when: `sdk` and `cross` end to end cases pass; the std's tests pass in all modes on every
-tier 1 target, the aarch64 and Windows ones under their runners from a Linux host; a sample project
+tier 1 target, the aarch64 and Windows ones under their runners from a Linux host; the CI of the
+Windows and macOS hosts of
+[compiler/driver-toolchain-sdk.md](compiler/driver-toolchain-sdk.md#hosts) passes; a sample project
 opens in VS Code with completion from the C# language server and CΔ diagnostics from `cdc lsp`, the
 IDE loading no assembly of CΔ; a sample whose hook generates the members of a partial struct from a
 `CDeltaInput` file builds, shows those members in the IDE, and reports a diagnostic of a second hook

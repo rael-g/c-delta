@@ -1114,6 +1114,14 @@ Decoding the scalar statements and embedding files as one constant brought the U
 5.2 s to about 2.2 s, under the budget of M7, so the rest of the form belongs to the build speed
 arc, where a comptime stress program measures it.
 
+**D266. `cdc` is validated on each host it runs on by a CI runner of that OS.** Wine and emulators
+execute the programs built for a target from the Linux host, which validates the generated code but
+never runs `cdc`, the SDK or the processes they start on Windows or macOS. Each host gets a runner
+that builds the compiler and runs the conformance suite, the std's tests and the `sdk` end to end
+case for its native target, on every change and on demand. A macOS virtual machine outside Apple
+hardware is not an option under Apple's license, and a local Windows machine is only for debugging
+what the runner reports.
+
 ## Repository
 
 **D201. Documents and code are in English.**
