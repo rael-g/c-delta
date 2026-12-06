@@ -2,8 +2,10 @@ using System.Numerics;
 
 namespace Std;
 
+/// <summary>Integer arithmetic that reports overflow as an error value.</summary>
 public static class Checked
 {
+    /// <summary>Returns <c>left</c> plus <c>right</c>, or <c>Overflow</c> when it does not fit.</summary>
     public static Result<T, MathError> Add<T>(T left, T right) where T : IBinaryInteger<T>
     {
         if (Unsafe.SizeOf<T>() == WideChecked.Width)
@@ -24,6 +26,7 @@ public static class Checked
         return total < first ? MathError.Overflow : Integers.FromUnsigned<T>(total);
     }
 
+    /// <summary>Returns <c>left</c> minus <c>right</c>, or <c>Overflow</c> when it does not fit.</summary>
     public static Result<T, MathError> Subtract<T>(T left, T right) where T : IBinaryInteger<T>
     {
         if (Unsafe.SizeOf<T>() == WideChecked.Width)
@@ -44,6 +47,7 @@ public static class Checked
         return second > first ? MathError.Overflow : Integers.FromUnsigned<T>(unchecked(first - second));
     }
 
+    /// <summary>Returns <c>left</c> times <c>right</c>, or <c>Overflow</c> when it does not fit.</summary>
     public static Result<T, MathError> Multiply<T>(T left, T right) where T : IBinaryInteger<T>
     {
         if (Unsafe.SizeOf<T>() == WideChecked.Width)
@@ -76,6 +80,7 @@ public static class Checked
         return first != 0 && result / first != second ? MathError.Overflow : Integers.FromUnsigned<T>(result);
     }
 
+    /// <summary>Returns the negation of <c>value</c>, or <c>Overflow</c> when it does not fit.</summary>
     public static Result<T, MathError> Negate<T>(T value) where T : IBinaryInteger<T>
     {
         if (Unsafe.SizeOf<T>() == WideChecked.Width)
@@ -92,6 +97,7 @@ public static class Checked
         return Integers.Unsigned(value) != 0 ? MathError.Overflow : value;
     }
 
+    /// <summary>Returns <c>value</c> as a <c>TResult</c>, or <c>Overflow</c> when it does not fit.</summary>
     public static Result<TResult, MathError> Convert<TResult, T>(T value)
         where TResult : IBinaryInteger<TResult> where T : IBinaryInteger<T>
     {

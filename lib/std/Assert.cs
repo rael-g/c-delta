@@ -3,18 +3,24 @@ using System.Diagnostics;
 
 namespace Std;
 
+/// <summary>The error a failed assertion returns.</summary>
 public enum AssertError
 {
+    /// <summary>An assertion did not hold; its message was written to standard error.</summary>
     Failed,
 }
 
+/// <summary>Assertions for tests; each returns an error when it fails, after writing its message to standard error, and is hidden from stack traces.</summary>
 [StackTraceHidden]
 public static class Assert
 {
+    /// <summary>Fails unless <c>condition</c> is true.</summary>
     public static Result True(bool condition) => condition ? default : Report("expected true"u8, ""u8, ""u8, ""u8);
 
+    /// <summary>Fails unless <c>condition</c> is false.</summary>
     public static Result False(bool condition) => condition ? Report("expected false"u8, ""u8, ""u8, ""u8) : default;
 
+    /// <summary>Fails unless <c>expected</c> equals <c>actual</c> by the std's equality.</summary>
     [CompileErrorAtCaller]
     public static Result Equal<T>(T expected, T actual)
     {
@@ -27,6 +33,7 @@ public static class Assert
         return Fail(AssertError.Failed);
     }
 
+    /// <summary>Fails when <c>expected</c> equals <c>actual</c> by the std's equality.</summary>
     [CompileErrorAtCaller]
     public static Result NotEqual<T>(T expected, T actual)
     {
@@ -39,6 +46,7 @@ public static class Assert
         return Fail(AssertError.Failed);
     }
 
+    /// <summary>Fails unless <c>value</c> is null.</summary>
     [CompileErrorAtCaller]
     public static Result Null<T>(T? value) where T : struct
     {
@@ -51,6 +59,7 @@ public static class Assert
         return Fail(AssertError.Failed);
     }
 
+    /// <summary>Returns the value of <c>value</c>, or fails when it is null.</summary>
     public static Result<T> NotNull<T>(T? value) where T : struct
     {
         if (value is not { } present)
@@ -62,12 +71,15 @@ public static class Assert
         return present;
     }
 
+    /// <summary>Fails unless <c>result</c> is the error <c>expected</c>.</summary>
     public static Result Error(Error expected, Result result) =>
         result.IsError ? SameError(expected.Name, result.Error.Name) : ExpectedError(expected.Name);
 
+    /// <summary>Fails unless <c>result</c> is the error <c>expected</c>.</summary>
     public static Result Error<T>(Error expected, Result<T> result) =>
         result.IsError ? SameError(expected.Name, result.Error.Name) : ExpectedError(expected.Name);
 
+    /// <summary>Fails unless <c>result</c> is the error <c>expected</c>.</summary>
     public static Result Error<T, E>(E expected, Result<T, E> result) where E : struct, Enum
     {
         Error wanted = Fail(expected);
@@ -80,6 +92,7 @@ public static class Assert
         return SameError(wanted.Name, got.Name);
     }
 
+    /// <summary>Returns the payload of <c>result</c>, or fails when it is an error.</summary>
     public static Result<T> Ok<T, E>(Result<T, E> result) where E : struct, Enum
     {
         if (result.IsError)
@@ -92,9 +105,11 @@ public static class Assert
         return result.Value;
     }
 
+    /// <summary>Fails when <c>result</c> is an error.</summary>
     public static Result Ok(Result result) =>
         result.IsError ? Report("expected ok, got error "u8, result.Error.Name, ""u8, ""u8) : default;
 
+    /// <summary>Returns the payload of <c>result</c>, or fails when it is an error.</summary>
     public static Result<T> Ok<T>(Result<T> result)
     {
         if (result.IsError)

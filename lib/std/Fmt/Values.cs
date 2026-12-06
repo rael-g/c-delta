@@ -32,6 +32,7 @@ internal static unsafe class Values
 
     private delegate bool Validator(ReadOnlySpan<byte> format);
 
+    /// <summary>Formats <c>value</c> into <c>sink</c> with <c>alignment</c> and <c>format</c>; the interpolated string handlers call it.</summary>
     [CompileErrorAtCaller]
     public static void Append<T>(ref _FmtSink sink, T value, int alignment, [Comptime] ReadOnlySpan<byte> format)
     {

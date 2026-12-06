@@ -3,16 +3,21 @@ using System.Text;
 
 namespace Std;
 
+/// <summary>A growable text buffer over an allocator; it is a writer and must be disposed.</summary>
 public unsafe struct StringBuilder : IWriter, IDisposable
 {
+    /// <summary>State of the implementation; not part of the contract.</summary>
     public IAllocator _allocator;
+    /// <summary>State of the implementation; not part of the contract.</summary>
     public Span<byte> _bytes;
+    /// <summary>State of the implementation; not part of the contract.</summary>
     public int _length;
 
     private const int LongestRune = 4;
     private const int ContinuationMask = 0xC0;
     private const int ContinuationTag = 0x80;
 
+    /// <summary>Makes an empty builder that allocates from <c>allocator</c>.</summary>
     public StringBuilder(IAllocator allocator)
     {
         _allocator = allocator;
@@ -20,12 +25,16 @@ public unsafe struct StringBuilder : IWriter, IDisposable
         _length = 0;
     }
 
+    /// <summary>Returns the length of the text in bytes.</summary>
     public readonly int Length() => _length;
 
+    /// <summary>Returns the number of bytes held before the builder grows.</summary>
     public readonly int Capacity() => _bytes.Length;
 
+    /// <summary>Returns the text as a view, valid until the next change.</summary>
     public readonly string AsString() => Utf8.Trusted(_bytes.Slice(0, _length));
 
+    /// <summary>Reserves room for <c>capacity</c> bytes and returns the capacity reached, or <c>OutOfMemory</c>.</summary>
     public Result<int, AllocError> EnsureCapacity(int capacity)
     {
         if (capacity > _bytes.Length)
@@ -43,6 +52,7 @@ public unsafe struct StringBuilder : IWriter, IDisposable
         return _bytes.Length;
     }
 
+    /// <summary>Appends <c>value</c>; panics when memory runs out.</summary>
     [AllocationPanic]
     public void Append(string value)
     {
@@ -52,6 +62,7 @@ public unsafe struct StringBuilder : IWriter, IDisposable
         }
     }
 
+    /// <summary>Appends <c>value</c> as UTF-8; panics when memory runs out.</summary>
     [AllocationPanic]
     public void Append(Rune value)
     {
@@ -63,6 +74,7 @@ public unsafe struct StringBuilder : IWriter, IDisposable
         }
     }
 
+    /// <summary>Appends an interpolated string; panics when memory runs out or a formatter fails.</summary>
     [AllocationPanic]
     public void Append([InterpolatedStringHandlerArgument("")] ref AppendInterpolatedStringHandler handler)
     {
@@ -78,9 +90,11 @@ public unsafe struct StringBuilder : IWriter, IDisposable
         }
     }
 
+    /// <summary>Appends a newline; panics when memory runs out.</summary>
     [AllocationPanic]
     public void AppendLine() => Append("\n");
 
+    /// <summary>Appends <c>value</c> and a newline; panics when memory runs out.</summary>
     [AllocationPanic]
     public void AppendLine(string value)
     {
@@ -88,6 +102,7 @@ public unsafe struct StringBuilder : IWriter, IDisposable
         AppendLine();
     }
 
+    /// <summary>Inserts <c>value</c> at the byte offset <c>index</c>; panics when memory runs out.</summary>
     [AllocationPanic]
     public void Insert(int index, string value)
     {
@@ -98,6 +113,7 @@ public unsafe struct StringBuilder : IWriter, IDisposable
         }
     }
 
+    /// <summary>Replaces every occurrence of <c>oldValue</c> with <c>newValue</c>; panics when memory runs out.</summary>
     [AllocationPanic]
     public void Replace(string oldValue, string newValue)
     {
@@ -147,6 +163,7 @@ public unsafe struct StringBuilder : IWriter, IDisposable
         _length = length;
     }
 
+    /// <summary>Removes <c>length</c> bytes from <c>startIndex</c>.</summary>
     public void Remove(int startIndex, int length)
     {
         if (length < 0 || startIndex < 0 || length > _length - startIndex)
@@ -164,11 +181,13 @@ public unsafe struct StringBuilder : IWriter, IDisposable
         _length -= length;
     }
 
+    /// <summary>Removes the text and keeps the memory.</summary>
     public void Clear()
     {
         _length = 0;
     }
 
+    /// <summary>Appends <c>buffer</c>, or returns <c>OutOfMemory</c>.</summary>
     public Result Write(ReadOnlySpan<byte> buffer)
     {
         if (!Splice(_length, 0, buffer))
@@ -179,8 +198,10 @@ public unsafe struct StringBuilder : IWriter, IDisposable
         return default;
     }
 
+    /// <summary>Does nothing; the builder holds its text.</summary>
     public Result Flush() => default;
 
+    /// <summary>Gives the memory back to the allocator.</summary>
     public void Dispose()
     {
         Mem.FreeSpan<byte>(_allocator, _bytes);
@@ -188,22 +209,27 @@ public unsafe struct StringBuilder : IWriter, IDisposable
         _length = 0;
     }
 
+    /// <summary>The handler that formats an interpolated string into a builder.</summary>
     [InterpolatedStringHandler]
     public struct AppendInterpolatedStringHandler
     {
+        /// <summary>State of the implementation; not part of the contract.</summary>
         public _FmtSink _sink;
 
+        /// <summary>Makes a handler that appends to <c>stringBuilder</c>.</summary>
         public AppendInterpolatedStringHandler(int literalLength, int formattedCount, in StringBuilder stringBuilder)
         {
             _sink = _FmtSink.ToWriter(Interface<IWriter>.Of(ref Unsafe.AsRef(in stringBuilder)));
         }
 
+        /// <summary>Appends the literal <c>value</c>; returns false once a write has failed.</summary>
         public bool AppendLiteral(string value)
         {
             _sink.Append(value);
             return Written();
         }
 
+        /// <summary>Appends <c>value</c> formatted without specifier; returns false once a write has failed.</summary>
         [CompileErrorAtCaller]
         public bool AppendFormatted<T>(T value)
         {
@@ -211,6 +237,7 @@ public unsafe struct StringBuilder : IWriter, IDisposable
             return Written();
         }
 
+        /// <summary>Appends <c>value</c> formatted with the constant specifier <c>format</c>; returns false once a write has failed.</summary>
         [CompileErrorAtCaller]
         public bool AppendFormatted<T>(T value, [Comptime] ReadOnlySpan<byte> format)
         {
@@ -218,6 +245,7 @@ public unsafe struct StringBuilder : IWriter, IDisposable
             return Written();
         }
 
+        /// <summary>Appends <c>value</c> padded with spaces to <c>alignment</c> characters, on the left when positive and on the right when negative; returns false once a write has failed.</summary>
         [CompileErrorAtCaller]
         public bool AppendFormatted<T>(T value, int alignment)
         {
@@ -225,6 +253,7 @@ public unsafe struct StringBuilder : IWriter, IDisposable
             return Written();
         }
 
+        /// <summary>Appends <c>value</c> formatted with the constant specifier <c>format</c> and padded to <c>alignment</c>; returns false once a write has failed.</summary>
         [CompileErrorAtCaller]
         public bool AppendFormatted<T>(T value, int alignment, [Comptime] ReadOnlySpan<byte> format)
         {
@@ -232,6 +261,7 @@ public unsafe struct StringBuilder : IWriter, IDisposable
             return Written();
         }
 
+        /// <summary>Writes what is left to the builder and returns the first error.</summary>
         public Result Finish() => _sink.Finish();
 
         private bool Written()

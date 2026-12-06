@@ -2,22 +2,27 @@ using System.Runtime.CompilerServices;
 
 namespace Std;
 
+/// <summary>The interpolated string handler that formats to standard output.</summary>
 [InterpolatedStringHandler]
 public struct ConsoleHandler
 {
+    /// <summary>State of the implementation; not part of the contract.</summary>
     public _FmtSink _sink;
 
+    /// <summary>Makes a handler that formats to standard output.</summary>
     public ConsoleHandler(int literalLength, int formattedCount)
     {
         _sink = _FmtSink.ToStream(Console.OpenStandardOutput());
     }
 
+    /// <summary>Appends the literal <c>value</c>; returns false once a write has failed.</summary>
     public bool AppendLiteral(string value)
     {
         _sink.Append(value);
         return _sink.Succeeding();
     }
 
+    /// <summary>Appends <c>value</c> formatted without specifier; returns false once a write has failed.</summary>
     [CompileErrorAtCaller]
     public bool AppendFormatted<T>(T value)
     {
@@ -25,6 +30,7 @@ public struct ConsoleHandler
         return _sink.Succeeding();
     }
 
+    /// <summary>Appends <c>value</c> formatted with the constant specifier <c>format</c>; returns false once a write has failed.</summary>
     [CompileErrorAtCaller]
     public bool AppendFormatted<T>(T value, [Comptime] ReadOnlySpan<byte> format)
     {
@@ -32,6 +38,7 @@ public struct ConsoleHandler
         return _sink.Succeeding();
     }
 
+    /// <summary>Appends <c>value</c> padded with spaces to <c>alignment</c> characters, on the left when positive and on the right when negative; returns false once a write has failed.</summary>
     [CompileErrorAtCaller]
     public bool AppendFormatted<T>(T value, int alignment)
     {
@@ -39,6 +46,7 @@ public struct ConsoleHandler
         return _sink.Succeeding();
     }
 
+    /// <summary>Appends <c>value</c> formatted with the constant specifier <c>format</c> and padded to <c>alignment</c>; returns false once a write has failed.</summary>
     [CompileErrorAtCaller]
     public bool AppendFormatted<T>(T value, int alignment, [Comptime] ReadOnlySpan<byte> format)
     {
@@ -46,6 +54,7 @@ public struct ConsoleHandler
         return _sink.Succeeding();
     }
 
+    /// <summary>Writes what is left and returns the first error.</summary>
     public Result Finish() => _sink.Finish();
 
     internal Result FinishLine()

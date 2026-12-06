@@ -1,17 +1,26 @@
 namespace Std;
 
+/// <summary>The parts of a text between separators, as views, in order.</summary>
 public struct StringSplitEnumerator
 {
+    /// <summary>State of the implementation; not part of the contract.</summary>
     public string _remaining;
+    /// <summary>State of the implementation; not part of the contract.</summary>
     public string _separator;
+    /// <summary>State of the implementation; not part of the contract.</summary>
     public string _current;
+    /// <summary>State of the implementation; not part of the contract.</summary>
     public StringSplitOptions _options;
+    /// <summary>State of the implementation; not part of the contract.</summary>
     public bool _done;
 
+    /// <summary>The current part.</summary>
     public readonly string Current => _current;
 
+    /// <summary>Returns the enumerator itself.</summary>
     public readonly StringSplitEnumerator GetEnumerator() => this;
 
+    /// <summary>Advances to the next part and returns whether there is one.</summary>
     public bool MoveNext()
     {
         while (!_done)

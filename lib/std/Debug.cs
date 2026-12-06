@@ -2,6 +2,7 @@ using System.Diagnostics;
 
 namespace Std;
 
+/// <summary>Output and assertions for debugging.</summary>
 public static unsafe class Debug
 {
 #if !OS_WINDOWS
@@ -13,6 +14,7 @@ public static unsafe class Debug
     private static extern nint write(int descriptor, byte* bytes, nuint count);
 #endif
 
+    /// <summary>Evaluates <c>condition</c> in every mode; a false one panics with <c>assertion failed</c> in Debug and ReleaseSafe and is assumed never to happen in the other modes.</summary>
     [StackTraceHidden]
     public static void Assert(bool condition)
     {
@@ -22,6 +24,7 @@ public static unsafe class Debug
         }
     }
 
+    /// <summary>Evaluates <c>condition</c> in every mode; a false one panics with <c>assertion failed</c> and <c>message</c> in Debug and ReleaseSafe and is assumed never to happen in the other modes.</summary>
     [StackTraceHidden]
     public static void Assert(bool condition, string message)
     {
@@ -48,11 +51,13 @@ public static unsafe class Debug
 #endif
     }
 
+    /// <summary>Formats an interpolated string and writes it to standard error with one write, dropping its error.</summary>
     public static void Print(ref DebugHandler handler)
     {
         _ = handler.Finish();
     }
 
+    /// <summary>Writes <c>text</c> to standard error with one write, dropping its error.</summary>
     public static void Print(ReadOnlySpan<byte> text)
     {
         fixed (byte* bytes = text)

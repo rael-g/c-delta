@@ -1,14 +1,21 @@
 namespace Std;
 
+/// <summary>Implementation detail of the formatting handlers; not part of the contract.</summary>
 public enum _SinkKind
 {
+    /// <summary>Implementation detail of the formatting handlers; not part of the contract.</summary>
     Count,
+    /// <summary>Implementation detail of the formatting handlers; not part of the contract.</summary>
     Writer,
+    /// <summary>Implementation detail of the formatting handlers; not part of the contract.</summary>
     Stream,
+    /// <summary>Implementation detail of the formatting handlers; not part of the contract.</summary>
     Buffer,
+    /// <summary>Implementation detail of the formatting handlers; not part of the contract.</summary>
     Allocator,
 }
 
+/// <summary>Implementation detail of the formatting handlers; not part of the contract.</summary>
 public unsafe struct _FmtSink : IWriter
 {
     private const int PendingCapacity = 512;
@@ -16,20 +23,32 @@ public unsafe struct _FmtSink : IWriter
     private const int ContinuationMask = 0xC0;
     private const int ContinuationTag = 0x80;
 
+    /// <summary>State of the implementation; not part of the contract.</summary>
     public fixed byte _pending[PendingCapacity];
+    /// <summary>State of the implementation; not part of the contract.</summary>
     public int _used;
+    /// <summary>State of the implementation; not part of the contract.</summary>
     public _SinkKind _kind;
+    /// <summary>State of the implementation; not part of the contract.</summary>
     public IWriter _writer;
+    /// <summary>State of the implementation; not part of the contract.</summary>
     public File _stream;
+    /// <summary>State of the implementation; not part of the contract.</summary>
     public Span<byte> _target;
+    /// <summary>State of the implementation; not part of the contract.</summary>
     public IAllocator _allocator;
+    /// <summary>State of the implementation; not part of the contract.</summary>
     public Result _state;
 
+    /// <summary>Implementation detail of the formatting handlers; not part of the contract.</summary>
     public int ByteCount;
+    /// <summary>Implementation detail of the formatting handlers; not part of the contract.</summary>
     public int CharacterCount;
 
+    /// <summary>Implementation detail of the formatting handlers; not part of the contract.</summary>
     public static _FmtSink Counter() => default;
 
+    /// <summary>Implementation detail of the formatting handlers; not part of the contract.</summary>
     public static _FmtSink ToWriter(IWriter writer)
     {
         _FmtSink sink = default;
@@ -38,6 +57,7 @@ public unsafe struct _FmtSink : IWriter
         return sink;
     }
 
+    /// <summary>Implementation detail of the formatting handlers; not part of the contract.</summary>
     public static _FmtSink ToStream(File stream)
     {
         _FmtSink sink = default;
@@ -46,6 +66,7 @@ public unsafe struct _FmtSink : IWriter
         return sink;
     }
 
+    /// <summary>Implementation detail of the formatting handlers; not part of the contract.</summary>
     public static _FmtSink ToBuffer(Span<byte> buffer)
     {
         _FmtSink sink = default;
@@ -54,6 +75,7 @@ public unsafe struct _FmtSink : IWriter
         return sink;
     }
 
+    /// <summary>Implementation detail of the formatting handlers; not part of the contract.</summary>
     public static _FmtSink ToAllocator(IAllocator allocator, int literalLength, int formattedCount)
     {
         _FmtSink sink = default;
@@ -69,16 +91,20 @@ public unsafe struct _FmtSink : IWriter
         return sink;
     }
 
+    /// <summary>Implementation detail of the formatting handlers; not part of the contract.</summary>
     public bool Succeeding() => !_state.IsError;
 
+    /// <summary>Implementation detail of the formatting handlers; not part of the contract.</summary>
     public Result Write(ReadOnlySpan<byte> buffer)
     {
         Append(buffer);
         return _state;
     }
 
+    /// <summary>Implementation detail of the formatting handlers; not part of the contract.</summary>
     public Result Flush() => _state;
 
+    /// <summary>Implementation detail of the formatting handlers; not part of the contract.</summary>
     public void Reject(Result failure)
     {
         if (!_state.IsError)
@@ -87,6 +113,7 @@ public unsafe struct _FmtSink : IWriter
         }
     }
 
+    /// <summary>Implementation detail of the formatting handlers; not part of the contract.</summary>
     public void Append(ReadOnlySpan<byte> bytes)
     {
         if (_state.IsError || bytes.Length == 0)
@@ -123,6 +150,7 @@ public unsafe struct _FmtSink : IWriter
         }
     }
 
+    /// <summary>Implementation detail of the formatting handlers; not part of the contract.</summary>
     public void Repeat(byte value, int count)
     {
         byte* one = stackalloc byte[1];
@@ -133,6 +161,7 @@ public unsafe struct _FmtSink : IWriter
         }
     }
 
+    /// <summary>Implementation detail of the formatting handlers; not part of the contract.</summary>
     public Result Finish()
     {
         if (_kind is _SinkKind.Writer or _SinkKind.Stream)
@@ -143,6 +172,7 @@ public unsafe struct _FmtSink : IWriter
         return _state;
     }
 
+    /// <summary>Implementation detail of the formatting handlers; not part of the contract.</summary>
     public Result<string> Text()
     {
         if (_state.IsError)
@@ -153,6 +183,7 @@ public unsafe struct _FmtSink : IWriter
         return Utf8.Trusted(_target.Slice(0, _used));
     }
 
+    /// <summary>Implementation detail of the formatting handlers; not part of the contract.</summary>
     public Result<string> AllocatedText()
     {
         if (_state.IsError)

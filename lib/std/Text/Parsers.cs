@@ -3,10 +3,12 @@ using System.Numerics;
 
 namespace Std;
 
+/// <summary>Operations on text and its conversions.</summary>
 public static partial class Text
 {
     extension<T>(T) where T : INumber<T>
     {
+        /// <summary>Parses <c>s</c> as the integer or float type <c>T</c> in the invariant culture; <c>InvalidFormat</c> for any other text and <c>Overflow</c> for an integer out of range; any other <c>T</c> is a compile error.</summary>
         [CompileErrorAtCaller]
         public static Result<T, TextError> Parse(string s)
         {
@@ -45,6 +47,7 @@ public static partial class Text
 
     extension(bool)
     {
+        /// <summary>Parses <c>value</c> as <c>True</c> or <c>False</c>, ignoring ASCII case and surrounding white space.</summary>
         public static Result<bool, TextError> Parse(string value) => Numbers.Boolean(value);
     }
 }
