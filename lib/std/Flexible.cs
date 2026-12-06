@@ -4,6 +4,7 @@ namespace Std;
 
 public static unsafe partial class CInterop
 {
+    /// <summary>Returns the <c>length</c> elements of the flexible array member of <c>*value</c>, laid out as C places them; a struct without one, or with another element type, is a compile error.</summary>
     [CompileErrorAtCaller]
     public static Span<TElement> Flexible<TStruct, TElement>(TStruct* value, int length)
         where TStruct : unmanaged where TElement : unmanaged

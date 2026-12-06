@@ -1,5 +1,6 @@
 namespace Std;
 
+/// <summary>Helpers for C interop.</summary>
 public static unsafe partial class CInterop
 {
 #if OS_WINDOWS
@@ -13,10 +14,12 @@ public static unsafe partial class CInterop
     private static extern int* ErrnoLocation();
 #endif
 
+    /// <summary>Returns the C <c>errno</c> of the calling thread as a reference, read and written as in C.</summary>
     public static ref int Errno() => ref *ErrnoLocation();
 
     extension(string value)
     {
+        /// <summary>Copies the text and a terminator into memory from <c>allocator</c>; give the result back with <c>CString.Free</c>.</summary>
         public Result<CString, AllocError> ToCString(IAllocator allocator)
         {
             ReadOnlySpan<byte> bytes = value;

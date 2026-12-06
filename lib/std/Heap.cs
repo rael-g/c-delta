@@ -41,6 +41,7 @@ internal static unsafe class Raw
     }
 }
 
+/// <summary>An allocator that maps whole pages from the operating system; it holds no state.</summary>
 public unsafe struct PageAllocator : IAllocator
 {
 #if OS_WINDOWS
@@ -176,6 +177,7 @@ public unsafe struct PageAllocator : IAllocator
     private static void Unmap(byte* start, nuint size) => _ = munmap(start, size);
 #endif
 
+    /// <summary>Allocates <c>size</c> bytes aligned to <c>alignment</c>, or returns <c>OutOfMemory</c>.</summary>
     public Result<Span<byte>> Alloc(nuint size, nuint alignment)
     {
         Raw.RequirePowerOfTwo(alignment);
@@ -198,6 +200,7 @@ public unsafe struct PageAllocator : IAllocator
         return Raw.Bytes(start, size);
     }
 
+    /// <summary>Returns <c>memory</c> resized to <c>size</c> bytes at <c>alignment</c>, keeping its contents up to the smaller length, or returns <c>OutOfMemory</c>.</summary>
     public Result<Span<byte>> Resize(Span<byte> memory, nuint size, nuint alignment)
     {
         if (!Alloc(size, alignment).TryGet(out Span<byte> grown, out Error error))
@@ -211,6 +214,7 @@ public unsafe struct PageAllocator : IAllocator
         return grown;
     }
 
+    /// <summary>Unmaps <c>memory</c>, which must be exactly the span <c>Alloc</c> or <c>Resize</c> returned.</summary>
     public void Free(ReadOnlySpan<byte> memory)
     {
         if (memory.Length > 0)
@@ -220,6 +224,7 @@ public unsafe struct PageAllocator : IAllocator
     }
 }
 
+/// <summary>An allocator over the C library's <c>malloc</c>, <c>realloc</c> and <c>free</c>; it holds no state.</summary>
 public unsafe struct CAllocator : IAllocator
 {
     [DllImport("c")]
@@ -231,6 +236,7 @@ public unsafe struct CAllocator : IAllocator
     [DllImport("c")]
     private static extern void free(void* block);
 
+    /// <summary>Allocates <c>size</c> bytes aligned to <c>alignment</c>, or returns <c>OutOfMemory</c>.</summary>
     public Result<Span<byte>> Alloc(nuint size, nuint alignment)
     {
         Raw.RequirePowerOfTwo(alignment);
@@ -254,6 +260,7 @@ public unsafe struct CAllocator : IAllocator
         return Raw.Bytes(data, size);
     }
 
+    /// <summary>Returns <c>memory</c> resized to <c>size</c> bytes at <c>alignment</c>, keeping its contents up to the smaller length, or returns <c>OutOfMemory</c>.</summary>
     public Result<Span<byte>> Resize(Span<byte> memory, nuint size, nuint alignment)
     {
         Raw.RequirePowerOfTwo(alignment);
@@ -299,6 +306,7 @@ public unsafe struct CAllocator : IAllocator
         return Raw.Bytes(moved, size);
     }
 
+    /// <summary>Frees <c>memory</c> with <c>free</c>, which must be exactly the span <c>Alloc</c> or <c>Resize</c> returned.</summary>
     public void Free(ReadOnlySpan<byte> memory)
     {
         if (memory.Length > 0)
@@ -317,12 +325,17 @@ public unsafe struct CAllocator : IAllocator
     private static byte* BlockOf(byte* data) => *(byte**)(data - sizeof(nuint));
 }
 
+/// <summary>An allocator that hands out memory from a buffer the caller owns and frees nothing until <c>Reset</c>.</summary>
 public unsafe struct FixedBufferAllocator : IAllocator
 {
+    /// <summary>State of the implementation; not part of the contract.</summary>
     public byte* _start;
+    /// <summary>State of the implementation; not part of the contract.</summary>
     public nuint _capacity;
+    /// <summary>State of the implementation; not part of the contract.</summary>
     public nuint _used;
 
+    /// <summary>Makes an allocator over <c>buffer</c>.</summary>
     public FixedBufferAllocator(Span<byte> buffer)
     {
         _start = Raw.Start(buffer);
@@ -330,6 +343,7 @@ public unsafe struct FixedBufferAllocator : IAllocator
         _used = 0;
     }
 
+    /// <summary>Allocates <c>size</c> bytes aligned to <c>alignment</c>, or returns <c>OutOfMemory</c>.</summary>
     public Result<Span<byte>> Alloc(nuint size, nuint alignment)
     {
         Raw.RequirePowerOfTwo(alignment);
@@ -348,6 +362,7 @@ public unsafe struct FixedBufferAllocator : IAllocator
         return Raw.Bytes(_start + offset, size);
     }
 
+    /// <summary>Returns <c>memory</c> resized to <c>size</c> bytes at <c>alignment</c>, keeping its contents up to the smaller length, or returns <c>OutOfMemory</c>.</summary>
     public Result<Span<byte>> Resize(Span<byte> memory, nuint size, nuint alignment)
     {
         Raw.RequirePowerOfTwo(alignment);
@@ -361,10 +376,12 @@ public unsafe struct FixedBufferAllocator : IAllocator
         return grown;
     }
 
+    /// <summary>Frees nothing; <c>Reset</c> frees everything.</summary>
     public void Free(ReadOnlySpan<byte> memory)
     {
     }
 
+    /// <summary>Frees everything allocated at once.</summary>
     public void Reset() => _used = 0;
 }
 
@@ -375,20 +392,25 @@ internal unsafe struct ArenaBlock
     public nuint Used;
 }
 
+/// <summary>An allocator that takes memory from a backing allocator and frees all of it at once by <c>Reset</c> or <c>Dispose</c>.</summary>
 public unsafe struct ArenaAllocator : IAllocator, IDisposable
 {
     private const int MinimumBlock = 4096;
     private const int BlockAlignment = 16;
 
+    /// <summary>State of the implementation; not part of the contract.</summary>
     public IAllocator _backing;
+    /// <summary>State of the implementation; not part of the contract.</summary>
     public void* _newest;
 
+    /// <summary>Makes an arena that takes memory from <c>backing</c>.</summary>
     public ArenaAllocator(IAllocator backing)
     {
         _backing = backing;
         _newest = null;
     }
 
+    /// <summary>Allocates <c>size</c> bytes aligned to <c>alignment</c>, or returns <c>OutOfMemory</c>.</summary>
     public Result<Span<byte>> Alloc(nuint size, nuint alignment)
     {
         Raw.RequirePowerOfTwo(alignment);
@@ -419,6 +441,7 @@ public unsafe struct ArenaAllocator : IAllocator, IDisposable
         return Raw.Bytes((byte*)block + offset, size);
     }
 
+    /// <summary>Returns <c>memory</c> resized to <c>size</c> bytes at <c>alignment</c>, keeping its contents up to the smaller length, or returns <c>OutOfMemory</c>.</summary>
     public Result<Span<byte>> Resize(Span<byte> memory, nuint size, nuint alignment)
     {
         Raw.RequirePowerOfTwo(alignment);
@@ -432,10 +455,12 @@ public unsafe struct ArenaAllocator : IAllocator, IDisposable
         return grown;
     }
 
+    /// <summary>Frees nothing; the memory is given back by <c>Reset</c> or <c>Dispose</c>.</summary>
     public void Free(ReadOnlySpan<byte> memory)
     {
     }
 
+    /// <summary>Frees everything allocated at once and gives the memory back to the backing allocator.</summary>
     public void Reset()
     {
         ArenaBlock* block = (ArenaBlock*)_newest;
@@ -449,6 +474,7 @@ public unsafe struct ArenaAllocator : IAllocator, IDisposable
         _newest = null;
     }
 
+    /// <summary>Frees everything allocated and gives the memory back to the backing allocator.</summary>
     public void Dispose() => Reset();
 
     private static nuint Offset(ArenaBlock* block, nuint alignment) => Raw.AlignUp((nuint)block + block->Used, alignment) - (nuint)block;
@@ -462,14 +488,19 @@ internal unsafe struct DebugBlock
     public nuint Length;
 }
 
+/// <summary>An allocator that counts the blocks it has handed out and not had back, and gives the rest to its backing allocator on <c>Dispose</c>.</summary>
 public unsafe struct DebugAllocator : IAllocator, IDisposable
 {
     private const int HeaderAlignment = 16;
 
+    /// <summary>State of the implementation; not part of the contract.</summary>
     public IAllocator _backing;
+    /// <summary>State of the implementation; not part of the contract.</summary>
     public void* _newest;
+    /// <summary>State of the implementation; not part of the contract.</summary>
     public int _liveCount;
 
+    /// <summary>Makes an allocator over <c>backing</c>.</summary>
     public DebugAllocator(IAllocator backing)
     {
         _backing = backing;
@@ -477,6 +508,7 @@ public unsafe struct DebugAllocator : IAllocator, IDisposable
         _liveCount = 0;
     }
 
+    /// <summary>Allocates <c>size</c> bytes aligned to <c>alignment</c>, or returns <c>OutOfMemory</c>.</summary>
     public Result<Span<byte>> Alloc(nuint size, nuint alignment)
     {
         Raw.RequirePowerOfTwo(alignment);
@@ -508,6 +540,7 @@ public unsafe struct DebugAllocator : IAllocator, IDisposable
         return Raw.Bytes(data, size);
     }
 
+    /// <summary>Returns <c>memory</c> resized to <c>size</c> bytes at <c>alignment</c>, keeping its contents up to the smaller length, or returns <c>OutOfMemory</c>.</summary>
     public Result<Span<byte>> Resize(Span<byte> memory, nuint size, nuint alignment)
     {
         Raw.RequirePowerOfTwo(alignment);
@@ -522,8 +555,10 @@ public unsafe struct DebugAllocator : IAllocator, IDisposable
         return grown;
     }
 
+    /// <summary>Returns the number of blocks handed out and not freed.</summary>
     public int LiveCount() => _liveCount;
 
+    /// <summary>Gives <c>memory</c>, which must be exactly the span <c>Alloc</c> or <c>Resize</c> returned, back to the backing allocator and counts it as freed.</summary>
     public void Free(ReadOnlySpan<byte> memory)
     {
         if (memory.Length > 0)
@@ -532,6 +567,7 @@ public unsafe struct DebugAllocator : IAllocator, IDisposable
         }
     }
 
+    /// <summary>Gives the blocks still live back to the backing allocator.</summary>
     public void Dispose()
     {
         while (_newest != null)
