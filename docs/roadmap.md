@@ -256,10 +256,14 @@ and pass their runtime checks, and `cdc project --check` passes against their su
   ([compiler/engineering.md](compiler/engineering.md#reference)).
 - Coverage: `eng/coverage.sh` for the compiler and for CΔ code
   ([compiler/engineering.md](compiler/engineering.md#coverage)).
+- `CDelta.Testing.Substitutes` ([substitutes.md](substitutes.md)), moved here from the arc
+  Testing (D276).
 
 Accepted when: the conformance suite passes on every provider of every tier 1 target, the
 toolchain differential test passes, `eng/docs.sh` passes with no undocumented public declaration
-of the corelib or the std, and `eng/coverage.sh` writes a report of both parts.
+of the corelib or the std, `eng/coverage.sh` writes a report of both parts, and the `substitutes`
+end to end case tests code against a substitute of an interface and of a C table, each with a slot
+that has a way back and one that has none.
 
 ## M10: Self-hosting
 
@@ -369,9 +373,6 @@ The rest of [tests](language/modules-build.md#tests).
 - `Testing.Executable` and `Testing.TempDir` for integration tests.
 - References with `Test="true"` and `CD0014`.
 - `cdc test --list`, `--json` and `--report junit`, and the test adapter of the SDK.
-- `CDelta.Testing.Substitutes` ([packages-parity.md](packages-parity.md#testing)): a substitute of
-  an interface answers every method with its default until the test configures it, and records
-  each call for the test to check.
 
 Accepted when: the `test` end to end case runs a theory, an expected panic and a test of an
 executable; the C library of a `Test` reference is absent from a non-test build; VS Code lists and

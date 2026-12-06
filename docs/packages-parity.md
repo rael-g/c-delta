@@ -51,7 +51,7 @@ the official monorepo, each named `CDelta.<area>`, whose package name is the roo
 
 | .NET | CΔ | Answer | Basis or candidates |
 |---|---|---|---|
-| NSubstitute, Moq | `CDelta.Testing.Substitutes` | package | [roadmap.md](roadmap.md#testing) |
+| NSubstitute, Moq | `CDelta.Testing.Substitutes` | package | [substitutes.md](substitutes.md) |
 
 ## Build
 
