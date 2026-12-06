@@ -76,12 +76,13 @@ internal sealed unsafe class CTypeTranslator(ModuleBuilder builder, int importId
             case CXTypeKind.CXType_Double:
                 return builder.Primitive(IrTypeKind.F64);
             case CXTypeKind.CXType_Pointer:
-                return TranslatePointer(canonical);
+                CXType written = WithoutTypedefs(type);
+                return TranslatePointer(written.kind == CXTypeKind.CXType_Pointer ? written : canonical);
             case CXTypeKind.CXType_ConstantArray:
                 return builder.ArrayOf(Translate(canonical.ElementType), (int)canonical.NumElements);
             case CXTypeKind.CXType_FunctionProto:
             case CXTypeKind.CXType_FunctionNoProto:
-                return builder.FunctionPointer(TranslateSignature(canonical));
+                return builder.FunctionPointer(TranslateSignature(WithoutTypedefs(type)));
             case CXTypeKind.CXType_Record:
                 return TranslateRecord(canonical.Declaration);
             case CXTypeKind.CXType_Enum:
@@ -100,6 +101,26 @@ internal sealed unsafe class CTypeTranslator(ModuleBuilder builder, int importId
                 return builder.Pointer(Translate(canonical.ElementType), TypeFlags.Nullable | TypeFlags.Many);
             default:
                 throw new UnsupportedTypeException("type " + canonical.kind);
+        }
+    }
+
+    private static CXType WithoutTypedefs(CXType type)
+    {
+        CXType current = type;
+        while (true)
+        {
+            if (current.kind == CXTypeKind.CXType_Elaborated)
+            {
+                current = current.NamedType;
+            }
+            else if (current.kind == CXTypeKind.CXType_Typedef)
+            {
+                current = current.Declaration.TypedefDeclUnderlyingType;
+            }
+            else
+            {
+                return current;
+            }
         }
     }
 
@@ -179,7 +200,7 @@ internal sealed unsafe class CTypeTranslator(ModuleBuilder builder, int importId
 
         CXType canonical = pointee.CanonicalType;
         TypeId element = canonical.kind is CXTypeKind.CXType_FunctionProto or CXTypeKind.CXType_FunctionNoProto
-            ? builder.FunctionPointer(TranslateSignature(canonical))
+            ? builder.FunctionPointer(TranslateSignature(WithoutTypedefs(pointee)))
             : Translate(pointee);
         if (canonical.kind is CXTypeKind.CXType_FunctionProto or CXTypeKind.CXType_FunctionNoProto)
         {
