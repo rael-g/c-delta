@@ -674,8 +674,9 @@ castkind    = "int.int" | "int.float" | "float.int" | "float.float" | "int.enum"
 - A bit-field is written `bits w at b`: width `w` and offset `b` in bits from the start of the
   struct. `at` is printed for every bit-field in `Final` and never with `@`. In memory a field has
   a byte offset and, for a bit-field, a width and a bit offset.
-- `bytes` constants have type `slice<u8> const` (the length excludes the terminating NUL) or
-  `ptr<u8> const nullable many`; the data always carries a terminating NUL.
+- `bytes` constants have type `slice<u8> const` (the length excludes the terminating NUL),
+  `ptr<u8> const nullable many`, whose data carries a terminating NUL, or `array<u8, N>`, which
+  holds exactly its `N` bytes and no NUL, as the initializer of a global holding a file's bytes is.
 - An aggregate constant lists the values of the fields, elements, `{ptr, len}` or `{value, has}` of its type in
   order; nested aggregates nest braces.
 - The deref base takes a local only: a pointer held anywhere else is first copied into a temp.

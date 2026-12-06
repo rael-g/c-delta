@@ -85,6 +85,17 @@ An interpreter over IR, inside the core, used for comptime regions, static initi
   integer. A `comptime.type` or `comptime.typeinfo` value takes the size of a pointer and is stored
   as pointers are, a tagged value that written bytes cannot forge. Reading bytes never written gives
   `undef`, and using `undef` is `CD4007`.
+- **Execution form.** The first call of a function instance in a build decodes its body once into
+  a linear form that executing never looks past: blocks laid end to end with branch targets
+  resolved, each statement an operation specialized by its kind and scalar type, with the checks
+  of that type inline, and each operand a frame offset or a constant pool index, with field
+  offsets and sizes taken from layouts at decode. Executing a statement asks nothing of the module
+  and allocates nothing managed.
+- **Frames.** A call takes one frame from a stack of bytes, every local at an offset fixed at
+  decode. A local whose address is never taken and whose places project only constant fields is
+  split into one slot per scalar field, each with a single written flag; only the other locals,
+  globals and heap blocks keep a record of written bytes, since only they are reached through
+  pointers or indexed.
 - **Layout on demand.** The interpreter asks the layout pass (6) for the layout of any concrete
   type it touches; layouts are memoized, so pass 6 reuses them.
 - **Semantics.** Arithmetic in every mode behaves as at run time on the target. Every check of
@@ -93,7 +104,9 @@ An interpreter over IR, inside the core, used for comptime regions, static initi
   backward branches and calls. Calls to `extern` functions, `volatile`, atomics, thread-local
   storage and pointer to integer casts are `CD4001` or `CD4010`.
 - **Memoization.** A comptime call with the same function and argument values returns the
-  memoized result, as comptime functions are pure with respect to run-time state.
+  memoized result, as comptime functions are pure with respect to run-time state. A pointer to a
+  global in an argument is compared by the global and the offset, never by the global's contents,
+  since comptime code never writes a global.
 - **Materialization.** A result is converted to an IR constant by walking the memory reachable
   from it. Comptime heap blocks become new internal globals; pointers into a frame are `CD4009`;
   comptime-only values are `CD4005`. An interface value over the comptime allocator becomes the
@@ -109,7 +122,8 @@ An interpreter over IR, inside the core, used for comptime regions, static initi
   parameter passed by reference.
 - **Embed.** `Embed(path)` takes a constant path (`CD4003`) and reads the file once per build,
   relative to the source file of the call, refusing paths outside the package root (`CD4008`).
-  Each file becomes one internal global, shared by every `embed` of it.
+  Each file becomes one internal global of type `array<u8, N>`, initialized by one `bytes`
+  constant and shared by every `embed` of it; the interpreter reads that constant's bytes in place.
 - **Quota.** An evaluation starts with the quota of the function it was started from, and entering
   a function with `cdelta.ComptimeQuota(n)` raises it to `n` if lower
   ([../language/comptime.md](../language/comptime.md#what-comptime-code-can-do)).

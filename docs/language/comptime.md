@@ -124,7 +124,7 @@ public readonly struct TypeInfo
     public readonly ReadOnlySpan<AttributeInfo> Attributes;
     public readonly ReadOnlySpan<MethodInfo> Methods;
     public readonly ReadOnlySpan<TypeInfo> TypeArguments;
-    public readonly TypeInfo? DeclaringType;
+    public TypeInfo? DeclaringType { get; }
     public TypeInfo Element();
     public bool Implements(Type interfaceType);
     public ReadOnlySpan<MethodInfo> Implementation(Type interfaceType);

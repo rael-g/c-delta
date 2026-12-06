@@ -1102,6 +1102,15 @@ compiler, against the reason for D245. An extension of the CΔ projection is a c
 the library's package, which the interpreter runs sandboxed; an extension of another language is
 part of that language's plugin, which already runs as its own process.
 
+**D265. The comptime interpreter executes a decoded form over frames of bytes.** Measured on the
+Unicode tables, it spent most of its time walking the IR and asking the module for types and
+layouts at every statement, and allocating managed objects for values. Each function is decoded
+once per build into a linear form with operations specialized by type and operands resolved to
+offsets; frames are bytes with scalar locals split into slots, so the record of written bytes is
+kept only where pointers reach. An embedded file is one `bytes` constant and a memoized argument
+names a global instead of printing it. Compiling comptime code to native code is not done: it would
+be a second execution of the semantics to keep equal, for a gain the decoded form may already give.
+
 ## Repository
 
 **D201. Documents and code are in English.**
