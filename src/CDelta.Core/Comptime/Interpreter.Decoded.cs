@@ -52,6 +52,7 @@ internal sealed partial class Interpreter
     {
         StatementKind.Assign => DecodeAssign(body, statement),
         StatementKind.Check => DecodeCheck(body, statement.Operand),
+        StatementKind.Live or StatementKind.Dead => static _ => true,
         _ => null,
     };
 
