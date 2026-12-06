@@ -2,14 +2,15 @@ name: ci
 
 on:
   push:
-    branches: [main]
   pull_request:
+  workflow_dispatch:
+
+env:
+  ZIG_VERSION: 0.16.0
 
 jobs:
   ci:
     runs-on: ubuntu-24.04
-    env:
-      ZIG_VERSION: 0.16.0
     steps:
       - uses: actions/checkout@v4
 
@@ -27,3 +28,54 @@ jobs:
 
       - name: Run CI
         run: bash eng/ci.sh --full
+
+  host:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-2025
+            zig: zig-x86_64-windows
+            archive: zip
+          - runner: macos-15
+            zig: zig-aarch64-macos
+            archive: tar.xz
+    runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      CDELTA_FULL: 1
+      CDELTA_TARGET: native
+      CDELTA_STRICT_C: off
+    steps:
+      - name: Keep line endings
+        run: git config --global core.autocrlf false
+
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Install zig
+        run: |
+          name="${{ matrix.zig }}-$ZIG_VERSION"
+          cd "$RUNNER_TEMP"
+          curl -fsSLO "https://ziglang.org/download/$ZIG_VERSION/$name.${{ matrix.archive }}"
+          if [[ "${{ matrix.archive }}" == zip ]]; then
+            7z x -bd "$name.zip" > /dev/null
+            cygpath -w "$PWD/$name" >> "$GITHUB_PATH"
+          else
+            tar -xJf "$name.tar.xz"
+            echo "$PWD/$name" >> "$GITHUB_PATH"
+          fi
+
+      - name: Build the compiler
+        run: dotnet build CDelta.slnx
+
+      - name: Run the conformance suite and the std's tests
+        run: dotnet test tests/CDelta.Conformance.Tests --no-build
+
+      - name: Run the SDK case and the joined streams of a test
+        run: tests/e2e/run.sh sdk test-leak
