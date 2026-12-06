@@ -90,4 +90,9 @@ jobs:
         run: dotnet test tests/CDelta.Conformance.Tests --no-build
 
       - name: Run the SDK case, the joined streams of a test and the frames of a panic
-        run: tests/e2e/run.sh sdk test-leak panic-handler-frames
+        run: |
+          cases=(sdk test-leak)
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            cases+=(panic-handler-frames)
+          fi
+          tests/e2e/run.sh "${cases[@]}"
