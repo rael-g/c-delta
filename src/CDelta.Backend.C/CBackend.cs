@@ -241,7 +241,7 @@ public static class CBackend
         var globals = new StringBuilder();
         foreach (GlobalId id in ReferencedFirst(module))
         {
-            globals.Append(GlobalText(module, names, id, options.SharedLibrary));
+            globals.Append(GlobalText(module, names, state, id, options.SharedLibrary));
         }
 
         if (module.Functions.Any(function => function.Origin.Kind == OriginKind.CLibrary))
@@ -592,7 +592,7 @@ public static class CBackend
         module.Functions.Any(f => !f.Section.IsNone || f is { Linkage: LinkageKind.Export, ExportWeak: true })
         || module.Globals.Any(g => !g.Section.IsNone || g is { Linkage: LinkageKind.Export, ExportWeak: true });
 
-    private static string GlobalText(Module module, CNames names, GlobalId id, bool exportMarker)
+    private static string GlobalText(Module module, CNames names, CEmitState state, GlobalId id, bool exportMarker)
     {
         GlobalDecl global = module.Globals[id.Index];
         string type = CTypes.Spell(module, names, global.Type);
@@ -610,7 +610,7 @@ public static class CBackend
             + (global.Linkage == LinkageKind.Internal ? "static " : string.Empty)
             + (global.ThreadLocal ? "_Thread_local " : string.Empty)
             + (global.Alignment > 0 && global.Alignment > CLayout.AlignmentOf(module, global.Type) ? "_Alignas(" + global.Alignment + ") " : string.Empty);
-        string init = global.Initializer.IsNone ? string.Empty : " = " + CConstants.Initializer(module, names, global.Initializer);
+        string init = global.Initializer.IsNone ? string.Empty : " = " + CConstants.Slot(module, names, state, global.Initializer, global.Type);
         return storage + type + " " + name + init + ";\n";
     }
 }

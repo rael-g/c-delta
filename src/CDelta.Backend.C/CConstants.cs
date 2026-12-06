@@ -7,7 +7,7 @@ internal static class CConstants
 {
     private const int HalfBits = 64;
 
-    public static string Spell(Module module, CNames names, ConstId id)
+    public static string Spell(Module module, CNames names, CEmitState state, ConstId id)
     {
         ConstNode constant = module.Constants[id.Index];
         string type = CTypes.Spell(module, names, constant.Type);
@@ -26,17 +26,17 @@ internal static class CConstants
             case ConstKind.Bytes:
                 if (module.Types[constant.Type.Index].Kind is TypeKind.Slice or TypeKind.Array)
                 {
-                    return "(" + type + ")" + Initializer(module, names, id);
+                    return "(" + type + ")" + Initializer(module, names, state, id);
                 }
 
                 return "((" + type + ")" + StringLiteral(module.Bytes[constant.Bytes.Index]) + ")";
             case ConstKind.Aggregate:
             case ConstKind.Dyn:
-                return "(" + type + ")" + Initializer(module, names, id);
+                return "(" + type + ")" + Initializer(module, names, state, id);
             case ConstKind.Function:
                 return module.Types[constant.Type.Index].Kind == TypeKind.Closure
-                    ? "((" + type + ")" + Initializer(module, names, id) + ")"
-                    : "((" + type + ")" + names.Function(new FunctionId((int)constant.Value)) + ")";
+                    ? "((" + type + ")" + Initializer(module, names, state, id) + ")"
+                    : "((" + type + ")" + FunctionText(module, names, state, new FunctionId((int)constant.Value), constant.Type) + ")";
             case ConstKind.Address:
                 return "((" + type + ")((const char*)&" + names.Global(new GlobalId((int)constant.Value)) + " + " + constant.Offset + "))";
             default:
@@ -44,10 +44,24 @@ internal static class CConstants
         }
     }
 
+    private static string FunctionText(Module module, CNames names, CEmitState state, FunctionId function, TypeId target) =>
+        module.Types[target.Index].Kind == TypeKind.Fn && CAdapters.Reach(module, names, state, function, target) is { } adapter
+            ? adapter
+            : names.Function(function);
+
+    public static string Slot(Module module, CNames names, CEmitState state, ConstId id, TypeId target)
+    {
+        ConstNode constant = module.Constants[id.Index];
+        return constant.Kind == ConstKind.Function && module.Types[constant.Type.Index].Kind == TypeKind.Fn
+            && module.Types[target.Index].Kind == TypeKind.Fn && CAdapters.Reach(module, names, state, new FunctionId((int)constant.Value), target) is { } adapter
+            ? adapter
+            : Initializer(module, names, state, id);
+    }
+
     private static bool ImportedArrayField(Module module, StructDecl declaration, int field) =>
         declaration.Origin.Kind == OriginKind.CHeader && module.Types[module.Fields[declaration.Fields.Start + field].Type.Index].Kind == TypeKind.Array;
 
-    private static string FlatArray(Module module, CNames names, ConstId id)
+    private static string FlatArray(Module module, CNames names, CEmitState state, ConstId id)
     {
         ConstNode constant = module.Constants[id.Index];
         if (constant.Kind == ConstKind.Bytes)
@@ -55,10 +69,10 @@ internal static class CConstants
             return "{ " + string.Join(", ", module.Bytes[constant.Bytes.Index]) + " }";
         }
 
-        return "{ " + string.Join(", ", module.TypeLists[constant.Items.Index].Select(item => Initializer(module, names, new ConstId(item)))) + " }";
+        return "{ " + string.Join(", ", module.TypeLists[constant.Items.Index].Select(item => Initializer(module, names, state, new ConstId(item)))) + " }";
     }
 
-    public static string Initializer(Module module, CNames names, ConstId id)
+    public static string Initializer(Module module, CNames names, CEmitState state, ConstId id)
     {
         ConstNode constant = module.Constants[id.Index];
         TypeNode node = module.Types[constant.Type.Index];
@@ -75,8 +89,8 @@ internal static class CConstants
                 var text = new StringBuilder("{ ");
                 if (node.Kind == TypeKind.Slice)
                 {
-                    return "{ .ptr = " + Initializer(module, names, new ConstId(items[0])) + ", .len = "
-                        + Initializer(module, names, new ConstId(items[1])) + " }";
+                    return "{ .ptr = " + Initializer(module, names, state, new ConstId(items[0])) + ", .len = "
+                        + Initializer(module, names, state, new ConstId(items[1])) + " }";
                 }
 
                 if (node.Kind == TypeKind.Dyn)
@@ -98,14 +112,14 @@ internal static class CConstants
                 {
                     return items.Length == 1
                         ? "0"
-                        : "{ .value = " + Initializer(module, names, new ConstId(items[0])) + ", .err = "
-                            + Initializer(module, names, new ConstId(items[1])) + " }";
+                        : "{ .value = " + Initializer(module, names, state, new ConstId(items[0])) + ", .err = "
+                            + Initializer(module, names, state, new ConstId(items[1])) + " }";
                 }
 
                 if (node.Kind == TypeKind.Optional)
                 {
-                    return "{ .value = " + Initializer(module, names, new ConstId(items[0])) + ", .has = "
-                        + Initializer(module, names, new ConstId(items[1])) + " }";
+                    return "{ .value = " + Initializer(module, names, state, new ConstId(items[0])) + ", .has = "
+                        + Initializer(module, names, state, new ConstId(items[1])) + " }";
                 }
 
                 if (node.Kind == TypeKind.Array)
@@ -113,7 +127,7 @@ internal static class CConstants
                     text.Append("{ ");
                     for (int i = 0; i < items.Length; i++)
                     {
-                        text.Append(i > 0 ? ", " : string.Empty).Append(Initializer(module, names, new ConstId(items[i])));
+                        text.Append(i > 0 ? ", " : string.Empty).Append(Slot(module, names, state, new ConstId(items[i]), new TypeId(node.A)));
                     }
 
                     text.Append(" }");
@@ -130,8 +144,8 @@ internal static class CConstants
                             continue;
                         }
 
-                        string value = ImportedArrayField(module, declaration, i) ? FlatArray(module, names, new ConstId(items[i]))
-                            : Initializer(module, names, new ConstId(items[i]));
+                        string value = ImportedArrayField(module, declaration, i) ? FlatArray(module, names, state, new ConstId(items[i]))
+                            : Slot(module, names, state, new ConstId(items[i]), module.Fields[declaration.Fields.Start + i].Type);
                         text.Append(first ? string.Empty : ", ").Append('.').Append(fieldNames[i]).Append(" = ")
                             .Append(value);
                         first = false;
@@ -148,13 +162,13 @@ internal static class CConstants
                 return "{ " + Low(constant.Value) + "ULL, " + High(constant.Value) + "ULL }";
             case ConstKind.Dyn:
                 var self = new ConstId(module.TypeLists[constant.Items.Index][0]);
-                return "{ .self = (void*)" + Spell(module, names, self) + ", .table = " + CBackend.TableName((int)constant.Value) + " }";
+                return "{ .self = (void*)" + Spell(module, names, state, self) + ", .table = " + CBackend.TableName((int)constant.Value) + " }";
             case ConstKind.Function when node.Kind == TypeKind.Closure:
                 return "{ .fn = (cd_fn)" + names.Function(new FunctionId((int)constant.Value)) + ", .ctx = 0 }";
             case ConstKind.Null:
                 return node.Kind is TypeKind.Slice or TypeKind.Closure or TypeKind.Dyn ? "{ 0 }" : "0";
             default:
-                return Spell(module, names, id);
+                return Spell(module, names, state, id);
         }
     }
 
