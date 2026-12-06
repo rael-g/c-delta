@@ -3,6 +3,7 @@ class Api
   EnumerateInstanceExtensionPropertiesCount(CString? pLayerName) -> ResultCode
   EnumerateInstanceVersion(out uint pApiVersion) -> ResultCode
 struct Instance
+  Dispose() -> void
 enum QueueFlagBits
   GraphicsBit = 1
   ComputeBit = 2
