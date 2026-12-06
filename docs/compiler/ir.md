@@ -775,11 +775,12 @@ supplies.
 
 In a C header an annotation is a doc tag: `@param[out]` and `@param[in,out]` give `ann.out` and
 `ann.inout`, as many headers already write them, and a line `@ann name(arguments)` gives any other,
-for a parameter as `@ann param: name(arguments)`, with the name written without `ann.`. A field takes its tags in its own comment. An
-annotation manifest is a text file `<name>.ann` beside the project, one declaration per line: its
-IR key, a `.` and a parameter or field name, or the position of a parameter with no name, when the
-annotation is theirs, then one or more annotations written with `ann.` and separated by spaces;
-`#` starts a comment. The lines below fit the parameters of `sqlite3.h`, two of which are unnamed.
+for a parameter as `@ann param: name(arguments)`, with the name written without `ann.`. A field
+takes its tags in its own comment. An annotation manifest is a text file `<name>.ann` beside the
+project, one declaration per line: its IR key, a `.` and a parameter or field name, or the position
+of a parameter with no name, when the annotation is theirs, then one or more annotations written
+with `ann.` and separated by spaces; `#` starts a comment. The lines below fit the parameters of
+`sqlite3.h`, two of which are unnamed.
 
 ```text
 sqlite3_open.ppDb ann.out(when: always) ann.owned(release: sqlite3_close)
