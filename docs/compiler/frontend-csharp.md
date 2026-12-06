@@ -197,7 +197,8 @@ A symbol of a generated import stub is not lowered from Roslyn: its IR declarati
 enum, function, global or the type of a field, is the one the C frontend read for its import set,
 found by its C name. Roslyn's view of it serves binding only, so the header's types, `const`, the
 signedness of `char` and the typedef names kept as `c.typedef`, reach the backend unchanged, and
-a conversion of a CΔ value to one of them is lowered against that declaration. Comptime reflection
+every place a value, a reference or an address crosses between the two views, a read, a write,
+an argument, a `ref` return or local, is lowered against that declaration. Comptime reflection
 still describes an imported type as the C# type of its stub, `int` for a C `int` and `CLong` for a
 C `long`, so `TypeInfo` equality is the equality the program's source sees.
 
