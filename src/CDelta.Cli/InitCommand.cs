@@ -1,3 +1,4 @@
+using System.Reflection;
 using CDelta.Diagnostics;
 using CDelta.Driver;
 
@@ -7,7 +8,7 @@ internal static class InitCommand
 {
     private const int Success = 0;
     private const int Failure = 1;
-    private const int VersionParts = 3;
+    private const char BuildMetadataSeparator = '+';
     private const string ExecutableType = "Exe";
     private const string LibraryType = "Library";
     private const string IgnoreFile = ".gitignore";
@@ -16,10 +17,17 @@ internal static class InitCommand
     private const string LibraryFile = "Library.cs";
     private const string Entry = "static class Program\n{\n    static void Main()\n    {\n    }\n}\n";
 
+    private static string ToolVersion()
+    {
+        string version = typeof(InitCommand).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion;
+        int metadata = version.IndexOf(BuildMetadataSeparator, StringComparison.Ordinal);
+        return metadata < 0 ? version : version[..metadata];
+    }
+
     public static int Run(string directory, bool library)
     {
         string name = new DirectoryInfo(directory).Name;
-        string version = typeof(InitCommand).Assembly.GetName().Version!.ToString(VersionParts);
+        string version = ToolVersion();
         string project = "<Project Sdk=\"CDelta.Sdk/" + version + "\">\n\n  <PropertyGroup>\n    <OutputType>"
             + (library ? LibraryType : ExecutableType) + "</OutputType>\n  </PropertyGroup>\n\n</Project>\n";
         var diagnostics = new DiagnosticBag();
