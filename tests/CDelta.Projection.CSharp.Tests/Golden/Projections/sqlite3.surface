@@ -30,19 +30,11 @@ enum SqliteStatus
   Misuse = 21
   Row = 100
   Done = 101
-  OkLoadPermanently = 256
-  ErrorMissingCollseq = 257
-  BusyRecovery = 261
-  OkSymlink = 512
-  ErrorRetry = 513
-  BusySnapshot = 517
-  ErrorSnapshot = 769
-  BusyTimeout = 773
 enum SqliteStatusError
   Error = 1
   Busy = 5
   Misuse = 21
-  Unknown = 774
+  Unknown = 102
 struct Statement
   ColumnInt(int iCol) -> int
   ColumnInt64(int iCol) -> long

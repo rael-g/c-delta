@@ -65,6 +65,16 @@ public sealed class ProjectionWriterTests
         Assert.Contains("Unknown = 2,", output.Source);
     }
 
+    [Fact]
+    public void AMaskLeavesTheMembersWithBitsOutsideItOutOfTheStatusEnums()
+    {
+        (ProjectionOutput output, _) = Generate(Fixtures.Status);
+        int errors = output.Source.IndexOf("enum MaskedStatusError", StringComparison.Ordinal);
+        string body = output.Source[errors..output.Source.IndexOf('}', errors)];
+        Assert.Contains("Unknown = 3,", body);
+        Assert.DoesNotContain("Wide", body);
+    }
+
     private static string Golden(string name) => Path.Combine(GoldenFile.AreaPath("CDelta.Projection.CSharp.Tests", "Projections"), name);
 
     private static (ProjectionOutput Output, string Stub) Generate(Fixture fixture)

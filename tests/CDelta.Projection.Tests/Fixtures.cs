@@ -119,6 +119,7 @@ internal static class Fixtures
         """
         near_status ann.status(type: near_status, success: NEAR_OK, success: NEAR_DONE)
         far_status ann.status(type: far_status, success: FAR_OK)
+        masked_status ann.status(type: masked_status, success: MASKED_OK, mask: 255)
         """,
         "# default policy",
         [Path.Combine(GoldenFile.RepositoryRoot(), "tests", "CDelta.Projection.Tests", "Headers")]);

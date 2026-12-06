@@ -233,7 +233,7 @@ internal sealed class ProjectionEmitter(ProjectionAnalysis analysis, ProjectionW
         var seenValues = new HashSet<Int128>();
         foreach (StatusMember member in status.Members)
         {
-            if (member.Success || (status.HasMask && (member.Value & status.Mask) != member.Value) || !seenValues.Add(member.Value))
+            if (member.Success || !seenValues.Add(member.Value))
             {
                 continue;
             }

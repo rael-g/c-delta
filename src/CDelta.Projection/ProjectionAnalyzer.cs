@@ -926,6 +926,11 @@ public static class ProjectionAnalyzer
                 foreach ((string cName, Int128 value, string name) in members)
                 {
                     Int128 matched = status.HasMask ? value & status.Mask : value;
+                    if (matched != value)
+                    {
+                        continue;
+                    }
+
                     bool success = _successes[index].Contains(matched) || (_nonNegative[index] && matched >= 0);
                     status.Members.Add(new StatusMember(cName, name, value, success));
                 }

@@ -151,14 +151,6 @@ namespace Sqlite
         Misuse = 21,
         Row = 100,
         Done = 101,
-        OkLoadPermanently = 256,
-        ErrorMissingCollseq = 257,
-        BusyRecovery = 261,
-        OkSymlink = 512,
-        ErrorRetry = 513,
-        BusySnapshot = 517,
-        ErrorSnapshot = 769,
-        BusyTimeout = 773,
     }
 
     public enum SqliteStatusError : int
@@ -166,7 +158,7 @@ namespace Sqlite
         Error = 1,
         Busy = 5,
         Misuse = 21,
-        Unknown = 774,
+        Unknown = 102,
     }
 
     public unsafe struct Statement

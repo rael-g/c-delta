@@ -34,8 +34,8 @@ public sealed class AnalysisTests
         string[] names = [.. status.Members.Select(m => m.Name)];
         Assert.Contains("Ok", names);
         Assert.Contains("Busy", names);
-        Assert.Contains("BusyRecovery", names);
-        Assert.Equal(["Ok", "Row", "Done", "OkLoadPermanently", "OkSymlink"], status.Members.Where(m => m.Success).Select(m => m.Name));
+        Assert.DoesNotContain("BusyRecovery", names);
+        Assert.Equal(["Ok", "Row", "Done"], status.Members.Where(m => m.Success).Select(m => m.Name));
         Assert.Equal([100, 101], Shape(analysis, "sqlite3_step").Successes.Select(v => (int)v));
         Assert.Equal([0], Shape(analysis, "sqlite3_close").Successes.Select(v => (int)v));
     }
