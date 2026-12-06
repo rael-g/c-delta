@@ -175,34 +175,41 @@ internal sealed partial class Interpreter
 
     private Value Execute(Body body, Allocation[] frame)
     {
+        DecodedBlock[] blocks = Decoded(body);
         int current = 0;
         while (true)
         {
-            Block block = body.Blocks[current];
-            foreach (StatementId id in block.Statements)
+            DecodedBlock decoded = blocks[current];
+            foreach (Step step in decoded.Steps)
             {
-                ExecuteStatement(body, frame, body.Statements[id.Index]);
+                if (step.Fast is null || !step.Fast(frame))
+                {
+                    ExecuteStatement(body, frame, step.Source);
+                }
             }
 
-            Terminator terminator = block.Terminator ?? throw new ComptimeError(DiagnosticCode.CD4010, MissingBody, SourceSpan.None);
-            int next;
-            switch (terminator.Kind)
+            Terminator terminator = body.Blocks[current].Terminator ?? throw new ComptimeError(DiagnosticCode.CD4010, MissingBody, SourceSpan.None);
+            int next = decoded.Next?.Invoke(frame) ?? NoTarget;
+            if (next == NoTarget)
             {
-                case TermKind.Return:
-                    return terminator.Operand.IsNone ? Value.Zero(0) : Operand(body, frame, terminator.Operand, terminator.Span);
-                case TermKind.Goto:
-                    next = terminator.Then.Index;
-                    break;
-                case TermKind.Branch:
-                    next = Condition(body, frame, terminator.Operand, terminator.Span) ? terminator.Then.Index : terminator.Else.Index;
-                    break;
-                case TermKind.Switch:
-                    next = SwitchTarget(body, frame, terminator);
-                    break;
-                case TermKind.Unreachable:
-                    throw new ComptimeError(DiagnosticCode.CD4007, Unreachable, terminator.Span);
-                default:
-                    throw new ComptimeError(DiagnosticCode.CD4007, PanicText(body, frame, terminator), terminator.Span);
+                switch (terminator.Kind)
+                {
+                    case TermKind.Return:
+                        return terminator.Operand.IsNone ? Value.Zero(0) : Operand(body, frame, terminator.Operand, terminator.Span);
+                    case TermKind.Goto:
+                        next = terminator.Then.Index;
+                        break;
+                    case TermKind.Branch:
+                        next = Truth(Operand(body, frame, terminator.Operand, terminator.Span), terminator.Span) ? terminator.Then.Index : terminator.Else.Index;
+                        break;
+                    case TermKind.Switch:
+                        next = SwitchTarget(body, frame, terminator);
+                        break;
+                    case TermKind.Unreachable:
+                        throw new ComptimeError(DiagnosticCode.CD4007, Unreachable, terminator.Span);
+                    default:
+                        throw new ComptimeError(DiagnosticCode.CD4007, PanicText(body, frame, terminator), terminator.Span);
+                }
             }
 
             if (next <= current)
@@ -244,8 +251,6 @@ internal sealed partial class Interpreter
     {
         switch (statement.Kind)
         {
-            case StatementKind.Assign when AssignInPlace(body, frame, statement):
-                break;
             case StatementKind.Assign:
                 Value assigned = Rvalue(body, frame, statement.Rvalue, statement.Span);
                 (Pointer destination, _) = Place(body, frame, statement.Place, statement.Span);
@@ -256,7 +261,7 @@ internal sealed partial class Interpreter
                 Rvalue(body, frame, statement.Rvalue, statement.Span);
                 break;
             case StatementKind.Check:
-                if (!Condition(body, frame, statement.Operand, statement.Span))
+                if (!Truth(Operand(body, frame, statement.Operand, statement.Span), statement.Span))
                 {
                     throw new ComptimeError(DiagnosticCode.CD4007, _module.Text(statement.Message), statement.Span);
                 }

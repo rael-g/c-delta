@@ -23,6 +23,8 @@ internal sealed class Allocation(int id, int size, AllocationKind kind, byte[]? 
 
     public AllocationKind Kind { get; } = kind;
 
+    public bool IsWritable => Kind is AllocationKind.Frame or AllocationKind.Heap;
+
     public bool Live { get; set; } = true;
 
     public int Alignment { get; init; }
@@ -154,6 +156,33 @@ internal sealed class Memory(int pointerSize)
 
         int index = (int)Scalars.Decode(handle, 0, PointerSize, false);
         return index > 0 && index <= _pointers.Count && ConstantAt(_pointers[index - 1]) is not null;
+    }
+
+    /// <summary>The target of a pointer held in an allocation, <c>false</c> unless it is written and points into live memory.</summary>
+    public bool TryFollow(Allocation holder, int at, out Allocation allocation, out int offset)
+    {
+        allocation = holder;
+        offset = 0;
+        if (!holder.Live || at < 0 || at > holder.Data.Length - PointerSize || holder.Defined.AsSpan(at, PointerSize).Contains(false))
+        {
+            return false;
+        }
+
+        ulong index = 0;
+        for (int i = PointerSize - 1; i >= 0; i--)
+        {
+            index = index << 8 | holder.Data[at + i];
+        }
+
+        if (index == 0 || index > (ulong)_pointers.Count)
+        {
+            return false;
+        }
+
+        Pointer pointer = _pointers[(int)index - 1];
+        allocation = _allocations[pointer.Allocation];
+        offset = pointer.Offset;
+        return allocation.Live;
     }
 
     public Value Read(Pointer pointer, int size, SourceSpan span)
