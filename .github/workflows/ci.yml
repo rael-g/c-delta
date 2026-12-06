@@ -2,8 +2,13 @@ name: ci
 
 on:
   push:
+    branches: ["**"]
   pull_request:
   workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
 
 env:
   ZIG_VERSION: 0.16.0
@@ -80,7 +85,7 @@ jobs:
             brew install llvm
             echo "$(brew --prefix llvm)/bin" >> "$GITHUB_PATH"
           else
-            echo 'C:\Program Files\LLVM\bin' >> "$GITHUB_PATH"
+            printf '%s\n' 'C:\Program Files\LLVM\bin' >> "$GITHUB_PATH"
           fi
 
       - name: Build the compiler
