@@ -3,7 +3,7 @@ set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$root"
-unset CDELTA_MODE CDELTA_TARGET CDELTA_FILTER CDELTA_FULL CDELTA_STRICT_C
+unset CDELTA_MODE CDELTA_TARGET CDELTA_FILTER CDELTA_FULL CDELTA_STRICT_C CDELTA_TOOLCHAIN
 
 case "${1:-}" in
     "") ;;

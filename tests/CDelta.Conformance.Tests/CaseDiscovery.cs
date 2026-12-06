@@ -15,6 +15,8 @@ internal static class CaseDiscovery
 
     public static string Root() => Path.Combine(GoldenFile.RepositoryRoot(), "tests", "conformance");
 
+    public static string Toolchain() => Environment.GetEnvironmentVariable("CDELTA_TOOLCHAIN") is { Length: > 0 } toolchain ? toolchain : "auto";
+
     public static string Host() => HostTarget.Resolve() ?? "x86_64-linux-gnu";
 
     public static IEnumerable<ConformanceCase> Cases()

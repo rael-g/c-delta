@@ -9,7 +9,8 @@ while [[ $# -gt 0 ]]; do
         --mode) export CDELTA_MODE="$2"; shift 2 ;;
         --target) export CDELTA_TARGET="$2"; shift 2 ;;
         --filter) export CDELTA_FILTER="$2"; shift 2 ;;
-        *) echo "usage: run.sh [--full] [--mode m] [--target t] [--filter text]" >&2; exit 2 ;;
+        --toolchain) export CDELTA_TOOLCHAIN="$2"; shift 2 ;;
+        *) echo "usage: run.sh [--full] [--mode m] [--target t] [--filter text] [--toolchain t]" >&2; exit 2 ;;
     esac
 done
 
