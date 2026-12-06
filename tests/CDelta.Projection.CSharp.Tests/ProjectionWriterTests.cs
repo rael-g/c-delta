@@ -57,6 +57,14 @@ public sealed class ProjectionWriterTests
         Assert.Contains("    internal ", output.Source);
     }
 
+    [Fact]
+    public void UnknownFollowsTheHighestValueOfTheStatusTypeOrTheSmallestUnusedOne()
+    {
+        (ProjectionOutput output, _) = Generate(Fixtures.Status);
+        Assert.Contains("Unknown = 6,", output.Source);
+        Assert.Contains("Unknown = 2,", output.Source);
+    }
+
     private static string Golden(string name) => Path.Combine(GoldenFile.AreaPath("CDelta.Projection.CSharp.Tests", "Projections"), name);
 
     private static (ProjectionOutput Output, string Stub) Generate(Fixture fixture)

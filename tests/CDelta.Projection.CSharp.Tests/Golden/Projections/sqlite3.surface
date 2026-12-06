@@ -42,7 +42,7 @@ enum SqliteStatusError
   Error = 1
   Busy = 5
   Misuse = 21
-  Unknown = 22
+  Unknown = 774
 struct Statement
   ColumnInt(int iCol) -> int
   ColumnInt64(int iCol) -> long

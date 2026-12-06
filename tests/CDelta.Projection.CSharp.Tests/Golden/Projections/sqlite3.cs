@@ -166,7 +166,7 @@ namespace Sqlite
         Error = 1,
         Busy = 5,
         Misuse = 21,
-        Unknown = 22,
+        Unknown = 774,
     }
 
     public unsafe struct Statement

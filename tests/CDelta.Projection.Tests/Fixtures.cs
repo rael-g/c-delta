@@ -111,5 +111,17 @@ internal static class Fixtures
         "# default policy",
         [Path.Combine(GoldenFile.RepositoryRoot(), "tests", "CDelta.Projection.Tests", "Headers")]);
 
+    public static readonly Fixture Status = new(
+        "status",
+        "Status",
+        ["status.h"],
+        [],
+        """
+        near_status ann.status(type: near_status, success: NEAR_OK, success: NEAR_DONE)
+        far_status ann.status(type: far_status, success: FAR_OK)
+        """,
+        "# default policy",
+        [Path.Combine(GoldenFile.RepositoryRoot(), "tests", "CDelta.Projection.Tests", "Headers")]);
+
     public static readonly Fixture[] All = [Zlib, Sqlite, Vulkan, Forms];
 }

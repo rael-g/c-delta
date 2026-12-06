@@ -190,6 +190,6 @@ namespace Zlib
         MemError = -4,
         StreamError = -2,
         Errno = -1,
-        Unknown = 0,
+        Unknown = 1,
     }
 }

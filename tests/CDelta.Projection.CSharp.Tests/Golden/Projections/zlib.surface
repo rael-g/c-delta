@@ -30,6 +30,6 @@ enum ZlibStatusError
   MemError = -4
   StreamError = -2
   Errno = -1
-  Unknown = 0
+  Unknown = 1
 skip compress2: raw pointer
 skip crc32_z: raw pointer

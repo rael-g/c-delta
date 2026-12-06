@@ -229,7 +229,6 @@ internal sealed class ProjectionEmitter(ProjectionAnalysis analysis, ProjectionW
         var errors = new ProjectionTypeBlock("enum", status.ErrorName);
         errors.Source.Add(Indent + Access + " enum " + status.ErrorName + " : " + underlying);
         errors.Source.Add(Indent + "{");
-        Int128 highest = -1;
         var named = new List<StatusMember>();
         var seenValues = new HashSet<Int128>();
         foreach (StatusMember member in status.Members)
@@ -243,13 +242,9 @@ internal sealed class ProjectionEmitter(ProjectionAnalysis analysis, ProjectionW
             string value = member.Value.ToString(CultureInfo.InvariantCulture);
             errors.Source.Add(Indent + Indent + member.Name + " = " + value + ",");
             errors.SurfaceLines.Add(member.Name + " = " + value);
-            if (member.Value > highest)
-            {
-                highest = member.Value;
-            }
         }
 
-        string unknown = UnknownValue(named, highest, underlying).ToString(CultureInfo.InvariantCulture);
+        string unknown = UnknownValue(status.Members, underlying).ToString(CultureInfo.InvariantCulture);
         errors.Source.Add(Indent + Indent + UnknownName + " = " + unknown + ",");
         errors.SurfaceLines.Add(UnknownName + " = " + unknown);
         errors.Source.Add(Indent + "}");
@@ -276,21 +271,26 @@ internal sealed class ProjectionEmitter(ProjectionAnalysis analysis, ProjectionW
         _helperText.Append(helper);
     }
 
-    private static Int128 UnknownValue(List<StatusMember> named, Int128 highest, string underlying)
+    private static Int128 UnknownValue(IReadOnlyList<StatusMember> members, string underlying)
     {
+        Int128 highest = -1;
+        var used = new HashSet<Int128>();
+        foreach (StatusMember member in members)
+        {
+            used.Add(member.Value);
+            if (member.Value > highest)
+            {
+                highest = member.Value;
+            }
+        }
+
         Int128 candidate = highest + 1;
         if (candidate <= MaximumOf(underlying))
         {
             return candidate;
         }
 
-        var used = new HashSet<Int128>();
-        foreach (StatusMember member in named)
-        {
-            used.Add(member.Value);
-        }
-
-        candidate = 1;
+        candidate = 0;
         while (used.Contains(candidate))
         {
             candidate++;
