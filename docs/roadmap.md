@@ -374,6 +374,9 @@ Measured before it is optimized (D158).
 - The parallelism of [compiler/architecture.md](compiler/architecture.md#parallelism), over the
   `Std.Threading` of the BCL parity arc.
 - The `tcc` provider for `Debug` builds (D108).
+- The comptime interpreter's execution form for every statement kind, decoded once per build, with
+  frames from a stack of bytes and scalar locals in slots
+  ([compiler/core-passes.md](compiler/core-passes.md#2a-comptime-interpreter), D265).
 
 Accepted when: a one-line change to a sample of a few thousand lines rebuilds and runs in Debug in
 under one second on the CI machine; every stress program stays within its budget.

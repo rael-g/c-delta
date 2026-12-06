@@ -1110,6 +1110,9 @@ offsets; frames are bytes with scalar locals split into slots, so the record of 
 kept only where pointers reach. An embedded file is one `bytes` constant and a memoized argument
 names a global instead of printing it. Compiling comptime code to native code is not done: it would
 be a second execution of the semantics to keep equal, for a gain the decoded form may already give.
+Decoding the scalar statements and embedding files as one constant brought the Unicode tables from
+5.2 s to about 2.2 s, under the budget of M7, so the rest of the form belongs to the build speed
+arc, where a comptime stress program measures it.
 
 ## Repository
 
