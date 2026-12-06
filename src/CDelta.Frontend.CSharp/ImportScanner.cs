@@ -67,7 +67,7 @@ public static class ImportScanner
             }
         }
 
-        return new ImportDeclaration(NamespaceOf(declaration), declaration.Identifier.ValueText, path, headers, defines, includes, only, project);
+        return new ImportDeclaration(NamespaceOf(declaration), declaration.Identifier.ValueText, path, headers, defines, includes, only, project, declaration.Modifiers.Any(SyntaxKind.PublicKeyword));
     }
 
     private static string NamespaceOf(SyntaxNode node)

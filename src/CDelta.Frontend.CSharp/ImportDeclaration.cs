@@ -8,4 +8,5 @@ public sealed record ImportDeclaration(
     IReadOnlyList<string> Defines,
     IReadOnlyList<string> IncludeDirs,
     IReadOnlyList<string> Only,
-    string? Project = null);
+    string? Project = null,
+    bool IsPublic = false);

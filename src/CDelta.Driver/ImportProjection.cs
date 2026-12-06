@@ -11,6 +11,10 @@ internal static class ImportProjection
     public const string SourceExtension = ".cs";
     public const string SurfaceExtension = ".surface";
 
+    private const string TypeIndent = "    ";
+    private const string PublicKeyword = "public ";
+    private const string InternalKeyword = "internal ";
+
     public static IEnumerable<ImportDeclaration> Projected(IEnumerable<ImportDeclaration> declarations) =>
         declarations.Where(declaration => !string.IsNullOrEmpty(declaration.Project));
 
@@ -71,7 +75,7 @@ internal static class ImportProjection
             ProjectionAnalysis analysis = ProjectionAnalyzer.Analyze(read.Module, constants, options, declaration.Project!, declaration.Only);
             string raw = declaration.Namespace.Length > 0 ? declaration.Namespace + "." + declaration.ClassName : declaration.ClassName;
             ProjectionOutput output = ProjectionWriter.Write(analysis, new ProjectionWriterOptions(raw));
-            written[declaration.Project + SourceExtension] = output.Source;
+            written[declaration.Project + SourceExtension] = declaration.IsPublic ? output.Source : Internal(output.Source);
             written[declaration.Project + SurfaceExtension] = output.Surface;
         }
 
@@ -90,4 +94,7 @@ internal static class ImportProjection
             yield return "projection:" + path + "|" + ImportCache.Hash(System.Text.Encoding.UTF8.GetBytes(text));
         }
     }
+
+    private static string Internal(string source) =>
+        string.Join("\n", source.Split('\n').Select(line => line.StartsWith(TypeIndent + PublicKeyword, StringComparison.Ordinal) ? TypeIndent + InternalKeyword + line[(TypeIndent.Length + PublicKeyword.Length)..] : line));
 }
