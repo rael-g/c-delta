@@ -1171,6 +1171,17 @@ comments mention, so no reference page can drift from the code. Coverage of CΔ 
 `.cs` lines with nothing added to the compiler. Coverage is a report, since a threshold rewards
 tests that reach code over tests that check it.
 
+**D272. Hot reload patches functions inside the running process, replacing the reloaded library of
+D160.** Reloading a shared library asks the program to split into a host and a library and to keep
+no state in the library. Patching asks nothing: the compiler knows from the IR which functions
+changed, compiles only those into a small shared library whose every other reference is an
+external of the running process, and the system loader loads it, so no linker of CΔ's own is
+needed and the new code has debug information. A jump written at each old entry sends calls to the
+new body, so globals, function pointers and interface values stay valid. The patcher is linked only
+into hot reload builds, so a normal build carries no runtime. Code signing that forbids writing
+code, as on iOS and consoles, rules those platforms out. Hot reload is an arc of its own in M12,
+which the KernelEngine arc uses.
+
 ## Repository
 
 **D201. Documents and code are in English.**

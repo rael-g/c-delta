@@ -442,12 +442,26 @@ CΔ, C# and Zig; a plugin outside the compiler projects them from the protocol.
 ### KernelEngine
 
 - KernelEngine switches to `cdc project`, and kabic is archived.
-- Hot reload (D160): a shared library reloaded by its host on change, with versioned file names;
-  state in host or arena memory survives; a changed layout of a state struct, found by comparing
-  `TypeInfo`, migrates the fields kept by name or refuses the reload.
+- KernelEngine parts in CΔ, reloaded through the arc Hot reload.
 
 Accepted when: KernelEngine builds with `cdc project`; an official KernelEngine part written in
 CΔ runs in the engine and is reloaded while the engine runs after a change to its source.
+
+### Hot reload
+
+Functions patched inside the running process (D272).
+
+- Hot reload builds: room for a patch at every function's entry, no inlining across functions,
+  and a table of every function's address, internal ones included.
+- The patch build: the functions whose IR changed, compiled into a shared library in which every
+  other function and global is an external of the running process.
+- The patcher, linked only into hot reload builds: it loads the patch with the system loader and
+  writes a jump at the entry of each old function, on `x86_64` and `aarch64`, Linux and Windows.
+- A changed layout of a struct, found by comparing `TypeInfo`, migrates the fields kept by name or
+  refuses the patch.
+
+Accepted when: a running program keeps its globals, its function pointers and its interface
+values across a patch of a changed function, on every tier 1 target.
 
 ## 1.0
 
