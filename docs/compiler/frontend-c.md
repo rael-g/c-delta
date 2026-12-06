@@ -80,10 +80,12 @@ The doc comment of a declaration is the comment libclang attaches to it by its d
 `cdelta.Doc("text")` of the IR declaration, and the import stubs write it as the C# doc comment.
 
 Tags in doc comments state facts C cannot express (a pointer written back, a pointer and a count
-forming one sequence, a borrowed or optional value) and become annotations of the IR
-([ir.md](ir.md#annotations)). They are read from M8, once the clean room has designed their
-vocabulary; until then a tag is part of the text. The CΔ import ignores annotations; projections
-use them.
+forming one sequence, a borrowed or optional value) and become annotations of the IR, in the forms
+of [ir.md](ir.md#annotations): `@param[out]` and `@param[in,out]` stay in the text, which they also
+document, and `@ann` lines leave it. An `@ann` line that does not parse, names a parameter the
+function lacks or an annotation the vocabulary lacks is `CD6017`. The annotations of the package's
+`CAnnotations` manifests are then added, and a declaration annotated twice with one name keeps the
+manifest's. The CΔ import ignores annotations; projections use them.
 
 ## Import stubs
 

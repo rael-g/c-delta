@@ -702,7 +702,8 @@ An annotation is an IR attribute in the `ann.` namespace that states a fact abou
 which its source language does not express: a pointer written back, a pointer and a count forming
 one sequence, an owner, a borrowed or optional value, an error convention (D170). The vocabulary is
 defined on IR concepts, never on the syntax of a language, so annotations of any frontend reach
-every projection and plugin. It is designed in M8 by the clean room of [../kabic-migration.md](../kabic-migration.md#the-clean-room).
+every projection and plugin. The vocabulary below comes from the clean room of
+[../kabic-migration.md](../kabic-migration.md#the-clean-room) (D267).
 
 The text of a doc comment is not an annotation: every frontend carries it as the attribute
 `cdelta.Doc("text")`, which the export header writes as a C comment and the import stubs as a C#
@@ -715,8 +716,59 @@ Annotations come from three sources:
   `Result` and optionals carry most of these facts;
 - an annotation manifest, a file beside the project that names declarations by their IR key
   (`c:sqlite3_open`, `MyLib.Parser.Parse(string)`) and so serves a header that cannot be edited and
-  any language alike. A key that names no declaration is an error, so a manifest never goes
+  any language alike. A key that names no declaration is `CD6017`, so a manifest never goes
   stale silently.
+
+An annotation sits on a function, which covers its return, on a parameter, on a field or on a type.
+Its arguments are named constants: a parameter or field as a string of its name, a function as a
+function reference, an enum as its type, a member as its value. Only what the declaration's types
+do not say is annotated: `const` already says a pointer is read only, and an attribute the source
+language has, such as `warn_unused_result`, is read from it.
+
+| Annotation | On | Fact | In C# |
+|---|---|---|---|
+| `ann.out(when)` | pointer parameter | the callee writes it and never reads it; `when` is `success`, the default, or `always` | `out` |
+| `ann.inout` | pointer parameter | the callee reads it, then writes it | `ref` |
+| `ann.optional` | pointer parameter, field, return | null is allowed and means absent | `T?` |
+| `ann.required` | pointer parameter, field, return | never null | a non-nullable reference |
+| `ann.sequence(count, written)` | pointer parameter or field | the pointer and `count` are one sequence of elements of the pointee, bytes for `void`; `count` names a parameter or field; when it names an `ann.inout` pointer, it goes in as the capacity and comes out as the count produced; `written`, optional, names an `ann.out` pointer that receives the count produced | `Span<T>`, `ReadOnlySpan<T>`, an array |
+| `ann.enumerate(count, items, incomplete)` | function | called with `items` null, it writes the count to `count`; called again with room, it fills `items`; `incomplete`, optional, is the status returned when the room was too small | a method returning an array |
+| `ann.text(depth)` | `char` pointer or array, field | UTF-8 text ending at the first NUL, or of the length of its `ann.sequence` with no NUL required; `depth` 1 says it of the elements of a pointer to pointers | `string` |
+| `ann.flags(type)` | integer parameter, field, return; enum | the integer holds bits of the members of `type`; on an enum, its members are bits | a `[Flags]` enum |
+| `ann.chain(tag, next)` | struct | the struct begins a chain of structs that extend it: `tag`, a field, identifies each struct of the chain, and `next`, a pointer field, links the following one | a builder or a chained interface |
+| `ann.tag(value)` | struct | the value its chain's `tag` field holds | a constant of the struct |
+| `ann.owned(release)` | return, `ann.out` parameter, field | the caller owns the value and ends it once with the function `release` | `IDisposable` |
+| `ann.owner(value, release)` | struct | the struct pairs `value` with `release`, a function pointer field that ends it | `IDisposable` |
+| `ann.consumes` | pointer parameter | the call ends the argument, which is not used after it | `Dispose`, or a method that invalidates the object |
+| `ann.parent(param)` | function | the value it creates must be ended before the argument `param`; a `release` of that value may take the parent too | the child holding a reference to its parent |
+| `ann.borrowed(scope, param)` | return, `ann.out` parameter, field, parameter of a callback | another owns the pointee, valid for `scope`: `static` for the whole program, `call` during the call that hands it over, `owner` while the argument named by `param` lives, `next` until the next call taking that argument | a copy, or a view valid for that scope |
+| `ann.pinned` | struct | an initialized value must not move, since it holds its own address or is held by address | a class, or a pinned value |
+| `ann.status(type, success, mask)` | function, enum | the return is a status: `success` is `zero`, `nonnegative` or a list of members, every other value is an error named by a member of `type`, an unknown one included; `mask`, optional, keeps the bits that select the member; on an enum, it holds for every return of that enum | an exception, or a `Try` method |
+| `ann.context(callback, index, scope)` | `void` pointer parameter or field | the pointer is handed back unchanged to the function pointer `callback` as its parameter `index`, so the two are one closure, which lives for `scope`, `call` or `owner` | a delegate capturing state |
+| `ann.stop(when)` | function pointer parameter, field or type | the callback's return asks to stop when it is `nonzero` or `true` | a `bool` returned by the delegate |
+| `ann.table(self)` | struct of function pointers | every slot takes a pointer to the struct as its parameter `self`, and an implementation fills the slots with functions over its own state | an interface |
+| `ann.hidden` | field | state of the implementation that the caller never reads | a private field |
+
+The clean room also met facts that are not annotations: a version packed into an integer and the
+value types of a settings bag, written only in a specification; which threads may call a function,
+which no projection shows; a function loaded by name at run time, whose type its caller states;
+and a parameter that must be a `sizeof` or a version, which a call-like macro of the header already
+supplies.
+
+In a C header an annotation is a doc tag: `@param[out]` and `@param[in,out]` give `ann.out` and
+`ann.inout`, as many headers already write them, and a line `@ann name(arguments)` gives any other,
+for a parameter as `@ann param: name(arguments)`. A field takes its tags in its own comment. An
+annotation manifest is a text file `<name>.ann` beside the project, one declaration per line: its
+IR key, a `.` and a parameter or field name when the annotation is theirs, then one or more
+annotations separated by spaces; `#` starts a comment.
+
+```text
+c:sqlite3_open.ppDb ann.out(when: always) ann.owned(release: c:sqlite3_close)
+c:sqlite3_prepare_v2 ann.parent(param: db)
+c:sqlite3_errmsg ann.borrowed(scope: next, param: db) ann.text
+c:sqlite3_exec.callback ann.stop(when: nonzero)
+c:sqlite3_exec.arg ann.context(callback: callback, index: 0, scope: call)
+```
 
 ## Stability
 

@@ -170,6 +170,7 @@ A code is never reused for another meaning. A retired code stays in this table m
 | CD6014 | `[Align]` needs a power of two that the field's offset is a multiple of | [../language/c-parity.md](../language/c-parity.md#alignment-aliasing-and-interrupts) |
 | CD6015 | `[Weak]` applies only to an exported symbol | [../language/c-interop.md](../language/c-interop.md#exporting) |
 | CD6016 | this section is not valid on the target | [../language/c-interop.md](../language/c-interop.md#exporting) |
+| CD6017 | invalid annotation: an `@ann` doc tag or a manifest line that does not parse, or names a declaration, parameter, field or annotation that does not exist | [ir.md](ir.md#annotations) |
 | CD9001 | internal compiler error | [architecture.md](architecture.md#internal-errors) |
 | CD9002 | internal IR verification failure | [ir.md](ir.md#verifier) |
 

@@ -103,7 +103,7 @@ with `/` separators, and `\n`. Directories appear only through their files. `Has
   items for the headers the library's own build would generate, and the dependencies of the
   library. Paths of a recipe, in metadata or in its file, are relative to the content root.
   `PkgConfig` names the library on the system, for the `System` [linkage](#linkage).
-- A package may carry an annotation manifest (D170), with or without a `SourceReference` recipe; a
+- A package may carry an annotation manifest (D170), as a `CAnnotations` item, with or without a `SourceReference` recipe; a
   package with only a manifest annotates a library already on the system, such as the C library
   or GTK.
 - `cdc add <url>` adds the item with the hash it computed. The same name and hash reached twice is
@@ -294,6 +294,7 @@ written `_xHH`, as the C names of the backend are, so two names never give the s
 | `CConfigHeader` | `Style` (`CMake`, `Autoconf`), `Header`, `Values` | a header generated from a template, [below](#generated-c-headers) |
 | `BuildOption` | `Value`, `Type` | a value read by `Builtin.Option<T>(name)`, and a field of `BuildOptions` |
 | `CDeltaInput` | | a file the [compilation hooks](comptime.md#compilation-hooks) of the package read |
+| `CAnnotations` | | an annotation manifest of the package ([../compiler/ir.md](../compiler/ir.md#annotations)), applied to the declarations of every C import of the package and of its consumers |
 
 A test evaluates every item of this table with all its metadata, as an attribute and as a child
 element, through MSBuild, so no name MSBuild reserves reaches a project.

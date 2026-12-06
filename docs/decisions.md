@@ -1122,6 +1122,18 @@ case for its native target, on every change and on demand. A macOS virtual machi
 hardware is not an option under Apple's license, and a local Windows machine is only for debugging
 what the runner reports.
 
+**D267. The annotation vocabulary is the facts the clean room found.** Projections of zlib, sqlite,
+Vulkan and KernelEngine written by hand in CΔ, without kabic's output, differed from the raw import
+in 83 places; each was asked which fact the header did not say and how C# would show it. They reduce
+to the directions of a pointer, optional and required pointers, sequences with their count, the
+two-call enumeration, text, flags, chains of extending structs, owners and what ends them, borrowed
+pointers and how long they live, pinned structs, status conventions, closures of a callback and its
+context, callbacks that ask to stop, and tables of function pointers over a `self`. A fact a header
+already states, through `const` or an attribute, is read from it; facts written only in a
+specification, such as packed versions or threading rules, are left out. Doc tags take the
+`@param[out]` and `@param[in,out]` many headers already write, and `@ann` for the rest, which
+closes D183.
+
 ## Repository
 
 **D201. Documents and code are in English.**
