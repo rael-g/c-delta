@@ -11,7 +11,7 @@ internal static class ProgramRunner
     private const string DefaultSysroot = "/usr/aarch64-linux-gnu";
     private const string CoverageVariable = "CDELTA_COVERAGE_DIR";
     private const string Kcov = "kcov";
-    private const string KcovIncludePattern = "--include-pattern=.cs";
+    private const string KcovIncludePattern = "--include-pattern=/lib/std/";
     private const string WineBanner = "it looks like wine32 is missing";
     private const int WineBannerLines = 4;
 
