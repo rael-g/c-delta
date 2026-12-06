@@ -37,7 +37,8 @@ more specific one wins and the other is a bug to fix.
     lowering.
 18. [compiler/frontend-c.md](compiler/frontend-c.md): reading C through libclang.
 19. [compiler/core-passes.md](compiler/core-passes.md): instantiation, comptime, safety, layout.
-20. [compiler/backend-c.md](compiler/backend-c.md): generating C11.
+20. [compiler/backend-c.md](compiler/backend-c.md): generating C11; and
+    [compiler/projection.md](compiler/projection.md): the analyses and the CΔ projection.
 21. [compiler/driver-toolchain-sdk.md](compiler/driver-toolchain-sdk.md): `cdc`, the C toolchain,
     the MSBuild SDK and the IDE.
 22. [compiler/diagnostics.md](compiler/diagnostics.md): the registry of every diagnostic code.

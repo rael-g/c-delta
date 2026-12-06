@@ -154,14 +154,16 @@ pointer and its count become a span, a status a `Result`, an owner a struct with
 projected source is generated beside the import stubs in `obj/cdelta/imports/`, cached with them,
 and seen by the IDE. Its policy, the choices no annotation states, comes from a `CProjection` item
 of the project: a text file of one option per line, `#` starting a comment, whose keys name
-declarations as manifests do.
+declarations as manifests do. What each annotation projects to is
+[../compiler/projection.md](../compiler/projection.md).
 
 ```text
 prefix sqlite3_ SQLITE_
 case parameters camel
-name c:sqlite3_open_v2 OpenWith
-free c:sqlite3_errmsg
-skip c:sqlite3_mprintf
+name sqlite3_open_v2 OpenWith
+name sqlite3 Database
+free sqlite3_errmsg
+skip sqlite3_mprintf
 ```
 
 | Option | Meaning | Without it |

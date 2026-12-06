@@ -101,7 +101,7 @@ A code is never reused for another meaning. A retired code stays in this table m
 | CD1029 | delegates do not combine | [../language/generics-interfaces-delegates.md](../language/generics-interfaces-delegates.md#delegates) |
 | CD1030 | a function pointer with the default calling convention is written `delegate*<...>` | [../language/generics-interfaces-delegates.md](../language/generics-interfaces-delegates.md#function-pointers) |
 | CD1031 | `char` only exists as a constant; use `Rune` or `byte` | [../language/types.md](../language/types.md#text) |
-| CD1032 | only a constant `string` converts to `byte*`; use `ToCString` | [../language/types.md](../language/types.md#text) |
+| CD1032 | only a constant `string` converts to `byte*` or `CString`; use `ToCString` | [../language/types.md](../language/types.md#text) |
 | CD1033 | the `args` of top-level statements is an array; use `Process.Args()` | [../language/errors.md](../language/errors.md#main) |
 | CD1034 | `string` counts no UTF-16 units; positions and counts are bytes in `s.Bytes`, characters are `EnumerateRunes()` | [../language/types.md](../language/types.md#text) |
 | CD2001 | this switch does not cover every value; add the missing members or `default` | [../language/types.md](../language/types.md#enums) |

@@ -1,0 +1,125 @@
+# Projections
+
+`CDelta.Projection` analyses the declaration layer of the IR for every projection, and
+`CDelta.Projection.CSharp` writes the CΔ projection of an import with `Project`
+([../language/c-interop.md](../language/c-interop.md#projection)) from those analyses (D268, D269).
+A projection reads declarations, their types and their annotations
+([ir.md](ir.md#annotations)); it never reads a header or a body.
+
+## Analyses
+
+`CDelta.Projection` answers, for one import set and its options, what each declaration is:
+
+| Analysis | Result |
+|---|---|
+| owners | every struct or opaque type a pointer to which is `ann.owned` somewhere (a return, an `ann.out` parameter, a field), with its `release` function; and every struct with `ann.owner` |
+| receivers | for each function, the owner whose pointer is its first parameter, unless the options make it `free` |
+| shape | for each function: `status` when it has `ann.status`, directly or through its return's enum; the `ann.out` parameters it answers through; its sequences, texts, callbacks and enumerations |
+| status types | for each `ann.status`, the members that are successes and those that are errors |
+| names | the projected name of every declaration, member, parameter and field, from the options |
+| refusals | the declarations that are not projected, each with its reason |
+
+A declaration is refused, and its raw import stays, when its projected signature would expose a raw
+pointer other than an owner's `Handle`, when it uses a form this document does not define yet
+(`ann.kept`, `ann.table`, `ann.context` with a scope other than `call`, a variadic function), or
+when the options `skip` it. A refusal is not a diagnostic: it is a line of the surface, so a
+package sees it as a diff. Annotations that contradict each other are `CD6017` where they are
+read.
+
+## Output
+
+The projection of an import is one file, `obj/cdelta/imports/<Namespace>.cs`, written in the same
+build step as the stubs and cached with them. It declares, in the namespace `Project` names:
+
+- one `public static class Api`, holding the constants and the functions that have no receiver;
+- a struct per owner, an enum per enum and per status type, a delegate per projected callback.
+
+Its bodies call the raw import through the full name of the class that carries `[Import]`, and
+the generic helpers of `Std.C` where one fits. The projected file is CΔ like any other source:
+it is bound, checked and lowered with the package.
+
+## Forms
+
+### Types
+
+| Declaration | Projection |
+|---|---|
+| integer constant | `public const` of `Api` with the C value and type |
+| enum | an enum with the same underlying type; a member drops the prefixes, then the words that repeat the enum's C name at its start (`VK_FORMAT_R8_UNORM` of `VkFormat` is `R8Unorm`) |
+| enum with `ann.flags` | the same, with `[Flags]` |
+| owner | `public struct <Name> { public <raw>* Handle; public void Dispose(); }`; `Dispose` calls `release` with `Handle` when it is not null and sets it to null; when `release` has a status, the struct also has `Close()`, which returns its `Result`, and `Dispose` discards it |
+| struct with `ann.owner(value, release)` | the raw struct is used, and the projection adds an extension `Dispose()` that calls the function in `release` with `value` |
+| other struct, union | the raw declaration is used as it is |
+
+An owner struct is the only place a raw pointer is public, as `Handle`, so code can still reach the
+raw import with it.
+
+### Status
+
+A status type is the enum named by `type`, or, when `type` is a string, the integer constants that
+start with it, which the projection gathers into `public enum <Namespace>Status`. Its errors become
+`public enum <Name>Error`, where `<Name>` is the projected name of the status type: the members
+that are not successes, then `Unknown` for a value no member names. `mask` selects the bits read
+before the member is matched.
+
+| Return | Projection |
+|---|---|
+| a status with one success and no `ann.out` parameter | `Result<Void, <Name>Error>` |
+| a status with one success and one `ann.out` parameter | `Result<T, <Name>Error>`, `T` the parameter's projected type; the parameter leaves the signature |
+| a status with several successes | `Result<<Status>, <Name>Error>`, the success that was returned |
+| `ann.owned` pointer | the owner struct; `T?` when it is also `ann.optional` |
+| `ann.text` pointer | a `string` over the bytes up to the NUL, or of the length of its sequence; `string?` when `ann.optional` |
+| `ann.bool`, `ann.enum(type)`, `ann.flags(type)` | `bool`, that enum, that enum |
+| other | the raw type, or a refusal when it is a pointer |
+
+### Parameters
+
+| Parameter | Projection |
+|---|---|
+| the receiver | `this` of the owner struct's method; with `ann.consumes`, the method also sets `Handle` to null |
+| `ann.out` | `out T`, assigned `default` when the call fails; an owned one is the owner struct |
+| `ann.inout` | `ref T` |
+| `ann.sequence(count)` | one `Span<T>`, or `ReadOnlySpan<T>` for a `const` pointee, and `count` leaves the signature; the length passes through a checked conversion |
+| `ann.sequence(count, written)` or a `count` that is `ann.inout` | the span, and the method returns the part produced, in its `Result` when it has a status |
+| `ann.text` with a sequence | `string`, its bytes and length passed |
+| `ann.text` alone | `CString`; a constant `string` converts to it, a run-time one through `ToCString` ([../std.md](../std.md#stdc)) |
+| `ann.optional` owner or text | `T?`, null passed when absent |
+| `ann.bool`, `ann.enum(type)`, `ann.flags(type)` | `bool`, that enum, that enum |
+| `ann.default(value)` | the same type with the default argument `value` |
+| a function pointer with `ann.context(scope: call)` on another parameter | a delegate parameter; the projection passes a static trampoline as the callback and the delegate's address, on the caller's frame, as the context; the context parameter leaves the signature |
+| a struct whose type has `ann.tag(value)`, by `const` pointer | `in T`; the projection passes a copy whose `tag` field holds `value` |
+
+The delegate of a callback is `public delegate R <Name>(...)`, named after the callback's typedef,
+or `<Function><Parameter>` when it has none, with its parameters projected by the same table. With
+`ann.stop(when)` it returns `bool`, `true` to continue, and the trampoline returns what `when` asks
+for to stop.
+
+### Enumerations
+
+A function with `ann.enumerate(count, items, incomplete)` gives two members: `<Name>Count(...)`,
+which calls it with `items` null and returns the count, and `<Name>(..., Span<T> items)`, which
+calls it with room and returns the part filled, in its `Result` when it has a status; `incomplete`
+counts as a success there. Nothing is allocated: the caller owns the span.
+
+### Names
+
+Methods and functions take the C name without the prefixes in the `functions` style; members of a
+receiver keep it as it is, so `sqlite3_close` on `Database` is `Close`. Two members that would have
+one name and one signature are a refusal of the second, in key order.
+
+## Surface
+
+The surface of a projection is its file `<Namespace>.surface`: a line per projected type, `struct`,
+`enum`, `delegate` or `class Api` and its name, with its members on the lines after it, indented by
+two spaces, each as its name, its parameters as C# and `->` its return; enum members as `Name =
+value`. Types are sorted by name and members by IR key, then a line `skip <key>: <reason>` follows
+per refusal, sorted by key. `cdc project --surface` writes it, and `cdc project --check` fails when
+the build's surface differs from the committed one, printing the difference.
+
+```text
+struct Database
+  Close() -> Result<Void, SqliteStatusError>
+  Exec(CString sql) -> Result<Void, SqliteStatusError>
+  Prepare(string sql) -> Result<Statement, SqliteStatusError>
+skip sqlite3_mprintf: variadic
+```
