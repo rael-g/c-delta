@@ -110,7 +110,7 @@ internal sealed partial class Interpreter
         [
             .. found.Select(reference => new Dictionary<string, Value>
             {
-                [WithinMember] = _memory.TypeHandle(reference.Within.Index),
+                [WithinMember] = DescribedHandle(reference.Within.Index),
                 [LocationMember] = Location(location, reference.Span),
             }),
         ]);

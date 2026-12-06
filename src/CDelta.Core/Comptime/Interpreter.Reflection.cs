@@ -102,11 +102,11 @@ internal sealed partial class Interpreter
             default:
                 if (TryArray(type, out TypeId element, out _))
                 {
-                    return _memory.TypeHandle(element.Index);
+                    return DescribedHandle(element.Index);
                 }
 
                 return node.Kind is TypeKind.Ptr or TypeKind.Slice or TypeKind.Optional
-                    ? _memory.TypeHandle(node.A)
+                    ? DescribedHandle(node.A)
                     : throw new ComptimeError(DiagnosticCode.CD4010, NoSuchMember, span);
         }
     }
@@ -149,7 +149,7 @@ internal sealed partial class Interpreter
                 [NameMember] = ByteSlice(System.Text.Encoding.UTF8.GetBytes(_module.Text(field.Name))),
                 [LocationMember] = Location(SourceLocationType(), field.Span),
                 [OffsetMember] = Scalars.Encode(field.Offset, SliceLengthSize),
-                [TypeMember] = _memory.TypeHandle(IrSubstitution.FieldType(_module, node, i).Index),
+                [TypeMember] = DescribedHandle(IrSubstitution.FieldType(_module, node, i).Index),
             });
         }
 
@@ -186,7 +186,7 @@ internal sealed partial class Interpreter
         [NameMember] = ByteSlice(System.Text.Encoding.UTF8.GetBytes(name)),
         [LocationMember] = Location(SourceLocationType(), null),
         [OffsetMember] = Scalars.Encode(offset, SliceLengthSize),
-        [TypeMember] = _memory.TypeHandle(type.Index),
+        [TypeMember] = DescribedHandle(type.Index),
     };
 
     private IEnumerable<TypeId> UnionMembers(UnionDecl union) =>
@@ -242,10 +242,10 @@ internal sealed partial class Interpreter
                 [NameMember] = ByteSlice(System.Text.Encoding.UTF8.GetBytes(entry.Method.Name)),
                 [LocationMember] = Location(SourceLocationType(), entry.Method.Span),
                 [IsStaticMember] = Scalars.Encode(entry.Method.IsStatic ? 1 : 0, 1),
-                [ReturnTypeMember] = _memory.TypeHandle(entry.Method.Return.Index),
+                [ReturnTypeMember] = DescribedHandle(entry.Method.Return.Index),
                 [ParametersMember] = ParametersOf(FieldType(info, ParametersMember), entry.Method),
                 [AttributesMember] = Attributed(FieldType(info, AttributesMember), entry.Method.Attributes),
-                [DeclaringMember] = _memory.TypeHandle(type.Index),
+                [DeclaringMember] = DescribedHandle(type.Index),
                 [IndexMember] = Scalars.Encode(entry.Index, SliceLengthSize),
             }),
         ];
@@ -265,7 +265,7 @@ internal sealed partial class Interpreter
             .. method.Parameters.Select(parameter => new Dictionary<string, Value>
             {
                 [NameMember] = ByteSlice(System.Text.Encoding.UTF8.GetBytes(parameter.Name)),
-                [TypeMember] = _memory.TypeHandle(parameter.Type.Index),
+                [TypeMember] = DescribedHandle(parameter.Type.Index),
                 [PassingMember] = Scalars.Encode((int)PassingOf(parameter.Mode), PassingSize),
                 [IsComptimeMember] = Scalars.Encode(parameter.IsComptime ? 1 : 0, 1),
                 [AttributesMember] = Attributed(FieldType(info, AttributesMember), parameter.Attributes),
@@ -361,7 +361,7 @@ internal sealed partial class Interpreter
         var held = Value.Zero(SizeOf(result));
         if (declaring is { IsNone: false } outer)
         {
-            held.Put(0, _memory.TypeHandle(outer.Index));
+            held.Put(0, DescribedHandle(outer.Index));
             held.Put(SizeOf(new TypeId(_module.Types[result.Index].A)), Scalars.Encode(OptionalSome, OptionalHasSize));
         }
 
@@ -425,7 +425,7 @@ internal sealed partial class Interpreter
             TypeId arguments = _module.Fields[info.Fields.Start + 1].Type;
             items.Add(new Dictionary<string, Value>
             {
-                [TypeMember] = _memory.TypeHandle(attribute.Type.Index),
+                [TypeMember] = DescribedHandle(attribute.Type.Index),
                 [ArgumentsMember] = ArgumentsOf(arguments, attribute, false),
                 [NamedArgumentsMember] = ArgumentsOf(arguments, attribute, true),
             });
@@ -460,7 +460,7 @@ internal sealed partial class Interpreter
         if (declared.Kind == TypeKind.ComptimeType)
         {
             type = new ModuleBuilder(_module).Primitive(TypeKind.ComptimeTypeInfo);
-            value = _memory.TypeHandle((int)constant.Value);
+            value = DescribedHandle((int)constant.Value);
         }
         else if (declared.Kind == TypeKind.Array)
         {
@@ -478,7 +478,7 @@ internal sealed partial class Interpreter
         return new Dictionary<string, Value>
         {
             [NameMember] = ByteSlice(System.Text.Encoding.UTF8.GetBytes(argument.Name.IsNone ? string.Empty : _module.Text(argument.Name))),
-            [TypeMember] = _memory.TypeHandle(type.Index),
+            [TypeMember] = DescribedHandle(type.Index),
             [ArgumentConstantMember] = _memory.Handle(new Pointer(stored.Id, 0)),
         };
     }
@@ -510,7 +510,7 @@ internal sealed partial class Interpreter
         Allocation data = _memory.Allocate(size * types.Count, AllocationKind.Constant);
         for (int i = 0; i < types.Count; i++)
         {
-            Value handle = _memory.TypeHandle(types[i].Index);
+            Value handle = DescribedHandle(types[i].Index);
             Array.Copy(handle.Bytes, 0, data.Data, i * size, size);
             Array.Fill(data.Defined, true, i * size, size);
         }

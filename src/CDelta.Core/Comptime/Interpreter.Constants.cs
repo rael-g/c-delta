@@ -25,7 +25,7 @@ internal sealed partial class Interpreter
 
                 return scalar;
             case ConstKind.Type:
-                return _memory.TypeHandle((int)node.Value);
+                return DescribedHandle((int)node.Value);
             case ConstKind.Function:
                 var function = Value.Zero(size);
                 function.Put(0, Scalars.Encode((BigInteger)node.Value + 1, _target.PointerSize));
