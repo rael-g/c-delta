@@ -2,6 +2,7 @@ using System.Numerics;
 
 namespace System;
 
+/// <summary>The <c>nint</c> integer type.</summary>
 public struct IntPtr : IBinaryInteger<nint>
 {
     static nint IAdditionOperators<nint,nint,nint>.operator +(nint left, nint right) => throw null;

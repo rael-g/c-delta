@@ -2,9 +2,12 @@ using System.Numerics;
 
 namespace System;
 
+/// <summary>The <c>long</c> integer type.</summary>
 public struct Int64 : IBinaryInteger<long>
 {
+    /// <summary>The smallest value of <c>long</c>.</summary>
     public const long MinValue = -9223372036854775807L - 1;
+    /// <summary>The largest value of <c>long</c>.</summary>
     public const long MaxValue = 9223372036854775807;
 
     static long IAdditionOperators<long,long,long>.operator +(long left, long right) => throw null;

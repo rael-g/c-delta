@@ -2,10 +2,14 @@ using System.Numerics;
 
 namespace System;
 
+/// <summary>The <c>float</c> type, a 32-bit IEEE 754 float.</summary>
 public struct Single : INumber<float>
 {
+    /// <summary>Not a number.</summary>
     public const float NaN = 0.0f / 0.0f;
+    /// <summary>Positive infinity.</summary>
     public const float PositiveInfinity = 1.0f / 0.0f;
+    /// <summary>Negative infinity.</summary>
     public const float NegativeInfinity = -1.0f / 0.0f;
 
     static float IAdditionOperators<float,float,float>.operator +(float left, float right) => throw null;

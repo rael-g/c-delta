@@ -2,9 +2,12 @@ using System.Numerics;
 
 namespace System;
 
+/// <summary>The <c>byte</c> integer type.</summary>
 public struct Byte : IBinaryInteger<byte>
 {
+    /// <summary>The smallest value of <c>byte</c>.</summary>
     public const byte MinValue = 0;
+    /// <summary>The largest value of <c>byte</c>.</summary>
     public const byte MaxValue = 255;
 
     static byte IAdditionOperators<byte,byte,byte>.operator +(byte left, byte right) => throw null;

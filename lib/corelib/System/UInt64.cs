@@ -2,9 +2,12 @@ using System.Numerics;
 
 namespace System;
 
+/// <summary>The <c>ulong</c> integer type.</summary>
 public struct UInt64 : IBinaryInteger<ulong>
 {
+    /// <summary>The smallest value of <c>ulong</c>.</summary>
     public const ulong MinValue = 0;
+    /// <summary>The largest value of <c>ulong</c>.</summary>
     public const ulong MaxValue = 18446744073709551615;
 
     static ulong IAdditionOperators<ulong,ulong,ulong>.operator +(ulong left, ulong right) => throw null;

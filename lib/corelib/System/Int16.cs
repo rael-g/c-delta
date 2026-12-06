@@ -2,9 +2,12 @@ using System.Numerics;
 
 namespace System;
 
+/// <summary>The <c>short</c> integer type.</summary>
 public struct Int16 : IBinaryInteger<short>
 {
+    /// <summary>The smallest value of <c>short</c>.</summary>
     public const short MinValue = -32768;
+    /// <summary>The largest value of <c>short</c>.</summary>
     public const short MaxValue = 32767;
 
     static short IAdditionOperators<short,short,short>.operator +(short left, short right) => throw null;
