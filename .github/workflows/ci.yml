@@ -26,6 +26,9 @@ jobs:
       - name: Set up the environment
         run: bash eng/setup-dev.sh
 
+      - name: Initialize wine
+        run: WINEDEBUG=-all wine wineboot --init
+
       - name: Run CI
         run: bash eng/ci.sh --full
 
