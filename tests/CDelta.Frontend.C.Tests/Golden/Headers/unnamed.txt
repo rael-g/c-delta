@@ -1,0 +1,17 @@
+module probe stage lowered
+
+package 0 "probe"
+
+cimport 1 {
+  header "unnamed.h"
+}
+
+enum unnamed_state: c.uint origin cheader(0, "enum unnamed_state") @0:0:0 {
+  UNNAMED_OK = 0
+  UNNAMED_MORE = 1
+  UNNAMED_FAIL = 2
+}
+
+#[ann.status(type=comptime.type type enum unnamed_state, success=slice<u8> const bytes "zero", success=c.uint 1)]
+#[ann.parent(param=i64 0)]
+fn unnamed_call(#[ann.out] p0: ptr<void> nullable many, cb: fn(ptr<void> nullable many) -> c.int, #[ann.context(callback=slice<u8> const bytes "cb", index=i64 0, scope=slice<u8> const bytes "call")] p2: ptr<void> nullable many) -> c.int extern origin cheader(0, "unnamed_call") @0:0:0

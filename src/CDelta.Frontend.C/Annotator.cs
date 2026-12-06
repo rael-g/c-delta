@@ -19,8 +19,6 @@ internal sealed record TypedefUse(string Typedef, SiteKind Kind, string Key, str
 
 internal sealed class PendingAnnotations : List<PendingAnnotation>
 {
-    public List<TypedefUse> Uses { get; } = [];
-
     public HashSet<string> Typedefs { get; } = [];
 }
 
@@ -37,7 +35,7 @@ internal sealed class Annotator(ModuleBuilder builder, DiagnosticBag diagnostics
 
     private readonly record struct Place(PlaceKind Kind, int Index, int Member);
 
-    private sealed record Applied(string Name, List<(string? Name, ConstId Value)> Arguments, bool Manifest);
+    private sealed record Applied(string Name, List<(string? Name, ConstId Value)> Arguments, bool Manifest, bool Derived);
 
     private readonly Dictionary<Place, List<Applied>> _applied = [];
     private readonly HashSet<(string, int, int, string)> _reported = [];
@@ -59,7 +57,7 @@ internal sealed class Annotator(ModuleBuilder builder, DiagnosticBag diagnostics
                     continue;
                 }
 
-                foreach (TypedefUse use in pending.Uses)
+                foreach (TypedefUse use in Uses())
                 {
                     if (use.Typedef == annotation.Key)
                     {
@@ -87,6 +85,63 @@ internal sealed class Annotator(ModuleBuilder builder, DiagnosticBag diagnostics
             }
 
             Write(place, added);
+        }
+    }
+
+    private IEnumerable<TypedefUse> Uses()
+    {
+        Module module = Module;
+        for (int i = 0; i < module.Functions.Count; i++)
+        {
+            FunctionDecl function = module.Functions[i];
+            string key = module.Text(function.Key);
+            foreach (string name in Typedefs(function.Attributes, true))
+            {
+                yield return new TypedefUse(name, SiteKind.Function, key, null);
+            }
+
+            for (int j = 0; j < function.Params.Count; j++)
+            {
+                ParamDecl parameter = module.Params[function.Params.Start + j];
+                foreach (string name in Typedefs(parameter.Attributes, false))
+                {
+                    yield return new TypedefUse(name, SiteKind.Function, key, module.Text(parameter.Name));
+                }
+            }
+        }
+
+        for (int i = 0; i < module.Structs.Count; i++)
+        {
+            StructDecl declaration = module.Structs[i];
+            for (int j = 0; j < declaration.Fields.Count; j++)
+            {
+                FieldDecl field = module.Fields[declaration.Fields.Start + j];
+                foreach (string name in Typedefs(field.Attributes, false))
+                {
+                    yield return new TypedefUse(name, SiteKind.Struct, module.Text(declaration.Key), module.Text(field.Name));
+                }
+            }
+        }
+    }
+
+    private IEnumerable<string> Typedefs(IdRange attributes, bool returned)
+    {
+        Module module = Module;
+        for (int i = 0; i < attributes.Count; i++)
+        {
+            AttributeNode attribute = module.Attributes[attributes.Start + i];
+            if (module.Text(attribute.Name) != CHeaderReader.TypedefAttributeName || attribute.Args.Count != 1)
+            {
+                continue;
+            }
+
+            AttributeArg argument = module.AttributeArgs[attribute.Args.Start];
+            if (argument.Name.IsNone == returned)
+            {
+                continue;
+            }
+
+            yield return System.Text.Encoding.UTF8.GetString(module.Bytes[module.Constants[argument.Value.Index].Bytes.Index]);
         }
     }
 
@@ -135,8 +190,14 @@ internal sealed class Annotator(ModuleBuilder builder, DiagnosticBag diagnostics
             _applied[place] = list;
         }
 
+        if (!pending.Derived && list.Exists(item => item.Name == parsed.Name && !item.Derived && item.Manifest == pending.Manifest))
+        {
+            Report(pending, "the annotation " + parsed.Name + " is given twice on one declaration");
+            return;
+        }
+
         list.RemoveAll(item => item.Name == parsed.Name);
-        list.Add(new Applied(parsed.Name, arguments, pending.Manifest));
+        list.Add(new Applied(parsed.Name, arguments, pending.Manifest, pending.Derived));
     }
 
     private bool Resolve(PendingAnnotation pending, out Place place, out AnnotationTargets target, out List<string> siblings)
@@ -164,7 +225,7 @@ internal sealed class Annotator(ModuleBuilder builder, DiagnosticBag diagnostics
                 {
                     string name = module.Text(module.Params[declaration.Params.Start + i].Name);
                     siblings.Add(name);
-                    if (name == pending.Member)
+                    if (name == pending.Member || IsPosition(pending.Member, i, name))
                     {
                         found = i;
                     }
@@ -172,6 +233,11 @@ internal sealed class Annotator(ModuleBuilder builder, DiagnosticBag diagnostics
 
                 if (pending.Member is not null && found < 0)
                 {
+                    if (!pending.Strict)
+                    {
+                        return false;
+                    }
+
                     Report(pending, "the function " + pending.Key + " has no parameter " + pending.Member);
                     return false;
                 }
@@ -226,22 +292,19 @@ internal sealed class Annotator(ModuleBuilder builder, DiagnosticBag diagnostics
         }
     }
 
+    private static bool IsPosition(string? text, int index, string name) =>
+        text is not null && name == "p" + index.ToString(CultureInfo.InvariantCulture) && text == index.ToString(CultureInfo.InvariantCulture);
+
     private List<(string? Name, ConstId Value)>? Arguments(PendingAnnotation pending, AnnotationSpec spec, List<string> siblings)
     {
         ParsedAnnotation parsed = pending.Annotation;
-        var values = new Dictionary<string, string>();
-        for (int i = 0; i < parsed.Arguments.Count; i++)
+        var values = new List<(string Name, string Value)>();
+        foreach ((string? name, string value) in parsed.Arguments)
         {
-            (string? name, string value) = parsed.Arguments[i];
             if (name is null)
             {
-                if (i >= spec.Arguments.Length)
-                {
-                    Report(pending, "the annotation " + parsed.Name + " takes " + spec.Arguments.Length + " arguments");
-                    return null;
-                }
-
-                name = spec.Arguments[i].Name;
+                Report(pending, "the arguments of " + parsed.Name + " are named");
+                return null;
             }
 
             if (Array.FindIndex(spec.Arguments, a => a.Name == name) < 0)
@@ -250,34 +313,42 @@ internal sealed class Annotator(ModuleBuilder builder, DiagnosticBag diagnostics
                 return null;
             }
 
-            if (!values.TryAdd(name, value))
+            bool repeats = parsed.Name == AnnotationVocabulary.Namespace + "status" && name == "success";
+            if (!repeats && values.Exists(v => v.Name == name))
             {
                 Report(pending, "the argument " + name + " of " + parsed.Name + " is given twice");
                 return null;
             }
+
+            values.Add((name, value));
         }
 
         var result = new List<(string? Name, ConstId Value)>();
         foreach (ArgumentSpec argument in spec.Arguments)
         {
-            if (!values.TryGetValue(argument.Name, out string? value))
+            bool given = false;
+            foreach ((string name, string value) in values)
             {
-                if (!argument.Optional)
+                if (name != argument.Name)
                 {
-                    Report(pending, "the annotation " + parsed.Name + " needs the argument " + argument.Name);
+                    continue;
+                }
+
+                given = true;
+                ConstId? constant = Constant(pending, argument, value, siblings);
+                if (constant is null)
+                {
                     return null;
                 }
 
-                continue;
+                result.Add((argument.Name, constant.Value));
             }
 
-            ConstId? constant = Constant(pending, argument, value, siblings);
-            if (constant is null)
+            if (!given && !argument.Optional)
             {
+                Report(pending, "the annotation " + parsed.Name + " needs the argument " + argument.Name);
                 return null;
             }
-
-            result.Add((argument.Name, constant.Value));
         }
 
         return result;
@@ -286,12 +357,17 @@ internal sealed class Annotator(ModuleBuilder builder, DiagnosticBag diagnostics
     private ConstId? Constant(PendingAnnotation pending, ArgumentSpec argument, string value, List<string> siblings)
     {
         Module module = Module;
-        string key = AnnotationText.WithoutCPrefix(value);
+        string key = value;
         switch (argument.Kind)
         {
             case ArgumentKind.Plain:
                 return builder.TextConstant(value);
             case ArgumentKind.Sibling:
+                if (int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out int position) && position < siblings.Count && siblings[position] == "p" + value)
+                {
+                    return builder.IntConstant(builder.Primitive(Ir.TypeKind.I64), position);
+                }
+
                 if (!siblings.Contains(value))
                 {
                     Report(pending, "the argument " + argument.Name + " names " + value + ", which the declaration lacks");
@@ -307,6 +383,19 @@ internal sealed class Annotator(ModuleBuilder builder, DiagnosticBag diagnostics
                 }
 
                 return builder.TextConstant(value);
+            case ArgumentKind.WordOrMember:
+                if (Array.IndexOf(argument.Words!, value) >= 0)
+                {
+                    return builder.TextConstant(value);
+                }
+
+                if (Members().TryGetValue(key, out (TypeId Type, Int128 Value) status))
+                {
+                    return builder.IntConstant(status.Type, status.Value);
+                }
+
+                Report(pending, "the argument " + argument.Name + " is a word of the table or a member of the enum");
+                return null;
             case ArgumentKind.Integer:
                 if (TryInteger(value, out Int128 number))
                 {

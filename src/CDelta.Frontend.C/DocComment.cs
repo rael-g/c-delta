@@ -42,7 +42,7 @@ internal static class DocComment
             kept.Add(line);
             if (kind == SiteKind.Function && ParamDirection(text) is { } direction)
             {
-                pending.Add(new PendingAnnotation(kind, key, direction.Name, new ParsedAnnotation(direction.Annotation, []), where, false, true));
+                pending.Add(new PendingAnnotation(kind, key, direction.Name, new ParsedAnnotation(direction.Annotation, []), where, false, false));
             }
         }
 
@@ -54,7 +54,7 @@ internal static class DocComment
     {
         int open = text.IndexOf('(', StringComparison.Ordinal);
         int colon = text.IndexOf(':', StringComparison.Ordinal);
-        if (colon >= 0 && (open < 0 || colon < open) && text[..colon].Trim() is { Length: > 0 } parameter && !parameter.Contains(' ', StringComparison.Ordinal) && !AnnotationText.HasCPrefix(text))
+        if (colon >= 0 && (open < 0 || colon < open) && text[..colon].Trim() is { Length: > 0 } parameter && !parameter.Contains(' ', StringComparison.Ordinal))
         {
             if (kind != SiteKind.Function)
             {
@@ -66,7 +66,7 @@ internal static class DocComment
             text = text[(colon + 1)..];
         }
 
-        ParsedAnnotation? parsed = AnnotationText.Parse(text, out string error);
+        ParsedAnnotation? parsed = AnnotationText.Parse(text, false, out string error);
         if (parsed is null)
         {
             diagnostics.Add(DiagnosticCode.CD6017, where, new Note(null, error));

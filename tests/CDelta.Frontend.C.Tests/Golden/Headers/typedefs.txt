@@ -12,16 +12,20 @@ enum level: c.uint origin cheader(0, "enum level") @0:0:0 {
 }
 
 struct config layout c size 12 align 4 origin cheader(0, "struct config") @0:0:0 {
+  #[c.typedef(slice<u8> const bytes "flag_bool")]
   #[ann.bool]
   enabled: c.uint @0
+  #[c.typedef(slice<u8> const bytes "level_value")]
   #[ann.enum(type=comptime.type type enum level)]
   level: c.int @4
+  #[c.typedef(slice<u8> const bytes "flag_bits")]
   #[ann.flags(type=comptime.type type enum level)]
   bits: c.uint @8
 }
 
+#[c.typedef(return=slice<u8> const bytes "flag_bool")]
 #[ann.bool]
-fn config_check(value: ptr<struct config> nullable const many, #[ann.enum(type=comptime.type type enum level)] level: c.int, #[ann.flags(type=comptime.type type enum level)] bits: c.uint) -> c.uint extern origin cheader(0, "config_check") @0:0:0
+fn config_check(value: ptr<struct config> nullable const many, #[c.typedef(slice<u8> const bytes "level_value")] #[ann.enum(type=comptime.type type enum level)] level: c.int, #[c.typedef(slice<u8> const bytes "flag_bits")] #[ann.flags(type=comptime.type type enum level)] bits: c.uint) -> c.uint extern origin cheader(0, "config_check") @0:0:0
 
 fn config_release(handle: ptr<void> nullable many) -> void extern origin cheader(0, "config_release") @0:0:0
 

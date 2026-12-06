@@ -250,6 +250,12 @@ public static unsafe class CHeaderReader
         }
     }
 
+    public const string TypedefAttributeName = "c.typedef";
+    public const string ReturnArgument = "return";
+
+    public static (string Name, TypeId Type, IReadOnlyList<(string? Name, ConstId Value)> Arguments) TypedefAttribute(ModuleBuilder builder, string? argument, string typedef) =>
+        (TypedefAttributeName, TypeId.None, [(argument, builder.TextConstant(typedef))]);
+
     private static void AttachTypedefTags(CXCursor cursor, PendingAnnotations pending, DiagnosticBag diagnostics)
     {
         string name = cursor.Spelling.ToString();
@@ -327,24 +333,17 @@ public static unsafe class CHeaderReader
         var attributes = new List<string>();
         var parameters = new List<ParamDecl>();
         TypeId result;
+        string? returnedTypedef = null;
         try
         {
             result = translator.TranslateByValue(cursor.ResultType);
-            if (TypedefOf(cursor.ResultType) is { } returned)
-            {
-                pending.Uses.Add(new TypedefUse(returned, SiteKind.Function, name, null));
-            }
-
+            returnedTypedef = TypedefOf(cursor.ResultType);
             for (uint i = 0; i < (uint)cursor.NumArguments; i++)
             {
                 CXCursor parameter = cursor.GetArgument(i);
                 string parameterName = parameter.Spelling.ToString();
-                if (TypedefOf(parameter.Type) is { } used)
-                {
-                    pending.Uses.Add(new TypedefUse(used, SiteKind.Function, name, parameterName.Length > 0 ? parameterName : "p" + i));
-                }
-
-                parameters.Add(new ParamDecl(module.Intern(parameterName.Length > 0 ? parameterName : "p" + i), translator.TranslateByValue(parameter.Type), ParamMode.Value, parameter.Type.IsRestrictQualified));
+                IdRange parameterAttributes = TypedefOf(parameter.Type) is { } used ? builder.AddAttributes([TypedefAttribute(builder, null, used)]) : default;
+                parameters.Add(new ParamDecl(module.Intern(parameterName.Length > 0 ? parameterName : "p" + i), translator.TranslateByValue(parameter.Type), ParamMode.Value, parameter.Type.IsRestrictQualified, false, parameterAttributes));
             }
         }
         catch (UnsupportedTypeException exception)
@@ -357,6 +356,12 @@ public static unsafe class CHeaderReader
 
         var origin = new Origin(OriginKind.CHeader, StringId.None, 0, StringId.None, module.Intern(name));
         FunctionId function = builder.DeclareFunction(name, name, SourceSpan.None, origin, parameters, cursor.IsVariadic, result, CallConv.Default, LinkageKind.Extern, null, attributes);
+        if (returnedTypedef is not null)
+        {
+            Module current = builder.Module;
+            current.Functions[function.Index] = current.Functions[function.Index] with { Attributes = builder.ExtendAttributes(current.Functions[function.Index].Attributes, [TypedefAttribute(builder, ReturnArgument, returnedTypedef)]) };
+        }
+
         string? documented = attributes.Contains(UnsupportedAttribute)
             ? DocComment.Of(cursor)
             : DocComment.Of(cursor, SiteKind.Function, name, pending, diagnostics);

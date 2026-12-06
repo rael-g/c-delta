@@ -4,9 +4,7 @@ internal sealed record ParsedAnnotation(string Name, List<(string? Name, string 
 
 internal static class AnnotationText
 {
-    private const string CPrefix = "c:";
-
-    public static ParsedAnnotation? Parse(string text, out string error)
+    public static ParsedAnnotation? Parse(string text, bool prefixed, out string error)
     {
         error = string.Empty;
         text = text.Trim();
@@ -15,6 +13,12 @@ internal static class AnnotationText
         if (!IsName(name, true))
         {
             error = "the annotation '" + text + "' does not start with a name";
+            return null;
+        }
+
+        if (name.StartsWith(AnnotationVocabulary.Namespace, StringComparison.Ordinal) != prefixed)
+        {
+            error = "the annotation " + name + (prefixed ? " is written with ann. in a manifest" : " is written without ann. in a doc tag");
             return null;
         }
 
@@ -45,10 +49,6 @@ internal static class AnnotationText
 
         return new ParsedAnnotation(name.StartsWith(AnnotationVocabulary.Namespace, StringComparison.Ordinal) ? name : AnnotationVocabulary.Namespace + name, arguments);
     }
-
-    public static string WithoutCPrefix(string value) => value.StartsWith(CPrefix, StringComparison.Ordinal) ? value[CPrefix.Length..] : value;
-
-    public static bool HasCPrefix(string value) => value.StartsWith(CPrefix, StringComparison.Ordinal);
 
     public static List<string>? SplitAnnotations(string text)
     {
@@ -90,7 +90,7 @@ internal static class AnnotationText
         int colon = text.IndexOf(':', StringComparison.Ordinal);
         string? name = null;
         string value = text;
-        if (colon > 0 && text[..colon].Trim() is { } before && before != "c" && IsName(before, false))
+        if (colon > 0 && text[..colon].Trim() is { } before && IsName(before, false))
         {
             name = before;
             value = text[(colon + 1)..].Trim();
@@ -103,7 +103,7 @@ internal static class AnnotationText
 
         foreach (char c in value)
         {
-            if (!char.IsAsciiLetterOrDigit(c) && c is not ('_' or ':' or '.' or '-' or '+'))
+            if (!char.IsAsciiLetterOrDigit(c) && c is not ('_' or '.' or '-' or '+'))
             {
                 return false;
             }

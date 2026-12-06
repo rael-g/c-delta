@@ -33,13 +33,7 @@ internal static class AnnotationManifestReader
             }
 
             string key = tokens[0];
-            if (!AnnotationText.HasCPrefix(key))
-            {
-                diagnostics.Add(DiagnosticCode.CD6017, where, new Note(null, "the key '" + key + "' names no declaration of a C import"));
-                continue;
-            }
-
-            string name = AnnotationText.WithoutCPrefix(key);
+            string name = key;
             string? member = null;
             int dot = name.IndexOf('.', StringComparison.Ordinal);
             if (dot >= 0)
@@ -48,7 +42,7 @@ internal static class AnnotationManifestReader
                 name = name[..dot];
             }
 
-            if (name.Length == 0 || member is { Length: 0 })
+            if (name.Length == 0 || member is { Length: 0 } || name.Contains(':', StringComparison.Ordinal) || member?.Contains(':', StringComparison.Ordinal) == true)
             {
                 diagnostics.Add(DiagnosticCode.CD6017, where, new Note(null, "the key '" + key + "' does not parse"));
                 continue;
@@ -56,7 +50,7 @@ internal static class AnnotationManifestReader
 
             for (int t = 1; t < tokens.Count; t++)
             {
-                ParsedAnnotation? parsed = AnnotationText.Parse(tokens[t], out string error);
+                ParsedAnnotation? parsed = AnnotationText.Parse(tokens[t], true, out string error);
                 if (parsed is null)
                 {
                     diagnostics.Add(DiagnosticCode.CD6017, where, new Note(null, error));

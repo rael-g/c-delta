@@ -42,7 +42,7 @@ public sealed class CHeaderReaderTests
     [Fact]
     public void AppliesTheAnnotationsOfATypedefToItsUses()
     {
-        var manifest = new AnnotationManifest("config.ann", "c:flag_bits ann.flags(type: level)\nc:level_value.x ann.bool\n", true);
+        var manifest = new AnnotationManifest("config.ann", "flag_bits ann.flags(type: level)\nlevel_value.x ann.bool\n", true);
         var diagnostics = new DiagnosticBag();
         CImportResult result = CHeaderReader.Read("probe", [new ImportRequest(["typedefs.h"], [], [], [])], new ReadOptions(Target, [], [Path.Combine(GoldenFile.RepositoryRoot(), "tests", "CDelta.Frontend.C.Tests", "Headers")], [], [manifest]), diagnostics);
         Assert.True(diagnostics.Items.Count(item => item.Code == DiagnosticCode.CD6017) == 1, string.Join("\n", diagnostics.Items.Select(i => i.Location.Path + ":" + i.Location.Line + " " + string.Join(",", i.Notes.Select(n => n.Text)))));
@@ -50,18 +50,28 @@ public sealed class CHeaderReaderTests
     }
 
     [Fact]
+    public void KeysUnnamedParametersByPositionAndRepeatsSuccess()
+    {
+        var manifest = new AnnotationManifest("unnamed.ann", "unnamed_call.2 ann.context(callback: cb, index: 0, scope: call)\nunnamed_call ann.status(type: unnamed_state, success: zero, success: UNNAMED_MORE) ann.parent(param: 0)\nc:unnamed_call ann.hidden\nunnamed_call.0 ann.out ann.out\nunnamed_call.1 ann.out(always)\n", true);
+        var diagnostics = new DiagnosticBag();
+        CImportResult result = CHeaderReader.Read("probe", [new ImportRequest(["unnamed.h"], [], [], [])], new ReadOptions(Target, [], [Path.Combine(GoldenFile.RepositoryRoot(), "tests", "CDelta.Frontend.C.Tests", "Headers")], [], [manifest]), diagnostics);
+        Assert.Equal([3, 4, 5], diagnostics.Items.Where(item => item.Code == DiagnosticCode.CD6017).Select(item => item.Location.Line).Order());
+        GoldenFile.AssertMatches(Path.Combine(GoldenFile.AreaPath("CDelta.Frontend.C.Tests", "Headers"), "unnamed.txt"), IrPrinter.Print(result.Module));
+    }
+
+    [Fact]
     public void ReportsInvalidDocTagsAsCd6017()
     {
         var diagnostics = new DiagnosticBag();
         CHeaderReader.Read("probe", [new ImportRequest(["annotated_invalid.h"], [], [], [])], Options(), diagnostics);
-        Assert.Equal(4, diagnostics.Items.Count(item => item.Code == DiagnosticCode.CD6017));
+        Assert.Equal(3, diagnostics.Items.Count(item => item.Code == DiagnosticCode.CD6017));
         Assert.All(diagnostics.Items, item => Assert.Equal(DiagnosticCode.CD6017, item.Code));
     }
 
     [Fact]
     public void AppliesAManifestOverDocTagsAndReportsItsInvalidLines()
     {
-        var manifest = new AnnotationManifest("notes.ann", "# comment\nc:note_open.result ann.out(when: always)\nc:note_edit.size ann.inout\nc:missing ann.out\nc:note_close.value ann.nothing\nc:note_close\n", true);
+        var manifest = new AnnotationManifest("notes.ann", "# comment\nnote_open.result ann.out(when: always)\nnote_edit.size ann.inout\nmissing ann.out\nnote_close.value ann.nothing\nnote_close\n", true);
         var diagnostics = new DiagnosticBag();
         CImportResult result = CHeaderReader.Read("probe", [new ImportRequest(["annotated.h"], [], [], [])], new ReadOptions(Target, [], [Path.Combine(GoldenFile.RepositoryRoot(), "tests", "CDelta.Frontend.C.Tests", "Headers")], [], [manifest]), diagnostics);
         Assert.Equal(3, diagnostics.Items.Count(item => item.Code == DiagnosticCode.CD6017));
