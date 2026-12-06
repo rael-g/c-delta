@@ -21,27 +21,4 @@ internal static class Imports
 
     public static List<ProjectionConstant> Constants(CImportResult result) =>
         [.. result.Macros.Where(m => m.Kind == MacroKind.Integer).Select(m => new ProjectionConstant(m.Name, m.Integer, m.CType))];
-
-    public static void Status(Module module, string function, string prefix, int? mask = null, params Int128[] successes)
-    {
-        var builder = new ModuleBuilder(module);
-        var arguments = new List<(string? Name, ConstId Value)> { ("type", builder.TextConstant(prefix)) };
-        if (successes.Length == 0)
-        {
-            arguments.Add(("success", builder.TextConstant("zero")));
-        }
-
-        foreach (Int128 success in successes)
-        {
-            arguments.Add(("success", builder.IntConstant(builder.Primitive(TypeKind.I64), success)));
-        }
-
-        if (mask is { } bits)
-        {
-            arguments.Add(("mask", builder.IntConstant(builder.Primitive(TypeKind.I64), bits)));
-        }
-
-        FunctionId id = module.FunctionsByKey[function];
-        module.Functions[id.Index] = module.Functions[id.Index] with { Attributes = builder.AppendAttribute(module.Functions[id.Index].Attributes, "ann.status", arguments) };
-    }
 }

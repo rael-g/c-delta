@@ -60,6 +60,16 @@ public sealed class CHeaderReaderTests
     }
 
     [Fact]
+    public void AcceptsAStringPrefixOfConstantsAsTheStatusType()
+    {
+        var manifest = new AnnotationManifest("prefixed.ann", "prefixed_call ann.status(type: OTHER_, success: zero)\nprefixed_mixed ann.status(type: PFX_, success: zero)\nprefixed_call.0 ann.out\n", true);
+        var diagnostics = new DiagnosticBag();
+        CImportResult result = CHeaderReader.Read("probe", [new ImportRequest(["prefixed.h"], [], [], [])], new ReadOptions(Target, [], [Path.Combine(GoldenFile.RepositoryRoot(), "tests", "CDelta.Frontend.C.Tests", "Headers")], [], [manifest]), diagnostics);
+        Assert.Equal([2, 3], diagnostics.Items.Where(item => item.Code == DiagnosticCode.CD6017).Select(item => item.Location.Line).Order());
+        Assert.Contains("ann.status(type=", IrPrinter.Print(result.Module), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void ReportsInvalidDocTagsAsCd6017()
     {
         var diagnostics = new DiagnosticBag();

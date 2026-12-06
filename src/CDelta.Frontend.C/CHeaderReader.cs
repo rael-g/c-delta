@@ -69,7 +69,7 @@ public static unsafe class CHeaderReader
                 AnnotationManifestReader.Read(manifest, pending, diagnostics);
             }
 
-            new Annotator(builder, diagnostics).Apply(pending);
+            new Annotator(builder, diagnostics, macros).Apply(pending);
             foreach ((string key, string reason) in translator.UnsupportedRecords)
             {
                 unsupported["struct:" + key] = reason;

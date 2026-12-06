@@ -4,16 +4,14 @@ namespace CDelta.Projection.Tests;
 
 internal static class Fixtures
 {
-    private const int SqliteMask = 0xff;
-    private const int SqliteRow = 100;
-    private const int SqliteDone = 101;
-
     public static readonly Fixture Zlib = new(
         "zlib",
         "Zlib",
         ["zlib.h"],
         ["compress", "crc32", "zlibVersion", "gzopen", "gzclose", "gzread", "gzwrite", "Z_OK", "Z_MEM_ERROR", "Z_BUF_ERROR", "Z_STREAM_ERROR", "Z_ERRNO"],
         """
+        compress ann.status(type: Z_, success: zero)
+        gzclose ann.status(type: Z_, success: zero)
         compress.dest ann.sequence(count: destLen)
         compress.destLen ann.inout
         compress.source ann.sequence(count: sourceLen)
@@ -30,12 +28,7 @@ internal static class Fixtures
         name gzFile_s GzFile
         name gzopen.0 path
         name gzopen.1 mode
-        """,
-        module =>
-        {
-            Imports.Status(module, "compress", "Z_");
-            Imports.Status(module, "gzclose", "Z_");
-        });
+        """);
 
     public static readonly Fixture Sqlite = new(
         "sqlite3",
@@ -47,6 +40,12 @@ internal static class Fixtures
             "SQLITE_OK", "SQLITE_ERROR", "SQLITE_BUSY", "SQLITE_MISUSE", "SQLITE_ROW", "SQLITE_DONE",
         ],
         """
+        sqlite3_open ann.status(type: SQLITE_, success: zero, mask: 255)
+        sqlite3_close ann.status(type: SQLITE_, success: zero, mask: 255)
+        sqlite3_exec ann.status(type: SQLITE_, success: zero, mask: 255)
+        sqlite3_prepare_v2 ann.status(type: SQLITE_, success: zero, mask: 255)
+        sqlite3_step ann.status(type: SQLITE_, success: SQLITE_ROW, success: SQLITE_DONE, mask: 255)
+        sqlite3_finalize ann.status(type: SQLITE_, success: zero, mask: 255)
         sqlite3_open.ppDb ann.out(when: always) ann.owned(release: sqlite3_close)
         sqlite3_open.filename ann.text
         sqlite3_close.0 ann.consumes
@@ -64,16 +63,7 @@ internal static class Fixtures
         name sqlite3 Database
         name sqlite3_stmt Statement
         free sqlite3_libversion
-        """,
-        module =>
-        {
-            Imports.Status(module, "sqlite3_open", "SQLITE_", SqliteMask);
-            Imports.Status(module, "sqlite3_close", "SQLITE_", SqliteMask);
-            Imports.Status(module, "sqlite3_exec", "SQLITE_", SqliteMask);
-            Imports.Status(module, "sqlite3_prepare_v2", "SQLITE_", SqliteMask);
-            Imports.Status(module, "sqlite3_step", "SQLITE_", SqliteMask, SqliteRow, SqliteDone);
-            Imports.Status(module, "sqlite3_finalize", "SQLITE_", SqliteMask);
-        });
+        """);
 
     public static readonly Fixture Vulkan = new(
         "vulkan",
@@ -94,8 +84,7 @@ internal static class Fixtures
         prefix VK_ Vk vk
         name VkInstance_T Instance
         name VkResult ResultCode
-        """,
-        _ => { });
+        """);
 
     public static readonly Fixture[] All = [Zlib, Sqlite, Vulkan];
 }

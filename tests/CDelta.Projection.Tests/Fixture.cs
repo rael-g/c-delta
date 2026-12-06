@@ -4,12 +4,11 @@ using CDelta.Ir;
 
 namespace CDelta.Projection.Tests;
 
-internal sealed record Fixture(string Name, string Namespace, string[] Headers, string[] Only, string Manifest, string Options, Action<Module> Prepare)
+internal sealed record Fixture(string Name, string Namespace, string[] Headers, string[] Only, string Manifest, string Options)
 {
     public CImportResult Import()
     {
         CImportResult result = Imports.Read(Headers, Only, Manifest);
-        Prepare(result.Module);
         return result;
     }
 

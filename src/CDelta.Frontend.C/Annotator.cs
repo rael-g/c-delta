@@ -22,7 +22,7 @@ internal sealed class PendingAnnotations : List<PendingAnnotation>
     public HashSet<string> Typedefs { get; } = [];
 }
 
-internal sealed class Annotator(ModuleBuilder builder, DiagnosticBag diagnostics)
+internal sealed class Annotator(ModuleBuilder builder, DiagnosticBag diagnostics, IReadOnlyList<ImportedMacro> macros)
 {
     private enum PlaceKind
     {
@@ -394,6 +394,14 @@ internal sealed class Annotator(ModuleBuilder builder, DiagnosticBag diagnostics
                     return builder.IntConstant(status.Type, status.Value);
                 }
 
+                foreach (ImportedMacro macro in macros)
+                {
+                    if (macro.Kind == MacroKind.Integer && macro.Name == key)
+                    {
+                        return builder.IntConstant(builder.Primitive(Ir.TypeKind.I64), macro.Integer);
+                    }
+                }
+
                 Report(pending, "the argument " + argument.Name + " is a word of the table or a member of the enum");
                 return null;
             case ArgumentKind.Integer:
@@ -425,6 +433,13 @@ internal sealed class Annotator(ModuleBuilder builder, DiagnosticBag diagnostics
 
                 Report(pending, "the argument " + argument.Name + " names no function");
                 return null;
+            case ArgumentKind.TypeOrPrefix:
+                if (module.EnumsByKey.TryGetValue(key, out EnumId statusEnum))
+                {
+                    return builder.TypeConstant(builder.EnumType(statusEnum));
+                }
+
+                return PrefixConstant(pending, argument, value);
             default:
                 if (module.EnumsByKey.TryGetValue(key, out EnumId enumId))
                 {
@@ -434,6 +449,34 @@ internal sealed class Annotator(ModuleBuilder builder, DiagnosticBag diagnostics
                 Report(pending, "the argument " + argument.Name + " names no enum");
                 return null;
         }
+    }
+
+    private ConstId? PrefixConstant(PendingAnnotation pending, ArgumentSpec argument, string prefix)
+    {
+        string? cType = null;
+        foreach (ImportedMacro macro in macros)
+        {
+            if (macro.Kind != MacroKind.Integer || !macro.Name.StartsWith(prefix, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            if (cType is not null && cType != macro.CType)
+            {
+                Report(pending, "the constants that start with " + prefix + " have different C types, " + cType + " and " + macro.CType);
+                return null;
+            }
+
+            cType = macro.CType;
+        }
+
+        if (cType is null)
+        {
+            Report(pending, "the argument " + argument.Name + " names no enum, and no integer constant starts with " + prefix);
+            return null;
+        }
+
+        return builder.TextConstant(prefix);
     }
 
     private static bool TryInteger(string text, out Int128 value)
