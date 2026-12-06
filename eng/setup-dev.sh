@@ -4,7 +4,7 @@ set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 git -C "$root" config core.hooksPath eng/hooks
 
-packages=(llvm qemu-user libc6-arm64-cross wine64 clang libclang-rt-dev gcc zlib1g-dev libsqlite3-dev libvulkan-dev)
+packages=(llvm qemu-user libc6-arm64-cross wine64 clang libclang-rt-dev gcc zlib1g-dev libsqlite3-dev libvulkan-dev cmake pkg-config libcurl4-openssl-dev libelf-dev libdw-dev libssl-dev binutils-dev libiberty-dev python3)
 sysroot="${CDELTA_SYSROOT_AARCH64_LINUX_GNU:-/usr/aarch64-linux-gnu}"
 
 missing=()
@@ -28,6 +28,22 @@ if ! tcc -v 2>/dev/null | grep -q "@$tcc_commit"; then
     rm -rf "$tcc_source"
 fi
 
+docir_tag="v0.2.0"
+if [[ "$(docir version 2>/dev/null || true)" != *"${docir_tag#v}"* ]]; then
+    docir_source="$(mktemp -d)"
+    git clone --quiet --branch "$docir_tag" --depth 1 https://github.com/rael-g/docir "$docir_source"
+    (cd "$docir_source" && zig build -Doptimize=ReleaseSafe --prefix /tmp/docir-prefix > /dev/null && sudo install -m 755 /tmp/docir-prefix/bin/docir /usr/local/bin/docir)
+    rm -rf "$docir_source" /tmp/docir-prefix
+fi
+
+kcov_tag="v43"
+if ! kcov --version 2>/dev/null | grep -q "${kcov_tag#v}"; then
+    kcov_source="$(mktemp -d)"
+    git clone --quiet --branch "$kcov_tag" --depth 1 https://github.com/SimonKagstrom/kcov "$kcov_source"
+    (cd "$kcov_source" && cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr/local > /dev/null && cmake --build build -j"$(nproc)" > /dev/null && sudo cmake --install build > /dev/null)
+    rm -rf "$kcov_source"
+fi
+
 fail=0
 
 require_version() {
@@ -43,6 +59,7 @@ zig_version="$(zig version 2>/dev/null || true)"
 clang_version="$(clang --version 2>/dev/null | grep -o 'version [0-9.]*' | head -n1 | cut -d' ' -f2 || true)"
 gcc_version="$(gcc -dumpversion 2>/dev/null || true)"
 tcc_version="$(tcc -v 2>/dev/null | grep -o 'version [0-9.]*' | head -n1 | cut -d' ' -f2 || true)"
+kcov_version="$(kcov --version 2>/dev/null | grep -o '[0-9][0-9.]*' | head -n1 || true)"
 wine_version="$(wine --version 2>/dev/null | grep -o '[0-9][0-9.]*' | head -n1 || true)"
 
 require_version ".NET SDK" "10.0" "$dotnet_version"
@@ -50,6 +67,7 @@ require_version "zig" "0.15.1" "$zig_version"
 require_version "clang" "18" "$clang_version"
 require_version "gcc" "13" "$gcc_version"
 require_version "tcc" "0.9.28" "$tcc_version"
+require_version "kcov" "42" "$kcov_version"
 require_version "wine" "9" "$wine_version"
 
 if ! command -v qemu-aarch64 > /dev/null 2>&1; then
