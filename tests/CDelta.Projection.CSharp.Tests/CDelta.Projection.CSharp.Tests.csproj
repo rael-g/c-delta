@@ -6,9 +6,23 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\CDelta.Projection.CSharp\CDelta.Projection.CSharp.csproj" />
+    <ProjectReference Include="..\..\src\CDelta.Projection\CDelta.Projection.csproj" />
     <ProjectReference Include="..\..\src\CDelta.Frontend.C\CDelta.Frontend.C.csproj" />
+    <ProjectReference Include="..\..\src\CDelta.Toolchain\CDelta.Toolchain.csproj" />
+    <ProjectReference Include="..\..\src\CDelta.Frontend.CSharp\CDelta.Frontend.CSharp.csproj" />
+    <ProjectReference Include="..\..\src\CDelta.Frontend.CSharp.Rules\CDelta.Frontend.CSharp.Rules.csproj" />
+    <ProjectReference Include="..\..\lib\corelib\CDelta.Corelib.csproj" ReferenceOutputAssembly="false" OutputItemType="CorelibAssembly" />
     <Compile Include="..\Shared\GoldenFile.cs" Link="GoldenFile.cs" />
+    <Compile Include="..\CDelta.Projection.Tests\Fixture.cs" Link="Fixture.cs" />
+    <Compile Include="..\CDelta.Projection.Tests\Fixtures.cs" Link="Fixtures.cs" />
+    <Compile Include="..\CDelta.Projection.Tests\Imports.cs" Link="Imports.cs" />
     <Content Include="..\CDelta.Frontend.C.Tests\Headers\sample.h" Link="Headers\sample.h" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
+
+  <Target Name="CopyCorelib" BeforeTargets="AssignTargetPaths">
+    <ItemGroup>
+      <None Include="@(CorelibAssembly)" CopyToOutputDirectory="PreserveNewest" />
+    </ItemGroup>
+  </Target>
 
 </Project>

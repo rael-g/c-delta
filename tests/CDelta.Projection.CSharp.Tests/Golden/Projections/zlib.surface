@@ -1,0 +1,34 @@
+class Api
+  BufError = -5
+  Errno = -1
+  MemError = -4
+  Ok = 0
+  StreamError = -2
+  Compress(Span<byte> dest, ReadOnlySpan<byte> source) -> Result<Span<byte>, ZlibStatusError>
+  CompressBound(CULong sourceLen) -> CULong
+  Crc32(CULong crc, ReadOnlySpan<byte> buf) -> CULong
+  Crc32Combine(CULong p0, CULong p1, CLong p2) -> CULong
+  Crc32CombineGen(CLong p0) -> CULong
+  Crc32CombineOp(CULong crc1, CULong crc2, CULong op) -> CULong
+  Gzopen(CString path, CString mode) -> GzFile?
+  ZlibVersion() -> string
+struct GzFile
+  Close() -> Result<Void, ZlibStatusError>
+  GzcloseR() -> int
+  GzcloseW() -> int
+  Gzread(Span<byte> buf) -> int
+  Gzwrite(ReadOnlySpan<byte> buf) -> int
+enum ZlibStatus
+  BufError = -5
+  MemError = -4
+  StreamError = -2
+  Errno = -1
+  Ok = 0
+enum ZlibStatusError
+  BufError = -5
+  MemError = -4
+  StreamError = -2
+  Errno = -1
+  Unknown = 0
+skip compress2: raw pointer
+skip crc32_z: raw pointer

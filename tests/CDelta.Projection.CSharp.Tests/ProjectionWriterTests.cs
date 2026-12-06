@@ -1,0 +1,59 @@
+using CDelta.Frontend.C;
+using CDelta.Frontend.CSharp;
+using CDelta.Frontend.CSharp.Rules;
+using CDelta.Projection.Tests;
+using CDelta.Tests;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.Diagnostics;
+
+namespace CDelta.Projection.CSharp.Tests;
+
+public sealed class ProjectionWriterTests
+{
+    private const string RawNamespace = "Imports";
+    private const string RawClassName = "C";
+
+    public static IEnumerable<TheoryDataRow<string>> Names() => Fixtures.All.Select(f => new TheoryDataRow<string>(f.Name));
+
+    [Theory]
+    [MemberData(nameof(Names))]
+    public void WritesTheSourceAndTheSurface(string name)
+    {
+        Fixture fixture = Fixtures.All.Single(f => f.Name == name);
+        (ProjectionOutput output, _) = Generate(fixture);
+        GoldenFile.AssertMatches(Golden(name + ".cs"), output.Source);
+        GoldenFile.AssertMatches(Golden(name + ".surface"), output.Surface);
+    }
+
+    [Theory]
+    [MemberData(nameof(Names))]
+    public async Task TheSourceBindsAndPassesTheSubsetChecker(string name)
+    {
+        Fixture fixture = Fixtures.All.Single(f => f.Name == name);
+        (ProjectionOutput output, string stub) = Generate(fixture);
+        string std = Path.Combine(GoldenFile.RepositoryRoot(), "lib", "std");
+        List<SourceInput> sources = [.. Directory.GetFiles(std, "*.cs", SearchOption.AllDirectories).Order(StringComparer.Ordinal)
+            .Select(file => new SourceInput(file, Path.GetRelativePath(std, file), File.ReadAllText(file)))];
+        sources.Add(new SourceInput("stub.cs", "stub.cs", stub));
+        sources.Add(new SourceInput("access.cs", "access.cs", "namespace " + RawNamespace + " { public static unsafe partial class " + RawClassName + " { } }"));
+        sources.Add(new SourceInput(name + ".projection.cs", name + ".projection.cs", output.Source));
+        CSharpCompilation compilation = CompilationFactory.Create(sources, MetadataReference.CreateFromFile(Path.Combine(AppContext.BaseDirectory, "CDelta.Corelib.dll")), "Projected", [], []);
+        System.Collections.Immutable.ImmutableArray<Diagnostic> all = await compilation.WithAnalyzers(SubsetAnalyzers.Create()).GetAllDiagnosticsAsync(TestContext.Current.CancellationToken);
+        string[] errors = [.. all.Where(d => d.Severity == DiagnosticSeverity.Error && d.Location.SourceTree?.FilePath is { } path && (path == "stub.cs" || path.EndsWith(".projection.cs", StringComparison.Ordinal)))
+            .Select(d => d.Location.SourceTree!.FilePath + ":" + (d.Location.GetLineSpan().StartLinePosition.Line + 1) + " " + d.Id + " " + d.GetMessage())];
+        Assert.True(errors.Length == 0, string.Join("\n", errors));
+    }
+
+    private static string Golden(string name) => Path.Combine(GoldenFile.AreaPath("CDelta.Projection.CSharp.Tests", "Projections"), name);
+
+    private static (ProjectionOutput Output, string Stub) Generate(Fixture fixture)
+    {
+        CImportResult import = fixture.Import();
+        ProjectionAnalysis analysis = fixture.Analyze(import);
+        ProjectionOutput output = ProjectionWriter.Write(analysis, new ProjectionWriterOptions(RawNamespace + "." + RawClassName));
+        List<StubMacro> macros = [.. import.Macros.Select(m => new StubMacro(m.Name, (StubMacroKind)(int)m.Kind, m.CType, m.Integer, m.Float, m.Text, m.Type))];
+        string stub = StubWriter.Write(import.Module, macros, import.Unsupported, new StubOptions(RawNamespace, RawClassName, fixture.Only));
+        return (output, stub);
+    }
+}
