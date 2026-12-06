@@ -18,6 +18,8 @@ Everything runs in the distrobox `dev`. It provides:
 | `qemu-aarch64` and an aarch64 glibc sysroot | any | running `aarch64-linux-gnu` tests; the sysroot is `CDELTA_SYSROOT_AARCH64_LINUX_GNU`, default `/usr/aarch64-linux-gnu` |
 | `wine` | 9 or newer | running `x86_64-windows-gnu` tests |
 | `zlib`, `sqlite3` and Vulkan development headers | any | the `zlib`, `sqlite` and `vulkan-headers` end to end cases |
+| `kcov` | 42 or newer | measuring the coverage of CΔ code ([Coverage](#coverage)) |
+| `docir` | built from the tag pinned in `eng/setup-dev.sh` into `/usr/local` | the reference ([Reference](#reference)) |
 | `git`, `bash` | any | |
 
 `dev` is Ubuntu 24.04. `eng/setup-dev.sh` installs what the base image lacks with `apt`
@@ -115,6 +117,9 @@ lib/std/**/*.cs
 - `var` when the type is visible on the same line; otherwise the type name.
 - No comments except doc comments that state what a caller relies on; no `#region`, `#nullable`
   or `#pragma warning`. A magic number is a named constant.
+- Every public type and member of `lib/corelib` and `lib/std` has a doc comment of at least a
+  `<summary>`; a public member of the compiler has one when a caller relies on more than its name
+  and signature say.
 - `.editorconfig` at the root encodes these rules and the build enforces them with
   `EnforceCodeStyleInBuild`.
 
@@ -204,6 +209,28 @@ never its IL emitter, so only binding matters.
 A probe that fails stops the milestone: it goes to the questions file with the Roslyn diagnostic,
 and nothing is changed in the corelib or the subset to make it pass.
 
+## Reference
+
+The reference of the code is generated, never written or committed. `eng/docs.sh` runs `docir`
+over `lib/corelib`, `lib/std` and `src`: `docir read` gathers declarations and doc comments,
+`docir link --strict` resolves the names the comments mention, and `docir write markdown` renders
+one page per part under `artifacts/reference/`. It fails when a comment names something that does
+not exist, or when a public type or member of `lib/corelib` or `lib/std` has no doc comment. The
+documents of `docs/` stay the specification; the reference only says what each declaration is, and
+`docir query <name> src` answers the same from the sources.
+
+## Coverage
+
+`eng/coverage.sh` measures what the tests reach and writes one report under `artifacts/coverage/`,
+with no threshold: it shows untested code, it does not gate a level.
+
+- The compiler: every test project runs with the code coverage collector of `dotnet test`, and
+  the report generator, a local tool pinned in `.config/dotnet-tools.json`, merges the results.
+- CΔ code: the conformance cases and the tests of `lib/std` run in `Debug` on `x86_64-linux-gnu`
+  under `kcov`, which reads the line table of the program; since the C backend writes `#line`
+  directives ([backend-c.md](backend-c.md)), lines are counted in the `.cs` sources, and generated
+  C is filtered out.
+
 ## CI
 
 Checks run at three levels, each a superset of the one before, so a commit costs seconds and the
@@ -212,7 +239,7 @@ full CI runs once per push:
 | Level | Command | When | Runs | Budget |
 |---|---|---|---|---|
 | check | `eng/check.sh` | before every commit | `dotnet build CDelta.slnx`, every test project but conformance, and conformance in `Debug` on the host; nothing when every staged path is under `docs/` | 1 minute |
-| CI | `eng/ci.sh` | before every push, by the hook `eng/hooks/pre-push` | the build; every test project but conformance; conformance once, in `Debug` and `ReleaseFast` on the host and on the foreign targets a case lists, through the runners above, with strict C and sanitizers on the C of the `Debug` build on the host ([testing.md](testing.md#strict-c)); end to end cases, at the same time as conformance | 3 minutes |
+| CI | `eng/ci.sh` | before every push, by the hook `eng/hooks/pre-push` | the build; every test project but conformance; conformance once, in `Debug` and `ReleaseFast` on the host and on the foreign targets a case lists, through the runners above, with strict C and sanitizers on the C of the `Debug` build on the host ([testing.md](testing.md#strict-c)); end to end cases, at the same time as conformance; the reference, `eng/docs.sh` | 3 minutes |
 | hosted | `.github/workflows/ci.yml` | every push to `main` and every pull request | `eng/ci.sh --full`: the CI level with conformance in all four modes, and `cdelta-roslyn` published with NativeAOT before the end to end cases, which adds the `roslyn` case | |
 
 Budgets are wall time in the distrobox `dev` on the owner's machine. A level that exceeds its budget

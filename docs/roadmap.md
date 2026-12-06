@@ -251,9 +251,15 @@ and pass their runtime checks, and `cdc project --check` passes against their su
 - The GCC provider.
 - The toolchain differential test: every conformance case gives the same output when its C is
   compiled by each provider.
+- The reference: doc comments on every public declaration of the corelib and the std, and
+  `eng/docs.sh` in the CI level
+  ([compiler/engineering.md](compiler/engineering.md#reference)).
+- Coverage: `eng/coverage.sh` for the compiler and for CΔ code
+  ([compiler/engineering.md](compiler/engineering.md#coverage)).
 
-Accepted when: the conformance suite passes on every provider of every tier 1 target and the
-toolchain differential test passes.
+Accepted when: the conformance suite passes on every provider of every tier 1 target, the
+toolchain differential test passes, `eng/docs.sh` passes with no undocumented public declaration
+of the corelib or the std, and `eng/coverage.sh` writes a report of both parts.
 
 ## M10: Self-hosting
 

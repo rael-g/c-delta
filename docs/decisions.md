@@ -1163,6 +1163,14 @@ manifest line each, written by the package that chose to drop them, instead of r
 function. Callback parameters are annotated by extending the parameter's key with the callback's
 parameter, so a callback is projected by the same table as a function.
 
+**D271. The reference is generated from doc comments, and coverage is measured, not gated.** The
+documents describe the design; what each declaration of the corelib, the std and the compiler is
+comes from its doc comment, rendered by `docir`, which already reads C# and resolves the names
+comments mention, so no reference page can drift from the code. Coverage of CΔ code reuses the
+`#line` directives of the C backend: a coverage tool that reads the program's line table counts
+`.cs` lines with nothing added to the compiler. Coverage is a report, since a threshold rewards
+tests that reach code over tests that check it.
+
 ## Repository
 
 **D201. Documents and code are in English.**
