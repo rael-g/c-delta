@@ -19,7 +19,7 @@ Everything runs in the distrobox `dev`. It provides:
 | `wine` | 9 or newer | running `x86_64-windows-gnu` tests |
 | `zlib`, `sqlite3` and Vulkan development headers | any | the `zlib`, `sqlite` and `vulkan-headers` end to end cases |
 | `kcov` | 42 or newer | measuring the coverage of CΔ code ([Coverage](#coverage)) |
-| `docir` | built from the tag pinned in `eng/setup-dev.sh` into `/usr/local` | the reference ([Reference](#reference)) |
+| `docir` | built from the tag pinned in `eng/setup-dev.sh` into `/usr/local`, with `zig` 0.16 or newer | the reference ([Reference](#reference)) |
 | `git`, `bash` | any | |
 
 `dev` is Ubuntu 24.04. `eng/setup-dev.sh` installs what the base image lacks with `apt`
@@ -211,13 +211,14 @@ and nothing is changed in the corelib or the subset to make it pass.
 
 ## Reference
 
-The reference of the code is generated, never written or committed. `eng/docs.sh` runs `docir`
-over `lib/corelib`, `lib/std` and `src`: `docir read` gathers declarations and doc comments,
-`docir link --strict` resolves the names the comments mention, and `docir write markdown` renders
-one page per part under `artifacts/reference/`. It fails when a comment names something that does
-not exist, or when a public type or member of `lib/corelib` or `lib/std` has no doc comment. The
-documents of `docs/` stay the specification; the reference only says what each declaration is, and
-`docir query <name> src` answers the same from the sources.
+The reference of the code is generated, never written or committed. `eng/docs.sh` runs `docir` over
+`lib/corelib`, `lib/std` and `src`: `docir read` gathers declarations and doc comments, `docir link
+--strict` resolves the names the comments mention, and `docir write markdown` renders the three,
+linked into one document so names resolve across them, as one page per namespace under
+`artifacts/reference/`. It fails when a comment names something that does not exist, or when a
+public type or member of `lib/corelib` or `lib/std` has no doc comment. The documents of `docs/`
+stay the specification; the reference only says what each declaration is, and `docir query <name>
+src` answers the same from the sources.
 
 ## Coverage
 
