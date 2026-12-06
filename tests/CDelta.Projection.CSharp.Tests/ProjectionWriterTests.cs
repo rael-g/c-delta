@@ -45,6 +45,18 @@ public sealed class ProjectionWriterTests
         Assert.True(errors.Length == 0, string.Join("\n", errors));
     }
 
+    [Theory]
+    [MemberData(nameof(Names))]
+    public void InternalAccessibilityLeavesNoPublicType(string name)
+    {
+        Fixture fixture = Fixtures.All.Single(f => f.Name == name);
+        ProjectionAnalysis analysis = fixture.Analyze(fixture.Import());
+        ProjectionOutput output = ProjectionWriter.Write(analysis, new ProjectionWriterOptions(RawNamespace + "." + RawClassName, ProjectionAccessibility.Internal));
+        string[] declarations = [.. output.Source.Split('\n').Where(line => line.StartsWith("    public ", StringComparison.Ordinal))];
+        Assert.Empty(declarations);
+        Assert.Contains("    internal ", output.Source);
+    }
+
     private static string Golden(string name) => Path.Combine(GoldenFile.AreaPath("CDelta.Projection.CSharp.Tests", "Projections"), name);
 
     private static (ProjectionOutput Output, string Stub) Generate(Fixture fixture)

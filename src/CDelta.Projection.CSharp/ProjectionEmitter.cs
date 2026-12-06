@@ -105,7 +105,7 @@ internal sealed class ProjectionEmitter(ProjectionAnalysis analysis, ProjectionW
         text.Append("namespace ").Append(analysis.Namespace).Append("\n{\n");
         var order = new List<ProjectionTypeBlock>(_blocks);
         order.Sort((a, b) => string.CompareOrdinal(a.Name, b.Name));
-        text.Append(Indent).Append("public static unsafe class ").Append(ApiName).Append("\n").Append(Indent).Append("{\n");
+        text.Append(Indent).Append(Access).Append(" static unsafe class ").Append(ApiName).Append("\n").Append(Indent).Append("{\n");
         var members = new List<(string Key, string Text, string Surface)>(_apiMembers);
         members.Sort((a, b) => a.Key == b.Key ? string.CompareOrdinal(a.Surface, b.Surface) : string.CompareOrdinal(a.Key, b.Key));
         bool previousConstant = true;
@@ -192,7 +192,7 @@ internal sealed class ProjectionEmitter(ProjectionAnalysis analysis, ProjectionW
             block.Source.Add(Indent + "[Flags]");
         }
 
-        block.Source.Add(Indent + "public enum " + name + " : " + Primitive(_module.Types[declaration.Underlying.Index].Kind));
+        block.Source.Add(Indent + Access + " enum " + name + " : " + Primitive(_module.Types[declaration.Underlying.Index].Kind));
         block.Source.Add(Indent + "{");
         for (int i = 0; i < declaration.Members.Count; i++)
         {
@@ -213,7 +213,7 @@ internal sealed class ProjectionEmitter(ProjectionAnalysis analysis, ProjectionW
         if (!status.FromEnum)
         {
             var block = new ProjectionTypeBlock("enum", status.Name);
-            block.Source.Add(Indent + "public enum " + status.Name + " : " + underlying);
+            block.Source.Add(Indent + Access + " enum " + status.Name + " : " + underlying);
             block.Source.Add(Indent + "{");
             foreach (StatusMember member in status.Members)
             {
@@ -227,7 +227,7 @@ internal sealed class ProjectionEmitter(ProjectionAnalysis analysis, ProjectionW
         }
 
         var errors = new ProjectionTypeBlock("enum", status.ErrorName);
-        errors.Source.Add(Indent + "public enum " + status.ErrorName + " : " + underlying);
+        errors.Source.Add(Indent + Access + " enum " + status.ErrorName + " : " + underlying);
         errors.Source.Add(Indent + "{");
         Int128 highest = -1;
         var named = new List<StatusMember>();
@@ -315,6 +315,8 @@ internal sealed class ProjectionEmitter(ProjectionAnalysis analysis, ProjectionW
 
     private string RawOwnerPointer(int owner) => Raw(analysis.Owners[owner].Key) + "*";
 
+    private string Access => options.Accessibility == ProjectionAccessibility.Internal ? "internal" : "public";
+
     private string Raw(string key) => options.RawClass + "." + Identifier(key);
 
     private void EmitOwner(int index)
@@ -331,7 +333,7 @@ internal sealed class ProjectionEmitter(ProjectionAnalysis analysis, ProjectionW
         FunctionShape release = ShapeOf(owner.Release);
         bool closes = release.Return == ReturnRole.Status;
         List<string> lines = block.Source;
-        lines.Add(Indent + "public unsafe struct " + name);
+        lines.Add(Indent + Access + " unsafe struct " + name);
         lines.Add(Indent + "{");
         lines.Add(Indent + Indent + "public " + RawOwnerPointer(index) + " " + HandleName + ";");
         string extra = ReleaseArguments(release);
@@ -835,7 +837,7 @@ internal sealed class ProjectionEmitter(ProjectionAnalysis analysis, ProjectionW
         }
 
         var block = new ProjectionTypeBlock("delegate", name);
-        block.Source.Add(Indent + "public unsafe delegate " + returnType + " " + name + "(" + string.Join(", ", visible) + ");");
+        block.Source.Add(Indent + Access + " unsafe delegate " + returnType + " " + name + "(" + string.Join(", ", visible) + ");");
         block.SurfaceLines.Add("Invoke(" + string.Join(", ", visible) + ") -> " + returnType);
         _blocks.Add(block);
         string call = CallbackLocal + "(" + string.Join(", ", invoked) + ")";
