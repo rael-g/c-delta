@@ -193,6 +193,12 @@ order, with the type declaration that encloses it.
 | attribute application | `Attribute` in the `cs.` namespace, or the owning namespace for CΔ attributes; for a class declared outside the corelib, with its type ([ir.md](ir.md#attributes)) |
 | attribute class declared outside the corelib | `Struct` with no fields, declared when an application is lowered |
 
+A symbol of a generated import stub is not lowered from Roslyn: its IR declaration, a struct, union,
+enum, function, global or the type of a field, is the one the C frontend read for its import set,
+found by its C name. Roslyn's view of it serves binding only, so the header's types, `const`, the
+signedness of `char` and the typedef names kept as `c.typedef`, reach the backend unchanged, and
+a conversion of a CΔ value to one of them is lowered against that declaration.
+
 IR names are the fully qualified C# names. Keys ([ir.md](ir.md#module)) are documentation
 comment IDs without the kind prefix; constructs without one get keys derived from their method:
 
