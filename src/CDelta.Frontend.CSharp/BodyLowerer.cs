@@ -2766,6 +2766,11 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
     {
         SourceSpan span = SpanOf(collection);
         TypeId type = frontend.Types.Map(collection.Type!, collection.Syntax.GetLocation());
+        if (collection.Elements.Length == 0 && TypeMapper.IsSpanLike(collection.Type!))
+        {
+            return _f.Const(ZeroConstant(type));
+        }
+
         TypeNode slice = _module.Types[type.Index];
         TypeId arrayType = _builder.ArrayOf(new TypeId(slice.A), collection.Elements.Length);
         LocalId storage = NewTemp(arrayType);
