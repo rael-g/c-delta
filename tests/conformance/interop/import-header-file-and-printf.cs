@@ -5,9 +5,11 @@ static unsafe class Program
 {
     static int Main()
     {
-        var file = C.fopen("/proc/self/stat", "rb");
+        var file = C.tmpfile();
         if (file == null) return 1;
         Defer(() => C.fclose(file));
+        C.fputs("0123456789", file);
+        C.rewind(file);
 
         int count = 0;
         int ch;
