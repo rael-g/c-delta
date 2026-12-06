@@ -1482,9 +1482,21 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
     {
         PlaceId place = PlaceOf(target);
         SourceSpan span = SpanOf(origin);
+        if (IsInlineArrayStore(place, value))
+        {
+            TypeId stored = IrTyper.OfPlace(_module, _body, place);
+            TypeId viewPointer = _builder.Pointer(OperandType(value), TypeFlags.None);
+            OperandId viewed = AddressOfFirst(place, new TypeId(_module.Types[stored.Index].A), viewPointer, span);
+            _f.Assign(_f.DerefPlace(Spill(viewed, span)), _f.Use(value), span);
+            return ReadPlace(target, place);
+        }
+
         _f.Assign(place, _f.Use(Reconciled(value, IrTyper.OfPlace(_module, _body, place), span)), span);
         return IsDeclaredByHeader(target) ? ReadPlace(target, place) : _f.Copy(place);
     }
+
+    private bool IsInlineArrayStore(PlaceId place, OperandId value) =>
+        _module.Types[IrTyper.OfPlace(_module, _body, place).Index].Kind == TypeKind.Array && _module.Types[OperandType(value).Index].Kind == TypeKind.Struct;
 
     private static bool IsDeclaredByHeader(IOperation target) => target is IFieldReferenceOperation or IInlineArrayAccessOperation;
 
@@ -3349,7 +3361,10 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
     {
         PlaceId place = PlaceOf(operation);
         TypeId pointee = IrTyper.OfPlace(_module, _body, place);
-        return Emit(_builder.Pointer(pointee, readOnly ? TypeFlags.Const : TypeFlags.None), _f.Addr(place, !readOnly), span);
+        TypeFlags flags = readOnly ? TypeFlags.Const : TypeFlags.None;
+        OperandId address = Emit(_builder.Pointer(pointee, flags), _f.Addr(place, !readOnly), span);
+        TypeId viewed = ViewOf(operation, place);
+        return viewed == pointee ? address : Reconciled(address, _builder.Pointer(viewed, flags), span);
     }
 
     private OperandId LowerAddressOf(IAddressOfOperation address)
@@ -3373,7 +3388,11 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
         };
         PlaceId source = PlaceOf(assignment.Value);
         bool mutable = assignment.Target is ILocalReferenceOperation { Local.RefKind: RefKind.Ref } or IParameterReferenceOperation { Parameter.RefKind: RefKind.Ref };
-        _f.Assign(_f.LocalPlace(target), _f.Addr(source, mutable), span);
+        TypeId stored = IrTyper.OfPlace(_module, _body, source);
+        TypeFlags flags = mutable ? TypeFlags.None : TypeFlags.Const;
+        OperandId address = Emit(_builder.Pointer(stored, flags), _f.Addr(source, mutable), span);
+        TypeId viewed = ViewOf(assignment.Value, source);
+        _f.Assign(_f.LocalPlace(target), _f.Use(viewed == stored ? address : Reconciled(address, _builder.Pointer(viewed, flags), span)), span);
         return _f.Copy(_f.LocalPlace(target));
     }
 
