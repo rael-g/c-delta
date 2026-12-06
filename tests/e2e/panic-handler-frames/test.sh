@@ -1,7 +1,7 @@
 set -euo pipefail
 
 work="$(mktemp -d)"
-trap 'rm -rf "$work" obj bin' EXIT
+trap 'status=$?; [[ $status == 0 ]] || cat "$work"/* 2>&1; rm -rf "$work" obj bin; exit $status' EXIT
 
 report() {
     set +e
