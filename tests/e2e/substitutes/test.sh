@@ -19,6 +19,83 @@ PROJECT
     cat > "$work/$1/Program.cs"
 }
 
+panics() {
+    set +e
+    $CDC run "$work/$1/$1.csproj" > "$work/$1.out" 2>&1
+    status=$?
+    set -e
+    test "$status" != 0 || { cat "$work/$1.out"; exit 1; }
+    grep -q "$2" "$work/$1.out" || { cat "$work/$1.out"; exit 1; }
+}
+
+project times <<'SOURCE'
+using CDelta.Testing.Substitutes;
+
+static class Program
+{
+    static void Main()
+    {
+        var log = new CallLog();
+        log.Record(4);
+        log.Times("Slot"u8, 2);
+    }
+}
+SOURCE
+panics times 'Slot: expected 2 calls, received 1'
+
+project never <<'SOURCE'
+using CDelta.Testing.Substitutes;
+
+static class Program
+{
+    static void Main()
+    {
+        var log = new CallLog();
+        log.Record(4);
+        log.Never("Slot"u8);
+    }
+}
+SOURCE
+panics never 'Slot: expected no calls, received 1'
+
+project atleast <<'SOURCE'
+using CDelta.Testing.Substitutes;
+
+static class Program
+{
+    static void Main() => new CallLog().AtLeast("Slot"u8, 1);
+}
+SOURCE
+panics atleast 'Slot: expected at least 1 calls, received 0'
+
+project last <<'SOURCE'
+using CDelta.Testing.Substitutes;
+
+static class Program
+{
+    static void Main() => _ = new CallLog().LastPosition("Slot"u8, 4);
+}
+SOURCE
+panics last 'Slot: expected a last call, received 0 calls'
+
+project inorder <<'SOURCE'
+using CDelta.Testing.Substitutes;
+
+static class Program
+{
+    static void Main()
+    {
+        var first = new CallLog();
+        var second = new CallLog();
+        first.Record(4);
+        second.Record(4);
+        first.Record(4);
+        Substitutes.InOrder([first.Order("First"u8), second.Order("Second"u8)]);
+    }
+}
+SOURCE
+panics inorder 'InOrder: First was called after Second started'
+
 project unsupported <<'SOURCE'
 using CDelta.Testing.Substitutes;
 
