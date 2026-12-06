@@ -74,11 +74,20 @@ jobs:
             echo "$PWD/$name" >> "$GITHUB_PATH"
           fi
 
+      - name: Install the symbolizer
+        run: |
+          if [[ "$RUNNER_OS" == macOS ]]; then
+            brew install llvm
+            echo "$(brew --prefix llvm)/bin" >> "$GITHUB_PATH"
+          else
+            echo 'C:\Program Files\LLVM\bin' >> "$GITHUB_PATH"
+          fi
+
       - name: Build the compiler
         run: dotnet build CDelta.slnx
 
       - name: Run the conformance suite and the std's tests
         run: dotnet test tests/CDelta.Conformance.Tests --no-build
 
-      - name: Run the SDK case and the joined streams of a test
-        run: tests/e2e/run.sh sdk test-leak
+      - name: Run the SDK case, the joined streams of a test and the frames of a panic
+        run: tests/e2e/run.sh sdk test-leak panic-handler-frames
