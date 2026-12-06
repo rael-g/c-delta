@@ -61,13 +61,14 @@ raw import with it.
 
 A status type is the enum named by `type`, or, when `type` is a string, the integer constants that
 start with it, which the projection gathers into `public enum <Namespace>Status` of the C type they
-share; constants of different types are `CD6017` on the annotation. Its errors become
-`public enum <Name>Error`, where `<Name>` is the projected name of the status type: the members
-that are not successes, with their C values, the first in key order where several share a value,
-then `Unknown`, for a value no member names: one past the highest value of the status type,
-successes included, or, when that does not fit, the smallest non-negative value no member of the
-status type has, so `Unknown` never equals a value the C library names. `mask` selects the bits read
-before the member is matched.
+share; constants of different types are `CD6017` on the annotation. Its errors become `public enum
+<Name>Error`, where `<Name>` is the projected name of the status type: the members that are not
+successes, with their C values, the first in key order where several share a value, then `Unknown`,
+for a value no member names: one past the highest value of the status type, successes included, or,
+when that does not fit, the smallest non-negative value no member of the status type has, so
+`Unknown` never equals a value the C library names. `mask` selects the bits read before the member
+is matched, so a member with bits outside `mask` is not a member of the status type, of its enum or
+of its error enum; it stays a constant of `Api`.
 
 | Return | Projection |
 |---|---|
