@@ -101,7 +101,8 @@ internal static class AnnotationText
             return false;
         }
 
-        foreach (char c in value)
+        bool quoted = value.Length >= 2 && value[0] == '"' && value[^1] == '"';
+        foreach (char c in quoted ? value[1..^1] : value)
         {
             if (!char.IsAsciiLetterOrDigit(c) && c is not ('_' or '.' or '-' or '+'))
             {

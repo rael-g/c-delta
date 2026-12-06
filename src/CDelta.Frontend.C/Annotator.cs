@@ -358,6 +358,13 @@ internal sealed class Annotator(ModuleBuilder builder, DiagnosticBag diagnostics
     {
         Module module = Module;
         string key = value;
+        bool quoted = value.Length >= 2 && value[0] == '"';
+        if (quoted && argument.Kind != ArgumentKind.TypeOrPrefix)
+        {
+            Report(pending, "the argument " + argument.Name + " is not a string");
+            return null;
+        }
+
         switch (argument.Kind)
         {
             case ArgumentKind.Plain:
@@ -434,12 +441,18 @@ internal sealed class Annotator(ModuleBuilder builder, DiagnosticBag diagnostics
                 Report(pending, "the argument " + argument.Name + " names no function");
                 return null;
             case ArgumentKind.TypeOrPrefix:
+                if (quoted)
+                {
+                    return PrefixConstant(pending, argument, value[1..^1]);
+                }
+
                 if (module.EnumsByKey.TryGetValue(key, out EnumId statusEnum))
                 {
                     return builder.TypeConstant(builder.EnumType(statusEnum));
                 }
 
-                return PrefixConstant(pending, argument, value);
+                Report(pending, "the argument " + argument.Name + " names no enum; a prefix of constants is written in double quotes");
+                return null;
             default:
                 if (module.EnumsByKey.TryGetValue(key, out EnumId enumId))
                 {

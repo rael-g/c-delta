@@ -11,8 +11,8 @@ internal static class Fixtures
         ["zlib.h"],
         ["compress", "crc32", "zlibVersion", "gzopen", "gzclose", "gzread", "gzwrite", "Z_OK", "Z_MEM_ERROR", "Z_BUF_ERROR", "Z_STREAM_ERROR", "Z_ERRNO"],
         """
-        compress ann.status(type: Z_, success: zero)
-        gzclose ann.status(type: Z_, success: zero)
+        compress ann.status(type: "Z_", success: zero)
+        gzclose ann.status(type: "Z_", success: zero)
         compress.dest ann.sequence(count: destLen)
         compress.destLen ann.inout
         compress.source ann.sequence(count: sourceLen)
@@ -41,12 +41,12 @@ internal static class Fixtures
             "SQLITE_OK", "SQLITE_ERROR", "SQLITE_BUSY", "SQLITE_MISUSE", "SQLITE_ROW", "SQLITE_DONE",
         ],
         """
-        sqlite3_open ann.status(type: SQLITE_, success: zero, mask: 255)
-        sqlite3_close ann.status(type: SQLITE_, success: zero, mask: 255)
-        sqlite3_exec ann.status(type: SQLITE_, success: zero, mask: 255)
-        sqlite3_prepare_v2 ann.status(type: SQLITE_, success: zero, mask: 255)
-        sqlite3_step ann.status(type: SQLITE_, success: SQLITE_ROW, success: SQLITE_DONE, mask: 255)
-        sqlite3_finalize ann.status(type: SQLITE_, success: zero, mask: 255)
+        sqlite3_open ann.status(type: "SQLITE_", success: zero, mask: 255)
+        sqlite3_close ann.status(type: "SQLITE_", success: zero, mask: 255)
+        sqlite3_exec ann.status(type: "SQLITE_", success: zero, mask: 255)
+        sqlite3_prepare_v2 ann.status(type: "SQLITE_", success: zero, mask: 255)
+        sqlite3_step ann.status(type: "SQLITE_", success: SQLITE_ROW, success: SQLITE_DONE, mask: 255)
+        sqlite3_finalize ann.status(type: "SQLITE_", success: zero, mask: 255)
         sqlite3_open.ppDb ann.out(when: always) ann.owned(release: sqlite3_close)
         sqlite3_open.filename ann.text
         sqlite3_close.0 ann.consumes
