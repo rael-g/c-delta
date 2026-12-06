@@ -146,15 +146,15 @@ macro receives a field or a member name.
 static unsafe partial class C { }
 ```
 
-The raw import is the default and stays as it is. With `Project`, the build also projects the
-import into idiomatic CΔ in the namespace it names, from the import's annotations
+The raw import is the default and stays as it is. With `Project`, the build also projects the import
+into idiomatic CΔ in the namespace it names, from the import's annotations
 ([../compiler/ir.md](../compiler/ir.md#annotations)) and the package's `CAnnotations` manifests: a
 pointer and its count become a span, a status a `Result`, an owner a struct with `Dispose`, text a
 `string`, a callback and its context a delegate, a table of function pointers an interface. The
 projected source is generated beside the import stubs in `obj/cdelta/imports/`, cached with them,
-and seen by the IDE. Its policy, the choices no annotation states, comes from a `CProjection` item of the project: a
-text file of one option per line, `#` starting a comment, whose keys name declarations as
-manifests do.
+and seen by the IDE. Its policy, the choices no annotation states, comes from a `CProjection` item
+of the project: a text file of one option per line, `#` starting a comment, whose keys name
+declarations as manifests do.
 
 ```text
 prefix sqlite3_ SQLITE_
