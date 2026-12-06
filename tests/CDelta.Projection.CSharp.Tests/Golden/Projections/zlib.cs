@@ -126,14 +126,14 @@ namespace Zlib
         {
             if (Handle == null)
             {
-                return new Void();
+                return default;
             }
 
             long status = (long)Imports.C.gzclose(Handle);
             Handle = null;
             if (status == 0L)
             {
-                return new Void();
+                return default;
             }
 
             return Api.ToZlibStatusError(status);

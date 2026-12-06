@@ -27,7 +27,7 @@ namespace Forms
             return raw;
         }
 
-        private static void NamesFnTrampoline(byte** arg0, int arg1, void* context)
+        internal static void NamesFnTrampoline(byte** arg0, int arg1, void* context)
         {
             NamesFn callback = Unsafe.AsRef<NamesFn>(context);
             callback(new Span<CString>((CString*)arg0, checked((int)arg1)));
@@ -35,10 +35,10 @@ namespace Forms
 
         public static void EachNames(NamesFn each)
         {
-            Imports.C.each_names(&NamesFnTrampoline, Unsafe.AsPointer(ref each));
+            Imports.C.each_names(&Api.NamesFnTrampoline, Unsafe.AsPointer(ref each));
         }
 
-        private static void EachValueEachTrampoline(int arg0, void* context)
+        internal static void EachValueEachTrampoline(int arg0, void* context)
         {
             EachValueEach callback = Unsafe.AsRef<EachValueEach>(context);
             callback(arg0);
@@ -46,7 +46,7 @@ namespace Forms
 
         public static void EachValue(int first, int last, EachValueEach each)
         {
-            Imports.C.each_value(first, last, &EachValueEachTrampoline, Unsafe.AsPointer(ref each));
+            Imports.C.each_value(first, last, &Api.EachValueEachTrampoline, Unsafe.AsPointer(ref each));
         }
 
         public static Imports.C.buffer MakeBuffer(int size)
@@ -61,7 +61,7 @@ namespace Forms
             return raw;
         }
 
-        private static int VisitFnTrampoline(void* context, int arg1)
+        internal static int VisitFnTrampoline(void* context, int arg1)
         {
             VisitFn callback = Unsafe.AsRef<VisitFn>(context);
             return (int)(callback(arg1) ? 0 : 1);
@@ -69,11 +69,11 @@ namespace Forms
 
         public static int VisitAll(int first, int last, VisitFn visit)
         {
-            int raw = Imports.C.visit_all(first, last, &VisitFnTrampoline, Unsafe.AsPointer(ref visit));
+            int raw = Imports.C.visit_all(first, last, &Api.VisitFnTrampoline, Unsafe.AsPointer(ref visit));
             return raw;
         }
 
-        private static int VisitNamesCbTrampoline(byte** arg0, int arg1, void* context)
+        internal static int VisitNamesCbTrampoline(byte** arg0, int arg1, void* context)
         {
             VisitNamesCb callback = Unsafe.AsRef<VisitNamesCb>(context);
             return (int)(callback(new ReadOnlySpan<CString>((CString*)arg0, checked((int)arg1))) ? 0 : 1);
@@ -81,7 +81,7 @@ namespace Forms
 
         public static int VisitNames(VisitNamesCb cb)
         {
-            int raw = Imports.C.visit_names(&VisitNamesCbTrampoline, Unsafe.AsPointer(ref cb));
+            int raw = Imports.C.visit_names(&Api.VisitNamesCbTrampoline, Unsafe.AsPointer(ref cb));
             return raw;
         }
     }

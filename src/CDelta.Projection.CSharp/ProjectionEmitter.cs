@@ -345,14 +345,14 @@ internal sealed class ProjectionEmitter(ProjectionAnalysis analysis, ProjectionW
             {
                 "if (" + HandleName + " == null)",
                 "{",
-                Indent + "return new Void();",
+                Indent + "return default;",
                 "}",
                 string.Empty,
                 "long " + StatusLocal + " = (long)" + options.RawClass + "." + Identifier(owner.Release) + "(" + HandleName + extra + ");",
                 HandleName + " = null;",
                 "if (" + SuccessCondition(release, status, StatusLocal) + ")",
                 "{",
-                Indent + "return new Void();",
+                Indent + "return default;",
                 "}",
                 string.Empty,
                 "return " + ApiName + ".To" + status.ErrorName + "(" + MaskedStatus(status) + ");",
@@ -667,7 +667,7 @@ internal sealed class ProjectionEmitter(ProjectionAnalysis analysis, ProjectionW
                 case ParamRole.Callback:
                     string delegateName = EmitCallback(shape, item);
                     visible.Add(delegateName + " " + local);
-                    args.Add("&" + delegateName + TrampolineSuffix);
+                    args.Add("&" + ApiName + "." + delegateName + TrampolineSuffix);
                     break;
                 case ParamRole.Tagged:
                     string structType = Raw(PointeeOf(item.Type));
@@ -725,7 +725,7 @@ internal sealed class ProjectionEmitter(ProjectionAnalysis analysis, ProjectionW
             else
             {
                 valueType = "Void";
-                producedExpression = "new Void()";
+                producedExpression = "default";
             }
 
             returnType = "Result<" + valueType + ", " + error + ">";
@@ -843,7 +843,7 @@ internal sealed class ProjectionEmitter(ProjectionAnalysis analysis, ProjectionW
         string call = CallbackLocal + "(" + string.Join(", ", invoked) + ")";
         string rawReturn = Raw(returned);
         var text = new StringBuilder();
-        text.Append(Indent).Append(Indent).Append("private static ").Append(rawReturn).Append(' ').Append(name).Append(TrampolineSuffix).Append('(').Append(string.Join(", ", trampolineParameters)).Append(")\n");
+        text.Append(Indent).Append(Indent).Append("internal static ").Append(rawReturn).Append(' ').Append(name).Append(TrampolineSuffix).Append('(').Append(string.Join(", ", trampolineParameters)).Append(")\n");
         text.Append(Indent).Append(Indent).Append("{\n");
         text.Append(Indent).Append(Indent).Append(Indent).Append(name).Append(' ').Append(CallbackLocal).Append(" = Unsafe.AsRef<").Append(name).Append(">(").Append(ContextLocal).Append(");\n");
         string body;

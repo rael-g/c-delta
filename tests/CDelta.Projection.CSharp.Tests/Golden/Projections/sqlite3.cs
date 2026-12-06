@@ -100,14 +100,14 @@ namespace Sqlite
         {
             if (Handle == null)
             {
-                return new Void();
+                return default;
             }
 
             long status = (long)Imports.C.sqlite3_close(Handle);
             Handle = null;
             if ((status & 255L) == 0L)
             {
-                return new Void();
+                return default;
             }
 
             return Api.ToSqliteStatusError((status & 255L));
@@ -177,14 +177,14 @@ namespace Sqlite
         {
             if (Handle == null)
             {
-                return new Void();
+                return default;
             }
 
             long status = (long)Imports.C.sqlite3_finalize(Handle);
             Handle = null;
             if ((status & 255L) == 0L)
             {
-                return new Void();
+                return default;
             }
 
             return Api.ToSqliteStatusError((status & 255L));
