@@ -344,8 +344,15 @@ C name, `hidden` when it carries `[StackTraceHidden]` or `-`, and its IR `Name` 
 spaces a name holds need no quoting. `cdc` resolves a block whose identifier matches with
 `llvm-symbolizer` of the toolchain, inlined frames included, and turns C names into IR names through
 that file. A block it cannot resolve is printed as it came, followed by one line
-` note: not resolved: no symbols for build <build id>` or
-` note: not resolved: llvm-symbolizer not found`.
+` note: not resolved: no symbols for build <build id>`,
+` note: not resolved: llvm-symbolizer not found` or
+` note: not resolved: no dSYM for <output>`.
+
+A Mach-O executable keeps no DWARF: it stays in the object files. A build for macOS with debug
+information that is not stripped therefore runs `dsymutil` of the toolchain on the output, which
+writes `<output>.dSYM` next to it, and `cdc` resolves Mach-O offsets as addresses from the start of
+the `__TEXT` segment. Without `dsymutil` the build goes on, and its blocks are printed with the last
+note.
 
 ## C compiler flags
 
