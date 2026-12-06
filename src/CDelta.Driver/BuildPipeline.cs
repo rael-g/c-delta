@@ -538,6 +538,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
         {
             IncludeDirectories = [.. package.IncludeDirectories.Concat(inherited.SelectMany(other => other.IncludeDirectories)).Distinct(StringComparer.Ordinal)],
             Defines = [.. package.Defines.Concat(inherited.SelectMany(other => other.Defines)).Distinct(StringComparer.Ordinal)],
+            InheritedAnnotations = [.. inherited.SelectMany(other => other.Annotations ?? []).Except(package.Annotations ?? []).Distinct(StringComparer.Ordinal)],
         };
     }
 
@@ -734,7 +735,12 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
         }
 
         string clangTarget = TargetTriples.ClangTriple(target) ?? target;
-        var options = new ReadOptions(clangTarget, toolchain.SystemIncludeDirectories(target), plan?.IncludeDirectories ?? [], plan?.Defines ?? []);
+        if (!ReadManifests(plan, diagnostics, out List<AnnotationManifest> manifests))
+        {
+            return false;
+        }
+
+        var options = new ReadOptions(clangTarget, toolchain.SystemIncludeDirectories(target), plan?.IncludeDirectories ?? [], plan?.Defines ?? [], manifests);
         string stubs = Path.Combine(intermediate, "imports");
         Directory.CreateDirectory(stubs);
         var cache = new ImportCache(Path.Combine(intermediate, "imports-cache"));
@@ -774,6 +780,23 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
         return true;
     }
 
+    private static bool ReadManifests(ProjectPlan? plan, DiagnosticBag diagnostics, out List<AnnotationManifest> manifests)
+    {
+        manifests = [];
+        foreach ((string path, bool own) in (plan?.Annotations ?? []).Select(p => (p, true)).Concat((plan?.InheritedAnnotations ?? []).Select(p => (p, false))))
+        {
+            if (!File.Exists(path))
+            {
+                diagnostics.Add(DiagnosticCode.CD0001, new Location(path, 0, 0), new Note(null, "file not found"));
+                return false;
+            }
+
+            manifests.Add(new AnnotationManifest(path, File.ReadAllText(path), own));
+        }
+
+        return true;
+    }
+
     private static IEnumerable<string> CacheKeyParts(List<ImportDeclaration> declarations, List<ImportRequest> requests, ReadOptions options)
     {
         yield return CHeaderReader.LibclangVersion();
@@ -786,6 +809,11 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
         foreach (string define in options.Defines)
         {
             yield return "define:" + define;
+        }
+
+        foreach (AnnotationManifest manifest in options.Manifests ?? [])
+        {
+            yield return "annotations:" + manifest.Path + "|" + ImportCache.Hash(System.Text.Encoding.UTF8.GetBytes(manifest.Text));
         }
 
         for (int i = 0; i < declarations.Count; i++)

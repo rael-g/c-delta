@@ -110,7 +110,7 @@
     <ItemGroup>
       <_CDeltaPackFile Include="@(Compile->'%(FullPath)')" Condition="'%(Compile.CDeltaGenerated)' != 'true'" />
       <_CDeltaPackFile Include="@(CSource->'%(FullPath)');@(CppSource->'%(FullPath)');@(AsmSource->'%(FullPath)')" />
-      <_CDeltaPackFile Include="@(CHeader->'%(FullPath)');@(CConfigHeader->'%(FullPath)')" />
+      <_CDeltaPackFile Include="@(CHeader->'%(FullPath)');@(CConfigHeader->'%(FullPath)');@(CAnnotations->'%(FullPath)')" />
       <_CDeltaPackFile Include="@(SourceReference->'%(Recipe)')" Condition="'%(SourceReference.Recipe)' != ''" />
       <_CDeltaPackFile Include="$(LinkerScript)" Condition="'$(LinkerScript)' != ''" />
       <_CDeltaPackFile Include="%(_CDeltaPackFolder.Identity)/**/*" Condition="'%(_CDeltaPackFolder.Identity)' != ''" />

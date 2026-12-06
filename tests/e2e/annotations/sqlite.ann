@@ -1,0 +1,3 @@
+c:sqlite3_open.ppDb ann.out(when: always) ann.owned(release: c:sqlite3_close)
+c:sqlite3_prepare_v2 ann.parent(param: db)
+c:sqlite3_exec.callback ann.stop(when: nonzero)

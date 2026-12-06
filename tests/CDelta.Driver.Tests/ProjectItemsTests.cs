@@ -12,6 +12,7 @@ public sealed class ProjectItemsTests
         ("CppSource", ["Flags"]),
         ("CIncludeDir", []),
         ("CHeader", []),
+        ("CAnnotations", []),
         ("CDefine", ["Value"]),
         ("NativeLibrary", ["Linkage", "PkgConfig"]),
         ("SourceReference", ["Url", "Hash", "Path", "Linkage", "Sources", "IncludeDirs", "Defines", "Recipe", "PkgConfig"]),

@@ -43,7 +43,9 @@ public sealed record ProjectPlan(
     IReadOnlyList<string>? NoWarn = null,
     IReadOnlyList<string>? WarningsAsErrors = null,
     IReadOnlyList<string>? Headers = null,
-    string? LinkLibC = null)
+    string? LinkLibC = null,
+    IReadOnlyList<string>? Annotations = null,
+    IReadOnlyList<string>? InheritedAnnotations = null)
 {
     public string Directory => System.IO.Path.GetDirectoryName(ProjectPath)!;
 }

@@ -8,7 +8,7 @@ namespace CDelta.Driver;
 public static class ProjectLoader
 {
     private const string Properties = "OutputType,OptimizeMode,PackageName,CToolchain,EmitC,CDeltaTarget,EntrySymbol,LinkerScript,LinkerArgs,LibraryKind,Version,IsTestProject,AllocationPanics,TestRunner,StackTraces,PkgConfig,ProjectAssetsFile,NoWarn,WarningsAsErrors,LinkLibC";
-    private const string Items = "Compile,CSource,CppSource,AsmSource,CIncludeDir,CDefine,NativeLibrary,NativeLibraryDir,BuildOption,ProjectReference,SourceReference,PkgConfigPath,CConfigHeader,CHeader,PackageReference,CDeltaPackage,CDeltaInput";
+    private const string Items = "Compile,CSource,CppSource,AsmSource,CIncludeDir,CDefine,NativeLibrary,NativeLibraryDir,BuildOption,ProjectReference,SourceReference,PkgConfigPath,CConfigHeader,CHeader,PackageReference,CDeltaPackage,CDeltaInput,CAnnotations";
 
     public static ProjectPlan? Load(IProcessRunner runner, string projectPath, DiagnosticBag diagnostics, string? configuration = null)
     {
@@ -82,6 +82,7 @@ public static class ProjectLoader
             AssetsFile: Property(properties, "ProjectAssetsFile") is { } assets ? Path.GetFullPath(assets, directory) : null,
             LinkLibC: Property(properties, "LinkLibC"),
             Headers: [.. Entries(items, "CHeader").Select(e => Full(e, directory))],
+            Annotations: [.. Entries(items, "CAnnotations").Select(e => Full(e, directory))],
             Inputs: [.. Entries(items, "CDeltaInput").Select(e => (Identity(e), Full(e, directory)))],
             NoWarn: Ids(Property(properties, "NoWarn")),
             WarningsAsErrors: Ids(Property(properties, "WarningsAsErrors")));
