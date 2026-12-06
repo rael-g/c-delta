@@ -258,6 +258,11 @@ and pass their runtime checks, and `cdc project --check` passes against their su
   ([compiler/engineering.md](compiler/engineering.md#coverage)).
 - `CDelta.Testing.Substitutes` ([substitutes.md](substitutes.md)), moved here from the arc
   Testing (D276).
+- `[Test(Panics = ...)]`, and references with `Test="true"` and `CD0014`, moved here from the arc
+  Testing for the substitutes and the tests of the std (D279).
+- The reflection the substitutes' hook reads: the `Methods`, `GenericMethods` and `Interfaces` of
+  an interface, and `Invoke()` of a delegate or function pointer
+  ([language/comptime.md](language/comptime.md#comptime-only-values)) (D279).
 - Unit tests of the std, and `cdc test` of every package of CΔ code in the CI level
   ([compiler/engineering.md](compiler/engineering.md#tests-of-cδ-code)) (D278).
 - Releases: the release workflow of
@@ -374,9 +379,8 @@ by `cdc` and by `dotnet run`.
 
 The rest of [tests](language/modules-build.md#tests).
 
-- `[Theory]` with `[InlineData]` and `[MemberData]`, and `[Test(Panics = ...)]`.
+- `[Theory]` with `[InlineData]` and `[MemberData]`.
 - `Testing.Executable` and `Testing.TempDir` for integration tests.
-- References with `Test="true"` and `CD0014`.
 - `cdc test --list`, `--json` and `--report junit`, and the test adapter of the SDK.
 
 Accepted when: the `test` end to end case runs a theory, an expected panic and a test of an
