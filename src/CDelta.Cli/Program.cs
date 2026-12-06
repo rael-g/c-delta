@@ -82,7 +82,7 @@ internal static class Program
             command.Verbose,
             command.Time,
             plan,
-            command.Command == "cimport",
+            command.Command is "cimport" or "project",
             command.BuildOptions,
             command.Command == "test",
             command.Command == "refasm",
@@ -108,6 +108,11 @@ internal static class Program
         var pipeline = new BuildPipeline(runner, Environment.GetEnvironmentVariable);
         BuildResult result = pipeline.Build(options);
         DiagnosticStream.Write(result.Messages);
+
+        if (command.Command == "project")
+        {
+            return result.ExitCode != 0 ? result.ExitCode : ProjectCommand.Run(plan!, result.Surfaces, command.SurfaceAction!);
+        }
 
         if (result.ExitCode != 0 || command.Command is "build" or "cimport" or "refasm" or "generate")
         {

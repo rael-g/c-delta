@@ -7,4 +7,6 @@ public sealed record BuildResult(int ExitCode, string? OutputPath, IReadOnlyList
     public string? Symbols { get; init; }
 
     public IReadOnlyList<string> Tests { get; init; } = [];
+
+    public IReadOnlyDictionary<string, string> Surfaces { get; init; } = new Dictionary<string, string>();
 }

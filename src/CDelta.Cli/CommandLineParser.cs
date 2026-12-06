@@ -9,7 +9,7 @@ internal static class CommandLineParser
 
     public static CommandLine? Parse(string[] args)
     {
-        if (args.Length == 0 || args[0] is not ("build" or "run" or "cimport" or "test" or "init" or "symbolize" or "fetch" or "refasm" or "publish" or "generate"))
+        if (args.Length == 0 || args[0] is not ("build" or "run" or "cimport" or "test" or "init" or "symbolize" or "fetch" or "refasm" or "publish" or "generate" or "project"))
         {
             return null;
         }
@@ -17,6 +17,8 @@ internal static class CommandLineParser
         bool testing = args[0] == "test";
         bool initializing = args[0] == "init";
         bool symbolizing = args[0] == "symbolize";
+        bool projecting = args[0] == "project";
+        string? surfaceAction = null;
 
         var files = new List<string>();
         var programArguments = new List<string>();
@@ -70,6 +72,14 @@ internal static class CommandLineParser
                 case ProgramArgumentsSeparator:
                     programArguments.AddRange(args[(i + 1)..]);
                     i = args.Length;
+                    break;
+                case "--surface" or "--check" when projecting:
+                    if (surfaceAction is not null)
+                    {
+                        return null;
+                    }
+
+                    surfaceAction = argument;
                     break;
                 case "--emit-c":
                     emitC = true;
@@ -144,12 +154,17 @@ internal static class CommandLineParser
         }
 
         bool generating = args[0] == "generate";
-        if ((testing || fetching || referencing || publishing || generating) && files.Count == 0 && Directory.GetFiles(Directory.GetCurrentDirectory(), "*.csproj") is [var only])
+        if ((testing || fetching || referencing || publishing || generating || projecting) && files.Count == 0 && Directory.GetFiles(Directory.GetCurrentDirectory(), "*.csproj") is [var only])
         {
             files.Add(only);
         }
 
-        if ((fetching || referencing || publishing || generating) && (files.Count > 1 || files.Any(file => !file.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase))))
+        if (projecting && surfaceAction is null)
+        {
+            return null;
+        }
+
+        if ((fetching || referencing || publishing || generating || projecting) && (files.Count > 1 || files.Any(file => !file.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase))))
         {
             return null;
         }
@@ -166,6 +181,6 @@ internal static class CommandLineParser
             return null;
         }
 
-        return new CommandLine(args[0], files, programArguments, target, mode, output, toolchain, emitC, dumpIr, verbose, time, buildOptions, filter, library, color);
+        return new CommandLine(args[0], files, programArguments, target, mode, output, toolchain, emitC, dumpIr, verbose, time, buildOptions, filter, library, color, surfaceAction);
     }
 }

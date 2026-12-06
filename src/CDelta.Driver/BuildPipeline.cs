@@ -33,6 +33,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
 
     private readonly List<string> _generated = [];
     private readonly List<string> _tests = [];
+    private readonly Dictionary<string, string> _surfaces = new(StringComparer.Ordinal);
     private readonly StageTimes _times = new();
     private string? _symbols;
 
@@ -40,6 +41,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
     {
         _generated.Clear();
         _tests.Clear();
+        _surfaces.Clear();
         _symbols = null;
         _times.Restart(options.LoadTime);
         var messages = new List<string>();
@@ -47,7 +49,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
         try
         {
             string? output = Run(options, diagnostics, messages);
-            return Timed(options, Finish(diagnostics, messages, output) with { GeneratedC = [.. _generated], Tests = [.. _tests], Symbols = _symbols });
+            return Timed(options, Finish(diagnostics, messages, output) with { GeneratedC = [.. _generated], Tests = [.. _tests], Symbols = _symbols, Surfaces = new Dictionary<string, string>(_surfaces) });
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
@@ -178,7 +180,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
 
         var importedModules = new Dictionary<string, Module>(StringComparer.Ordinal);
         ProjectPlan? imported = plan is null ? null : WithInheritedC(plan, plan.Dependencies ?? []);
-        if (!_times.Measure(Stage.Imports, () => ImportC(sources, toolchain, target, packageName, intermediate, includeDirectories, imported, importedModules, diagnostics)))
+        if (!_times.Measure(Stage.Imports, () => ImportC(sources, toolchain, target, packageName, intermediate, includeDirectories, imported, importedModules, _surfaces, diagnostics)))
         {
             return null;
         }
@@ -197,7 +199,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
             ProjectPlan visible = WithInheritedC(dependency, plan!.Dependencies!);
             List<SourceInput> own = _times.Measure(Stage.Load, () => ReadPackageSources(dependency.Sources, dependency.Directory, dependency.PackageName + "/", options.Overlays, diagnostics));
             string owned = Path.Combine(intermediate, PackagesDirectory, dependency.PackageName);
-            if (diagnostics.HasError || !_times.Measure(Stage.Imports, () => ImportC(own, toolchain, target, dependency.PackageName, owned, includeDirectories, visible, importedModules, diagnostics)))
+            if (diagnostics.HasError || !_times.Measure(Stage.Imports, () => ImportC(own, toolchain, target, dependency.PackageName, owned, includeDirectories, visible, importedModules, new Dictionary<string, string>(), diagnostics)))
             {
                 return null;
             }
@@ -720,6 +722,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
         List<string> includeDirectories,
         ProjectPlan? plan,
         Dictionary<string, Module> modules,
+        Dictionary<string, string> surfaces,
         DiagnosticBag diagnostics)
     {
         List<ImportDeclaration> declarations = ImportScanner.Scan(sources);
@@ -765,7 +768,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
                 sources.Add(new SourceInput(path, stubNames[i], cached[stubNames[i]]));
             }
 
-            AddProjections(declarations, cached, stubs, sources);
+            AddProjections(declarations, cached, stubs, sources, surfaces);
             return true;
         }
 
@@ -792,14 +795,14 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
             return false;
         }
 
-        AddProjections(declarations, written, stubs, sources);
+        AddProjections(declarations, written, stubs, sources, surfaces);
         string declarationsText = IrPrinter.Print(read.Module);
         cache.Store(key, read.OpenedFiles ?? [], written, declarationsText);
         modules[packageName] = ParseDeclarations(declarationsText);
         return true;
     }
 
-    private static void AddProjections(List<ImportDeclaration> declarations, IReadOnlyDictionary<string, string> texts, string directory, List<SourceInput> sources)
+    private static void AddProjections(List<ImportDeclaration> declarations, IReadOnlyDictionary<string, string> texts, string directory, List<SourceInput> sources, Dictionary<string, string> surfaces)
     {
         foreach (ImportDeclaration declaration in ImportProjection.Projected(declarations))
         {
@@ -807,6 +810,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
             string path = Path.Combine(directory, name);
             File.WriteAllText(path, texts[name]);
             sources.Add(new SourceInput(path, name, texts[name]));
+            surfaces[declaration.Project!] = texts[declaration.Project + ImportProjection.SurfaceExtension];
         }
     }
 

@@ -15,7 +15,8 @@ internal sealed record CommandLine(
     IReadOnlyDictionary<string, string> BuildOptions,
     string? Filter = null,
     bool Library = false,
-    string Color = "auto")
+    string Color = "auto",
+    string? SurfaceAction = null)
 {
     public const string Usage =
         "usage: cdc <build|run|test|cimport> <project.csproj or files.cs> [--filter text] [--target t] [--mode m] [-o path] [--emit-c] [--dump-ir stage] "
@@ -25,6 +26,7 @@ internal sealed record CommandLine(
         + "       cdc symbolize [report] --output dir\n"
         + "       cdc fetch [project]\n"
         + "       cdc generate [project]\n"
+        + "       cdc project [project] --surface | --check\n"
         + "       cdc refasm [project] [-o file]\n"
         + "       cdc publish [project] --target t [-o dir]\n"
         + "       cdc recipe <name>\n"
