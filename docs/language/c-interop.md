@@ -152,9 +152,30 @@ import into idiomatic CΔ in the namespace it names, from the import's annotatio
 pointer and its count become a span, a status a `Result`, an owner a struct with `Dispose`, text a
 `string`, a callback and its context a delegate, a table of function pointers an interface. The
 projected source is generated beside the import stubs in `obj/cdelta/imports/`, cached with them,
-and seen by the IDE. Its policy, the choices no annotation states such as how names are spelled,
-comes from a `CProjection` item of the project, whose format `CDelta.Projection` defines; without
-one the projection keeps C names with the import's prefix removed.
+and seen by the IDE. Its policy, the choices no annotation states, comes from a `CProjection` item of the project: a
+text file of one option per line, `#` starting a comment, whose keys name declarations as
+manifests do.
+
+```text
+prefix sqlite3_ SQLITE_
+case parameters camel
+name c:sqlite3_open_v2 OpenWith
+free c:sqlite3_errmsg
+skip c:sqlite3_mprintf
+```
+
+| Option | Meaning | Without it |
+|---|---|---|
+| `prefix p...` | prefixes removed from C names, the longest that matches first | the prefixes of the import's `Only` |
+| `case kind style` | `kind` is `types`, `functions`, `members`, `fields` or `parameters`; `style` is `pascal`, `camel` or `keep` | `pascal`, and `camel` for parameters |
+| `name key Name` | the projected name of one declaration, parameter or field | the name the rules give |
+| `free key` | the function stays a member of the namespace's static class | a function whose first parameter is an owner or a table becomes its method |
+| `skip key` | the declaration is not projected; its raw import stays | every declaration is projected |
+
+Words are split at `_` and at case changes, and joined in the style. A name the rules would start
+with a digit keeps the last word of the removed prefix (`KE_MOUSE_BUTTON_1` becomes `Button1`), and
+a name that is a C# keyword is written with `@`. An option that does not parse, or a key that names
+nothing, is `CD6018`.
 
 A package that annotates a library commits the surface of each projection, its signatures as
 text, in a `<Namespace>.surface` file beside the manifest, which `cdc project --surface` writes;
