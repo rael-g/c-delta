@@ -1,6 +1,6 @@
 using Zlib;
 
-[Import("zlib.h", Only = ["compress", "uncompress", "compressBound", "zlibVersion", "Z_OK", "Z_MEM_ERROR", "Z_BUF_ERROR", "Z_DATA_ERROR", "Z_STREAM_ERROR"], Project = "Zlib")]
+[Import("zlib.h", Only = ["compress", "uncompress", "compressBound", "zlibVersion", "Z_OK", "Z_STREAM_END", "Z_NEED_DICT", "Z_ERRNO", "Z_VERSION_ERROR", "Z_MEM_ERROR", "Z_BUF_ERROR", "Z_DATA_ERROR", "Z_STREAM_ERROR"], Project = "Zlib")]
 public static unsafe partial class Raw { }
 
 static unsafe class Program
@@ -9,6 +9,7 @@ static unsafe class Program
     private const int Capacity = 2 * Size;
     private const int Period = 7;
     private const int Success = 42;
+    private const byte CorruptByte = 0xFF;
 
     static int Main()
     {
@@ -41,6 +42,19 @@ static unsafe class Program
             {
                 return 3;
             }
+        }
+
+        byte* corruptStorage = stackalloc byte[Period];
+        var corrupt = new Span<byte>(corruptStorage, Period);
+        for (int i = 0; i < Period; i++)
+        {
+            corrupt[i] = CorruptByte;
+        }
+
+        Result<Span<byte>, ZlibStatusError> rejected = Api.Uncompress(restored, corrupt);
+        if (!rejected.IsError || rejected.Error != ZlibStatusError.DataError)
+        {
+            return 5;
         }
 
         return Api.ZlibVersion().Bytes.Length > 0 ? Success : 4;
