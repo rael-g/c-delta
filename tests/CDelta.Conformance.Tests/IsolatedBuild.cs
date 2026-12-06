@@ -3,6 +3,7 @@ namespace CDelta.Conformance.Tests;
 internal static class IsolatedBuild
 {
     private const string CacheVariable = "XDG_CACHE_HOME";
+    private const string WindowsCacheVariable = "LOCALAPPDATA";
     private const string CompilerCache = "cdelta";
     private const string ComptimeResults = "comptime";
 
@@ -17,7 +18,7 @@ internal static class IsolatedBuild
             Directory.CreateSymbolicLink(link, _shared.Value);
         }
 
-        return name => name == CacheVariable ? directory : System.Environment.GetEnvironmentVariable(name);
+        return name => name is CacheVariable or WindowsCacheVariable ? directory : System.Environment.GetEnvironmentVariable(name);
     }
 
     private static string CreateShared()
