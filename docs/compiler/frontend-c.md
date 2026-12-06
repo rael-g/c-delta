@@ -62,7 +62,7 @@ IR declaration, and two `[Import]` classes share it.
 | struct, union | `Struct` with layout `c` or `explicit`, sizes and offsets from clang |
 | incomplete record | `Opaque` |
 | enum | `Enum`, not exhaustive, underlying type from clang |
-| typedef | resolved as described in [../language/c-interop.md](../language/c-interop.md#what-a-header-becomes); the typedef name is kept as `c.typedef` attribute for the backend spelling |
+| typedef | resolved as described in [../language/c-interop.md](../language/c-interop.md#what-a-header-becomes); the typedef name is kept for the backend spelling as `c.typedef("name")` on the parameter or field of that type, and as `c.typedef(return="name")` on a function that returns it |
 | object-like macro | evaluated, below |
 | anything not representable | a declaration with `cdelta.Unsupported(reason)` |
 
