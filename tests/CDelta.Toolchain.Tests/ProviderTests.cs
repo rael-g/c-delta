@@ -240,4 +240,117 @@ public sealed class ProviderTests
         Assert.Null(provider);
         Assert.Contains(bag.Items, d => d.Code == DiagnosticCode.CD0002);
     }
+
+    [Theory]
+    [InlineData("13.3.0", true)]
+    [InlineData("14.2.1", true)]
+    [InlineData("12.4.0", false)]
+    public void GccMinimumVersion(string reported, bool accepted)
+    {
+        var gcc = new GccProvider(new FakeProcessRunner((_, _) => Ok(reported + "\n")), "gcc");
+
+        Assert.Equal(accepted, gcc.MeetsMinimumVersion(out string version));
+        Assert.Equal(reported, version);
+    }
+
+    [Fact]
+    public void GccCompilesForTheHostWithoutATargetFlag()
+    {
+        var runner = new FakeProcessRunner((_, _) => Ok(string.Empty));
+        var gcc = new GccProvider(runner, "gcc");
+
+        gcc.Compile(new CompileRequest("a.c", "a.o", "x86_64-linux-gnu", OptimizeMode.ReleaseFast, ["inc"], ["X=1"]));
+
+        Assert.Equal(
+            ["-c", "-std=c11", "-fno-strict-aliasing", "-ffp-contract=off", "-w", "-O3", "-Iinc", "-DX=1", "a.c", "-o", "a.o"],
+            runner.Calls[0].Arguments);
+    }
+
+    [Theory]
+    [InlineData("gcc", "g++")]
+    [InlineData("/usr/bin/gcc-13", "/usr/bin/g++-13")]
+    public void GccUsesItsCppDriverForCpp(string executable, string expected)
+    {
+        var runner = new FakeProcessRunner((_, _) => Ok(string.Empty));
+        var gcc = new GccProvider(runner, executable);
+
+        gcc.Compile(new CompileRequest("a.cpp", "a.o", "x86_64-linux-gnu", OptimizeMode.Debug, [], [], null, true));
+        gcc.Link(new LinkRequest(["a.o"], "a", "x86_64-linux-gnu", OptimizeMode.Debug, [], null, null, true));
+
+        Assert.Equal(expected, runner.Calls[0].Executable);
+        Assert.Equal(expected, runner.Calls[1].Executable);
+    }
+
+    [Fact]
+    public void GccLinksSharedLibraries()
+    {
+        var runner = new FakeProcessRunner((_, _) => Ok(string.Empty));
+        var gcc = new GccProvider(runner, "gcc");
+
+        gcc.Link(new LinkRequest(["a.o"], "liba.so", "x86_64-linux-gnu", OptimizeMode.Debug, ["c", "m"], Shared: true));
+
+        Assert.Equal(["-shared", "a.o", "-o", "liba.so", "-lm"], runner.Calls[0].Arguments);
+    }
+
+    [Fact]
+    public void GccArchivesWithAr()
+    {
+        var runner = new FakeProcessRunner((_, _) => Ok(string.Empty));
+        var gcc = new GccProvider(runner, "gcc");
+
+        gcc.Archive(new ArchiveRequest(["a.o"], "liba.a", "x86_64-linux-gnu"));
+
+        Assert.Equal(["rcs", "liba.a", "a.o"], runner.Calls[0].Arguments);
+    }
+
+    [Fact]
+    public void GccProbesItsIncludeDirectoriesWithoutATarget()
+    {
+        var runner = new FakeProcessRunner((_, _) => new ToolResult(0, string.Empty, "#include <...> search starts here:\n /usr/include\nEnd of search list.\n", string.Empty));
+        var gcc = new GccProvider(runner, "gcc");
+
+        Assert.Equal(["/usr/include"], gcc.SystemIncludeDirectories("x86_64-linux-gnu"));
+        Assert.Equal(["-E", "-x", "c", "-v"], runner.Calls[0].Arguments.Take(4));
+    }
+
+    [Fact]
+    public void ExplicitGccIsFoundByItsVariableOrPath()
+    {
+        var runner = new FakeProcessRunner((_, _) => Ok("13.3.0"));
+        var bag = new DiagnosticBag();
+
+        IToolchainProvider? provider = ToolchainSelector.Select("gcc", "x86_64-linux-gnu", true, runner, name => name == "CDELTA_GCC" ? "/opt/gcc" : null, name => name, bag);
+
+        Assert.Equal("gcc", provider!.Name);
+        Assert.Equal("/opt/gcc", provider.Executable);
+    }
+
+    [Fact]
+    public void GccIsNotUsedForOtherTargets()
+    {
+        var runner = new FakeProcessRunner((_, _) => Ok("13.3.0"));
+        var bag = new DiagnosticBag();
+
+        Assert.Null(ToolchainSelector.Select("gcc", "aarch64-linux-gnu", false, runner, _ => null, name => name, bag));
+        Assert.Contains(bag.Items, d => d.Code == DiagnosticCode.CD0002);
+    }
+
+    [Fact]
+    public void GccTooOldIsCD0002()
+    {
+        var runner = new FakeProcessRunner((_, _) => Ok("12.3.0"));
+        var bag = new DiagnosticBag();
+
+        Assert.Null(ToolchainSelector.Select("gcc", "x86_64-linux-gnu", true, runner, _ => null, name => name, bag));
+        Assert.Contains(bag.Items, d => d.Code == DiagnosticCode.CD0002);
+    }
+
+    [Fact]
+    public void AutoOnALinuxHostTriesClangThenGccThenZig()
+    {
+        var runner = new FakeProcessRunner((exe, _) => Ok(exe == "gcc" ? "13.3.0" : exe == "zig" ? "0.16.0" : "clang version 17.0.1"));
+        var bag = new DiagnosticBag();
+
+        Assert.Equal("gcc", ToolchainSelector.Select("auto", "x86_64-linux-gnu", true, runner, _ => null, name => name, bag)!.Name);
+    }
 }
