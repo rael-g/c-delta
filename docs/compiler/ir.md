@@ -722,14 +722,14 @@ Annotations come from three sources:
 
 An annotation sits on a function, which covers its return, on a parameter, on a field or on a type.
 Its arguments are named constants, never positional: a parameter or field as a string of its name,
-or as an integer of its zero-based position when it has no name; a function as a function
-reference; an enum as its type; a member as its value; and a word of the table, such as `always`,
-`next` or `nonzero`, as a string. In a doc tag or a manifest, names and words are written bare and
-a string that is a value of its own, such as the prefix `type` of `ann.status`, in double quotes
-(`ann.status(type: "Z_", success: zero)`). Only `success` of `ann.status` may be given more than once, and
-its values form a list. Only what the declaration's types
-do not say is annotated: `const` already says a pointer is read only, and an attribute the source
-language has, such as `warn_unused_result`, is read from it.
+or as an integer of its zero-based position when it has no name; a function as a function reference;
+an enum as its type; a member as its value; a null pointer as `null`; and a word of the table, such
+as `always`, `next` or `nonzero`, as a string. In a doc tag or a manifest, names and words are
+written bare and a string that is a value of its own, such as the prefix `type` of `ann.status`, in
+double quotes (`ann.status(type: "Z_", success: zero)`). Only `success` of `ann.status` may be given
+more than once, and its values form a list. Only what the declaration's types do not say is
+annotated: `const` already says a pointer is read only, and an attribute the source language has,
+such as `warn_unused_result`, is read from it.
 
 | Annotation | On | Fact | In C# |
 |---|---|---|---|
@@ -781,7 +781,10 @@ for a parameter as `@ann param: name(arguments)`, with the name written without 
 takes its tags in its own comment. An annotation manifest is a text file `<name>.ann` beside the
 project, one declaration per line: its IR key, a `.` and a parameter or field name, or the position
 of a parameter with no name, when the annotation is theirs, then one or more annotations written
-with `ann.` and separated by spaces; `#` starts a comment. The lines below fit the parameters of
+with `ann.` and separated by spaces; `#` starts a comment. A parameter of a callback is keyed by
+the key of the function pointer, a `.` and the callback parameter's name or position, as
+`sqlite3_exec.callback.2`; one of a function pointer typedef by the typedef, a `.` and the
+position. The lines below fit the parameters of
 `sqlite3.h`, two of which are unnamed.
 
 ```text
@@ -790,6 +793,9 @@ sqlite3_prepare_v2 ann.parent(param: db)
 sqlite3_errmsg ann.borrowed(scope: next, param: 0) ann.text
 sqlite3_exec.callback ann.stop(when: nonzero)
 sqlite3_exec.3 ann.context(callback: callback, index: 0, scope: call)
+sqlite3_exec.callback.2 ann.text(depth: 1) ann.sequence(count: 1) ann.borrowed(scope: call)
+sqlite3_exec.callback.3 ann.text(depth: 1) ann.sequence(count: 1) ann.borrowed(scope: call)
+sqlite3_exec.4 ann.out ann.owned(release: sqlite3_free) ann.text ann.default(value: null)
 ```
 
 ## Stability

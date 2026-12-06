@@ -88,17 +88,21 @@ before the member is matched.
 | `ann.sequence(count)` | one `Span<T>`, or `ReadOnlySpan<T>` for a `const` pointee, and `count` leaves the signature; the length passes through a checked conversion |
 | `ann.sequence(count, written)` or a `count` that is `ann.inout` | the span, and the method returns the part produced, in its `Result` when it has a status |
 | `ann.text` with a sequence | `string`, its bytes and length passed |
+| `ann.text(depth: 1)` with a sequence | `Span<CString>`, or `ReadOnlySpan<CString>` for a `const` pointee, since a `CString` has the layout of a `char` pointer |
 | `ann.text` alone | `CString`; a constant `string` converts to it, a run-time one through `ToCString` ([../std.md](../std.md#stdc)) |
 | `ann.optional` owner or text | `T?`, null passed when absent |
 | `ann.bool`, `ann.enum(type)`, `ann.flags(type)` | `bool`, that enum, that enum |
 | `ann.default(value)` | the same type with the default argument `value` |
 | a function pointer with `ann.context(scope: call)` on another parameter | a delegate parameter; the projection passes a static trampoline as the callback and the delegate's address, on the caller's frame, as the context; the context parameter leaves the signature |
-| a struct whose type has `ann.tag(value)`, by `const` pointer | `in T`; the projection passes a copy whose `tag` field holds `value` |
+| a struct whose type has `ann.tag(value)`, by `const` pointer | `in T`; the projection passes a copy whose `tag` field, the one named by the struct's own `ann.chain`, holds `value`; without `ann.chain` the declaration is refused as `ann.tag` |
+| `ann.default(value)` on a parameter that has no projection | none: the parameter leaves the signature and the call passes `value` |
 
 The delegate of a callback is `public delegate R <Name>(...)`, named after the callback's typedef,
-or `<Function><Parameter>` when it has none, with its parameters projected by the same table. With
+or `<Function><Parameter>` when it has none, with its parameters projected by the same table and
+named `arg<position>`, since a function pointer type has no parameter names. With
 `ann.stop(when)` it returns `bool`, `true` to continue, and the trampoline returns what `when` asks
-for to stop.
+for to stop. A function pointer with no `ann.context`, or a callback with a parameter or return
+that would project to a raw pointer, is refused as `raw pointer`.
 
 ### Enumerations
 
@@ -120,7 +124,9 @@ one name and one signature are a refusal of the second, in key order.
 The surface of a projection is its file `<Namespace>.surface`: a line per projected type, `struct`,
 `enum`, `delegate` or `class Api` and its name, with its members on the lines after it, indented by
 two spaces, each as its name, its parameters as C# and `->` its return; enum members and the
-constants of `Api` as `Name = value`. Types are sorted by name and members by IR key, then a line
+constants of `Api` as `Name = value`; a delegate's one member as `Invoke`; the `Dispose` extension
+of an `ann.owner` struct under `class Api`, at the struct's key, as
+`Dispose(this <Struct> value) -> void`. Types are sorted by name and members by IR key, then a line
 `skip <key>: <reason>` follows per refusal, sorted by key. `cdc project --surface` writes it, and
 `cdc project --check` fails when the build's surface differs from the committed one, printing the
 difference.

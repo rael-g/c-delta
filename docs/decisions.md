@@ -1156,6 +1156,13 @@ whose projection would expose a raw pointer, or needs a form not designed yet, k
 and is listed as a refusal in the surface, so the projection grows by diffs of that file instead of
 by guesses.
 
+**D270. What a projection cannot show, the manifest removes by its default.** A parameter with
+`ann.default` whose type has no projection leaves the projected signature and the call passes the
+default, so `sqlite3_exec`'s error message and `vkCreateInstance`'s allocator are dropped by one
+manifest line each, written by the package that chose to drop them, instead of refusing the whole
+function. Callback parameters are annotated by extending the parameter's key with the callback's
+parameter, so a callback is projected by the same table as a function.
+
 ## Repository
 
 **D201. Documents and code are in English.**
