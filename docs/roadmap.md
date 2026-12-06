@@ -382,6 +382,9 @@ The rest of [tests](language/modules-build.md#tests).
 - `[Theory]` with `[InlineData]` and `[MemberData]`.
 - `Testing.Executable` and `Testing.TempDir` for integration tests.
 - `cdc test --list`, `--json` and `--report junit`, and the test adapter of the SDK.
+- `cdc test --coverage` on every OS, through the instrumentation of the C compiler: its data stays
+  in the intermediate directory, never beside the sources, and the report goes to standard output
+  at the level of detail asked for, for a pipe to keep.
 
 Accepted when: the `test` end to end case runs a theory, an expected panic and a test of an
 executable; the C library of a `Test` reference is absent from a non-test build; VS Code lists and
