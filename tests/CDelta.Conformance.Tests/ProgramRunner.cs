@@ -9,6 +9,9 @@ internal static class ProgramRunner
     private const string WindowsTarget = "x86_64-windows-gnu";
     private const string SysrootVariable = "CDELTA_SYSROOT_AARCH64_LINUX_GNU";
     private const string DefaultSysroot = "/usr/aarch64-linux-gnu";
+    private const string CoverageVariable = "CDELTA_COVERAGE_DIR";
+    private const string Kcov = "kcov";
+    private const string KcovIncludePattern = "--include-pattern=.cs";
     private const string WineBanner = "it looks like wine32 is missing";
     private const int WineBannerLines = 4;
 
@@ -54,7 +57,9 @@ internal static class ProgramRunner
         string? host = HostTarget.Resolve();
         if (target == host)
         {
-            return (program, []);
+            return Environment.GetEnvironmentVariable(CoverageVariable) is { Length: > 0 } coverage
+                ? (Kcov, [KcovIncludePattern, Directory.CreateDirectory(coverage).FullName + "/" + Guid.NewGuid().ToString("N"), program])
+                : (program, []);
         }
 
         if (target == AArch64Target && host == "x86_64-linux-gnu")
