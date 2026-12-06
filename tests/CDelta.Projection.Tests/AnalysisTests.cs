@@ -51,6 +51,19 @@ public sealed class AnalysisTests
     }
 
     [Fact]
+    public void RefusesEveryDeclarationThatNamesASkippedType()
+    {
+        Fixture fixture = Fixtures.Sqlite with { Options = Fixtures.Sqlite.Options + "\nskip sqlite3_stmt\n" };
+        ProjectionAnalysis analysis = fixture.Analyze(fixture.Import());
+        Assert.Contains(new Refusal("sqlite3_stmt", "skip"), analysis.Refusals);
+        Assert.Contains(new Refusal("sqlite3_step", "skip"), analysis.Refusals);
+        Assert.Contains(new Refusal("sqlite3_column_int", "skip"), analysis.Refusals);
+        Assert.DoesNotContain(analysis.Refusals, r => r.Key == "sqlite3_close");
+        Assert.Equal("skip", ProjectionAnalyzer.ReasonSkip);
+        Assert.Equal("variadic", ProjectionAnalyzer.ReasonVariadic);
+    }
+
+    [Fact]
     public void ReadsTheStatusOfAnEnumAndTheEnumerationsOfVulkan()
     {
         ProjectionAnalysis analysis = Fixtures.Vulkan.Analyze(Fixtures.Vulkan.Import());

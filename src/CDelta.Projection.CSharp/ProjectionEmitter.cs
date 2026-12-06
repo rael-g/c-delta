@@ -48,7 +48,10 @@ internal sealed class ProjectionEmitter(ProjectionAnalysis analysis, ProjectionW
 
         for (int i = 0; i < analysis.Owners.Count; i++)
         {
-            EmitOwner(i);
+            if (!analysis.Options.Skip.Contains(analysis.Owners[i].Key))
+            {
+                EmitOwner(i);
+            }
         }
 
         EmitFunctions();

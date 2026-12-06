@@ -5,7 +5,7 @@ namespace CDelta.Projection;
 
 public static class ProjectionAnalyzer
 {
-    public const string ReasonSkip = "option";
+    public const string ReasonSkip = "skip";
     public const string ReasonVariadic = "variadic";
     public const string ReasonKept = "ann.kept";
     public const string ReasonTable = "ann.table";
@@ -48,6 +48,7 @@ public static class ProjectionAnalyzer
             }
 
             FinishStatusTypes();
+            RefuseSkippedTypes();
             RefuseDuplicates();
             analysis.Constants.AddRange(_constants);
             AddAnnotationEnums();
@@ -67,6 +68,14 @@ public static class ProjectionAnalyzer
                 if (options.Skip.Contains(key))
                 {
                     analysis.Refusals.Add(new Refusal(key, ReasonSkip));
+                }
+            }
+
+            foreach (OwnerInfo owner in analysis.Owners)
+            {
+                if (options.Skip.Contains(owner.Key))
+                {
+                    analysis.Refusals.Add(new Refusal(owner.Key, ReasonSkip));
                 }
             }
 
@@ -787,6 +796,63 @@ public static class ProjectionAnalyzer
                 }
 
                 analysis.StatusTypes[index] = status;
+            }
+        }
+
+        private void RefuseSkippedTypes()
+        {
+            for (int i = 0; i < analysis.Functions.Count; i++)
+            {
+                FunctionShape shape = analysis.Functions[i];
+                if (!shape.IsProjected || shape.Release || !NamesSkippedType(shape))
+                {
+                    continue;
+                }
+
+                shape.Refusal = ReasonSkip;
+                analysis.Functions[i] = shape;
+            }
+        }
+
+        private bool NamesSkippedType(FunctionShape shape)
+        {
+            FunctionDecl function = module.Functions[shape.Function.Index];
+            if (NamesSkippedType(function.Return) || shape.ReturnEnumKey.Length > 0 && options.Skip.Contains(shape.ReturnEnumKey))
+            {
+                return true;
+            }
+
+            if (shape.Return == ReturnRole.Status && analysis.StatusTypes[shape.Status].FromEnum && options.Skip.Contains(analysis.StatusTypes[shape.Status].Key))
+            {
+                return true;
+            }
+
+            foreach (ParamShape item in shape.Params)
+            {
+                if (NamesSkippedType(item.Type) || item.EnumKey.Length > 0 && options.Skip.Contains(item.EnumKey))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private bool NamesSkippedType(TypeId type)
+        {
+            TypeNode node = module.Types[type.Index];
+            switch (node.Kind)
+            {
+                case TypeKind.Ptr or TypeKind.Array or TypeKind.Slice or TypeKind.Optional:
+                    return NamesSkippedType(new TypeId(node.A));
+                case TypeKind.Enum:
+                    return options.Skip.Contains(module.Text(module.Enums[node.A].Key));
+                case TypeKind.Struct:
+                    return options.Skip.Contains(module.Text(module.Structs[node.A].Key));
+                case TypeKind.Opaque:
+                    return options.Skip.Contains(module.Text(module.Opaques[node.A].Key));
+                default:
+                    return false;
             }
         }
 
