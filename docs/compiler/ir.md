@@ -278,7 +278,9 @@ Rvalue   := Operand
 - `cast kind`: `int.int`, `int.float`, `float.int`, `float.float`, `int.enum`, `enum.int`,
   `ptr.int`, `int.ptr`, `ptr.ptr`, `bitcast`, `slice.ptr`, `enum.error`, `error.enum`,
   `error.error`. `slice.ptr` gives the pointer a slice
-  holds, as `ptr<T> nullable many` (`const` for a `const` slice).
+  holds, as `ptr<T> nullable many` (`const` for a `const` slice). `ptr.ptr`, `ptr.int` and
+  `int.ptr` also take a `fn(sig)` on either side, as C# casts `delegate*` to another `delegate*`,
+  to `void*` and to `nint` and back, so a function loaded at run time gets its type.
 - `closure.make` names its function with type arguments, as `call` does: the lambda of a generic
   method declares the method's type parameters and is given them as `param` types.
 - `Callee`: `direct(Function<args>)`, `indirect(Operand)` for function pointers, `new(param T)`
