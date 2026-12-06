@@ -715,13 +715,17 @@ Annotations come from three sources:
 - attributes in CΔ, where a CΔ type does not already say it, which is rare, since spans,
   `Result` and optionals carry most of these facts;
 - an annotation manifest, a file beside the project that names declarations by their IR key
-  (`c:sqlite3_open`, `MyLib.Parser.Parse(string)`) and so serves a header that cannot be edited and
-  any language alike. A key that names no declaration is `CD6017`, so a manifest never goes
-  stale silently.
+  (`sqlite3_open`, `MyLib.Parser.Parse(string)`) and so serves a header that cannot be edited and
+  any language alike. A key of the package's own manifest that names no declaration is `CD6017`,
+  so a manifest never goes stale silently; a manifest inherited from a dependency is checked by
+  the dependency's build, and its keys that name nothing the consumer imports are skipped.
 
 An annotation sits on a function, which covers its return, on a parameter, on a field or on a type.
-Its arguments are named constants: a parameter or field as a string of its name, a function as a
-function reference, an enum as its type, a member as its value. Only what the declaration's types
+Its arguments are named constants, never positional: a parameter or field as a string of its name,
+or as an integer of its zero-based position when it has no name; a function as a function
+reference; an enum as its type; a member as its value; and a word of the table, such as `always`,
+`next` or `nonzero`, as a string. Only `success` of `ann.status` may be given more than once, and
+its values form a list. Only what the declaration's types
 do not say is annotated: `const` already says a pointer is read only, and an attribute the source
 language has, such as `warn_unused_result`, is read from it.
 
@@ -748,16 +752,20 @@ language has, such as `warn_unused_result`, is read from it.
 | `ann.borrowed(scope, param)` | return, `ann.out` parameter, field, parameter of a callback | another owns the pointee, valid for `scope`: `static` for the whole program, `call` during the call that hands it over, `owner` while the argument named by `param` lives, `next` until the next call taking that argument | a copy, or a view valid for that scope |
 | `ann.kept(release, key)` | pointer parameter | the callee keeps the pointer after it returns, until `release` is called with the argument `key`, a parameter of this function | a reference held alive until released |
 | `ann.pinned` | struct | an initialized value must not move, since it holds its own address or is held by address | a class, or a pinned value |
-| `ann.status(type, success, mask)` | function, enum | the return is a status: `success` is `zero`, `nonnegative` or a list of members, every other value is an error named by a member of `type`, an unknown one included; `mask`, optional, keeps the bits that select the member; on an enum, it holds for every return of that enum | an exception, or a `Try` method |
+| `ann.status(type, success, mask)` | function, enum | the return is a status: `success` is `zero`, `nonnegative` or one or more members of `type`, every other value is an error named by a member of `type`, an unknown one included; `mask`, optional, keeps the bits that select the member; on an enum, it holds for every return of that enum | an exception, or a `Try` method |
 | `ann.context(callback, index, scope)` | `void` pointer parameter or field | the pointer is handed back unchanged to the function pointer `callback` as its parameter `index`, so the two are one closure, which lives for `scope`: `call`, `once` when it is called exactly once after the function returns, `owner`, or `kept` as the `ann.kept` of the same parameter says | a delegate capturing state |
 | `ann.stop(when)` | function pointer parameter, field or type | the callback's return asks to stop when it is `nonzero` or `true` | a `bool` returned by the delegate |
 | `ann.table(self)` | struct of function pointers | every slot takes a pointer to the struct as its parameter `self`, and an implementation fills the slots with functions over its own state | an interface |
 | `ann.hidden` | field | state of the implementation that the caller never reads | a private field |
 
 An annotation on a C typedef, from a tag in its doc comment or a manifest line keyed by it, holds
-for every parameter, field and return of that typedef, which keeps its name as `c.typedef`: one line
-gives `VkBool32` `ann.bool`, and one `VkInstanceCreateFlags`
-`ann.flags(type: VkInstanceCreateFlagBits)`.
+for every parameter, field and return of that typedef where the annotation applies, and is skipped
+where it does not; the typedef name is kept as `c.typedef`. One line gives `VkBool32` `ann.bool`,
+and one `VkInstanceCreateFlags` `ann.flags(type: VkInstanceCreateFlagBits)`.
+
+An annotation written on a declaration, from either source, replaces one of the same name derived
+from its typedef; on one declaration, a manifest annotation replaces a doc tag of the same name; and
+one name twice on one declaration in one source is `CD6017`.
 
 The clean room also met facts that are not annotations: a version packed into an integer and the
 value types of a settings bag, written only in a specification; which threads may call a function,
@@ -767,17 +775,18 @@ supplies.
 
 In a C header an annotation is a doc tag: `@param[out]` and `@param[in,out]` give `ann.out` and
 `ann.inout`, as many headers already write them, and a line `@ann name(arguments)` gives any other,
-for a parameter as `@ann param: name(arguments)`. A field takes its tags in its own comment. An
+for a parameter as `@ann param: name(arguments)`, with the name written without `ann.`. A field takes its tags in its own comment. An
 annotation manifest is a text file `<name>.ann` beside the project, one declaration per line: its
-IR key, a `.` and a parameter or field name when the annotation is theirs, then one or more
-annotations separated by spaces; `#` starts a comment.
+IR key, a `.` and a parameter or field name, or the position of a parameter with no name, when the
+annotation is theirs, then one or more annotations written with `ann.` and separated by spaces;
+`#` starts a comment. The lines below fit the parameters of `sqlite3.h`, two of which are unnamed.
 
 ```text
-c:sqlite3_open.ppDb ann.out(when: always) ann.owned(release: c:sqlite3_close)
-c:sqlite3_prepare_v2 ann.parent(param: db)
-c:sqlite3_errmsg ann.borrowed(scope: next, param: db) ann.text
-c:sqlite3_exec.callback ann.stop(when: nonzero)
-c:sqlite3_exec.arg ann.context(callback: callback, index: 0, scope: call)
+sqlite3_open.ppDb ann.out(when: always) ann.owned(release: sqlite3_close)
+sqlite3_prepare_v2 ann.parent(param: db)
+sqlite3_errmsg ann.borrowed(scope: next, param: 0) ann.text
+sqlite3_exec.callback ann.stop(when: nonzero)
+sqlite3_exec.3 ann.context(callback: callback, index: 0, scope: call)
 ```
 
 ## Stability

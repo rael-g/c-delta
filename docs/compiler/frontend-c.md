@@ -88,9 +88,10 @@ Tags in doc comments state facts C cannot express (a pointer written back, a poi
 forming one sequence, a borrowed or optional value) and become annotations of the IR, in the forms
 of [ir.md](ir.md#annotations): `@param[out]` and `@param[in,out]` stay in the text, which they also
 document, and `@ann` lines leave it. An `@ann` line that does not parse, names a parameter the
-function lacks or an annotation the vocabulary lacks is `CD6017`. The annotations of the package's
-`CAnnotations` manifests are then added, and a declaration annotated twice with one name keeps the
-manifest's. The CΔ import ignores annotations; projections use them.
+function lacks or an annotation the vocabulary lacks is `CD6017`. A `@param[out]` or
+`@param[in,out]` that names no parameter is ordinary documentation of a header the program may not
+own, and gives nothing. The annotations of the package's `CAnnotations` manifests are then added,
+in the order of [ir.md](ir.md#annotations). The CΔ import ignores annotations; projections use them.
 
 ## Import stubs
 
