@@ -3,7 +3,7 @@ set -euo pipefail
 source ../sdk-common.sh
 
 application
-dotnet new classlib -o "$work/foreign" -n Sample.Foreign > /dev/null
+dotnet new classlib -f net10.0 -o "$work/foreign" -n Sample.Foreign > /dev/null
 cd "$work/foreign"
 dotnet pack -o "$work/feed" > "$work/foreign.log" 2>&1 || { cat "$work/foreign.log"; exit 1; }
 
