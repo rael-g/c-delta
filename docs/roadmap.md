@@ -258,6 +258,8 @@ and pass their runtime checks, and `cdc project --check` passes against their su
   ([compiler/engineering.md](compiler/engineering.md#coverage)).
 - `CDelta.Testing.Substitutes` ([substitutes.md](substitutes.md)), moved here from the arc
   Testing (D276).
+- Releases: the release workflow of
+  [compiler/engineering.md](compiler/engineering.md#releases) (D277).
 
 Accepted when: the conformance suite passes on every provider of every tier 1 target, the
 toolchain differential test passes, `eng/docs.sh` passes with no undocumented public declaration

@@ -1218,6 +1218,12 @@ it in a recording mode, which would hide control flow behind ambient state. It m
 arc Testing to M9 because the parts of KernelEngine written in CΔ are tested against substitutes,
 and they should not wait for the end of M11.
 
+**D277. A release is a tag, and the tag's commit must pass the hosted level before anything is
+published.** The version lives only in the tag, so no commit bumps it; the packages are packed once,
+tested by installing them, and attached to a GitHub release with notes written from the
+Conventional Commits. Packages go to no NuGet feed until there is a reason to, and the workflow's
+dry run lets a change to it be tried without publishing.
+
 ## Repository
 
 **D201. Documents and code are in English.**

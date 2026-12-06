@@ -265,3 +265,28 @@ connection git opened to the remote before a run of minutes may close before the
 runs the parts that exist at the current milestone. The hosted workflow runs on Ubuntu 24.04, the
 image of `dev`: it installs the .NET SDK of `global.json` and the `zig` of `dev`, then runs
 `eng/setup-dev.sh` and `eng/ci.sh --full`.
+
+## Releases
+
+A release is a tag `v<version>` pushed on a commit of `main`, `<version>` a semantic version;
+one with a pre-release part, such as `v0.2.0-rc.1`, is a pre-release. The workflow
+`.github/workflows/release.yml` runs on that tag:
+
+1. the jobs of the hosted level on the three hosts, over the tagged commit; when one fails, nothing
+   is published;
+2. the packages, packed once on Linux with the version of the tag, so no version is committed and
+   `Version` in `Directory.Build.props` stays `0.0.0` for development builds: `CDelta.Cli`,
+   `CDelta.Sdk` and the official packages of `packages/`;
+3. the end to end case `release`, which installs the tool from those packages and builds and runs
+   a project made by `cdc init` with them;
+4. the release notes, written from the Conventional Commits since the previous tag by `git-cliff`
+   with `cliff.toml`, grouped by type;
+5. a GitHub release of the tag with the packages, their provenance attestation and the notes,
+   marked a pre-release when the version has a pre-release part.
+
+The packages are not pushed to any NuGet feed. The workflow also runs by hand with a `dry-run`
+input, which does every step but the last and keeps the packages and notes as artifacts of the
+run; a change to it is tried that way on a branch that is deleted afterwards, never by pushing a
+tag. After M10 the release also carries the archive of `cdc` per host
+([driver-toolchain-sdk.md](driver-toolchain-sdk.md)), built on each host's runner.
+
