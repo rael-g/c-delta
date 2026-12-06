@@ -1492,8 +1492,22 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
 
     private OperandId ReadPlace(IOperation operation, PlaceId place)
     {
-        OperandId value = _f.Copy(place);
-        return operation.Type is null ? value : Reconciled(value, frontend.Types.Map(operation.Type, operation.Syntax.GetLocation()), SpanOf(operation));
+        if (operation.Type is null)
+        {
+            return _f.Copy(place);
+        }
+
+        TypeId view = frontend.Types.Map(operation.Type, operation.Syntax.GetLocation());
+        SourceSpan span = SpanOf(operation);
+        TypeId stored = IrTyper.OfPlace(_module, _body, place);
+        if (_module.Types[stored.Index].Kind == TypeKind.Array && _module.Types[view.Index].Kind == TypeKind.Struct)
+        {
+            TypeId viewPointer = _builder.Pointer(view, TypeFlags.None);
+            OperandId viewed = AddressOfFirst(place, new TypeId(_module.Types[stored.Index].A), viewPointer, span);
+            return _f.Copy(_f.DerefPlace(Spill(viewed, span)));
+        }
+
+        return Reconciled(_f.Copy(place), view, span);
     }
 
     private TypeId ViewOf(IOperation target, PlaceId place) =>
@@ -2576,7 +2590,9 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
         bool mutable = kind is RefKind.Ref or RefKind.Out;
         TypeId pointee = IrTyper.OfPlace(_module, _body, place);
         TypeId pointer = _builder.Pointer(pointee, mutable ? TypeFlags.None : TypeFlags.Const);
-        return Emit(pointer, _f.Addr(place, mutable), span);
+        OperandId address = Emit(pointer, _f.Addr(place, mutable), span);
+        TypeId viewed = ViewOf(argument.Value, place);
+        return viewed == pointee ? address : Reconciled(address, _builder.Pointer(viewed, mutable ? TypeFlags.None : TypeFlags.Const), span);
     }
 
     private OperandId LowerWideBound(string name, TypeId type, bool signed, SourceSpan span)

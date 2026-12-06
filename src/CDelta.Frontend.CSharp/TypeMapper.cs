@@ -46,7 +46,7 @@ internal sealed partial class TypeMapper(ModuleBuilder builder, Func<Location, S
     private Origin OriginOf(INamedTypeSymbol type)
     {
         int import = ImportIdOf(type.ContainingType);
-        return import < 0
+        return import < 0 || IsInlineArray(type, out _, out _)
             ? Origin.FromSource(builder.Module.Intern(Language))
             : new Origin(OriginKind.CHeader, StringId.None, import, StringId.None, builder.Module.Intern(CSharpFrontend.CNameOf(type)));
     }
