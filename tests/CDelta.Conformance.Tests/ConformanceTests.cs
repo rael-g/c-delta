@@ -44,7 +44,7 @@ public sealed partial class ConformanceTests
             }
 
             (int exitCode, string standardOutput, string standardError) = ProgramRunner.Run(target, output);
-            AssertRun(stem, exitCode, standardOutput, standardError);
+            AssertRun(stem, target, exitCode, standardOutput, standardError);
             if (strict)
             {
                 StrictC.Check(stem, result.GeneratedC, directory);
@@ -74,7 +74,7 @@ public sealed partial class ConformanceTests
         Assert.Equal(expected, actual);
     }
 
-    private static void AssertRun(string stem, int exitCode, string standardOutput, string standardError)
+    private static void AssertRun(string stem, string target, int exitCode, string standardOutput, string standardError)
     {
         if (File.Exists(stem + ".panic"))
         {
@@ -84,7 +84,8 @@ public sealed partial class ConformanceTests
             return;
         }
 
-        int expectedExit = File.Exists(stem + ".exitcode") ? int.Parse(File.ReadAllText(stem + ".exitcode").Trim()) : 0;
+        string exitFile = File.Exists($"{stem}.{target}.exitcode") ? $"{stem}.{target}.exitcode" : stem + ".exitcode";
+        int expectedExit = File.Exists(exitFile) ? int.Parse(File.ReadAllText(exitFile).Trim()) : 0;
         Assert.Equal(expectedExit & ExitStatusMask, exitCode & ExitStatusMask);
         if (File.Exists(stem + ".stderr"))
         {
