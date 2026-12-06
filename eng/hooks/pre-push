@@ -8,6 +8,20 @@ if [[ -d "${root#"$host_mount"}" ]]; then
     root="${root#"$host_mount"}"
 fi
 
+passed="$(cat "$(git rev-parse --git-dir)/cdelta-ci-tree" 2> /dev/null || true)"
+verified=1
+while read -r _ local_sha _ _; do
+    if [[ "$local_sha" =~ ^0+$ ]]; then
+        continue
+    fi
+    if [[ -z "$passed" || "$(git rev-parse "$local_sha^{tree}")" != "$passed" ]]; then
+        verified=0
+    fi
+done
+if [[ "$verified" == 1 && -n "$passed" ]]; then
+    exit 0
+fi
+
 if [[ ! -f /run/.containerenv ]] && command -v distrobox > /dev/null 2>&1; then
     exec distrobox enter dev -- bash -lc 'exec "$0/eng/ci.sh"' "$root" < /dev/null
 fi

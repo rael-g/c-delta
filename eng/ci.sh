@@ -27,4 +27,7 @@ status=0
 dotnet test CDelta.slnx --no-build || status=1
 wait "$cases" || status=1
 cat "$logs/e2e"
+if [[ "$status" == 0 && -z "$(git status --porcelain --untracked-files=no)" ]]; then
+    git rev-parse 'HEAD^{tree}' > "$(git rev-parse --git-dir)/cdelta-ci-tree"
+fi
 exit "$status"

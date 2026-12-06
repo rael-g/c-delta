@@ -228,7 +228,10 @@ static state, so cases share nothing; the compiler itself stays on one thread
 runs, `--full` what the hosted level runs, and `--mode`, `--target` and `--filter` narrow it.
 
 `eng/setup-dev.sh` sets `core.hooksPath` to `eng/hooks`. The hook runs `eng/ci.sh` in `dev` and
-refuses the push when it fails.
+refuses the push when it fails. `eng/ci.sh`, when it passes on a checkout with no changes to tracked
+files, records the tree it tested in the git directory, and the hook skips the run when every
+commit pushed has that tree. Running `eng/ci.sh` before `git push` is therefore the usual order: a
+connection git opened to the remote before a run of minutes may close before the push.
 
 "Passes in CI" in [../roadmap.md](../roadmap.md) means `eng/ci.sh --full` exits `0`. Each step only
 runs the parts that exist at the current milestone. The hosted workflow runs on Ubuntu 24.04, the
