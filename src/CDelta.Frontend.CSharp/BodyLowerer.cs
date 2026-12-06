@@ -758,8 +758,10 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
                 return AddressOfFirst(bufferPlace, new TypeId(_module.Types[bufferType.Index].A), frontend.Types.Map(buffer.Type!, location), SpanOf(operation));
             case IFieldReferenceOperation macroField when CSharpFrontend.IsCMacroField(macroField.Field):
                 return Emit(frontend.Types.Map(macroField.Type!, operation.Syntax.GetLocation()), _f.CallDirect(frontend.DeclareMacroField(macroField.Field), []), SpanOf(operation));
+            case IFieldReferenceOperation:
+                return ReadPlace(operation);
             case ILocalReferenceOperation or IParameterReferenceOperation or IFlowCaptureReferenceOperation
-                or IFieldReferenceOperation or IInstanceReferenceOperation or IDeclarationExpressionOperation
+                or IInstanceReferenceOperation or IDeclarationExpressionOperation
                 or IArrayElementReferenceOperation:
                 return _f.Copy(PlaceOf(operation));
             case IPropertyReferenceOperation { Property.IsIndexer: true } when TypeMapper.IsSpanLike(((IPropertyReferenceOperation)operation).Instance?.Type):
@@ -782,7 +784,7 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
             case IOperation { Kind: OperationKind.ImplicitIndexerReference }:
                 return _f.Copy(PlaceOf(operation));
             case IInlineArrayAccessOperation:
-                return _f.Copy(PlaceOf(operation));
+                return ReadPlace(operation);
             case IIsNullOperation isNull:
                 return LowerIsNull(isNull);
             case ICollectionExpressionOperation collection:
@@ -1457,8 +1459,44 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
     private OperandId LowerAssignment(IOperation target, OperandId value, IOperation origin)
     {
         PlaceId place = PlaceOf(target);
-        _f.Assign(place, _f.Use(value), SpanOf(origin));
-        return _f.Copy(place);
+        SourceSpan span = SpanOf(origin);
+        _f.Assign(place, _f.Use(Reconciled(value, IrTyper.OfPlace(_module, _body, place), span)), span);
+        return IsDeclaredByHeader(target) ? ReadPlace(target, place) : _f.Copy(place);
+    }
+
+    private static bool IsDeclaredByHeader(IOperation target) => target is IFieldReferenceOperation or IInlineArrayAccessOperation;
+
+    private OperandId ReadPlace(IOperation operation) => ReadPlace(operation, PlaceOf(operation));
+
+    private OperandId ReadPlace(IOperation operation, PlaceId place)
+    {
+        OperandId value = _f.Copy(place);
+        return operation.Type is null ? value : Reconciled(value, frontend.Types.Map(operation.Type, operation.Syntax.GetLocation()), SpanOf(operation));
+    }
+
+    private TypeId ViewOf(IOperation target, PlaceId place) =>
+        IsDeclaredByHeader(target) && target.Type is not null && frontend.Types.Map(target.Type, target.Syntax.GetLocation()) is var view && CanReconcile(IrTyper.OfPlace(_module, _body, place), view)
+            ? view
+            : IrTyper.OfPlace(_module, _body, place);
+
+    private bool CanReconcile(TypeId from, TypeId to)
+    {
+        TypeKind source = _module.Types[from.Index].Kind;
+        TypeKind target = _module.Types[to.Index].Kind;
+        return from != to && ((IsPointerLike(source) && IsPointerLike(target)) || (IrTypes.IsInteger(source) && IrTypes.IsInteger(target)));
+    }
+
+    private OperandId Reconciled(OperandId operand, TypeId target, SourceSpan span)
+    {
+        TypeId actual = OperandType(operand);
+        if (!CanReconcile(actual, target))
+        {
+            return operand;
+        }
+
+        return IrTypes.IsInteger(_module.Types[actual.Index].Kind)
+            ? Emit(target, _f.Cast(CastKind.IntInt, ArithMode.Wrap, operand, target), span)
+            : Emit(target, _f.Cast(CastKind.PtrPtr, ArithMode.Default, operand, target), span);
     }
 
     private static bool IsPointerForm(IOperation operation) =>
@@ -1505,7 +1543,10 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
             case IOperation { Kind: OperationKind.ImplicitIndexerReference } implicitIndexer:
                 return ImplicitElementPlace(implicitIndexer);
             case IInlineArrayAccessOperation inline:
-                PlaceId storage = _f.Project(PlaceOf(inline.Instance), ProjectionKind.Field, 0);
+                PlaceId inlineContainer = PlaceOf(inline.Instance);
+                PlaceId storage = _module.Types[IrTyper.OfPlace(_module, _body, inlineContainer).Index].Kind == TypeKind.Array
+                    ? inlineContainer
+                    : _f.Project(inlineContainer, ProjectionKind.Field, 0);
                 return _f.Project(storage, ProjectionKind.Index, LowerValue(inline.Argument).Index);
             case IPropertyReferenceOperation { Property: { Name: "Current" } } current when IsEnumeratorMember(current.Property.ContainingType):
                 PlaceId enumerator = PlaceOf(current.Instance!);
@@ -1592,21 +1633,22 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
             ?? throw new UnsupportedConstructException("the operator " + compound.OperatorKind + " is not supported yet", location);
         SourceSpan span = SpanOf(compound);
         PlaceId place = PlaceOf(compound.Target);
-        OperandId current = Snapshot(_f.Copy(place), span);
+        TypeId stored = IrTyper.OfPlace(_module, _body, place);
+        TypeId type = ViewOf(compound.Target, place);
+        OperandId current = Reconciled(Snapshot(_f.Copy(place), span), type, span);
         OperandId right = LowerValue(compound.Value);
         if (UserOperator(compound.OperatorMethod) is { } method)
         {
-            _f.Assign(place, _f.Use(CallOperator(method, [current, Snapshot(right, span)], ModeOf(compound), span)!.Value), span);
-            return _f.Copy(place);
+            _f.Assign(place, _f.Use(Reconciled(CallOperator(method, [current, Snapshot(right, span)], ModeOf(compound), span)!.Value, stored, span)), span);
+            return Reconciled(_f.Copy(place), type, span);
         }
 
-        TypeId type = IrTyper.OfPlace(_module, _body, place);
         ArithMode mode = ModeOf(compound);
         OperandId result = IsPromoted(type)
             ? Converted(Promoted(mode, op, Converted(current, _builder.Primitive(TypeKind.I32), mode, span), right, span), type, op is BinOp.Shl or BinOp.Shr ? ArithMode.Wrap : mode, span)
             : Emit(type, _f.Binop(op, mode, current, right), span);
-        _f.Assign(place, _f.Use(result), span);
-        return _f.Copy(place);
+        _f.Assign(place, _f.Use(Reconciled(result, stored, span)), span);
+        return Reconciled(_f.Copy(place), type, span);
     }
 
     private bool IsPromoted(TypeId type) => _module.Types[type.Index].Kind is TypeKind.I8 or TypeKind.U8 or TypeKind.I16 or TypeKind.U16;
@@ -1621,20 +1663,21 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
     {
         SourceSpan span = SpanOf(increment);
         PlaceId place = PlaceOf(increment.Target);
-        TypeId type = IrTyper.OfPlace(_module, _body, place);
-        OperandId before = Snapshot(_f.Copy(place), span);
+        TypeId stored = IrTyper.OfPlace(_module, _body, place);
+        TypeId type = ViewOf(increment.Target, place);
+        OperandId before = Reconciled(Snapshot(_f.Copy(place), span), type, span);
         if (UserOperator(increment.OperatorMethod) is { } method)
         {
-            _f.Assign(place, _f.Use(CallOperator(method, [before], ModeOf(increment), span)!.Value), span);
-            return increment.IsPostfix ? before : _f.Copy(place);
+            _f.Assign(place, _f.Use(Reconciled(CallOperator(method, [before], ModeOf(increment), span)!.Value, stored, span)), span);
+            return increment.IsPostfix ? before : Reconciled(_f.Copy(place), type, span);
         }
 
         TypeKind incrementKind = _module.Types[type.Index].Kind;
         OperandId one = _f.Const(incrementKind == TypeKind.F32 ? _builder.FloatConstant(type, BitConverter.SingleToUInt32Bits(1f)) : incrementKind == TypeKind.F64 ? _builder.FloatConstant(type, BitConverter.DoubleToUInt64Bits(1d)) : _builder.IntConstant(type, 1));
         BinOp op = increment.Kind == OperationKind.Increment ? BinOp.Add : BinOp.Sub;
         OperandId updated = Emit(type, _f.Binop(op, ModeOf(increment), before, one), span);
-        _f.Assign(place, _f.Use(updated), span);
-        return increment.IsPostfix ? before : _f.Copy(place);
+        _f.Assign(place, _f.Use(Reconciled(updated, stored, span)), span);
+        return increment.IsPostfix ? before : Reconciled(_f.Copy(place), type, span);
     }
 
     private OperandId? LowerInvocation(IInvocationOperation invocation)
@@ -1802,17 +1845,24 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
     private OperandId? LowerFunctionPointerCall(IFunctionPointerInvocationOperation invocation)
     {
         SourceSpan span = SpanOf(invocation);
-        OperandId pointer = Snapshot(LowerValue(invocation.Target), span);
+        OperandId pointer = Snapshot(IsDeclaredByHeader(invocation.Target) ? _f.Copy(PlaceOf(invocation.Target)) : LowerValue(invocation.Target), span);
         var arguments = invocation.Arguments.Select(argument => LowerArgument(argument, span)).ToList();
+        SigNode signature = _module.Sigs[_module.Types[OperandType(pointer).Index].A];
+        int[] parameters = _module.TypeLists[signature.Params.Index];
+        for (int i = 0; i < arguments.Count && i < parameters.Length; i++)
+        {
+            arguments[i] = Reconciled(arguments[i], SigParam.Decode(parameters[i]).Type, span);
+        }
+
         RvalueId call = _f.CallIndirect(pointer, arguments);
         TypeId returnType = frontend.Types.Map(invocation.Type!, invocation.Syntax.GetLocation());
-        if (_module.Types[returnType.Index].Kind == TypeKind.Void)
+        if (_module.Types[signature.Return.Index].Kind == TypeKind.Void)
         {
             _f.CallStatement(call, span);
             return null;
         }
 
-        return Emit(returnType, call, span);
+        return Reconciled(Emit(signature.Return, call, span), returnType, span);
     }
 
     private OperandId? LowerLocalFunctionCall(IInvocationOperation invocation, IMethodSymbol target, SourceSpan span)
@@ -2272,6 +2322,12 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
         }
 
         FunctionId callee = frontend.Declare(target);
+        FunctionDecl declaration = _module.Functions[callee.Index];
+        if (declaration.Origin.Kind == OriginKind.CHeader && declaration.Linkage == LinkageKind.Extern)
+        {
+            return LowerImportedCall(target, callee, declaration, arguments, span);
+        }
+
         RvalueId call = _f.CallDirect(callee, arguments, TypeArguments(target));
         TypeId returnType = CallReturnType(target);
         if (_module.Types[returnType.Index].Kind == TypeKind.Void)
@@ -2281,6 +2337,23 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
         }
 
         return Emit(returnType, call, span);
+    }
+
+    private OperandId? LowerImportedCall(IMethodSymbol target, FunctionId callee, FunctionDecl declaration, List<OperandId> arguments, SourceSpan span)
+    {
+        for (int i = 0; i < arguments.Count && i < declaration.Params.Count; i++)
+        {
+            arguments[i] = Reconciled(arguments[i], _module.Params[declaration.Params.Start + i].Type, span);
+        }
+
+        RvalueId call = _f.CallDirect(callee, arguments, []);
+        if (_module.Types[declaration.Return.Index].Kind == TypeKind.Void)
+        {
+            _f.CallStatement(call, span);
+            return null;
+        }
+
+        return Reconciled(Emit(declaration.Return, call, span), CallReturnType(target), span);
     }
 
     private List<TypeId> TypeArguments(IMethodSymbol target)

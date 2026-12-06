@@ -25,6 +25,8 @@ internal sealed partial class TypeMapper(ModuleBuilder builder, Func<Location, S
 
     public Func<INamedTypeSymbol?, int> ImportIdOf { get; set; } = _ => -1;
 
+    public Func<ISymbol, DeclarationCopier?> ImportedOf { get; set; } = _ => null;
+
     public Func<INamedTypeSymbol, IReadOnlyList<INamedTypeSymbol>> ImplementersOf { get; set; } = _ => [];
 
     public Func<IMethodSymbol, FunctionId> DefaultOf { get; set; } = _ => FunctionId.None;
@@ -58,6 +60,15 @@ internal sealed partial class TypeMapper(ModuleBuilder builder, Func<Location, S
         if (_opaques.TryGetValue(type, out TypeId existing))
         {
             return existing;
+        }
+
+        if (ImportedOf(type) is { } copier)
+        {
+            OpaqueId copied = copier.OpaqueNamed(CSharpFrontend.CNameOf(type))
+                ?? throw new UnsupportedConstructException("the type " + CSharpFrontend.CNameOf(type) + " is not in the declarations read from its headers", location);
+            TypeId copiedType = builder.OpaqueType(copied);
+            _opaques[type] = copiedType;
+            return copiedType;
         }
 
         TypeId id = builder.OpaqueType(builder.DeclareOpaque(
@@ -97,6 +108,15 @@ internal sealed partial class TypeMapper(ModuleBuilder builder, Func<Location, S
         if (type.TypeKind != Microsoft.CodeAnalysis.TypeKind.Struct || (!type.Locations.Any(l => l.IsInSource) && !IsReflectionStruct(type) && !BodyLowerer.IsEqualityComparer(type)))
         {
             throw new UnsupportedConstructException("the type " + type.ToDisplayString() + " is not supported yet", location);
+        }
+
+        if (!IsInlineArray(type, out _, out _) && ImportedOf(type) is { } copier)
+        {
+            StructId copied = copier.StructNamed(CSharpFrontend.CNameOf(type))
+                ?? throw new UnsupportedConstructException("the type " + CSharpFrontend.CNameOf(type) + " is not in the declarations read from its headers", location);
+            _structs.Add(type, copied);
+            KeepFlexibleElement(copied, type);
+            return copied;
         }
 
         (StructLayoutKind layout, int pack, int minSize) = LayoutOf(type);
@@ -171,6 +191,35 @@ internal sealed partial class TypeMapper(ModuleBuilder builder, Func<Location, S
         module.Structs[id.Index] = module.Structs[id.Index] with { Declaring = DeclaringOf(type, true) };
         StructDefined(type, id);
         return id;
+    }
+
+    private void KeepFlexibleElement(StructId id, INamedTypeSymbol type)
+    {
+        AttributeData? declared = type.GetAttributes().FirstOrDefault(a => a.AttributeClass?.ToDisplayString() == FlexibleAttributeType);
+        Module module = builder.Module;
+        IdRange existing = module.Structs[id.Index].Attributes;
+        if (declared is not { ConstructorArguments: [{ Value: string member }, { Value: ITypeSymbol element }] })
+        {
+            return;
+        }
+
+        int start = module.Attributes.Count;
+        int kept = 0;
+        for (int i = 0; i < existing.Count; i++)
+        {
+            AttributeNode attribute = module.Attributes[existing.Start + i];
+            if (module.Text(attribute.Name) != IrTypes.FlexibleAttribute)
+            {
+                module.Attributes.Add(attribute);
+                kept++;
+            }
+        }
+
+        IdRange without = new(start, kept);
+        module.Structs[id.Index] = module.Structs[id.Index] with
+        {
+            Attributes = builder.ExtendAttributes(without, [(IrTypes.FlexibleAttribute, TypeId.None, [(null, builder.TextConstant(member)), (null, builder.TypeConstant(Map(element, Location.None)))])]),
+        };
     }
 
     public InterfaceId InterfaceOf(INamedTypeSymbol type, Location location)
@@ -453,6 +502,14 @@ internal sealed partial class TypeMapper(ModuleBuilder builder, Func<Location, S
         if (_enums.TryGetValue(type, out EnumId existing))
         {
             return existing;
+        }
+
+        if (ImportedOf(type) is { } copier)
+        {
+            EnumId copied = copier.EnumNamed(CSharpFrontend.CNameOf(type))
+                ?? throw new UnsupportedConstructException("the type " + CSharpFrontend.CNameOf(type) + " is not in the declarations read from its headers", location);
+            _enums.Add(type, copied);
+            return copied;
         }
 
         bool source = type.Locations.Any(l => l.IsInSource);

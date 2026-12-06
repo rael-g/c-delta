@@ -28,7 +28,8 @@ public sealed partial class BuildPipeline
         string Root,
         string Corelib,
         IReadOnlyList<string> Symbols,
-        CoreOptions Options);
+        CoreOptions Options,
+        IReadOnlyDictionary<string, Module> Imports);
 
     private static bool UsesHooks(HookedPackage package) =>
         package.Sources.Concat(package.Dependencies.Where(item => item.Name != LibraryLocator.StdPackage).SelectMany(item => item.Sources))
@@ -42,6 +43,7 @@ public sealed partial class BuildPipeline
         if (UsesHooks(package))
         {
             CSharpFrontend view = (session ?? new BindingSession()).Bind(ViewRole, [.. package.Sources], package.Corelib, package.Name, package.Symbols, [], package.Dependencies, diagnostics);
+            view.ImportedDeclarations = package.Imports;
             if (view.HasGeneratingHooks && view.DeclareHooks(true))
             {
                 IReadOnlyList<HookResult> results = Hooks(view, package, HookKind.Generate, diagnostics);
@@ -121,6 +123,7 @@ public sealed partial class BuildPipeline
         }
 
         CSharpFrontend frontend = _times.Measure(Stage.Bind, () => new CSharpProject(package.Sources, package.Corelib, package.Name, package.Symbols, [], package.Dependencies).Bind(diagnostics));
+        frontend.ImportedDeclarations = package.Imports;
         if (frontend.BindingErrors.Count > 0)
         {
             messages.AddRange(frontend.BindingErrors);

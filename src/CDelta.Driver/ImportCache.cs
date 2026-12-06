@@ -23,6 +23,8 @@ public sealed class ImportCache(string root)
 
     public static string Hash(byte[] data) => Convert.ToHexStringLower(SHA256.HashData(data));
 
+    public string Declarations(string key) => File.ReadAllText(Path.Combine(root, key, DeclarationsName));
+
     public bool TryLoad(string key, IReadOnlyList<string> stubNames, out Dictionary<string, string> stubs)
     {
         stubs = [];

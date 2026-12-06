@@ -59,7 +59,47 @@ public sealed partial class CSharpFrontend : IBodyProvider
         _diagnostics = diagnostics;
         Primitives = new PrimitiveImpls(this);
         Closures = new ClosureFunctions(this);
-        _types = new TypeMapper(builder, location => SpanOf(location)) { KeyFor = KeyFor, ImportIdOf = ImportIdOf, StructDefined = QueueImpls, ImplementersOf = ImplementersOf, DefaultOf = Declare };
+        _types = new TypeMapper(builder, location => SpanOf(location)) { KeyFor = KeyFor, ImportIdOf = ImportIdOf, ImportedOf = ImportedOf, StructDefined = QueueImpls, ImplementersOf = ImplementersOf, DefaultOf = Declare };
+    }
+
+    private const string StubSuffix = ".g.cs";
+
+    private readonly Dictionary<string, DeclarationCopier> _copiers = [];
+
+    /// <summary>The declarations the C frontend read for each package's imports, by package name; a symbol of a generated stub takes its IR declaration from them.</summary>
+    public IReadOnlyDictionary<string, Module>? ImportedDeclarations { get; set; }
+
+    internal DeclarationCopier? ImportedOf(ISymbol symbol)
+    {
+        if (ImportedDeclarations is null
+            || (symbol.Locations.FirstOrDefault()?.SourceTree?.FilePath.EndsWith(StubSuffix, StringComparison.Ordinal) ?? false) is false)
+        {
+            return null;
+        }
+
+        INamedTypeSymbol? owner = symbol is INamedTypeSymbol type ? type.ContainingType : symbol.ContainingType;
+        int import = ImportIdOf(owner);
+        if (import < 0)
+        {
+            return null;
+        }
+
+        IAssemblySymbol? assembly = symbol.ContainingAssembly;
+        bool dependency = assembly is not null && _packages.ContainsKey(assembly);
+        string package = dependency ? _packages[assembly!] : Module.Name;
+        if (!ImportedDeclarations.TryGetValue(package, out Module? source))
+        {
+            return null;
+        }
+
+        if (!_copiers.TryGetValue(package, out DeclarationCopier? copier))
+        {
+            copier = new DeclarationCopier(source, Module, dependency ? package : string.Empty, _ => ReserveSymbol());
+            _copiers.Add(package, copier);
+        }
+
+        copier.ImportId = import;
+        return copier;
     }
 
     public ModuleBuilder Builder { get; }
@@ -294,6 +334,14 @@ public sealed partial class CSharpFrontend : IBodyProvider
         TypeId type;
         ConstId initializer;
         int importId = ImportIdOf(field.ContainingType);
+        if (importId >= 0 && !field.IsConst && ImportedOf(field) is { } copier)
+        {
+            GlobalId copied = copier.GlobalNamed(CNameOf(field))
+                ?? throw new UnsupportedConstructException("the variable " + CNameOf(field) + " is not in the declarations read from its headers", location);
+            _globals.Add(field, copied);
+            return copied;
+        }
+
         if (importId >= 0 && !field.IsConst)
         {
             GlobalId imported = Builder.DeclareGlobal(
@@ -973,6 +1021,15 @@ public sealed partial class CSharpFrontend : IBodyProvider
         if (_functions.TryGetValue(method, out FunctionId existing))
         {
             return existing;
+        }
+
+        if (method.IsExtern && !IsCMacroMethod(method) && method.GetDllImportData() is null && ImportedOf(method) is { } copier)
+        {
+            FunctionId imported = copier.FunctionNamed(CNameOf(method))
+                ?? throw new UnsupportedConstructException("the function " + CNameOf(method) + " is not in the declarations read from its headers", method.Locations.FirstOrDefault() ?? Location.None);
+            _functions.Add(method, imported);
+            _symbols[imported.Index] = method;
+            return imported;
         }
 
         Location location = method.Locations.FirstOrDefault() ?? Location.None;

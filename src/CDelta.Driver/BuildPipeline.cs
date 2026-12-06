@@ -176,8 +176,9 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
         List<string> includeDirectories = [.. plan?.IncludeDirectories ?? []];
         List<SourceInput> std = [.. LibraryLocator.StdSources(environment).Select(file => new SourceInput(file, LibraryLocator.StdPackage + "/" + Path.GetFileName(file), File.ReadAllText(file)))];
 
+        var importedModules = new Dictionary<string, Module>(StringComparer.Ordinal);
         ProjectPlan? imported = plan is null ? null : WithInheritedC(plan, plan.Dependencies ?? []);
-        if (!_times.Measure(Stage.Imports, () => ImportC(sources, toolchain, target, packageName, intermediate, includeDirectories, imported, diagnostics)))
+        if (!_times.Measure(Stage.Imports, () => ImportC(sources, toolchain, target, packageName, intermediate, includeDirectories, imported, importedModules, diagnostics)))
         {
             return null;
         }
@@ -196,13 +197,13 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
             ProjectPlan visible = WithInheritedC(dependency, plan!.Dependencies!);
             List<SourceInput> own = _times.Measure(Stage.Load, () => ReadPackageSources(dependency.Sources, dependency.Directory, dependency.PackageName + "/", options.Overlays, diagnostics));
             string owned = Path.Combine(intermediate, PackagesDirectory, dependency.PackageName);
-            if (diagnostics.HasError || !_times.Measure(Stage.Imports, () => ImportC(own, toolchain, target, dependency.PackageName, owned, includeDirectories, visible, diagnostics)))
+            if (diagnostics.HasError || !_times.Measure(Stage.Imports, () => ImportC(own, toolchain, target, dependency.PackageName, owned, includeDirectories, visible, importedModules, diagnostics)))
             {
                 return null;
             }
 
             string[] references = [LibraryLocator.StdPackage, .. dependency.References ?? []];
-            var built = new HookedPackage(dependency.PackageName, own, Reachable(packages, references), dependency, owned, dependency.PackageName + "/", dependency.Directory, corelib, symbols, hooked with { PackageRoot = dependency.Directory });
+            var built = new HookedPackage(dependency.PackageName, own, Reachable(packages, references), dependency, owned, dependency.PackageName + "/", dependency.Directory, corelib, symbols, hooked with { PackageRoot = dependency.Directory }, importedModules);
             if (_times.Measure(Stage.Hooks, () => Generate(built, options.Session, diagnostics, messages)) is not { } added || (!options.GenerateOnly && !CheckDependency(built, added, diagnostics, messages)))
             {
                 return null;
@@ -213,7 +214,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
         }
 
         string root = plan?.Directory ?? Path.GetDirectoryName(sources[0].FullPath)!;
-        var main = new HookedPackage(packageName, sources, packages, plan, intermediate, string.Empty, root, corelib, symbols, hooked with { PackageRoot = root });
+        var main = new HookedPackage(packageName, sources, packages, plan, intermediate, string.Empty, root, corelib, symbols, hooked with { PackageRoot = root }, importedModules);
         if (_times.Measure(Stage.Hooks, () => Generate(main, options.Session, diagnostics, messages)) is not { } generatedSources)
         {
             return null;
@@ -225,6 +226,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
         }
 
         CSharpFrontend frontend = _times.Measure(Stage.Bind, () => (options.Session ?? new BindingSession()).Bind(CheckedRole, sources, corelib, packageName, symbols, SubsetAnalyzers.Create(), packages, diagnostics));
+        frontend.ImportedDeclarations = importedModules;
         (IReadOnlyList<string> reported, bool rejected) = frontend.Report(plan?.NoWarn ?? [], plan?.WarningsAsErrors ?? []);
         messages.AddRange(reported);
         if (rejected)
@@ -717,6 +719,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
         string intermediate,
         List<string> includeDirectories,
         ProjectPlan? plan,
+        Dictionary<string, Module> modules,
         DiagnosticBag diagnostics)
     {
         List<ImportDeclaration> declarations = ImportScanner.Scan(sources);
@@ -748,6 +751,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
         string key = ImportCache.Key(CacheKeyParts(declarations, requests, options));
         if (cache.TryLoad(key, stubNames, out Dictionary<string, string> cached))
         {
+            modules[packageName] = ParseDeclarations(cache.Declarations(key));
             for (int i = 0; i < declarations.Count; i++)
             {
                 string path = Path.Combine(stubs, stubNames[i]);
@@ -776,8 +780,16 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
             sources.Add(new SourceInput(path, stubNames[i], text));
         }
 
-        cache.Store(key, read.OpenedFiles ?? [], written, IrPrinter.Print(read.Module));
+        string declarationsText = IrPrinter.Print(read.Module);
+        cache.Store(key, read.OpenedFiles ?? [], written, declarationsText);
+        modules[packageName] = ParseDeclarations(declarationsText);
         return true;
+    }
+
+    private static Module ParseDeclarations(string text)
+    {
+        IrParseResult parsed = IrParser.Parse(text);
+        return parsed.Module ?? throw new InvalidOperationException("the declarations read from the C headers do not parse: " + parsed.Error);
     }
 
     private static bool ReadManifests(ProjectPlan? plan, DiagnosticBag diagnostics, out List<AnnotationManifest> manifests)
