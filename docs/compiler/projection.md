@@ -64,8 +64,9 @@ start with it, which the projection gathers into `public enum <Namespace>Status`
 share; constants of different types are `CD6017` on the annotation. Its errors become
 `public enum <Name>Error`, where `<Name>` is the projected name of the status type: the members
 that are not successes, with their C values, the first in key order where several share a value,
-then `Unknown`, one past the highest value, or the smallest unused non-negative value when that
-does not fit, for a value no member names. `mask` selects the bits read
+then `Unknown`, for a value no member names: one past the highest value of the status type,
+successes included, or, when that does not fit, the smallest non-negative value no member of the
+status type has, so `Unknown` never equals a value the C library names. `mask` selects the bits read
 before the member is matched.
 
 | Return | Projection |
