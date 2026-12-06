@@ -344,7 +344,7 @@ internal sealed class ProjectionEmitter(ProjectionAnalysis analysis, ProjectionW
                 "return " + ApiName + ".To" + status.ErrorName + "(" + MaskedStatus(status) + ");",
             };
             members.Add(new ProjectionMember(owner.Release, "Close", string.Empty, "Result<Void, " + status.ErrorName + ">", body, true));
-            members.Add(new ProjectionMember(string.Empty, "Dispose", string.Empty, "void", ["_ = Close();"], true));
+            members.Add(new ProjectionMember(owner.Release, "Dispose", string.Empty, "void", ["_ = Close();"], true));
         }
         else
         {
@@ -356,7 +356,7 @@ internal sealed class ProjectionEmitter(ProjectionAnalysis analysis, ProjectionW
                 Indent + HandleName + " = null;",
                 "}",
             };
-            members.Add(new ProjectionMember(string.Empty, "Dispose", string.Empty, "void", body, true));
+            members.Add(new ProjectionMember(owner.Release, "Dispose", string.Empty, "void", body, true));
         }
 
         foreach (FunctionShape shape in analysis.Functions)
@@ -379,10 +379,7 @@ internal sealed class ProjectionEmitter(ProjectionAnalysis analysis, ProjectionW
             }
 
             lines.Add(Indent + Indent + "}");
-            if (member.Name != "Dispose")
-            {
-                surface.Add((member.Key, member.Name + "(" + SurfaceParameters(member.Parameters) + ") -> " + member.Return));
-            }
+            surface.Add((member.Key, member.Name + "(" + SurfaceParameters(member.Parameters) + ") -> " + member.Return));
         }
 
         surface.Sort((a, b) => a.Key == b.Key ? string.CompareOrdinal(a.Line, b.Line) : string.CompareOrdinal(a.Key, b.Key));
@@ -403,7 +400,7 @@ internal sealed class ProjectionEmitter(ProjectionAnalysis analysis, ProjectionW
         text.Append(Indent).Append(Indent).Append(Indent).Append("public void Dispose()\n").Append(Indent).Append(Indent).Append(Indent).Append("{\n");
         text.Append(Indent).Append(Indent).Append(Indent).Append(Indent).Append("self.").Append(Identifier(owner.Release)).Append("(self.").Append(Identifier(owner.ValueField)).Append(");\n");
         text.Append(Indent).Append(Indent).Append(Indent).Append("}\n").Append(Indent).Append(Indent).Append("}\n");
-        _apiMembers.Add((owner.Key, text.ToString().TrimEnd('\n'), string.Empty));
+        _apiMembers.Add((owner.Key, text.ToString().TrimEnd('\n'), "Dispose() -> void"));
     }
 
     private string ReleaseArguments(FunctionShape release)

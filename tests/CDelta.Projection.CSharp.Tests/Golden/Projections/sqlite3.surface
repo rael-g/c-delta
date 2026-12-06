@@ -20,6 +20,7 @@ struct Database
   Changes() -> int
   Changes64() -> long
   Close() -> Result<Void, SqliteStatusError>
+  Dispose() -> void
   CloseV2() -> int
   Errmsg() -> string
 enum SqliteStatus
@@ -47,6 +48,7 @@ struct Statement
   ColumnInt64(int iCol) -> long
   ColumnText(int iCol) -> string?
   Close() -> Result<Void, SqliteStatusError>
+  Dispose() -> void
   Step() -> Result<SqliteStatus, SqliteStatusError>
 skip sqlite3_column_text16: raw pointer
 skip sqlite3_errmsg16: raw pointer
