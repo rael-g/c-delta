@@ -231,9 +231,10 @@ internal sealed class ProjectionEmitter(ProjectionAnalysis analysis, ProjectionW
         errors.Source.Add(Indent + "{");
         Int128 highest = -1;
         var named = new List<StatusMember>();
+        var seenValues = new HashSet<Int128>();
         foreach (StatusMember member in status.Members)
         {
-            if (member.Success || (status.HasMask && (member.Value & status.Mask) != member.Value))
+            if (member.Success || (status.HasMask && (member.Value & status.Mask) != member.Value) || !seenValues.Add(member.Value))
             {
                 continue;
             }
