@@ -1,0 +1,9 @@
+class Api
+  EachValue(int first, int last, EachValueEach each) -> void
+  VisitAll(int first, int last, VisitFn visit) -> int
+delegate EachValueEach
+  Invoke(int arg0) -> void
+delegate VisitFn
+  Invoke(int arg0) -> bool
+skip scan_later: ann.context
+skip visit_text: raw pointer

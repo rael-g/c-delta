@@ -10,7 +10,6 @@ public static class ProjectionAnalyzer
     public const string ReasonKept = "ann.kept";
     public const string ReasonTable = "ann.table";
     public const string ReasonContext = "ann.context";
-    public const string ReasonCallback = "callback";
     public const string ReasonTag = "ann.tag";
     public const string ReasonRawPointer = "raw pointer";
     public const string ReasonDuplicate = "duplicate";
@@ -371,8 +370,14 @@ public static class ProjectionAnalyzer
                     Count = ParamShape.None,
                     Written = ParamShape.None,
                     EnumKey = string.Empty,
+                    Context = ParamShape.None,
+                    Callback = ParamShape.None,
+                    Stop = string.Empty,
+                    Typedef = string.Empty,
                 });
             }
+
+            FindCallbacks(function, ref shape);
 
             if (attributes.Has("ann.enumerate"))
             {
@@ -398,6 +403,67 @@ public static class ProjectionAnalyzer
                 }
             }
         }
+
+        private void FindCallbacks(FunctionDecl function, ref FunctionShape shape)
+        {
+            for (int i = 0; i < function.Params.Count; i++)
+            {
+                var set = new AnnotationSet(module, module.Params[function.Params.Start + i].Attributes);
+                if (!set.Has("ann.context"))
+                {
+                    continue;
+                }
+
+                if (set.Word("ann.context", "scope") != ScopeCall)
+                {
+                    Refuse(ref shape, ReasonContext);
+                    continue;
+                }
+
+                int callback = Sibling(function, set.Argument("ann.context", "callback"));
+                if (callback < 0 || module.Types[module.Params[function.Params.Start + callback].Type.Index].Kind != TypeKind.Fn || set.Integer("ann.context", "index") is not { } index)
+                {
+                    continue;
+                }
+
+                var callbackSet = new AnnotationSet(module, module.Params[function.Params.Start + callback].Attributes);
+                ParamShape context = shape.Params[i];
+                context.Role = ParamRole.Context;
+                context.Callback = callback;
+                shape.Params[i] = context;
+                ParamShape item = shape.Params[callback];
+                item.Role = ParamRole.Callback;
+                item.Context = i;
+                item.ContextIndex = (int)index;
+                item.Stop = callbackSet.Word("ann.stop", "when") ?? string.Empty;
+                item.Typedef = callbackSet.FirstUnnamedText(AnnotationSet.TypedefName) ?? string.Empty;
+                shape.Params[callback] = item;
+            }
+        }
+
+        private string? CallbackRefusal(TypeId type, int contextIndex)
+        {
+            SigNode sig = module.Sigs[module.Types[type.Index].A];
+            int[] parameters = module.TypeLists[sig.Params.Index];
+            if (contextIndex < 0 || contextIndex >= parameters.Length || IsPointerLike(sig.Return))
+            {
+                return ReasonRawPointer;
+            }
+
+            for (int i = 0; i < parameters.Length; i++)
+            {
+                TypeId parameter = SigParam.Decode(parameters[i]).Type;
+                if (i == contextIndex ? module.Types[parameter.Index].Kind != TypeKind.Ptr : IsPointerLike(parameter))
+                {
+                    return ReasonRawPointer;
+                }
+            }
+
+            return null;
+        }
+
+        private bool IsPointerLike(TypeId type) =>
+            module.Types[type.Index].Kind is TypeKind.Ptr or TypeKind.Fn or TypeKind.Array;
 
         private string? ShapeParam(FunctionDecl function, ParamDecl parameter, int index, string key, ref ParamShape item, ref FunctionShape shape)
         {
@@ -434,9 +500,19 @@ public static class ProjectionAnalyzer
                 return ReasonContext;
             }
 
+            if (item.Role == ParamRole.Context)
+            {
+                return null;
+            }
+
+            if (item.Role == ParamRole.Callback)
+            {
+                return CallbackRefusal(parameter.Type, item.ContextIndex);
+            }
+
             if (type.Kind == TypeKind.Fn || set.Has("ann.context"))
             {
-                return ReasonCallback;
+                return ReasonRawPointer;
             }
 
             if (index == 0 && shape.Receiver == FunctionShape.None && !shape.Release && !options.Free.Contains(key) && OwnerOfPointer(parameter.Type) is var receiver && receiver >= 0)

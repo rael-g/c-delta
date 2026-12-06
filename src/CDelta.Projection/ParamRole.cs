@@ -11,4 +11,6 @@ public enum ParamRole
     TextSequence,
     Count,
     Written,
+    Callback,
+    Context,
 }

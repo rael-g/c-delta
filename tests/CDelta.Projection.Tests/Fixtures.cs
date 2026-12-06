@@ -1,4 +1,5 @@
 using CDelta.Ir;
+using CDelta.Tests;
 
 namespace CDelta.Projection.Tests;
 
@@ -86,5 +87,20 @@ internal static class Fixtures
         name VkResult ResultCode
         """);
 
-    public static readonly Fixture[] All = [Zlib, Sqlite, Vulkan];
+    public static readonly Fixture Callbacks = new(
+        "callbacks",
+        "Callbacks",
+        ["callbacks.h"],
+        [],
+        """
+        visit_all.visit ann.stop(when: nonzero)
+        visit_all.user ann.context(callback: visit, index: 0, scope: call)
+        each_value.user ann.context(callback: each, index: 1, scope: call)
+        visit_text.user ann.context(callback: cb, index: 1, scope: call)
+        scan_later.user ann.context(callback: cb, index: 0, scope: owner)
+        """,
+        "# default policy",
+        [Path.Combine(GoldenFile.RepositoryRoot(), "tests", "CDelta.Projection.Tests", "Headers")]);
+
+    public static readonly Fixture[] All = [Zlib, Sqlite, Vulkan, Callbacks];
 }

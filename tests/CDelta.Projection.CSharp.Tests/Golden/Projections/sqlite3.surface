@@ -52,7 +52,7 @@ struct Statement
   Step() -> Result<SqliteStatus, SqliteStatusError>
 skip sqlite3_column_text16: raw pointer
 skip sqlite3_errmsg16: raw pointer
-skip sqlite3_exec: callback
+skip sqlite3_exec: raw pointer
 skip sqlite3_mprintf: variadic
 skip sqlite3_open16: raw pointer
 skip sqlite3_open_v2: raw pointer

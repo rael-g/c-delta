@@ -45,7 +45,7 @@ public sealed class AnalysisTests
     {
         ProjectionAnalysis analysis = Fixtures.Sqlite.Analyze(Fixtures.Sqlite.Import());
         Assert.Contains(new Refusal("sqlite3_mprintf", ProjectionAnalyzer.ReasonVariadic), analysis.Refusals);
-        Assert.Contains(new Refusal("sqlite3_exec", ProjectionAnalyzer.ReasonCallback), analysis.Refusals);
+        Assert.Contains(new Refusal("sqlite3_exec", ProjectionAnalyzer.ReasonRawPointer), analysis.Refusals);
         Assert.Contains(new Refusal("sqlite3_prepare_v2", ProjectionAnalyzer.ReasonRawPointer), analysis.Refusals);
         Assert.DoesNotContain(analysis.Refusals, r => r.Key == "sqlite3_close");
     }
@@ -61,6 +61,25 @@ public sealed class AnalysisTests
         Assert.DoesNotContain(analysis.Refusals, r => r.Key == "sqlite3_close");
         Assert.Equal("skip", ProjectionAnalyzer.ReasonSkip);
         Assert.Equal("variadic", ProjectionAnalyzer.ReasonVariadic);
+    }
+
+    [Fact]
+    public void ReadsTheCallbacksAndTheirContexts()
+    {
+        ProjectionAnalysis analysis = Fixtures.Callbacks.Analyze(Fixtures.Callbacks.Import());
+        FunctionShape visit = Shape(analysis, "visit_all");
+        Assert.True(visit.IsProjected);
+        Assert.Equal(ParamRole.Callback, visit.Params[2].Role);
+        Assert.Equal(ParamRole.Context, visit.Params[3].Role);
+        Assert.Equal(2, visit.Params[3].Callback);
+        Assert.Equal(3, visit.Params[2].Context);
+        Assert.Equal("nonzero", visit.Params[2].Stop);
+        Assert.Equal("visit_fn", visit.Params[2].Typedef);
+        FunctionShape each = Shape(analysis, "each_value");
+        Assert.Equal(string.Empty, each.Params[2].Stop);
+        Assert.Equal(string.Empty, each.Params[2].Typedef);
+        Assert.Contains(new Refusal("visit_text", ProjectionAnalyzer.ReasonRawPointer), analysis.Refusals);
+        Assert.Contains(new Refusal("scan_later", ProjectionAnalyzer.ReasonContext), analysis.Refusals);
     }
 
     [Fact]

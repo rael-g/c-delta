@@ -21,4 +21,9 @@ public struct ParamShape
     public int Count;
     public int Written;
     public ConstNode? Default;
+    public int Context;
+    public int Callback;
+    public int ContextIndex;
+    public string Stop;
+    public string Typedef;
 }
