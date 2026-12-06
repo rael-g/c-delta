@@ -15,7 +15,7 @@ internal static class DocComment
     private const string AnnTag = "@ann";
     private const string ParamTag = "@param[";
 
-    public static string? Of(CXCursor cursor, SiteKind kind, string key, List<PendingAnnotation> pending, DiagnosticBag diagnostics)
+    public static string? Of(CXCursor cursor, SiteKind kind, string key, PendingAnnotations pending, DiagnosticBag diagnostics)
     {
         string? doc = Of(cursor);
         return doc is null ? null : ExtractTags(doc, kind, key, null, LocationOf(cursor), pending, diagnostics);
@@ -27,7 +27,7 @@ internal static class DocComment
         return new Location(file.Name.ToString(), (int)line, (int)column);
     }
 
-    public static string? ExtractTags(string doc, SiteKind kind, string key, string? member, Location where, List<PendingAnnotation> pending, DiagnosticBag diagnostics)
+    public static string? ExtractTags(string doc, SiteKind kind, string key, string? member, Location where, PendingAnnotations pending, DiagnosticBag diagnostics)
     {
         var kept = new List<string>();
         foreach (string line in doc.Split('\n'))
@@ -50,7 +50,7 @@ internal static class DocComment
         return joined.Length == 0 ? null : joined;
     }
 
-    private static void AddAnnotationLine(string text, SiteKind kind, string key, string? member, Location where, List<PendingAnnotation> pending, DiagnosticBag diagnostics)
+    private static void AddAnnotationLine(string text, SiteKind kind, string key, string? member, Location where, PendingAnnotations pending, DiagnosticBag diagnostics)
     {
         int open = text.IndexOf('(', StringComparison.Ordinal);
         int colon = text.IndexOf(':', StringComparison.Ordinal);

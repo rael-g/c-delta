@@ -34,7 +34,7 @@ internal static class AnnotationVocabulary
 
     private static readonly string[] _outWhen = ["success", "always"];
     private static readonly string[] _scopes = ["static", "call", "owner", "next"];
-    private static readonly string[] _closureScopes = ["call", "owner"];
+    private static readonly string[] _closureScopes = ["call", "once", "owner", "kept"];
     private static readonly string[] _stopWhen = ["nonzero", "true"];
     private static readonly string[] _statusSuccess = ["zero", "nonnegative"];
 
@@ -47,6 +47,10 @@ internal static class AnnotationVocabulary
         new("sequence", AnnotationTargets.Parameter | AnnotationTargets.Field, [new("count", ArgumentKind.Sibling), new("written", ArgumentKind.Sibling, true)]),
         new("enumerate", AnnotationTargets.Function, [new("count", ArgumentKind.Sibling), new("items", ArgumentKind.Sibling), new("incomplete", ArgumentKind.Value, true)]),
         new("text", Pointer, [new("depth", ArgumentKind.Integer, true)]),
+        new("enum", Pointer, [new("type", ArgumentKind.Type)]),
+        new("bool", Pointer, []),
+        new("id", Pointer, []),
+        new("default", AnnotationTargets.Parameter | AnnotationTargets.Field, [new("value", ArgumentKind.Value)]),
         new("flags", Pointer | AnnotationTargets.Enum, [new("type", ArgumentKind.Type)]),
         new("chain", AnnotationTargets.Struct, [new("tag", ArgumentKind.Sibling), new("next", ArgumentKind.Sibling)]),
         new("tag", AnnotationTargets.Struct, [new("value", ArgumentKind.Value)]),
@@ -55,6 +59,7 @@ internal static class AnnotationVocabulary
         new("consumes", AnnotationTargets.Parameter, []),
         new("parent", AnnotationTargets.Function, [new("param", ArgumentKind.Sibling)]),
         new("borrowed", Pointer, [new("scope", ArgumentKind.Word, false, _scopes), new("param", ArgumentKind.Sibling, true)]),
+        new("kept", AnnotationTargets.Parameter, [new("release", ArgumentKind.Function), new("key", ArgumentKind.Sibling)]),
         new("pinned", AnnotationTargets.Struct, []),
         new("status", AnnotationTargets.Function | AnnotationTargets.Enum, [new("type", ArgumentKind.Type), new("success", ArgumentKind.Word, false, _statusSuccess), new("mask", ArgumentKind.Integer, true)]),
         new("context", AnnotationTargets.Parameter | AnnotationTargets.Field, [new("callback", ArgumentKind.Sibling), new("index", ArgumentKind.Integer), new("scope", ArgumentKind.Word, false, _closureScopes)]),

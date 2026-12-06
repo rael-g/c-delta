@@ -40,6 +40,16 @@ public sealed class CHeaderReaderTests
     }
 
     [Fact]
+    public void AppliesTheAnnotationsOfATypedefToItsUses()
+    {
+        var manifest = new AnnotationManifest("config.ann", "c:flag_bits ann.flags(type: level)\nc:level_value.x ann.bool\n", true);
+        var diagnostics = new DiagnosticBag();
+        CImportResult result = CHeaderReader.Read("probe", [new ImportRequest(["typedefs.h"], [], [], [])], new ReadOptions(Target, [], [Path.Combine(GoldenFile.RepositoryRoot(), "tests", "CDelta.Frontend.C.Tests", "Headers")], [], [manifest]), diagnostics);
+        Assert.True(diagnostics.Items.Count(item => item.Code == DiagnosticCode.CD6017) == 1, string.Join("\n", diagnostics.Items.Select(i => i.Location.Path + ":" + i.Location.Line + " " + string.Join(",", i.Notes.Select(n => n.Text)))));
+        GoldenFile.AssertMatches(Path.Combine(GoldenFile.AreaPath("CDelta.Frontend.C.Tests", "Headers"), "typedefs.txt"), IrPrinter.Print(result.Module));
+    }
+
+    [Fact]
     public void ReportsInvalidDocTagsAsCd6017()
     {
         var diagnostics = new DiagnosticBag();

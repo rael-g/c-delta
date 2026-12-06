@@ -6,7 +6,7 @@ public sealed record AnnotationManifest(string Path, string Text, bool Own);
 
 internal static class AnnotationManifestReader
 {
-    public static void Read(AnnotationManifest manifest, List<PendingAnnotation> pending, DiagnosticBag diagnostics)
+    public static void Read(AnnotationManifest manifest, PendingAnnotations pending, DiagnosticBag diagnostics)
     {
         string[] lines = manifest.Text.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
         for (int i = 0; i < lines.Length; i++)

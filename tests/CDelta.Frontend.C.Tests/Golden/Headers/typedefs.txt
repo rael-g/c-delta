@@ -1,0 +1,28 @@
+module probe stage lowered
+
+package 0 "probe"
+
+cimport 1 {
+  header "typedefs.h"
+}
+
+enum level: c.uint origin cheader(0, "enum level") @0:0:0 {
+  LEVEL_LOW = 0
+  LEVEL_HIGH = 1
+}
+
+struct config layout c size 12 align 4 origin cheader(0, "struct config") @0:0:0 {
+  #[ann.bool]
+  enabled: c.uint @0
+  #[ann.enum(type=comptime.type type enum level)]
+  level: c.int @4
+  #[ann.flags(type=comptime.type type enum level)]
+  bits: c.uint @8
+}
+
+#[ann.bool]
+fn config_check(value: ptr<struct config> nullable const many, #[ann.enum(type=comptime.type type enum level)] level: c.int, #[ann.flags(type=comptime.type type enum level)] bits: c.uint) -> c.uint extern origin cheader(0, "config_check") @0:0:0
+
+fn config_release(handle: ptr<void> nullable many) -> void extern origin cheader(0, "config_release") @0:0:0
+
+fn config_watch(#[ann.kept(release=fn(ptr<void> nullable many) -> void fn config_release, key=slice<u8> const bytes "handle")] handle: ptr<void> nullable many, #[ann.context(callback=slice<u8> const bytes "handler", index=i64 0, scope=slice<u8> const bytes "kept")] state: ptr<void> nullable many, handler: fn(ptr<void> nullable many) -> void, #[ann.default(value=c.uint 1)] priority: c.int) -> void extern origin cheader(0, "config_watch") @0:0:0

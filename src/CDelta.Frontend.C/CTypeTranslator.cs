@@ -4,7 +4,7 @@ using IrTypeKind = CDelta.Ir.TypeKind;
 
 namespace CDelta.Frontend.C;
 
-internal sealed unsafe class CTypeTranslator(ModuleBuilder builder, int importId, IReadOnlyDictionary<string, string> typedefs, List<PendingAnnotation> pending, CDelta.Diagnostics.DiagnosticBag diagnostics)
+internal sealed unsafe class CTypeTranslator(ModuleBuilder builder, int importId, IReadOnlyDictionary<string, string> typedefs, PendingAnnotations pending, CDelta.Diagnostics.DiagnosticBag diagnostics)
 {
     private readonly Dictionary<string, TypeId> _records = [];
     private readonly Dictionary<string, TypeId> _enums = [];
@@ -304,6 +304,11 @@ internal sealed unsafe class CTypeTranslator(ModuleBuilder builder, int importId
             {
                 failure = exception;
                 return CXChildVisitResult.CXChildVisit_Break;
+            }
+
+            if (CHeaderReader.TypedefOf(fieldType) is { } used)
+            {
+                pending.Uses.Add(new TypedefUse(used, SiteKind.Struct, parent, name));
             }
 
             if (DocComment.Of(field) is { } fieldDoc)

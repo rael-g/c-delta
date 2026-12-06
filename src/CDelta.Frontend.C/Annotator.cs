@@ -10,9 +10,19 @@ internal enum SiteKind
     Function,
     Struct,
     Enum,
+    Typedef,
 }
 
-internal sealed record PendingAnnotation(SiteKind Kind, string Key, string? Member, ParsedAnnotation Annotation, Location Where, bool Manifest, bool Strict);
+internal sealed record PendingAnnotation(SiteKind Kind, string Key, string? Member, ParsedAnnotation Annotation, Location Where, bool Manifest, bool Strict, bool Derived = false);
+
+internal sealed record TypedefUse(string Typedef, SiteKind Kind, string Key, string? Member);
+
+internal sealed class PendingAnnotations : List<PendingAnnotation>
+{
+    public List<TypedefUse> Uses { get; } = [];
+
+    public HashSet<string> Typedefs { get; } = [];
+}
 
 internal sealed class Annotator(ModuleBuilder builder, DiagnosticBag diagnostics)
 {
@@ -30,13 +40,40 @@ internal sealed class Annotator(ModuleBuilder builder, DiagnosticBag diagnostics
     private sealed record Applied(string Name, List<(string? Name, ConstId Value)> Arguments, bool Manifest);
 
     private readonly Dictionary<Place, List<Applied>> _applied = [];
+    private readonly HashSet<(string, int, int, string)> _reported = [];
     private Dictionary<string, (TypeId Type, Int128 Value)>? _members;
 
     private Module Module => builder.Module;
 
-    public void Apply(List<PendingAnnotation> pending)
+    public void Apply(PendingAnnotations pending)
     {
-        foreach (PendingAnnotation annotation in pending.Where(p => !p.Manifest).Concat(pending.Where(p => p.Manifest)))
+        var derived = new List<PendingAnnotation>();
+        var direct = new List<PendingAnnotation>();
+        foreach (PendingAnnotation annotation in pending)
+        {
+            if (IsTypedef(annotation, pending))
+            {
+                if (annotation.Member is not null)
+                {
+                    Report(annotation, "no annotation sits on a member of the typedef " + annotation.Key);
+                    continue;
+                }
+
+                foreach (TypedefUse use in pending.Uses)
+                {
+                    if (use.Typedef == annotation.Key)
+                    {
+                        derived.Add(annotation with { Kind = use.Kind, Key = use.Key, Member = use.Member, Derived = true });
+                    }
+                }
+            }
+            else
+            {
+                direct.Add(annotation);
+            }
+        }
+
+        foreach (PendingAnnotation annotation in derived.Concat(direct.Where(p => !p.Manifest)).Concat(direct.Where(p => p.Manifest)))
         {
             Add(annotation);
         }
@@ -52,6 +89,14 @@ internal sealed class Annotator(ModuleBuilder builder, DiagnosticBag diagnostics
             Write(place, added);
         }
     }
+
+    private bool IsTypedef(PendingAnnotation pending, PendingAnnotations all) =>
+        pending.Kind == SiteKind.Typedef
+        || pending.Kind == SiteKind.Unknown
+        && all.Typedefs.Contains(pending.Key)
+        && !Module.FunctionsByKey.ContainsKey(pending.Key)
+        && !Module.StructsByKey.ContainsKey(pending.Key)
+        && !Module.EnumsByKey.ContainsKey(pending.Key);
 
     private void Add(PendingAnnotation pending)
     {
@@ -70,6 +115,11 @@ internal sealed class Annotator(ModuleBuilder builder, DiagnosticBag diagnostics
 
         if ((spec.Targets & target) == 0)
         {
+            if (pending.Derived)
+            {
+                return;
+            }
+
             Report(pending, "the annotation " + parsed.Name + " does not sit on a " + target.ToString().ToLowerInvariant());
             return;
         }
@@ -366,6 +416,11 @@ internal sealed class Annotator(ModuleBuilder builder, DiagnosticBag diagnostics
         }
     }
 
-    private void Report(PendingAnnotation pending, string text) =>
-        diagnostics.Add(DiagnosticCode.CD6017, pending.Where, new Note(null, text));
+    private void Report(PendingAnnotation pending, string text)
+    {
+        if (_reported.Add((pending.Where.Path, pending.Where.Line, pending.Where.Column, text)))
+        {
+            diagnostics.Add(DiagnosticCode.CD6017, pending.Where, new Note(null, text));
+        }
+    }
 }

@@ -39,7 +39,7 @@ public static unsafe class CHeaderReader
 
             List<CXCursor> cursors = TopLevel(unit);
             IReadOnlyDictionary<string, string> typedefs = TypedefNames(cursors);
-            var pending = new List<PendingAnnotation>();
+            var pending = new PendingAnnotations();
             var translator = new CTypeTranslator(builder, 0, typedefs, pending, diagnostics);
             for (int i = 0; i < imports.Count; i++)
             {
@@ -223,7 +223,7 @@ public static unsafe class CHeaderReader
         return names;
     }
 
-    private static void ReadDeclaration(CXCursor cursor, ModuleBuilder builder, CTypeTranslator translator, Dictionary<string, string> unsupported, List<PendingAnnotation> pending, DiagnosticBag diagnostics)
+    private static void ReadDeclaration(CXCursor cursor, ModuleBuilder builder, CTypeTranslator translator, Dictionary<string, string> unsupported, PendingAnnotations pending, DiagnosticBag diagnostics)
     {
         switch (cursor.kind)
         {
@@ -233,6 +233,9 @@ public static unsafe class CHeaderReader
             case CXCursorKind.CXCursor_VarDecl when cursor.StorageClass != CX_StorageClass.CX_SC_Static:
                 ReadVariable(cursor, builder, translator, unsupported);
                 break;
+            case CXCursorKind.CXCursor_TypedefDecl:
+                AttachTypedefTags(cursor, pending, diagnostics);
+                break;
             case CXCursorKind.CXCursor_StructDecl or CXCursorKind.CXCursor_UnionDecl or CXCursorKind.CXCursor_EnumDecl:
                 TryTranslate(cursor.Type, translator);
                 AttachTypeDoc(cursor, builder, translator, pending, diagnostics);
@@ -240,7 +243,23 @@ public static unsafe class CHeaderReader
         }
     }
 
-    private static void AttachTypeDoc(CXCursor cursor, ModuleBuilder builder, CTypeTranslator translator, List<PendingAnnotation> pending, DiagnosticBag diagnostics)
+    private static void AttachTypedefTags(CXCursor cursor, PendingAnnotations pending, DiagnosticBag diagnostics)
+    {
+        string name = cursor.Spelling.ToString();
+        pending.Typedefs.Add(name);
+        if (DocComment.Of(cursor) is { } raw)
+        {
+            DocComment.ExtractTags(raw, SiteKind.Typedef, name, null, DocComment.LocationOf(cursor), pending, diagnostics);
+        }
+    }
+
+    public static string? TypedefOf(CXType type)
+    {
+        CXType named = type.kind == CXTypeKind.CXType_Elaborated ? type.NamedType : type;
+        return named.kind == CXTypeKind.CXType_Typedef ? named.Declaration.Spelling.ToString() : null;
+    }
+
+    private static void AttachTypeDoc(CXCursor cursor, ModuleBuilder builder, CTypeTranslator translator, PendingAnnotations pending, DiagnosticBag diagnostics)
     {
         string? raw = DocComment.Of(cursor);
         if (raw is null)
@@ -289,7 +308,7 @@ public static unsafe class CHeaderReader
         }
     }
 
-    private static void ReadFunction(CXCursor cursor, ModuleBuilder builder, CTypeTranslator translator, Dictionary<string, string> unsupported, List<PendingAnnotation> pending, DiagnosticBag diagnostics)
+    private static void ReadFunction(CXCursor cursor, ModuleBuilder builder, CTypeTranslator translator, Dictionary<string, string> unsupported, PendingAnnotations pending, DiagnosticBag diagnostics)
     {
         string name = cursor.Spelling.ToString();
         if (builder.Module.FunctionsByKey.ContainsKey(name))
@@ -304,10 +323,20 @@ public static unsafe class CHeaderReader
         try
         {
             result = translator.TranslateByValue(cursor.ResultType);
+            if (TypedefOf(cursor.ResultType) is { } returned)
+            {
+                pending.Uses.Add(new TypedefUse(returned, SiteKind.Function, name, null));
+            }
+
             for (uint i = 0; i < (uint)cursor.NumArguments; i++)
             {
                 CXCursor parameter = cursor.GetArgument(i);
                 string parameterName = parameter.Spelling.ToString();
+                if (TypedefOf(parameter.Type) is { } used)
+                {
+                    pending.Uses.Add(new TypedefUse(used, SiteKind.Function, name, parameterName.Length > 0 ? parameterName : "p" + i));
+                }
+
                 parameters.Add(new ParamDecl(module.Intern(parameterName.Length > 0 ? parameterName : "p" + i), translator.TranslateByValue(parameter.Type), ParamMode.Value, parameter.Type.IsRestrictQualified));
             }
         }
