@@ -795,7 +795,7 @@ sqlite3_exec.callback ann.stop(when: nonzero)
 sqlite3_exec.3 ann.context(callback: callback, index: 0, scope: call)
 sqlite3_exec.callback.2 ann.text(depth: 1) ann.sequence(count: 1) ann.borrowed(scope: call)
 sqlite3_exec.callback.3 ann.text(depth: 1) ann.sequence(count: 1) ann.borrowed(scope: call)
-sqlite3_exec.4 ann.out ann.owned(release: sqlite3_free) ann.text ann.default(value: null)
+sqlite3_exec.errmsg ann.out ann.owned(release: sqlite3_free) ann.text ann.default(value: null)
 ```
 
 ## Stability
