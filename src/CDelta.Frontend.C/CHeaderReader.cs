@@ -11,6 +11,8 @@ public static unsafe class CHeaderReader
     private const string SyntheticName = "cdelta_imports.h";
     private const string MacroPrefix = "__cdelta_macro_";
     private const string AddressPrefix = "__cdelta_address_";
+    private const string MicrosoftBitFields = "-mms-bitfields";
+    private static readonly HashSet<string> _microsoftBitFieldTargets = ["x86_64-windows-gnu", "x86_64-windows-msvc"];
     private const string UnsupportedAttribute = "cdelta.Unsupported";
 
     public static CImportResult Read(string moduleName, IReadOnlyList<ImportRequest> imports, ReadOptions options, DiagnosticBag diagnostics)
@@ -124,6 +126,11 @@ public static unsafe class CHeaderReader
     private static string[] Arguments(IReadOnlyList<ImportRequest> imports, ReadOptions options)
     {
         var arguments = new List<string> { "-target", options.Target, "-std=c11", "-fparse-all-comments" };
+        if (_microsoftBitFieldTargets.Contains(options.Target))
+        {
+            arguments.Add(MicrosoftBitFields);
+        }
+
         foreach (string directory in options.SystemIncludeDirs)
         {
             arguments.Add("-isystem");
