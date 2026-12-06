@@ -26,6 +26,31 @@ set -e
 test "$status" = 1
 grep -q '^+ ' "$work/errors"
 
+
+variant() {
+    mkdir "$work/$1"
+    sed -e "s|\.\./\.\./\.\./sdk|$(pwd)/../../../sdk|" -e "$2" projection-surface.csproj > "$work/$1/$1.csproj"
+    cp Program.cs Zlib.projection "$work/$1/"
+}
+
+variant orphan 's|<CProjection Include="Zlib.projection" />|&<CProjection Include="Other.projection" />|'
+echo 'prefix Z_' > "$work/orphan/Other.projection"
+set +e
+$CDC project "$work/orphan/orphan.csproj" --check 2> "$work/errors"
+status=$?
+set -e
+test "$status" = 1
+grep -q 'Other.projection.*CD6018' "$work/errors"
+
+variant twice 's|x|x|'
+echo '[Import("zlib.h", Only = ["crc32"], Project = "Zlib")] static unsafe partial class Again { }' >> "$work/twice/Program.cs"
+set +e
+$CDC project "$work/twice/twice.csproj" --check 2> "$work/errors"
+status=$?
+set -e
+test "$status" = 1
+grep -q 'CD6018' "$work/errors"
+
 $CDC build projection-surface.csproj -o "$work/program"
 set +e
 "$work/program"

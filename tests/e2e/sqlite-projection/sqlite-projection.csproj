@@ -11,7 +11,7 @@
   <ItemGroup>
     <NativeLibrary Include="sqlite3" Linkage="Dynamic" />
     <CAnnotations Include="sqlite.ann" />
-    <CProjection Include="sqlite.projection" />
+    <CProjection Include="Sqlite.projection" />
   </ItemGroup>
 
   <Import Project="../../../sdk/CDelta.Sdk/Sdk/Sdk.targets" />

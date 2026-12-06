@@ -11,7 +11,7 @@
   <ItemGroup>
     <NativeLibrary Include="vulkan" Linkage="Dynamic" />
     <CAnnotations Include="vulkan.ann" />
-    <CProjection Include="vulkan.projection" />
+    <CProjection Include="Vulkan.projection" />
   </ItemGroup>
 
   <Import Project="../../../sdk/CDelta.Sdk/Sdk/Sdk.targets" />

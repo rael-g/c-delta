@@ -11,7 +11,7 @@
   <ItemGroup>
     <NativeLibrary Include="z" Linkage="Dynamic" />
     <CAnnotations Include="zlib.ann" />
-    <CProjection Include="zlib.projection" />
+    <CProjection Include="Zlib.projection" />
   </ItemGroup>
 
   <Import Project="../../../sdk/CDelta.Sdk/Sdk/Sdk.targets" />

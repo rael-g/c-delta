@@ -17,18 +17,35 @@ internal static class ImportProjection
     public static IEnumerable<string> FileNames(IEnumerable<ImportDeclaration> declarations) =>
         Projected(declarations).SelectMany(declaration => new[] { declaration.Project + SourceExtension, declaration.Project + SurfaceExtension });
 
-    public static bool ReadOptionFiles(ProjectPlan? plan, DiagnosticBag diagnostics, out List<(string Path, string Text)> files)
+    public static bool ReadOptionFiles(ProjectPlan? plan, IReadOnlyList<ImportDeclaration> declarations, DiagnosticBag diagnostics, out Dictionary<string, (string Path, string Text)> files)
     {
-        files = [];
+        files = new Dictionary<string, (string Path, string Text)>(StringComparer.Ordinal);
+        var namespaces = new HashSet<string>(StringComparer.Ordinal);
+        foreach (ImportDeclaration declaration in Projected(declarations))
+        {
+            if (!namespaces.Add(declaration.Project!))
+            {
+                diagnostics.Add(DiagnosticCode.CD6018, new Location(declaration.SourcePath, 0, 0), new Note(null, "two imports project into the namespace " + declaration.Project));
+                return false;
+            }
+        }
+
         foreach (string path in plan?.Projections ?? [])
         {
+            string name = Path.GetFileNameWithoutExtension(path);
+            if (!namespaces.Contains(name))
+            {
+                diagnostics.Add(DiagnosticCode.CD6018, new Location(path, 0, 0), new Note(null, "no import projects into the namespace " + name));
+                return false;
+            }
+
             if (!File.Exists(path))
             {
                 diagnostics.Add(DiagnosticCode.CD0001, new Location(path, 0, 0), new Note(null, "file not found"));
                 return false;
             }
 
-            files.Add((path, File.ReadAllText(path)));
+            files[name] = (path, File.ReadAllText(path));
         }
 
         return true;
@@ -37,15 +54,14 @@ internal static class ImportProjection
     public static bool Write(
         CImportResult read,
         IReadOnlyList<ImportDeclaration> declarations,
-        IReadOnlyList<(string Path, string Text)> optionFiles,
+        IReadOnlyDictionary<string, (string Path, string Text)> optionFiles,
         IDictionary<string, string> written,
         DiagnosticBag diagnostics)
     {
         List<ProjectionConstant> constants = [.. read.Macros.Where(m => m.Kind == MacroKind.Integer).Select(m => new ProjectionConstant(m.Name, m.Integer, m.CType))];
-        string optionPath = optionFiles.Count > 0 ? optionFiles[0].Path : string.Empty;
-        string optionText = string.Join("\n", optionFiles.Select(file => file.Text));
         foreach (ImportDeclaration declaration in Projected(declarations))
         {
+            (string optionPath, string optionText) = optionFiles.GetValueOrDefault(declaration.Project!, (string.Empty, string.Empty));
             ProjectionOptions options = ProjectionOptionsParser.Parse(optionPath, optionText, read.Module, constants, declaration.Only, diagnostics);
             if (diagnostics.HasError)
             {
@@ -62,14 +78,14 @@ internal static class ImportProjection
         return true;
     }
 
-    public static IEnumerable<string> KeyParts(IEnumerable<ImportDeclaration> declarations, IEnumerable<(string Path, string Text)> optionFiles)
+    public static IEnumerable<string> KeyParts(IEnumerable<ImportDeclaration> declarations, IReadOnlyDictionary<string, (string Path, string Text)> optionFiles)
     {
         if (!Projected(declarations).Any())
         {
             yield break;
         }
 
-        foreach ((string path, string text) in optionFiles)
+        foreach ((string path, string text) in optionFiles.OrderBy(pair => pair.Key, StringComparer.Ordinal).Select(pair => pair.Value))
         {
             yield return "projection:" + path + "|" + ImportCache.Hash(System.Text.Encoding.UTF8.GetBytes(text));
         }

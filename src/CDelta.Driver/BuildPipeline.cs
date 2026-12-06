@@ -726,6 +726,11 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
         DiagnosticBag diagnostics)
     {
         List<ImportDeclaration> declarations = ImportScanner.Scan(sources);
+        if (!ImportProjection.ReadOptionFiles(plan, declarations, diagnostics, out Dictionary<string, (string Path, string Text)> optionFiles))
+        {
+            return false;
+        }
+
         if (declarations.Count == 0)
         {
             return true;
@@ -750,11 +755,6 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
         string stubs = Path.Combine(intermediate, "imports");
         Directory.CreateDirectory(stubs);
         var cache = new ImportCache(Path.Combine(intermediate, "imports-cache"));
-        if (!ImportProjection.ReadOptionFiles(plan, diagnostics, out List<(string Path, string Text)> optionFiles))
-        {
-            return false;
-        }
-
         List<string> stubNames = [.. declarations.Select(d => d.ClassName + ".g.cs")];
         List<string> projectionNames = [.. ImportProjection.FileNames(declarations)];
         string key = ImportCache.Key(CacheKeyParts(declarations, requests, options).Concat(ImportProjection.KeyParts(declarations, optionFiles)));
