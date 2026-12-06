@@ -37,8 +37,11 @@ and parses it with:
 | detailed preprocessing record | so macros are available |
 
 The record layouts read are those of the target's C compiler, which compiles the generated C.
-`-mms-bitfields` makes every libclang version lay out bit-fields, including those of packed
-records, by Microsoft rules on those targets, as the toolchain's C compiler does.
+`-mms-bitfields` makes libclang lay out bit-fields by Microsoft rules on those targets, as the
+toolchain's C compiler does. C compilers of different versions still disagree on a packed record
+with bit-fields under those rules, so where libclang and the toolchain's compiler differ, the
+layout assertions of the generated C ([backend-c.md](backend-c.md#layout-assertions)) stop the
+build instead of the program reading a field at the wrong offset.
 
 Clang errors become `CD6001` at the header location; clang warnings are ignored.
 
