@@ -4,4 +4,5 @@ public sealed record ReadOptions(
     string Target,
     IReadOnlyList<string> SystemIncludeDirs,
     IReadOnlyList<string> IncludeDirs,
-    IReadOnlyList<string> Defines);
+    IReadOnlyList<string> Defines,
+    IReadOnlyList<AnnotationManifest>? Manifests = null);

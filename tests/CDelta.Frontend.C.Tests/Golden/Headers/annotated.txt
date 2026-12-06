@@ -1,0 +1,41 @@
+module probe stage lowered
+
+package 0 "probe"
+
+cimport 1 {
+  header "annotated.h"
+}
+
+#[cdelta.Doc(slice<u8> const bytes "The state of an edit.")]
+#[ann.status(type=comptime.type type enum note_status, success=slice<u8> const bytes "zero")]
+enum edit_state: c.uint origin cheader(0, "enum edit_state") @0:0:0 {
+  EDIT_DONE = 0
+  EDIT_MORE = 1
+}
+
+enum note_status: c.uint origin cheader(0, "enum note_status") @0:0:0 {
+  NOTE_OK = 0
+  NOTE_FULL = 1
+  NOTE_BAD = 2
+}
+
+#[cdelta.Doc(slice<u8> const bytes "A note header.")]
+struct note_header layout c size 24 align 8 origin cheader(0, "struct note_header") @0:0:0 {
+  #[ann.sequence(count=slice<u8> const bytes "length")]
+  name: ptr<c.char> nullable const many @0
+  length: c.ulong @8
+  #[ann.hidden]
+  state: c.int @16
+}
+
+opaque note origin cheader(0, "note") @0:0:0
+
+#[cdelta.Doc(slice<u8> const bytes "Closes a note.")]
+fn note_close(value: ptr<opaque note> nullable many) -> void extern origin cheader(0, "note_close") @0:0:0
+
+#[cdelta.Doc(slice<u8> const bytes "Edits a note.\n@param[in,out] size capacity on entry, count on return")]
+#[ann.status(type=comptime.type type enum note_status, success=slice<u8> const bytes "zero")]
+fn note_edit(#[ann.sequence(count=slice<u8> const bytes "size")] buffer: ptr<c.char> nullable many, #[ann.inout] size: ptr<c.ulong> nullable many) -> c.int extern origin cheader(0, "note_edit") @0:0:0
+
+#[cdelta.Doc(slice<u8> const bytes "Opens a note.\n@param[out] result receives the note")]
+fn note_open(path: ptr<c.char> nullable const many, #[ann.out] #[ann.owned(release=fn(ptr<opaque note> nullable many) -> void fn note_close)] result: ptr<ptr<opaque note> nullable many> nullable many) -> c.int extern origin cheader(0, "note_open") @0:0:0

@@ -39,7 +39,8 @@ public static unsafe class CHeaderReader
 
             List<CXCursor> cursors = TopLevel(unit);
             IReadOnlyDictionary<string, string> typedefs = TypedefNames(cursors);
-            var translator = new CTypeTranslator(builder, 0, typedefs);
+            var pending = new List<PendingAnnotation>();
+            var translator = new CTypeTranslator(builder, 0, typedefs, pending, diagnostics);
             for (int i = 0; i < imports.Count; i++)
             {
                 builder.AddCImport(new CImportDecl(imports[i].Headers, imports[i].Defines, imports[i].IncludeDirs));
@@ -47,20 +48,26 @@ public static unsafe class CHeaderReader
 
             foreach (CXCursor cursor in cursors)
             {
-                ReadDeclaration(cursor, builder, translator, unsupported);
+                ReadDeclaration(cursor, builder, translator, unsupported, pending, diagnostics);
             }
 
             while (translator.PendingRecords.Count > 0)
             {
-                CXCursor[] pending = [.. translator.PendingRecords];
+                CXCursor[] records = [.. translator.PendingRecords];
                 translator.ClearPending();
-                foreach (CXCursor record in pending)
+                foreach (CXCursor record in records)
                 {
                     translator.DefineRecord(record);
                 }
             }
 
             IReadOnlyList<ImportedMacro> macros = ReadMacros(index, source, arguments, cursors, translator);
+            foreach (AnnotationManifest manifest in options.Manifests ?? [])
+            {
+                AnnotationManifestReader.Read(manifest, pending, diagnostics);
+            }
+
+            new Annotator(builder, diagnostics).Apply(pending);
             foreach ((string key, string reason) in translator.UnsupportedRecords)
             {
                 unsupported["struct:" + key] = reason;
@@ -216,26 +223,27 @@ public static unsafe class CHeaderReader
         return names;
     }
 
-    private static void ReadDeclaration(CXCursor cursor, ModuleBuilder builder, CTypeTranslator translator, Dictionary<string, string> unsupported)
+    private static void ReadDeclaration(CXCursor cursor, ModuleBuilder builder, CTypeTranslator translator, Dictionary<string, string> unsupported, List<PendingAnnotation> pending, DiagnosticBag diagnostics)
     {
         switch (cursor.kind)
         {
             case CXCursorKind.CXCursor_FunctionDecl:
-                ReadFunction(cursor, builder, translator, unsupported);
+                ReadFunction(cursor, builder, translator, unsupported, pending, diagnostics);
                 break;
             case CXCursorKind.CXCursor_VarDecl when cursor.StorageClass != CX_StorageClass.CX_SC_Static:
                 ReadVariable(cursor, builder, translator, unsupported);
                 break;
             case CXCursorKind.CXCursor_StructDecl or CXCursorKind.CXCursor_UnionDecl or CXCursorKind.CXCursor_EnumDecl:
                 TryTranslate(cursor.Type, translator);
-                AttachTypeDoc(cursor, builder, translator);
+                AttachTypeDoc(cursor, builder, translator, pending, diagnostics);
                 break;
         }
     }
 
-    private static void AttachTypeDoc(CXCursor cursor, ModuleBuilder builder, CTypeTranslator translator)
+    private static void AttachTypeDoc(CXCursor cursor, ModuleBuilder builder, CTypeTranslator translator, List<PendingAnnotation> pending, DiagnosticBag diagnostics)
     {
-        if (DocComment.Of(cursor) is not { } doc)
+        string? raw = DocComment.Of(cursor);
+        if (raw is null)
         {
             return;
         }
@@ -251,13 +259,22 @@ public static unsafe class CHeaderReader
         }
 
         TypeNode node = builder.Module.Types[type.Index];
+        Location where = DocComment.LocationOf(cursor);
         if (node.Kind == IrTypeKind.Struct)
         {
-            builder.AddDoc(new StructId(node.A), doc);
+            string key = builder.Module.Text(builder.Module.Structs[node.A].Key);
+            if (DocComment.ExtractTags(raw, SiteKind.Struct, key, null, where, pending, diagnostics) is { } doc)
+            {
+                builder.AddDoc(new StructId(node.A), doc);
+            }
         }
         else if (node.Kind == IrTypeKind.Enum)
         {
-            builder.AddDoc(new EnumId(node.A), doc);
+            string key = builder.Module.Text(builder.Module.Enums[node.A].Key);
+            if (DocComment.ExtractTags(raw, SiteKind.Enum, key, null, where, pending, diagnostics) is { } doc)
+            {
+                builder.AddDoc(new EnumId(node.A), doc);
+            }
         }
     }
 
@@ -272,7 +289,7 @@ public static unsafe class CHeaderReader
         }
     }
 
-    private static void ReadFunction(CXCursor cursor, ModuleBuilder builder, CTypeTranslator translator, Dictionary<string, string> unsupported)
+    private static void ReadFunction(CXCursor cursor, ModuleBuilder builder, CTypeTranslator translator, Dictionary<string, string> unsupported, List<PendingAnnotation> pending, DiagnosticBag diagnostics)
     {
         string name = cursor.Spelling.ToString();
         if (builder.Module.FunctionsByKey.ContainsKey(name))
@@ -304,7 +321,10 @@ public static unsafe class CHeaderReader
 
         var origin = new Origin(OriginKind.CHeader, StringId.None, 0, StringId.None, module.Intern(name));
         FunctionId function = builder.DeclareFunction(name, name, SourceSpan.None, origin, parameters, cursor.IsVariadic, result, CallConv.Default, LinkageKind.Extern, null, attributes);
-        if (DocComment.Of(cursor) is { } doc)
+        string? documented = attributes.Contains(UnsupportedAttribute)
+            ? DocComment.Of(cursor)
+            : DocComment.Of(cursor, SiteKind.Function, name, pending, diagnostics);
+        if (documented is { } doc)
         {
             builder.AddDoc(function, doc);
         }
@@ -405,9 +425,9 @@ public static unsafe class CHeaderReader
 
             while (translator.PendingRecords.Count > 0)
             {
-                CXCursor[] pending = [.. translator.PendingRecords];
+                CXCursor[] records = [.. translator.PendingRecords];
                 translator.ClearPending();
-                foreach (CXCursor record in pending)
+                foreach (CXCursor record in records)
                 {
                     translator.DefineRecord(record);
                 }

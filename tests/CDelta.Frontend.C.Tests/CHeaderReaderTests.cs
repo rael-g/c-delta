@@ -31,6 +31,37 @@ public sealed class CHeaderReaderTests
     }
 
     [Fact]
+    public void ReadsTheAnnotationsOfDocTags()
+    {
+        CImportResult result = ReadSample("annotated.h");
+        GoldenFile.AssertMatches(Path.Combine(GoldenFile.AreaPath("CDelta.Frontend.C.Tests", "Headers"), "annotated.txt"), IrPrinter.Print(result.Module));
+        IrParseResult parsed = IrParser.Parse(IrPrinter.Print(result.Module));
+        Assert.Equal(IrPrinter.Print(result.Module), IrPrinter.Print(parsed.Module!));
+    }
+
+    [Fact]
+    public void ReportsInvalidDocTagsAsCd6017()
+    {
+        var diagnostics = new DiagnosticBag();
+        CHeaderReader.Read("probe", [new ImportRequest(["annotated_invalid.h"], [], [], [])], Options(), diagnostics);
+        Assert.Equal(4, diagnostics.Items.Count(item => item.Code == DiagnosticCode.CD6017));
+        Assert.All(diagnostics.Items, item => Assert.Equal(DiagnosticCode.CD6017, item.Code));
+    }
+
+    [Fact]
+    public void AppliesAManifestOverDocTagsAndReportsItsInvalidLines()
+    {
+        var manifest = new AnnotationManifest("notes.ann", "# comment\nc:note_open.result ann.out(when: always)\nc:note_edit.size ann.inout\nc:missing ann.out\nc:note_close.value ann.nothing\nc:note_close\n", true);
+        var diagnostics = new DiagnosticBag();
+        CImportResult result = CHeaderReader.Read("probe", [new ImportRequest(["annotated.h"], [], [], [])], new ReadOptions(Target, [], [Path.Combine(GoldenFile.RepositoryRoot(), "tests", "CDelta.Frontend.C.Tests", "Headers")], [], [manifest]), diagnostics);
+        Assert.Equal(3, diagnostics.Items.Count(item => item.Code == DiagnosticCode.CD6017));
+        Assert.Contains(diagnostics.Items, item => item.Location.Path == "notes.ann" && item.Location.Line == 4);
+        string text = IrPrinter.Print(result.Module);
+        Assert.Contains("#[ann.out(when=slice<u8> const bytes \"always\")] result", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("#[ann.out] result", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void ReadsTheCStandardLibraryHeaders()
     {
         var diagnostics = new DiagnosticBag();
