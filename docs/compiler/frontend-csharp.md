@@ -197,7 +197,9 @@ A symbol of a generated import stub is not lowered from Roslyn: its IR declarati
 enum, function, global or the type of a field, is the one the C frontend read for its import set,
 found by its C name. Roslyn's view of it serves binding only, so the header's types, `const`, the
 signedness of `char` and the typedef names kept as `c.typedef`, reach the backend unchanged, and
-a conversion of a CΔ value to one of them is lowered against that declaration.
+a conversion of a CΔ value to one of them is lowered against that declaration. Comptime reflection
+still describes an imported type as the C# type of its stub, `int` for a C `int` and `CLong` for a
+C `long`, so `TypeInfo` equality is the equality the program's source sees.
 
 IR names are the fully qualified C# names. Keys ([ir.md](ir.md#module)) are documentation
 comment IDs without the kind prefix; constructs without one get keys derived from their method:

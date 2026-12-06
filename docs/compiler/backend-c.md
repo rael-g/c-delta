@@ -279,11 +279,13 @@ if (__builtin_expect(!(i < s.len), 0)) cd_panic_bounds(i, s.len, "Program.cs", 1
   its body, a table of `dyn` holds the thunks that take `void* self`, and the backend never casts a
   function to another function type.
 - A function whose address converts to a function pointer type of a different C signature, such
-  as a slot of an imported struct whose parameters are `const char*`, is reached through an
+  as a slot of an imported struct whose parameters are `const char*`, explicitly or implicitly, in
+  a statement or in a constant initializer, is reached through an
   adapter: a `static` function of exactly the target type that converts its arguments, calls the
   function and converts its result. The address taken is the adapter's, so a call from C through
-  the header's type is defined. A conversion between two function pointer values is written as
-  the C cast, as the program states it.
+  the header's type is defined. A conversion of a function pointer value, one already stored in a
+  local, field or parameter, is written as the C cast, as the program states it, so a value meant for
+  a header's slot is assigned from the function itself.
 - Calls of a function with linkage `c.macro` are written as a call of the macro name, as the bare
   name for a function with no parameters and the `template` form, or as the template with its
   arguments and the C spellings of the instance's type arguments substituted. A `ref` argument is written as the lvalue it points to, `(*t)`,
