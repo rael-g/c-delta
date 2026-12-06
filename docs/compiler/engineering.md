@@ -241,7 +241,7 @@ full CI runs once per push:
 |---|---|---|---|---|
 | check | `eng/check.sh` | before every commit | `dotnet build CDelta.slnx`, every test project but conformance, and conformance in `Debug` on the host; nothing when every staged path is under `docs/` | 1 minute |
 | CI | `eng/ci.sh` | before every push, by the hook `eng/hooks/pre-push` | the build; every test project but conformance; conformance once, in `Debug` and `ReleaseFast` on the host and on the foreign targets a case lists, through the runners above, with strict C and sanitizers on the C of the `Debug` build on the host ([testing.md](testing.md#strict-c)); end to end cases, at the same time as conformance; the reference, `eng/docs.sh` | 3 minutes |
-| hosted | `.github/workflows/ci.yml` | every push to `main` and every pull request | `eng/ci.sh --full`: the CI level with conformance in all four modes, and `cdelta-roslyn` published with NativeAOT before the end to end cases, which adds the `roslyn` case | |
+| hosted | `.github/workflows/ci.yml` | every push to `main` and every pull request | `eng/ci.sh --full`: the CI level with conformance in all four modes, the toolchain differential test on the host ([testing.md](testing.md#differential-tests)), and `cdelta-roslyn` published with NativeAOT before the end to end cases, which adds the `roslyn` case | |
 
 Budgets are wall time in the distrobox `dev` on the owner's machine. A level that exceeds its budget
 is a finding ([../quality-review.md](../quality-review.md#findings-while-working)), and the part
