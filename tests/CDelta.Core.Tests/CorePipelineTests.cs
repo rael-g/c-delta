@@ -49,4 +49,29 @@ public sealed class CorePipelineTests
         Assert.Equal(ModuleStage.Final, final.Stage);
         Assert.False(IrVerifier.Verify(final, ModuleStage.Final).HasError);
     }
+
+    [Fact]
+    public void CopiesAnEnumWhoseAttributeNamesItself()
+    {
+        Module lowered = LoweredPrograms.DivideAndMain();
+        var builder = new ModuleBuilder(lowered);
+        SourceId source = builder.AddSource("$ROOT/Status.cs", "Status.cs");
+        var span = new SourceSpan(source, 1, 1);
+        var origin = Origin.FromSource(lowered.Intern("csharp"));
+        TypeId i32 = builder.Primitive(TypeKind.I32);
+        EnumId status = builder.DeclareEnum("Sample.Status", "Sample.Status", span, origin, i32, true, [("Ok", 0), ("Failed", 1)]);
+        TypeId statusType = builder.EnumType(status);
+        lowered.Enums[status.Index] = lowered.Enums[status.Index] with
+        {
+            ExportName = lowered.Intern("Status"),
+            Attributes = builder.AppendAttribute(lowered.Enums[status.Index].Attributes, "ann.status", [("type", builder.TypeConstant(statusType)), ("success", builder.TextConstant("zero"))]),
+        };
+        TargetTable.TryGet("x86_64-linux-gnu", out Target target);
+        var bag = new DiagnosticBag();
+
+        Module? final = CorePipeline.Run(lowered, new DictionaryBodyProvider(lowered), new CoreOptions(BuildMode.Debug, target), bag);
+
+        Assert.False(bag.HasError, string.Join("\n", bag.Items.Select(i => i.Code + " " + string.Join(",", i.Notes.Select(n => n.Text)))));
+        Assert.Contains(final!.Enums, e => final.Text(e.Key) == "Sample.Status" && e.Attributes.Count == 1);
+    }
 }

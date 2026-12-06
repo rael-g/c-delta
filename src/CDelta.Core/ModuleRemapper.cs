@@ -107,6 +107,7 @@ internal sealed class ModuleRemapper(Module source, Module destination)
             Type(declaration.Underlying),
             declaration.Exhaustive,
             members);
+        _enums.Add(id.Index, created);
         IdRange copies = destination.Enums[created.Index].Members;
         for (int i = 0; i < copies.Count; i++)
         {
@@ -115,7 +116,6 @@ internal sealed class ModuleRemapper(Module source, Module destination)
         }
 
         destination.Enums[created.Index] = destination.Enums[created.Index] with { Namespace = Scope(declaration.Namespace), Partial = declaration.Partial, ExportName = String(declaration.ExportName), Attributes = CopyAttributes(declaration.Attributes) };
-        _enums.Add(id.Index, created);
         destination.Enums[created.Index] = destination.Enums[created.Index] with { Declaring = Declaring(declaration.Declaring) };
         return created;
     }
