@@ -1,0 +1,120 @@
+name: release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      dry-run:
+        description: Do every step but the attestation and the release
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+env:
+  GIT_CLIFF_VERSION: 2.14.2
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  release:
+    needs: ci
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    env:
+      DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry-run }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Resolve the version
+        run: |
+          if [[ "$DRY_RUN" == true ]]; then
+            version="0.0.0-dryrun.$GITHUB_RUN_NUMBER"
+          else
+            version="${GITHUB_REF_NAME#v}"
+            if [[ ! "$GITHUB_REF" == refs/tags/v* || ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+              echo "not a release tag: $GITHUB_REF" >&2
+              exit 1
+            fi
+            git fetch --no-tags origin main
+            if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+              echo "the commit of $GITHUB_REF_NAME is not on main" >&2
+              exit 1
+            fi
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Pack
+        run: |
+          mkdir -p artifacts/packages
+          rm -f artifacts/packages/*
+          projects=(src/CDelta.Cli/CDelta.Cli.csproj sdk/CDelta.Sdk/CDelta.Sdk.csproj)
+          if [[ -d packages ]]; then
+            while IFS= read -r project; do
+              projects+=("$project")
+            done < <(find packages -name '*.csproj' | sort)
+          fi
+          for project in "${projects[@]}"; do
+            dotnet pack "$project" -c Release -p:Version="$VERSION" -p:GeneratePackageOnBuild=false -o artifacts/packages
+          done
+          ls -l artifacts/packages
+
+      - name: Install zig
+        run: |
+          zig_version="$(sed -n 's/^  ZIG_VERSION: //p' .github/workflows/ci.yml)"
+          curl -fsSL "https://ziglang.org/download/$zig_version/zig-x86_64-linux-$zig_version.tar.xz" | tar -xJ -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/zig-x86_64-linux-$zig_version" >> "$GITHUB_PATH"
+
+      - name: Test the packages
+        run: bash tests/e2e/run.sh release
+        env:
+          CDELTA_PACKAGES: ${{ github.workspace }}/artifacts/packages
+
+      - name: Write the notes
+        run: |
+          curl -fsSL "https://github.com/orhun/git-cliff/releases/download/v$GIT_CLIFF_VERSION/git-cliff-$GIT_CLIFF_VERSION-x86_64-unknown-linux-gnu.tar.gz" | tar -xz -C "$RUNNER_TEMP"
+          previous="$(git describe --tags --abbrev=0 --match 'v[0-9]*' "$GITHUB_SHA^" 2>/dev/null || true)"
+          range="${previous:+$previous..}$GITHUB_SHA"
+          "$RUNNER_TEMP/git-cliff-$GIT_CLIFF_VERSION/git-cliff" --config cliff.toml "$range" --output "$RUNNER_TEMP/notes.md"
+          cat "$RUNNER_TEMP/notes.md"
+
+      - name: Attest the provenance
+        id: attest
+        if: env.DRY_RUN != 'true'
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: artifacts/packages/*.nupkg
+
+      - name: Create the release
+        if: env.DRY_RUN != 'true'
+        run: |
+          flags=()
+          if [[ "$VERSION" == *-* ]]; then
+            flags+=(--prerelease)
+          fi
+          gh release create "$GITHUB_REF_NAME" artifacts/packages/*.nupkg "$ATTESTATION" --title "$GITHUB_REF_NAME" --notes-file "$RUNNER_TEMP/notes.md" --verify-tag "${flags[@]}"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ATTESTATION: ${{ steps.attest.outputs.bundle-path }}
+
+      - name: Keep the packages and notes
+        if: env.DRY_RUN == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-dry-run
+          path: |
+            artifacts/packages/*.nupkg
+            ${{ runner.temp }}/notes.md
