@@ -29,11 +29,16 @@ and parses it with:
 |---|---|
 | `-target <triple>` | the build target |
 | `-std=c11` | fixed |
+| `-mms-bitfields` | targets whose bit-fields follow Microsoft rules in the target table of [core-passes.md](core-passes.md) |
 | `-isystem ...` | the toolchain's C library headers for the target |
 | `-I ...` | `CIncludeDir` items and the import's `IncludeDirs` |
 | `-D ...` | `CDefine` items and the import's `Defines` |
 | `-fparse-all-comments` | so documentation comments are available |
 | detailed preprocessing record | so macros are available |
+
+The record layouts read are those of the target's C compiler, which compiles the generated C.
+`-mms-bitfields` makes every libclang version lay out bit-fields, including those of packed
+records, by Microsoft rules on those targets, as the toolchain's C compiler does.
 
 Clang errors become `CD6001` at the header location; clang warnings are ignored.
 
