@@ -26,4 +26,6 @@ public struct ParamShape
     public int ContextIndex;
     public string Stop;
     public string Typedef;
+    public string TagField;
+    public Int128 TagValue;
 }

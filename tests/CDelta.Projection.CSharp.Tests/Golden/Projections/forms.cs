@@ -4,10 +4,29 @@ using Std;
 using System;
 using System.Runtime.CompilerServices;
 
-namespace Callbacks
+namespace Forms
 {
     public static unsafe class Api
     {
+        extension(Imports.C.buffer self)
+        {
+            public void Dispose()
+            {
+                self.release(self.data);
+            }
+        }
+
+        public static int Configure(in Imports.C.config config, out int applied)
+        {
+            Imports.C.config configTagged = config;
+            configTagged.kind = (Imports.C.tag_kind)7;
+            int appliedRaw = default;
+
+            int raw = Imports.C.configure(&configTagged, &appliedRaw);
+            applied = appliedRaw;
+            return raw;
+        }
+
         private static void EachValueEachTrampoline(int arg0, void* context)
         {
             EachValueEach callback = Unsafe.AsRef<EachValueEach>(context);
@@ -17,6 +36,12 @@ namespace Callbacks
         public static void EachValue(int first, int last, EachValueEach each)
         {
             Imports.C.each_value(first, last, &EachValueEachTrampoline, Unsafe.AsPointer(ref each));
+        }
+
+        public static Imports.C.buffer MakeBuffer(int size)
+        {
+            Imports.C.buffer raw = Imports.C.make_buffer(size);
+            return raw;
         }
 
         private static int VisitFnTrampoline(void* context, int arg0)
@@ -33,6 +58,12 @@ namespace Callbacks
     }
 
     public unsafe delegate void EachValueEach(int arg0);
+
+    public enum TagKind : uint
+    {
+        None = 0,
+        Config = 7,
+    }
 
     public unsafe delegate bool VisitFn(int arg0);
 }

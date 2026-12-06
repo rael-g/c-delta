@@ -79,7 +79,7 @@ internal static class Fixtures
         vkCreateInstance.pInstance ann.out ann.owned(release: vkDestroyInstance)
         vkEnumeratePhysicalDevices ann.enumerate(count: pPhysicalDeviceCount, items: pPhysicalDevices, incomplete: VK_INCOMPLETE)
         VkQueueFlagBits ann.flags(type: VkQueueFlagBits)
-        VkInstanceCreateInfo ann.tag(value: VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO)
+        VkInstanceCreateInfo ann.chain(tag: sType, next: pNext) ann.tag(value: VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO)
         """,
         """
         prefix VK_ Vk vk
@@ -87,10 +87,10 @@ internal static class Fixtures
         name VkResult ResultCode
         """);
 
-    public static readonly Fixture Callbacks = new(
-        "callbacks",
-        "Callbacks",
-        ["callbacks.h"],
+    public static readonly Fixture Forms = new(
+        "forms",
+        "Forms",
+        ["forms.h"],
         [],
         """
         visit_all.visit ann.stop(when: nonzero)
@@ -98,9 +98,12 @@ internal static class Fixtures
         each_value.user ann.context(callback: each, index: 1, scope: call)
         visit_text.user ann.context(callback: cb, index: 1, scope: call)
         scan_later.user ann.context(callback: cb, index: 0, scope: owner)
+        config ann.chain(tag: kind, next: next) ann.tag(value: TAG_CONFIG)
+        configure.applied ann.out
+        buffer ann.owner(value: data, release: release)
         """,
         "# default policy",
         [Path.Combine(GoldenFile.RepositoryRoot(), "tests", "CDelta.Projection.Tests", "Headers")]);
 
-    public static readonly Fixture[] All = [Zlib, Sqlite, Vulkan, Callbacks];
+    public static readonly Fixture[] All = [Zlib, Sqlite, Vulkan, Forms];
 }

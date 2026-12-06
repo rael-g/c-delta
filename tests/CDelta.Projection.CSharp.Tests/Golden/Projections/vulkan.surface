@@ -120,5 +120,5 @@ enum ResultCodeError
   ErrorIncompatibleShaderBinaryExt = 1000482000
   MaxEnum = 2147483647
   Unknown = 6
-skip vkCreateInstance: ann.tag
+skip vkCreateInstance: raw pointer
 skip vkEnumeratePhysicalDevices: raw pointer

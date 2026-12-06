@@ -667,6 +667,13 @@ internal sealed class ProjectionEmitter(ProjectionAnalysis analysis, ProjectionW
                     visible.Add(delegateName + " " + local);
                     args.Add("&" + delegateName + TrampolineSuffix);
                     break;
+                case ParamRole.Tagged:
+                    string structType = Raw(PointeeOf(item.Type));
+                    visible.Add("in " + structType + " " + local);
+                    pre.Add(structType + " " + local + "Tagged = " + local + ";");
+                    pre.Add(local + "Tagged." + Identifier(item.TagField) + " = " + TagValue(PointeeOf(item.Type), item) + ";");
+                    args.Add("&" + local + "Tagged");
+                    break;
                 case ParamRole.Context:
                     args.Add("Unsafe.AsPointer(ref " + Local(shape, shape.Params[item.Callback]) + ")");
                     break;
@@ -837,6 +844,21 @@ internal sealed class ProjectionEmitter(ProjectionAnalysis analysis, ProjectionW
         text.Append(Indent).Append(Indent).Append('}');
         _apiMembers.Add((shape.Key, text.ToString(), string.Empty));
         return name;
+    }
+
+    private string TagValue(TypeId structType, ParamShape item)
+    {
+        StructDecl declaration = _module.Structs[_module.Types[structType.Index].A];
+        for (int i = 0; i < declaration.Fields.Count; i++)
+        {
+            FieldDecl field = _module.Fields[declaration.Fields.Start + i];
+            if (_module.Text(field.Name) == item.TagField)
+            {
+                return "(" + Raw(field.Type) + ")" + item.TagValue.ToString(CultureInfo.InvariantCulture);
+            }
+        }
+
+        throw new InvalidOperationException("the tag field " + item.TagField + " is not in the struct");
     }
 
     private static string Capitalize(string name) => name.Length == 0 ? name : char.ToUpperInvariant(name[0]) + name[1..];

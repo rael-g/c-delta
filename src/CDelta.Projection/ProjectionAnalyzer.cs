@@ -374,6 +374,7 @@ public static class ProjectionAnalyzer
                     Callback = ParamShape.None,
                     Stop = string.Empty,
                     Typedef = string.Empty,
+                    TagField = string.Empty,
                 });
             }
 
@@ -594,9 +595,21 @@ public static class ProjectionAnalyzer
                     return null;
                 }
 
-                if (module.Types[type.A].Kind == TypeKind.Struct && new AnnotationSet(module, module.Structs[module.Types[type.A].A].Attributes).Has("ann.tag"))
+                if (item.ConstPointee && module.Types[type.A].Kind == TypeKind.Struct)
                 {
-                    return ReasonTag;
+                    var tagged = new AnnotationSet(module, module.Structs[module.Types[type.A].A].Attributes);
+                    if (tagged.Has("ann.tag"))
+                    {
+                        if (tagged.Argument("ann.tag", "value") is not { Kind: ConstKind.Int } tag || tagged.Word("ann.chain", "tag") is not { } field)
+                        {
+                            return ReasonTag;
+                        }
+
+                        item.Role = ParamRole.Tagged;
+                        item.TagField = field;
+                        item.TagValue = tag.Value;
+                        return null;
+                    }
                 }
 
                 return ReasonRawPointer;

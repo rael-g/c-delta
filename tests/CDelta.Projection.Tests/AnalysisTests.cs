@@ -64,9 +64,22 @@ public sealed class AnalysisTests
     }
 
     [Fact]
+    public void ReadsATaggedStructPassedByConstPointer()
+    {
+        ProjectionAnalysis analysis = Fixtures.Forms.Analyze(Fixtures.Forms.Import());
+        FunctionShape configure = Shape(analysis, "configure");
+        Assert.True(configure.IsProjected);
+        Assert.Equal(ParamRole.Tagged, configure.Params[0].Role);
+        Assert.Equal("kind", configure.Params[0].TagField);
+        Assert.Equal(7, (int)configure.Params[0].TagValue);
+        Assert.Contains(new Refusal("reconfigure", ProjectionAnalyzer.ReasonRawPointer), analysis.Refusals);
+        Assert.Contains(analysis.Owners, o => o.Key == "buffer" && o.ValueOwner);
+    }
+
+    [Fact]
     public void ReadsTheCallbacksAndTheirContexts()
     {
-        ProjectionAnalysis analysis = Fixtures.Callbacks.Analyze(Fixtures.Callbacks.Import());
+        ProjectionAnalysis analysis = Fixtures.Forms.Analyze(Fixtures.Forms.Import());
         FunctionShape visit = Shape(analysis, "visit_all");
         Assert.True(visit.IsProjected);
         Assert.Equal(ParamRole.Callback, visit.Params[2].Role);
@@ -93,7 +106,7 @@ public sealed class AnalysisTests
         Assert.True(extensions.EnumerateCount >= 0);
         Assert.Equal(ReturnRole.Status, extensions.Return);
         Assert.Contains(new Refusal("vkEnumeratePhysicalDevices", ProjectionAnalyzer.ReasonRawPointer), analysis.Refusals);
-        Assert.Contains(new Refusal("vkCreateInstance", ProjectionAnalyzer.ReasonTag), analysis.Refusals);
+        Assert.Contains(new Refusal("vkCreateInstance", ProjectionAnalyzer.ReasonRawPointer), analysis.Refusals);
         Assert.Contains("VkQueueFlagBits", analysis.Enums);
     }
 

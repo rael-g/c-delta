@@ -1,9 +1,16 @@
 class Api
+  Dispose() -> void
+  Configure(in Imports.C.config config, out int applied) -> int
   EachValue(int first, int last, EachValueEach each) -> void
+  MakeBuffer(int size) -> Imports.C.buffer
   VisitAll(int first, int last, VisitFn visit) -> int
 delegate EachValueEach
   Invoke(int arg0) -> void
+enum TagKind
+  None = 0
+  Config = 7
 delegate VisitFn
   Invoke(int arg0) -> bool
+skip reconfigure: raw pointer
 skip scan_later: ann.context
 skip visit_text: raw pointer

@@ -13,4 +13,5 @@ public enum ParamRole
     Written,
     Callback,
     Context,
+    Tagged,
 }
