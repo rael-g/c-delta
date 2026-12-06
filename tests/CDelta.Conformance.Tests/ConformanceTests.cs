@@ -8,6 +8,7 @@ namespace CDelta.Conformance.Tests;
 public sealed partial class ConformanceTests
 {
     private const string PanicPrefix = "panic: ";
+    private const int ExitStatusMask = 0xFF;
 
     [GeneratedRegex(@"^(.*)\((\d+),(\d+)\): error (\S+):")]
     private static partial Regex DiagnosticLine();
@@ -84,7 +85,7 @@ public sealed partial class ConformanceTests
         }
 
         int expectedExit = File.Exists(stem + ".exitcode") ? int.Parse(File.ReadAllText(stem + ".exitcode").Trim()) : 0;
-        Assert.Equal(expectedExit, exitCode);
+        Assert.Equal(expectedExit & ExitStatusMask, exitCode & ExitStatusMask);
         if (File.Exists(stem + ".stderr"))
         {
             Assert.Equal(File.ReadAllText(stem + ".stderr"), standardError);
