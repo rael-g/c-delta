@@ -13,6 +13,8 @@ namespace CDelta.Frontend.CSharp;
 
 internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol method, IFieldSymbol? initialized = null, ComptimeRegion? region = null)
 {
+    private const string CStringName = "CString";
+    private const string CStringNamespace = "Std";
     private const int WideHalves = 2;
     private const int WideHalfBits = 64;
     private const int WideSignBit = 127;
@@ -1266,6 +1268,11 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
     private OperandId LowerConversion(IConversionOperation conversion)
     {
         Location location = conversion.Syntax.GetLocation();
+        if (IsCStringConversion(conversion) && conversion.Operand.ConstantValue is { HasValue: true, Value: string constantText })
+        {
+            return LowerStringToCString(constantText, conversion, location);
+        }
+
         if (UserOperator(conversion.OperatorMethod) is { } converter)
         {
             return CallOperator(converter, [Snapshot(LowerValue(conversion.Operand), SpanOf(conversion))], ModeOf(conversion), SpanOf(conversion))!.Value;
@@ -1438,6 +1445,21 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
         byte[] encoded = new UTF8Encoding(false, true).GetBytes(text);
         TypeId slice = _builder.SliceOf(_builder.Primitive(TypeKind.U8), true);
         return _f.Const(_builder.BytesConstant(slice, encoded));
+    }
+
+    private static bool IsCStringConversion(IConversionOperation conversion) =>
+        conversion.OperatorMethod is { MethodKind: MethodKind.Conversion, ContainingType: { Name: CStringName, ContainingNamespace: { Name: CStringNamespace, ContainingNamespace.IsGlobalNamespace: true } } };
+
+    private OperandId LowerStringToCString(string text, IConversionOperation conversion, Location location)
+    {
+        byte[] encoded = new UTF8Encoding(false, true).GetBytes(text);
+        TypeId u8 = _builder.Primitive(TypeKind.U8);
+        TypeId constType = _builder.Pointer(u8, TypeFlags.Nullable | TypeFlags.Const | TypeFlags.Many);
+        OperandId constant = _f.Const(_builder.BytesConstant(constType, encoded));
+        TypeId structType = frontend.Types.Map(conversion.Type!, location);
+        TypeId fieldType = _builder.Pointer(u8, TypeFlags.Nullable | TypeFlags.Many);
+        OperandId pointer = Emit(fieldType, _f.Cast(CastKind.PtrPtr, ArithMode.Default, constant, fieldType), SpanOf(conversion));
+        return Emit(structType, _f.Aggregate(structType, [pointer]), SpanOf(conversion));
     }
 
     private OperandId LowerStringToPointer(string text, ITypeSymbol target, IConversionOperation conversion, Location location)

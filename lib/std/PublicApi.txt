@@ -378,6 +378,7 @@ public static CDelta.Result<string, Std.TextError> Std.Text.FromUtf8(System.Read
 public static CDelta.Result<string> Std.Fmt.extension(string).Format(CDelta.IAllocator allocator, ref Std.AllocatorHandler handler)
 public static CDelta.Result<string> Std.Fmt.extension(string).Format(System.Span<byte> buffer, ref Std.BufferHandler handler)
 public static CDelta.Result<string?, Std.AllocError> Std.Environment.GetEnvironmentVariable(CDelta.IAllocator allocator, string variable)
+public static Std.CString.implicit operator Std.CString(string constant)
 public static Std.File Std.Console.OpenStandardError()
 public static Std.File Std.Console.OpenStandardInput()
 public static Std.File Std.Console.OpenStandardOutput()

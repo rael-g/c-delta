@@ -4,6 +4,11 @@ public unsafe struct CString
 {
     public byte* Pointer;
 
+    public static implicit operator CString(string constant)
+    {
+        return default;
+    }
+
     public ReadOnlySpan<byte> AsSpan()
     {
         return new ReadOnlySpan<byte>(Pointer, Length());

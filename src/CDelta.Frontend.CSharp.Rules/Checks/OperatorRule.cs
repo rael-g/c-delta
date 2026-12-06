@@ -45,11 +45,18 @@ internal sealed class OperatorRule : SubsetRule
             node =>
             {
                 var declaration = (ConversionOperatorDeclarationSyntax)node.Node;
-                if (declaration.ImplicitOrExplicitKeyword.IsKind(SyntaxKind.ImplicitKeyword))
+                if (declaration.ImplicitOrExplicitKeyword.IsKind(SyntaxKind.ImplicitKeyword) && !IsCStringConstantConversion(node, declaration))
                 {
                     Report(node, declaration);
                 }
             },
             SyntaxKind.ConversionOperatorDeclaration);
+    }
+
+    private static bool IsCStringConstantConversion(SyntaxNodeAnalysisContext node, ConversionOperatorDeclarationSyntax declaration)
+    {
+        IMethodSymbol? method = node.SemanticModel.GetDeclaredSymbol(declaration);
+        return method is { ContainingType: { Name: "CString", ContainingNamespace: { Name: "Std", ContainingNamespace.IsGlobalNamespace: true } }, Parameters.Length: 1 }
+            && method.Parameters[0].Type.SpecialType == SpecialType.System_String;
     }
 }

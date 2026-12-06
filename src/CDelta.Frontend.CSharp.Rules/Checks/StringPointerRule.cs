@@ -14,7 +14,7 @@ internal sealed class StringPointerRule : SubsetRule
             operation =>
             {
                 var conversion = (IConversionOperation)operation.Operation;
-                if (conversion.Type is IPointerTypeSymbol
+                if ((conversion.Type is IPointerTypeSymbol || IsCString(conversion.Type))
                     && conversion.Operand.Type?.SpecialType == SpecialType.System_String
                     && !conversion.Operand.ConstantValue.HasValue)
                 {
@@ -22,4 +22,7 @@ internal sealed class StringPointerRule : SubsetRule
                 }
             },
             OperationKind.Conversion);
+
+    private static bool IsCString(ITypeSymbol? type) =>
+        type is { Name: "CString", ContainingNamespace: { Name: "Std", ContainingNamespace.IsGlobalNamespace: true } };
 }
