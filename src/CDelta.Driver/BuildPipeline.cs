@@ -747,9 +747,15 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
         string stubs = Path.Combine(intermediate, "imports");
         Directory.CreateDirectory(stubs);
         var cache = new ImportCache(Path.Combine(intermediate, "imports-cache"));
+        if (!ImportProjection.ReadOptionFiles(plan, diagnostics, out List<(string Path, string Text)> optionFiles))
+        {
+            return false;
+        }
+
         List<string> stubNames = [.. declarations.Select(d => d.ClassName + ".g.cs")];
-        string key = ImportCache.Key(CacheKeyParts(declarations, requests, options));
-        if (cache.TryLoad(key, stubNames, out Dictionary<string, string> cached))
+        List<string> projectionNames = [.. ImportProjection.FileNames(declarations)];
+        string key = ImportCache.Key(CacheKeyParts(declarations, requests, options).Concat(ImportProjection.KeyParts(declarations, optionFiles)));
+        if (cache.TryLoad(key, [.. stubNames, .. projectionNames], out Dictionary<string, string> cached))
         {
             modules[packageName] = ParseDeclarations(cache.Declarations(key));
             for (int i = 0; i < declarations.Count; i++)
@@ -759,6 +765,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
                 sources.Add(new SourceInput(path, stubNames[i], cached[stubNames[i]]));
             }
 
+            AddProjections(declarations, cached, stubs, sources);
             return true;
         }
 
@@ -780,10 +787,27 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
             sources.Add(new SourceInput(path, stubNames[i], text));
         }
 
+        if (!ImportProjection.Write(read, declarations, optionFiles, written, diagnostics))
+        {
+            return false;
+        }
+
+        AddProjections(declarations, written, stubs, sources);
         string declarationsText = IrPrinter.Print(read.Module);
         cache.Store(key, read.OpenedFiles ?? [], written, declarationsText);
         modules[packageName] = ParseDeclarations(declarationsText);
         return true;
+    }
+
+    private static void AddProjections(List<ImportDeclaration> declarations, IReadOnlyDictionary<string, string> texts, string directory, List<SourceInput> sources)
+    {
+        foreach (ImportDeclaration declaration in ImportProjection.Projected(declarations))
+        {
+            string name = declaration.Project + ImportProjection.SourceExtension;
+            string path = Path.Combine(directory, name);
+            File.WriteAllText(path, texts[name]);
+            sources.Add(new SourceInput(path, name, texts[name]));
+        }
     }
 
     private static Module ParseDeclarations(string text)
@@ -830,7 +854,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
 
         for (int i = 0; i < declarations.Count; i++)
         {
-            yield return "import:" + declarations[i].Namespace + "|" + declarations[i].ClassName + "|" + string.Join(",", declarations[i].Only);
+            yield return "import:" + declarations[i].Namespace + "|" + declarations[i].Project + "|" + declarations[i].ClassName + "|" + string.Join(",", declarations[i].Only);
             yield return "headers:" + string.Join(",", requests[i].Headers);
             yield return "defines:" + string.Join(",", requests[i].Defines);
             yield return "directories:" + string.Join(",", requests[i].IncludeDirs);

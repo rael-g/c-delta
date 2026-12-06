@@ -42,6 +42,7 @@ public static class ImportScanner
         var defines = new List<string>();
         var includes = new List<string>();
         var only = new List<string>();
+        string? project = null;
         foreach (AttributeArgumentSyntax argument in attribute.ArgumentList?.Arguments ?? [])
         {
             List<string> values = [.. argument.Expression.DescendantNodesAndSelf().OfType<LiteralExpressionSyntax>()
@@ -60,10 +61,13 @@ public static class ImportScanner
                 case "Only":
                     only.AddRange(values);
                     break;
+                case "Project":
+                    project = values.FirstOrDefault();
+                    break;
             }
         }
 
-        return new ImportDeclaration(NamespaceOf(declaration), declaration.Identifier.ValueText, path, headers, defines, includes, only);
+        return new ImportDeclaration(NamespaceOf(declaration), declaration.Identifier.ValueText, path, headers, defines, includes, only, project);
     }
 
     private static string NamespaceOf(SyntaxNode node)

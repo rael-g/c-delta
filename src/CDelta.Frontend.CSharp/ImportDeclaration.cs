@@ -7,4 +7,5 @@ public sealed record ImportDeclaration(
     IReadOnlyList<string> Headers,
     IReadOnlyList<string> Defines,
     IReadOnlyList<string> IncludeDirs,
-    IReadOnlyList<string> Only);
+    IReadOnlyList<string> Only,
+    string? Project = null);

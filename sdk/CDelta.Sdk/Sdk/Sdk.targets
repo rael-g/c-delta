@@ -25,7 +25,7 @@
   </Target>
 
   <Target Name="CDeltaImports" BeforeTargets="BeforeCompile;CoreCompile;CompileDesignTime"
-          Inputs="@(Compile);$(MSBuildProjectFullPath);$(CDeltaCdc)"
+          Inputs="@(Compile);@(CProjection);$(MSBuildProjectFullPath);$(CDeltaCdc)"
           Outputs="$(CDeltaImportsDirectory).stamp">
     <Exec Command="dotnet &quot;$(CDeltaCdc)&quot; cimport &quot;$(MSBuildProjectFullPath)&quot;" IgnoreExitCode="true">
       <Output TaskParameter="ExitCode" PropertyName="CDeltaExitCode" />
@@ -36,7 +36,7 @@
 
   <Target Name="CDeltaAddImports" BeforeTargets="BeforeCompile;CoreCompile;CompileDesignTime" DependsOnTargets="CDeltaImports">
     <ItemGroup>
-      <Compile Include="$(CDeltaImportsDirectory)*.g.cs" CDeltaGenerated="true" />
+      <Compile Include="$(CDeltaImportsDirectory)*.cs" CDeltaGenerated="true" />
     </ItemGroup>
   </Target>
 

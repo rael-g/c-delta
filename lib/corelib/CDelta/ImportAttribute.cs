@@ -14,4 +14,6 @@ public sealed class ImportAttribute : Attribute
     public string[] IncludeDirs { get; set; }
 
     public string[] Only { get; set; }
+
+    public string Project { get; set; }
 }

@@ -13,6 +13,7 @@ public sealed class ProjectItemsTests
         ("CIncludeDir", []),
         ("CHeader", []),
         ("CAnnotations", []),
+        ("CProjection", []),
         ("CDefine", ["Value"]),
         ("NativeLibrary", ["Linkage", "PkgConfig"]),
         ("SourceReference", ["Url", "Hash", "Path", "Linkage", "Sources", "IncludeDirs", "Defines", "Recipe", "PkgConfig"]),

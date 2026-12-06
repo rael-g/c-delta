@@ -765,6 +765,7 @@ public static void CDelta.Intrinsics.PrintErrorTrace()
 public static void CDelta.Intrinsics.Try(this CDelta.Result r)
 public static void System.Runtime.CompilerServices.Unsafe.SkipInit<T>(out T value)
 public static void* System.Runtime.CompilerServices.Unsafe.AsPointer<T>(ref readonly T value)
+public string CDelta.ImportAttribute.Project { get; set; }
 public string System.Runtime.InteropServices.DllImportAttribute.EntryPoint
 public string System.Runtime.InteropServices.DllImportAttribute.Value { get; }
 public string string.Slice(int start, int count)
