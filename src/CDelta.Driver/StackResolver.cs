@@ -10,6 +10,8 @@ public sealed partial class StackResolver(IProcessRunner runner, Func<string, st
     private const string Symbolizer = "llvm-symbolizer";
     private const string Unknown = "??";
     private const string NoSymbols = " note: not resolved: no symbols for build ";
+    private const string NoDebugBundle = " note: not resolved: no dSYM for ";
+    private const string DebugBundleExtension = ".dSYM";
     private const string NoSymbolizer = " note: not resolved: llvm-symbolizer not found";
 
     public static bool IsHeader(string line) => HeaderLine().IsMatch(line);
@@ -29,6 +31,11 @@ public sealed partial class StackResolver(IProcessRunner runner, Func<string, st
         if (symbolizer is null)
         {
             return AsItCame(header, frames, NoSymbolizer);
+        }
+
+        if (ElfImage.Base(symbols.Binary) is null && MachImage.Base(symbols.Binary) is not null && !Directory.Exists(symbols.Binary + DebugBundleExtension))
+        {
+            return AsItCame(header, frames, NoDebugBundle + symbols.Binary);
         }
 
         StringBuilder text = new StringBuilder(header).Append('\n');
