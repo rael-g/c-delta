@@ -13,6 +13,7 @@
   </Folder>
   <Folder Name="/src/">
     <Project Path="src/CDelta.Backend.C/CDelta.Backend.C.csproj" />
+    <Project Path="src/CDelta.Projection/CDelta.Projection.csproj" />
     <Project Path="src/CDelta.Projection.CSharp/CDelta.Projection.CSharp.csproj" />
     <Project Path="src/CDelta.Cli/CDelta.Cli.csproj" />
     <Project Path="src/CDelta.Core/CDelta.Core.csproj" />
@@ -39,6 +40,7 @@
     <Project Path="tests/CDelta.Driver.Tests/CDelta.Driver.Tests.csproj" />
     <Project Path="tests/CDelta.Frontend.C.Tests/CDelta.Frontend.C.Tests.csproj" />
     <Project Path="tests/CDelta.Projection.CSharp.Tests/CDelta.Projection.CSharp.Tests.csproj" />
+    <Project Path="tests/CDelta.Projection.Tests/CDelta.Projection.Tests.csproj" />
     <Project Path="tests/CDelta.Toolchain.Tests/CDelta.Toolchain.Tests.csproj" />
     <Project Path="tests/CDelta.Frontend.CSharp.Rules.Tests/CDelta.Frontend.CSharp.Rules.Tests.csproj" />
     <Project Path="tests/CDelta.Frontend.CSharp.Tests/CDelta.Frontend.CSharp.Tests.csproj" />

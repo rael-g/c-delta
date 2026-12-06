@@ -1,0 +1,28 @@
+using CDelta.Ir;
+
+namespace CDelta.Projection;
+
+public struct FunctionShape
+{
+    public const int None = -1;
+
+    public FunctionId Function;
+    public string Key;
+    public string Refusal;
+    public int Receiver;
+    public bool Release;
+    public int Status;
+    public ReturnRole Return;
+    public int ReturnOwner;
+    public bool ReturnOptional;
+    public string ReturnEnumKey;
+    public bool ReturnEnumFlags;
+    public List<ParamShape> Params;
+    public List<Int128> Successes;
+    public bool StatusNonNegative;
+    public int EnumerateCount;
+    public int EnumerateItems;
+    public Int128? EnumerateIncomplete;
+
+    public readonly bool IsProjected => Refusal.Length == 0;
+}

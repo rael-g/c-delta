@@ -1,0 +1,24 @@
+using CDelta.Ir;
+
+namespace CDelta.Projection;
+
+public struct ParamShape
+{
+    public const int None = -1;
+
+    public int Index;
+    public string Name;
+    public TypeId Type;
+    public ParamRole Role;
+    public bool Optional;
+    public bool Bool;
+    public bool Always;
+    public bool Consumes;
+    public bool ConstPointee;
+    public string EnumKey;
+    public bool EnumFlags;
+    public int Owner;
+    public int Count;
+    public int Written;
+    public ConstNode? Default;
+}

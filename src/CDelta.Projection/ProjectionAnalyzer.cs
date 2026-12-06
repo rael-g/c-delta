@@ -1,0 +1,818 @@
+using System.Globalization;
+using CDelta.Ir;
+
+namespace CDelta.Projection;
+
+public static class ProjectionAnalyzer
+{
+    public const string ReasonSkip = "option";
+    public const string ReasonVariadic = "variadic";
+    public const string ReasonKept = "ann.kept";
+    public const string ReasonTable = "ann.table";
+    public const string ReasonContext = "ann.context";
+    public const string ReasonCallback = "callback";
+    public const string ReasonTag = "ann.tag";
+    public const string ReasonRawPointer = "raw pointer";
+    public const string ReasonDuplicate = "duplicate";
+
+    private const string SuccessZero = "zero";
+    private const string SuccessNonNegative = "nonnegative";
+    private const string ScopeCall = "call";
+
+    public static ProjectionAnalysis Analyze(Module module, IReadOnlyList<ProjectionConstant> constants, ProjectionOptions options, string projectNamespace, IReadOnlyList<string> only)
+    {
+        var analysis = new ProjectionAnalysis(module, options, projectNamespace);
+        var run = new Run(module, constants, options, analysis, only);
+        run.Execute();
+        return analysis;
+    }
+
+    private sealed class Run(Module module, IReadOnlyList<ProjectionConstant> allConstants, ProjectionOptions options, ProjectionAnalysis analysis, IReadOnlyList<string> only)
+    {
+        private readonly List<ProjectionConstant> _constants = KeptConstants(allConstants, only);
+        private readonly List<string> _functionKeys = KeptKeys(module.FunctionsByKey.Keys, only);
+        private readonly HashSet<string> _enums = [];
+        private readonly HashSet<string> _structs = [];
+        private readonly HashSet<int> _seenTypes = [];
+        private readonly List<HashSet<Int128>> _successes = [];
+        private readonly List<bool> _nonNegative = [];
+
+        public void Execute()
+        {
+            CollectReachable();
+            FindOwners();
+            foreach (string key in _functionKeys)
+            {
+                analysis.Functions.Add(Shape(module.Functions[module.FunctionsByKey[key].Index], key));
+            }
+
+            FinishStatusTypes();
+            RefuseDuplicates();
+            analysis.Constants.AddRange(_constants);
+            AddAnnotationEnums();
+            var enumKeys = new List<string>(_enums);
+            enumKeys.Sort(StringComparer.Ordinal);
+            analysis.Enums.AddRange(enumKeys);
+            foreach (FunctionShape shape in analysis.Functions)
+            {
+                if (!shape.IsProjected && !shape.Release)
+                {
+                    analysis.Refusals.Add(new Refusal(shape.Key, shape.Refusal));
+                }
+            }
+
+            foreach (string key in _enums)
+            {
+                if (options.Skip.Contains(key))
+                {
+                    analysis.Refusals.Add(new Refusal(key, ReasonSkip));
+                }
+            }
+
+            foreach (ProjectionConstant constant in _constants)
+            {
+                if (options.Skip.Contains(constant.Name))
+                {
+                    analysis.Refusals.Add(new Refusal(constant.Name, ReasonSkip));
+                }
+            }
+
+            analysis.Refusals.Sort((a, b) => string.CompareOrdinal(a.Key, b.Key));
+        }
+
+        private static List<ProjectionConstant> KeptConstants(IReadOnlyList<ProjectionConstant> all, IReadOnlyList<string> only)
+        {
+            var kept = new List<ProjectionConstant>();
+            foreach (ProjectionConstant constant in all)
+            {
+                if (Keeps(constant.Name, only))
+                {
+                    kept.Add(constant);
+                }
+            }
+
+            return kept;
+        }
+
+        private static List<string> KeptKeys(IEnumerable<string> keys, IReadOnlyList<string> only)
+        {
+            var kept = new List<string>();
+            foreach (string key in keys)
+            {
+                if (Keeps(key, only))
+                {
+                    kept.Add(key);
+                }
+            }
+
+            kept.Sort(StringComparer.Ordinal);
+            return kept;
+        }
+
+        private static bool Keeps(string name, IReadOnlyList<string> only)
+        {
+            if (only.Count == 0)
+            {
+                return true;
+            }
+
+            foreach (string prefix in only)
+            {
+                if (name.StartsWith(prefix, StringComparison.Ordinal))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private void CollectReachable()
+        {
+            foreach (string key in KeptKeys(module.EnumsByKey.Keys, only))
+            {
+                _enums.Add(key);
+            }
+
+            foreach (string key in _functionKeys)
+            {
+                FunctionDecl function = module.Functions[module.FunctionsByKey[key].Index];
+                Reach(function.Return);
+                ReachAnnotations(function.Attributes);
+                for (int i = 0; i < function.Params.Count; i++)
+                {
+                    ParamDecl parameter = module.Params[function.Params.Start + i];
+                    Reach(parameter.Type);
+                    ReachAnnotations(parameter.Attributes);
+                }
+            }
+        }
+
+        private void ReachAnnotations(IdRange range)
+        {
+            var set = new AnnotationSet(module, range);
+            foreach (string name in new[] { "ann.enum", "ann.flags", "ann.status" })
+            {
+                if (set.TypeArgument(name, "type") is { } type)
+                {
+                    Reach(type);
+                }
+            }
+        }
+
+        private void AddAnnotationEnums()
+        {
+            foreach (StatusType status in analysis.StatusTypes)
+            {
+                if (status.FromEnum)
+                {
+                    _enums.Add(status.Key);
+                }
+            }
+        }
+
+        private void Reach(TypeId type)
+        {
+            if (!_seenTypes.Add(type.Index))
+            {
+                return;
+            }
+
+            TypeNode node = module.Types[type.Index];
+            switch (node.Kind)
+            {
+                case TypeKind.Ptr or TypeKind.Slice or TypeKind.Array or TypeKind.Optional:
+                    Reach(new TypeId(node.A));
+                    break;
+                case TypeKind.Enum:
+                    _enums.Add(module.Text(module.Enums[node.A].Key));
+                    break;
+                case TypeKind.Struct:
+                    StructDecl declaration = module.Structs[node.A];
+                    _structs.Add(module.Text(declaration.Key));
+                    for (int i = 0; i < declaration.Fields.Count; i++)
+                    {
+                        Reach(module.Fields[declaration.Fields.Start + i].Type);
+                    }
+
+                    break;
+            }
+        }
+
+        private static List<string> SortedKeys(IEnumerable<string> keys)
+        {
+            var list = new List<string>(keys);
+            list.Sort(StringComparer.Ordinal);
+            return list;
+        }
+
+        private void FindOwners()
+        {
+            var seen = new Dictionary<string, OwnerInfo>(StringComparer.Ordinal);
+            foreach (string key in _functionKeys)
+            {
+                FunctionDecl function = module.Functions[module.FunctionsByKey[key].Index];
+                var attributes = new AnnotationSet(module, function.Attributes);
+                if (attributes.FunctionArgument("ann.owned", "release") is { } release)
+                {
+                    AddOwner(seen, function.Return, release);
+                }
+
+                for (int i = 0; i < function.Params.Count; i++)
+                {
+                    ParamDecl parameter = module.Params[function.Params.Start + i];
+                    var set = new AnnotationSet(module, parameter.Attributes);
+                    if (set.Has("ann.out") && set.FunctionArgument("ann.owned", "release") is { } outRelease && module.Types[parameter.Type.Index].Kind == TypeKind.Ptr)
+                    {
+                        AddOwner(seen, new TypeId(module.Types[parameter.Type.Index].A), outRelease);
+                    }
+                }
+            }
+
+            foreach (string key in SortedKeys(_structs))
+            {
+                StructDecl declaration = module.Structs[module.StructsByKey[key].Index];
+                var attributes = new AnnotationSet(module, declaration.Attributes);
+                if (attributes.Has("ann.owner") && attributes.Word("ann.owner", "value") is { } value && attributes.Word("ann.owner", "release") is { } releaseField)
+                {
+                    seen[key] = new OwnerInfo(key, false, releaseField, true, value);
+                    continue;
+                }
+
+                for (int i = 0; i < declaration.Fields.Count; i++)
+                {
+                    FieldDecl field = module.Fields[declaration.Fields.Start + i];
+                    var set = new AnnotationSet(module, field.Attributes);
+                    if (set.FunctionArgument("ann.owned", "release") is { } fieldRelease)
+                    {
+                        AddOwner(seen, field.Type, fieldRelease);
+                    }
+                }
+            }
+
+            var keys = new List<string>(seen.Keys);
+            keys.Sort(StringComparer.Ordinal);
+            foreach (string key in keys)
+            {
+                analysis.Owners.Add(seen[key]);
+            }
+        }
+
+        private void AddOwner(Dictionary<string, OwnerInfo> seen, TypeId pointer, FunctionId release)
+        {
+            TypeNode node = module.Types[pointer.Index];
+            if (node.Kind != TypeKind.Ptr)
+            {
+                return;
+            }
+
+            TypeNode pointee = module.Types[node.A];
+            string releaseKey = module.Text(module.Functions[release.Index].Key);
+            if (pointee.Kind == TypeKind.Struct)
+            {
+                string key = module.Text(module.Structs[pointee.A].Key);
+                seen.TryAdd(key, new OwnerInfo(key, false, releaseKey, false, string.Empty));
+            }
+            else if (pointee.Kind == TypeKind.Opaque)
+            {
+                string key = module.Text(module.Opaques[pointee.A].Key);
+                seen.TryAdd(key, new OwnerInfo(key, true, releaseKey, false, string.Empty));
+            }
+        }
+
+        private int OwnerOfPointer(TypeId type)
+        {
+            TypeNode node = module.Types[type.Index];
+            if (node.Kind != TypeKind.Ptr)
+            {
+                return ParamShape.None;
+            }
+
+            TypeNode pointee = module.Types[node.A];
+            if (pointee.Kind == TypeKind.Struct)
+            {
+                return analysis.OwnerOf(module.Text(module.Structs[pointee.A].Key));
+            }
+
+            return pointee.Kind == TypeKind.Opaque ? analysis.OwnerOf(module.Text(module.Opaques[pointee.A].Key)) : ParamShape.None;
+        }
+
+        private bool IsRelease(string key)
+        {
+            foreach (OwnerInfo owner in analysis.Owners)
+            {
+                if (!owner.ValueOwner && owner.Release == key)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private FunctionShape Shape(FunctionDecl function, string key)
+        {
+            var shape = new FunctionShape
+            {
+                Function = module.FunctionsByKey[key],
+                Key = key,
+                Refusal = string.Empty,
+                Receiver = FunctionShape.None,
+                Status = FunctionShape.None,
+                ReturnOwner = FunctionShape.None,
+                ReturnEnumKey = string.Empty,
+                Params = [],
+                Successes = [],
+                EnumerateCount = FunctionShape.None,
+                EnumerateItems = FunctionShape.None,
+            };
+            var attributes = new AnnotationSet(module, function.Attributes);
+            shape.Release = IsRelease(key);
+            if (options.Skip.Contains(key))
+            {
+                shape.Refusal = ReasonSkip;
+            }
+            else if (function.Variadic)
+            {
+                shape.Refusal = ReasonVariadic;
+            }
+
+            ShapeParams(function, key, attributes, ref shape);
+            ShapeReturn(function, attributes, ref shape);
+            return shape;
+        }
+
+        private void ShapeParams(FunctionDecl function, string key, AnnotationSet attributes, ref FunctionShape shape)
+        {
+            int count = function.Params.Count;
+            for (int i = 0; i < count; i++)
+            {
+                ParamDecl parameter = module.Params[function.Params.Start + i];
+                shape.Params.Add(new ParamShape
+                {
+                    Index = i,
+                    Name = module.Text(parameter.Name),
+                    Type = parameter.Type,
+                    Owner = ParamShape.None,
+                    Count = ParamShape.None,
+                    Written = ParamShape.None,
+                    EnumKey = string.Empty,
+                });
+            }
+
+            if (attributes.Has("ann.enumerate"))
+            {
+                shape.EnumerateCount = Sibling(function, attributes.Argument("ann.enumerate", "count"));
+                shape.EnumerateItems = Sibling(function, attributes.Argument("ann.enumerate", "items"));
+                shape.EnumerateIncomplete = attributes.Argument("ann.enumerate", "incomplete") is { Kind: ConstKind.Int } incomplete ? incomplete.Value : null;
+                if (shape.EnumerateCount < 0 || shape.EnumerateItems < 0)
+                {
+                    shape.EnumerateCount = FunctionShape.None;
+                    shape.EnumerateItems = FunctionShape.None;
+                }
+            }
+
+            for (int i = 0; i < count; i++)
+            {
+                ParamDecl parameter = module.Params[function.Params.Start + i];
+                ParamShape item = shape.Params[i];
+                string? reason = ShapeParam(function, parameter, i, key, ref item, ref shape);
+                shape.Params[i] = item;
+                if (reason is not null && shape.Refusal.Length == 0)
+                {
+                    shape.Refusal = reason;
+                }
+            }
+        }
+
+        private string? ShapeParam(FunctionDecl function, ParamDecl parameter, int index, string key, ref ParamShape item, ref FunctionShape shape)
+        {
+            var set = new AnnotationSet(module, parameter.Attributes);
+            TypeNode type = module.Types[parameter.Type.Index];
+            if (item.Role is ParamRole.Count or ParamRole.Written && index != shape.EnumerateItems)
+            {
+                return null;
+            }
+
+            item.Optional = set.Has("ann.optional");
+            item.Consumes = set.Has("ann.consumes");
+            if (index == shape.EnumerateCount && type.Kind == TypeKind.Ptr)
+            {
+                item.Role = ParamRole.Count;
+                return null;
+            }
+
+            if (index == shape.EnumerateItems && type.Kind == TypeKind.Ptr)
+            {
+                item.Role = ParamRole.Sequence;
+                item.ConstPointee = false;
+                return ElementRefusal(new TypeId(type.A), false);
+            }
+
+            item.ConstPointee = type.Kind == TypeKind.Ptr && module.Types[type.A].Flags.HasFlag(TypeFlags.Const) || type.Kind == TypeKind.Ptr && type.Flags.HasFlag(TypeFlags.Const);
+            if (set.Has("ann.kept"))
+            {
+                return ReasonKept;
+            }
+
+            if (set.Has("ann.context") && set.Word("ann.context", "scope") != ScopeCall)
+            {
+                return ReasonContext;
+            }
+
+            if (type.Kind == TypeKind.Fn || set.Has("ann.context"))
+            {
+                return ReasonCallback;
+            }
+
+            if (index == 0 && shape.Receiver == FunctionShape.None && !shape.Release && !options.Free.Contains(key) && OwnerOfPointer(parameter.Type) is var receiver && receiver >= 0)
+            {
+                shape.Receiver = receiver;
+                item.Role = ParamRole.Receiver;
+                item.Owner = receiver;
+                return null;
+            }
+
+            if (set.Has("ann.sequence") && type.Kind == TypeKind.Ptr)
+            {
+                int count = Sibling(function, set.Argument("ann.sequence", "count"));
+                int written = Sibling(function, set.Argument("ann.sequence", "written"));
+                if (count < 0)
+                {
+                    return ReasonRawPointer;
+                }
+
+                item.Role = set.Has("ann.text") ? ParamRole.TextSequence : ParamRole.Sequence;
+                item.Count = count;
+                item.Written = written;
+                ParamShape counter = shape.Params[count];
+                counter.Role = ParamRole.Count;
+                shape.Params[count] = counter;
+                if (written >= 0)
+                {
+                    ParamShape writtenParam = shape.Params[written];
+                    writtenParam.Role = ParamRole.Written;
+                    shape.Params[written] = writtenParam;
+                }
+
+                return ElementRefusal(new TypeId(type.A), item.Role == ParamRole.TextSequence, true);
+            }
+
+            if (set.Has("ann.out") && type.Kind == TypeKind.Ptr)
+            {
+                item.Role = ParamRole.Out;
+                item.Always = set.Word("ann.out", "when") == "always";
+                if (set.FunctionArgument("ann.owned", "release") is not null)
+                {
+                    item.Owner = OwnerOfPointer(new TypeId(type.A));
+                    return item.Owner >= 0 ? null : ReasonRawPointer;
+                }
+
+                return ElementRefusal(new TypeId(type.A), false);
+            }
+
+            if (set.Has("ann.inout") && type.Kind == TypeKind.Ptr)
+            {
+                item.Role = ParamRole.InOut;
+                return ElementRefusal(new TypeId(type.A), false);
+            }
+
+            if (set.Has("ann.text") && type.Kind == TypeKind.Ptr)
+            {
+                item.Role = ParamRole.Text;
+                return set.Integer("ann.text", "depth") is { } depth && depth > 0 ? ReasonRawPointer : null;
+            }
+
+            item.Bool = set.Has("ann.bool");
+            if (set.TypeArgument("ann.enum", "type") is { } enumType)
+            {
+                item.EnumKey = EnumKeyOf(enumType);
+            }
+            else if (set.TypeArgument("ann.flags", "type") is { } flagsType)
+            {
+                item.EnumKey = EnumKeyOf(flagsType);
+                item.EnumFlags = true;
+            }
+
+            item.Default = set.Argument("ann.default", "value");
+            if (type.Kind == TypeKind.Ptr)
+            {
+                int owner = OwnerOfPointer(parameter.Type);
+                if (owner >= 0)
+                {
+                    item.Owner = owner;
+                    return null;
+                }
+
+                if (module.Types[type.A].Kind == TypeKind.Struct && new AnnotationSet(module, module.Structs[module.Types[type.A].A].Attributes).Has("ann.tag"))
+                {
+                    return ReasonTag;
+                }
+
+                return ReasonRawPointer;
+            }
+
+            return null;
+        }
+
+        private string? ElementRefusal(TypeId element, bool text, bool sequence = false)
+        {
+            TypeNode node = module.Types[element.Index];
+            if (text && node.Kind is TypeKind.CChar or TypeKind.U8 or TypeKind.I8 or TypeKind.CUChar or TypeKind.CSChar)
+            {
+                return null;
+            }
+
+            if (node.Kind == TypeKind.Void)
+            {
+                return sequence ? null : ReasonRawPointer;
+            }
+
+            return node.Kind is TypeKind.Ptr or TypeKind.Fn ? ReasonRawPointer : null;
+        }
+
+        private string EnumKeyOf(TypeId type)
+        {
+            TypeNode node = module.Types[type.Index];
+            return node.Kind == TypeKind.Enum ? module.Text(module.Enums[node.A].Key) : string.Empty;
+        }
+
+        private int Sibling(FunctionDecl function, ConstNode? argument)
+        {
+            if (argument is not { } node)
+            {
+                return ParamShape.None;
+            }
+
+            if (node.Kind == ConstKind.Int)
+            {
+                return (int)node.Value < function.Params.Count ? (int)node.Value : ParamShape.None;
+            }
+
+            if (node.Kind != ConstKind.Bytes)
+            {
+                return ParamShape.None;
+            }
+
+            string name = System.Text.Encoding.UTF8.GetString(module.Bytes[node.Bytes.Index]);
+            for (int i = 0; i < function.Params.Count; i++)
+            {
+                if (module.Text(module.Params[function.Params.Start + i].Name) == name)
+                {
+                    return i;
+                }
+            }
+
+            return ParamShape.None;
+        }
+
+        private void ShapeReturn(FunctionDecl function, AnnotationSet attributes, ref FunctionShape shape)
+        {
+            TypeNode type = module.Types[function.Return.Index];
+            shape.ReturnOptional = attributes.Has("ann.optional");
+            int status = StatusOf(function, attributes, ref shape);
+            if (status >= 0)
+            {
+                shape.Return = ReturnRole.Status;
+                shape.Status = status;
+                return;
+            }
+
+            if (type.Kind == TypeKind.Void || type.Kind == TypeKind.NoReturn)
+            {
+                shape.Return = ReturnRole.Void;
+                return;
+            }
+
+            if (type.Kind == TypeKind.Ptr)
+            {
+                int owner = attributes.Has("ann.owned") ? OwnerOfPointer(function.Return) : ParamShape.None;
+                if (owner >= 0)
+                {
+                    shape.Return = ReturnRole.Owned;
+                    shape.ReturnOwner = owner;
+                    return;
+                }
+
+                if (attributes.Has("ann.text"))
+                {
+                    shape.Return = ReturnRole.Text;
+                    return;
+                }
+
+                Refuse(ref shape, ReasonRawPointer);
+                return;
+            }
+
+            if (type.Kind is TypeKind.Fn)
+            {
+                Refuse(ref shape, ReasonRawPointer);
+                return;
+            }
+
+            if (attributes.Has("ann.bool"))
+            {
+                shape.Return = ReturnRole.Bool;
+                return;
+            }
+
+            if (attributes.TypeArgument("ann.enum", "type") is { } enumType)
+            {
+                shape.Return = ReturnRole.Enum;
+                shape.ReturnEnumKey = EnumKeyOf(enumType);
+                return;
+            }
+
+            if (attributes.TypeArgument("ann.flags", "type") is { } flagsType)
+            {
+                shape.Return = ReturnRole.Enum;
+                shape.ReturnEnumKey = EnumKeyOf(flagsType);
+                shape.ReturnEnumFlags = true;
+                return;
+            }
+
+            shape.Return = ReturnRole.Plain;
+        }
+
+        private static void Refuse(ref FunctionShape shape, string reason)
+        {
+            if (shape.Refusal.Length == 0)
+            {
+                shape.Refusal = reason;
+            }
+        }
+
+        private int StatusOf(FunctionDecl function, AnnotationSet attributes, ref FunctionShape shape)
+        {
+            AnnotationSet source = attributes;
+            if (!attributes.Has("ann.status"))
+            {
+                TypeNode returned = module.Types[function.Return.Index];
+                if (returned.Kind != TypeKind.Enum)
+                {
+                    return FunctionShape.None;
+                }
+
+                source = new AnnotationSet(module, module.Enums[returned.A].Attributes);
+                if (!source.Has("ann.status"))
+                {
+                    return FunctionShape.None;
+                }
+            }
+
+            string key;
+            bool fromEnum;
+            TypeId underlying = default;
+            string underlyingC = "int";
+            if (source.TypeArgument("ann.status", "type") is { } enumType && module.Types[enumType.Index].Kind == TypeKind.Enum)
+            {
+                EnumDecl declaration = module.Enums[module.Types[enumType.Index].A];
+                key = module.Text(declaration.Key);
+                fromEnum = true;
+                underlying = declaration.Underlying;
+            }
+            else if (source.Word("ann.status", "type") is { } prefix)
+            {
+                key = prefix;
+                fromEnum = false;
+            }
+            else
+            {
+                return FunctionShape.None;
+            }
+
+            int index = -1;
+            for (int i = 0; i < analysis.StatusTypes.Count; i++)
+            {
+                if (analysis.StatusTypes[i].Key == key && analysis.StatusTypes[i].FromEnum == fromEnum)
+                {
+                    index = i;
+                }
+            }
+
+            if (index < 0)
+            {
+                index = analysis.StatusTypes.Count;
+                analysis.StatusTypes.Add(new StatusType
+                {
+                    Key = key,
+                    FromEnum = fromEnum,
+                    Underlying = underlying,
+                    UnderlyingCType = underlyingC,
+                    Members = [],
+                });
+                _successes.Add([]);
+                _nonNegative.Add(false);
+            }
+
+            StatusType status = analysis.StatusTypes[index];
+            if (source.Integer("ann.status", "mask") is { } mask)
+            {
+                status.HasMask = true;
+                status.Mask = mask;
+            }
+
+            analysis.StatusTypes[index] = status;
+            shape.Successes = [];
+            foreach (ConstNode success in source.Arguments("ann.status", "success"))
+            {
+                if (success.Kind == ConstKind.Bytes)
+                {
+                    string word = System.Text.Encoding.UTF8.GetString(module.Bytes[success.Bytes.Index]);
+                    if (word == SuccessZero)
+                    {
+                        _successes[index].Add(0);
+                        shape.Successes.Add(0);
+                    }
+                    else if (word == SuccessNonNegative)
+                    {
+                        _nonNegative[index] = true;
+                        shape.StatusNonNegative = true;
+                    }
+                }
+                else if (success.Kind == ConstKind.Int)
+                {
+                    _successes[index].Add(success.Value);
+                    shape.Successes.Add(success.Value);
+                }
+            }
+
+            return index;
+        }
+
+        private void FinishStatusTypes()
+        {
+            for (int index = 0; index < analysis.StatusTypes.Count; index++)
+            {
+                StatusType status = analysis.StatusTypes[index];
+                var members = new List<(string CName, Int128 Value, string Name)>();
+                if (status.FromEnum)
+                {
+                    EnumDecl declaration = module.Enums[module.EnumsByKey[status.Key].Index];
+                    for (int i = 0; i < declaration.Members.Count; i++)
+                    {
+                        EnumMember member = module.EnumMembers[declaration.Members.Start + i];
+                        string cName = module.Text(member.Name);
+                        members.Add((cName, member.Value, analysis.MemberName(status.Key, cName)));
+                    }
+
+                    status.Name = analysis.TypeName(status.Key);
+                }
+                else
+                {
+                    foreach (ProjectionConstant constant in _constants)
+                    {
+                        if (constant.Name.StartsWith(status.Key, StringComparison.Ordinal))
+                        {
+                            members.Add((constant.Name, constant.Value, analysis.ConstantName(constant.Name)));
+                            status.UnderlyingCType = constant.CType;
+                        }
+                    }
+
+                    status.Name = analysis.Namespace + "Status";
+                }
+
+                members.Sort((a, b) => a.Value != b.Value ? a.Value.CompareTo(b.Value) : string.CompareOrdinal(a.CName, b.CName));
+                status.ErrorName = status.Name + "Error";
+                foreach ((string cName, Int128 value, string name) in members)
+                {
+                    Int128 matched = status.HasMask ? value & status.Mask : value;
+                    bool success = _successes[index].Contains(matched) || (_nonNegative[index] && matched >= 0);
+                    status.Members.Add(new StatusMember(cName, name, value, success));
+                }
+
+                analysis.StatusTypes[index] = status;
+            }
+        }
+
+        private void RefuseDuplicates()
+        {
+            var seen = new Dictionary<string, string>(StringComparer.Ordinal);
+            for (int i = 0; i < analysis.Functions.Count; i++)
+            {
+                FunctionShape shape = analysis.Functions[i];
+                if (!shape.IsProjected || shape.Release)
+                {
+                    continue;
+                }
+
+                string signature = analysis.FunctionName(shape.Key) + "@" + shape.Receiver.ToString(CultureInfo.InvariantCulture) + "(";
+                foreach (ParamShape item in shape.Params)
+                {
+                    if (item.Role is ParamRole.Receiver or ParamRole.Count or ParamRole.Written)
+                    {
+                        continue;
+                    }
+
+                    signature += item.Type.Index.ToString(CultureInfo.InvariantCulture) + ((int)item.Role).ToString(CultureInfo.InvariantCulture) + ",";
+                }
+
+                if (!seen.TryAdd(signature, shape.Key))
+                {
+                    shape.Refusal = ReasonDuplicate;
+                    analysis.Functions[i] = shape;
+                }
+            }
+        }
+    }
+}

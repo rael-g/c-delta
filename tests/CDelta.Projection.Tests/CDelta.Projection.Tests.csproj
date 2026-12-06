@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\CDelta.Projection\CDelta.Projection.csproj" />
+    <ProjectReference Include="..\..\src\CDelta.Frontend.C\CDelta.Frontend.C.csproj" />
+    <ProjectReference Include="..\..\src\CDelta.Toolchain\CDelta.Toolchain.csproj" />
+    <Compile Include="..\Shared\GoldenFile.cs" Link="GoldenFile.cs" />
+  </ItemGroup>
+
+</Project>

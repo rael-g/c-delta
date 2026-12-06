@@ -1,0 +1,98 @@
+using CDelta.Ir;
+
+namespace CDelta.Projection.Tests;
+
+internal static class Fixtures
+{
+    private const int SqliteMask = 0xff;
+    private const int SqliteRow = 100;
+    private const int SqliteDone = 101;
+
+    public static readonly Fixture Zlib = new(
+        "zlib",
+        "Zlib",
+        ["zlib.h"],
+        ["compress", "crc32", "zlibVersion", "gzopen", "gzclose", "gzread", "gzwrite", "Z_OK", "Z_MEM_ERROR", "Z_BUF_ERROR", "Z_STREAM_ERROR", "Z_ERRNO"],
+        """
+        compress.dest ann.sequence(count: destLen)
+        compress.destLen ann.inout
+        compress.source ann.sequence(count: sourceLen)
+        zlibVersion ann.text
+        crc32.buf ann.sequence(count: len)
+        gzopen ann.owned(release: gzclose) ann.optional
+        gzopen.0 ann.text
+        gzopen.1 ann.text
+        gzread.buf ann.sequence(count: len)
+        gzwrite.buf ann.sequence(count: len)
+        """,
+        """
+        prefix Z_
+        name gzFile_s GzFile
+        """,
+        module =>
+        {
+            Imports.Status(module, "compress", "Z_");
+            Imports.Status(module, "gzclose", "Z_");
+        });
+
+    public static readonly Fixture Sqlite = new(
+        "sqlite3",
+        "Sqlite",
+        ["sqlite3.h"],
+        [
+            "sqlite3_open", "sqlite3_close", "sqlite3_exec", "sqlite3_errmsg", "sqlite3_prepare_v2", "sqlite3_step", "sqlite3_finalize",
+            "sqlite3_column_int", "sqlite3_column_text", "sqlite3_changes", "sqlite3_libversion", "sqlite3_mprintf",
+            "SQLITE_OK", "SQLITE_ERROR", "SQLITE_BUSY", "SQLITE_MISUSE", "SQLITE_ROW", "SQLITE_DONE",
+        ],
+        """
+        sqlite3_open.ppDb ann.out(when: always) ann.owned(release: sqlite3_close)
+        sqlite3_open.filename ann.text
+        sqlite3_close.0 ann.consumes
+        sqlite3_prepare_v2.zSql ann.sequence(count: nByte) ann.text
+        sqlite3_prepare_v2.ppStmt ann.out ann.owned(release: sqlite3_finalize)
+        sqlite3_errmsg ann.text ann.borrowed(scope: next, param: 0)
+        sqlite3_exec.sql ann.text
+        sqlite3_exec.callback ann.stop(when: nonzero)
+        sqlite3_exec.3 ann.context(callback: callback, index: 0, scope: call)
+        sqlite3_column_text ann.text ann.optional
+        sqlite3_libversion ann.text
+        """,
+        """
+        prefix sqlite3_ SQLITE_
+        name sqlite3 Database
+        name sqlite3_stmt Statement
+        free sqlite3_libversion
+        """,
+        module =>
+        {
+            Imports.Status(module, "sqlite3_open", "SQLITE_", SqliteMask);
+            Imports.Status(module, "sqlite3_close", "SQLITE_", SqliteMask);
+            Imports.Status(module, "sqlite3_exec", "SQLITE_", SqliteMask);
+            Imports.Status(module, "sqlite3_prepare_v2", "SQLITE_", SqliteMask);
+            Imports.Status(module, "sqlite3_step", "SQLITE_", SqliteMask, SqliteRow, SqliteDone);
+            Imports.Status(module, "sqlite3_finalize", "SQLITE_", SqliteMask);
+        });
+
+    public static readonly Fixture Vulkan = new(
+        "vulkan",
+        "Vulkan",
+        ["vulkan/vulkan_core.h"],
+        ["vkEnumerateInstanceExtensionProperties", "vkEnumerateInstanceVersion", "vkCreateInstance", "vkDestroyInstance", "vkEnumeratePhysicalDevices", "VkQueueFlagBits", "VkResult"],
+        """
+        VkResult ann.status(type: VkResult, success: VK_SUCCESS, success: VK_INCOMPLETE)
+        vkEnumerateInstanceExtensionProperties ann.enumerate(count: pPropertyCount, items: pProperties, incomplete: VK_INCOMPLETE)
+        vkEnumerateInstanceExtensionProperties.pLayerName ann.text ann.optional
+        vkEnumerateInstanceVersion.pApiVersion ann.out
+        vkCreateInstance.pInstance ann.out ann.owned(release: vkDestroyInstance)
+        vkEnumeratePhysicalDevices ann.enumerate(count: pPhysicalDeviceCount, items: pPhysicalDevices, incomplete: VK_INCOMPLETE)
+        VkQueueFlagBits ann.flags(type: VkQueueFlagBits)
+        VkInstanceCreateInfo ann.tag(value: VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO)
+        """,
+        """
+        prefix VK_ Vk vk
+        name VkInstance_T Instance
+        """,
+        _ => { });
+
+    public static readonly Fixture[] All = [Zlib, Sqlite, Vulkan];
+}
