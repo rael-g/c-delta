@@ -117,8 +117,9 @@ archive holds one directory of the same name, with:
 
 The binaries in the archive are stripped of their debug information. Next to the archive, not in it,
 are `<PackageName>.symbols` and the output as built, with its debug information, under its own name,
-and its `.dSYM` on macOS, so a report sent back is resolved with `cdc symbolize --output` on that directory from what the
-publisher kept. A package linked as `System` is the system's to license, and has no entry.
+and its `.dSYM` on macOS, so a report sent back is resolved with `cdc symbolize --output` on that
+directory from what the publisher kept. A package linked as `System` is the system's to license, and
+has no entry.
 
 ### Outputs and intermediate files
 
