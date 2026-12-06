@@ -24,6 +24,7 @@ static unsafe class Program
         byte letter = (byte)'A';
         int viaSlot = table.length(&table, "four");
         int viaHeader = "three".Bytes.Length;
-        return viaSlot + viaHeader + table.first(&table, &letter) + (int)wide.value;
+        int viaC = S.slot_call_length(&table, "four") + S.slot_call_first(&table, &letter);
+        return viaSlot + viaHeader + table.first(&table, &letter) + (int)wide.value + viaC;
     }
 }

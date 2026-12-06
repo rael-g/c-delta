@@ -250,6 +250,11 @@ public static class CBackend
         }
 
         text.Append('\n').Append(prototypes);
+        if (state.Adapters.Count > 0)
+        {
+            text.Append('\n').Append(string.Join("\n", state.Adapters.Values));
+        }
+
         if (module.Impls.Count > 0)
         {
             text.Append('\n').Append(DispatchTables(module, names));

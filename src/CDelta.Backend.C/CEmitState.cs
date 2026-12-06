@@ -28,5 +28,7 @@ internal sealed class CEmitState
 
     public SortedSet<int> ErrorToEnums { get; } = [];
 
+    public SortedDictionary<string, string> Adapters { get; } = new(StringComparer.Ordinal);
+
     public bool HasEntry { get; set; }
 }

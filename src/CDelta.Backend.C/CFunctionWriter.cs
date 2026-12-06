@@ -415,45 +415,16 @@ internal sealed partial class CFunctionWriter(
         return place.Projections.Count > 1 && _body.Projections[place.Projections.Start + place.Projections.Count - 1].Kind == ProjectionKind.Index;
     }
 
+    private string? AdapterOf(Rvalue rvalue)
+    {
+        Operand operand = _body.Operands[rvalue.A.Index];
+        return operand.Kind == OperandKind.FnRef && module.Types[rvalue.Type.Index].Kind == TypeKind.Fn
+            ? CAdapters.Reach(module, names, state, new FunctionId(operand.A), rvalue.Type)
+            : null;
+    }
+
     private bool CrossesFunctionAndObject(OperandId source, TypeId target) =>
         (module.Types[IrTyper.OfOperand(module, _body, source).Index].Kind == TypeKind.Fn) != (module.Types[target.Index].Kind == TypeKind.Fn);
-
-    private string UseText(PlaceId destinationPlace, OperandId source, string destination, string cType)
-    {
-        string value = OperandText(source);
-        if (IsImportedFunctionField(destinationPlace))
-        {
-            return "(__typeof__(" + destination + "))" + value;
-        }
-
-        Operand operand = _body.Operands[source.Index];
-        return operand.Kind == OperandKind.Copy && IsImportedFunctionField(new PlaceId(operand.A)) ? "(" + cType + ")" + value : value;
-    }
-
-    private bool IsImportedFunctionField(PlaceId id)
-    {
-        Place place = _body.Places[id.Index];
-        if (place.Projections.Count == 0 || module.Types[IrTyper.OfPlace(module, _body, id).Index].Kind != TypeKind.Fn)
-        {
-            return false;
-        }
-
-        TypeId current = place.Base switch
-        {
-            PlaceBase.Local => _body.Locals[place.Id].Type,
-            PlaceBase.Global => module.Globals[place.Id].Type,
-            _ => IrTyper.Pointee(module, _body.Locals[place.Id].Type),
-        };
-        for (int i = 0; i < place.Projections.Count - 1; i++)
-        {
-            current = IrTyper.Project(module, current, _body.Projections[place.Projections.Start + i]);
-        }
-
-        Projection last = _body.Projections[place.Projections.Start + place.Projections.Count - 1];
-        return last.Kind == ProjectionKind.Field
-            && module.Types[current.Index].Kind == TypeKind.Struct
-            && module.Structs[module.Types[current.Index].A].Origin.Kind == OriginKind.CHeader;
-    }
 
     private bool EndsInImportedArray(PlaceId id)
     {
@@ -721,7 +692,7 @@ internal sealed partial class CFunctionWriter(
         switch (rvalue.Kind)
         {
             case RvalueKind.Use:
-                Statement(destination + " = " + UseText(statement.Place, rvalue.A, destination, cType) + ";");
+                Statement(destination + " = " + OperandText(rvalue.A) + ";");
                 break;
             case RvalueKind.Call:
                 Statement(destination + " = " + CallText(rvalue) + ";");
@@ -889,7 +860,7 @@ internal sealed partial class CFunctionWriter(
             }
 
             text.Append(first ? string.Empty : ", ").Append('.').Append(fieldNames[i]).Append(" = ")
-                .Append(CConstants.ImportedFunctionField(module, names, node, declaration, i) + OperandText(_body.Args[rvalue.Args.Start + i]));
+                .Append(OperandText(_body.Args[rvalue.Args.Start + i]));
             first = false;
         }
 
@@ -1163,6 +1134,9 @@ internal sealed partial class CFunctionWriter(
         string a = OperandText(rvalue.A);
         switch (kind)
         {
+            case CastKind.PtrPtr when AdapterOf(rvalue) is { } adapter:
+                Statement(destination + " = " + adapter + ";");
+                return;
             case CastKind.PtrPtr when CrossesFunctionAndObject(rvalue.A, rvalue.Type):
                 Statement(destination + " = (" + cType + ")(uintptr_t)" + a + ";");
                 return;

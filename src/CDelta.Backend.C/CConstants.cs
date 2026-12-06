@@ -58,17 +58,6 @@ internal static class CConstants
         return "{ " + string.Join(", ", module.TypeLists[constant.Items.Index].Select(item => Initializer(module, names, new ConstId(item)))) + " }";
     }
 
-    public static string ImportedFunctionField(Module module, CNames names, TypeNode owner, StructDecl declaration, int field)
-    {
-        if (declaration.Origin.Kind != OriginKind.CHeader || module.Types[module.Fields[declaration.Fields.Start + field].Type.Index].Kind != TypeKind.Fn)
-        {
-            return string.Empty;
-        }
-
-        string structName = names.Struct(new StructId(owner.A));
-        return "(__typeof__(((" + structName + "*)0)->" + CStructWriter.FieldNames(module, declaration)[field] + "))";
-    }
-
     public static string Initializer(Module module, CNames names, ConstId id)
     {
         ConstNode constant = module.Constants[id.Index];
@@ -144,7 +133,7 @@ internal static class CConstants
                         string value = ImportedArrayField(module, declaration, i) ? FlatArray(module, names, new ConstId(items[i]))
                             : Initializer(module, names, new ConstId(items[i]));
                         text.Append(first ? string.Empty : ", ").Append('.').Append(fieldNames[i]).Append(" = ")
-                            .Append(ImportedFunctionField(module, names, node, declaration, i) + value);
+                            .Append(value);
                         first = false;
                     }
 
