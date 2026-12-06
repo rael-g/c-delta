@@ -49,6 +49,8 @@ decisions.
 | `Microsoft.CodeAnalysis.CSharp` | 5.0.x, the line whose newest language version is C# 14 | `Frontend.CSharp`, `Frontend.CSharp.Rules` (with `PrivateAssets=all`), their tests |
 | `ClangSharp` and its `libClangSharp.runtime.*` and `libclang.runtime.*` packages for `linux-x64`, `linux-arm64`, `win-x64`, `osx-arm64` | the newest stable major, all of the same version | `Frontend.C` |
 | `xunit.v3`, `xunit.runner.visualstudio`, `Microsoft.NET.Test.Sdk` | newest stable | tests |
+| `coverlet.collector` | newest stable | tests, for [Coverage](#coverage) |
+| `dotnet-reportgenerator-globaltool`, a local tool in `.config/dotnet-tools.json` | newest stable | [Coverage](#coverage) |
 
 No other package is added without a decision. In particular there is no command line library (the
 `cdc` parser is written by hand in `CDelta.Cli`), no MSBuild package (the SDK runs `cdc` through
@@ -227,10 +229,10 @@ with no threshold: it shows untested code, it does not gate a level.
 
 - The compiler: every test project runs with the code coverage collector of `dotnet test`, and
   the report generator, a local tool pinned in `.config/dotnet-tools.json`, merges the results.
-- CΔ code: the conformance cases and the tests of `lib/std` run in `Debug` on `x86_64-linux-gnu`
-  under `kcov`, which reads the line table of the program; since the C backend writes `#line`
-  directives ([backend-c.md](backend-c.md)), lines are counted in the `.cs` sources, and generated
-  C is filtered out.
+- CΔ code: the conformance cases run in `Debug` on `x86_64-linux-gnu` under `kcov`, which reads
+  the line table of the program; since the C backend writes `#line` directives
+  ([backend-c.md](backend-c.md)), lines are counted in the `.cs` sources. Only the lines of
+  `lib/std` count, so neither the cases themselves nor generated C inflate the figure.
 
 ## CI
 
