@@ -1182,6 +1182,32 @@ into hot reload builds, so a normal build carries no runtime. Code signing that 
 code, as on iOS and consoles, rules those platforms out. Hot reload is an arc of its own in M12,
 which the KernelEngine arc uses.
 
+**D273. The `gcc` provider builds for other targets than the host.** A cross `gcc` is found by
+`CDELTA_GCC_<TARGET>`, then `<triple>-gcc` on `PATH`, after `clang` with a sysroot in the `auto`
+order of a foreign target. The cross compilers of distributions and the GCC based toolchains of
+vendors, embedded boards and homebrew consoles then build CΔ as they are, and a toolchain pack built
+on GCC, such as the Arm GNU toolchain, is one case of it.
+
+**D274. Zig is not a provider of CΔ.** D108 took `zig cc` for the C libraries of every target in one
+download; with cross `gcc` (D273), `clang` with sysroots and toolchain packs of Linux sysroots,
+llvm-mingw and wasi-sdk, every target but one keeps a cross toolchain made of real C compilers, and
+CΔ depends on one foreign tool fewer. The one lost is `aarch64-macos-none` from another host, since
+the SDK of its system cannot be redistributed: it builds on macOS. The `zig` provider is removed
+only once every tier 1 target builds and passes without it, so no target stops working on the way.
+
+**D275. A target is a triple and a toolchain, and its facts come from the toolchain.** The table of
+targets in the compiler held, per triple, the sizes and rules its layouts need, so a triple outside
+it was refused. Those facts are what a C compiler already declares: `-dM -E` gives the size of a
+pointer and of `long`, the type of `wchar_t`, the signedness of `char` and the presence of
+`__int128` and `_Float16`, and a probe compiled for the target and read back gives the rest, with
+nothing run on the target. Any triple whose architecture the compiler knows is accepted, with its
+facts read once from its toolchain and cached; its system selects the platform layer of the std,
+and a system with none is `freestanding`. The toolchain comes from a provider, from project
+properties that name the compiler, its dialect (`gcc`, `clang` or `msvc`), a sysroot and flags,
+or from a CMake toolchain file, which CMake itself evaluates, so the toolchains the ecosystem
+already ships, those of console SDKs included, serve CΔ unchanged. The listed targets become the
+targets tested per tier, and the old table the facts their probes must give.
+
 ## Repository
 
 **D201. Documents and code are in English.**

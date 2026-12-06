@@ -400,10 +400,18 @@ under one second on the CI machine; every stress program stays within its budget
 
 - The MSVC provider, with the module definition file of `Dynamic` linkage on `msvc`.
 - Toolchain packs with `cdc toolchain install` (D108, D163).
+- The `gcc` provider for other targets than the host (D273).
+- Targets read from their toolchain (D275): any triple whose architecture the compiler knows, its
+  facts read from the compiler; a toolchain from a provider, from project properties, or from a
+  CMake toolchain file.
+- Cross compilation without Zig (D274): Linux sysroot packs and llvm-mingw, then the `zig`
+  provider removed.
 - Cross compilation to every tier 2 target, and tier 2 runners.
 
 Accepted when: the conformance suite and the toolchain differential test pass on MSVC; every tier
-2 target builds the conformance suite and passes it where a runner exists.
+2 target builds the conformance suite and passes it where a runner exists; every tier 1 target
+builds and passes it with no Zig installed; the facts read for every listed target equal the ones
+the compiler held before D275; and a target outside that list builds from a CMake toolchain file.
 
 ### Tooling
 
