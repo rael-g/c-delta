@@ -833,10 +833,13 @@ internal sealed class ProjectionEmitter(ProjectionAnalysis analysis, ProjectionW
         }
         else
         {
+            _helperText.Append('\n').Append(Indent).Append(Indent).Append("private struct TextView\n").Append(Indent).Append(Indent).Append("{\n");
+            _helperText.Append(Indent).Append(Indent).Append(Indent).Append("public byte* Pointer;\n").Append(Indent).Append(Indent).Append(Indent).Append("public int Length;\n").Append(Indent).Append(Indent).Append("}\n");
             _helperText.Append('\n').Append(Indent).Append(Indent).Append("internal static string ToText(byte* pointer)\n").Append(Indent).Append(Indent).Append("{\n");
-            _helperText.Append(Indent).Append(Indent).Append(Indent).Append("if (pointer == null || !Text.FromUtf8(new CString { Pointer = pointer }.AsSpan()).TryGet(out string value, out _))\n").Append(Indent).Append(Indent).Append(Indent).Append("{\n");
+            _helperText.Append(Indent).Append(Indent).Append(Indent).Append("if (pointer == null)\n").Append(Indent).Append(Indent).Append(Indent).Append("{\n");
             _helperText.Append(Indent).Append(Indent).Append(Indent).Append(Indent).Append("return \"\";\n").Append(Indent).Append(Indent).Append(Indent).Append("}\n\n");
-            _helperText.Append(Indent).Append(Indent).Append(Indent).Append("return value;\n").Append(Indent).Append(Indent).Append("}\n");
+            _helperText.Append(Indent).Append(Indent).Append(Indent).Append("var view = new TextView { Pointer = pointer, Length = new CString { Pointer = pointer }.AsSpan().Length };\n");
+            _helperText.Append(Indent).Append(Indent).Append(Indent).Append("return *(string*)&view;\n").Append(Indent).Append(Indent).Append("}\n");
         }
 
         return name;

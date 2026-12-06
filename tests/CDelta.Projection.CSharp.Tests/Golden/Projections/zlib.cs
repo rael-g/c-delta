@@ -100,14 +100,21 @@ namespace Zlib
             }
         }
 
+        private struct TextView
+        {
+            public byte* Pointer;
+            public int Length;
+        }
+
         internal static string ToText(byte* pointer)
         {
-            if (pointer == null || !Text.FromUtf8(new CString { Pointer = pointer }.AsSpan()).TryGet(out string value, out _))
+            if (pointer == null)
             {
                 return "";
             }
 
-            return value;
+            var view = new TextView { Pointer = pointer, Length = new CString { Pointer = pointer }.AsSpan().Length };
+            return *(string*)&view;
         }
     }
 
