@@ -90,10 +90,14 @@ project they test with `.Tests`.
 
 ### The std project
 
-`lib/std/CDelta.Std.csproj` is a CΔ project: before M7 it imports `sdk/CDelta.Sdk/Sdk/Sdk.props`
-and `Sdk.targets` directly by path, after M7 it uses `CDelta.Sdk`. Its assembly name is `Std`.
-The driver adds it to every build as an implicit dependency of every package; unused std code is
-never compiled to C because only reachable code is lowered.
+`lib/std/CDelta.Std.csproj` gives Roslyn and the IDE the reference assembly `CDelta.Std` of the
+std. The driver compiles the std's sources into every build as the implicit package `CDelta.Std`,
+a dependency of every package; unused std code is never compiled to C because only reachable code
+is lowered.
+
+`cdc test lib/std/CDelta.Std.csproj` tests the std: a root project in the std's own directory is
+the std, built as the root package with its tests and with no implicit `CDelta.Std` beside it, so
+its name does not clash with itself.
 
 ### Where `cdc` finds its files
 
