@@ -34,8 +34,9 @@ grep -q 'app-2.1.0-x86_64-windows-gnu/app.exe' "$work/zip.listing"
 $CDC publish app/app.csproj --target aarch64-macos-none -o "$work/macos"
 test -d "$work/macos/app.dSYM"
 test -f "$work/macos/app.symbols"
-tar -tf "$work/macos/"app-2.1.0-aarch64-macos-none.* | grep -q 'app-2.1.0-aarch64-macos-none/app$'
-! tar -tf "$work/macos/"app-2.1.0-aarch64-macos-none.* | grep -q 'dSYM'
+tar -tf "$work/macos/"app-2.1.0-aarch64-macos-none.* > "$work/macos.listing"
+grep -q 'app-2.1.0-aarch64-macos-none/app$' "$work/macos.listing"
+! grep -q 'dSYM' "$work/macos.listing"
 
 $CDC publish base/base.csproj --target x86_64-linux-gnu -o "$work/library"
 tar -tzf "$work/library/base-1.0.0-x86_64-linux-gnu.tar.gz" > "$work/listing"
