@@ -1384,23 +1384,25 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
             return Emit(targetType, _f.Cast(CastKind.FloatInt, ModeOf(conversion), operand, targetType), span);
         }
 
-        if (sourceKind == TypeKind.Ptr && targetKind == TypeKind.Ptr)
+        if (IsPointerLike(sourceKind) && IsPointerLike(targetKind))
         {
             return Emit(targetType, _f.Cast(CastKind.PtrPtr, ArithMode.Default, operand, targetType), span);
         }
 
-        if (sourceKind == TypeKind.Ptr && IrTypes.IsInteger(targetKind))
+        if (IsPointerLike(sourceKind) && IrTypes.IsInteger(targetKind))
         {
             return Emit(targetType, _f.Cast(CastKind.PtrInt, ArithMode.Default, operand, targetType), span);
         }
 
-        if (IrTypes.IsInteger(sourceKind) && targetKind == TypeKind.Ptr)
+        if (IrTypes.IsInteger(sourceKind) && IsPointerLike(targetKind))
         {
             return Emit(targetType, _f.Cast(CastKind.IntPtr, ArithMode.Default, operand, targetType), span);
         }
 
         throw new UnsupportedConstructException("the conversion from " + source.ToDisplayString() + " to " + target.ToDisplayString() + " is not supported yet", location);
     }
+
+    private static bool IsPointerLike(TypeKind kind) => kind is TypeKind.Ptr or TypeKind.Fn;
 
     private OperandId LowerEnumConversion(OperandId operand, TypeId sourceType, TypeId targetType, IConversionOperation conversion, SourceSpan span)
     {

@@ -364,6 +364,7 @@ internal sealed partial class CFunctionWriter(
         Place place = _body.Places[id.Index];
         string text;
         TypeId current;
+        bool importedArray = false;
         switch (place.Base)
         {
             case PlaceBase.Local:
@@ -387,21 +388,96 @@ internal sealed partial class CFunctionWriter(
             {
                 StructDecl declaration = module.Structs[module.Types[current.Index].A];
                 text += "." + CStructWriter.FieldNames(module, declaration)[projection.Value];
+                importedArray = declaration.Origin.Kind == OriginKind.CHeader
+                    && module.Types[IrTyper.Project(module, current, projection).Index].Kind == TypeKind.Array;
             }
             else if (projection.Kind == ProjectionKind.Payload)
             {
                 text += module.Types[current.Index].Kind == TypeKind.Union ? ".payload.m" + projection.Value : ".value";
+                importedArray = false;
             }
             else
             {
                 string index = OperandText(new OperandId(projection.Value));
-                text += module.Types[current.Index].Kind == TypeKind.Array ? ".e[" + index + "]" : ".ptr[" + index + "]";
+                text += module.Types[current.Index].Kind == TypeKind.Array ? (importedArray ? "[" : ".e[") + index + "]" : ".ptr[" + index + "]";
+                importedArray = false;
             }
 
             current = IrTyper.Project(module, current, projection);
         }
 
         return text;
+    }
+
+    private bool IsElementPlace(PlaceId id)
+    {
+        Place place = _body.Places[id.Index];
+        return place.Projections.Count > 1 && _body.Projections[place.Projections.Start + place.Projections.Count - 1].Kind == ProjectionKind.Index;
+    }
+
+    private bool CrossesFunctionAndObject(OperandId source, TypeId target) =>
+        (module.Types[IrTyper.OfOperand(module, _body, source).Index].Kind == TypeKind.Fn) != (module.Types[target.Index].Kind == TypeKind.Fn);
+
+    private string UseText(PlaceId destinationPlace, OperandId source, string destination, string cType)
+    {
+        string value = OperandText(source);
+        if (IsImportedFunctionField(destinationPlace))
+        {
+            return "(__typeof__(" + destination + "))" + value;
+        }
+
+        Operand operand = _body.Operands[source.Index];
+        return operand.Kind == OperandKind.Copy && IsImportedFunctionField(new PlaceId(operand.A)) ? "(" + cType + ")" + value : value;
+    }
+
+    private bool IsImportedFunctionField(PlaceId id)
+    {
+        Place place = _body.Places[id.Index];
+        if (place.Projections.Count == 0 || module.Types[IrTyper.OfPlace(module, _body, id).Index].Kind != TypeKind.Fn)
+        {
+            return false;
+        }
+
+        TypeId current = place.Base switch
+        {
+            PlaceBase.Local => _body.Locals[place.Id].Type,
+            PlaceBase.Global => module.Globals[place.Id].Type,
+            _ => IrTyper.Pointee(module, _body.Locals[place.Id].Type),
+        };
+        for (int i = 0; i < place.Projections.Count - 1; i++)
+        {
+            current = IrTyper.Project(module, current, _body.Projections[place.Projections.Start + i]);
+        }
+
+        Projection last = _body.Projections[place.Projections.Start + place.Projections.Count - 1];
+        return last.Kind == ProjectionKind.Field
+            && module.Types[current.Index].Kind == TypeKind.Struct
+            && module.Structs[module.Types[current.Index].A].Origin.Kind == OriginKind.CHeader;
+    }
+
+    private bool EndsInImportedArray(PlaceId id)
+    {
+        Place place = _body.Places[id.Index];
+        if (place.Projections.Count == 0)
+        {
+            return false;
+        }
+
+        TypeId current = place.Base switch
+        {
+            PlaceBase.Local => _body.Locals[place.Id].Type,
+            PlaceBase.Global => module.Globals[place.Id].Type,
+            _ => IrTyper.Pointee(module, _body.Locals[place.Id].Type),
+        };
+        for (int i = 0; i < place.Projections.Count - 1; i++)
+        {
+            current = IrTyper.Project(module, current, _body.Projections[place.Projections.Start + i]);
+        }
+
+        Projection last = _body.Projections[place.Projections.Start + place.Projections.Count - 1];
+        return last.Kind == ProjectionKind.Field
+            && module.Types[current.Index].Kind == TypeKind.Struct
+            && module.Structs[module.Types[current.Index].A].Origin.Kind == OriginKind.CHeader;
     }
 
     private string OperandText(OperandId id)
@@ -563,8 +639,9 @@ internal sealed partial class CFunctionWriter(
             }
 
             OperandId argument = _body.Args[rvalue.Args.Start + i];
-            bool castToVoid = imported && module.Types[IrTyper.OfOperand(module, _body, argument).Index].Kind is TypeKind.Ptr or TypeKind.Fn;
-            text.Append(castToVoid ? "(void*)(" + OperandText(argument) + ")" : OperandText(argument));
+            TypeKind argumentKind = module.Types[IrTyper.OfOperand(module, _body, argument).Index].Kind;
+            bool castToVoid = imported && argumentKind is TypeKind.Ptr or TypeKind.Fn;
+            text.Append(castToVoid ? "(void*)" + (argumentKind == TypeKind.Fn ? "(uintptr_t)" : string.Empty) + "(" + OperandText(argument) + ")" : OperandText(argument));
         }
 
         if (!macro)
@@ -644,13 +721,13 @@ internal sealed partial class CFunctionWriter(
         switch (rvalue.Kind)
         {
             case RvalueKind.Use:
-                Statement(destination + " = " + OperandText(rvalue.A) + ";");
+                Statement(destination + " = " + UseText(statement.Place, rvalue.A, destination, cType) + ";");
                 break;
             case RvalueKind.Call:
                 Statement(destination + " = " + CallText(rvalue) + ";");
                 break;
             case RvalueKind.Addr:
-                Statement(destination + " = &" + Place(rvalue.Place) + ";");
+                Statement(destination + " = " + (IsElementPlace(rvalue.Place) ? "(" + cType + ")" : string.Empty) + "&" + Place(rvalue.Place) + ";");
                 break;
             case RvalueKind.Aggregate:
                 Statement(destination + " = " + AggregateText(rvalue, cType) + ";");
@@ -761,7 +838,7 @@ internal sealed partial class CFunctionWriter(
     private void WriteSlice(Rvalue rvalue, string destination, string cType)
     {
         TypeId container = IrTyper.OfPlace(module, _body, rvalue.Place);
-        string baseText = Place(rvalue.Place) + (module.Types[container.Index].Kind == TypeKind.Array ? ".e" : ".ptr");
+        string baseText = Place(rvalue.Place) + (module.Types[container.Index].Kind == TypeKind.Array ? (EndsInImportedArray(rvalue.Place) ? string.Empty : ".e") : ".ptr");
         string start = OperandText(rvalue.A);
         Statement(destination + " = (" + cType + "){ " + start + " == 0 ? " + baseText + " : " + baseText + " + " + start + ", "
             + "(int32_t)(" + OperandText(rvalue.B) + " - " + start + ") };");
@@ -812,7 +889,7 @@ internal sealed partial class CFunctionWriter(
             }
 
             text.Append(first ? string.Empty : ", ").Append('.').Append(fieldNames[i]).Append(" = ")
-                .Append(OperandText(_body.Args[rvalue.Args.Start + i]));
+                .Append(CConstants.ImportedFunctionField(module, names, node, declaration, i) + OperandText(_body.Args[rvalue.Args.Start + i]));
             first = false;
         }
 
@@ -1086,6 +1163,9 @@ internal sealed partial class CFunctionWriter(
         string a = OperandText(rvalue.A);
         switch (kind)
         {
+            case CastKind.PtrPtr when CrossesFunctionAndObject(rvalue.A, rvalue.Type):
+                Statement(destination + " = (" + cType + ")(uintptr_t)" + a + ";");
+                return;
             case CastKind.PtrPtr:
             case CastKind.PtrInt:
             case CastKind.IntPtr:
