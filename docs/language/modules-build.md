@@ -413,7 +413,9 @@ static class ParseTests
   when there are no tests or the filter matches none, `1` for compile errors or a failed or not run
   test, and `2` for an invalid invocation.
 - `[Test(Panics = "text")]` passes only when the test panics with a message containing the text.
-  Where tests share one process it is reported as skipped.
+  Where tests share one process it is not run, since its panic would stop the others: its line is
+  `skip <name>`, the summary adds `, <k> skipped`, and a skipped test does not change the exit
+  code.
 - `Assert` of `Std.Testing` keeps the names of xUnit: `True`, `False`, `Equal`, `NotEqual`, `Null`
   and `NotNull` on optionals, `Error` with the expected error, and `Ok`, which gives the value. An
   assertion does not panic: it writes what failed to standard error, with the values formatted by
@@ -431,8 +433,13 @@ static class ParseTests
   test passes.
 - A reference with `Test="true"`, of any of the four kinds, is bound by Roslyn in every build, so
   tests beside the code can use it, but its C sources, link inputs and native libraries reach only
-  test builds, and the packages that depend on this one never see it. A use of it from code
-  reached by a non-test build is `CD0014`.
+  test builds, and the packages that depend on this one never see it: a dependency's own `Test`
+  references are dropped from the graph, and `Pack` leaves them out of the package's dependencies.
+  They apply when that package is the root. A package reached both through a `Test` reference and
+  a normal one is a normal dependency. A call or reference to a CΔ declaration of a `Test` package
+  from code reached by a non-test build is `CD0014`, at that call; a C symbol that only a `Test`
+  reference provides, reached by a non-test build, fails the link as any missing symbol does
+  (`CD0005`).
 - `cdc test --filter <text>` runs the tests whose full name contains the text. `--target t` runs
   them on `t` through the `TestRunner` property; a target with no runner is built and reported as
   not run, which fails the command.
