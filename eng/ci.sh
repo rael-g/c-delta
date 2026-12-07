@@ -26,6 +26,10 @@ tests/e2e/run.sh > "$logs/e2e" 2>&1 &
 cases=$!
 status=0
 dotnet test CDelta.slnx --no-build || status=1
+for project in packages/*/*.csproj; do
+    [[ -e "$project" ]] || continue
+    dotnet artifacts/bin/CDelta.Cli/debug/cdc.dll test "$project" || status=1
+done
 if [[ -n "${CDELTA_FULL:-}" ]]; then
     tests/conformance/run.sh --toolchain-differential || status=1
 fi
