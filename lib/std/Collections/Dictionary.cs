@@ -365,3 +365,289 @@ public unsafe struct Dictionary<TKey, TValue, TComparer> : IDisposable where TCo
         }
     }
 }
+
+internal struct ModuloComparer : IEqualityComparer<int>
+{
+    public int Modulus;
+
+    public bool Equals(int x, int y) => x % Modulus == y % Modulus;
+
+    public int GetHashCode(int obj) => obj % Modulus;
+}
+
+static unsafe class DictionaryTests
+{
+    private const int Room = 65536;
+
+    [Test]
+    static Result NewDictionaryIsEmpty()
+    {
+        byte* storage = stackalloc byte[Room];
+        var backing = new TestAllocator(storage, Room);
+        var table = new Dictionary<int, int, EqualityComparer<int>>(Interface<IAllocator>.Of(ref backing), EqualityComparer<int>.Default);
+        Assert.Equal(0, table.Count()).Try();
+        Assert.False(table.ContainsKey(1)).Try();
+        foreach (var pair in table)
+        {
+            return Assert.True(false);
+        }
+
+        table.Dispose();
+        return Assert.Equal(0, backing.Allocations);
+    }
+
+    [Test]
+    static Result AddStoresAndReportsDuplicates()
+    {
+        byte* storage = stackalloc byte[Room];
+        var backing = new TestAllocator(storage, Room);
+        var table = new Dictionary<int, int, EqualityComparer<int>>(Interface<IAllocator>.Of(ref backing), EqualityComparer<int>.Default);
+        Assert.False(table.Add(1, 10).IsError).Try();
+        Assert.Error(CollectionError.DuplicateKey, table.Add(1, 20)).Try();
+        Assert.Equal(10, table[1]).Try();
+        Assert.Equal(1, table.Count()).Try();
+        table.Dispose();
+        return Assert.Equal(0, backing.Live);
+    }
+
+    [Test]
+    static Result TryAddReportsWhetherItAdded()
+    {
+        byte* storage = stackalloc byte[Room];
+        var backing = new TestAllocator(storage, Room);
+        var table = new Dictionary<int, int, EqualityComparer<int>>(Interface<IAllocator>.Of(ref backing), EqualityComparer<int>.Default);
+        Assert.True(table.TryAdd(1, 10)).Try();
+        Assert.False(table.TryAdd(1, 20)).Try();
+        Assert.Equal(10, table[1]).Try();
+        table.Dispose();
+        return default;
+    }
+
+    [Test]
+    static Result GetValueRefOrAddDefaultAddsAndGivesAReference()
+    {
+        byte* storage = stackalloc byte[Room];
+        var backing = new TestAllocator(storage, Room);
+        var table = new Dictionary<int, int, EqualityComparer<int>>(Interface<IAllocator>.Of(ref backing), EqualityComparer<int>.Default);
+        table.GetValueRefOrAddDefault(7, out bool existed) = 5;
+        Assert.False(existed).Try();
+        table.GetValueRefOrAddDefault(7, out existed) += 1;
+        Assert.True(existed).Try();
+        Assert.Equal(6, table[7]).Try();
+        Assert.Equal(1, table.Count()).Try();
+        table.Dispose();
+        return default;
+    }
+
+    [Test]
+    static Result GetValueRefOrNullRefFindsOrGivesANullReference()
+    {
+        byte* storage = stackalloc byte[Room];
+        var backing = new TestAllocator(storage, Room);
+        var table = new Dictionary<int, int, EqualityComparer<int>>(Interface<IAllocator>.Of(ref backing), EqualityComparer<int>.Default);
+        table.Add(1, 10).Try();
+        ref int found = ref table.GetValueRefOrNullRef(1);
+        Assert.False(Unsafe.IsNullRef(ref found)).Try();
+        found = 11;
+        Assert.Equal(11, table[1]).Try();
+        ref int missing = ref table.GetValueRefOrNullRef(2);
+        Assert.True(Unsafe.IsNullRef(ref missing)).Try();
+        table.Dispose();
+        return default;
+    }
+
+    [Test]
+    static Result TryGetValueAndGetValueOrDefault()
+    {
+        byte* storage = stackalloc byte[Room];
+        var backing = new TestAllocator(storage, Room);
+        var table = new Dictionary<int, int, EqualityComparer<int>>(Interface<IAllocator>.Of(ref backing), EqualityComparer<int>.Default);
+        table.Add(1, 10).Try();
+        Assert.True(table.TryGetValue(1, out int value)).Try();
+        Assert.Equal(10, value).Try();
+        Assert.False(table.TryGetValue(2, out value)).Try();
+        Assert.Equal(0, value).Try();
+        Assert.Equal(10, table.GetValueOrDefault(1)).Try();
+        Assert.Equal(0, table.GetValueOrDefault(2)).Try();
+        table.Dispose();
+        return default;
+    }
+
+    [Test]
+    static Result AddWithinCapacityNeverAllocates()
+    {
+        byte* storage = stackalloc byte[Room];
+        var backing = new TestAllocator(storage, Room);
+        var table = new Dictionary<int, int, EqualityComparer<int>>(Interface<IAllocator>.Of(ref backing), EqualityComparer<int>.Default);
+        Assert.Error(CollectionError.CapacityExceeded, table.AddWithinCapacity(1, 1)).Try();
+        int capacity = Assert.Ok(table.EnsureCapacity(3)).Try();
+        Assert.True(capacity >= 3).Try();
+        for (int i = 0; i < capacity; i++)
+        {
+            Assert.False(table.AddWithinCapacity(i, i).IsError).Try();
+        }
+
+        Assert.Error(CollectionError.DuplicateKey, table.AddWithinCapacity(0, 0)).Try();
+        Assert.Error(CollectionError.CapacityExceeded, table.AddWithinCapacity(capacity, 0)).Try();
+        Assert.Equal(capacity, table.Count()).Try();
+        table.Dispose();
+        return default;
+    }
+
+    [Test]
+    static Result EnsureCapacityReportsOutOfMemoryAndKeepsTheEntries()
+    {
+        byte* storage = stackalloc byte[Room];
+        var backing = new TestAllocator(storage, Room);
+        var table = new Dictionary<int, int, EqualityComparer<int>>(Interface<IAllocator>.Of(ref backing), EqualityComparer<int>.Default);
+        table.Add(1, 10).Try();
+        backing.FailAfter = backing.Allocations;
+        Assert.Error(AllocError.OutOfMemory, table.EnsureCapacity(1000)).Try();
+        Assert.Equal(10, table[1]).Try();
+        table.Dispose();
+        return Assert.Equal(0, backing.Live);
+    }
+
+    [Test]
+    static Result ManyEntriesSurviveGrowthAndRemoval()
+    {
+        byte* storage = stackalloc byte[Room];
+        var backing = new TestAllocator(storage, Room);
+        var table = new Dictionary<int, int, EqualityComparer<int>>(Interface<IAllocator>.Of(ref backing), EqualityComparer<int>.Default);
+        for (int i = 0; i < 100; i++)
+        {
+            Assert.True(table.TryAdd(i, i * i)).Try();
+        }
+
+        for (int i = 0; i < 100; i += 2)
+        {
+            Assert.True(table.Remove(i)).Try();
+        }
+
+        Assert.Equal(50, table.Count()).Try();
+        for (int i = 0; i < 100; i++)
+        {
+            Assert.Equal(i % 2 == 1, table.ContainsKey(i)).Try();
+        }
+
+        for (int i = 1; i < 100; i += 2)
+        {
+            Assert.Equal(i * i, table[i]).Try();
+        }
+
+        for (int i = 0; i < 100; i += 2)
+        {
+            Assert.True(table.TryAdd(i, -i)).Try();
+        }
+
+        Assert.Equal(100, table.Count()).Try();
+        table.Dispose();
+        return Assert.Equal(0, backing.Live);
+    }
+
+    [Test]
+    static Result RemoveGivesTheRemovedValue()
+    {
+        byte* storage = stackalloc byte[Room];
+        var backing = new TestAllocator(storage, Room);
+        var table = new Dictionary<int, int, EqualityComparer<int>>(Interface<IAllocator>.Of(ref backing), EqualityComparer<int>.Default);
+        table.Add(1, 10).Try();
+        Assert.True(table.Remove(1, out int removed)).Try();
+        Assert.Equal(10, removed).Try();
+        Assert.False(table.Remove(1, out removed)).Try();
+        Assert.Equal(0, removed).Try();
+        Assert.False(table.Remove(2)).Try();
+        Assert.Equal(0, table.Count()).Try();
+        table.Dispose();
+        return default;
+    }
+
+    [Test]
+    static Result ClearRemovesEntriesAndKeepsTheTableUsable()
+    {
+        byte* storage = stackalloc byte[Room];
+        var backing = new TestAllocator(storage, Room);
+        var table = new Dictionary<int, int, EqualityComparer<int>>(Interface<IAllocator>.Of(ref backing), EqualityComparer<int>.Default);
+        for (int i = 0; i < 10; i++)
+        {
+            table.Add(i, i).Try();
+        }
+
+        table.Clear();
+        Assert.Equal(0, table.Count()).Try();
+        Assert.False(table.ContainsKey(3)).Try();
+        Assert.True(table.TryAdd(3, 30)).Try();
+        Assert.Equal(30, table[3]).Try();
+        table.Dispose();
+        return default;
+    }
+
+    [Test]
+    static Result EnumerationFollowsInsertionOrder()
+    {
+        byte* storage = stackalloc byte[Room];
+        var backing = new TestAllocator(storage, Room);
+        var table = new Dictionary<int, int, EqualityComparer<int>>(Interface<IAllocator>.Of(ref backing), EqualityComparer<int>.Default);
+        table.Add(30, 3).Try();
+        table.Add(10, 1).Try();
+        table.Add(20, 2).Try();
+        table.Remove(10);
+        int keys = 0;
+        int values = 0;
+        foreach (var pair in table)
+        {
+            keys = keys * 100 + pair.Key;
+            values = values * 10 + pair.Value;
+        }
+
+        Assert.Equal(3020, keys).Try();
+        Assert.Equal(32, values).Try();
+        table.Dispose();
+        return default;
+    }
+
+    [Test]
+    static Result ACustomComparerDecidesKeyEquality()
+    {
+        byte* storage = stackalloc byte[Room];
+        var backing = new TestAllocator(storage, Room);
+        var table = new Dictionary<int, int, ModuloComparer>(Interface<IAllocator>.Of(ref backing), new ModuloComparer { Modulus = 10 });
+        Assert.True(table.TryAdd(3, 1)).Try();
+        Assert.False(table.TryAdd(13, 2)).Try();
+        Assert.True(table.ContainsKey(23)).Try();
+        Assert.Equal(1, table[43]).Try();
+        Assert.True(table.Remove(33)).Try();
+        Assert.Equal(0, table.Count()).Try();
+        table.Dispose();
+        return default;
+    }
+
+    [Test]
+    static Result StringKeysCompareByTheirBytes()
+    {
+        byte* storage = stackalloc byte[Room];
+        var backing = new TestAllocator(storage, Room);
+        var table = new Dictionary<string, int, EqualityComparer<string>>(Interface<IAllocator>.Of(ref backing), EqualityComparer<string>.Default);
+        table.Add("ann", 1).Try();
+        table.Add("bob", 2).Try();
+        Assert.Equal(1, table["ann"]).Try();
+        Assert.Error(CollectionError.DuplicateKey, table.Add("bob", 3)).Try();
+        table.Dispose();
+        return default;
+    }
+
+    [Test]
+    static Result DisposeGivesAllMemoryBack()
+    {
+        byte* storage = stackalloc byte[Room];
+        var backing = new TestAllocator(storage, Room);
+        var table = new Dictionary<int, int, EqualityComparer<int>>(Interface<IAllocator>.Of(ref backing), EqualityComparer<int>.Default);
+        for (int i = 0; i < 50; i++)
+        {
+            table.Add(i, i).Try();
+        }
+
+        table.Dispose();
+        return Assert.Equal(0, backing.Live);
+    }
+}

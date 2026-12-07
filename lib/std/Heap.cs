@@ -596,3 +596,234 @@ public unsafe struct DebugAllocator : IAllocator, IDisposable
         _backing.Free(Raw.Bytes(header->Start, header->Length));
     }
 }
+
+static unsafe class HeapTests
+{
+    private const int BackingSize = 16384;
+    private const int FillStep = 3;
+    private const nuint Huge = (nuint)int.MaxValue + 1;
+
+    private static Result Exercise(IAllocator allocator)
+    {
+        Span<byte> block = Assert.Ok(allocator.Alloc(100, 64)).Try();
+        Assert.Equal(100, block.Length).Try();
+        Assert.Equal(0, (int)((nuint)Raw.Start(block) % 64)).Try();
+        for (int i = 0; i < block.Length; i++)
+        {
+            block[i] = (byte)(i % 80 * FillStep);
+        }
+
+        Span<byte> grown = Assert.Ok(allocator.Resize(block, 5000, 16)).Try();
+        Assert.Equal(5000, grown.Length).Try();
+        Assert.Equal(0, (int)((nuint)Raw.Start(grown) % 16)).Try();
+        for (int i = 0; i < 100; i++)
+        {
+            Assert.Equal((byte)(i % 80 * FillStep), grown[i]).Try();
+        }
+
+        Span<byte> shrunk = Assert.Ok(allocator.Resize(grown, 10, 16)).Try();
+        Assert.Equal(10, shrunk.Length).Try();
+        for (int i = 0; i < 10; i++)
+        {
+            Assert.Equal((byte)(i % 80 * FillStep), shrunk[i]).Try();
+        }
+
+        allocator.Free(shrunk);
+        Span<byte> empty = Assert.Ok(allocator.Alloc(0, 8)).Try();
+        Assert.Equal(0, empty.Length).Try();
+        allocator.Free(empty);
+        return default;
+    }
+
+    [Test]
+    static Result PageAllocatorAllocatesResizesAndFrees()
+    {
+        var pages = new PageAllocator();
+        return Exercise(Interface<IAllocator>.Of(ref pages));
+    }
+
+    [Test]
+    static Result PageAllocatorHonorsAlignmentLargerThanAPage()
+    {
+        var pages = new PageAllocator();
+        IAllocator allocator = Interface<IAllocator>.Of(ref pages);
+        Span<byte> block = Assert.Ok(allocator.Alloc(64, 1 << 20)).Try();
+        Assert.Equal(0, (int)((nuint)Raw.Start(block) % (1 << 20))).Try();
+        Assert.Equal(64, block.Length).Try();
+        block[63] = 1;
+        allocator.Free(block);
+        return default;
+    }
+
+    [Test]
+    static Result PageAllocatorReportsOutOfMemory()
+    {
+        var pages = new PageAllocator();
+        IAllocator allocator = Interface<IAllocator>.Of(ref pages);
+        return Assert.Error(Fail(AllocError.OutOfMemory), allocator.Alloc(Huge, 16));
+    }
+
+    [Test]
+    static Result CAllocatorAllocatesResizesAndFrees()
+    {
+        var c = new CAllocator();
+        return Exercise(Interface<IAllocator>.Of(ref c));
+    }
+
+    [Test]
+    static Result CAllocatorResizeOfEmptyMemoryAllocatesAndOfZeroSizeFrees()
+    {
+        var c = new CAllocator();
+        IAllocator allocator = Interface<IAllocator>.Of(ref c);
+        Span<byte> block = Assert.Ok(allocator.Resize(default(Span<byte>), 32, 8)).Try();
+        Assert.Equal(32, block.Length).Try();
+        Span<byte> none = Assert.Ok(allocator.Resize(block, 0, 8)).Try();
+        return Assert.Equal(0, none.Length);
+    }
+
+    [Test]
+    static Result CAllocatorReportsOutOfMemory()
+    {
+        var c = new CAllocator();
+        IAllocator allocator = Interface<IAllocator>.Of(ref c);
+        return Assert.Error(Fail(AllocError.OutOfMemory), allocator.Alloc(Huge, 16));
+    }
+
+    [Test]
+    static Result FixedBufferAllocatorAllocatesResizesAndFrees()
+    {
+        byte* storage = stackalloc byte[BackingSize];
+        var fixedBuffer = new FixedBufferAllocator(new Span<byte>(storage, BackingSize));
+        return Exercise(Interface<IAllocator>.Of(ref fixedBuffer));
+    }
+
+    [Test]
+    static Result FixedBufferAllocatorRunsOutAndResetStartsOver()
+    {
+        byte* storage = stackalloc byte[64];
+        var fixedBuffer = new FixedBufferAllocator(new Span<byte>(storage, 64));
+        IAllocator allocator = Interface<IAllocator>.Of(ref fixedBuffer);
+        Assert.Ok(allocator.Alloc(40, 1)).Try();
+        Assert.Error(Fail(AllocError.OutOfMemory), allocator.Alloc(40, 1)).Try();
+        allocator.Free(default(Span<byte>));
+        fixedBuffer.Reset();
+        Span<byte> again = Assert.Ok(allocator.Alloc(64, 1)).Try();
+        Assert.Equal(64, again.Length).Try();
+        return Assert.Error(Fail(AllocError.OutOfMemory), allocator.Alloc(1, 1));
+    }
+
+    [Test]
+    static Result FixedBufferAllocatorAlignsWithinTheBuffer()
+    {
+        byte* storage = stackalloc byte[256];
+        var fixedBuffer = new FixedBufferAllocator(new Span<byte>(storage, 256));
+        IAllocator allocator = Interface<IAllocator>.Of(ref fixedBuffer);
+        Assert.Ok(allocator.Alloc(1, 1)).Try();
+        Span<byte> aligned = Assert.Ok(allocator.Alloc(8, 32)).Try();
+        return Assert.Equal(0, (int)((nuint)Raw.Start(aligned) % 32));
+    }
+
+    [Test]
+    static Result ArenaAllocatorAllocatesResizesAndFrees()
+    {
+        byte* storage = stackalloc byte[BackingSize];
+        var backing = new TestAllocator(storage, BackingSize);
+        var arena = new ArenaAllocator(Interface<IAllocator>.Of(ref backing));
+        Exercise(Interface<IAllocator>.Of(ref arena)).Try();
+        arena.Dispose();
+        return Assert.Equal(0, backing.Live);
+    }
+
+    [Test]
+    static Result ArenaAllocatorTakesBlocksFromTheBackingAndResetReturnsThem()
+    {
+        byte* storage = stackalloc byte[BackingSize];
+        var backing = new TestAllocator(storage, BackingSize);
+        var arena = new ArenaAllocator(Interface<IAllocator>.Of(ref backing));
+        IAllocator allocator = Interface<IAllocator>.Of(ref arena);
+        Assert.Ok(allocator.Alloc(16, 8)).Try();
+        Assert.Ok(allocator.Alloc(16, 8)).Try();
+        Assert.Equal(1, backing.Live).Try();
+        Assert.Ok(allocator.Alloc(6000, 8)).Try();
+        Assert.Equal(2, backing.Live).Try();
+        arena.Reset();
+        Assert.Equal(0, backing.Live).Try();
+        Assert.Ok(allocator.Alloc(16, 8)).Try();
+        arena.Dispose();
+        return Assert.Equal(0, backing.Live);
+    }
+
+    [Test]
+    static Result ArenaAllocatorReportsTheBackingFailure()
+    {
+        byte* storage = stackalloc byte[64];
+        var backing = new TestAllocator(storage, 64);
+        var arena = new ArenaAllocator(Interface<IAllocator>.Of(ref backing));
+        IAllocator allocator = Interface<IAllocator>.Of(ref arena);
+        return Assert.Error(Fail(AllocError.OutOfMemory), allocator.Alloc(16, 8));
+    }
+
+    [Test]
+    static Result DebugAllocatorAllocatesResizesAndFrees()
+    {
+        byte* storage = stackalloc byte[BackingSize];
+        var backing = new TestAllocator(storage, BackingSize);
+        var debug = new DebugAllocator(Interface<IAllocator>.Of(ref backing));
+        Exercise(Interface<IAllocator>.Of(ref debug)).Try();
+        Assert.Equal(0, debug.LiveCount()).Try();
+        return Assert.Equal(0, backing.Live);
+    }
+
+    [Test]
+    static Result DebugAllocatorCountsLiveBlocks()
+    {
+        byte* storage = stackalloc byte[BackingSize];
+        var backing = new TestAllocator(storage, BackingSize);
+        var debug = new DebugAllocator(Interface<IAllocator>.Of(ref backing));
+        IAllocator allocator = Interface<IAllocator>.Of(ref debug);
+        Span<byte> first = Assert.Ok(allocator.Alloc(8, 8)).Try();
+        Span<byte> second = Assert.Ok(allocator.Alloc(8, 8)).Try();
+        Span<byte> third = Assert.Ok(allocator.Alloc(8, 8)).Try();
+        Assert.Equal(3, debug.LiveCount()).Try();
+        allocator.Free(second);
+        Assert.Equal(2, debug.LiveCount()).Try();
+        allocator.Free(third);
+        allocator.Free(first);
+        return Assert.Equal(0, debug.LiveCount());
+    }
+
+    [Test]
+    static Result DebugAllocatorDisposeFreesLeakedBlocksToTheBacking()
+    {
+        byte* storage = stackalloc byte[BackingSize];
+        var backing = new TestAllocator(storage, BackingSize);
+        var debug = new DebugAllocator(Interface<IAllocator>.Of(ref backing));
+        IAllocator allocator = Interface<IAllocator>.Of(ref debug);
+        Assert.Ok(allocator.Alloc(8, 8)).Try();
+        Assert.Ok(allocator.Alloc(8, 8)).Try();
+        debug.Dispose();
+        Assert.Equal(0, backing.Live).Try();
+        return Assert.Equal(0, debug.LiveCount());
+    }
+
+    [Test]
+    static Result DebugAllocatorReportsTheBackingFailure()
+    {
+        byte* storage = stackalloc byte[16];
+        var backing = new TestAllocator(storage, 16);
+        var debug = new DebugAllocator(Interface<IAllocator>.Of(ref backing));
+        IAllocator allocator = Interface<IAllocator>.Of(ref debug);
+        Assert.Error(Fail(AllocError.OutOfMemory), allocator.Alloc(64, 8)).Try();
+        return Assert.Equal(0, debug.LiveCount());
+    }
+
+    [Test]
+    static Result TestingAllocatorIsADebugAllocatorOfTheRunningTest()
+    {
+        IAllocator allocator = Testing.Allocator();
+        Span<byte> block = Assert.Ok(allocator.Alloc(24, 8)).Try();
+        Assert.Equal(24, block.Length).Try();
+        allocator.Free(block);
+        return default;
+    }
+}

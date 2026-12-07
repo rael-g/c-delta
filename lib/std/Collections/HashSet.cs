@@ -69,3 +69,114 @@ public struct HashSet<T, TComparer> : IDisposable where TComparer : IEqualityCom
         public bool MoveNext() => _inner.MoveNext();
     }
 }
+
+static unsafe class HashSetTests
+{
+    private const int Room = 65536;
+
+    [Test]
+    static Result AddReportsWhetherTheItemWasAbsent()
+    {
+        byte* storage = stackalloc byte[Room];
+        var backing = new TestAllocator(storage, Room);
+        var set = new HashSet<int, EqualityComparer<int>>(Interface<IAllocator>.Of(ref backing), EqualityComparer<int>.Default);
+        Assert.Equal(0, set.Count()).Try();
+        Assert.True(set.Add(5)).Try();
+        Assert.False(set.Add(5)).Try();
+        Assert.True(set.Contains(5)).Try();
+        Assert.False(set.Contains(6)).Try();
+        Assert.Equal(1, set.Count()).Try();
+        set.Dispose();
+        return Assert.Equal(0, backing.Live);
+    }
+
+    [Test]
+    static Result RemoveReportsWhetherTheItemWasPresent()
+    {
+        byte* storage = stackalloc byte[Room];
+        var backing = new TestAllocator(storage, Room);
+        var set = new HashSet<int, EqualityComparer<int>>(Interface<IAllocator>.Of(ref backing), EqualityComparer<int>.Default);
+        set.Add(5);
+        Assert.True(set.Remove(5)).Try();
+        Assert.False(set.Remove(5)).Try();
+        Assert.False(set.Contains(5)).Try();
+        set.Dispose();
+        return default;
+    }
+
+    [Test]
+    static Result AddWithinCapacityReportsAbsenceOrCapacityExceeded()
+    {
+        byte* storage = stackalloc byte[Room];
+        var backing = new TestAllocator(storage, Room);
+        var set = new HashSet<int, EqualityComparer<int>>(Interface<IAllocator>.Of(ref backing), EqualityComparer<int>.Default);
+        Assert.Error(CollectionError.CapacityExceeded, set.AddWithinCapacity(1)).Try();
+        int capacity = Assert.Ok(set.EnsureCapacity(2)).Try();
+        Assert.True(capacity >= 2).Try();
+        Assert.True(Assert.Ok(set.AddWithinCapacity(1)).Try()).Try();
+        Assert.False(Assert.Ok(set.AddWithinCapacity(1)).Try()).Try();
+        for (int i = 2; i <= capacity; i++)
+        {
+            set.AddWithinCapacity(i).Try();
+        }
+
+        Assert.Error(CollectionError.CapacityExceeded, set.AddWithinCapacity(capacity + 1)).Try();
+        Assert.False(Assert.Ok(set.AddWithinCapacity(1)).Try()).Try();
+        set.Dispose();
+        return default;
+    }
+
+    [Test]
+    static Result ClearAndEnumerateVisitEveryItemOnce()
+    {
+        byte* storage = stackalloc byte[Room];
+        var backing = new TestAllocator(storage, Room);
+        var set = new HashSet<int, EqualityComparer<int>>(Interface<IAllocator>.Of(ref backing), EqualityComparer<int>.Default);
+        for (int i = 1; i <= 10; i++)
+        {
+            set.Add(i);
+        }
+
+        int sum = 0;
+        int visits = 0;
+        foreach (int item in set)
+        {
+            sum += item;
+            visits++;
+        }
+
+        Assert.Equal(55, sum).Try();
+        Assert.Equal(10, visits).Try();
+        set.Clear();
+        Assert.Equal(0, set.Count()).Try();
+        Assert.False(set.Contains(3)).Try();
+        set.Dispose();
+        return default;
+    }
+
+    [Test]
+    static Result ACustomComparerDecidesItemEquality()
+    {
+        byte* storage = stackalloc byte[Room];
+        var backing = new TestAllocator(storage, Room);
+        var set = new HashSet<int, ModuloComparer>(Interface<IAllocator>.Of(ref backing), new ModuloComparer { Modulus = 4 });
+        Assert.True(set.Add(1)).Try();
+        Assert.False(set.Add(5)).Try();
+        Assert.True(set.Contains(9)).Try();
+        Assert.Equal(1, set.Count()).Try();
+        set.Dispose();
+        return default;
+    }
+
+    [Test]
+    static Result EnsureCapacityReportsOutOfMemory()
+    {
+        byte* storage = stackalloc byte[Room];
+        var backing = new TestAllocator(storage, Room);
+        var set = new HashSet<int, EqualityComparer<int>>(Interface<IAllocator>.Of(ref backing), EqualityComparer<int>.Default);
+        backing.FailAfter = 0;
+        Assert.Error(AllocError.OutOfMemory, set.EnsureCapacity(10)).Try();
+        set.Dispose();
+        return default;
+    }
+}

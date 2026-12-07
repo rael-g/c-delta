@@ -224,3 +224,311 @@ public unsafe struct List<T> : IDisposable
         }
     }
 }
+
+static unsafe class ListTests
+{
+    private const int Room = 32768;
+
+    [Test]
+    static Result NewListIsEmpty()
+    {
+        byte* storage = stackalloc byte[Room];
+        var backing = new TestAllocator(storage, Room);
+        var list = new List<int>(Interface<IAllocator>.Of(ref backing));
+        Assert.Equal(0, list.Count()).Try();
+        Assert.Equal(0, list.Capacity()).Try();
+        Assert.Equal(0, list.AsSpan().Length).Try();
+        list.Dispose();
+        return Assert.Equal(0, backing.Allocations);
+    }
+
+    [Test]
+    static Result AddAppendsAndGrowsByDoubling()
+    {
+        byte* storage = stackalloc byte[Room];
+        var backing = new TestAllocator(storage, Room);
+        var list = new List<int>(Interface<IAllocator>.Of(ref backing));
+        list.Add(10);
+        Assert.Equal(4, list.Capacity()).Try();
+        for (int i = 1; i < 5; i++)
+        {
+            list.Add(10 + i);
+        }
+
+        Assert.Equal(5, list.Count()).Try();
+        Assert.Equal(8, list.Capacity()).Try();
+        for (int i = 0; i < 5; i++)
+        {
+            Assert.Equal(10 + i, list[i]).Try();
+        }
+
+        list.Dispose();
+        return Assert.Equal(0, backing.Live);
+    }
+
+    [Test]
+    static Result IndexerGivesAReference()
+    {
+        byte* storage = stackalloc byte[Room];
+        var backing = new TestAllocator(storage, Room);
+        var list = new List<int>(Interface<IAllocator>.Of(ref backing));
+        list.Add(1);
+        list[0] = 5;
+        list[0] += 2;
+        Assert.Equal(7, list[0]).Try();
+        list.Dispose();
+        return default;
+    }
+
+    [Test]
+    static Result AddRangeAppendsAllItems()
+    {
+        byte* storage = stackalloc byte[Room];
+        var backing = new TestAllocator(storage, Room);
+        var list = new List<int>(Interface<IAllocator>.Of(ref backing));
+        list.AddRange([1, 2, 3]);
+        list.AddRange([4, 5, 6, 7, 8, 9]);
+        list.AddRange(default(ReadOnlySpan<int>));
+        Assert.True(Mem.Eql<int>(list.AsSpan(), [1, 2, 3, 4, 5, 6, 7, 8, 9])).Try();
+        list.Dispose();
+        return Assert.Equal(0, backing.Live);
+    }
+
+    [Test]
+    static Result AddRangeFitsInExistingCapacity()
+    {
+        byte* storage = stackalloc byte[Room];
+        var backing = new TestAllocator(storage, Room);
+        var list = new List<int>(Interface<IAllocator>.Of(ref backing));
+        list.EnsureCapacity(10).Try();
+        int before = backing.Allocations;
+        list.AddRange([1, 2, 3]);
+        Assert.Equal(before, backing.Allocations).Try();
+        list.Dispose();
+        return default;
+    }
+
+    [Test]
+    static Result InsertMovesTheItemsAfterIt()
+    {
+        byte* storage = stackalloc byte[Room];
+        var backing = new TestAllocator(storage, Room);
+        var list = new List<int>(Interface<IAllocator>.Of(ref backing));
+        list.Insert(0, 2);
+        list.Insert(0, 1);
+        list.Insert(2, 4);
+        list.Insert(2, 3);
+        Assert.True(Mem.Eql<int>(list.AsSpan(), [1, 2, 3, 4])).Try();
+        list.Dispose();
+        return default;
+    }
+
+    [Test]
+    static Result AddWithinCapacityNeverAllocates()
+    {
+        byte* storage = stackalloc byte[Room];
+        var backing = new TestAllocator(storage, Room);
+        var list = new List<int>(Interface<IAllocator>.Of(ref backing));
+        Assert.Error(CollectionError.CapacityExceeded, list.AddWithinCapacity(1)).Try();
+        Assert.Equal(4, Assert.Ok(list.EnsureCapacity(4)).Try()).Try();
+        for (int i = 0; i < 4; i++)
+        {
+            Assert.False(list.AddWithinCapacity(i).IsError).Try();
+        }
+
+        Assert.Error(CollectionError.CapacityExceeded, list.AddWithinCapacity(4)).Try();
+        Assert.Equal(4, list.Count()).Try();
+        list.Dispose();
+        return default;
+    }
+
+    [Test]
+    static Result EnsureCapacityKeepsItemsAndReturnsTheCapacityReached()
+    {
+        byte* storage = stackalloc byte[Room];
+        var backing = new TestAllocator(storage, Room);
+        var list = new List<int>(Interface<IAllocator>.Of(ref backing));
+        list.Add(1);
+        list.Add(2);
+        int reached = Assert.Ok(list.EnsureCapacity(100)).Try();
+        Assert.True(reached >= 100).Try();
+        Assert.Equal(reached, list.Capacity()).Try();
+        Assert.Equal(reached, Assert.Ok(list.EnsureCapacity(10)).Try()).Try();
+        Assert.True(Mem.Eql<int>(list.AsSpan(), [1, 2])).Try();
+        list.Dispose();
+        return Assert.Equal(0, backing.Live);
+    }
+
+    [Test]
+    static Result EnsureCapacityReportsOutOfMemoryAndKeepsTheList()
+    {
+        byte* storage = stackalloc byte[Room];
+        var backing = new TestAllocator(storage, Room);
+        var list = new List<int>(Interface<IAllocator>.Of(ref backing));
+        list.Add(1);
+        backing.FailAfter = backing.Allocations;
+        Assert.Error(AllocError.OutOfMemory, list.EnsureCapacity(1000)).Try();
+        Assert.Equal(1, list.Count()).Try();
+        Assert.Equal(1, list[0]).Try();
+        list.Dispose();
+        return default;
+    }
+
+    [Test]
+    static Result TrimExcessShrinksTheCapacityToTheCount()
+    {
+        byte* storage = stackalloc byte[Room];
+        var backing = new TestAllocator(storage, Room);
+        var list = new List<int>(Interface<IAllocator>.Of(ref backing));
+        list.AddRange([1, 2, 3]);
+        list.EnsureCapacity(50).Try();
+        list.TrimExcess();
+        Assert.Equal(3, list.Capacity()).Try();
+        Assert.True(Mem.Eql<int>(list.AsSpan(), [1, 2, 3])).Try();
+        list.Clear();
+        list.TrimExcess();
+        Assert.Equal(0, list.Capacity()).Try();
+        list.Dispose();
+        return Assert.Equal(0, backing.Live);
+    }
+
+    [Test]
+    static Result TrimExcessKeepsTheMemoryWhenTheAllocatorRefuses()
+    {
+        byte* storage = stackalloc byte[Room];
+        var backing = new TestAllocator(storage, Room);
+        var list = new List<int>(Interface<IAllocator>.Of(ref backing));
+        list.AddRange([1, 2, 3]);
+        int capacity = list.Capacity();
+        backing.FailAfter = backing.Allocations;
+        list.TrimExcess();
+        Assert.Equal(capacity, list.Capacity()).Try();
+        Assert.True(Mem.Eql<int>(list.AsSpan(), [1, 2, 3])).Try();
+        list.Dispose();
+        return default;
+    }
+
+    [Test]
+    static Result ContainsAndIndexOfUseTheStdEquality()
+    {
+        byte* storage = stackalloc byte[Room];
+        var backing = new TestAllocator(storage, Room);
+        var list = new List<string>(Interface<IAllocator>.Of(ref backing));
+        list.Add("a");
+        list.Add("b");
+        list.Add("a");
+        Assert.True(list.Contains("b")).Try();
+        Assert.False(list.Contains("c")).Try();
+        Assert.Equal(0, list.IndexOf("a")).Try();
+        Assert.Equal(1, list.IndexOf("b")).Try();
+        Assert.Equal(-1, list.IndexOf("c")).Try();
+        list.Dispose();
+        return default;
+    }
+
+    [Test]
+    static Result RemoveTakesOutTheFirstMatch()
+    {
+        byte* storage = stackalloc byte[Room];
+        var backing = new TestAllocator(storage, Room);
+        var list = new List<int>(Interface<IAllocator>.Of(ref backing));
+        list.AddRange([1, 2, 1, 3]);
+        Assert.True(list.Remove(1)).Try();
+        Assert.False(list.Remove(9)).Try();
+        Assert.True(Mem.Eql<int>(list.AsSpan(), [2, 1, 3])).Try();
+        list.Dispose();
+        return default;
+    }
+
+    [Test]
+    static Result RemoveAtAndRemoveRangeCloseTheGap()
+    {
+        byte* storage = stackalloc byte[Room];
+        var backing = new TestAllocator(storage, Room);
+        var list = new List<int>(Interface<IAllocator>.Of(ref backing));
+        list.AddRange([0, 1, 2, 3, 4, 5, 6]);
+        list.RemoveAt(0);
+        list.RemoveRange(1, 2);
+        list.RemoveRange(2, 0);
+        list.RemoveAt(list.Count() - 1);
+        Assert.True(Mem.Eql<int>(list.AsSpan(), [1, 4, 5])).Try();
+        list.Dispose();
+        return default;
+    }
+
+    [Test]
+    static Result ClearKeepsTheCapacity()
+    {
+        byte* storage = stackalloc byte[Room];
+        var backing = new TestAllocator(storage, Room);
+        var list = new List<int>(Interface<IAllocator>.Of(ref backing));
+        list.AddRange([1, 2, 3, 4, 5]);
+        int capacity = list.Capacity();
+        list.Clear();
+        Assert.Equal(0, list.Count()).Try();
+        Assert.Equal(capacity, list.Capacity()).Try();
+        list.Dispose();
+        return default;
+    }
+
+    [Test]
+    static Result ForeachVisitsItemsInOrder()
+    {
+        byte* storage = stackalloc byte[Room];
+        var backing = new TestAllocator(storage, Room);
+        var list = new List<int>(Interface<IAllocator>.Of(ref backing));
+        list.AddRange([1, 2, 3]);
+        int sum = 0;
+        int order = 0;
+        foreach (int item in list)
+        {
+            sum += item;
+            order = order * 10 + item;
+        }
+
+        Assert.Equal(6, sum).Try();
+        Assert.Equal(123, order).Try();
+        var empty = new List<int>(Interface<IAllocator>.Of(ref backing));
+        foreach (int item in empty)
+        {
+            return Assert.True(false);
+        }
+
+        list.Dispose();
+        return default;
+    }
+
+    [Test]
+    static Result DisposeGivesTheMemoryBackAndLeavesAnEmptyList()
+    {
+        byte* storage = stackalloc byte[Room];
+        var backing = new TestAllocator(storage, Room);
+        var list = new List<int>(Interface<IAllocator>.Of(ref backing));
+        list.AddRange([1, 2, 3]);
+        list.Dispose();
+        Assert.Equal(0, backing.Live).Try();
+        Assert.Equal(0, list.Count()).Try();
+        return Assert.Equal(0, list.Capacity());
+    }
+
+    [Test]
+    static Result ListsOfStructsKeepTheirFields()
+    {
+        byte* storage = stackalloc byte[Room];
+        var backing = new TestAllocator(storage, Room);
+        var list = new List<KeyValuePair<int, long>>(Interface<IAllocator>.Of(ref backing));
+        for (int i = 0; i < 20; i++)
+        {
+            list.Add(new KeyValuePair<int, long> { Key = i, Value = i * 1000L });
+        }
+
+        for (int i = 0; i < 20; i++)
+        {
+            Assert.Equal(i, list[i].Key).Try();
+            Assert.Equal(i * 1000L, list[i].Value).Try();
+        }
+
+        list.Dispose();
+        return default;
+    }
+}

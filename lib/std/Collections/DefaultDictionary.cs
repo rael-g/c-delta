@@ -78,3 +78,73 @@ public struct Dictionary<TKey, TValue> : IDisposable
         public bool MoveNext() => _inner.MoveNext();
     }
 }
+
+static unsafe class DefaultDictionaryTests
+{
+    private const int Room = 65536;
+
+    [Test]
+    static Result ItDelegatesToTheTableOfTheDefaultComparer()
+    {
+        byte* storage = stackalloc byte[Room];
+        var backing = new TestAllocator(storage, Room);
+        var table = new Dictionary<int, int>(Interface<IAllocator>.Of(ref backing));
+        Assert.Equal(0, table.Count()).Try();
+        Assert.False(table.Add(1, 10).IsError).Try();
+        Assert.Error(CollectionError.DuplicateKey, table.Add(1, 11)).Try();
+        Assert.True(table.TryAdd(2, 20)).Try();
+        Assert.False(table.TryAdd(2, 21)).Try();
+        Assert.Equal(10, table[1]).Try();
+        Assert.True(table.ContainsKey(2)).Try();
+        Assert.False(table.ContainsKey(3)).Try();
+        Assert.True(table.TryGetValue(2, out int value)).Try();
+        Assert.Equal(20, value).Try();
+        Assert.Equal(0, table.GetValueOrDefault(3)).Try();
+        table.GetValueRefOrAddDefault(3, out bool existed) = 30;
+        Assert.False(existed).Try();
+        Assert.False(Unsafe.IsNullRef(ref table.GetValueRefOrNullRef(3))).Try();
+        Assert.True(Unsafe.IsNullRef(ref table.GetValueRefOrNullRef(4))).Try();
+        Assert.True(table.Remove(1)).Try();
+        Assert.True(table.Remove(2, out value)).Try();
+        Assert.Equal(20, value).Try();
+        Assert.Equal(1, table.Count()).Try();
+        table.Dispose();
+        return Assert.Equal(0, backing.Live);
+    }
+
+    [Test]
+    static Result ReservationAndWithinCapacityAdds()
+    {
+        byte* storage = stackalloc byte[Room];
+        var backing = new TestAllocator(storage, Room);
+        var table = new Dictionary<int, int>(Interface<IAllocator>.Of(ref backing));
+        Assert.Error(CollectionError.CapacityExceeded, table.AddWithinCapacity(1, 1)).Try();
+        int capacity = Assert.Ok(table.EnsureCapacity(2)).Try();
+        Assert.True(capacity >= 2).Try();
+        Assert.False(table.AddWithinCapacity(1, 1).IsError).Try();
+        Assert.Error(CollectionError.DuplicateKey, table.AddWithinCapacity(1, 2)).Try();
+        table.Dispose();
+        return default;
+    }
+
+    [Test]
+    static Result ClearAndEnumerate()
+    {
+        byte* storage = stackalloc byte[Room];
+        var backing = new TestAllocator(storage, Room);
+        var table = new Dictionary<int, int>(Interface<IAllocator>.Of(ref backing));
+        table.Add(1, 10).Try();
+        table.Add(2, 20).Try();
+        int sum = 0;
+        foreach (var pair in table)
+        {
+            sum += pair.Key + pair.Value;
+        }
+
+        Assert.Equal(33, sum).Try();
+        table.Clear();
+        Assert.Equal(0, table.Count()).Try();
+        table.Dispose();
+        return default;
+    }
+}
