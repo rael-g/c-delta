@@ -2241,6 +2241,11 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
         Location location = invocation.Syntax.GetLocation();
         OperandId self = LowerArgument(invocation.Arguments[0], span);
         ITypeSymbol concrete = target.TypeArguments[0];
+        if (CTables.Of(target.ContainingType.TypeArguments[0]) is { } table)
+        {
+            return LowerTableOf(table, concrete, self, location, span);
+        }
+
         TypeId interfaceType = frontend.Types.InterfaceType((INamedTypeSymbol)target.ContainingType.TypeArguments[0], location);
         TypeId dynType = _builder.DynOf(interfaceType);
         if (concrete is ITypeParameterSymbol parameter)
@@ -2257,6 +2262,20 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
         }
 
         return Emit(dynType, _f.DynMakeImpl(impl, self, dynType), span);
+    }
+
+    private OperandId LowerTableOf(CTableInfo table, ITypeSymbol concrete, OperandId self, Location location, SourceSpan span)
+    {
+        if (concrete is ITypeParameterSymbol)
+        {
+            throw new UnsupportedConstructException("an interface value of a C table cannot be made from a type parameter", location);
+        }
+
+        IMethodSymbol make = table.Bridge.GetMembers(CTables.OfMethod).OfType<IMethodSymbol>().First(method => method.IsStatic && method.TypeParameters.Length == 1).Construct(concrete);
+        TypeId mask = _builder.Primitive(TypeKind.U64);
+        OperandId implemented = _f.Const(_builder.IntConstant(mask, CTables.ImplementedMask(table, concrete)));
+        FunctionId callee = frontend.Declare(make);
+        return Emit(CallReturnType(make), _f.CallDirect(callee, [self, implemented], TypeArguments(make)), span);
     }
 
     private OperandId? LowerUnionCall(IInvocationOperation invocation, IMethodSymbol target, SourceSpan span)
@@ -2278,6 +2297,22 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
     {
         OperandId dyn = Snapshot(LowerValue(invocation.Instance!), span);
         var arguments = invocation.Arguments.Select(argument => LowerArgument(argument, span)).ToList();
+        if (CTables.Of(invocation.Instance!.Type) is { } table)
+        {
+            IMethodSymbol bridged = CTables.BridgeMethod(table, target)
+                ?? throw new UnsupportedConstructException("the bridge of " + table.Contract.Name + " has no method " + target.Name, invocation.Syntax.GetLocation());
+            arguments.Insert(0, dyn);
+            RvalueId forwarded = _f.CallDirect(frontend.Declare(bridged), arguments, TypeArguments(bridged));
+            TypeId forwardedType = CallReturnType(bridged);
+            if (_module.Types[forwardedType.Index].Kind == TypeKind.Void)
+            {
+                _f.CallStatement(forwarded, span);
+                return null;
+            }
+
+            return Emit(forwardedType, forwarded, span);
+        }
+
         RvalueId call = _f.CallDyn(dyn, TypeMapper.ContractMethodIndex((INamedTypeSymbol)invocation.Instance!.Type!, target), arguments);
         TypeId returnType = CallReturnType(target);
         if (_module.Types[returnType.Index].Kind == TypeKind.Void)

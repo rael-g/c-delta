@@ -58,6 +58,7 @@ public sealed class SubsetAnalyzer : DiagnosticAnalyzer
         new LoopCaptureRule(),
         new TopLevelArgsRule(),
         new CapturingEscapeRule(),
+        new CTableLayoutRule(),
         new ErrorRule(),
         new CInteropRule(),
         new AlignRule(),

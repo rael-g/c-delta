@@ -13,6 +13,9 @@ CDelta.BuildMode.Debug = 0
 CDelta.BuildMode.ReleaseFast = 2
 CDelta.BuildMode.ReleaseSafe = 1
 CDelta.BuildMode.ReleaseSmall = 3
+CDelta.CTableForm.Context = 1
+CDelta.CTableForm.Object = 2
+CDelta.CTableForm.Self = 0
 CDelta.Endian.Big = 1
 CDelta.Endian.Little = 0
 CDelta.InterruptKind.Irq = 0
@@ -121,6 +124,7 @@ public CDelta.CFlexibleAttribute.CFlexibleAttribute(string name, System.Type ele
 public CDelta.CMacroAttribute.CMacroAttribute()
 public CDelta.CMacroAttribute.CMacroAttribute(string template)
 public CDelta.CNameAttribute.CNameAttribute(string name)
+public CDelta.CTableAttribute.CTableAttribute(System.Type table, CDelta.CTableForm form, System.Type bridge)
 public CDelta.CompilationHookAttribute.CompilationHookAttribute()
 public CDelta.CompileErrorAtCallerAttribute.CompileErrorAtCallerAttribute()
 public CDelta.ComptimeAttribute.ComptimeAttribute()
@@ -375,6 +379,7 @@ public double : interface System.Numerics.INumber<double>, interface System.Nume
 public enum CDelta.Abi
 public enum CDelta.Arch
 public enum CDelta.BuildMode
+public enum CDelta.CTableForm
 public enum CDelta.Endian
 public enum CDelta.InterruptKind
 public enum CDelta.Os
@@ -504,6 +509,7 @@ public sealed class CDelta.BitsAttribute
 public sealed class CDelta.CFlexibleAttribute
 public sealed class CDelta.CMacroAttribute
 public sealed class CDelta.CNameAttribute
+public sealed class CDelta.CTableAttribute
 public sealed class CDelta.CompilationHookAttribute
 public sealed class CDelta.CompileErrorAtCallerAttribute
 public sealed class CDelta.ComptimeAttribute

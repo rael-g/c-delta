@@ -147,6 +147,12 @@ internal sealed partial class TypeMapper(ModuleBuilder builder, Func<Location, S
         };
 
         var fields = new List<FieldDecl>();
+        if (CTables.PrefixOf(type) is { } carried)
+        {
+            TypeId table = Map(carried.Table, type.Locations[0]);
+            fields.Add(new FieldDecl(module.Intern(CTables.PrefixField), carried.Form == CTableForm.Object ? builder.Pointer(table, TypeFlags.None) : table, IdRange.Empty, FieldDecl.NoBits, FieldDecl.NoOffset, FieldDecl.NoBitOffset));
+        }
+
         foreach (IFieldSymbol field in type.GetMembers().OfType<IFieldSymbol>())
         {
             if (field.IsStatic || field.IsConst || field.IsImplicitlyDeclared)
@@ -566,7 +572,7 @@ internal sealed partial class TypeMapper(ModuleBuilder builder, Func<Location, S
             throw new InvalidOperationException("a field is not an element of its tuple");
         }
 
-        int index = 0;
+        int index = CTables.PrefixOf(type) is null ? 0 : 1;
         foreach (IFieldSymbol candidate in type.OriginalDefinition.GetMembers().OfType<IFieldSymbol>())
         {
             if (candidate.IsStatic || candidate.IsConst || candidate.IsImplicitlyDeclared)

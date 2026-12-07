@@ -51,6 +51,7 @@ The second table lists the C# names CΔ reuses.
 | `[CName(string name)]` | extern method, struct, field | the C name, when it differs | [c-interop.md](c-interop.md) |
 | `[CMacro]`, `[CMacro(string template)]` | `static extern` method | a call to a C function-like macro, or its template | [c-interop.md](c-interop.md#macros) |
 | `[CFlexible(string name, Type element)]` | imported struct | a flexible array member | [c-interop.md](c-interop.md#what-a-header-becomes) |
+| `[CTable(Type table, CTableForm form, Type bridge)]` | interface | an interface projected from a C table of function pointers | [../compiler/projection.md](../compiler/projection.md#tables) |
 | `[Unsupported(string reason)]` | imported declaration | could not be translated; using it is `CD6003` | [c-interop.md](c-interop.md#what-a-header-becomes) |
 | `[Opaque]` | struct | incomplete type, only behind pointers | [types.md](types.md#opaque-structs) |
 | `[Bits(int width)]` | integer field | C bit-field | [types.md](types.md#layout) |
