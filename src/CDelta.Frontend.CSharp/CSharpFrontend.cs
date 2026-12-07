@@ -334,7 +334,7 @@ public sealed partial class CSharpFrontend : IBodyProvider
     internal static bool IsDefaultBody(IMethodSymbol method) =>
         method.ContainingType.TypeKind == Microsoft.CodeAnalysis.TypeKind.Interface && TypeMapper.HasDefaultBody(method);
 
-    internal bool IsReadOnlyMember(IMethodSymbol method) => method.IsReadOnly || method.ContainingType.IsReadOnly;
+    internal bool IsReadOnlyMember(IMethodSymbol method) => method.MethodKind != MethodKind.Constructor && (method.IsReadOnly || method.ContainingType.IsReadOnly);
 
     internal GlobalId DeclareGlobal(IFieldSymbol field)
     {
