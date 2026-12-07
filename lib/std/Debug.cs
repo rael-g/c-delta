@@ -71,3 +71,24 @@ public static unsafe class Debug
         }
     }
 }
+
+static class DebugTests
+{
+    [Test]
+    static Result AssertOfATrueConditionDoesNothing()
+    {
+        Debug.Assert(true);
+        Debug.Assert(true, "never shown");
+        return default;
+    }
+
+    [Test]
+    static Result PrintWritesToStandardErrorWithoutFailing()
+    {
+        Debug.Print("debug text\n"u8);
+        Debug.Print(default(ReadOnlySpan<byte>));
+        int value = 3;
+        Debug.Print($"value {value}\n");
+        return default;
+    }
+}

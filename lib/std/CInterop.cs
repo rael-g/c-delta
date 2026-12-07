@@ -37,3 +37,24 @@ public static unsafe partial class CInterop
         }
     }
 }
+
+static class CInteropTests
+{
+    [Test]
+    static Result ErrnoIsReadableAndWritableAsInC()
+    {
+        CInterop.Errno() = 42;
+        Assert.Equal(42, CInterop.Errno()).Try();
+        CInterop.Errno() = 0;
+        return Assert.Equal(0, CInterop.Errno());
+    }
+
+    [Test]
+    static Result ErrnoIsSetByAFailingCall()
+    {
+        CInterop.Errno() = 0;
+        Result<File, IoError> missing = File.OpenRead("/tmp/cdelta-stdtest-absent/none");
+        Assert.True(missing.IsError).Try();
+        return Assert.Equal(2, CInterop.Errno());
+    }
+}

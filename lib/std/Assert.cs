@@ -143,3 +143,93 @@ public static class Assert
         Debug.Print("\n"u8);
     }
 }
+
+internal enum Mood
+{
+    Calm,
+    Angry,
+}
+
+static class AssertTests
+{
+    private static Result<int, Mood> Soothed() => 5;
+
+    private static Result<int, Mood> Upset() => Mood.Angry;
+
+    private static Result<int> Plain() => 6;
+
+    private static Result<int> Broken() => Fail(IoError.NotFound);
+
+    private static Result Fine() => default;
+
+    private static Result Wrong() => Fail(IoError.NotFound);
+
+    private static Result Failed(Result outcome) => Assert.Error(Fail(AssertError.Failed), outcome);
+
+    [Test]
+    static Result TrueAndFalsePassOnMatchingConditionsAndFailOtherwise()
+    {
+        Assert.True(true).Try();
+        Assert.False(false).Try();
+        Failed(Assert.True(false)).Try();
+        return Failed(Assert.False(true));
+    }
+
+    [Test]
+    static Result EqualComparesByTheStdEquality()
+    {
+        Assert.Equal(3, 3).Try();
+        Assert.Equal("ab", "ab").Try();
+        Assert.Equal((1, 2), (1, 2)).Try();
+        Assert.Equal(Mood.Calm, Mood.Calm).Try();
+        Failed(Assert.Equal(3, 4)).Try();
+        Failed(Assert.Equal("ab", "ac")).Try();
+        Failed(Assert.Equal((1, 2), (1, 3))).Try();
+        return Failed(Assert.Equal(Mood.Calm, Mood.Angry));
+    }
+
+    [Test]
+    static Result NotEqualFailsOnEqualValues()
+    {
+        Assert.NotEqual(3, 4).Try();
+        Assert.NotEqual("a", "b").Try();
+        Failed(Assert.NotEqual(3, 3)).Try();
+        return Failed(Assert.NotEqual("a", "a"));
+    }
+
+    [Test]
+    static Result NullAndNotNullInspectOptionals()
+    {
+        int? present = 4;
+        int? absent = null;
+        Assert.Null(absent).Try();
+        Failed(Assert.Null(present)).Try();
+        Assert.Equal(4, Assert.NotNull(present).Try()).Try();
+        return Assert.True(Assert.NotNull(absent).IsError);
+    }
+
+    [Test]
+    static Result ErrorComparesTheNameOfTheError()
+    {
+        Assert.Error(Fail(IoError.NotFound), Wrong()).Try();
+        Failed(Assert.Error(Fail(IoError.AccessDenied), Wrong())).Try();
+        Failed(Assert.Error(Fail(IoError.NotFound), Fine())).Try();
+        Assert.Error(Fail(IoError.NotFound), Broken()).Try();
+        Failed(Assert.Error(Fail(IoError.AccessDenied), Broken())).Try();
+        Failed(Assert.Error(Fail(IoError.NotFound), Plain())).Try();
+        Assert.Error(Mood.Angry, Upset()).Try();
+        Failed(Assert.Error(Mood.Calm, Upset())).Try();
+        return Failed(Assert.Error(Mood.Angry, Soothed()));
+    }
+
+    [Test]
+    static Result OkGivesTheValueOrFails()
+    {
+        Assert.Ok(Fine()).Try();
+        Failed(Assert.Ok(Wrong())).Try();
+        Assert.Equal(6, Assert.Ok(Plain()).Try()).Try();
+        Assert.True(Assert.Ok(Broken()).IsError).Try();
+        Assert.Equal(5, Assert.Ok(Soothed()).Try()).Try();
+        return Assert.True(Assert.Ok(Upset()).IsError);
+    }
+}
