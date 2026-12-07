@@ -27,7 +27,7 @@ partial struct FakeVulkan;
   or the substitute itself through a constraint;
 - a struct with at least one function pointer field, such as a table imported from C: the
   substitute holds a `T` whose function pointer fields point to functions of the substitute, and
-  code under test receives `fake.Api`, a `T*`.
+  code under test receives `fake.Api()`, a `T*`.
 
 Any other `T`, a generic method of `T`, or a member of `T` whose name is `When`, `Received`, `Api`,
 `Context`, `Init` or `Dispose`, is the diagnostic `SUB0001` of the hook, naming the member.
@@ -78,7 +78,7 @@ expected, what was received and the line of the check, as the assertions of `Std
 | `Times(int count)`, `Never()`, `AtLeast(int count)` | the number of calls |
 | `With(<Slot>Matcher matcher)` | the same counts over the calls the matcher accepts; it panics when calls were dropped from the history |
 | `Count` | the number of calls |
-| `Last` | the `<Slot>Call` of the latest call; it panics when there is none |
+| `Last()` | the `<Slot>Call` of the latest call; it panics when there is none |
 | `this[int index]` | the `<Slot>Call` of a kept call, the oldest kept at `0` |
 | `SameAs(other)` | the slot was called as many times as another, as a create against its destroy |
 
@@ -89,7 +89,7 @@ call of the next.
 ## Tables
 
 A slot of a table finds its substitute through its first argument when that argument points to the
-table, or when it is the pointer `fake.Context` that the test hands to code that passes it back;
+table, or when it is the pointer `fake.Context()` that the test hands to code that passes it back;
 that is its way back. A table with a slot that has no way back keeps `Capacity` copies of each such
 slot's function, one per live substitute: `fake.Init()` takes one and panics when all are taken,
 `fake.Dispose()` gives it back, and a call after `Dispose` panics. A table substitute must not move
