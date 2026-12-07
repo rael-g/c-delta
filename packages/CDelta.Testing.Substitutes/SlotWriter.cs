@@ -56,7 +56,7 @@ static class SlotWriter
         return written;
     }
 
-    public static bool WriteMethod(ref StringBuilder text, string slot, MethodInfo method)
+    public static bool WriteMethod(ref StringBuilder text, string slot, string methodName, MethodInfo method)
     {
         var signature = new StringBuilder(Builtin.ComptimeAllocator);
         var initializers = new StringBuilder(Builtin.ComptimeAllocator);
@@ -99,7 +99,7 @@ static class SlotWriter
         block.Replace("@SIGNATURE", signature.AsString());
         block.Replace("@INIT", initializers.AsString());
         block.Replace("@WRITEBACK", writeBack.AsString());
-        block.Replace("@METHOD", Text.FromUtf8(method.Name).Value);
+        block.Replace("@METHOD", methodName);
         block.Replace("@R", returnType.AsString());
         block.Replace("@S", slot);
         text.Append(block.AsString());

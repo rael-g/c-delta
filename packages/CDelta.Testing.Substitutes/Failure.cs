@@ -30,4 +30,18 @@ public static class Failure
         Debug.Print($"{Text.FromUtf8(slot).Value}: more than {rules} configurations\n");
         Raise();
     }
+
+    /// <summary>Reports a call to a slot of a table substitute that was disposed or never initialized.</summary>
+    public static void Released(ReadOnlySpan<byte> slot)
+    {
+        Debug.Print($"{Text.FromUtf8(slot).Value}: called on a substitute that is not initialized or was disposed\n");
+        Raise();
+    }
+
+    /// <summary>Reports that every substitute of a table slot is live.</summary>
+    public static void PoolFull(ReadOnlySpan<byte> slot, int capacity)
+    {
+        Debug.Print($"{Text.FromUtf8(slot).Value}: more than {capacity} live substitutes\n");
+        Raise();
+    }
 }

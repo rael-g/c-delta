@@ -4,11 +4,13 @@ namespace CDelta.Testing.Substitutes;
 
 static class SubstituteHook
 {
+    private const int HookQuota = 1000000000;
     private const int DefaultHistory = 32;
     private const int DefaultRules = 16;
     private const int DefaultCapacity = 16;
 
     [CompilationHook]
+    [ComptimeQuota(HookQuota)]
     static void Generate(Compilation compilation, SourceOutput sources, DiagnosticOutput diagnostics)
     {
         if (!Builtin.IsTest) return;
@@ -29,6 +31,10 @@ static class SubstituteHook
                 if (target.Kind == TypeKind.Interface)
                 {
                     InterfaceWriter.Write(type, target, history, rules, ref sources, diagnostics);
+                }
+                else
+                {
+                    TableWriter.Write(type, target, history, rules, Argument(attribute, "Capacity"u8, DefaultCapacity), ref sources, diagnostics);
                 }
             }
         }

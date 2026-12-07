@@ -24,7 +24,7 @@ static class InterfaceWriter
             var method = methods[i];
             string slot = SlotName(methods.AsSpan(), i);
             written = written && SlotWriter.WriteTypes(ref types, slot, method, history, rules);
-            written = written && SlotWriter.WriteMethod(ref members, slot, method);
+            written = written && SlotWriter.WriteMethod(ref members, slot, Text.FromUtf8(method.Name).Value, method);
             whenView.Append($"public {slot}When {slot};\n");
             receivedView.Append($"public {slot}Received {slot};\n");
         }

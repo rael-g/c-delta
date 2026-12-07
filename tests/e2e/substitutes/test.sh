@@ -38,7 +38,14 @@ ok DeviceTests.IndexWithoutCallsPanics
 ok DeviceTests.OverloadsKeepTheirOwnSlots
 ok DeviceTests.ReturnsAndMatchers
 ok DeviceTests.SequenceRepeatsItsLastValue
-8 passed, 0 failed
+ok TableTests.ApiWithoutInitPanics
+ok TableTests.ContextIsTheSubstitute
+ok TableTests.ExhaustedPoolPanics
+ok TableTests.SlotsWithAWayBackNeedNoInit
+ok TableTests.SlotsWithoutAWayBackUseThePool
+ok TableTests.TwoLiveSubstitutesShareThePool
+ok TableTests.WayBackSlotsOfAMixedTableWork
+15 passed, 0 failed
 END
 
 project times <<'SOURCE'
