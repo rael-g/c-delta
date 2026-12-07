@@ -40,6 +40,49 @@ public sealed partial class Instantiator
         return known;
     }
 
+    IReadOnlyList<TypeId> IComptimeHost.InterfacesOf(TypeId type)
+    {
+        _reflections++;
+        TypeNode node = _destination.Types[type.Index];
+        if (node.Kind == TypeKind.Dyn)
+        {
+            node = _destination.Types[node.A];
+        }
+
+        IEnumerable<TypeId> declared;
+        IdRange parameters;
+        IReadOnlyList<TypeId> arguments;
+        if (node.Kind == TypeKind.Struct && _remap.Origin(new StructId(node.A)) is { } structure)
+        {
+            declared = _provider.Interfaces(structure);
+            parameters = _source.Structs[structure.Index].TypeParams;
+            arguments = ((IComptimeHost)this).TypeArgumentsOf(new StructId(node.A));
+        }
+        else if (node.Kind == TypeKind.Interface && _remap.InterfaceInstances.TryGetValue(new InterfaceId(node.A), out (InterfaceId Source, IReadOnlyList<TypeId> Arguments) contract))
+        {
+            InterfaceDecl declaration = _source.Interfaces[contract.Source.Index];
+            declared = Enumerable.Range(declaration.Bases.Start, declaration.Bases.Count).Select(index => _source.InterfaceBases[index]);
+            parameters = declaration.TypeParams;
+            arguments = contract.Arguments;
+        }
+        else
+        {
+            return [];
+        }
+
+        Dictionary<int, TypeId>? saved = _remap.Bindings;
+        var bindings = new Dictionary<int, TypeId>();
+        for (int i = 0; i < Math.Min(parameters.Count, arguments.Count); i++)
+        {
+            bindings[_source.TypeParams[parameters.Start + i].Index] = arguments[i];
+        }
+
+        _remap.Bindings = bindings;
+        List<TypeId> mapped = [.. declared.Select(contract => _builder.DynOf(_remap.Type(contract)))];
+        _remap.Bindings = saved;
+        return mapped;
+    }
+
     IReadOnlyList<ReflectedMethod> IComptimeHost.GenericMethodsOf(TypeId type)
     {
         _reflections++;

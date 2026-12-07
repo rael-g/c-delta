@@ -9,6 +9,8 @@ internal sealed class CachingBodyProvider(IBodyProvider inner, ModuleBuilder bui
 
     public ImmutableArray<FunctionId> Methods(InterfaceId contract) => inner.Methods(contract);
 
+    public ImmutableArray<TypeId> Interfaces(StructId structure) => inner.Interfaces(structure);
+
     public ImmutableArray<FunctionId> GenericMethods(StructId structure) => inner.GenericMethods(structure);
 
     public ImmutableArray<FunctionId> GenericMethods(InterfaceId contract) => inner.GenericMethods(contract);

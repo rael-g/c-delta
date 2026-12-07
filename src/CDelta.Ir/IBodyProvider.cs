@@ -10,6 +10,8 @@ public interface IBodyProvider
 
     ImmutableArray<FunctionId> Methods(InterfaceId contract) => [];
 
+    ImmutableArray<TypeId> Interfaces(StructId structure) => [];
+
     ImmutableArray<FunctionId> GenericMethods(StructId structure) => [];
 
     ImmutableArray<FunctionId> GenericMethods(InterfaceId contract) => [];

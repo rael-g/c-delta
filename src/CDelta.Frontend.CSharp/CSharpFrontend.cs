@@ -258,6 +258,11 @@ public sealed partial class CSharpFrontend : IBodyProvider
 
     internal void ReserveSymbol() => _symbols.Add(null!);
 
+    public ImmutableArray<TypeId> Interfaces(StructId structure) =>
+        _types.SymbolOf(structure) is { } type && type.Locations.Any(location => location.IsInSource)
+            ? [.. type.Interfaces.Select(contract => _types.InterfaceType(contract, contract.Locations.FirstOrDefault() ?? Location.None))]
+            : [];
+
     public ImmutableArray<FunctionId> Methods(StructId structure) => DeclaredMethods(_types.SymbolOf(structure), false, true);
 
     public ImmutableArray<FunctionId> Methods(InterfaceId contract) => DeclaredMethods(_types.SymbolOf(contract), false, false);

@@ -61,6 +61,13 @@ internal sealed partial class Interpreter
     private Value TypeInfoMember(string name, TypeId type, TypeId result, SourceSpan span)
     {
         TypeNode node = _module.Types[type.Index];
+        TypeId held = type;
+        if (node.Kind == TypeKind.Dyn)
+        {
+            type = new TypeId(node.A);
+            node = _module.Types[type.Index];
+        }
+
         if (node.Kind == TypeKind.Unknown && name is not (IrTyper.TypeInfoKindIntrinsic or IrTyper.TypeInfoNameIntrinsic))
         {
             throw new ComptimeError(DiagnosticCode.CD4010, NoSuchMember, span);
@@ -84,6 +91,8 @@ internal sealed partial class Interpreter
                 return Described(result, MethodsOf(type, result));
             case IrTyper.TypeInfoGenericMethodsIntrinsic:
                 return Described(result, MethodItems(type, result, _host.GenericMethodsOf(type).Select(method => (UnboundIndex, method))));
+            case IrTyper.TypeInfoInterfacesIntrinsic:
+                return Handles(result, _host.InterfacesOf(type));
             case IrTyper.TypeInfoAttributesIntrinsic:
                 return Attributed(result, AttributesOfType(node));
             case IrTyper.TypeInfoTypeArgumentsIntrinsic:
@@ -97,9 +106,9 @@ internal sealed partial class Interpreter
             case IrTyper.TypeInfoLengthIntrinsic:
                 return Scalars.Encode(TryArray(type, out _, out int length) ? length : 0, SliceLengthSize);
             case IrTyper.TypeInfoSizeIntrinsic:
-                return Scalars.Encode(SizeOf(type), SliceLengthSize);
+                return Scalars.Encode(SizeOf(held), SliceLengthSize);
             case IrTyper.TypeInfoAlignmentIntrinsic:
-                return Scalars.Encode(AlignOf(type), SliceLengthSize);
+                return Scalars.Encode(AlignOf(held), SliceLengthSize);
             case IrTyper.TypeInfoSignedIntrinsic:
                 TypeKind scalar = IrTypes.ScalarKind(_module, type);
                 return Scalars.Encode(IrTypes.IsInteger(scalar) && IrTypes.IsSigned(scalar, _target) ? 1 : 0, 1);

@@ -53,6 +53,9 @@ public readonly struct TypeInfo
     /// <summary>The generic methods declared in the type, listed apart so a hook can refuse them; <c>As</c> on one is an error.</summary>
     public readonly ReadOnlySpan<MethodInfo> GenericMethods;
 
+    /// <summary>The interfaces a struct or an interface lists in its declaration, in order.</summary>
+    public readonly ReadOnlySpan<TypeInfo> Interfaces;
+
     /// <summary>The type arguments of a constructed generic struct, nullable or span.</summary>
     public readonly ReadOnlySpan<TypeInfo> TypeArguments;
 

@@ -447,6 +447,7 @@ public readonly System.ReadOnlySpan<CDelta.MethodInfo> CDelta.TypeInfo.GenericMe
 public readonly System.ReadOnlySpan<CDelta.MethodInfo> CDelta.TypeInfo.Methods
 public readonly System.ReadOnlySpan<CDelta.ParameterInfo> CDelta.MethodInfo.Parameters
 public readonly System.ReadOnlySpan<CDelta.TypeInfo> CDelta.Compilation.Types
+public readonly System.ReadOnlySpan<CDelta.TypeInfo> CDelta.TypeInfo.Interfaces
 public readonly System.ReadOnlySpan<CDelta.TypeInfo> CDelta.TypeInfo.TypeArguments
 public readonly System.ReadOnlySpan<byte> CDelta.ArgumentInfo.Name
 public readonly System.ReadOnlySpan<byte> CDelta.EnumMemberInfo.Name
