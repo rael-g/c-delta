@@ -1260,16 +1260,27 @@ field when the projection is made, so a header that changes the struct breaks th
 the data. Each language's projection carries its own `type` options.
 
 **D282. Dependency injection is composed when compiling.** A container that resolves services at
-run time reflects over types and allocates behind the caller, and becomes a service locator, so CΔ
-keeps explicit passing as the language's answer. When the wiring of a large program grows past what
-is pleasant to write, an official package `CDelta.Composition` declares the composition with
-attributes and a compilation hook writes the function that builds it, the code explicit passing
-would be, so a missing or ambiguous dependency is a compile error and nothing is looked up at run
-time.
+run time reflects over types and allocates behind the caller, so CΔ keeps explicit passing as the
+language's answer. When the wiring of a large program grows past what is pleasant to write, an
+official package `CDelta.Composition` declares the composition with attributes and a compilation
+hook writes the code that builds it, the code explicit passing would be, so a missing or ambiguous
+dependency is a compile error and nothing is looked up at run time. Bindings are facts about the
+container: the types it builds take their dependencies through their constructors and know nothing
+of it. A composition is a root, held only by a local variable of the method that creates it, so it
+cannot become a service locator: no type can reach into it for a dependency
+([composition.md](composition.md)).
 
 **D283. `Testing.TempDir` is in the first version.** The std's own tests need a directory to create
 files in on every host, and a path written into a test is POSIX only, so `TempDir` leaves the BCL
 parity arc and joins the first version; `Testing.Executable` stays there.
+
+**D284. A C table of function pointers is a CΔ interface.** The projection of an `ann.table` struct
+is an interface, and `Interface<I>` of that interface is a pointer to the table, so a table from C
+and a CΔ struct implementing the interface are used as any interface is, with no adapter in sight.
+A struct implementing such an interface holds a copy of the table ahead of its own fields, filled
+when `Interface<I>.Of` takes it; an optional slot is a method with a default body, and the slot is
+null for an implementation that keeps it
+([compiler/projection.md](compiler/projection.md#tables)).
 
 ## Repository
 

@@ -265,6 +265,8 @@ and pass their runtime checks, and `cdc project --check` passes against their su
   ([language/comptime.md](language/comptime.md#comptime-only-values)) (D279).
 - Unit tests of the std, and `cdc test` of every package of CΔ code in the CI level
   ([compiler/engineering.md](compiler/engineering.md#tests-of-cδ-code)) (D278).
+- C tables of function pointers projected as CΔ interfaces, consumed and implemented in CΔ
+  ([compiler/projection.md](compiler/projection.md#tables)) (D284).
 - Releases: the release workflow of
   [compiler/engineering.md](compiler/engineering.md#releases) (D277).
 
@@ -273,7 +275,8 @@ differential test passes, `eng/docs.sh` passes with no undocumented public decla
 corelib or the std, `eng/coverage.sh` writes a report of both parts, `cdc test` of the std passes in
 `eng/ci.sh` with every public type of the std reached by its own tests, and the `substitutes` end to
 end case tests code against a substitute of an interface and of a C table, each with a slot that has
-a way back and one that has none.
+a way back and one that has none, and a C table is called from CΔ, implemented by a CΔ struct and
+handed back to C, an optional slot included.
 
 ## M10: Self-hosting
 

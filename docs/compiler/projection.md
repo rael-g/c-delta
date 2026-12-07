@@ -21,7 +21,7 @@ A projection reads declarations, their types and their annotations
 
 A declaration is refused, and its raw import stays, when its projected signature would expose a raw
 pointer other than an owner's `Handle`, when it uses a form this document does not define yet
-(`ann.kept`, `ann.table`, `ann.context` with a scope other than `call`, a variadic function), or
+(`ann.kept`, `ann.context` with a scope other than `call`, a variadic function), or
 when the options `skip` it or a type its projection names. A refusal is not a diagnostic: it is a
 line of the surface, so a package sees it as a diff. Its reason is one of `variadic`, `skip`,
 `raw pointer`, `duplicate`, or the name of the annotation whose form is not defined, such as
@@ -105,6 +105,42 @@ named `arg<position>`, since a function pointer type has no parameter names. Wit
 `ann.stop(when)` it returns `bool`, `true` to continue, and the trampoline returns what `when` asks
 for to stop. A function pointer with no `ann.context`, or a callback with a parameter or return
 that would project to a raw pointer, is refused as `raw pointer`.
+
+### Tables
+
+A struct with `ann.table(self)` is projected as `public interface I<Name>`, and `Interface<I<Name>>`
+of it is a pointer to the table, not the fat pointer of other
+[interface values](../language/generics-interfaces-delegates.md#2-as-a-value-dynamic-dispatch).
+Wherever the C declarations hold a pointer to the table, in a parameter, a return, an `ann.out`
+parameter or a field, the projection holds `Interface<I<Name>>`, the same pointer, so a table
+crosses between C and CΔ unchanged, and an owner whose value is the table, such as a handle with a
+`destroy` slot, holds the interface value.
+
+```csharp
+public interface IAssembly
+{
+    Result AddInstance(string name, string part, string? section);
+    Result Bind(string instance, string slot, string target);
+}
+```
+
+Each function pointer field is a method named as a function would be, without its `self`
+parameter, its other parameters and its return projected by the tables above. Calling it on an
+interface value calls the slot with the value as `self`. A field with `ann.hidden` is not
+projected. A table with another field that is not a function pointer, or with a slot that does not
+take `self`, is refused as `ann.table`.
+
+A slot with `ann.optional` is a method with a default body, which returns `default` and assigns
+`default` to its `out` parameters. Calling it on a table whose slot is null runs that body.
+
+A CΔ struct that implements `I<Name>` holds a copy of the table ahead of its own fields, so its
+size grows by the table's. `Interface<I<Name>>.Of(ref x)` writes the struct's functions into that
+copy, then gives the address of `x`, which is a valid pointer to the table; each function finds the
+struct at the address the slot receives as `self`, so the struct may move between two calls of
+`Of` and a `default` struct implements the interface as any other does. An optional slot the struct
+does not implement is null. A struct with explicit layout cannot implement such an interface
+(`CD6020`). When C keeps the pointer, the struct must outlive that use and stay where it is, as for
+any pointer C keeps.
 
 ### Enumerations
 

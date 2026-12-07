@@ -53,9 +53,10 @@ more specific one wins and the other is a bug to fix.
 27. [packages-parity.md](packages-parity.md): the packages outside the BCL, and the official
     packages that answer them.
 28. [substitutes.md](substitutes.md): the official package of test substitutes.
-29. [projections-parity.md](projections-parity.md): the bindings of native libraries, and the
+29. [composition.md](composition.md): the official package of dependency injection.
+30. [projections-parity.md](projections-parity.md): the bindings of native libraries, and the
     projections that answer them.
-30. [kabic-migration.md](kabic-migration.md): how kabic becomes a frontend and projections of CΔ.
-31. [roadmap.md](roadmap.md): milestones and their acceptance criteria.
-32. [quality-review.md](quality-review.md): how the design, the decisions and the implementation
+31. [kabic-migration.md](kabic-migration.md): how kabic becomes a frontend and projections of CΔ.
+32. [roadmap.md](roadmap.md): milestones and their acceptance criteria.
+33. [quality-review.md](quality-review.md): how the design, the decisions and the implementation
     are evaluated and refactored.
