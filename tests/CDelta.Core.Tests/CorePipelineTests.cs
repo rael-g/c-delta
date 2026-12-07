@@ -74,4 +74,27 @@ public sealed class CorePipelineTests
         Assert.False(bag.HasError, string.Join("\n", bag.Items.Select(i => i.Code + " " + string.Join(",", i.Notes.Select(n => n.Text)))));
         Assert.Contains(final!.Enums, e => final.Text(e.Key) == "Sample.Status" && e.Attributes.Count == 1);
     }
+
+    [Fact]
+    public void CopiesTheOpenGenericStructOfAnAttributeWithItsTypeParameters()
+    {
+        Module lowered = LoweredPrograms.DivideAndMain();
+        var builder = new ModuleBuilder(lowered);
+        SourceId source = builder.AddSource("$ROOT/Status.cs", "Status.cs");
+        var span = new SourceSpan(source, 1, 1);
+        var origin = Origin.FromSource(lowered.Intern("csharp"));
+        StructId on = builder.DeclareStruct("Sample.OnAttribute", "Sample.OnAttribute", span, origin, [], StructLayoutKind.Auto, 0, 0, []);
+        builder.SetStructTypeParams(on, ["T"]);
+        EnumId status = builder.DeclareEnum("Sample.Status", "Sample.Status", span, origin, builder.Primitive(TypeKind.I32), true, [("Ok", 0)]);
+        int start = lowered.Attributes.Count;
+        lowered.Attributes.Add(new AttributeNode(lowered.Intern("Sample.OnAttribute"), builder.StructType(on), IdRange.Empty));
+        lowered.Enums[status.Index] = lowered.Enums[status.Index] with { ExportName = lowered.Intern("Status"), Attributes = new IdRange(start, 1) };
+        TargetTable.TryGet("x86_64-linux-gnu", out Target target);
+        var bag = new DiagnosticBag();
+
+        Module? final = CorePipeline.Run(lowered, new DictionaryBodyProvider(lowered), new CoreOptions(BuildMode.Debug, target), bag);
+
+        Assert.False(bag.HasError);
+        Assert.Contains("type T", IrPrinter.Print(final!));
+    }
 }

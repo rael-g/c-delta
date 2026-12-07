@@ -282,9 +282,21 @@ internal sealed class ModuleRemapper(Module source, Module destination)
             Attributes = attributes,
             Namespace = Scope(declaration.Namespace),
             ExportName = String(declaration.ExportName),
+            TypeParams = CopyTypeParams(declaration.TypeParams),
         };
         destination.Structs[created.Index] = destination.Structs[created.Index] with { Declaring = Declaring(declaration.Declaring) };
         return created;
+    }
+
+    private IdRange CopyTypeParams(IdRange parameters)
+    {
+        int start = destination.TypeParams.Count;
+        for (int i = 0; i < parameters.Count; i++)
+        {
+            destination.TypeParams.Add(String(source.TypeParams[parameters.Start + i]));
+        }
+
+        return new IdRange(start, parameters.Count);
     }
 
     private InterfaceId InterfaceInstance(TypeId sourceType, IReadOnlyList<TypeId> typeArguments)

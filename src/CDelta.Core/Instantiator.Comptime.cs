@@ -28,10 +28,11 @@ public sealed partial class Instantiator : IComptimeHost
     }
 
     bool IComptimeHost.Constructs(StructId open, StructId made) =>
-        _destination.Structs[open.Index].TypeParams.Count > 0
+        _remap.Origin(open) is { } definition
+        && _source.Structs[definition.Index].TypeParams.Count > 0
         && !_remap.Instances.ContainsKey(open)
         && _remap.Instances.ContainsKey(made)
-        && _remap.Origin(made) == _remap.Origin(open);
+        && _remap.Origin(made) == definition;
 
     Body? IComptimeHost.BodyOf(FunctionId function) => _destination.Bodies[function.Index];
 
