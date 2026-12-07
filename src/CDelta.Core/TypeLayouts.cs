@@ -21,6 +21,8 @@ public sealed class TypeLayouts(Module module, Target target)
             case TypeKind.Ptr:
             case TypeKind.Fn:
                 return new TypeSizes(target.PointerSize, target.PointerSize);
+            case TypeKind.Dyn when IrTypes.IsThinDyn(module, node):
+                return new TypeSizes(target.PointerSize, target.PointerSize);
             case TypeKind.Closure:
             case TypeKind.Dyn:
                 return new TypeSizes(target.PointerSize * 2, target.PointerSize);

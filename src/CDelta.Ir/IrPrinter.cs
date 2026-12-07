@@ -656,6 +656,11 @@ public static partial class IrPrinter
         }
 
         PrintScope(module, declaration.Namespace, declaration.Partial, declaration.Declaring, text);
+        if (declaration.Thin)
+        {
+            text.Append(" thin");
+        }
+
         if (declaration.Bases.Count > 0)
         {
             text.Append(" extends ").Append(string.Join(

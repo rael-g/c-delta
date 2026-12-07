@@ -406,6 +406,7 @@ internal sealed class ModuleParser
         string key = cursor.ReadReference();
         List<string> typeParams = ParseTypeParams(cursor);
         (StringId? space, bool partial, IrCursor? declaring) = ParseScope(cursor);
+        bool thin = cursor.TryWord("thin");
         if (cursor.TryWord("extends"))
         {
             while (cursor.Peek != '@')
@@ -415,7 +416,7 @@ internal sealed class ModuleParser
         }
 
         InterfaceId id = _builder.DeclareInterface(key, key, ParseSpan(cursor), typeParams);
-        _module.Interfaces[id.Index] = _module.Interfaces[id.Index] with { Namespace = space, Partial = partial };
+        _module.Interfaces[id.Index] = _module.Interfaces[id.Index] with { Namespace = space, Partial = partial, Thin = thin };
         DeferDeclaring(declaring, type => _module.Interfaces[id.Index] = _module.Interfaces[id.Index] with { Declaring = type });
     }
 
@@ -426,6 +427,7 @@ internal sealed class ModuleParser
         InterfaceId id = _module.InterfacesByKey[header.ReadReference()];
         ParseTypeParams(header);
         ParseScope(header);
+        header.TryWord("thin");
         if (header.TryWord("extends"))
         {
             var bases = new List<TypeId>();

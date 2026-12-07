@@ -26,7 +26,7 @@ internal static class CTypes
             case TypeKind.AnyError:
                 return "uint16_t";
             case TypeKind.Dyn:
-                return "cd_dyn";
+                return IrTypes.IsThinDyn(module, node) ? "void*" : "cd_dyn";
             case TypeKind.Closure:
                 return "cd_closure";
             case TypeKind.Fn:

@@ -265,6 +265,9 @@ public static class IrTypes
         return (parameters, IrSubstitution.Apply(module, sig.Return, bindings), item);
     }
 
+    public static bool IsThinDyn(Module module, TypeNode node) =>
+        node.Kind == TypeKind.Dyn && module.Interfaces[module.Types[node.A].A].Thin;
+
     public static int[] CallTypeArgs(Module module, Rvalue call) =>
         call.Aux > 0 ? module.TypeLists[call.Aux - 1] : [];
 

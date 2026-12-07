@@ -101,7 +101,7 @@ the core creates them for the whole module.
 | `array<T, N>` | value array |
 | `fn(sig)` | function pointer; `sig` = calling convention, parameters, return, variadic |
 | `closure(sig)` | function pointer and context pointer |
-| `dyn<I>` | self pointer and table pointer |
+| `dyn<I>` | self pointer and table pointer; one pointer when `I` is `thin` |
 | `optional<T>` | |
 | `result<T, E>` | `E` is an error set or `anyerror`; `T` may be `void` |
 | `errorset{names}`, `anyerror` | |
@@ -197,7 +197,8 @@ Enum     name, namespace, partial, declaring, backing integer type,
 Union    name, namespace, declaring, interface, members (struct types),
          computed: tag type, payload size, alignment, member tags
 Interface name, namespace, partial, declaring, type params, methods (signature, has default body),
-         static members, extends
+         static members, extends, thin flag: the `dyn` of the interface is one pointer, as the
+         form of a C table says ([projection.md](projection.md#tables))
 Opaque   name
 ```
 
@@ -580,7 +581,7 @@ layout      = "layout" ("c" | "c.packed" "(" int ")" | "auto" | "explicit")
 field       = attrs ident ":" type ["align" int] ["bits" int ["at" int]] ["@" int] [span] NL
 enum        = attrs "enum" ref [nspace] ":" type ["exhaustive"] ["export" "(" string ")"] [origin] span "{" NL {attrs ident "=" int NL} "}" NL
 union       = attrs "union" ref [nspace] "of" type ["tag" type "size" int "align" int] span "{" NL {type ["=" int] NL} "}" NL
-interface   = attrs "interface" ref [tparams] [nspace] ["extends" type {"," type}] span "{" NL {imethod} "}" NL
+interface   = attrs "interface" ref [tparams] [nspace] ["thin"] ["extends" type {"," type}] span "{" NL {imethod} "}" NL
 imethod     = ["static"] "fn" ident sig ["default" ref] NL
 opaque      = attrs "opaque" ref [origin] span NL
 global      = attrs "global" ref [tparams] ":" type {gflag} ["=" (constant | "comptime" ref [targs])]

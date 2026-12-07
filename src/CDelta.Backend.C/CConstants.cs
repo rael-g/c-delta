@@ -22,7 +22,7 @@ internal static class CConstants
             case ConstKind.Error:
                 return "((uint16_t)" + module.ErrorNames[module.Strings[(int)constant.Value]] + ")";
             case ConstKind.Null:
-                return module.Types[constant.Type.Index].Kind is TypeKind.Closure or TypeKind.Dyn
+                return module.Types[constant.Type.Index].Kind is TypeKind.Closure or TypeKind.Dyn && !IrTypes.IsThinDyn(module, module.Types[constant.Type.Index])
                     ? "((" + type + "){ 0 })"
                     : "((" + type + ")0)";
             case ConstKind.Bytes:
@@ -168,7 +168,7 @@ internal static class CConstants
             case ConstKind.Function when node.Kind == TypeKind.Closure:
                 return "{ .fn = (cd_fn)" + names.Function(new FunctionId((int)constant.Value)) + ", .ctx = 0 }";
             case ConstKind.Null:
-                return node.Kind is TypeKind.Slice or TypeKind.Closure or TypeKind.Dyn ? "{ 0 }" : "0";
+                return node.Kind is TypeKind.Slice or TypeKind.Closure or TypeKind.Dyn && !IrTypes.IsThinDyn(module, node) ? "{ 0 }" : "0";
             default:
                 return Spell(module, names, state, id);
         }

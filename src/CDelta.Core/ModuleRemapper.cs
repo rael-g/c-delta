@@ -332,7 +332,7 @@ internal sealed class ModuleRemapper(Module source, Module destination)
         }
 
         builder.DefineInterfaceMethods(created, methods);
-        destination.Interfaces[created.Index] = destination.Interfaces[created.Index] with { Namespace = Scope(declaration.Namespace), Partial = declaration.Partial };
+        destination.Interfaces[created.Index] = destination.Interfaces[created.Index] with { Namespace = Scope(declaration.Namespace), Partial = declaration.Partial, Thin = declaration.Thin };
         destination.Interfaces[created.Index] = destination.Interfaces[created.Index] with { Declaring = Declaring(declaration.Declaring) };
         return created;
     }

@@ -42,6 +42,8 @@ internal static class Zeros
                 return module.Types[node.A].Kind == TypeKind.Void
                     ? builder.AggregateConstant(type, [builder.IntConstant(new TypeId(node.B), 0)])
                     : builder.AggregateConstant(type, [Of(module, new TypeId(node.A)), builder.IntConstant(new TypeId(node.B), 0)]);
+            case TypeKind.Dyn when IrTypes.IsThinDyn(module, node):
+                return builder.NullConstant(type);
             case TypeKind.Closure or TypeKind.Dyn:
                 TypeId word = builder.Pointer(builder.Primitive(TypeKind.Void), TypeFlags.Nullable | TypeFlags.Many);
                 return builder.AggregateConstant(type, [builder.NullConstant(word), builder.NullConstant(word)]);
