@@ -36,7 +36,7 @@ public static class ProjectionOptionsParser
                 continue;
             }
 
-            string? error = Apply(options, words, declared, module);
+            string? error = Apply(options, words, declared, module, path, i + 1);
             if (error is not null)
             {
                 diagnostics.Add(DiagnosticCode.CD6018, new Location(path, i + 1, 1), new Note(null, error));
@@ -52,7 +52,7 @@ public static class ProjectionOptionsParser
         return options;
     }
 
-    private static string? Apply(ProjectionOptions options, string[] words, HashSet<string> declared, Module module)
+    private static string? Apply(ProjectionOptions options, string[] words, HashSet<string> declared, Module module, string path, int line)
     {
         switch (words[0])
         {
@@ -108,8 +108,21 @@ public static class ProjectionOptionsParser
 
                 (words[0] == "free" ? options.Free : options.Skip).Add(words[1]);
                 return null;
+            case "type":
+                if (words.Length != NameWords)
+                {
+                    return "type takes a key and a type";
+                }
+
+                if (!module.StructsByKey.ContainsKey(words[1]) && !module.UnionsByKey.ContainsKey(words[1]))
+                {
+                    return "the key '" + words[1] + "' names no struct or union";
+                }
+
+                options.Types[words[1]] = new ProjectedType(words[2], path, line);
+                return null;
             default:
-                return "the option '" + words[0] + "' is not one of prefix, case, name, free and skip";
+                return "the option '" + words[0] + "' is not one of prefix, case, name, free, skip and type";
         }
     }
 

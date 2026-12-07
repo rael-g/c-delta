@@ -1,5 +1,7 @@
 namespace CDelta.Projection;
 
+public readonly record struct ProjectedType(string Type, string Path, int Line);
+
 public sealed class ProjectionOptions
 {
     public const int KindCount = 5;
@@ -11,6 +13,8 @@ public sealed class ProjectionOptions
     public CaseStyle[] Styles { get; } = [CaseStyle.Pascal, CaseStyle.Pascal, CaseStyle.Pascal, CaseStyle.Pascal, CaseStyle.Camel];
 
     public Dictionary<string, string> Names { get; } = [];
+
+    public Dictionary<string, ProjectedType> Types { get; } = [];
 
     public HashSet<string> Free { get; } = [];
 

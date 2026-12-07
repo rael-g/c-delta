@@ -28,6 +28,16 @@ public sealed class OptionsTests
     }
 
     [Fact]
+    public void ParsesTheTypeOptionWithItsLine()
+    {
+        var diagnostics = new DiagnosticBag();
+        CImportResult import = Fixtures.Forms.Import();
+        ProjectionOptions options = ProjectionOptionsParser.Parse("forms.projection", "# c\ntype buffer Mine.Buffer\n", import.Module, [], [], diagnostics);
+        Assert.False(diagnostics.HasError);
+        Assert.Equal(new ProjectedType("Mine.Buffer", "forms.projection", 2), options.Types["buffer"]);
+    }
+
+    [Fact]
     public void UsesTheDefaultPrefixesWhenNoneIsGiven()
     {
         var diagnostics = new DiagnosticBag();
@@ -46,6 +56,9 @@ public sealed class OptionsTests
     [InlineData("skip missing_function", 1)]
     [InlineData("free sqlite3_open.nothing", 1)]
     [InlineData("skip sqlite3_open extra", 1)]
+    [InlineData("type sqlite3_open Mine.Open", 1)]
+    [InlineData("type sqlite3_missing Mine.Open", 1)]
+    [InlineData("type sqlite3_file", 1)]
     public void ReportsABadLineAsCd6018(string line, int expected)
     {
         var diagnostics = new DiagnosticBag();

@@ -901,9 +901,11 @@ internal sealed class ProjectionEmitter(ProjectionAnalysis analysis, ProjectionW
             case ReturnRole.Enum:
                 return EnumName(shape.ReturnEnumKey);
             default:
-                return Projected(_module.Functions[shape.Function.Index].Return);
+                return IsMappedValue(_module.Functions[shape.Function.Index].Return) ? Mapped(_module.Functions[shape.Function.Index].Return) : Projected(_module.Functions[shape.Function.Index].Return);
         }
     }
+
+    private bool IsMappedValue(TypeId type) => Mapped(type) != Raw(type);
 
     private void ReturnConversion(FunctionShape shape, List<string> body)
     {
@@ -933,6 +935,13 @@ internal sealed class ProjectionEmitter(ProjectionAnalysis analysis, ProjectionW
                 break;
             default:
                 TypeNode node = _module.Types[_module.Functions[shape.Function.Index].Return.Index];
+                if (IsMappedValue(_module.Functions[shape.Function.Index].Return))
+                {
+                    TypeId returned = _module.Functions[shape.Function.Index].Return;
+                    body.Add("return " + (node.Kind == TypeKind.Ptr ? "(" + Mapped(returned) + ")" + RawLocal : "*(" + Mapped(returned) + "*)&" + RawLocal) + ";");
+                    break;
+                }
+
                 body.Add(node.Kind == TypeKind.Enum && IsProjectedEnum(node) ? "return (" + Projected(_module.Functions[shape.Function.Index].Return) + ")" + RawLocal + ";" : "return " + RawLocal + ";");
                 break;
         }
@@ -1033,8 +1042,8 @@ internal sealed class ProjectionEmitter(ProjectionAnalysis analysis, ProjectionW
         }
         else
         {
-            text = Raw(item.Type);
-            argument = local;
+            text = Mapped(item.Type);
+            argument = ToRaw(item.Type, local);
         }
 
         string defaultText = item.Default is { } constant ? " = " + DefaultValue(constant, text) : string.Empty;
@@ -1134,6 +1143,29 @@ internal sealed class ProjectionEmitter(ProjectionAnalysis analysis, ProjectionW
         }
 
         return Raw(type);
+    }
+
+    private string Mapped(TypeId type)
+    {
+        TypeNode node = _module.Types[type.Index];
+        if (node.Kind == TypeKind.Ptr)
+        {
+            return Mapped(new TypeId(node.A)) + "*";
+        }
+
+        return node.Kind == TypeKind.Struct && analysis.Options.Types.TryGetValue(_module.Text(_module.Structs[node.A].Key), out ProjectedType named) ? named.Type : Raw(type);
+    }
+
+    private string ToRaw(TypeId type, string expression)
+    {
+        string mapped = Mapped(type);
+        string raw = Raw(type);
+        if (mapped == raw)
+        {
+            return expression;
+        }
+
+        return _module.Types[type.Index].Kind == TypeKind.Ptr ? "(" + raw + ")" + expression : "*(" + raw + "*)&" + expression;
     }
 
     private string Raw(TypeId type)

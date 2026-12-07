@@ -35,6 +35,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
     private readonly List<string> _tests = [];
     private readonly Dictionary<string, string> _testPanics = [];
     private readonly Dictionary<string, string> _surfaces = new(StringComparer.Ordinal);
+    private readonly List<ProjectedTypeUse> _typeUses = [];
     private readonly StageTimes _times = new();
     private string? _symbols;
 
@@ -44,6 +45,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
         _tests.Clear();
         _testPanics.Clear();
         _surfaces.Clear();
+        _typeUses.Clear();
         _symbols = null;
         _times.Restart(options.LoadTime);
         var messages = new List<string>();
@@ -214,7 +216,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
 
         var importedModules = new Dictionary<string, Module>(StringComparer.Ordinal);
         ProjectPlan? imported = plan is null ? null : WithInheritedC(plan, plan.Dependencies ?? []);
-        if (!_times.Measure(Stage.Imports, () => ImportC(sources, toolchain, target, packageName, intermediate, includeDirectories, imported, importedModules, _surfaces, diagnostics)))
+        if (!_times.Measure(Stage.Imports, () => ImportC(sources, toolchain, target, packageName, intermediate, includeDirectories, imported, importedModules, _surfaces, _typeUses, diagnostics)))
         {
             return null;
         }
@@ -234,7 +236,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
             ProjectPlan visible = WithInheritedC(dependency, plan!.Dependencies!);
             List<SourceInput> own = _times.Measure(Stage.Load, () => ReadPackageSources(dependency.Sources, dependency.Directory, dependency.PackageName + "/", options.Overlays, diagnostics));
             string owned = Path.Combine(intermediate, PackagesDirectory, dependency.PackageName);
-            if (diagnostics.HasError || !_times.Measure(Stage.Imports, () => ImportC(own, toolchain, target, dependency.PackageName, owned, includeDirectories, visible, importedModules, new Dictionary<string, string>(), diagnostics)))
+            if (diagnostics.HasError || !_times.Measure(Stage.Imports, () => ImportC(own, toolchain, target, dependency.PackageName, owned, includeDirectories, visible, importedModules, new Dictionary<string, string>(), _typeUses, diagnostics)))
             {
                 return null;
             }
@@ -311,7 +313,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
         var bodies = new CachingBodyProvider(frontend, frontend.Builder);
         Module? final = _times.Measure(Stage.Core, () => CorePipeline.Run(frontend.Module, bodies, new CoreOptions(mode, targetData, BuildOptions: Merged(plan?.BuildOptions, options.BuildOptions), PackageRoot: plan?.Directory ?? Path.GetDirectoryName(sources[0].FullPath)!, IsTest: test, TestPackageDirectories: TestDirectories(plan, test), DeniesAllocationPanics: deniesAllocationPanics, DependencyRoots: EmbedRoots(plan), ComptimeCache: BuildPaths.ComptimeResults(environment), LinkLibC: linksLibC), diagnostics));
         DumpIr(options, intermediate, frontend.Module, final);
-        if (final is null)
+        if (final is null || !ProjectedTypeCheck.Run(final, importedModules, targetData, _typeUses, diagnostics))
         {
             return null;
         }
@@ -765,6 +767,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
         ProjectPlan? plan,
         Dictionary<string, Module> modules,
         Dictionary<string, string> surfaces,
+        List<ProjectedTypeUse> typeUses,
         DiagnosticBag diagnostics)
     {
         List<ImportDeclaration> declarations = ImportScanner.Scan(sources);
@@ -816,6 +819,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
             }
 
             AddProjections(declarations, cached, stubs, sources, surfaces);
+            ImportProjection.CollectTypes(declarations, optionFiles, modules[packageName], typeUses);
             return true;
         }
 
@@ -846,6 +850,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
         string declarationsText = IrPrinter.Print(read.Module);
         cache.Store(key, read.OpenedFiles ?? [], written, declarationsText);
         modules[packageName] = ParseDeclarations(declarationsText);
+        ImportProjection.CollectTypes(declarations, optionFiles, modules[packageName], typeUses);
         return true;
     }
 

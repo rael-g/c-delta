@@ -2,6 +2,7 @@ using CDelta.Diagnostics;
 using CDelta.Frontend.C;
 using CDelta.Frontend.CSharp;
 using CDelta.Projection;
+using CDelta.Ir;
 using CDelta.Projection.CSharp;
 
 namespace CDelta.Driver;
@@ -91,6 +92,20 @@ internal static class ImportProjection
         }
 
         return true;
+    }
+
+    public static void CollectTypes(
+        IReadOnlyList<ImportDeclaration> declarations,
+        IReadOnlyDictionary<string, (string Path, string Text)> optionFiles,
+        Module module,
+        List<ProjectedTypeUse> uses)
+    {
+        foreach (ImportDeclaration declaration in Projected(declarations))
+        {
+            (string path, string text) = optionFiles.GetValueOrDefault(declaration.Project!, (string.Empty, string.Empty));
+            ProjectionOptions options = ProjectionOptionsParser.Parse(path, text, module, [], declaration.Only, new DiagnosticBag());
+            uses.AddRange(options.Types.Select(pair => new ProjectedTypeUse(pair.Key, pair.Value)));
+        }
     }
 
     public static IEnumerable<string> KeyParts(IEnumerable<ImportDeclaration> declarations, IReadOnlyDictionary<string, (string Path, string Text)> optionFiles)
