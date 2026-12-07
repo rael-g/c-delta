@@ -28,3 +28,19 @@ public static class Ascii
 
     private static int Folded(byte value) => value >= FirstUpper && value <= LastUpper ? value + CaseDistance : value;
 }
+
+static class AsciiTests
+{
+    [Test]
+    static Result EqualsIgnoreCaseFoldsOnlyAsciiLetters()
+    {
+        Assert.True(Ascii.EqualsIgnoreCase("Hello"u8, "hELLO"u8)).Try();
+        Assert.False(Ascii.EqualsIgnoreCase("Hello"u8, "Hell"u8)).Try();
+        Assert.False(Ascii.EqualsIgnoreCase("abc"u8, "abd"u8)).Try();
+        Assert.True(Ascii.EqualsIgnoreCase(""u8, ""u8)).Try();
+        Assert.True(Ascii.EqualsIgnoreCase("a1-_"u8, "A1-_"u8)).Try();
+        Assert.False(Ascii.EqualsIgnoreCase("@"u8, "`"u8)).Try();
+        Assert.False(Ascii.EqualsIgnoreCase("["u8, "{"u8)).Try();
+        return Assert.False(Ascii.EqualsIgnoreCase("é"u8, "É"u8));
+    }
+}

@@ -171,3 +171,33 @@ internal static class Numbers
         return value;
     }
 }
+
+static class NumbersTests
+{
+    [Test]
+    static Result TrimmedRemovesBlanksAtBothEnds()
+    {
+        Assert.True(Mem.Eql(Numbers.Trimmed(" \t12\r\n"u8), "12"u8)).Try();
+        Assert.Equal(0, Numbers.Trimmed("   "u8).Length).Try();
+        Assert.Equal(0, Numbers.Trimmed(default(ReadOnlySpan<byte>)).Length).Try();
+        return Assert.True(Mem.Eql(Numbers.Trimmed("a b"u8), "a b"u8));
+    }
+
+    [Test]
+    static Result IsDigitAcceptsOnlyAsciiDigits()
+    {
+        Assert.True(Numbers.IsDigit((byte)'0')).Try();
+        Assert.True(Numbers.IsDigit((byte)'9')).Try();
+        Assert.False(Numbers.IsDigit((byte)'/')).Try();
+        Assert.False(Numbers.IsDigit((byte)':')).Try();
+        return Assert.False(Numbers.IsDigit((byte)'a'));
+    }
+
+    [Test]
+    static Result BooleanParsesTrueAndFalse()
+    {
+        Assert.True(Assert.Ok(Numbers.Boolean("TRUE")).Try()).Try();
+        Assert.False(Assert.Ok(Numbers.Boolean(" False ")).Try()).Try();
+        return Assert.Error(TextError.InvalidFormat, Numbers.Boolean("maybe"));
+    }
+}

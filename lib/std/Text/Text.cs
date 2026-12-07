@@ -117,3 +117,243 @@ public static partial class Text
         }
     }
 }
+
+static unsafe class TextTests
+{
+    private const int Room = 4096;
+
+    [Test]
+    static Result FromUtf8ViewsValidBytes()
+    {
+        ReadOnlySpan<byte> bytes = "h\u00e9llo \u4e16\u754c"u8;
+        string text = Assert.Ok(Text.FromUtf8(bytes)).Try();
+        return Assert.True(text.StartsWith("h\u00e9"));
+    }
+
+    [Test]
+    static Result FromUtf8RejectsInvalidBytes()
+    {
+        byte* bad = stackalloc byte[] { 0x61, 0xFF, 0x62 };
+        return Assert.Error(TextError.InvalidUtf8, Text.FromUtf8(new ReadOnlySpan<byte>(bad, 3)));
+    }
+
+    [Test]
+    static Result StartsEndsWithAndContains()
+    {
+        Assert.True("hello".StartsWith("he")).Try();
+        Assert.False("hello".StartsWith("lo")).Try();
+        Assert.True("hello".EndsWith("lo")).Try();
+        Assert.False("hello".EndsWith("he")).Try();
+        Assert.True("hello".Contains("ell")).Try();
+        Assert.False("hello".Contains("elf")).Try();
+        Assert.True("hello".StartsWith("")).Try();
+        Assert.True("hello".Contains("")).Try();
+        return Assert.False("he".StartsWith("hello"));
+    }
+
+    [Test]
+    static Result SplitOnceSplitsAtTheFirstSeparator()
+    {
+        var parts = Assert.NotNull("key=a=b".SplitOnce("=")).Try();
+        Assert.Equal("key", parts.Before).Try();
+        Assert.Equal("a=b", parts.After).Try();
+        var edge = Assert.NotNull("=x".SplitOnce("=")).Try();
+        Assert.Equal("", edge.Before).Try();
+        Assert.Equal("x", edge.After).Try();
+        return Assert.Null("none".SplitOnce("="));
+    }
+
+    [Test]
+    static Result SplitGivesThePartsInOrder()
+    {
+        int count = 0;
+        foreach (string part in "a,b,,c".Split(","))
+        {
+            Assert.Equal(count == 0 ? "a" : count == 1 ? "b" : count == 2 ? "" : "c", part).Try();
+            count++;
+        }
+
+        return Assert.Equal(4, count);
+    }
+
+    [Test]
+    static Result SplitWithAnEmptySeparatorGivesTheWholeText()
+    {
+        int count = 0;
+        foreach (string part in "abc".Split(""))
+        {
+            Assert.Equal("abc", part).Try();
+            count++;
+        }
+
+        return Assert.Equal(1, count);
+    }
+
+    [Test]
+    static Result SplitWithoutTheSeparatorGivesTheWholeText()
+    {
+        int count = 0;
+        foreach (string part in "abc".Split(";"))
+        {
+            Assert.Equal("abc", part).Try();
+            count++;
+        }
+
+        return Assert.Equal(1, count);
+    }
+
+    [Test]
+    static Result SplitOptionsRemoveEmptyAndTrimEntries()
+    {
+        int count = 0;
+        foreach (string part in " a , , b ,,c".Split(",", StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            Assert.Equal(count == 0 ? "a" : count == 1 ? "b" : "c", part).Try();
+            count++;
+        }
+
+        Assert.Equal(3, count).Try();
+        int kept = 0;
+        foreach (string part in " a ,,b".Split(",", StringSplitOptions.RemoveEmptyEntries))
+        {
+            Assert.Equal(kept == 0 ? " a " : "b", part).Try();
+            kept++;
+        }
+
+        Assert.Equal(2, kept).Try();
+        int trimmed = 0;
+        foreach (string part in " a ,, b".Split(",", StringSplitOptions.TrimEntries))
+        {
+            Assert.Equal(trimmed == 0 ? "a" : trimmed == 1 ? "" : "b", part).Try();
+            trimmed++;
+        }
+
+        return Assert.Equal(3, trimmed);
+    }
+
+    [Test]
+    static Result SplitOfAnEmptyTextGivesOneEmptyPartUnlessEmptyEntriesAreRemoved()
+    {
+        int count = 0;
+        foreach (string part in "".Split(","))
+        {
+            Assert.Equal("", part).Try();
+            count++;
+        }
+
+        Assert.Equal(1, count).Try();
+        foreach (string part in "".Split(",", StringSplitOptions.RemoveEmptyEntries))
+        {
+            return Assert.True(false);
+        }
+
+        return default;
+    }
+
+    [Test]
+    static Result SplitWithAMultiByteSeparator()
+    {
+        int count = 0;
+        foreach (string part in "a\u2192b\u2192c".Split("\u2192"))
+        {
+            Assert.Equal(count == 0 ? "a" : count == 1 ? "b" : "c", part).Try();
+            count++;
+        }
+
+        return Assert.Equal(3, count);
+    }
+
+    [Test]
+    static Result EqualsIgnoreCaseComparesRuneByRune()
+    {
+        Assert.True("Hello".EqualsIgnoreCase("hELLO")).Try();
+        Assert.True("\u00e9cole".EqualsIgnoreCase("\u00c9COLE")).Try();
+        Assert.True("\u0431".EqualsIgnoreCase("\u0411")).Try();
+        Assert.False("a".EqualsIgnoreCase("ab")).Try();
+        Assert.False("ab".EqualsIgnoreCase("a")).Try();
+        Assert.False("abc".EqualsIgnoreCase("abd")).Try();
+        Assert.False("\u0131".EqualsIgnoreCase("I")).Try();
+        Assert.False("\u0130".EqualsIgnoreCase("i")).Try();
+        return Assert.True("".EqualsIgnoreCase(""));
+    }
+
+    [Test]
+    static Result ToUpperAndToLowerApplyTheSimpleMappings()
+    {
+        byte* storage = stackalloc byte[Room];
+        var backing = new TestAllocator(storage, Room);
+        IAllocator allocator = Interface<IAllocator>.Of(ref backing);
+        Assert.Equal("HELLO \u00c9COLE", Assert.Ok("hello \u00e9cole".ToUpper(allocator)).Try()).Try();
+        Assert.Equal("hello \u00e9cole", Assert.Ok("HELLO \u00c9COLE".ToLower(allocator)).Try()).Try();
+        Assert.Equal("\u0411\u0412", Assert.Ok("\u0431\u0432".ToUpper(allocator)).Try()).Try();
+        Assert.Equal("123 !", Assert.Ok("123 !".ToUpper(allocator)).Try()).Try();
+        return Assert.Equal("", Assert.Ok("".ToLower(allocator)).Try());
+    }
+
+    [Test]
+    static Result CaseMappingLeavesTheDotlessAndDottedIUnchanged()
+    {
+        byte* storage = stackalloc byte[Room];
+        var backing = new TestAllocator(storage, Room);
+        IAllocator allocator = Interface<IAllocator>.Of(ref backing);
+        Assert.Equal("\u0131", Assert.Ok("\u0131".ToUpper(allocator)).Try()).Try();
+        Assert.Equal("\u0130", Assert.Ok("\u0130".ToLower(allocator)).Try()).Try();
+        return default;
+    }
+
+    [Test]
+    static Result CaseMappingAllocatesExactlyTheLengthOfTheResult()
+    {
+        byte* storage = stackalloc byte[Room];
+        var backing = new TestAllocator(storage, Room);
+        IAllocator allocator = Interface<IAllocator>.Of(ref backing);
+        string upper = Assert.Ok("\u0250".ToUpper(allocator)).Try();
+        ReadOnlySpan<byte> bytes = upper;
+        Assert.Equal(3, bytes.Length).Try();
+        Assert.Equal(1, backing.Live).Try();
+        return default;
+    }
+
+    [Test]
+    static Result CaseMappingReportsOutOfMemory()
+    {
+        byte* storage = stackalloc byte[1];
+        var backing = new TestAllocator(storage, 1);
+        IAllocator allocator = Interface<IAllocator>.Of(ref backing);
+        Assert.Error(AllocError.OutOfMemory, "abc".ToUpper(allocator)).Try();
+        return Assert.Error(AllocError.OutOfMemory, "abc".ToLower(allocator));
+    }
+
+    [Test]
+    static Result TrimRemovesUnicodeWhiteSpaceFromTheEnds()
+    {
+        Assert.Equal("a b", " \t\r\na b \n".Trim()).Try();
+        Assert.Equal("a ", "\u00a0\u2003a ".TrimStart()).Try();
+        Assert.Equal(" a", " a\u3000\u2028".TrimEnd()).Try();
+        Assert.Equal("a", "a".Trim()).Try();
+        Assert.Equal("", "  \t ".Trim()).Try();
+        Assert.Equal("", "".Trim()).Try();
+        Assert.Equal("\u00e9", " \u00e9 ".Trim()).Try();
+        return Assert.Equal("a\u0085", "a\u0085".TrimStart());
+    }
+
+    [Test]
+    static Result ConcatJoinsAllValues()
+    {
+        byte* storage = stackalloc byte[Room];
+        var backing = new TestAllocator(storage, Room);
+        IAllocator allocator = Interface<IAllocator>.Of(ref backing);
+        Assert.Equal("abc", Assert.Ok(string.Concat(allocator, "a", "b", "c")).Try()).Try();
+        Assert.Equal("", Assert.Ok(string.Concat(allocator)).Try()).Try();
+        return Assert.Equal("x", Assert.Ok(string.Concat(allocator, "x")).Try());
+    }
+
+    [Test]
+    static Result ConcatReportsOutOfMemory()
+    {
+        byte* storage = stackalloc byte[1];
+        var backing = new TestAllocator(storage, 1);
+        IAllocator allocator = Interface<IAllocator>.Of(ref backing);
+        return Assert.Error(AllocError.OutOfMemory, string.Concat(allocator, "ab", "cd"));
+    }
+}

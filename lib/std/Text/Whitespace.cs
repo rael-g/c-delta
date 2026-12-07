@@ -94,3 +94,35 @@ internal static class Whitespace
             || scalar == MathematicalSpace || scalar == IdeographicSpace;
     }
 }
+
+static class WhitespaceTests
+{
+    [Test]
+    static Result LeadingLengthCountsBytesOfLeadingWhiteSpace()
+    {
+        Assert.Equal(0, Whitespace.LeadingLength("abc"u8)).Try();
+        Assert.Equal(3, Whitespace.LeadingLength(" \t\nabc"u8)).Try();
+        Assert.Equal(2, Whitespace.LeadingLength("\u00a0a"u8)).Try();
+        Assert.Equal(3, Whitespace.LeadingLength("\u2003a"u8)).Try();
+        Assert.Equal(3, Whitespace.LeadingLength("\u3000A"u8)).Try();
+        Assert.Equal(2, Whitespace.LeadingLength("\u0085x"u8)).Try();
+        Assert.Equal(0, Whitespace.LeadingLength("\u200bx"u8)).Try();
+        Assert.Equal(0, Whitespace.LeadingLength("\u00e9"u8)).Try();
+        Assert.Equal(3, Whitespace.LeadingLength("   "u8)).Try();
+        return Assert.Equal(0, Whitespace.LeadingLength(default(ReadOnlySpan<byte>)));
+    }
+
+    [Test]
+    static Result LengthWithoutTrailingGivesTheEndOfTheContent()
+    {
+        Assert.Equal(3, Whitespace.LengthWithoutTrailing("abc"u8)).Try();
+        Assert.Equal(3, Whitespace.LengthWithoutTrailing("abc \t\n"u8)).Try();
+        Assert.Equal(1, Whitespace.LengthWithoutTrailing("a\u00a0"u8)).Try();
+        Assert.Equal(1, Whitespace.LengthWithoutTrailing("a\u2028\u2029"u8)).Try();
+        Assert.Equal(1, Whitespace.LengthWithoutTrailing("a\u202f\u205f\u1680"u8)).Try();
+        Assert.Equal(5, Whitespace.LengthWithoutTrailing("a\u2007b\u2008"u8)).Try();
+        Assert.Equal(0, Whitespace.LengthWithoutTrailing("  "u8)).Try();
+        Assert.Equal(2, Whitespace.LengthWithoutTrailing("\u00e9"u8)).Try();
+        return Assert.Equal(0, Whitespace.LengthWithoutTrailing(default(ReadOnlySpan<byte>)));
+    }
+}

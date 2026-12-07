@@ -391,3 +391,50 @@ internal static unsafe class FloatParser
         }
     }
 }
+
+static class FloatParserTests
+{
+    private const int SingleMantissa = 23;
+    private const int SingleExponent = 8;
+    private const int DoubleMantissa = 52;
+    private const int DoubleExponent = 11;
+
+    [Test]
+    static Result BitsOfDoublesMatchTheirIeeeEncoding()
+    {
+        Assert.Equal(0x3FF0000000000000UL, Assert.Ok(FloatParser.Bits("1", DoubleMantissa, DoubleExponent)).Try()).Try();
+        Assert.Equal(0xBFF8000000000000UL, Assert.Ok(FloatParser.Bits("-1.5", DoubleMantissa, DoubleExponent)).Try()).Try();
+        Assert.Equal(0x7FF0000000000000UL, Assert.Ok(FloatParser.Bits("Infinity", DoubleMantissa, DoubleExponent)).Try()).Try();
+        Assert.Equal(0xFFF0000000000000UL, Assert.Ok(FloatParser.Bits("-infinity", DoubleMantissa, DoubleExponent)).Try()).Try();
+        Assert.Equal(0UL, Assert.Ok(FloatParser.Bits("0", DoubleMantissa, DoubleExponent)).Try()).Try();
+        Assert.Equal(0x8000000000000000UL, Assert.Ok(FloatParser.Bits("-0", DoubleMantissa, DoubleExponent)).Try()).Try();
+        Assert.Equal(1UL, Assert.Ok(FloatParser.Bits("4.9406564584124654e-324", DoubleMantissa, DoubleExponent)).Try()).Try();
+        Assert.Equal(0x7FF0000000000000UL, Assert.Ok(FloatParser.Bits("1e400", DoubleMantissa, DoubleExponent)).Try()).Try();
+        return Assert.Equal(0UL, Assert.Ok(FloatParser.Bits("1e-400", DoubleMantissa, DoubleExponent)).Try());
+    }
+
+    [Test]
+    static Result BitsOfSinglesMatchTheirIeeeEncoding()
+    {
+        Assert.Equal(0x3F800000UL, Assert.Ok(FloatParser.Bits("1", SingleMantissa, SingleExponent)).Try()).Try();
+        Assert.Equal(0x3DCCCCCDUL, Assert.Ok(FloatParser.Bits("0.1", SingleMantissa, SingleExponent)).Try()).Try();
+        Assert.Equal(0x7F800000UL, Assert.Ok(FloatParser.Bits("1e39", SingleMantissa, SingleExponent)).Try()).Try();
+        return Assert.Equal(0xFFC00000UL, Assert.Ok(FloatParser.Bits("NaN", SingleMantissa, SingleExponent)).Try());
+    }
+
+    [Test]
+    static Result BitsRoundToNearestEvenAtHalfwayPoints()
+    {
+        Assert.Equal(0x3FF0000000000000UL, Assert.Ok(FloatParser.Bits("1.00000000000000011102230246251565404236316680908203125", DoubleMantissa, DoubleExponent)).Try()).Try();
+        Assert.Equal(0x3FF0000000000002UL, Assert.Ok(FloatParser.Bits("1.00000000000000033306690738754696212708950042724609375", DoubleMantissa, DoubleExponent)).Try()).Try();
+        return Assert.Equal(0x3FF0000000000001UL, Assert.Ok(FloatParser.Bits("1.0000000000000002", DoubleMantissa, DoubleExponent)).Try());
+    }
+
+    [Test]
+    static Result BitsRejectMalformedText()
+    {
+        Assert.Error(TextError.InvalidFormat, FloatParser.Bits("", DoubleMantissa, DoubleExponent)).Try();
+        Assert.Error(TextError.InvalidFormat, FloatParser.Bits("1e", DoubleMantissa, DoubleExponent)).Try();
+        return Assert.Error(TextError.InvalidFormat, FloatParser.Bits("--1", DoubleMantissa, DoubleExponent));
+    }
+}

@@ -333,3 +333,219 @@ public unsafe struct StringBuilder : IWriter, IDisposable
         return true;
     }
 }
+
+static unsafe class StringBuilderTests
+{
+    private const int Room = 8192;
+
+    [Test]
+    static Result NewBuilderIsEmpty()
+    {
+        byte* storage = stackalloc byte[Room];
+        var backing = new TestAllocator(storage, Room);
+        var builder = new StringBuilder(Interface<IAllocator>.Of(ref backing));
+        Assert.Equal(0, builder.Length()).Try();
+        Assert.Equal(0, builder.Capacity()).Try();
+        Assert.Equal("", builder.AsString()).Try();
+        builder.Dispose();
+        return Assert.Equal(0, backing.Allocations);
+    }
+
+    [Test]
+    static Result AppendAddsTextAndGrows()
+    {
+        byte* storage = stackalloc byte[Room];
+        var backing = new TestAllocator(storage, Room);
+        var builder = new StringBuilder(Interface<IAllocator>.Of(ref backing));
+        builder.Append("hello");
+        builder.Append(", ");
+        builder.Append("world");
+        Assert.Equal("hello, world", builder.AsString()).Try();
+        Assert.Equal(12, builder.Length()).Try();
+        Assert.True(builder.Capacity() >= 12).Try();
+        builder.Dispose();
+        return Assert.Equal(0, backing.Live);
+    }
+
+    [Test]
+    static Result AppendRuneEncodesUtf8()
+    {
+        byte* storage = stackalloc byte[Room];
+        var backing = new TestAllocator(storage, Room);
+        var builder = new StringBuilder(Interface<IAllocator>.Of(ref backing));
+        foreach (Rune rune in "a\u00e9\u4e16\U0001F600".EnumerateRunes())
+        {
+            builder.Append(rune);
+        }
+        Assert.Equal("aé世\U0001F600", builder.AsString()).Try();
+        Assert.Equal(1 + 2 + 3 + 4, builder.Length()).Try();
+        builder.Dispose();
+        return default;
+    }
+
+    [Test]
+    static Result AppendInterpolatedFormatsValues()
+    {
+        byte* storage = stackalloc byte[Room];
+        var backing = new TestAllocator(storage, Room);
+        var builder = new StringBuilder(Interface<IAllocator>.Of(ref backing));
+        int value = 42;
+        builder.Append($"n={value} s={"x"} [{7,4}]");
+        Assert.Equal("n=42 s=x [   7]", builder.AsString()).Try();
+        builder.Dispose();
+        return default;
+    }
+
+    [Test]
+    static Result AppendLineAppendsANewline()
+    {
+        byte* storage = stackalloc byte[Room];
+        var backing = new TestAllocator(storage, Room);
+        var builder = new StringBuilder(Interface<IAllocator>.Of(ref backing));
+        builder.AppendLine("a");
+        builder.AppendLine();
+        builder.AppendLine("b");
+        Assert.Equal("a\n\nb\n", builder.AsString()).Try();
+        builder.Dispose();
+        return default;
+    }
+
+    [Test]
+    static Result InsertPlacesTextAtAByteOffset()
+    {
+        byte* storage = stackalloc byte[Room];
+        var backing = new TestAllocator(storage, Room);
+        var builder = new StringBuilder(Interface<IAllocator>.Of(ref backing));
+        builder.Append("ad");
+        builder.Insert(1, "bc");
+        builder.Insert(0, ">");
+        builder.Insert(builder.Length(), "<");
+        Assert.Equal(">abcd<", builder.AsString()).Try();
+        builder.Dispose();
+        return default;
+    }
+
+    [Test]
+    static Result ReplaceSubstitutesEveryOccurrence()
+    {
+        byte* storage = stackalloc byte[Room];
+        var backing = new TestAllocator(storage, Room);
+        var builder = new StringBuilder(Interface<IAllocator>.Of(ref backing));
+        builder.Append("a-b-c");
+        builder.Replace("-", "--");
+        Assert.Equal("a--b--c", builder.AsString()).Try();
+        builder.Replace("--", "");
+        Assert.Equal("abc", builder.AsString()).Try();
+        builder.Replace("x", "y");
+        Assert.Equal("abc", builder.AsString()).Try();
+        builder.Replace("abc", "z");
+        Assert.Equal("z", builder.AsString()).Try();
+        builder.Dispose();
+        return Assert.Equal(0, backing.Live);
+    }
+
+    [Test]
+    static Result ReplaceHandlesOverlappingCandidatesLeftToRight()
+    {
+        byte* storage = stackalloc byte[Room];
+        var backing = new TestAllocator(storage, Room);
+        var builder = new StringBuilder(Interface<IAllocator>.Of(ref backing));
+        builder.Append("aaaa");
+        builder.Replace("aa", "b");
+        Assert.Equal("bb", builder.AsString()).Try();
+        builder.Dispose();
+        return default;
+    }
+
+    [Test]
+    static Result RemoveDeletesABytesRange()
+    {
+        byte* storage = stackalloc byte[Room];
+        var backing = new TestAllocator(storage, Room);
+        var builder = new StringBuilder(Interface<IAllocator>.Of(ref backing));
+        builder.Append("abcdef");
+        builder.Remove(1, 2);
+        Assert.Equal("adef", builder.AsString()).Try();
+        builder.Remove(0, 0);
+        builder.Remove(2, 2);
+        Assert.Equal("ad", builder.AsString()).Try();
+        builder.Dispose();
+        return default;
+    }
+
+    [Test]
+    static Result ClearKeepsTheMemory()
+    {
+        byte* storage = stackalloc byte[Room];
+        var backing = new TestAllocator(storage, Room);
+        var builder = new StringBuilder(Interface<IAllocator>.Of(ref backing));
+        builder.Append("abcdef");
+        int capacity = builder.Capacity();
+        builder.Clear();
+        Assert.Equal(0, builder.Length()).Try();
+        Assert.Equal(capacity, builder.Capacity()).Try();
+        builder.Append("x");
+        Assert.Equal("x", builder.AsString()).Try();
+        builder.Dispose();
+        return default;
+    }
+
+    [Test]
+    static Result EnsureCapacityReservesAndKeepsTheText()
+    {
+        byte* storage = stackalloc byte[Room];
+        var backing = new TestAllocator(storage, Room);
+        var builder = new StringBuilder(Interface<IAllocator>.Of(ref backing));
+        builder.Append("abc");
+        Assert.True(Assert.Ok(builder.EnsureCapacity(100)).Try() >= 100).Try();
+        Assert.Equal("abc", builder.AsString()).Try();
+        int before = backing.Allocations;
+        builder.EnsureCapacity(50).Try();
+        Assert.Equal(before, backing.Allocations).Try();
+        builder.Dispose();
+        return Assert.Equal(0, backing.Live);
+    }
+
+    [Test]
+    static Result EnsureCapacityReportsOutOfMemory()
+    {
+        byte* storage = stackalloc byte[Room];
+        var backing = new TestAllocator(storage, Room);
+        var builder = new StringBuilder(Interface<IAllocator>.Of(ref backing));
+        builder.Append("abc");
+        backing.FailAfter = backing.Allocations;
+        Assert.Error(AllocError.OutOfMemory, builder.EnsureCapacity(1000)).Try();
+        Assert.Equal("abc", builder.AsString()).Try();
+        builder.Dispose();
+        return default;
+    }
+
+    [Test]
+    static Result WriteAppendsBytesAndReportsOutOfMemory()
+    {
+        byte* storage = stackalloc byte[Room];
+        var backing = new TestAllocator(storage, Room);
+        var builder = new StringBuilder(Interface<IAllocator>.Of(ref backing));
+        Assert.Ok(builder.Write("ab"u8)).Try();
+        Assert.Ok(builder.Write("cd"u8)).Try();
+        Assert.Ok(builder.Flush()).Try();
+        Assert.Equal("abcd", builder.AsString()).Try();
+        backing.FailAfter = backing.Allocations;
+        Assert.Error(Fail(AllocError.OutOfMemory), builder.Write(new ReadOnlySpan<byte>(storage, Room - 1))).Try();
+        Assert.Equal("abcd", builder.AsString()).Try();
+        builder.Dispose();
+        return default;
+    }
+
+    [Test]
+    static Result DisposeGivesTheMemoryBack()
+    {
+        byte* storage = stackalloc byte[Room];
+        var backing = new TestAllocator(storage, Room);
+        var builder = new StringBuilder(Interface<IAllocator>.Of(ref backing));
+        builder.Append("abc");
+        builder.Dispose();
+        Assert.Equal(0, backing.Live).Try();
+        return Assert.Equal(0, builder.Length());
+    }
+}
