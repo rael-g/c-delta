@@ -1,0 +1,11 @@
+counter_table ann.table(self: self, size: size)
+counter_table.add.total ann.out
+counter_table.describe.label ann.text
+counter_table.describe ann.optional
+sink_table ann.table(context: context)
+sink_table.put.urgent ann.bool
+sink_table.flush ann.optional
+source_table ann.table(object: object)
+source_table.rewind ann.optional
+job_status ann.status(type: job_status, success: JOB_OK)
+sink_run.context ann.context(callback: table, index: 0, scope: call)

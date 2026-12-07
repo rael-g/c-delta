@@ -1,0 +1,4 @@
+prefix counter_ sink_ source_ job_ JOB_
+name counter_table Counter
+name sink_table Sink
+name source_table Source

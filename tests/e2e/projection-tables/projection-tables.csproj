@@ -1,0 +1,20 @@
+<Project>
+
+  <Import Project="../../../sdk/CDelta.Sdk/Sdk/Sdk.props" />
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <CDeltaTarget>x86_64-linux-gnu</CDeltaTarget>
+    <CToolchain>clang</CToolchain>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <CSource Include="native/tables.c" />
+    <CIncludeDir Include="native" />
+    <CAnnotations Include="tables.ann" />
+    <CProjection Include="Tables.projection" />
+  </ItemGroup>
+
+  <Import Project="../../../sdk/CDelta.Sdk/Sdk/Sdk.targets" />
+
+</Project>

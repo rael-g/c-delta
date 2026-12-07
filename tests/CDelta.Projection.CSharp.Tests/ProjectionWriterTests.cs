@@ -76,6 +76,56 @@ public sealed class ProjectionWriterTests
         Assert.DoesNotContain("Wide", body);
     }
 
+    [Fact]
+    public void ATableBecomesAnInterfaceMarkedWithItsFormAndBridge()
+    {
+        (ProjectionOutput output, _) = Generate(Fixtures.Tables);
+        Assert.Contains("[CTable(typeof(Imports.C.meter_table), CTableForm.Self, typeof(MeterBridge))]\n    public interface IMeter", output.Source);
+        Assert.Contains("[CTable(typeof(Imports.C.emitter_table), CTableForm.Context, typeof(EmitterBridge))]\n    public interface IEmitter", output.Source);
+        Assert.Contains("[CTable(typeof(Imports.C.source_table), CTableForm.Object, typeof(SourceBridge))]\n    public interface ISource", output.Source);
+        Assert.DoesNotContain("internal", InterfaceBody(output.Source, "IMeter"));
+        Assert.DoesNotContain("IData", output.Source);
+        Assert.DoesNotContain("IStray", output.Source);
+    }
+
+    [Fact]
+    public void AnOptionalSlotIsAMethodWithADefaultBodyAndIsCheckedAgainstTheSize()
+    {
+        (ProjectionOutput output, _) = Generate(Fixtures.Tables);
+        Assert.Contains("void Tick(int arg1)\n        {\n        }", output.Source);
+        Assert.Contains("if (table->tick == null || (nuint)((byte*)&table->tick - (byte*)table) + (nuint)sizeof(void*) > (nuint)table->size)", output.Source);
+        Assert.Contains("table->size = checked((nuint)sizeof(Imports.C.meter_table));", output.Source);
+        Assert.Contains("if ((implemented & 8UL) != 0)", output.Source);
+    }
+
+    [Fact]
+    public void EveryPlaceTheCDeclarationsHoldATableHoldsTheInterface()
+    {
+        (ProjectionOutput output, _) = Generate(Fixtures.Tables);
+        Assert.Contains("public static IMeter Default()", output.Source);
+        Assert.Contains("public static void Make(out IMeter result)", output.Source);
+        Assert.Contains("public static int Use(IMeter meter)", output.Source);
+        Assert.Contains("public static void Run(IEmitter table, int count)", output.Source);
+        Assert.Contains("public static int Total(ISource source, int count)", output.Source);
+        Assert.Contains("(void*)EmitterBridge.RawSelf(table)", output.Source);
+    }
+
+    [Fact]
+    public void ASlotFunctionFindsTheStructFromTheAddressItReceivesAndAnswersTheStatus()
+    {
+        (ProjectionOutput output, _) = Generate(Fixtures.Tables);
+        Assert.Contains("ref T self = ref Unsafe.AsRef<T>(arg0);", output.Source);
+        Assert.Contains("return (Imports.C.slot_status)(long)result.Error;", output.Source);
+        Assert.Contains("*arg1 = result.Value;", output.Source);
+        Assert.Contains("return (Imports.C.slot_status)0L;", output.Source);
+    }
+
+    private static string InterfaceBody(string source, string name)
+    {
+        int start = source.IndexOf("interface " + name, StringComparison.Ordinal);
+        return source[start..source.IndexOf('}', start)];
+    }
+
     private static string Golden(string name) => Path.Combine(GoldenFile.AreaPath("CDelta.Projection.CSharp.Tests", "Projections"), name);
 
     private static (ProjectionOutput Output, string Stub) Generate(Fixture fixture)
