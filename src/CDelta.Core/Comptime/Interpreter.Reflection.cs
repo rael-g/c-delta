@@ -25,6 +25,8 @@ internal sealed partial class Interpreter
     private const string OptionalValueField = "Value";
     private const string OptionalPresenceField = "HasValue";
     private const string UnionTagField = "Tag";
+    private const string InvokeName = "Invoke";
+    private const string InvokeParameterPrefix = "arg";
     private const int UnboundIndex = int.MinValue;
     private const string UnboundMethod = "the method cannot be bound to a delegate";
     private const string NoSuchMember = "the type has no such member";
@@ -91,6 +93,8 @@ internal sealed partial class Interpreter
                 return Described(result, MethodsOf(type, result));
             case IrTyper.TypeInfoGenericMethodsIntrinsic:
                 return Described(result, MethodItems(type, result, _host.GenericMethodsOf(type).Select(method => (UnboundIndex, method))));
+            case IrTyper.TypeInfoInvokeIntrinsic:
+                return InvokeOf(type, node, result, span);
             case IrTyper.TypeInfoInterfacesIntrinsic:
                 return Handles(result, _host.InterfacesOf(type));
             case IrTyper.TypeInfoAttributesIntrinsic:
@@ -246,6 +250,28 @@ internal sealed partial class Interpreter
             TypeKind.Interface => MethodItems(type, slice, _host.InterfaceMethodsOf(new InterfaceId(node.A)).Select(method => (UnboundIndex, method))),
             _ => [],
         };
+    }
+
+    private Value InvokeOf(TypeId type, TypeNode node, TypeId result, SourceSpan span)
+    {
+        if (node.Kind is not (TypeKind.Closure or TypeKind.Fn))
+        {
+            throw new ComptimeError(DiagnosticCode.CD4010, NoSuchMember, span);
+        }
+
+        SigNode sig = _module.Sigs[node.A];
+        var parameters = new List<ReflectedParameter>();
+        int position = 0;
+        foreach (int encoded in _module.TypeLists[sig.Params.Index])
+        {
+            var parameter = SigParam.Decode(encoded);
+            TypeId declared = parameter.Mode == ParamMode.Value ? parameter.Type : new TypeId(_module.Types[parameter.Type.Index].A);
+            parameters.Add(new ReflectedParameter(InvokeParameterPrefix + position++, declared, parameter.Mode, false, IdRange.Empty));
+        }
+
+        TypeId returned = sig.ReturnMode == ParamMode.Value ? sig.Return : new TypeId(_module.Types[sig.Return.Index].A);
+        var invoke = new ReflectedMethod(InvokeName, false, returned, parameters, IdRange.Empty, SourceSpan.None);
+        return Structure(result, MethodItems(type, SliceOfReflected(IrTyper.MethodInfoKey), [(UnboundIndex, invoke)])[0]);
     }
 
     private Value ImplementationMember(TypeId type, TypeId contract, TypeId slice, SourceSpan span) =>

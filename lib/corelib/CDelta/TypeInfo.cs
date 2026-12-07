@@ -65,6 +65,9 @@ public readonly struct TypeInfo
     /// <summary>The type a pointer points to, or the element of a span, array or optional; any other kind is an error.</summary>
     public TypeInfo Element() => throw null;
 
+    /// <summary>Describes the signature of a delegate or function pointer as a non-static method named <c>Invoke</c>; any other kind is an error.</summary>
+    public MethodInfo Invoke() => throw null;
+
     /// <summary>Returns whether the type implements <c>interfaceType</c>, directly or through another interface.</summary>
     public bool Implements(Type interfaceType) => throw null;
 
