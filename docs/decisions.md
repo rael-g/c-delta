@@ -1259,6 +1259,14 @@ the option is accepted only when the two types are interchangeable byte for byte
 field when the projection is made, so a header that changes the struct breaks the build instead of
 the data. Each language's projection carries its own `type` options.
 
+**D282. Dependency injection is composed when compiling.** A container that resolves services at
+run time reflects over types and allocates behind the caller, and becomes a service locator, so CΔ
+keeps explicit passing as the language's answer. When the wiring of a large program grows past what
+is pleasant to write, an official package `CDelta.Composition` declares the composition with
+attributes and a compilation hook writes the function that builds it, the code explicit passing
+would be, so a missing or ambiguous dependency is a compile error and nothing is looked up at run
+time.
+
 ## Repository
 
 **D201. Documents and code are in English.**

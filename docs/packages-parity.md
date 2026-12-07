@@ -15,7 +15,7 @@ the official monorepo, each named `CDelta.<area>`, whose package name is the roo
 |---|---|---|---|
 | `Microsoft.Extensions.Logging` | | open | `CDelta.Logging`, levels decided at comptime so calls below them leave the binary |
 | `Microsoft.Extensions.Configuration` | | open | `CDelta.Configuration`, over `Std.Json`, the environment and the arguments |
-| `Microsoft.Extensions.DependencyInjection` | explicit passing | language | |
+| `Microsoft.Extensions.DependencyInjection` | | open | `CDelta.Composition`: a container resolved when compiling, whose compilation hook writes the code that builds the graph, as explicit passing would by hand; a missing dependency is a compile error, nothing is looked up at run time (D282) |
 | metrics and tracing exporters (OpenTelemetry) | | open | `CDelta.Diagnostics` |
 
 ## Command line
