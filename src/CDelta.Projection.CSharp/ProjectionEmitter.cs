@@ -608,12 +608,12 @@ internal sealed class ProjectionEmitter(ProjectionAnalysis analysis, ProjectionW
                     args.Add("&" + local + "Raw");
                     break;
                 case ParamRole.Sequence when item.Index == shape.EnumerateItems:
-                    itemType = Raw(PointeeOf(item.Type));
+                    itemType = Mapped(PointeeOf(item.Type));
                     if (mode == EnumerateMode.Items)
                     {
                         visible.Add("Span<" + itemType + "> " + local);
                         fixes.Add("fixed (" + itemType + "* " + local + "Pin = " + local + ")");
-                        args.Add(local + "Pin");
+                        args.Add(ToRaw(item.Type, local + "Pin"));
                     }
                     else
                     {
@@ -644,7 +644,7 @@ internal sealed class ProjectionEmitter(ProjectionAnalysis analysis, ProjectionW
                     bool readOnly = item.ConstPointee;
                     visible.Add((readOnly ? "ReadOnlySpan<" : "Span<") + element + "> " + local);
                     fixes.Add("fixed (" + element + "* " + local + "Pin = " + local + ")");
-                    args.Add(local + "Pin");
+                    args.Add(ToRaw(item.Type, local + "Pin"));
                     ParamShape counter = shape.Params[item.Count];
                     if (counter.Type.Index >= 0 && _module.Types[counter.Type.Index].Kind == TypeKind.Ptr)
                     {
@@ -659,10 +659,10 @@ internal sealed class ProjectionEmitter(ProjectionAnalysis analysis, ProjectionW
 
                     break;
                 case ParamRole.InOut:
-                    string inoutType = Projected(PointeeOf(item.Type));
+                    string inoutType = IsMappedValue(PointeeOf(item.Type)) ? Mapped(PointeeOf(item.Type)) : Projected(PointeeOf(item.Type));
                     visible.Add("ref " + inoutType + " " + local);
-                    fixes.Add("fixed (" + Raw(PointeeOf(item.Type)) + "* " + local + "Pin = &" + local + ")");
-                    args.Add(local + "Pin");
+                    fixes.Add("fixed (" + (IsMappedValue(PointeeOf(item.Type)) ? inoutType : Raw(PointeeOf(item.Type))) + "* " + local + "Pin = &" + local + ")");
+                    args.Add(ToRaw(item.Type, local + "Pin"));
                     break;
                 case ParamRole.Callback:
                     string delegateName = EmitCallback(shape, item);
@@ -802,7 +802,7 @@ internal sealed class ProjectionEmitter(ProjectionAnalysis analysis, ProjectionW
         TypeId returned = sig.Return;
         bool voidReturn = _module.Types[returned.Index].Kind is TypeKind.Void or TypeKind.NoReturn;
         bool stops = item.Stop.Length > 0;
-        string returnType = stops ? "bool" : Projected(returned);
+        string returnType = stops ? "bool" : IsMappedValue(returned) ? Mapped(returned) : Projected(returned);
         var visible = new List<string>();
         var trampolineParameters = new List<string>();
         var invoked = new List<string>();
@@ -832,8 +832,8 @@ internal sealed class ProjectionEmitter(ProjectionAnalysis analysis, ProjectionW
                 continue;
             }
 
-            visible.Add(Projected(type) + " " + argument);
-            invoked.Add(IsProjectedEnum(_module.Types[type.Index]) ? "(" + Projected(type) + ")" + argument : argument);
+            visible.Add((IsMappedValue(type) ? Mapped(type) : Projected(type)) + " " + argument);
+            invoked.Add(IsMappedValue(type) ? ToMapped(type, argument) : IsProjectedEnum(_module.Types[type.Index]) ? "(" + Projected(type) + ")" + argument : argument);
         }
 
         var block = new ProjectionTypeBlock("delegate", name);
@@ -854,6 +854,10 @@ internal sealed class ProjectionEmitter(ProjectionAnalysis analysis, ProjectionW
         else if (voidReturn)
         {
             body = call + ";";
+        }
+        else if (IsMappedValue(returned))
+        {
+            body = _module.Types[returned.Index].Kind == TypeKind.Ptr ? "return (" + rawReturn + ")" + call + ";" : Mapped(returned) + " " + CallbackLocal + "Result = " + call + "; return *(" + rawReturn + "*)&" + CallbackLocal + "Result;";
         }
         else
         {
@@ -1069,7 +1073,7 @@ internal sealed class ProjectionEmitter(ProjectionAnalysis analysis, ProjectionW
             return OwnerName(item.Owner);
         }
 
-        return Projected(PointeeOf(item.Type));
+        return IsMappedValue(PointeeOf(item.Type)) ? Mapped(PointeeOf(item.Type)) : Projected(PointeeOf(item.Type));
     }
 
     private string OutValue(FunctionShape shape, ParamShape item)
@@ -1086,9 +1090,9 @@ internal sealed class ProjectionEmitter(ProjectionAnalysis analysis, ProjectionW
 
     private void OutParam(FunctionShape shape, ParamShape item, string local, bool folded, List<string> visible, List<string> pre, List<string> args, List<string> onSuccess, List<string> onFailure)
     {
-        string rawType = item.Owner >= 0 ? RawOwnerPointer(item.Owner) : Raw(PointeeOf(item.Type));
+        string rawType = item.Owner >= 0 ? RawOwnerPointer(item.Owner) : Mapped(PointeeOf(item.Type));
         pre.Add(rawType + " " + local + "Raw = default;");
-        args.Add("&" + local + "Raw");
+        args.Add(item.Owner >= 0 ? "&" + local + "Raw" : ToRaw(item.Type, "&" + local + "Raw"));
         if (folded)
         {
             if (item.Always && item.Owner >= 0)
@@ -1126,7 +1130,7 @@ internal sealed class ProjectionEmitter(ProjectionAnalysis analysis, ProjectionW
     private string ElementOf(TypeId pointer)
     {
         TypeId element = PointeeOf(pointer);
-        return _module.Types[element.Index].Kind == TypeKind.Void ? "byte" : Raw(element);
+        return _module.Types[element.Index].Kind == TypeKind.Void ? "byte" : Mapped(element);
     }
 
     private bool IsProjectedEnum(TypeNode node) =>
@@ -1154,6 +1158,18 @@ internal sealed class ProjectionEmitter(ProjectionAnalysis analysis, ProjectionW
         }
 
         return node.Kind == TypeKind.Struct && analysis.Options.Types.TryGetValue(_module.Text(_module.Structs[node.A].Key), out ProjectedType named) ? named.Type : Raw(type);
+    }
+
+    private string ToMapped(TypeId type, string expression)
+    {
+        string mapped = Mapped(type);
+        string raw = Raw(type);
+        if (mapped == raw)
+        {
+            return expression;
+        }
+
+        return _module.Types[type.Index].Kind == TypeKind.Ptr ? "(" + mapped + ")" + expression : "*(" + mapped + "*)&" + expression;
     }
 
     private string ToRaw(TypeId type, string expression)

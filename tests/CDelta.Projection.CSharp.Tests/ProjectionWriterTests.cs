@@ -37,6 +37,7 @@ public sealed class ProjectionWriterTests
             .Select(file => new SourceInput(file, Path.GetRelativePath(std, file), File.ReadAllText(file)))];
         sources.Add(new SourceInput("stub.cs", "stub.cs", stub));
         sources.Add(new SourceInput("access.cs", "access.cs", "namespace " + RawNamespace + " { public static unsafe partial class " + RawClassName + " { } }"));
+        sources.Add(new SourceInput("extra.cs", "extra.cs", fixture.Extra));
         sources.Add(new SourceInput(name + ".projection.cs", name + ".projection.cs", output.Source));
         CSharpCompilation compilation = CompilationFactory.Create(sources, MetadataReference.CreateFromFile(Path.Combine(AppContext.BaseDirectory, "CDelta.Corelib.dll")), "Projected", [], []);
         System.Collections.Immutable.ImmutableArray<Diagnostic> all = await compilation.WithAnalyzers(SubsetAnalyzers.Create()).GetAllDiagnosticsAsync(TestContext.Current.CancellationToken);

@@ -4,7 +4,7 @@ using CDelta.Ir;
 
 namespace CDelta.Projection.Tests;
 
-internal sealed record Fixture(string Name, string Namespace, string[] Headers, string[] Only, string Manifest, string Options, string[]? IncludeDirs = null)
+internal sealed record Fixture(string Name, string Namespace, string[] Headers, string[] Only, string Manifest, string Options, string[]? IncludeDirs = null, string Extra = "")
 {
     public CImportResult Import()
     {

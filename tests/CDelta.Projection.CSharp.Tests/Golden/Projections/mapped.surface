@@ -1,0 +1,14 @@
+class Api
+  Add(Mine.Vec2 a, Mine.Vec2 b) -> Mine.Vec2
+  Bits(Mine.Word w) -> Mine.Word
+  Fill(Span<Mine.Vec2> items) -> void
+  Origin(out Mine.Vec2 result) -> void
+  Pick(PickCb cb) -> Mine.Vec2
+  Scale(ref Mine.Vec2 v, float factor) -> void
+  Sum(ReadOnlySpan<Mine.Vec2> items) -> int
+  Swap(ref Mine.Word w) -> void
+  Visit(VisitCb cb) -> int
+delegate PickCb
+  Invoke() -> Mine.Vec2
+delegate VisitCb
+  Invoke(Mine.Vec2 arg0) -> int

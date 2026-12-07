@@ -124,5 +124,35 @@ internal static class Fixtures
         "# default policy",
         [Path.Combine(GoldenFile.RepositoryRoot(), "tests", "CDelta.Projection.Tests", "Headers")]);
 
-    public static readonly Fixture[] All = [Zlib, Sqlite, Vulkan, Forms];
+    public static readonly Fixture Mapped = new(
+        "mapped",
+        "Mapped",
+        ["mapped.h"],
+        [],
+        """
+        vec_fill.items ann.sequence(count: count)
+        vec_sum.items ann.sequence(count: count)
+        vec_scale.v ann.inout
+        vec_origin.result ann.out(when: always)
+        vec_visit.user ann.context(callback: cb, index: 1, scope: call)
+        vec_pick.user ann.context(callback: cb, index: 0, scope: call)
+        vec_swap.w ann.inout
+        """,
+        """
+        prefix vec_
+        type vec2 Mine.Vec2
+        type word Mine.Word
+        """,
+        [Path.Combine(GoldenFile.RepositoryRoot(), "tests", "CDelta.Projection.Tests", "Headers")],
+        """
+        using System.Runtime.InteropServices;
+        namespace Mine
+        {
+            public struct Vec2 { public float X; public float Y; }
+            [StructLayout(LayoutKind.Explicit)]
+            public struct Word { [FieldOffset(0)] public uint Bits; [FieldOffset(0)] public float Value; }
+        }
+        """);
+
+    public static readonly Fixture[] All = [Zlib, Sqlite, Vulkan, Forms, Mapped];
 }
