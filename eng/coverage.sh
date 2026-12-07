@@ -21,7 +21,7 @@ mkdir -p "$compiler_results" "$cdelta_results"
     CDELTA_COVERAGE_DIR="$cdelta_results" CDELTA_MODE=Debug CDELTA_TARGET=native CDELTA_STRICT_C=off \
         dotnet test tests/CDelta.Conformance.Tests --no-build
 
-    for project in packages/*/*.csproj; do
+    for project in lib/std/CDelta.Std.csproj packages/*/*.csproj; do
         [[ -e "$project" ]] || continue
         $cdc test "$project" --mode Debug --runner "kcov --include-pattern=$package_patterns $cdelta_results/$(basename "$project" .csproj)"
     done
