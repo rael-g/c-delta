@@ -95,7 +95,7 @@ internal static class Program
 
         if (command.Command == "test")
         {
-            return TestCommand.Run(runner, options, command.Filter);
+            return TestCommand.Run(runner, options, command.Filter, command.Runner);
         }
 
         if (command.Command == "run" && plan?.OutputType == BuildPipeline.NoOutputType)

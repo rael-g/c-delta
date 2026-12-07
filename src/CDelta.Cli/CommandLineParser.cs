@@ -32,6 +32,7 @@ internal static class CommandLineParser
         bool time = false;
         bool library = false;
         string? filter = null;
+        string? runner = null;
         string color = DiagnosticStream.Automatic;
         var buildOptions = new Dictionary<string, string>();
 
@@ -68,6 +69,14 @@ internal static class CommandLineParser
                     }
 
                     filter = args[++i];
+                    break;
+                case "--runner" when testing:
+                    if (i + 1 >= args.Length)
+                    {
+                        return null;
+                    }
+
+                    runner = args[++i];
                     break;
                 case ProgramArgumentsSeparator:
                     programArguments.AddRange(args[(i + 1)..]);
@@ -181,6 +190,6 @@ internal static class CommandLineParser
             return null;
         }
 
-        return new CommandLine(args[0], files, programArguments, target, mode, output, toolchain, emitC, dumpIr, verbose, time, buildOptions, filter, library, color, surfaceAction);
+        return new CommandLine(args[0], files, programArguments, target, mode, output, toolchain, emitC, dumpIr, verbose, time, buildOptions, filter, library, color, surfaceAction, runner);
     }
 }

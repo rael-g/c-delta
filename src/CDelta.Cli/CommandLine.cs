@@ -16,10 +16,11 @@ internal sealed record CommandLine(
     string? Filter = null,
     bool Library = false,
     string Color = "auto",
-    string? SurfaceAction = null)
+    string? SurfaceAction = null,
+    string? Runner = null)
 {
     public const string Usage =
-        "usage: cdc <build|run|test|cimport> <project.csproj or files.cs> [--filter text] [--target t] [--mode m] [-o path] [--emit-c] [--dump-ir stage] "
+        "usage: cdc <build|run|test|cimport> <project.csproj or files.cs> [--filter text] [--runner command] [--target t] [--mode m] [-o path] [--emit-c] [--dump-ir stage] "
         + "[--toolchain name] [--option name=value] [--verbose] [--time] [--color mode] [-- args]\n"
         + "       cdc lsp\n"
         + "       cdc init [--lib]\n"

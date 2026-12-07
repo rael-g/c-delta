@@ -17,7 +17,7 @@ internal static class TestCommand
     private const string WindowsMarker = "-windows-";
     private const string WindowsShell = "cmd.exe";
 
-    public static int Run(IProcessRunner runner, CompilerOptions options, string? filter)
+    public static int Run(IProcessRunner runner, CompilerOptions options, string? filter, string? runnerCommand = null)
     {
         DirectoryInfo output = Directory.CreateTempSubdirectory("cdelta-test");
         try
@@ -37,7 +37,7 @@ internal static class TestCommand
             }
 
             string directory = options.Plan?.Directory ?? Path.GetDirectoryName(Path.GetFullPath(options.Files[0]))!;
-            string? command = TestRunners.Resolve(target, host, options.Plan?.TestRunner, Environment.GetEnvironmentVariable, PathSearch.Find, Directory.Exists);
+            string? command = runnerCommand ?? TestRunners.Resolve(target, host, options.Plan?.TestRunner, Environment.GetEnvironmentVariable, PathSearch.Find, Directory.Exists);
             return Report(
                 executable,
                 directory,

@@ -55,6 +55,17 @@ diff - "$work/none" <<'END'
 0 passed, 0 failed
 END
 
+printf '#!/bin/sh\necho "$3" >> "%s"\nexec "$@"\n' "$work/started" > "$work/runner.sh"
+chmod +x "$work/runner.sh"
+$CDC test test.csproj --filter Parsing.Pass --runner "$work/runner.sh" > "$work/through"
+diff - "$work/through" <<'END'
+ok Sample.Program.Parsing.Passes
+1 passed, 0 failed
+END
+diff - "$work/started" <<'END'
+Sample.Program.Parsing.Passes
+END
+
 $CDC build test.csproj -o "$work/program"
 set +e
 "$work/program"
