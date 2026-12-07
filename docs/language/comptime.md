@@ -220,12 +220,14 @@ anywhere else is `CD4010`.
 `Methods` lists the methods declared in a struct or an interface, static and instance, of every
 visibility, in declaration order; those of an interface include its default bodies. Constructors,
 local functions, operators and generic methods are not listed. `GenericMethods` lists the generic
-methods the same way, so a hook can see and refuse them; `As` on one of them is `CD4011`.
-`Interfaces` are the interfaces a struct or an interface lists in its declaration, in order, so the
-methods an interface inherits are found by walking them. `Invoke()` describes the signature of a
-`Delegate` or a `FunctionPointer`: a `MethodInfo` named `Invoke`, not static, with its return type
-and its parameters, named `arg<position>` when the type gives no names; on any other kind it is
-`CD4010`.
+methods the same way, so a hook can see and refuse them; a type parameter of one is a `TypeInfo` of
+kind `Unknown` with the parameter's name. `As` on a generic method, or on a method of an interface,
+default bodies included, is `CD4011`. `Interfaces` are the interfaces a struct or an interface lists
+in its declaration, in order, so the methods an interface inherits are found by walking them; the
+`TypeArguments` of a constructed interface found there are its type arguments. `Invoke()` describes
+the signature of a `Delegate` or a `FunctionPointer`: a `MethodInfo` named `Invoke`, not static,
+with its return type and its parameters, named `arg<position>`, zero-based, when the type gives no
+names; on any other kind it is `CD4010`.
 
 `Implements(typeof(I))` is `true` when the type implements the interface `I`, directly or through
 another interface it implements. `Implementation(typeof(I))` gives, for each method of `I` in
