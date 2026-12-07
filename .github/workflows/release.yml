@@ -63,6 +63,7 @@ jobs:
           rm -f artifacts/packages/*
           projects=(src/CDelta.Cli/CDelta.Cli.csproj sdk/CDelta.Sdk/CDelta.Sdk.csproj)
           if [[ -d packages ]]; then
+            dotnet build src/CDelta.Cli/CDelta.Cli.csproj
             while IFS= read -r project; do
               projects+=("$project")
             done < <(find packages -name '*.csproj' | sort)
