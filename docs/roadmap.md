@@ -5,6 +5,11 @@ tests, not opinions. A milestone is done when its criteria pass in CI on every t
 decision that adds work names the milestone that does it here, in the same commit; work no milestone
 holds is not planned.
 
+Before work starts on a milestone, or on an arc of Extras or Later, its whole design is reviewed
+again, unhurried: the documents it builds on, the decisions behind it and what the milestones
+before it taught, so the work begins from a design that still holds (D289). The review ends in
+commits to the documents or new decisions, and only then does implementation begin.
+
 ## M0: Foundation
 
 The repository builds and tests nothing yet, correctly.
@@ -448,9 +453,15 @@ the compiler held before D275; and a target outside that list builds from a CMak
   ([language/modules-build.md](language/modules-build.md#build-options)).
 - Editions (D161): `CDeltaEdition`, `LangVersion` per package, `cdc fix --edition`.
 - Documentation of the std in the generated reference.
+- `cdc doc`: the core and the writers of docir as a package of CΔ code, with a reader of the IR,
+  so the reference of a CΔ project, its C imports and projections included, comes from the
+  declarations and doc comments the compiler already holds, and every comment carries its dialect;
+  the C the backend writes carries the doc comments of what it defines (D288).
 
 Accepted when: the `debug` end to end case inspects a `string`, a `Result` and a `[Union]` value
-in GDB and LLDB; a sample reads a typed field of `BuildOptions`, and the IDE completes it.
+in GDB and LLDB; a sample reads a typed field of `BuildOptions`, and the IDE completes it; `cdc doc
+read`, `link`, `write markdown` and `query` give the reference of a sample with a C import, a name
+in a comment resolved to its declaration.
 
 ### C parity
 

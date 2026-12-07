@@ -1309,6 +1309,22 @@ tests, lists what is designed and not built with its milestone, and fails for an
 milestone; the generated reference stays the answer to what exists. It is built in M9
 ([compiler/engineering.md](compiler/engineering.md#design-against-the-code)).
 
+**D288. docir reads the IR of CΔ.** docir, the documentation compiler of the reference, gets its
+core and writers rewritten as a package of CΔ code and a reader of the IR, behind `cdc doc read`,
+`link`, `write` and `query`. The IR already carries every doc comment as `cdelta.Doc`, from C# and
+from C headers alike, so one reader covers every frontend of `cdc` and the projections, and a name
+in a comment is resolved by the declaration's key instead of by its spelling. For it the IR records
+the dialect of each comment and the source signature of each declaration, and the C the backend
+writes carries the doc comments of what it defines. The command line of docir keeps its own readers
+for projects that are not CΔ. It is built in the arc Tooling, after M10.
+
+## Process
+
+**D289. The design of a milestone is reviewed before its work starts.** Before work starts on a
+milestone, or on an arc of Extras or Later, its whole design is reviewed again, unhurried, and the
+review ends in commits to the documents or new decisions before any implementation
+([roadmap.md](roadmap.md)).
+
 ## Repository
 
 **D201. Documents and code are in English.**
