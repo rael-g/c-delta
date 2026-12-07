@@ -508,6 +508,11 @@ internal sealed class Annotator(ModuleBuilder builder, DiagnosticBag diagnostics
                     return builder.IntConstant(builder.Primitive(Ir.TypeKind.I64), literal);
                 }
 
+                if (double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out double floating) && double.IsFinite(floating))
+                {
+                    return builder.FloatConstant(builder.Primitive(Ir.TypeKind.F64), (ulong)BitConverter.DoubleToInt64Bits(floating));
+                }
+
                 if (Members().TryGetValue(key, out (TypeId Type, Int128 Value) member))
                 {
                     return builder.IntConstant(member.Type, member.Value);

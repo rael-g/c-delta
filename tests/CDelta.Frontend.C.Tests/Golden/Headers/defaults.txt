@@ -1,0 +1,9 @@
+module probe stage lowered
+
+package 0 "probe"
+
+cimport 1 {
+  header "defaults.h"
+}
+
+fn scaled(#[ann.default(value=f64 bits 3fe0000000000000)] factor: f64, #[ann.default(value=f64 bits c062c00000000000)] bias: f64, #[ann.default(value=f64 bits 4002000000000000)] count: c.int) -> f64 extern origin cheader(0, "scaled") @0:0:0

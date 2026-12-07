@@ -59,6 +59,18 @@ public sealed class CHeaderReaderTests
     }
 
     [Fact]
+    public void AcceptsAFloatingLiteralAsTheDefaultValue()
+    {
+        var manifest = new AnnotationManifest("defaults.ann", "scaled.count ann.default(value: 2.25)\n", true);
+        var diagnostics = new DiagnosticBag();
+        CImportResult result = CHeaderReader.Read("probe", [new ImportRequest(["defaults.h"], [], [], [])], new ReadOptions(Target, [], [Path.Combine(GoldenFile.RepositoryRoot(), "tests", "CDelta.Frontend.C.Tests", "Headers")], [], [manifest]), diagnostics);
+        Assert.False(diagnostics.HasError, string.Join("\n", diagnostics.Items.Select(i => i.Code + " " + string.Join(",", i.Notes.Select(n => n.Text)))));
+        string text = IrPrinter.Print(result.Module);
+        GoldenFile.AssertMatches(Path.Combine(GoldenFile.AreaPath("CDelta.Frontend.C.Tests", "Headers"), "defaults.txt"), text);
+        Assert.Equal(text, IrPrinter.Print(IrParser.Parse(text).Module!));
+    }
+
+    [Fact]
     public void ReadsTheAnnotationsOfDocTags()
     {
         CImportResult result = ReadSample("annotated.h");
