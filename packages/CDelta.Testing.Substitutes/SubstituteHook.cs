@@ -4,6 +4,10 @@ namespace CDelta.Testing.Substitutes;
 
 static class SubstituteHook
 {
+    private const int DefaultHistory = 32;
+    private const int DefaultRules = 16;
+    private const int DefaultCapacity = 16;
+
     [CompilationHook]
     static void Generate(Compilation compilation, SourceOutput sources, DiagnosticOutput diagnostics)
     {
@@ -12,18 +16,33 @@ static class SubstituteHook
         {
             foreach (var attribute in type.Attributes)
             {
-                if (!IsSubstitute(attribute)) continue;
+                if (!attribute.Is(typeof(SubstituteAttribute<>))) continue;
                 var target = attribute.Type.TypeArguments[0];
                 if (!IsSupported(target))
                 {
                     diagnostics.Report("SUB0001"u8, Severity.Error, type.Location, "a substitute is of an interface or of a struct with a function pointer field"u8);
+                    continue;
+                }
+
+                int history = Argument(attribute, "History"u8, DefaultHistory);
+                int rules = Argument(attribute, "Rules"u8, DefaultRules);
+                if (target.Kind == TypeKind.Interface)
+                {
+                    InterfaceWriter.Write(type, target, history, rules, ref sources, diagnostics);
                 }
             }
         }
     }
 
-    private static bool IsSubstitute(AttributeInfo attribute)
-        => Mem.Eql(attribute.Type.Name, "SubstituteAttribute"u8);
+    private static int Argument(AttributeInfo attribute, ReadOnlySpan<byte> name, int fallback)
+    {
+        foreach (var argument in attribute.NamedArguments)
+        {
+            if (Mem.Eql(argument.Name, name)) return argument.Value<int>();
+        }
+
+        return fallback;
+    }
 
     private static bool IsSupported(TypeInfo target)
     {

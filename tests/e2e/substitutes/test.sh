@@ -1,7 +1,7 @@
 set -euo pipefail
 
 work="$(mktemp -d)"
-trap 'rm -rf "$work"' EXIT
+trap 'rm -rf "$work" obj bin' EXIT
 export XDG_CACHE_HOME="$work/cache"
 sdk="$(cd ../../../sdk/CDelta.Sdk/Sdk && pwd)"
 package="$(cd ../../../packages/CDelta.Testing.Substitutes && pwd)"
@@ -27,6 +27,19 @@ panics() {
     test "$status" != 0 || { cat "$work/$1.out"; exit 1; }
     grep -q "$2" "$work/$1.out" || { cat "$work/$1.out"; exit 1; }
 }
+
+$CDC test app.csproj > "$work/interface" 2> /dev/null || { cat "$work/interface"; exit 1; }
+diff - "$work/interface" <<'END'
+ok DeviceTests.AnswersDefaultUntilConfigured
+ok DeviceTests.CallsAreOrderedAcrossSlots
+ok DeviceTests.FailedChecksPanic
+ok DeviceTests.HandlerSetsOutParameters
+ok DeviceTests.IndexWithoutCallsPanics
+ok DeviceTests.OverloadsKeepTheirOwnSlots
+ok DeviceTests.ReturnsAndMatchers
+ok DeviceTests.SequenceRepeatsItsLastValue
+8 passed, 0 failed
+END
 
 project times <<'SOURCE'
 using CDelta.Testing.Substitutes;
@@ -116,3 +129,29 @@ status=$?
 set -e
 test "$status" = 1 || { cat "$work/unsupported.out"; exit 1; }
 grep -q 'SUB0001' "$work/unsupported.out" || { cat "$work/unsupported.out"; exit 1; }
+
+project reserved <<'SOURCE'
+using CDelta.Testing.Substitutes;
+
+interface IBad
+{
+    void When();
+}
+
+[Substitute<IBad>]
+partial struct FakeBad;
+
+static class Program
+{
+    [Test]
+    static void Nothing()
+    {
+    }
+}
+SOURCE
+set +e
+$CDC test "$work/reserved/reserved.csproj" > "$work/reserved.out" 2>&1
+status=$?
+set -e
+test "$status" = 1 || { cat "$work/reserved.out"; exit 1; }
+grep -q 'SUB0001.*collides' "$work/reserved.out" || { cat "$work/reserved.out"; exit 1; }
