@@ -25,6 +25,8 @@ internal sealed partial class Interpreter
     private const string OptionalValueField = "Value";
     private const string OptionalPresenceField = "HasValue";
     private const string UnionTagField = "Tag";
+    private const int UnboundIndex = int.MinValue;
+    private const string UnboundMethod = "the method cannot be bound to a delegate";
     private const string NoSuchMember = "the type has no such member";
     private const string NotImplemented = "the type does not implement this interface";
 
@@ -222,9 +224,17 @@ internal sealed partial class Interpreter
     private List<Dictionary<string, Value>> MethodsOf(TypeId type, TypeId slice)
     {
         TypeNode node = _module.Types[type.Index];
-        return node.Kind != TypeKind.Struct
-            ? []
-            : MethodItems(type, slice, _host.MethodsOf(new StructId(node.A)).Select((method, index) => (index, method)));
+        if (node.Kind == TypeKind.Dyn)
+        {
+            node = _module.Types[node.A];
+        }
+
+        return node.Kind switch
+        {
+            TypeKind.Struct => MethodItems(type, slice, _host.MethodsOf(new StructId(node.A)).Select((method, index) => (index, method))),
+            TypeKind.Interface => MethodItems(type, slice, _host.InterfaceMethodsOf(new InterfaceId(node.A)).Select(method => (UnboundIndex, method))),
+            _ => [],
+        };
     }
 
     private Value ImplementationMember(TypeId type, TypeId contract, TypeId slice, SourceSpan span) =>
@@ -289,6 +299,11 @@ internal sealed partial class Interpreter
         FieldDecl index = Named(declaration, IndexMember);
         var type = new TypeId(_memory.ResolveType(method.Part(declaring.Offset, _target.PointerSize), span));
         int position = (int)Scalars.Decode(method.Part(index.Offset, SliceLengthSize), 0, SliceLengthSize, true);
+        if (position == UnboundIndex || _module.Types[type.Index].Kind != TypeKind.Struct)
+        {
+            throw new ComptimeError(DiagnosticCode.CD4011, UnboundMethod, span);
+        }
+
         FunctionId thunk = _host.Bind(new StructId(_module.Types[type.Index].A), position, delegateType, span);
         return ConstantValue(new ModuleBuilder(_module).FunctionConstant(delegateType, thunk));
     }

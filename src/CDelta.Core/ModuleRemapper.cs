@@ -10,6 +10,8 @@ internal sealed class ModuleRemapper(Module source, Module destination)
 
     public Dictionary<StructId, (StructId Source, IReadOnlyList<TypeId> Arguments)> Instances { get; } = [];
 
+    public Dictionary<InterfaceId, (InterfaceId Source, IReadOnlyList<TypeId> Arguments)> InterfaceInstances { get; } = [];
+
     public Dictionary<int, TypeId>? Bindings { get; set; }
 
     public Func<int, int>? ImplOf { get; set; }
@@ -298,6 +300,7 @@ internal sealed class ModuleRemapper(Module source, Module destination)
 
         var builder = new ModuleBuilder(destination);
         InterfaceId created = builder.DeclareInterface(name, name, declaration.Span, []);
+        InterfaceInstances.Add(created, (new InterfaceId(source.Types[sourceType.Index].A), typeArguments));
         var methods = new List<InterfaceMethod>();
         foreach ((TypeId owner, InterfaceMethod method) in IrTypes.FlatMethods(source, sourceType))
         {

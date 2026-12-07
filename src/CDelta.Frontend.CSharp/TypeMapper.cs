@@ -91,6 +91,8 @@ internal sealed partial class TypeMapper(ModuleBuilder builder, Func<Location, S
 
     public INamedTypeSymbol? SymbolOf(StructId structure) => _structs.FirstOrDefault(entry => entry.Value == structure).Key;
 
+    public INamedTypeSymbol? SymbolOf(InterfaceId contract) => _interfaces.FirstOrDefault(entry => entry.Value == contract).Key;
+
     public static IEnumerable<ITypeParameterSymbol> AllTypeParameters(INamedTypeSymbol type) =>
         (type.ContainingType is { } outer ? AllTypeParameters(outer) : []).Concat(type.TypeParameters);
 

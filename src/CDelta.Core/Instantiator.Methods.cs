@@ -11,6 +11,7 @@ public sealed partial class Instantiator
     private const string UnboundMethod = "the signature of the method does not match the delegate";
 
     private readonly Dictionary<StructId, List<(FunctionId Source, ReflectedMethod Method)>> _methods = [];
+    private readonly Dictionary<InterfaceId, List<ReflectedMethod>> _interfaceMethods = [];
     private readonly Dictionary<string, FunctionId> _bound = [];
     private readonly List<(FunctionId Source, IReadOnlyList<TypeId> Arguments)> _implementing = [];
     private readonly HashSet<SourceSpan> _unbound = [];
@@ -19,6 +20,23 @@ public sealed partial class Instantiator
     {
         _reflections++;
         return [.. Listed(structure).Select(entry => entry.Method)];
+    }
+
+    IReadOnlyList<ReflectedMethod> IComptimeHost.InterfaceMethodsOf(InterfaceId contract)
+    {
+        _reflections++;
+        if (!_interfaceMethods.TryGetValue(contract, out List<ReflectedMethod>? known))
+        {
+            known = [];
+            if (_remap.InterfaceInstances.TryGetValue(contract, out (InterfaceId Source, IReadOnlyList<TypeId> Arguments) origin))
+            {
+                known.AddRange(_provider.Methods(origin.Source).Select(method => Reflect(method, origin.Arguments)));
+            }
+
+            _interfaceMethods.Add(contract, known);
+        }
+
+        return known;
     }
 
     IReadOnlyList<(int Index, ReflectedMethod Method)>? IComptimeHost.Implementation(TypeId type, TypeId contract)

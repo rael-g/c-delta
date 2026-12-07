@@ -8,6 +8,8 @@ public interface IBodyProvider
 
     ImmutableArray<FunctionId> Methods(StructId structure);
 
+    ImmutableArray<FunctionId> Methods(InterfaceId contract) => [];
+
     bool HasErrors(FunctionId function) => false;
 
     ImmutableArray<Reference> References(StructId structure) => [];

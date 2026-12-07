@@ -273,6 +273,21 @@ public sealed partial class CSharpFrontend : IBodyProvider
         ];
     }
 
+    public ImmutableArray<FunctionId> Methods(InterfaceId contract)
+    {
+        if (_types.SymbolOf(contract) is not { } type || !type.Locations.Any(location => location.IsInSource))
+        {
+            return [];
+        }
+
+        return
+        [
+            .. type.GetMembers().OfType<IMethodSymbol>()
+                .Where(method => method is { MethodKind: MethodKind.Ordinary, IsGenericMethod: false, IsImplicitlyDeclared: false })
+                .Select(method => Declare(method, [])),
+        ];
+    }
+
     public Body? Lower(FunctionId function)
     {
         if (Primitives.Owns(function))

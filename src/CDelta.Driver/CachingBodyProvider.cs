@@ -7,6 +7,8 @@ internal sealed class CachingBodyProvider(IBodyProvider inner, ModuleBuilder bui
 {
     public ImmutableArray<FunctionId> Methods(StructId structure) => inner.Methods(structure);
 
+    public ImmutableArray<FunctionId> Methods(InterfaceId contract) => inner.Methods(contract);
+
     public Body? Lower(FunctionId function)
     {
         if (function.Index < builder.Module.Bodies.Count && builder.Module.Bodies[function.Index] is { } lowered)
