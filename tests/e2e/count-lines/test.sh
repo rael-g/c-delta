@@ -2,7 +2,12 @@ set -euo pipefail
 
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
-sample="$(cd ../../../samples/count-lines && pwd)"
+sdk="$(cd ../../../sdk/CDelta.Sdk/Sdk && pwd)"
+original="$(cd ../../../samples/count-lines && pwd)"
+sample="$work/sample"
+mkdir "$sample"
+cp "$original"/*.cs "$original"/*.csproj "$original"/three-lines.txt "$sample/"
+sed -i "s#\(\.\./\)*sdk/CDelta.Sdk/Sdk#$sdk#" "$sample/count-lines.csproj"
 export WINEDEBUG=-all
 sysroot="${CDELTA_SYSROOT_AARCH64_LINUX_GNU:-/usr/aarch64-linux-gnu}"
 
@@ -29,7 +34,6 @@ check "$work/host"
 (cd "$sample" && dotnet build count-lines.csproj -o "$work/checked" > "$work/build.log" 2>&1) || { cat "$work/build.log"; exit 1; }
 $CDC build "$sample/count-lines.csproj" -o "$work/project"
 check "$work/project"
-rm -rf "$sample/bin" "$sample/obj"
 
 if command -v qemu-aarch64 > /dev/null; then
     $CDC build "$sample/count-lines.cs" --target aarch64-linux-gnu -o "$work/arm"
