@@ -64,6 +64,7 @@ The second table lists the C# names CΔ reuses.
 | `[AllocationPanic]` | method | panics when the growth it causes runs out of memory; `CD2011` under `AllocationPanics=Deny` | [memory.md](memory.md#where-memory-comes-from) |
 | `[PanicHandler]` | static method | replace the panic handler | [errors.md](errors.md#the-panic-handler) |
 | `[StackTraceHidden]` | method, type | leave the method, or every method of the type, out of resolved stack traces | [errors.md](errors.md#stack-traces) |
+| `[UnscopedRef]` | method, indexer, parameter | lets a member of a struct return a reference into the struct, as in C# | [types.md](types.md) |
 | `[Test]`, `[Test(Panics = "text")]` | static method | a test, compiled only by `cdc test`; with `Panics`, one that passes only by panicking with that text | [modules-build.md](modules-build.md#tests) |
 | `[Theory]` | static method | a test run once per case of its `[InlineData]` and `[MemberData]` | [modules-build.md](modules-build.md#tests) |
 | `[InlineData(params object[] values)]` | `[Theory]` method | the arguments of one case | [modules-build.md](modules-build.md#tests) |
