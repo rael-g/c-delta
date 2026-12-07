@@ -22,7 +22,9 @@ internal static class CConstants
             case ConstKind.Error:
                 return "((uint16_t)" + module.ErrorNames[module.Strings[(int)constant.Value]] + ")";
             case ConstKind.Null:
-                return "((" + type + ")0)";
+                return module.Types[constant.Type.Index].Kind is TypeKind.Closure or TypeKind.Dyn
+                    ? "((" + type + "){ 0 })"
+                    : "((" + type + ")0)";
             case ConstKind.Bytes:
                 if (module.Types[constant.Type.Index].Kind is TypeKind.Slice or TypeKind.Array)
                 {
