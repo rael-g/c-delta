@@ -328,14 +328,13 @@ static unsafe class FileSystemTests
 {
     private const int Room = 4096;
 
-#if !OS_WINDOWS
     [Test]
     static Result CreateWriteSeekAndReadBack()
     {
-        byte* a = stackalloc byte[TestDir.Capacity];
-        byte* b = stackalloc byte[TestDir.Capacity];
-        string dir = TestDir.Fresh(a, "fs-readback").Try();
-        string path = TestDir.Child(b, dir, "data.bin").Try();
+        byte* b = stackalloc byte[TestPath.Capacity];
+        TempDir temp = Assert.Ok(TempDir.Create()).Try();
+        string dir = temp.Path();
+        string path = TestPath.Child(b, dir, "data.bin").Try();
         File file = Assert.Ok(File.Open(path, FileMode.Create, FileAccess.ReadWrite)).Try();
         Assert.Ok(file.Write("hello world"u8)).Try();
         Assert.Equal(11L, Assert.Ok(file.Length()).Try()).Try();
@@ -347,35 +346,31 @@ static unsafe class FileSystemTests
         Assert.Equal(2L, Assert.Ok(file.Seek(-9, SeekOrigin.End)).Try()).Try();
         Assert.Equal(5L, Assert.Ok(file.Seek(3, SeekOrigin.Current)).Try()).Try();
         file.Dispose();
-        TestDir.Remove(dir);
+        temp.Dispose();
         return default;
     }
-#endif
 
-#if !OS_WINDOWS
     [Test]
     static Result SeekBeforeTheStartIsInvalidSeek()
     {
-        byte* a = stackalloc byte[TestDir.Capacity];
-        byte* b = stackalloc byte[TestDir.Capacity];
-        string dir = TestDir.Fresh(a, "fs-seek").Try();
-        string path = TestDir.Child(b, dir, "f").Try();
+        byte* b = stackalloc byte[TestPath.Capacity];
+        TempDir temp = Assert.Ok(TempDir.Create()).Try();
+        string dir = temp.Path();
+        string path = TestPath.Child(b, dir, "f").Try();
         File file = Assert.Ok(File.Create(path)).Try();
         Assert.Error(IoError.InvalidSeek, file.Seek(-1, SeekOrigin.Begin)).Try();
         file.Dispose();
-        TestDir.Remove(dir);
+        temp.Dispose();
         return default;
     }
-#endif
 
-#if !OS_WINDOWS
     [Test]
     static Result OpenModesBehaveAsInDotNet()
     {
-        byte* a = stackalloc byte[TestDir.Capacity];
-        byte* b = stackalloc byte[TestDir.Capacity];
-        string dir = TestDir.Fresh(a, "fs-modes").Try();
-        string path = TestDir.Child(b, dir, "f").Try();
+        byte* b = stackalloc byte[TestPath.Capacity];
+        TempDir temp = Assert.Ok(TempDir.Create()).Try();
+        string dir = temp.Path();
+        string path = TestPath.Child(b, dir, "f").Try();
         Assert.Error(IoError.NotFound, File.Open(path, FileMode.Open, FileAccess.Read)).Try();
         Assert.Error(IoError.NotFound, File.Open(path, FileMode.Truncate, FileAccess.Write)).Try();
         File.Open(path, FileMode.CreateNew, FileAccess.Write).Try().Dispose();
@@ -388,19 +383,17 @@ static unsafe class FileSystemTests
         File.WriteAllText(path, "abcdef").Try();
         File.Open(path, FileMode.Truncate, FileAccess.Write).Try().Dispose();
         Assert.Equal(0L, Assert.Ok(File.GetStatus(path)).Try().Length).Try();
-        TestDir.Remove(dir);
+        temp.Dispose();
         return default;
     }
-#endif
 
-#if !OS_WINDOWS
     [Test]
     static Result AppendWritesAtTheEndWhateverTheSeek()
     {
-        byte* a = stackalloc byte[TestDir.Capacity];
-        byte* b = stackalloc byte[TestDir.Capacity];
-        string dir = TestDir.Fresh(a, "fs-append").Try();
-        string path = TestDir.Child(b, dir, "f").Try();
+        byte* b = stackalloc byte[TestPath.Capacity];
+        TempDir temp = Assert.Ok(TempDir.Create()).Try();
+        string dir = temp.Path();
+        string path = TestPath.Child(b, dir, "f").Try();
         File.WriteAllText(path, "abc").Try();
         File file = Assert.Ok(File.Open(path, FileMode.Append, FileAccess.Write)).Try();
         Assert.Equal(0L, Assert.Ok(file.Seek(0, SeekOrigin.Begin)).Try()).Try();
@@ -410,19 +403,17 @@ static unsafe class FileSystemTests
         var backing = new TestAllocator(storage, Room);
         IAllocator allocator = Interface<IAllocator>.Of(ref backing);
         Assert.Equal("abcdef", Assert.Ok(File.ReadAllText(allocator, path)).Try()).Try();
-        TestDir.Remove(dir);
+        temp.Dispose();
         return default;
     }
-#endif
 
-#if !OS_WINDOWS
     [Test]
     static Result OpenReadAndCreate()
     {
-        byte* a = stackalloc byte[TestDir.Capacity];
-        byte* b = stackalloc byte[TestDir.Capacity];
-        string dir = TestDir.Fresh(a, "fs-openread").Try();
-        string path = TestDir.Child(b, dir, "f").Try();
+        byte* b = stackalloc byte[TestPath.Capacity];
+        TempDir temp = Assert.Ok(TempDir.Create()).Try();
+        string dir = temp.Path();
+        string path = TestPath.Child(b, dir, "f").Try();
         Assert.Error(IoError.NotFound, File.OpenRead(path)).Try();
         File.Create(path).Try().Dispose();
         File.WriteAllText(path, "xyz").Try();
@@ -435,49 +426,47 @@ static unsafe class FileSystemTests
         file.Dispose();
         File.Create(path).Try().Dispose();
         Assert.Equal(0L, Assert.Ok(File.GetStatus(path)).Try().Length).Try();
-        TestDir.Remove(dir);
+        temp.Dispose();
         return default;
     }
-#endif
 
-#if !OS_WINDOWS
     [Test]
     static Result OpenOnADirectoryFailsToWrite()
     {
-        byte* a = stackalloc byte[TestDir.Capacity];
-        string dir = TestDir.Fresh(a, "fs-opendir").Try();
+        TempDir temp = Assert.Ok(TempDir.Create()).Try();
+        string dir = temp.Path();
+#if OS_WINDOWS
+        Assert.Error(IoError.AccessDenied, File.Open(dir, FileMode.Open, FileAccess.Write)).Try();
+#else
         Assert.Error(IoError.IsDirectory, File.Open(dir, FileMode.Open, FileAccess.Write)).Try();
-        TestDir.Remove(dir);
+#endif
+        temp.Dispose();
         return default;
     }
-#endif
 
-#if !OS_WINDOWS
     [Test]
     static Result DeleteOfAMissingFileSucceeds()
     {
-        byte* a = stackalloc byte[TestDir.Capacity];
-        byte* b = stackalloc byte[TestDir.Capacity];
-        string dir = TestDir.Fresh(a, "fs-delete").Try();
-        string path = TestDir.Child(b, dir, "f").Try();
+        byte* b = stackalloc byte[TestPath.Capacity];
+        TempDir temp = Assert.Ok(TempDir.Create()).Try();
+        string dir = temp.Path();
+        string path = TestPath.Child(b, dir, "f").Try();
         Assert.Ok(File.Delete(path)).Try();
         File.WriteAllText(path, "x").Try();
         Assert.True(File.Exists(path)).Try();
         Assert.Ok(File.Delete(path)).Try();
         Assert.False(File.Exists(path)).Try();
-        TestDir.Remove(dir);
+        temp.Dispose();
         return default;
     }
-#endif
 
-#if !OS_WINDOWS
     [Test]
     static Result ReadAllBytesAndWriteAllBytesRoundTrip()
     {
-        byte* a = stackalloc byte[TestDir.Capacity];
-        byte* b = stackalloc byte[TestDir.Capacity];
-        string dir = TestDir.Fresh(a, "fs-allbytes").Try();
-        string path = TestDir.Child(b, dir, "f").Try();
+        byte* b = stackalloc byte[TestPath.Capacity];
+        TempDir temp = Assert.Ok(TempDir.Create()).Try();
+        string dir = temp.Path();
+        string path = TestPath.Child(b, dir, "f").Try();
         byte* data = stackalloc byte[] { 0, 1, 2, 255, 254 };
         File.WriteAllBytes(path, new ReadOnlySpan<byte>(data, 5)).Try();
         byte* storage = stackalloc byte[Room];
@@ -490,50 +479,44 @@ static unsafe class FileSystemTests
         File.WriteAllBytes(path, default(ReadOnlySpan<byte>)).Try();
         Span<byte> empty = Assert.Ok(File.ReadAllBytes(allocator, path)).Try();
         Assert.Equal(0, empty.Length).Try();
-        TestDir.Remove(dir);
+        temp.Dispose();
         return default;
     }
-#endif
 
-#if !OS_WINDOWS
     [Test]
     static Result ReadAllBytesOfAMissingFileFailsWithoutAllocating()
     {
         byte* storage = stackalloc byte[Room];
         var backing = new TestAllocator(storage, Room);
         IAllocator allocator = Interface<IAllocator>.Of(ref backing);
-        Assert.Error(IoError.NotFound, File.ReadAllBytes(allocator, "/tmp/cdelta-stdtest-missing/nothing")).Try();
+        Assert.Error(IoError.NotFound, File.ReadAllBytes(allocator, "cdelta-stdtest-missing/nothing")).Try();
         return Assert.Equal(0, backing.Allocations);
     }
-#endif
 
-#if !OS_WINDOWS
     [Test]
     static Result ReadAllBytesReportsOutOfMemory()
     {
-        byte* a = stackalloc byte[TestDir.Capacity];
-        byte* b = stackalloc byte[TestDir.Capacity];
-        string dir = TestDir.Fresh(a, "fs-oom").Try();
-        string path = TestDir.Child(b, dir, "f").Try();
+        byte* b = stackalloc byte[TestPath.Capacity];
+        TempDir temp = Assert.Ok(TempDir.Create()).Try();
+        string dir = temp.Path();
+        string path = TestPath.Child(b, dir, "f").Try();
         File.WriteAllText(path, "some content").Try();
         byte* storage = stackalloc byte[4];
         var backing = new TestAllocator(storage, 4);
         IAllocator allocator = Interface<IAllocator>.Of(ref backing);
         Assert.Error(IoError.OutOfMemory, File.ReadAllBytes(allocator, path)).Try();
         Assert.Error(IoError.OutOfMemory, File.ReadAllText(allocator, path)).Try();
-        TestDir.Remove(dir);
+        temp.Dispose();
         return default;
     }
-#endif
 
-#if !OS_WINDOWS
     [Test]
     static Result ReadAllTextLeavesOutAByteOrderMarkAndRejectsInvalidUtf8()
     {
-        byte* a = stackalloc byte[TestDir.Capacity];
-        byte* b = stackalloc byte[TestDir.Capacity];
-        string dir = TestDir.Fresh(a, "fs-text").Try();
-        string path = TestDir.Child(b, dir, "f").Try();
+        byte* b = stackalloc byte[TestPath.Capacity];
+        TempDir temp = Assert.Ok(TempDir.Create()).Try();
+        string dir = temp.Path();
+        string path = TestPath.Child(b, dir, "f").Try();
         byte* storage = stackalloc byte[Room];
         var backing = new TestAllocator(storage, Room);
         IAllocator allocator = Interface<IAllocator>.Of(ref backing);
@@ -552,26 +535,23 @@ static unsafe class FileSystemTests
         int live = backing.Live;
         Assert.Error(IoError.InvalidUtf8, File.ReadAllText(allocator, path)).Try();
         Assert.Equal(live, backing.Live).Try();
-        TestDir.Remove(dir);
+        temp.Dispose();
         return default;
     }
-#endif
 
-#if !OS_WINDOWS
     [Test]
     static Result WriteAllTextWritesNoMarkAndReplacesTheContent()
     {
-        byte* a = stackalloc byte[TestDir.Capacity];
-        byte* b = stackalloc byte[TestDir.Capacity];
-        string dir = TestDir.Fresh(a, "fs-writetext").Try();
-        string path = TestDir.Child(b, dir, "f").Try();
+        byte* b = stackalloc byte[TestPath.Capacity];
+        TempDir temp = Assert.Ok(TempDir.Create()).Try();
+        string dir = temp.Path();
+        string path = TestPath.Child(b, dir, "f").Try();
         File.WriteAllText(path, "long content").Try();
         File.WriteAllText(path, "ab").Try();
         Assert.Equal(2L, Assert.Ok(File.GetStatus(path)).Try().Length).Try();
-        TestDir.Remove(dir);
+        temp.Dispose();
         return default;
     }
-#endif
 
     [Test]
     static Result PathsWithNulOrTooLongAreRejected()
@@ -581,33 +561,36 @@ static unsafe class FileSystemTests
         byte* storage = stackalloc byte[Room];
         var backing = new TestAllocator(storage, Room);
         IAllocator allocator = Interface<IAllocator>.Of(ref backing);
-        byte* longPath = stackalloc byte[NativePath.Capacity + 1];
-        for (int i = 0; i < NativePath.Capacity; i++)
+#if OS_WINDOWS
+        const int LongLength = WideText.Capacity;
+#else
+        const int LongLength = NativePath.Capacity;
+#endif
+        byte* longPath = stackalloc byte[LongLength + 1];
+        for (int i = 0; i < LongLength; i++)
         {
             longPath[i] = (byte)'a';
         }
 
-        string tooLong = Utf8.Trusted(new ReadOnlySpan<byte>(longPath, NativePath.Capacity));
+        string tooLong = Utf8.Trusted(new ReadOnlySpan<byte>(longPath, LongLength));
         return Assert.Error(IoError.NameTooLong, File.OpenRead(tooLong));
     }
 
-#if !OS_WINDOWS
     [Test]
     static Result HandleIsADescriptorAndLengthOfAnOpenFileIsItsSize()
     {
-        byte* a = stackalloc byte[TestDir.Capacity];
-        byte* b = stackalloc byte[TestDir.Capacity];
-        string dir = TestDir.Fresh(a, "fs-handle").Try();
-        string path = TestDir.Child(b, dir, "f").Try();
+        byte* b = stackalloc byte[TestPath.Capacity];
+        TempDir temp = Assert.Ok(TempDir.Create()).Try();
+        string dir = temp.Path();
+        string path = TestPath.Child(b, dir, "f").Try();
         File.WriteAllText(path, "12345").Try();
         File file = Assert.Ok(File.OpenRead(path)).Try();
         Assert.True(file.Handle > 2).Try();
         Assert.Equal(5L, Assert.Ok(file.Length()).Try()).Try();
         file.Dispose();
-        TestDir.Remove(dir);
+        temp.Dispose();
         return default;
     }
-#endif
 
     [Test(Panics = "this file mode needs write access")]
     static void OpenCreateWithReadAccessPanics()

@@ -95,6 +95,7 @@ static unsafe class ConsoleTests
         return Assert.Ok(Console.WriteLine(new ReadOnlySpan<byte>(text, 1000)));
     }
 
+#if !OS_WINDOWS
     [Test]
     static Result StandardStreamsAreTheThreeDescriptors()
     {
@@ -102,4 +103,5 @@ static unsafe class ConsoleTests
         Assert.Equal(1, (int)Console.OpenStandardOutput().Handle).Try();
         return Assert.Equal(2, (int)Console.OpenStandardError().Handle);
     }
+#endif
 }

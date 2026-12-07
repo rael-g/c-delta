@@ -200,32 +200,29 @@ public unsafe partial struct File
 
 static unsafe class FileEntriesTests
 {
-#if !OS_WINDOWS
     [Test]
     static Result ExistsIsTrueOnlyForFilesAndFalseOnErrors()
     {
-        byte* a = stackalloc byte[TestDir.Capacity];
-        byte* b = stackalloc byte[TestDir.Capacity];
-        string dir = TestDir.Fresh(a, "entries-exists").Try();
-        string path = TestDir.Child(b, dir, "f").Try();
+        byte* b = stackalloc byte[TestPath.Capacity];
+        TempDir temp = Assert.Ok(TempDir.Create()).Try();
+        string dir = temp.Path();
+        string path = TestPath.Child(b, dir, "f").Try();
         Assert.False(File.Exists(path)).Try();
         File.WriteAllText(path, "x").Try();
         Assert.True(File.Exists(path)).Try();
         Assert.False(File.Exists(dir)).Try();
         Assert.False(File.Exists("a\0b")).Try();
-        TestDir.Remove(dir);
+        temp.Dispose();
         return default;
     }
-#endif
 
-#if !OS_WINDOWS
     [Test]
     static Result GetStatusDescribesKindLengthAndTime()
     {
-        byte* a = stackalloc byte[TestDir.Capacity];
-        byte* b = stackalloc byte[TestDir.Capacity];
-        string dir = TestDir.Fresh(a, "entries-status").Try();
-        string path = TestDir.Child(b, dir, "f").Try();
+        byte* b = stackalloc byte[TestPath.Capacity];
+        TempDir temp = Assert.Ok(TempDir.Create()).Try();
+        string dir = temp.Path();
+        string path = TestPath.Child(b, dir, "f").Try();
         File.WriteAllText(path, "12345").Try();
         FileStatus file = Assert.Ok(File.GetStatus(path)).Try();
         Assert.Equal(FileKind.File, file.Kind).Try();
@@ -233,28 +230,26 @@ static unsafe class FileEntriesTests
         Assert.True(file.LastWriteTimeUnixNanoseconds > 1_600_000_000L * 1_000_000_000L).Try();
         FileStatus directory = Assert.Ok(File.GetStatus(dir)).Try();
         Assert.Equal(FileKind.Directory, directory.Kind).Try();
-        Assert.Error(IoError.NotFound, File.GetStatus("/tmp/cdelta-stdtest-absent/none")).Try();
+        Assert.Error(IoError.NotFound, File.GetStatus("cdelta-stdtest-absent/none")).Try();
         Assert.Error(IoError.InvalidName, File.GetStatus("a\0b")).Try();
         File open = Assert.Ok(File.OpenRead(path)).Try();
         FileStatus viaHandle = Assert.Ok(open.GetStatus()).Try();
         Assert.Equal(5L, viaHandle.Length).Try();
         Assert.Equal(FileKind.File, viaHandle.Kind).Try();
         open.Dispose();
-        TestDir.Remove(dir);
+        temp.Dispose();
         return default;
     }
-#endif
 
-#if !OS_WINDOWS
     [Test]
     static Result MoveRenamesAndRefusesToOverwrite()
     {
-        byte* a = stackalloc byte[TestDir.Capacity];
-        byte* b = stackalloc byte[TestDir.Capacity];
-        byte* c = stackalloc byte[TestDir.Capacity];
-        string dir = TestDir.Fresh(a, "entries-move").Try();
-        string from = TestDir.Child(b, dir, "from").Try();
-        string to = TestDir.Child(c, dir, "to").Try();
+        byte* b = stackalloc byte[TestPath.Capacity];
+        byte* c = stackalloc byte[TestPath.Capacity];
+        TempDir temp = Assert.Ok(TempDir.Create()).Try();
+        string dir = temp.Path();
+        string from = TestPath.Child(b, dir, "from").Try();
+        string to = TestPath.Child(c, dir, "to").Try();
         File.WriteAllText(from, "payload").Try();
         Assert.Ok(File.Move(from, to)).Try();
         Assert.False(File.Exists(from)).Try();
@@ -263,55 +258,49 @@ static unsafe class FileEntriesTests
         Assert.Error(IoError.AlreadyExists, File.Move(from, to)).Try();
         Assert.True(File.Exists(from)).Try();
         Assert.Equal(7L, Assert.Ok(File.GetStatus(to)).Try().Length).Try();
-        TestDir.Remove(dir);
+        temp.Dispose();
         return default;
     }
-#endif
 
-#if !OS_WINDOWS
     [Test]
     static Result MoveOfAMissingFileOrADirectoryIsNotFound()
     {
-        byte* a = stackalloc byte[TestDir.Capacity];
-        byte* b = stackalloc byte[TestDir.Capacity];
-        byte* c = stackalloc byte[TestDir.Capacity];
-        string dir = TestDir.Fresh(a, "entries-movemissing").Try();
-        string from = TestDir.Child(b, dir, "from").Try();
-        string to = TestDir.Child(c, dir, "to").Try();
+        byte* b = stackalloc byte[TestPath.Capacity];
+        byte* c = stackalloc byte[TestPath.Capacity];
+        TempDir temp = Assert.Ok(TempDir.Create()).Try();
+        string dir = temp.Path();
+        string from = TestPath.Child(b, dir, "from").Try();
+        string to = TestPath.Child(c, dir, "to").Try();
         Assert.Error(IoError.NotFound, File.Move(from, to)).Try();
         Assert.Error(IoError.NotFound, File.Move(dir, to)).Try();
         Assert.Error(IoError.InvalidName, File.Move("a\0b", to)).Try();
-        TestDir.Remove(dir);
+        temp.Dispose();
         return default;
     }
-#endif
 
-#if !OS_WINDOWS
     [Test]
     static Result MoveOntoItselfSucceedsAndKeepsTheFile()
     {
-        byte* a = stackalloc byte[TestDir.Capacity];
-        byte* b = stackalloc byte[TestDir.Capacity];
-        string dir = TestDir.Fresh(a, "entries-moveself").Try();
-        string path = TestDir.Child(b, dir, "f").Try();
+        byte* b = stackalloc byte[TestPath.Capacity];
+        TempDir temp = Assert.Ok(TempDir.Create()).Try();
+        string dir = temp.Path();
+        string path = TestPath.Child(b, dir, "f").Try();
         File.WriteAllText(path, "keep").Try();
         Assert.Ok(File.Move(path, path)).Try();
         Assert.True(File.Exists(path)).Try();
-        TestDir.Remove(dir);
+        temp.Dispose();
         return default;
     }
-#endif
 
-#if !OS_WINDOWS
     [Test]
     static Result CopyDuplicatesContentAndRefusesToOverwrite()
     {
-        byte* a = stackalloc byte[TestDir.Capacity];
-        byte* b = stackalloc byte[TestDir.Capacity];
-        byte* c = stackalloc byte[TestDir.Capacity];
-        string dir = TestDir.Fresh(a, "entries-copy").Try();
-        string from = TestDir.Child(b, dir, "from").Try();
-        string to = TestDir.Child(c, dir, "to").Try();
+        byte* b = stackalloc byte[TestPath.Capacity];
+        byte* c = stackalloc byte[TestPath.Capacity];
+        TempDir temp = Assert.Ok(TempDir.Create()).Try();
+        string dir = temp.Path();
+        string from = TestPath.Child(b, dir, "from").Try();
+        string to = TestPath.Child(c, dir, "to").Try();
         File.WriteAllText(from, "payload").Try();
         Assert.Ok(File.Copy(from, to)).Try();
         Assert.True(File.Exists(from)).Try();
@@ -320,21 +309,19 @@ static unsafe class FileEntriesTests
         Assert.Equal(7L, copy.Length).Try();
         Assert.Equal(source.LastWriteTimeUnixNanoseconds, copy.LastWriteTimeUnixNanoseconds).Try();
         Assert.Error(IoError.AlreadyExists, File.Copy(from, to)).Try();
-        TestDir.Remove(dir);
+        temp.Dispose();
         return default;
     }
-#endif
 
-#if !OS_WINDOWS
     [Test]
     static Result CopyOfALargeFileTransfersEverything()
     {
-        byte* a = stackalloc byte[TestDir.Capacity];
-        byte* b = stackalloc byte[TestDir.Capacity];
-        byte* c = stackalloc byte[TestDir.Capacity];
-        string dir = TestDir.Fresh(a, "entries-copybig").Try();
-        string from = TestDir.Child(b, dir, "from").Try();
-        string to = TestDir.Child(c, dir, "to").Try();
+        byte* b = stackalloc byte[TestPath.Capacity];
+        byte* c = stackalloc byte[TestPath.Capacity];
+        TempDir temp = Assert.Ok(TempDir.Create()).Try();
+        string dir = temp.Path();
+        string from = TestPath.Child(b, dir, "from").Try();
+        string to = TestPath.Child(c, dir, "to").Try();
         File file = Assert.Ok(File.Create(from)).Try();
         byte* block = stackalloc byte[1000];
         for (int i = 0; i < 1000; i++)
@@ -350,23 +337,24 @@ static unsafe class FileEntriesTests
         file.Dispose();
         Assert.Ok(File.Copy(from, to)).Try();
         Assert.Equal(300000L, Assert.Ok(File.GetStatus(to)).Try().Length).Try();
-        TestDir.Remove(dir);
+        temp.Dispose();
         return default;
     }
-#endif
 
-#if !OS_WINDOWS
     [Test]
     static Result CopyErrors()
     {
-        byte* a = stackalloc byte[TestDir.Capacity];
-        byte* c = stackalloc byte[TestDir.Capacity];
-        string dir = TestDir.Fresh(a, "entries-copyerrors").Try();
-        string to = TestDir.Child(c, dir, "to").Try();
-        Assert.Error(IoError.NotFound, File.Copy("/tmp/cdelta-stdtest-absent/none", to)).Try();
+        byte* c = stackalloc byte[TestPath.Capacity];
+        TempDir temp = Assert.Ok(TempDir.Create()).Try();
+        string dir = temp.Path();
+        string to = TestPath.Child(c, dir, "to").Try();
+        Assert.Error(IoError.NotFound, File.Copy("cdelta-stdtest-absent/none", to)).Try();
+#if OS_WINDOWS
+        Assert.Error(IoError.AccessDenied, File.Copy(dir, to)).Try();
+#else
         Assert.Error(IoError.IsDirectory, File.Copy(dir, to)).Try();
-        TestDir.Remove(dir);
+#endif
+        temp.Dispose();
         return default;
     }
-#endif
 }

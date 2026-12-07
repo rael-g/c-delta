@@ -128,74 +128,68 @@ static unsafe class DirectoryEntriesTests
     [DllImport("c")]
     private static extern int symlink(byte* target, byte* link);
 
-#if !OS_WINDOWS
     [Test]
     static Result DeleteOfAnEmptyDirectory()
     {
-        byte* a = stackalloc byte[TestDir.Capacity];
-        byte* b = stackalloc byte[TestDir.Capacity];
-        string dir = TestDir.Fresh(a, "delete-empty").Try();
-        string child = TestDir.Child(b, dir, "child").Try();
+        byte* b = stackalloc byte[TestPath.Capacity];
+        TempDir temp = Assert.Ok(TempDir.Create()).Try();
+        string dir = temp.Path();
+        string child = TestPath.Child(b, dir, "child").Try();
         Directory.CreateDirectory(child).Try();
         Assert.Ok(Directory.Delete(child, false)).Try();
         Assert.False(Directory.Exists(child)).Try();
         Assert.Error(IoError.NotFound, Directory.Delete(child, false)).Try();
         Assert.Error(IoError.NotFound, Directory.Delete(child, true)).Try();
-        TestDir.Remove(dir);
+        temp.Dispose();
         return default;
     }
-#endif
 
-#if !OS_WINDOWS
     [Test]
     static Result NonRecursiveDeleteOfAFullDirectoryFails()
     {
-        byte* a = stackalloc byte[TestDir.Capacity];
-        byte* b = stackalloc byte[TestDir.Capacity];
-        string dir = TestDir.Fresh(a, "delete-full").Try();
-        string file = TestDir.Child(b, dir, "f").Try();
+        byte* b = stackalloc byte[TestPath.Capacity];
+        TempDir temp = Assert.Ok(TempDir.Create()).Try();
+        string dir = temp.Path();
+        string file = TestPath.Child(b, dir, "f").Try();
         File.WriteAllText(file, "x").Try();
         Assert.Error(IoError.DirectoryNotEmpty, Directory.Delete(dir, false)).Try();
         Assert.True(File.Exists(file)).Try();
-        TestDir.Remove(dir);
+        temp.Dispose();
         return default;
     }
-#endif
 
-#if !OS_WINDOWS
     [Test]
     static Result RecursiveDeleteRemovesTheWholeTree()
     {
-        byte* a = stackalloc byte[TestDir.Capacity];
-        byte* b = stackalloc byte[TestDir.Capacity];
-        byte* c = stackalloc byte[TestDir.Capacity];
-        string dir = TestDir.Fresh(a, "delete-tree").Try();
-        string deep = string.Format(new Span<byte>(b, TestDir.Capacity), $"{dir}/x/y/z").Try();
+        byte* b = stackalloc byte[TestPath.Capacity];
+        byte* c = stackalloc byte[TestPath.Capacity];
+        TempDir temp = Assert.Ok(TempDir.Create()).Try();
+        string dir = temp.Path();
+        string deep = string.Format(new Span<byte>(b, TestPath.Capacity), $"{dir}/x/y/z").Try();
         Directory.CreateDirectory(deep).Try();
-        string file = string.Format(new Span<byte>(c, TestDir.Capacity), $"{deep}/f").Try();
+        string file = string.Format(new Span<byte>(c, TestPath.Capacity), $"{deep}/f").Try();
         File.WriteAllText(file, "x").Try();
         Assert.Ok(Directory.Delete(dir, true)).Try();
         Assert.False(Directory.Exists(dir)).Try();
         return default;
     }
-#endif
 
 #if !OS_WINDOWS
     [Test]
     static Result DeleteOfASymbolicLinkRemovesTheLinkNotTheTarget()
     {
-        byte* a = stackalloc byte[TestDir.Capacity];
-        byte* b = stackalloc byte[TestDir.Capacity];
-        byte* c = stackalloc byte[TestDir.Capacity];
-        string dir = TestDir.Fresh(a, "delete-link").Try();
-        string target = TestDir.Child(b, dir, "target").Try();
+        byte* b = stackalloc byte[TestPath.Capacity];
+        byte* c = stackalloc byte[TestPath.Capacity];
+        TempDir temp = Assert.Ok(TempDir.Create()).Try();
+        string dir = temp.Path();
+        string target = TestPath.Child(b, dir, "target").Try();
         Directory.CreateDirectory(target).Try();
-        string keep = string.Format(new Span<byte>(c, TestDir.Capacity), $"{target}/keep").Try();
+        string keep = string.Format(new Span<byte>(c, TestPath.Capacity), $"{target}/keep").Try();
         File.WriteAllText(keep, "x").Try();
         byte* targetPath = stackalloc byte[NativePath.Capacity];
         byte* linkPath = stackalloc byte[NativePath.Capacity];
-        byte* d = stackalloc byte[TestDir.Capacity];
-        string link = TestDir.Child(d, dir, "link").Try();
+        byte* d = stackalloc byte[TestPath.Capacity];
+        string link = TestPath.Child(d, dir, "link").Try();
         NativePath.Terminate(target, targetPath).Try();
         NativePath.Terminate(link, linkPath).Try();
         Assert.Equal(0, symlink(targetPath, linkPath)).Try();
@@ -203,7 +197,7 @@ static unsafe class DirectoryEntriesTests
         Assert.Ok(Directory.Delete(link, true)).Try();
         Assert.False(Directory.Exists(link)).Try();
         Assert.True(File.Exists(keep)).Try();
-        TestDir.Remove(dir);
+        temp.Dispose();
         return default;
     }
 #endif

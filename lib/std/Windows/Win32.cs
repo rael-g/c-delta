@@ -112,6 +112,15 @@ internal static unsafe class Win32
     public static extern int FindClose(nint search);
 
     [DllImport("kernel32")]
+    public static extern uint GetTempPathW(uint capacity, ushort* buffer);
+
+    [DllImport("kernel32")]
+    public static extern uint GetCurrentProcessId();
+
+    [DllImport("kernel32")]
+    public static extern ulong GetTickCount64();
+
+    [DllImport("kernel32")]
     public static extern uint GetEnvironmentVariableW(ushort* name, ushort* value, uint capacity);
 
     [DllImport("kernel32")]

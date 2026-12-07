@@ -205,13 +205,21 @@ static unsafe class PathTests
         byte* storage = stackalloc byte[512];
         var backing = new TestAllocator(storage, 512);
         IAllocator allocator = Interface<IAllocator>.Of(ref backing);
+#if OS_WINDOWS
+        Assert.Equal("a\\b", Assert.Ok(Path.Combine(allocator, "a", "b")).Try()).Try();
+#else
         Assert.Equal("a/b", Assert.Ok(Path.Combine(allocator, "a", "b")).Try()).Try();
+#endif
         Assert.Equal("a/b", Assert.Ok(Path.Combine(allocator, "a/", "b")).Try()).Try();
         Assert.Equal("/b", Assert.Ok(Path.Combine(allocator, "a", "/b")).Try()).Try();
         Assert.Equal("b", Assert.Ok(Path.Combine(allocator, "", "b")).Try()).Try();
         Assert.Equal("a", Assert.Ok(Path.Combine(allocator, "a", "")).Try()).Try();
         Assert.Equal("", Assert.Ok(Path.Combine(allocator, "", "")).Try()).Try();
+#if OS_WINDOWS
+        return Assert.Equal("/x\\y/z", Assert.Ok(Path.Combine(allocator, "/x", "y/z")).Try());
+#else
         return Assert.Equal("/x/y/z", Assert.Ok(Path.Combine(allocator, "/x", "y/z")).Try());
+#endif
     }
 
     [Test]

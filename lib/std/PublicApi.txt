@@ -256,6 +256,7 @@ public bool Std._FmtSink.Succeeding()
 public byte Std.Process._state
 public byte* Std.CString.Pointer
 public byte* Std.FixedBufferAllocator._start
+public byte* Std.TempDir._path
 public byte* Std._FmtSink._pending
 public enum Std.AllocError
 public enum Std.AssertError
@@ -287,6 +288,7 @@ public int Std.Process.Id()
 public int Std.Process._exitCode
 public int Std.Process._id
 public int Std.StringBuilder._length
+public int Std.TempDir._length
 public int Std._FmtSink.ByteCount
 public int Std._FmtSink.CharacterCount
 public int Std._FmtSink._used
@@ -357,6 +359,7 @@ public static CDelta.Result<Std.File, Std.IoError> Std.File.Open(string path, St
 public static CDelta.Result<Std.File, Std.IoError> Std.File.OpenRead(string path)
 public static CDelta.Result<Std.FileStatus, Std.IoError> Std.File.GetStatus(string path)
 public static CDelta.Result<Std.Process, Std.IoError> Std.Process.Start(CDelta.IAllocator allocator, in Std.ProcessStartInfo startInfo, System.ReadOnlySpan<string> arguments)
+public static CDelta.Result<Std.TempDir> Std.TempDir.Create()
 public static CDelta.Result<System.Span<T>, Std.AllocError> Std.Mem.AllocSpan<T>(CDelta.IAllocator allocator, int length)
 public static CDelta.Result<System.Span<T>, Std.AllocError> Std.Mem.Dupe<T>(CDelta.IAllocator allocator, System.ReadOnlySpan<T> source)
 public static CDelta.Result<System.Span<byte>, Std.IoError> Std.File.ReadAllBytes(CDelta.IAllocator allocator, string path)
@@ -441,6 +444,7 @@ public string Std.ProcessStartInfo.FileName
 public string Std.StringSplitEnumerator._current
 public string Std.StringSplitEnumerator._remaining
 public string Std.StringSplitEnumerator._separator
+public string Std.TempDir.Path()
 public string Std.Text.extension(string).Trim()
 public string Std.Text.extension(string).TrimEnd()
 public string Std.Text.extension(string).TrimStart()
@@ -477,6 +481,7 @@ public struct Std.ProcessStartInfo
 public struct Std.StringBuilder : interface Std.IWriter, interface System.IDisposable
 public struct Std.StringBuilder.AppendInterpolatedStringHandler
 public struct Std.StringSplitEnumerator
+public struct Std.TempDir : interface System.IDisposable
 public struct Std.WriterHandler
 public struct Std._FmtSink : interface Std.IWriter
 public void Std.ArenaAllocator.Dispose()
@@ -518,6 +523,7 @@ public void Std.StringBuilder.Dispose()
 public void Std.StringBuilder.Insert(int index, string value)
 public void Std.StringBuilder.Remove(int startIndex, int length)
 public void Std.StringBuilder.Replace(string oldValue, string newValue)
+public void Std.TempDir.Dispose()
 public void Std._FmtSink.Append(System.ReadOnlySpan<byte> bytes)
 public void Std._FmtSink.Reject(CDelta.Result failure)
 public void Std._FmtSink.Repeat(byte value, int count)

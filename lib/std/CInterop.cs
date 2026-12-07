@@ -54,7 +54,7 @@ static class CInteropTests
     static Result ErrnoIsSetByAFailingCall()
     {
         CInterop.Errno() = 0;
-        Result<File, IoError> missing = File.OpenRead("/tmp/cdelta-stdtest-absent/none");
+        Result<File, IoError> missing = File.OpenRead("cdelta-stdtest-absent/none");
         Assert.True(missing.IsError).Try();
         return Assert.Equal(2, CInterop.Errno());
     }
