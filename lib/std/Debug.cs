@@ -91,4 +91,16 @@ static class DebugTests
         Debug.Print($"value {value}\n");
         return default;
     }
+
+    [Test(Panics = "assertion failed")]
+    static void AssertOfAFalseConditionPanics()
+    {
+        Debug.Assert(false);
+    }
+
+    [Test(Panics = "assertion failed: the reason")]
+    static void AssertOfAFalseConditionShowsItsMessage()
+    {
+        Debug.Assert(false, "the reason");
+    }
 }

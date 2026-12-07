@@ -548,4 +548,44 @@ static unsafe class StringBuilderTests
         Assert.Equal(0, backing.Live).Try();
         return Assert.Equal(0, builder.Length());
     }
+
+    [Test(Panics = "the replaced string is empty")]
+    static void ReplaceOfAnEmptyStringPanics()
+    {
+        byte* storage = stackalloc byte[Room];
+        var backing = new TestAllocator(storage, Room);
+        var builder = new StringBuilder(Interface<IAllocator>.Of(ref backing));
+        builder.Append("abc");
+        builder.Replace("", "x");
+    }
+
+    [Test(Panics = "index out of bounds")]
+    static void RemovePastTheLengthPanics()
+    {
+        byte* storage = stackalloc byte[Room];
+        var backing = new TestAllocator(storage, Room);
+        var builder = new StringBuilder(Interface<IAllocator>.Of(ref backing));
+        builder.Append("abc");
+        builder.Remove(2, 2);
+    }
+
+    [Test(Panics = "index out of bounds")]
+    static void InsertPastTheLengthPanics()
+    {
+        byte* storage = stackalloc byte[Room];
+        var backing = new TestAllocator(storage, Room);
+        var builder = new StringBuilder(Interface<IAllocator>.Of(ref backing));
+        builder.Append("abc");
+        builder.Insert(4, "x");
+    }
+
+    [Test(Panics = "out of memory")]
+    static void AppendPanicsWhenMemoryRunsOut()
+    {
+        byte* storage = stackalloc byte[Room];
+        var backing = new TestAllocator(storage, Room);
+        backing.FailAfter = 0;
+        var builder = new StringBuilder(Interface<IAllocator>.Of(ref backing));
+        builder.Append("abc");
+    }
 }

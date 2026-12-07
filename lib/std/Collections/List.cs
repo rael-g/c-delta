@@ -531,4 +531,43 @@ static unsafe class ListTests
         list.Dispose();
         return default;
     }
+
+    [Test(Panics = "index out of bounds")]
+    static void IndexerPanicsOutOfRange()
+    {
+        byte* storage = stackalloc byte[Room];
+        var backing = new TestAllocator(storage, Room);
+        var list = new List<int>(Interface<IAllocator>.Of(ref backing));
+        list.Add(1);
+        _ = list[1];
+    }
+
+    [Test(Panics = "index out of bounds")]
+    static void InsertPanicsPastTheCount()
+    {
+        byte* storage = stackalloc byte[Room];
+        var backing = new TestAllocator(storage, Room);
+        var list = new List<int>(Interface<IAllocator>.Of(ref backing));
+        list.Add(1);
+        list.Insert(2, 5);
+    }
+
+    [Test(Panics = "index out of bounds")]
+    static void InsertPanicsBeforeTheStart()
+    {
+        byte* storage = stackalloc byte[Room];
+        var backing = new TestAllocator(storage, Room);
+        var list = new List<int>(Interface<IAllocator>.Of(ref backing));
+        list.Insert(-1, 5);
+    }
+
+    [Test(Panics = "out of memory")]
+    static void AddPanicsWhenMemoryRunsOut()
+    {
+        byte* storage = stackalloc byte[Room];
+        var backing = new TestAllocator(storage, Room);
+        backing.FailAfter = 0;
+        var list = new List<int>(Interface<IAllocator>.Of(ref backing));
+        list.Add(1);
+    }
 }

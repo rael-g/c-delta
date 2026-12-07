@@ -375,4 +375,12 @@ static unsafe class MemTests
         IAllocator allocator = Interface<IAllocator>.Of(ref backing);
         return Assert.Error(AllocError.OutOfMemory, Mem.Dupe<int>(allocator, [1, 2, 3]));
     }
+
+    [Test(Panics = "a negative length")]
+    static void AllocSpanWithANegativeLengthPanics()
+    {
+        byte* storage = stackalloc byte[64];
+        var backing = new TestAllocator(storage, 64);
+        _ = Mem.AllocSpan<int>(Interface<IAllocator>.Of(ref backing), -1);
+    }
 }

@@ -582,4 +582,35 @@ static unsafe class FileSystemTests
         TestDir.Remove(dir);
         return default;
     }
+
+    [Test(Panics = "this file mode needs write access")]
+    static void OpenCreateWithReadAccessPanics()
+    {
+        _ = File.Open("unused", FileMode.Create, FileAccess.Read);
+    }
+
+    [Test(Panics = "append mode excludes read access")]
+    static void OpenAppendWithReadWritePanics()
+    {
+        _ = File.Open("unused", FileMode.Append, FileAccess.ReadWrite);
+    }
+
+    [Test(Panics = "not a member of its enum")]
+    static void OpenWithAnUnknownModePanics()
+    {
+        _ = File.Open("unused", (FileMode)99, FileAccess.Read);
+    }
+
+    [Test(Panics = "not a member of its enum")]
+    static void OpenWithAnUnknownAccessPanics()
+    {
+        _ = File.Open("unused", FileMode.Open, (FileAccess)99);
+    }
+
+    [Test(Panics = "seek origin is not a member")]
+    static void SeekWithAnUnknownOriginPanics()
+    {
+        File file = default;
+        _ = file.Seek(0, (SeekOrigin)7);
+    }
 }

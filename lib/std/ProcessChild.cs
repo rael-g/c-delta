@@ -585,4 +585,11 @@ static unsafe class ProcessChildTests
         child.WaitForExit().Try();
         return default;
     }
+
+    [Test(Panics = "WaitForExit has not seen end")]
+    static void ExitCodeBeforeWaitForExitPanics()
+    {
+        Process child = default;
+        _ = child.ExitCode();
+    }
 }

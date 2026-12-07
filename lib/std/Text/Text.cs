@@ -356,4 +356,10 @@ static unsafe class TextTests
         IAllocator allocator = Interface<IAllocator>.Of(ref backing);
         return Assert.Error(AllocError.OutOfMemory, string.Concat(allocator, "ab", "cd"));
     }
+
+    [Test(Panics = "split options are not members")]
+    static void SplitWithInvalidOptionsPanics()
+    {
+        _ = "a,b".Split(",", (StringSplitOptions)8);
+    }
 }

@@ -826,4 +826,20 @@ static unsafe class HeapTests
         allocator.Free(block);
         return default;
     }
+
+    [Test(Panics = "alignment is not a power of two")]
+    static void AllocWithANonPowerOfTwoAlignmentPanics()
+    {
+        byte* storage = stackalloc byte[BackingSize];
+        var backing = new FixedBufferAllocator(new Span<byte>(storage, BackingSize));
+        _ = backing.Alloc(8, 3);
+    }
+
+    [Test(Panics = "alignment is not a power of two")]
+    static void AllocWithAZeroAlignmentPanics()
+    {
+        byte* storage = stackalloc byte[BackingSize];
+        var backing = new FixedBufferAllocator(new Span<byte>(storage, BackingSize));
+        _ = backing.Alloc(8, 0);
+    }
 }
