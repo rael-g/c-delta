@@ -267,6 +267,8 @@ and pass their runtime checks, and `cdc project --check` passes against their su
   ([compiler/engineering.md](compiler/engineering.md#tests-of-cδ-code)) (D278).
 - C tables of function pointers projected as CΔ interfaces, consumed and implemented in CΔ
   ([compiler/projection.md](compiler/projection.md#tables)) (D284).
+- The debug allocator that checks what it promises, and `StackTrace.Capture`
+  ([std.md](std.md#debug-allocator)) (D286).
 - Releases: the release workflow of
   [compiler/engineering.md](compiler/engineering.md#releases) (D277).
 
