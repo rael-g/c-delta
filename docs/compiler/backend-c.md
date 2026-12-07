@@ -80,7 +80,8 @@ The translation unit is ordered:
 5. Type definitions in dependency order.
 6. Layout assertions.
 7. Prototypes of every function, and of every `[DllImport]` function.
-8. Globals, with constant initializers.
+8. Globals, with constant initializers. A read-only global imported from a header's `static const`
+   object is not declared: each unit reads the object its header defines.
 9. Function definitions.
 
 No external runtime file exists. Everything the program needs is in these generated files or in

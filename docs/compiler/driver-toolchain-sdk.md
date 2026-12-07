@@ -32,6 +32,11 @@
 | `cdc recipe <name>` | write a draft recipe for the C library of the `SourceReference` item `name` to `recipes/<name>.props` and point its `Recipe` at it |
 | `cdc publish [project] --target t [-o dir]` | build in the project's release mode and write an archive of the output, [below](#publishing) |
 
+`cdc version` prints one line per component, its name, a space and its version, in the order
+`cdc`, `corelib`, `roslyn`, `libclang`, `toolchain`. `cdc toolchain` prints `key: value` lines for
+`target`, `toolchain`, `executable`, `version` and `include`; with `--json`, the object
+`{target, toolchain, executable, version, includeDirectories}`.
+
 Common options: `--target`, `--mode`, `-o`, `--emit-c`, `--dump-ir <stage>`, `--toolchain`,
 `--option name=value`, `--verbose`, `--time`, `--color`.
 
