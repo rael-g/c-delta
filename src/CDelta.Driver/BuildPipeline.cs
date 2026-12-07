@@ -305,6 +305,16 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
             return null;
         }
 
+        foreach (ProjectedTypeUse use in _typeUses)
+        {
+            frontend.DeclareType(use.Named.Type);
+        }
+
+        if (!ProjectedTypeCheck.Run(frontend.Module, importedModules, targetData, _typeUses, diagnostics))
+        {
+            return null;
+        }
+
         if (!produces)
         {
             return intermediate;
@@ -313,7 +323,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
         var bodies = new CachingBodyProvider(frontend, frontend.Builder);
         Module? final = _times.Measure(Stage.Core, () => CorePipeline.Run(frontend.Module, bodies, new CoreOptions(mode, targetData, BuildOptions: Merged(plan?.BuildOptions, options.BuildOptions), PackageRoot: plan?.Directory ?? Path.GetDirectoryName(sources[0].FullPath)!, IsTest: test, TestPackageDirectories: TestDirectories(plan, test), DeniesAllocationPanics: deniesAllocationPanics, DependencyRoots: EmbedRoots(plan), ComptimeCache: BuildPaths.ComptimeResults(environment), LinkLibC: linksLibC), diagnostics));
         DumpIr(options, intermediate, frontend.Module, final);
-        if (final is null || !ProjectedTypeCheck.Run(final, importedModules, targetData, _typeUses, diagnostics))
+        if (final is null)
         {
             return null;
         }

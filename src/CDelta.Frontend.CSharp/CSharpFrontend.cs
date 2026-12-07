@@ -199,6 +199,18 @@ public sealed partial class CSharpFrontend : IBodyProvider
     internal bool IsSourceAssembly(IAssemblySymbol assembly) =>
         _compilations.Any(compilation => SymbolEqualityComparer.Default.Equals(compilation.Assembly, assembly));
 
+    public bool DeclareType(string name)
+    {
+        INamedTypeSymbol? type = _compilations.Select(compilation => compilation.GetTypeByMetadataName(name)).FirstOrDefault(found => found is not null);
+        if (type is null || type.TypeKind is not (Microsoft.CodeAnalysis.TypeKind.Struct or Microsoft.CodeAnalysis.TypeKind.Enum))
+        {
+            return false;
+        }
+
+        _types.Map(type, type.Locations.FirstOrDefault() ?? Location.None);
+        return true;
+    }
+
     public IReadOnlyList<FunctionId> DeclareRoots(bool tests = false)
     {
         var roots = new List<FunctionId>();

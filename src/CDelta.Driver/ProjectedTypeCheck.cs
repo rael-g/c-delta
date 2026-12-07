@@ -33,7 +33,7 @@ internal static class ProjectedTypeCheck
 
         if (!module.StructsByKey.TryGetValue(use.Named.Type, out StructId named))
         {
-            return null;
+            return "the type " + use.Named.Type + " is not a struct of the program";
         }
 
         TypeSizes rawSizes = sourceLayouts.OfStruct(raw);
