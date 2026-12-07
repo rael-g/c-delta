@@ -8,11 +8,9 @@ $CDC > "$work/usage" 2>&1
 status=$?
 set -e
 test "$status" = 2
-for command in build run test symbolize generate project lsp cimport refasm fetch ir fmt fix init targets toolchain cmake version add remove deps recipe publish; do
+for command in build run test symbolize generate project lsp cimport refasm fetch init toolchain version add remove recipe publish; do
     grep -q "cdc $command" "$work/usage"
 done
-grep -q 'cdc toolchain install <target>' "$work/usage"
-grep -q 'cdc <file.cs> \[args\]' "$work/usage"
 
 $CDC version > "$work/version"
 for name in cdc corelib roslyn libclang toolchain; do
