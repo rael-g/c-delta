@@ -330,9 +330,9 @@ by its own use, and before 1.0 because until then the rules of edition `1` may s
   decision or a removal.
 
 Accepted when: every layer has been reviewed and every finding has ended in a commit or a decision;
-the thresholds run in CI and pass; coverage meets its targets; the conformance suite, the golden files and the C of the
-self-built compiler are unchanged except where a decision of the review changed them, each change
-with its tests.
+the thresholds run in CI and pass; coverage meets its targets; the conformance suite, the golden
+files and the C of the self-built compiler are unchanged except where a decision of the review
+changed them, each change with its tests.
 
 ## M12: Extras
 
