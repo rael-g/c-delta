@@ -351,10 +351,11 @@ public static class CBackend
             {
                 InterfaceMethod method = module.InterfaceMethods[contract.Methods.Start + slot];
                 string entry = "0";
+                List<TypeId> expected = IrTypes.InterfaceMethodSignature(module, impl.Interface, slot)!.Value.Parameters;
                 for (int i = 0; i < impl.Methods.Count && !method.IsStatic; i++)
                 {
                     ImplMethod candidate = module.ImplMethods[impl.Methods.Start + i];
-                    if (candidate.Name == method.Name)
+                    if (candidate.Name == method.Name && TakesParameters(module, candidate.Function, expected))
                     {
                         string thunk = "cd_dyn_" + index + "_" + slot;
                         text.Append(DispatchThunk(module, names, thunk, impl, slot, candidate.Function));
@@ -369,6 +370,25 @@ public static class CBackend
         }
 
         return text.ToString();
+    }
+
+    private static bool TakesParameters(Module module, FunctionId function, List<TypeId> expected)
+    {
+        IdRange parameters = module.Functions[function.Index].Params;
+        if (parameters.Count != expected.Count + 1)
+        {
+            return false;
+        }
+
+        for (int i = 0; i < expected.Count; i++)
+        {
+            if (module.Params[parameters.Start + 1 + i].Type != expected[i])
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private static string DispatchThunk(Module module, CNames names, string thunk, ImplDecl impl, int slot, FunctionId target)
