@@ -1306,7 +1306,7 @@ code never go stale, but they may describe a future, and a promise of an accepte
 without code, as the debug allocator's did. Marking the documents would go stale in turn, so
 `eng/design.sh` compares their structured parts with the code and traces their normative tables to
 tests, lists what is designed and not built with its milestone, and fails for an accepted
-milestone; the generated reference stays the answer to what exists. It is built in M11
+milestone; the generated reference stays the answer to what exists. It is built in M9
 ([compiler/engineering.md](compiler/engineering.md#design-against-the-code)).
 
 ## Repository

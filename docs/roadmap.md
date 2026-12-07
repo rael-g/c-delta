@@ -269,16 +269,19 @@ and pass their runtime checks, and `cdc project --check` passes against their su
   ([compiler/projection.md](compiler/projection.md#tables)) (D284).
 - The debug allocator that checks what it promises, and `StackTrace.Capture`
   ([std.md](std.md#debug-allocator)) (D286).
+- `eng/design.sh`, which lists what the documents design and the code does not build yet, and its
+  first run over M0 to M9, each item it finds built or moved to a later milestone
+  ([compiler/engineering.md](compiler/engineering.md#design-against-the-code)) (D287).
 - Releases: the release workflow of
   [compiler/engineering.md](compiler/engineering.md#releases) (D277).
 
-Accepted when: the conformance suite passes on every provider of every tier 1 target, the toolchain
-differential test passes, `eng/docs.sh` passes with no undocumented public declaration of the
-corelib or the std, `eng/coverage.sh` writes a report of both parts, `cdc test` of the std passes in
-`eng/ci.sh` with every public type of the std reached by its own tests, and the `substitutes` end to
-end case tests code against a substitute of an interface and of a C table, each with a slot that has
-a way back and one that has none, and a C table of each form is called from CΔ, implemented by a CΔ
-struct and handed back to C, an optional slot included.
+Accepted when: `eng/design.sh` lists nothing of M0 to M9; the conformance suite passes on every
+provider of every tier 1 target, the toolchain differential test passes, `eng/docs.sh` passes with
+no undocumented public declaration of the corelib or the std, `eng/coverage.sh` writes a report of
+both parts, `cdc test` of the std passes in `eng/ci.sh` with every public type of the std reached by
+its own tests, and the `substitutes` end to end case tests code against a substitute of an interface
+and of a C table, each with a slot that has a way back and one that has none, and a C table of each
+form is called from CΔ, implemented by a CΔ struct and handed back to C, an optional slot included.
 
 ## M10: Self-hosting
 
@@ -326,9 +329,6 @@ by its own use, and before 1.0 because until then the rules of edition `1` may s
 
 - The measures of the implementation taken on the whole tree, and the decision that fixes their
   thresholds.
-- `eng/design.sh`, which lists what the documents design and the code does not build yet, and its
-  first run over M0 to M10 ([compiler/engineering.md](compiler/engineering.md#design-against-the-code))
-  (D287).
 - Coverage at its targets: 90% of lines for the std and the corelib, 80% for the compiler
   ([compiler/engineering.md](compiler/engineering.md#coverage)) (D285).
 - The review, layer by layer, each finding ended as a refactoring, a design change, an accepted
