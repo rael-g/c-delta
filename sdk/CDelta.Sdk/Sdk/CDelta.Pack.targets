@@ -3,7 +3,7 @@
   <PropertyGroup>
     <PackageType Condition="'$(PackageType)' == ''">CDelta</PackageType>
     <IncludeBuildOutput>false</IncludeBuildOutput>
-    <NoWarn>$(NoWarn);NU5128</NoWarn>
+    <NoWarn>$(NoWarn);NU5128;NU5131</NoWarn>
     <TargetsForTfmSpecificContentInPackage>$(TargetsForTfmSpecificContentInPackage);CDeltaPackContent</TargetsForTfmSpecificContentInPackage>
   </PropertyGroup>
 
