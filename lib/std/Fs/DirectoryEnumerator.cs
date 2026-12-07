@@ -137,3 +137,96 @@ public static unsafe partial class Directory
     }
 }
 #endif
+
+static unsafe class DirectoryEnumeratorTests
+{
+    [DllImport("c")]
+    private static extern int symlink(byte* target, byte* link);
+
+    [Test]
+    static Result NextGivesEveryEntryOnceThenNull()
+    {
+        byte* a = stackalloc byte[TestDir.Capacity];
+        byte* b = stackalloc byte[TestDir.Capacity];
+        string dir = TestDir.Fresh(a, "enum-all").Try();
+        string file = TestDir.Child(b, dir, "file.txt").Try();
+        File.WriteAllText(file, "x").Try();
+        byte* c = stackalloc byte[TestDir.Capacity];
+        Directory.CreateDirectory(TestDir.Child(c, dir, "sub").Try()).Try();
+        Directory.Enumerator entries = Assert.Ok(Directory.EnumerateFileSystemEntries(dir)).Try();
+        int files = 0;
+        int directories = 0;
+        int total = 0;
+        while (entries.Next().Try() is { } entry)
+        {
+            total++;
+            if (entry.Kind == FileKind.File)
+            {
+                Assert.Equal("file.txt", entry.Name).Try();
+                files++;
+            }
+            else if (entry.Kind == FileKind.Directory)
+            {
+                Assert.Equal("sub", entry.Name).Try();
+                directories++;
+            }
+        }
+
+        Assert.Equal(2, total).Try();
+        Assert.Equal(1, files).Try();
+        Assert.Equal(1, directories).Try();
+        Assert.True(entries.Next().Try() is null).Try();
+        entries.Dispose();
+        TestDir.Remove(dir);
+        return default;
+    }
+
+    [Test]
+    static Result AnEmptyDirectoryHasNoEntries()
+    {
+        byte* a = stackalloc byte[TestDir.Capacity];
+        string dir = TestDir.Fresh(a, "enum-empty").Try();
+        Directory.Enumerator entries = Assert.Ok(Directory.EnumerateFileSystemEntries(dir)).Try();
+        Assert.True(entries.Next().Try() is null).Try();
+        entries.Dispose();
+        TestDir.Remove(dir);
+        return default;
+    }
+
+    [Test]
+    static Result ALinkIsSeenAsASymbolicLinkWithoutBeingFollowed()
+    {
+        byte* a = stackalloc byte[TestDir.Capacity];
+        byte* b = stackalloc byte[TestDir.Capacity];
+        string dir = TestDir.Fresh(a, "enum-link").Try();
+        string link = TestDir.Child(b, dir, "dangling").Try();
+        byte* targetPath = stackalloc byte[NativePath.Capacity];
+        byte* linkPath = stackalloc byte[NativePath.Capacity];
+        NativePath.Terminate("/tmp/cdelta-stdtest-nowhere", targetPath).Try();
+        NativePath.Terminate(link, linkPath).Try();
+        Assert.Equal(0, symlink(targetPath, linkPath)).Try();
+        Directory.Enumerator entries = Assert.Ok(Directory.EnumerateFileSystemEntries(dir)).Try();
+        DirectoryEntry? entry = entries.Next().Try();
+        Assert.True(entry is not null).Try();
+        Assert.Equal(FileKind.SymbolicLink, entry.Value.Kind).Try();
+        Assert.Equal("dangling", entry.Value.Name).Try();
+        entries.Dispose();
+        TestDir.Remove(dir);
+        return default;
+    }
+
+    [Test]
+    static Result EnumeratingAMissingDirectoryOrAFileFails()
+    {
+        byte* a = stackalloc byte[TestDir.Capacity];
+        byte* b = stackalloc byte[TestDir.Capacity];
+        string dir = TestDir.Fresh(a, "enum-errors").Try();
+        string file = TestDir.Child(b, dir, "f").Try();
+        File.WriteAllText(file, "x").Try();
+        Assert.Error(IoError.NotFound, Directory.EnumerateFileSystemEntries("/tmp/cdelta-stdtest-absent")).Try();
+        Assert.Error(IoError.NotDirectory, Directory.EnumerateFileSystemEntries(file)).Try();
+        Assert.Error(IoError.InvalidName, Directory.EnumerateFileSystemEntries("a\0b")).Try();
+        TestDir.Remove(dir);
+        return default;
+    }
+}

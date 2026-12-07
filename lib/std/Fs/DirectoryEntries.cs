@@ -122,3 +122,87 @@ public static unsafe partial class Directory
     }
 #endif
 }
+
+static unsafe class DirectoryEntriesTests
+{
+    [DllImport("c")]
+    private static extern int symlink(byte* target, byte* link);
+
+    [Test]
+    static Result DeleteOfAnEmptyDirectory()
+    {
+        byte* a = stackalloc byte[TestDir.Capacity];
+        byte* b = stackalloc byte[TestDir.Capacity];
+        string dir = TestDir.Fresh(a, "delete-empty").Try();
+        string child = TestDir.Child(b, dir, "child").Try();
+        Directory.CreateDirectory(child).Try();
+        Assert.False(Directory.Delete(child, false).IsError).Try();
+        Assert.False(Directory.Exists(child)).Try();
+        Assert.Error(IoError.NotFound, Directory.Delete(child, false)).Try();
+        Assert.Error(IoError.NotFound, Directory.Delete(child, true)).Try();
+        TestDir.Remove(dir);
+        return default;
+    }
+
+    [Test]
+    static Result NonRecursiveDeleteOfAFullDirectoryFails()
+    {
+        byte* a = stackalloc byte[TestDir.Capacity];
+        byte* b = stackalloc byte[TestDir.Capacity];
+        string dir = TestDir.Fresh(a, "delete-full").Try();
+        string file = TestDir.Child(b, dir, "f").Try();
+        File.WriteAllText(file, "x").Try();
+        Assert.Error(IoError.DirectoryNotEmpty, Directory.Delete(dir, false)).Try();
+        Assert.True(File.Exists(file)).Try();
+        TestDir.Remove(dir);
+        return default;
+    }
+
+    [Test]
+    static Result RecursiveDeleteRemovesTheWholeTree()
+    {
+        byte* a = stackalloc byte[TestDir.Capacity];
+        byte* b = stackalloc byte[TestDir.Capacity];
+        byte* c = stackalloc byte[TestDir.Capacity];
+        string dir = TestDir.Fresh(a, "delete-tree").Try();
+        string deep = string.Format(new Span<byte>(b, TestDir.Capacity), $"{dir}/x/y/z").Try();
+        Directory.CreateDirectory(deep).Try();
+        string file = string.Format(new Span<byte>(c, TestDir.Capacity), $"{deep}/f").Try();
+        File.WriteAllText(file, "x").Try();
+        Assert.False(Directory.Delete(dir, true).IsError).Try();
+        Assert.False(Directory.Exists(dir)).Try();
+        return default;
+    }
+
+    [Test]
+    static Result DeleteOfASymbolicLinkRemovesTheLinkNotTheTarget()
+    {
+        byte* a = stackalloc byte[TestDir.Capacity];
+        byte* b = stackalloc byte[TestDir.Capacity];
+        byte* c = stackalloc byte[TestDir.Capacity];
+        string dir = TestDir.Fresh(a, "delete-link").Try();
+        string target = TestDir.Child(b, dir, "target").Try();
+        Directory.CreateDirectory(target).Try();
+        string keep = string.Format(new Span<byte>(c, TestDir.Capacity), $"{target}/keep").Try();
+        File.WriteAllText(keep, "x").Try();
+        byte* targetPath = stackalloc byte[NativePath.Capacity];
+        byte* linkPath = stackalloc byte[NativePath.Capacity];
+        byte* d = stackalloc byte[TestDir.Capacity];
+        string link = TestDir.Child(d, dir, "link").Try();
+        NativePath.Terminate(target, targetPath).Try();
+        NativePath.Terminate(link, linkPath).Try();
+        Assert.Equal(0, symlink(targetPath, linkPath)).Try();
+        Assert.True(Directory.Exists(link)).Try();
+        Assert.False(Directory.Delete(link, true).IsError).Try();
+        Assert.False(Directory.Exists(link)).Try();
+        Assert.True(File.Exists(keep)).Try();
+        TestDir.Remove(dir);
+        return default;
+    }
+
+    [Test]
+    static Result DeleteReportsInvalidNames()
+    {
+        return Assert.Error(IoError.InvalidName, Directory.Delete("a\0b", true));
+    }
+}

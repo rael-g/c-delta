@@ -99,4 +99,51 @@ internal static class Errno
     }
 
     public static IoError ToSeekError(int code) => code == InvalidArgument ? IoError.InvalidSeek : ToError(code);
+
+    static class Tests
+    {
+        [Test]
+        static Result ToErrorMapsTheCodesOfTheTable()
+        {
+            Assert.Equal(IoError.NotFound, ToError(NoEntry)).Try();
+            Assert.Equal(IoError.AlreadyExists, ToError(Exists)).Try();
+            Assert.Equal(IoError.AccessDenied, ToError(Access)).Try();
+            Assert.Equal(IoError.AccessDenied, ToError(NotPermitted)).Try();
+            Assert.Equal(IoError.IsDirectory, ToError(ADirectory)).Try();
+            Assert.Equal(IoError.NotDirectory, ToError(NotADirectory)).Try();
+            Assert.Equal(IoError.DirectoryNotEmpty, ToError(NotEmpty)).Try();
+            Assert.Equal(IoError.NameTooLong, ToError(TooLongName)).Try();
+            Assert.Equal(IoError.NoSpaceLeft, ToError(NoSpace)).Try();
+            Assert.Equal(IoError.NoSpaceLeft, ToError(Quota)).Try();
+            Assert.Equal(IoError.ReadOnlyFileSystem, ToError(ReadOnly)).Try();
+            Assert.Equal(IoError.FileBusy, ToError(Busy)).Try();
+            Assert.Equal(IoError.FileBusy, ToError(TextBusy)).Try();
+            Assert.Equal(IoError.BrokenPipe, ToError(Pipe)).Try();
+            Assert.Equal(IoError.TooManyOpenFiles, ToError(ProcessFilesFull)).Try();
+            Assert.Equal(IoError.TooManyOpenFiles, ToError(FileTableFull)).Try();
+            Assert.Equal(IoError.SystemResources, ToError(NoMemory)).Try();
+            Assert.Equal(IoError.SystemResources, ToError(NoBuffers)).Try();
+            Assert.Equal(IoError.InputOutput, ToError(Input)).Try();
+            Assert.Equal(IoError.Unseekable, ToError(IllegalSeek)).Try();
+            Assert.Equal(IoError.Unexpected, ToError(9999)).Try();
+            return Assert.Equal(IoError.Unexpected, ToError(0));
+        }
+
+        [Test]
+        static Result ToSeekErrorMapsInvalidArgumentToInvalidSeek()
+        {
+            Assert.Equal(IoError.InvalidSeek, ToSeekError(InvalidArgument)).Try();
+            Assert.Equal(IoError.Unseekable, ToSeekError(IllegalSeek)).Try();
+            return Assert.Equal(IoError.NotFound, ToSeekError(NoEntry));
+        }
+
+        [Test]
+        static Result TheNamedCodesHaveTheirPlatformValues()
+        {
+            Assert.Equal(4, Errno.Interrupted).Try();
+            Assert.Equal(18, Errno.CrossDevice).Try();
+            Assert.True(Errno.TryAgain == 11 || Errno.TryAgain == 35).Try();
+            return Assert.Equal(17, Errno.Exists);
+        }
+    }
 }

@@ -48,3 +48,16 @@ public enum IoError
     /// <summary>An allocator the call was given has no memory left.</summary>
     OutOfMemory,
 }
+
+static class IoErrorTests
+{
+    [Test]
+    static Result TheSetNamesTheErrorsOfTheStd()
+    {
+        Assert.Equal("NotFound", Utf8.Trusted(Fail(IoError.NotFound).Name)).Try();
+        Assert.Equal("EndOfStream", Utf8.Trusted(Fail(IoError.EndOfStream).Name)).Try();
+        Assert.Equal("StreamTooLong", Utf8.Trusted(Fail(IoError.StreamTooLong).Name)).Try();
+        Assert.Equal("InvalidUtf8", Utf8.Trusted(Fail(IoError.InvalidUtf8).Name)).Try();
+        return Assert.Equal("OutOfMemory", Utf8.Trusted(Fail(IoError.OutOfMemory).Name));
+    }
+}

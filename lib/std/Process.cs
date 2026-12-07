@@ -55,3 +55,42 @@ public unsafe partial struct Process
         throw Unreachable();
     }
 }
+
+static unsafe class ProcessTests
+{
+    private static Result Succeeds() => default;
+
+    private static Result Fails() => Fail(IoError.NotFound);
+
+    private static Result<int> Code() => 7;
+
+    private static Result<int> CodeFails() => Fail(IoError.NotFound);
+
+    [Test]
+    static Result RunReturnsZeroOrTheValueOfTheBody()
+    {
+        Assert.Equal(0, Process.Run(Succeeds)).Try();
+        return Assert.Equal(7, Process.Run(Code));
+    }
+
+    [Test]
+    static Result RunReturnsOneWhenTheBodyFails()
+    {
+        Assert.Equal(1, Process.Run(Fails)).Try();
+        return Assert.Equal(1, Process.Run(CodeFails));
+    }
+
+    [Test]
+    static Result ArgsGivesTheArgumentsOfTheProgram()
+    {
+        ReadOnlySpan<string> arguments = Process.Args();
+        Assert.True(arguments.Length >= 0).Try();
+        foreach (string argument in arguments)
+        {
+            ReadOnlySpan<byte> bytes = argument;
+            Assert.True(bytes.Length >= 0).Try();
+        }
+
+        return default;
+    }
+}

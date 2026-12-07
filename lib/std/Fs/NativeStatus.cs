@@ -151,3 +151,27 @@ internal static unsafe class NativeStat
     }
 #endif
 }
+
+static class NativeStatusTests
+{
+    [Test]
+    static Result KindIsDecodedFromTheTypeBits()
+    {
+        Assert.Equal(FileKind.File, NativeStat.Kind(0x81A4)).Try();
+        Assert.Equal(FileKind.Directory, NativeStat.Kind(0x41ED)).Try();
+        Assert.Equal(FileKind.SymbolicLink, NativeStat.Kind(0xA1FF)).Try();
+        Assert.Equal(FileKind.Other, NativeStat.Kind(0x1000)).Try();
+        Assert.Equal(FileKind.Other, NativeStat.Kind(0x2000)).Try();
+        return Assert.Equal(FileKind.Other, NativeStat.Kind(0xC000));
+    }
+
+    [Test]
+    static Result PublicConvertsSecondsAndNanosecondsToNanoseconds()
+    {
+        var native = new NativeStatus { Mode = 0x81A4, Length = 12, Seconds = 3, Nanoseconds = 450 };
+        FileStatus status = NativeStat.Public(native);
+        Assert.Equal(FileKind.File, status.Kind).Try();
+        Assert.Equal(12L, status.Length).Try();
+        return Assert.Equal(3_000_000_450L, status.LastWriteTimeUnixNanoseconds);
+    }
+}

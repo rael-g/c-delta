@@ -10,3 +10,14 @@ public enum SeekOrigin
     /// <summary>The end of the file.</summary>
     End,
 }
+
+static class SeekOriginTests
+{
+    [Test]
+    static Result MembersAreOrderedAsInDotNet()
+    {
+        Assert.Equal(0, (int)SeekOrigin.Begin).Try();
+        Assert.Equal(1, (int)SeekOrigin.Current).Try();
+        return Assert.Equal(2, (int)SeekOrigin.End);
+    }
+}

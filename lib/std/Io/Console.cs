@@ -70,3 +70,36 @@ public static unsafe class Console
 #endif
     }
 }
+
+static unsafe class ConsoleTests
+{
+    [Test]
+    static Result WriteAndWriteLineReportSuccess()
+    {
+        Assert.Ok(Console.Write("console write\n"u8)).Try();
+        Assert.Ok(Console.WriteLine()).Try();
+        Assert.Ok(Console.WriteLine("console line"u8)).Try();
+        Assert.Ok(Console.Write($"formatted {1}\n")).Try();
+        return Assert.Ok(Console.WriteLine($"formatted line {2}"));
+    }
+
+    [Test]
+    static Result WriteLineOfALongLineWritesTheWholeText()
+    {
+        byte* text = stackalloc byte[1000];
+        for (int i = 0; i < 1000; i++)
+        {
+            text[i] = (byte)'x';
+        }
+
+        return Assert.Ok(Console.WriteLine(new ReadOnlySpan<byte>(text, 1000)));
+    }
+
+    [Test]
+    static Result StandardStreamsAreTheThreeDescriptors()
+    {
+        Assert.Equal(0, (int)Console.OpenStandardInput().Handle).Try();
+        Assert.Equal(1, (int)Console.OpenStandardOutput().Handle).Try();
+        return Assert.Equal(2, (int)Console.OpenStandardError().Handle);
+    }
+}

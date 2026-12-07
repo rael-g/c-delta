@@ -138,3 +138,88 @@ public static class Path
         return None;
     }
 }
+
+static unsafe class PathTests
+{
+    [Test]
+    static Result GetFileNameTakesTheLastComponent()
+    {
+        Assert.Equal("c.txt", Path.GetFileName("/a/b/c.txt")).Try();
+        Assert.Equal("c.txt", Path.GetFileName("c.txt")).Try();
+        Assert.Equal("", Path.GetFileName("/a/b/")).Try();
+        Assert.Equal("", Path.GetFileName("/")).Try();
+        Assert.Equal("", Path.GetFileName("")).Try();
+        return Assert.Equal("b", Path.GetFileName("a/b"));
+    }
+
+    [Test]
+    static Result GetFileNameWithoutExtensionDropsTheLastExtension()
+    {
+        Assert.Equal("c", Path.GetFileNameWithoutExtension("/a/b/c.txt")).Try();
+        Assert.Equal("c.tar", Path.GetFileNameWithoutExtension("c.tar.gz")).Try();
+        Assert.Equal("noext", Path.GetFileNameWithoutExtension("/a/noext")).Try();
+        Assert.Equal("", Path.GetFileNameWithoutExtension(".hidden")).Try();
+        Assert.Equal("c", Path.GetFileNameWithoutExtension("c.")).Try();
+        Assert.Equal("c", Path.GetFileNameWithoutExtension("/a.b/c")).Try();
+        return Assert.Equal("", Path.GetFileNameWithoutExtension("/a/b/"));
+    }
+
+    [Test]
+    static Result GetExtensionIncludesTheDot()
+    {
+        Assert.Equal(".txt", Path.GetExtension("/a/b/c.txt")).Try();
+        Assert.Equal(".gz", Path.GetExtension("c.tar.gz")).Try();
+        Assert.Equal("", Path.GetExtension("noext")).Try();
+        Assert.Equal("", Path.GetExtension("c.")).Try();
+        Assert.Equal(".hidden", Path.GetExtension(".hidden")).Try();
+        Assert.Equal("", Path.GetExtension("/a.b/c")).Try();
+        return Assert.Equal("", Path.GetExtension(""));
+    }
+
+    [Test]
+    static Result GetDirectoryNameDropsTheLastComponent()
+    {
+        Assert.Equal("/a/b", Path.GetDirectoryName("/a/b/c.txt").Value).Try();
+        Assert.Equal("/a", Path.GetDirectoryName("/a/b").Value).Try();
+        Assert.Equal("/a/b", Path.GetDirectoryName("/a/b/").Value).Try();
+        Assert.Equal("a", Path.GetDirectoryName("a/b").Value).Try();
+        Assert.Equal("", Path.GetDirectoryName("file").Value).Try();
+        Assert.Equal("/", Path.GetDirectoryName("/a").Value).Try();
+        Assert.True(Path.GetDirectoryName("/") is null).Try();
+        return Assert.True(Path.GetDirectoryName("") is null);
+    }
+
+    [Test]
+    static Result IsPathRootedLooksAtTheFirstCharacter()
+    {
+        Assert.True(Path.IsPathRooted("/a")).Try();
+        Assert.True(Path.IsPathRooted("/")).Try();
+        Assert.False(Path.IsPathRooted("a/b")).Try();
+        Assert.False(Path.IsPathRooted("")).Try();
+        return Assert.False(Path.IsPathRooted("./a"));
+    }
+
+    [Test]
+    static Result CombineJoinsWithOneSeparatorAndLetsARootedSecondPathWin()
+    {
+        byte* storage = stackalloc byte[512];
+        var backing = new TestAllocator(storage, 512);
+        IAllocator allocator = Interface<IAllocator>.Of(ref backing);
+        Assert.Equal("a/b", Assert.Ok(Path.Combine(allocator, "a", "b")).Try()).Try();
+        Assert.Equal("a/b", Assert.Ok(Path.Combine(allocator, "a/", "b")).Try()).Try();
+        Assert.Equal("/b", Assert.Ok(Path.Combine(allocator, "a", "/b")).Try()).Try();
+        Assert.Equal("b", Assert.Ok(Path.Combine(allocator, "", "b")).Try()).Try();
+        Assert.Equal("a", Assert.Ok(Path.Combine(allocator, "a", "")).Try()).Try();
+        Assert.Equal("", Assert.Ok(Path.Combine(allocator, "", "")).Try()).Try();
+        return Assert.Equal("/x/y/z", Assert.Ok(Path.Combine(allocator, "/x", "y/z")).Try());
+    }
+
+    [Test]
+    static Result CombineReportsOutOfMemory()
+    {
+        byte* storage = stackalloc byte[2];
+        var backing = new TestAllocator(storage, 2);
+        IAllocator allocator = Interface<IAllocator>.Of(ref backing);
+        return Assert.Error(AllocError.OutOfMemory, Path.Combine(allocator, "abc", "def"));
+    }
+}

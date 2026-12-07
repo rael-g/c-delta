@@ -113,3 +113,91 @@ public static unsafe partial class Directory
     }
 #endif
 }
+
+static unsafe class DirectoryTests
+{
+    [Test]
+    static Result CreateDirectoryCreatesMissingParentsAndAcceptsExistingOnes()
+    {
+        byte* a = stackalloc byte[TestDir.Capacity];
+        byte* b = stackalloc byte[TestDir.Capacity];
+        string dir = TestDir.Fresh(a, "dir-create").Try();
+        string nested = string.Format(new Span<byte>(b, TestDir.Capacity), $"{dir}/one/two/three").Try();
+        Assert.False(Directory.CreateDirectory(nested).IsError).Try();
+        Assert.True(Directory.Exists(nested)).Try();
+        Assert.False(Directory.CreateDirectory(nested).IsError).Try();
+        Assert.False(Directory.CreateDirectory(dir).IsError).Try();
+        Assert.False(Directory.CreateDirectory("/").IsError).Try();
+        TestDir.Remove(dir);
+        return default;
+    }
+
+    [Test]
+    static Result CreateDirectoryOverAFileFails()
+    {
+        byte* a = stackalloc byte[TestDir.Capacity];
+        byte* b = stackalloc byte[TestDir.Capacity];
+        string dir = TestDir.Fresh(a, "dir-overfile").Try();
+        string file = TestDir.Child(b, dir, "f").Try();
+        File.WriteAllText(file, "x").Try();
+        Assert.True(Directory.CreateDirectory(file).IsError).Try();
+        byte* c = stackalloc byte[TestDir.Capacity];
+        string below = string.Format(new Span<byte>(c, TestDir.Capacity), $"{file}/child").Try();
+        Assert.True(Directory.CreateDirectory(below).IsError).Try();
+        Assert.Error(IoError.InvalidName, Directory.CreateDirectory("a\0b")).Try();
+        TestDir.Remove(dir);
+        return default;
+    }
+
+    [Test]
+    static Result ExistsIsTrueOnlyForDirectories()
+    {
+        byte* a = stackalloc byte[TestDir.Capacity];
+        byte* b = stackalloc byte[TestDir.Capacity];
+        string dir = TestDir.Fresh(a, "dir-exists").Try();
+        string file = TestDir.Child(b, dir, "f").Try();
+        File.WriteAllText(file, "x").Try();
+        Assert.True(Directory.Exists(dir)).Try();
+        Assert.False(Directory.Exists(file)).Try();
+        Assert.False(Directory.Exists("/tmp/cdelta-stdtest-absent")).Try();
+        Assert.False(Directory.Exists("a\0b")).Try();
+        TestDir.Remove(dir);
+        return default;
+    }
+
+    [Test]
+    static Result CurrentDirectoryCanBeReadAndChangedAndRestored()
+    {
+        byte* a = stackalloc byte[TestDir.Capacity];
+        string dir = TestDir.Fresh(a, "dir-cwd").Try();
+        byte* storage = stackalloc byte[8192];
+        var backing = new TestAllocator(storage, 8192);
+        IAllocator allocator = Interface<IAllocator>.Of(ref backing);
+        string before = Assert.Ok(Directory.GetCurrentDirectory(allocator)).Try();
+        Assert.False(Directory.SetCurrentDirectory(dir).IsError).Try();
+        string inside = Assert.Ok(Directory.GetCurrentDirectory(allocator)).Try();
+        Assert.True(inside.EndsWith("cdelta-stdtest-dir-cwd")).Try();
+        Assert.False(Directory.SetCurrentDirectory(before).IsError).Try();
+        Assert.Equal(before, Assert.Ok(Directory.GetCurrentDirectory(allocator)).Try()).Try();
+        allocator.Free(before);
+        allocator.Free(inside);
+        TestDir.Remove(dir);
+        return default;
+    }
+
+    [Test]
+    static Result SetCurrentDirectoryErrors()
+    {
+        Assert.Error(IoError.NotFound, Directory.SetCurrentDirectory("/tmp/cdelta-stdtest-absent")).Try();
+        return Assert.Error(IoError.InvalidName, Directory.SetCurrentDirectory("a\0b"));
+    }
+
+    [Test]
+    static Result GetCurrentDirectoryReportsOutOfMemory()
+    {
+        byte* storage = stackalloc byte[2];
+        var backing = new TestAllocator(storage, 2);
+        IAllocator allocator = Interface<IAllocator>.Of(ref backing);
+        return Assert.Error(IoError.OutOfMemory, Directory.GetCurrentDirectory(allocator));
+    }
+}
