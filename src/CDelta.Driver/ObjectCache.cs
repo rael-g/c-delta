@@ -37,6 +37,7 @@ internal sealed class ObjectCache(string root, IToolchainProvider toolchain, str
         toolchain.Executable,
         toolchainVersion,
         request.Target,
+        toolchain.TargetSpelling(request.Target),
         request.Mode.ToString(),
         $"{request.Cpp} {request.Assembly} {request.SharedLibrary} {request.FramePointers} {request.ExportsEverything} {request.Stripped}",
         .. request.IncludeDirectories.Select(directory => "I" + directory),

@@ -5,6 +5,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="CDelta.Driver.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\CDelta.Ir\CDelta.Ir.csproj" />
     <ProjectReference Include="..\CDelta.Diagnostics\CDelta.Diagnostics.csproj" />
     <ProjectReference Include="..\CDelta.Core\CDelta.Core.csproj" />

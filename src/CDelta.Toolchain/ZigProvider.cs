@@ -12,6 +12,8 @@ public sealed class ZigProvider(IProcessRunner runner, string executable, string
 
     public string CppLibrary => "c++";
 
+    public string TargetSpelling(string target) => requestedTarget ?? target;
+
     public bool SupportsTarget(string target) => TargetTriples.Zig(target) is not null;
 
     public bool MeetsMinimumVersion(out string version)

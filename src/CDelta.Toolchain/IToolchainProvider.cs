@@ -10,6 +10,8 @@ public interface IToolchainProvider
 
     bool SupportsTarget(string target);
 
+    string TargetSpelling(string target) => target;
+
     bool MeetsMinimumVersion(out string version);
 
     IReadOnlyList<string> SystemIncludeDirectories(string target);
