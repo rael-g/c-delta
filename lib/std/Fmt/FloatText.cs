@@ -358,3 +358,96 @@ internal static unsafe class FloatText
         }
     }
 }
+
+static unsafe class FloatTextTests
+{
+    private const int Room = 512;
+
+    [Test]
+    static Result DoublesWriteTheShortestRoundTrippingDigits()
+    {
+        byte* storage = stackalloc byte[Room];
+        var buffer = new Span<byte>(storage, Room);
+        Assert.Equal("0", Assert.Ok(string.Format(buffer, $"{0.0}")).Try()).Try();
+        Assert.Equal("-0", Assert.Ok(string.Format(buffer, $"{-0.0}")).Try()).Try();
+        Assert.Equal("1", Assert.Ok(string.Format(buffer, $"{1.0}")).Try()).Try();
+        Assert.Equal("1.5", Assert.Ok(string.Format(buffer, $"{1.5}")).Try()).Try();
+        Assert.Equal("-2.25", Assert.Ok(string.Format(buffer, $"{-2.25}")).Try()).Try();
+        Assert.Equal("0.1", Assert.Ok(string.Format(buffer, $"{0.1}")).Try()).Try();
+        Assert.Equal("0.30000000000000004", Assert.Ok(string.Format(buffer, $"{0.1 + 0.2}")).Try()).Try();
+        Assert.Equal("123456789012345", Assert.Ok(string.Format(buffer, $"{123456789012345.0}")).Try()).Try();
+        Assert.Equal("0.0001", Assert.Ok(string.Format(buffer, $"{0.0001}")).Try()).Try();
+        Assert.Equal("0.00001", Assert.Ok(string.Format(buffer, $"{0.00001}")).Try()).Try();
+        Assert.Equal("1E-06", Assert.Ok(string.Format(buffer, $"{0.000001}")).Try()).Try();
+        Assert.Equal("1E+15", Assert.Ok(string.Format(buffer, $"{1e15}")).Try()).Try();
+        Assert.Equal("1.5E+15", Assert.Ok(string.Format(buffer, $"{1.5e15}")).Try()).Try();
+        Assert.Equal("1.7976931348623157E+308", Assert.Ok(string.Format(buffer, $"{1.7976931348623157e308}")).Try()).Try();
+        Assert.Equal("5E-324", Assert.Ok(string.Format(buffer, $"{4.9e-324}")).Try()).Try();
+        Assert.Equal("Infinity", Assert.Ok(string.Format(buffer, $"{double.PositiveInfinity}")).Try()).Try();
+        Assert.Equal("-Infinity", Assert.Ok(string.Format(buffer, $"{double.NegativeInfinity}")).Try()).Try();
+        return Assert.Equal("NaN", Assert.Ok(string.Format(buffer, $"{double.NaN}")).Try());
+    }
+
+    [Test]
+    static Result SinglesSwitchToScientificNotationAtSevenDigits()
+    {
+        byte* storage = stackalloc byte[Room];
+        var buffer = new Span<byte>(storage, Room);
+        Assert.Equal("0.1", Assert.Ok(string.Format(buffer, $"{0.1f}")).Try()).Try();
+        Assert.Equal("1234567", Assert.Ok(string.Format(buffer, $"{1234567f}")).Try()).Try();
+        Assert.Equal("1E+07", Assert.Ok(string.Format(buffer, $"{1e7f}")).Try()).Try();
+        Assert.Equal("3.4028235E+38", Assert.Ok(string.Format(buffer, $"{3.4028235e38f}")).Try()).Try();
+        Assert.Equal("-Infinity", Assert.Ok(string.Format(buffer, $"{float.NegativeInfinity}")).Try()).Try();
+        return Assert.Equal("NaN", Assert.Ok(string.Format(buffer, $"{float.NaN}")).Try());
+    }
+
+    [Test]
+    static Result FixedPointRoundsTiesAwayFromZero()
+    {
+        byte* storage = stackalloc byte[Room];
+        var buffer = new Span<byte>(storage, Room);
+        double pi = 3.14159265358979;
+        Assert.Equal("3.14", Assert.Ok(string.Format(buffer, $"{pi:F2}")).Try()).Try();
+        Assert.Equal("3", Assert.Ok(string.Format(buffer, $"{pi:F0}")).Try()).Try();
+        Assert.Equal("3.1416", Assert.Ok(string.Format(buffer, $"{pi:F4}")).Try()).Try();
+        Assert.Equal("3", Assert.Ok(string.Format(buffer, $"{2.5:F0}")).Try()).Try();
+        Assert.Equal("4", Assert.Ok(string.Format(buffer, $"{3.5:F0}")).Try()).Try();
+        Assert.Equal("-3", Assert.Ok(string.Format(buffer, $"{-2.5:F0}")).Try()).Try();
+        Assert.Equal("0.13", Assert.Ok(string.Format(buffer, $"{0.125:F2}")).Try()).Try();
+        Assert.Equal("1.000", Assert.Ok(string.Format(buffer, $"{1.0:F3}")).Try()).Try();
+        Assert.Equal("10", Assert.Ok(string.Format(buffer, $"{9.99:F0}")).Try()).Try();
+        Assert.Equal("0.00", Assert.Ok(string.Format(buffer, $"{0.001:F2}")).Try()).Try();
+        Assert.Equal("1.50", Assert.Ok(string.Format(buffer, $"{1.5f:F2}")).Try()).Try();
+        return Assert.Equal("Infinity", Assert.Ok(string.Format(buffer, $"{double.PositiveInfinity:F2}")).Try());
+    }
+
+    [Test]
+    static Result ScientificSpecifiersWriteDigitsAndExponent()
+    {
+        byte* storage = stackalloc byte[Room];
+        var buffer = new Span<byte>(storage, Room);
+        Assert.Equal("1.235E+004", Assert.Ok(string.Format(buffer, $"{12345.678:E3}")).Try()).Try();
+        Assert.Equal("1.235e+004", Assert.Ok(string.Format(buffer, $"{12345.678:e3}")).Try()).Try();
+        Assert.Equal("1.000000E+000", Assert.Ok(string.Format(buffer, $"{1.0:E}")).Try()).Try();
+        Assert.Equal("1.5E-003", Assert.Ok(string.Format(buffer, $"{0.0015:E1}")).Try()).Try();
+        return Assert.Equal("-1E+002", Assert.Ok(string.Format(buffer, $"{-100.0:E0}")).Try());
+    }
+
+    [Test]
+    static Result ParsingGivesBackWhatFormattingWrote()
+    {
+        byte* storage = stackalloc byte[Room];
+        var buffer = new Span<byte>(storage, Room);
+        double* values = stackalloc double[] { 0.1, 1.0 / 3.0, 123456.789, 1e-7, 6.02214076e23, 4.9e-324, 1.7976931348623157e308 };
+        for (int i = 0; i < 7; i++)
+        {
+            double value = values[i];
+            string text = Assert.Ok(string.Format(buffer, $"{value}")).Try();
+            Assert.Equal(value, Assert.Ok(double.Parse(text)).Try()).Try();
+        }
+
+        float single = 16777216.5f;
+        string singleText = Assert.Ok(string.Format(buffer, $"{single}")).Try();
+        return Assert.Equal(single, Assert.Ok(float.Parse(singleText)).Try());
+    }
+}

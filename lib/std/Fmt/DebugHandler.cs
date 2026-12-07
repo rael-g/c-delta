@@ -57,3 +57,15 @@ public struct DebugHandler
     /// <summary>Writes what is left and returns the first error.</summary>
     public Result Finish() => _sink.Finish();
 }
+
+static class DebugHandlerTests
+{
+    [Test]
+    static Result ItWritesToStandardErrorWithoutFailing()
+    {
+        int value = 5;
+        Debug.Print($"debug handler {value} {1.5:F1} {"x",3}\n");
+        Debug.Print("plain\n"u8);
+        return default;
+    }
+}

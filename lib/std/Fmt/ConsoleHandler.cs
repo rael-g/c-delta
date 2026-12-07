@@ -63,3 +63,14 @@ public struct ConsoleHandler
         return _sink.Finish();
     }
 }
+
+static class ConsoleHandlerTests
+{
+    [Test]
+    static Result ItWritesToStandardOutputAndReportsSuccess()
+    {
+        int value = 5;
+        Assert.Ok(Console.Write($"console handler {value} {1.5:F1} {"x",3}\n")).Try();
+        return Assert.Ok(Console.WriteLine($"{true}"));
+    }
+}

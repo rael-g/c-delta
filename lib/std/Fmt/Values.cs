@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using System.Text;
 
 namespace Std;
 
@@ -435,5 +436,205 @@ internal static unsafe class Values
         }
 
         sink.Append(" }"u8);
+    }
+}
+
+internal enum Color
+{
+    Red,
+    Green,
+    Blue,
+}
+
+[Flags]
+internal enum Permission
+{
+    None = 0,
+    Read = 1,
+    Write = 2,
+    Execute = 4,
+}
+
+internal struct Point
+{
+    public int X;
+    public int Y;
+    public int _hidden;
+}
+
+internal struct Empty
+{
+}
+
+internal struct Shouting : IFormattable
+{
+    public int Value;
+
+    public Result Format(IWriter writer, ReadOnlySpan<byte> format)
+    {
+        Fmt.Write(writer, $"<{Value}").Try();
+        writer.Write(format).Try();
+        return writer.Write(">"u8);
+    }
+
+    public static bool IsValidFormat(ReadOnlySpan<byte> format) => format.Length <= 1;
+}
+
+[Union]
+internal interface IMark
+{
+    int Weight();
+}
+
+internal struct Heavy : IMark
+{
+    public int Size;
+
+    public int Weight() => 2;
+}
+
+internal unsafe struct Handle
+{
+    public int* Target;
+}
+
+static unsafe class ValuesTests
+{
+    private const int Room = 512;
+
+    [Test]
+    static Result IntegersWriteDecimalByDefault()
+    {
+        byte* storage = stackalloc byte[Room];
+        var buffer = new Span<byte>(storage, Room);
+        Assert.Equal("0", Assert.Ok(string.Format(buffer, $"{0}")).Try()).Try();
+        Assert.Equal("-42", Assert.Ok(string.Format(buffer, $"{-42}")).Try()).Try();
+        Assert.Equal("2147483647", Assert.Ok(string.Format(buffer, $"{int.MaxValue}")).Try()).Try();
+        Assert.Equal("-2147483648", Assert.Ok(string.Format(buffer, $"{int.MinValue}")).Try()).Try();
+        Assert.Equal("-128", Assert.Ok(string.Format(buffer, $"{(sbyte)-128}")).Try()).Try();
+        Assert.Equal("255", Assert.Ok(string.Format(buffer, $"{(byte)255}")).Try()).Try();
+        Assert.Equal("65535", Assert.Ok(string.Format(buffer, $"{(ushort)65535}")).Try()).Try();
+        Assert.Equal("-32768", Assert.Ok(string.Format(buffer, $"{short.MinValue}")).Try()).Try();
+        Assert.Equal("18446744073709551615", Assert.Ok(string.Format(buffer, $"{ulong.MaxValue}")).Try()).Try();
+        Assert.Equal("-9223372036854775808", Assert.Ok(string.Format(buffer, $"{long.MinValue}")).Try()).Try();
+        Assert.Equal("170141183460469231731687303715884105727", Assert.Ok(string.Format(buffer, $"{Int128.MaxValue}")).Try()).Try();
+        Assert.Equal("-170141183460469231731687303715884105728", Assert.Ok(string.Format(buffer, $"{Int128.MinValue}")).Try()).Try();
+        Assert.Equal("340282366920938463463374607431768211455", Assert.Ok(string.Format(buffer, $"{UInt128.MaxValue}")).Try()).Try();
+        nint native = -7;
+        nuint unsignedNative = 9;
+        Assert.Equal("-7", Assert.Ok(string.Format(buffer, $"{native}")).Try()).Try();
+        return Assert.Equal("9", Assert.Ok(string.Format(buffer, $"{unsignedNative}")).Try());
+    }
+
+    [Test]
+    static Result IntegerSpecifiers()
+    {
+        byte* storage = stackalloc byte[Room];
+        var buffer = new Span<byte>(storage, Room);
+        int value = 255;
+        Assert.Equal("255", Assert.Ok(string.Format(buffer, $"{value:D}")).Try()).Try();
+        Assert.Equal("00255", Assert.Ok(string.Format(buffer, $"{value:D5}")).Try()).Try();
+        Assert.Equal("-00007", Assert.Ok(string.Format(buffer, $"{-7:D5}")).Try()).Try();
+        Assert.Equal("FF", Assert.Ok(string.Format(buffer, $"{value:X}")).Try()).Try();
+        Assert.Equal("ff", Assert.Ok(string.Format(buffer, $"{value:x}")).Try()).Try();
+        Assert.Equal("00FF", Assert.Ok(string.Format(buffer, $"{value:X4}")).Try()).Try();
+        Assert.Equal("00ff", Assert.Ok(string.Format(buffer, $"{value:x4}")).Try()).Try();
+        Assert.Equal("11111111", Assert.Ok(string.Format(buffer, $"{value:B}")).Try()).Try();
+        Assert.Equal("0000101", Assert.Ok(string.Format(buffer, $"{5:B7}")).Try()).Try();
+        Assert.Equal("FFFFFFFF", Assert.Ok(string.Format(buffer, $"{-1:X}")).Try()).Try();
+        Assert.Equal("FF", Assert.Ok(string.Format(buffer, $"{(sbyte)-1:X}")).Try()).Try();
+        Assert.Equal("0", Assert.Ok(string.Format(buffer, $"{0:X}")).Try()).Try();
+        return Assert.Equal("FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF", Assert.Ok(string.Format(buffer, $"{UInt128.MaxValue:X}")).Try());
+    }
+
+    [Test]
+    static Result BooleansStringsAndRunesWriteTheirText()
+    {
+        byte* storage = stackalloc byte[Room];
+        var buffer = new Span<byte>(storage, Room);
+        Assert.Equal("True False", Assert.Ok(string.Format(buffer, $"{true} {false}")).Try()).Try();
+        Assert.Equal("text", Assert.Ok(string.Format(buffer, $"{"text"}")).Try()).Try();
+        ReadOnlySpan<byte> bytes = "raw"u8;
+        Assert.Equal("raw", Assert.Ok(string.Format(buffer, $"{bytes}")).Try()).Try();
+        foreach (Rune rune in "é".EnumerateRunes())
+        {
+            Assert.Equal("é", Assert.Ok(string.Format(buffer, $"{rune}")).Try()).Try();
+        }
+
+        return Assert.Equal("", Assert.Ok(string.Format(buffer, $"")).Try());
+    }
+
+    [Test]
+    static Result EnumsWriteMemberNamesOrNumbers()
+    {
+        byte* storage = stackalloc byte[Room];
+        var buffer = new Span<byte>(storage, Room);
+        Assert.Equal("Green", Assert.Ok(string.Format(buffer, $"{Color.Green}")).Try()).Try();
+        Assert.Equal("1", Assert.Ok(string.Format(buffer, $"{Color.Green:D}")).Try()).Try();
+        Assert.Equal("7", Assert.Ok(string.Format(buffer, $"{(Color)7}")).Try()).Try();
+        Assert.Equal("Read, Execute", Assert.Ok(string.Format(buffer, $"{Permission.Read | Permission.Execute}")).Try()).Try();
+        Assert.Equal("None", Assert.Ok(string.Format(buffer, $"{Permission.None}")).Try()).Try();
+        Assert.Equal("9", Assert.Ok(string.Format(buffer, $"{(Permission)9}")).Try()).Try();
+        return Assert.Equal("3", Assert.Ok(string.Format(buffer, $"{Permission.Read | Permission.Write:D}")).Try());
+    }
+
+    [Test]
+    static Result StructsTuplesOptionalsAndSequences()
+    {
+        byte* storage = stackalloc byte[Room];
+        var buffer = new Span<byte>(storage, Room);
+        var point = new Point { X = 1, Y = -2, _hidden = 9 };
+        Assert.Equal("Point { X = 1, Y = -2 }", Assert.Ok(string.Format(buffer, $"{point}")).Try()).Try();
+        Assert.Equal("Empty { }", Assert.Ok(string.Format(buffer, $"{new Empty()}")).Try()).Try();
+        Assert.Equal("(1, True)", Assert.Ok(string.Format(buffer, $"{(1, true)}")).Try()).Try();
+        int? present = 5;
+        int? absent = null;
+        Assert.Equal("5", Assert.Ok(string.Format(buffer, $"{present}")).Try()).Try();
+        Assert.Equal("", Assert.Ok(string.Format(buffer, $"{absent}")).Try()).Try();
+        int* items = stackalloc int[] { 1, 2, 3 };
+        var span = new Span<int>(items, 3);
+        Assert.Equal("[1, 2, 3]", Assert.Ok(string.Format(buffer, $"{span}")).Try()).Try();
+        Assert.Equal("[]", Assert.Ok(string.Format(buffer, $"{default(Span<int>)}")).Try()).Try();
+        IMark mark = new Heavy { Size = 3 };
+        return Assert.Equal("Heavy { Size = 3 }", Assert.Ok(string.Format(buffer, $"{mark}")).Try());
+    }
+
+    [Test]
+    static Result PointersWriteTheirAddressInHexadecimal()
+    {
+        byte* storage = stackalloc byte[Room];
+        var buffer = new Span<byte>(storage, Room);
+        var handle = new Handle { Target = null };
+        string text = Assert.Ok(string.Format(buffer, $"{handle}")).Try();
+        Assert.True(text.StartsWith("Handle { Target = 0x")).Try();
+        Assert.True(text.EndsWith("0 }")).Try();
+        ReadOnlySpan<byte> bytes = text;
+        return Assert.Equal(20 + sizeof(nuint) * 2 + 2, bytes.Length);
+    }
+
+    [Test]
+    static Result FormattersWriteThemselvesWithTheHoleSpecifier()
+    {
+        byte* storage = stackalloc byte[Room];
+        var buffer = new Span<byte>(storage, Room);
+        var value = new Shouting { Value = 5 };
+        Assert.Equal("<5>", Assert.Ok(string.Format(buffer, $"{value}")).Try()).Try();
+        return Assert.Equal("<5!>", Assert.Ok(string.Format(buffer, $"{value:!}")).Try());
+    }
+
+    [Test]
+    static Result AlignmentPadsWithSpaces()
+    {
+        byte* storage = stackalloc byte[Room];
+        var buffer = new Span<byte>(storage, Room);
+        Assert.Equal("[   42]", Assert.Ok(string.Format(buffer, $"[{42,5}]")).Try()).Try();
+        Assert.Equal("[42   ]", Assert.Ok(string.Format(buffer, $"[{42,-5}]")).Try()).Try();
+        Assert.Equal("[12345]", Assert.Ok(string.Format(buffer, $"[{12345,3}]")).Try()).Try();
+        Assert.Equal("[  ff]", Assert.Ok(string.Format(buffer, $"[{255,4:x}]")).Try()).Try();
+        Assert.Equal("[  é]", Assert.Ok(string.Format(buffer, $"[{"é",3}]")).Try()).Try();
+        Assert.Equal("[é  ]", Assert.Ok(string.Format(buffer, $"[{"é",-3}]")).Try()).Try();
+        var value = new Shouting { Value = 5 };
+        Assert.Equal("[  <5>]", Assert.Ok(string.Format(buffer, $"[{value,5}]")).Try()).Try();
+        return Assert.Equal("[<5>  ]", Assert.Ok(string.Format(buffer, $"[{value,-5}]")).Try());
     }
 }
