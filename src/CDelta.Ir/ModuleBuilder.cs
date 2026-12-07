@@ -237,6 +237,25 @@ public sealed class ModuleBuilder(Module module)
 
     public TypeId ClosureType(SigId sig) => Module.Type(new TypeNode(TypeKind.Closure, TypeFlags.None, sig.Index, 0));
 
+    public TypeId FunctionTypeOf(FunctionId function, IReadOnlyList<TypeId>? typeArgs)
+    {
+        TypeId declared = FunctionTypeOf(function);
+        if (typeArgs is not { Count: > 0 })
+        {
+            return declared;
+        }
+
+        SigNode generic = Module.Sigs[Module.Types[declared.Index].A];
+        Dictionary<int, TypeId> bindings = IrSubstitution.Bind(Module, Module.Functions[function.Index], [.. typeArgs.Select(type => type.Index)]);
+        var applied = new List<SigParam>();
+        foreach (SigParam parameter in Module.TypeLists[generic.Params.Index].Select(SigParam.Decode))
+        {
+            applied.Add(new SigParam(IrSubstitution.Apply(Module, parameter.Type, bindings), parameter.Mode));
+        }
+
+        return FunctionPointer(Signature(generic.Conv, applied, IrSubstitution.Apply(Module, generic.Return, bindings), generic.Variadic, generic.ReturnMode));
+    }
+
     public TypeId FunctionTypeOf(FunctionId function)
     {
         FunctionDecl declaration = Module.Functions[function.Index];

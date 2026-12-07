@@ -1,0 +1,18 @@
+module Reference stage lowered
+
+source 1 "$ROOT/Reference.cs" "Reference.cs"
+
+package 0 "Reference"
+
+fn Reference.Choose<type T>() -> fn(i32) -> i32 origin source(csharp) @1:2:1 {
+  local %0 chosen: fn(i32) -> i32 temp
+bb0:
+  %0 = fnref Reference.Weigh<param T>  @1:2:3
+  return copy %0  @1:2:3
+}
+
+fn Reference.Weigh<type T>(count: i32) -> i32 origin source(csharp) @1:1:1 {
+  local %0 count: i32 param
+bb0:
+  return copy %0  @1:1:1
+}

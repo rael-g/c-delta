@@ -569,8 +569,9 @@ public sealed partial class Instantiator
             Operand operand = body.Operands[i];
             if (operand.Kind == OperandKind.FnRef)
             {
+                List<TypeId> referencedArguments = operand.B > 0 ? [.. _source.TypeLists[operand.B - 1].Select(argument => _remap.Type(new TypeId(argument)))] : [];
                 body.Operands[i] = used.Operands.Contains(i)
-                    ? operand with { A = Reach(new FunctionId(operand.A), []).Index }
+                    ? operand with { A = Reach(new FunctionId(operand.A), referencedArguments).Index, B = 0 }
                     : body.Operands[nothing.Index];
             }
         }

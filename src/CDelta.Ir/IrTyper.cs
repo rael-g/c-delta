@@ -166,7 +166,7 @@ public static class IrTyper
             OperandKind.Copy => OfPlace(module, body, new PlaceId(o.A)),
             OperandKind.Const => OfConstant(module, new ConstId(o.A)),
             OperandKind.Undef => new TypeId(o.A),
-            OperandKind.FnRef => new ModuleBuilder(module).FunctionTypeOf(new FunctionId(o.A)),
+            OperandKind.FnRef => new ModuleBuilder(module).FunctionTypeOf(new FunctionId(o.A), o.B > 0 ? [.. module.TypeLists[o.B - 1].Select(index => new TypeId(index))] : null),
             _ => TypeId.None,
         };
     }

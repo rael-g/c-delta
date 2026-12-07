@@ -291,7 +291,18 @@ internal sealed class BodyParser(
                     throw cursor.Error("unknown function " + referenced);
                 }
 
-                return _f.FnRef(target);
+                var referencedArguments = new List<TypeId>();
+                if (cursor.TryChar('<'))
+                {
+                    do
+                    {
+                        referencedArguments.Add(types.ParseType(cursor));
+                    }
+                    while (cursor.TryChar(','));
+                    cursor.Expect('>');
+                }
+
+                return _f.FnRef(target, referencedArguments);
             case "undef":
                 return _f.Undef(types.ParseType(cursor));
             default:

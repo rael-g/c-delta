@@ -1009,6 +1009,11 @@ public static partial class IrPrinter
                 break;
             case OperandKind.FnRef:
                 text.Append("fnref ").Append(Reference(module.Text(module.Functions[operand.A].Key)));
+                if (operand.B > 0)
+                {
+                    text.Append('<').Append(string.Join(", ", module.TypeLists[operand.B - 1].Select(arg => TypeText(module, new TypeId(arg))))).Append('>');
+                }
+
                 break;
             default:
                 text.Append("undef ").Append(TypeText(module, new TypeId(operand.A)));

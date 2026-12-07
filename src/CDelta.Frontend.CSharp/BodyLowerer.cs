@@ -841,7 +841,7 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
             case IDefaultValueOperation:
                 return Zero(frontend.Types.Map(operation.Type!, location), SpanOf(operation));
             case IAddressOfOperation { Reference: IMethodReferenceOperation { Method: { IsStatic: true } referenced } }:
-                return _f.FnRef(frontend.Declare(referenced));
+                return _f.FnRef(frontend.Declare(referenced), TypeArguments(referenced));
             case IAddressOfOperation address:
                 return LowerAddressOf(address);
             case ITypeOfOperation { TypeOperand: INamedTypeSymbol { IsUnboundGenericType: true } }:

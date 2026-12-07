@@ -34,7 +34,10 @@ public sealed class FunctionBuilder(Module module, Body body)
 
     public OperandId Const(ConstId constant) => AddOperand(new Operand(OperandKind.Const, constant.Index));
 
-    public OperandId FnRef(FunctionId function) => AddOperand(new Operand(OperandKind.FnRef, function.Index));
+    public OperandId FnRef(FunctionId function, IReadOnlyList<TypeId>? typeArgs = null) => AddOperand(new Operand(
+        OperandKind.FnRef,
+        function.Index,
+        typeArgs is { Count: > 0 } ? module.TypeList([.. typeArgs.Select(type => type.Index)]).Index + 1 : 0));
 
     public OperandId Undef(TypeId type) => AddOperand(new Operand(OperandKind.Undef, type.Index));
 

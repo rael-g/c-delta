@@ -362,7 +362,7 @@ internal sealed class FunctionVerifier(Module module, ModuleStage stage, Functio
                     return TypeId.None;
                 }
 
-                return new ModuleBuilder(module).FunctionTypeOf(new FunctionId(o.A));
+                return new ModuleBuilder(module).FunctionTypeOf(new FunctionId(o.A), o.B > 0 ? [.. module.TypeLists[o.B - 1].Select(index => new TypeId(index))] : null);
             default:
                 return ValidType(new TypeId(o.A)) ? new TypeId(o.A) : TypeId.None;
         }
