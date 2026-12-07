@@ -133,6 +133,16 @@ interface carries:
 | `context` | the fat pointer of every [interface value](../language/generics-interfaces-delegates.md#2-as-a-value-dynamic-dispatch), the context and the table | a pointer to the table and its context, side by side in parameters or fields, or the context in a field of the table | nothing |
 | `object` | a pointer to the object | a pointer to the object | a pointer to a static table ahead of its fields |
 
+A C value of the `object` form is a pointer to a struct whose first field is a pointer to the
+table. A C value of the `context` form in parameters is the parameter that points to the table with
+the `void` pointer parameter whose `ann.context` names it as `callback`: they become one parameter
+of the interface, and the context parameter leaves the signature.
+
+The interface carries `[CTable(table, form, bridge)]`
+([attributes](../language/intrinsics-attributes.md)), which names the C struct, its form and the
+class of the projection that calls the slots, fills the table and converts between the interface
+value and the pointers C holds.
+
 Wherever the C declarations hold a value of the table, in parameters, a return, an `ann.out`
 parameter or fields, the projection holds `Interface<I<Name>>` in its place, so a table crosses
 between C and CΔ unchanged, and an owner whose value is the table holds the interface value.
