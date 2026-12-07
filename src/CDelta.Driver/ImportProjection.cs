@@ -17,6 +17,21 @@ internal static class ImportProjection
     public static IEnumerable<string> FileNames(IEnumerable<ImportDeclaration> declarations) =>
         Projected(declarations).SelectMany(declaration => new[] { declaration.Project + SourceExtension, declaration.Project + SurfaceExtension });
 
+    public static bool CarryOneImportEach(IReadOnlyList<ImportDeclaration> declarations, DiagnosticBag diagnostics)
+    {
+        var classes = new HashSet<(string Namespace, string ClassName)>();
+        foreach (ImportDeclaration declaration in declarations)
+        {
+            if (!classes.Add((declaration.Namespace, declaration.ClassName)))
+            {
+                diagnostics.Add(DiagnosticCode.CD6019, new Location(declaration.SourcePath, 0, 0), new Note(null, "the class " + declaration.ClassName + " carries more than one Import"));
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     public static bool ReadOptionFiles(ProjectPlan? plan, IReadOnlyList<ImportDeclaration> declarations, DiagnosticBag diagnostics, out Dictionary<string, (string Path, string Text)> files)
     {
         files = new Dictionary<string, (string Path, string Text)>(StringComparer.Ordinal);

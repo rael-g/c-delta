@@ -767,6 +767,11 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
         DiagnosticBag diagnostics)
     {
         List<ImportDeclaration> declarations = ImportScanner.Scan(sources);
+        if (!ImportProjection.CarryOneImportEach(declarations, diagnostics))
+        {
+            return false;
+        }
+
         if (!ImportProjection.ReadOptionFiles(plan, declarations, diagnostics, out Dictionary<string, (string Path, string Text)> optionFiles))
         {
             return false;

@@ -71,6 +71,32 @@ public sealed class PipelineTests
     }
 
     [Fact]
+    public void ASecondImportOnAClassInOneFileReportsCD6019()
+    {
+        BuildResult result = Build("[Import(\"stdio.h\")] [Import(\"string.h\")] static partial class C { } static class P { static void Main() { } }");
+
+        Assert.Equal(1, result.ExitCode);
+        Assert.Contains(result.Messages, m => m.Contains("error CD6019", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void ASecondImportOnAPartialClassInAnotherFileReportsCD6019()
+    {
+        string directory = Directory.CreateTempSubdirectory("cdelta-driver").FullName;
+        string first = Path.Combine(directory, "Program.cs");
+        string second = Path.Combine(directory, "Other.cs");
+        File.WriteAllText(first, "[Import(\"stdio.h\")] static partial class C { } static class P { static void Main() { } }");
+        File.WriteAllText(second, "[Import(\"string.h\")] static partial class C { }");
+        var options = new CompilerOptions([first, second], "x86_64-linux-gnu", "Debug", Path.Combine(directory, "out"), "auto", false, null, false, false);
+
+        BuildResult result = new BuildPipeline(new ProcessRunner(), Environment.GetEnvironmentVariable).Build(options);
+
+        Assert.Equal(1, result.ExitCode);
+        Assert.Contains(result.Messages, m => m.Contains("error CD6019", StringComparison.Ordinal));
+        Assert.DoesNotContain(result.Messages, m => m.Contains("CD9001", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void NativeResolvesToTheHost()
     {
         Assert.NotNull(HostTarget.Resolve());
