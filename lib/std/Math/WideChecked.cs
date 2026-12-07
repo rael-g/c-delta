@@ -132,3 +132,19 @@ internal static class WideChecked
         return result;
     }
 }
+
+static class WideCheckedTests
+{
+    [Test]
+    static Result TheWidthIsSixteenBytes()
+    {
+        Assert.Equal(16, WideChecked.Width).Try();
+        Assert.Equal((Int128)(-4), Assert.Ok(WideChecked.Subtract((Int128)1, (Int128)5)).Try()).Try();
+        Assert.Equal((Int128)(-12), Assert.Ok(WideChecked.Multiply((Int128)3, (Int128)(-4))).Try()).Try();
+        Assert.Equal((Int128)7, Assert.Ok(WideChecked.Negate((Int128)(-7))).Try()).Try();
+        Assert.Error(MathError.Overflow, WideChecked.Add(Int128.MinValue, (Int128)(-1))).Try();
+        Assert.Error(MathError.Overflow, WideChecked.Multiply(Int128.MinValue, (Int128)(-1))).Try();
+        Assert.Error(MathError.Overflow, WideChecked.Multiply(UInt128.MaxValue, (UInt128)2)).Try();
+        return Assert.Equal((UInt128)10, Assert.Ok(WideChecked.Add((UInt128)4, (UInt128)6)).Try());
+    }
+}
