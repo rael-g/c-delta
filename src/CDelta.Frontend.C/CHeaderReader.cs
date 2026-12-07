@@ -269,6 +269,26 @@ public static unsafe class CHeaderReader
         }
     }
 
+    internal static void RecordCallbackNames(CXCursor declarator, string owner, string member, PendingAnnotations pending)
+    {
+        var names = new List<string>();
+        CXCursorVisitor visitor = (child, _, _) =>
+        {
+            if (child.kind == CXCursorKind.CXCursor_ParmDecl)
+            {
+                string name = child.Spelling.ToString();
+                names.Add(name.Length > 0 ? name : "p" + names.Count);
+            }
+
+            return CXChildVisitResult.CXChildVisit_Continue;
+        };
+        declarator.VisitChildren(visitor, default);
+        if (names.Count > 0)
+        {
+            pending.CallbackNames[(owner, member)] = names;
+        }
+    }
+
     public static string? TypedefOf(CXType type)
     {
         CXType named = type.kind == CXTypeKind.CXType_Elaborated ? type.NamedType : type;
@@ -346,6 +366,7 @@ public static unsafe class CHeaderReader
                 CXCursor parameter = cursor.GetArgument(i);
                 string parameterName = parameter.Spelling.ToString();
                 IdRange parameterAttributes = TypedefOf(parameter.Type) is { } used ? builder.AddAttributes([TypedefAttribute(builder, null, used)]) : default;
+                RecordCallbackNames(parameter, name, parameterName.Length > 0 ? parameterName : "p" + i, pending);
                 parameters.Add(new ParamDecl(module.Intern(parameterName.Length > 0 ? parameterName : "p" + i), translator.TranslateByValue(parameter.Type), ParamMode.Value, parameter.Type.IsRestrictQualified, false, parameterAttributes));
             }
         }

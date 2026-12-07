@@ -49,6 +49,16 @@ public sealed class CHeaderReaderTests
     }
 
     [Fact]
+    public void KeysTheParametersOfACallbackFieldAndParameterByNameOrPosition()
+    {
+        var manifest = new AnnotationManifest("callbacks.ann", "assembly.add_instance.name ann.text\nassembly.add_instance.2 ann.default(value: 0)\nassembly.ping.1 ann.text\nrun_assembly.notify.text ann.text\nassembly.add_instance.missing ann.text\nassembly.add_instance.3 ann.text\n", true);
+        var diagnostics = new DiagnosticBag();
+        CImportResult result = CHeaderReader.Read("probe", [new ImportRequest(["callbacks.h"], [], [], [])], new ReadOptions(Target, [], [Path.Combine(GoldenFile.RepositoryRoot(), "tests", "CDelta.Frontend.C.Tests", "Headers")], [], [manifest]), diagnostics);
+        Assert.Equal([5, 6], diagnostics.Items.Where(item => item.Code == DiagnosticCode.CD6017).Select(item => item.Location.Line).Order());
+        GoldenFile.AssertMatches(Path.Combine(GoldenFile.AreaPath("CDelta.Frontend.C.Tests", "Headers"), "callbacks.txt"), IrPrinter.Print(result.Module));
+    }
+
+    [Fact]
     public void ReadsTheAnnotationsOfDocTags()
     {
         CImportResult result = ReadSample("annotated.h");

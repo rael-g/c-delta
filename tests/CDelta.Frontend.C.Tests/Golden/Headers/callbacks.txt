@@ -1,0 +1,18 @@
+module probe stage lowered
+
+package 0 "probe"
+
+cimport 1 {
+  header "callbacks.h"
+}
+
+struct assembly layout c size 24 align 8 origin cheader(0, "struct assembly") @0:0:0 {
+  state: ptr<void> nullable many @0
+  #[ann.cb1.text]
+  #[ann.cb2.default(value=i64 0)]
+  add_instance: fn(ptr<void> nullable many, ptr<c.char> nullable const many, c.uint) -> c.int @8
+  #[ann.cb1.text]
+  ping: fn(ptr<void> nullable many, ptr<c.char> nullable const many) -> c.int @16
+}
+
+fn run_assembly(target: ptr<struct assembly> nullable many, #[ann.cb1.text] notify: fn(ptr<void> nullable many, ptr<c.char> nullable const many) -> void, context: ptr<void> nullable many) -> c.int extern origin cheader(0, "run_assembly") @0:0:0

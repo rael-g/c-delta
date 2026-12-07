@@ -20,6 +20,8 @@ internal sealed record TypedefUse(string Typedef, SiteKind Kind, string Key, str
 internal sealed class PendingAnnotations : List<PendingAnnotation>
 {
     public HashSet<string> Typedefs { get; } = [];
+
+    public Dictionary<(string Owner, string Member), List<string>> CallbackNames { get; } = [];
 }
 
 internal sealed class Annotator(ModuleBuilder builder, DiagnosticBag diagnostics, IReadOnlyList<ImportedMacro> macros)
@@ -45,10 +47,13 @@ internal sealed class Annotator(ModuleBuilder builder, DiagnosticBag diagnostics
     private readonly HashSet<(string, int, int, string)> _reported = [];
     private Dictionary<string, (TypeId Type, Int128 Value)>? _members;
 
+    private Dictionary<(string Owner, string Member), List<string>> _callbackNames = [];
+
     private Module Module => builder.Module;
 
     public void Apply(PendingAnnotations pending)
     {
+        _callbackNames = pending.CallbackNames;
         var derived = new List<PendingAnnotation>();
         var direct = new List<PendingAnnotation>();
         foreach (PendingAnnotation annotation in pending)
@@ -266,26 +271,9 @@ internal sealed class Annotator(ModuleBuilder builder, DiagnosticBag diagnostics
                     return false;
                 }
 
-                if (callbackText is not null)
+                if (callbackText is not null && !ResolveCallback(pending, pending.Key, member!, module.Params[declaration.Params.Start + found].Type, callbackText, siblings, out callback))
                 {
-                    TypeNode fn = module.Types[module.Params[declaration.Params.Start + found].Type.Index];
-                    int count = fn.Kind == Ir.TypeKind.Fn ? module.TypeLists[module.Sigs[fn.A].Params.Index].Length : 0;
-                    if (!int.TryParse(callbackText, NumberStyles.None, CultureInfo.InvariantCulture, out callback) || callback >= count)
-                    {
-                        callback = -1;
-                        if (pending.Strict)
-                        {
-                            Report(pending, "the parameter " + member + " of " + pending.Key + " is not a function pointer with a parameter at position " + callbackText);
-                        }
-
-                        return false;
-                    }
-
-                    siblings.Clear();
-                    for (int i = 0; i < count; i++)
-                    {
-                        siblings.Add("p" + i.ToString(CultureInfo.InvariantCulture));
-                    }
+                    return false;
                 }
 
                 place = new Place(member is null ? PlaceKind.Function : PlaceKind.Parameter, function.Index, found);
@@ -296,25 +284,42 @@ internal sealed class Annotator(ModuleBuilder builder, DiagnosticBag diagnostics
             case SiteKind.Struct when module.StructsByKey.TryGetValue(pending.Key, out StructId id):
             {
                 StructDecl declaration = module.Structs[id.Index];
+                string? member = pending.Member;
+                string? callbackText = null;
+                if (member is not null && member.IndexOf(CallbackSeparator, StringComparison.Ordinal) is var separator and > 0)
+                {
+                    callbackText = member[(separator + 1)..];
+                    member = member[..separator];
+                }
+
                 int found = -1;
                 for (int i = 0; i < declaration.Fields.Count; i++)
                 {
                     string name = module.Text(module.Fields[declaration.Fields.Start + i].Name);
                     siblings.Add(name);
-                    if (name == pending.Member)
+                    if (name == member)
                     {
                         found = i;
                     }
                 }
 
-                if (pending.Member is not null && found < 0)
+                if (member is not null && found < 0)
                 {
-                    Report(pending, "the struct " + pending.Key + " has no field " + pending.Member);
+                    Report(pending, "the struct " + pending.Key + " has no field " + member);
                     return false;
                 }
 
-                place = new Place(pending.Member is null ? PlaceKind.Struct : PlaceKind.Field, id.Index, found);
-                target = pending.Member is null ? AnnotationTargets.Struct : AnnotationTargets.Field;
+                if (callbackText is not null)
+                {
+                    siblings.Clear();
+                    if (!ResolveCallback(pending, pending.Key, member!, module.Fields[declaration.Fields.Start + found].Type, callbackText, siblings, out callback))
+                    {
+                        return false;
+                    }
+                }
+
+                place = new Place(member is null ? PlaceKind.Struct : PlaceKind.Field, id.Index, found);
+                target = member is null ? AnnotationTargets.Struct : callbackText is null ? AnnotationTargets.Field : AnnotationTargets.Parameter;
                 return true;
             }
 
@@ -336,6 +341,33 @@ internal sealed class Annotator(ModuleBuilder builder, DiagnosticBag diagnostics
 
                 return false;
         }
+    }
+
+    private bool ResolveCallback(PendingAnnotation pending, string owner, string member, TypeId type, string text, List<string> siblings, out int callback)
+    {
+        Module module = Module;
+        TypeNode fn = module.Types[type.Index];
+        int count = fn.Kind == Ir.TypeKind.Fn ? module.TypeLists[module.Sigs[fn.A].Params.Index].Length : 0;
+        _callbackNames.TryGetValue((owner, member), out List<string>? names);
+        callback = int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out int position) ? position : names?.IndexOf(text) ?? -1;
+        if (callback < 0 || callback >= count)
+        {
+            callback = -1;
+            if (pending.Strict)
+            {
+                Report(pending, "the parameter " + member + " of " + owner + " is not a function pointer with a parameter " + text);
+            }
+
+            return false;
+        }
+
+        siblings.Clear();
+        for (int i = 0; i < count; i++)
+        {
+            siblings.Add("p" + i.ToString(CultureInfo.InvariantCulture));
+        }
+
+        return true;
     }
 
     private static bool IsPosition(string? text, int index, string name) =>

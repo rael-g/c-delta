@@ -338,6 +338,7 @@ internal sealed unsafe class CTypeTranslator(ModuleBuilder builder, int importId
 
             IdRange fieldAttributes = CHeaderReader.TypedefOf(fieldType) is { } used ? builder.AddAttributes([CHeaderReader.TypedefAttribute(builder, null, used)]) : IdRange.Empty;
 
+            CHeaderReader.RecordCallbackNames(field, parent, name, pending);
             if (DocComment.Of(field) is { } fieldDoc)
             {
                 DocComment.ExtractTags(fieldDoc, SiteKind.Struct, parent, name, DocComment.LocationOf(field), pending, diagnostics);
