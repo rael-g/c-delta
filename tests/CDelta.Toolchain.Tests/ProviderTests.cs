@@ -43,6 +43,35 @@ public sealed class ProviderTests
             runner.Calls[0].Arguments);
     }
 
+    [Theory]
+    [InlineData("native")]
+    [InlineData("x86_64-linux-gnu.2.34")]
+    public void ZigReceivesTheRequestedTargetAsWritten(string requested)
+    {
+        var runner = new FakeProcessRunner((_, _) => Ok("0.16.0"));
+        var bag = new DiagnosticBag();
+
+        IToolchainProvider? provider = ToolchainSelector.Select("zig", "x86_64-linux-gnu", true, runner, _ => null, name => name, bag, requested);
+        provider!.Compile(new CompileRequest("a.c", "a.o", "x86_64-linux-gnu", OptimizeMode.Debug, [], []));
+        provider.Link(new LinkRequest(["a.o"], "a", "x86_64-linux-gnu", OptimizeMode.Debug, []));
+        provider.SystemIncludeDirectories("x86_64-linux-gnu");
+
+        IEnumerable<IReadOnlyList<string>> zigCalls = runner.Calls.Where(c => c.Arguments.Contains("-target")).Select(c => c.Arguments);
+        Assert.Equal(3, zigCalls.Count());
+        Assert.All(zigCalls, arguments => Assert.Equal(requested, arguments[arguments.ToList().IndexOf("-target") + 1]));
+    }
+
+    [Theory]
+    [InlineData("x86_64-linux-gnu.2.34", "x86_64-linux-gnu", true)]
+    [InlineData("aarch64-linux-gnu.2.17", "aarch64-linux-gnu", true)]
+    [InlineData("x86_64-linux-gnu", "x86_64-linux-gnu", false)]
+    [InlineData("x86_64-linux-musl", "x86_64-linux-musl", false)]
+    public void AGlibcVersionIsPartOfTheAbiOnly(string written, string triple, bool versioned)
+    {
+        Assert.Equal(triple, TargetTriples.WithoutGlibcVersion(written));
+        Assert.Equal(versioned, TargetTriples.HasGlibcVersion(written));
+    }
+
     [Fact]
     public void ZigCompilesAndLinksCppWithItsCppDriver()
     {

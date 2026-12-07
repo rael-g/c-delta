@@ -18,6 +18,16 @@ public static class TargetTriples
         ("riscv32imac-none-elf", "riscv32-freestanding-none -mcpu=generic_rv32+m+a+c", "riscv32-unknown-none-elf -march=rv32imac"),
     ];
 
+    private const string GnuAbiSuffix = "-linux-gnu.";
+
+    public static bool HasGlibcVersion(string target) => target.Contains(GnuAbiSuffix, StringComparison.Ordinal);
+
+    public static string WithoutGlibcVersion(string target)
+    {
+        int at = target.IndexOf(GnuAbiSuffix, StringComparison.Ordinal);
+        return at < 0 ? target : target[..(at + GnuAbiSuffix.Length - 1)];
+    }
+
     public static string? Zig(string target)
     {
         foreach ((string Target, string Zig, string Clang) row in _table)

@@ -59,6 +59,17 @@ public sealed class PipelineTests
         Assert.True(File.Exists(result.OutputPath));
     }
 
+    [Theory]
+    [InlineData("x86_64-linux-gnu.2.34")]
+    [InlineData("native")]
+    public void ZigBuildsForNativeAndForAGlibcVersion(string target)
+    {
+        BuildResult result = Build("static class P { static int Main() { return 3; } }", target, "zig");
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.True(File.Exists(result.OutputPath));
+    }
+
     [Fact]
     public void NativeResolvesToTheHost()
     {

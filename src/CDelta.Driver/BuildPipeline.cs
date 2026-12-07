@@ -117,7 +117,9 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
 
     private string? Run(CompilerOptions options, DiagnosticBag diagnostics, List<string> messages)
     {
-        string? target = ResolveTarget(options.Target);
+        string? written = ResolveTarget(options.Target);
+        string? target = written is null ? null : TargetTriples.WithoutGlibcVersion(written);
+        string? zigTarget = options.Target == NativeTarget ? NativeTarget : written is not null && TargetTriples.HasGlibcVersion(written) ? written : null;
         if (target is null || !TargetTable.TryGet(target, out Target targetData))
         {
             diagnostics.Add(DiagnosticCode.CD0006, new Location("cdc", 0, 0), new Note(null, "target " + options.Target));
@@ -131,7 +133,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
             return null;
         }
 
-        IToolchainProvider? toolchain = _times.Measure(Stage.Toolchain, () => ToolchainSelector.Select(options.Toolchain, target, target == HostTarget.Resolve(), runner, environment, PathSearch.Find, diagnostics));
+        IToolchainProvider? toolchain = _times.Measure(Stage.Toolchain, () => ToolchainSelector.Select(options.Toolchain, target, target == HostTarget.Resolve(), runner, environment, PathSearch.Find, diagnostics, zigTarget));
         if (toolchain is null)
         {
             return null;

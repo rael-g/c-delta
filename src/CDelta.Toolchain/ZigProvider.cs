@@ -1,6 +1,6 @@
 namespace CDelta.Toolchain;
 
-public sealed class ZigProvider(IProcessRunner runner, string executable) : IToolchainProvider
+public sealed class ZigProvider(IProcessRunner runner, string executable, string? requestedTarget = null) : IToolchainProvider
 {
     private const int MinimumMajor = 0;
     private const int MinimumMinor = 15;
@@ -27,11 +27,11 @@ public sealed class ZigProvider(IProcessRunner runner, string executable) : IToo
     }
 
     public IReadOnlyList<string> SystemIncludeDirectories(string target) =>
-        IncludeProbe.Directories(runner, Executable, ["cc", .. TargetTriples.ZigArguments(target)]);
+        IncludeProbe.Directories(runner, Executable, ["cc", .. Arguments(target)]);
 
     public ToolResult Compile(CompileRequest request)
     {
-        List<string> arguments = [request.Cpp ? "c++" : "cc", .. TargetTriples.ZigArguments(request.Target), "-c"];
+        List<string> arguments = [request.Cpp ? "c++" : "cc", .. Arguments(request.Target), "-c"];
         CommonFlags.AddCompileFlags(arguments, request.Mode, !(request.Cpp || request.Assembly), request.FramePointers);
         CommonFlags.AddSharedCompileFlags(arguments, request);
         arguments.Add("-fno-sanitize=undefined");
@@ -57,7 +57,7 @@ public sealed class ZigProvider(IProcessRunner runner, string executable) : IToo
 
     public ToolResult Link(LinkRequest request)
     {
-        List<string> arguments = [request.Cpp ? "c++" : "cc", .. TargetTriples.ZigArguments(request.Target)];
+        List<string> arguments = [request.Cpp ? "c++" : "cc", .. Arguments(request.Target)];
         if (request.Shared)
         {
             arguments.Add("-shared");
@@ -69,5 +69,11 @@ public sealed class ZigProvider(IProcessRunner runner, string executable) : IToo
         CommonFlags.AddLibraries(arguments, request.Libraries, request.NativeLibraries ?? [], request.LibraryDirectories ?? []);
         CommonFlags.AddLinkerOptions(arguments, request);
         return runner.Run(Executable, arguments);
+    }
+
+    private IReadOnlyList<string> Arguments(string target)
+    {
+        IReadOnlyList<string> arguments = TargetTriples.ZigArguments(target);
+        return requestedTarget is null ? arguments : ["-target", requestedTarget, .. arguments.Skip(2)];
     }
 }
