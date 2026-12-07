@@ -32,13 +32,17 @@ internal sealed partial class ProjectionEmitter
             return;
         }
 
-        var bits = new ProjectionTypeBlock("struct", BitsName) { Surfaced = false };
-        bits.Source.Add(Indent + "internal unsafe struct " + BitsName);
-        bits.Source.Add(Indent + "{");
-        bits.Source.Add(Indent + Indent + "public void* Self;");
-        bits.Source.Add(Indent + Indent + "public void* Table;");
-        bits.Source.Add(Indent + "}");
-        _blocks.Add(bits);
+        if (analysis.Tables.Any(table => table.Form == TableForm.Context))
+        {
+            var bits = new ProjectionTypeBlock("struct", BitsName) { Surfaced = false };
+            bits.Source.Add(Indent + "internal unsafe struct " + BitsName);
+            bits.Source.Add(Indent + "{");
+            bits.Source.Add(Indent + Indent + "public void* Self;");
+            bits.Source.Add(Indent + Indent + "public void* Table;");
+            bits.Source.Add(Indent + "}");
+            _blocks.Add(bits);
+        }
+
         foreach (TableShape table in analysis.Tables)
         {
             EmitTable(table);
@@ -168,14 +172,16 @@ internal sealed partial class ProjectionEmitter
         {
             lines.Add(Indent + Indent + "public static " + table.InterfaceName + " FromRaw(void* self)");
             lines.Add(Indent + Indent + "{");
-            lines.Add(Indent + Indent + Indent + "return Unsafe.BitCast<" + bits + ", " + table.InterfaceName + ">(new " + bits + " { Self = self });");
+            lines.Add(Indent + Indent + Indent + "return Unsafe.BitCast<nint, " + table.InterfaceName + ">((nint)self);");
         }
 
         lines.Add(Indent + Indent + "}");
         lines.Add(string.Empty);
         lines.Add(Indent + Indent + "public static void* RawSelf(" + table.InterfaceName + " value)");
         lines.Add(Indent + Indent + "{");
-        lines.Add(Indent + Indent + Indent + "return Unsafe.BitCast<" + table.InterfaceName + ", " + bits + ">(value).Self;");
+        lines.Add(table.Form == TableForm.Context
+            ? Indent + Indent + Indent + "return Unsafe.BitCast<" + table.InterfaceName + ", " + bits + ">(value).Self;"
+            : Indent + Indent + Indent + "return (void*)Unsafe.BitCast<" + table.InterfaceName + ", nint>(value);");
         lines.Add(Indent + Indent + "}");
         lines.Add(string.Empty);
         lines.Add(Indent + Indent + "public static " + raw + "* RawTable(" + table.InterfaceName + " value)");

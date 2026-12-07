@@ -17,31 +17,25 @@ interface ICounter
     }
 }
 
-unsafe struct Bits
-{
-    public void* Self;
-    public void* Table;
-}
-
 static unsafe class CounterBridge
 {
     private const ulong WeighBit = 4;
 
     public static int Get(ICounter self)
     {
-        C.counter_table* table = (C.counter_table*)Unsafe.BitCast<ICounter, Bits>(self).Self;
+        C.counter_table* table = (C.counter_table*)Unsafe.BitCast<ICounter, nint>(self);
         return table->get(table);
     }
 
     public static void Add(ICounter self, int amount)
     {
-        C.counter_table* table = (C.counter_table*)Unsafe.BitCast<ICounter, Bits>(self).Self;
+        C.counter_table* table = (C.counter_table*)Unsafe.BitCast<ICounter, nint>(self);
         table->add(table, amount);
     }
 
     public static int Weigh(ICounter self, int amount)
     {
-        C.counter_table* table = (C.counter_table*)Unsafe.BitCast<ICounter, Bits>(self).Self;
+        C.counter_table* table = (C.counter_table*)Unsafe.BitCast<ICounter, nint>(self);
         return table->weigh == null ? -amount : table->weigh(table, amount);
     }
 
@@ -56,7 +50,7 @@ static unsafe class CounterBridge
         }
 
         table->size = (nuint)sizeof(C.counter_table);
-        return Unsafe.BitCast<Bits, ICounter>(new Bits { Self = table });
+        return Unsafe.BitCast<nint, ICounter>((nint)table);
     }
 }
 
@@ -95,13 +89,13 @@ static unsafe class Program
     {
         Tally tally = default;
         ICounter counter = Interface<ICounter>.Of(ref tally);
-        C.counter_table* table = (C.counter_table*)Unsafe.BitCast<ICounter, Bits>(counter).Self;
+        C.counter_table* table = (C.counter_table*)Unsafe.BitCast<ICounter, nint>(counter);
         counter.Add(2);
         bool dispatched = counter.Get() == 2 && tally.Total == 2;
         bool throughC = C.counter_bump(table, 3) == 5 && tally.Total == 5;
         Bare bare = default;
         ICounter other = Interface<ICounter>.Of(ref bare);
-        C.counter_table* bareTable = (C.counter_table*)Unsafe.BitCast<ICounter, Bits>(other).Self;
+        C.counter_table* bareTable = (C.counter_table*)Unsafe.BitCast<ICounter, nint>(other);
         bool weighs = counter.Weigh(4) == 8 && other.Weigh(4) == -4 && table->weigh != null && bareTable->weigh == null;
         bool carries = (nuint)table->size == (nuint)sizeof(C.counter_table) && (void*)table == (void*)&tally;
         return dispatched && throughC && carries && weighs ? 0 : 1;

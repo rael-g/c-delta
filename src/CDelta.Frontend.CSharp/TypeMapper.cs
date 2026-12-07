@@ -215,7 +215,7 @@ internal sealed partial class TypeMapper(ModuleBuilder builder, Func<Location, S
             spanOf(type.Locations.FirstOrDefault() ?? Location.None),
             [.. type.TypeParameters.Select(parameter => parameter.Name)]);
         _interfaces.Add(type, id);
-        builder.Module.Interfaces[id.Index] = builder.Module.Interfaces[id.Index] with { Namespace = NamespaceOf(type), Partial = IsPartial(type) };
+        builder.Module.Interfaces[id.Index] = builder.Module.Interfaces[id.Index] with { Namespace = NamespaceOf(type), Partial = IsPartial(type), Thin = CTables.Of(type) is { CarriesPrefix: true } };
         builder.Module.Interfaces[id.Index] = builder.Module.Interfaces[id.Index] with { Declaring = DeclaringOf(type, false) };
         if (!type.Interfaces.IsEmpty)
         {

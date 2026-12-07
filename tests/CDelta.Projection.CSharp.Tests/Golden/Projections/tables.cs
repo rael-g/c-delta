@@ -127,12 +127,12 @@ namespace Tables
     {
         public static IMeter FromRaw(void* self)
         {
-            return Unsafe.BitCast<TableBits, IMeter>(new TableBits { Self = self });
+            return Unsafe.BitCast<nint, IMeter>((nint)self);
         }
 
         public static void* RawSelf(IMeter value)
         {
-            return Unsafe.BitCast<IMeter, TableBits>(value).Self;
+            return (void*)Unsafe.BitCast<IMeter, nint>(value);
         }
 
         public static Imports.C.meter_table* RawTable(IMeter value)
@@ -234,12 +234,12 @@ namespace Tables
     {
         public static ISource FromRaw(void* self)
         {
-            return Unsafe.BitCast<TableBits, ISource>(new TableBits { Self = self });
+            return Unsafe.BitCast<nint, ISource>((nint)self);
         }
 
         public static void* RawSelf(ISource value)
         {
-            return Unsafe.BitCast<ISource, TableBits>(value).Self;
+            return (void*)Unsafe.BitCast<ISource, nint>(value);
         }
 
         public static Imports.C.source_table* RawTable(ISource value)
