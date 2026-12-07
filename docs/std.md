@@ -270,6 +270,13 @@ public static class Testing
     public static IAllocator Allocator();
 }
 
+public struct TempDir : IDisposable
+{
+    public static Result<TempDir> Create();
+    public string Path;
+    public void Dispose();
+}
+
 public enum AssertError { Failed }
 
 public static class Assert
@@ -295,6 +302,11 @@ before each test and disposes after it, whether the test passed or not; a `LiveC
 `Testing.Allocator() outside a test`. A failed assertion writes `assertion failed: ` and the message
 of the table to standard error, its values formatted by `Std.Fmt` with their default format, and
 returns `AssertError.Failed`; `Assert` carries `[StackTraceHidden]`.
+
+`TempDir.Create()` makes a new, empty directory with a unique name under the system's temporary
+directory: `TMPDIR`, or `/tmp` without it, on POSIX, and `GetTempPathW` on Windows. `Path` is its
+absolute path, held in a buffer of the struct, so creating it allocates nothing. `Dispose()` removes
+it with everything inside, and a test that returns without disposing it leaves it behind.
 
 | Assertion | Message |
 |---|---|
@@ -870,8 +882,7 @@ every change to the surface shows in the diff of the file and is reviewed as des
 
 The first version holds what the samples and the compiler of M10 need: the modules above except
 `Std.Linq`, `Std.Time`, `Std.Random`, `Std.Threading` and `Std.NativeLibrary`, and without
-`VirtualArenaAllocator`, `Queue<T>`, `Stack<T>`, `Pool<T>`, `Testing.Executable` and
-`Testing.TempDir`. `IAllocator` is in the corelib
+`VirtualArenaAllocator`, `Queue<T>`, `Stack<T>`, `Pool<T>` and `Testing.Executable`. `IAllocator` is in the corelib
 ([language/memory.md](language/memory.md#allocators)), so `Std.Mem` adds only its helpers. The rest
 follow in the BCL parity arc ([roadmap.md](roadmap.md#bcl-parity)).
 

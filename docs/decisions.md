@@ -1267,6 +1267,10 @@ attributes and a compilation hook writes the function that builds it, the code e
 would be, so a missing or ambiguous dependency is a compile error and nothing is looked up at run
 time.
 
+**D283. `Testing.TempDir` is in the first version.** The std's own tests need a directory to create
+files in on every host, and a path written into a test is POSIX only, so `TempDir` leaves the BCL
+parity arc and joins the first version; `Testing.Executable` stays there.
+
 ## Repository
 
 **D201. Documents and code are in English.**
