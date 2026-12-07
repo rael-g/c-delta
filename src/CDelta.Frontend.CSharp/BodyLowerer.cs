@@ -2595,7 +2595,10 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
         RefKind kind = argument.Parameter?.RefKind ?? RefKind.None;
         if (kind == RefKind.None)
         {
-            return Snapshot(LowerValue(argument.Value), span);
+            OperandId value = Snapshot(LowerValue(argument.Value), span);
+            return _body.Operands[value.Index].Kind == OperandKind.FnRef && argument.Parameter is { } parameter
+                ? Reconciled(value, frontend.Types.Map(parameter.Type, argument.Syntax.GetLocation()), span)
+                : value;
         }
 
         PlaceId place = PlaceOf(argument.Value);
