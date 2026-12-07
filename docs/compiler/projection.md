@@ -52,7 +52,7 @@ it is bound, checked and lowered with the package.
 | enum with `ann.flags` | the same, with `[Flags]` |
 | owner | `public struct <Name> { public <raw>* Handle; public void Dispose(); }`; `Dispose` calls `release` with `Handle`, and `default` for its other parameters, when it is not null and sets it to null; when `release` has a status, the struct also has `Close()`, which returns its `Result`, and `Dispose` discards it; `release` itself is not projected as a method |
 | struct with `ann.owner(value, release)` | the raw struct is used, and the projection adds an extension `Dispose()` that calls the function in `release` with `value` |
-| other struct, union | the raw declaration is used as it is |
+| other struct, union | the raw declaration is used as it is, or the CΔ type its `type` option names, read and written in place since the two share their layout |
 
 An owner struct is the only place a raw pointer is public, as `Handle`, so code can still reach the
 raw import with it.

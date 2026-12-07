@@ -1251,6 +1251,14 @@ the documents say: `uint64_t` imports as `ulong`, a function address converts th
 of D269's design, the parameters of a function pointer field are keyed as those of a callback, and
 the usage of `cdc` lists every command the documents define.
 
+**D281. Which type of a language stands for a C struct is an option of that language's projection,
+not an annotation.** `ke_vec2` is a vector only to a language that has one: the IR and the
+annotations state what C says, and a projection that prefers a type of its own language, such as a
+`Vector2` of the std, names it with the option `type`. The imported struct stays the default, and
+the option is accepted only when the two types are interchangeable byte for byte, checked field by
+field when the projection is made, so a header that changes the struct breaks the build instead of
+the data. Each language's projection carries its own `type` options.
+
 ## Repository
 
 **D201. Documents and code are in English.**
