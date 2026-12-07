@@ -386,10 +386,8 @@ public static class StubWriter
         {
             string key = module.Text(global.Key);
             WriteDoc(members, global.Attributes);
-            members.Append(Indent).Append("[CName(").Append(Quote(key)).Append(")] public static ");
-            TypeNode type = module.Types[global.Type.Index];
+            members.Append(Indent).Append("[CName(").Append(Quote(key)).Append(")] public static ").Append(global.Mutable ? string.Empty : "readonly ");
             members.Append(Spell(global.Type)).Append(' ').Append(Identifier(key)).Append(";\n\n");
-            _ = type;
         }
 
         private void WriteDoc(StringBuilder members, IdRange attributes)

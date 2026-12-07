@@ -31,6 +31,14 @@ public sealed class CHeaderReaderTests
     }
 
     [Fact]
+    public void ReadsStaticConstObjectsAsReadOnlyGlobals()
+    {
+        CImportResult result = ReadSample("statics.h");
+        GoldenFile.AssertMatches(Path.Combine(GoldenFile.AreaPath("CDelta.Frontend.C.Tests", "Headers"), "statics.txt"), IrPrinter.Print(result.Module));
+        Assert.False(result.Module.GlobalsByKey.ContainsKey("counter"));
+    }
+
+    [Fact]
     public void ReadsTheAnnotationsOfDocTags()
     {
         CImportResult result = ReadSample("annotated.h");

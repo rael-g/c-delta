@@ -597,6 +597,11 @@ public static class CBackend
         GlobalDecl global = module.Globals[id.Index];
         string type = CTypes.Spell(module, names, global.Type);
         string name = names.Global(id);
+        if (global is { Linkage: LinkageKind.Extern, Mutable: false, Origin.Kind: OriginKind.CHeader })
+        {
+            return string.Empty;
+        }
+
         if (global.Linkage == LinkageKind.Extern)
         {
             return "extern " + type + " " + name + ";\n";

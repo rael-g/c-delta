@@ -1,0 +1,19 @@
+module probe stage lowered
+
+package 0 "probe"
+
+cimport 1 {
+  header "statics.h"
+}
+
+struct entry layout c size 4 align 4 origin cheader(0, "struct entry") @0:0:0 {
+  id: c.int @0
+}
+
+global label: ptr<c.char> nullable const many extern origin cheader(0, "label") @0:0:0
+
+global retries: c.int extern origin cheader(0, "retries") @0:0:0
+
+global scale: f64 extern origin cheader(0, "scale") @0:0:0
+
+global shared: c.int mutable extern origin cheader(0, "shared") @0:0:0

@@ -238,7 +238,10 @@ public static unsafe class CHeaderReader
                 ReadFunction(cursor, builder, translator, unsupported, pending, diagnostics);
                 break;
             case CXCursorKind.CXCursor_VarDecl when cursor.StorageClass != CX_StorageClass.CX_SC_Static:
-                ReadVariable(cursor, builder, translator, unsupported);
+                ReadVariable(cursor, builder, translator, unsupported, true);
+                break;
+            case CXCursorKind.CXCursor_VarDecl when cursor.Type.IsConstQualified:
+                ReadVariable(cursor, builder, translator, unsupported, false);
                 break;
             case CXCursorKind.CXCursor_TypedefDecl:
                 AttachTypedefTags(cursor, pending, diagnostics);
@@ -371,7 +374,7 @@ public static unsafe class CHeaderReader
         }
     }
 
-    private static void ReadVariable(CXCursor cursor, ModuleBuilder builder, CTypeTranslator translator, Dictionary<string, string> unsupported)
+    private static void ReadVariable(CXCursor cursor, ModuleBuilder builder, CTypeTranslator translator, Dictionary<string, string> unsupported, bool mutable)
     {
         string name = cursor.Spelling.ToString();
         if (builder.Module.GlobalsByKey.ContainsKey(name))
@@ -391,7 +394,7 @@ public static unsafe class CHeaderReader
         }
 
         var origin = new Origin(OriginKind.CHeader, StringId.None, 0, StringId.None, builder.Module.Intern(name));
-        GlobalId global = builder.DeclareGlobal(name, name, SourceSpan.None, origin, type, true, false, ConstId.None, LinkageKind.Extern, null);
+        GlobalId global = builder.DeclareGlobal(name, name, SourceSpan.None, origin, type, mutable, false, ConstId.None, LinkageKind.Extern, null);
         if (DocComment.Of(cursor) is { } doc)
         {
             builder.AddDoc(global, doc);
