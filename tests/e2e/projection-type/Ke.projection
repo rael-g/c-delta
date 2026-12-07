@@ -1,1 +1,2 @@
 type ke_vec2 Mine.Vec2
+type ke_word Mine.Word

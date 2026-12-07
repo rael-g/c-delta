@@ -20,8 +20,8 @@ refused() {
     status=$?
     set -e
     test "$status" = 1
-    grep -q 'Ke.projection(1,1): error CD6018' "$work/$1/out"
-    grep -q "Ke.projection(1,1): note: .*$2" "$work/$1/out"
+    grep -q 'Ke.projection([0-9]*,1): error CD6018' "$work/$1/out"
+    grep -q "Ke.projection([0-9]*,1): note: .*$2" "$work/$1/out"
 }
 
 variant size 's|public float Y;|public float Y; public float Z;|'
@@ -29,6 +29,9 @@ refused size 'differ in size'
 
 variant unreached 's|public float Y;|public float Y; public float Z;|;s|Mine.Vec2 sum = Ke.Api.Add(a, b);|Mine.Vec2 sum = a;|'
 refused unreached 'differ in size'
+
+variant union 's|public float Value;|public int Value;|;s|word.Value = 1.5f|word.Value = 1|;s|copy.Value == 1.5f|copy.Value == 1|'
+refused union 'differ in type'
 
 variant kind 's|public float Y;|public int Y;|'
 refused kind 'differ in type'

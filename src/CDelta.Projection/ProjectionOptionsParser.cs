@@ -114,7 +114,7 @@ public static class ProjectionOptionsParser
                     return "type takes a key and a type";
                 }
 
-                if (!module.StructsByKey.ContainsKey(words[1]) && !module.UnionsByKey.ContainsKey(words[1]))
+                if (!module.StructsByKey.ContainsKey(words[1]))
                 {
                     return "the key '" + words[1] + "' names no struct or union";
                 }
