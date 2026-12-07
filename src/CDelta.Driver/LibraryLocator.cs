@@ -16,6 +16,16 @@ public static class LibraryLocator
             : [];
     }
 
+    public static bool IsStdProject(string projectPath, Func<string, string?> environment)
+    {
+        string directory = Path.GetDirectoryName(Path.GetFullPath(projectPath))!;
+        return string.Equals(directory, StdRoot(environment), StringComparison.Ordinal)
+            || (Path.GetFileName(directory) == StdDirectory && Directory.Exists(Path.Combine(Path.GetDirectoryName(directory)!, CorelibDirectory)));
+    }
+
+    public static bool IsCorelibProject(string projectPath) =>
+        Path.GetFileNameWithoutExtension(projectPath) == "CDelta.Corelib" && Path.GetFileName(Path.GetDirectoryName(Path.GetFullPath(projectPath))) == CorelibDirectory;
+
     public static string StdRoot(Func<string, string?> environment) =>
         Path.GetFullPath(Path.Combine(environment(LibraryVariable) ?? Path.Combine(AppContext.BaseDirectory, "lib"), StdDirectory));
 

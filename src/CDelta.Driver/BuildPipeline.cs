@@ -224,7 +224,8 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
             return Path.Combine(intermediate, "imports");
         }
 
-        List<SourcePackage> packages = [new SourcePackage(LibraryLocator.StdPackage, std, [])];
+        bool isStd = plan is not null && LibraryLocator.IsStdProject(plan.ProjectPath, environment);
+        List<SourcePackage> packages = isStd ? [] : [new SourcePackage(LibraryLocator.StdPackage, std, [])];
         string[] symbols = [.. BuildSymbols.For(target, options.Mode, linksLibC), .. test ? new[] { TestSymbol } : []];
         string corelib = LibraryLocator.Corelib(environment);
         var hooked = new CoreOptions(mode, targetData, BuildOptions: Merged(plan?.BuildOptions, options.BuildOptions), IsTest: test, DependencyRoots: EmbedRoots(plan), ComptimeCache: BuildPaths.ComptimeResults(environment), LinkLibC: linksLibC);

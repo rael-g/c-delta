@@ -51,6 +51,30 @@ public sealed class PackageGraphTests
     private static string Reference(string path, string metadata) =>
         "<SourceReference Include=\"" + Name + "\" Path=\"" + path + "\" Sources=\"*.c\" " + metadata + " />";
 
+    [Fact]
+    public void TheStdProjectIsTheRootWithNoImplicitStdBesideIt()
+    {
+        string directory = Directory.CreateTempSubdirectory("cdelta-graph").FullName;
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(directory, "corelib"));
+            File.WriteAllText(Path.Combine(directory, "corelib", "CDelta.Corelib.csproj"), "<Project />");
+            string root = Write(directory, "std", "<ProjectReference Include=\"../corelib/CDelta.Corelib.csproj\" />");
+            File.Move(root, Path.Combine(directory, "std", "CDelta.Std.csproj"));
+            var diagnostics = new DiagnosticBag();
+
+            ProjectPlan? plan = PackageGraph.Load(new ProcessRunner(), Path.Combine(directory, "std", "CDelta.Std.csproj"), diagnostics);
+
+            Assert.NotNull(plan);
+            Assert.Equal("CDelta.Std", plan.PackageName);
+            Assert.Empty(plan.Dependencies!);
+        }
+        finally
+        {
+            Directory.Delete(directory, true);
+        }
+    }
+
     private static string Write(string directory, string name, string items)
     {
         Directory.CreateDirectory(Path.Combine(directory, "vendor"));

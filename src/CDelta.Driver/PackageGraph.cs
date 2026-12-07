@@ -29,7 +29,12 @@ public static class PackageGraph
         }
 
         ordered.Remove(root);
-        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { LibraryLocator.StdPackage };
+        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (!LibraryLocator.IsStdProject(rootPath, Environment.GetEnvironmentVariable))
+        {
+            names.Add(LibraryLocator.StdPackage);
+        }
+
         foreach (ProjectPlan package in ordered.Append(root))
         {
             if (!names.Add(package.PackageName))
@@ -321,9 +326,12 @@ public static class PackageGraph
                 return null;
             }
 
+            IEnumerable<(string, string)> declared = LibraryLocator.IsStdProject(path, Environment.GetEnvironmentVariable)
+                ? (plan.ProjectReferences ?? []).Where(reference => !LibraryLocator.IsCorelibProject(reference.Item1))
+                : plan.ProjectReferences ?? [];
             plan = plan with
             {
-                ProjectReferences = [.. plan.ProjectReferences ?? [], .. build.CarriedBy(plan)],
+                ProjectReferences = [.. declared, .. build.CarriedBy(plan)],
                 TestReferences = [.. plan.TestReferences ?? [], .. build.CarriedTestPaths(plan)],
             };
             build.Evaluated.Add(path, plan);

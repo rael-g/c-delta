@@ -204,3 +204,15 @@ public static class Mem
 
     private static nuint AlignmentOf<T>() => (nuint)TypeInfo.Of<T>().Alignment;
 }
+
+static class MemTests
+{
+    [Test]
+    static Result EqlComparesLengthThenElements()
+    {
+        ReadOnlySpan<int> a = [1, 2, 3];
+        Assert.True(Mem.Eql(a, [1, 2, 3])).Try();
+        Assert.False(Mem.Eql(a, [1, 2])).Try();
+        return Assert.False(Mem.Eql(a, [1, 2, 4]));
+    }
+}
