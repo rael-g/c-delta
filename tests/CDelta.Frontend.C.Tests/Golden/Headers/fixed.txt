@@ -1,0 +1,30 @@
+module probe stage lowered
+
+package 0 "probe"
+
+cimport 1 {
+  header "fixed.h"
+}
+
+struct widths layout c size 88 align 8 origin cheader(0, "struct widths") @0:0:0 {
+  #[c.typedef(slice<u8> const bytes "uint8_t")]
+  a: u8 @0
+  #[c.typedef(slice<u8> const bytes "uint64_t")]
+  b: u64 @8
+  list: array<u64, 4> @16
+  view: ptr<u64> nullable const many @48
+  #[c.typedef(slice<u8> const bytes "handle_t")]
+  handle: u64 @56
+  #[c.typedef(slice<u8> const bytes "handle_ptr")]
+  pointer: ptr<u64> nullable many @64
+  widen: fn(u64, ptr<i32> nullable many) -> u64 @72
+  #[c.typedef(slice<u8> const bytes "counter_fn")]
+  counter: fn(u64) -> u32 @80
+}
+
+global widths_table: array<u64, 3> mutable extern origin cheader(0, "widths_table") @0:0:0
+
+global widths_total: u64 mutable extern origin cheader(0, "widths_total") @0:0:0
+
+#[c.typedef(return=slice<u8> const bytes "uint64_t")]
+fn widths_sum(values: ptr<u64> nullable const many, #[c.typedef(slice<u8> const bytes "size_t")] count: usize, #[c.typedef(slice<u8> const bytes "ptrdiff_t")] stride: isize) -> u64 extern origin cheader(0, "widths_sum") @0:0:0

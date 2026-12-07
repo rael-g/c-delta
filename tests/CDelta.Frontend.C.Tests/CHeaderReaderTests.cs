@@ -39,6 +39,16 @@ public sealed class CHeaderReaderTests
     }
 
     [Fact]
+    public void MapsTheFixedWidthTypedefsEverywhereTheyAppear()
+    {
+        CImportResult result = ReadSample("fixed.h");
+        string text = IrPrinter.Print(result.Module);
+        GoldenFile.AssertMatches(Path.Combine(GoldenFile.AreaPath("CDelta.Frontend.C.Tests", "Headers"), "fixed.txt"), text);
+        Assert.DoesNotContain("c.ulong", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("c.long", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void ReadsTheAnnotationsOfDocTags()
     {
         CImportResult result = ReadSample("annotated.h");

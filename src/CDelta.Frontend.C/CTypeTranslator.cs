@@ -79,7 +79,8 @@ internal sealed unsafe class CTypeTranslator(ModuleBuilder builder, int importId
                 CXType written = WithoutTypedefs(type);
                 return TranslatePointer(written.kind == CXTypeKind.CXType_Pointer ? written : canonical);
             case CXTypeKind.CXType_ConstantArray:
-                return builder.ArrayOf(Translate(canonical.ElementType), (int)canonical.NumElements);
+                CXType array = WithoutTypedefs(type);
+                return builder.ArrayOf(Translate((array.kind == CXTypeKind.CXType_ConstantArray ? array : canonical).ElementType), (int)canonical.NumElements);
             case CXTypeKind.CXType_FunctionProto:
             case CXTypeKind.CXType_FunctionNoProto:
                 return builder.FunctionPointer(TranslateSignature(WithoutTypedefs(type)));
@@ -127,18 +128,26 @@ internal sealed unsafe class CTypeTranslator(ModuleBuilder builder, int importId
     private static IrTypeKind? NamedTypedef(CXType type)
     {
         CXType current = type;
-        while (current.kind == CXTypeKind.CXType_Elaborated)
+        while (true)
         {
-            current = current.NamedType;
-        }
+            if (current.kind == CXTypeKind.CXType_Elaborated)
+            {
+                current = current.NamedType;
+            }
+            else if (current.kind == CXTypeKind.CXType_Typedef)
+            {
+                if (_namedTypedefs.TryGetValue(current.Declaration.Spelling.ToString(), out IrTypeKind kind))
+                {
+                    return kind;
+                }
 
-        if (current.kind != CXTypeKind.CXType_Typedef)
-        {
-            return null;
+                current = current.Declaration.TypedefDeclUnderlyingType;
+            }
+            else
+            {
+                return null;
+            }
         }
-
-        string name = current.Declaration.Spelling.ToString();
-        return _namedTypedefs.TryGetValue(name, out IrTypeKind kind) ? kind : null;
     }
 
     public TypeId TranslateByValue(CXType type)
