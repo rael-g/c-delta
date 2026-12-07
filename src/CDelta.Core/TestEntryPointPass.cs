@@ -11,7 +11,10 @@ internal static class TestEntryPointPass
     private const string PassedPrefix = "ok ";
     private const string FailedPrefix = "fail ";
     private const string PassedSuffix = " passed, ";
-    private const string FailedSuffix = " failed\n";
+    private const string FailedSuffix = " failed";
+    private const string SkippedPrefix = "skip ";
+    private const string SkippedCountPrefix = ", ";
+    private const string SkippedCountSuffix = " skipped";
     private const string Digits = "0123456789";
     private const string LineEnd = "\n";
     private const int Radix = 10;
@@ -146,8 +149,16 @@ internal static class TestEntryPointPass
             LocalId failed = Temp(_int);
             _f.Assign(_f.LocalPlace(passed), _f.Use(Number(0)), SourceSpan.None);
             _f.Assign(_f.LocalPlace(failed), _f.Use(Number(0)), SourceSpan.None);
+            int skipped = 0;
             foreach (FunctionId test in tests)
             {
+                if (IrTypes.TestPanicsOf(_module, _module.Functions[test.Index]) is not null)
+                {
+                    Write(SkippedPrefix + NameOf(test) + LineEnd);
+                    skipped++;
+                    continue;
+                }
+
                 Outcome outcome = Execute(test);
                 When(Compare(BinOp.Eq, Copy(outcome.Failed), _f.Const(_builder.BoolConstant(_bool, false))), () =>
                 {
@@ -166,6 +177,12 @@ internal static class TestEntryPointPass
             Write(PassedSuffix);
             WriteCount(failed, tests.Count);
             Write(FailedSuffix);
+            if (skipped > 0)
+            {
+                Write(SkippedCountPrefix + skipped + SkippedCountSuffix);
+            }
+
+            Write(LineEnd);
             BlockId none = _f.NewBlock();
             BlockId some = _f.NewBlock();
             Branch(Compare(BinOp.Eq, Copy(failed), Number(0)), none, some);

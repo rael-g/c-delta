@@ -33,7 +33,8 @@ fail Sample.Program.Parsing.Fails
 written before failing
 error: Number
 ok Sample.Program.Parsing.Passes
-4 passed, 7 failed
+ok Sample.Program.Parsing.Skipped
+5 passed, 7 failed
 END
 grep -q '^panic: boom' "$work/all"
 grep -q "Asserts.cs:$(grep -n 'Assert.Ok(Fails()).Try' Asserts.cs | cut -d: -f1)" "$work/all"
@@ -45,7 +46,7 @@ for target in aarch64-linux-gnu x86_64-windows-gnu; do
     set -e
     test "$status" = 1
     grep -qE '^ #0 .*Program\.cs:[0-9]+ in Sample\.Program\.Panics' "$work/$target"
-    grep -q '^4 passed, 7 failed' "$work/$target"
+    grep -q '^5 passed, 7 failed' "$work/$target"
 done
 
 $CDC test test.csproj --filter Parsing.Pass > "$work/one"
@@ -91,6 +92,7 @@ Sample.Program.PanicsWithOtherText
 Sample.Program.Parsing.Counts
 Sample.Program.Parsing.Fails
 Sample.Program.Parsing.Passes
+Sample.Program.Parsing.Skipped
 END
 
 "$work/runner" --run Sample.Program.Parsing.Passes > /dev/null
@@ -112,5 +114,6 @@ written before failing
 fail Sample.Program.Parsing.Fails
 written while passing
 ok Sample.Program.Parsing.Passes
-2 passed, 1 failed
+skip Sample.Program.Parsing.Skipped
+2 passed, 1 failed, 1 skipped
 END

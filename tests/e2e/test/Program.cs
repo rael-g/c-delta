@@ -50,6 +50,9 @@ static class Program
 
         [Test]
         static Result<int> Counts() => 3;
+
+        [Test(Panics = "stop")]
+        static void Skipped() => throw Panic("stop here"u8);
     }
 
 #if TEST
