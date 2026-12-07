@@ -8,7 +8,7 @@ public static class PackageGraph
     private const string StaticLinkage = "Static";
     private const string DynamicLinkage = "Dynamic";
     private const string SystemLinkage = "System";
-    private const string SourceKey = "source:";
+    private const string SourceKey = ProjectLoader.SourceKey;
 
     public static ProjectPlan? Load(IProcessRunner runner, string projectPath, DiagnosticBag diagnostics, string? target = null, string? configuration = null)
     {
@@ -22,7 +22,7 @@ public static class PackageGraph
             return null;
         }
 
-        ProjectPlan? root = Visit(runner, rootPath, build, loaded, ordered, open, diagnostics);
+        ProjectPlan? root = Visit(runner, rootPath, build, loaded, ordered, open, diagnostics, true);
         if (root is null)
         {
             return null;
@@ -39,7 +39,7 @@ public static class PackageGraph
             }
         }
 
-        return root with { Dependencies = ordered };
+        return root with { Dependencies = ordered, TestPackages = [.. build.TestNames.Except(build.NormalNames, StringComparer.OrdinalIgnoreCase)] };
     }
 
     private static ProjectPlan? Visit(
@@ -49,7 +49,8 @@ public static class PackageGraph
         Dictionary<string, ProjectPlan> loaded,
         List<ProjectPlan> ordered,
         HashSet<string> open,
-        DiagnosticBag diagnostics)
+        DiagnosticBag diagnostics,
+        bool isRoot = false)
     {
         if (loaded.TryGetValue(path, out ProjectPlan? known))
         {
@@ -71,6 +72,12 @@ public static class PackageGraph
         var references = new SortedSet<string>(StringComparer.Ordinal);
         foreach ((string reference, _) in plan.ProjectReferences ?? [])
         {
+            bool test = plan.TestReferences?.Contains(reference) == true;
+            if (test && !isRoot)
+            {
+                continue;
+            }
+
             ProjectPlan? dependency = Visit(runner, reference, build, loaded, ordered, open, diagnostics);
             if (dependency is null)
             {
@@ -79,9 +86,13 @@ public static class PackageGraph
 
             references.Add(dependency.PackageName);
             references.UnionWith(dependency.References ?? []);
+            if (isRoot)
+            {
+                build.Note(test, dependency);
+            }
         }
 
-        if (!VisitSources(runner, plan.SourceReferences, references, build, loaded, ordered, open, diagnostics))
+        if (!VisitSources(runner, plan.SourceReferences, references, build, loaded, ordered, open, diagnostics, plan, isRoot))
         {
             return null;
         }
@@ -106,10 +117,18 @@ public static class PackageGraph
         Dictionary<string, ProjectPlan> loaded,
         List<ProjectPlan> ordered,
         HashSet<string> open,
-        DiagnosticBag diagnostics)
+        DiagnosticBag diagnostics,
+        ProjectPlan? owner = null,
+        bool isRoot = false)
     {
         foreach (SourceReference item in declared ?? [])
         {
+            bool test = owner?.TestReferences?.Contains(SourceKey + item.Name) == true;
+            if (test && !isRoot)
+            {
+                continue;
+            }
+
             (SourceReference reference, string referrer, _) = build.Chosen[item.Name];
             if (SourceRoot(runner, reference, referrer, diagnostics) is not { } root)
             {
@@ -126,6 +145,10 @@ public static class PackageGraph
 
             references.Add(source.PackageName);
             references.UnionWith(source.References ?? []);
+            if (isRoot)
+            {
+                build.Note(test, source);
+            }
         }
 
         return true;
@@ -149,6 +172,11 @@ public static class PackageGraph
                 bool carried = path != rootPath && Is(build.LinkageOf(path), DynamicLinkage);
                 foreach ((string reference, string linkage) in plan.ProjectReferences ?? [])
                 {
+                    if (path != rootPath && plan.TestReferences?.Contains(reference) == true)
+                    {
+                        continue;
+                    }
+
                     if (!Decide(build, reference, linkage, null, carried, distance, path, diagnostics))
                     {
                         return false;
@@ -159,6 +187,11 @@ public static class PackageGraph
 
                 foreach (SourceReference reference in plan.SourceReferences ?? [])
                 {
+                    if (path != rootPath && plan.TestReferences?.Contains(SourceKey + reference.Name) == true)
+                    {
+                        continue;
+                    }
+
                     if (!Decide(build, SourceKey + reference.Name, reference.Linkage, reference.Hash, carried, distance, path, diagnostics))
                     {
                         return false;
@@ -288,7 +321,11 @@ public static class PackageGraph
                 return null;
             }
 
-            plan = plan with { ProjectReferences = [.. plan.ProjectReferences ?? [], .. build.CarriedBy(plan)] };
+            plan = plan with
+            {
+                ProjectReferences = [.. plan.ProjectReferences ?? [], .. build.CarriedBy(plan)],
+                TestReferences = [.. plan.TestReferences ?? [], .. build.CarriedTestPaths(plan)],
+            };
             build.Evaluated.Add(path, plan);
         }
 
@@ -456,6 +493,22 @@ public static class PackageGraph
                 }
             }
         }
+
+        public HashSet<string> TestNames { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+        public HashSet<string> NormalNames { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+        public void Note(bool test, ProjectPlan dependency)
+        {
+            HashSet<string> names = test ? TestNames : NormalNames;
+            names.Add(dependency.PackageName);
+            names.UnionWith(dependency.References ?? []);
+        }
+
+        public IEnumerable<string> CarriedTestPaths(ProjectPlan plan) =>
+            from reference in plan.PackageReferences ?? []
+            where Packages.ContainsKey(reference.Name) && plan.TestReferences?.Contains(ProjectLoader.PackageKey + reference.Name) == true
+            select Packages[reference.Name];
 
         public IEnumerable<(string Path, string Linkage)> CarriedBy(ProjectPlan plan) =>
             from reference in plan.PackageReferences ?? []

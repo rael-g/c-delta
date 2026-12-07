@@ -8,6 +8,9 @@ namespace CDelta.Driver;
 public static class ProjectLoader
 {
     private const string Properties = "OutputType,OptimizeMode,PackageName,CToolchain,EmitC,CDeltaTarget,EntrySymbol,LinkerScript,LinkerArgs,LibraryKind,Version,IsTestProject,AllocationPanics,TestRunner,StackTraces,PkgConfig,ProjectAssetsFile,NoWarn,WarningsAsErrors,LinkLibC";
+    public const string SourceKey = "source:";
+    public const string PackageKey = "package:";
+    public const string NativeKey = "native:";
     private const string Items = "Compile,CSource,CppSource,AsmSource,CIncludeDir,CDefine,NativeLibrary,NativeLibraryDir,BuildOption,ProjectReference,SourceReference,PkgConfigPath,CConfigHeader,CHeader,PackageReference,CDeltaPackage,CDeltaInput,CAnnotations,CProjection";
 
     public static ProjectPlan? Load(IProcessRunner runner, string projectPath, DiagnosticBag diagnostics, string? configuration = null)
@@ -84,10 +87,19 @@ public static class ProjectLoader
             Headers: [.. Entries(items, "CHeader").Select(e => Full(e, directory))],
             Annotations: [.. Entries(items, "CAnnotations").Select(e => Full(e, directory))],
             Projections: [.. Entries(items, "CProjection").Select(e => Full(e, directory))],
+            TestReferences:
+            [
+                .. Entries(items, "ProjectReference").Where(IsTest).Select(e => Full(e, directory)),
+                .. Entries(items, "SourceReference").Where(IsTest).Select(e => SourceKey + Identity(e)),
+                .. Entries(items, "PackageReference").Where(IsTest).Select(e => PackageKey + Identity(e)),
+                .. Entries(items, "NativeLibrary").Where(IsTest).Select(e => NativeKey + Identity(e)),
+            ],
             Inputs: [.. Entries(items, "CDeltaInput").Select(e => (Identity(e), Full(e, directory)))],
             NoWarn: Ids(Property(properties, "NoWarn")),
             WarningsAsErrors: Ids(Property(properties, "WarningsAsErrors")));
     }
+
+    private static bool IsTest(JsonElement entry) => string.Equals(Metadata(entry, "Test"), "true", StringComparison.OrdinalIgnoreCase);
 
     private static string[] Ids(string? listed) =>
         (listed ?? string.Empty).Split([';', ',', ' '], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);

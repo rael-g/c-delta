@@ -61,6 +61,31 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
         }
     }
 
+    private static IReadOnlyList<string> TestDirectories(ProjectPlan? plan, bool test) =>
+        plan is null || test
+            ? []
+            : [.. (plan.Dependencies ?? []).Where(dependency => plan.TestPackages?.Contains(dependency.PackageName, StringComparer.OrdinalIgnoreCase) == true).Select(dependency => dependency.Directory + System.IO.Path.DirectorySeparatorChar)];
+
+    private static ProjectPlan WithoutTestC(ProjectPlan plan)
+    {
+        IReadOnlyList<string> testPackages = plan.TestPackages ?? [];
+        return plan with
+        {
+            Libraries = [.. plan.Libraries.Where(library => plan.TestReferences?.Contains(ProjectLoader.NativeKey + library.Name) != true)],
+            Dependencies = [.. (plan.Dependencies ?? []).Select(dependency => testPackages.Contains(dependency.PackageName, StringComparer.OrdinalIgnoreCase)
+                ? dependency with
+                {
+                    CSources = [],
+                    CppSources = [],
+                    AsmSources = [],
+                    ConfigHeaders = [],
+                    Libraries = [],
+                    LibraryDirectories = [],
+                }
+                : dependency)],
+        };
+    }
+
     private BuildResult Timed(CompilerOptions options, BuildResult result) =>
         options.Time ? result with { Messages = [.. result.Messages, .. _times.Lines()] } : result;
 
@@ -131,6 +156,11 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
         }
 
         bool test = options.IsTest || plan?.IsTestProject == true;
+        if (plan is not null && !test)
+        {
+            plan = WithoutTestC(plan);
+        }
+
         bool? denied = plan?.AllocationPanics switch
         {
             null => BuildSymbols.IsFreestanding(target),
@@ -276,7 +306,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
         }
 
         var bodies = new CachingBodyProvider(frontend, frontend.Builder);
-        Module? final = _times.Measure(Stage.Core, () => CorePipeline.Run(frontend.Module, bodies, new CoreOptions(mode, targetData, BuildOptions: Merged(plan?.BuildOptions, options.BuildOptions), PackageRoot: plan?.Directory ?? Path.GetDirectoryName(sources[0].FullPath)!, IsTest: test, DeniesAllocationPanics: deniesAllocationPanics, DependencyRoots: EmbedRoots(plan), ComptimeCache: BuildPaths.ComptimeResults(environment), LinkLibC: linksLibC), diagnostics));
+        Module? final = _times.Measure(Stage.Core, () => CorePipeline.Run(frontend.Module, bodies, new CoreOptions(mode, targetData, BuildOptions: Merged(plan?.BuildOptions, options.BuildOptions), PackageRoot: plan?.Directory ?? Path.GetDirectoryName(sources[0].FullPath)!, IsTest: test, TestPackageDirectories: TestDirectories(plan, test), DeniesAllocationPanics: deniesAllocationPanics, DependencyRoots: EmbedRoots(plan), ComptimeCache: BuildPaths.ComptimeResults(environment), LinkLibC: linksLibC), diagnostics));
         DumpIr(options, intermediate, frontend.Module, final);
         if (final is null)
         {

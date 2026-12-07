@@ -26,3 +26,12 @@ set -e
 test "$status" = 9 || { cat "$work/above.log"; exit 1; }
 unzip -p "$work/feed/Sample.Upper.1.0.0.nupkg" cdelta/upper.csproj > "$work/upper.csproj"
 grep -q '<PackageReference Include="Sample.Lower" Version="1.0.0" Linkage="Static" />' "$work/upper.csproj"
+
+package mid Library Sample.Mid '    <ProjectReference Include="../lower/lower.csproj" Test="true" />'
+echo 'namespace Sample; public static class Mid { public static int Seven() => 7; }' > "$work/mid/Mid.cs"
+cd "$work/mid"
+packs
+unzip -p "$work/feed/Sample.Mid.1.0.0.nupkg" cdelta/mid.csproj > "$work/mid.csproj"
+! grep -q 'Sample.Lower' "$work/mid.csproj"
+unzip -p "$work/feed/Sample.Mid.1.0.0.nupkg" Sample.Mid.nuspec > "$work/mid.nuspec"
+! grep -q 'Sample.Lower' "$work/mid.nuspec"

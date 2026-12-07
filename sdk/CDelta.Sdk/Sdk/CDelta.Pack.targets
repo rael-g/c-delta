@@ -16,6 +16,11 @@
     </ProjectReference>
   </ItemDefinitionGroup>
 
+  <ItemGroup>
+    <PackageReference Update="@(PackageReference->WithMetadataValue('Test', 'true'))" PrivateAssets="all" />
+    <ProjectReference Update="@(ProjectReference->WithMetadataValue('Test', 'true'))" PrivateAssets="all" />
+  </ItemGroup>
+
   <UsingTask TaskName="CDeltaPackProjectFile" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll">
     <ParameterGroup>
       <Source Required="true" />
@@ -32,7 +37,13 @@
         var document = XDocument.Load(Source, LoadOptions.PreserveWhitespace);
         var directory = Path.GetDirectoryName(Path.GetFullPath(Source));
         Func<string, string> full = path => Path.GetFullPath(Path.Combine(directory, path.Replace('\\', '/')));
-        foreach (var reference in References ?? Array.Empty<Microsoft.Build.Framework.ITaskItem>())
+        var testNames = new[] { "ProjectReference", "PackageReference", "SourceReference", "NativeLibrary" };
+        foreach (var element in document.Descendants().Where(element => testNames.Contains(element.Name.LocalName) && string.Equals((string)element.Attribute("Test"), "true", StringComparison.OrdinalIgnoreCase)).ToList())
+        {
+            element.Remove();
+        }
+
+        foreach (var reference in (References ?? Array.Empty<Microsoft.Build.Framework.ITaskItem>()).Where(item => !string.Equals(item.GetMetadata("Test"), "true", StringComparison.OrdinalIgnoreCase)))
         {
             var path = reference.GetMetadata("FullPath");
             var identity = (Identities ?? Array.Empty<Microsoft.Build.Framework.ITaskItem>()).FirstOrDefault(item => item.GetMetadata("FullPath") == path);
