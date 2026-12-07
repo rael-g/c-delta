@@ -324,11 +324,13 @@ by its own use, and before 1.0 because until then the rules of edition `1` may s
 
 - The measures of the implementation taken on the whole tree, and the decision that fixes their
   thresholds.
+- Coverage at its targets: 90% of lines for the std and the corelib, 80% for the compiler
+  ([compiler/engineering.md](compiler/engineering.md#coverage)) (D285).
 - The review, layer by layer, each finding ended as a refactoring, a design change, an accepted
   decision or a removal.
 
 Accepted when: every layer has been reviewed and every finding has ended in a commit or a decision;
-the thresholds run in CI and pass; the conformance suite, the golden files and the C of the
+the thresholds run in CI and pass; coverage meets its targets; the conformance suite, the golden files and the C of the
 self-built compiler are unchanged except where a decision of the review changed them, each change
 with its tests.
 
@@ -383,11 +385,14 @@ by `cdc` and by `dotnet run`.
 The rest of [tests](language/modules-build.md#tests).
 
 - `[Theory]` with `[InlineData]` and `[MemberData]`.
-- `Testing.Executable` and `Testing.TempDir` for integration tests.
+- `Testing.Executable` for integration tests.
 - `cdc test --list`, `--json` and `--report junit`, and the test adapter of the SDK.
 - `cdc test --coverage` on every OS, through the instrumentation of the C compiler: its data stays
   in the intermediate directory, never beside the sources, and the report goes to standard output
   at the level of detail asked for, for a pipe to keep.
+- Fuzzing: a generator of valid CΔ programs, guided by coverage, whose oracle is comptime: a
+  computation evaluated by the interpreter and the same computation compiled must agree, and the
+  compiler must not crash; every program that disagrees becomes a conformance case.
 
 Accepted when: the `test` end to end case runs a theory, an expected panic and a test of an
 executable; the C library of a `Test` reference is absent from a non-test build; VS Code lists and

@@ -240,9 +240,13 @@ level, on the host.
 
 ## Coverage
 
-`eng/coverage.sh` measures what the tests reach and writes one report under `artifacts/coverage/`,
-with no threshold: it shows untested code, it does not gate a level yet. A floor that only rises is
-decided once the report of every part exists.
+`eng/coverage.sh` measures what the tests reach and writes one report under `artifacts/coverage/`.
+Each part the report totals, the compiler and each package of CΔ code, has a floor in
+`eng/coverage-floor.txt`, one `<part> <percent>` line each: the script fails when a part falls below
+its floor and rewrites the floor when a part rises above it, so a commit that lowers coverage is
+seen and one that raises it keeps the gain. The targets of M11 are 90% of lines for the std and the
+corelib and 80% for the compiler ([../roadmap.md](../roadmap.md#m11-consolidation)). The hosted
+level runs the script, and writes the short report to the summary of the run.
 
 - The compiler: every test project runs with the code coverage collector of `dotnet test`, and
   the report generator, a local tool pinned in `.config/dotnet-tools.json`, merges the results.
