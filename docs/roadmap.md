@@ -275,8 +275,8 @@ differential test passes, `eng/docs.sh` passes with no undocumented public decla
 corelib or the std, `eng/coverage.sh` writes a report of both parts, `cdc test` of the std passes in
 `eng/ci.sh` with every public type of the std reached by its own tests, and the `substitutes` end to
 end case tests code against a substitute of an interface and of a C table, each with a slot that has
-a way back and one that has none, and a C table is called from CΔ, implemented by a CΔ struct and
-handed back to C, an optional slot included.
+a way back and one that has none, and a C table of each form is called from CΔ, implemented by a CΔ
+struct and handed back to C, an optional slot included.
 
 ## M10: Self-hosting
 
