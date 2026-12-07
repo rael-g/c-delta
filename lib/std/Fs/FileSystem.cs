@@ -460,10 +460,10 @@ static unsafe class FileSystemTests
         byte* b = stackalloc byte[TestDir.Capacity];
         string dir = TestDir.Fresh(a, "fs-delete").Try();
         string path = TestDir.Child(b, dir, "f").Try();
-        Assert.False(File.Delete(path).IsError).Try();
+        Assert.Ok(File.Delete(path)).Try();
         File.WriteAllText(path, "x").Try();
         Assert.True(File.Exists(path)).Try();
-        Assert.False(File.Delete(path).IsError).Try();
+        Assert.Ok(File.Delete(path)).Try();
         Assert.False(File.Exists(path)).Try();
         TestDir.Remove(dir);
         return default;

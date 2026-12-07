@@ -402,7 +402,7 @@ static unsafe class DictionaryTests
         byte* storage = stackalloc byte[Room];
         var backing = new TestAllocator(storage, Room);
         var table = new Dictionary<int, int, EqualityComparer<int>>(Interface<IAllocator>.Of(ref backing), EqualityComparer<int>.Default);
-        Assert.False(table.Add(1, 10).IsError).Try();
+        Assert.Ok(table.Add(1, 10)).Try();
         Assert.Error(CollectionError.DuplicateKey, table.Add(1, 20)).Try();
         Assert.Equal(10, table[1]).Try();
         Assert.Equal(1, table.Count()).Try();
@@ -484,7 +484,7 @@ static unsafe class DictionaryTests
         Assert.True(capacity >= 3).Try();
         for (int i = 0; i < capacity; i++)
         {
-            Assert.False(table.AddWithinCapacity(i, i).IsError).Try();
+            Assert.Ok(table.AddWithinCapacity(i, i)).Try();
         }
 
         Assert.Error(CollectionError.DuplicateKey, table.AddWithinCapacity(0, 0)).Try();

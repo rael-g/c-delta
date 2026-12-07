@@ -90,7 +90,7 @@ static unsafe class DefaultDictionaryTests
         var backing = new TestAllocator(storage, Room);
         var table = new Dictionary<int, int>(Interface<IAllocator>.Of(ref backing));
         Assert.Equal(0, table.Count()).Try();
-        Assert.False(table.Add(1, 10).IsError).Try();
+        Assert.Ok(table.Add(1, 10)).Try();
         Assert.Error(CollectionError.DuplicateKey, table.Add(1, 11)).Try();
         Assert.True(table.TryAdd(2, 20)).Try();
         Assert.False(table.TryAdd(2, 21)).Try();
@@ -121,7 +121,7 @@ static unsafe class DefaultDictionaryTests
         Assert.Error(CollectionError.CapacityExceeded, table.AddWithinCapacity(1, 1)).Try();
         int capacity = Assert.Ok(table.EnsureCapacity(2)).Try();
         Assert.True(capacity >= 2).Try();
-        Assert.False(table.AddWithinCapacity(1, 1).IsError).Try();
+        Assert.Ok(table.AddWithinCapacity(1, 1)).Try();
         Assert.Error(CollectionError.DuplicateKey, table.AddWithinCapacity(1, 2)).Try();
         table.Dispose();
         return default;

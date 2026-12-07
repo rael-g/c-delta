@@ -333,7 +333,7 @@ static unsafe class ListTests
         Assert.Equal(4, Assert.Ok(list.EnsureCapacity(4)).Try()).Try();
         for (int i = 0; i < 4; i++)
         {
-            Assert.False(list.AddWithinCapacity(i).IsError).Try();
+            Assert.Ok(list.AddWithinCapacity(i)).Try();
         }
 
         Assert.Error(CollectionError.CapacityExceeded, list.AddWithinCapacity(4)).Try();
@@ -569,5 +569,22 @@ static unsafe class ListTests
         backing.FailAfter = 0;
         var list = new List<int>(Interface<IAllocator>.Of(ref backing));
         list.Add(1);
+    }
+
+    [Test]
+    static Result AddWithinCapacityFillsTheReservedRoom()
+    {
+        byte* storage = stackalloc byte[Room];
+        var backing = new TestAllocator(storage, Room);
+        var list = new List<int>(Interface<IAllocator>.Of(ref backing));
+        Assert.Ok(list.EnsureCapacity(3)).Try();
+        for (int i = 0; i < list.Capacity(); i++)
+        {
+            Assert.Ok(list.AddWithinCapacity(i)).Try();
+        }
+
+        Assert.Error(CollectionError.CapacityExceeded, list.AddWithinCapacity(9)).Try();
+        list.Dispose();
+        return default;
     }
 }

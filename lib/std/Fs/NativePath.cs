@@ -34,11 +34,11 @@ static unsafe class NativePathTests
     {
         byte* buffer = stackalloc byte[NativePath.Capacity];
         buffer[3] = 0x7F;
-        Assert.False(NativePath.Terminate("abc", buffer).IsError).Try();
+        Assert.Ok(NativePath.Terminate("abc", buffer)).Try();
         Assert.Equal((int)'a', (int)buffer[0]).Try();
         Assert.Equal((int)'c', (int)buffer[2]).Try();
         Assert.Equal(0, (int)buffer[3]).Try();
-        Assert.False(NativePath.Terminate("", buffer).IsError).Try();
+        Assert.Ok(NativePath.Terminate("", buffer)).Try();
         return Assert.Equal(0, (int)buffer[0]);
     }
 
@@ -54,7 +54,7 @@ static unsafe class NativePathTests
         }
 
         string atLimit = Utf8.Trusted(new ReadOnlySpan<byte>(longPath, NativePath.Capacity - 1));
-        Assert.False(NativePath.Terminate(atLimit, buffer).IsError).Try();
+        Assert.Ok(NativePath.Terminate(atLimit, buffer)).Try();
         string overLimit = Utf8.Trusted(new ReadOnlySpan<byte>(longPath, NativePath.Capacity));
         return Assert.Error(IoError.NameTooLong, NativePath.Terminate(overLimit, buffer));
     }

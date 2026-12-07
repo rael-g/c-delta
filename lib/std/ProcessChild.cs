@@ -429,9 +429,9 @@ static unsafe class ProcessChildTests
         IAllocator allocator = Interface<IAllocator>.Of(ref backing);
         Process child = Assert.Ok(Shell(allocator, "exit 3", false, false, false, null)).Try();
         Assert.True(child.Id() > 0).Try();
-        Assert.False(child.WaitForExit().IsError).Try();
+        Assert.Ok(child.WaitForExit()).Try();
         Assert.Equal(3, child.ExitCode()).Try();
-        Assert.False(child.WaitForExit().IsError).Try();
+        Assert.Ok(child.WaitForExit()).Try();
         Assert.Equal(0, backing.Live).Try();
         child.Dispose();
         return default;
@@ -451,7 +451,7 @@ static unsafe class ProcessChildTests
         Assert.True(Mem.Eql(new ReadOnlySpan<byte>(text, length), "out\n"u8)).Try();
         Drain(child.StandardError, text, 64, out length).Try();
         Assert.True(Mem.Eql(new ReadOnlySpan<byte>(text, length), "err\n"u8)).Try();
-        Assert.False(child.WaitForExit().IsError).Try();
+        Assert.Ok(child.WaitForExit()).Try();
         Assert.Equal(0, child.ExitCode()).Try();
         child.Dispose();
         return default;
@@ -472,7 +472,7 @@ static unsafe class ProcessChildTests
         byte* text = stackalloc byte[64];
         Drain(child.StandardOutput, text, 64, out int length).Try();
         Assert.True(Mem.Eql(new ReadOnlySpan<byte>(text, length), "round trip"u8)).Try();
-        Assert.False(child.WaitForExit().IsError).Try();
+        Assert.Ok(child.WaitForExit()).Try();
         child.Dispose();
         return default;
     }
@@ -582,10 +582,10 @@ static unsafe class ProcessChildTests
         var backing = new TestAllocator(storage, Room);
         IAllocator allocator = Interface<IAllocator>.Of(ref backing);
         Process child = Assert.Ok(Shell(allocator, "sleep 30", false, false, false, null)).Try();
-        Assert.False(child.Kill().IsError).Try();
-        Assert.False(child.WaitForExit().IsError).Try();
+        Assert.Ok(child.Kill()).Try();
+        Assert.Ok(child.WaitForExit()).Try();
         Assert.Equal(KillSignalExitCode, child.ExitCode()).Try();
-        Assert.False(child.Kill().IsError).Try();
+        Assert.Ok(child.Kill()).Try();
         child.Dispose();
         return default;
     }
@@ -602,7 +602,7 @@ static unsafe class ProcessChildTests
         Assert.True(child.StandardInput.Handle > 0).Try();
         child.Dispose();
         Assert.Equal(0, (int)child.StandardInput.Handle).Try();
-        Assert.False(child.Kill().IsError).Try();
+        Assert.Ok(child.Kill()).Try();
         child.WaitForExit().Try();
         return default;
     }

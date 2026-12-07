@@ -137,7 +137,7 @@ static unsafe class DirectoryEntriesTests
         string dir = TestDir.Fresh(a, "delete-empty").Try();
         string child = TestDir.Child(b, dir, "child").Try();
         Directory.CreateDirectory(child).Try();
-        Assert.False(Directory.Delete(child, false).IsError).Try();
+        Assert.Ok(Directory.Delete(child, false)).Try();
         Assert.False(Directory.Exists(child)).Try();
         Assert.Error(IoError.NotFound, Directory.Delete(child, false)).Try();
         Assert.Error(IoError.NotFound, Directory.Delete(child, true)).Try();
@@ -174,7 +174,7 @@ static unsafe class DirectoryEntriesTests
         Directory.CreateDirectory(deep).Try();
         string file = string.Format(new Span<byte>(c, TestDir.Capacity), $"{deep}/f").Try();
         File.WriteAllText(file, "x").Try();
-        Assert.False(Directory.Delete(dir, true).IsError).Try();
+        Assert.Ok(Directory.Delete(dir, true)).Try();
         Assert.False(Directory.Exists(dir)).Try();
         return default;
     }
@@ -200,7 +200,7 @@ static unsafe class DirectoryEntriesTests
         NativePath.Terminate(link, linkPath).Try();
         Assert.Equal(0, symlink(targetPath, linkPath)).Try();
         Assert.True(Directory.Exists(link)).Try();
-        Assert.False(Directory.Delete(link, true).IsError).Try();
+        Assert.Ok(Directory.Delete(link, true)).Try();
         Assert.False(Directory.Exists(link)).Try();
         Assert.True(File.Exists(keep)).Try();
         TestDir.Remove(dir);

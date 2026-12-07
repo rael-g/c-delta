@@ -459,6 +459,11 @@ public sealed partial class Instantiator
                 copy = copy with { Aux = _remap.String(new StringId(rvalue.Aux)).Index };
             }
 
+            if (rvalue.Kind == RvalueKind.ResultOk && _destination.Types[_destination.Types[copy.Type.Index].A].Kind == TypeKind.Void)
+            {
+                copy = copy with { A = OperandId.None };
+            }
+
             body.Rvalues.Add(copy);
         }
 

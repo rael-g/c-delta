@@ -124,11 +124,11 @@ static unsafe class DirectoryTests
         byte* b = stackalloc byte[TestDir.Capacity];
         string dir = TestDir.Fresh(a, "dir-create").Try();
         string nested = string.Format(new Span<byte>(b, TestDir.Capacity), $"{dir}/one/two/three").Try();
-        Assert.False(Directory.CreateDirectory(nested).IsError).Try();
+        Assert.Ok(Directory.CreateDirectory(nested)).Try();
         Assert.True(Directory.Exists(nested)).Try();
-        Assert.False(Directory.CreateDirectory(nested).IsError).Try();
-        Assert.False(Directory.CreateDirectory(dir).IsError).Try();
-        Assert.False(Directory.CreateDirectory("/").IsError).Try();
+        Assert.Ok(Directory.CreateDirectory(nested)).Try();
+        Assert.Ok(Directory.CreateDirectory(dir)).Try();
+        Assert.Ok(Directory.CreateDirectory("/")).Try();
         TestDir.Remove(dir);
         return default;
     }
@@ -181,10 +181,10 @@ static unsafe class DirectoryTests
         var backing = new TestAllocator(storage, 8192);
         IAllocator allocator = Interface<IAllocator>.Of(ref backing);
         string before = Assert.Ok(Directory.GetCurrentDirectory(allocator)).Try();
-        Assert.False(Directory.SetCurrentDirectory(dir).IsError).Try();
+        Assert.Ok(Directory.SetCurrentDirectory(dir)).Try();
         string inside = Assert.Ok(Directory.GetCurrentDirectory(allocator)).Try();
         Assert.True(inside.EndsWith("cdelta-stdtest-dir-cwd")).Try();
-        Assert.False(Directory.SetCurrentDirectory(before).IsError).Try();
+        Assert.Ok(Directory.SetCurrentDirectory(before)).Try();
         Assert.Equal(before, Assert.Ok(Directory.GetCurrentDirectory(allocator)).Try()).Try();
         allocator.Free(before);
         allocator.Free(inside);

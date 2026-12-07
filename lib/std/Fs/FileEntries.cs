@@ -256,7 +256,7 @@ static unsafe class FileEntriesTests
         string from = TestDir.Child(b, dir, "from").Try();
         string to = TestDir.Child(c, dir, "to").Try();
         File.WriteAllText(from, "payload").Try();
-        Assert.False(File.Move(from, to).IsError).Try();
+        Assert.Ok(File.Move(from, to)).Try();
         Assert.False(File.Exists(from)).Try();
         Assert.Equal(7L, Assert.Ok(File.GetStatus(to)).Try().Length).Try();
         File.WriteAllText(from, "other").Try();
@@ -295,7 +295,7 @@ static unsafe class FileEntriesTests
         string dir = TestDir.Fresh(a, "entries-moveself").Try();
         string path = TestDir.Child(b, dir, "f").Try();
         File.WriteAllText(path, "keep").Try();
-        Assert.False(File.Move(path, path).IsError).Try();
+        Assert.Ok(File.Move(path, path)).Try();
         Assert.True(File.Exists(path)).Try();
         TestDir.Remove(dir);
         return default;
@@ -313,7 +313,7 @@ static unsafe class FileEntriesTests
         string from = TestDir.Child(b, dir, "from").Try();
         string to = TestDir.Child(c, dir, "to").Try();
         File.WriteAllText(from, "payload").Try();
-        Assert.False(File.Copy(from, to).IsError).Try();
+        Assert.Ok(File.Copy(from, to)).Try();
         Assert.True(File.Exists(from)).Try();
         FileStatus source = Assert.Ok(File.GetStatus(from)).Try();
         FileStatus copy = Assert.Ok(File.GetStatus(to)).Try();
@@ -348,7 +348,7 @@ static unsafe class FileEntriesTests
         }
 
         file.Dispose();
-        Assert.False(File.Copy(from, to).IsError).Try();
+        Assert.Ok(File.Copy(from, to)).Try();
         Assert.Equal(300000L, Assert.Ok(File.GetStatus(to)).Try().Length).Try();
         TestDir.Remove(dir);
         return default;
