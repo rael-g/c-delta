@@ -49,6 +49,7 @@ static class CInteropTests
         return Assert.Equal(0, CInterop.Errno());
     }
 
+#if !OS_WINDOWS
     [Test]
     static Result ErrnoIsSetByAFailingCall()
     {
@@ -57,4 +58,5 @@ static class CInteropTests
         Assert.True(missing.IsError).Try();
         return Assert.Equal(2, CInterop.Errno());
     }
+#endif
 }

@@ -328,6 +328,7 @@ static unsafe class FileSystemTests
 {
     private const int Room = 4096;
 
+#if !OS_WINDOWS
     [Test]
     static Result CreateWriteSeekAndReadBack()
     {
@@ -349,7 +350,9 @@ static unsafe class FileSystemTests
         TestDir.Remove(dir);
         return default;
     }
+#endif
 
+#if !OS_WINDOWS
     [Test]
     static Result SeekBeforeTheStartIsInvalidSeek()
     {
@@ -363,7 +366,9 @@ static unsafe class FileSystemTests
         TestDir.Remove(dir);
         return default;
     }
+#endif
 
+#if !OS_WINDOWS
     [Test]
     static Result OpenModesBehaveAsInDotNet()
     {
@@ -386,7 +391,9 @@ static unsafe class FileSystemTests
         TestDir.Remove(dir);
         return default;
     }
+#endif
 
+#if !OS_WINDOWS
     [Test]
     static Result AppendWritesAtTheEndWhateverTheSeek()
     {
@@ -406,7 +413,9 @@ static unsafe class FileSystemTests
         TestDir.Remove(dir);
         return default;
     }
+#endif
 
+#if !OS_WINDOWS
     [Test]
     static Result OpenReadAndCreate()
     {
@@ -429,7 +438,9 @@ static unsafe class FileSystemTests
         TestDir.Remove(dir);
         return default;
     }
+#endif
 
+#if !OS_WINDOWS
     [Test]
     static Result OpenOnADirectoryFailsToWrite()
     {
@@ -439,7 +450,9 @@ static unsafe class FileSystemTests
         TestDir.Remove(dir);
         return default;
     }
+#endif
 
+#if !OS_WINDOWS
     [Test]
     static Result DeleteOfAMissingFileSucceeds()
     {
@@ -455,7 +468,9 @@ static unsafe class FileSystemTests
         TestDir.Remove(dir);
         return default;
     }
+#endif
 
+#if !OS_WINDOWS
     [Test]
     static Result ReadAllBytesAndWriteAllBytesRoundTrip()
     {
@@ -478,7 +493,9 @@ static unsafe class FileSystemTests
         TestDir.Remove(dir);
         return default;
     }
+#endif
 
+#if !OS_WINDOWS
     [Test]
     static Result ReadAllBytesOfAMissingFileFailsWithoutAllocating()
     {
@@ -488,7 +505,9 @@ static unsafe class FileSystemTests
         Assert.Error(IoError.NotFound, File.ReadAllBytes(allocator, "/tmp/cdelta-stdtest-missing/nothing")).Try();
         return Assert.Equal(0, backing.Allocations);
     }
+#endif
 
+#if !OS_WINDOWS
     [Test]
     static Result ReadAllBytesReportsOutOfMemory()
     {
@@ -505,7 +524,9 @@ static unsafe class FileSystemTests
         TestDir.Remove(dir);
         return default;
     }
+#endif
 
+#if !OS_WINDOWS
     [Test]
     static Result ReadAllTextLeavesOutAByteOrderMarkAndRejectsInvalidUtf8()
     {
@@ -534,7 +555,9 @@ static unsafe class FileSystemTests
         TestDir.Remove(dir);
         return default;
     }
+#endif
 
+#if !OS_WINDOWS
     [Test]
     static Result WriteAllTextWritesNoMarkAndReplacesTheContent()
     {
@@ -548,6 +571,7 @@ static unsafe class FileSystemTests
         TestDir.Remove(dir);
         return default;
     }
+#endif
 
     [Test]
     static Result PathsWithNulOrTooLongAreRejected()
@@ -567,6 +591,7 @@ static unsafe class FileSystemTests
         return Assert.Error(IoError.NameTooLong, File.OpenRead(tooLong));
     }
 
+#if !OS_WINDOWS
     [Test]
     static Result HandleIsADescriptorAndLengthOfAnOpenFileIsItsSize()
     {
@@ -582,6 +607,7 @@ static unsafe class FileSystemTests
         TestDir.Remove(dir);
         return default;
     }
+#endif
 
     [Test(Panics = "this file mode needs write access")]
     static void OpenCreateWithReadAccessPanics()

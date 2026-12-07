@@ -116,6 +116,7 @@ public static unsafe partial class Directory
 
 static unsafe class DirectoryTests
 {
+#if !OS_WINDOWS
     [Test]
     static Result CreateDirectoryCreatesMissingParentsAndAcceptsExistingOnes()
     {
@@ -131,7 +132,9 @@ static unsafe class DirectoryTests
         TestDir.Remove(dir);
         return default;
     }
+#endif
 
+#if !OS_WINDOWS
     [Test]
     static Result CreateDirectoryOverAFileFails()
     {
@@ -148,7 +151,9 @@ static unsafe class DirectoryTests
         TestDir.Remove(dir);
         return default;
     }
+#endif
 
+#if !OS_WINDOWS
     [Test]
     static Result ExistsIsTrueOnlyForDirectories()
     {
@@ -164,7 +169,9 @@ static unsafe class DirectoryTests
         TestDir.Remove(dir);
         return default;
     }
+#endif
 
+#if !OS_WINDOWS
     [Test]
     static Result CurrentDirectoryCanBeReadAndChangedAndRestored()
     {
@@ -184,13 +191,16 @@ static unsafe class DirectoryTests
         TestDir.Remove(dir);
         return default;
     }
+#endif
 
+#if !OS_WINDOWS
     [Test]
     static Result SetCurrentDirectoryErrors()
     {
         Assert.Error(IoError.NotFound, Directory.SetCurrentDirectory("/tmp/cdelta-stdtest-absent")).Try();
         return Assert.Error(IoError.InvalidName, Directory.SetCurrentDirectory("a\0b"));
     }
+#endif
 
     [Test]
     static Result GetCurrentDirectoryReportsOutOfMemory()

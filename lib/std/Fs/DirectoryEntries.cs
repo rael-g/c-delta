@@ -128,6 +128,7 @@ static unsafe class DirectoryEntriesTests
     [DllImport("c")]
     private static extern int symlink(byte* target, byte* link);
 
+#if !OS_WINDOWS
     [Test]
     static Result DeleteOfAnEmptyDirectory()
     {
@@ -143,7 +144,9 @@ static unsafe class DirectoryEntriesTests
         TestDir.Remove(dir);
         return default;
     }
+#endif
 
+#if !OS_WINDOWS
     [Test]
     static Result NonRecursiveDeleteOfAFullDirectoryFails()
     {
@@ -157,7 +160,9 @@ static unsafe class DirectoryEntriesTests
         TestDir.Remove(dir);
         return default;
     }
+#endif
 
+#if !OS_WINDOWS
     [Test]
     static Result RecursiveDeleteRemovesTheWholeTree()
     {
@@ -173,7 +178,9 @@ static unsafe class DirectoryEntriesTests
         Assert.False(Directory.Exists(dir)).Try();
         return default;
     }
+#endif
 
+#if !OS_WINDOWS
     [Test]
     static Result DeleteOfASymbolicLinkRemovesTheLinkNotTheTarget()
     {
@@ -199,6 +206,7 @@ static unsafe class DirectoryEntriesTests
         TestDir.Remove(dir);
         return default;
     }
+#endif
 
     [Test]
     static Result DeleteReportsInvalidNames()

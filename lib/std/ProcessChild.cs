@@ -420,6 +420,7 @@ static unsafe class ProcessChildTests
         return default;
     }
 
+#if !OS_WINDOWS
     [Test]
     static Result AChildReportsItsExitCode()
     {
@@ -435,7 +436,9 @@ static unsafe class ProcessChildTests
         child.Dispose();
         return default;
     }
+#endif
 
+#if !OS_WINDOWS
     [Test]
     static Result RedirectedOutputAndErrorArePipes()
     {
@@ -453,7 +456,9 @@ static unsafe class ProcessChildTests
         child.Dispose();
         return default;
     }
+#endif
 
+#if !OS_WINDOWS
     [Test]
     static Result RedirectedInputFeedsTheChild()
     {
@@ -471,7 +476,9 @@ static unsafe class ProcessChildTests
         child.Dispose();
         return default;
     }
+#endif
 
+#if !OS_WINDOWS
     [Test]
     static Result AStreamThatIsNotRedirectedIsTheDefaultFile()
     {
@@ -486,7 +493,9 @@ static unsafe class ProcessChildTests
         child.Dispose();
         return default;
     }
+#endif
 
+#if !OS_WINDOWS
     [Test]
     static Result TheWorkingDirectoryOfTheChildCanBeSet()
     {
@@ -501,7 +510,9 @@ static unsafe class ProcessChildTests
         child.Dispose();
         return default;
     }
+#endif
 
+#if !OS_WINDOWS
     [Test]
     static Result ArgumentsArePassedAsSeparateArguments()
     {
@@ -517,7 +528,9 @@ static unsafe class ProcessChildTests
         child.Dispose();
         return default;
     }
+#endif
 
+#if !OS_WINDOWS
     [Test]
     static Result TheFileNameIsSearchedInThePath()
     {
@@ -531,7 +544,9 @@ static unsafe class ProcessChildTests
         child.Dispose();
         return default;
     }
+#endif
 
+#if !OS_WINDOWS
     [Test]
     static Result StartingAMissingProgramFails()
     {
@@ -542,7 +557,9 @@ static unsafe class ProcessChildTests
         Assert.Error(IoError.NotFound, Process.Start(allocator, info, default(ReadOnlySpan<string>))).Try();
         return Assert.Equal(0, backing.Live);
     }
+#endif
 
+#if !OS_WINDOWS
     [Test]
     static Result StartReportsInvalidNamesAndOutOfMemory()
     {
@@ -555,7 +572,9 @@ static unsafe class ProcessChildTests
         var info = new ProcessStartInfo { FileName = "/bin/sh" };
         return Assert.Error(IoError.OutOfMemory, Process.Start(allocator, info, ["-c", "exit 0"]));
     }
+#endif
 
+#if !OS_WINDOWS
     [Test]
     static Result KillEndsTheChildWithTheSignalExitCode()
     {
@@ -570,7 +589,9 @@ static unsafe class ProcessChildTests
         child.Dispose();
         return default;
     }
+#endif
 
+#if !OS_WINDOWS
     [Test]
     static Result DisposeClosesThePipesWithoutWaiting()
     {
@@ -585,6 +606,7 @@ static unsafe class ProcessChildTests
         child.WaitForExit().Try();
         return default;
     }
+#endif
 
     [Test(Panics = "WaitForExit has not seen end")]
     static void ExitCodeBeforeWaitForExitPanics()

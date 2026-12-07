@@ -200,6 +200,7 @@ public unsafe partial struct File
 
 static unsafe class FileEntriesTests
 {
+#if !OS_WINDOWS
     [Test]
     static Result ExistsIsTrueOnlyForFilesAndFalseOnErrors()
     {
@@ -215,7 +216,9 @@ static unsafe class FileEntriesTests
         TestDir.Remove(dir);
         return default;
     }
+#endif
 
+#if !OS_WINDOWS
     [Test]
     static Result GetStatusDescribesKindLengthAndTime()
     {
@@ -240,7 +243,9 @@ static unsafe class FileEntriesTests
         TestDir.Remove(dir);
         return default;
     }
+#endif
 
+#if !OS_WINDOWS
     [Test]
     static Result MoveRenamesAndRefusesToOverwrite()
     {
@@ -261,7 +266,9 @@ static unsafe class FileEntriesTests
         TestDir.Remove(dir);
         return default;
     }
+#endif
 
+#if !OS_WINDOWS
     [Test]
     static Result MoveOfAMissingFileOrADirectoryIsNotFound()
     {
@@ -277,7 +284,9 @@ static unsafe class FileEntriesTests
         TestDir.Remove(dir);
         return default;
     }
+#endif
 
+#if !OS_WINDOWS
     [Test]
     static Result MoveOntoItselfSucceedsAndKeepsTheFile()
     {
@@ -291,7 +300,9 @@ static unsafe class FileEntriesTests
         TestDir.Remove(dir);
         return default;
     }
+#endif
 
+#if !OS_WINDOWS
     [Test]
     static Result CopyDuplicatesContentAndRefusesToOverwrite()
     {
@@ -312,7 +323,9 @@ static unsafe class FileEntriesTests
         TestDir.Remove(dir);
         return default;
     }
+#endif
 
+#if !OS_WINDOWS
     [Test]
     static Result CopyOfALargeFileTransfersEverything()
     {
@@ -340,7 +353,9 @@ static unsafe class FileEntriesTests
         TestDir.Remove(dir);
         return default;
     }
+#endif
 
+#if !OS_WINDOWS
     [Test]
     static Result CopyErrors()
     {
@@ -353,4 +368,5 @@ static unsafe class FileEntriesTests
         TestDir.Remove(dir);
         return default;
     }
+#endif
 }

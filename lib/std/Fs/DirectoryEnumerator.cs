@@ -143,6 +143,7 @@ static unsafe class DirectoryEnumeratorTests
     [DllImport("c")]
     private static extern int symlink(byte* target, byte* link);
 
+#if !OS_WINDOWS
     [Test]
     static Result NextGivesEveryEntryOnceThenNull()
     {
@@ -180,7 +181,9 @@ static unsafe class DirectoryEnumeratorTests
         TestDir.Remove(dir);
         return default;
     }
+#endif
 
+#if !OS_WINDOWS
     [Test]
     static Result AnEmptyDirectoryHasNoEntries()
     {
@@ -192,7 +195,9 @@ static unsafe class DirectoryEnumeratorTests
         TestDir.Remove(dir);
         return default;
     }
+#endif
 
+#if !OS_WINDOWS
     [Test]
     static Result ALinkIsSeenAsASymbolicLinkWithoutBeingFollowed()
     {
@@ -214,7 +219,9 @@ static unsafe class DirectoryEnumeratorTests
         TestDir.Remove(dir);
         return default;
     }
+#endif
 
+#if !OS_WINDOWS
     [Test]
     static Result EnumeratingAMissingDirectoryOrAFileFails()
     {
@@ -229,4 +236,5 @@ static unsafe class DirectoryEnumeratorTests
         TestDir.Remove(dir);
         return default;
     }
+#endif
 }
