@@ -277,6 +277,9 @@ and pass their runtime checks, and `cdc project --check` passes against their su
 - `eng/design.sh`, which lists what the documents design and the code does not build yet, and its
   first run over M0 to M9, each item it finds built or moved to a later milestone
   ([compiler/engineering.md](compiler/engineering.md#design-against-the-code)) (D287).
+- The guide to clean CΔ ([guide/README.md](guide/README.md)) (D290): every example a sample under
+  `samples/` that the CI builds and runs, `libc-projected` among them, a part of libc imported with
+  `Project` and annotation manifests and used as idiomatic CΔ.
 - Releases: the release workflow of
   [compiler/engineering.md](compiler/engineering.md#releases) (D277).
 

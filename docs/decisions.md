@@ -1325,6 +1325,13 @@ milestone, or on an arc of Extras or Later, its whole design is reviewed again, 
 review ends in commits to the documents or new decisions before any implementation
 ([roadmap.md](roadmap.md)).
 
+**D290. A guide shows clean CΔ, and every example in it runs.** Readers coming from C fear manual
+memory and pointers, and from C# fear losing the collector; most CΔ code touches neither, and a
+guide in `docs/guide/` shows it, one page per theme, each with a short before and after. Every
+example is a sample the CI builds and runs, shown from its file, so a guide that stops compiling
+fails the CI instead of going stale. A projection of part of libc is one of them, to show a C
+library used as idiomatic CΔ. It is written in M9 ([guide/README.md](guide/README.md)).
+
 ## Repository
 
 **D201. Documents and code are in English.**
