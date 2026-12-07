@@ -8,6 +8,8 @@ internal sealed class CEmitState
 
     public bool UsesBuildId { get; set; }
 
+    public bool UsesStackCapture { get; set; }
+
     public bool UsesAlloca { get; set; }
 
     public bool UsesTrace { get; set; }

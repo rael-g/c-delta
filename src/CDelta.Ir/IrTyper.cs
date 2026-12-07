@@ -6,6 +6,7 @@ public static class IrTyper
     public const string ErrorReportIntrinsic = "error.report";
     public const string TracePrintIntrinsic = "trace.print";
     public const string StackBuildIdIntrinsic = "stack.buildid";
+    public const string StackCaptureIntrinsic = "stack.capture";
     public const string TextEqlIntrinsic = "text.eql";
     public const string ValueEqlIntrinsic = "value.eql";
     public const string ValueHashIntrinsic = "value.hash";
@@ -276,6 +277,7 @@ public static class IrTyper
                     case ValueEqlIntrinsic:
                         return module.Type(new TypeNode(TypeKind.Bool, TypeFlags.None, 0, 0));
                     case Utf8NextIntrinsic:
+                    case StackCaptureIntrinsic:
                     case ValueHashIntrinsic:
                         return module.Type(new TypeNode(TypeKind.I32, TypeFlags.None, 0, 0));
                     case BuiltinOsIntrinsic:

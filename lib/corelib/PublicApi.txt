@@ -760,6 +760,7 @@ public static class System.Runtime.CompilerServices.Unsafe
 public static class System.Runtime.InteropServices.MemoryMarshal
 public static int CDelta.Builtin.PointerSize { get; }
 public static int CDelta.Startup.ArgCount()
+public static int System.Diagnostics.StackTrace.Capture(System.Span<nuint> frames)
 public static int System.Runtime.CompilerServices.Unsafe.SizeOf<T>()
 public static ref T System.Runtime.CompilerServices.Unsafe.Add<T>(ref T source, int elementOffset)
 public static ref T System.Runtime.CompilerServices.Unsafe.AsRef<T>(scoped ref readonly T source)

@@ -784,6 +784,12 @@ internal sealed partial class CFunctionWriter(
                 state.UsesBuildId = true;
                 Statement(destination + " = cd_build_id;");
                 break;
+            case IrTyper.StackCaptureIntrinsic:
+                state.UsesStackCapture = true;
+                Statement(destination + " = " + (options.StackTraces && options.FrameCapture
+                    ? "cd_stack_here((uintptr_t*)(" + arguments[0] + ").ptr, (" + arguments[0] + ").len);"
+                    : "((void)(" + arguments[0] + "), 0);"));
+                break;
             case IrTyper.Utf8NextIntrinsic:
                 state.UsesUtf8Next = true;
                 Statement(destination + " = cd_utf8_next(" + arguments[0] + ", " + arguments[1] + ");");

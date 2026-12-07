@@ -401,6 +401,27 @@ internal static class CPrelude
         }
 
         """;
+    public const string StackHere = """
+        static CD_NOINLINE int32_t cd_stack_here(uintptr_t* out, int32_t capacity)
+        {
+            cd_panic_site = (uintptr_t)__builtin_return_address(0);
+            uintptr_t captured[CD_STACK_CAPACITY];
+            int32_t count = cd_stack_offsets(captured);
+            if (count > capacity)
+            {
+                count = capacity;
+            }
+
+            for (int32_t i = 0; i < count; i++)
+            {
+                out[i] = captured[i];
+            }
+
+            return count;
+        }
+
+        """;
+
     public const string AbsoluteFrames = """
         #define CD_ABSOLUTE_FRAMES 1
 

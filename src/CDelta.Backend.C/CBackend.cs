@@ -105,9 +105,14 @@ public static class CBackend
         bool captured = options.StackTraces && options.FrameCapture;
         bool stacks = captured && options.LinkLibC && defaultPanic;
         bool handled = captured && state.UsesPanic && handler is { } taking && TakesFrames(module, taking);
-        if (stacks || handled)
+        if (stacks || handled || captured && state.UsesStackCapture)
         {
             text.Append('\n').Append(options.LinkLibC ? string.Empty : CPrelude.AbsoluteFrames).Append(CPrelude.StackTraces);
+        }
+
+        if (captured && state.UsesStackCapture)
+        {
+            text.Append(CPrelude.StackHere);
         }
 
         if (stacks)

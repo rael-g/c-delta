@@ -334,6 +334,7 @@ Errors and results:
 | `r.Try()` in a function returning `result<U, F>` | `branch` on `haspayload r`; success: `r.payload(0)`; error: `err r`, `cast error.error` to `F` (or `anyerror`), the deferred bodies, `trace.push`, `return result.err` |
 | `error.Name` | `intrinsic error.name(e)`, of type `slice<u8> const`; the core replaces it by an index into the name table |
 | `PrintErrorTrace()` | the statement `intrinsic trace.print()` |
+| `StackTrace.Capture(frames)` | `intrinsic stack.capture(frames)` of type `i32`, the return addresses of the caller written to the span as a panic records them, and the count; `0` where stack traces are off |
 | `StackTrace.BuildId()` | `intrinsic stack.buildid()` of type `u128`, the build identifier, which only the C backend knows |
 | `EqualityComparer<T>.Default.Equals(x, y)` | `intrinsic value.eql(x, y)` of type `bool`; `EqualityComparer<T>.Default` itself is the empty aggregate |
 | `EqualityComparer<T>.Default.GetHashCode(obj)` | `intrinsic value.hash(obj)` of type `i32` |

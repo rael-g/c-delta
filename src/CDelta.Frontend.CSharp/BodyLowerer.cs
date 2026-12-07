@@ -1841,6 +1841,12 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
             return Emit(frontend.Types.Map(target.ReturnType, invocation.Syntax.GetLocation()), _f.Intrinsic(IrTyper.StackBuildIdIntrinsic, []), span);
         }
 
+        if (target.Name == "Capture" && target.ContainingType.ToDisplayString() == "System.Diagnostics.StackTrace")
+        {
+            OperandId frames = LowerArgument(invocation.Arguments[0], span);
+            return Emit(_builder.Primitive(TypeKind.I32), _f.Intrinsic(IrTyper.StackCaptureIntrinsic, [frames]), span);
+        }
+
         if (target.ContainingType.ToDisplayString() == "CDelta.Startup")
         {
             return LowerStartup(target, span);
