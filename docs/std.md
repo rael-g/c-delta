@@ -69,7 +69,7 @@ plus a thin hand-written layer where the semantics need it. Its public surface s
 | `Std.Mem` | `Copy`, `Set`, `Eql`; extension members on `Span<T>` and `ReadOnlySpan<T>` with the meaning of C#'s span extensions: `IndexOf` and `LastIndexOf` of an element or a span (the element index, `-1` when absent), `StartsWith`, `EndsWith`; `Swap`, `AllocError`, `Create<T>`, `Destroy<T>`, `AllocSpan<T>`, `FreeSpan<T>`, `Dupe<T>` | CΔ loops, so that they run at comptime and on freestanding targets |
 | `Std.Heap` | `PageAllocator`, `CAllocator` (`malloc`, `realloc`, `free`), `FixedBufferAllocator`, `ArenaAllocator`, `VirtualArenaAllocator` ([below](#virtual-arena)), `DebugAllocator` | the OS page API, libc |
 | `Std.Collections` | `List<T>` (growable array), `Dictionary<TKey, TValue>` and `HashSet<T>` (keys compared and hashed by the std's [equality](#equality) and [hashing](#hashing)), `Dictionary<TKey, TValue, TComparer>` and `HashSet<T, TComparer>` with an `IEqualityComparer<T>` given at construction, `Queue<T>`, `Stack<T>`, `Pool<T>` (slots addressed by a `Handle<T>` of index and generation; a stale handle is an error value, not a dangling pointer); every growing operation takes the allocator given at construction and panics when memory runs out, `EnsureCapacity` returns a `Result`, and `Add` within the reserved capacity never allocates (D026) | itself |
-| `Std.Text` | `StringBuilder` (a struct over an allocator, with an interpolated string handler for `Append($"...")`, `ToString()` giving a `string` over its buffer); extension members on `string`: `StartsWith`, `EndsWith`, `Contains`, `Split`, `SplitOnce`, `Trim`, `EqualsIgnoreCase`; `FromUtf8` validation; `string.Concat(allocator, ...)`, `ToUpper(allocator)`, `ToLower(allocator)`; static extensions `int.Parse(string)` and the other numeric types returning `Result`; `Ascii`; formatting of integers and floats | itself, since formatting runs at comptime |
+| `Std.Text` | `StringBuilder` (a struct over an allocator, with an interpolated string handler for `Append($"...")`, `ToString()` giving a `string` over its buffer); extension members on `string`: `StartsWith`, `EndsWith`, `Contains`, `Split`, `SplitOnce`, `EnumerateLines`, `Trim`, `EqualsIgnoreCase`; `FromUtf8` validation; `string.Concat(allocator, ...)`, `ToUpper(allocator)`, `ToLower(allocator)`; static extensions `int.Parse(string)` and the other numeric types returning `Result`; `Ascii`; formatting of integers and floats | itself, since formatting runs at comptime |
 | `Std.Fmt` | `IWriter`, interpolated string handlers that format into a writer, a buffer or an allocation, `string.Format(buffer, $"...")` and `string.Format(allocator, $"...")`, the `{value:spec}` format specifiers, `IFormattable` for formatters | itself, with comptime `TypeInfo` for structs and enums |
 | `Std.Io` | `IReader`, `IWriter`, `BufferedReader<T>`, `BufferedWriter<T>`, `Console` for the standard streams | `read`, `write`; Win32 handles |
 | `Std.Fs` | `File`, `Dir`, open, read, write, stat, iterate, paths | POSIX through libc; Win32 |
@@ -230,6 +230,16 @@ pass.
 ```csharp
 public struct PageAllocator : IAllocator { }
 public struct CAllocator : IAllocator { }
+public interface IArena : IAllocator, IDisposable
+{
+    void Reset();
+}
+public static class Heap
+{
+    public static IAllocator C();
+    public static IAllocator Page();
+    public static IArena Arena(IAllocator backing);
+}
 public struct FixedBufferAllocator : IAllocator
 {
     public FixedBufferAllocator(Span<byte> buffer);
@@ -250,9 +260,15 @@ public struct DebugAllocator : IAllocator, IDisposable
 }
 ```
 
-`PageAllocator` and `CAllocator` hold no state, so each value of them is the same allocator.
-`FixedBufferAllocator` and `ArenaAllocator` free nothing until `Reset` or `Dispose`, which free
-everything at once. `DebugAllocator` is [below](#debug-allocator), and `VirtualArenaAllocator`
+`PageAllocator` and `CAllocator` hold no state, so each value of them is the same allocator, and
+`Heap.C()` and `Heap.Page()` are interface values over one static instance of each, valid for the
+whole program. `Heap.Arena(backing)` is an arena whose state lives at the start of the first block
+it takes from `backing`, so the `IArena` it returns points to memory that never moves and needs no
+variable to anchor it: `using IArena memory = Heap.Arena(Heap.C());` is a whole arena, and `memory`
+is passed wherever an `IAllocator` is asked for. Its `Dispose` gives every block, the first
+included, back to `backing`; it panics with `out of memory` when `backing` has none for the first
+block. `FixedBufferAllocator` and `ArenaAllocator` free nothing until `Reset` or `Dispose`, which
+free everything at once. `DebugAllocator` is [below](#debug-allocator), and `VirtualArenaAllocator`
 [below](#virtual-arena).
 
 `PageAllocator` maps whole pages of the size the OS reports at run time (`sysconf(_SC_PAGESIZE)`,
@@ -715,6 +731,10 @@ public static class Text
         public (string Before, string After)? SplitOnce(string separator);
         public StringSplitEnumerator Split(
             string separator, StringSplitOptions options = StringSplitOptions.None);
+        public int Split(
+            string separator, Span<string> parts,
+            StringSplitOptions options = StringSplitOptions.None);
+        public StringLineEnumerator EnumerateLines();
         public bool EqualsIgnoreCase(string other);
         public Result<string, AllocError> ToUpper(IAllocator allocator);
         public Result<string, AllocError> ToLower(IAllocator allocator);
@@ -766,16 +786,21 @@ public struct StringBuilder : IWriter, IDisposable
 ```
 
 `FromUtf8` gives a `string` over the same bytes, or `InvalidUtf8`. `SplitOnce` splits at the first
-occurrence of `separator`, giving views on both sides, or `null` when it does not occur.
-`Split` gives the parts as views, in order, through an enumerator `foreach` takes, where .NET
-allocates an array; an empty `separator` gives the whole text as one part, and `options` keeps
-.NET's meaning. `EqualsIgnoreCase` compares rune by rune after the simple uppercase mapping of each,
-as .NET's `OrdinalIgnoreCase` does; `Ascii.EqualsIgnoreCase` maps ASCII only. `ToUpper` and
-`ToLower` apply the simple mappings of `UnicodeData.txt` except those of U+0130 and U+0131, which
-stay unchanged, as .NET's `ToUpperInvariant` and `ToLowerInvariant` leave them, so
-`EqualsIgnoreCase` does not equate `"ı"` with `"I"` nor `"İ"` with `"i"`; they allocate exactly the
-length of the result, which a mapping can change in UTF-8. `EnumerateRunes()` is not an extension:
-the corelib declares it on `string` ([language/types.md](language/types.md#text)).
+occurrence of `separator`, giving views on both sides, or `null` when it does not occur. `Split`
+gives the parts as views, in order, through an enumerator `foreach` takes, where .NET allocates an
+array; an empty `separator` gives the whole text as one part, and `options` keeps .NET's meaning.
+`Split` into `parts` writes the parts as views into the span the caller gives and returns how many
+it wrote; when there are more parts than room, the last element holds the rest of the text unsplit,
+as .NET's split into a span of ranges does, which CΔ cannot use since a `Range` does not index a
+`string` (D156). `EnumerateLines` gives each line as a view, ending at `\n`, `\r\n` or `\r` without
+the ending, as .NET's `EnumerateLines` does, with no empty line after a final ending.
+`EqualsIgnoreCase` compares rune by rune after the simple uppercase mapping of each, as .NET's
+`OrdinalIgnoreCase` does; `Ascii.EqualsIgnoreCase` maps ASCII only. `ToUpper` and `ToLower` apply
+the simple mappings of `UnicodeData.txt` except those of U+0130 and U+0131, which stay unchanged, as
+.NET's `ToUpperInvariant` and `ToLowerInvariant` leave them, so `EqualsIgnoreCase` does not equate
+`"ı"` with `"I"` nor `"İ"` with `"i"`; they allocate exactly the length of the result, which a
+mapping can change in UTF-8. `EnumerateRunes()` is not an extension: the corelib declares it on
+`string` ([language/types.md](language/types.md#text)).
 
 `StringBuilder` follows the rules [above](#derived-from-net): its `Append` members return `void`,
 since a struct cannot return a reference to itself, so the chained calls of .NET do not compile;

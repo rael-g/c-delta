@@ -75,6 +75,10 @@ table.
   interface would copy into a heap box, so it is rejected (`CD5001`).
 - It does not own the value. Its lifetime is the lifetime of `x`.
 - `default` and `null` are the null interface value; calling it is illegal behavior.
+- An interface value converts implicitly to a value of an interface its interface extends, as in
+  C#: the conversion copies no object and gives the same object with the table of the extended
+  interface, which the table of each implementation holds for every interface its interface
+  extends.
 - The interface a C table of function pointers projects to may be a thin pointer instead, to the
   table or to the object that points to it, as the table's form says
   ([../compiler/projection.md](../compiler/projection.md#tables)).

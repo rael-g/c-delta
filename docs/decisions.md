@@ -1332,6 +1332,15 @@ example is a sample the CI builds and runs, shown from its file, so a guide that
 fails the CI instead of going stale. A projection of part of libc is one of them, to show a C
 library used as idiomatic CΔ. It is written in M9 ([guide/README.md](guide/README.md)).
 
+**D291. The common case of text and memory takes one line.** Writing the guide's examples showed
+CΔ longer than C# in three places that are gaps of the std, not of the language: splitting a line
+into fields, iterating lines, and making an arena. `Split` gains a form that fills a span of
+`string` the caller gives, since .NET's split into ranges cannot index a `string` (D156);
+`EnumerateLines` keeps .NET's name; `Heap.C()` and `Heap.Page()` are interface values over the
+stateless allocators, and `Heap.Arena()` an arena that keeps its state in its own first block, so
+`using IArena memory = Heap.Arena(Heap.C());` needs no variable to anchor it. For it an interface
+value converts implicitly to an interface its interface extends, as in C#, copying no object.
+
 ## Repository
 
 **D201. Documents and code are in English.**

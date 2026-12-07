@@ -280,6 +280,10 @@ and pass their runtime checks, and `cdc project --check` passes against their su
 - The guide to clean CΔ ([guide/README.md](guide/README.md)) (D290): every example a sample under
   `samples/` that the CI builds and runs, `libc-projected` among them, a part of libc imported with
   `Project` and annotation manifests and used as idiomatic CΔ.
+- What the guide's examples need (D291): `EnumerateLines` and `Split` into a span of `string`,
+  `Heap.C()`, `Heap.Page()` and `Heap.Arena()` ([std.md](std.md#stdheap)), and the conversion of
+  [interface values](language/generics-interfaces-delegates.md#2-as-a-value-dynamic-dispatch) to an
+  interface their interface extends.
 - Releases: the release workflow of
   [compiler/engineering.md](compiler/engineering.md#releases) (D277).
 
