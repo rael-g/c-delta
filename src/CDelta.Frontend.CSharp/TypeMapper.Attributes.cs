@@ -67,6 +67,8 @@ internal sealed partial class TypeMapper
             _structs.Add(definition, id);
         }
 
+        module.Structs[id.Index] = module.Structs[id.Index] with { Declaring = DeclaringOf(definition, false) };
+
         return id;
     }
 

@@ -117,6 +117,7 @@ internal sealed partial class TypeMapper(ModuleBuilder builder, Func<Location, S
             StructId copied = copier.StructNamed(CSharpFrontend.CNameOf(type))
                 ?? throw new UnsupportedConstructException("the type " + CSharpFrontend.CNameOf(type) + " is not in the declarations read from its headers", location);
             _structs.Add(type, copied);
+            builder.Module.Structs[copied.Index] = builder.Module.Structs[copied.Index] with { Namespace = NamespaceOf(type), Declaring = DeclaringOf(type, false) };
             return copied;
         }
 
@@ -230,7 +231,7 @@ internal sealed partial class TypeMapper(ModuleBuilder builder, Func<Location, S
             }
 
             var parameters = method.Parameters
-                .Select(parameter => new SigParam(Map(parameter.Type, location), ModeOf(parameter.RefKind)))
+                .Select(parameter => new SigParam(ParameterType(parameter, location), ModeOf(parameter.RefKind)))
                 .ToList();
             SigId sig = builder.Signature(CallConv.Default, parameters, ReferenceType(Map(method.ReturnType, location), method.RefKind), false, ModeOf(method.RefKind));
             if (HasDefaultBody(method))
@@ -481,6 +482,7 @@ internal sealed partial class TypeMapper(ModuleBuilder builder, Func<Location, S
             EnumId copied = copier.EnumNamed(CSharpFrontend.CNameOf(type))
                 ?? throw new UnsupportedConstructException("the type " + CSharpFrontend.CNameOf(type) + " is not in the declarations read from its headers", location);
             _enums.Add(type, copied);
+            builder.Module.Enums[copied.Index] = builder.Module.Enums[copied.Index] with { Namespace = NamespaceOf(type), Declaring = DeclaringOf(type, false) };
             return copied;
         }
 

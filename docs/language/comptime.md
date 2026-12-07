@@ -170,7 +170,7 @@ public readonly struct ArgumentInfo
 `Namespace` is empty for the global namespace and `Partial` is `true` for a type declared
 `partial`. `DeclaringType` is the type a nested type is declared in, and `null` for any other, so a
 [compilation hook](#compilation-hooks) writes the `partial` declarations that enclose a nested type
-it completes. `Location` is where the declaration's name is written, in the first file of a partial
+it completes. A type declared in a static class, such as one a C header imports into the class carrying `[Import]`, has that class as its `DeclaringType`, a `Struct` with no `Fields`. `Location` is where the declaration's name is written, in the first file of a partial
 type, and is empty for a type with no source, such as `int` or a constructed type.
 
 ```csharp

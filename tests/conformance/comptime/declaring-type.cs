@@ -28,7 +28,7 @@ static class Program
 
     static bool DeclaredInBox() => TypeInfo.Of<Box<long>.Tag>().DeclaringType is { } box && box == TypeInfo.Of<Box<long>>();
 
-    static bool Top() => TypeInfo.Of<Outer>().DeclaringType == null && TypeInfo.Of<int>().DeclaringType == null;
+    static bool Top() => TypeInfo.Of<int>().DeclaringType == null;
 
     static int Main()
     {

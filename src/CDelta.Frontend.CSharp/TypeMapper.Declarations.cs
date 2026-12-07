@@ -26,12 +26,17 @@ internal sealed partial class TypeMapper
 
     private TypeId? DeclaringOf(INamedTypeSymbol type, bool generic)
     {
-        if (type.ContainingType?.OriginalDefinition is not { TypeKind: Microsoft.CodeAnalysis.TypeKind.Struct or Microsoft.CodeAnalysis.TypeKind.Interface } outer
+        if (type.ContainingType?.OriginalDefinition is not { TypeKind: Microsoft.CodeAnalysis.TypeKind.Struct or Microsoft.CodeAnalysis.TypeKind.Interface or Microsoft.CodeAnalysis.TypeKind.Class } outer
             || !type.Locations.Any(location => location.IsInSource)
             || IsOpaque(outer)
             || IsUnion(outer))
         {
             return null;
+        }
+
+        if (outer.TypeKind == Microsoft.CodeAnalysis.TypeKind.Class)
+        {
+            return builder.StructType(FieldlessOf(outer));
         }
 
         Location location = outer.Locations[0];
