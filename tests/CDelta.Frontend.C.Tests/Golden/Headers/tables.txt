@@ -1,0 +1,34 @@
+module probe stage lowered
+
+package 0 "probe"
+
+cimport 1 {
+  header "tables.h"
+}
+
+#[ann.table(context=slice<u8> const bytes "context")]
+struct context_table layout c size 8 align 8 origin cheader(0, "context_table") @0:0:0 {
+  #[ann.slot(context=i64 0)]
+  notify: fn(ptr<void> nullable many, c.int) -> void @0
+}
+
+#[ann.table(object=slice<u8> const bytes "object")]
+struct object_table layout c size 8 align 8 origin cheader(0, "object_table") @0:0:0 {
+  #[ann.slot(object=i64 0)]
+  read: fn(ptr<void> nullable many) -> c.int @0
+}
+
+#[ann.table(self=slice<u8> const bytes "0")]
+struct plain_table layout c size 8 align 8 origin cheader(0, "plain_table") @0:0:0 {
+  #[ann.slot(self=i64 0)]
+  call: fn(c.int) -> c.int @0
+}
+
+#[ann.table(self=slice<u8> const bytes "self", size=slice<u8> const bytes "size")]
+struct self_table layout c size 24 align 8 origin cheader(0, "self_table") @0:0:0 {
+  #[ann.slot(self=i64 0)]
+  get: fn(ptr<struct self_table> nullable many) -> c.int @0
+  #[ann.slot(self=i64 0)]
+  put: fn(ptr<struct self_table> nullable many, c.int) -> void @8
+  size: c.ulong @16
+}

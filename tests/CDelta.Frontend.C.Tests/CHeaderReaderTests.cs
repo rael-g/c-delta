@@ -100,6 +100,27 @@ public sealed class CHeaderReaderTests
     }
 
     [Fact]
+    public void ReadsTheTableFormsAndNamesTheParameterOfEachSlot()
+    {
+        var manifest = new AnnotationManifest("tables.ann", "self_table ann.table(self: self, size: size)\ncontext_table ann.table(context: context)\nobject_table ann.table(object: object)\nplain_table ann.table(self: 0)\n", true);
+        var diagnostics = new DiagnosticBag();
+        CImportResult result = CHeaderReader.Read("probe", [new ImportRequest(["tables.h"], [], [], [])], new ReadOptions(Target, [], [Path.Combine(GoldenFile.RepositoryRoot(), "tests", "CDelta.Frontend.C.Tests", "Headers")], [], [manifest]), diagnostics);
+        Assert.False(diagnostics.HasError, string.Join("\n", diagnostics.Items.Select(i => i.Code + " " + string.Join(",", i.Notes.Select(n => n.Text)))));
+        string text = IrPrinter.Print(result.Module);
+        GoldenFile.AssertMatches(Path.Combine(GoldenFile.AreaPath("CDelta.Frontend.C.Tests", "Headers"), "tables.txt"), text);
+        Assert.Equal(text, IrPrinter.Print(IrParser.Parse(text).Module!));
+    }
+
+    [Fact]
+    public void ReportsATableThatNamesNoFormOrMoreThanOneAsCd6017()
+    {
+        var manifest = new AnnotationManifest("tables.ann", "self_table ann.table\ncontext_table ann.table(self: self, context: context)\nobject_table ann.table(object: object, size: missing)\n", true);
+        var diagnostics = new DiagnosticBag();
+        CHeaderReader.Read("probe", [new ImportRequest(["tables.h"], [], [], [])], new ReadOptions(Target, [], [Path.Combine(GoldenFile.RepositoryRoot(), "tests", "CDelta.Frontend.C.Tests", "Headers")], [], [manifest]), diagnostics);
+        Assert.Equal([1, 2, 3], diagnostics.Items.Where(item => item.Code == DiagnosticCode.CD6017).Select(item => item.Location.Line).Order());
+    }
+
+    [Fact]
     public void AcceptsAStringPrefixOfConstantsAsTheStatusType()
     {
         var manifest = new AnnotationManifest("prefixed.ann", "prefixed_call ann.status(type: \"OTHER_\", success: zero)\nprefixed_mixed ann.status(type: \"PFX_\", success: zero)\nprefixed_call.0 ann.out\n", true);

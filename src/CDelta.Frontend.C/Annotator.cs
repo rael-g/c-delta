@@ -42,6 +42,11 @@ internal sealed class Annotator(ModuleBuilder builder, DiagnosticBag diagnostics
     private const char CallbackSeparator = '.';
     private const string CallbackMark = "cb";
     private const string NullWord = "null";
+    private const string TableAnnotation = AnnotationVocabulary.Namespace + "table";
+    private const string SlotAnnotation = AnnotationVocabulary.Namespace + "slot";
+    private const string TableSelf = "self";
+    private const string TableContext = "context";
+    private const string TableObject = "object";
 
     private readonly Dictionary<Place, List<Applied>> _applied = [];
     private readonly HashSet<(string, int, int, string)> _reported = [];
@@ -203,6 +208,11 @@ internal sealed class Annotator(ModuleBuilder builder, DiagnosticBag diagnostics
             return;
         }
 
+        if (parsed.Name == TableAnnotation && !ApplyTable(pending, place, arguments))
+        {
+            return;
+        }
+
         if (!_applied.TryGetValue(place, out List<Applied>? list))
         {
             list = [];
@@ -218,6 +228,48 @@ internal sealed class Annotator(ModuleBuilder builder, DiagnosticBag diagnostics
 
         list.RemoveAll(item => item.Name == stored);
         list.Add(new Applied(stored, arguments, pending.Manifest, pending.Derived));
+    }
+
+    private bool ApplyTable(PendingAnnotation pending, Place place, List<(string? Name, ConstId Value)> arguments)
+    {
+        Module module = Module;
+        string[] forms = [TableSelf, TableContext, TableObject];
+        var given = arguments.Where(argument => Array.IndexOf(forms, argument.Name) >= 0).ToList();
+        if (given.Count != 1)
+        {
+            Report(pending, "the annotation " + pending.Annotation.Name + " names exactly one of " + string.Join(", ", forms));
+            return false;
+        }
+
+        string parameter = System.Text.Encoding.UTF8.GetString(module.Bytes[module.Constants[given[0].Value.Index].Bytes.Index]);
+        StructDecl declaration = module.Structs[place.Index];
+        string owner = module.Text(declaration.Key);
+        for (int i = 0; i < declaration.Fields.Count; i++)
+        {
+            FieldDecl field = module.Fields[declaration.Fields.Start + i];
+            TypeNode type = module.Types[field.Type.Index];
+            if (type.Kind != Ir.TypeKind.Fn)
+            {
+                continue;
+            }
+
+            int count = module.TypeLists[module.Sigs[type.A].Params.Index].Length;
+            _callbackNames.TryGetValue((owner, module.Text(field.Name)), out List<string>? names);
+            int index = int.TryParse(parameter, NumberStyles.None, CultureInfo.InvariantCulture, out int position) && position < count
+                ? position
+                : names?.IndexOf(parameter) ?? Enumerable.Range(0, count).FirstOrDefault(candidate => "p" + candidate == parameter, -1);
+            var fieldPlace = new Place(PlaceKind.Field, place.Index, i);
+            if (!_applied.TryGetValue(fieldPlace, out List<Applied>? list))
+            {
+                list = [];
+                _applied[fieldPlace] = list;
+            }
+
+            list.RemoveAll(item => item.Name == SlotAnnotation);
+            list.Add(new Applied(SlotAnnotation, [(given[0].Name, builder.IntConstant(builder.Primitive(Ir.TypeKind.I64), index))], pending.Manifest, pending.Derived));
+        }
+
+        return true;
     }
 
     private bool Resolve(PendingAnnotation pending, out Place place, out AnnotationTargets target, out List<string> siblings, out int callback)
