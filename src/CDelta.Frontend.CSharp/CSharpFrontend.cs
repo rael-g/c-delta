@@ -20,6 +20,7 @@ public sealed partial class CSharpFrontend : IBodyProvider
     private const string EntryPointAttribute = "cdelta.EntryPoint";
     private const string PanicHandlerAttribute = "cdelta.PanicHandler";
     private const string TestRootAttribute = "cdelta.Test";
+    private const string PanicsProperty = "Panics";
     private const string TestType = "CDelta.TestAttribute";
     private const string TestScopeType = "Std.TestScope";
     private static readonly (string Name, string Role)[] _testScopeRoles =
@@ -506,6 +507,12 @@ public sealed partial class CSharpFrontend : IBodyProvider
         if (IsStackTraceHidden(method) || IsStackTraceHidden(method.ContainingType))
         {
             Builder.AddMarkerAttribute(function, IrTypes.StackTraceHiddenAttribute);
+        }
+
+        if (method.GetAttributes().FirstOrDefault(item => item.AttributeClass?.ToDisplayString() == TestType) is { } test
+            && test.NamedArguments.FirstOrDefault(pair => pair.Key == PanicsProperty).Value.Value is string panics)
+        {
+            Builder.AddTextAttribute(function, IrTypes.TestPanicsAttribute, IrTypes.TestPanicsArgument, panics);
         }
 
         AttributeData? quota = method.GetAttributes().FirstOrDefault(item => item.AttributeClass?.ToDisplayString() == "CDelta.ComptimeQuotaAttribute");

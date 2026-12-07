@@ -33,6 +33,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
 
     private readonly List<string> _generated = [];
     private readonly List<string> _tests = [];
+    private readonly Dictionary<string, string> _testPanics = [];
     private readonly Dictionary<string, string> _surfaces = new(StringComparer.Ordinal);
     private readonly StageTimes _times = new();
     private string? _symbols;
@@ -41,6 +42,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
     {
         _generated.Clear();
         _tests.Clear();
+        _testPanics.Clear();
         _surfaces.Clear();
         _symbols = null;
         _times.Restart(options.LoadTime);
@@ -49,7 +51,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
         try
         {
             string? output = Run(options, diagnostics, messages);
-            return Timed(options, Finish(diagnostics, messages, output) with { GeneratedC = [.. _generated], Tests = [.. _tests], Symbols = _symbols, Surfaces = new Dictionary<string, string>(_surfaces) });
+            return Timed(options, Finish(diagnostics, messages, output) with { GeneratedC = [.. _generated], Tests = [.. _tests], TestPanics = new Dictionary<string, string>(_testPanics), Symbols = _symbols, Surfaces = new Dictionary<string, string>(_surfaces) });
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
@@ -292,6 +294,13 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
                 .Where(function => RootsPass.HasAttribute(final, function, RootsPass.TestAttribute))
                 .Select(function => final.Text(function.Name))
                 .Order(StringComparer.Ordinal));
+            foreach (FunctionDecl function in final.Functions.Where(function => RootsPass.HasAttribute(final, function, RootsPass.TestAttribute)))
+            {
+                if (IrTypes.TestPanicsOf(final, function) is { } panics)
+                {
+                    _testPanics[final.Text(function.Name)] = panics;
+                }
+            }
         }
 
         return Native(options, linksLibC, diagnostics, toolchain, final, target, mode, intermediate, packageName, includeDirectories, messages, plan, packaged);

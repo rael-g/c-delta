@@ -20,6 +20,10 @@ public static class IrTypes
 
     public const string StackTraceHiddenAttribute = "cdelta.StackTraceHidden";
 
+    public const string TestPanicsAttribute = "cdelta.TestPanics";
+
+    public const string TestPanicsArgument = "text";
+
     public const string ComptimeQuotaAttribute = "cdelta.ComptimeQuota";
 
     public const string ComptimeQuotaArgument = "branches";
@@ -61,6 +65,20 @@ public static class IrTypes
 
     public static int? ComptimeQuotaOf(Module module, FunctionDecl function) =>
         IntegerArgument(module, function, ComptimeQuotaAttribute, ComptimeQuotaArgument);
+
+    public static string? TestPanicsOf(Module module, FunctionDecl function)
+    {
+        for (int i = 0; i < function.Attributes.Count; i++)
+        {
+            AttributeNode attribute = module.Attributes[function.Attributes.Start + i];
+            if (module.Text(attribute.Name) == TestPanicsAttribute && attribute.Args.Count == 1)
+            {
+                return System.Text.Encoding.UTF8.GetString(module.Bytes[module.Constants[module.AttributeArgs[attribute.Args.Start].Value.Index].Bytes.Index]);
+            }
+        }
+
+        return null;
+    }
 
     private static int? IntegerArgument(Module module, FunctionDecl function, string name, string argumentName)
     {

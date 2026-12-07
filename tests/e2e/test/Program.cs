@@ -59,5 +59,14 @@ static class Program
         Say("written before panicking"u8);
         throw Panic("boom"u8);
     }
+
+    [Test(Panics = "oom")]
+    static void PanicsAsExpected() => throw Panic("boom"u8);
+
+    [Test(Panics = "absent")]
+    static void PanicsWithOtherText() => throw Panic("boom"u8);
+
+    [Test(Panics = "boom")]
+    static void DoesNotPanic() => Say("written without panicking"u8);
 #endif
 }

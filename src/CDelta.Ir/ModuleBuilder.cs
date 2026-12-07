@@ -476,6 +476,12 @@ public sealed class ModuleBuilder(Module module)
             Attributes = AppendAttribute(Module.Functions[id.Index].Attributes, name, [(argument, IntConstant(Primitive(TypeKind.I32), value))]),
         };
 
+    public void AddTextAttribute(FunctionId id, string name, string argument, string value) =>
+        Module.Functions[id.Index] = Module.Functions[id.Index] with
+        {
+            Attributes = AppendAttribute(Module.Functions[id.Index].Attributes, name, [(argument, TextConstant(value))]),
+        };
+
     public void AddMarkerAttribute(FunctionId id, string name) =>
         Module.Functions[id.Index] = Module.Functions[id.Index] with
         {

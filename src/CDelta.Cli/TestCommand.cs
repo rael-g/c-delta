@@ -8,6 +8,7 @@ internal static class TestCommand
 {
     private const int Success = 0;
     private const int Failure = 1;
+    private const string PanicPrefix = "panic: ";
     private const string RunOption = "--run";
     private const string NativeTarget = "native";
     private const string UnixShell = "/bin/sh";
@@ -43,7 +44,8 @@ internal static class TestCommand
                 directory,
                 [.. result.Tests.Where(name => filter is null || name.Contains(filter, StringComparison.Ordinal))],
                 command,
-                Program.Resolver(runner, result.Symbols, executable));
+                Program.Resolver(runner, result.Symbols, executable),
+                result.TestPanics);
         }
         finally
         {
@@ -51,14 +53,14 @@ internal static class TestCommand
         }
     }
 
-    private static int Report(string executable, string directory, List<string> tests, string? command, StackResolver resolver)
+    private static int Report(string executable, string directory, List<string> tests, string? command, StackResolver resolver, IReadOnlyDictionary<string, string> panics)
     {
         int passed = 0;
         int failed = 0;
         foreach (string test in command is null ? [] : tests)
         {
             (int status, string written) = Start(command!, executable, directory, test);
-            if (status == Success)
+            if (panics.TryGetValue(test, out string? expected) ? Panicked(written, expected) : status == Success)
             {
                 passed++;
                 Console.Out.WriteLine("ok " + test);
@@ -75,6 +77,11 @@ internal static class TestCommand
         Console.Out.WriteLine(passed + " passed, " + failed + " failed" + (skipped > 0 ? ", " + skipped + " not run" : string.Empty));
         return failed == 0 && skipped == 0 ? Success : Failure;
     }
+
+    private static bool Panicked(string written, string expected) =>
+        written.Replace("\r\n", "\n", StringComparison.Ordinal)
+            .Split('\n')
+            .Any(line => line.StartsWith(PanicPrefix, StringComparison.Ordinal) && line.Contains(expected, StringComparison.Ordinal));
 
     private static (int Status, string Written) Start(string command, string executable, string directory, string test)
     {

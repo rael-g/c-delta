@@ -22,14 +22,18 @@ assertion failed: expected a value other than 5
 assertion failed: expected null, got 9
 assertion failed: expected left, got right
 error: Failed
+fail Sample.Program.DoesNotPanic
+written without panicking
 fail Sample.Program.Panics
 written before panicking
+ok Sample.Program.PanicsAsExpected
+fail Sample.Program.PanicsWithOtherText
 ok Sample.Program.Parsing.Counts
 fail Sample.Program.Parsing.Fails
 written before failing
 error: Number
 ok Sample.Program.Parsing.Passes
-3 passed, 5 failed
+4 passed, 7 failed
 END
 grep -q '^panic: boom' "$work/all"
 grep -q "Asserts.cs:$(grep -n 'Assert.Ok(Fails()).Try' Asserts.cs | cut -d: -f1)" "$work/all"
@@ -41,7 +45,7 @@ for target in aarch64-linux-gnu x86_64-windows-gnu; do
     set -e
     test "$status" = 1
     grep -qE '^ #0 .*Program\.cs:[0-9]+ in Sample\.Program\.Panics' "$work/$target"
-    grep -q '^3 passed, 5 failed' "$work/$target"
+    grep -q '^4 passed, 7 failed' "$work/$target"
 done
 
 $CDC test test.csproj --filter Parsing.Pass > "$work/one"
@@ -80,7 +84,10 @@ $CDC build "$work/project/test.csproj" -o "$work/runner"
 
 "$work/runner" --list > "$work/names"
 diff - "$work/names" <<'END'
+Sample.Program.DoesNotPanic
 Sample.Program.Panics
+Sample.Program.PanicsAsExpected
+Sample.Program.PanicsWithOtherText
 Sample.Program.Parsing.Counts
 Sample.Program.Parsing.Fails
 Sample.Program.Parsing.Passes
