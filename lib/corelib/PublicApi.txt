@@ -443,6 +443,7 @@ public readonly System.ReadOnlySpan<CDelta.AttributeInfo> CDelta.TypeInfo.Attrib
 public readonly System.ReadOnlySpan<CDelta.EnumMemberInfo> CDelta.TypeInfo.Members
 public readonly System.ReadOnlySpan<CDelta.FieldInfo> CDelta.TypeInfo.Fields
 public readonly System.ReadOnlySpan<CDelta.InputInfo> CDelta.Compilation.Inputs
+public readonly System.ReadOnlySpan<CDelta.MethodInfo> CDelta.TypeInfo.GenericMethods
 public readonly System.ReadOnlySpan<CDelta.MethodInfo> CDelta.TypeInfo.Methods
 public readonly System.ReadOnlySpan<CDelta.ParameterInfo> CDelta.MethodInfo.Parameters
 public readonly System.ReadOnlySpan<CDelta.TypeInfo> CDelta.Compilation.Types

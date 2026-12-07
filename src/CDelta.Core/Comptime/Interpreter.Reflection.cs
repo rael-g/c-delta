@@ -82,6 +82,8 @@ internal sealed partial class Interpreter
                 return Described(result, MembersOf(type, result));
             case IrTyper.TypeInfoMethodsIntrinsic:
                 return Described(result, MethodsOf(type, result));
+            case IrTyper.TypeInfoGenericMethodsIntrinsic:
+                return Described(result, MethodItems(type, result, _host.GenericMethodsOf(type).Select(method => (UnboundIndex, method))));
             case IrTyper.TypeInfoAttributesIntrinsic:
                 return Attributed(result, AttributesOfType(node));
             case IrTyper.TypeInfoTypeArgumentsIntrinsic:

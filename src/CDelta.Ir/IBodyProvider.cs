@@ -10,6 +10,10 @@ public interface IBodyProvider
 
     ImmutableArray<FunctionId> Methods(InterfaceId contract) => [];
 
+    ImmutableArray<FunctionId> GenericMethods(StructId structure) => [];
+
+    ImmutableArray<FunctionId> GenericMethods(InterfaceId contract) => [];
+
     bool HasErrors(FunctionId function) => false;
 
     ImmutableArray<Reference> References(StructId structure) => [];

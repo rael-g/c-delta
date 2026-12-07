@@ -50,6 +50,9 @@ public readonly struct TypeInfo
     /// <summary>The methods declared in the type, of every visibility; constructors, operators and generic methods are not listed.</summary>
     public readonly ReadOnlySpan<MethodInfo> Methods;
 
+    /// <summary>The generic methods declared in the type, listed apart so a hook can refuse them; <c>As</c> on one is an error.</summary>
+    public readonly ReadOnlySpan<MethodInfo> GenericMethods;
+
     /// <summary>The type arguments of a constructed generic struct, nullable or span.</summary>
     public readonly ReadOnlySpan<TypeInfo> TypeArguments;
 

@@ -12,6 +12,7 @@ public sealed partial class Instantiator
 
     private readonly Dictionary<StructId, List<(FunctionId Source, ReflectedMethod Method)>> _methods = [];
     private readonly Dictionary<InterfaceId, List<ReflectedMethod>> _interfaceMethods = [];
+    private readonly Dictionary<TypeId, List<ReflectedMethod>> _genericMethods = [];
     private readonly Dictionary<string, FunctionId> _bound = [];
     private readonly List<(FunctionId Source, IReadOnlyList<TypeId> Arguments)> _implementing = [];
     private readonly HashSet<SourceSpan> _unbound = [];
@@ -36,6 +37,30 @@ public sealed partial class Instantiator
             _interfaceMethods.Add(contract, known);
         }
 
+        return known;
+    }
+
+    IReadOnlyList<ReflectedMethod> IComptimeHost.GenericMethodsOf(TypeId type)
+    {
+        _reflections++;
+        if (_genericMethods.TryGetValue(type, out List<ReflectedMethod>? known))
+        {
+            return known;
+        }
+
+        TypeNode node = _destination.Types[type.Index];
+        known = [];
+        if (node.Kind == TypeKind.Struct && _remap.Origin(new StructId(node.A)) is { } structure)
+        {
+            IReadOnlyList<TypeId> arguments = ((IComptimeHost)this).TypeArgumentsOf(new StructId(node.A));
+            known.AddRange(_provider.GenericMethods(structure).Select(method => Reflect(method, arguments)));
+        }
+        else if (node.Kind == TypeKind.Interface && _remap.InterfaceInstances.TryGetValue(new InterfaceId(node.A), out (InterfaceId Source, IReadOnlyList<TypeId> Arguments) contract))
+        {
+            known.AddRange(_provider.GenericMethods(contract.Source).Select(method => Reflect(method, contract.Arguments)));
+        }
+
+        _genericMethods.Add(type, known);
         return known;
     }
 
@@ -119,9 +144,10 @@ public sealed partial class Instantiator
         FunctionDecl declaration = _source.Functions[method.Index];
         Dictionary<int, TypeId>? saved = _remap.Bindings;
         var bindings = new Dictionary<int, TypeId>();
-        for (int i = 0; i < Math.Min(declaration.TypeParams.Count, typeArguments.Count); i++)
+        for (int i = 0; i < declaration.TypeParams.Count; i++)
         {
-            bindings[_source.TypeParams[declaration.TypeParams.Start + i].Index] = typeArguments[i];
+            StringId parameter = _source.TypeParams[declaration.TypeParams.Start + i];
+            bindings[parameter.Index] = i < typeArguments.Count ? typeArguments[i] : _builder.Unknown(_source.Text(parameter));
         }
 
         _remap.Bindings = bindings;

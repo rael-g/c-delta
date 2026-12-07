@@ -258,9 +258,17 @@ public sealed partial class CSharpFrontend : IBodyProvider
 
     internal void ReserveSymbol() => _symbols.Add(null!);
 
-    public ImmutableArray<FunctionId> Methods(StructId structure)
+    public ImmutableArray<FunctionId> Methods(StructId structure) => DeclaredMethods(_types.SymbolOf(structure), false, true);
+
+    public ImmutableArray<FunctionId> Methods(InterfaceId contract) => DeclaredMethods(_types.SymbolOf(contract), false, false);
+
+    public ImmutableArray<FunctionId> GenericMethods(StructId structure) => DeclaredMethods(_types.SymbolOf(structure), true, true);
+
+    public ImmutableArray<FunctionId> GenericMethods(InterfaceId contract) => DeclaredMethods(_types.SymbolOf(contract), true, false);
+
+    private ImmutableArray<FunctionId> DeclaredMethods(INamedTypeSymbol? type, bool generic, bool explicitImplementations)
     {
-        if (_types.SymbolOf(structure) is not { } type || !type.Locations.Any(location => location.IsInSource))
+        if (type is null || !type.Locations.Any(location => location.IsInSource))
         {
             return [];
         }
@@ -268,22 +276,8 @@ public sealed partial class CSharpFrontend : IBodyProvider
         return
         [
             .. type.GetMembers().OfType<IMethodSymbol>()
-                .Where(method => method is { MethodKind: MethodKind.Ordinary or MethodKind.ExplicitInterfaceImplementation, IsGenericMethod: false, IsImplicitlyDeclared: false })
-                .Select(method => Declare(method, [])),
-        ];
-    }
-
-    public ImmutableArray<FunctionId> Methods(InterfaceId contract)
-    {
-        if (_types.SymbolOf(contract) is not { } type || !type.Locations.Any(location => location.IsInSource))
-        {
-            return [];
-        }
-
-        return
-        [
-            .. type.GetMembers().OfType<IMethodSymbol>()
-                .Where(method => method is { MethodKind: MethodKind.Ordinary, IsGenericMethod: false, IsImplicitlyDeclared: false })
+                .Where(method => method.IsGenericMethod == generic && !method.IsImplicitlyDeclared
+                    && (method.MethodKind == MethodKind.Ordinary || explicitImplementations && method.MethodKind == MethodKind.ExplicitInterfaceImplementation))
                 .Select(method => Declare(method, [])),
         ];
     }
