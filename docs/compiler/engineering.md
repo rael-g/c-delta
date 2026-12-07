@@ -259,6 +259,23 @@ level runs the script, and writes the short report to the summary of the run.
 The report gives, besides the totals, a table per module: per project of the compiler, and per
 namespace of each package of CΔ code, so the least tested area is visible at a glance.
 
+## Design against the code
+
+The documents describe the design, so they may state what is not built yet. `eng/design.sh` tells
+which parts of them are not yet real, never the documents themselves:
+
+- Structured parts are compared with the code: the signatures of the std and the corelib with their
+  public API, the commands of `cdc` with what it accepts, the projection options, the annotations
+  and the attributes with what the compiler reads, and each diagnostic with a conformance case that
+  reports it.
+- Normative tables of behaviour, such as illegal behavior, panic messages and output formats, are
+  traced to tests: each row is named by a test that checks it, through its message or the anchor of
+  its section, and a row no test names is not yet real.
+
+The script lists every item that is designed and not built, with the milestone of the roadmap it
+belongs to, and fails only for an item of a milestone already accepted, so a milestone is accepted
+with nothing it promised left unbuilt.
+
 ## CI
 
 Checks run at three levels, each a superset of the one before, so a commit costs seconds and the

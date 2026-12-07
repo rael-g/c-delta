@@ -1301,6 +1301,14 @@ reused, and records where each block was allocated, so a misuse is a panic at th
 or at `Dispose`, and a leak names its allocation. `StackTrace.Capture` joins the corelib for it
 ([std.md](std.md#debug-allocator)).
 
+**D287. A script tells which part of the design is not built yet.** Documents written before the
+code never go stale, but they may describe a future, and a promise of an accepted milestone can stay
+without code, as the debug allocator's did. Marking the documents would go stale in turn, so
+`eng/design.sh` compares their structured parts with the code and traces their normative tables to
+tests, lists what is designed and not built with its milestone, and fails for an accepted
+milestone; the generated reference stays the answer to what exists. It is built in M11
+([compiler/engineering.md](compiler/engineering.md#design-against-the-code)).
+
 ## Repository
 
 **D201. Documents and code are in English.**

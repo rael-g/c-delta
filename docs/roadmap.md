@@ -326,15 +326,18 @@ by its own use, and before 1.0 because until then the rules of edition `1` may s
 
 - The measures of the implementation taken on the whole tree, and the decision that fixes their
   thresholds.
+- `eng/design.sh`, which lists what the documents design and the code does not build yet, and its
+  first run over M0 to M10 ([compiler/engineering.md](compiler/engineering.md#design-against-the-code))
+  (D287).
 - Coverage at its targets: 90% of lines for the std and the corelib, 80% for the compiler
   ([compiler/engineering.md](compiler/engineering.md#coverage)) (D285).
 - The review, layer by layer, each finding ended as a refactoring, a design change, an accepted
   decision or a removal.
 
 Accepted when: every layer has been reviewed and every finding has ended in a commit or a decision;
-the thresholds run in CI and pass; coverage meets its targets; the conformance suite, the golden
-files and the C of the self-built compiler are unchanged except where a decision of the review
-changed them, each change with its tests.
+the thresholds run in CI and pass; coverage meets its targets; `eng/design.sh` lists nothing of M0
+to M11; the conformance suite, the golden files and the C of the self-built compiler are unchanged
+except where a decision of the review changed them, each change with its tests.
 
 ## M12: Extras
 
