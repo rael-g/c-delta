@@ -723,13 +723,14 @@ Annotations come from three sources:
 An annotation sits on a function, which covers its return, on a parameter, on a field or on a type.
 Its arguments are named constants, never positional: a parameter or field as a string of its name,
 or as an integer of its zero-based position when it has no name; a function as a function reference;
-an enum as its type; a member as its value; a null pointer as `null`; and a word of the table, such
-as `always`, `next` or `nonzero`, as a string. In a doc tag or a manifest, names and words are
-written bare and a string that is a value of its own, such as the prefix `type` of `ann.status`, in
-double quotes (`ann.status(type: "Z_", success: zero)`). Only `success` of `ann.status` may be given
-more than once, and its values form a list. Only what the declaration's types do not say is
-annotated: `const` already says a pointer is read only, and an attribute the source language has,
-such as `warn_unused_result`, is read from it.
+an enum as its type; a member as its value; a number as its integer or floating literal, so
+`ann.default(value: 0.5)`; a null pointer as `null`; and a word of the table, such as `always`,
+`next` or `nonzero`, as a string. In a doc tag or a manifest, names and words are written bare and a
+string that is a value of its own, such as the prefix `type` of `ann.status`, in double quotes
+(`ann.status(type: "Z_", success: zero)`). Only `success` of `ann.status` may be given more than
+once, and its values form a list. Only what the declaration's types do not say is annotated: `const`
+already says a pointer is read only, and an attribute the source language has, such as
+`warn_unused_result`, is read from it.
 
 | Annotation | On | Fact | In C# |
 |---|---|---|---|

@@ -264,7 +264,10 @@ Nothing is downloaded without that command.
 
 `gcc` builds only for the host and takes no target flag. `native` resolves to the host's
 architecture and OS from the .NET runtime; on Linux the ABI is `musl` when a file matching
-`/lib/ld-musl-*` exists, `gnu` otherwise; on Windows `gnu`.
+`/lib/ld-musl-*` exists, `gnu` otherwise; on Windows `gnu`. With `zig`, `native` is passed as `-target native`, so the program links
+against the host's C library, its glibc version included, as the libraries built on the host do.
+The ABI of a Linux triple may name a glibc version, `x86_64-linux-gnu.2.34`, which `zig` receives
+as written and which selects the same target as `x86_64-linux-gnu` everywhere else.
 
 ### Target tiers
 
