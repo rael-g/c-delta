@@ -17,6 +17,8 @@ public interface IComptimeHost
 
     IReadOnlyList<ReflectedMethod> MethodsOf(StructId structure);
 
+    IReadOnlyList<TypeId> InterfaceArgumentsOf(InterfaceId contract) => [];
+
     IReadOnlyList<TypeId> InterfacesOf(TypeId type) => [];
 
     IReadOnlyList<ReflectedMethod> GenericMethodsOf(TypeId type) => [];

@@ -45,6 +45,8 @@ static class Program
         var wrapper = TypeInfo.Of<Wrapper<short>>().Interfaces;
         if (wrapper.Length != 1 || wrapper[0] != TypeInfo.Of<ISecond<short>>()) return -5;
         if (TypeInfo.Of<Nothing>().Interfaces.Length != 0 || TypeInfo.Of<IFirst>().Interfaces.Length != 0) return -6;
+        if (impl[1].TypeArguments.Length != 1 || impl[1].TypeArguments[0] != TypeInfo.Of<long>()) return -7;
+        if (both[0].TypeArguments[0] != TypeInfo.Of<int>() || impl[0].TypeArguments.Length != 0) return -8;
         return 42;
     }
 

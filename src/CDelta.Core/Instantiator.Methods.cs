@@ -40,6 +40,12 @@ public sealed partial class Instantiator
         return known;
     }
 
+    IReadOnlyList<TypeId> IComptimeHost.InterfaceArgumentsOf(InterfaceId contract)
+    {
+        _reflections++;
+        return _remap.InterfaceInstances.TryGetValue(contract, out (InterfaceId Source, IReadOnlyList<TypeId> Arguments) origin) ? origin.Arguments : [];
+    }
+
     IReadOnlyList<TypeId> IComptimeHost.InterfacesOf(TypeId type)
     {
         _reflections++;

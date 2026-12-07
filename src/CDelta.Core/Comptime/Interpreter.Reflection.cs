@@ -551,7 +551,8 @@ internal sealed partial class Interpreter
     {
         TypeKind.Struct => _host.TypeArgumentsOf(new StructId(node.A)),
         TypeKind.Slice or TypeKind.Optional => [new TypeId(node.A)],
-        TypeKind.Result or TypeKind.Closure or TypeKind.Interface or TypeKind.Dyn or TypeKind.Union =>
+        TypeKind.Interface => _host.InterfaceArgumentsOf(new InterfaceId(node.A)),
+        TypeKind.Result or TypeKind.Closure or TypeKind.Dyn or TypeKind.Union =>
             throw new ComptimeError(DiagnosticCode.CD4010, NoSuchMember, span),
         _ => [],
     };
