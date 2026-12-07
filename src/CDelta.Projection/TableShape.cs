@@ -1,0 +1,22 @@
+namespace CDelta.Projection;
+
+public sealed class TableShape
+{
+    public required string Key { get; init; }
+
+    public required TableForm Form { get; init; }
+
+    public required string SizeField { get; init; }
+
+    public List<SlotShape> Slots { get; } = [];
+
+    public required string Name { get; init; }
+
+    public string InterfaceName => "I" + Name;
+
+    public string BridgeName => Name + "Bridge";
+
+    public string SlotsName => Name + "Slots";
+
+    public string TablesName => Name + "Tables";
+}

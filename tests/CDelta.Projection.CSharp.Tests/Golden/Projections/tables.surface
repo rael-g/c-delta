@@ -1,0 +1,26 @@
+class Api
+  Run(IEmitter table, int count) -> void
+  Default() -> IMeter
+  Make(out IMeter result) -> void
+  Use(IMeter meter) -> int
+  Total(ISource source, int count) -> int
+interface IEmitter
+  Emit(int arg1, bool arg2) -> void
+interface IMeter
+  Count() -> int
+  Reset() -> Result<int, StatusError>
+  Label(CString arg1) -> void
+  Tick(int arg1) -> void
+interface ISource
+  Read() -> int
+  Seek(int arg1) -> int
+enum Status
+  Ok = 0
+  Fail = 1
+  Busy = 2
+enum StatusError
+  Fail = 1
+  Busy = 2
+  Unknown = 3
+skip data_table: ann.table
+skip stray_table: ann.table

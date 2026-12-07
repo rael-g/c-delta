@@ -154,5 +154,33 @@ internal static class Fixtures
         }
         """);
 
-    public static readonly Fixture[] All = [Zlib, Sqlite, Vulkan, Forms, Mapped];
+    public static readonly Fixture Tables = new(
+        "tables",
+        "Tables",
+        ["tables.h"],
+        [],
+        """
+        meter_table ann.table(self: self, size: size)
+        meter_table.reset.previous ann.out
+        meter_table.label.text ann.text
+        meter_table.tick ann.optional
+        meter_table.internal ann.hidden
+        emitter_table ann.table(context: context)
+        data_table ann.table(self: self)
+        stray_table ann.table(self: self)
+        emitter_table.emit.urgent ann.bool
+        source_table ann.table(object: object)
+        slot_status ann.status(type: slot_status, success: SLOT_OK)
+        meter_make.result ann.out
+        emitter_run.context ann.context(callback: table, index: 0, scope: call)
+        """,
+        """
+        prefix meter_ emitter_ source_ slot_ SLOT_
+        name meter_table Meter
+        name emitter_table Emitter
+        name source_table Source
+        """,
+        [Path.Combine(GoldenFile.RepositoryRoot(), "tests", "CDelta.Projection.Tests", "Headers")]);
+
+    public static readonly Fixture[] All = [Zlib, Sqlite, Vulkan, Forms, Mapped, Tables];
 }

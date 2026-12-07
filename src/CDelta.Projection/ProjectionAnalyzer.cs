@@ -41,6 +41,7 @@ public static class ProjectionAnalyzer
         {
             CollectReachable();
             FindOwners();
+            FindTables();
             foreach (string key in _functionKeys)
             {
                 analysis.Functions.Add(Shape(module.Functions[module.FunctionsByKey[key].Index], key));
@@ -219,6 +220,238 @@ public static class ProjectionAnalyzer
             return list;
         }
 
+        private int TableOfPointer(TypeId type)
+        {
+            TypeNode node = module.Types[type.Index];
+            if (node.Kind != TypeKind.Ptr || module.Types[node.A].Kind != TypeKind.Struct)
+            {
+                return -1;
+            }
+
+            StructDecl pointee = module.Structs[module.Types[node.A].A];
+            int direct = analysis.TableOf(module.Text(pointee.Key));
+            if (direct >= 0)
+            {
+                return analysis.Tables[direct].Form == TableForm.Object ? -1 : direct;
+            }
+
+            if (pointee.Fields.Count == 0 || module.Types[module.Fields[pointee.Fields.Start].Type.Index] is not { Kind: TypeKind.Ptr } first || module.Types[first.A].Kind != TypeKind.Struct)
+            {
+                return -1;
+            }
+
+            int held = analysis.TableOf(module.Text(module.Structs[module.Types[first.A].A].Key));
+            return held >= 0 && analysis.Tables[held].Form == TableForm.Object ? held : -1;
+        }
+
+        private void FindTables()
+        {
+            foreach (string key in KeptKeys(module.StructsByKey.Keys, only))
+            {
+                StructDecl declaration = module.Structs[module.StructsByKey[key].Index];
+                if (!new AnnotationSet(module, declaration.Attributes).Has("ann.table"))
+                {
+                    continue;
+                }
+
+                if (options.Skip.Contains(key))
+                {
+                    analysis.Refusals.Add(new Refusal(key, ReasonSkip));
+                    continue;
+                }
+
+                if (BuildTable(key, declaration) is { } table)
+                {
+                    analysis.Tables.Add(table);
+                }
+                else
+                {
+                    analysis.Refusals.Add(new Refusal(key, ReasonTable));
+                }
+            }
+        }
+
+        private TableShape? BuildTable(string key, StructDecl declaration)
+        {
+            var attributes = new AnnotationSet(module, declaration.Attributes);
+            (string Argument, TableForm Form)[] forms = [("self", TableForm.Self), ("context", TableForm.Context), ("object", TableForm.Object)];
+            int chosen = Array.FindIndex(forms, form => attributes.Argument("ann.table", form.Argument) is not null);
+            if (chosen < 0)
+            {
+                return null;
+            }
+
+            string sizeField = string.Empty;
+            if (attributes.Argument("ann.table", "size") is { } size)
+            {
+                sizeField = size.Kind == ConstKind.Bytes
+                    ? System.Text.Encoding.UTF8.GetString(module.Bytes[size.Bytes.Index])
+                    : size.Kind == ConstKind.Int && size.Value >= 0 && size.Value < declaration.Fields.Count ? module.Text(module.Fields[declaration.Fields.Start + (int)size.Value].Name) : string.Empty;
+            }
+
+            var table = new TableShape
+            {
+                Key = key,
+                Form = forms[chosen].Form,
+                SizeField = sizeField,
+                Name = analysis.TypeName(key),
+            };
+            for (int i = 0; i < declaration.Fields.Count; i++)
+            {
+                FieldDecl field = module.Fields[declaration.Fields.Start + i];
+                var set = new AnnotationSet(module, field.Attributes);
+                string name = module.Text(field.Name);
+                if (name == sizeField || set.Has("ann.hidden") || set.Has("ann.context"))
+                {
+                    continue;
+                }
+
+                if (module.Types[field.Type.Index].Kind != TypeKind.Fn || BuildSlot(table, key, field, set, forms[chosen].Argument) is not { } slot)
+                {
+                    return null;
+                }
+
+                table.Slots.Add(slot);
+            }
+
+            return table;
+        }
+
+        private SlotShape? BuildSlot(TableShape table, string key, FieldDecl field, AnnotationSet fieldSet, string formArgument)
+        {
+            string name = module.Text(field.Name);
+            SigNode sig = module.Sigs[module.Types[field.Type.Index].A];
+            int[] encoded = module.TypeLists[sig.Params.Index];
+            int objectIndex = (int)(fieldSet.Integer("ann.slot", formArgument) ?? -1);
+            if (objectIndex < 0 || objectIndex >= encoded.Length || module.Types[SigParam.Decode(encoded[objectIndex]).Type.Index].Kind != TypeKind.Ptr)
+            {
+                return null;
+            }
+
+            var shape = new FunctionShape
+            {
+                Function = default,
+                RawReturn = sig.Return,
+                Key = key + "." + name,
+                Refusal = string.Empty,
+                Receiver = FunctionShape.None,
+                Status = FunctionShape.None,
+                ReturnOwner = FunctionShape.None,
+                ReturnEnumKey = string.Empty,
+                ReturnTable = FunctionShape.None,
+                Params = [],
+                Successes = [],
+                EnumerateCount = FunctionShape.None,
+                EnumerateItems = FunctionShape.None,
+            };
+            for (int i = 0; i < encoded.Length; i++)
+            {
+                TypeId type = SigParam.Decode(encoded[i]).Type;
+                var item = new ParamShape
+                {
+                    Index = i,
+                    Name = "arg" + i.ToString(CultureInfo.InvariantCulture),
+                    Type = type,
+                    Owner = ParamShape.None,
+                    Count = ParamShape.None,
+                    Written = ParamShape.None,
+                    EnumKey = string.Empty,
+                    Context = ParamShape.None,
+                    Callback = ParamShape.None,
+                    Stop = string.Empty,
+                    Typedef = string.Empty,
+                    TagField = string.Empty,
+                    Table = ParamShape.None,
+                };
+                if (!ShapeSlotParam(new AnnotationSet(module, field.Attributes, i), i == objectIndex, ref item))
+                {
+                    return null;
+                }
+
+                shape.Params.Add(item);
+            }
+
+            TypeNode returned = module.Types[sig.Return.Index];
+            if (returned.Kind is TypeKind.Ptr or TypeKind.Fn or TypeKind.Array)
+            {
+                return null;
+            }
+
+            Reach(sig.Return);
+
+            int status = StatusOf(sig.Return, new AnnotationSet(module, IdRange.Empty), ref shape);
+            if (status >= 0)
+            {
+                shape.Return = ReturnRole.Status;
+                shape.Status = status;
+            }
+            else
+            {
+                shape.Return = returned.Kind is TypeKind.Void or TypeKind.NoReturn ? ReturnRole.Void : ReturnRole.Plain;
+            }
+
+            return new SlotShape
+            {
+                Field = name,
+                Method = analysis.SlotName(table.Key, name),
+                Type = field.Type,
+                ObjectIndex = objectIndex,
+                Optional = fieldSet.Has("ann.optional"),
+                Shape = shape,
+            };
+        }
+
+        private bool ShapeSlotParam(AnnotationSet set, bool isObject, ref ParamShape item)
+        {
+            TypeNode node = module.Types[item.Type.Index];
+            item.Optional = set.Has("ann.optional");
+            Reach(item.Type);
+            foreach (string name in new[] { "ann.enum", "ann.flags" })
+            {
+                if (set.TypeArgument(name, "type") is { } annotated)
+                {
+                    Reach(annotated);
+                }
+            }
+
+            if (isObject)
+            {
+                item.Role = ParamRole.Object;
+                return true;
+            }
+
+            if (set.Has("ann.out") && node.Kind == TypeKind.Ptr)
+            {
+                item.Role = ParamRole.Out;
+                return ElementRefusal(new TypeId(node.A), false) is null;
+            }
+
+            if (set.Has("ann.text") && node.Kind == TypeKind.Ptr)
+            {
+                item.Role = ParamRole.Text;
+                return ElementRefusal(new TypeId(node.A), true) is null && module.Types[node.A].Kind != TypeKind.Void && (set.Integer("ann.text", "depth") ?? 0) == 0;
+            }
+
+            if (IsPointerLike(item.Type))
+            {
+                return false;
+            }
+
+            item.Role = ParamRole.Plain;
+            item.Bool = set.Has("ann.bool");
+            if (set.TypeArgument("ann.enum", "type") is { } enumType)
+            {
+                item.EnumKey = EnumKeyOf(enumType);
+            }
+            else if (set.TypeArgument("ann.flags", "type") is { } flagsType)
+            {
+                item.EnumKey = EnumKeyOf(flagsType);
+                item.EnumFlags = true;
+            }
+
+            return true;
+        }
+
         private void FindOwners()
         {
             var seen = new Dictionary<string, OwnerInfo>(StringComparer.Ordinal);
@@ -328,12 +561,14 @@ public static class ProjectionAnalyzer
             var shape = new FunctionShape
             {
                 Function = module.FunctionsByKey[key],
+                RawReturn = function.Return,
                 Key = key,
                 Refusal = string.Empty,
                 Receiver = FunctionShape.None,
                 Status = FunctionShape.None,
                 ReturnOwner = FunctionShape.None,
                 ReturnEnumKey = string.Empty,
+                ReturnTable = FunctionShape.None,
                 Params = [],
                 Successes = [],
                 EnumerateCount = FunctionShape.None,
@@ -375,6 +610,7 @@ public static class ProjectionAnalyzer
                     Stop = string.Empty,
                     Typedef = string.Empty,
                     TagField = string.Empty,
+                    Table = ParamShape.None,
                 });
             }
 
@@ -412,6 +648,21 @@ public static class ProjectionAnalyzer
                 var set = new AnnotationSet(module, module.Params[function.Params.Start + i].Attributes);
                 if (!set.Has("ann.context"))
                 {
+                    continue;
+                }
+
+                int tableParameter = Sibling(function, set.Argument("ann.context", "callback"));
+                if (tableParameter >= 0 && TableOfPointer(module.Params[function.Params.Start + tableParameter].Type) is var contextTable and >= 0 && analysis.Tables[contextTable].Form == TableForm.Context)
+                {
+                    ParamShape contextItem = shape.Params[i];
+                    contextItem.Role = ParamRole.TableContext;
+                    contextItem.Callback = tableParameter;
+                    shape.Params[i] = contextItem;
+                    ParamShape tableItem = shape.Params[tableParameter];
+                    tableItem.Role = ParamRole.Table;
+                    tableItem.Table = contextTable;
+                    tableItem.Context = i;
+                    shape.Params[tableParameter] = tableItem;
                     continue;
                 }
 
@@ -523,6 +774,11 @@ public static class ProjectionAnalyzer
 
             item.Optional = set.Has("ann.optional");
             item.Consumes = set.Has("ann.consumes");
+            if (item.Role is ParamRole.Table or ParamRole.TableContext)
+            {
+                return null;
+            }
+
             if (index == shape.EnumerateCount && type.Kind == TypeKind.Ptr)
             {
                 item.Role = ParamRole.Count;
@@ -599,6 +855,12 @@ public static class ProjectionAnalyzer
             {
                 item.Role = ParamRole.Out;
                 item.Always = set.Word("ann.out", "when") == "always";
+                if (TableOfPointer(new TypeId(type.A)) is var outTable and >= 0 && analysis.Tables[outTable].Form != TableForm.Context)
+                {
+                    item.Table = outTable;
+                    return null;
+                }
+
                 if (set.FunctionArgument("ann.owned", "release") is not null)
                 {
                     item.Owner = OwnerOfPointer(new TypeId(type.A));
@@ -638,6 +900,13 @@ public static class ProjectionAnalyzer
                 if (owner >= 0)
                 {
                     item.Owner = owner;
+                    return null;
+                }
+
+                if (TableOfPointer(parameter.Type) is var table and >= 0 && analysis.Tables[table].Form != TableForm.Context)
+                {
+                    item.Role = ParamRole.Table;
+                    item.Table = table;
                     return null;
                 }
 
@@ -719,7 +988,7 @@ public static class ProjectionAnalyzer
         {
             TypeNode type = module.Types[function.Return.Index];
             shape.ReturnOptional = attributes.Has("ann.optional");
-            int status = StatusOf(function, attributes, ref shape);
+            int status = StatusOf(function.Return, attributes, ref shape);
             if (status >= 0)
             {
                 shape.Return = ReturnRole.Status;
@@ -740,6 +1009,13 @@ public static class ProjectionAnalyzer
                 {
                     shape.Return = ReturnRole.Owned;
                     shape.ReturnOwner = owner;
+                    return;
+                }
+
+                if (TableOfPointer(function.Return) is var returnedTable and >= 0 && analysis.Tables[returnedTable].Form != TableForm.Context)
+                {
+                    shape.Return = ReturnRole.Table;
+                    shape.ReturnTable = returnedTable;
                     return;
                 }
 
@@ -791,12 +1067,12 @@ public static class ProjectionAnalyzer
             }
         }
 
-        private int StatusOf(FunctionDecl function, AnnotationSet attributes, ref FunctionShape shape)
+        private int StatusOf(TypeId returnType, AnnotationSet attributes, ref FunctionShape shape)
         {
             AnnotationSet source = attributes;
             if (!attributes.Has("ann.status"))
             {
-                TypeNode returned = module.Types[function.Return.Index];
+                TypeNode returned = module.Types[returnType.Index];
                 if (returned.Kind != TypeKind.Enum)
                 {
                     return FunctionShape.None;

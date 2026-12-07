@@ -9,4 +9,5 @@ public enum ReturnRole
     Text,
     Bool,
     Enum,
+    Table,
 }

@@ -29,4 +29,5 @@ public struct ParamShape
     public List<CallbackParamShape>? CallbackParams;
     public string TagField;
     public Int128 TagValue;
+    public int Table;
 }

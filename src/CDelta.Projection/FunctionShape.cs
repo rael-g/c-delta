@@ -7,6 +7,7 @@ public struct FunctionShape
     public const int None = -1;
 
     public FunctionId Function;
+    public TypeId RawReturn;
     public string Key;
     public string Refusal;
     public int Receiver;
@@ -17,6 +18,7 @@ public struct FunctionShape
     public bool ReturnOptional;
     public string ReturnEnumKey;
     public bool ReturnEnumFlags;
+    public int ReturnTable;
     public List<ParamShape> Params;
     public List<Int128> Successes;
     public bool StatusNonNegative;

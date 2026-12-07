@@ -123,5 +123,60 @@ public sealed class AnalysisTests
         Assert.Equal(ParamRole.InOut, Shape(analysis, "compress").Params[1].Role == ParamRole.Count ? ParamRole.InOut : ParamRole.Plain);
     }
 
+    [Fact]
+    public void ReadsTheFormsAndTheSlotsOfTheTables()
+    {
+        ProjectionAnalysis analysis = Fixtures.Tables.Analyze(Fixtures.Tables.Import());
+        Assert.Equal(["emitter_table", "meter_table", "source_table"], analysis.Tables.Select(t => t.Key));
+        TableShape meter = analysis.Tables[analysis.TableOf("meter_table")];
+        Assert.Equal(TableForm.Self, meter.Form);
+        Assert.Equal("size", meter.SizeField);
+        Assert.Equal(["Count", "Reset", "Label", "Tick"], meter.Slots.Select(s => s.Method));
+        Assert.Equal([false, false, false, true], meter.Slots.Select(s => s.Optional));
+        Assert.Equal(ParamRole.Object, meter.Slots[0].Shape.Params[0].Role);
+        Assert.Equal(ReturnRole.Status, meter.Slots[1].Shape.Return);
+        Assert.Equal(ParamRole.Out, meter.Slots[1].Shape.Params[1].Role);
+        Assert.Equal(ParamRole.Text, meter.Slots[2].Shape.Params[1].Role);
+        Assert.Equal(TableForm.Context, analysis.Tables[analysis.TableOf("emitter_table")].Form);
+        Assert.True(analysis.Tables[analysis.TableOf("emitter_table")].Slots[0].Shape.Params[2].Bool);
+        Assert.Equal(TableForm.Object, analysis.Tables[analysis.TableOf("source_table")].Form);
+    }
+
+    [Fact]
+    public void RefusesATableWithAnotherFieldOrASlotWithoutItsParameter()
+    {
+        ProjectionAnalysis analysis = Fixtures.Tables.Analyze(Fixtures.Tables.Import());
+        Assert.Contains(new Refusal("data_table", ProjectionAnalyzer.ReasonTable), analysis.Refusals);
+        Assert.Contains(new Refusal("stray_table", ProjectionAnalyzer.ReasonTable), analysis.Refusals);
+        Assert.Equal(-1, analysis.TableOf("data_table"));
+        Assert.Equal(-1, analysis.TableOf("stray_table"));
+    }
+
+    [Fact]
+    public void PutsTheTableInEveryPlaceTheCDeclarationsHoldIt()
+    {
+        ProjectionAnalysis analysis = Fixtures.Tables.Analyze(Fixtures.Tables.Import());
+        FunctionShape use = Shape(analysis, "meter_use");
+        Assert.Equal(ParamRole.Table, use.Params[0].Role);
+        Assert.Equal(analysis.TableOf("meter_table"), use.Params[0].Table);
+        Assert.Equal(ReturnRole.Table, Shape(analysis, "meter_default").Return);
+        Assert.Equal(analysis.TableOf("meter_table"), Shape(analysis, "meter_make").Params[0].Table);
+        FunctionShape run = Shape(analysis, "emitter_run");
+        Assert.Equal(ParamRole.Table, run.Params[0].Role);
+        Assert.Equal(ParamRole.TableContext, run.Params[1].Role);
+        Assert.Equal(ParamRole.Table, Shape(analysis, "source_total").Params[0].Role);
+        Assert.Equal(analysis.TableOf("source_table"), Shape(analysis, "source_total").Params[0].Table);
+    }
+
+    [Fact]
+    public void RefusesEveryDeclarationThatNamesASkippedTable()
+    {
+        Fixture fixture = Fixtures.Tables with { Options = Fixtures.Tables.Options + "\nskip meter_table\n" };
+        ProjectionAnalysis analysis = fixture.Analyze(fixture.Import());
+        Assert.Contains(new Refusal("meter_table", ProjectionAnalyzer.ReasonSkip), analysis.Refusals);
+        Assert.Equal(-1, analysis.TableOf("meter_table"));
+        Assert.Contains(new Refusal("meter_use", ProjectionAnalyzer.ReasonRawPointer), analysis.Refusals);
+    }
+
     private static FunctionShape Shape(ProjectionAnalysis analysis, string key) => analysis.Functions.Single(f => f.Key == key);
 }

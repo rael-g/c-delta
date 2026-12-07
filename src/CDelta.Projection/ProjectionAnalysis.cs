@@ -14,6 +14,8 @@ public sealed class ProjectionAnalysis(Module module, ProjectionOptions options,
 
     public List<StatusType> StatusTypes { get; } = [];
 
+    public List<TableShape> Tables { get; } = [];
+
     public List<FunctionShape> Functions { get; } = [];
 
     public List<Refusal> Refusals { get; } = [];
@@ -34,6 +36,22 @@ public sealed class ProjectionAnalysis(Module module, ProjectionOptions options,
 
         return -1;
     }
+
+    public int TableOf(string key)
+    {
+        for (int i = 0; i < Tables.Count; i++)
+        {
+            if (Tables[i].Key == key)
+            {
+                return i;
+            }
+        }
+
+        return -1;
+    }
+
+    public string SlotName(string tableKey, string field) =>
+        Options.Names.TryGetValue(tableKey + "." + field, out string? name) ? name : NameRules.Name(field, Options.Prefixes, Options.StyleOf(NameKind.Functions));
 
     public string FunctionName(string key) =>
         Options.Names.TryGetValue(key, out string? name) ? name : NameRules.Name(key, Options.Prefixes, Options.StyleOf(NameKind.Functions));

@@ -15,4 +15,7 @@ public enum ParamRole
     Context,
     Tagged,
     Dropped,
+    Object,
+    Table,
+    TableContext,
 }
