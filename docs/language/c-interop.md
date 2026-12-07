@@ -36,9 +36,9 @@ How it works ([../compiler/frontend-c.md](../compiler/frontend-c.md)):
    real header, including `static inline` functions and macros that expand to function calls.
 
 Two `[Import]` classes that include the same header share one set of C declarations; each class
-exposes them under its own name. A class carries one `[Import]`, which lists every header it reads, since
-they form one translation unit; a second `[Import]` on the class, in the same file or another file
-of a `partial` class, is `CD6019`.
+exposes them under its own name. A class carries one `[Import]`, which lists every header it reads,
+since they form one translation unit; a second `[Import]` on the class, in the same file or another
+file of a `partial` class, is `CD6019`.
 
 ## What a header becomes
 
