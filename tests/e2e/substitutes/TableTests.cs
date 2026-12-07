@@ -18,9 +18,9 @@ static unsafe class TableTests
         Assert.Equal(4, session.Run(fake.Api(), fake.Context())).Try();
         fake.Received.open.Times(1);
         fake.Received.close.SameAs(fake.Received.open);
-        Assert.Equal(3, fake.Received.open.Last.arg1).Try();
-        Assert.True(fake.Received.close.Last.arg0 == fake.Context()).Try();
-        Assert.True(fake.Received.open.Last.arg0 == fake.Api()).Try();
+        Assert.Equal(3, fake.Received.open.Last().arg1).Try();
+        Assert.True(fake.Received.close.Last().arg0 == fake.Context()).Try();
+        Assert.True(fake.Received.open.Last().arg0 == fake.Api()).Try();
         return default;
     }
 
@@ -34,8 +34,8 @@ static unsafe class TableTests
         Assert.Equal(4, allocator.Make(fake.Api(), 8)).Try();
         fake.Received.create.Times(1);
         fake.Received.destroy.SameAs(fake.Received.create);
-        Assert.Equal(8, fake.Received.create.Last.arg1).Try();
-        Assert.Equal(4, fake.Received.destroy.Last.arg1).Try();
+        Assert.Equal(8, fake.Received.create.Last().arg1).Try();
+        Assert.Equal(4, fake.Received.destroy.Last().arg1).Try();
         fake.Dispose();
         return default;
     }

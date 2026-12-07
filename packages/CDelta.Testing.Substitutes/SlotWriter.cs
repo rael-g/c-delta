@@ -34,9 +34,10 @@ static class SlotWriter
         block.Append(isVoid ? "" : "public void Returns(@R value) => Add(new @SRule { Kind = RuleKind.Returns, Value = value });\npublic void ReturnsSequence(global::System.ReadOnlySpan<@R> values) => Add(new @SRule { Kind = RuleKind.Sequence, Values = values });\n");
         block.Append("public void Does(@SHandler handler) => Add(new @SRule { Kind = RuleKind.Handler, Handler = handler });\n");
         block.Append("public @SWith With(@SMatcher matcher) => new @SWith { Owner = Unsafe.AsPointer(ref this), Matcher = matcher };\n}\n");
-        block.Append("public struct @SReceived : IReceived\n{\npublic CallLog Log;\npublic @SCalls Calls;\npublic int Count;\npublic @SCall Last;\npublic CallOrder Order;\n");
-        block.Append("public ref @SCall this[int index] => ref Calls[Log.PositionOf(\"@S\"u8, index, @HISTORY)];\n");
-        block.Append("public void Record(in @SCall call)\n{\nint position = Log.Record(@HISTORY);\nCalls[position] = call;\nCount = Log.Total;\nLast = call;\nOrder = Log.Order(\"@S\"u8);\n}\n");
+        block.Append("public struct @SReceived : IReceived\n{\npublic CallLog Log;\npublic @SCalls Calls;\npublic int Count;\npublic CallOrder Order;\n");
+        block.Append("[UnscopedRef]\npublic ref @SCall this[int index] => ref Calls[Log.PositionOf(\"@S\"u8, index, @HISTORY)];\n");
+        block.Append("public void Record(in @SCall call)\n{\nint position = Log.Record(@HISTORY);\nCalls[position] = call;\nCount = Log.Total;\nOrder = Log.Order(\"@S\"u8);\n}\n");
+        block.Append("public @SCall Last([CallerLineNumber] int line = 0) => Calls[Log.LastPosition(\"@S\"u8, @HISTORY, line)];\n");
         block.Append("public void Times(int count, [CallerLineNumber] int line = 0) => Log.Times(\"@S\"u8, count, line);\n");
         block.Append("public void Never([CallerLineNumber] int line = 0) => Log.Never(\"@S\"u8, line);\n");
         block.Append("public void AtLeast(int count, [CallerLineNumber] int line = 0) => Log.AtLeast(\"@S\"u8, count, line);\n");

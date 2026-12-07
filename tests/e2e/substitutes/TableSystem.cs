@@ -32,7 +32,6 @@ unsafe struct PlainTable
 {
     public delegate*<PlainTable*, int, int> open;
     public delegate*<void*, void> close;
-    public int version;
 }
 
 unsafe struct Session

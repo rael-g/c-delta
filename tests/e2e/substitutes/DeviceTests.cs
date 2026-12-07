@@ -30,7 +30,7 @@ static class DeviceTests
         device.Received.CreateBuffer.AtLeast(1);
         device.Received.CreateBuffer.With(static (in FakeDevice.CreateBufferCall c) => c.size == 9).Times(1);
         device.Received.DestroyBuffer.SameAs(device.Received.CreateBuffer);
-        Assert.Equal(9, device.Received.CreateBuffer.Last.size).Try();
+        Assert.Equal(9, device.Received.CreateBuffer.Last().size).Try();
         Assert.Equal(8, device.Received.CreateBuffer[0].size).Try();
         return default;
     }
@@ -77,6 +77,21 @@ static class DeviceTests
     }
 
     [Test]
+    static Result InterfaceValueReachesReferenceParameters()
+    {
+        var device = new FakeDevice();
+        device.When.Query.Does(static (ref FakeDevice.QueryCall call) =>
+        {
+            call.info = call.id + 1;
+            return true;
+        });
+        var view = Interface<IDevice>.Of(ref device);
+        Assert.True(view.Query(5, out int info)).Try();
+        Assert.Equal(6, info).Try();
+        return default;
+    }
+
+    [Test]
     static void CallsAreOrderedAcrossSlots()
     {
         var device = new FakeDevice();
@@ -97,5 +112,12 @@ static class DeviceTests
     {
         var device = new FakeDevice();
         _ = device.Received.CreateBuffer[0];
+    }
+
+    [Test(Panics = "substitute check failed")]
+    static void LastWithoutCallsPanics()
+    {
+        var device = new FakeDevice();
+        _ = device.Received.CreateBuffer.Last();
     }
 }

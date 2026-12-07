@@ -36,12 +36,14 @@ static class InterfaceWriter
         else
         {
             var text = new StringBuilder(Builtin.ComptimeAllocator);
-            text.Append("using System.Runtime.CompilerServices;\nusing CDelta.Testing.Substitutes;\nusing Std;\n");
+            text.Append("using System.Diagnostics.CodeAnalysis;\nusing System.Runtime.CompilerServices;\nusing CDelta.Testing.Substitutes;\nusing Std;\n");
             if (substitute.Namespace.Length > 0) text.Append($"namespace {Text.FromUtf8(substitute.Namespace).Value};\n");
+            Nesting.Open(ref text, substitute);
             text.Append($"unsafe partial struct {Text.FromUtf8(substitute.Name).Value} : ");
             TypeNames.Write(ref text, target);
             text.Append($"\n{{\npublic struct WhenView\n{{\n{whenView.AsString()}}}\npublic struct ReceivedView\n{{\n{receivedView.AsString()}}}\npublic WhenView When;\npublic ReceivedView Received;\n{types.AsString()}{members.AsString()}}}\n");
-            sources.Add(substitute.Name, text.AsString());
+            Nesting.Close(ref text, substitute);
+            sources.Add(Nesting.FileName(substitute), text.AsString());
             text.Dispose();
         }
 

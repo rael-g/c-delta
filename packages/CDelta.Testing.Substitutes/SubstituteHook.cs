@@ -4,7 +4,7 @@ namespace CDelta.Testing.Substitutes;
 
 static class SubstituteHook
 {
-    private const int HookQuota = 1000000000;
+    private const int HookQuota = 16000000;
     private const int DefaultHistory = 32;
     private const int DefaultRules = 16;
     private const int DefaultCapacity = 16;

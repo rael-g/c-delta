@@ -57,8 +57,9 @@ static class TableWriter
         else
         {
             var text = new StringBuilder(Builtin.ComptimeAllocator);
-            text.Append("using System.Runtime.CompilerServices;\nusing CDelta.Testing.Substitutes;\nusing Std;\n");
+            text.Append("using System.Diagnostics.CodeAnalysis;\nusing System.Runtime.CompilerServices;\nusing CDelta.Testing.Substitutes;\nusing Std;\n");
             if (substitute.Namespace.Length > 0) text.Append($"namespace {Text.FromUtf8(substitute.Namespace).Value};\n");
+            Nesting.Open(ref text, substitute);
             text.Append($"unsafe partial struct {Text.FromUtf8(substitute.Name).Value}\n{{\npublic ");
             TypeNames.Write(ref text, target);
             text.Append(" Table;\n");
@@ -74,8 +75,9 @@ static class TableWriter
             }
 
             text.Append($"{statics.AsString()}{types.AsString()}{members.AsString()}}}\n");
+            Nesting.Close(ref text, substitute);
             text.Replace("#SELF", Text.FromUtf8(substitute.Name).Value);
-            sources.Add(substitute.Name, text.AsString());
+            sources.Add(Nesting.FileName(substitute), text.AsString());
             text.Dispose();
         }
 

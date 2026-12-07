@@ -7,6 +7,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <CIncludeDir Include="native" />
     <ProjectReference Include="../../../packages/CDelta.Testing.Substitutes/CDelta.Testing.Substitutes.csproj" Test="true" />
   </ItemGroup>
 

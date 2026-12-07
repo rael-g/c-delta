@@ -28,16 +28,21 @@ panics() {
     grep -q "$2" "$work/$1.out" || { cat "$work/$1.out"; exit 1; }
 }
 
-$CDC test app.csproj > "$work/interface" 2> /dev/null || { cat "$work/interface"; exit 1; }
+$CDC test app.csproj > "$work/interface" 2> "$work/warnings" || { cat "$work/interface" "$work/warnings"; exit 1; }
+test ! -s "$work/warnings" || { cat "$work/warnings"; exit 1; }
 diff - "$work/interface" <<'END'
 ok DeviceTests.AnswersDefaultUntilConfigured
 ok DeviceTests.CallsAreOrderedAcrossSlots
 ok DeviceTests.FailedChecksPanic
 ok DeviceTests.HandlerSetsOutParameters
 ok DeviceTests.IndexWithoutCallsPanics
+ok DeviceTests.InterfaceValueReachesReferenceParameters
+ok DeviceTests.LastWithoutCallsPanics
 ok DeviceTests.OverloadsKeepTheirOwnSlots
 ok DeviceTests.ReturnsAndMatchers
 ok DeviceTests.SequenceRepeatsItsLastValue
+ok ImportedTableTests.ImportedTableIsSubstituted
+ok NestedTests.NestedSubstituteWorks
 ok TableTests.ApiWithoutInitPanics
 ok TableTests.ContextIsTheSubstitute
 ok TableTests.ExhaustedPoolPanics
@@ -45,7 +50,7 @@ ok TableTests.SlotsWithAWayBackNeedNoInit
 ok TableTests.SlotsWithoutAWayBackUseThePool
 ok TableTests.TwoLiveSubstitutesShareThePool
 ok TableTests.WayBackSlotsOfAMixedTableWork
-15 passed, 0 failed
+19 passed, 0 failed
 END
 
 project times <<'SOURCE'
