@@ -22,7 +22,7 @@ static class ProcessStartInfoTests
     {
         var info = new ProcessStartInfo { FileName = "tool" };
         Assert.Equal("tool", info.FileName).Try();
-        Assert.False(info.WorkingDirectory.HasValue).Try();
+        Assert.Null(info.WorkingDirectory).Try();
         Assert.False(info.RedirectStandardInput).Try();
         Assert.False(info.RedirectStandardOutput).Try();
         return Assert.False(info.RedirectStandardError);

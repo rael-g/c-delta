@@ -185,8 +185,8 @@ static unsafe class PathTests
         Assert.Equal("a", Path.GetDirectoryName("a/b").Value).Try();
         Assert.Equal("", Path.GetDirectoryName("file").Value).Try();
         Assert.Equal("/", Path.GetDirectoryName("/a").Value).Try();
-        Assert.True(Path.GetDirectoryName("/") is null).Try();
-        return Assert.True(Path.GetDirectoryName("") is null);
+        Assert.Null(Path.GetDirectoryName("/")).Try();
+        return Assert.Null(Path.GetDirectoryName(""));
     }
 
     [Test]

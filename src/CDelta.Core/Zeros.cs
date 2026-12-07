@@ -14,8 +14,11 @@ internal static class Zeros
                 return builder.BoolConstant(type, false);
             case TypeKind.F16 or TypeKind.F32 or TypeKind.F64:
                 return builder.FloatConstant(type, 0);
-            case TypeKind.Ptr or TypeKind.Slice:
+            case TypeKind.Ptr:
                 return builder.NullConstant(type);
+            case TypeKind.Slice:
+                TypeId elementPointer = builder.Pointer(new TypeId(node.A), TypeFlags.Nullable | TypeFlags.Many | (node.Flags & TypeFlags.Const));
+                return builder.AggregateConstant(type, [builder.NullConstant(elementPointer), builder.IntConstant(builder.Primitive(TypeKind.I32), 0)]);
             case TypeKind.Array:
                 var elements = new List<ConstId>();
                 for (int i = 0; i < node.B; i++)

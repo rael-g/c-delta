@@ -237,7 +237,7 @@ static unsafe class BufferedReaderTests
     private static Result NoLine(ref BufferedReader<TestReader> reader)
     {
         string? line = Assert.Ok(reader.ReadLine()).Try();
-        return Assert.False(line.HasValue);
+        return Assert.Null(line);
     }
 
     [Test]

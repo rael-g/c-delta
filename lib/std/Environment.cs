@@ -55,7 +55,7 @@ static unsafe class EnvironmentTests
         var backing = new TestAllocator(storage, 512);
         IAllocator allocator = Interface<IAllocator>.Of(ref backing);
         string? path = Assert.Ok(Environment.GetEnvironmentVariable(allocator, "PATH")).Try();
-        Assert.True(path.HasValue).Try();
+        Assert.NotNull(path).Try();
         ReadOnlySpan<byte> bytes = path.Value;
         Assert.True(bytes.Length > 0).Try();
         Assert.Equal(1, backing.Live).Try();
@@ -70,9 +70,9 @@ static unsafe class EnvironmentTests
         var backing = new TestAllocator(storage, 512);
         IAllocator allocator = Interface<IAllocator>.Of(ref backing);
         string? none = Assert.Ok(Environment.GetEnvironmentVariable(allocator, "CDELTA_STD_TEST_SURELY_UNSET")).Try();
-        Assert.False(none.HasValue).Try();
+        Assert.Null(none).Try();
         string? invalid = Assert.Ok(Environment.GetEnvironmentVariable(allocator, "A\0B")).Try();
-        Assert.False(invalid.HasValue).Try();
+        Assert.Null(invalid).Try();
         return Assert.Equal(0, backing.Allocations);
     }
 
