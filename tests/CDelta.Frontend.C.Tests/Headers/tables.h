@@ -15,3 +15,11 @@ typedef struct object_table {
 typedef struct plain_table {
     int (*call)(int value);
 } plain_table;
+
+/**
+ * A table declared by its doc tag.
+ * @ann table(self: self)
+ */
+struct tagged_table {
+    int (*call)(struct tagged_table* self, int value);
+};

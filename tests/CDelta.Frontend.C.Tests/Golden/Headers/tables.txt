@@ -32,3 +32,10 @@ struct self_table layout c size 24 align 8 origin cheader(0, "self_table") @0:0:
   put: fn(ptr<struct self_table> nullable many, c.int) -> void @8
   size: c.ulong @16
 }
+
+#[cdelta.Doc(slice<u8> const bytes "A table declared by its doc tag.")]
+#[ann.table(self=slice<u8> const bytes "self")]
+struct tagged_table layout c size 8 align 8 origin cheader(0, "struct tagged_table") @0:0:0 {
+  #[ann.slot(self=i64 0)]
+  call: fn(ptr<struct tagged_table> nullable many, c.int) -> c.int @0
+}
