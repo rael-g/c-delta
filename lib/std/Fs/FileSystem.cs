@@ -622,4 +622,18 @@ static unsafe class FileSystemTests
         File file = default;
         _ = file.Seek(0, (SeekOrigin)7);
     }
+
+    [Test]
+    static Result ReadIntoAnEmptyBufferReadsNothing()
+    {
+        TempDir temp = Assert.Ok(TempDir.Create()).Try();
+        byte* b = stackalloc byte[TestPath.Capacity];
+        string path = TestPath.Child(b, temp.Path(), "f").Try();
+        File.WriteAllText(path, "abc").Try();
+        File file = Assert.Ok(File.OpenRead(path)).Try();
+        Assert.Equal(0, Assert.Ok(file.Read(default(Span<byte>))).Try()).Try();
+        file.Dispose();
+        temp.Dispose();
+        return default;
+    }
 }

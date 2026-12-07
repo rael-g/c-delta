@@ -139,4 +139,13 @@ static unsafe class FmtTests
         Assert.Equal(0, bytes.Length).Try();
         return default;
     }
+
+    [Test]
+    static Result AlignmentAndSpecifiersCombineInABufferHandler()
+    {
+        byte* storage = stackalloc byte[64];
+        var buffer = new Span<byte>(storage, 64);
+        string text = Assert.Ok(string.Format(buffer, $"[{255,6}][{255,-6}][{255:x}][{255,6:x}][{255,-6:x}]")).Try();
+        return Assert.Equal("[   255][255   ][ff][    ff][ff    ]", text);
+    }
 }

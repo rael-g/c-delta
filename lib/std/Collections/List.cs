@@ -587,4 +587,18 @@ static unsafe class ListTests
         list.Dispose();
         return default;
     }
+
+    [Test(Panics = "collection modified during enumeration")]
+    static void AddingWhileEnumeratingPanics()
+    {
+        byte* storage = stackalloc byte[Room];
+        var backing = new TestAllocator(storage, Room);
+        var list = new List<int>(Interface<IAllocator>.Of(ref backing));
+        list.Add(1);
+        list.Add(2);
+        foreach (int item in list)
+        {
+            list.Add(item);
+        }
+    }
 }
