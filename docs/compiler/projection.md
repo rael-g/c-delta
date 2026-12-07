@@ -108,13 +108,7 @@ that would project to a raw pointer, is refused as `raw pointer`.
 
 ### Tables
 
-A struct with `ann.table(self)` is projected as `public interface I<Name>`, and `Interface<I<Name>>`
-of it is a pointer to the table, not the fat pointer of other
-[interface values](../language/generics-interfaces-delegates.md#2-as-a-value-dynamic-dispatch).
-Wherever the C declarations hold a pointer to the table, in a parameter, a return, an `ann.out`
-parameter or a field, the projection holds `Interface<I<Name>>`, the same pointer, so a table
-crosses between C and CΔ unchanged, and an owner whose value is the table, such as a handle with a
-`destroy` slot, holds the interface value.
+A struct with `ann.table` is projected as `public interface I<Name>`.
 
 ```csharp
 public interface IAssembly
@@ -124,23 +118,38 @@ public interface IAssembly
 }
 ```
 
-Each function pointer field is a method named as a function would be, without its `self`
-parameter, its other parameters and its return projected by the tables above. Calling it on an
-interface value calls the slot with the value as `self`. A field with `ann.hidden` is not
-projected. A table with another field that is not a function pointer, or with a slot that does not
-take `self`, is refused as `ann.table`.
+Each function pointer field is a method named as a function would be, without the parameter by
+which the slot finds its object, its other parameters and its return projected by the tables above.
+A field with `ann.hidden`, `ann.context` or the table's `size` is not projected. A table with
+another field that is not a function pointer, or with a slot that lacks the parameter its form
+names, is refused as `ann.table`.
+
+The form of the table decides what `Interface<I<Name>>` holds and what a CΔ struct implementing the
+interface carries:
+
+| Form | `Interface<I<Name>>` | A C value of it | An implementing struct |
+|---|---|---|---|
+| `self` | a pointer to the table | a pointer to the table | a copy of the table ahead of its fields |
+| `context` | the fat pointer of every [interface value](../language/generics-interfaces-delegates.md#2-as-a-value-dynamic-dispatch), the context and the table | a pointer to the table and its context, side by side in parameters or fields, or the context in a field of the table | nothing |
+| `object` | a pointer to the object | a pointer to the object | a pointer to a static table ahead of its fields |
+
+Wherever the C declarations hold a value of the table, in parameters, a return, an `ann.out`
+parameter or fields, the projection holds `Interface<I<Name>>` in its place, so a table crosses
+between C and CΔ unchanged, and an owner whose value is the table holds the interface value.
+Calling a method on an interface value calls the slot with what its form passes.
+
+`Interface<I<Name>>.Of(ref x)` fills what the struct carries, the copy of the table or the pointer
+to the static one, writing the table's `size` field with the table's size, then gives the value
+the form holds. Each function finds the struct at the address its slot receives, so the struct may
+move between two calls of `Of`, and a `default` struct implements the interface as any other does.
+A struct with explicit layout cannot implement an interface of the forms `self` or `object`
+(`CD6020`). When C keeps the value, the struct must outlive that use and stay where it is, as for
+any pointer C keeps.
 
 A slot with `ann.optional` is a method with a default body, which returns `default` and assigns
-`default` to its `out` parameters. Calling it on a table whose slot is null runs that body.
-
-A CΔ struct that implements `I<Name>` holds a copy of the table ahead of its own fields, so its
-size grows by the table's. `Interface<I<Name>>.Of(ref x)` writes the struct's functions into that
-copy, then gives the address of `x`, which is a valid pointer to the table; each function finds the
-struct at the address the slot receives as `self`, so the struct may move between two calls of
-`Of` and a `default` struct implements the interface as any other does. An optional slot the struct
-does not implement is null. A struct with explicit layout cannot implement such an interface
-(`CD6020`). When C keeps the pointer, the struct must outlive that use and stay where it is, as for
-any pointer C keeps.
+`default` to its `out` parameters. Calling it runs that body when the slot is null or, for a table
+with `size`, when the slot ends past the size the table holds. An optional slot an implementing
+struct does not implement is null.
 
 ### Enumerations
 

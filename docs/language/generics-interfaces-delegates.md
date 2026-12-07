@@ -75,8 +75,8 @@ table.
   interface would copy into a heap box, so it is rejected (`CD5001`).
 - It does not own the value. Its lifetime is the lifetime of `x`.
 - `default` and `null` are the null interface value; calling it is illegal behavior.
-- The interface a C table of function pointers projects to is a thin pointer instead: the table
-  is the value, and a struct implementing it holds a copy of the table
+- The interface a C table of function pointers projects to may be a thin pointer instead, to the
+  table or to the object that points to it, as the table's form says
   ([../compiler/projection.md](../compiler/projection.md#tables)).
 - An interface with static abstract members cannot be a value type of a variable, as in C#.
 - Default interface method bodies are compiled once per implementing struct. As in C#, a generic

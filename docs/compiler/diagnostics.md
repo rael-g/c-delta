@@ -173,7 +173,7 @@ A code is never reused for another meaning. A retired code stays in this table m
 | CD6017 | invalid annotation: an `@ann` doc tag or a manifest line that does not parse, or names a declaration, parameter, field or annotation that does not exist | [ir.md](ir.md#annotations) |
 | CD6018 | invalid projection option: a `CProjection` line that does not parse, or names a declaration that does not exist; a `type` whose types are not interchangeable; a `CProjection` file no import projects into; two imports projecting into one namespace | [../language/c-interop.md](../language/c-interop.md#projection) |
 | CD6019 | a class carries more than one `[Import]` | [../language/c-interop.md](../language/c-interop.md#importing-a-header) |
-| CD6020 | a struct with explicit layout implements an interface projected from a C table | [projection.md](projection.md#tables) |
+| CD6020 | a struct with explicit layout implements an interface projected from a C table of the form `self` or `object` | [projection.md](projection.md#tables) |
 | CD9001 | internal compiler error | [architecture.md](architecture.md#internal-errors) |
 | CD9002 | internal IR verification failure | [ir.md](ir.md#verifier) |
 
