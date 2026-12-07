@@ -185,6 +185,11 @@ console or on bare metal sends both with its report, and `cdc symbolize` reads t
 format of the [default output](../compiler/backend-c.md#output-of-a-panic), which the handler writes
 with `{id:x32}` and `{offset:x}`.
 
+`StackTrace.Capture(Span<nuint> frames)` of the corelib records the return addresses of its
+caller's frames into `frames`, in the same form, and returns how many it wrote: up to the span's
+length, `0` where stack traces are off. A tool that reports where something happened, such as the
+debug allocator, writes them in the same block, so `cdc` resolves them as it resolves a panic's.
+
 Only one `[PanicHandler]` may exist in a program (`CD3008`), and it must not return.
 
 ## `Main`

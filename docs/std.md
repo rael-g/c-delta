@@ -245,14 +245,14 @@ public struct DebugAllocator : IAllocator, IDisposable
 {
     public DebugAllocator(IAllocator backing);
     public int LiveCount();
+    public int CheckLeaks();
     public void Dispose();
 }
 ```
 
 `PageAllocator` and `CAllocator` hold no state, so each value of them is the same allocator.
 `FixedBufferAllocator` and `ArenaAllocator` free nothing until `Reset` or `Dispose`, which free
-everything at once. `DebugAllocator` counts the blocks it has handed out and not had back in
-`LiveCount()`, and its `Dispose` frees them to its backing allocator. `VirtualArenaAllocator` is
+everything at once. `DebugAllocator` is [below](#debug-allocator), and `VirtualArenaAllocator`
 [below](#virtual-arena).
 
 `PageAllocator` maps whole pages of the size the OS reports at run time (`sysconf(_SC_PAGESIZE)`,
@@ -297,11 +297,12 @@ public static class Assert
 ```
 
 `Testing.Allocator()` is an interface value over a `DebugAllocator` the generated `Main` makes
-before each test and disposes after it, whether the test passed or not; a `LiveCount()` other than
-`0` at the end fails the test with `leak: <n> blocks`. Outside a test it panics with
-`Testing.Allocator() outside a test`. A failed assertion writes `assertion failed: ` and the message
-of the table to standard error, its values formatted by `Std.Fmt` with their default format, and
-returns `AssertError.Failed`; `Assert` carries `[StackTraceHidden]`.
+before each test and disposes after it, whether the test passed or not; at the end, `CheckLeaks()`
+reports each block the test leaked, with its size and where it was allocated, and fails the test.
+Outside a test it panics with `Testing.Allocator() outside a test`. A failed assertion writes
+`assertion failed: ` and the message of the table to standard error, its values formatted by
+`Std.Fmt` with their default format, and returns `AssertError.Failed`; `Assert` carries
+`[StackTraceHidden]`.
 
 `TempDir.Create()` makes a new, empty directory with a unique name under the system's temporary
 directory: `TMPDIR`, or `/tmp` without it, on POSIX, and `GetTempPathW` on Windows. `Path` is its
@@ -1014,6 +1015,33 @@ The Unicode tables of `Std.Text` (general category, case mapping, display width)
 `static readonly` data that comptime computes from the Unicode data files in `lib/std/Unicode/`,
 `UnicodeData.txt` and `EastAsianWidth.txt` of the Unicode version of the .NET the frontend targets,
 kept with the Unicode license file, read with `Embed`, under a raised `[ComptimeQuota]` (D022).
+
+### Debug allocator
+
+`DebugAllocator` finds the misuses of memory a program makes through it, and turns each into a
+panic at the call that made it, or at the latest when the allocator is disposed. It takes every
+block from its backing allocator with room around it:
+
+- a header ahead of the block holds a mark that only this allocator writes, the size asked for, the
+  state of the block, live or freed, and the return addresses of the `Alloc` that made it, up to
+  `AllocationFrames` (8), captured with `StackTrace.Capture`
+  ([language/errors.md](language/errors.md#stack-traces)), none where stack traces are off;
+- a guard zone of 16 bytes before the block and one after it, filled with `0xFD`.
+
+| Call | What it does and checks |
+|---|---|
+| `Alloc` | fills the block with `0xAA`, the fill of uninitialized memory |
+| `Resize` | allocates anew, copies, and frees the old block as `Free` does, so a resized block always moves |
+| `Free` | panics with `free of memory this allocator did not give` when the header has no mark, `double free` when the block is already freed, `free of a different size` when the span's length is not the size asked for, and `write before the start of a block` or `write past the end of a block` when a guard zone changed; then fills the block with `0xDD` and keeps it, freed, in quarantine |
+| `LiveCount()` | the number of live blocks |
+| `CheckLeaks()` | for each live block, writes `leak: <size> bytes` to standard error with the block of frames of its `Alloc`, in the format of a panic's stack ([compiler/backend-c.md](compiler/backend-c.md#output-of-a-panic)), so `cdc run` and `cdc test` resolve it; returns the number of live blocks |
+| `Dispose` | checks the guard zones of every block and the `0xDD` of every block in quarantine, panicking with `write after free` and the frames of the block's `Alloc` when one changed, then gives every block, live or freed, back to the backing allocator |
+
+A freed block is never handed out again before `Dispose`, so its address is not reused and a use
+after free reads `0xDD` instead of another block's data; a write after free is found by `Dispose`.
+A read after free is not found; the allocator's memory grows with every block freed until
+`Dispose`, which is the price of keeping addresses unique for a test or a debugging session. The
+allocator holds no state outside its private fields.
 
 ### Virtual arena
 

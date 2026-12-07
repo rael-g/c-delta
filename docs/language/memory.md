@@ -103,9 +103,11 @@ layers (D146):
 - **Lints.** Rules of the compiler, off by default and turned on per id, warn about likely mistakes
   inside a function: a use after `Free`, an allocation with no `Free` or `Defer` on some exit path,
   stack memory stored in a field or global. They are a heuristic, not a proof.
-- **Run time.** `Std.Heap.DebugAllocator` detects leaks, double frees and use after free in Debug
-  builds by never reusing addresses and poisoning freed memory; `Pool<T>` turns a use after free
-  of a handle into an error value.
+- **Run time.** `Std.Heap.DebugAllocator` reports leaks with where each block was allocated, and
+  turns a double free, a free of foreign memory, a write past a block and a write after free into
+  panics, never reusing addresses and filling freed memory
+  ([../std.md](../std.md#debug-allocator)); `Pool<T>` turns a use after free of a handle into an
+  error value.
 
 ## Uninitialized memory
 
@@ -150,7 +152,7 @@ Each kind of illegal behavior, and how safe modes detect it:
 | Misaligned pointer cast | panic "incorrect alignment" |
 | Overlapping `Std.Mem.Copy` | panic "overlapping copy" |
 | Reading uninitialized memory | not detected; `0xAA` fill in Debug |
-| Use after free, double free | not detected by the language; detected by `DebugAllocator` |
+| Use after free, double free | not detected by the language; through `DebugAllocator`, a double free and a write after free panic and a read after free reads `0xDD` |
 | Data race | not detected |
 
 In ReleaseFast and ReleaseSmall the compiler and the C compiler assume the others never happen.
