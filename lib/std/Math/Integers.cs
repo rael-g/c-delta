@@ -51,7 +51,10 @@ internal static class Integers
     public static Result<T, MathError> FromSigned<T>(long value) where T : IBinaryInteger<T>
     {
         T narrowed = Truncate<T>(unchecked((ulong)value));
-        return Signed(narrowed) != value ? MathError.Overflow : narrowed;
+        bool fits = TypeInfo.Of<T>().Signed
+            ? Signed(narrowed) == value
+            : value >= 0 && Unsigned(narrowed) == unchecked((ulong)value);
+        return fits ? narrowed : MathError.Overflow;
     }
 
     public static Result<T, MathError> FromUnsigned<T>(ulong value) where T : IBinaryInteger<T>
@@ -109,6 +112,11 @@ static class IntegersTests
         Assert.Error(MathError.Overflow, Integers.FromSigned<sbyte>(128)).Try();
         Assert.Equal((short)-5, Assert.Ok(Integers.FromSigned<short>(-5)).Try()).Try();
         Assert.Error(MathError.Overflow, Integers.FromSigned<short>(40000)).Try();
+        Assert.Error(MathError.Overflow, Integers.FromSigned<byte>(-1)).Try();
+        Assert.Error(MathError.Overflow, Integers.FromSigned<byte>(256)).Try();
+        Assert.Equal((byte)255, Assert.Ok(Integers.FromSigned<byte>(255)).Try()).Try();
+        Assert.Error(MathError.Overflow, Integers.FromSigned<ulong>(-1)).Try();
+        Assert.Equal(7UL, Assert.Ok(Integers.FromSigned<ulong>(7)).Try()).Try();
         Assert.Equal((ushort)65535, Assert.Ok(Integers.FromUnsigned<ushort>(65535UL)).Try()).Try();
         Assert.Error(MathError.Overflow, Integers.FromUnsigned<ushort>(65536UL)).Try();
         Assert.Equal((sbyte)127, Assert.Ok(Integers.FromUnsigned<sbyte>(127UL)).Try()).Try();
