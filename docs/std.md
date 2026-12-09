@@ -324,8 +324,8 @@ public static class Assert
 before each test and disposes after it, whether the test passed or not; at the end, `CheckLeaks()`
 reports each block the test leaked, with its size and where it was allocated, and fails the test.
 Outside a test it panics with `Testing.Allocator() outside a test`. `FailingAllocator` passes
-`failAfter` allocations and resizes that grow to its backing and returns `AllocError.OutOfMemory`
-from then on, so a test reaches every path where allocating fails; `Allocations()` counts those it
+`failAfter` allocations and resizes to its backing, growing or shrinking, since an allocator may
+refuse either, and returns `AllocError.OutOfMemory` from then on, so a test reaches every path where allocating fails; `Allocations()` counts those it
 passed. Its backing in a test is `Testing.Allocator()`, so a path that fails still has its leaks and
 misuse checked. A test that allocates allocates through these two, never through an allocator of
 its own (D293). A failed assertion writes
