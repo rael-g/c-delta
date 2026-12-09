@@ -221,6 +221,9 @@ for line in public_api:
     type_names.update(parts)
 
 
+EXAMPLE_SECTION = "## Formatting"
+
+
 def check_signatures(path):
     lines = read(path).splitlines()
     inside = False
@@ -229,7 +232,7 @@ def check_signatures(path):
     surface = False
     for number, line in enumerate(lines, 1):
         if line.startswith("#"):
-            surface = bool(re.match(r"### `Std\.", line))
+            surface = line != EXAMPLE_SECTION
         if line.startswith("```"):
             inside = line.startswith("```csharp") and surface if not inside else False
             stack, depth = [], 0
