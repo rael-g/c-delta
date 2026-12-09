@@ -62,6 +62,7 @@ public (string Before, string After)? Std.Text.extension(string).SplitOnce(strin
 public CDelta.IAllocator Std.ArenaAllocator._backing
 public CDelta.IAllocator Std.DebugAllocator._backing
 public CDelta.IAllocator Std.Dictionary<TKey, TValue, TComparer>._allocator
+public CDelta.IAllocator Std.FailingAllocator._backing
 public CDelta.IAllocator Std.List<T>._allocator
 public CDelta.IAllocator Std.StringBuilder._allocator
 public CDelta.IAllocator Std._FmtSink._allocator
@@ -99,6 +100,8 @@ public CDelta.Result<System.Span<byte>> Std.CAllocator.Alloc(nuint size, nuint a
 public CDelta.Result<System.Span<byte>> Std.CAllocator.Resize(System.Span<byte> memory, nuint size, nuint alignment)
 public CDelta.Result<System.Span<byte>> Std.DebugAllocator.Alloc(nuint size, nuint alignment)
 public CDelta.Result<System.Span<byte>> Std.DebugAllocator.Resize(System.Span<byte> memory, nuint size, nuint alignment)
+public CDelta.Result<System.Span<byte>> Std.FailingAllocator.Alloc(nuint size, nuint alignment)
+public CDelta.Result<System.Span<byte>> Std.FailingAllocator.Resize(System.Span<byte> memory, nuint size, nuint alignment)
 public CDelta.Result<System.Span<byte>> Std.FixedBufferAllocator.Alloc(nuint size, nuint alignment)
 public CDelta.Result<System.Span<byte>> Std.FixedBufferAllocator.Resize(System.Span<byte> memory, nuint size, nuint alignment)
 public CDelta.Result<System.Span<byte>> Std.PageAllocator.Alloc(nuint size, nuint alignment)
@@ -137,6 +140,7 @@ public Std.Dictionary<TKey, TValue, TComparer>.Dictionary(CDelta.IAllocator allo
 public Std.Dictionary<TKey, TValue, TComparer>.Enumerator Std.Dictionary<TKey, TValue, TComparer>.GetEnumerator()
 public Std.Dictionary<TKey, TValue>.Dictionary(CDelta.IAllocator allocator)
 public Std.Dictionary<TKey, TValue>.Enumerator Std.Dictionary<TKey, TValue>.GetEnumerator()
+public Std.FailingAllocator.FailingAllocator(CDelta.IAllocator backing, int failAfter)
 public Std.File Std.Process.StandardError
 public Std.File Std.Process.StandardInput
 public Std.File Std.Process.StandardOutput
@@ -283,6 +287,9 @@ public int Std.Dictionary<TKey, TValue, TComparer>.Enumerator._expected
 public int Std.Dictionary<TKey, TValue, TComparer>.Enumerator._index
 public int Std.Dictionary<TKey, TValue, TComparer>._count
 public int Std.Dictionary<TKey, TValue, TComparer>._version
+public int Std.FailingAllocator.Allocations()
+public int Std.FailingAllocator._allocations
+public int Std.FailingAllocator._failAfter
 public int Std.List<T>.Enumerator._expected
 public int Std.List<T>.Enumerator._index
 public int Std.List<T>._count
@@ -479,6 +486,7 @@ public struct Std.Dictionary<TKey, TValue> : interface System.IDisposable
 public struct Std.Dictionary<TKey, TValue>.Enumerator
 public struct Std.Directory.Enumerator : interface System.IDisposable
 public struct Std.DirectoryEntry
+public struct Std.FailingAllocator : interface CDelta.IAllocator
 public struct Std.File : interface Std.IReader, interface Std.IWriter, interface System.IDisposable
 public struct Std.FileStatus
 public struct Std.FixedBufferAllocator : interface CDelta.IAllocator
@@ -511,6 +519,7 @@ public void Std.Dictionary<TKey, TValue, TComparer>.Dispose()
 public void Std.Dictionary<TKey, TValue>.Clear()
 public void Std.Dictionary<TKey, TValue>.Dispose()
 public void Std.Directory.Enumerator.Dispose()
+public void Std.FailingAllocator.Free(System.ReadOnlySpan<byte> memory)
 public void Std.File.Dispose()
 public void Std.FixedBufferAllocator.Free(System.ReadOnlySpan<byte> memory)
 public void Std.FixedBufferAllocator.Reset()
