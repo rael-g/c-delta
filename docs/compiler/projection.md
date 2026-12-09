@@ -172,7 +172,7 @@ instantiated, also for a type parameter, and the static table holds the slots of
 method only for the types that implement it. Each function finds the struct at the address its slot receives, so the struct may
 move between two calls of `Of`, and a `default` struct implements the interface as any other does.
 A struct with explicit layout cannot implement an interface of the forms `self` or `object`
-(`CD6020`); a struct with automatic layout keeps the table at its start. The helper types take the
+(`CD6020`), and no interface extends one of them (`CD6021`), so an interface value of these forms never converts to another interface; a struct with automatic layout keeps the table at its start. The helper types take the
 accessibility of the class that carries `[Import]`. When C keeps the value, the struct must outlive that use and stay where it is, as for
 any pointer C keeps.
 
