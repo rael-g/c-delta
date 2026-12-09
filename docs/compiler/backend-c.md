@@ -162,8 +162,8 @@ stack 0f3a9c2e7d4b1a6085e2c9f0b3d7a41e:
 The offset is lowercase hexadecimal without leading zeros; a freestanding program writes the
 absolute address instead, without the `+`. `cdc` resolves such a block line by line to
 ` #<n> <file>:<line> in <Name>`, keeping the number of each frame, leaving out functions with
-`[StackTraceHidden]` and keeping as it came a frame outside the program's functions, as [the
-frames](#frames) say.
+`[StackTraceHidden]` and keeping as it came a frame outside the program's functions that lies between two of them, and
+leaving out the frames after the last of the program's, which are the start-up of the runtime.
 
 ### Output of an error from `Main`
 

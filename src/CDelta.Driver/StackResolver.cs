@@ -39,9 +39,19 @@ public sealed partial class StackResolver(IProcessRunner runner, Func<string, st
         }
 
         StringBuilder text = new StringBuilder(header).Append('\n');
+        var resolved = new List<(string Text, bool InProgram)>();
         foreach (string frame in frames)
         {
-            Append(text, symbolizer, symbols, frame);
+            resolved.Add(Resolved(symbolizer, symbols, frame));
+        }
+
+        int last = resolved.FindLastIndex(frame => frame.InProgram);
+        for (int i = 0; i < resolved.Count; i++)
+        {
+            if (i <= last || last < 0)
+            {
+                text.Append(resolved[i].Text);
+            }
         }
 
         return text.ToString();
@@ -50,8 +60,9 @@ public sealed partial class StackResolver(IProcessRunner runner, Func<string, st
     private static string AsItCame(string header, IReadOnlyList<string> frames, string note) =>
         string.Concat(frames.Prepend(header).Append(note).Select(line => line + "\n"));
 
-    private void Append(StringBuilder text, string symbolizer, StackSymbols symbols, string frame)
+    private (string Text, bool InProgram) Resolved(string symbolizer, StackSymbols symbols, string frame)
     {
+        var text = new StringBuilder();
         Match match = FrameLine().Match(frame);
         ulong returned = ulong.Parse(match.Groups[3].Value, NumberStyles.HexNumber, CultureInfo.InvariantCulture);
         var arguments = new List<string> { "--obj=" + symbols.Binary, "--inlining" };
@@ -92,6 +103,8 @@ public sealed partial class StackResolver(IProcessRunner runner, Func<string, st
         {
             text.Append(frame).Append('\n');
         }
+
+        return (text.ToString(), inProgram);
     }
 
     [GeneratedRegex("^stack ([0-9a-f]{32}):$")]

@@ -10,6 +10,8 @@ internal sealed class CEmitState
 
     public bool UsesStackCapture { get; set; }
 
+    public List<string> DispatchThunks { get; } = [];
+
     public bool UsesAlloca { get; set; }
 
     public bool UsesTrace { get; set; }

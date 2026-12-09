@@ -262,7 +262,7 @@ public static class CBackend
 
         if (module.Impls.Count > 0)
         {
-            text.Append('\n').Append(DispatchTables(module, names));
+            text.Append('\n').Append(DispatchTables(module, names, state));
         }
 
         if (state.UsesPanic && handler is { } panicHandler)
@@ -282,11 +282,11 @@ public static class CBackend
         string? libc = (defaultPanic || report || tracePrinted || entry || writesStdout) && options.LinkLibC
             ? Packaged(CPrelude.LibcUnit + (entry ? CPrelude.EntryUnit : string.Empty) + (writesStdout ? CPrelude.StdoutUnit : string.Empty), options)
             : null;
-        string? functions = options.StackTraces ? FunctionTable(module, names, order) : null;
+        string? functions = options.StackTraces ? FunctionTable(module, names, order, state) : null;
         return new CBackendOutput(text.ToString(), libc, CHeaderWriter.Write(module, names, options.PackageName, options.DependencyMajors), functions);
     }
 
-    private static string FunctionTable(Module module, CNames names, List<FunctionId> order)
+    private static string FunctionTable(Module module, CNames names, List<FunctionId> order, CEmitState state)
     {
         var table = new StringBuilder();
         foreach (FunctionId id in order)
@@ -299,6 +299,11 @@ public static class CBackend
             FunctionDecl function = module.Functions[id.Index];
             string visibility = IrTypes.IsHiddenFromStackTraces(module, function) ? "hidden" : "-";
             table.Append(names.Function(id)).Append('\t').Append(visibility).Append('\t').Append(module.Text(function.Name)).Append('\n');
+        }
+
+        foreach (string thunk in state.DispatchThunks.Concat(state.Adapters.Keys))
+        {
+            table.Append(thunk).Append("\thidden\t").Append(thunk).Append('\n');
         }
 
         return table.ToString();
@@ -344,7 +349,7 @@ public static class CBackend
 
     public static string TableName(int impl) => "cd_vtable_" + impl;
 
-    private static string DispatchTables(Module module, CNames names)
+    private static string DispatchTables(Module module, CNames names, CEmitState state)
     {
         var text = new StringBuilder();
         for (int index = 0; index < module.Impls.Count; index++)
@@ -363,6 +368,7 @@ public static class CBackend
                     if (candidate.Name == method.Name && TakesParameters(module, candidate.Function, expected))
                     {
                         string thunk = "cd_dyn_" + index + "_" + slot;
+                        state.DispatchThunks.Add(thunk);
                         text.Append(DispatchThunk(module, names, thunk, impl, slot, candidate.Function));
                         entry = "(cd_fn)" + thunk;
                     }
