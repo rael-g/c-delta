@@ -14,6 +14,7 @@ CDelta.BuildMode.ReleaseFast = 2
 CDelta.BuildMode.ReleaseSafe = 1
 CDelta.BuildMode.ReleaseSmall = 3
 CDelta.CTableForm.Context = 1
+CDelta.CTableForm.ContextField = 3
 CDelta.CTableForm.Object = 2
 CDelta.CTableForm.Self = 0
 CDelta.Endian.Big = 1
@@ -747,6 +748,7 @@ public static bool string.operator !=(string left, string right)
 public static bool string.operator ==(string left, string right)
 public static byte** CDelta.Startup.ArgValues()
 public static class CDelta.Builtin
+public static class CDelta.CTableMask
 public static class CDelta.Interface<I>
 public static class CDelta.Intrinsics
 public static class CDelta.Startup
@@ -766,6 +768,7 @@ public static ref T System.Runtime.CompilerServices.Unsafe.NullRef<T>()
 public static ref TTo System.Runtime.CompilerServices.Unsafe.As<TFrom, TTo>(ref TFrom source)
 public static string.implicit operator System.ReadOnlySpan<byte>(string value)
 public static string.implicit operator byte*(string value)
+public static ulong CDelta.CTableMask.Of<T, TInterface>() where T : struct
 public static void CDelta.Intrinsics.CompileError(System.ReadOnlySpan<byte> message)
 public static void CDelta.Intrinsics.CompileError(System.ReadOnlySpan<byte> message, CDelta.SourceLocation location)
 public static void CDelta.Intrinsics.Comptime(System.Action block)

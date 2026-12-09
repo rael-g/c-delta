@@ -1793,6 +1793,13 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
             return Emit(requested, _f.Intrinsic(IrTyper.BuiltinOptionIntrinsic, [_f.Const(_builder.TypeConstant(requested)), named]), span);
         }
 
+        if (target is { Name: "Of", ContainingType: { Name: "CTableMask", ContainingNamespace.Name: "CDelta" } })
+        {
+            CTableInfo contract = CTables.Of(target.TypeArguments[1])
+                ?? throw new UnsupportedConstructException(target.TypeArguments[1].ToDisplayString() + " is not the interface of a C table", location);
+            return LowerImplementedMask(contract, target.TypeArguments[0], location, span);
+        }
+
         if (target is { Name: "Embed", ContainingType: { Name: "Intrinsics", ContainingNamespace.Name: "CDelta" } })
         {
             TypeId bytes = frontend.Types.Map(target.ReturnType, location);
@@ -2266,16 +2273,24 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
 
     private OperandId LowerTableOf(CTableInfo table, ITypeSymbol concrete, OperandId self, Location location, SourceSpan span)
     {
-        if (concrete is ITypeParameterSymbol)
-        {
-            throw new UnsupportedConstructException("an interface value of a C table cannot be made from a type parameter", location);
-        }
-
         IMethodSymbol make = table.Bridge.GetMembers(CTables.OfMethod).OfType<IMethodSymbol>().First(method => method.IsStatic && method.TypeParameters.Length == 1).Construct(concrete);
-        TypeId mask = _builder.Primitive(TypeKind.U64);
-        OperandId implemented = _f.Const(_builder.IntConstant(mask, CTables.ImplementedMask(table, concrete)));
+        OperandId implemented = LowerImplementedMask(table, concrete, location, span);
         FunctionId callee = frontend.Declare(make);
         return Emit(CallReturnType(make), _f.CallDirect(callee, [self, implemented], TypeArguments(make)), span);
+    }
+
+    private OperandId LowerImplementedMask(CTableInfo table, ITypeSymbol concrete, Location location, SourceSpan span)
+    {
+        TypeId mask = _builder.Primitive(TypeKind.U64);
+        if (concrete is not ITypeParameterSymbol)
+        {
+            return _f.Const(_builder.IntConstant(mask, CTables.ImplementedMask(table, concrete)));
+        }
+
+        TypeId interfaceType = frontend.Types.InterfaceType(table.Contract, location);
+        string key = _module.Text(_module.Interfaces[_module.Types[interfaceType.Index].A].Key);
+        TypeId pointer = _builder.Pointer(frontend.Types.Map(concrete, location), TypeFlags.None);
+        return Emit(mask, _f.Intrinsic(IrTyper.ImplementedMaskPrefix + key, [_f.Undef(pointer)]), span);
     }
 
     private OperandId? LowerUnionCall(IInvocationOperation invocation, IMethodSymbol target, SourceSpan span)

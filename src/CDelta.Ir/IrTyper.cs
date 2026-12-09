@@ -24,6 +24,7 @@ public static class IrTyper
     public const string BuiltinSafetyChecksIntrinsic = BuiltinPrefix + "safetychecks";
     public const string BuiltinOptionIntrinsic = BuiltinPrefix + "option";
     public const string TypeInfoPrefix = "typeinfo.";
+    public const string ImplementedMaskPrefix = "table.implemented:";
     public const string TypeInfoKindIntrinsic = TypeInfoPrefix + "kind";
     public const string TypeInfoNameIntrinsic = TypeInfoPrefix + "name";
     public const string TypeInfoNamespaceIntrinsic = TypeInfoPrefix + "namespace";
@@ -248,6 +249,11 @@ public static class IrTyper
             case RvalueKind.Errcode:
                 return module.Type(new TypeNode(TypeKind.U16, TypeFlags.None, 0, 0));
             case RvalueKind.Intrinsic:
+                if (module.Strings[r.Aux].StartsWith(ImplementedMaskPrefix, StringComparison.Ordinal))
+                {
+                    return module.Type(new TypeNode(TypeKind.U64, TypeFlags.None, 0, 0));
+                }
+
                 if (module.Strings[r.Aux] == AttributeIsIntrinsic)
                 {
                     return module.Type(new TypeNode(TypeKind.Bool, TypeFlags.None, 0, 0));

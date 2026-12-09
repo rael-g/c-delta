@@ -623,6 +623,13 @@ public sealed partial class Instantiator
                 copy = copy with { Kind = RvalueKind.Call, Callee = CalleeKind.Direct, CalleeId = made.Index, Aux = 0 };
             }
 
+            if (rvalue.Kind == RvalueKind.Intrinsic && _destination.Strings[copy.Aux].StartsWith(IrTyper.ImplementedMaskPrefix, StringComparison.Ordinal))
+            {
+                TypeId pointer = IrTyper.OfOperand(_destination, body, body.Args[copy.Args.Start]);
+                body.Operands.Add(new Operand(OperandKind.Const, _builder.IntConstant(_builder.Primitive(TypeKind.U64), ImplementedMask(new TypeId(_destination.Types[pointer.Index].A), _destination.Strings[copy.Aux][IrTyper.ImplementedMaskPrefix.Length..])).Index));
+                copy = new Rvalue(RvalueKind.Use, 0, ArithMode.Default, new OperandId(body.Operands.Count - 1), OperandId.None, copy.Type, CalleeKind.Direct, -1, IdRange.Empty, PlaceId.None, 0);
+            }
+
             if (rvalue.Kind == RvalueKind.DynMake)
             {
                 copy = copy with { Callee = CalleeKind.Direct, Aux = ReachImpl(rvalue) };
@@ -798,6 +805,32 @@ public sealed partial class Instantiator
             A = body.Args[call.Args.Start],
             B = body.Args[call.Args.Start + 1],
         };
+    }
+
+    private ulong ImplementedMask(TypeId concrete, string interfaceKey)
+    {
+        int declared = SourceInterface(interfaceKey);
+        ImplDecl impl = FindImpl(concrete, new TypeNode(TypeKind.Interface, TypeFlags.None, declared, 0), out Dictionary<int, TypeId> bindings, out string _);
+        InterfaceDecl contract = _source.Interfaces[declared];
+        ulong mask = 0;
+        int bit = 0;
+        for (int i = 0; i < contract.Methods.Count; i++)
+        {
+            InterfaceMethod method = _source.InterfaceMethods[contract.Methods.Start + i];
+            if (method.IsStatic)
+            {
+                continue;
+            }
+
+            if (ImplementingMethod(impl, bindings, _source.Text(method.Name)) is { } found && found.Function != method.Default)
+            {
+                mask |= 1UL << bit;
+            }
+
+            bit++;
+        }
+
+        return mask;
     }
 
     private (FunctionId Function, List<TypeId> Arguments) ResolveConstrained(Rvalue rvalue)
