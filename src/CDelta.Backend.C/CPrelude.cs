@@ -212,6 +212,9 @@ internal static class CPrelude
         #if defined(__linux__)
         #define _GNU_SOURCE
         #endif
+        #if defined(__APPLE__)
+        #define _DARWIN_C_SOURCE
+        #endif
         #define _POSIX_C_SOURCE 200809L
         #if !defined(__wasi__)
         #include <signal.h>
@@ -346,6 +349,24 @@ internal static class CPrelude
         #define CD_FRAME_RETURN (-1)
         #endif
 
+        #if defined(_WIN32) && defined(__x86_64__) && !defined(CD_ABSOLUTE_FRAMES)
+        #define CD_TEB_STACK_BASE_OFFSET 8
+        #if defined(_MSC_VER) && !defined(__clang__)
+        unsigned __int64 __readgsqword(unsigned long offset);
+        #define CD_STACK_END() ((uintptr_t)__readgsqword(CD_TEB_STACK_BASE_OFFSET))
+        #else
+        static uintptr_t cd_stack_end(void)
+        {
+            uintptr_t end;
+            __asm__("movq %%gs:%c1, %0" : "=r"(end) : "i"(CD_TEB_STACK_BASE_OFFSET));
+            return end;
+        }
+        #define CD_STACK_END() cd_stack_end()
+        #endif
+        #else
+        #define CD_STACK_END() UINTPTR_MAX
+        #endif
+
         static uintptr_t cd_panic_site;
         static uintptr_t cd_fault_pc;
         static uintptr_t cd_fault_fp;
@@ -353,7 +374,8 @@ internal static class CPrelude
         #if defined(CD_FRAME_NEXT)
         static int32_t cd_stack_walk(uintptr_t* frame, uintptr_t* frames, int32_t count)
         {
-            while (count < CD_STACK_CAPACITY && frame != 0 && (uintptr_t)frame % sizeof(uintptr_t) == 0)
+            uintptr_t end = CD_STACK_END();
+            while (count < CD_STACK_CAPACITY && frame != 0 && (uintptr_t)frame % sizeof(uintptr_t) == 0 && (uintptr_t)frame < end - 2 * sizeof(uintptr_t))
             {
                 uintptr_t address = frame[CD_FRAME_RETURN];
                 uintptr_t* next = (uintptr_t*)frame[CD_FRAME_NEXT];
@@ -617,7 +639,7 @@ internal static class CPrelude
 
     public const string FaultUnit = """
 
-        #if (defined(__linux__) && (defined(__x86_64__) || defined(__aarch64__))) || (defined(_WIN32) && defined(__x86_64__))
+        #if ((defined(__linux__) || defined(__APPLE__)) && (defined(__x86_64__) || defined(__aarch64__))) || (defined(_WIN32) && defined(__x86_64__))
         #define CD_FAULTS 1
         #endif
 
@@ -653,7 +675,13 @@ internal static class CPrelude
         static void cd_@@PACKAGE@@_on_fault(int signal_number, siginfo_t* info, void* context)
         {
             ucontext_t* machine = (ucontext_t*)context;
-        #if defined(__x86_64__)
+        #if defined(__APPLE__) && defined(__x86_64__)
+            uintptr_t pc = (uintptr_t)machine->uc_mcontext->__ss.__rip;
+            uintptr_t fp = (uintptr_t)machine->uc_mcontext->__ss.__rbp;
+        #elif defined(__APPLE__)
+            uintptr_t pc = (uintptr_t)__darwin_arm_thread_state64_get_pc(machine->uc_mcontext->__ss);
+            uintptr_t fp = (uintptr_t)__darwin_arm_thread_state64_get_fp(machine->uc_mcontext->__ss);
+        #elif defined(__x86_64__)
             uintptr_t pc = (uintptr_t)machine->uc_mcontext.gregs[REG_RIP];
             uintptr_t fp = (uintptr_t)machine->uc_mcontext.gregs[REG_RBP];
         #else
