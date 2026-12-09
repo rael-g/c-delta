@@ -88,52 +88,40 @@ static unsafe class FmtTests
     [Test]
     static Result FormatToAnAllocatorGivesExactlyTheAllocation()
     {
-        byte* storage = stackalloc byte[Room];
-        var backing = new TestAllocator(storage, Room);
-        IAllocator allocator = Interface<IAllocator>.Of(ref backing);
+        IAllocator allocator = Testing.Allocator();
         string text = Assert.Ok(string.Format(allocator, $"hello {"world"} {7}")).Try();
         Assert.Equal("hello world 7", text).Try();
-        Assert.Equal(1, backing.Live).Try();
         allocator.Free(text);
-        return Assert.Equal(0, backing.Live);
+        return default;
     }
 
     [Test]
     static Result FormatToAnAllocatorGrowsForLongText()
     {
-        byte* storage = stackalloc byte[Room];
-        var backing = new TestAllocator(storage, Room);
-        IAllocator allocator = Interface<IAllocator>.Of(ref backing);
+        IAllocator allocator = Testing.Allocator();
         string part = "0123456789012345678901234567890123456789";
         string text = Assert.Ok(string.Format(allocator, $"{part}{part}{part}{part}")).Try();
         ReadOnlySpan<byte> bytes = text;
         Assert.Equal(160, bytes.Length).Try();
-        Assert.Equal(1, backing.Live).Try();
         allocator.Free(text);
-        return Assert.Equal(0, backing.Live);
+        return default;
     }
 
     [Test]
     static Result FormatToAnAllocatorReportsOutOfMemoryAndLeavesNothingAllocated()
     {
-        byte* storage = stackalloc byte[Room];
-        var backing = new TestAllocator(storage, Room);
-        IAllocator allocator = Interface<IAllocator>.Of(ref backing);
-        backing.FailAfter = 0;
-        Assert.Error(Fail(AllocError.OutOfMemory), string.Format(allocator, $"{1}")).Try();
-        Assert.Equal(0, backing.Live).Try();
-        backing.FailAfter = 1;
+        var none = new FailingAllocator(Testing.Allocator(), 0);
+        Assert.Error(Fail(AllocError.OutOfMemory), string.Format(Interface<IAllocator>.Of(ref none), $"{1}")).Try();
+        var one = new FailingAllocator(Testing.Allocator(), 1);
         string part = "0123456789012345678901234567890123456789";
-        Assert.Error(Fail(AllocError.OutOfMemory), string.Format(allocator, $"{part}{part}{part}{part}{part}")).Try();
-        return Assert.Equal(0, backing.Live);
+        Assert.Error(Fail(AllocError.OutOfMemory), string.Format(Interface<IAllocator>.Of(ref one), $"{part}{part}{part}{part}{part}")).Try();
+        return default;
     }
 
     [Test]
     static Result AnEmptyFormatGivesAnEmptyText()
     {
-        byte* storage = stackalloc byte[Room];
-        var backing = new TestAllocator(storage, Room);
-        IAllocator allocator = Interface<IAllocator>.Of(ref backing);
+        IAllocator allocator = Testing.Allocator();
         string text = Assert.Ok(string.Format(allocator, $"")).Try();
         ReadOnlySpan<byte> bytes = text;
         Assert.Equal(0, bytes.Length).Try();

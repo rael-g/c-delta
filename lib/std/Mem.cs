@@ -300,87 +300,74 @@ static unsafe class MemTests
     [Test]
     static Result CreateAndDestroyGiveAWritableValue()
     {
-        byte* buffer = stackalloc byte[64];
-        var backing = new TestAllocator(buffer, 64);
-        IAllocator allocator = Interface<IAllocator>.Of(ref backing);
+        IAllocator allocator = Testing.Allocator();
         Mem.Create(allocator, out long* value).Try();
         *value = 123456789012;
         Assert.Equal(123456789012, *value).Try();
-        Assert.Equal(1, backing.Live).Try();
         Mem.Destroy(allocator, value);
-        return Assert.Equal(0, backing.Live);
+        return default;
     }
 
     [Test]
     static Result CreateReportsOutOfMemory()
     {
-        byte* buffer = stackalloc byte[2];
-        var backing = new TestAllocator(buffer, 2);
-        IAllocator allocator = Interface<IAllocator>.Of(ref backing);
+        var failing = new FailingAllocator(Testing.Allocator(), 0);
+        IAllocator allocator = Interface<IAllocator>.Of(ref failing);
         return Assert.Error(AllocError.OutOfMemory, Mem.Create(allocator, out long* _));
     }
 
     [Test]
     static Result AllocSpanGivesTheLengthAndFreeSpanReturnsIt()
     {
-        byte* buffer = stackalloc byte[256];
-        var backing = new TestAllocator(buffer, 256);
-        IAllocator allocator = Interface<IAllocator>.Of(ref backing);
+        IAllocator allocator = Testing.Allocator();
         Span<int> span = Assert.Ok(Mem.AllocSpan<int>(allocator, 5)).Try();
         Assert.Equal(5, span.Length).Try();
         Assert.Equal(0, (int)((nuint)Unsafe.AsPointer(ref span[0]) % (nuint)sizeof(int))).Try();
         Mem.FreeSpan<int>(allocator, span);
-        return Assert.Equal(0, backing.Live);
+        return default;
     }
 
     [Test]
     static Result AllocSpanOfZeroLengthAllocatesNothing()
     {
-        byte* buffer = stackalloc byte[16];
-        var backing = new TestAllocator(buffer, 16);
-        IAllocator allocator = Interface<IAllocator>.Of(ref backing);
+        var counting = new FailingAllocator(Testing.Allocator(), 0);
+        IAllocator allocator = Interface<IAllocator>.Of(ref counting);
         Span<int> span = Assert.Ok(Mem.AllocSpan<int>(allocator, 0)).Try();
         Assert.Equal(0, span.Length).Try();
         Mem.FreeSpan<int>(allocator, span);
-        return Assert.Equal(0, backing.Allocations);
+        return Assert.Equal(0, counting.Allocations());
     }
 
     [Test]
     static Result AllocSpanReportsOutOfMemory()
     {
-        byte* buffer = stackalloc byte[8];
-        var backing = new TestAllocator(buffer, 8);
-        IAllocator allocator = Interface<IAllocator>.Of(ref backing);
+        var failing = new FailingAllocator(Testing.Allocator(), 0);
+        IAllocator allocator = Interface<IAllocator>.Of(ref failing);
         return Assert.Error(AllocError.OutOfMemory, Mem.AllocSpan<int>(allocator, 100));
     }
 
     [Test]
     static Result DupeCopiesIntoNewMemory()
     {
-        byte* buffer = stackalloc byte[256];
-        var backing = new TestAllocator(buffer, 256);
-        IAllocator allocator = Interface<IAllocator>.Of(ref backing);
+        IAllocator allocator = Testing.Allocator();
         ReadOnlySpan<int> source = [4, 5, 6];
         Span<int> copy = Assert.Ok(Mem.Dupe(allocator, source)).Try();
         Assert.True(Mem.Eql<int>(copy, source)).Try();
         Mem.FreeSpan<int>(allocator, copy);
-        return Assert.Equal(0, backing.Live);
+        return default;
     }
 
     [Test]
     static Result DupeReportsOutOfMemory()
     {
-        byte* buffer = stackalloc byte[4];
-        var backing = new TestAllocator(buffer, 4);
-        IAllocator allocator = Interface<IAllocator>.Of(ref backing);
+        var failing = new FailingAllocator(Testing.Allocator(), 0);
+        IAllocator allocator = Interface<IAllocator>.Of(ref failing);
         return Assert.Error(AllocError.OutOfMemory, Mem.Dupe<int>(allocator, [1, 2, 3]));
     }
 
     [Test(Panics = "a negative length")]
     static void AllocSpanWithANegativeLengthPanics()
     {
-        byte* storage = stackalloc byte[64];
-        var backing = new TestAllocator(storage, 64);
-        _ = Mem.AllocSpan<int>(Interface<IAllocator>.Of(ref backing), -1);
+        _ = Mem.AllocSpan<int>(Testing.Allocator(), -1);
     }
 }

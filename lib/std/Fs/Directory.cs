@@ -170,15 +170,15 @@ static unsafe class DirectoryTests
     {
         TempDir temp = Assert.Ok(TempDir.Create()).Try();
         string dir = temp.Path();
-        byte* storage = stackalloc byte[8192];
-        var backing = new TestAllocator(storage, 8192);
-        IAllocator allocator = Interface<IAllocator>.Of(ref backing);
+        IAllocator allocator = Testing.Allocator();
         string before = Assert.Ok(Directory.GetCurrentDirectory(allocator)).Try();
         Assert.Ok(Directory.SetCurrentDirectory(dir)).Try();
         string inside = Assert.Ok(Directory.GetCurrentDirectory(allocator)).Try();
         Assert.True(inside.EndsWith(Path.GetFileName(dir))).Try();
         Assert.Ok(Directory.SetCurrentDirectory(before)).Try();
-        Assert.Equal(before, Assert.Ok(Directory.GetCurrentDirectory(allocator)).Try()).Try();
+        string restored = Assert.Ok(Directory.GetCurrentDirectory(allocator)).Try();
+        Assert.Equal(before, restored).Try();
+        allocator.Free(restored);
         allocator.Free(before);
         allocator.Free(inside);
         temp.Dispose();
@@ -195,9 +195,8 @@ static unsafe class DirectoryTests
     [Test]
     static Result GetCurrentDirectoryReportsOutOfMemory()
     {
-        byte* storage = stackalloc byte[2];
-        var backing = new TestAllocator(storage, 2);
-        IAllocator allocator = Interface<IAllocator>.Of(ref backing);
+        var failing = new FailingAllocator(Testing.Allocator(), 0);
+        IAllocator allocator = Interface<IAllocator>.Of(ref failing);
         return Assert.Error(IoError.OutOfMemory, Directory.GetCurrentDirectory(allocator));
     }
 }

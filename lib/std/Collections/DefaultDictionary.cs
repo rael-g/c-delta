@@ -81,14 +81,10 @@ public struct Dictionary<TKey, TValue> : IDisposable
 
 static unsafe class DefaultDictionaryTests
 {
-    private const int Room = 65536;
-
     [Test]
     static Result ItDelegatesToTheTableOfTheDefaultComparer()
     {
-        byte* storage = stackalloc byte[Room];
-        var backing = new TestAllocator(storage, Room);
-        var table = new Dictionary<int, int>(Interface<IAllocator>.Of(ref backing));
+        var table = new Dictionary<int, int>(Testing.Allocator());
         Assert.Equal(0, table.Count()).Try();
         Assert.Ok(table.Add(1, 10)).Try();
         Assert.Error(CollectionError.DuplicateKey, table.Add(1, 11)).Try();
@@ -109,15 +105,13 @@ static unsafe class DefaultDictionaryTests
         Assert.Equal(20, value).Try();
         Assert.Equal(1, table.Count()).Try();
         table.Dispose();
-        return Assert.Equal(0, backing.Live);
+        return default;
     }
 
     [Test]
     static Result ReservationAndWithinCapacityAdds()
     {
-        byte* storage = stackalloc byte[Room];
-        var backing = new TestAllocator(storage, Room);
-        var table = new Dictionary<int, int>(Interface<IAllocator>.Of(ref backing));
+        var table = new Dictionary<int, int>(Testing.Allocator());
         Assert.Error(CollectionError.CapacityExceeded, table.AddWithinCapacity(1, 1)).Try();
         int capacity = Assert.Ok(table.EnsureCapacity(2)).Try();
         Assert.True(capacity >= 2).Try();
@@ -130,9 +124,7 @@ static unsafe class DefaultDictionaryTests
     [Test]
     static Result ClearAndEnumerate()
     {
-        byte* storage = stackalloc byte[Room];
-        var backing = new TestAllocator(storage, Room);
-        var table = new Dictionary<int, int>(Interface<IAllocator>.Of(ref backing));
+        var table = new Dictionary<int, int>(Testing.Allocator());
         table.Add(1, 10).Try();
         table.Add(2, 20).Try();
         int sum = 0;

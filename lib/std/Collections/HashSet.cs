@@ -72,14 +72,10 @@ public struct HashSet<T, TComparer> : IDisposable where TComparer : IEqualityCom
 
 static unsafe class HashSetTests
 {
-    private const int Room = 65536;
-
     [Test]
     static Result AddReportsWhetherTheItemWasAbsent()
     {
-        byte* storage = stackalloc byte[Room];
-        var backing = new TestAllocator(storage, Room);
-        var set = new HashSet<int, EqualityComparer<int>>(Interface<IAllocator>.Of(ref backing), EqualityComparer<int>.Default);
+        var set = new HashSet<int, EqualityComparer<int>>(Testing.Allocator(), EqualityComparer<int>.Default);
         Assert.Equal(0, set.Count()).Try();
         Assert.True(set.Add(5)).Try();
         Assert.False(set.Add(5)).Try();
@@ -87,15 +83,13 @@ static unsafe class HashSetTests
         Assert.False(set.Contains(6)).Try();
         Assert.Equal(1, set.Count()).Try();
         set.Dispose();
-        return Assert.Equal(0, backing.Live);
+        return default;
     }
 
     [Test]
     static Result RemoveReportsWhetherTheItemWasPresent()
     {
-        byte* storage = stackalloc byte[Room];
-        var backing = new TestAllocator(storage, Room);
-        var set = new HashSet<int, EqualityComparer<int>>(Interface<IAllocator>.Of(ref backing), EqualityComparer<int>.Default);
+        var set = new HashSet<int, EqualityComparer<int>>(Testing.Allocator(), EqualityComparer<int>.Default);
         set.Add(5);
         Assert.True(set.Remove(5)).Try();
         Assert.False(set.Remove(5)).Try();
@@ -107,9 +101,7 @@ static unsafe class HashSetTests
     [Test]
     static Result AddWithinCapacityReportsAbsenceOrCapacityExceeded()
     {
-        byte* storage = stackalloc byte[Room];
-        var backing = new TestAllocator(storage, Room);
-        var set = new HashSet<int, EqualityComparer<int>>(Interface<IAllocator>.Of(ref backing), EqualityComparer<int>.Default);
+        var set = new HashSet<int, EqualityComparer<int>>(Testing.Allocator(), EqualityComparer<int>.Default);
         Assert.Error(CollectionError.CapacityExceeded, set.AddWithinCapacity(1)).Try();
         int capacity = Assert.Ok(set.EnsureCapacity(2)).Try();
         Assert.True(capacity >= 2).Try();
@@ -129,9 +121,7 @@ static unsafe class HashSetTests
     [Test]
     static Result ClearAndEnumerateVisitEveryItemOnce()
     {
-        byte* storage = stackalloc byte[Room];
-        var backing = new TestAllocator(storage, Room);
-        var set = new HashSet<int, EqualityComparer<int>>(Interface<IAllocator>.Of(ref backing), EqualityComparer<int>.Default);
+        var set = new HashSet<int, EqualityComparer<int>>(Testing.Allocator(), EqualityComparer<int>.Default);
         for (int i = 1; i <= 10; i++)
         {
             set.Add(i);
@@ -157,9 +147,7 @@ static unsafe class HashSetTests
     [Test]
     static Result ACustomComparerDecidesItemEquality()
     {
-        byte* storage = stackalloc byte[Room];
-        var backing = new TestAllocator(storage, Room);
-        var set = new HashSet<int, ModuloComparer>(Interface<IAllocator>.Of(ref backing), new ModuloComparer { Modulus = 4 });
+        var set = new HashSet<int, ModuloComparer>(Testing.Allocator(), new ModuloComparer { Modulus = 4 });
         Assert.True(set.Add(1)).Try();
         Assert.False(set.Add(5)).Try();
         Assert.True(set.Contains(9)).Try();
@@ -171,10 +159,8 @@ static unsafe class HashSetTests
     [Test]
     static Result EnsureCapacityReportsOutOfMemory()
     {
-        byte* storage = stackalloc byte[Room];
-        var backing = new TestAllocator(storage, Room);
-        var set = new HashSet<int, EqualityComparer<int>>(Interface<IAllocator>.Of(ref backing), EqualityComparer<int>.Default);
-        backing.FailAfter = 0;
+        var failing = new FailingAllocator(Testing.Allocator(), 0);
+        var set = new HashSet<int, EqualityComparer<int>>(Interface<IAllocator>.Of(ref failing), EqualityComparer<int>.Default);
         Assert.Error(AllocError.OutOfMemory, set.EnsureCapacity(10)).Try();
         set.Dispose();
         return default;

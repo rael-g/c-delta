@@ -51,14 +51,11 @@ static unsafe class EnvironmentTests
     [Test]
     static Result AVariableThatIsSetIsCopied()
     {
-        byte* storage = stackalloc byte[512];
-        var backing = new TestAllocator(storage, 512);
-        IAllocator allocator = Interface<IAllocator>.Of(ref backing);
+        IAllocator allocator = Testing.Allocator();
         string? path = Assert.Ok(Environment.GetEnvironmentVariable(allocator, "PATH")).Try();
         Assert.NotNull(path).Try();
         ReadOnlySpan<byte> bytes = path.Value;
         Assert.True(bytes.Length > 0).Try();
-        Assert.Equal(1, backing.Live).Try();
         allocator.Free(path.Value);
         return default;
     }
@@ -66,23 +63,20 @@ static unsafe class EnvironmentTests
     [Test]
     static Result AVariableThatIsNotSetIsNull()
     {
-        byte* storage = stackalloc byte[512];
-        var backing = new TestAllocator(storage, 512);
-        IAllocator allocator = Interface<IAllocator>.Of(ref backing);
+        var counting = new FailingAllocator(Testing.Allocator(), 0);
+        IAllocator allocator = Interface<IAllocator>.Of(ref counting);
         string? none = Assert.Ok(Environment.GetEnvironmentVariable(allocator, "CDELTA_STD_TEST_SURELY_UNSET")).Try();
         Assert.Null(none).Try();
         string? invalid = Assert.Ok(Environment.GetEnvironmentVariable(allocator, "A\0B")).Try();
         Assert.Null(invalid).Try();
-        return Assert.Equal(0, backing.Allocations);
+        return Assert.Equal(0, counting.Allocations());
     }
 
     [Test]
     static Result AnAllocatorThatRefusesIsReported()
     {
-        byte* storage = stackalloc byte[512];
-        var backing = new TestAllocator(storage, 512);
-        backing.FailAfter = 0;
-        IAllocator allocator = Interface<IAllocator>.Of(ref backing);
+        var failing = new FailingAllocator(Testing.Allocator(), 0);
+        IAllocator allocator = Interface<IAllocator>.Of(ref failing);
         return Assert.Error(AllocError.OutOfMemory, Environment.GetEnvironmentVariable(allocator, "PATH"));
     }
 }

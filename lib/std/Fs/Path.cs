@@ -202,32 +202,29 @@ static unsafe class PathTests
     [Test]
     static Result CombineJoinsWithOneSeparatorAndLetsARootedSecondPathWin()
     {
-        byte* storage = stackalloc byte[512];
-        var backing = new TestAllocator(storage, 512);
-        IAllocator allocator = Interface<IAllocator>.Of(ref backing);
+        IAllocator allocator = Testing.Allocator();
 #if OS_WINDOWS
-        Assert.Equal("a\\b", Assert.Ok(Path.Combine(allocator, "a", "b")).Try()).Try();
+        TestOwned.Equal(allocator, "a\\b", Path.Combine(allocator, "a", "b")).Try();
 #else
-        Assert.Equal("a/b", Assert.Ok(Path.Combine(allocator, "a", "b")).Try()).Try();
+        TestOwned.Equal(allocator, "a/b", Path.Combine(allocator, "a", "b")).Try();
 #endif
-        Assert.Equal("a/b", Assert.Ok(Path.Combine(allocator, "a/", "b")).Try()).Try();
-        Assert.Equal("/b", Assert.Ok(Path.Combine(allocator, "a", "/b")).Try()).Try();
-        Assert.Equal("b", Assert.Ok(Path.Combine(allocator, "", "b")).Try()).Try();
-        Assert.Equal("a", Assert.Ok(Path.Combine(allocator, "a", "")).Try()).Try();
-        Assert.Equal("", Assert.Ok(Path.Combine(allocator, "", "")).Try()).Try();
+        TestOwned.Equal(allocator, "a/b", Path.Combine(allocator, "a/", "b")).Try();
+        TestOwned.Equal(allocator, "/b", Path.Combine(allocator, "a", "/b")).Try();
+        TestOwned.Equal(allocator, "b", Path.Combine(allocator, "", "b")).Try();
+        TestOwned.Equal(allocator, "a", Path.Combine(allocator, "a", "")).Try();
+        TestOwned.Equal(allocator, "", Path.Combine(allocator, "", "")).Try();
 #if OS_WINDOWS
-        return Assert.Equal("/x\\y/z", Assert.Ok(Path.Combine(allocator, "/x", "y/z")).Try());
+        return TestOwned.Equal(allocator, "/x\\y/z", Path.Combine(allocator, "/x", "y/z"));
 #else
-        return Assert.Equal("/x/y/z", Assert.Ok(Path.Combine(allocator, "/x", "y/z")).Try());
+        return TestOwned.Equal(allocator, "/x/y/z", Path.Combine(allocator, "/x", "y/z"));
 #endif
     }
 
     [Test]
     static Result CombineReportsOutOfMemory()
     {
-        byte* storage = stackalloc byte[2];
-        var backing = new TestAllocator(storage, 2);
-        IAllocator allocator = Interface<IAllocator>.Of(ref backing);
+        var failing = new FailingAllocator(Testing.Allocator(), 0);
+        IAllocator allocator = Interface<IAllocator>.Of(ref failing);
         return Assert.Error(AllocError.OutOfMemory, Path.Combine(allocator, "abc", "def"));
     }
 }

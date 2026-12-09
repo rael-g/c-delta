@@ -936,39 +936,35 @@ static unsafe class HeapTests
     [Test]
     static Result ArenaAllocatorAllocatesResizesAndFrees()
     {
-        byte* storage = stackalloc byte[BackingSize];
-        var backing = new TestAllocator(storage, BackingSize);
-        var arena = new ArenaAllocator(Interface<IAllocator>.Of(ref backing));
+        var arena = new ArenaAllocator(Testing.Allocator());
         Exercise(Interface<IAllocator>.Of(ref arena)).Try();
         arena.Dispose();
-        return Assert.Equal(0, backing.Live);
+        return default;
     }
 
     [Test]
     static Result ArenaAllocatorTakesBlocksFromTheBackingAndResetReturnsThem()
     {
-        byte* storage = stackalloc byte[BackingSize];
-        var backing = new TestAllocator(storage, BackingSize);
-        var arena = new ArenaAllocator(Interface<IAllocator>.Of(ref backing));
+        var counting = new FailingAllocator(Testing.Allocator(), int.MaxValue);
+        var arena = new ArenaAllocator(Interface<IAllocator>.Of(ref counting));
         IAllocator allocator = Interface<IAllocator>.Of(ref arena);
         Assert.Ok(allocator.Alloc(16, 8)).Try();
         Assert.Ok(allocator.Alloc(16, 8)).Try();
-        Assert.Equal(1, backing.Live).Try();
+        Assert.Equal(1, counting.Allocations()).Try();
         Assert.Ok(allocator.Alloc(6000, 8)).Try();
-        Assert.Equal(2, backing.Live).Try();
+        Assert.Equal(2, counting.Allocations()).Try();
         arena.Reset();
-        Assert.Equal(0, backing.Live).Try();
         Assert.Ok(allocator.Alloc(16, 8)).Try();
+        Assert.Equal(3, counting.Allocations()).Try();
         arena.Dispose();
-        return Assert.Equal(0, backing.Live);
+        return default;
     }
 
     [Test]
     static Result ArenaAllocatorReportsTheBackingFailure()
     {
-        byte* storage = stackalloc byte[64];
-        var backing = new TestAllocator(storage, 64);
-        var arena = new ArenaAllocator(Interface<IAllocator>.Of(ref backing));
+        var failing = new FailingAllocator(Testing.Allocator(), 0);
+        var arena = new ArenaAllocator(Interface<IAllocator>.Of(ref failing));
         IAllocator allocator = Interface<IAllocator>.Of(ref arena);
         return Assert.Error(Fail(AllocError.OutOfMemory), allocator.Alloc(16, 8));
     }
@@ -976,21 +972,17 @@ static unsafe class HeapTests
     [Test]
     static Result DebugAllocatorAllocatesResizesAndFrees()
     {
-        byte* storage = stackalloc byte[BackingSize];
-        var backing = new TestAllocator(storage, BackingSize);
-        var debug = new DebugAllocator(Interface<IAllocator>.Of(ref backing));
+        var debug = new DebugAllocator(Testing.Allocator());
         Exercise(Interface<IAllocator>.Of(ref debug)).Try();
         Assert.Equal(0, debug.LiveCount()).Try();
         debug.Dispose();
-        return Assert.Equal(0, backing.Live);
+        return default;
     }
 
     [Test]
     static Result DebugAllocatorCountsLiveBlocks()
     {
-        byte* storage = stackalloc byte[BackingSize];
-        var backing = new TestAllocator(storage, BackingSize);
-        var debug = new DebugAllocator(Interface<IAllocator>.Of(ref backing));
+        var debug = new DebugAllocator(Testing.Allocator());
         IAllocator allocator = Interface<IAllocator>.Of(ref debug);
         Span<byte> first = Assert.Ok(allocator.Alloc(8, 8)).Try();
         Span<byte> second = Assert.Ok(allocator.Alloc(8, 8)).Try();
@@ -1008,23 +1000,19 @@ static unsafe class HeapTests
     [Test]
     static Result DebugAllocatorDisposeFreesLeakedBlocksToTheBacking()
     {
-        byte* storage = stackalloc byte[BackingSize];
-        var backing = new TestAllocator(storage, BackingSize);
-        var debug = new DebugAllocator(Interface<IAllocator>.Of(ref backing));
+        var debug = new DebugAllocator(Testing.Allocator());
         IAllocator allocator = Interface<IAllocator>.Of(ref debug);
         Assert.Ok(allocator.Alloc(8, 8)).Try();
         Assert.Ok(allocator.Alloc(8, 8)).Try();
         debug.Dispose();
-        Assert.Equal(0, backing.Live).Try();
         return Assert.Equal(0, debug.LiveCount());
     }
 
     [Test]
     static Result DebugAllocatorReportsTheBackingFailure()
     {
-        byte* storage = stackalloc byte[16];
-        var backing = new TestAllocator(storage, 16);
-        var debug = new DebugAllocator(Interface<IAllocator>.Of(ref backing));
+        var failing = new FailingAllocator(Testing.Allocator(), 0);
+        var debug = new DebugAllocator(Interface<IAllocator>.Of(ref failing));
         IAllocator allocator = Interface<IAllocator>.Of(ref debug);
         Assert.Error(Fail(AllocError.OutOfMemory), allocator.Alloc(64, 8)).Try();
         return Assert.Equal(0, debug.LiveCount());
@@ -1051,9 +1039,7 @@ static unsafe class HeapTests
     [Test]
     static Result DebugAllocatorFillsNewBlocksWithTheUninitializedPattern()
     {
-        byte* storage = stackalloc byte[BackingSize];
-        var backing = new TestAllocator(storage, BackingSize);
-        var debug = new DebugAllocator(Interface<IAllocator>.Of(ref backing));
+        var debug = new DebugAllocator(Testing.Allocator());
         Span<byte> block = Take(ref debug, 20);
         for (int i = 0; i < block.Length; i++)
         {
@@ -1067,9 +1053,7 @@ static unsafe class HeapTests
     [Test]
     static Result DebugAllocatorGuardsBothEndsOfABlock()
     {
-        byte* storage = stackalloc byte[BackingSize];
-        var backing = new TestAllocator(storage, BackingSize);
-        var debug = new DebugAllocator(Interface<IAllocator>.Of(ref backing));
+        var debug = new DebugAllocator(Testing.Allocator());
         Span<byte> block = Take(ref debug, 20);
         byte* start = Raw.Start(block);
         for (int i = 1; i <= 16; i++)
@@ -1085,9 +1069,7 @@ static unsafe class HeapTests
     [Test]
     static Result DebugAllocatorFillsFreedBlocksWithTheFreedPattern()
     {
-        byte* storage = stackalloc byte[BackingSize];
-        var backing = new TestAllocator(storage, BackingSize);
-        var debug = new DebugAllocator(Interface<IAllocator>.Of(ref backing));
+        var debug = new DebugAllocator(Testing.Allocator());
         Span<byte> block = Take(ref debug, 20);
         byte* start = Raw.Start(block);
         debug.Free(block);
@@ -1103,13 +1085,11 @@ static unsafe class HeapTests
     [Test]
     static Result DebugAllocatorKeepsFreedBlocksUntilDispose()
     {
-        byte* storage = stackalloc byte[BackingSize];
-        var backing = new TestAllocator(storage, BackingSize);
-        var debug = new DebugAllocator(Interface<IAllocator>.Of(ref backing));
+        var counting = new FailingAllocator(Testing.Allocator(), int.MaxValue);
+        var debug = new DebugAllocator(Interface<IAllocator>.Of(ref counting));
         Span<byte> first = Take(ref debug, 32);
         byte* firstStart = Raw.Start(first);
         debug.Free(first);
-        Assert.Equal(1, backing.Live).Try();
         for (int i = 0; i < 4; i++)
         {
             Span<byte> next = Take(ref debug, 32);
@@ -1117,17 +1097,15 @@ static unsafe class HeapTests
             debug.Free(next);
         }
 
-        Assert.Equal(5, backing.Live).Try();
+        Assert.Equal(5, counting.Allocations()).Try();
         debug.Dispose();
-        return Assert.Equal(0, backing.Live);
+        return default;
     }
 
     [Test]
     static Result DebugAllocatorResizeMovesTheBlock()
     {
-        byte* storage = stackalloc byte[BackingSize];
-        var backing = new TestAllocator(storage, BackingSize);
-        var debug = new DebugAllocator(Interface<IAllocator>.Of(ref backing));
+        var debug = new DebugAllocator(Testing.Allocator());
         IAllocator allocator = Interface<IAllocator>.Of(ref debug);
         Span<byte> block = Take(ref debug, 16);
         byte* start = Raw.Start(block);
@@ -1144,9 +1122,7 @@ static unsafe class HeapTests
     [Test]
     static Result DebugAllocatorAlignsBlocks()
     {
-        byte* storage = stackalloc byte[BackingSize];
-        var backing = new TestAllocator(storage, BackingSize);
-        var debug = new DebugAllocator(Interface<IAllocator>.Of(ref backing));
+        var debug = new DebugAllocator(Testing.Allocator());
         IAllocator allocator = Interface<IAllocator>.Of(ref debug);
         Span<byte> block = Assert.Ok(allocator.Alloc(10, 256)).Try();
         Assert.Equal(0, (int)((nuint)Raw.Start(block) % 256)).Try();
@@ -1158,9 +1134,7 @@ static unsafe class HeapTests
     [Test]
     static Result DebugAllocatorCheckLeaksReturnsTheLiveBlocks()
     {
-        byte* storage = stackalloc byte[BackingSize];
-        var backing = new TestAllocator(storage, BackingSize);
-        var debug = new DebugAllocator(Interface<IAllocator>.Of(ref backing));
+        var debug = new DebugAllocator(Testing.Allocator());
         Assert.Equal(0, debug.CheckLeaks()).Try();
         Span<byte> first = Take(ref debug, 10);
         _ = Take(ref debug, 20);
@@ -1174,9 +1148,7 @@ static unsafe class HeapTests
     [Test(Panics = "double free")]
     static void FreeingABlockTwicePanics()
     {
-        byte* storage = stackalloc byte[BackingSize];
-        var backing = new TestAllocator(storage, BackingSize);
-        var debug = new DebugAllocator(Interface<IAllocator>.Of(ref backing));
+        var debug = new DebugAllocator(Testing.Allocator());
         Span<byte> block = Take(ref debug, 16);
         debug.Free(block);
         debug.Free(block);
@@ -1185,9 +1157,7 @@ static unsafe class HeapTests
     [Test(Panics = "free of memory this allocator did not give")]
     static void FreeingForeignMemoryPanics()
     {
-        byte* storage = stackalloc byte[BackingSize];
-        var backing = new TestAllocator(storage, BackingSize);
-        var debug = new DebugAllocator(Interface<IAllocator>.Of(ref backing));
+        var debug = new DebugAllocator(Testing.Allocator());
         byte* foreign = stackalloc byte[256];
         debug.Free(new Span<byte>(foreign + 128, 16));
     }
@@ -1195,9 +1165,7 @@ static unsafe class HeapTests
     [Test(Panics = "free of a different size")]
     static void FreeingWithAnotherSizePanics()
     {
-        byte* storage = stackalloc byte[BackingSize];
-        var backing = new TestAllocator(storage, BackingSize);
-        var debug = new DebugAllocator(Interface<IAllocator>.Of(ref backing));
+        var debug = new DebugAllocator(Testing.Allocator());
         Span<byte> block = Take(ref debug, 16);
         debug.Free(block.Slice(0, 8));
     }
@@ -1205,9 +1173,7 @@ static unsafe class HeapTests
     [Test(Panics = "write before the start of a block")]
     static void WritingBeforeABlockPanicsAtFree()
     {
-        byte* storage = stackalloc byte[BackingSize];
-        var backing = new TestAllocator(storage, BackingSize);
-        var debug = new DebugAllocator(Interface<IAllocator>.Of(ref backing));
+        var debug = new DebugAllocator(Testing.Allocator());
         Span<byte> block = Take(ref debug, 16);
         Raw.Start(block)[-1] = 0;
         debug.Free(block);
@@ -1216,9 +1182,7 @@ static unsafe class HeapTests
     [Test(Panics = "write past the end of a block")]
     static void WritingPastABlockPanicsAtFree()
     {
-        byte* storage = stackalloc byte[BackingSize];
-        var backing = new TestAllocator(storage, BackingSize);
-        var debug = new DebugAllocator(Interface<IAllocator>.Of(ref backing));
+        var debug = new DebugAllocator(Testing.Allocator());
         Span<byte> block = Take(ref debug, 16);
         Raw.Start(block)[16] = 0;
         debug.Free(block);
@@ -1227,9 +1191,7 @@ static unsafe class HeapTests
     [Test(Panics = "write past the end of a block")]
     static void WritingPastALiveBlockPanicsAtDispose()
     {
-        byte* storage = stackalloc byte[BackingSize];
-        var backing = new TestAllocator(storage, BackingSize);
-        var debug = new DebugAllocator(Interface<IAllocator>.Of(ref backing));
+        var debug = new DebugAllocator(Testing.Allocator());
         Span<byte> block = Take(ref debug, 16);
         Raw.Start(block)[16] = 0;
         debug.Dispose();
@@ -1238,9 +1200,7 @@ static unsafe class HeapTests
     [Test(Panics = "write after free")]
     static void WritingAfterFreePanicsAtDispose()
     {
-        byte* storage = stackalloc byte[BackingSize];
-        var backing = new TestAllocator(storage, BackingSize);
-        var debug = new DebugAllocator(Interface<IAllocator>.Of(ref backing));
+        var debug = new DebugAllocator(Testing.Allocator());
         Span<byte> block = Take(ref debug, 16);
         debug.Free(block);
         block[3] = 1;
@@ -1284,41 +1244,43 @@ static unsafe class HeapTests
     [Test]
     static Result ArenaGivesEverythingBackOnDispose()
     {
-        IArena arena = Heap.Arena(Testing.Allocator());
-        Assert.Equal(1, TestScope._allocator.LiveCount()).Try();
+        var counting = new FailingAllocator(Testing.Allocator(), int.MaxValue);
+        IArena arena = Heap.Arena(Interface<IAllocator>.Of(ref counting));
+        Assert.Equal(1, counting.Allocations()).Try();
         Assert.Equal(30, Fill(arena, 30, 1000)).Try();
-        Assert.True(TestScope._allocator.LiveCount() > 1).Try();
+        Assert.True(counting.Allocations() > 1).Try();
         arena.Dispose();
-        return Assert.Equal(0, TestScope._allocator.LiveCount());
+        return default;
     }
 
     [Test]
     static Result ArenaResetKeepsOnlyItsFirstBlock()
     {
-        IArena arena = Heap.Arena(Testing.Allocator());
+        var counting = new FailingAllocator(Testing.Allocator(), int.MaxValue);
+        IArena arena = Heap.Arena(Interface<IAllocator>.Of(ref counting));
         Fill(arena, 30, 1000);
+        int blocks = counting.Allocations();
         arena.Reset();
-        Assert.Equal(1, TestScope._allocator.LiveCount()).Try();
         Assert.Equal(3, Fill(arena, 3, 100)).Try();
+        Assert.Equal(blocks, counting.Allocations()).Try();
         arena.Reset();
-        Assert.Equal(1, TestScope._allocator.LiveCount()).Try();
+        Fill(arena, 30, 1000);
+        Assert.Equal(2 * blocks - 1, counting.Allocations()).Try();
         arena.Dispose();
-        return Assert.Equal(0, TestScope._allocator.LiveCount());
+        return default;
     }
 
     [Test]
     static Result ArenaUsedWithUsingNeedsNoVariable()
     {
-        Assert.Equal(20, UseArenaInAScope()).Try();
-        return Assert.Equal(0, TestScope._allocator.LiveCount());
+        return Assert.Equal(20, UseArenaInAScope());
     }
 
     [Test(Panics = "out of memory")]
     static void ArenaPanicsWhenTheBackingHasNoFirstBlock()
     {
-        byte* storage = stackalloc byte[16];
-        var backing = new TestAllocator(storage, 16);
-        _ = Heap.Arena(Interface<IAllocator>.Of(ref backing));
+        var failing = new FailingAllocator(Testing.Allocator(), 0);
+        _ = Heap.Arena(Interface<IAllocator>.Of(ref failing));
     }
 
     [Test(Panics = "alignment is not a power of two")]

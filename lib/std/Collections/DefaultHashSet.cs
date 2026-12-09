@@ -58,14 +58,10 @@ public struct HashSet<T> : IDisposable
 
 static unsafe class DefaultHashSetTests
 {
-    private const int Room = 65536;
-
     [Test]
     static Result ItDelegatesToTheSetOfTheDefaultComparer()
     {
-        byte* storage = stackalloc byte[Room];
-        var backing = new TestAllocator(storage, Room);
-        var set = new HashSet<int>(Interface<IAllocator>.Of(ref backing));
+        var set = new HashSet<int>(Testing.Allocator());
         Assert.True(set.Add(1)).Try();
         Assert.False(set.Add(1)).Try();
         Assert.True(set.Add(2)).Try();
@@ -83,15 +79,13 @@ static unsafe class DefaultHashSetTests
         set.Clear();
         Assert.Equal(0, set.Count()).Try();
         set.Dispose();
-        return Assert.Equal(0, backing.Live);
+        return default;
     }
 
     [Test]
     static Result ReservationAndWithinCapacityAdds()
     {
-        byte* storage = stackalloc byte[Room];
-        var backing = new TestAllocator(storage, Room);
-        var set = new HashSet<int>(Interface<IAllocator>.Of(ref backing));
+        var set = new HashSet<int>(Testing.Allocator());
         Assert.Error(CollectionError.CapacityExceeded, set.AddWithinCapacity(1)).Try();
         Assert.True(Assert.Ok(set.EnsureCapacity(4)).Try() >= 4).Try();
         Assert.True(Assert.Ok(set.AddWithinCapacity(1)).Try()).Try();

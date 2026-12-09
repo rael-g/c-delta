@@ -225,29 +225,35 @@ public unsafe struct List<T> : IDisposable
     }
 }
 
+struct ResizeRefusingAllocator : IAllocator
+{
+    public IAllocator Backing;
+
+    public Result<Span<byte>> Alloc(nuint size, nuint alignment) => Backing.Alloc(size, alignment);
+
+    public Result<Span<byte>> Resize(Span<byte> memory, nuint size, nuint alignment) => Fail(AllocError.OutOfMemory);
+
+    public void Free(ReadOnlySpan<byte> memory) => Backing.Free(memory);
+}
+
 static unsafe class ListTests
 {
-    private const int Room = 32768;
-
     [Test]
     static Result NewListIsEmpty()
     {
-        byte* storage = stackalloc byte[Room];
-        var backing = new TestAllocator(storage, Room);
-        var list = new List<int>(Interface<IAllocator>.Of(ref backing));
+        var counting = new FailingAllocator(Testing.Allocator(), 0);
+        var list = new List<int>(Interface<IAllocator>.Of(ref counting));
         Assert.Equal(0, list.Count()).Try();
         Assert.Equal(0, list.Capacity()).Try();
         Assert.Equal(0, list.AsSpan().Length).Try();
         list.Dispose();
-        return Assert.Equal(0, backing.Allocations);
+        return Assert.Equal(0, counting.Allocations());
     }
 
     [Test]
     static Result AddAppendsAndGrowsByDoubling()
     {
-        byte* storage = stackalloc byte[Room];
-        var backing = new TestAllocator(storage, Room);
-        var list = new List<int>(Interface<IAllocator>.Of(ref backing));
+        var list = new List<int>(Testing.Allocator());
         list.Add(10);
         Assert.Equal(4, list.Capacity()).Try();
         for (int i = 1; i < 5; i++)
@@ -263,15 +269,13 @@ static unsafe class ListTests
         }
 
         list.Dispose();
-        return Assert.Equal(0, backing.Live);
+        return default;
     }
 
     [Test]
     static Result IndexerGivesAReference()
     {
-        byte* storage = stackalloc byte[Room];
-        var backing = new TestAllocator(storage, Room);
-        var list = new List<int>(Interface<IAllocator>.Of(ref backing));
+        var list = new List<int>(Testing.Allocator());
         list.Add(1);
         list[0] = 5;
         list[0] += 2;
@@ -283,27 +287,24 @@ static unsafe class ListTests
     [Test]
     static Result AddRangeAppendsAllItems()
     {
-        byte* storage = stackalloc byte[Room];
-        var backing = new TestAllocator(storage, Room);
-        var list = new List<int>(Interface<IAllocator>.Of(ref backing));
+        var list = new List<int>(Testing.Allocator());
         list.AddRange([1, 2, 3]);
         list.AddRange([4, 5, 6, 7, 8, 9]);
         list.AddRange(default(ReadOnlySpan<int>));
         Assert.True(Mem.Eql<int>(list.AsSpan(), [1, 2, 3, 4, 5, 6, 7, 8, 9])).Try();
         list.Dispose();
-        return Assert.Equal(0, backing.Live);
+        return default;
     }
 
     [Test]
     static Result AddRangeFitsInExistingCapacity()
     {
-        byte* storage = stackalloc byte[Room];
-        var backing = new TestAllocator(storage, Room);
-        var list = new List<int>(Interface<IAllocator>.Of(ref backing));
+        var counting = new FailingAllocator(Testing.Allocator(), int.MaxValue);
+        var list = new List<int>(Interface<IAllocator>.Of(ref counting));
         list.EnsureCapacity(10).Try();
-        int before = backing.Allocations;
+        int before = counting.Allocations();
         list.AddRange([1, 2, 3]);
-        Assert.Equal(before, backing.Allocations).Try();
+        Assert.Equal(before, counting.Allocations()).Try();
         list.Dispose();
         return default;
     }
@@ -311,9 +312,7 @@ static unsafe class ListTests
     [Test]
     static Result InsertMovesTheItemsAfterIt()
     {
-        byte* storage = stackalloc byte[Room];
-        var backing = new TestAllocator(storage, Room);
-        var list = new List<int>(Interface<IAllocator>.Of(ref backing));
+        var list = new List<int>(Testing.Allocator());
         list.Insert(0, 2);
         list.Insert(0, 1);
         list.Insert(2, 4);
@@ -326,9 +325,7 @@ static unsafe class ListTests
     [Test]
     static Result AddWithinCapacityNeverAllocates()
     {
-        byte* storage = stackalloc byte[Room];
-        var backing = new TestAllocator(storage, Room);
-        var list = new List<int>(Interface<IAllocator>.Of(ref backing));
+        var list = new List<int>(Testing.Allocator());
         Assert.Error(CollectionError.CapacityExceeded, list.AddWithinCapacity(1)).Try();
         Assert.Equal(4, Assert.Ok(list.EnsureCapacity(4)).Try()).Try();
         for (int i = 0; i < 4; i++)
@@ -345,9 +342,7 @@ static unsafe class ListTests
     [Test]
     static Result EnsureCapacityKeepsItemsAndReturnsTheCapacityReached()
     {
-        byte* storage = stackalloc byte[Room];
-        var backing = new TestAllocator(storage, Room);
-        var list = new List<int>(Interface<IAllocator>.Of(ref backing));
+        var list = new List<int>(Testing.Allocator());
         list.Add(1);
         list.Add(2);
         int reached = Assert.Ok(list.EnsureCapacity(100)).Try();
@@ -356,17 +351,15 @@ static unsafe class ListTests
         Assert.Equal(reached, Assert.Ok(list.EnsureCapacity(10)).Try()).Try();
         Assert.True(Mem.Eql<int>(list.AsSpan(), [1, 2])).Try();
         list.Dispose();
-        return Assert.Equal(0, backing.Live);
+        return default;
     }
 
     [Test]
     static Result EnsureCapacityReportsOutOfMemoryAndKeepsTheList()
     {
-        byte* storage = stackalloc byte[Room];
-        var backing = new TestAllocator(storage, Room);
-        var list = new List<int>(Interface<IAllocator>.Of(ref backing));
+        var failing = new FailingAllocator(Testing.Allocator(), 1);
+        var list = new List<int>(Interface<IAllocator>.Of(ref failing));
         list.Add(1);
-        backing.FailAfter = backing.Allocations;
         Assert.Error(AllocError.OutOfMemory, list.EnsureCapacity(1000)).Try();
         Assert.Equal(1, list.Count()).Try();
         Assert.Equal(1, list[0]).Try();
@@ -377,9 +370,7 @@ static unsafe class ListTests
     [Test]
     static Result TrimExcessShrinksTheCapacityToTheCount()
     {
-        byte* storage = stackalloc byte[Room];
-        var backing = new TestAllocator(storage, Room);
-        var list = new List<int>(Interface<IAllocator>.Of(ref backing));
+        var list = new List<int>(Testing.Allocator());
         list.AddRange([1, 2, 3]);
         list.EnsureCapacity(50).Try();
         list.TrimExcess();
@@ -389,18 +380,16 @@ static unsafe class ListTests
         list.TrimExcess();
         Assert.Equal(0, list.Capacity()).Try();
         list.Dispose();
-        return Assert.Equal(0, backing.Live);
+        return default;
     }
 
     [Test]
     static Result TrimExcessKeepsTheMemoryWhenTheAllocatorRefuses()
     {
-        byte* storage = stackalloc byte[Room];
-        var backing = new TestAllocator(storage, Room);
-        var list = new List<int>(Interface<IAllocator>.Of(ref backing));
+        var refusing = new ResizeRefusingAllocator { Backing = Testing.Allocator() };
+        var list = new List<int>(Interface<IAllocator>.Of(ref refusing));
         list.AddRange([1, 2, 3]);
         int capacity = list.Capacity();
-        backing.FailAfter = backing.Allocations;
         list.TrimExcess();
         Assert.Equal(capacity, list.Capacity()).Try();
         Assert.True(Mem.Eql<int>(list.AsSpan(), [1, 2, 3])).Try();
@@ -411,9 +400,7 @@ static unsafe class ListTests
     [Test]
     static Result ContainsAndIndexOfUseTheStdEquality()
     {
-        byte* storage = stackalloc byte[Room];
-        var backing = new TestAllocator(storage, Room);
-        var list = new List<string>(Interface<IAllocator>.Of(ref backing));
+        var list = new List<string>(Testing.Allocator());
         list.Add("a");
         list.Add("b");
         list.Add("a");
@@ -429,9 +416,7 @@ static unsafe class ListTests
     [Test]
     static Result RemoveTakesOutTheFirstMatch()
     {
-        byte* storage = stackalloc byte[Room];
-        var backing = new TestAllocator(storage, Room);
-        var list = new List<int>(Interface<IAllocator>.Of(ref backing));
+        var list = new List<int>(Testing.Allocator());
         list.AddRange([1, 2, 1, 3]);
         Assert.True(list.Remove(1)).Try();
         Assert.False(list.Remove(9)).Try();
@@ -443,9 +428,7 @@ static unsafe class ListTests
     [Test]
     static Result RemoveAtAndRemoveRangeCloseTheGap()
     {
-        byte* storage = stackalloc byte[Room];
-        var backing = new TestAllocator(storage, Room);
-        var list = new List<int>(Interface<IAllocator>.Of(ref backing));
+        var list = new List<int>(Testing.Allocator());
         list.AddRange([0, 1, 2, 3, 4, 5, 6]);
         list.RemoveAt(0);
         list.RemoveRange(1, 2);
@@ -459,9 +442,7 @@ static unsafe class ListTests
     [Test]
     static Result ClearKeepsTheCapacity()
     {
-        byte* storage = stackalloc byte[Room];
-        var backing = new TestAllocator(storage, Room);
-        var list = new List<int>(Interface<IAllocator>.Of(ref backing));
+        var list = new List<int>(Testing.Allocator());
         list.AddRange([1, 2, 3, 4, 5]);
         int capacity = list.Capacity();
         list.Clear();
@@ -474,9 +455,7 @@ static unsafe class ListTests
     [Test]
     static Result ForeachVisitsItemsInOrder()
     {
-        byte* storage = stackalloc byte[Room];
-        var backing = new TestAllocator(storage, Room);
-        var list = new List<int>(Interface<IAllocator>.Of(ref backing));
+        var list = new List<int>(Testing.Allocator());
         list.AddRange([1, 2, 3]);
         int sum = 0;
         int order = 0;
@@ -488,7 +467,7 @@ static unsafe class ListTests
 
         Assert.Equal(6, sum).Try();
         Assert.Equal(123, order).Try();
-        var empty = new List<int>(Interface<IAllocator>.Of(ref backing));
+        var empty = new List<int>(Testing.Allocator());
         foreach (int item in empty)
         {
             return Assert.True(false);
@@ -501,12 +480,9 @@ static unsafe class ListTests
     [Test]
     static Result DisposeGivesTheMemoryBackAndLeavesAnEmptyList()
     {
-        byte* storage = stackalloc byte[Room];
-        var backing = new TestAllocator(storage, Room);
-        var list = new List<int>(Interface<IAllocator>.Of(ref backing));
+        var list = new List<int>(Testing.Allocator());
         list.AddRange([1, 2, 3]);
         list.Dispose();
-        Assert.Equal(0, backing.Live).Try();
         Assert.Equal(0, list.Count()).Try();
         return Assert.Equal(0, list.Capacity());
     }
@@ -514,9 +490,7 @@ static unsafe class ListTests
     [Test]
     static Result ListsOfStructsKeepTheirFields()
     {
-        byte* storage = stackalloc byte[Room];
-        var backing = new TestAllocator(storage, Room);
-        var list = new List<KeyValuePair<int, long>>(Interface<IAllocator>.Of(ref backing));
+        var list = new List<KeyValuePair<int, long>>(Testing.Allocator());
         for (int i = 0; i < 20; i++)
         {
             list.Add(new KeyValuePair<int, long> { Key = i, Value = i * 1000L });
@@ -535,9 +509,7 @@ static unsafe class ListTests
     [Test(Panics = "index out of bounds")]
     static void IndexerPanicsOutOfRange()
     {
-        byte* storage = stackalloc byte[Room];
-        var backing = new TestAllocator(storage, Room);
-        var list = new List<int>(Interface<IAllocator>.Of(ref backing));
+        var list = new List<int>(Testing.Allocator());
         list.Add(1);
         _ = list[1];
     }
@@ -545,9 +517,7 @@ static unsafe class ListTests
     [Test(Panics = "index out of bounds")]
     static void InsertPanicsPastTheCount()
     {
-        byte* storage = stackalloc byte[Room];
-        var backing = new TestAllocator(storage, Room);
-        var list = new List<int>(Interface<IAllocator>.Of(ref backing));
+        var list = new List<int>(Testing.Allocator());
         list.Add(1);
         list.Insert(2, 5);
     }
@@ -555,28 +525,22 @@ static unsafe class ListTests
     [Test(Panics = "index out of bounds")]
     static void InsertPanicsBeforeTheStart()
     {
-        byte* storage = stackalloc byte[Room];
-        var backing = new TestAllocator(storage, Room);
-        var list = new List<int>(Interface<IAllocator>.Of(ref backing));
+        var list = new List<int>(Testing.Allocator());
         list.Insert(-1, 5);
     }
 
     [Test(Panics = "out of memory")]
     static void AddPanicsWhenMemoryRunsOut()
     {
-        byte* storage = stackalloc byte[Room];
-        var backing = new TestAllocator(storage, Room);
-        backing.FailAfter = 0;
-        var list = new List<int>(Interface<IAllocator>.Of(ref backing));
+        var failing = new FailingAllocator(Testing.Allocator(), 0);
+        var list = new List<int>(Interface<IAllocator>.Of(ref failing));
         list.Add(1);
     }
 
     [Test]
     static Result AddWithinCapacityFillsTheReservedRoom()
     {
-        byte* storage = stackalloc byte[Room];
-        var backing = new TestAllocator(storage, Room);
-        var list = new List<int>(Interface<IAllocator>.Of(ref backing));
+        var list = new List<int>(Testing.Allocator());
         Assert.Ok(list.EnsureCapacity(3)).Try();
         for (int i = 0; i < list.Capacity(); i++)
         {
@@ -591,9 +555,7 @@ static unsafe class ListTests
     [Test(Panics = "collection modified during enumeration")]
     static void AddingWhileEnumeratingPanics()
     {
-        byte* storage = stackalloc byte[Room];
-        var backing = new TestAllocator(storage, Room);
-        var list = new List<int>(Interface<IAllocator>.Of(ref backing));
+        var list = new List<int>(Testing.Allocator());
         list.Add(1);
         list.Add(2);
         foreach (int item in list)

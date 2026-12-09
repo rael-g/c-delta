@@ -326,8 +326,6 @@ public unsafe partial struct File
 
 static unsafe class FileSystemTests
 {
-    private const int Room = 4096;
-
     [Test]
     static Result CreateWriteSeekAndReadBack()
     {
@@ -399,10 +397,10 @@ static unsafe class FileSystemTests
         Assert.Equal(0L, Assert.Ok(file.Seek(0, SeekOrigin.Begin)).Try()).Try();
         Assert.Ok(file.Write("def"u8)).Try();
         file.Dispose();
-        byte* storage = stackalloc byte[Room];
-        var backing = new TestAllocator(storage, Room);
-        IAllocator allocator = Interface<IAllocator>.Of(ref backing);
-        Assert.Equal("abcdef", Assert.Ok(File.ReadAllText(allocator, path)).Try()).Try();
+        IAllocator allocator = Testing.Allocator();
+        string text = Assert.Ok(File.ReadAllText(allocator, path)).Try();
+        Assert.Equal("abcdef", text).Try();
+        allocator.Free(text);
         temp.Dispose();
         return default;
     }
@@ -469,16 +467,14 @@ static unsafe class FileSystemTests
         string path = TestPath.Child(b, dir, "f").Try();
         byte* data = stackalloc byte[] { 0, 1, 2, 255, 254 };
         File.WriteAllBytes(path, new ReadOnlySpan<byte>(data, 5)).Try();
-        byte* storage = stackalloc byte[Room];
-        var backing = new TestAllocator(storage, Room);
-        IAllocator allocator = Interface<IAllocator>.Of(ref backing);
+        IAllocator allocator = Testing.Allocator();
         Span<byte> read = Assert.Ok(File.ReadAllBytes(allocator, path)).Try();
         Assert.True(Mem.Eql(new ReadOnlySpan<byte>(data, 5), read)).Try();
         Mem.FreeSpan<byte>(allocator, read);
-        Assert.Equal(0, backing.Live).Try();
         File.WriteAllBytes(path, default(ReadOnlySpan<byte>)).Try();
         Span<byte> empty = Assert.Ok(File.ReadAllBytes(allocator, path)).Try();
         Assert.Equal(0, empty.Length).Try();
+        Mem.FreeSpan<byte>(allocator, empty);
         temp.Dispose();
         return default;
     }
@@ -486,11 +482,10 @@ static unsafe class FileSystemTests
     [Test]
     static Result ReadAllBytesOfAMissingFileFailsWithoutAllocating()
     {
-        byte* storage = stackalloc byte[Room];
-        var backing = new TestAllocator(storage, Room);
-        IAllocator allocator = Interface<IAllocator>.Of(ref backing);
+        var counting = new FailingAllocator(Testing.Allocator(), 0);
+        IAllocator allocator = Interface<IAllocator>.Of(ref counting);
         Assert.Error(IoError.NotFound, File.ReadAllBytes(allocator, "cdelta-stdtest-missing/nothing")).Try();
-        return Assert.Equal(0, backing.Allocations);
+        return Assert.Equal(0, counting.Allocations());
     }
 
     [Test]
@@ -501,9 +496,8 @@ static unsafe class FileSystemTests
         string dir = temp.Path();
         string path = TestPath.Child(b, dir, "f").Try();
         File.WriteAllText(path, "some content").Try();
-        byte* storage = stackalloc byte[4];
-        var backing = new TestAllocator(storage, 4);
-        IAllocator allocator = Interface<IAllocator>.Of(ref backing);
+        var failing = new FailingAllocator(Testing.Allocator(), 0);
+        IAllocator allocator = Interface<IAllocator>.Of(ref failing);
         Assert.Error(IoError.OutOfMemory, File.ReadAllBytes(allocator, path)).Try();
         Assert.Error(IoError.OutOfMemory, File.ReadAllText(allocator, path)).Try();
         temp.Dispose();
@@ -517,24 +511,24 @@ static unsafe class FileSystemTests
         TempDir temp = Assert.Ok(TempDir.Create()).Try();
         string dir = temp.Path();
         string path = TestPath.Child(b, dir, "f").Try();
-        byte* storage = stackalloc byte[Room];
-        var backing = new TestAllocator(storage, Room);
-        IAllocator allocator = Interface<IAllocator>.Of(ref backing);
+        IAllocator allocator = Testing.Allocator();
         File.WriteAllText(path, "﻿café").Try();
         string text = Assert.Ok(File.ReadAllText(allocator, path)).Try();
         Assert.Equal("café", text).Try();
         ReadOnlySpan<byte> bytes = text;
         Assert.Equal(5, bytes.Length).Try();
-        Assert.Equal(1, backing.Live).Try();
+        allocator.Free(text);
         File.WriteAllText(path, "ab").Try();
-        Assert.Equal("ab", Assert.Ok(File.ReadAllText(allocator, path)).Try()).Try();
+        string ab = Assert.Ok(File.ReadAllText(allocator, path)).Try();
+        Assert.Equal("ab", ab).Try();
+        allocator.Free(ab);
         File.WriteAllText(path, "").Try();
-        Assert.Equal("", Assert.Ok(File.ReadAllText(allocator, path)).Try()).Try();
+        string none = Assert.Ok(File.ReadAllText(allocator, path)).Try();
+        Assert.Equal("", none).Try();
+        allocator.Free(none);
         byte* bad = stackalloc byte[] { 0x61, 0xFF, 0x62, 0x63 };
         File.WriteAllBytes(path, new ReadOnlySpan<byte>(bad, 4)).Try();
-        int live = backing.Live;
         Assert.Error(IoError.InvalidUtf8, File.ReadAllText(allocator, path)).Try();
-        Assert.Equal(live, backing.Live).Try();
         temp.Dispose();
         return default;
     }
@@ -558,9 +552,6 @@ static unsafe class FileSystemTests
     {
         Assert.Error(IoError.InvalidName, File.OpenRead("a\0b")).Try();
         Assert.Error(IoError.InvalidName, File.Create("a\0b")).Try();
-        byte* storage = stackalloc byte[Room];
-        var backing = new TestAllocator(storage, Room);
-        IAllocator allocator = Interface<IAllocator>.Of(ref backing);
 #if OS_WINDOWS
         const int LongLength = WideText.Capacity;
 #else

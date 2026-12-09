@@ -394,7 +394,6 @@ public unsafe partial struct Process : IDisposable
 
 static unsafe class ProcessChildTests
 {
-    private const int Room = 8192;
     private const int TextRoom = 64;
 #if OS_WINDOWS
     private const string ShellFile = "cmd";
@@ -466,15 +465,12 @@ static unsafe class ProcessChildTests
     [Test]
     static Result AChildReportsItsExitCode()
     {
-        byte* storage = stackalloc byte[Room];
-        var backing = new TestAllocator(storage, Room);
-        IAllocator allocator = Interface<IAllocator>.Of(ref backing);
+        IAllocator allocator = Testing.Allocator();
         Process child = Assert.Ok(Shell(allocator, "exit 3", false, false, false, null)).Try();
         Assert.True(child.Id() > 0).Try();
         Assert.Ok(child.WaitForExit()).Try();
         Assert.Equal(3, child.ExitCode()).Try();
         Assert.Ok(child.WaitForExit()).Try();
-        Assert.Equal(0, backing.Live).Try();
         child.Dispose();
         return default;
     }
@@ -482,9 +478,7 @@ static unsafe class ProcessChildTests
     [Test]
     static Result RedirectedOutputAndErrorArePipes()
     {
-        byte* storage = stackalloc byte[Room];
-        var backing = new TestAllocator(storage, Room);
-        IAllocator allocator = Interface<IAllocator>.Of(ref backing);
+        IAllocator allocator = Testing.Allocator();
 #if OS_WINDOWS
         string script = "echo out& echo err 1>&2";
 #else
@@ -505,9 +499,7 @@ static unsafe class ProcessChildTests
     [Test]
     static Result RedirectedInputFeedsTheChild()
     {
-        byte* storage = stackalloc byte[Room];
-        var backing = new TestAllocator(storage, Room);
-        IAllocator allocator = Interface<IAllocator>.Of(ref backing);
+        IAllocator allocator = Testing.Allocator();
 #if OS_WINDOWS
         string script = "more";
 #else
@@ -532,9 +524,7 @@ static unsafe class ProcessChildTests
     [Test]
     static Result AStreamThatIsNotRedirectedIsTheDefaultFile()
     {
-        byte* storage = stackalloc byte[Room];
-        var backing = new TestAllocator(storage, Room);
-        IAllocator allocator = Interface<IAllocator>.Of(ref backing);
+        IAllocator allocator = Testing.Allocator();
         Process child = Assert.Ok(Shell(allocator, "exit 0", false, false, false, null)).Try();
         Assert.Equal(0, (int)child.StandardInput.Handle).Try();
         Assert.Equal(0, (int)child.StandardOutput.Handle).Try();
@@ -547,9 +537,7 @@ static unsafe class ProcessChildTests
     [Test]
     static Result TheWorkingDirectoryOfTheChildCanBeSet()
     {
-        byte* storage = stackalloc byte[Room];
-        var backing = new TestAllocator(storage, Room);
-        IAllocator allocator = Interface<IAllocator>.Of(ref backing);
+        IAllocator allocator = Testing.Allocator();
         TempDir temp = Assert.Ok(TempDir.Create()).Try();
         string leaf = Path.GetFileName(temp.Path());
 #if OS_WINDOWS
@@ -571,9 +559,7 @@ static unsafe class ProcessChildTests
     [Test]
     static Result ArgumentsArePassedAsSeparateArguments()
     {
-        byte* storage = stackalloc byte[Room];
-        var backing = new TestAllocator(storage, Room);
-        IAllocator allocator = Interface<IAllocator>.Of(ref backing);
+        IAllocator allocator = Testing.Allocator();
         var info = new ProcessStartInfo { FileName = ShellFile, RedirectStandardOutput = true };
 #if OS_WINDOWS
         Process child = Assert.Ok(Process.Start(allocator, info, [ShellFlag, "echo", "first arg", "second"])).Try();
@@ -593,9 +579,7 @@ static unsafe class ProcessChildTests
     [Test]
     static Result TheFileNameIsSearchedInThePath()
     {
-        byte* storage = stackalloc byte[Room];
-        var backing = new TestAllocator(storage, Room);
-        IAllocator allocator = Interface<IAllocator>.Of(ref backing);
+        IAllocator allocator = Testing.Allocator();
 #if OS_WINDOWS
         var info = new ProcessStartInfo { FileName = "cmd" };
         Process child = Assert.Ok(Process.Start(allocator, info, ["/c", "exit 4"])).Try();
@@ -612,23 +596,19 @@ static unsafe class ProcessChildTests
     [Test]
     static Result StartingAMissingProgramFails()
     {
-        byte* storage = stackalloc byte[Room];
-        var backing = new TestAllocator(storage, Room);
-        IAllocator allocator = Interface<IAllocator>.Of(ref backing);
+        IAllocator allocator = Testing.Allocator();
         var info = new ProcessStartInfo { FileName = "cdelta-no-such-program" };
         Assert.Error(IoError.NotFound, Process.Start(allocator, info, default(ReadOnlySpan<string>))).Try();
-        return Assert.Equal(0, backing.Live);
+        return default;
     }
 
     [Test]
     static Result StartReportsInvalidNamesAndOutOfMemory()
     {
-        byte* storage = stackalloc byte[Room];
-        var backing = new TestAllocator(storage, Room);
-        IAllocator allocator = Interface<IAllocator>.Of(ref backing);
+        var failing = new FailingAllocator(Testing.Allocator(), 0);
+        IAllocator allocator = Interface<IAllocator>.Of(ref failing);
         var bad = new ProcessStartInfo { FileName = "a\0b" };
         Assert.Error(IoError.InvalidName, Process.Start(allocator, bad, default(ReadOnlySpan<string>))).Try();
-        backing.FailAfter = 0;
         var info = new ProcessStartInfo { FileName = ShellFile };
         return Assert.Error(IoError.OutOfMemory, Process.Start(allocator, info, [ShellFlag, "exit 0"]));
     }
@@ -636,9 +616,7 @@ static unsafe class ProcessChildTests
     [Test]
     static Result KillEndsTheChildWithTheSignalExitCode()
     {
-        byte* storage = stackalloc byte[Room];
-        var backing = new TestAllocator(storage, Room);
-        IAllocator allocator = Interface<IAllocator>.Of(ref backing);
+        IAllocator allocator = Testing.Allocator();
         Process child = Assert.Ok(Shell(allocator, Wait, false, false, false, null)).Try();
         Assert.Ok(child.Kill()).Try();
         Assert.Ok(child.WaitForExit()).Try();
@@ -651,9 +629,7 @@ static unsafe class ProcessChildTests
     [Test]
     static Result DisposeClosesThePipesWithoutWaiting()
     {
-        byte* storage = stackalloc byte[Room];
-        var backing = new TestAllocator(storage, Room);
-        IAllocator allocator = Interface<IAllocator>.Of(ref backing);
+        IAllocator allocator = Testing.Allocator();
         Process child = Assert.Ok(Shell(allocator, Wait, true, true, true, null)).Try();
         Assert.True(child.StandardInput.Handle > 0).Try();
         child.Dispose();

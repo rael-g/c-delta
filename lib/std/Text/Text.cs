@@ -412,46 +412,38 @@ static unsafe class TextTests
     [Test]
     static Result ToUpperAndToLowerApplyTheSimpleMappings()
     {
-        byte* storage = stackalloc byte[Room];
-        var backing = new TestAllocator(storage, Room);
-        IAllocator allocator = Interface<IAllocator>.Of(ref backing);
-        Assert.Equal("HELLO \u00c9COLE", Assert.Ok("hello \u00e9cole".ToUpper(allocator)).Try()).Try();
-        Assert.Equal("hello \u00e9cole", Assert.Ok("HELLO \u00c9COLE".ToLower(allocator)).Try()).Try();
-        Assert.Equal("\u0411\u0412", Assert.Ok("\u0431\u0432".ToUpper(allocator)).Try()).Try();
-        Assert.Equal("123 !", Assert.Ok("123 !".ToUpper(allocator)).Try()).Try();
-        return Assert.Equal("", Assert.Ok("".ToLower(allocator)).Try());
+        IAllocator allocator = Testing.Allocator();
+        TestOwned.Equal(allocator, "HELLO \u00c9COLE", "hello \u00e9cole".ToUpper(allocator)).Try();
+        TestOwned.Equal(allocator, "hello \u00e9cole", "HELLO \u00c9COLE".ToLower(allocator)).Try();
+        TestOwned.Equal(allocator, "\u0411\u0412", "\u0431\u0432".ToUpper(allocator)).Try();
+        TestOwned.Equal(allocator, "123 !", "123 !".ToUpper(allocator)).Try();
+        return TestOwned.Equal(allocator, "", "".ToLower(allocator));
     }
 
     [Test]
     static Result CaseMappingLeavesTheDotlessAndDottedIUnchanged()
     {
-        byte* storage = stackalloc byte[Room];
-        var backing = new TestAllocator(storage, Room);
-        IAllocator allocator = Interface<IAllocator>.Of(ref backing);
-        Assert.Equal("\u0131", Assert.Ok("\u0131".ToUpper(allocator)).Try()).Try();
-        Assert.Equal("\u0130", Assert.Ok("\u0130".ToLower(allocator)).Try()).Try();
-        return default;
+        IAllocator allocator = Testing.Allocator();
+        TestOwned.Equal(allocator, "\u0131", "\u0131".ToUpper(allocator)).Try();
+        return TestOwned.Equal(allocator, "\u0130", "\u0130".ToLower(allocator));
     }
 
     [Test]
     static Result CaseMappingAllocatesExactlyTheLengthOfTheResult()
     {
-        byte* storage = stackalloc byte[Room];
-        var backing = new TestAllocator(storage, Room);
-        IAllocator allocator = Interface<IAllocator>.Of(ref backing);
+        IAllocator allocator = Testing.Allocator();
         string upper = Assert.Ok("\u0250".ToUpper(allocator)).Try();
         ReadOnlySpan<byte> bytes = upper;
         Assert.Equal(3, bytes.Length).Try();
-        Assert.Equal(1, backing.Live).Try();
+        allocator.Free(upper);
         return default;
     }
 
     [Test]
     static Result CaseMappingReportsOutOfMemory()
     {
-        byte* storage = stackalloc byte[1];
-        var backing = new TestAllocator(storage, 1);
-        IAllocator allocator = Interface<IAllocator>.Of(ref backing);
+        var failing = new FailingAllocator(Testing.Allocator(), 0);
+        IAllocator allocator = Interface<IAllocator>.Of(ref failing);
         Assert.Error(AllocError.OutOfMemory, "abc".ToUpper(allocator)).Try();
         return Assert.Error(AllocError.OutOfMemory, "abc".ToLower(allocator));
     }
@@ -472,20 +464,17 @@ static unsafe class TextTests
     [Test]
     static Result ConcatJoinsAllValues()
     {
-        byte* storage = stackalloc byte[Room];
-        var backing = new TestAllocator(storage, Room);
-        IAllocator allocator = Interface<IAllocator>.Of(ref backing);
-        Assert.Equal("abc", Assert.Ok(string.Concat(allocator, "a", "b", "c")).Try()).Try();
-        Assert.Equal("", Assert.Ok(string.Concat(allocator)).Try()).Try();
-        return Assert.Equal("x", Assert.Ok(string.Concat(allocator, "x")).Try());
+        IAllocator allocator = Testing.Allocator();
+        TestOwned.Equal(allocator, "abc", string.Concat(allocator, "a", "b", "c")).Try();
+        TestOwned.Equal(allocator, "", string.Concat(allocator)).Try();
+        return TestOwned.Equal(allocator, "x", string.Concat(allocator, "x"));
     }
 
     [Test]
     static Result ConcatReportsOutOfMemory()
     {
-        byte* storage = stackalloc byte[1];
-        var backing = new TestAllocator(storage, 1);
-        IAllocator allocator = Interface<IAllocator>.Of(ref backing);
+        var failing = new FailingAllocator(Testing.Allocator(), 0);
+        IAllocator allocator = Interface<IAllocator>.Of(ref failing);
         return Assert.Error(AllocError.OutOfMemory, string.Concat(allocator, "ab", "cd"));
     }
 
