@@ -51,7 +51,7 @@ Accepted when: `hello` prints through `puts`; an overflow program panics in Debu
   other initializer is `CD4006`.
 - Operators and explicit conversions on user types, extension operators, lifted operators on
   optionals (D143).
-- The subset analyzer with every `CD1xxx` and `CD2xxx` rule, and the Roslyn promotions.
+- The subset analyzer with every `CD1xxx` and `CD2xxx` rule except the one for `Task`, which comes with Concurrency, and the Roslyn promotions.
 - Layout assertions in generated C; the layout catalog test.
 - IR parser and round trip.
 
@@ -462,7 +462,7 @@ the compiler held before D275; and a target outside that list builds from a CMak
   and a launch configuration written by `cdc init`.
 - The `BuildOptions` class that `cdc` generates
   ([language/modules-build.md](language/modules-build.md#build-options)).
-- Editions (D161): `CDeltaEdition`, `LangVersion` per package, `cdc fix --edition`.
+- Editions (D161): `CDeltaEdition`, `LangVersion` per package, `cdc fix --edition`, and `CD0009` for a package of a newer edition.
 - Documentation of the std in the generated reference.
 - `cdc doc`: the core and the writers of docir as a package of CΔ code, with a reader of the IR,
   so the reference of a CΔ project, its C imports and projections included, comes from the
@@ -561,7 +561,7 @@ Not scheduled; each starts when a real program needs it, with its gaps reviewed 
   from one reservation and stealing or per-core scheduling; and only if a program still needs it,
   `async` and `await` as the iterator transform, where an async frame is a struct of known size
   that never moves once started, so recursive async is an error and starting a task takes an
-  allocator.
+  allocator. `CD2010`, a `Task` held by a `using`, comes with the structured `Task<T>`.
 - **The projection monorepo** (D164, D190): a community repository of the projections
   `CDelta.Native.<library>` of [projections-parity.md](projections-parity.md), each a
   `SourceReference` recipe and an annotation manifest, or a manifest alone for a library of the
