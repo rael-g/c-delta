@@ -223,5 +223,37 @@ internal static class Fixtures
         """,
         [Path.Combine(GoldenFile.RepositoryRoot(), "tests", "CDelta.Projection.Tests", "Headers")]);
 
-    public static readonly Fixture[] All = [Zlib, Sqlite, Vulkan, Forms, Mapped, Tables, Slots];
+    public static readonly Fixture KernelEngine = new(
+        "kernel_engine",
+        "KernelEngine",
+        ["kernel_engine/assembly/assembly.h", "kernel_engine/assembly/part.h"],
+        [],
+        File.ReadAllText(Path.Combine(GoldenFile.RepositoryRoot(), "tests", "CDelta.Projection.Tests", "Headers", "kernel_engine", "engine.ann")) + """
+        ke_assembly.add_instance.name ann.text
+        ke_assembly.add_instance.part ann.text
+        ke_assembly.add_instance.section ann.text ann.optional
+        ke_assembly.add_external.name ann.text
+        ke_assembly.add_external.contract ann.text
+        ke_assembly.bind.instance ann.text
+        ke_assembly.bind.slot ann.text
+        ke_assembly.bind.target ann.text
+        ke_assembly.order.instance ann.text
+        ke_assembly.order.slot ann.text
+        ke_assembly.order.first ann.text
+        ke_assembly.order.then ann.text
+        ke_assembly.set_default.contract ann.text
+        ke_assembly.set_default.instance ann.text
+        ke_assembly.get.name ann.text
+        ke_assembly.get.contract ann.text
+        ke_assembly.get.out_instance ann.out
+        ke_assembly.route_log.log_ctx ann.context(callback: log, index: 0, scope: owner)
+        ke_assembly.resolve.ctx ann.context(callback: report, index: 0, scope: call)
+        ke_completion.poll.out_result ann.out
+        """,
+        """
+        prefix ke_ KE_
+        """,
+        [Path.Combine(GoldenFile.RepositoryRoot(), "tests", "CDelta.Projection.Tests", "Headers")]);
+
+    public static readonly Fixture[] All = [Zlib, Sqlite, Vulkan, Forms, Mapped, Tables, Slots, KernelEngine];
 }

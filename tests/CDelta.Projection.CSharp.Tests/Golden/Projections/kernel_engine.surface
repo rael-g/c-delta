@@ -1,0 +1,134 @@
+class Api
+  Int16Max = 32767
+  Int16Min = -32768
+  Int32Max = 2147483647
+  Int32Min = -2147483648
+  Int64Max = 9223372036854775807
+  Int64Min = -9223372036854775808
+  Int8Max = 127
+  Int8Min = -128
+  IntmaxMax = 9223372036854775807
+  IntmaxMin = -9223372036854775808
+  IntptrMax = 9223372036854775807
+  IntptrMin = -9223372036854775808
+  IntFast16Max = 9223372036854775807
+  IntFast16Min = -9223372036854775808
+  IntFast32Max = 9223372036854775807
+  IntFast32Min = -9223372036854775808
+  IntFast64Max = 9223372036854775807
+  IntFast64Min = -9223372036854775808
+  IntFast8Max = 127
+  IntFast8Min = -128
+  IntLeast16Max = 32767
+  IntLeast16Min = -32768
+  IntLeast32Max = 2147483647
+  IntLeast32Min = -2147483648
+  IntLeast64Max = 9223372036854775807
+  IntLeast64Min = -9223372036854775808
+  IntLeast8Max = 127
+  IntLeast8Min = -128
+  ResultAssemblyUnresolved = 1179649
+  PtrdiffMax = 9223372036854775807
+  PtrdiffMin = -9223372036854775808
+  SigAtomicMax = 2147483647
+  SigAtomicMin = -2147483648
+  SizeMax = 18446744073709551615
+  Uint16Max = 65535
+  Uint32Max = 4294967295
+  Uint64Max = 18446744073709551615
+  Uint8Max = 255
+  UintmaxMax = 18446744073709551615
+  UintptrMax = 18446744073709551615
+  UintFast16Max = 18446744073709551615
+  UintFast32Max = 18446744073709551615
+  UintFast64Max = 18446744073709551615
+  UintFast8Max = 255
+  UintLeast16Max = 65535
+  UintLeast32Max = 4294967295
+  UintLeast64Max = 18446744073709551615
+  UintLeast8Max = 255
+  WcharMax = 2147483647
+  WcharMin = -2147483648
+  WintMax = 4294967295
+  WintMin = 0
+  False = 0
+  True = 1
+enum AssemblyFailure
+  UnknownPart = 1
+  UnknownName = 2
+  Unsatisfied = 3
+  WrongContract = 5
+  Cycle = 6
+  Duplicate = 8
+  SharedSection = 9
+interface IAssembly
+  AddInstance(CString name, CString part, CString? section) -> Result<Void, ResultError>
+  Bind(CString instance, CString slot, CString target) -> Result<Void, ResultError>
+  Order(CString instance, CString slot, CString first, CString then) -> Result<Void, ResultError>
+  SetDefault(CString contract, CString instance) -> Result<Void, ResultError>
+  Advance() -> Result<Void, ResultError>
+interface ICompletion
+  Poll(out Result outResult) -> bool
+  Wait() -> Result<Void, ResultError>
+  Release() -> void
+enum LogLevel
+  Trace = 0
+  Debug = 1
+  Info = 2
+  Warning = 3
+  Error = 4
+  Critical = 5
+enum PartCardinality
+  One = 1
+  Optional = 2
+  Many = 3
+enum Result
+  Ok = 0
+  General = 1
+  NotFound = 2
+  Io = 3
+  OutOfMemory = 4
+  InvalidArgument = 5
+  NotInitialized = 6
+  NotSupported = 7
+  AlreadyExists = 8
+  Cancelled = 9
+  Pending = 10
+  MaxEnum = 2147483647
+enum ResultDomain
+  General = 0
+  Asset = 1
+  Audio = 2
+  Configuration = 3
+  Ecs = 4
+  Framework = 5
+  Input = 6
+  Logger = 7
+  Math = 8
+  Physics = 9
+  Render = 10
+  ResourceCache = 11
+  Spatial = 14
+  Text = 15
+  View = 16
+  Window = 17
+  Assembly = 18
+enum ResultError
+  General = 1
+  NotFound = 2
+  Io = 3
+  OutOfMemory = 4
+  InvalidArgument = 5
+  NotInitialized = 6
+  NotSupported = 7
+  AlreadyExists = 8
+  Cancelled = 9
+  Pending = 10
+  MaxEnum = 2147483647
+  Unknown = 2147483648
+skip ke_assembly.add_external: raw pointer
+skip ke_assembly.add_part: raw pointer
+skip ke_assembly.get: raw pointer
+skip ke_assembly.resolve: raw pointer
+skip ke_assembly.route_log: ann.context
+skip ke_part: ann.table

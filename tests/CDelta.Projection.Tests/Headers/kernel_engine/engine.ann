@@ -1,0 +1,21 @@
+ke_assembly_report_fn.2 ann.text ann.optional
+ke_assembly_report_fn.3 ann.text ann.optional
+ke_assembly_report_fn.4 ann.text
+ke_assembly ann.table(self: self)
+ke_assembly.handle ann.hidden
+ke_assembly_handle ann.owner(value: ref, release: destroy)
+ke_part_slot.name ann.text
+ke_part_slot.contract ann.text
+ke_owner ann.owner(value: ref, release: destroy)
+ke_part ann.table(self: self)
+ke_part.name ann.text
+ke_part.provided ann.optional
+ke_part.ready ann.optional
+ke_part.pump ann.optional
+ke_part.set_log ann.optional
+ke_result ann.status(type: ke_result, success: KE_OK)
+ke_log_callback.2 ann.text
+ke_log_callback.3 ann.text
+ke_settings_key_func.0 ann.text
+ke_completion ann.table(self: self)
+ke_completion.handle ann.hidden
