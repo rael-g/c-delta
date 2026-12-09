@@ -321,7 +321,7 @@ comptime interpreter, with the compilation hooks; `Diagnostics`, whose registry 
   the C of `cdc` for every tier 1 target in the release source archive, `eng/bootstrap.sh`, and the
   CI job that builds `cdc` from that C with `gcc` and checks that the result regenerates the same
   C.
-- `GeneralAllocator`, single-threaded, used by the compiler ported to CΔ
+- `GeneralAllocator` and `Heap.General()`, single-threaded, used by the compiler ported to CΔ
   ([std.md](std.md#general-allocator)) (D295), with a benchmark in the repository that compares it
   to `Heap.C()` on glibc, musl and Windows, in time and in memory held.
 - Every defect or friction of the language, the std or the design met while porting is recorded as a
