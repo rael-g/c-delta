@@ -274,6 +274,8 @@ and pass their runtime checks, and `cdc project --check` passes against their su
   ([compiler/projection.md](compiler/projection.md#tables)) (D284).
 - The debug allocator that checks what it promises, and `StackTrace.Capture`
   ([std.md](std.md#debug-allocator)) (D286).
+- Every test that allocates checked by the debug allocator, and `Testing.FailingAllocator`
+  ([std.md](std.md#stdtesting)) (D293).
 - The debug allocator's page mode, the frames of each `Free` in its reports, access faults as
   panics, and `Testing.CheckAllocationFailures` ([std.md](std.md#debug-allocator)) (D294).
 - `eng/design.sh`, which lists what the documents design and the code does not build yet, and its
