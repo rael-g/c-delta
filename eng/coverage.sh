@@ -36,11 +36,10 @@ mkdir -p "$compiler_results" "$cdelta_results"
     kcov --merge "$report/cdelta" "$cdelta_results"/*/
 } > "$log" 2>&1 || { tail -n 40 "$log" >&2; exit 1; }
 
-coverage_json="$report/cdelta/kcov-merged/coverage.json"
 compiler_line="$(grep -m1 'Line coverage' "$report/compiler/Summary.txt" | sed 's/^ *//; s/^Line coverage: //')"
-cdelta_line="$(grep -o '"percent_covered": "[0-9.]*"' "$coverage_json" | tail -n1 | grep -o '[0-9.]*"$' | tr -d '"')"
 
-files="$(grep -o '"file": "[^"]*"[^}]*' "$coverage_json" | sed -E 's/"file": "([^"]*)".*"covered_lines": "([0-9]+)", "total_lines": "([0-9]+)".*/\1 \2 \3/')"
+files="$(python3 -I "$root/eng/coverage-files.py" "$report/cdelta/kcov-merged/cobertura.xml")"
+cdelta_line="$(echo "$files" | LC_ALL=C awk '{ covered += $2; total += $3 } END { printf "%.2f", 100 * covered / total }')"
 
 {
     echo "compiler: $compiler_line"
