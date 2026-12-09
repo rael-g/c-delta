@@ -22,6 +22,7 @@ internal sealed partial class ProjectionEmitter
     {
         TableForm.Self => "CTableForm.Self",
         TableForm.Context => "CTableForm.Context",
+        TableForm.ContextField => "CTableForm.ContextField",
         _ => "CTableForm.Object",
     };
 
@@ -32,10 +33,12 @@ internal sealed partial class ProjectionEmitter
             return;
         }
 
+        EmitTableFields();
+
         if (analysis.Tables.Any(table => table.Form == TableForm.Context))
         {
             var bits = new ProjectionTypeBlock("struct", BitsName) { Surfaced = false };
-            bits.Source.Add(Indent + "internal unsafe struct " + BitsName);
+            bits.Source.Add(Indent + Access + " unsafe struct " + BitsName);
             bits.Source.Add(Indent + "{");
             bits.Source.Add(Indent + Indent + "public void* Self;");
             bits.Source.Add(Indent + Indent + "public void* Table;");
@@ -49,6 +52,60 @@ internal sealed partial class ProjectionEmitter
         }
     }
 
+    private void EmitTableFields()
+    {
+        foreach (IGrouping<string, TableField> group in analysis.TableFields.GroupBy(field => field.StructKey))
+        {
+            string raw = Raw(group.Key);
+            var text = new StringBuilder();
+            var surface = new List<string>();
+            text.Append(Indent).Append(Indent).Append("extension(").Append(raw).Append(" self)\n").Append(Indent).Append(Indent).Append("{\n");
+            bool first = true;
+            foreach (TableField field in group)
+            {
+                TableShape table = analysis.Tables[field.Table];
+                string name = Capitalize(analysis.SlotName(group.Key, field.Field));
+                string member = Identifier(field.Field);
+                string pointer = Raw(FieldType(group.Key, field.Field));
+                if (!first)
+                {
+                    text.Append('\n');
+                }
+
+                first = false;
+                text.Append(Indent).Append(Indent).Append(Indent).Append("public ").Append(table.InterfaceName).Append(' ').Append(name).Append("()\n");
+                text.Append(Indent).Append(Indent).Append(Indent).Append("{\n");
+                text.Append(Indent).Append(Indent).Append(Indent).Append(Indent).Append("return ").Append(table.BridgeName).Append(".FromRaw(self.").Append(member).Append(");\n");
+                text.Append(Indent).Append(Indent).Append(Indent).Append("}\n\n");
+                text.Append(Indent).Append(Indent).Append(Indent).Append("public ").Append(raw).Append(" With").Append(name).Append('(').Append(table.InterfaceName).Append(" value)\n");
+                text.Append(Indent).Append(Indent).Append(Indent).Append("{\n");
+                text.Append(Indent).Append(Indent).Append(Indent).Append(Indent).Append("self.").Append(member).Append(" = (").Append(pointer).Append(')').Append(table.BridgeName).Append(".RawSelf(value);\n");
+                text.Append(Indent).Append(Indent).Append(Indent).Append(Indent).Append("return self;\n");
+                text.Append(Indent).Append(Indent).Append(Indent).Append("}\n");
+                surface.Add(name + "(this " + raw + " value) -> " + table.InterfaceName);
+                surface.Add("With" + name + "(this " + raw + " value, " + table.InterfaceName + " value) -> " + raw);
+            }
+
+            text.Append(Indent).Append(Indent).Append("}");
+            _apiMembers.Add((group.Key, text.ToString(), string.Join("\n  ", surface)));
+        }
+    }
+
+    private TypeId FieldType(string structKey, string field)
+    {
+        StructDecl declaration = _module.Structs[_module.StructsByKey[structKey].Index];
+        for (int i = 0; i < declaration.Fields.Count; i++)
+        {
+            FieldDecl item = _module.Fields[declaration.Fields.Start + i];
+            if (_module.Text(item.Name) == field)
+            {
+                return item.Type;
+            }
+        }
+
+        throw new InvalidOperationException("the field " + field + " is not in the struct " + structKey);
+    }
+
     private void EmitTable(TableShape table)
     {
         string raw = Raw(table.Key);
@@ -58,7 +115,7 @@ internal sealed partial class ProjectionEmitter
             string field = Identifier(slot.Field);
             var call = new SlotCall(
                 args => TableLocal + "->" + field + "(" + string.Join(", ", args) + ")",
-                item => "(" + Raw(item.Type) + ")" + (table.Form == TableForm.Self ? TableLocal : table.BridgeName + ".RawSelf(" + BridgeSelf + ")"));
+                item => "(" + Raw(item.Type) + ")" + ObjectOf(table));
             forwards.Add(Build(slot.Shape, slot.Method, EnumerateMode.None, call));
         }
 
@@ -70,15 +127,67 @@ internal sealed partial class ProjectionEmitter
         }
 
         EmitSlots(table, forwards);
-        if (table.Form != TableForm.Self)
+        if (table.Form is TableForm.Context or TableForm.Object)
         {
-            var tables = new ProjectionTypeBlock("class", table.TablesName) { Surfaced = false };
-            tables.Source.Add(Indent + "internal static unsafe class " + table.TablesName + "<T> where T : struct, " + table.InterfaceName);
-            tables.Source.Add(Indent + "{");
-            tables.Source.Add(Indent + Indent + "internal static " + raw + " Table;");
-            tables.Source.Add(Indent + "}");
-            _blocks.Add(tables);
+            EmitStaticTable(table);
         }
+    }
+
+    private static string ObjectOf(TableShape table) => table.Form switch
+    {
+        TableForm.Self => TableLocal,
+        TableForm.ContextField => TableLocal + "->" + Identifier(table.ContextField),
+        _ => table.BridgeName + ".RawSelf(" + BridgeSelf + ")",
+    };
+
+    private static bool CarriesTable(TableShape table) => table.Form is TableForm.Self or TableForm.ContextField;
+
+    private void EmitStaticTable(TableShape table)
+    {
+        string raw = Raw(table.Key);
+        var tables = new ProjectionTypeBlock("class", table.TablesName) { Surfaced = false };
+        List<string> lines = tables.Source;
+        lines.Add(Indent + Access + " static unsafe class " + table.TablesName + "<T> where T : struct, " + table.InterfaceName);
+        lines.Add(Indent + "{");
+        lines.Add(Indent + Indent + "internal static " + raw + " Table = Build();");
+        lines.Add(string.Empty);
+        lines.Add(Indent + Indent + "private static " + raw + " Build()");
+        lines.Add(Indent + Indent + "{");
+        lines.Add(Indent + Indent + Indent + raw + " " + TableLocal + " = default;");
+        lines.Add(Indent + Indent + Indent + "ulong " + ImplementedParameter + " = CTableMask.Of<T, " + table.InterfaceName + ">();");
+        lines.AddRange(FillSlots(table, Indent + Indent + Indent, TableLocal + ".", ".", "&" + table.SlotsName + "<T>."));
+        lines.Add(Indent + Indent + Indent + "return " + TableLocal + ";");
+        lines.Add(Indent + Indent + "}");
+        lines.Add(Indent + "}");
+        _blocks.Add(tables);
+    }
+
+    private List<string> FillSlots(TableShape table, string indent, string target, string member, string source)
+    {
+        var lines = new List<string>();
+        for (int i = 0; i < table.Slots.Count; i++)
+        {
+            SlotShape slot = table.Slots[i];
+            string assign = target + Identifier(slot.Field) + " = " + source + Identifier(slot.Field) + ";";
+            if (slot.Optional)
+            {
+                lines.Add(indent + "if ((" + ImplementedParameter + " & " + (1UL << i).ToString(CultureInfo.InvariantCulture) + "UL) != 0)");
+                lines.Add(indent + "{");
+                lines.Add(indent + Indent + assign);
+                lines.Add(indent + "}");
+            }
+            else
+            {
+                lines.Add(indent + assign);
+            }
+        }
+
+        if (table.SizeField.Length > 0)
+        {
+            lines.Add(indent + target + Identifier(table.SizeField) + " = " + ToCount(SizeFieldType(table), "sizeof(" + Raw(table.Key) + ")") + ";");
+        }
+
+        return lines;
     }
 
     private void EmitInterface(TableShape table, List<ProjectionMember> forwards)
@@ -165,7 +274,7 @@ internal sealed partial class ProjectionEmitter
         string bits = BitsName;
         var block = new ProjectionTypeBlock("class", table.BridgeName) { Surfaced = false };
         List<string> lines = block.Source;
-        lines.Add(Indent + "internal static unsafe class " + table.BridgeName);
+        lines.Add(Indent + Access + " static unsafe class " + table.BridgeName);
         lines.Add(Indent + "{");
         if (table.Form == TableForm.Context)
         {
@@ -193,7 +302,7 @@ internal sealed partial class ProjectionEmitter
         lines.Add(Indent + Indent + "{");
         switch (table.Form)
         {
-            case TableForm.Self:
+            case TableForm.Self or TableForm.ContextField:
                 lines.Add(Indent + Indent + Indent + "return (" + raw + "*)RawSelf(value);");
                 break;
             case TableForm.Context:
@@ -291,49 +400,29 @@ internal sealed partial class ProjectionEmitter
             Indent + Indent + "public static " + table.InterfaceName + " Of<T>(ref T " + ValueParameter + ", ulong " + ImplementedParameter + ") where T : struct, " + table.InterfaceName,
             Indent + Indent + "{",
         };
-        string selected = table.Form == TableForm.Self
-            ? "(" + raw + "*)Unsafe.AsPointer(ref " + ValueParameter + ")"
-            : "(" + raw + "*)Unsafe.AsPointer(ref " + table.TablesName + "<T>.Table)";
-        lines.Add(Indent + Indent + Indent + raw + "* " + TableLocal + " = " + selected + ";");
-        if (table.Form == TableForm.Self)
+        string indent = Indent + Indent + Indent;
+        if (CarriesTable(table))
         {
-            lines.Add(Indent + Indent + Indent + "*" + TableLocal + " = default;");
-        }
-
-        for (int i = 0; i < table.Slots.Count; i++)
-        {
-            SlotShape slot = table.Slots[i];
-            string assign = TableLocal + "->" + Identifier(slot.Field) + " = &" + slots + "." + Identifier(slot.Field) + ";";
-            if (slot.Optional)
+            lines.Add(indent + raw + "* " + TableLocal + " = (" + raw + "*)Unsafe.AsPointer(ref " + ValueParameter + ");");
+            lines.Add(indent + "*" + TableLocal + " = default;");
+            lines.AddRange(FillSlots(table, indent, TableLocal + "->", "->", "&" + slots + "."));
+            if (table.Form == TableForm.ContextField)
             {
-                lines.Add(Indent + Indent + Indent + "if ((" + ImplementedParameter + " & " + (1UL << i).ToString(CultureInfo.InvariantCulture) + "UL) != 0)");
-                lines.Add(Indent + Indent + Indent + "{");
-                lines.Add(Indent + Indent + Indent + Indent + assign);
-                lines.Add(Indent + Indent + Indent + "}");
+                lines.Add(indent + TableLocal + "->" + Identifier(table.ContextField) + " = Unsafe.AsPointer(ref " + ValueParameter + ");");
             }
-            else
+
+            lines.Add(indent + "return FromRaw(" + TableLocal + ");");
+        }
+        else
+        {
+            lines.Add(indent + raw + "* " + TableLocal + " = (" + raw + "*)Unsafe.AsPointer(ref " + table.TablesName + "<T>.Table);");
+            lines.Add(table.Form == TableForm.Context
+                ? indent + "return FromRaw(" + TableLocal + ", Unsafe.AsPointer(ref " + ValueParameter + "));"
+                : indent + "*(" + raw + "**)Unsafe.AsPointer(ref " + ValueParameter + ") = " + TableLocal + ";");
+            if (table.Form == TableForm.Object)
             {
-                lines.Add(Indent + Indent + Indent + assign);
+                lines.Add(indent + "return FromRaw(Unsafe.AsPointer(ref " + ValueParameter + "));");
             }
-        }
-
-        if (table.SizeField.Length > 0)
-        {
-            lines.Add(Indent + Indent + Indent + TableLocal + "->" + Identifier(table.SizeField) + " = " + ToCount(SizeFieldType(table), "sizeof(" + raw + ")") + ";");
-        }
-
-        switch (table.Form)
-        {
-            case TableForm.Self:
-                lines.Add(Indent + Indent + Indent + "return FromRaw(" + TableLocal + ");");
-                break;
-            case TableForm.Context:
-                lines.Add(Indent + Indent + Indent + "return FromRaw(" + TableLocal + ", Unsafe.AsPointer(ref " + ValueParameter + "));");
-                break;
-            default:
-                lines.Add(Indent + Indent + Indent + "*(" + raw + "**)Unsafe.AsPointer(ref " + ValueParameter + ") = " + TableLocal + ";");
-                lines.Add(Indent + Indent + Indent + "return FromRaw(Unsafe.AsPointer(ref " + ValueParameter + "));");
-                break;
         }
 
         lines.Add(Indent + Indent + "}");
@@ -344,7 +433,7 @@ internal sealed partial class ProjectionEmitter
     {
         var block = new ProjectionTypeBlock("class", table.SlotsName) { Surfaced = false };
         List<string> lines = block.Source;
-        lines.Add(Indent + "internal static unsafe class " + table.SlotsName + "<T> where T : struct, " + table.InterfaceName);
+        lines.Add(Indent + Access + " static unsafe class " + table.SlotsName + "<T> where T : struct, " + table.InterfaceName);
         lines.Add(Indent + "{");
         for (int i = 0; i < table.Slots.Count; i++)
         {

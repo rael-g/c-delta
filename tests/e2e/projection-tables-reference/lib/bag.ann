@@ -1,0 +1,5 @@
+bag_table ann.table(self: self)
+bag_table.sum.items ann.sequence(count: count)
+bag_table.label ann.optional
+bag_table.label.text ann.text
+bag_table.label.extra ann.text ann.optional

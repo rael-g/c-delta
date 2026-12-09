@@ -16,6 +16,8 @@ public sealed class ProjectionAnalysis(Module module, ProjectionOptions options,
 
     public List<TableShape> Tables { get; } = [];
 
+    public List<TableField> TableFields { get; } = [];
+
     public List<FunctionShape> Functions { get; } = [];
 
     public List<Refusal> Refusals { get; } = [];

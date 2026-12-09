@@ -9,4 +9,6 @@ public enum CTableForm
     Context,
     /// <summary>The slot takes a pointer to an object whose first field points to the table.</summary>
     Object,
+    /// <summary>The slot takes the context pointer held in a field of the table.</summary>
+    ContextField,
 }

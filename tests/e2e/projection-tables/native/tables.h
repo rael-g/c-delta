@@ -46,6 +46,23 @@ typedef struct bag_table {
 bag_table* bag_native(void);
 int bag_drive(bag_table* bag);
 
+typedef struct log_table {
+    void* ctx;
+    void (*write)(void* ctx, int value);
+    int (*flush)(void* ctx);
+} log_table;
+
+log_table* log_native(void);
+int log_native_sum(void);
+int log_drive(log_table* log);
+
+typedef struct bag_holder {
+    bag_table* bag;
+    int tag;
+} bag_holder;
+
+void holder_make(bag_holder* made);
+
 counter_table* counter_native(void);
 counter_table* counter_old(void);
 int counter_drive(counter_table* counter);

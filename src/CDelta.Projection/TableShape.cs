@@ -8,6 +8,8 @@ public sealed class TableShape
 
     public required string SizeField { get; init; }
 
+    public string ContextField { get; init; } = string.Empty;
+
     public List<SlotShape> Slots { get; } = [];
 
     public List<Refusal> Refused { get; } = [];

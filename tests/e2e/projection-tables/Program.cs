@@ -2,7 +2,7 @@ using CDelta;
 using Std;
 using Tables;
 
-[Import("tables.h", Only = ["counter_", "sink_", "source_", "job_", "JOB_", "bag_", "token_", "BAG_"], Project = "Tables")]
+[Import("tables.h", Only = ["counter_", "sink_", "source_", "job_", "JOB_", "bag_", "token_", "BAG_", "log_", "holder_"], Project = "Tables")]
 public static unsafe partial class Raw { }
 
 struct Counter : ICounter
@@ -113,8 +113,31 @@ struct Bag : IBag
     public int Label(CString text, CString? extra) => text.AsSpan()[0] + (extra.HasValue ? extra.Value.AsSpan()[0] : 1);
 }
 
+struct Logger : ILog
+{
+    public int Sum;
+
+    public void Write(int value) => Sum += value;
+}
+
+struct FlushingLogger : ILog
+{
+    public int Sum;
+
+    public void Write(int value) => Sum += value;
+
+    public int Flush() => Sum * 100;
+}
+
 static unsafe class Program
 {
+    private const int LogNativeSum = 6;
+    private const int LogNativeFlushed = 60;
+    private const int LogDriven = 600;
+    private const int LogAbsent = -1;
+    private const int HolderTag = 5;
+    private const int HeldSum = 9;
+
     private const int BagNativeSum = 9;
     private const int BagNativeWrapped = 42;
     private const int BagNativeMode = 14;
@@ -222,6 +245,31 @@ static unsafe class Program
         return Api.BagDrive(Interface<IBag>.Of(ref mine)) == BagDriven && mine.Wrapped == 1 ? 0 : 10;
     }
 
+    static int ContextInField()
+    {
+        ILog native = Api.LogNative();
+        native.Write(4);
+        native.Write(2);
+        if (Raw.log_native_sum() != LogNativeSum || native.Flush() != LogNativeFlushed)
+        {
+            return 11;
+        }
+
+        Logger plain = default;
+        FlushingLogger flushing = default;
+        bool ok = Api.LogDrive(Interface<ILog>.Of(ref plain)) == LogAbsent && plain.Sum == LogNativeSum
+            && Api.LogDrive(Interface<ILog>.Of(ref flushing)) == LogDriven && flushing.Sum == LogNativeSum;
+        return ok ? 0 : 12;
+    }
+
+    static int InField()
+    {
+        Raw.bag_holder holder = default;
+        Api.HolderMake(out holder);
+        IBag held = holder.Bag();
+        return holder.tag == HolderTag && held.Sum([4, 5]) == HeldSum ? 0 : 13;
+    }
+
     static int Main()
     {
         int failed = Native();
@@ -229,6 +277,8 @@ static unsafe class Program
         failed = failed != 0 ? failed : ContextForm();
         failed = failed != 0 ? failed : ObjectForm();
         failed = failed != 0 ? failed : Bag();
+        failed = failed != 0 ? failed : ContextInField();
+        failed = failed != 0 ? failed : InField();
         return failed;
     }
 }

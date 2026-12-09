@@ -127,7 +127,11 @@ public sealed class AnalysisTests
     public void ReadsTheFormsAndTheSlotsOfTheTables()
     {
         ProjectionAnalysis analysis = Fixtures.Tables.Analyze(Fixtures.Tables.Import());
-        Assert.Equal(["emitter_table", "meter_table", "source_table"], analysis.Tables.Select(t => t.Key));
+        Assert.Equal(["emitter_table", "logger_table", "meter_table", "source_table"], analysis.Tables.Select(t => t.Key));
+        Assert.Equal(TableForm.ContextField, analysis.Tables[analysis.TableOf("logger_table")].Form);
+        Assert.Equal("ctx", analysis.Tables[analysis.TableOf("logger_table")].ContextField);
+        Assert.Contains(new TableField("meter_holder", "meter", analysis.TableOf("meter_table")), analysis.TableFields);
+        Assert.Contains(new TableField("meter_holder", "source", analysis.TableOf("source_table")), analysis.TableFields);
         TableShape meter = analysis.Tables[analysis.TableOf("meter_table")];
         Assert.Equal(TableForm.Self, meter.Form);
         Assert.Equal("size", meter.SizeField);

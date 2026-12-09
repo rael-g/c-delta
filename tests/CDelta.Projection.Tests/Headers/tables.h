@@ -38,3 +38,17 @@ meter_table* meter_default(void);
 void meter_make(meter_table** result);
 void emitter_run(const emitter_table* table, void* context, int count);
 int source_total(source_object* source, int count);
+
+typedef struct logger_table {
+    void* ctx;
+    void (*log)(void* ctx, int level);
+    int (*flush)(void* ctx);
+} logger_table;
+
+typedef struct meter_holder {
+    meter_table* meter;
+    source_object* source;
+    int tag;
+} meter_holder;
+
+void holder_fill(meter_holder* made);

@@ -17,3 +17,7 @@ bag_table.mode.mode ann.enum(type: bag_mode)
 bag_table.label.text ann.text
 bag_table.label.extra ann.text ann.optional
 token_make ann.owned(release: token_release)
+log_table ann.table(context: ctx)
+log_table.ctx ann.context(callback: write, index: 0, scope: owner)
+log_table.flush ann.optional
+holder_make.made ann.out

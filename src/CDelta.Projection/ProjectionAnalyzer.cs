@@ -42,6 +42,7 @@ public static class ProjectionAnalyzer
             CollectReachable();
             FindOwners();
             FindTables();
+            FindTableFields();
             foreach (string key in _functionKeys)
             {
                 analysis.Functions.Add(Shape(module.Functions[module.FunctionsByKey[key].Index], key));
@@ -303,6 +304,27 @@ public static class ProjectionAnalyzer
             }
         }
 
+        private void FindTableFields()
+        {
+            foreach (string key in SortedKeys(_structs))
+            {
+                if (analysis.TableOf(key) >= 0)
+                {
+                    continue;
+                }
+
+                StructDecl declaration = module.Structs[module.StructsByKey[key].Index];
+                for (int i = 0; i < declaration.Fields.Count; i++)
+                {
+                    FieldDecl field = module.Fields[declaration.Fields.Start + i];
+                    if (module.Types[field.Type.Index].Kind == TypeKind.Ptr && TableOfPointer(field.Type) is var table and >= 0 && analysis.Tables[table].Form != TableForm.Context)
+                    {
+                        analysis.TableFields.Add(new TableField(key, module.Text(field.Name), table));
+                    }
+                }
+            }
+        }
+
         private TableShape? TableShell(string key)
         {
             StructDecl declaration = module.Structs[module.StructsByKey[key].Index];
@@ -322,18 +344,29 @@ public static class ProjectionAnalyzer
                     : size.Kind == ConstKind.Int && size.Value >= 0 && size.Value < declaration.Fields.Count ? module.Text(module.Fields[declaration.Fields.Start + (int)size.Value].Name) : string.Empty;
             }
 
+            string contextField = string.Empty;
+            for (int i = 0; i < declaration.Fields.Count && forms[chosen].Form == TableForm.Context; i++)
+            {
+                FieldDecl field = module.Fields[declaration.Fields.Start + i];
+                if (new AnnotationSet(module, field.Attributes).Has("ann.context") && module.Types[field.Type.Index].Kind == TypeKind.Ptr)
+                {
+                    contextField = module.Text(field.Name);
+                }
+            }
+
             return new TableShape
             {
                 Key = key,
-                Form = forms[chosen].Form,
+                Form = contextField.Length > 0 ? TableForm.ContextField : forms[chosen].Form,
                 SizeField = sizeField,
+                ContextField = contextField,
                 Name = analysis.TypeName(key),
             };
         }
 
         private bool FillTable(TableShape table, StructDecl declaration)
         {
-            string formArgument = table.Form switch { TableForm.Self => "self", TableForm.Context => "context", _ => "object" };
+            string formArgument = table.Form switch { TableForm.Self => "self", TableForm.Object => "object", _ => "context" };
             for (int i = 0; i < declaration.Fields.Count; i++)
             {
                 FieldDecl field = module.Fields[declaration.Fields.Start + i];

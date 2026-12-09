@@ -141,6 +141,12 @@ interface carries:
 | `context` | the fat pointer of every [interface value](../language/generics-interfaces-delegates.md#2-as-a-value-dynamic-dispatch), the context and the table | a pointer to the table and its context, side by side in parameters or fields, or the context in a field of the table | nothing |
 | `object` | a pointer to the object | a pointer to the object | a pointer to a static table ahead of its fields |
 
+A table of the `context` form whose context is a `void` pointer field of the table with
+`ann.context` (`callback` naming the slot that receives it) is the form `context field`: the
+context is read from the field of the table, nothing is passed beside the table, and an
+implementing struct carries a copy of the table as `self` does, with the field set to the struct's
+address.
+
 A C value of the `object` form is a pointer to a struct whose first field is a pointer to the
 table. A C value of the `context` form in parameters is the parameter that points to the table with
 the `void` pointer parameter whose `ann.context` names it as `callback`: they become one parameter
@@ -154,14 +160,20 @@ value and the pointers C holds.
 Wherever the C declarations hold a value of the table, in parameters, a return, an `ann.out`
 parameter or fields, the projection holds `Interface<I<Name>>` in its place, so a table crosses
 between C and CΔ unchanged, and an owner whose value is the table holds the interface value.
-Calling a method on an interface value calls the slot with what its form passes.
+Calling a method on an interface value calls the slot with what its form passes. A field of a
+struct that holds a pointer to a table is read with an extension method named after the field,
+returning the interface value, and written with `With<Field>(value)`, which returns the modified
+copy of the struct.
 
-`Interface<I<Name>>.Of(ref x)` fills what the struct carries, the copy of the table or the pointer
-to the static one, writing the table's `size` field with the table's size, then gives the value
-the form holds. Each function finds the struct at the address its slot receives, so the struct may
+`Interface<I<Name>>.Of(ref x)` fills the copy of the table the struct carries, or points the object
+at the static table the projection built once, writing the table's `size` field with the table's
+size, then gives the value the form holds. The slots the type implements are known when `Of` is
+instantiated, also for a type parameter, and the static table holds the slots of an `ann.optional`
+method only for the types that implement it. Each function finds the struct at the address its slot receives, so the struct may
 move between two calls of `Of`, and a `default` struct implements the interface as any other does.
 A struct with explicit layout cannot implement an interface of the forms `self` or `object`
-(`CD6020`). When C keeps the value, the struct must outlive that use and stay where it is, as for
+(`CD6020`); a struct with automatic layout keeps the table at its start. The helper types take the
+accessibility of the class that carries `[Import]`. When C keeps the value, the struct must outlive that use and stay where it is, as for
 any pointer C keeps.
 
 A slot with `ann.optional` is a method with a default body, which returns `default` and assigns

@@ -1,4 +1,4 @@
-prefix counter_ sink_ source_ job_ JOB_ bag_ token_ BAG_
+prefix counter_ sink_ source_ job_ JOB_ bag_ token_ BAG_ log_ holder_
 name counter_table Counter
 name sink_table Sink
 name source_table Source
@@ -6,3 +6,7 @@ name bag_table Bag
 name bag_native BagNative
 name bag_drive BagDrive
 name bag_mode BagMode
+name log_table Log
+name log_native LogNative
+name log_drive LogDrive
+name holder_make HolderMake

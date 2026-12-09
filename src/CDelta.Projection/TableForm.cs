@@ -5,4 +5,5 @@ public enum TableForm
     Self,
     Context,
     Object,
+    ContextField,
 }

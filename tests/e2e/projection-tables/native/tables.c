@@ -213,3 +213,42 @@ int source_drain(source_object* reader)
 
     return sum * 10 + (reader->table->rewind != NULL ? reader->table->rewind(reader) : -1);
 }
+
+static int log_sum;
+
+static void native_write(void* ctx, int value)
+{
+    *(int*)ctx += value;
+}
+
+static int native_flush(void* ctx)
+{
+    return *(int*)ctx * 10;
+}
+
+static log_table native_log = { &log_sum, native_write, native_flush };
+
+log_table* log_native(void)
+{
+    log_sum = 0;
+    return &native_log;
+}
+
+int log_native_sum(void)
+{
+    return log_sum;
+}
+
+int log_drive(log_table* log)
+{
+    log->write(log->ctx, 1);
+    log->write(log->ctx, 2);
+    log->write(log->ctx, 3);
+    return log->flush != NULL ? log->flush(log->ctx) : -1;
+}
+
+void holder_make(bag_holder* made)
+{
+    made->bag = bag_native();
+    made->tag = 5;
+}

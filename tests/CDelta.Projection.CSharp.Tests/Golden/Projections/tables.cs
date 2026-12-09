@@ -20,6 +20,31 @@ namespace Tables
             return MeterBridge.FromRaw(raw);
         }
 
+        extension(Imports.C.meter_holder self)
+        {
+            public IMeter Meter()
+            {
+                return MeterBridge.FromRaw(self.meter);
+            }
+
+            public Imports.C.meter_holder WithMeter(IMeter value)
+            {
+                self.meter = (Imports.C.meter_table*)MeterBridge.RawSelf(value);
+                return self;
+            }
+
+            public ISource Source()
+            {
+                return SourceBridge.FromRaw(self.source);
+            }
+
+            public Imports.C.meter_holder WithSource(ISource value)
+            {
+                self.source = (Imports.C.source_object*)SourceBridge.RawSelf(value);
+                return self;
+            }
+        }
+
         public static void Make(out IMeter result)
         {
             Imports.C.meter_table* resultRaw = default;
@@ -54,7 +79,7 @@ namespace Tables
         }
     }
 
-    internal static unsafe class EmitterBridge
+    public static unsafe class EmitterBridge
     {
         public static IEmitter FromRaw(Imports.C.emitter_table* table, void* context)
         {
@@ -80,12 +105,11 @@ namespace Tables
         public static IEmitter Of<T>(ref T cdValue, ulong cdImplemented) where T : struct, IEmitter
         {
             Imports.C.emitter_table* cdTable = (Imports.C.emitter_table*)Unsafe.AsPointer(ref EmitterTables<T>.Table);
-            cdTable->emit = &EmitterSlots<T>.emit;
             return FromRaw(cdTable, Unsafe.AsPointer(ref cdValue));
         }
     }
 
-    internal static unsafe class EmitterSlots<T> where T : struct, IEmitter
+    public static unsafe class EmitterSlots<T> where T : struct, IEmitter
     {
         internal static void emit(void* context, int value, int urgent)
         {
@@ -94,9 +118,17 @@ namespace Tables
         }
     }
 
-    internal static unsafe class EmitterTables<T> where T : struct, IEmitter
+    public static unsafe class EmitterTables<T> where T : struct, IEmitter
     {
-        internal static Imports.C.emitter_table Table;
+        internal static Imports.C.emitter_table Table = Build();
+
+        private static Imports.C.emitter_table Build()
+        {
+            Imports.C.emitter_table cdTable = default;
+            ulong cdImplemented = CTableMask.Of<T, IEmitter>();
+            cdTable.emit = &EmitterSlots<T>.emit;
+            return cdTable;
+        }
     }
 
     [CTable(typeof(Imports.C.emitter_table), CTableForm.Context, typeof(EmitterBridge))]
@@ -123,7 +155,17 @@ namespace Tables
         int Seek(int position);
     }
 
-    internal static unsafe class MeterBridge
+    [CTable(typeof(Imports.C.logger_table), CTableForm.ContextField, typeof(TableBridge))]
+    public interface ITable
+    {
+        void Log(int level);
+        int Flush()
+        {
+            return default;
+        }
+    }
+
+    public static unsafe class MeterBridge
     {
         public static IMeter FromRaw(void* self)
         {
@@ -195,7 +237,7 @@ namespace Tables
         }
     }
 
-    internal static unsafe class MeterSlots<T> where T : struct, IMeter
+    public static unsafe class MeterSlots<T> where T : struct, IMeter
     {
         internal static int count(Imports.C.meter_table* self)
         {
@@ -230,7 +272,7 @@ namespace Tables
         }
     }
 
-    internal static unsafe class SourceBridge
+    public static unsafe class SourceBridge
     {
         public static ISource FromRaw(void* self)
         {
@@ -265,14 +307,12 @@ namespace Tables
         public static ISource Of<T>(ref T cdValue, ulong cdImplemented) where T : struct, ISource
         {
             Imports.C.source_table* cdTable = (Imports.C.source_table*)Unsafe.AsPointer(ref SourceTables<T>.Table);
-            cdTable->read = &SourceSlots<T>.read;
-            cdTable->seek = &SourceSlots<T>.seek;
             *(Imports.C.source_table**)Unsafe.AsPointer(ref cdValue) = cdTable;
             return FromRaw(Unsafe.AsPointer(ref cdValue));
         }
     }
 
-    internal static unsafe class SourceSlots<T> where T : struct, ISource
+    public static unsafe class SourceSlots<T> where T : struct, ISource
     {
         internal static int read(void* @object)
         {
@@ -289,9 +329,18 @@ namespace Tables
         }
     }
 
-    internal static unsafe class SourceTables<T> where T : struct, ISource
+    public static unsafe class SourceTables<T> where T : struct, ISource
     {
-        internal static Imports.C.source_table Table;
+        internal static Imports.C.source_table Table = Build();
+
+        private static Imports.C.source_table Build()
+        {
+            Imports.C.source_table cdTable = default;
+            ulong cdImplemented = CTableMask.Of<T, ISource>();
+            cdTable.read = &SourceSlots<T>.read;
+            cdTable.seek = &SourceSlots<T>.seek;
+            return cdTable;
+        }
     }
 
     public enum Status : uint
@@ -308,9 +357,74 @@ namespace Tables
         Unknown = 3,
     }
 
-    internal unsafe struct TableBits
+    public unsafe struct TableBits
     {
         public void* Self;
         public void* Table;
+    }
+
+    public static unsafe class TableBridge
+    {
+        public static ITable FromRaw(void* self)
+        {
+            return Unsafe.BitCast<nint, ITable>((nint)self);
+        }
+
+        public static void* RawSelf(ITable value)
+        {
+            return (void*)Unsafe.BitCast<ITable, nint>(value);
+        }
+
+        public static Imports.C.logger_table* RawTable(ITable value)
+        {
+            return (Imports.C.logger_table*)RawSelf(value);
+        }
+
+        public static void Log(ITable cdSelf, int level)
+        {
+            Imports.C.logger_table* cdTable = RawTable(cdSelf);
+            cdTable->log((void*)cdTable->ctx, level);
+        }
+
+        public static int Flush(ITable cdSelf)
+        {
+            Imports.C.logger_table* cdTable = RawTable(cdSelf);
+            if (cdTable->flush == null)
+            {
+                return default;
+            }
+
+            int raw = cdTable->flush((void*)cdTable->ctx);
+            return raw;
+        }
+
+        public static ITable Of<T>(ref T cdValue, ulong cdImplemented) where T : struct, ITable
+        {
+            Imports.C.logger_table* cdTable = (Imports.C.logger_table*)Unsafe.AsPointer(ref cdValue);
+            *cdTable = default;
+            cdTable->log = &TableSlots<T>.log;
+            if ((cdImplemented & 2UL) != 0)
+            {
+                cdTable->flush = &TableSlots<T>.flush;
+            }
+            cdTable->ctx = Unsafe.AsPointer(ref cdValue);
+            return FromRaw(cdTable);
+        }
+    }
+
+    public static unsafe class TableSlots<T> where T : struct, ITable
+    {
+        internal static void log(void* ctx, int level)
+        {
+            ref T cdThis = ref Unsafe.AsRef<T>(ctx);
+            cdThis.Log(level);
+        }
+
+        internal static int flush(void* ctx)
+        {
+            ref T cdThis = ref Unsafe.AsRef<T>(ctx);
+            int cdResult = cdThis.Flush();
+            return cdResult;
+        }
     }
 }

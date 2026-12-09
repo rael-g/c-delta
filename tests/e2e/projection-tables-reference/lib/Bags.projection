@@ -1,0 +1,4 @@
+prefix bag_
+name bag_table Bag
+name bag_native BagNative
+name bag_drive BagDrive

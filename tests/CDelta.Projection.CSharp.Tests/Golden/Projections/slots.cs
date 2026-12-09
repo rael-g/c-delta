@@ -47,7 +47,7 @@ namespace Slots
         }
     }
 
-    internal static unsafe class HookBridge
+    public static unsafe class HookBridge
     {
         public static IHook FromRaw(Imports.C.hook_table* table, void* context)
         {
@@ -73,12 +73,11 @@ namespace Slots
         public static IHook Of<T>(ref T cdValue, ulong cdImplemented) where T : struct, IHook
         {
             Imports.C.hook_table* cdTable = (Imports.C.hook_table*)Unsafe.AsPointer(ref HookTables<T>.Table);
-            cdTable->fire = &HookSlots<T>.fire;
             return FromRaw(cdTable, Unsafe.AsPointer(ref cdValue));
         }
     }
 
-    internal static unsafe class HookSlots<T> where T : struct, IHook
+    public static unsafe class HookSlots<T> where T : struct, IHook
     {
         internal static void fire(void* context, int value)
         {
@@ -87,9 +86,17 @@ namespace Slots
         }
     }
 
-    internal static unsafe class HookTables<T> where T : struct, IHook
+    public static unsafe class HookTables<T> where T : struct, IHook
     {
-        internal static Imports.C.hook_table Table;
+        internal static Imports.C.hook_table Table = Build();
+
+        private static Imports.C.hook_table Build()
+        {
+            Imports.C.hook_table cdTable = default;
+            ulong cdImplemented = CTableMask.Of<T, IHook>();
+            cdTable.fire = &HookSlots<T>.fire;
+            return cdTable;
+        }
     }
 
     [CTable(typeof(Imports.C.hook_table), CTableForm.Context, typeof(HookBridge))]
@@ -147,7 +154,7 @@ namespace Slots
         Hot = 2,
     }
 
-    internal static unsafe class RaggedBridge
+    public static unsafe class RaggedBridge
     {
         public static IRagged FromRaw(void* self)
         {
@@ -172,7 +179,7 @@ namespace Slots
         }
     }
 
-    internal static unsafe class RichBridge
+    public static unsafe class RichBridge
     {
         public static IRich FromRaw(void* self)
         {
@@ -281,7 +288,7 @@ namespace Slots
         }
     }
 
-    internal static unsafe class RichSlots<T> where T : struct, IRich
+    public static unsafe class RichSlots<T> where T : struct, IRich
     {
         internal static int sum(Imports.C.rich_table* self, int* items, nuint count)
         {
@@ -357,13 +364,13 @@ namespace Slots
         Unknown = 2,
     }
 
-    internal unsafe struct TableBits
+    public unsafe struct TableBits
     {
         public void* Self;
         public void* Table;
     }
 
-    internal static unsafe class ViewBridge
+    public static unsafe class ViewBridge
     {
         public static IView FromRaw(void* self)
         {
@@ -396,7 +403,7 @@ namespace Slots
         }
     }
 
-    internal static unsafe class ViewSlots<T> where T : struct, IView
+    public static unsafe class ViewSlots<T> where T : struct, IView
     {
         internal static int size(Imports.C.view_table* self)
         {
@@ -406,7 +413,7 @@ namespace Slots
         }
     }
 
-    internal static unsafe class WalkBridge
+    public static unsafe class WalkBridge
     {
         public static IWalk FromRaw(void* self)
         {

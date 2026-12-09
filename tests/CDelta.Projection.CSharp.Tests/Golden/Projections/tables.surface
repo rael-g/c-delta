@@ -1,6 +1,10 @@
 class Api
   Run(IEmitter table, int count) -> void
   Default() -> IMeter
+  Meter(this Imports.C.meter_holder value) -> IMeter
+  WithMeter(this Imports.C.meter_holder value, IMeter value) -> Imports.C.meter_holder
+  Source(this Imports.C.meter_holder value) -> ISource
+  WithSource(this Imports.C.meter_holder value, ISource value) -> Imports.C.meter_holder
   Make(out IMeter result) -> void
   Use(IMeter meter) -> int
   Total(ISource source, int count) -> int
@@ -14,6 +18,9 @@ interface IMeter
 interface ISource
   Read() -> int
   Seek(int position) -> int
+interface ITable
+  Log(int level) -> void
+  Flush() -> int
 enum Status
   Ok = 0
   Fail = 1
@@ -23,4 +30,5 @@ enum StatusError
   Busy = 2
   Unknown = 3
 skip data_table: ann.table
+skip holder_fill: raw pointer
 skip stray_table: ann.table

@@ -173,9 +173,12 @@ internal static class Fixtures
         slot_status ann.status(type: slot_status, success: SLOT_OK)
         meter_make.result ann.out
         emitter_run.context ann.context(callback: table, index: 0, scope: call)
+        logger_table ann.table(context: ctx)
+        logger_table.ctx ann.context(callback: log, index: 0, scope: owner)
+        logger_table.flush ann.optional
         """,
         """
-        prefix meter_ emitter_ source_ slot_ SLOT_
+        prefix meter_ emitter_ source_ slot_ SLOT_ logger_ holder_
         name meter_table Meter
         name emitter_table Emitter
         name source_table Source

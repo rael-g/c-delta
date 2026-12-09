@@ -7,6 +7,7 @@ internal enum CTableForm
     Self,
     Context,
     Object,
+    ContextField,
 }
 
 internal sealed record CTableInfo(INamedTypeSymbol Contract, ITypeSymbol Table, CTableForm Form, INamedTypeSymbol Bridge)
