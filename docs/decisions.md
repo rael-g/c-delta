@@ -1326,6 +1326,15 @@ the error path only, where it costs nothing to the call that succeeds, the std a
 what the path is and reports the member that names the condition, the same on every OS; a test of
 each such case runs on every target.
 
+**D293. A test gets leak and misuse checks without asking for them.** The std's own tests were
+written before D286 over an allocator of their own that counted blocks, and checked a leak only
+where a test asserted the count, so a write past a block or a double free inside a collection went
+unseen while every test passed. A check that each test must remember is not a check. Every test
+that allocates takes `Testing.Allocator()`, whose leaks fail the test by themselves, and a test of
+what happens when allocating fails wraps it in `Testing.FailingAllocator`, which fails after a
+count instead of replacing the allocator that checks. No test keeps an allocator of its own, and no
+test asserts a count of live blocks.
+
 ## Process
 
 **D289. The design of a milestone is reviewed before its work starts.** Before work starts on a

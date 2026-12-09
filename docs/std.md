@@ -288,6 +288,12 @@ public static class Testing
     public static IAllocator Allocator();
 }
 
+public struct FailingAllocator : IAllocator
+{
+    public FailingAllocator(IAllocator backing, int failAfter);
+    public int Allocations();
+}
+
 public struct TempDir : IDisposable
 {
     public static Result<TempDir> Create();
@@ -317,7 +323,12 @@ public static class Assert
 `Testing.Allocator()` is an interface value over a `DebugAllocator` the generated `Main` makes
 before each test and disposes after it, whether the test passed or not; at the end, `CheckLeaks()`
 reports each block the test leaked, with its size and where it was allocated, and fails the test.
-Outside a test it panics with `Testing.Allocator() outside a test`. A failed assertion writes
+Outside a test it panics with `Testing.Allocator() outside a test`. `FailingAllocator` passes
+`failAfter` allocations and resizes that grow to its backing and returns `AllocError.OutOfMemory`
+from then on, so a test reaches every path where allocating fails; `Allocations()` counts those it
+passed. Its backing in a test is `Testing.Allocator()`, so a path that fails still has its leaks and
+misuse checked. A test that allocates allocates through these two, never through an allocator of
+its own (D293). A failed assertion writes
 `assertion failed: ` and the message of the table to standard error, its values formatted by
 `Std.Fmt` with their default format, and returns `AssertError.Failed`; `Assert` carries
 `[StackTraceHidden]`.
