@@ -264,7 +264,7 @@ public byte* Std.CString.Pointer
 public byte* Std.FixedBufferAllocator._start
 public byte* Std.TempDir._path
 public byte* Std._FmtSink._pending
-public const int Std.DebugAllocator.AllocationFrames = 8
+public const int Std.DebugAllocator.Frames = 8
 public enum Std.AllocError
 public enum Std.AssertError
 public enum Std.CollectionError
@@ -314,6 +314,10 @@ public long Std.FileStatus.LastWriteTimeUnixNanoseconds
 public long Std.FileStatus.Length
 public nint Std.File.Handle
 public nint Std.Process._handle
+public nuint Std.DebugAllocator.LiveBytes()
+public nuint Std.DebugAllocator.PeakBytes()
+public nuint Std.DebugAllocator._liveBytes
+public nuint Std.DebugAllocator._peakBytes
 public nuint Std.FixedBufferAllocator._capacity
 public nuint Std.FixedBufferAllocator._used
 public readonly Std.KeyValuePair<TKey, TValue> Std.Dictionary<TKey, TValue, TComparer>.Enumerator.Current { get; }

@@ -576,21 +576,27 @@ internal unsafe struct DebugBlock
     public nuint Size;
     public nuint Mark;
     public int FrameCount;
+    public int FreedFrameCount;
     public bool Freed;
 }
 
-/// <summary>An allocator that finds the misuses of memory made through it: it marks and guards each block, keeps freed blocks filled in quarantine until <c>Dispose</c>, and records where each block was allocated.</summary>
+/// <summary>An allocator that finds the misuses of memory made through it: it marks and guards each block, keeps freed blocks filled in quarantine until <c>Dispose</c>, and records where each block was allocated and freed.</summary>
 public unsafe struct DebugAllocator : IAllocator, IDisposable
 {
-    /// <summary>The number of return addresses kept for each block.</summary>
-    public const int AllocationFrames = 8;
+    /// <summary>The number of return addresses kept for the allocation and for the free of each block.</summary>
+    public const int Frames = 8;
 
     private const int Guard = 16;
     private const int BlockAlignment = 16;
+    private const int SizeMessageRoom = 96;
     private const nuint MarkSeed = 0xDB6A110C;
     private const byte GuardFill = 0xFD;
     private const byte AllocatedFill = 0xAA;
     private const byte FreedFill = 0xDD;
+    private const int NoChange = 0;
+    private const int ChangedBeforeStart = 1;
+    private const int ChangedPastEnd = 2;
+    private const int ChangedAfterFree = 3;
 
     /// <summary>State of the implementation; not part of the contract.</summary>
     public IAllocator _backing;
@@ -598,6 +604,10 @@ public unsafe struct DebugAllocator : IAllocator, IDisposable
     public void* _newest;
     /// <summary>State of the implementation; not part of the contract.</summary>
     public int _liveCount;
+    /// <summary>State of the implementation; not part of the contract.</summary>
+    public nuint _liveBytes;
+    /// <summary>State of the implementation; not part of the contract.</summary>
+    public nuint _peakBytes;
 
     /// <summary>Makes an allocator over <c>backing</c>.</summary>
     public DebugAllocator(IAllocator backing)
@@ -605,15 +615,19 @@ public unsafe struct DebugAllocator : IAllocator, IDisposable
         _backing = backing;
         _newest = null;
         _liveCount = 0;
+        _liveBytes = 0;
+        _peakBytes = 0;
     }
 
     private DebugBlock* Newest() => (DebugBlock*)_newest;
 
-    private static nuint HeaderSize() => Raw.AlignUp((nuint)sizeof(DebugBlock) + AllocationFrames * (nuint)sizeof(nuint), BlockAlignment);
+    private static nuint HeaderSize() => Raw.AlignUp((nuint)sizeof(DebugBlock) + 2 * Frames * (nuint)sizeof(nuint), BlockAlignment);
 
     private static nuint MarkOf(DebugBlock* header) => MarkSeed ^ (nuint)header;
 
-    private static nuint* FramesOf(DebugBlock* header) => (nuint*)(header + 1);
+    private static nuint* AllocatedFramesOf(DebugBlock* header) => (nuint*)(header + 1);
+
+    private static nuint* FreedFramesOf(DebugBlock* header) => AllocatedFramesOf(header) + Frames;
 
     private static byte* DataOf(DebugBlock* header) => (byte*)header + HeaderSize() + Guard;
 
@@ -646,7 +660,8 @@ public unsafe struct DebugAllocator : IAllocator, IDisposable
         header->Size = size;
         header->Mark = MarkOf(header);
         header->Freed = false;
-        header->FrameCount = StackTrace.Capture(new Span<nuint>(FramesOf(header), AllocationFrames));
+        header->FreedFrameCount = 0;
+        header->FrameCount = StackTrace.Capture(new Span<nuint>(AllocatedFramesOf(header), Frames));
         if (_newest != null)
         {
             Newest()->Next = header;
@@ -654,6 +669,12 @@ public unsafe struct DebugAllocator : IAllocator, IDisposable
 
         _newest = header;
         _liveCount++;
+        _liveBytes += size;
+        if (_liveBytes > _peakBytes)
+        {
+            _peakBytes = _liveBytes;
+        }
+
         Fill(data - Guard, Guard, GuardFill);
         Fill(data, size, AllocatedFill);
         Fill(data + size, Guard, GuardFill);
@@ -679,7 +700,14 @@ public unsafe struct DebugAllocator : IAllocator, IDisposable
     /// <summary>Returns the number of blocks handed out and not freed.</summary>
     public int LiveCount() => _liveCount;
 
+    /// <summary>Returns the bytes asked for by the blocks handed out and not freed.</summary>
+    public nuint LiveBytes() => _liveBytes;
+
+    /// <summary>Returns the most bytes that were live at once.</summary>
+    public nuint PeakBytes() => _peakBytes;
+
     /// <summary>Checks <c>memory</c>, which must be exactly the span <c>Alloc</c> or <c>Resize</c> returned, panics when it was not given by this allocator, was freed, has another size, or has a changed guard zone, then fills it with <c>0xDD</c> and keeps it in quarantine until <c>Dispose</c>.</summary>
+    [StackTraceHidden]
     public void Free(ReadOnlySpan<byte> memory)
     {
         if (memory.Length == 0)
@@ -696,18 +724,35 @@ public unsafe struct DebugAllocator : IAllocator, IDisposable
 
         if (header->Freed)
         {
+            PrintAllocated(header);
+            PrintFreed(header, "first freed at:\n"u8);
             throw Panic("double free"u8);
         }
 
         if (header->Size != (nuint)memory.Length)
         {
-            throw Panic("free of a different size"u8);
+            PrintAllocated(header);
+            byte* room = stackalloc byte[SizeMessageRoom];
+            if (!string.Format(new Span<byte>(room, SizeMessageRoom), $"free of a different size: {header->Size} bytes given, {memory.Length} freed").TryGet(out string text, out Error _))
+            {
+                throw Panic("free of a different size"u8);
+            }
+
+            throw Panic(text);
         }
 
-        CheckGuards(header);
+        int changed = GuardChange(header);
+        if (changed != NoChange)
+        {
+            PrintAllocated(header);
+            throw Panic(MessageOf(changed));
+        }
+
         Fill(data, header->Size, FreedFill);
         header->Freed = true;
+        header->FreedFrameCount = StackTrace.Capture(new Span<nuint>(FreedFramesOf(header), Frames));
         _liveCount--;
+        _liveBytes -= header->Size;
     }
 
     /// <summary>Writes <c>leak: &lt;size&gt; bytes</c> and the frames of its <c>Alloc</c> to standard error for each live block, and returns the number of live blocks.</summary>
@@ -718,23 +763,47 @@ public unsafe struct DebugAllocator : IAllocator, IDisposable
             if (!header->Freed)
             {
                 Debug.Print($"leak: {header->Size} bytes\n");
-                PrintFrames(header);
+                PrintFrames(AllocatedFramesOf(header), header->FrameCount);
             }
         }
 
         return _liveCount;
     }
 
-    /// <summary>Checks the guard zones of every block and the fill of every freed block, panicking on a change, then gives every block back to the backing allocator.</summary>
+    /// <summary>Checks the guard zones of every block and the fill of every freed block, reporting each change it finds, then panics if there was one and gives every block back to the backing allocator.</summary>
     public void Dispose()
     {
+        int first = NoChange;
         for (DebugBlock* header = Newest(); header != null; header = header->Previous)
         {
-            CheckGuards(header);
-            if (header->Freed)
+            int changed = GuardChange(header);
+            if (changed == NoChange && header->Freed && !Filled(DataOf(header), header->Size, FreedFill))
             {
-                CheckQuarantine(header);
+                changed = ChangedAfterFree;
             }
+
+            if (changed == NoChange)
+            {
+                continue;
+            }
+
+            Debug.Print(MessageOf(changed));
+            Debug.Print("\n"u8);
+            PrintAllocated(header);
+            if (changed == ChangedAfterFree)
+            {
+                PrintFreed(header, "freed at:\n"u8);
+            }
+
+            if (first == NoChange)
+            {
+                first = changed;
+            }
+        }
+
+        if (first != NoChange)
+        {
+            throw Panic(MessageOf(first));
         }
 
         while (_newest != null)
@@ -745,6 +814,22 @@ public unsafe struct DebugAllocator : IAllocator, IDisposable
         }
 
         _liveCount = 0;
+        _liveBytes = 0;
+    }
+
+    private static ReadOnlySpan<byte> MessageOf(int changed)
+    {
+        if (changed == ChangedBeforeStart)
+        {
+            return "write before the start of a block"u8;
+        }
+
+        if (changed == ChangedPastEnd)
+        {
+            return "write past the end of a block"u8;
+        }
+
+        return "write after free"u8;
     }
 
     private static void Fill(byte* start, nuint count, byte value)
@@ -768,39 +853,53 @@ public unsafe struct DebugAllocator : IAllocator, IDisposable
         return true;
     }
 
-    private static void CheckGuards(DebugBlock* header)
+    private static int GuardChange(DebugBlock* header)
     {
         byte* data = DataOf(header);
         if (!Filled(data - Guard, Guard, GuardFill))
         {
-            throw Panic("write before the start of a block"u8);
+            return ChangedBeforeStart;
         }
 
         if (!Filled(data + header->Size, Guard, GuardFill))
         {
-            throw Panic("write past the end of a block"u8);
+            return ChangedPastEnd;
         }
+
+        return NoChange;
     }
 
-    private static void CheckQuarantine(DebugBlock* header)
-    {
-        if (!Filled(DataOf(header), header->Size, FreedFill))
-        {
-            PrintFrames(header);
-            throw Panic("write after free"u8);
-        }
-    }
-
-    private static void PrintFrames(DebugBlock* header)
+    private static void PrintAllocated(DebugBlock* header)
     {
         if (header->FrameCount == 0)
         {
             return;
         }
 
+        Debug.Print("allocated at:\n"u8);
+        PrintFrames(AllocatedFramesOf(header), header->FrameCount);
+    }
+
+    private static void PrintFreed(DebugBlock* header, ReadOnlySpan<byte> title)
+    {
+        if (header->FreedFrameCount == 0)
+        {
+            return;
+        }
+
+        Debug.Print(title);
+        PrintFrames(FreedFramesOf(header), header->FreedFrameCount);
+    }
+
+    private static void PrintFrames(nuint* frames, int count)
+    {
+        if (count == 0)
+        {
+            return;
+        }
+
         Debug.Print($"stack {StackTrace.BuildId():x32}:\n");
-        nuint* frames = FramesOf(header);
-        for (int i = 0; i < header->FrameCount; i++)
+        for (int i = 0; i < count; i++)
         {
             Debug.Print($"  #{i} +0x{frames[i]:x}\n");
         }
@@ -1143,6 +1242,42 @@ static unsafe class HeapTests
         Assert.Equal(1, debug.CheckLeaks()).Try();
         debug.Dispose();
         return default;
+    }
+
+    [Test]
+    static Result DebugAllocatorCountsLiveAndPeakBytes()
+    {
+        var debug = new DebugAllocator(Testing.Allocator());
+        Span<byte> first = Take(ref debug, 100);
+        Span<byte> second = Take(ref debug, 50);
+        Assert.Equal(150, (int)debug.LiveBytes()).Try();
+        debug.Free(first);
+        Assert.Equal(50, (int)debug.LiveBytes()).Try();
+        Assert.Equal(150, (int)debug.PeakBytes()).Try();
+        debug.Free(second);
+        Assert.Equal(0, (int)debug.LiveBytes()).Try();
+        Assert.Equal(150, (int)debug.PeakBytes()).Try();
+        debug.Dispose();
+        return default;
+    }
+
+    [Test(Panics = "write past the end of a block")]
+    static void DisposeReportsEveryChangeBeforePanicking()
+    {
+        var debug = new DebugAllocator(Testing.Allocator());
+        Span<byte> first = Take(ref debug, 16);
+        Span<byte> second = Take(ref debug, 16);
+        Raw.Start(first)[-1] = 0;
+        Raw.Start(second)[16] = 0;
+        debug.Dispose();
+    }
+
+    [Test(Panics = "free of a different size: 16 bytes given, 8 freed")]
+    static void FreeingWithAnotherSizeNamesBothSizes()
+    {
+        var debug = new DebugAllocator(Testing.Allocator());
+        Span<byte> block = Take(ref debug, 16);
+        debug.Free(block.Slice(0, 8));
     }
 
     [Test(Panics = "double free")]
