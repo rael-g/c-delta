@@ -47,6 +47,48 @@ public static partial class Text
             return new StringSplitEnumerator { _remaining = value, _separator = separator, _current = "", _options = options };
         }
 
+        /// <summary>Writes the parts of the text between occurrences of <c>separator</c> as views into <c>parts</c> and returns how many it wrote; when there are more parts than room, the last one holds the rest of the text unsplit.</summary>
+        public int Split(string separator, Span<string> parts, StringSplitOptions options = StringSplitOptions.None)
+        {
+            if ((options & ~(StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)) != 0)
+            {
+                Defect.Illegal("split options are not members of StringSplitOptions"u8);
+            }
+
+            ReadOnlySpan<byte> rest = value;
+            ReadOnlySpan<byte> wanted = separator;
+            int written = 0;
+            while (written < parts.Length)
+            {
+                int at = wanted.Length == 0 ? -1 : rest.IndexOf(wanted);
+                bool final = at < 0 || written == parts.Length - 1;
+                string part = Utf8.Trusted(final ? rest : rest.Slice(0, at));
+                if ((options & StringSplitOptions.TrimEntries) != 0)
+                {
+                    part = part.Trim();
+                }
+
+                ReadOnlySpan<byte> bytes = part;
+                if (bytes.Length > 0 || (options & StringSplitOptions.RemoveEmptyEntries) == 0)
+                {
+                    parts[written] = part;
+                    written++;
+                }
+
+                if (final)
+                {
+                    break;
+                }
+
+                rest = rest.Slice(at + wanted.Length);
+            }
+
+            return written;
+        }
+
+        /// <summary>Returns the lines of the text as views without their endings, which are <c>\n</c>, <c>\r\n</c> or <c>\r</c>; a final ending starts no empty line.</summary>
+        public StringLineEnumerator EnumerateLines() => new StringLineEnumerator { _remaining = value, _current = "" };
+
         /// <summary>Returns whether the texts are equal rune by rune after the simple uppercase mapping.</summary>
         public bool EqualsIgnoreCase(string other) => CaseMapping.EqualsUpper(value, other);
 
@@ -174,6 +216,96 @@ static unsafe class TextTests
         }
 
         return Assert.Equal(4, count);
+    }
+
+    [Test]
+    static Result SplitIntoSpanWritesViewsAndCounts()
+    {
+        string* storage = stackalloc string[4];
+        var parts = new Span<string>(storage, 4);
+        Assert.Equal(3, "a,b,c".Split(",", parts)).Try();
+        Assert.Equal("a", parts[0]).Try();
+        Assert.Equal("b", parts[1]).Try();
+        Assert.Equal("c", parts[2]).Try();
+        Assert.Equal(2, "k=v".Split("=", parts)).Try();
+        Assert.Equal(1, "none".Split(",", parts)).Try();
+        Assert.Equal("none", parts[0]).Try();
+        Assert.Equal(1, "abc".Split("", parts)).Try();
+        return Assert.Equal(2, ",".Split(",", parts));
+    }
+
+    [Test]
+    static Result SplitIntoSpanKeepsTheRestInTheLastElement()
+    {
+        string* storage = stackalloc string[2];
+        var parts = new Span<string>(storage, 2);
+        Assert.Equal(2, "a,b,c,d".Split(",", parts)).Try();
+        Assert.Equal("a", parts[0]).Try();
+        Assert.Equal("b,c,d", parts[1]).Try();
+        var none = new Span<string>(storage, 0);
+        return Assert.Equal(0, "a,b".Split(",", none));
+    }
+
+    [Test]
+    static Result SplitIntoSpanHonorsTheOptions()
+    {
+        string* storage = stackalloc string[4];
+        var parts = new Span<string>(storage, 4);
+        Assert.Equal(2, "a,,b,".Split(",", parts, StringSplitOptions.RemoveEmptyEntries)).Try();
+        Assert.Equal("b", parts[1]).Try();
+        Assert.Equal(3, " a , b ,c".Split(",", parts, StringSplitOptions.TrimEntries)).Try();
+        Assert.Equal("a", parts[0]).Try();
+        Assert.Equal("b", parts[1]).Try();
+        Assert.Equal(2, " a ,  , b".Split(",", parts, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)).Try();
+        return Assert.Equal("b", parts[1]);
+    }
+
+    private static int CountLines(string text)
+    {
+        int count = 0;
+        foreach (string line in text.EnumerateLines())
+        {
+            count++;
+        }
+
+        return count;
+    }
+
+    [Test]
+    static Result EnumerateLinesSplitsAtEveryKindOfEnding()
+    {
+        int index = 0;
+        foreach (string line in "one\ntwo\r\nthree\rfour".EnumerateLines())
+        {
+            Assert.Equal(index == 0 ? "one" : index == 1 ? "two" : index == 2 ? "three" : "four", line).Try();
+            index++;
+        }
+
+        return Assert.Equal(4, index);
+    }
+
+    [Test]
+    static Result EnumerateLinesKeepsEmptyLinesButNotAfterTheLastEnding()
+    {
+        Assert.Equal(0, CountLines("")).Try();
+        Assert.Equal(1, CountLines("a")).Try();
+        Assert.Equal(1, CountLines("a\n")).Try();
+        Assert.Equal(2, CountLines("a\n\n")).Try();
+        Assert.Equal(2, CountLines("\n\n")).Try();
+        Assert.Equal(3, CountLines("a\r\n\r\nb")).Try();
+        return Assert.Equal(2, CountLines("a\r\r"));
+    }
+
+    [Test]
+    static Result EnumerateLinesGivesTheLastLineWithoutATerminator()
+    {
+        string last = "";
+        foreach (string line in "a\nlast".EnumerateLines())
+        {
+            last = line;
+        }
+
+        return Assert.Equal("last", last);
     }
 
     [Test]

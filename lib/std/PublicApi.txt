@@ -156,6 +156,7 @@ public Std.List<T>.Enumerator Std.List<T>.GetEnumerator()
 public Std.List<T>.List(CDelta.IAllocator allocator)
 public Std.StringBuilder.AppendInterpolatedStringHandler.AppendInterpolatedStringHandler(int literalLength, int formattedCount, in Std.StringBuilder stringBuilder)
 public Std.StringBuilder.StringBuilder(CDelta.IAllocator allocator)
+public Std.StringLineEnumerator Std.Text.extension(string).EnumerateLines()
 public Std.StringSplitEnumerator Std.Text.extension(string).Split(string separator, Std.StringSplitOptions options = Std.StringSplitOptions.None)
 public Std.StringSplitOptions Std.StringSplitEnumerator._options
 public Std.Text.extension(bool)
@@ -241,6 +242,7 @@ public bool Std.StringBuilder.AppendInterpolatedStringHandler.AppendFormatted<T>
 public bool Std.StringBuilder.AppendInterpolatedStringHandler.AppendFormatted<T>(T value, int alignment)
 public bool Std.StringBuilder.AppendInterpolatedStringHandler.AppendFormatted<T>(T value, int alignment, System.ReadOnlySpan<byte> format)
 public bool Std.StringBuilder.AppendInterpolatedStringHandler.AppendLiteral(string value)
+public bool Std.StringLineEnumerator.MoveNext()
 public bool Std.StringSplitEnumerator.MoveNext()
 public bool Std.StringSplitEnumerator._done
 public bool Std.Text.extension(string).Contains(string part)
@@ -291,6 +293,7 @@ public int Std.Process._exitCode
 public int Std.Process._id
 public int Std.StringBuilder._length
 public int Std.TempDir._length
+public int Std.Text.extension(string).Split(string separator, System.Span<string> parts, Std.StringSplitOptions options = Std.StringSplitOptions.None)
 public int Std._FmtSink.ByteCount
 public int Std._FmtSink.CharacterCount
 public int Std._FmtSink._used
@@ -308,6 +311,7 @@ public nuint Std.FixedBufferAllocator._capacity
 public nuint Std.FixedBufferAllocator._used
 public readonly Std.KeyValuePair<TKey, TValue> Std.Dictionary<TKey, TValue, TComparer>.Enumerator.Current { get; }
 public readonly Std.KeyValuePair<TKey, TValue> Std.Dictionary<TKey, TValue>.Enumerator.Current { get; }
+public readonly Std.StringLineEnumerator Std.StringLineEnumerator.GetEnumerator()
 public readonly Std.StringSplitEnumerator Std.StringSplitEnumerator.GetEnumerator()
 public readonly System.Span<T> Std.List<T>.AsSpan()
 public readonly T Std.HashSet<T, TComparer>.Enumerator.Current { get; }
@@ -324,6 +328,7 @@ public readonly int Std.List<T>.IndexOf(T item)
 public readonly int Std.StringBuilder.Capacity()
 public readonly int Std.StringBuilder.Length()
 public readonly string Std.StringBuilder.AsString()
+public readonly string Std.StringLineEnumerator.Current { get; }
 public readonly string Std.StringSplitEnumerator.Current { get; }
 public ref T Std.List<T>.this[int index] { get; }
 public ref TValue Std.Dictionary<TKey, TValue, TComparer>.GetValueRefOrAddDefault(TKey key, out bool exists)
@@ -448,6 +453,8 @@ public static void Std.Mem.Swap<T>(ref T a, ref T b)
 public static void Std.Process.Exit(int code)
 public string Std.DirectoryEntry.Name
 public string Std.ProcessStartInfo.FileName
+public string Std.StringLineEnumerator._current
+public string Std.StringLineEnumerator._remaining
 public string Std.StringSplitEnumerator._current
 public string Std.StringSplitEnumerator._remaining
 public string Std.StringSplitEnumerator._separator
@@ -487,6 +494,7 @@ public struct Std.Process : interface System.IDisposable
 public struct Std.ProcessStartInfo
 public struct Std.StringBuilder : interface Std.IWriter, interface System.IDisposable
 public struct Std.StringBuilder.AppendInterpolatedStringHandler
+public struct Std.StringLineEnumerator
 public struct Std.StringSplitEnumerator
 public struct Std.TempDir : interface System.IDisposable
 public struct Std.WriterHandler
