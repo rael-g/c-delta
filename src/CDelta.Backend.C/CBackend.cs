@@ -27,6 +27,12 @@ public static class CBackend
         }
 
         FunctionId? handler = PanicHandler(module);
+        bool faults = options.StackTraces && options.FrameCapture && options.LinkLibC && state.HasEntry;
+        if (faults)
+        {
+            state.UsesPanic = true;
+        }
+
         var text = new StringBuilder(ImportLines(module));
         text.Append(CPrelude.Includes);
         if (UsesInt128(module))
@@ -77,6 +83,11 @@ public static class CBackend
         if (entry)
         {
             text.Append('\n').Append(Packaged(CPrelude.EntryProtocol, options));
+        }
+
+        if (faults)
+        {
+            text.Append(Packaged(CPrelude.FaultProtocol, options));
         }
 
         bool writesStdout = module.FunctionsByKey.ContainsKey(IrTypes.LibcWriteStdoutKey) && options.LinkLibC;
@@ -139,6 +150,12 @@ public static class CBackend
         else if (state.UsesPanic)
         {
             text.Append('\n').Append(CPrelude.PanicPrototype);
+        }
+
+        if (faults)
+        {
+            bool framed = stacks || handled || captured && state.UsesStackCapture;
+            text.Append('\n').Append(CPrelude.FaultPanic.Replace("    " + CPrelude.FaultFramesMarker + "\n", framed ? CPrelude.FaultFramesSet + "\n" : string.Empty));
         }
 
         if (state.FloatCasts.Count > 0)
@@ -276,11 +293,11 @@ public static class CBackend
         }
 
         text.Append(definitions.ToString()
-            .Replace("    " + CFunctionWriter.EntryMarker + "\n", entry ? "    " + Packaged(CPrelude.EntryCall, options) + "\n" : string.Empty)
+            .Replace("    " + CFunctionWriter.EntryMarker + "\n", entry ? "    " + Packaged(CPrelude.EntryCall, options) + "\n" + (faults ? "    " + Packaged(CPrelude.FaultCall, options) + "\n" : string.Empty) : string.Empty)
             .Replace(CFunctionWriter.TraceSaveMarker, state.UsesTrace ? "uint32_t cd_trace_saved = cd_trace_len;" : string.Empty)
             .Replace(CFunctionWriter.TraceRestoreMarker, state.UsesTrace ? "cd_trace_len = cd_trace_saved;" : string.Empty));
         string? libc = (defaultPanic || report || tracePrinted || entry || writesStdout) && options.LinkLibC
-            ? Packaged(CPrelude.LibcUnit + (entry ? CPrelude.EntryUnit : string.Empty) + (writesStdout ? CPrelude.StdoutUnit : string.Empty), options)
+            ? Packaged(CPrelude.LibcUnit + (entry ? CPrelude.EntryUnit : string.Empty) + (faults ? CPrelude.FaultUnit : string.Empty) + (writesStdout ? CPrelude.StdoutUnit : string.Empty), options)
             : null;
         string? functions = options.StackTraces ? FunctionTable(module, names, order, state) : null;
         return new CBackendOutput(text.ToString(), libc, CHeaderWriter.Write(module, names, options.PackageName, options.DependencyMajors), functions);

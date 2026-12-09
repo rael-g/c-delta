@@ -209,6 +209,9 @@ internal static class CPrelude
     public const string EntryCall = "cd_@@PACKAGE@@_libc_ignore_broken_pipe();";
 
     public const string LibcUnit = """
+        #if defined(__linux__)
+        #define _GNU_SOURCE
+        #endif
         #define _POSIX_C_SOURCE 200809L
         #if !defined(__wasi__)
         #include <signal.h>
@@ -218,6 +221,7 @@ internal static class CPrelude
         #include <stdnoreturn.h>
         #include <stdio.h>
         #include <stdlib.h>
+        #include <string.h>
 
         void cd_@@PACKAGE@@_libc_write_stderr(const uint8_t* bytes, size_t length)
         {
@@ -343,19 +347,12 @@ internal static class CPrelude
         #endif
 
         static uintptr_t cd_panic_site;
+        static uintptr_t cd_fault_pc;
+        static uintptr_t cd_fault_fp;
 
-        static CD_NOINLINE int32_t cd_stack_capture(uintptr_t* frames)
+        #if defined(CD_FRAME_NEXT)
+        static int32_t cd_stack_walk(uintptr_t* frame, uintptr_t* frames, int32_t count)
         {
-            int32_t count = 0;
-        #if defined(_WIN32) && !defined(CD_ABSOLUTE_FRAMES)
-            void* captured[CD_STACK_CAPACITY];
-            unsigned short found = RtlCaptureStackBackTrace(0, CD_STACK_CAPACITY, captured, 0);
-            for (unsigned short i = 0; i < found; i++)
-            {
-                frames[count++] = (uintptr_t)captured[i];
-            }
-        #elif defined(CD_FRAME_NEXT)
-            uintptr_t* frame = (uintptr_t*)__builtin_frame_address(0);
             while (count < CD_STACK_CAPACITY && frame != 0 && (uintptr_t)frame % sizeof(uintptr_t) == 0)
             {
                 uintptr_t address = frame[CD_FRAME_RETURN];
@@ -373,6 +370,30 @@ internal static class CPrelude
 
                 frame = next;
             }
+
+            return count;
+        }
+        #endif
+
+        static CD_NOINLINE int32_t cd_stack_capture(uintptr_t* frames)
+        {
+            int32_t count = 0;
+        #if defined(CD_FRAME_NEXT)
+            if (cd_fault_pc != 0)
+            {
+                frames[count++] = cd_fault_pc + 1;
+                return cd_stack_walk((uintptr_t*)cd_fault_fp, frames, count);
+            }
+        #endif
+        #if defined(_WIN32) && !defined(CD_ABSOLUTE_FRAMES)
+            void* captured[CD_STACK_CAPACITY];
+            unsigned short found = RtlCaptureStackBackTrace(0, CD_STACK_CAPACITY, captured, 0);
+            for (unsigned short i = 0; i < found; i++)
+            {
+                frames[count++] = (uintptr_t)captured[i];
+            }
+        #elif defined(CD_FRAME_NEXT)
+            count = cd_stack_walk((uintptr_t*)__builtin_frame_address(0), frames, count);
         #else
             (void)frames;
         #endif
@@ -484,11 +505,16 @@ internal static class CPrelude
         {
             cd_write_text("panic: ");
             cd_@@PACKAGE@@_libc_write_stderr(msg, (size_t)msg_len);
-            cd_write_text("\n  at ");
-            cd_write_text(file);
-            cd_write_text(":");
-            cd_write_int(line);
             cd_write_text("\n");
+            if (line != 0)
+            {
+                cd_write_text("  at ");
+                cd_write_text(file);
+                cd_write_text(":");
+                cd_write_int(line);
+                cd_write_text("\n");
+            }
+
             @@TRACE_CALL@@
             cd_@@PACKAGE@@_libc_abort();
         }
@@ -521,6 +547,126 @@ internal static class CPrelude
             cd_panic_site = (uintptr_t)__builtin_return_address(0);
             cd_default_panic(msg, msg_len, file, line);
         }
+
+        """;
+
+    public const string FaultProtocol = """
+        void cd_@@PACKAGE@@_libc_install_fault_handler(void (*target)(uintptr_t address, uintptr_t pc, uintptr_t fp));
+
+        """;
+
+    public const string FaultFramesMarker = "@@FRAMES@@";
+
+    public const string FaultFramesSet = """
+            cd_fault_pc = pc;
+            cd_fault_fp = fp;
+        """;
+
+    public const string FaultPanic = """
+        static noreturn void cd_fault(uintptr_t address, uintptr_t pc, uintptr_t fp)
+        {
+            static const char prefix[] = "access fault at 0x";
+            static char message[sizeof(prefix) + 2 * sizeof(uintptr_t)];
+            int32_t length = 0;
+            for (; length < (int32_t)sizeof(prefix) - 1; length++)
+            {
+                message[length] = prefix[length];
+            }
+
+            int32_t digits = 1;
+            for (uintptr_t rest = address >> 4; rest != 0; rest >>= 4)
+            {
+                digits++;
+            }
+
+            for (int32_t i = digits - 1; i >= 0; i--)
+            {
+                message[length + i] = "0123456789abcdef"[address & 15];
+                address >>= 4;
+            }
+
+            length += digits;
+            (void)pc;
+            (void)fp;
+            @@FRAMES@@
+            cd_panic((const uint8_t*)message, length, "", 0);
+        }
+
+        """;
+
+    public const string FaultCall = "cd_@@PACKAGE@@_libc_install_fault_handler(cd_fault);";
+
+    public const string FaultUnit = """
+
+        #if (defined(__linux__) && (defined(__x86_64__) || defined(__aarch64__))) || (defined(_WIN32) && defined(__x86_64__))
+        #define CD_FAULTS 1
+        #endif
+
+        #if defined(CD_FAULTS) && defined(_WIN32)
+        #include <windows.h>
+        #endif
+
+        #if defined(CD_FAULTS)
+        static void (*cd_@@PACKAGE@@_fault_target)(uintptr_t address, uintptr_t pc, uintptr_t fp);
+        #endif
+
+        #if defined(CD_FAULTS) && defined(_WIN32)
+        static LONG WINAPI cd_@@PACKAGE@@_on_fault(EXCEPTION_POINTERS* info)
+        {
+            if (info->ExceptionRecord->ExceptionCode == EXCEPTION_ACCESS_VIOLATION)
+            {
+                uintptr_t address = info->ExceptionRecord->NumberParameters > 1 ? (uintptr_t)info->ExceptionRecord->ExceptionInformation[1] : 0;
+                cd_@@PACKAGE@@_fault_target(address, (uintptr_t)info->ContextRecord->Rip, (uintptr_t)info->ContextRecord->Rbp);
+            }
+
+            return EXCEPTION_CONTINUE_SEARCH;
+        }
+
+        void cd_@@PACKAGE@@_libc_install_fault_handler(void (*target)(uintptr_t address, uintptr_t pc, uintptr_t fp))
+        {
+            cd_@@PACKAGE@@_fault_target = target;
+            AddVectoredExceptionHandler(1, cd_@@PACKAGE@@_on_fault);
+        }
+        #elif defined(CD_FAULTS)
+        enum { cd_@@PACKAGE@@_fault_stack_size = 1 << 18 };
+        static _Alignas(16) char cd_@@PACKAGE@@_fault_stack[cd_@@PACKAGE@@_fault_stack_size];
+
+        static void cd_@@PACKAGE@@_on_fault(int signal_number, siginfo_t* info, void* context)
+        {
+            ucontext_t* machine = (ucontext_t*)context;
+        #if defined(__x86_64__)
+            uintptr_t pc = (uintptr_t)machine->uc_mcontext.gregs[REG_RIP];
+            uintptr_t fp = (uintptr_t)machine->uc_mcontext.gregs[REG_RBP];
+        #else
+            uintptr_t pc = (uintptr_t)machine->uc_mcontext.pc;
+            uintptr_t fp = (uintptr_t)machine->uc_mcontext.regs[29];
+        #endif
+            (void)signal_number;
+            cd_@@PACKAGE@@_fault_target((uintptr_t)info->si_addr, pc, fp);
+        }
+
+        void cd_@@PACKAGE@@_libc_install_fault_handler(void (*target)(uintptr_t address, uintptr_t pc, uintptr_t fp))
+        {
+            stack_t alternate;
+            struct sigaction action;
+            cd_@@PACKAGE@@_fault_target = target;
+            memset(&alternate, 0, sizeof(alternate));
+            alternate.ss_sp = cd_@@PACKAGE@@_fault_stack;
+            alternate.ss_size = sizeof(cd_@@PACKAGE@@_fault_stack);
+            sigaltstack(&alternate, NULL);
+            memset(&action, 0, sizeof(action));
+            action.sa_sigaction = cd_@@PACKAGE@@_on_fault;
+            action.sa_flags = SA_SIGINFO | SA_ONSTACK;
+            sigemptyset(&action.sa_mask);
+            sigaction(SIGSEGV, &action, NULL);
+            sigaction(SIGBUS, &action, NULL);
+        }
+        #else
+        void cd_@@PACKAGE@@_libc_install_fault_handler(void (*target)(uintptr_t address, uintptr_t pc, uintptr_t fp))
+        {
+            (void)target;
+        }
+        #endif
 
         """;
 

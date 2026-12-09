@@ -146,7 +146,8 @@ error return trace:
   <file>:<line>
 ```
 
-The trace block appears only when the trace is not empty and lists the recorded entries oldest
+The `at` line is left out when the panic has no source position, as an access fault
+([language/errors.md](../language/errors.md#access-faults)), whose frames give it. The trace block appears only when the trace is not empty and lists the recorded entries oldest
 first, at most the last 32. `<file>` is the display path of the source ([ir.md](ir.md#grammar)).
 
 When stack traces are on, a block of frames follows, one return address per line as an offset from

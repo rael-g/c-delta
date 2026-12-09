@@ -48,11 +48,16 @@ static noreturn void cd_default_panic(const uint8_t* msg, int32_t msg_len, const
 {
     cd_write_text("panic: ");
     cd_golden_libc_write_stderr(msg, (size_t)msg_len);
-    cd_write_text("\n  at ");
-    cd_write_text(file);
-    cd_write_text(":");
-    cd_write_int(line);
     cd_write_text("\n");
+    if (line != 0)
+    {
+        cd_write_text("  at ");
+        cd_write_text(file);
+        cd_write_text(":");
+        cd_write_int(line);
+        cd_write_text("\n");
+    }
+
     cd_golden_libc_abort();
 }
 
