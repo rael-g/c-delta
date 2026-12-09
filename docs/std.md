@@ -169,15 +169,17 @@ whichever set carries them.
 | `Std.Testing` | `AssertError { Failed }` |
 
 `IoError` is what the OS reports, mapped from `errno` and from Win32 error codes; a call interrupted
-by a signal (`EINTR`) is retried, and any code the table does not name is `Unexpected`:
+by a signal (`EINTR`) is retried, and any code the table does not name is `Unexpected`. Where an OS
+reports one condition by another code, the std asks what the path is and reports the member that
+names the condition, so the same mistake gives the same member on every OS (D292):
 
 | Member | `errno` | Win32 |
 |---|---|---|
 | `NotFound` | `ENOENT` | `ERROR_FILE_NOT_FOUND`, `ERROR_PATH_NOT_FOUND` |
 | `AlreadyExists` | `EEXIST` | `ERROR_FILE_EXISTS`, `ERROR_ALREADY_EXISTS` |
 | `AccessDenied` | `EACCES`, `EPERM` | `ERROR_ACCESS_DENIED` |
-| `IsDirectory` | `EISDIR` | |
-| `NotDirectory` | `ENOTDIR` | `ERROR_DIRECTORY` |
+| `IsDirectory` | `EISDIR` | `ERROR_ACCESS_DENIED` on a path that is a directory |
+| `NotDirectory` | `ENOTDIR` | `ERROR_DIRECTORY`, `ERROR_INVALID_NAME` on a path that is a file |
 | `DirectoryNotEmpty` | `ENOTEMPTY`, `EEXIST` from `rmdir` | `ERROR_DIR_NOT_EMPTY` |
 | `NameTooLong` | `ENAMETOOLONG` | `ERROR_FILENAME_EXCED_RANGE` |
 | `InvalidName` | | `ERROR_INVALID_NAME` |
@@ -289,7 +291,7 @@ public static class Testing
 public struct TempDir : IDisposable
 {
     public static Result<TempDir> Create();
-    public string Path;
+    public string Path();
     public void Dispose();
 }
 
@@ -321,9 +323,11 @@ Outside a test it panics with `Testing.Allocator() outside a test`. A failed ass
 `[StackTraceHidden]`.
 
 `TempDir.Create()` makes a new, empty directory with a unique name under the system's temporary
-directory: `TMPDIR`, or `/tmp` without it, on POSIX, and `GetTempPathW` on Windows. `Path` is its
-absolute path, held in a buffer of the struct, so creating it allocates nothing. `Dispose()` removes
-it with everything inside, and a test that returns without disposing it leaves it behind.
+directory: `TMPDIR`, or `/tmp` without it, on POSIX, and `GetTempPathW` on Windows. `Path()` is its
+absolute path, a view of a buffer inside the struct, so creating it allocates nothing; the view is
+valid while that value lives, and a method rather than a field because `Create` returns the struct
+by copy. `Dispose()` removes it with everything inside, and a test that returns without disposing it
+leaves it behind.
 
 | Assertion | Message |
 |---|---|

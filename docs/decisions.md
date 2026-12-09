@@ -1318,6 +1318,14 @@ the dialect of each comment and the source signature of each declaration, and th
 writes carries the doc comments of what it defines. The command line of docir keeps its own readers
 for projects that are not CΔ. It is built in the arc Tooling, after M10.
 
+**D292. An error names the condition, not what the OS said.** The std's tests under Windows
+showed it answering `AccessDenied` where POSIX answers `IsDirectory`, for opening a directory as a
+file, and `InvalidName` where POSIX answers `NotDirectory`, for enumerating a file as a directory.
+Code written once would have to know each OS's answer, which is what the std is there to hide. On
+the error path only, where it costs nothing to the call that succeeds, the std asks the file system
+what the path is and reports the member that names the condition, the same on every OS; a test of
+each such case runs on every target.
+
 ## Process
 
 **D289. The design of a milestone is reviewed before its work starts.** Before work starts on a
