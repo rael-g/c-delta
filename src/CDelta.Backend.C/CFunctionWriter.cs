@@ -543,7 +543,7 @@ internal sealed partial class CFunctionWriter(
         string pointerType = CTypes.Spell(module, names, result) + " (*)(void*"
             + string.Concat(parameters.Select(parameter => ", " + CTypes.Spell(module, names, parameter))) + ")";
         string value = OperandText(dyn);
-        var text = new StringBuilder("((" + pointerType + ")" + value + ".table[" + rvalue.Aux + "])(" + value + ".self");
+        var text = new StringBuilder("((" + pointerType + ")" + value + ".table[" + rvalue.Aux + "].fn)(" + value + ".self");
         for (int i = 0; i < rvalue.Args.Count; i++)
         {
             text.Append(", ").Append(OperandText(_body.Args[rvalue.Args.Start + i]));
@@ -789,6 +789,11 @@ internal sealed partial class CFunctionWriter(
                 Statement(destination + " = " + (options.StackTraces && options.FrameCapture
                     ? "cd_stack_here((uintptr_t*)(" + arguments[0] + ").ptr, (" + arguments[0] + ").len);"
                     : "((void)(" + arguments[0] + "), 0);"));
+                break;
+            case IrTyper.DynIsNullIntrinsic:
+                Statement(destination + " = " + (IrTypes.IsThinDyn(module, module.Types[IrTyper.OfOperand(module, _body, _body.Args[rvalue.Args.Start]).Index])
+                    ? arguments[0] + " == 0;"
+                    : "(" + arguments[0] + ").table == 0;"));
                 break;
             case IrTyper.Utf8NextIntrinsic:
                 state.UsesUtf8Next = true;
@@ -1155,6 +1160,12 @@ internal sealed partial class CFunctionWriter(
                 return;
             case CastKind.SlicePtr:
                 Statement(destination + " = " + a + ".ptr;");
+                return;
+            case CastKind.DynUp:
+                TypeId sourceContract = new(module.Types[IrTyper.OfOperand(module, _body, rvalue.A).Index].A);
+                TypeId targetContract = new(module.Types[rvalue.Type.Index].A);
+                int extendedSlot = IrTypes.FlatMethods(module, sourceContract).Count + IrTypes.ExtendedInterfaces(module, sourceContract).IndexOf(targetContract);
+                Statement(destination + " = (cd_dyn){ " + a + ".self, (const cd_slot*)" + a + ".table[" + extendedSlot + "].up };");
                 return;
             case CastKind.Bitcast:
                 string reinterpreted = CTypes.Spell(module, names, IrTyper.OfOperand(module, _body, rvalue.A));

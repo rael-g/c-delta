@@ -278,7 +278,9 @@ Rvalue   := Operand
   overrides. Other operations have no mode.
 - `cast kind`: `int.int`, `int.float`, `float.int`, `float.float`, `int.enum`, `enum.int`,
   `ptr.int`, `int.ptr`, `ptr.ptr`, `bitcast`, `slice.ptr`, `enum.error`, `error.enum`,
-  `error.error`. `slice.ptr` gives the pointer a slice
+  `error.error`, `dyn.up`. `dyn.up` turns an interface value into one of an interface its interface
+  extends by loading, from the table the value holds, the pointer that table keeps to the same
+  implementation's table for the extended interface. `slice.ptr` gives the pointer a slice
   holds, as `ptr<T> nullable many` (`const` for a `const` slice). `ptr.ptr`, `ptr.int` and
   `int.ptr` also take a `fn(sig)` on either side, as C# casts `delegate*` to another `delegate*`,
   to `void*` and to `nint` and back, so a function loaded at run time gets its type.
@@ -335,6 +337,7 @@ Errors and results:
 | `error.Name` | `intrinsic error.name(e)`, of type `slice<u8> const`; the core replaces it by an index into the name table |
 | `PrintErrorTrace()` | the statement `intrinsic trace.print()` |
 | `StackTrace.Capture(frames)` | `intrinsic stack.capture(frames)` of type `i32`, the return addresses of the caller written to the span as a panic records them, and the count; `0` where stack traces are off |
+| `value == null` and `value != null` on an interface value | `intrinsic dyn.isnull(value)` of type `bool`, true when the table is null, negated for `!=` |
 | `StackTrace.BuildId()` | `intrinsic stack.buildid()` of type `u128`, the build identifier, which only the C backend knows |
 | `EqualityComparer<T>.Default.Equals(x, y)` | `intrinsic value.eql(x, y)` of type `bool`; `EqualityComparer<T>.Default` itself is the empty aggregate |
 | `EqualityComparer<T>.Default.GetHashCode(obj)` | `intrinsic value.hash(obj)` of type `i32` |
@@ -670,7 +673,7 @@ callee      = "direct" ref [targs] | "indirect" operand | "closure" operand
 mode        = "default" | "trap" | "wrap" | "assume"
 castkind    = "int.int" | "int.float" | "float.int" | "float.float" | "int.enum" | "enum.int"
             | "ptr.int" | "int.ptr" | "ptr.ptr" | "bitcast" | "slice.ptr" | "enum.error"
-            | "error.enum" | "error.error"
+            | "error.enum" | "error.error" | "dyn.up"
 ```
 
 - A field written `@n` has byte offset `n`: required for `layout explicit`, printed for every field

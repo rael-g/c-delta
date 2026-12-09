@@ -538,7 +538,8 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
             .Where(block => block.Ordinal >= region.FirstBlockOrdinal && block.Ordinal <= region.LastBlockOrdinal)
             .SelectMany(block => block.Operations.Concat(block.BranchValue is null ? [] : [block.BranchValue]))
             .SelectMany(operation => operation.DescendantsAndSelf())
-            .Any(operation => operation.Type is { Name: "IDisposable", TypeKind: Microsoft.CodeAnalysis.TypeKind.Interface });
+            .Any(operation => operation.Type is { Name: "IDisposable", TypeKind: Microsoft.CodeAnalysis.TypeKind.Interface }
+                && operation is not IConversionOperation { Operand.Type.TypeKind: Microsoft.CodeAnalysis.TypeKind.Interface });
 
     private void InlineCfg(ControlFlowGraph cfg, int first, int last, SourceSpan span)
     {
@@ -1368,6 +1369,11 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
         TypeKind targetKind = _module.Types[targetType.Index].Kind;
         SourceSpan span = SpanOf(conversion);
         ArithMode mode = conversion.IsImplicit ? ArithMode.Wrap : ModeOf(conversion);
+        if (sourceKind == TypeKind.Dyn && targetKind == TypeKind.Dyn)
+        {
+            return Emit(targetType, _f.Cast(CastKind.DynUp, ArithMode.Default, operand, targetType), span);
+        }
+
         if (sourceKind == TypeKind.Enum || targetKind == TypeKind.Enum)
         {
             return LowerEnumConversion(operand, sourceType, targetType, conversion, span);
@@ -3134,6 +3140,11 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
         }
 
         OperandId value = LowerValue(isNull.Operand);
+        if (_module.Types[OperandType(value).Index].Kind == TypeKind.Dyn)
+        {
+            return Emit(boolean, _f.Intrinsic(IrTyper.DynIsNullIntrinsic, [value]), span);
+        }
+
         return Emit(boolean, _f.Binop(BinOp.Eq, ArithMode.Default, value, _f.Const(_builder.NullConstant(OperandType(value)))), span);
     }
 

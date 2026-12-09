@@ -293,6 +293,26 @@ internal sealed partial class Interpreter
         }
     }
 
+    private Value ExtendedDyn(Value source, TypeId target, SourceSpan span)
+    {
+        Value held = source.Part(_target.PointerSize, _target.PointerSize);
+        RequireDefined(held, span);
+        int index = (int)Scalars.Decode(held, 0, held.Size, false) - 1;
+        if (index < 0 || index >= _module.Impls.Count)
+        {
+            throw new ComptimeError(DiagnosticCode.CD4010, NotAtComptime, span);
+        }
+
+        ImplDecl impl = _module.Impls[index];
+        int extended = _module.Impls.FindIndex(candidate => candidate.Type == impl.Type && candidate.Interface.Index == _module.Types[target.Index].A);
+        if (extended < 0)
+        {
+            throw new ComptimeError(DiagnosticCode.CD4010, NotAtComptime, span);
+        }
+
+        return MakePair(source.Part(0, _target.PointerSize), Scalars.Encode(extended + 1, _target.PointerSize));
+    }
+
     private Value Cast(Rvalue rvalue, Value source, TypeId sourceType, SourceSpan span)
     {
         TypeId target = rvalue.Type;
@@ -326,6 +346,8 @@ internal sealed partial class Interpreter
                 return source;
             case CastKind.SlicePtr:
                 return source.Part(0, _target.PointerSize);
+            case CastKind.DynUp:
+                return ExtendedDyn(source, target, span);
             case CastKind.EnumError:
                 return EnumToError(source, sourceType, span);
             default:

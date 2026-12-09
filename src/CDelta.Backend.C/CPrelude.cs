@@ -73,9 +73,9 @@ internal static class CPrelude
 
         """;
 
-    public const string FnType = "typedef void (*cd_fn)(void);\n";
+    public const string FnType = "typedef void (*cd_fn)(void);\ntypedef union { cd_fn fn; const void* up; } cd_slot;\n";
 
-    public const string DynType = "typedef struct { void* self; const cd_fn* table; } cd_dyn;\n";
+    public const string DynType = "typedef struct { void* self; const cd_slot* table; } cd_dyn;\n";
 
     public const string ClosureType = "typedef struct { cd_fn fn; void* ctx; } cd_closure;\n";
 

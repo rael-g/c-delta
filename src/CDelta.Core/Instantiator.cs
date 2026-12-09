@@ -765,6 +765,11 @@ public sealed partial class Instantiator
             key = Impls().First(pair => pair.Value.Key == impl.Key).Key;
         }
 
+        return ReachFound(impl, bindings, key);
+    }
+
+    private int ReachFound(ImplDecl impl, Dictionary<int, TypeId> bindings, string key)
+    {
         if (_reachedImpls.TryGetValue(key, out int existing))
         {
             return existing;
@@ -787,7 +792,28 @@ public sealed partial class Instantiator
         _remap.Bindings = saved;
         _builder.DeclareImpl(key, type, contract, methods);
         _reachedImpls.Add(key, _destination.Impls.Count - 1);
-        return _destination.Impls.Count - 1;
+        int reached = _destination.Impls.Count - 1;
+        ReachExtended(type, contract);
+        return reached;
+    }
+
+    private void ReachExtended(TypeId concrete, TypeId contract)
+    {
+        Dictionary<int, TypeId> bindings;
+        foreach (TypeId extended in IrTypes.ExtendedInterfaces(_destination, contract))
+        {
+            if (!_remap.InterfaceInstances.TryGetValue(new InterfaceId(_destination.Types[extended.Index].A), out (InterfaceId Source, IReadOnlyList<TypeId> Arguments) origin))
+            {
+                continue;
+            }
+
+            string key = ImplKey(concrete, _source.Text(_source.Interfaces[origin.Source.Index].Key), origin.Arguments);
+            bindings = [];
+            if (Impls().TryGetValue(key, out ImplDecl found) || TryMatchGeneric(concrete, origin.Source.Index, key, out found, out bindings))
+            {
+                ReachFound(found, bindings, key);
+            }
+        }
     }
 
     private Rvalue? PrimitiveOperator(Body body, Rvalue constrained, Rvalue call, FunctionId method)

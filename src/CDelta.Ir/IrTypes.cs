@@ -222,6 +222,30 @@ public static class IrTypes
         return result;
     }
 
+    public static List<TypeId> ExtendedInterfaces(Module module, TypeId interfaceType)
+    {
+        var result = new List<TypeId>();
+        var seen = new HashSet<int> { interfaceType.Index };
+        void Walk(TypeId type)
+        {
+            TypeNode node = module.Types[type.Index];
+            InterfaceDecl declaration = module.Interfaces[node.A];
+            Dictionary<int, TypeId> bindings = IrSubstitution.Bind(module, declaration.TypeParams, StructTypeArgs(module, node));
+            for (int i = 0; i < declaration.Bases.Count; i++)
+            {
+                TypeId extended = IrSubstitution.Apply(module, module.InterfaceBases[declaration.Bases.Start + i], bindings);
+                if (seen.Add(extended.Index))
+                {
+                    result.Add(extended);
+                    Walk(extended);
+                }
+            }
+        }
+
+        Walk(interfaceType);
+        return result;
+    }
+
     private static void Visit(Module module, TypeId type, HashSet<int> seen, List<(TypeId Owner, InterfaceMethod Method)> result)
     {
         if (!seen.Add(type.Index))

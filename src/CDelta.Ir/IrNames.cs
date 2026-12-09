@@ -75,6 +75,7 @@ public static class IrNames
         CastKind.SlicePtr => "slice.ptr",
         CastKind.EnumError => "enum.error",
         CastKind.ErrorEnum => "error.enum",
+        CastKind.DynUp => "dyn.up",
         _ => "error.error",
     };
 
@@ -164,7 +165,7 @@ public static class IrNames
 
     public static CastKind? ParseCast(string word)
     {
-        foreach (CastKind kind in new[] { CastKind.IntInt, CastKind.IntFloat, CastKind.FloatInt, CastKind.FloatFloat, CastKind.IntEnum, CastKind.EnumInt, CastKind.PtrInt, CastKind.IntPtr, CastKind.PtrPtr, CastKind.Bitcast, CastKind.SlicePtr, CastKind.EnumError, CastKind.ErrorEnum, CastKind.ErrorError })
+        foreach (CastKind kind in new[] { CastKind.IntInt, CastKind.IntFloat, CastKind.FloatInt, CastKind.FloatFloat, CastKind.IntEnum, CastKind.EnumInt, CastKind.PtrInt, CastKind.IntPtr, CastKind.PtrPtr, CastKind.Bitcast, CastKind.SlicePtr, CastKind.EnumError, CastKind.ErrorEnum, CastKind.ErrorError, CastKind.DynUp })
         {
             if (Cast(kind) == word)
             {

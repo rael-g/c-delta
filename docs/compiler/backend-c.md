@@ -194,7 +194,7 @@ then the exit code `1`, written by `cd_report_error`. The error name table is al
 | `array<T, N>` field of an imported struct | the header's `T name[N]`; copying it as a value goes through `__builtin_memcpy` into the wrapper |
 | `fn(sig)` | `R (*)(params)` through a `typedef` |
 | `closure(sig)` | `struct { R (*fn)(void* ctx, params); void* ctx; }` |
-| `dyn<I>` | `struct { void* self; const cd_T_vtable_<I>* vt; }` |
+| `dyn<I>` | `struct { void* self; const cd_T_vtable_<I>* vt; }`; the table of an implementation holds one slot per method of `I` (its own and those of the interfaces it extends), then one pointer to the same implementation's table for each interface `I` extends, transitively, which `dyn.up` loads |
 | `optional<T>` | `typedef struct { T value; bool has; } cd_T_optional_<T>`; `payload(0)` is `value` |
 | `result<T, E>` | `typedef struct { T value; uint16_t err; } cd_T_result_<T>`, shared by every error set; `uint16_t` alone when `T` is `void`; `haspayload` is `err == 0`, `err` reads the field |
 | `errorset{...}`, `anyerror` | `uint16_t`; an `error` constant is its number from the `errorname` items; `error.error` casts are nothing |

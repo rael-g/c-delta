@@ -313,24 +313,23 @@ internal sealed class ModuleRemapper(Module source, Module destination)
         var builder = new ModuleBuilder(destination);
         InterfaceId created = builder.DeclareInterface(name, name, declaration.Span, []);
         InterfaceInstances.Add(created, (new InterfaceId(source.Types[sourceType.Index].A), typeArguments));
-        var methods = new List<InterfaceMethod>();
-        foreach ((TypeId owner, InterfaceMethod method) in IrTypes.FlatMethods(source, sourceType))
+        var declared = new Dictionary<int, TypeId>();
+        for (int i = 0; i < declaration.TypeParams.Count; i++)
         {
-            TypeNode ownerNode = source.Types[owner.Index];
-            InterfaceDecl ownerDeclaration = source.Interfaces[ownerNode.A];
-            var ownerBindings = new Dictionary<int, TypeId>();
-            int[] ownerArguments = IrTypes.StructTypeArgs(source, ownerNode);
-            for (int i = 0; i < ownerDeclaration.TypeParams.Count; i++)
-            {
-                ownerBindings[source.TypeParams[ownerDeclaration.TypeParams.Start + i].Index] = Type(new TypeId(ownerArguments[i]));
-            }
-
-            Dictionary<int, TypeId>? before = Bindings;
-            Bindings = ownerBindings;
-            methods.Add(new InterfaceMethod(String(method.Name), method.IsStatic, Sig(method.Sig), FunctionId.None));
-            Bindings = before;
+            declared[source.TypeParams[declaration.TypeParams.Start + i].Index] = typeArguments[i];
         }
 
+        Dictionary<int, TypeId>? before = Bindings;
+        Bindings = declared;
+        builder.DefineInterfaceBases(created, [.. Enumerable.Range(declaration.Bases.Start, declaration.Bases.Count).Select(index => Type(source.InterfaceBases[index]))]);
+        var methods = new List<InterfaceMethod>();
+        for (int i = 0; i < declaration.Methods.Count; i++)
+        {
+            InterfaceMethod method = source.InterfaceMethods[declaration.Methods.Start + i];
+            methods.Add(new InterfaceMethod(String(method.Name), method.IsStatic, Sig(method.Sig), FunctionId.None));
+        }
+
+        Bindings = before;
         builder.DefineInterfaceMethods(created, methods);
         destination.Interfaces[created.Index] = destination.Interfaces[created.Index] with { Namespace = Scope(declaration.Namespace), Partial = declaration.Partial, Thin = declaration.Thin };
         destination.Interfaces[created.Index] = destination.Interfaces[created.Index] with { Declaring = Declaring(declaration.Declaring) };

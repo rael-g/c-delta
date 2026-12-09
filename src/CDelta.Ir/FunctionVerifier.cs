@@ -401,7 +401,13 @@ internal sealed class FunctionVerifier(Module module, ModuleStage stage, Functio
 
                 return IrTyper.OfRvalue(module, body, rvalue);
             case RvalueKind.Cast:
-                OperandType(body, r.A);
+                TypeId castSource = OperandType(body, r.A);
+                if ((CastKind)r.Op == CastKind.DynUp && (castSource.IsNone || KindOf(castSource) != TypeKind.Dyn || !ValidType(r.Type) || KindOf(r.Type) != TypeKind.Dyn))
+                {
+                    Fail("dyn.up of something that is not an interface value");
+                    return TypeId.None;
+                }
+
                 if (stage == ModuleStage.Final && r.Mode == ArithMode.Default && IrNames.HasMode((CastKind)r.Op))
                 {
                     Fail("a default mode remains in the final stage");

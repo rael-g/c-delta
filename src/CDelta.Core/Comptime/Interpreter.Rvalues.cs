@@ -322,6 +322,11 @@ internal sealed partial class Interpreter
                 Value error = Operand(body, frame, body.Args[rvalue.Args.Start], span);
                 RequireDefined(error, span);
                 return ByteSlice(System.Text.Encoding.UTF8.GetBytes(ErrorName((int)Scalars.Decode(error, 0, ErrorCodeSize, false))));
+            case IrTyper.DynIsNullIntrinsic:
+                Value dyn = Operand(body, frame, body.Args[rvalue.Args.Start], span);
+                RequireDefined(dyn, span);
+                Value impl = dyn.Part(_target.PointerSize, _target.PointerSize);
+                return Scalars.Encode(Scalars.Decode(impl, 0, impl.Size, false) == 0 ? 1 : 0, 1);
             case IrTyper.TextEqlIntrinsic:
                 Value left = Operand(body, frame, body.Args[rvalue.Args.Start], span);
                 Value right = Operand(body, frame, body.Args[rvalue.Args.Start + 1], span);

@@ -349,18 +349,38 @@ public static class CBackend
 
     public static string TableName(int impl) => "cd_vtable_" + impl;
 
+    public static int ImplOf(Module module, TypeId type, TypeId contract)
+    {
+        for (int index = 0; index < module.Impls.Count; index++)
+        {
+            if (module.Impls[index].Type == type && module.Impls[index].Interface == contract)
+            {
+                return index;
+            }
+        }
+
+        throw new InvalidOperationException("no implementation of an extended interface was kept");
+    }
+
     private static string DispatchTables(Module module, CNames names, CEmitState state)
     {
         var text = new StringBuilder();
         for (int index = 0; index < module.Impls.Count; index++)
         {
+            ImplDecl declared = module.Impls[index];
+            int size = IrTypes.FlatMethods(module, declared.Interface).Count + IrTypes.ExtendedInterfaces(module, declared.Interface).Count;
+            text.Append("static const cd_slot ").Append(TableName(index)).Append('[').Append(size).Append("];\n");
+        }
+
+        for (int index = 0; index < module.Impls.Count; index++)
+        {
             ImplDecl impl = module.Impls[index];
-            InterfaceDecl contract = module.Interfaces[module.Types[impl.Interface.Index].A];
             var entries = new List<string>();
-            for (int slot = 0; slot < contract.Methods.Count; slot++)
+            List<(TypeId Owner, InterfaceMethod Method)> flat = IrTypes.FlatMethods(module, impl.Interface);
+            for (int slot = 0; slot < flat.Count; slot++)
             {
-                InterfaceMethod method = module.InterfaceMethods[contract.Methods.Start + slot];
-                string entry = "0";
+                InterfaceMethod method = flat[slot].Method;
+                string entry = "{ .fn = 0 }";
                 List<TypeId> expected = IrTypes.InterfaceMethodSignature(module, impl.Interface, slot)!.Value.Parameters;
                 for (int i = 0; i < impl.Methods.Count && !method.IsStatic; i++)
                 {
@@ -370,14 +390,19 @@ public static class CBackend
                         string thunk = "cd_dyn_" + index + "_" + slot;
                         state.DispatchThunks.Add(thunk);
                         text.Append(DispatchThunk(module, names, thunk, impl, slot, candidate.Function));
-                        entry = "(cd_fn)" + thunk;
+                        entry = "{ .fn = (cd_fn)" + thunk + " }";
                     }
                 }
 
                 entries.Add(entry);
             }
 
-            text.Append("static const cd_fn ").Append(TableName(index)).Append("[] = { ").Append(string.Join(", ", entries)).Append(" };\n");
+            foreach (TypeId extended in IrTypes.ExtendedInterfaces(module, impl.Interface))
+            {
+                entries.Add("{ .up = " + TableName(ImplOf(module, impl.Type, extended)) + " }");
+            }
+
+            text.Append("static const cd_slot ").Append(TableName(index)).Append("[] = { ").Append(string.Join(", ", entries)).Append(" };\n");
         }
 
         return text.ToString();

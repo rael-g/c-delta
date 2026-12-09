@@ -16,4 +16,5 @@ public enum CastKind
     EnumError,
     ErrorEnum,
     ErrorError,
+    DynUp,
 }

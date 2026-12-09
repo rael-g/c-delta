@@ -53,6 +53,15 @@ internal static class ReachabilityCleanup
                 {
                     Function(module.ImplMethods[impl.Methods.Start + i].Function.Index);
                 }
+
+                List<TypeId> extended = IrTypes.ExtendedInterfaces(module, impl.Interface);
+                for (int other = 0; other < module.Impls.Count; other++)
+                {
+                    if (module.Impls[other].Type == impl.Type && extended.Contains(module.Impls[other].Interface))
+                    {
+                        Impl(other);
+                    }
+                }
             }
         }
 
