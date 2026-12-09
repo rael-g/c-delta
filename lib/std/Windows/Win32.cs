@@ -162,5 +162,28 @@ internal static unsafe class Win32
     }
 
     public static IoError LastError() => Error(GetLastError());
+
+    public static IoError PathError(ushort* name)
+    {
+        uint code = GetLastError();
+        if (code != AccessDenied && code != DirectoryName && code != InvalidName)
+        {
+            return Error(code);
+        }
+
+        uint attributes = GetFileAttributesW(name);
+        if (attributes == NoAttributes)
+        {
+            return Error(code);
+        }
+
+        bool directory = (attributes & DirectoryAttribute) != 0;
+        if (code == AccessDenied)
+        {
+            return directory ? IoError.IsDirectory : IoError.AccessDenied;
+        }
+
+        return directory ? Error(code) : IoError.NotDirectory;
+    }
 }
 #endif

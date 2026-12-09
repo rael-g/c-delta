@@ -433,11 +433,7 @@ static unsafe class FileSystemTests
     {
         TempDir temp = Assert.Ok(TempDir.Create()).Try();
         string dir = temp.Path();
-#if OS_WINDOWS
-        Assert.Error(IoError.AccessDenied, File.Open(dir, FileMode.Open, FileAccess.Write)).Try();
-#else
         Assert.Error(IoError.IsDirectory, File.Open(dir, FileMode.Open, FileAccess.Write)).Try();
-#endif
         temp.Dispose();
         return default;
     }

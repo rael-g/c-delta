@@ -349,11 +349,7 @@ static unsafe class FileEntriesTests
         string dir = temp.Path();
         string to = TestPath.Child(c, dir, "to").Try();
         Assert.Error(IoError.NotFound, File.Copy("cdelta-stdtest-absent/none", to)).Try();
-#if OS_WINDOWS
-        Assert.Error(IoError.AccessDenied, File.Copy(dir, to)).Try();
-#else
         Assert.Error(IoError.IsDirectory, File.Copy(dir, to)).Try();
-#endif
         temp.Dispose();
         return default;
     }

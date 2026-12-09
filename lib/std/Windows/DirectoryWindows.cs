@@ -90,7 +90,8 @@ public static unsafe partial class Directory
         nint search = Win32.FindFirstFileW(name, entries._found);
         if (search == Win32.InvalidHandle)
         {
-            return Win32.LastError();
+            name[length] = 0;
+            return Win32.PathError(name);
         }
 
         entries._search = search;

@@ -226,11 +226,7 @@ static unsafe class DirectoryEnumeratorTests
         string file = TestPath.Child(b, dir, "f").Try();
         File.WriteAllText(file, "x").Try();
         Assert.Error(IoError.NotFound, Directory.EnumerateFileSystemEntries("cdelta-stdtest-absent")).Try();
-#if OS_WINDOWS
-        Assert.Error(IoError.InvalidName, Directory.EnumerateFileSystemEntries(file)).Try();
-#else
         Assert.Error(IoError.NotDirectory, Directory.EnumerateFileSystemEntries(file)).Try();
-#endif
         Assert.Error(IoError.InvalidName, Directory.EnumerateFileSystemEntries("a\0b")).Try();
         temp.Dispose();
         return default;

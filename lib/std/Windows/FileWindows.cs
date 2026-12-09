@@ -44,7 +44,7 @@ public unsafe partial struct File
         nint handle = Win32.CreateFileW(name, rights, Win32.ShareRead, null, disposition, Win32.NormalAttributes, 0);
         if (handle == Win32.InvalidHandle)
         {
-            return Win32.LastError();
+            return Win32.PathError(name);
         }
 
         return new File { Handle = handle };
@@ -130,7 +130,7 @@ public unsafe partial struct File
         _ = WideText.Terminate(path, name).Try();
         if (Win32.DeleteFileW(name) == 0)
         {
-            IoError error = Win32.LastError();
+            IoError error = Win32.PathError(name);
             if (error != IoError.NotFound)
             {
                 return error;
@@ -189,7 +189,7 @@ public unsafe partial struct File
         _ = WideText.Terminate(destFileName, target).Try();
         if (Win32.CopyFileW(source, target, 1) == 0)
         {
-            return Win32.LastError();
+            return Win32.PathError(source);
         }
 
         return default;
