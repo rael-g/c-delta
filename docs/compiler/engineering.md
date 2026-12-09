@@ -274,7 +274,13 @@ which parts of them are not yet real, never the documents themselves:
 
 The script lists every item that is designed and not built, with the milestone of the roadmap it
 belongs to, and fails only for an item of a milestone already accepted, so a milestone is accepted
-with nothing it promised left unbuilt.
+with nothing it promised left unbuilt. The milestone in progress is named at the top of the script,
+and every one before it in the roadmap is accepted. An item belongs to the first section of the
+roadmap that names it, such as `CD0009` or `cdc fmt`, and otherwise to the one that links the
+section of the document that describes it, so a design is moved to a later milestone by naming it
+in that milestone; an item no section of the roadmap names or links fails, whatever the milestone
+in progress. A diagnostic whose row says it is a compiler bug has no case, since no program makes
+a correct compiler report it, and a row that says it is retired is not a design.
 
 ## CI
 
@@ -284,7 +290,7 @@ full CI runs once per push:
 | Level | Command | When | Runs | Budget |
 |---|---|---|---|---|
 | check | `eng/check.sh` | before every commit | `dotnet build CDelta.slnx`, every test project but conformance, and conformance in `Debug` on the host; nothing when every staged path is under `docs/` | 1 minute |
-| CI | `eng/ci.sh` | before every push, by the hook `eng/hooks/pre-push` | the build; every test project but conformance; conformance once, in `Debug` and `ReleaseFast` on the host and on the foreign targets a case lists, through the runners above, with strict C and sanitizers on the C of the `Debug` build on the host ([testing.md](testing.md#strict-c)); end to end cases, at the same time as conformance; the reference, `eng/docs.sh` | 3 minutes |
+| CI | `eng/ci.sh` | before every push, by the hook `eng/hooks/pre-push` | the build; every test project but conformance; conformance once, in `Debug` and `ReleaseFast` on the host and on the foreign targets a case lists, through the runners above, with strict C and sanitizers on the C of the `Debug` build on the host ([testing.md](testing.md#strict-c)); end to end cases, at the same time as conformance; the reference, `eng/docs.sh`; the design against the code, `eng/design.sh` | 3 minutes |
 | hosted | `.github/workflows/ci.yml` | every push to `main` and every pull request | `eng/ci.sh --full`: the CI level with conformance in all four modes, the toolchain differential test on the host ([testing.md](testing.md#differential-tests)), and `cdelta-roslyn` published with NativeAOT before the end to end cases, which adds the `roslyn` case | |
 
 Budgets are wall time in the distrobox `dev` on the owner's machine. A level that exceeds its budget
