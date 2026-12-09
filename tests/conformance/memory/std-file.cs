@@ -22,6 +22,8 @@ static class Program
         file.Dispose();
         if (File.Delete(path).IsError || File.Delete(path).IsError) return 7;
         if (!File.OpenRead("a\0b").IsError) return 8;
-        return debug.LiveCount() == 0 ? 0 : 9;
+        int live = debug.LiveCount();
+        debug.Dispose();
+        return live == 0 ? 0 : 9;
     }
 }

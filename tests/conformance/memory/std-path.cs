@@ -36,6 +36,8 @@ static class Program
         IAllocator allocator = Interface<IAllocator>.Of(ref debug);
         if (!Combines(allocator, "a", "b", Joined) || !Combines(allocator, "a/", "b", "a/b") || !Combines(allocator, "a", "/b", "/b")) return 8;
         if (!Combines(allocator, "", "b", "b") || !Combines(allocator, "a", "", "a")) return 9;
-        return debug.LiveCount() == 0 ? 0 : 10;
+        int live = debug.LiveCount();
+        debug.Dispose();
+        return live == 0 ? 0 : 10;
     }
 }

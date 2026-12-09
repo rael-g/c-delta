@@ -19,6 +19,8 @@ static class Program
         string held = found.Value;
         allocator.Free(held);
 
-        return debug.LiveCount() == 0 ? 0 : 3;
+        int live = debug.LiveCount();
+        debug.Dispose();
+        return live == 0 ? 0 : 3;
     }
 }

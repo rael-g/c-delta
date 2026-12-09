@@ -27,6 +27,7 @@ static class Program
         Directory.SetCurrentDirectory(start).Try();
         heap.Free(start);
         File.Delete("std-directory.tmp/one/two/note").Try();
+        debug.Dispose();
         return default;
     }
 

@@ -32,6 +32,8 @@ static class Program
         if (File.WriteAllBytes(Path, new ReadOnlySpan<byte>(wide, 4)).IsError) return 5;
         if (File.ReadAllText(heap, Path).TryGet(out _, out IoError error) || error != IoError.InvalidUtf8) return 6;
         if (File.Delete(Path).IsError) return 7;
-        return debug.LiveCount() == 0 ? 0 : 8;
+        int live = debug.LiveCount();
+        debug.Dispose();
+        return live == 0 ? 0 : 8;
     }
 }

@@ -41,7 +41,9 @@ static class Program
         var debug = new DebugAllocator(Interface<IAllocator>.Of(ref c));
         int echoed = Echo(Interface<IAllocator>.Of(ref debug));
         if (echoed != 0) return echoed;
-        return debug.LiveCount() == 0 ? 0 : 10;
+        int live = debug.LiveCount();
+        debug.Dispose();
+        return live == 0 ? 0 : 10;
 #else
         return 0;
 #endif

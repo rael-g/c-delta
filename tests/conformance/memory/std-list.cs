@@ -27,6 +27,7 @@ static class Program
         if (list.EnsureCapacity(3).Value != 4) return 6;
         list.Dispose();
         if (debug.LiveCount() != 0) return 7;
+        debug.Dispose();
         return total;
     }
 }

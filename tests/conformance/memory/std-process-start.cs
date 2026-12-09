@@ -52,6 +52,8 @@ static class Program
         if (fed != 0) return fed;
         int failed = Fail(heap);
         if (failed != 0) return failed;
-        return debug.LiveCount() == 0 ? 0 : 13;
+        int live = debug.LiveCount();
+        debug.Dispose();
+        return live == 0 ? 0 : 13;
     }
 }

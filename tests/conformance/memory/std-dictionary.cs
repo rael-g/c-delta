@@ -43,6 +43,7 @@ static class Program
         squares.Dispose();
         ages.Dispose();
         if (debug.LiveCount() != 0) return 10;
+        debug.Dispose();
         return left;
     }
 }

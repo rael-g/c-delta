@@ -84,6 +84,8 @@ static class Program
         if (built != 0) return built;
         int formatted = Formats(Interface<IAllocator>.Of(ref debug));
         if (formatted != 0) return formatted;
-        return debug.LiveCount() == 0 ? 0 : 30;
+        int live = debug.LiveCount();
+        debug.Dispose();
+        return live == 0 ? 0 : 30;
     }
 }

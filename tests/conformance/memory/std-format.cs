@@ -48,6 +48,7 @@ static class Program
         if (made.Bytes.Length != 56) return 9;
         allocator.Free(made);
         if (debug.LiveCount() != 0) return 10;
+        debug.Dispose();
         if (Console.WriteLine($"{Color.Red} {1 + 1}").IsError) return 11;
         File output = Console.OpenStandardOutput();
         if (Fmt.Write(Interface<IWriter>.Of(ref output), $"{3}\n").IsError) return 12;
