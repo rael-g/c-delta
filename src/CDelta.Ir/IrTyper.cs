@@ -8,6 +8,8 @@ public static class IrTyper
     public const string StackBuildIdIntrinsic = "stack.buildid";
     public const string StackCaptureIntrinsic = "stack.capture";
     public const string DynIsNullIntrinsic = "dyn.isnull";
+    public const string PtrAlignedIntrinsic = "ptr.aligned";
+    public const string SpansOverlapIntrinsic = "spans.overlap";
     public const string TextEqlIntrinsic = "text.eql";
     public const string ValueEqlIntrinsic = "value.eql";
     public const string ValueHashIntrinsic = "value.hash";
@@ -276,6 +278,8 @@ public static class IrTyper
                         return module.Type(new TypeNode(TypeKind.Slice, TypeFlags.Const, module.Type(new TypeNode(TypeKind.U8, TypeFlags.None, 0, 0)).Index, 0));
                     case TextEqlIntrinsic:
                     case DynIsNullIntrinsic:
+                    case PtrAlignedIntrinsic:
+                    case SpansOverlapIntrinsic:
                     case ValueEqlIntrinsic:
                         return module.Type(new TypeNode(TypeKind.Bool, TypeFlags.None, 0, 0));
                     case Utf8NextIntrinsic:

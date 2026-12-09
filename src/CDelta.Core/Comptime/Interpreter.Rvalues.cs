@@ -322,10 +322,15 @@ internal sealed partial class Interpreter
                 Value error = Operand(body, frame, body.Args[rvalue.Args.Start], span);
                 RequireDefined(error, span);
                 return ByteSlice(System.Text.Encoding.UTF8.GetBytes(ErrorName((int)Scalars.Decode(error, 0, ErrorCodeSize, false))));
+            case IrTyper.SpansOverlapIntrinsic:
+                return Scalars.Encode(0, 1);
+            case IrTyper.PtrAlignedIntrinsic:
+                return Scalars.Encode(1, 1);
             case IrTyper.DynIsNullIntrinsic:
                 Value dyn = Operand(body, frame, body.Args[rvalue.Args.Start], span);
                 RequireDefined(dyn, span);
-                Value impl = dyn.Part(_target.PointerSize, _target.PointerSize);
+                int word = _module.Types[IrTyper.OfOperand(_module, body, body.Args[rvalue.Args.Start]).Index].Kind == TypeKind.Dyn ? _target.PointerSize : 0;
+                Value impl = dyn.Part(word, Math.Min(_target.PointerSize, dyn.Size - word));
                 return Scalars.Encode(Scalars.Decode(impl, 0, impl.Size, false) == 0 ? 1 : 0, 1);
             case IrTyper.TextEqlIntrinsic:
                 Value left = Operand(body, frame, body.Args[rvalue.Args.Start], span);

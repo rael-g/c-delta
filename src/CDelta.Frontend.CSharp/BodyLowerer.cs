@@ -1842,6 +1842,13 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
             return null;
         }
 
+        if (target is { Name: "Overlaps", ContainingType: { Name: "Intrinsics", ContainingNamespace.Name: "CDelta" } })
+        {
+            OperandId first = LowerArgument(invocation.Arguments[0], span);
+            OperandId second = LowerArgument(invocation.Arguments[1], span);
+            return Emit(_builder.Primitive(TypeKind.Bool), _f.Intrinsic(IrTyper.SpansOverlapIntrinsic, [first, second]), span);
+        }
+
         if (target.Name == "BuildId" && target.ContainingType.ToDisplayString() == "System.Diagnostics.StackTrace")
         {
             return Emit(frontend.Types.Map(target.ReturnType, invocation.Syntax.GetLocation()), _f.Intrinsic(IrTyper.StackBuildIdIntrinsic, []), span);
@@ -3141,7 +3148,7 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
         }
 
         OperandId value = LowerValue(isNull.Operand);
-        if (_module.Types[OperandType(value).Index].Kind == TypeKind.Dyn)
+        if (_module.Types[OperandType(value).Index].Kind is TypeKind.Dyn or TypeKind.Closure or TypeKind.Fn)
         {
             return Emit(boolean, _f.Intrinsic(IrTyper.DynIsNullIntrinsic, [value]), span);
         }

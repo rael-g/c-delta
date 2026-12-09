@@ -529,6 +529,11 @@ public sealed partial class CSharpFrontend : IBodyProvider
             Builder.AddMarkerAttribute(function, IrTypes.CompileErrorAtCallerAttribute);
         }
 
+        if (SafetyOf(method) is { } safety)
+        {
+            Module.Functions[function.Index] = Module.Functions[function.Index] with { Safety = safety };
+        }
+
         if (IsStackTraceHidden(method) || IsStackTraceHidden(method.ContainingType))
         {
             Builder.AddMarkerAttribute(function, IrTypes.StackTraceHiddenAttribute);
@@ -545,6 +550,21 @@ public sealed partial class CSharpFrontend : IBodyProvider
         {
             Builder.AddIntegerAttribute(function, IrTypes.ComptimeQuotaAttribute, IrTypes.ComptimeQuotaArgument, branches);
         }
+    }
+
+    private static SafetyOverride? SafetyOf(IMethodSymbol method)
+    {
+        for (ISymbol? scope = method; scope is not null; scope = scope.ContainingSymbol)
+        {
+            if (scope.GetAttributes().FirstOrDefault(item => item.AttributeClass?.ToDisplayString() == "CDelta.SafetyAttribute") is { ConstructorArguments: [{ Value: bool enabled }] })
+            {
+                return enabled ? SafetyOverride.On : SafetyOverride.Off;
+            }
+        }
+
+        return method.ContainingAssembly.GetAttributes().FirstOrDefault(item => item.AttributeClass?.ToDisplayString() == "CDelta.SafetyAttribute") is { ConstructorArguments: [{ Value: bool wanted }] }
+            ? wanted ? SafetyOverride.On : SafetyOverride.Off
+            : null;
     }
 
     private static bool IsStackTraceHidden(ISymbol symbol) =>

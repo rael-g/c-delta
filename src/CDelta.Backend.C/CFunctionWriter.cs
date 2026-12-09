@@ -790,10 +790,22 @@ internal sealed partial class CFunctionWriter(
                     ? "cd_stack_here((uintptr_t*)(" + arguments[0] + ").ptr, (" + arguments[0] + ").len);"
                     : "((void)(" + arguments[0] + "), 0);"));
                 break;
+            case IrTyper.SpansOverlapIntrinsic:
+                Statement(destination + " = (" + arguments[0] + ").len > 0 && (" + arguments[1] + ").len > 0"
+                    + " && (uintptr_t)(" + arguments[0] + ").ptr < (uintptr_t)(" + arguments[1] + ").ptr + (uintptr_t)(" + arguments[1] + ").len * sizeof(*(" + arguments[1] + ").ptr)"
+                    + " && (uintptr_t)(" + arguments[1] + ").ptr < (uintptr_t)(" + arguments[0] + ").ptr + (uintptr_t)(" + arguments[0] + ").len * sizeof(*(" + arguments[0] + ").ptr);");
+                break;
+            case IrTyper.PtrAlignedIntrinsic:
+                Statement(destination + " = (((uintptr_t)(" + arguments[0] + ") & (" + arguments[1] + " - 1)) == 0);");
+                break;
             case IrTyper.DynIsNullIntrinsic:
-                Statement(destination + " = " + (IrTypes.IsThinDyn(module, module.Types[IrTyper.OfOperand(module, _body, _body.Args[rvalue.Args.Start]).Index])
-                    ? arguments[0] + " == 0;"
-                    : "(" + arguments[0] + ").table == 0;"));
+                TypeNode tested = module.Types[IrTyper.OfOperand(module, _body, _body.Args[rvalue.Args.Start]).Index];
+                Statement(destination + " = " + (tested.Kind switch
+                {
+                    TypeKind.Closure => "(" + arguments[0] + ").fn == 0;",
+                    TypeKind.Dyn when !IrTypes.IsThinDyn(module, tested) => "(" + arguments[0] + ").table == 0;",
+                    _ => arguments[0] + " == 0;",
+                }));
                 break;
             case IrTyper.Utf8NextIntrinsic:
                 state.UsesUtf8Next = true;

@@ -141,6 +141,7 @@ public CDelta.NoAliasAttribute.NoAliasAttribute()
 public CDelta.NonExhaustiveAttribute.NonExhaustiveAttribute()
 public CDelta.OpaqueAttribute.OpaqueAttribute()
 public CDelta.PanicHandlerAttribute.PanicHandlerAttribute()
+public CDelta.SafetyAttribute.SafetyAttribute(bool enabled)
 public CDelta.SectionAttribute.SectionAttribute(string name)
 public CDelta.TestAttribute.TestAttribute()
 public CDelta.TypeInfo CDelta.TypeInfo.Element()
@@ -522,6 +523,7 @@ public sealed class CDelta.NoAliasAttribute
 public sealed class CDelta.NonExhaustiveAttribute
 public sealed class CDelta.OpaqueAttribute
 public sealed class CDelta.PanicHandlerAttribute
+public sealed class CDelta.SafetyAttribute
 public sealed class CDelta.SectionAttribute
 public sealed class CDelta.TestAttribute
 public sealed class CDelta.UnionAttribute
@@ -729,6 +731,7 @@ public static TTo System.Runtime.CompilerServices.Unsafe.BitCast<TFrom, TTo>(TFr
 public static bool CDelta.Builtin.IsTest { get; }
 public static bool CDelta.Builtin.LinkLibC { get; }
 public static bool CDelta.Builtin.SafetyChecks { get; }
+public static bool CDelta.Intrinsics.Overlaps<T>(System.ReadOnlySpan<T> a, System.ReadOnlySpan<T> b)
 public static bool CDelta.TypeInfo.operator !=(CDelta.TypeInfo left, CDelta.TypeInfo right)
 public static bool CDelta.TypeInfo.operator ==(CDelta.TypeInfo left, CDelta.TypeInfo right)
 public static bool System.Int128.operator !=(System.Int128 left, System.Int128 right)

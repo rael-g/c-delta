@@ -26,6 +26,7 @@ The second table lists the C# names CΔ reuses.
 | `void Comptime(Action block)` | run at comptime | [comptime.md](comptime.md) |
 | `void CompileError(ReadOnlySpan<byte> message)`, `void CompileError(ReadOnlySpan<byte> message, SourceLocation location)` | compile error if reached, at the call or at `location` | [comptime.md](comptime.md#errors-at-comptime) |
 | `ReadOnlySpan<byte> Embed(ReadOnlySpan<byte> path)` | a file's bytes as static data, path relative to the source file, inside the package (`CD4008`) | [comptime.md](comptime.md) |
+| `bool Overlaps<T>(ReadOnlySpan<T> a, ReadOnlySpan<T> b)` | whether the memory of the two spans overlaps; at comptime it is `false` | [memory.md](memory.md#build-modes-and-illegal-behavior) |
 | `void Breakpoint()` | a debugger trap instruction | |
 | `void PrintErrorTrace()` | write the error return trace of this thread to standard error | [errors.md](errors.md#error-return-traces) |
 

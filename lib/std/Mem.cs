@@ -108,10 +108,15 @@ public static class Mem
     /// <summary>Returns whether <c>span</c> ends with <c>value</c>.</summary>
     public static bool EndsWith<T>(this Span<T> span, ReadOnlySpan<T> value) => EndsWith((ReadOnlySpan<T>)span, value);
 
-    /// <summary>Copies <c>source</c> into <c>destination</c>; a destination shorter than the source is illegal behavior.</summary>
+    /// <summary>Copies <c>source</c> into <c>destination</c>; a destination shorter than the source, or one that overlaps it, is illegal behavior.</summary>
     public static void Copy<T>(ReadOnlySpan<T> source, Span<T> destination)
     {
         Span<T> target = destination.Slice(0, source.Length);
+        if (Overlaps(source, (ReadOnlySpan<T>)target))
+        {
+            Defect.Illegal("overlapping copy"u8);
+        }
+
         for (int i = 0; i < source.Length; i++)
         {
             target[i] = source[i];
@@ -363,6 +368,14 @@ static unsafe class MemTests
         var failing = new FailingAllocator(Testing.Allocator(), 0);
         IAllocator allocator = Interface<IAllocator>.Of(ref failing);
         return Assert.Error(AllocError.OutOfMemory, Mem.Dupe<int>(allocator, [1, 2, 3]));
+    }
+
+    [Test(Panics = "overlapping copy")]
+    static void CopyOfOverlappingSpansPanics()
+    {
+        int* storage = stackalloc int[8];
+        var whole = new Span<int>(storage, 8);
+        Mem.Copy(whole.Slice(0, 5), whole.Slice(3, 5));
     }
 
     [Test(Panics = "a negative length")]

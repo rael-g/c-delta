@@ -337,7 +337,8 @@ Errors and results:
 | `error.Name` | `intrinsic error.name(e)`, of type `slice<u8> const`; the core replaces it by an index into the name table |
 | `PrintErrorTrace()` | the statement `intrinsic trace.print()` |
 | `StackTrace.Capture(frames)` | `intrinsic stack.capture(frames)` of type `i32`, the return addresses of the caller written to the span as a panic records them, and the count; `0` where stack traces are off |
-| `value == null` and `value != null` on an interface value | `intrinsic dyn.isnull(value)` of type `bool`, true when the table is null, negated for `!=` |
+| a cast between pointers to types of different alignment | `intrinsic ptr.aligned(pointer, alignment)` of type `bool` and a `check` that panics with `incorrect alignment`; at comptime the pointer counts as aligned |
+| `value == null` and `value != null` on an interface value, a delegate or a function pointer | `intrinsic dyn.isnull(value)` of type `bool`, true when the table, the function or the pointer is null, negated for `!=`; a call through one is preceded by it and a `check` that panics with `null call` |
 | `StackTrace.BuildId()` | `intrinsic stack.buildid()` of type `u128`, the build identifier, which only the C backend knows |
 | `EqualityComparer<T>.Default.Equals(x, y)` | `intrinsic value.eql(x, y)` of type `bool`; `EqualityComparer<T>.Default` itself is the empty aggregate |
 | `EqualityComparer<T>.Default.GetHashCode(obj)` | `intrinsic value.hash(obj)` of type `i32` |

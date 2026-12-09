@@ -23,6 +23,9 @@ public static class Intrinsics
     /// <summary>Runs <c>block</c> at comptime.</summary>
     public static void Comptime(Action block) => throw null;
 
+    /// <summary>Returns whether the memory of <c>a</c> and of <c>b</c> overlaps; at comptime, where memory has no addresses, it is false.</summary>
+    public static bool Overlaps<T>(ReadOnlySpan<T> a, ReadOnlySpan<T> b) => throw null;
+
     /// <summary>Returns the payload of <c>r</c>, or returns its error from the enclosing function.</summary>
     public static T Try<T, E>(this Result<T, E> r) where E : struct, Enum => throw null;
 

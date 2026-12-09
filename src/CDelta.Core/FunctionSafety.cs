@@ -7,6 +7,7 @@ internal sealed class FunctionSafety(Module module, Body body, Target target, bo
     private const string DivisionByZero = "division by zero";
     private const string IntegerOverflow = "integer overflow";
     private const string UnwrapError = "attempt to unwrap error";
+    private const string NullCall = "null call";
     private const string ReadErrorOfSuccess = "attempt to read error of success";
 
     private readonly ModuleBuilder _builder = new(module);
@@ -251,7 +252,7 @@ internal sealed class FunctionSafety(Module module, Body body, Target target, bo
                 }
                 else
                 {
-                    _f.Check(CheckKind.Optional, present, "optional has no value", span);
+                    _f.Check(CheckKind.Optional, present, "attempt to use null value", span);
                 }
             }
 
@@ -285,6 +286,17 @@ internal sealed class FunctionSafety(Module module, Body body, Target target, bo
             OperandId valid = Emit(boolean, _f.Binop(BinOp.And, ArithMode.Default, ordered, inside), span);
             _f.Check(CheckKind.Bounds, valid, "slice out of bounds", span);
         }
+        else if (rvalue.Kind == RvalueKind.Call && rvalue.Callee is CalleeKind.Dyn or CalleeKind.Indirect or CalleeKind.Closure)
+        {
+            OperandId callee = new(rvalue.CalleeId);
+            OperandId absent = Emit(boolean, _f.Intrinsic(IrTyper.DynIsNullIntrinsic, [callee]), span);
+            OperandId present = Emit(boolean, _f.Unop(UnOp.Not, ArithMode.Default, absent), span);
+            _f.Check(CheckKind.Null, present, NullCall, span);
+        }
+        else if (rvalue.Kind == RvalueKind.Cast && (CastKind)rvalue.Op == CastKind.PtrPtr)
+        {
+            CheckAlignment(rvalue, span);
+        }
         else if (rvalue.Kind == RvalueKind.Err)
         {
             OperandId succeeded = Emit(boolean, _f.HasPayload(rvalue.Place), span);
@@ -298,6 +310,40 @@ internal sealed class FunctionSafety(Module module, Body body, Target target, bo
             _f.Check(CheckKind.Bounds, nonNegative, "negative slice length", span);
         }
     }
+
+    private void CheckAlignment(Rvalue rvalue, SourceSpan span)
+    {
+        TypeId sourceType = IrTyper.OfOperand(module, body, rvalue.A);
+        if (module.Types[sourceType.Index].Kind != TypeKind.Ptr || module.Types[rvalue.Type.Index].Kind != TypeKind.Ptr)
+        {
+            return;
+        }
+
+        int required = AlignmentOfPointee(rvalue.Type);
+        if (required <= AlignmentOfPointee(sourceType))
+        {
+            return;
+        }
+
+        TypeId boolean = _builder.Primitive(TypeKind.Bool);
+        TypeId usize = _builder.Primitive(TypeKind.USize);
+        OperandId aligned = Emit(boolean, _f.Intrinsic(IrTyper.PtrAlignedIntrinsic, [rvalue.A, _f.Const(_builder.IntConstant(usize, required))]), span);
+        _f.Check(CheckKind.Null, aligned, "incorrect alignment", span);
+    }
+
+    private int AlignmentOfPointee(TypeId pointer)
+    {
+        TypeId pointee = IrTyper.Pointee(module, pointer);
+        TypeKind kind = module.Types[pointee.Index].Kind;
+        if (kind is TypeKind.Void or TypeKind.Unknown or TypeKind.Opaque or TypeKind.NoReturn or TypeKind.Fn)
+        {
+            return 1;
+        }
+
+        return (_layouts ??= new TypeLayouts(module, target)).Of(pointee).Alignment;
+    }
+
+    private TypeLayouts? _layouts;
 
     private void CheckIndex(Place place, int depth, TypeId container, Projection projection, SourceSpan span)
     {
