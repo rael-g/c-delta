@@ -104,8 +104,9 @@ layers (D146):
   inside a function: a use after `Free`, an allocation with no `Free` or `Defer` on some exit path,
   stack memory stored in a field or global. They are a heuristic, not a proof.
 - **Run time.** `Std.Heap.DebugAllocator` reports leaks with where each block was allocated, and
-  turns a double free, a free of foreign memory, a write past a block and a write after free into
-  panics, never reusing addresses and filling freed memory
+  turns a double free, a free of foreign memory, an access past a block and a use after free into
+  panics with where the block was allocated and freed; in page mode, the mode of every test, an
+  access past the end or after free stops at its instruction
   ([../std.md](../std.md#debug-allocator)); `Pool<T>` turns a use after free of a handle into an
   error value.
 
@@ -152,7 +153,7 @@ Each kind of illegal behavior, and how safe modes detect it:
 | Misaligned pointer cast | panic "incorrect alignment" |
 | Overlapping `Std.Mem.Copy` | panic "overlapping copy" |
 | Reading uninitialized memory | not detected; `0xAA` fill in Debug |
-| Use after free, double free | not detected by the language; through `DebugAllocator`, a double free and a write after free panic and a read after free reads `0xDD` |
+| Use after free, double free | not detected by the language; through `DebugAllocator`, a double free panics, and a use after free panics at its instruction in page mode and reads `0xDD` or is found at `Dispose` in cheap mode |
 | Data race | not detected |
 
 In ReleaseFast and ReleaseSmall the compiler and the C compiler assume the others never happen.

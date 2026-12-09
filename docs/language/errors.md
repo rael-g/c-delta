@@ -192,6 +192,16 @@ debug allocator, writes them in the same block, so `cdc` resolves them as it res
 
 Only one `[PanicHandler]` may exist in a program (`CD3008`), and it must not return.
 
+### Access faults
+
+In Debug and ReleaseSafe, and wherever stack traces are on, an access to memory the OS refuses is a
+panic like any other, with the frames of the access: `access fault at 0x<address>`, through the
+same handler. On POSIX the runtime catches `SIGSEGV` and `SIGBUS` on a stack of its own, so a
+stack overflow is caught too, and on Windows an access violation; a freestanding target has no
+such signal and keeps the platform's behavior. Before panicking, the runtime asks every
+`DebugAllocator` in page mode whether the address is in one of its pages, and if so the panic is
+that allocator's message instead ([std.md](../std.md#debug-allocator)).
+
 ## `Main`
 
 | Signature | Exit code |
