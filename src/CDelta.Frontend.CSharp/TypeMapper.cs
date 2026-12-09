@@ -122,6 +122,11 @@ internal sealed partial class TypeMapper(ModuleBuilder builder, Func<Location, S
         }
 
         (StructLayoutKind layout, int pack, int minSize) = LayoutOf(type);
+        if (layout == StructLayoutKind.Auto && CTables.PrefixOf(type) is not null)
+        {
+            layout = StructLayoutKind.C;
+        }
+
         Module module = builder.Module;
         StructId id = builder.BeginStruct(
             KeyFor(type),
