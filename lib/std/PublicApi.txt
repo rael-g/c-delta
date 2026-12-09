@@ -403,6 +403,7 @@ public static CDelta.Result<string> Std.Fmt.extension(string).Format(CDelta.IAll
 public static CDelta.Result<string> Std.Fmt.extension(string).Format(System.Span<byte> buffer, ref Std.BufferHandler handler)
 public static CDelta.Result<string?, Std.AllocError> Std.Environment.GetEnvironmentVariable(CDelta.IAllocator allocator, string variable)
 public static Std.CString.implicit operator Std.CString(string constant)
+public static Std.DebugAllocator Std.DebugAllocator.Pages()
 public static Std.File Std.Console.OpenStandardError()
 public static Std.File Std.Console.OpenStandardInput()
 public static Std.File Std.Console.OpenStandardOutput()
@@ -557,5 +558,6 @@ public void Std._FmtSink.Reject(CDelta.Result failure)
 public void Std._FmtSink.Repeat(byte value, int count)
 public void* Std.ArenaAllocator._newest
 public void* Std.DebugAllocator._newest
+public void* Std.DebugAllocator._pages
 public void* Std.Directory.Enumerator._stream
 void Std.IArena.Reset()

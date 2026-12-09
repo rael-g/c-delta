@@ -579,18 +579,37 @@ internal static class CPrelude
                 digits++;
             }
 
+            uintptr_t remaining = address;
             for (int32_t i = digits - 1; i >= 0; i--)
             {
-                message[length + i] = "0123456789abcdef"[address & 15];
-                address >>= 4;
+                message[length + i] = "0123456789abcdef"[remaining & 15];
+                remaining >>= 4;
             }
 
             length += digits;
             (void)pc;
             (void)fp;
             @@FRAMES@@
+            @@PROBE@@
             cd_panic((const uint8_t*)message, length, "", 0);
         }
+
+        """;
+
+    public const string FaultProbeCallMarker = "@@PROBE@@";
+
+    public const string FaultProbeMarker = "@@FUNCTION@@";
+
+    public const string FaultProbe = """
+            if (@@FUNCTION@@ != 0)
+            {
+                uint8_t* described = 0;
+                int32_t described_length = @@FUNCTION@@(address, &described);
+                if (described_length > 0)
+                {
+                    cd_panic(described, described_length, "", 0);
+                }
+            }
 
         """;
 

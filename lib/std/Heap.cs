@@ -92,7 +92,23 @@ public unsafe struct PageAllocator : IAllocator
     [DllImport("kernel32")]
     private static extern int VirtualFree(void* address, nuint size, uint kind);
 
-    private static byte* Map(nuint size, nuint alignment)
+    [DllImport("kernel32")]
+    private static extern int VirtualProtect(void* address, nuint size, uint protection, uint* previous);
+
+    internal static nuint PageSize()
+    {
+        SystemInfo system;
+        GetSystemInfo(&system);
+        return system.PageSize;
+    }
+
+    internal static void Deny(byte* start, nuint size)
+    {
+        uint previous;
+        _ = VirtualProtect(start, size, NoAccess, &previous);
+    }
+
+    internal static byte* Map(nuint size, nuint alignment)
     {
         SystemInfo system;
         GetSystemInfo(&system);
@@ -116,7 +132,7 @@ public unsafe struct PageAllocator : IAllocator
         return (byte*)committed;
     }
 
-    private static void Unmap(byte* start, nuint size)
+    internal static void Unmap(byte* start, nuint size)
     {
         RegionInfo region;
         if (VirtualQuery(start, &region, (nuint)sizeof(RegionInfo)) != 0)
@@ -145,7 +161,14 @@ public unsafe struct PageAllocator : IAllocator
     [DllImport("c")]
     private static extern CLong sysconf(int name);
 
-    private static byte* Map(nuint size, nuint alignment)
+    [DllImport("c")]
+    private static extern int mprotect(void* address, nuint length, int protection);
+
+    internal static nuint PageSize() => (nuint)(nint)sysconf(PageSizeName).Value;
+
+    internal static void Deny(byte* start, nuint size) => _ = mprotect(start, size, 0);
+
+    internal static byte* Map(nuint size, nuint alignment)
     {
         nuint page = (nuint)(nint)sysconf(PageSizeName).Value;
         nuint length = alignment <= page ? size : size + alignment;
@@ -177,7 +200,7 @@ public unsafe struct PageAllocator : IAllocator
         return (byte*)aligned;
     }
 
-    private static void Unmap(byte* start, nuint size) => _ = munmap(start, size);
+    internal static void Unmap(byte* start, nuint size) => _ = munmap(start, size);
 #endif
 
     /// <summary>Allocates <c>size</c> bytes aligned to <c>alignment</c>, or returns <c>OutOfMemory</c>.</summary>
@@ -399,7 +422,7 @@ internal unsafe struct ArenaBlock
 public unsafe struct ArenaAllocator : IAllocator, IDisposable
 {
     private const int MinimumBlock = 4096;
-    private const int BlockAlignment = 16;
+    internal const int BlockAlignment = 16;
 
     /// <summary>State of the implementation; not part of the contract.</summary>
     public IAllocator _backing;
@@ -575,24 +598,27 @@ internal unsafe struct DebugBlock
     public nuint Length;
     public nuint Size;
     public nuint Mark;
+    public byte* Data;
+    public nuint After;
+    public nuint DataLength;
     public int FrameCount;
     public int FreedFrameCount;
     public bool Freed;
 }
 
 /// <summary>An allocator that finds the misuses of memory made through it: it marks and guards each block, keeps freed blocks filled in quarantine until <c>Dispose</c>, and records where each block was allocated and freed.</summary>
-public unsafe struct DebugAllocator : IAllocator, IDisposable
+public unsafe partial struct DebugAllocator : IAllocator, IDisposable
 {
     /// <summary>The number of return addresses kept for the allocation and for the free of each block.</summary>
     public const int Frames = 8;
 
-    private const int Guard = 16;
+    internal const int Guard = 16;
     private const int BlockAlignment = 16;
     private const int SizeMessageRoom = 96;
     private const nuint MarkSeed = 0xDB6A110C;
-    private const byte GuardFill = 0xFD;
-    private const byte AllocatedFill = 0xAA;
-    private const byte FreedFill = 0xDD;
+    internal const byte GuardFill = 0xFD;
+    internal const byte AllocatedFill = 0xAA;
+    internal const byte FreedFill = 0xDD;
     private const int NoChange = 0;
     private const int ChangedBeforeStart = 1;
     private const int ChangedPastEnd = 2;
@@ -608,28 +634,31 @@ public unsafe struct DebugAllocator : IAllocator, IDisposable
     public nuint _liveBytes;
     /// <summary>State of the implementation; not part of the contract.</summary>
     public nuint _peakBytes;
+    /// <summary>State of the implementation; not part of the contract.</summary>
+    public void* _pages;
 
     /// <summary>Makes an allocator over <c>backing</c>.</summary>
     public DebugAllocator(IAllocator backing)
     {
         _backing = backing;
+        _pages = null;
         _newest = null;
         _liveCount = 0;
         _liveBytes = 0;
         _peakBytes = 0;
     }
 
-    private DebugBlock* Newest() => (DebugBlock*)_newest;
+    private DebugBlock* Newest() => _pages != null ? ((DebugPages*)_pages)->Newest : (DebugBlock*)_newest;
 
-    private static nuint HeaderSize() => Raw.AlignUp((nuint)sizeof(DebugBlock) + 2 * Frames * (nuint)sizeof(nuint), BlockAlignment);
+    internal static nuint HeaderSize() => Raw.AlignUp((nuint)sizeof(DebugBlock) + 2 * Frames * (nuint)sizeof(nuint), BlockAlignment);
 
     private static nuint MarkOf(DebugBlock* header) => MarkSeed ^ (nuint)header;
 
-    private static nuint* AllocatedFramesOf(DebugBlock* header) => (nuint*)(header + 1);
+    internal static nuint* AllocatedFramesOf(DebugBlock* header) => (nuint*)(header + 1);
 
     private static nuint* FreedFramesOf(DebugBlock* header) => AllocatedFramesOf(header) + Frames;
 
-    private static byte* DataOf(DebugBlock* header) => (byte*)header + HeaderSize() + Guard;
+    private static byte* DataOf(DebugBlock* header) => header->Data;
 
     private static DebugBlock* HeaderOf(byte* data) => (DebugBlock*)(data - Guard - HeaderSize());
 
@@ -641,6 +670,11 @@ public unsafe struct DebugAllocator : IAllocator, IDisposable
         if (size == 0)
         {
             return default(Span<byte>);
+        }
+
+        if (_pages != null)
+        {
+            return AllocPaged(size, alignment);
         }
 
         nuint aligned = alignment < BlockAlignment ? BlockAlignment : alignment;
@@ -657,6 +691,9 @@ public unsafe struct DebugAllocator : IAllocator, IDisposable
         header->Next = null;
         header->Start = start;
         header->Length = length;
+        header->Data = data;
+        header->After = Guard;
+        header->DataLength = 0;
         header->Size = size;
         header->Mark = MarkOf(header);
         header->Freed = false;
@@ -698,13 +735,13 @@ public unsafe struct DebugAllocator : IAllocator, IDisposable
     }
 
     /// <summary>Returns the number of blocks handed out and not freed.</summary>
-    public int LiveCount() => _liveCount;
+    public int LiveCount() => _pages != null ? ((DebugPages*)_pages)->LiveCount : _liveCount;
 
     /// <summary>Returns the bytes asked for by the blocks handed out and not freed.</summary>
-    public nuint LiveBytes() => _liveBytes;
+    public nuint LiveBytes() => _pages != null ? ((DebugPages*)_pages)->LiveBytes : _liveBytes;
 
     /// <summary>Returns the most bytes that were live at once.</summary>
-    public nuint PeakBytes() => _peakBytes;
+    public nuint PeakBytes() => _pages != null ? ((DebugPages*)_pages)->PeakBytes : _peakBytes;
 
     /// <summary>Checks <c>memory</c>, which must be exactly the span <c>Alloc</c> or <c>Resize</c> returned, panics when it was not given by this allocator, was freed, has another size, or has a changed guard zone, then fills it with <c>0xDD</c> and keeps it in quarantine until <c>Dispose</c>.</summary>
     [StackTraceHidden]
@@ -716,8 +753,8 @@ public unsafe struct DebugAllocator : IAllocator, IDisposable
         }
 
         byte* data = Raw.Start(memory);
-        DebugBlock* header = HeaderOf(data);
-        if (header->Mark != MarkOf(header))
+        DebugBlock* header = _pages != null ? FindPaged(data) : HeaderOf(data);
+        if (header == null || _pages == null && header->Mark != MarkOf(header))
         {
             throw Panic("free of memory this allocator did not give"u8);
         }
@@ -751,6 +788,15 @@ public unsafe struct DebugAllocator : IAllocator, IDisposable
         Fill(data, header->Size, FreedFill);
         header->Freed = true;
         header->FreedFrameCount = StackTrace.Capture(new Span<nuint>(FreedFramesOf(header), Frames));
+        if (_pages != null)
+        {
+            DebugPages* state = (DebugPages*)_pages;
+            state->LiveCount--;
+            state->LiveBytes -= header->Size;
+            PageAllocator.Deny(header->Start, header->DataLength);
+            return;
+        }
+
         _liveCount--;
         _liveBytes -= header->Size;
     }
@@ -767,7 +813,7 @@ public unsafe struct DebugAllocator : IAllocator, IDisposable
             }
         }
 
-        return _liveCount;
+        return LiveCount();
     }
 
     /// <summary>Checks the guard zones of every block and the fill of every freed block, reporting each change it finds, then panics if there was one and gives every block back to the backing allocator.</summary>
@@ -776,8 +822,8 @@ public unsafe struct DebugAllocator : IAllocator, IDisposable
         int first = NoChange;
         for (DebugBlock* header = Newest(); header != null; header = header->Previous)
         {
-            int changed = GuardChange(header);
-            if (changed == NoChange && header->Freed && !Filled(DataOf(header), header->Size, FreedFill))
+            int changed = _pages != null && header->Freed ? NoChange : GuardChange(header);
+            if (changed == NoChange && _pages == null && header->Freed && !Filled(DataOf(header), header->Size, FreedFill))
             {
                 changed = ChangedAfterFree;
             }
@@ -806,6 +852,12 @@ public unsafe struct DebugAllocator : IAllocator, IDisposable
             throw Panic(MessageOf(first));
         }
 
+        if (_pages != null)
+        {
+            ReleasePages();
+            return;
+        }
+
         while (_newest != null)
         {
             DebugBlock* header = Newest();
@@ -832,7 +884,7 @@ public unsafe struct DebugAllocator : IAllocator, IDisposable
         return "write after free"u8;
     }
 
-    private static void Fill(byte* start, nuint count, byte value)
+    internal static void Fill(byte* start, nuint count, byte value)
     {
         for (nuint i = 0; i < count; i++)
         {
@@ -861,7 +913,7 @@ public unsafe struct DebugAllocator : IAllocator, IDisposable
             return ChangedBeforeStart;
         }
 
-        if (!Filled(data + header->Size, Guard, GuardFill))
+        if (!Filled(data + header->Size, header->After, GuardFill))
         {
             return ChangedPastEnd;
         }
@@ -869,7 +921,7 @@ public unsafe struct DebugAllocator : IAllocator, IDisposable
         return NoChange;
     }
 
-    private static void PrintAllocated(DebugBlock* header)
+    internal static void PrintAllocated(DebugBlock* header)
     {
         if (header->FrameCount == 0)
         {
@@ -880,7 +932,7 @@ public unsafe struct DebugAllocator : IAllocator, IDisposable
         PrintFrames(AllocatedFramesOf(header), header->FrameCount);
     }
 
-    private static void PrintFreed(DebugBlock* header, ReadOnlySpan<byte> title)
+    internal static void PrintFreed(DebugBlock* header, ReadOnlySpan<byte> title)
     {
         if (header->FreedFrameCount == 0)
         {

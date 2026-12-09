@@ -152,12 +152,6 @@ public static class CBackend
             text.Append('\n').Append(CPrelude.PanicPrototype);
         }
 
-        if (faults)
-        {
-            bool framed = stacks || handled || captured && state.UsesStackCapture;
-            text.Append('\n').Append(CPrelude.FaultPanic.Replace("    " + CPrelude.FaultFramesMarker + "\n", framed ? CPrelude.FaultFramesSet + "\n" : string.Empty));
-        }
-
         if (state.FloatCasts.Count > 0)
         {
             text.Append('\n').Append(FloatCastHelpers(module, state));
@@ -290,6 +284,12 @@ public static class CBackend
         if (globals.Length > 0)
         {
             text.Append('\n').Append(globals);
+        }
+
+        if (faults)
+        {
+            bool framed = stacks || handled || captured && state.UsesStackCapture;
+            text.Append('\n').Append(FaultPanic(module, names, framed));
         }
 
         text.Append(definitions.ToString()
@@ -604,6 +604,24 @@ public static class CBackend
         }
 
         return null;
+    }
+
+    private const string AccessFaultProbeKeySuffix = "Std.AccessFaults._probe";
+
+    private static string FaultPanic(Module module, CNames names, bool framed)
+    {
+        string text = CPrelude.FaultPanic.Replace("    " + CPrelude.FaultFramesMarker + "\n", framed ? CPrelude.FaultFramesSet + "\n" : string.Empty);
+        string probed = string.Empty;
+        for (int i = 0; i < module.Globals.Count; i++)
+        {
+            if (module.Text(module.Globals[i].Key).EndsWith(AccessFaultProbeKeySuffix, StringComparison.Ordinal))
+            {
+                probed = CPrelude.FaultProbe.Replace(CPrelude.FaultProbeMarker, names.Global(new GlobalId(i)));
+                break;
+            }
+        }
+
+        return text.Replace("    " + CPrelude.FaultProbeCallMarker + "\n", probed);
     }
 
     private static bool TakesFrames(Module module, FunctionId handler) =>

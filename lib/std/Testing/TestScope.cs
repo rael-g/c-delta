@@ -2,14 +2,12 @@ namespace Std;
 
 internal static unsafe class TestScope
 {
-    public static CAllocator _backing;
     public static DebugAllocator _allocator;
     public static bool _active;
 
     public static void Begin()
     {
-        _backing = new CAllocator();
-        _allocator = new DebugAllocator(Interface<IAllocator>.Of(ref _backing));
+        _allocator = DebugAllocator.Pages();
         _active = true;
     }
 
