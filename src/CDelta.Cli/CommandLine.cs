@@ -21,6 +21,7 @@ internal sealed record CommandLine(
 {
     public const string Usage =
         "usage: cdc build [project.csproj or files.cs]\n"
+        + "       cdc ir [project or file] --stage lowered|instantiated|final\n"
         + "       cdc run [project or file] [-- args]\n"
         + "       cdc test [project] [--filter text] [--target t] [--runner command]\n"
         + "       cdc symbolize [report] --output dir\n"
@@ -32,6 +33,7 @@ internal sealed record CommandLine(
         + "       cdc fetch [project]\n"
         + "       cdc init [--lib]\n"
         + "       cdc toolchain [--target t] [--json]\n"
+        + "       cdc targets\n"
         + "       cdc version\n"
         + "       cdc add <dependency> [--system] [--project p | --file f.cs] [--linkage l] [--name n]\n"
         + "       cdc remove <name or path> [--project p | --file f.cs]\n"

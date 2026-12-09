@@ -230,6 +230,12 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
         List<SourcePackage> packages = isStd ? [] : [new SourcePackage(LibraryLocator.StdPackage, std, [])];
         string[] symbols = [.. BuildSymbols.For(target, options.Mode, linksLibC), .. test ? new[] { TestSymbol } : []];
         string corelib = LibraryLocator.Corelib(environment);
+        if (!LibraryLocator.CorelibMatchesCompiler(corelib, typeof(BuildPipeline).Assembly.GetName().Version))
+        {
+            diagnostics.Add(DiagnosticCode.CD0008, new Location(corelib, 0, 0), new Note(null, "the corelib is not the CDelta.Corelib assembly of version " + typeof(BuildPipeline).Assembly.GetName().Version));
+            return null;
+        }
+
         var hooked = new CoreOptions(mode, targetData, BuildOptions: Merged(plan?.BuildOptions, options.BuildOptions), IsTest: test, DependencyRoots: EmbedRoots(plan), ComptimeCache: BuildPaths.ComptimeResults(environment), LinkLibC: linksLibC);
         foreach (ProjectPlan dependency in plan?.Dependencies ?? [])
         {
@@ -321,7 +327,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
         }
 
         var bodies = new CachingBodyProvider(frontend, frontend.Builder);
-        Module? final = _times.Measure(Stage.Core, () => CorePipeline.Run(frontend.Module, bodies, new CoreOptions(mode, targetData, BuildOptions: Merged(plan?.BuildOptions, options.BuildOptions), PackageRoot: plan?.Directory ?? Path.GetDirectoryName(sources[0].FullPath)!, IsTest: test, TestPackageDirectories: TestDirectories(plan, test), DeniesAllocationPanics: deniesAllocationPanics, DependencyRoots: EmbedRoots(plan), ComptimeCache: BuildPaths.ComptimeResults(environment), LinkLibC: linksLibC), diagnostics));
+        Module? final = _times.Measure(Stage.Core, () => CorePipeline.Run(frontend.Module, bodies, new CoreOptions(mode, targetData, BuildOptions: Merged(plan?.BuildOptions, options.BuildOptions), PackageRoot: plan?.Directory ?? Path.GetDirectoryName(sources[0].FullPath)!, IsTest: test, TestPackageDirectories: TestDirectories(plan, test), OnInstantiated: options.DumpIrStage == InstantiatedStage ? module => DumpedIr = IrPrinter.Print(module) : null, DeniesAllocationPanics: deniesAllocationPanics, DependencyRoots: EmbedRoots(plan), ComptimeCache: BuildPaths.ComptimeResults(environment), LinkLibC: linksLibC), diagnostics));
         DumpIr(options, intermediate, frontend.Module, final);
         if (final is null)
         {
@@ -704,7 +710,11 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
         return [.. libraries];
     }
 
-    private static void DumpIr(CompilerOptions options, string intermediate, Module lowered, Module? final)
+    private const string InstantiatedStage = "instantiated";
+
+    public string? DumpedIr { get; private set; }
+
+    private void DumpIr(CompilerOptions options, string intermediate, Module lowered, Module? final)
     {
         if (options.DumpIrStage is null)
         {
@@ -721,7 +731,12 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
         };
         if (chosen is not null)
         {
-            File.WriteAllText(Path.Combine(directory, options.DumpIrStage + ".ir"), IrPrinter.Print(chosen));
+            DumpedIr = IrPrinter.Print(chosen);
+        }
+
+        if (DumpedIr is not null)
+        {
+            File.WriteAllText(Path.Combine(directory, options.DumpIrStage + ".ir"), DumpedIr);
         }
     }
 

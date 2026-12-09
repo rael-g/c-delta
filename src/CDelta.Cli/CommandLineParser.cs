@@ -9,7 +9,7 @@ internal static class CommandLineParser
 
     public static CommandLine? Parse(string[] args)
     {
-        if (args.Length == 0 || args[0] is not ("build" or "run" or "cimport" or "test" or "init" or "symbolize" or "fetch" or "refasm" or "publish" or "generate" or "project"))
+        if (args.Length == 0 || args[0] is not ("build" or "ir" or "run" or "cimport" or "test" or "init" or "symbolize" or "fetch" or "refasm" or "publish" or "generate" or "project"))
         {
             return null;
         }
@@ -18,6 +18,7 @@ internal static class CommandLineParser
         bool initializing = args[0] == "init";
         bool symbolizing = args[0] == "symbolize";
         bool projecting = args[0] == "project";
+        bool printingIr = args[0] == "ir";
         string? surfaceAction = null;
 
         var files = new List<string>();
@@ -90,6 +91,14 @@ internal static class CommandLineParser
 
                     surfaceAction = argument;
                     break;
+                case "--stage" when printingIr:
+                    if (i + 1 >= args.Length || dumpIr is not null)
+                    {
+                        return null;
+                    }
+
+                    dumpIr = args[++i];
+                    break;
                 case "--emit-c":
                     emitC = true;
                     break;
@@ -154,6 +163,11 @@ internal static class CommandLineParser
             }
         }
 
+        if (printingIr && dumpIr is not ("lowered" or "instantiated" or "final"))
+        {
+            return null;
+        }
+
         bool fetching = args[0] == "fetch";
         bool referencing = args[0] == "refasm";
         bool publishing = args[0] == "publish";
@@ -190,6 +204,6 @@ internal static class CommandLineParser
             return null;
         }
 
-        return new CommandLine(args[0], files, programArguments, target, mode, output, toolchain, emitC, dumpIr, verbose, time, buildOptions, filter, library, color, surfaceAction, runner);
+        return new CommandLine(printingIr ? "build" : args[0], files, programArguments, target, mode, output, toolchain, emitC, dumpIr, verbose, time, buildOptions, filter, library, color, surfaceAction, runner);
     }
 }

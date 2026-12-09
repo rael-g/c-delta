@@ -8,7 +8,7 @@ $CDC > "$work/usage" 2>&1
 status=$?
 set -e
 test "$status" = 2
-for command in build run test symbolize generate project lsp cimport refasm fetch init toolchain version add remove recipe publish; do
+for command in build ir targets run test symbolize generate project lsp cimport refasm fetch init toolchain version add remove recipe publish; do
     grep -q "cdc $command" "$work/usage"
 done
 
@@ -16,6 +16,22 @@ $CDC version > "$work/version"
 for name in cdc corelib roslyn libclang toolchain; do
     grep -q "^$name " "$work/version"
 done
+
+$CDC targets > "$work/targets"
+grep -q '^x86_64-linux-gnu tier 1$' "$work/targets"
+grep -q '^x86_64-linux-musl tier 2$' "$work/targets"
+grep -q '^thumbv6m-none-eabi tier 3$' "$work/targets"
+
+printf 'static class P { static int Main() => 0; }\n' > "$work/ir.cs"
+for stage in lowered instantiated final; do
+    $CDC ir "$work/ir.cs" --stage "$stage" -o "$work/ir-out" > "$work/ir" 2>&1
+    grep -q 'Main' "$work/ir"
+done
+set +e
+$CDC ir "$work/ir.cs" > /dev/null 2>&1
+status=$?
+set -e
+test "$status" = 2
 
 $CDC toolchain --target x86_64-linux-gnu > "$work/toolchain"
 grep -q '^target: x86_64-linux-gnu$' "$work/toolchain"

@@ -29,6 +29,19 @@ public static class LibraryLocator
     public static string StdRoot(Func<string, string?> environment) =>
         Path.GetFullPath(Path.Combine(environment(LibraryVariable) ?? Path.Combine(AppContext.BaseDirectory, "lib"), StdDirectory));
 
+    public static bool CorelibMatchesCompiler(string corelib, Version? compiler)
+    {
+        try
+        {
+            var identity = System.Reflection.AssemblyName.GetAssemblyName(corelib);
+            return identity.Name == "CDelta.Corelib" && identity.Version == compiler;
+        }
+        catch (Exception exception) when (exception is BadImageFormatException or FileNotFoundException or DirectoryNotFoundException)
+        {
+            return false;
+        }
+    }
+
     public static string Corelib(Func<string, string?> environment)
     {
         string? root = environment(LibraryVariable);

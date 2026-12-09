@@ -21,6 +21,15 @@ public static class TargetTable
         Describe("riscv32imac-none-elf", 4, 4, TypeKind.I32, false, false, false, BitFieldRules.SysV),
     ];
 
+    public static IEnumerable<string> Triples => _targets.Select(target => target.Triple);
+
+    public static int TierOf(string triple) => triple switch
+    {
+        "x86_64-linux-gnu" or "aarch64-linux-gnu" or "x86_64-windows-gnu" => 1,
+        "x86_64-linux-musl" or "aarch64-macos-none" or "x86_64-windows-msvc" or "wasm32-wasi-musl" => 2,
+        _ => 3,
+    };
+
     public static bool TryGet(string triple, out Target target)
     {
         foreach (Target candidate in _targets)

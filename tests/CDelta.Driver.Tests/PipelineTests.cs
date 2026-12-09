@@ -71,6 +71,31 @@ public sealed class PipelineTests
     }
 
     [Fact]
+    public void ACorelibThatIsNotTheCompilersReportsCD0008()
+    {
+        string library = Directory.CreateTempSubdirectory("cdelta-lib").FullName;
+        Directory.CreateDirectory(Path.Combine(library, "corelib"));
+        File.Copy(typeof(PipelineTests).Assembly.Location, Path.Combine(library, "corelib", "CDelta.Corelib.dll"));
+        string source = Path.Combine(library, "P.cs");
+        File.WriteAllText(source, "static class P { static int Main() => 0; }");
+        var options = new CompilerOptions([source], "x86_64-linux-gnu", "Debug", Path.Combine(library, "out"), "auto", false, null, false, false);
+
+        BuildResult result = new BuildPipeline(new ProcessRunner(), name => name == "CDELTA_LIB" ? library : Environment.GetEnvironmentVariable(name)).Build(options);
+
+        Assert.Equal(1, result.ExitCode);
+        Assert.Contains(result.Messages, m => m.Contains("error CD0008", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void AnUndefinedSymbolReportsCD0005()
+    {
+        BuildResult result = Build("using System.Runtime.InteropServices; static class P { [DllImport(\"c\")] static extern int cdelta_missing_symbol(); static int Main() => cdelta_missing_symbol(); }");
+
+        Assert.Equal(1, result.ExitCode);
+        Assert.Contains(result.Messages, m => m.Contains("error CD0005", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void ASecondImportOnAClassInOneFileReportsCD6019()
     {
         BuildResult result = Build("[Import(\"stdio.h\")] [Import(\"string.h\")] static partial class C { } static class P { static void Main() { } }");

@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using CDelta.Core;
 using CDelta.Diagnostics;
 using CDelta.Driver;
 using CDelta.Toolchain;
@@ -20,6 +21,16 @@ internal static class Program
         if (args is ["add" or "remove", ..])
         {
             return DependencyCommand.Run(new ProcessRunner(), args, Directory.GetCurrentDirectory());
+        }
+
+        if (args is ["targets"])
+        {
+            foreach (string triple in TargetTable.Triples)
+            {
+                Console.WriteLine(triple + " tier " + TargetTable.TierOf(triple));
+            }
+
+            return Success;
         }
 
         if (args is ["version"])
@@ -118,6 +129,11 @@ internal static class Program
         var pipeline = new BuildPipeline(runner, Environment.GetEnvironmentVariable);
         BuildResult result = pipeline.Build(options);
         DiagnosticStream.Write(result.Messages);
+
+        if (args[0] == "ir" && result.ExitCode == Success && pipeline.DumpedIr is { } printed)
+        {
+            Console.Out.Write(printed);
+        }
 
         if (command.Command == "project")
         {
