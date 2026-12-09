@@ -18,12 +18,14 @@ mkdir -p "$compiler_results" "$cdelta_results"
     dotnet build CDelta.slnx
     dotnet test CDelta.slnx --no-build --collect:"XPlat Code Coverage" --results-directory "$compiler_results"
 
+    export CDELTA_CLANG="$root/eng/clang-no-pie.sh"
+
     CDELTA_COVERAGE_DIR="$cdelta_results" CDELTA_MODE=Debug CDELTA_TARGET=native CDELTA_STRICT_C=off \
         dotnet test tests/CDelta.Conformance.Tests --no-build
 
     for project in lib/std/CDelta.Std.csproj packages/*/*.csproj; do
         [[ -e "$project" ]] || continue
-        $cdc test "$project" --mode Debug --runner "kcov --include-pattern=$package_patterns $cdelta_results/$(basename "$project" .csproj)"
+        $cdc test "$project" --mode Debug --runner "$root/eng/kcov-run.sh --include-pattern=$package_patterns $cdelta_results/$(basename "$project" .csproj)"
     done
 
     dotnet reportgenerator \

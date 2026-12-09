@@ -255,6 +255,9 @@ level runs the script, and writes the short report to the summary of the run.
   program; since the C backend writes `#line` directives ([backend-c.md](backend-c.md)), lines are
   counted in the `.cs` sources. Only the lines of the packages count, so neither test cases nor
   generated C inflate the figure.
+  The programs are linked without position independence, because `kcov` loses the whole line
+  table of a position independent program in a share of the runs; each test of a package writes to
+  its own output directory and one merge combines them, so the figures repeat from run to run.
 
 The report gives, besides the totals, a table per module: per project of the compiler, and per
 namespace of each package of CΔ code, so the least tested area is visible at a glance.
