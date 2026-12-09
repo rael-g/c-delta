@@ -16,10 +16,8 @@ public static class RootsPass
 
     public const string TestTearDownAttribute = "cdelta.TestTearDown";
 
-    public const string TestLeakReportAttribute = "cdelta.TestLeakReport";
-
     private static readonly string[] _rootAttributes =
-        [EntryPointAttribute, PanicHandlerAttribute, ExportAttribute, TestAttribute, TestSetUpAttribute, TestTearDownAttribute, TestLeakReportAttribute];
+        [EntryPointAttribute, PanicHandlerAttribute, ExportAttribute, TestAttribute, TestSetUpAttribute, TestTearDownAttribute];
 
     public static List<FunctionId> Find(Module module)
     {

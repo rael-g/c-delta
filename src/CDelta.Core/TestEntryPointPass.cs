@@ -62,7 +62,7 @@ internal static class TestEntryPointPass
                 TypeFlags.Nullable | TypeFlags.Many);
         }
 
-        private sealed record Outcome(LocalId Failed, LocalId? Result, LocalId? Errored, LocalId? Blocks, LocalId? Leaked);
+        private sealed record Outcome(LocalId Failed, LocalId? Result, LocalId? Errored);
 
         public void Emit(List<FunctionId> tests)
         {
@@ -207,16 +207,15 @@ internal static class TestEntryPointPass
                 _f.Assign(_f.LocalPlace(failed), _f.Use(Copy(errored.Value)), SourceSpan.None);
             }
 
-            LocalId? leaked = null;
             if (blocks is { } count)
             {
-                leaked = Temp(_bool);
+                LocalId leaked = Temp(_bool);
                 OperandId none = _f.Const(_builder.IntConstant(_body.Locals[count.Index].Type, 0));
-                _f.Assign(_f.LocalPlace(leaked.Value), _f.Binop(BinOp.Ne, ArithMode.Default, Copy(count), none), SourceSpan.None);
-                When(Copy(leaked.Value), () => _f.Assign(_f.LocalPlace(failed), _f.Use(_f.Const(_builder.BoolConstant(_bool, true))), SourceSpan.None));
+                _f.Assign(_f.LocalPlace(leaked), _f.Binop(BinOp.Ne, ArithMode.Default, Copy(count), none), SourceSpan.None);
+                When(Copy(leaked), () => _f.Assign(_f.LocalPlace(failed), _f.Use(_f.Const(_builder.BoolConstant(_bool, true))), SourceSpan.None));
             }
 
-            return new Outcome(failed, result, errored, blocks, leaked);
+            return new Outcome(failed, result, errored);
         }
 
         private void Explain(Outcome outcome)
@@ -224,11 +223,6 @@ internal static class TestEntryPointPass
             if (outcome is { Result: { } value, Errored: { } errored })
             {
                 When(errored, () => Report(value));
-            }
-
-            if (outcome is { Blocks: { } blocks, Leaked: { } leaked } && Role(RootsPass.TestLeakReportAttribute) is { } report)
-            {
-                When(leaked, () => _f.CallStatement(_f.CallDirect(report, [Copy(blocks)]), SourceSpan.None));
             }
         }
 

@@ -1070,7 +1070,7 @@ A freed block is never handed out again before `Dispose`, so its address is not 
 after free reads `0xDD` instead of another block's data; a write after free is found by `Dispose`.
 A read after free is not found; the allocator's memory grows with every block freed until
 `Dispose`, which is the price of keeping addresses unique for a test or a debugging session. The
-allocator holds no state outside its private fields.
+allocator holds no state outside its fields.
 
 ### Virtual arena
 

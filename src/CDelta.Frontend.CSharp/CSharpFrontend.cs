@@ -27,7 +27,6 @@ public sealed partial class CSharpFrontend : IBodyProvider
     [
         ("Begin", "cdelta.TestSetUp"),
         ("End", "cdelta.TestTearDown"),
-        ("ReportLeak", "cdelta.TestLeakReport"),
     ];
     private const string ExportAttribute = "cdelta.Export";
     private const string ExportType = "CDelta.ExportAttribute";

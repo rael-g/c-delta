@@ -1,3 +1,5 @@
+using System.Diagnostics;
+
 namespace Std;
 
 internal static unsafe class Raw
@@ -486,12 +488,24 @@ internal unsafe struct DebugBlock
     public DebugBlock* Next;
     public byte* Start;
     public nuint Length;
+    public nuint Size;
+    public nuint Mark;
+    public int FrameCount;
+    public bool Freed;
 }
 
-/// <summary>An allocator that counts the blocks it has handed out and not had back, and gives the rest to its backing allocator on <c>Dispose</c>.</summary>
+/// <summary>An allocator that finds the misuses of memory made through it: it marks and guards each block, keeps freed blocks filled in quarantine until <c>Dispose</c>, and records where each block was allocated.</summary>
 public unsafe struct DebugAllocator : IAllocator, IDisposable
 {
-    private const int HeaderAlignment = 16;
+    /// <summary>The number of return addresses kept for each block.</summary>
+    public const int AllocationFrames = 8;
+
+    private const int Guard = 16;
+    private const int BlockAlignment = 16;
+    private const nuint MarkSeed = 0xDB6A110C;
+    private const byte GuardFill = 0xFD;
+    private const byte AllocatedFill = 0xAA;
+    private const byte FreedFill = 0xDD;
 
     /// <summary>State of the implementation; not part of the contract.</summary>
     public IAllocator _backing;
@@ -508,7 +522,20 @@ public unsafe struct DebugAllocator : IAllocator, IDisposable
         _liveCount = 0;
     }
 
-    /// <summary>Allocates <c>size</c> bytes aligned to <c>alignment</c>, or returns <c>OutOfMemory</c>.</summary>
+    private DebugBlock* Newest() => (DebugBlock*)_newest;
+
+    private static nuint HeaderSize() => Raw.AlignUp((nuint)sizeof(DebugBlock) + AllocationFrames * (nuint)sizeof(nuint), BlockAlignment);
+
+    private static nuint MarkOf(DebugBlock* header) => MarkSeed ^ (nuint)header;
+
+    private static nuint* FramesOf(DebugBlock* header) => (nuint*)(header + 1);
+
+    private static byte* DataOf(DebugBlock* header) => (byte*)header + HeaderSize() + Guard;
+
+    private static DebugBlock* HeaderOf(byte* data) => (DebugBlock*)(data - Guard - HeaderSize());
+
+    /// <summary>Allocates <c>size</c> bytes aligned to <c>alignment</c> and filled with <c>0xAA</c>, or returns <c>OutOfMemory</c>.</summary>
+    [StackTraceHidden]
     public Result<Span<byte>> Alloc(nuint size, nuint alignment)
     {
         Raw.RequirePowerOfTwo(alignment);
@@ -517,30 +544,39 @@ public unsafe struct DebugAllocator : IAllocator, IDisposable
             return default(Span<byte>);
         }
 
-        nuint length = (nuint)sizeof(DebugBlock) + alignment + size;
-        if (!_backing.Alloc(length, HeaderAlignment).TryGet(out Span<byte> bytes, out Error error))
+        nuint aligned = alignment < BlockAlignment ? BlockAlignment : alignment;
+        nuint length = HeaderSize() + Guard + aligned + size + Guard;
+        if (!_backing.Alloc(length, BlockAlignment).TryGet(out Span<byte> bytes, out Error error))
         {
             return error;
         }
 
         byte* start = Raw.Start(bytes);
-        byte* data = (byte*)Raw.AlignUp((nuint)start + (nuint)sizeof(DebugBlock), alignment);
-        DebugBlock* header = (DebugBlock*)(data - sizeof(DebugBlock));
-        header->Previous = (DebugBlock*)_newest;
+        byte* data = (byte*)Raw.AlignUp((nuint)start + HeaderSize() + Guard, aligned);
+        DebugBlock* header = HeaderOf(data);
+        header->Previous = Newest();
         header->Next = null;
         header->Start = start;
         header->Length = length;
+        header->Size = size;
+        header->Mark = MarkOf(header);
+        header->Freed = false;
+        header->FrameCount = StackTrace.Capture(new Span<nuint>(FramesOf(header), AllocationFrames));
         if (_newest != null)
         {
-            ((DebugBlock*)_newest)->Next = header;
+            Newest()->Next = header;
         }
 
         _newest = header;
         _liveCount++;
+        Fill(data - Guard, Guard, GuardFill);
+        Fill(data, size, AllocatedFill);
+        Fill(data + size, Guard, GuardFill);
         return Raw.Bytes(data, size);
     }
 
-    /// <summary>Returns <c>memory</c> resized to <c>size</c> bytes at <c>alignment</c>, keeping its contents up to the smaller length, or returns <c>OutOfMemory</c>.</summary>
+    /// <summary>Returns <c>memory</c> moved to a new block of <c>size</c> bytes at <c>alignment</c>, keeping its contents up to the smaller length, and frees the old block as <c>Free</c> does, or returns <c>OutOfMemory</c>.</summary>
+    [StackTraceHidden]
     public Result<Span<byte>> Resize(Span<byte> memory, nuint size, nuint alignment)
     {
         Raw.RequirePowerOfTwo(alignment);
@@ -558,42 +594,131 @@ public unsafe struct DebugAllocator : IAllocator, IDisposable
     /// <summary>Returns the number of blocks handed out and not freed.</summary>
     public int LiveCount() => _liveCount;
 
-    /// <summary>Gives <c>memory</c>, which must be exactly the span <c>Alloc</c> or <c>Resize</c> returned, back to the backing allocator and counts it as freed.</summary>
+    /// <summary>Checks <c>memory</c>, which must be exactly the span <c>Alloc</c> or <c>Resize</c> returned, panics when it was not given by this allocator, was freed, has another size, or has a changed guard zone, then fills it with <c>0xDD</c> and keeps it in quarantine until <c>Dispose</c>.</summary>
     public void Free(ReadOnlySpan<byte> memory)
     {
-        if (memory.Length > 0)
+        if (memory.Length == 0)
         {
-            Release((DebugBlock*)(Raw.Start(memory) - sizeof(DebugBlock)));
+            return;
         }
+
+        byte* data = Raw.Start(memory);
+        DebugBlock* header = HeaderOf(data);
+        if (header->Mark != MarkOf(header))
+        {
+            throw Panic("free of memory this allocator did not give"u8);
+        }
+
+        if (header->Freed)
+        {
+            throw Panic("double free"u8);
+        }
+
+        if (header->Size != (nuint)memory.Length)
+        {
+            throw Panic("free of a different size"u8);
+        }
+
+        CheckGuards(header);
+        Fill(data, header->Size, FreedFill);
+        header->Freed = true;
+        _liveCount--;
     }
 
-    /// <summary>Gives the blocks still live back to the backing allocator.</summary>
+    /// <summary>Writes <c>leak: &lt;size&gt; bytes</c> and the frames of its <c>Alloc</c> to standard error for each live block, and returns the number of live blocks.</summary>
+    public int CheckLeaks()
+    {
+        for (DebugBlock* header = Newest(); header != null; header = header->Previous)
+        {
+            if (!header->Freed)
+            {
+                Debug.Print($"leak: {header->Size} bytes\n");
+                PrintFrames(header);
+            }
+        }
+
+        return _liveCount;
+    }
+
+    /// <summary>Checks the guard zones of every block and the fill of every freed block, panicking on a change, then gives every block back to the backing allocator.</summary>
     public void Dispose()
     {
+        for (DebugBlock* header = Newest(); header != null; header = header->Previous)
+        {
+            CheckGuards(header);
+            if (header->Freed)
+            {
+                CheckQuarantine(header);
+            }
+        }
+
         while (_newest != null)
         {
-            Release((DebugBlock*)_newest);
+            DebugBlock* header = Newest();
+            _newest = header->Previous;
+            _backing.Free(Raw.Bytes(header->Start, header->Length));
+        }
+
+        _liveCount = 0;
+    }
+
+    private static void Fill(byte* start, nuint count, byte value)
+    {
+        for (nuint i = 0; i < count; i++)
+        {
+            start[i] = value;
         }
     }
 
-    private void Release(DebugBlock* header)
+    private static bool Filled(byte* start, nuint count, byte value)
     {
-        if (header->Previous != null)
+        for (nuint i = 0; i < count; i++)
         {
-            header->Previous->Next = header->Next;
+            if (start[i] != value)
+            {
+                return false;
+            }
         }
 
-        if (header->Next != null)
+        return true;
+    }
+
+    private static void CheckGuards(DebugBlock* header)
+    {
+        byte* data = DataOf(header);
+        if (!Filled(data - Guard, Guard, GuardFill))
         {
-            header->Next->Previous = header->Previous;
-        }
-        else
-        {
-            _newest = header->Previous;
+            throw Panic("write before the start of a block"u8);
         }
 
-        _liveCount--;
-        _backing.Free(Raw.Bytes(header->Start, header->Length));
+        if (!Filled(data + header->Size, Guard, GuardFill))
+        {
+            throw Panic("write past the end of a block"u8);
+        }
+    }
+
+    private static void CheckQuarantine(DebugBlock* header)
+    {
+        if (!Filled(DataOf(header), header->Size, FreedFill))
+        {
+            PrintFrames(header);
+            throw Panic("write after free"u8);
+        }
+    }
+
+    private static void PrintFrames(DebugBlock* header)
+    {
+        if (header->FrameCount == 0)
+        {
+            return;
+        }
+
+        Debug.Print($"stack {StackTrace.BuildId():x32}:\n");
+        nuint* frames = FramesOf(header);
+        for (int i = 0; i < header->FrameCount; i++)
+        {
+            Debug.Print($"  #{i} +0x{frames[i]:x}\n");
+        }
     }
 }
 
@@ -771,6 +896,7 @@ static unsafe class HeapTests
         var debug = new DebugAllocator(Interface<IAllocator>.Of(ref backing));
         Exercise(Interface<IAllocator>.Of(ref debug)).Try();
         Assert.Equal(0, debug.LiveCount()).Try();
+        debug.Dispose();
         return Assert.Equal(0, backing.Live);
     }
 
@@ -789,7 +915,9 @@ static unsafe class HeapTests
         Assert.Equal(2, debug.LiveCount()).Try();
         allocator.Free(third);
         allocator.Free(first);
-        return Assert.Equal(0, debug.LiveCount());
+        Assert.Equal(0, debug.LiveCount()).Try();
+        debug.Dispose();
+        return default;
     }
 
     [Test]
@@ -825,6 +953,213 @@ static unsafe class HeapTests
         Assert.Equal(24, block.Length).Try();
         allocator.Free(block);
         return default;
+    }
+
+    private static Span<byte> Take(ref DebugAllocator debug, nuint size)
+    {
+        IAllocator allocator = Interface<IAllocator>.Of(ref debug);
+        Span<byte> block;
+        _ = allocator.Alloc(size, 8).TryGet(out block, out Error _);
+        return block;
+    }
+
+    [Test]
+    static Result DebugAllocatorFillsNewBlocksWithTheUninitializedPattern()
+    {
+        byte* storage = stackalloc byte[BackingSize];
+        var backing = new TestAllocator(storage, BackingSize);
+        var debug = new DebugAllocator(Interface<IAllocator>.Of(ref backing));
+        Span<byte> block = Take(ref debug, 20);
+        for (int i = 0; i < block.Length; i++)
+        {
+            Assert.Equal(0xAA, (int)block[i]).Try();
+        }
+
+        debug.Dispose();
+        return default;
+    }
+
+    [Test]
+    static Result DebugAllocatorGuardsBothEndsOfABlock()
+    {
+        byte* storage = stackalloc byte[BackingSize];
+        var backing = new TestAllocator(storage, BackingSize);
+        var debug = new DebugAllocator(Interface<IAllocator>.Of(ref backing));
+        Span<byte> block = Take(ref debug, 20);
+        byte* start = Raw.Start(block);
+        for (int i = 1; i <= 16; i++)
+        {
+            Assert.Equal(0xFD, (int)start[-i]).Try();
+            Assert.Equal(0xFD, (int)start[block.Length + i - 1]).Try();
+        }
+
+        debug.Dispose();
+        return default;
+    }
+
+    [Test]
+    static Result DebugAllocatorFillsFreedBlocksWithTheFreedPattern()
+    {
+        byte* storage = stackalloc byte[BackingSize];
+        var backing = new TestAllocator(storage, BackingSize);
+        var debug = new DebugAllocator(Interface<IAllocator>.Of(ref backing));
+        Span<byte> block = Take(ref debug, 20);
+        byte* start = Raw.Start(block);
+        debug.Free(block);
+        for (int i = 0; i < 20; i++)
+        {
+            Assert.Equal(0xDD, (int)start[i]).Try();
+        }
+
+        debug.Dispose();
+        return default;
+    }
+
+    [Test]
+    static Result DebugAllocatorKeepsFreedBlocksUntilDispose()
+    {
+        byte* storage = stackalloc byte[BackingSize];
+        var backing = new TestAllocator(storage, BackingSize);
+        var debug = new DebugAllocator(Interface<IAllocator>.Of(ref backing));
+        Span<byte> first = Take(ref debug, 32);
+        byte* firstStart = Raw.Start(first);
+        debug.Free(first);
+        Assert.Equal(1, backing.Live).Try();
+        for (int i = 0; i < 4; i++)
+        {
+            Span<byte> next = Take(ref debug, 32);
+            Assert.True(Raw.Start(next) != firstStart).Try();
+            debug.Free(next);
+        }
+
+        Assert.Equal(5, backing.Live).Try();
+        debug.Dispose();
+        return Assert.Equal(0, backing.Live);
+    }
+
+    [Test]
+    static Result DebugAllocatorResizeMovesTheBlock()
+    {
+        byte* storage = stackalloc byte[BackingSize];
+        var backing = new TestAllocator(storage, BackingSize);
+        var debug = new DebugAllocator(Interface<IAllocator>.Of(ref backing));
+        IAllocator allocator = Interface<IAllocator>.Of(ref debug);
+        Span<byte> block = Take(ref debug, 16);
+        byte* start = Raw.Start(block);
+        block[0] = 7;
+        Span<byte> shrunk = Assert.Ok(allocator.Resize(block, 8, 8)).Try();
+        Assert.True(Raw.Start(shrunk) != start).Try();
+        Assert.Equal(7, (int)shrunk[0]).Try();
+        Assert.Equal(1, debug.LiveCount()).Try();
+        Assert.Equal(0xDD, (int)start[0]).Try();
+        debug.Dispose();
+        return default;
+    }
+
+    [Test]
+    static Result DebugAllocatorAlignsBlocks()
+    {
+        byte* storage = stackalloc byte[BackingSize];
+        var backing = new TestAllocator(storage, BackingSize);
+        var debug = new DebugAllocator(Interface<IAllocator>.Of(ref backing));
+        IAllocator allocator = Interface<IAllocator>.Of(ref debug);
+        Span<byte> block = Assert.Ok(allocator.Alloc(10, 256)).Try();
+        Assert.Equal(0, (int)((nuint)Raw.Start(block) % 256)).Try();
+        allocator.Free(block);
+        debug.Dispose();
+        return default;
+    }
+
+    [Test]
+    static Result DebugAllocatorCheckLeaksReturnsTheLiveBlocks()
+    {
+        byte* storage = stackalloc byte[BackingSize];
+        var backing = new TestAllocator(storage, BackingSize);
+        var debug = new DebugAllocator(Interface<IAllocator>.Of(ref backing));
+        Assert.Equal(0, debug.CheckLeaks()).Try();
+        Span<byte> first = Take(ref debug, 10);
+        _ = Take(ref debug, 20);
+        Assert.Equal(2, debug.CheckLeaks()).Try();
+        debug.Free(first);
+        Assert.Equal(1, debug.CheckLeaks()).Try();
+        debug.Dispose();
+        return default;
+    }
+
+    [Test(Panics = "double free")]
+    static void FreeingABlockTwicePanics()
+    {
+        byte* storage = stackalloc byte[BackingSize];
+        var backing = new TestAllocator(storage, BackingSize);
+        var debug = new DebugAllocator(Interface<IAllocator>.Of(ref backing));
+        Span<byte> block = Take(ref debug, 16);
+        debug.Free(block);
+        debug.Free(block);
+    }
+
+    [Test(Panics = "free of memory this allocator did not give")]
+    static void FreeingForeignMemoryPanics()
+    {
+        byte* storage = stackalloc byte[BackingSize];
+        var backing = new TestAllocator(storage, BackingSize);
+        var debug = new DebugAllocator(Interface<IAllocator>.Of(ref backing));
+        byte* foreign = stackalloc byte[256];
+        debug.Free(new Span<byte>(foreign + 128, 16));
+    }
+
+    [Test(Panics = "free of a different size")]
+    static void FreeingWithAnotherSizePanics()
+    {
+        byte* storage = stackalloc byte[BackingSize];
+        var backing = new TestAllocator(storage, BackingSize);
+        var debug = new DebugAllocator(Interface<IAllocator>.Of(ref backing));
+        Span<byte> block = Take(ref debug, 16);
+        debug.Free(block.Slice(0, 8));
+    }
+
+    [Test(Panics = "write before the start of a block")]
+    static void WritingBeforeABlockPanicsAtFree()
+    {
+        byte* storage = stackalloc byte[BackingSize];
+        var backing = new TestAllocator(storage, BackingSize);
+        var debug = new DebugAllocator(Interface<IAllocator>.Of(ref backing));
+        Span<byte> block = Take(ref debug, 16);
+        Raw.Start(block)[-1] = 0;
+        debug.Free(block);
+    }
+
+    [Test(Panics = "write past the end of a block")]
+    static void WritingPastABlockPanicsAtFree()
+    {
+        byte* storage = stackalloc byte[BackingSize];
+        var backing = new TestAllocator(storage, BackingSize);
+        var debug = new DebugAllocator(Interface<IAllocator>.Of(ref backing));
+        Span<byte> block = Take(ref debug, 16);
+        Raw.Start(block)[16] = 0;
+        debug.Free(block);
+    }
+
+    [Test(Panics = "write past the end of a block")]
+    static void WritingPastALiveBlockPanicsAtDispose()
+    {
+        byte* storage = stackalloc byte[BackingSize];
+        var backing = new TestAllocator(storage, BackingSize);
+        var debug = new DebugAllocator(Interface<IAllocator>.Of(ref backing));
+        Span<byte> block = Take(ref debug, 16);
+        Raw.Start(block)[16] = 0;
+        debug.Dispose();
+    }
+
+    [Test(Panics = "write after free")]
+    static void WritingAfterFreePanicsAtDispose()
+    {
+        byte* storage = stackalloc byte[BackingSize];
+        var backing = new TestAllocator(storage, BackingSize);
+        var debug = new DebugAllocator(Interface<IAllocator>.Of(ref backing));
+        Span<byte> block = Take(ref debug, 16);
+        debug.Free(block);
+        block[3] = 1;
+        debug.Dispose();
     }
 
     [Test(Panics = "alignment is not a power of two")]

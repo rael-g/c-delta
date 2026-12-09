@@ -258,6 +258,7 @@ public byte* Std.CString.Pointer
 public byte* Std.FixedBufferAllocator._start
 public byte* Std.TempDir._path
 public byte* Std._FmtSink._pending
+public const int Std.DebugAllocator.AllocationFrames = 8
 public enum Std.AllocError
 public enum Std.AssertError
 public enum Std.CollectionError
@@ -273,6 +274,7 @@ public enum Std._SinkKind
 public int Std.BufferedReader<T>._end
 public int Std.BufferedReader<T>._start
 public int Std.BufferedWriter<T>._used
+public int Std.DebugAllocator.CheckLeaks()
 public int Std.DebugAllocator.LiveCount()
 public int Std.DebugAllocator._liveCount
 public int Std.Dictionary<TKey, TValue, TComparer>.Enumerator._expected
