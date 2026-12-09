@@ -1,0 +1,40 @@
+class Api
+  Run(IRich rich) -> int
+struct Gadget
+  Dispose() -> void
+interface IHook
+  Fire(int value) -> void
+interface IRagged
+  Get() -> int
+interface IRich
+  Sum(ReadOnlySpan<int> items) -> int
+  Adopt(Gadget gadget) -> Gadget
+  Probe() -> Result<Gadget, StatusError>
+  Configure(ModeKind mode, PowerFlags flags, int level) -> void
+  Note(CString text, CString? extra) -> void
+  Attach(IHook hook) -> void
+  View() -> IView
+  Lookup(CString key, out int found) -> int
+interface IView
+  Size() -> int
+interface IWalk
+  Size() -> int
+  Labels(string names) -> void
+  Each(WalkEachVisit visit) -> void
+enum ModeKind
+  None = 0
+  Fast = 1
+enum PowerFlags
+  On = 1
+  Hot = 2
+enum Status
+  Ok = 0
+  Fail = 1
+enum StatusError
+  Fail = 1
+  Unknown = 2
+delegate WalkEachVisit
+  Invoke(int arg0) -> int
+skip ragged_table.raw: raw pointer
+no implementation walk_table.labels: text sequence
+no implementation walk_table.each: callback

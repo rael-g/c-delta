@@ -2,7 +2,7 @@ using CDelta;
 using Std;
 using Tables;
 
-[Import("tables.h", Only = ["counter_", "sink_", "source_", "job_", "JOB_"], Project = "Tables")]
+[Import("tables.h", Only = ["counter_", "sink_", "source_", "job_", "JOB_", "bag_", "token_", "BAG_"], Project = "Tables")]
 public static unsafe partial class Raw { }
 
 struct Counter : ICounter
@@ -83,8 +83,45 @@ struct RewindingSource : ISource
     }
 }
 
+struct Bag : IBag
+{
+    public int Wrapped;
+
+    public int Sum(ReadOnlySpan<int> items)
+    {
+        int total = 0;
+        foreach (int item in items)
+        {
+            total += item;
+        }
+
+        return total;
+    }
+
+    public Token Wrap(int value)
+    {
+        Wrapped++;
+        return Api.Make(value + 1);
+    }
+
+    public int Peek(Token token) => token.Value();
+
+    public Result<Token, StatusError> Mint() => Api.Make(7);
+
+    public int Mode(BagMode mode, int level) => (int)mode * 10 + level + 100;
+
+    public int Label(CString text, CString? extra) => text.AsSpan()[0] + (extra.HasValue ? extra.Value.AsSpan()[0] : 1);
+}
+
 static unsafe class Program
 {
+    private const int BagNativeSum = 9;
+    private const int BagNativeWrapped = 42;
+    private const int BagNativeMode = 14;
+    private const int BagLabelWithExtra = 146;
+    private const int BagLabelAlone = 81;
+    private const int BagDriven = 6 + 11 * 10 + 7 * 1000 + 114 * 10000 + 82 * 1000000;
+
     private const int NativeSum = 7;
     private const int LabelA = 65;
     private const int OverLimit = 200;
@@ -162,12 +199,36 @@ static unsafe class Program
         return ok ? 0 : 8;
     }
 
+    static int Bag()
+    {
+        IBag native = Api.BagNative();
+        Token wrapped = native.Wrap(21);
+        Result<Token, StatusError> minted = native.Mint();
+        bool ok = native.Sum([4, 5]) == BagNativeSum && wrapped.Value() == BagNativeWrapped && native.Peek(wrapped) == BagNativeWrapped
+            && !minted.IsError && minted.Value.Value() == 3 && native.Mode(BagMode.Fast, 4) == BagNativeMode
+            && native.Label("Q", "A") == BagLabelWithExtra && native.Label("Q", null) == BagLabelAlone;
+        wrapped.Dispose();
+        if (!minted.IsError)
+        {
+            minted.Value.Dispose();
+        }
+
+        if (!ok)
+        {
+            return 9;
+        }
+
+        Bag mine = default;
+        return Api.BagDrive(Interface<IBag>.Of(ref mine)) == BagDriven && mine.Wrapped == 1 ? 0 : 10;
+    }
+
     static int Main()
     {
         int failed = Native();
         failed = failed != 0 ? failed : SelfForm();
         failed = failed != 0 ? failed : ContextForm();
         failed = failed != 0 ? failed : ObjectForm();
+        failed = failed != 0 ? failed : Bag();
         return failed;
     }
 }

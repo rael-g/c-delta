@@ -71,26 +71,26 @@ namespace Tables
             return (Imports.C.emitter_table*)Unsafe.BitCast<IEmitter, TableBits>(value).Table;
         }
 
-        public static void Emit(IEmitter self, int arg1, bool arg2)
+        public static void Emit(IEmitter cdSelf, int value, bool urgent)
         {
-            Imports.C.emitter_table* table = RawTable(self);
-            table->emit((void*)EmitterBridge.RawSelf(self), arg1, (int)(arg2 ? 1 : 0));
+            Imports.C.emitter_table* cdTable = RawTable(cdSelf);
+            cdTable->emit((void*)EmitterBridge.RawSelf(cdSelf), value, (int)(urgent ? 1 : 0));
         }
 
-        public static IEmitter Of<T>(ref T value, ulong implemented) where T : struct, IEmitter
+        public static IEmitter Of<T>(ref T cdValue, ulong cdImplemented) where T : struct, IEmitter
         {
-            Imports.C.emitter_table* table = (Imports.C.emitter_table*)Unsafe.AsPointer(ref EmitterTables<T>.Table);
-            table->emit = &EmitterSlots<T>.emit;
-            return FromRaw(table, Unsafe.AsPointer(ref value));
+            Imports.C.emitter_table* cdTable = (Imports.C.emitter_table*)Unsafe.AsPointer(ref EmitterTables<T>.Table);
+            cdTable->emit = &EmitterSlots<T>.emit;
+            return FromRaw(cdTable, Unsafe.AsPointer(ref cdValue));
         }
     }
 
     internal static unsafe class EmitterSlots<T> where T : struct, IEmitter
     {
-        internal static void emit(void* arg0, int arg1, int arg2)
+        internal static void emit(void* context, int value, int urgent)
         {
-            ref T self = ref Unsafe.AsRef<T>(arg0);
-            self.Emit(arg1, arg2 != 0);
+            ref T cdThis = ref Unsafe.AsRef<T>(context);
+            cdThis.Emit(value, urgent != 0);
         }
     }
 
@@ -102,7 +102,7 @@ namespace Tables
     [CTable(typeof(Imports.C.emitter_table), CTableForm.Context, typeof(EmitterBridge))]
     public interface IEmitter
     {
-        void Emit(int arg1, bool arg2);
+        void Emit(int value, bool urgent);
     }
 
     [CTable(typeof(Imports.C.meter_table), CTableForm.Self, typeof(MeterBridge))]
@@ -110,8 +110,8 @@ namespace Tables
     {
         int Count();
         Result<int, StatusError> Reset();
-        void Label(CString arg1);
-        void Tick(int arg1)
+        void Label(CString text);
+        void Tick(int amount)
         {
         }
     }
@@ -120,7 +120,7 @@ namespace Tables
     public interface ISource
     {
         int Read();
-        int Seek(int arg1);
+        int Seek(int position);
     }
 
     internal static unsafe class MeterBridge
@@ -140,93 +140,93 @@ namespace Tables
             return (Imports.C.meter_table*)RawSelf(value);
         }
 
-        public static int Count(IMeter self)
+        public static int Count(IMeter cdSelf)
         {
-            Imports.C.meter_table* table = RawTable(self);
-            int raw = table->count((Imports.C.meter_table*)table);
+            Imports.C.meter_table* cdTable = RawTable(cdSelf);
+            int raw = cdTable->count((Imports.C.meter_table*)cdTable);
             return raw;
         }
 
-        public static Result<int, StatusError> Reset(IMeter self)
+        public static Result<int, StatusError> Reset(IMeter cdSelf)
         {
-            Imports.C.meter_table* table = RawTable(self);
-            int arg1Raw = default;
+            Imports.C.meter_table* cdTable = RawTable(cdSelf);
+            int previousRaw = default;
 
-            Imports.C.slot_status raw = table->reset((Imports.C.meter_table*)table, &arg1Raw);
+            Imports.C.slot_status raw = cdTable->reset((Imports.C.meter_table*)cdTable, &previousRaw);
             long status = (long)raw;
             if (status == 0L)
             {
-                return arg1Raw;
+                return previousRaw;
             }
 
             return Api.ToStatusError(status);
         }
 
-        public static void Label(IMeter self, CString arg1)
+        public static void Label(IMeter cdSelf, CString text)
         {
-            Imports.C.meter_table* table = RawTable(self);
-            table->label((Imports.C.meter_table*)table, arg1.Pointer);
+            Imports.C.meter_table* cdTable = RawTable(cdSelf);
+            cdTable->label((Imports.C.meter_table*)cdTable, text.Pointer);
         }
 
-        public static void Tick(IMeter self, int arg1)
+        public static void Tick(IMeter cdSelf, int amount)
         {
-            Imports.C.meter_table* table = RawTable(self);
-            if (table->tick == null || (nuint)((byte*)&table->tick - (byte*)table) + (nuint)sizeof(void*) > (nuint)table->size)
+            Imports.C.meter_table* cdTable = RawTable(cdSelf);
+            if (cdTable->tick == null || (nuint)((byte*)&cdTable->tick - (byte*)cdTable) + (nuint)sizeof(void*) > (nuint)cdTable->size)
             {
                 return;
             }
 
-            table->tick((Imports.C.meter_table*)table, arg1);
+            cdTable->tick((Imports.C.meter_table*)cdTable, amount);
         }
 
-        public static IMeter Of<T>(ref T value, ulong implemented) where T : struct, IMeter
+        public static IMeter Of<T>(ref T cdValue, ulong cdImplemented) where T : struct, IMeter
         {
-            Imports.C.meter_table* table = (Imports.C.meter_table*)Unsafe.AsPointer(ref value);
-            *table = default;
-            table->count = &MeterSlots<T>.count;
-            table->reset = &MeterSlots<T>.reset;
-            table->label = &MeterSlots<T>.label;
-            if ((implemented & 8UL) != 0)
+            Imports.C.meter_table* cdTable = (Imports.C.meter_table*)Unsafe.AsPointer(ref cdValue);
+            *cdTable = default;
+            cdTable->count = &MeterSlots<T>.count;
+            cdTable->reset = &MeterSlots<T>.reset;
+            cdTable->label = &MeterSlots<T>.label;
+            if ((cdImplemented & 8UL) != 0)
             {
-                table->tick = &MeterSlots<T>.tick;
+                cdTable->tick = &MeterSlots<T>.tick;
             }
-            table->size = checked((nuint)sizeof(Imports.C.meter_table));
-            return FromRaw(table);
+            cdTable->size = checked((nuint)sizeof(Imports.C.meter_table));
+            return FromRaw(cdTable);
         }
     }
 
     internal static unsafe class MeterSlots<T> where T : struct, IMeter
     {
-        internal static int count(Imports.C.meter_table* arg0)
+        internal static int count(Imports.C.meter_table* self)
         {
-            ref T self = ref Unsafe.AsRef<T>(arg0);
-            int result = self.Count();
-            return result;
+            ref T cdThis = ref Unsafe.AsRef<T>(self);
+            int cdResult = cdThis.Count();
+            return cdResult;
         }
 
-        internal static Imports.C.slot_status reset(Imports.C.meter_table* arg0, int* arg1)
+        internal static Imports.C.slot_status reset(Imports.C.meter_table* self, int* previous)
         {
-            ref T self = ref Unsafe.AsRef<T>(arg0);
-            Result<int, StatusError> result = self.Reset();
-            if (result.IsError)
+            ref T cdThis = ref Unsafe.AsRef<T>(self);
+            Result<int, StatusError> cdResult = cdThis.Reset();
+            if (cdResult.IsError)
             {
-                return (Imports.C.slot_status)(long)result.Error;
+                return (Imports.C.slot_status)(long)cdResult.Error;
             }
 
-            *arg1 = result.Value;
+            *previous = cdResult.Value;
             return (Imports.C.slot_status)0L;
         }
 
-        internal static void label(Imports.C.meter_table* arg0, byte* arg1)
+        internal static void label(Imports.C.meter_table* self, byte* text)
         {
-            ref T self = ref Unsafe.AsRef<T>(arg0);
-            self.Label(new CString { Pointer = arg1 });
+            ref T cdThis = ref Unsafe.AsRef<T>(self);
+            cdThis.Label(new CString { Pointer = text });
         }
 
-        internal static void tick(Imports.C.meter_table* arg0, int arg1)
+        internal static void tick(Imports.C.meter_table* self, int amount)
         {
-            ref T self = ref Unsafe.AsRef<T>(arg0);
-            self.Tick(arg1);
+            ref T cdThis = ref Unsafe.AsRef<T>(self);
+            cdThis.Tick(amount);
         }
     }
 
@@ -248,44 +248,44 @@ namespace Tables
             return owner == null ? null : *(Imports.C.source_table**)owner;
         }
 
-        public static int Read(ISource self)
+        public static int Read(ISource cdSelf)
         {
-            Imports.C.source_table* table = RawTable(self);
-            int raw = table->read((void*)SourceBridge.RawSelf(self));
+            Imports.C.source_table* cdTable = RawTable(cdSelf);
+            int raw = cdTable->read((void*)SourceBridge.RawSelf(cdSelf));
             return raw;
         }
 
-        public static int Seek(ISource self, int arg1)
+        public static int Seek(ISource cdSelf, int position)
         {
-            Imports.C.source_table* table = RawTable(self);
-            int raw = table->seek((void*)SourceBridge.RawSelf(self), arg1);
+            Imports.C.source_table* cdTable = RawTable(cdSelf);
+            int raw = cdTable->seek((void*)SourceBridge.RawSelf(cdSelf), position);
             return raw;
         }
 
-        public static ISource Of<T>(ref T value, ulong implemented) where T : struct, ISource
+        public static ISource Of<T>(ref T cdValue, ulong cdImplemented) where T : struct, ISource
         {
-            Imports.C.source_table* table = (Imports.C.source_table*)Unsafe.AsPointer(ref SourceTables<T>.Table);
-            table->read = &SourceSlots<T>.read;
-            table->seek = &SourceSlots<T>.seek;
-            *(Imports.C.source_table**)Unsafe.AsPointer(ref value) = table;
-            return FromRaw(Unsafe.AsPointer(ref value));
+            Imports.C.source_table* cdTable = (Imports.C.source_table*)Unsafe.AsPointer(ref SourceTables<T>.Table);
+            cdTable->read = &SourceSlots<T>.read;
+            cdTable->seek = &SourceSlots<T>.seek;
+            *(Imports.C.source_table**)Unsafe.AsPointer(ref cdValue) = cdTable;
+            return FromRaw(Unsafe.AsPointer(ref cdValue));
         }
     }
 
     internal static unsafe class SourceSlots<T> where T : struct, ISource
     {
-        internal static int read(void* arg0)
+        internal static int read(void* @object)
         {
-            ref T self = ref Unsafe.AsRef<T>(arg0);
-            int result = self.Read();
-            return result;
+            ref T cdThis = ref Unsafe.AsRef<T>(@object);
+            int cdResult = cdThis.Read();
+            return cdResult;
         }
 
-        internal static int seek(void* arg0, int arg1)
+        internal static int seek(void* @object, int position)
         {
-            ref T self = ref Unsafe.AsRef<T>(arg0);
-            int result = self.Seek(arg1);
-            return result;
+            ref T cdThis = ref Unsafe.AsRef<T>(@object);
+            int cdResult = cdThis.Seek(position);
+            return cdResult;
         }
     }
 

@@ -188,6 +188,17 @@ internal sealed partial class ProjectionEmitter(ProjectionAnalysis analysis, Pro
             text.Append("skip ").Append(refusal.Key).Append(": ").Append(refusal.Reason).Append('\n');
         }
 
+        foreach (TableShape table in analysis.Tables)
+        {
+            foreach (SlotShape slot in table.Slots)
+            {
+                if (slot.ReverseRefusal.Length > 0)
+                {
+                    text.Append("no implementation ").Append(table.Key).Append('.').Append(slot.Field).Append(": ").Append(slot.ReverseRefusal).Append('\n');
+                }
+            }
+        }
+
         return text.ToString();
     }
 
@@ -812,7 +823,7 @@ internal sealed partial class ProjectionEmitter(ProjectionAnalysis analysis, Pro
 
     private string EmitCallback(FunctionShape shape, ParamShape item)
     {
-        string name = item.Typedef.Length > 0 ? analysis.TypeName(item.Typedef) : Capitalize(analysis.FunctionName(shape.Key)) + Capitalize(analysis.ParameterName(shape.Key, item.Name, item.Index));
+        string name = item.Typedef.Length > 0 ? analysis.TypeName(item.Typedef) : CallbackOwner(shape) + Capitalize(analysis.ParameterName(shape.Key, item.Name, item.Index));
         if (!_helpers.Add(DelegatePrefix + name))
         {
             return name;
@@ -889,6 +900,19 @@ internal sealed partial class ProjectionEmitter(ProjectionAnalysis analysis, Pro
         text.Append(Indent).Append(Indent).Append('}');
         _apiMembers.Add((shape.Key, text.ToString(), string.Empty));
         return name;
+    }
+
+    private string CallbackOwner(FunctionShape shape)
+    {
+        foreach (TableShape table in analysis.Tables)
+        {
+            if (shape.Key.StartsWith(table.Key + ".", StringComparison.Ordinal))
+            {
+                return table.Name + Capitalize(analysis.SlotName(table.Key, shape.Key[(table.Key.Length + 1)..]));
+            }
+        }
+
+        return Capitalize(analysis.FunctionName(shape.Key));
     }
 
     private string TagValue(TypeId structType, ParamShape item)

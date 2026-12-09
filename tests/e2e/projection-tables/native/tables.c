@@ -1,5 +1,90 @@
 #include "tables.h"
 
+#include <stdlib.h>
+
+struct token* token_make(int value)
+{
+    struct token* token = malloc(sizeof(struct token));
+    token->value = value;
+    return token;
+}
+
+void token_release(struct token* token)
+{
+    free(token);
+}
+
+int token_value(const struct token* token)
+{
+    return token->value;
+}
+
+static int bag_sum(bag_table* self, const int* items, size_t count)
+{
+    (void)self;
+    int total = 0;
+    for (size_t i = 0; i < count; i++)
+    {
+        total += items[i];
+    }
+
+    return total;
+}
+
+static struct token* bag_wrap(bag_table* self, int value)
+{
+    (void)self;
+    return token_make(value * 2);
+}
+
+static int bag_peek(bag_table* self, const struct token* token)
+{
+    (void)self;
+    return token->value;
+}
+
+static enum job_status bag_mint(bag_table* self, struct token** made)
+{
+    (void)self;
+    *made = token_make(3);
+    return JOB_OK;
+}
+
+static int bag_mode(bag_table* self, enum bag_mode mode, int level)
+{
+    (void)self;
+    return (int)mode * 10 + level;
+}
+
+static int bag_label(bag_table* self, const char* text, const char* extra)
+{
+    (void)self;
+    return text[0] + (extra != NULL ? extra[0] : 0);
+}
+
+static bag_table native_bag = { bag_sum, bag_wrap, bag_peek, bag_mint, bag_mode, bag_label };
+
+bag_table* bag_native(void)
+{
+    return &native_bag;
+}
+
+int bag_drive(bag_table* bag)
+{
+    int items[3] = { 1, 2, 3 };
+    int total = bag->sum(bag, items, 3);
+    struct token* wrapped = bag->wrap(bag, 10);
+    int peeked = bag->peek(bag, wrapped);
+    token_release(wrapped);
+    struct token* made = NULL;
+    bag->mint(bag, &made);
+    int minted = made == NULL ? -1 : made->value;
+    token_release(made);
+    int mode = bag->mode(bag, BAG_FAST, 4);
+    int label = bag->label(bag, "Q", NULL);
+    return total + peeked * 10 + minted * 1000 + mode * 10000 + label * 1000000;
+}
+
 static int native_total;
 
 static int native_get(counter_table* self)

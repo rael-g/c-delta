@@ -7,12 +7,12 @@ namespace CDelta.Projection.CSharp;
 internal sealed partial class ProjectionEmitter
 {
     private const string BitsName = "TableBits";
-    private const string BridgeSelf = "self";
-    private const string TableLocal = "table";
-    private const string ValueParameter = "value";
-    private const string ImplementedParameter = "implemented";
-    private const string ThisLocal = "self";
-    private const string ResultLocal = "result";
+    private const string BridgeSelf = "cdSelf";
+    private const string TableLocal = "cdTable";
+    private const string ValueParameter = "cdValue";
+    private const string ImplementedParameter = "cdImplemented";
+    private const string ThisLocal = "cdThis";
+    private const string ResultLocal = "cdResult";
     private const string ErrorMember = "Error";
     private const string AttributeTable = "CTable";
 
@@ -64,6 +64,11 @@ internal sealed partial class ProjectionEmitter
 
         EmitInterface(table, forwards);
         EmitBridge(table, forwards);
+        if (!table.Implementable)
+        {
+            return;
+        }
+
         EmitSlots(table, forwards);
         if (table.Form != TableForm.Self)
         {
@@ -207,8 +212,12 @@ internal sealed partial class ProjectionEmitter
             lines.AddRange(ForwardMethod(table, table.Slots[i], forwards[i]));
         }
 
-        lines.Add(string.Empty);
-        lines.AddRange(OfMethod(table));
+        if (table.Implementable)
+        {
+            lines.Add(string.Empty);
+            lines.AddRange(OfMethod(table));
+        }
+
         lines.Add(Indent + "}");
         _blocks.Add(block);
     }
@@ -361,9 +370,10 @@ internal sealed partial class ProjectionEmitter
         var after = new List<string>();
         string objectParameter = string.Empty;
         string foldedStore = string.Empty;
+        bool unsupported = shape.EnumerateCount >= 0 || shape.Return == ReturnRole.Text;
         foreach (ParamShape item in shape.Params)
         {
-            string name = item.Name;
+            string name = Identifier(item.Name);
             parameters.Add(Raw(item.Type) + " " + name);
             switch (item.Role)
             {
@@ -374,22 +384,43 @@ internal sealed partial class ProjectionEmitter
                     arguments.Add(item.Optional ? name + " == null ? null : (CString?)new CString { Pointer = " + name + " }" : "new CString { Pointer = " + name + " }");
                     break;
                 case ParamRole.Out:
+                    string local = ResultLocal + item.Index.ToString(CultureInfo.InvariantCulture);
                     TypeId pointee = PointeeOf(item.Type);
-                    string visible = IsMappedValue(pointee) ? Mapped(pointee) : Projected(pointee);
-                    string store = "*" + name + " = " + VisibleToRaw(pointee, ResultLocal + item.Index.ToString(CultureInfo.InvariantCulture)) + ";";
                     if (item.Index == folded)
                     {
-                        foldedStore = "*" + name + " = " + VisibleToRaw(pointee, ResultLocal + ".Value") + ";";
+                        foldedStore = "*" + name + " = " + OutToRaw(item, ResultLocal + ".Value") + ";";
                         break;
                     }
 
-                    string local = ResultLocal + item.Index.ToString(CultureInfo.InvariantCulture);
-                    before.Add(visible + " " + local + " = default;");
+                    before.Add(OutType(item) + " " + local + " = default;");
                     arguments.Add("out " + local);
-                    after.Add(store);
+                    after.Add("*" + name + " = " + OutToRaw(item, local) + ";");
+                    break;
+                case ParamRole.InOut:
+                    arguments.Add("ref *" + name);
+                    break;
+                case ParamRole.Tagged:
+                    arguments.Add("in *" + name);
+                    break;
+                case ParamRole.Table:
+                    TableShape held = analysis.Tables[item.Table];
+                    arguments.Add(item.Context >= 0
+                        ? held.BridgeName + ".FromRaw((" + Raw(held.Key) + "*)" + name + ", " + Identifier(shape.Params[item.Context].Name) + ")"
+                        : held.BridgeName + ".FromRaw(" + name + ")");
+                    break;
+                case ParamRole.TableContext or ParamRole.Dropped:
+                    break;
+                case ParamRole.Sequence when item.Count >= 0 && item.Written < 0 && _module.Types[shape.Params[item.Count].Type.Index].Kind != TypeKind.Ptr:
+                    string element = ElementOf(item.Type);
+                    arguments.Add("new " + (item.ConstPointee ? "ReadOnlySpan<" : "Span<") + element + ">(" + name + ", checked((int)" + Identifier(shape.Params[item.Count].Name) + "))");
+                    break;
+                case ParamRole.Count when item.Index != shape.EnumerateCount:
+                    break;
+                case ParamRole.Plain:
+                    arguments.Add(RawToVisible(item, name));
                     break;
                 default:
-                    arguments.Add(RawToVisible(item, name));
+                    unsupported = true;
                     break;
             }
         }
@@ -399,8 +430,15 @@ internal sealed partial class ProjectionEmitter
         {
             Indent + Indent + "internal static " + rawReturn + " " + Identifier(slot.Field) + "(" + string.Join(", ", parameters) + ")",
             Indent + Indent + "{",
-            Indent + Indent + Indent + "ref T " + ThisLocal + " = ref Unsafe.AsRef<T>(" + objectParameter + ");",
         };
+        if (unsupported)
+        {
+            lines.Add(Indent + Indent + Indent + "throw Intrinsics.Panic(\"" + slot.Field + " of " + table.InterfaceName + " cannot be implemented by a CΔ type\"u8);");
+            lines.Add(Indent + Indent + "}");
+            return lines;
+        }
+
+        lines.Add(Indent + Indent + Indent + "ref T " + ThisLocal + " = ref Unsafe.AsRef<T>(" + objectParameter + ");");
         foreach (string line in before)
         {
             lines.Add(Indent + Indent + Indent + line);
@@ -432,10 +470,9 @@ internal sealed partial class ProjectionEmitter
         }
         else
         {
-            string returned = IsMappedValue(shape.RawReturn) ? Mapped(shape.RawReturn) : Projected(shape.RawReturn);
-            body.Add(returned + " " + ResultLocal + " = " + call + ";");
+            body.Add(forward.Return + " " + ResultLocal + " = " + call + ";");
             body.AddRange(after);
-            body.Add("return " + VisibleToRaw(shape.RawReturn, ResultLocal) + ";");
+            body.Add("return " + ReturnToRaw(shape, ResultLocal) + ";");
         }
 
         foreach (string line in body)
@@ -447,9 +484,48 @@ internal sealed partial class ProjectionEmitter
         return lines;
     }
 
+    private string OutToRaw(ParamShape item, string expression)
+    {
+        if (item.Table >= 0)
+        {
+            TableShape held = analysis.Tables[item.Table];
+            return "(" + Raw(PointeeOf(item.Type)) + ")" + held.BridgeName + ".RawSelf(" + expression + ")";
+        }
+
+        if (item.Owner >= 0)
+        {
+            return expression + "." + HandleName;
+        }
+
+        return VisibleToRaw(PointeeOf(item.Type), expression);
+    }
+
+    private string ReturnToRaw(FunctionShape shape, string expression)
+    {
+        switch (shape.Return)
+        {
+            case ReturnRole.Owned:
+                return shape.ReturnOptional ? expression + " is { } owned ? owned." + HandleName + " : null" : expression + "." + HandleName;
+            case ReturnRole.Bool:
+                return "(" + Raw(shape.RawReturn) + ")(" + expression + " ? 1 : 0)";
+            case ReturnRole.Enum:
+                return "(" + Raw(shape.RawReturn) + ")" + expression;
+            case ReturnRole.Table:
+                return "(" + Raw(shape.RawReturn) + ")" + analysis.Tables[shape.ReturnTable].BridgeName + ".RawSelf(" + expression + ")";
+            default:
+                return VisibleToRaw(shape.RawReturn, expression);
+        }
+    }
+
     private string RawToVisible(ParamShape item, string name)
     {
         TypeNode node = _module.Types[item.Type.Index];
+        if (item.Owner >= 0)
+        {
+            string owner = OwnerName(item.Owner);
+            return item.Optional ? name + " == null ? null : (" + owner + "?)new " + owner + " { " + HandleName + " = " + name + " }" : "new " + owner + " { " + HandleName + " = " + name + " }";
+        }
+
         if (item.Bool)
         {
             return name + " != 0";

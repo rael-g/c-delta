@@ -8,26 +8,43 @@ cimport 1 {
 
 #[ann.table(context=slice<u8> const bytes "context")]
 struct context_table layout c size 8 align 8 origin cheader(0, "context_table") @0:0:0 {
+  #[ann.cb0.name(value=slice<u8> const bytes "context")]
+  #[ann.cb1.name(value=slice<u8> const bytes "value")]
   #[ann.slot(context=i64 0)]
   notify: fn(ptr<void> nullable many, c.int) -> void @0
 }
 
+#[ann.table(self=slice<u8> const bytes "self")]
+struct named_table layout c size 8 align 8 origin cheader(0, "named_table") @0:0:0 {
+  #[ann.cb0.name(value=slice<u8> const bytes "self")]
+  #[ann.cb1.name(value=slice<u8> const bytes "items")]
+  #[ann.cb2.name(value=slice<u8> const bytes "count")]
+  #[ann.slot(self=i64 0)]
+  #[ann.cb1.sequence(count=i64 2)]
+  sum: fn(ptr<struct named_table> nullable many, ptr<c.int> nullable const many, c.ulong) -> c.int @0
+}
+
 #[ann.table(object=slice<u8> const bytes "object")]
 struct object_table layout c size 8 align 8 origin cheader(0, "object_table") @0:0:0 {
+  #[ann.cb0.name(value=slice<u8> const bytes "object")]
   #[ann.slot(object=i64 0)]
   read: fn(ptr<void> nullable many) -> c.int @0
 }
 
 #[ann.table(self=slice<u8> const bytes "0")]
 struct plain_table layout c size 8 align 8 origin cheader(0, "plain_table") @0:0:0 {
+  #[ann.cb0.name(value=slice<u8> const bytes "value")]
   #[ann.slot(self=i64 0)]
   call: fn(c.int) -> c.int @0
 }
 
 #[ann.table(self=slice<u8> const bytes "self", size=slice<u8> const bytes "size")]
 struct self_table layout c size 24 align 8 origin cheader(0, "self_table") @0:0:0 {
+  #[ann.cb0.name(value=slice<u8> const bytes "self")]
   #[ann.slot(self=i64 0)]
   get: fn(ptr<struct self_table> nullable many) -> c.int @0
+  #[ann.cb0.name(value=slice<u8> const bytes "self")]
+  #[ann.cb1.name(value=slice<u8> const bytes "value")]
   #[ann.slot(self=i64 0)]
   put: fn(ptr<struct self_table> nullable many, c.int) -> void @8
   size: c.ulong @16
@@ -36,6 +53,8 @@ struct self_table layout c size 24 align 8 origin cheader(0, "self_table") @0:0:
 #[cdelta.Doc(slice<u8> const bytes "A table declared by its doc tag.")]
 #[ann.table(self=slice<u8> const bytes "self")]
 struct tagged_table layout c size 8 align 8 origin cheader(0, "struct tagged_table") @0:0:0 {
+  #[ann.cb0.name(value=slice<u8> const bytes "self")]
+  #[ann.cb1.name(value=slice<u8> const bytes "value")]
   #[ann.slot(self=i64 0)]
   call: fn(ptr<struct tagged_table> nullable many, c.int) -> c.int @0
 }

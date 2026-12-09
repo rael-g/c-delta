@@ -1,4 +1,8 @@
-prefix counter_ sink_ source_ job_ JOB_
+prefix counter_ sink_ source_ job_ JOB_ bag_ token_ BAG_
 name counter_table Counter
 name sink_table Sink
 name source_table Source
+name bag_table Bag
+name bag_native BagNative
+name bag_drive BagDrive
+name bag_mode BagMode

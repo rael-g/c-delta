@@ -15,4 +15,6 @@ public sealed class SlotShape
     public required bool Optional { get; init; }
 
     public required FunctionShape Shape { get; init; }
+
+    public string ReverseRefusal { get; init; } = string.Empty;
 }

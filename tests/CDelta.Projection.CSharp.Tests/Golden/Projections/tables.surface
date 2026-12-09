@@ -5,15 +5,15 @@ class Api
   Use(IMeter meter) -> int
   Total(ISource source, int count) -> int
 interface IEmitter
-  Emit(int arg1, bool arg2) -> void
+  Emit(int value, bool urgent) -> void
 interface IMeter
   Count() -> int
   Reset() -> Result<int, StatusError>
-  Label(CString arg1) -> void
-  Tick(int arg1) -> void
+  Label(CString text) -> void
+  Tick(int amount) -> void
 interface ISource
   Read() -> int
-  Seek(int arg1) -> int
+  Seek(int position) -> int
 enum Status
   Ok = 0
   Fail = 1

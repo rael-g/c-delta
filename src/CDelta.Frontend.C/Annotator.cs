@@ -44,6 +44,7 @@ internal sealed class Annotator(ModuleBuilder builder, DiagnosticBag diagnostics
     private const string NullWord = "null";
     private const string TableAnnotation = AnnotationVocabulary.Namespace + "table";
     private const string SlotAnnotation = AnnotationVocabulary.Namespace + "slot";
+    private const string ParameterNameSuffix = ".name";
     private const string TableSelf = "self";
     private const string TableContext = "context";
     private const string TableObject = "object";
@@ -53,6 +54,7 @@ internal sealed class Annotator(ModuleBuilder builder, DiagnosticBag diagnostics
     private Dictionary<string, (TypeId Type, Int128 Value)>? _members;
 
     private Dictionary<(string Owner, string Member), List<string>> _callbackNames = [];
+    private List<string>? _siblingNames;
 
     private Module Module => builder.Module;
 
@@ -265,7 +267,15 @@ internal sealed class Annotator(ModuleBuilder builder, DiagnosticBag diagnostics
                 _applied[fieldPlace] = list;
             }
 
-            list.RemoveAll(item => item.Name == SlotAnnotation);
+            list.RemoveAll(item => item.Name == SlotAnnotation || item.Name.EndsWith(ParameterNameSuffix, StringComparison.Ordinal) && item.Name.StartsWith(AnnotationVocabulary.Namespace + CallbackMark, StringComparison.Ordinal));
+            for (int p = 0; p < count && names is not null && p < names.Count; p++)
+            {
+                if (names[p] != "p" + p.ToString(CultureInfo.InvariantCulture))
+                {
+                    list.Add(new Applied(AnnotationVocabulary.Namespace + CallbackMark + p.ToString(CultureInfo.InvariantCulture) + ParameterNameSuffix, [("value", builder.TextConstant(names[p]))], pending.Manifest, pending.Derived));
+                }
+            }
+
             list.Add(new Applied(SlotAnnotation, [(given[0].Name, builder.IntConstant(builder.Primitive(Ir.TypeKind.I64), index))], pending.Manifest, pending.Derived));
         }
 
@@ -275,6 +285,7 @@ internal sealed class Annotator(ModuleBuilder builder, DiagnosticBag diagnostics
     private bool Resolve(PendingAnnotation pending, out Place place, out AnnotationTargets target, out List<string> siblings, out int callback)
     {
         callback = -1;
+        _siblingNames = null;
         place = default;
         target = AnnotationTargets.None;
         siblings = [];
@@ -414,6 +425,7 @@ internal sealed class Annotator(ModuleBuilder builder, DiagnosticBag diagnostics
         }
 
         siblings.Clear();
+        _siblingNames = names;
         for (int i = 0; i < count; i++)
         {
             siblings.Add("p" + i.ToString(CultureInfo.InvariantCulture));
@@ -503,6 +515,11 @@ internal sealed class Annotator(ModuleBuilder builder, DiagnosticBag diagnostics
                 if (int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out int position) && position < siblings.Count && siblings[position] == "p" + value)
                 {
                     return builder.IntConstant(builder.Primitive(Ir.TypeKind.I64), position);
+                }
+
+                if (_siblingNames is { } named && named.IndexOf(value) is var namedAt and >= 0 && siblings.Count == named.Count && siblings[namedAt] == "p" + namedAt.ToString(CultureInfo.InvariantCulture))
+                {
+                    return builder.IntConstant(builder.Primitive(Ir.TypeKind.I64), namedAt);
                 }
 
                 if (!siblings.Contains(value))

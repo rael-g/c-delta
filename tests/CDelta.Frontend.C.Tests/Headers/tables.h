@@ -23,3 +23,7 @@ typedef struct plain_table {
 struct tagged_table {
     int (*call)(struct tagged_table* self, int value);
 };
+
+typedef struct named_table {
+    int (*sum)(struct named_table* self, const int* items, unsigned long count);
+} named_table;

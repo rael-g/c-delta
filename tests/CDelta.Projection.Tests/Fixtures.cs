@@ -182,5 +182,43 @@ internal static class Fixtures
         """,
         [Path.Combine(GoldenFile.RepositoryRoot(), "tests", "CDelta.Projection.Tests", "Headers")]);
 
-    public static readonly Fixture[] All = [Zlib, Sqlite, Vulkan, Forms, Mapped, Tables];
+    public static readonly Fixture Slots = new(
+        "slots",
+        "Slots",
+        ["slots.h"],
+        [],
+        """
+        rich_table ann.table(self: self)
+        hook_table ann.table(context: context)
+        view_table ann.table(self: self)
+        probe_status ann.status(type: probe_status, success: PROBE_OK)
+        rich_table.sum.items ann.sequence(count: count)
+        walk_table ann.table(self: self)
+        walk_table.labels.names ann.text ann.sequence(count: length)
+        rich_table.adopt ann.owned(release: gadget_release)
+        rich_table.adopt.gadget ann.owned(release: gadget_release)
+        rich_table.probe.made ann.out ann.owned(release: gadget_release)
+        rich_table.configure.mode ann.enum(type: mode_kind)
+        rich_table.configure.flags ann.flags(type: power_flags)
+        rich_table.configure.level ann.default(value: 3)
+        rich_table.note.text ann.text
+        rich_table.note.extra ann.text ann.optional
+        walk_table.each.user ann.context(callback: visit, index: 1, scope: call)
+        rich_table.attach.context ann.context(callback: hook, index: 0, scope: call)
+        rich_table.lookup.key ann.text
+        rich_table.lookup.found ann.out
+        rich_table.lookup ann.optional
+        ragged_table ann.table(self: self)
+        """,
+        """
+        prefix rich_ walk_ hook_ view_ gadget_ probe_ PROBE_ MODE_ POWER_
+        name rich_table Rich
+        name hook_table Hook
+        name view_table View
+        name ragged_table Ragged
+        name walk_table Walk
+        """,
+        [Path.Combine(GoldenFile.RepositoryRoot(), "tests", "CDelta.Projection.Tests", "Headers")]);
+
+    public static readonly Fixture[] All = [Zlib, Sqlite, Vulkan, Forms, Mapped, Tables, Slots];
 }

@@ -27,6 +27,25 @@ typedef struct source_object {
     const source_table* table;
 } source_object;
 
+enum bag_mode { BAG_PLAIN = 0, BAG_FAST = 1 };
+
+struct token { int value; };
+struct token* token_make(int value);
+void token_release(struct token* token);
+int token_value(const struct token* token);
+
+typedef struct bag_table {
+    int (*sum)(struct bag_table* self, const int* items, size_t count);
+    struct token* (*wrap)(struct bag_table* self, int value);
+    int (*peek)(struct bag_table* self, const struct token* token);
+    enum job_status (*mint)(struct bag_table* self, struct token** made);
+    int (*mode)(struct bag_table* self, enum bag_mode mode, int level);
+    int (*label)(struct bag_table* self, const char* text, const char* extra);
+} bag_table;
+
+bag_table* bag_native(void);
+int bag_drive(bag_table* bag);
+
 counter_table* counter_native(void);
 counter_table* counter_old(void);
 int counter_drive(counter_table* counter);

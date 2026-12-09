@@ -92,10 +92,10 @@ public sealed class ProjectionWriterTests
     public void AnOptionalSlotIsAMethodWithADefaultBodyAndIsCheckedAgainstTheSize()
     {
         (ProjectionOutput output, _) = Generate(Fixtures.Tables);
-        Assert.Contains("void Tick(int arg1)\n        {\n        }", output.Source);
-        Assert.Contains("if (table->tick == null || (nuint)((byte*)&table->tick - (byte*)table) + (nuint)sizeof(void*) > (nuint)table->size)", output.Source);
-        Assert.Contains("table->size = checked((nuint)sizeof(Imports.C.meter_table));", output.Source);
-        Assert.Contains("if ((implemented & 8UL) != 0)", output.Source);
+        Assert.Contains("void Tick(int amount)\n        {\n        }", output.Source);
+        Assert.Contains("if (cdTable->tick == null || (nuint)((byte*)&cdTable->tick - (byte*)cdTable) + (nuint)sizeof(void*) > (nuint)cdTable->size)", output.Source);
+        Assert.Contains("cdTable->size = checked((nuint)sizeof(Imports.C.meter_table));", output.Source);
+        Assert.Contains("if ((cdImplemented & 8UL) != 0)", output.Source);
     }
 
     [Fact]
@@ -114,9 +114,9 @@ public sealed class ProjectionWriterTests
     public void ASlotFunctionFindsTheStructFromTheAddressItReceivesAndAnswersTheStatus()
     {
         (ProjectionOutput output, _) = Generate(Fixtures.Tables);
-        Assert.Contains("ref T self = ref Unsafe.AsRef<T>(arg0);", output.Source);
-        Assert.Contains("return (Imports.C.slot_status)(long)result.Error;", output.Source);
-        Assert.Contains("*arg1 = result.Value;", output.Source);
+        Assert.Contains("ref T cdThis = ref Unsafe.AsRef<T>(self);", output.Source);
+        Assert.Contains("return (Imports.C.slot_status)(long)cdResult.Error;", output.Source);
+        Assert.Contains("*previous = cdResult.Value;", output.Source);
         Assert.Contains("return (Imports.C.slot_status)0L;", output.Source);
     }
 

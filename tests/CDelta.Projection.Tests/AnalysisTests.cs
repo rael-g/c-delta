@@ -178,5 +178,55 @@ public sealed class AnalysisTests
         Assert.Contains(new Refusal("meter_use", ProjectionAnalyzer.ReasonRawPointer), analysis.Refusals);
     }
 
+    [Fact]
+    public void AParameterOfASlotIsShapedByTheRulesOfAFunction()
+    {
+        ProjectionAnalysis analysis = Fixtures.Slots.Analyze(Fixtures.Slots.Import());
+        TableShape rich = analysis.Tables[analysis.TableOf("rich_table")];
+        FunctionShape Slot(string field) => rich.Slots.Single(s => s.Field == field).Shape;
+        Assert.Equal(ParamRole.Sequence, Slot("sum").Params[1].Role);
+        Assert.Equal(ParamRole.Count, Slot("sum").Params[2].Role);
+        Assert.Equal(ParamRole.Plain, Slot("adopt").Params[1].Role);
+        Assert.True(Slot("adopt").Params[1].Owner >= 0);
+        Assert.Equal(ReturnRole.Owned, Slot("adopt").Return);
+        Assert.Equal(ParamRole.Out, Slot("probe").Params[1].Role);
+        Assert.True(Slot("probe").Params[1].Owner >= 0);
+        Assert.Equal("mode_kind", Slot("configure").Params[1].EnumKey);
+        Assert.True(Slot("configure").Params[2].EnumFlags);
+        Assert.NotNull(Slot("configure").Params[3].Default);
+        Assert.True(Slot("note").Params[2].Optional);
+        Assert.Equal(ParamRole.Table, Slot("attach").Params[1].Role);
+        Assert.Equal(ParamRole.TableContext, Slot("attach").Params[2].Role);
+        Assert.Equal(ReturnRole.Table, Slot("view").Return);
+        TableShape walk = analysis.Tables[analysis.TableOf("walk_table")];
+        Assert.Equal(ParamRole.TextSequence, walk.Slots[1].Shape.Params[1].Role);
+        Assert.Equal(ParamRole.Callback, walk.Slots[2].Shape.Params[1].Role);
+    }
+
+    [Fact]
+    public void AParameterOfASlotHasTheNameTheDeclaratorGives()
+    {
+        ProjectionAnalysis analysis = Fixtures.Slots.Analyze(Fixtures.Slots.Import());
+        TableShape rich = analysis.Tables[analysis.TableOf("rich_table")];
+        Assert.Equal(["self", "items", "count"], rich.Slots[0].Shape.Params.Select(p => p.Name));
+        Assert.Equal(["self", "mode", "flags", "level"], rich.Slots.Single(s => s.Field == "configure").Shape.Params.Select(p => p.Name));
+        ProjectionAnalysis meters = Fixtures.Tables.Analyze(Fixtures.Tables.Import());
+        Assert.Equal(["self", "amount"], meters.Tables[meters.TableOf("meter_table")].Slots[3].Shape.Params.Select(p => p.Name));
+    }
+
+    [Fact]
+    public void ASlotARoleRefusesLeavesTheTableToBeCalledAndNotImplemented()
+    {
+        ProjectionAnalysis analysis = Fixtures.Slots.Analyze(Fixtures.Slots.Import());
+        TableShape ragged = analysis.Tables[analysis.TableOf("ragged_table")];
+        Assert.Equal(["Get"], ragged.Slots.Select(s => s.Method));
+        Assert.False(ragged.Implementable);
+        Assert.Contains(new Refusal("ragged_table.raw", ProjectionAnalyzer.ReasonRawPointer), analysis.Refusals);
+        TableShape walk = analysis.Tables[analysis.TableOf("walk_table")];
+        Assert.False(walk.Implementable);
+        Assert.Equal(["", "text sequence", "callback"], walk.Slots.Select(s => s.ReverseRefusal));
+        Assert.True(analysis.Tables[analysis.TableOf("rich_table")].Implementable);
+    }
+
     private static FunctionShape Shape(ProjectionAnalysis analysis, string key) => analysis.Functions.Single(f => f.Key == key);
 }

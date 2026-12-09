@@ -119,10 +119,18 @@ public interface IAssembly
 ```
 
 Each function pointer field is a method named as a function would be, without the parameter by
-which the slot finds its object, its other parameters and its return projected by the tables above.
-A field with `ann.hidden`, `ann.context` or the table's `size` is not projected. A table with
-another field that is not a function pointer, or with a slot that lacks the parameter its form
-names, is refused as `ann.table`.
+which the slot finds its object, its other parameters and its return projected by the tables above:
+a slot follows every rule of [Parameters](#parameters) and [Status](#status), and a parameter or a
+return that is a table of any form is `Interface<I<Name>>`. A parameter has the name its
+declarator gives it, `arg<position>` when the declarator gives none. A field with `ann.hidden`,
+`ann.context` or the table's `size` is not projected. A table with another field that is not a
+function pointer, or with a slot that lacks the parameter its form names, is refused as
+`ann.table`.
+
+A slot a function would refuse, as one that returns a raw pointer, is left out of the interface
+and listed as refused, and the table is then projected for calling the slots C fills, with no
+`Of`. So is a table with a slot a CΔ struct cannot answer: one with a callback, a sequence the
+caller fills, a text sequence or a text return. The surface lists them as `no implementation`.
 
 The form of the table decides what `Interface<I<Name>>` holds and what a CΔ struct implementing the
 interface carries:

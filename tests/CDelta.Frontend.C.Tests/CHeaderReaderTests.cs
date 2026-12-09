@@ -102,7 +102,7 @@ public sealed class CHeaderReaderTests
     [Fact]
     public void ReadsTheTableFormsAndNamesTheParameterOfEachSlot()
     {
-        var manifest = new AnnotationManifest("tables.ann", "self_table ann.table(self: self, size: size)\ncontext_table ann.table(context: context)\nobject_table ann.table(object: object)\nplain_table ann.table(self: 0)\n", true);
+        var manifest = new AnnotationManifest("tables.ann", "self_table ann.table(self: self, size: size)\ncontext_table ann.table(context: context)\nobject_table ann.table(object: object)\nplain_table ann.table(self: 0)\nnamed_table ann.table(self: self)\nnamed_table.sum.items ann.sequence(count: count)\n", true);
         var diagnostics = new DiagnosticBag();
         CImportResult result = CHeaderReader.Read("probe", [new ImportRequest(["tables.h"], [], [], [])], new ReadOptions(Target, [], [Path.Combine(GoldenFile.RepositoryRoot(), "tests", "CDelta.Frontend.C.Tests", "Headers")], [], [manifest]), diagnostics);
         Assert.False(diagnostics.HasError, string.Join("\n", diagnostics.Items.Select(i => i.Code + " " + string.Join(",", i.Notes.Select(n => n.Text)))));
