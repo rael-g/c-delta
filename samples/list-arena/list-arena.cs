@@ -66,10 +66,12 @@ unsafe struct List<T> where T : unmanaged
 static unsafe class Program
 {
     private const int ArenaSize = 512;
+    private const int ArenaWords = ArenaSize / sizeof(ulong);
 
     static Result<int> Main()
     {
-        byte* storage = stackalloc byte[ArenaSize];
+        ulong* words = stackalloc ulong[ArenaWords];
+        byte* storage = (byte*)words;
         var arena = new ArenaAllocator { Base = storage, Capacity = ArenaSize };
         IAllocator allocator = Interface<IAllocator>.Of(ref arena);
 
