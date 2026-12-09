@@ -943,7 +943,7 @@ public unsafe partial struct DebugAllocator : IAllocator, IDisposable
         PrintFrames(FreedFramesOf(header), header->FreedFrameCount);
     }
 
-    private static void PrintFrames(nuint* frames, int count)
+    internal static void PrintFrames(nuint* frames, int count)
     {
         if (count == 0)
         {

@@ -349,6 +349,10 @@ live block, and any misuse panics as in any test. It returns `AssertError.Failed
 and the frames of the call it failed, when a run leaks, when a run succeeds although a call failed
 (`allocation failure swallowed`), or when a run makes a different number of calls than the first
 (`allocations differ between runs`); any other error of `test` is its result.
+The failures are named `allocation failure swallowed`, `allocation failure leaked a block`, with
+the leaked blocks reported as `leak:` lines, and `allocations differ between runs`; each is
+followed by `: call <index>`, and the first two by `failed at:` and the frames of the failed call
+in the format of a panic's stack. A run that never reaches the call it was to fail is the third.
 
 A failed assertion writes `assertion failed: ` and the message of the table to standard error, its
 values formatted by `Std.Fmt` with their default format, and returns `AssertError.Failed`; `Assert`

@@ -140,6 +140,7 @@ public Std.Dictionary<TKey, TValue, TComparer>.Dictionary(CDelta.IAllocator allo
 public Std.Dictionary<TKey, TValue, TComparer>.Enumerator Std.Dictionary<TKey, TValue, TComparer>.GetEnumerator()
 public Std.Dictionary<TKey, TValue>.Dictionary(CDelta.IAllocator allocator)
 public Std.Dictionary<TKey, TValue>.Enumerator Std.Dictionary<TKey, TValue>.GetEnumerator()
+public Std.FailedFrames Std.FailingAllocator._failedFrames
 public Std.FailingAllocator.FailingAllocator(CDelta.IAllocator backing, int failAfter)
 public Std.File Std.Process.StandardError
 public Std.File Std.Process.StandardInput
@@ -228,6 +229,7 @@ public bool Std.Dictionary<TKey, TValue>.Remove(TKey key)
 public bool Std.Dictionary<TKey, TValue>.Remove(TKey key, out TValue value)
 public bool Std.Dictionary<TKey, TValue>.TryAdd(TKey key, TValue value)
 public bool Std.Dictionary<TKey, TValue>.TryGetValue(TKey key, out TValue value)
+public bool Std.FailingAllocator._failed
 public bool Std.HashSet<T, TComparer>.Add(T item)
 public bool Std.HashSet<T, TComparer>.Contains(T item)
 public bool Std.HashSet<T, TComparer>.Enumerator.MoveNext()
@@ -290,6 +292,7 @@ public int Std.Dictionary<TKey, TValue, TComparer>._version
 public int Std.FailingAllocator.Allocations()
 public int Std.FailingAllocator._allocations
 public int Std.FailingAllocator._failAfter
+public int Std.FailingAllocator._failedFrameCount
 public int Std.List<T>.Enumerator._expected
 public int Std.List<T>.Enumerator._index
 public int Std.List<T>._count
@@ -318,6 +321,7 @@ public nuint Std.DebugAllocator.LiveBytes()
 public nuint Std.DebugAllocator.PeakBytes()
 public nuint Std.DebugAllocator._liveBytes
 public nuint Std.DebugAllocator._peakBytes
+public nuint Std.FailedFrames.Element
 public nuint Std.FixedBufferAllocator._capacity
 public nuint Std.FixedBufferAllocator._used
 public readonly Std.KeyValuePair<TKey, TValue> Std.Dictionary<TKey, TValue, TComparer>.Enumerator.Current { get; }
@@ -364,6 +368,7 @@ public static CDelta.Result Std.Console.WriteLine()
 public static CDelta.Result Std.Console.WriteLine(System.ReadOnlySpan<byte> value)
 public static CDelta.Result Std.Console.WriteLine(ref Std.ConsoleHandler handler)
 public static CDelta.Result Std.Fmt.Write(Std.IWriter writer, ref Std.WriterHandler handler)
+public static CDelta.Result Std.Testing.CheckAllocationFailures(System.Func<CDelta.IAllocator, CDelta.Result> test)
 public static CDelta.Result<CDelta.Void, Std.AllocError> Std.Mem.Create<T>(CDelta.IAllocator allocator, out T* value) where T : unmanaged
 public static CDelta.Result<CDelta.Void, Std.IoError> Std.Directory.CreateDirectory(string path)
 public static CDelta.Result<CDelta.Void, Std.IoError> Std.Directory.Delete(string path, bool recursive)
@@ -491,6 +496,7 @@ public struct Std.Dictionary<TKey, TValue> : interface System.IDisposable
 public struct Std.Dictionary<TKey, TValue>.Enumerator
 public struct Std.Directory.Enumerator : interface System.IDisposable
 public struct Std.DirectoryEntry
+public struct Std.FailedFrames
 public struct Std.FailingAllocator : interface CDelta.IAllocator
 public struct Std.File : interface Std.IReader, interface Std.IWriter, interface System.IDisposable
 public struct Std.FileStatus

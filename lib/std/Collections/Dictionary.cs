@@ -636,4 +636,28 @@ static unsafe class DictionaryTests
         table.Dispose();
         return default;
     }
+
+    private const int SweepEntries = 20;
+
+    private static Result GrowAndRemove(IAllocator allocator)
+    {
+        var table = new Dictionary<int, int>(allocator);
+        for (int i = 0; i < SweepEntries; i++)
+        {
+            if (table.EnsureCapacity(i + 1).IsError)
+            {
+                table.Dispose();
+                return Fail(AllocError.OutOfMemory);
+            }
+
+            _ = table.AddWithinCapacity(i, i);
+        }
+
+        _ = table.Remove(SweepEntries / 2);
+        table.Dispose();
+        return default;
+    }
+
+    [Test]
+    static Result GrowingSurvivesEveryAllocationFailure() => Testing.CheckAllocationFailures(GrowAndRemove);
 }

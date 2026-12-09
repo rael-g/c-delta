@@ -227,4 +227,24 @@ static unsafe class PathTests
         IAllocator allocator = Interface<IAllocator>.Of(ref failing);
         return Assert.Error(AllocError.OutOfMemory, Path.Combine(allocator, "abc", "def"));
     }
+
+    private static Result CombineAndFree(IAllocator allocator)
+    {
+        if (!Path.Combine(allocator, "abc", "def").TryGet(out string joined, out AllocError error))
+        {
+            return Fail(error);
+        }
+
+        allocator.Free(joined);
+        if (!Path.Combine(allocator, "abc", "/def").TryGet(out string rooted, out error))
+        {
+            return Fail(error);
+        }
+
+        allocator.Free(rooted);
+        return default;
+    }
+
+    [Test]
+    static Result CombineSurvivesEveryAllocationFailure() => Testing.CheckAllocationFailures(CombineAndFree);
 }

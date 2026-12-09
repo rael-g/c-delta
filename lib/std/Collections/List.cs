@@ -552,4 +552,28 @@ static unsafe class ListTests
             list.Add(item);
         }
     }
+
+    private const int SweepItems = 20;
+
+    private static Result GrowAndRemove(IAllocator allocator)
+    {
+        var list = new List<int>(allocator);
+        for (int i = 0; i < SweepItems; i++)
+        {
+            if (list.EnsureCapacity(i + 1).IsError)
+            {
+                list.Dispose();
+                return Fail(AllocError.OutOfMemory);
+            }
+
+            _ = list.AddWithinCapacity(i);
+        }
+
+        list.RemoveRange(0, SweepItems / 2);
+        list.Dispose();
+        return default;
+    }
+
+    [Test]
+    static Result GrowingSurvivesEveryAllocationFailure() => Testing.CheckAllocationFailures(GrowAndRemove);
 }

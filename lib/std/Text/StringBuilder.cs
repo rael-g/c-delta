@@ -554,4 +554,27 @@ static unsafe class StringBuilderTests
         var builder = new StringBuilder(Interface<IAllocator>.Of(ref failing));
         builder.Append("abc");
     }
+
+    private const int SweepWrites = 20;
+
+    private static Result WriteAndClear(IAllocator allocator)
+    {
+        var builder = new StringBuilder(allocator);
+        for (int i = 0; i < SweepWrites; i++)
+        {
+            Result written = builder.Write("sweep "u8);
+            if (written.IsError)
+            {
+                builder.Dispose();
+                return written;
+            }
+        }
+
+        builder.Clear();
+        builder.Dispose();
+        return default;
+    }
+
+    [Test]
+    static Result WritingSurvivesEveryAllocationFailure() => Testing.CheckAllocationFailures(WriteAndClear);
 }

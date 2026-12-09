@@ -1,9 +1,18 @@
 using System.Diagnostics;
+using System.Runtime.CompilerServices;
 
 namespace Std;
 
-/// <summary>An allocator that passes <c>failAfter</c> allocations and resizes to its backing and returns <c>OutOfMemory</c> from then on; frees always pass through.</summary>
-public struct FailingAllocator : IAllocator
+/// <summary>State of the implementation; not part of the contract.</summary>
+[InlineArray(DebugAllocator.Frames)]
+public struct FailedFrames
+{
+    /// <summary>State of the implementation; not part of the contract.</summary>
+    public nuint Element;
+}
+
+/// <summary>An allocator that passes <c>failAfter</c> allocations and resizes to its backing and returns <c>OutOfMemory</c> from then on, keeping the frames of the first call it failed; frees always pass through.</summary>
+public unsafe struct FailingAllocator : IAllocator
 {
     /// <summary>State of the implementation; not part of the contract.</summary>
     public IAllocator _backing;
@@ -11,6 +20,12 @@ public struct FailingAllocator : IAllocator
     public int _failAfter;
     /// <summary>State of the implementation; not part of the contract.</summary>
     public int _allocations;
+    /// <summary>State of the implementation; not part of the contract.</summary>
+    public int _failedFrameCount;
+    /// <summary>State of the implementation; not part of the contract.</summary>
+    public bool _failed;
+    /// <summary>State of the implementation; not part of the contract.</summary>
+    public FailedFrames _failedFrames;
 
     /// <summary>Makes an allocator over <c>backing</c> that fails once <c>failAfter</c> allocations have passed.</summary>
     public FailingAllocator(IAllocator backing, int failAfter)
@@ -18,6 +33,23 @@ public struct FailingAllocator : IAllocator
         _backing = backing;
         _failAfter = failAfter;
         _allocations = 0;
+        _failedFrameCount = 0;
+        _failed = false;
+    }
+
+    [StackTraceHidden]
+    private void NoteFailure()
+    {
+        if (_failed)
+        {
+            return;
+        }
+
+        _failed = true;
+        fixed (nuint* frames = &_failedFrames.Element)
+        {
+            _failedFrameCount = StackTrace.Capture(new Span<nuint>(frames, DebugAllocator.Frames));
+        }
     }
 
     /// <summary>Returns the number of allocations and resizes that passed.</summary>
@@ -29,6 +61,7 @@ public struct FailingAllocator : IAllocator
     {
         if (_allocations >= _failAfter)
         {
+            NoteFailure();
             return Fail(AllocError.OutOfMemory);
         }
 
@@ -47,6 +80,7 @@ public struct FailingAllocator : IAllocator
     {
         if (_allocations >= _failAfter)
         {
+            NoteFailure();
             return Fail(AllocError.OutOfMemory);
         }
 
@@ -126,5 +160,20 @@ static class FailingAllocatorTests
         IAllocator allocator = Interface<IAllocator>.Of(ref outer);
         Assert.Error(Fail(AllocError.OutOfMemory), allocator.Alloc(8, 8)).Try();
         return Assert.Equal(0, outer.Allocations());
+    }
+
+    [Test]
+    static Result TheFramesOfTheFirstFailedCallAreKept()
+    {
+        var failing = new FailingAllocator(Testing.Allocator(), 0);
+        IAllocator allocator = Interface<IAllocator>.Of(ref failing);
+        Assert.False(failing._failed).Try();
+        Assert.Error(Fail(AllocError.OutOfMemory), allocator.Alloc(8, 8)).Try();
+        Assert.True(failing._failed).Try();
+        int kept = failing._failedFrameCount;
+        nuint first = failing._failedFrames[0];
+        Assert.Error(Fail(AllocError.OutOfMemory), allocator.Alloc(16, 8)).Try();
+        Assert.Equal(kept, failing._failedFrameCount).Try();
+        return Assert.Equal(first, failing._failedFrames[0]);
     }
 }
