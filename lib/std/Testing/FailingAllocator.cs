@@ -2,7 +2,7 @@ using System.Diagnostics;
 
 namespace Std;
 
-/// <summary>An allocator that passes <c>failAfter</c> allocations and growing resizes to its backing and returns <c>OutOfMemory</c> from then on; frees and shrinking resizes always pass through.</summary>
+/// <summary>An allocator that passes <c>failAfter</c> allocations and resizes to its backing and returns <c>OutOfMemory</c> from then on; frees always pass through.</summary>
 public struct FailingAllocator : IAllocator
 {
     /// <summary>State of the implementation; not part of the contract.</summary>
@@ -20,7 +20,7 @@ public struct FailingAllocator : IAllocator
         _allocations = 0;
     }
 
-    /// <summary>Returns the number of allocations and growing resizes that passed.</summary>
+    /// <summary>Returns the number of allocations and resizes that passed.</summary>
     public int Allocations() => _allocations;
 
     /// <summary>Allocates from the backing, or returns <c>OutOfMemory</c> when <c>failAfter</c> allocations have passed.</summary>
@@ -41,15 +41,10 @@ public struct FailingAllocator : IAllocator
         return block;
     }
 
-    /// <summary>Resizes through the backing; a resize that grows counts as an allocation, one that does not passes through.</summary>
+    /// <summary>Resizes through the backing; every resize counts as an allocation.</summary>
     [StackTraceHidden]
     public Result<Span<byte>> Resize(Span<byte> memory, nuint size, nuint alignment)
     {
-        if (size <= (nuint)memory.Length)
-        {
-            return _backing.Resize(memory, size, alignment);
-        }
-
         if (_allocations >= _failAfter)
         {
             return Fail(AllocError.OutOfMemory);
@@ -110,15 +105,15 @@ static class FailingAllocatorTests
     }
 
     [Test]
-    static Result AShrinkingResizeAndFreePassThroughAfterTheLimit()
+    static Result AShrinkingResizeCountsAndFreePassesThroughAfterTheLimit()
     {
-        var failing = new FailingAllocator(Testing.Allocator(), 1);
+        var failing = new FailingAllocator(Testing.Allocator(), 2);
         IAllocator allocator = Interface<IAllocator>.Of(ref failing);
         Span<byte> block = Assert.Ok(allocator.Alloc(16, 8)).Try();
-        Assert.Error(Fail(AllocError.OutOfMemory), allocator.Alloc(8, 8)).Try();
         Span<byte> shrunk = Assert.Ok(allocator.Resize(block, 4, 8)).Try();
         Assert.Equal(4, shrunk.Length).Try();
-        Assert.Equal(1, failing.Allocations()).Try();
+        Assert.Equal(2, failing.Allocations()).Try();
+        Assert.Error(Fail(AllocError.OutOfMemory), allocator.Resize(shrunk, 2, 8)).Try();
         allocator.Free(shrunk);
         return default;
     }

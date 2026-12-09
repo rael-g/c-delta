@@ -225,17 +225,6 @@ public unsafe struct List<T> : IDisposable
     }
 }
 
-struct ResizeRefusingAllocator : IAllocator
-{
-    public IAllocator Backing;
-
-    public Result<Span<byte>> Alloc(nuint size, nuint alignment) => Backing.Alloc(size, alignment);
-
-    public Result<Span<byte>> Resize(Span<byte> memory, nuint size, nuint alignment) => Fail(AllocError.OutOfMemory);
-
-    public void Free(ReadOnlySpan<byte> memory) => Backing.Free(memory);
-}
-
 static unsafe class ListTests
 {
     [Test]
@@ -386,8 +375,8 @@ static unsafe class ListTests
     [Test]
     static Result TrimExcessKeepsTheMemoryWhenTheAllocatorRefuses()
     {
-        var refusing = new ResizeRefusingAllocator { Backing = Testing.Allocator() };
-        var list = new List<int>(Interface<IAllocator>.Of(ref refusing));
+        var failing = new FailingAllocator(Testing.Allocator(), 1);
+        var list = new List<int>(Interface<IAllocator>.Of(ref failing));
         list.AddRange([1, 2, 3]);
         int capacity = list.Capacity();
         list.TrimExcess();
