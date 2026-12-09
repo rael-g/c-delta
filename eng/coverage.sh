@@ -40,6 +40,8 @@ coverage_json="$report/cdelta/kcov-merged/coverage.json"
 compiler_line="$(grep -m1 'Line coverage' "$report/compiler/Summary.txt" | sed 's/^ *//; s/^Line coverage: //')"
 cdelta_line="$(grep -o '"percent_covered": "[0-9.]*"' "$coverage_json" | tail -n1 | grep -o '[0-9.]*"$' | tr -d '"')"
 
+files="$(grep -o '"file": "[^"]*"[^}]*' "$coverage_json" | sed -E 's/"file": "([^"]*)".*"covered_lines": "([0-9]+)", "total_lines": "([0-9]+)".*/\1 \2 \3/')"
+
 {
     echo "compiler: $compiler_line"
     echo "cdelta: ${cdelta_line}%"
@@ -48,7 +50,7 @@ cdelta_line="$(grep -o '"percent_covered": "[0-9.]*"' "$coverage_json" | tail -n
     awk 'NR > 20 && /^[A-Za-z]/ { printf "  %-40s %s\n", $1, $2 }' "$report/compiler/Summary.txt"
     echo
     echo "cdelta namespaces"
-    grep -o '"file": "[^"]*"[^}]*' "$coverage_json" | sed -E 's/"file": "([^"]*)".*"covered_lines": "([0-9]+)", "total_lines": "([0-9]+)".*/\1 \2 \3/' |
+    echo "$files" |
         LC_ALL=C awk '
             {
                 path = $1
@@ -63,3 +65,33 @@ cdelta_line="$(grep -o '"percent_covered": "[0-9.]*"' "$coverage_json" | tail -n
             END { for (name in total) printf "  %-40s %5.1f%%\n", name, 100 * covered[name] / total[name] }' | sort
 } > "$report/summary.txt"
 cat "$report/summary.txt"
+
+if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
+    { echo '```'; cat "$report/summary.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+fi
+
+floor_file="$root/eng/coverage-floor.txt"
+parts="$report/parts.txt"
+{
+    echo "compiler ${compiler_line%%%*}"
+    echo "$files" | LC_ALL=C awk '
+        /\/lib\/std\// { covered["Std"] += $2; total["Std"] += $3; next }
+        /\/packages\// { name = $1; sub(/.*\/packages\//, "", name); sub(/\/.*/, "", name); covered[name] += $2; total[name] += $3 }
+        END { for (name in total) printf "%s %.1f\n", name, int(1000 * covered[name] / total[name]) / 10 }' | sort
+} > "$parts"
+
+touch "$floor_file"
+LC_ALL=C awk '
+    NR == FNR { floor[$1] = $2; next }
+    {
+        part = $1; figure = $2
+        if (!(part in floor)) { floor[part] = figure; print "floor " part " set to " figure "%" > "/dev/stderr" }
+        else if (figure + 0 < floor[part] + 0) { print "coverage of " part " fell to " figure "% below its floor of " floor[part] "%" > "/dev/stderr"; failed = 1 }
+        else if (figure + 0 > floor[part] + 0) { print "floor " part " raised from " floor[part] "% to " figure "%" > "/dev/stderr"; floor[part] = figure }
+    }
+    END {
+        for (part in floor) printf "%s %s\n", part, floor[part] > "'"$floor_file"'.new"
+        exit failed
+    }' "$floor_file" "$parts" || { rm -f "$floor_file.new"; exit 1; }
+LC_ALL=C sort "$floor_file.new" > "$floor_file"
+rm -f "$floor_file.new"

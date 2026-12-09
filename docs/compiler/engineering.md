@@ -258,6 +258,8 @@ level runs the script, and writes the short report to the summary of the run.
   The programs are linked without position independence, because `kcov` loses the whole line
   table of a position independent program in a share of the runs; each test of a package writes to
   its own output directory and one merge combines them, so the figures repeat from run to run.
+  The parts of the floor are the compiler, the Std and each other package, as line percentages
+  truncated to a tenth; the report goes to the summary of the hosted run.
 
 The report gives, besides the totals, a table per module: per project of the compiler, and per
 namespace of each package of CΔ code, so the least tested area is visible at a glance.

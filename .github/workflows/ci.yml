@@ -37,6 +37,9 @@ jobs:
       - name: Run CI
         run: bash eng/ci.sh --full
 
+      - name: Measure coverage
+        run: bash eng/coverage.sh
+
   host:
     strategy:
       fail-fast: false

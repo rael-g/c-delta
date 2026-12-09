@@ -1,0 +1,3 @@
+CDelta.Testing.Substitutes 73.6
+Std 91.3
+compiler 77.2
