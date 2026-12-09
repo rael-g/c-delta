@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime.CompilerServices;
 
 namespace Std;
 
@@ -480,6 +481,90 @@ public unsafe struct ArenaAllocator : IAllocator, IDisposable
     public void Dispose() => Reset();
 
     private static nuint Offset(ArenaBlock* block, nuint alignment) => Raw.AlignUp((nuint)block + block->Used, alignment) - (nuint)block;
+}
+
+/// <summary>An allocator that frees everything allocated at once, by <c>Reset</c> or <c>Dispose</c>.</summary>
+public interface IArena : IAllocator, IDisposable
+{
+    /// <summary>Frees everything allocated and keeps the arena ready for more.</summary>
+    void Reset();
+}
+
+internal unsafe struct HeapArena : IArena
+{
+    public ArenaAllocator _arena;
+    public void* _first;
+    public nuint _used;
+
+    public Result<Span<byte>> Alloc(nuint size, nuint alignment) => _arena.Alloc(size, alignment);
+
+    public Result<Span<byte>> Resize(Span<byte> memory, nuint size, nuint alignment) => _arena.Resize(memory, size, alignment);
+
+    public void Free(ReadOnlySpan<byte> memory)
+    {
+    }
+
+    public void Reset()
+    {
+        ArenaBlock* block = (ArenaBlock*)_arena._newest;
+        while (block != (ArenaBlock*)_first)
+        {
+            ArenaBlock* previous = block->Previous;
+            _arena._backing.Free(Raw.Bytes((byte*)block, block->Length));
+            block = previous;
+        }
+
+        _arena._newest = _first;
+        ((ArenaBlock*)_first)->Used = _used;
+    }
+
+    public void Dispose()
+    {
+        Reset();
+        IAllocator backing = _arena._backing;
+        ArenaBlock* first = (ArenaBlock*)_first;
+        backing.Free(Raw.Bytes((byte*)first, first->Length));
+    }
+}
+
+internal static class HeapStatics
+{
+    public static CAllocator _c;
+    public static PageAllocator _page;
+}
+
+/// <summary>The general-purpose allocators as interface values, and the arena that needs no variable to hold it.</summary>
+public static unsafe class Heap
+{
+    private const int FirstBlock = 4096;
+    private const int BlockAlignment = 16;
+
+    /// <summary>Returns the allocator of the C library, valid for the whole program.</summary>
+    public static IAllocator C() => Interface<IAllocator>.Of(ref HeapStatics._c);
+
+    /// <summary>Returns the allocator that maps whole pages from the operating system, valid for the whole program.</summary>
+    public static IAllocator Page() => Interface<IAllocator>.Of(ref HeapStatics._page);
+
+    /// <summary>Returns an arena over <c>backing</c> whose state is at the start of its first block, which it takes at once and panics with <c>out of memory</c> when <c>backing</c> has none.</summary>
+    public static IArena Arena(IAllocator backing)
+    {
+        if (!backing.Alloc(FirstBlock, BlockAlignment).TryGet(out Span<byte> bytes, out Error _))
+        {
+            throw Panic("out of memory"u8);
+        }
+
+        ArenaBlock* block = (ArenaBlock*)Raw.Start(bytes);
+        nuint stateOffset = Raw.AlignUp((nuint)sizeof(ArenaBlock), BlockAlignment);
+        ref HeapArena state = ref Unsafe.AsRef<HeapArena>((byte*)block + stateOffset);
+        block->Previous = null;
+        block->Length = FirstBlock;
+        block->Used = stateOffset + (nuint)Unsafe.SizeOf<HeapArena>();
+        state._arena = new ArenaAllocator(backing);
+        state._arena._newest = block;
+        state._first = block;
+        state._used = block->Used;
+        return Interface<IArena>.Of(ref state);
+    }
 }
 
 internal unsafe struct DebugBlock
@@ -1160,6 +1245,80 @@ static unsafe class HeapTests
         debug.Free(block);
         block[3] = 1;
         debug.Dispose();
+    }
+
+    private static int Fill(IAllocator allocator, int blocks, nuint size)
+    {
+        int made = 0;
+        for (int i = 0; i < blocks; i++)
+        {
+            if (allocator.Alloc(size, 8).IsError)
+            {
+                return made;
+            }
+
+            made++;
+        }
+
+        return made;
+    }
+
+    private static int UseArenaInAScope()
+    {
+        using IArena memory = Heap.Arena(Testing.Allocator());
+        return Fill(memory, 20, 1000);
+    }
+
+    [Test]
+    static Result HeapCAndPageGiveWorkingAllocators()
+    {
+        Span<byte> fromC = Assert.Ok(Heap.C().Alloc(32, 8)).Try();
+        Assert.Equal(32, fromC.Length).Try();
+        Heap.C().Free(fromC);
+        Span<byte> fromPage = Assert.Ok(Heap.Page().Alloc(32, 8)).Try();
+        Assert.Equal(32, fromPage.Length).Try();
+        Heap.Page().Free(fromPage);
+        return default;
+    }
+
+    [Test]
+    static Result ArenaGivesEverythingBackOnDispose()
+    {
+        IArena arena = Heap.Arena(Testing.Allocator());
+        Assert.Equal(1, TestScope._allocator.LiveCount()).Try();
+        Assert.Equal(30, Fill(arena, 30, 1000)).Try();
+        Assert.True(TestScope._allocator.LiveCount() > 1).Try();
+        arena.Dispose();
+        return Assert.Equal(0, TestScope._allocator.LiveCount());
+    }
+
+    [Test]
+    static Result ArenaResetKeepsOnlyItsFirstBlock()
+    {
+        IArena arena = Heap.Arena(Testing.Allocator());
+        Fill(arena, 30, 1000);
+        arena.Reset();
+        Assert.Equal(1, TestScope._allocator.LiveCount()).Try();
+        Assert.Equal(3, Fill(arena, 3, 100)).Try();
+        arena.Reset();
+        Assert.Equal(1, TestScope._allocator.LiveCount()).Try();
+        arena.Dispose();
+        return Assert.Equal(0, TestScope._allocator.LiveCount());
+    }
+
+    [Test]
+    static Result ArenaUsedWithUsingNeedsNoVariable()
+    {
+        Assert.Equal(20, UseArenaInAScope()).Try();
+        return Assert.Equal(0, TestScope._allocator.LiveCount());
+    }
+
+    [Test(Panics = "out of memory")]
+    static void ArenaPanicsWhenTheBackingHasNoFirstBlock()
+    {
+        byte* storage = stackalloc byte[16];
+        var backing = new TestAllocator(storage, 16);
+        _ = Heap.Arena(Interface<IAllocator>.Of(ref backing));
     }
 
     [Test(Panics = "alignment is not a power of two")]

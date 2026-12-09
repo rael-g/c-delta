@@ -296,6 +296,7 @@ public int Std._FmtSink.CharacterCount
 public int Std._FmtSink._used
 public int* Std.Dictionary<TKey, TValue, TComparer>.Enumerator._current
 public int* Std.List<T>.Enumerator._current
+public interface Std.IArena : interface CDelta.IAllocator, interface System.IDisposable
 public interface Std.IFormattable
 public interface Std.IReader
 public interface Std.IWriter
@@ -329,6 +330,8 @@ public ref TValue Std.Dictionary<TKey, TValue, TComparer>.GetValueRefOrAddDefaul
 public ref TValue Std.Dictionary<TKey, TValue, TComparer>.GetValueRefOrNullRef(TKey key)
 public ref TValue Std.Dictionary<TKey, TValue>.GetValueRefOrAddDefault(TKey key, out bool exists)
 public ref TValue Std.Dictionary<TKey, TValue>.GetValueRefOrNullRef(TKey key)
+public static CDelta.IAllocator Std.Heap.C()
+public static CDelta.IAllocator Std.Heap.Page()
 public static CDelta.IAllocator Std.Testing.Allocator()
 public static CDelta.Result Std.Assert.Equal<T>(T expected, T actual)
 public static CDelta.Result Std.Assert.Error(CDelta.Error expected, CDelta.Result result)
@@ -387,6 +390,7 @@ public static Std.CString.implicit operator Std.CString(string constant)
 public static Std.File Std.Console.OpenStandardError()
 public static Std.File Std.Console.OpenStandardInput()
 public static Std.File Std.Console.OpenStandardOutput()
+public static Std.IArena Std.Heap.Arena(CDelta.IAllocator backing)
 public static Std._FmtSink Std._FmtSink.Counter()
 public static Std._FmtSink Std._FmtSink.ToAllocator(CDelta.IAllocator allocator, int literalLength, int formattedCount)
 public static Std._FmtSink Std._FmtSink.ToBuffer(System.Span<byte> buffer)
@@ -412,6 +416,7 @@ public static class Std.Debug
 public static class Std.Directory
 public static class Std.Environment
 public static class Std.Fmt
+public static class Std.Heap
 public static class Std.Mem
 public static class Std.Path
 public static class Std.Testing
@@ -532,3 +537,4 @@ public void Std._FmtSink.Repeat(byte value, int count)
 public void* Std.ArenaAllocator._newest
 public void* Std.DebugAllocator._newest
 public void* Std.Directory.Enumerator._stream
+void Std.IArena.Reset()
