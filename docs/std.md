@@ -232,6 +232,12 @@ pass.
 ```csharp
 public struct PageAllocator : IAllocator { }
 public struct CAllocator : IAllocator { }
+public struct GeneralAllocator : IAllocator, IDisposable
+{
+    public GeneralAllocator();
+    public GeneralAllocator(Span<byte> region);
+    public void Dispose();
+}
 public interface IArena : IAllocator, IDisposable
 {
     void Reset();
@@ -240,6 +246,7 @@ public static class Heap
 {
     public static IAllocator C();
     public static IAllocator Page();
+    public static IAllocator General();
     public static IArena Arena(IAllocator backing);
 }
 public struct FixedBufferAllocator : IAllocator
@@ -270,7 +277,10 @@ variable to anchor it: `using IArena memory = Heap.Arena(Heap.C());` is a whole 
 is passed wherever an `IAllocator` is asked for. Its `Dispose` gives every block, the first
 included, back to `backing`; it panics with `out of memory` when `backing` has none for the first
 block. `FixedBufferAllocator` and `ArenaAllocator` free nothing until `Reset` or `Dispose`, which
-free everything at once. `DebugAllocator` is [below](#debug-allocator), and `VirtualArenaAllocator`
+free everything at once. `Heap.General()` is an interface value over one static
+`GeneralAllocator` taking its pages from the OS, the allocator the std recommends when nothing
+asks for another ([below](#general-allocator)); `Heap.C()` is for memory that C allocates or
+frees. `DebugAllocator` is [below](#debug-allocator), and `VirtualArenaAllocator`
 [below](#virtual-arena).
 
 `PageAllocator` maps whole pages of the size the OS reports at run time (`sysconf(_SC_PAGESIZE)`,
@@ -1066,6 +1076,42 @@ The Unicode tables of `Std.Text` (general category, case mapping, display width)
 `static readonly` data that comptime computes from the Unicode data files in `lib/std/Unicode/`,
 `UnicodeData.txt` and `EastAsianWidth.txt` of the Unicode version of the .NET the frontend targets,
 kept with the Unicode license file, read with `Embed`, under a raised `[ComptimeQuota]` (D022).
+
+### General allocator
+
+`GeneralAllocator` is the general purpose allocator of the std, written in CΔ, with the same
+behavior on every target. It takes memory in segments of 4 MiB aligned to their size, from the OS
+(`mmap`, `VirtualAlloc`) or, with `GeneralAllocator(region)`, from a region the program gives, which
+is how it runs on a freestanding target.
+
+- A segment holds pages of one kind: 64 KiB pages for blocks up to 8 KiB, 512 KiB pages for blocks
+  up to 64 KiB, 4 MiB pages for blocks up to 1 MiB. A larger block has a segment of its own, sized
+  to it.
+- A page holds blocks of one size class. There are 8 classes of word steps up to 64 bytes, then
+  four for each power of two, so a block wastes at most an eighth of its size. A block of up to
+  64 KiB whose size is a multiple of the alignment asked for is aligned by its place in the page;
+  a larger alignment takes the class above the size that leaves room for it.
+- Each page keeps three lists of free blocks, their links stored in the blocks: `free`, from which
+  `Alloc` takes; `local`, onto which `Free` puts; and `remote`, for blocks freed by another thread.
+  `Alloc` pops `free`, and only when it is empty moves `local` and `remote` to it or looks for
+  another page, so the common `Alloc` and `Free` are a pop and a push.
+- A fresh page links its blocks lazily, at most 4 KiB of them at a time, so memory never used is
+  never touched.
+- `Free` finds the segment by masking the block's address, and the page by the block's offset in
+  the segment. The span's length gives the size class, so a free of a different size is caught in
+  safe builds, and a span larger than 1 MiB frees its own segment without a lookup.
+- `Resize` keeps the block when the new size fits its class, and otherwise allocates, copies and
+  frees. A segment of its own grows or shrinks in place where the OS allows.
+- A page left with no live block is kept for a few slow paths, in case the program allocates again,
+  and then given back: its memory is released to the OS (`madvise`, `MEM_RESET`) and its range kept
+  for the next page. A segment with no page in use is returned, except one kept for reuse.
+- All state is in the `GeneralAllocator` value, its heap: one queue of pages per class and a table
+  from small sizes to a page with free blocks. Each page and segment names the heap that owns it.
+
+It is single-threaded until [Concurrency](roadmap.md#later): sharing one between threads is illegal
+behavior. With Concurrency each thread gets a heap of its own, `remote` becomes the list another
+thread pushes onto atomically, and a segment whose thread ended is taken over by the next heap
+that needs one; the layout above does not change. `Dispose` returns every segment to its source.
 
 ### Debug allocator
 
