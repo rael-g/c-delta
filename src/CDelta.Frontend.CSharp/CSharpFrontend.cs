@@ -958,6 +958,28 @@ public sealed partial class CSharpFrontend : IBodyProvider
         }
     }
 
+    private readonly HashSet<INamedTypeSymbol> _closedImpls = new(SymbolEqualityComparer.Default);
+
+    public void EnsureClosedImpls(ITypeSymbol concrete)
+    {
+        if (concrete is INamedTypeSymbol { IsGenericType: true, TypeKind: Microsoft.CodeAnalysis.TypeKind.Struct } named
+            && !named.IsUnboundGenericType
+            && !MentionsTypeParameter(named)
+            && _closedImpls.Add(named))
+        {
+            DeclareImpls(named, default);
+        }
+    }
+
+    private static bool MentionsTypeParameter(ITypeSymbol type) => type switch
+    {
+        ITypeParameterSymbol => true,
+        INamedTypeSymbol named => named.TypeArguments.Any(MentionsTypeParameter),
+        IArrayTypeSymbol array => MentionsTypeParameter(array.ElementType),
+        IPointerTypeSymbol pointer => MentionsTypeParameter(pointer.PointedAtType),
+        _ => false,
+    };
+
     private void DeclareImpls(INamedTypeSymbol type, StructId id)
     {
         Location location = type.Locations.FirstOrDefault() ?? Location.None;

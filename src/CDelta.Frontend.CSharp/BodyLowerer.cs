@@ -2273,6 +2273,7 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
         }
 
         frontend.Primitives.Ensure(concrete);
+        frontend.EnsureClosedImpls(concrete);
         TypeId type = frontend.Types.Map(concrete, location);
         int impl = _module.Impls.FindIndex(candidate => candidate.Type == type && candidate.Interface == interfaceType);
         if (impl < 0)
