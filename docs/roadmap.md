@@ -289,7 +289,7 @@ and pass their runtime checks, and `cdc project --check` passes against their su
   [interface values](language/generics-interfaces-delegates.md#2-as-a-value-dynamic-dispatch) to an
   interface their interface extends.
 - What the engine's projection needs: `ann.default` only on trailing parameters (`CD6022`), a
-  `const` pointer to a plain struct as `in T`, tables of the form `self` with data fields, and
+  `const` pointer to a plain struct as `in T`, structs of slots and data as structs with a method per slot, and
   constant arrays of a header as spans ([compiler/projection.md](compiler/projection.md))
   (D296, D297, D298, D299).
 - Releases: the release workflow of

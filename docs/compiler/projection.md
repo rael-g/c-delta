@@ -57,6 +57,20 @@ it is bound, checked and lowered with the package.
 An owner struct is the only place a raw pointer is public, as `Handle`, so code can still reach the
 raw import with it.
 
+### Structs with function pointers
+
+A struct without `ann.table` that has function pointer fields beside data fields is projected as
+a struct: its data fields by the rules of any struct, and each function pointer field as a field
+of its function pointer type, which C code fills and a CΔ function may fill. A function pointer
+field with a parameter that is a pointer to the struct itself also gives an extension method on
+`ref` of the struct, named as a function would be, that passes the struct's address for that
+parameter and projects its other parameters and its return by [Parameters](#parameters) and
+[Status](#status); one it would refuse is listed as refused, and the field stays.
+
+```csharp
+public static Result<long, StreamError> Seek(this ref Stream stream, long offset, Whence whence);
+```
+
 ### Status
 
 A status type is the enum named by `type`, or, when `type` is a string, the integer constants that
@@ -104,8 +118,10 @@ The delegate of a callback is `public delegate R <Name>(...)`, named after the c
 or `<Function><Parameter>` when it has none, with its parameters projected by the same table and
 named `arg<position>`, since a function pointer type has no parameter names. With
 `ann.stop(when)` it returns `bool`, `true` to continue, and the trampoline returns what `when` asks
-for to stop. A function pointer with no `ann.context`, or a callback with a parameter or return
-that would project to a raw pointer, is refused as `raw pointer`.
+for to stop. A parameter of a callback that is a pointer to a struct that is not an owner, a table, a text or a
+sequence, with no `ann.optional`, is `ref T`, or `in T` for a `const` pointee, valid during the
+call. A function pointer with no `ann.context`, or a callback with a parameter or return that would
+project to a raw pointer, is refused as `raw pointer`.
 
 ### Tables
 
@@ -124,15 +140,9 @@ which the slot finds its object, its other parameters and its return projected b
 a slot follows every rule of [Parameters](#parameters) and [Status](#status), and a parameter or a
 return that is a table of any form is `Interface<I<Name>>`. A parameter has the name its
 declarator gives it, `arg<position>` when the declarator gives none. A field with `ann.hidden`,
-`ann.context` or the table's `size` is not projected. A table with a slot that lacks the parameter
-its form names is refused as `ann.table`.
-
-A table of the form `self` may have data fields, fields that are not function pointers. Each one
-not hidden is read with an extension method of `Interface<I<Name>>` named after the field and
-written with `Set<Field>(value)`, both in place through the pointer to the struct, the field
-projected as a field of any struct. Such a table is projected for calling the slots C fills, with
-no `Of`, and the surface lists it as `no implementation`. A table of the forms `context` or
-`object` with a data field is refused as `ann.table`.
+`ann.context` or the table's `size` is not projected. A table with another field that is not a
+function pointer, or with a slot that lacks the parameter its form names, is refused as
+`ann.table`.
 
 A slot a function would refuse, as one that returns a raw pointer, is left out of the interface
 and listed as refused, and the table is then projected for calling the slots C fills, with no
