@@ -22,6 +22,8 @@ public sealed class ProjectionAnalysis(Module module, ProjectionOptions options,
 
     public List<Refusal> Refusals { get; } = [];
 
+    public List<MisplacedDefault> MisplacedDefaults { get; } = [];
+
     public List<string> Enums { get; } = [];
 
     public List<ProjectionConstant> Constants { get; } = [];

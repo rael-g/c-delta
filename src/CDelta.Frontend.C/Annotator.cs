@@ -37,7 +37,7 @@ internal sealed class Annotator(ModuleBuilder builder, DiagnosticBag diagnostics
 
     private readonly record struct Place(PlaceKind Kind, int Index, int Member);
 
-    private sealed record Applied(string Name, List<(string? Name, ConstId Value)> Arguments, bool Manifest, bool Derived);
+    private sealed record Applied(string Name, List<(string? Name, ConstId Value)> Arguments, bool Manifest, bool Derived, Location Where = default);
 
     private const char CallbackSeparator = '.';
     private const string CallbackMark = "cb";
@@ -49,7 +49,10 @@ internal sealed class Annotator(ModuleBuilder builder, DiagnosticBag diagnostics
     private const string TableContext = "context";
     private const string TableObject = "object";
 
+    private const string DefaultAnnotation = AnnotationVocabulary.Namespace + "default";
+
     private readonly Dictionary<Place, List<Applied>> _applied = [];
+    private readonly List<AnnotationSite> _sites = [];
     private readonly HashSet<(string, int, int, string)> _reported = [];
     private Dictionary<string, (TypeId Type, Int128 Value)>? _members;
 
@@ -57,6 +60,8 @@ internal sealed class Annotator(ModuleBuilder builder, DiagnosticBag diagnostics
     private List<string>? _siblingNames;
 
     private Module Module => builder.Module;
+
+    public IReadOnlyList<AnnotationSite> Sites => _sites;
 
     public void Apply(PendingAnnotations pending)
     {
@@ -108,6 +113,7 @@ internal sealed class Annotator(ModuleBuilder builder, DiagnosticBag diagnostics
             foreach (Applied item in list)
             {
                 added.Add((item.Name, TypeId.None, item.Arguments));
+                RecordSite(place, item);
             }
 
             Write(place, added);
@@ -229,7 +235,7 @@ internal sealed class Annotator(ModuleBuilder builder, DiagnosticBag diagnostics
         }
 
         list.RemoveAll(item => item.Name == stored);
-        list.Add(new Applied(stored, arguments, pending.Manifest, pending.Derived));
+        list.Add(new Applied(stored, arguments, pending.Manifest, pending.Derived, pending.Where));
     }
 
     private bool ApplyTable(PendingAnnotation pending, Place place, List<(string? Name, ConstId Value)> arguments)
@@ -685,6 +691,21 @@ internal sealed class Annotator(ModuleBuilder builder, DiagnosticBag diagnostics
         }
 
         return _members;
+    }
+
+    private void RecordSite(Place place, Applied item)
+    {
+        Module module = Module;
+        if (place.Kind == PlaceKind.Parameter && item.Name == DefaultAnnotation)
+        {
+            _sites.Add(new AnnotationSite(module.Text(module.Functions[place.Index].Key), string.Empty, place.Member, item.Name, item.Where));
+        }
+        else if (place.Kind == PlaceKind.Field && item.Name.StartsWith(AnnotationVocabulary.Namespace + CallbackMark, StringComparison.Ordinal) && item.Name.EndsWith(".default", StringComparison.Ordinal))
+        {
+            string index = item.Name[(AnnotationVocabulary.Namespace.Length + CallbackMark.Length)..item.Name.IndexOf('.', AnnotationVocabulary.Namespace.Length)];
+            StructDecl declaration = module.Structs[place.Index];
+            _sites.Add(new AnnotationSite(module.Text(declaration.Key), module.Text(module.Fields[declaration.Fields.Start + place.Member].Name), int.Parse(index, CultureInfo.InvariantCulture), item.Name, item.Where));
+        }
     }
 
     private void Write(Place place, List<(string Name, TypeId Type, IReadOnlyList<(string? Name, ConstId Value)> Arguments)> added)

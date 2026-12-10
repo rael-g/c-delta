@@ -87,6 +87,15 @@ public sealed class AnalysisTests
     }
 
     [Fact]
+    public void ADefaultFollowedByAProjectedParameterWithoutOneIsMisplaced()
+    {
+        ProjectionAnalysis analysis = Fixtures.Mixes.Analyze(Fixtures.Mixes.Import());
+        Assert.Equal(
+            [new MisplacedDefault("mix", string.Empty, 0, "count"), new MisplacedDefault("mix_counted", string.Empty, 0, "items"), new MisplacedDefault("mix_view", "scale", 1, "count")],
+            analysis.MisplacedDefaults.OrderBy(m => m.Owner, StringComparer.Ordinal));
+    }
+
+    [Fact]
     public void ReadsTheCallbacksAndTheirContexts()
     {
         ProjectionAnalysis analysis = Fixtures.Forms.Analyze(Fixtures.Forms.Import());

@@ -46,7 +46,9 @@ public static class ProjectionAnalyzer
             FindTableFields();
             foreach (string key in _functionKeys)
             {
-                analysis.Functions.Add(Shape(module.Functions[module.FunctionsByKey[key].Index], key));
+                FunctionShape shape = Shape(module.Functions[module.FunctionsByKey[key].Index], key);
+                analysis.Functions.Add(shape);
+                FindMisplacedDefaults(shape, key, string.Empty);
             }
 
             FinishStatusTypes();
@@ -450,6 +452,8 @@ public static class ProjectionAnalyzer
                 return null;
             }
 
+            FindMisplacedDefaults(shape, table.Key, name);
+
             return new SlotShape
             {
                 Field = name,
@@ -460,6 +464,46 @@ public static class ProjectionAnalyzer
                 Shape = shape,
                 ReverseRefusal = ReverseRefusal(shape),
             };
+        }
+
+        private void FindMisplacedDefaults(FunctionShape shape, string owner, string field)
+        {
+            if (!shape.IsProjected || shape.Release)
+            {
+                return;
+            }
+
+            int outs = 0;
+            foreach (ParamShape item in shape.Params)
+            {
+                outs += item.Role == ParamRole.Out ? 1 : 0;
+            }
+
+            bool folded = shape.Return == ReturnRole.Status && shape.Successes.Count == 1 && !shape.StatusNonNegative && outs == 1 && shape.EnumerateCount < 0;
+            int defaulted = -1;
+            foreach (ParamShape item in shape.Params)
+            {
+                bool visible = item.Role switch
+                {
+                    ParamRole.Receiver or ParamRole.Count or ParamRole.Written or ParamRole.Context or ParamRole.TableContext or ParamRole.Object or ParamRole.Dropped => false,
+                    ParamRole.Out => !folded,
+                    _ => true,
+                };
+                if (!visible)
+                {
+                    continue;
+                }
+
+                if (item.Default is not null && item.Role == ParamRole.Plain)
+                {
+                    defaulted = item.Index;
+                }
+                else if (defaulted >= 0)
+                {
+                    analysis.MisplacedDefaults.Add(new MisplacedDefault(owner, field, defaulted, item.Name));
+                    return;
+                }
+            }
         }
 
         private string ReverseRefusal(FunctionShape shape)

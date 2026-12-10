@@ -296,5 +296,21 @@ internal static class Fixtures
         "# default policy",
         [Path.Combine(GoldenFile.RepositoryRoot(), "tests", "CDelta.Projection.Tests", "Headers")]);
 
+    public static readonly Fixture Mixes = new(
+        "mixes",
+        "Mixes",
+        ["mixes.h"],
+        [],
+        """
+        mix.weight ann.default(value: 0.5)
+        mix_trailing.weight ann.default(value: 0.5)
+        mix_counted.weight ann.default(value: 0.5)
+        mix_counted.items ann.sequence(count: count)
+        mix_view ann.table(self: self)
+        mix_view.scale.factor ann.default(value: 2.0)
+        """,
+        "prefix mix_",
+        [Path.Combine(GoldenFile.RepositoryRoot(), "tests", "CDelta.Projection.Tests", "Headers")]);
+
     public static readonly Fixture[] All = [Zlib, Sqlite, Vulkan, Forms, Mapped, Tables, Slots, KernelEngine, Stores, Scopes, Blends];
 }

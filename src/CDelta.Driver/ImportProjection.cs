@@ -85,6 +85,17 @@ internal static class ImportProjection
             }
 
             ProjectionAnalysis analysis = ProjectionAnalyzer.Analyze(read.Module, constants, options, declaration.Project!, declaration.Only);
+            if (analysis.MisplacedDefaults.Count > 0)
+            {
+                foreach (MisplacedDefault misplaced in analysis.MisplacedDefaults)
+                {
+                    AnnotationSite? site = read.Sites?.FirstOrDefault(s => s.Owner == misplaced.Owner && s.Field == misplaced.Field && s.Parameter == misplaced.Parameter);
+                    diagnostics.Add(DiagnosticCode.CD6022, site?.Where ?? new Location(declaration.SourcePath, 0, 0), new Note(null, "ann.default on a parameter of " + misplaced.Owner + (misplaced.Field.Length > 0 ? "." + misplaced.Field : string.Empty) + " is followed by the parameter " + misplaced.Following + " without one"));
+                }
+
+                return false;
+            }
+
             string raw = declaration.Namespace.Length > 0 ? declaration.Namespace + "." + declaration.ClassName : declaration.ClassName;
             ProjectionOutput output = ProjectionWriter.Write(analysis, new ProjectionWriterOptions(raw, declaration.IsPublic ? ProjectionAccessibility.Public : ProjectionAccessibility.Internal));
             written[declaration.Project + SourceExtension] = output.Source;
