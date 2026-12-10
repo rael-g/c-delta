@@ -94,9 +94,10 @@ of its error enum; it stays a constant of `Api`.
 | `ann.text` alone | `CString`; a constant `string` converts to it, a run-time one through `ToCString` ([../std.md](../std.md#stdc)) |
 | `ann.optional` owner or text | `T?`, null passed when absent |
 | `ann.bool`, `ann.enum(type)`, `ann.flags(type)` | `bool`, that enum, that enum |
-| `ann.default(value)` | the same type with the default argument `value` |
+| `ann.default(value)` | the same type with the default argument `value`; followed by a projected parameter without one, `CD6022` on the annotation |
 | a function pointer with `ann.context(scope: call)` on another parameter | a delegate parameter; the projection passes a static trampoline as the callback and the delegate's address, on the caller's frame, as the context; the context parameter leaves the signature |
 | a struct whose type has `ann.tag(value)`, by `const` pointer | `in T`; the projection passes a copy whose `tag` field, the one named by the struct's own `ann.chain`, holds `value`; without `ann.chain` the declaration is refused as `ann.tag` |
+| a struct that is not an owner, a table, a text or a sequence, by `const` pointer, with no `ann.optional` and no `ann.kept` | `in T`, its address passed, never null |
 | `ann.default(value)` on a parameter that has no projection | none: the parameter leaves the signature and the call passes `value` |
 
 The delegate of a callback is `public delegate R <Name>(...)`, named after the callback's typedef,
@@ -123,9 +124,15 @@ which the slot finds its object, its other parameters and its return projected b
 a slot follows every rule of [Parameters](#parameters) and [Status](#status), and a parameter or a
 return that is a table of any form is `Interface<I<Name>>`. A parameter has the name its
 declarator gives it, `arg<position>` when the declarator gives none. A field with `ann.hidden`,
-`ann.context` or the table's `size` is not projected. A table with another field that is not a
-function pointer, or with a slot that lacks the parameter its form names, is refused as
-`ann.table`.
+`ann.context` or the table's `size` is not projected. A table with a slot that lacks the parameter
+its form names is refused as `ann.table`.
+
+A table of the form `self` may have data fields, fields that are not function pointers. Each one
+not hidden is read with an extension method of `Interface<I<Name>>` named after the field and
+written with `Set<Field>(value)`, both in place through the pointer to the struct, the field
+projected as a field of any struct. Such a table is projected for calling the slots C fills, with
+no `Of`, and the surface lists it as `no implementation`. A table of the forms `context` or
+`object` with a data field is refused as `ann.table`.
 
 A slot a function would refuse, as one that returns a raw pointer, is left out of the interface
 and listed as refused, and the table is then projected for calling the slots C fills, with no
@@ -204,7 +211,8 @@ two spaces, each as its name, its parameters as C# and `->` its return; enum mem
 constants of `Api` as `Name = value`; a delegate's one member as `Invoke`; the `Dispose` extension
 of an `ann.owner` struct under `class Api`, at the struct's key, as
 `Dispose(this <Struct> value) -> void`. Types are sorted by name and members by IR key, then a line
-`skip <key>: <reason>` follows per refusal, sorted by key. `cdc project --surface` writes it, and
+`skip <key>: <reason>` follows per refusal, sorted by key. Every declaration the import projects is
+either in the surface or on a `skip` line. `cdc project --surface` writes it, and
 `cdc project --check` fails when the build's surface differs from the committed one, printing the
 difference.
 

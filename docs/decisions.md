@@ -1364,6 +1364,41 @@ structure laid out for the heap per thread and the free from another thread that
 Concurrency, so that step adds and rewrites nothing. It is accepted against `Heap.C()` on glibc,
 musl and Windows by a benchmark kept in the repository.
 
+**D296. A default argument of a projection is a trailing one.** A C parameter list may give a
+value a caller has no reason to choose to a parameter followed by one that has none, and C# allows
+a default argument only after the last required parameter. Moving parameters would break the order
+C defines and the reader expects, and dropping the default would hide an annotation someone wrote.
+So `ann.default` on a parameter followed by a projected parameter without one is `CD6022` on the
+annotation, and the manifest says which it means: a default on every parameter after it, or none.
+
+**D297. A `const` pointer to a plain struct is `in T`.** Most functions of a C library that take a
+struct take a pointer to one they only read during the call, a descriptor or a set of options, and
+refusing each as a raw pointer left whole APIs raw. A `const` pointer to a struct that is not an
+owner, a table, a text or a sequence, with no `ann.optional` and no `ann.kept`, now projects as
+`in T`, one element passed by address and never null, the same as a struct whose type has
+`ann.tag`. A pointer the callee keeps still needs its lifetime stated, so `ann.kept` leaves it
+refused; a pointer that may be null says `ann.optional` and stays refused; and a non-`const`
+pointer says what the callee does with `ann.out` or `ann.inout`, since it may also be an array.
+
+**D298. A table may carry data, read through its interface value.** The context objects of an
+engine are structs of slots and data at once: a callback reads the fields of its context and
+calls its slots. Refusing such a struct left every callback body raw, and moving the data behind
+accessor slots would change the C contract for a limit of the projection. A table of the form
+`self` may now have fields that are not function pointers: its slots are the interface's methods
+as before, and each data field not hidden is read with an extension method of
+`Interface<I<Name>>` named after the field and written with `Set<Field>(value)`, both in place,
+since the interface value of the form `self` is the pointer to the struct. A field reads and
+writes by the rules of a field of any struct. Such a table is projected for calling the slots C
+fills, with no `Of`, as one a CΔ struct cannot answer. The forms `context` and `object` keep their
+data elsewhere already, in the context and in the object, so a data field in their table is still
+refused.
+
+**D299. A constant array of a header is a span.** A header may define a `static const` array of
+structs with a constant initializer, as a list of descriptors, and a macro giving its length with
+`sizeof`. The array is imported as a `public static ReadOnlySpan<T>` property over the header's
+object, of its length, and the length macro, an integer constant expression, as a constant, so
+neither stays a hand-written `[CMacro]`.
+
 ## Process
 
 **D289. The design of a milestone is reviewed before its work starts.** Before work starts on a

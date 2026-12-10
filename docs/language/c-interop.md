@@ -48,6 +48,7 @@ file of a `partial` class, is `CD6019`.
 | variadic function | `public static extern` method ending in `__arglist`; call as `C.printf("%d\n", __arglist(x))` |
 | `static inline` function | the same as a function; the C compiler compiles the body from the header |
 | global variable | `public static` field with `[CName]`; the C backend references the C symbol and never defines it |
+| `static const` array with a constant initializer | `public static ReadOnlySpan<T>` property with `[CName]`, over the array the header defines in each translation unit, of the array's length |
 | `static const` object with a constant initializer | `public static readonly` field with `[CName]`; the C backend reads the object the header defines in each translation unit, so writing it is a compile error and taking its address gives that unit's copy |
 | struct | `public struct`, sequential layout; `[StructLayout(Pack = n)]` when the header packs it |
 | union | `public struct` with `LayoutKind.Explicit` and every field at `[FieldOffset(0)]` |

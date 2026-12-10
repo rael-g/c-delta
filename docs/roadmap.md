@@ -288,6 +288,10 @@ and pass their runtime checks, and `cdc project --check` passes against their su
   `Heap.C()`, `Heap.Page()` and `Heap.Arena()` ([std.md](std.md#stdheap)), and the conversion of
   [interface values](language/generics-interfaces-delegates.md#2-as-a-value-dynamic-dispatch) to an
   interface their interface extends.
+- What the engine's projection needs: `ann.default` only on trailing parameters (`CD6022`), a
+  `const` pointer to a plain struct as `in T`, tables of the form `self` with data fields, and
+  constant arrays of a header as spans ([compiler/projection.md](compiler/projection.md))
+  (D296, D297, D298, D299).
 - Releases: the release workflow of
   [compiler/engineering.md](compiler/engineering.md#releases) (D277).
 
