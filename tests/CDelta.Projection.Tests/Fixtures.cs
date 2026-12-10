@@ -325,5 +325,17 @@ internal static class Fixtures
         "prefix region_",
         [Path.Combine(GoldenFile.RepositoryRoot(), "tests", "CDelta.Projection.Tests", "Headers")]);
 
-    public static readonly Fixture[] All = [Zlib, Sqlite, Vulkan, Forms, Mapped, Tables, Slots, KernelEngine, Stores, Scopes, Blends, Regions];
+    public static readonly Fixture Streams = new(
+        "streams",
+        "Streams",
+        ["streams.h"],
+        [],
+        """
+        stream_status ann.status(type: stream_status, success: STREAM_OK)
+        stream_each.user ann.context(callback: visit, index: 2, scope: call)
+        """,
+        "prefix stream_ STREAM_",
+        [Path.Combine(GoldenFile.RepositoryRoot(), "tests", "CDelta.Projection.Tests", "Headers")]);
+
+    public static readonly Fixture[] All = [Zlib, Sqlite, Vulkan, Forms, Mapped, Tables, Slots, KernelEngine, Stores, Scopes, Blends, Regions, Streams];
 }

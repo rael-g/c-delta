@@ -62,6 +62,7 @@ internal sealed partial class ProjectionEmitter(ProjectionAnalysis analysis, Pro
         }
 
         EmitTables();
+        EmitStructMethods();
         EmitFunctions();
         RequireEveryFunctionEmitted();
         return new ProjectionOutput(Source(), Surface());
@@ -116,7 +117,7 @@ internal sealed partial class ProjectionEmitter(ProjectionAnalysis analysis, Pro
         }
 
         text.Append("using CDelta;\nusing Std;\nusing System;\n");
-        if (analysis.Tables.Count > 0 || _helpers.Any(h => h.StartsWith(DelegatePrefix, StringComparison.Ordinal)))
+        if (analysis.Tables.Count > 0 || analysis.StructMethods.Count > 0 || _helpers.Any(h => h.StartsWith(DelegatePrefix, StringComparison.Ordinal)))
         {
             text.Append("using System.Runtime.CompilerServices;\n");
         }
@@ -882,6 +883,14 @@ internal sealed partial class ProjectionEmitter(ProjectionAnalysis analysis, Pro
                 string length = ArgumentPrefix + role.Count.ToString(CultureInfo.InvariantCulture);
                 visible.Add(spanType + " " + argument);
                 invoked.Add("new " + spanType + "((CString*)" + argument + ", checked((int)" + length + "))");
+                continue;
+            }
+
+            if (role.Role == CallbackParamRole.StructRef)
+            {
+                string modifier = role.ConstPointee ? "in " : "ref ";
+                visible.Add(modifier + Raw(PointeeOf(type)) + " " + argument);
+                invoked.Add(modifier + "*" + argument);
                 continue;
             }
 

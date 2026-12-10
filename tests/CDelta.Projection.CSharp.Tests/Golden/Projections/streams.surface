@@ -1,0 +1,14 @@
+class Api
+  Seek(this ref Imports.C.stream self, CLong arg1, int arg2) -> Result<Void, StatusError>
+  Tell(this ref Imports.C.stream self) -> int
+  Each(Visit visit) -> void
+  Position(in Imports.C.stream source) -> int
+enum Status
+  Ok = 0
+  Fail = 1
+enum StatusError
+  Fail = 1
+  Unknown = 2
+delegate Visit
+  Invoke(in Imports.C.stream arg0, ref Imports.C.stream arg1) -> void
+skip stream.raw: raw pointer

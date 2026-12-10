@@ -107,6 +107,26 @@ public sealed class AnalysisTests
     }
 
     [Fact]
+    public void AStructOfSlotsAndDataGivesAMethodPerSlotThatTakesItself()
+    {
+        ProjectionAnalysis analysis = Fixtures.Streams.Analyze(Fixtures.Streams.Import());
+        StructMethods set = Assert.Single(analysis.StructMethods);
+        Assert.Equal("stream", set.Key);
+        Assert.Equal(["Seek", "Tell"], set.Methods.Select(m => m.Method));
+        Assert.Contains(new Refusal("stream.raw", ProjectionAnalyzer.ReasonRawPointer), analysis.Refusals);
+        Assert.Empty(analysis.Tables);
+    }
+
+    [Fact]
+    public void ACallbackReceivesAPlainStructAsRefOrIn()
+    {
+        ProjectionAnalysis analysis = Fixtures.Streams.Analyze(Fixtures.Streams.Import());
+        ParamShape callback = Shape(analysis, "stream_each").Params.Single(p => p.Role == ParamRole.Callback);
+        Assert.Equal([CallbackParamRole.StructRef, CallbackParamRole.StructRef, CallbackParamRole.Context], callback.CallbackParams!.Select(p => p.Role));
+        Assert.Equal([true, false], callback.CallbackParams!.Take(2).Select(p => p.ConstPointee));
+    }
+
+    [Fact]
     public void ReadsTheCallbacksAndTheirContexts()
     {
         ProjectionAnalysis analysis = Fixtures.Forms.Analyze(Fixtures.Forms.Import());

@@ -44,6 +44,7 @@ public static class ProjectionAnalyzer
             FindOwners();
             FindTables();
             FindTableFields();
+            FindStructMethods();
             foreach (string key in _functionKeys)
             {
                 FunctionShape shape = Shape(module.Functions[module.FunctionsByKey[key].Index], key);
@@ -328,6 +329,64 @@ public static class ProjectionAnalyzer
             }
         }
 
+        private void FindStructMethods()
+        {
+            foreach (string key in SortedKeys(_structs))
+            {
+                StructDecl declaration = module.Structs[module.StructsByKey[key].Index];
+                if (analysis.TableOf(key) >= 0 || options.Skip.Contains(key) || new AnnotationSet(module, declaration.Attributes).Has("ann.table") || analysis.OwnerOf(key) >= 0)
+                {
+                    continue;
+                }
+
+                bool slots = false;
+                bool data = false;
+                for (int i = 0; i < declaration.Fields.Count; i++)
+                {
+                    bool function = module.Types[module.Fields[declaration.Fields.Start + i].Type.Index].Kind == TypeKind.Fn;
+                    slots |= function;
+                    data |= !function;
+                }
+
+                if (!slots || !data)
+                {
+                    continue;
+                }
+
+                var set = new StructMethods(key);
+                for (int i = 0; i < declaration.Fields.Count; i++)
+                {
+                    FieldDecl field = module.Fields[declaration.Fields.Start + i];
+                    var fieldSet = new AnnotationSet(module, field.Attributes);
+                    if (module.Types[field.Type.Index].Kind != TypeKind.Fn || fieldSet.Has("ann.hidden"))
+                    {
+                        continue;
+                    }
+
+                    Sig sig = SigOfSlot(field);
+                    int self = Array.FindIndex(sig.Types, type => module.Types[type.Index] is { Kind: TypeKind.Ptr } pointer && module.Types[pointer.A] is { Kind: TypeKind.Struct } pointee && module.Text(module.Structs[pointee.A].Key) == key);
+                    if (self < 0)
+                    {
+                        continue;
+                    }
+
+                    SlotShape? method = BuildSlot(key, field, fieldSet, self, out string reason);
+                    if (method is null)
+                    {
+                        analysis.Refusals.Add(new Refusal(key + "." + module.Text(field.Name), reason == ReasonTable ? ReasonRawPointer : reason));
+                        continue;
+                    }
+
+                    set.Methods.Add(method);
+                }
+
+                if (set.Methods.Count > 0)
+                {
+                    analysis.StructMethods.Add(set);
+                }
+            }
+        }
+
         private TableShape? TableShell(string key)
         {
             StructDecl declaration = module.Structs[module.StructsByKey[key].Index];
@@ -385,7 +444,8 @@ public static class ProjectionAnalyzer
                     return false;
                 }
 
-                SlotShape? slot = BuildSlot(table, table.Key, field, set, formArgument, out string reason);
+                int objectIndex = (int)(set.Integer("ann.slot", formArgument) ?? -1);
+                SlotShape? slot = BuildSlot(table.Key, field, set, objectIndex, out string reason);
                 if (slot is null && reason == ReasonTable)
                 {
                     return false;
@@ -403,12 +463,11 @@ public static class ProjectionAnalyzer
             return true;
         }
 
-        private SlotShape? BuildSlot(TableShape table, string key, FieldDecl field, AnnotationSet fieldSet, string formArgument, out string reason)
+        private SlotShape? BuildSlot(string key, FieldDecl field, AnnotationSet fieldSet, int objectIndex, out string reason)
         {
             reason = ReasonTable;
             string name = module.Text(field.Name);
             Sig sig = SigOfSlot(field);
-            int objectIndex = (int)(fieldSet.Integer("ann.slot", formArgument) ?? -1);
             if (objectIndex < 0 || objectIndex >= sig.Count || module.Types[sig.Types[objectIndex].Index].Kind != TypeKind.Ptr)
             {
                 return null;
@@ -452,12 +511,12 @@ public static class ProjectionAnalyzer
                 return null;
             }
 
-            FindMisplacedDefaults(shape, table.Key, name);
+            FindMisplacedDefaults(shape, key, name);
 
             return new SlotShape
             {
                 Field = name,
-                Method = analysis.SlotName(table.Key, name),
+                Method = analysis.SlotName(key, name),
                 Type = field.Type,
                 ObjectIndex = objectIndex,
                 Optional = fieldSet.Has("ann.optional"),
@@ -913,6 +972,11 @@ public static class ProjectionAnalyzer
                     CallbackParamShape counter = item.CallbackParams[(int)count];
                     counter.Role = CallbackParamRole.Count;
                     item.CallbackParams[(int)count] = counter;
+                }
+                else if (node.Kind == TypeKind.Ptr && module.Types[node.A].Kind == TypeKind.Struct && !set.Has("ann.optional") && !set.Has("ann.text") && !set.Has("ann.sequence") && OwnerOfPointer(type) < 0 && TableOfPointer(type) < 0)
+                {
+                    shape.Role = CallbackParamRole.StructRef;
+                    shape.ConstPointee = module.Types[node.A].Flags.HasFlag(TypeFlags.Const) || node.Flags.HasFlag(TypeFlags.Const);
                 }
                 else if (IsPointerLike(type))
                 {

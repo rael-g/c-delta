@@ -9,6 +9,8 @@ internal sealed partial class ProjectionEmitter
     private const string BitsName = "TableBits";
     private const string BridgeSelf = "cdSelf";
     private const string TableLocal = "cdTable";
+    private const string StructLocal = "cdStruct";
+    private const string StructParameter = "self";
     private const string ValueParameter = "cdValue";
     private const string ImplementedParameter = "cdImplemented";
     private const string ThisLocal = "cdThis";
@@ -104,6 +106,34 @@ internal sealed partial class ProjectionEmitter
         }
 
         throw new InvalidOperationException("the field " + field + " is not in the struct " + structKey);
+    }
+
+    private void EmitStructMethods()
+    {
+        foreach (StructMethods set in analysis.StructMethods)
+        {
+            string raw = Raw(set.Key);
+            foreach (SlotShape slot in set.Methods)
+            {
+                string field = Identifier(slot.Field);
+                var call = new SlotCall(
+                    args => StructLocal + "->" + field + "(" + string.Join(", ", args) + ")",
+                    item => "(" + Raw(item.Type) + ")" + StructLocal);
+                ProjectionMember member = Build(slot.Shape, slot.Method, EnumerateMode.None, call);
+                string parameters = "this ref " + raw + " " + StructParameter + (member.Parameters.Length > 0 ? ", " + member.Parameters : string.Empty);
+                var text = new StringBuilder();
+                text.Append(Indent).Append(Indent).Append("public static ").Append(member.Return).Append(' ').Append(member.Name).Append('(').Append(parameters).Append(")\n");
+                text.Append(Indent).Append(Indent).Append("{\n");
+                text.Append(Indent).Append(Indent).Append(Indent).Append(raw).Append("* ").Append(StructLocal).Append(" = (").Append(raw).Append("*)Unsafe.AsPointer(ref ").Append(StructParameter).Append(");\n\n");
+                foreach (string line in member.Body)
+                {
+                    text.Append(line.Length == 0 ? string.Empty : Indent + Indent + Indent + line).Append('\n');
+                }
+
+                text.Append(Indent).Append(Indent).Append('}');
+                _apiMembers.Add((set.Key + "." + slot.Field, text.ToString(), member.Name + "(" + SurfaceParameters(parameters) + ") -> " + member.Return));
+            }
+        }
     }
 
     private void EmitTable(TableShape table)
