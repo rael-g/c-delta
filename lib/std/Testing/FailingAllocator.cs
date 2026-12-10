@@ -153,6 +153,23 @@ static class FailingAllocatorTests
     }
 
     [Test]
+    static Result ResizesReachTheFailingPointAndAllocationsReportTheCount()
+    {
+        var failing = new FailingAllocator(Testing.Allocator(), 3);
+        IAllocator allocator = Interface<IAllocator>.Of(ref failing);
+        Span<byte> block = Assert.Ok(allocator.Alloc(8, 8)).Try();
+        Span<byte> shrunk = Assert.Ok(allocator.Resize(block, 4, 8)).Try();
+        Assert.Equal(2, failing.Allocations()).Try();
+        Span<byte> grown = Assert.Ok(allocator.Resize(shrunk, 32, 8)).Try();
+        Assert.Equal(3, failing.Allocations()).Try();
+        Assert.Error(Fail(AllocError.OutOfMemory), allocator.Alloc(8, 8)).Try();
+        Assert.Error(Fail(AllocError.OutOfMemory), allocator.Resize(grown, 2, 8)).Try();
+        Assert.Equal(3, failing.Allocations()).Try();
+        allocator.Free(grown);
+        return default;
+    }
+
+    [Test]
     static Result ABackingFailureIsNotCounted()
     {
         var inner = new FailingAllocator(Testing.Allocator(), 0);
