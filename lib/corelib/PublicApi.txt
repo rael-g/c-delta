@@ -206,6 +206,7 @@ public System.ReadOnlySpan<T>.ReadOnlySpan(T[] array)
 public System.ReadOnlySpan<T>.ReadOnlySpan(void* pointer, int length)
 public System.ReadOnlySpan<byte> CDelta.Error.Name { get; }
 public System.ReadOnlySpan<byte> string.Bytes { get; }
+public System.Reflection.AssemblyVersionAttribute.AssemblyVersionAttribute(string version)
 public System.Reflection.DefaultMemberAttribute.DefaultMemberAttribute(string memberName)
 public System.Runtime.CompilerServices.CallConvCdecl.CallConvCdecl()
 public System.Runtime.CompilerServices.CallConvFastcall.CallConvFastcall()
@@ -534,6 +535,7 @@ public sealed class System.Diagnostics.CodeAnalysis.UnscopedRefAttribute
 public sealed class System.Diagnostics.StackTraceHiddenAttribute
 public sealed class System.FlagsAttribute
 public sealed class System.ParamArrayAttribute
+public sealed class System.Reflection.AssemblyVersionAttribute
 public sealed class System.Reflection.DefaultMemberAttribute
 public sealed class System.Runtime.CompilerServices.CallerFilePathAttribute
 public sealed class System.Runtime.CompilerServices.CallerLineNumberAttribute
