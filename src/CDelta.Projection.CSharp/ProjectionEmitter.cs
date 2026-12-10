@@ -711,6 +711,12 @@ internal sealed partial class ProjectionEmitter(ProjectionAnalysis analysis, Pro
                     pre.Add(local + "Tagged." + Identifier(item.TagField) + " = " + TagValue(PointeeOf(item.Type), item) + ";");
                     args.Add("&" + local + "Tagged");
                     break;
+                case ParamRole.ConstRef:
+                    string constStruct = Raw(PointeeOf(item.Type));
+                    visible.Add("in " + constStruct + " " + local);
+                    fixes.Add("fixed (" + constStruct + "* " + local + "Pin = &" + local + ")");
+                    args.Add(local + "Pin");
+                    break;
                 case ParamRole.Dropped:
                     args.Add(DefaultValue(item.Default!.Value, Raw(item.Type)));
                     break;

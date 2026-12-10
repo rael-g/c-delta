@@ -18,4 +18,5 @@ public enum ParamRole
     Object,
     Table,
     TableContext,
+    ConstRef,
 }

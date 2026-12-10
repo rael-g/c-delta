@@ -77,6 +77,7 @@ internal static class Fixtures
         vkEnumerateInstanceExtensionProperties.pLayerName ann.text ann.optional
         vkEnumerateInstanceVersion.pApiVersion ann.out
         vkCreateInstance.pInstance ann.out ann.owned(release: vkDestroyInstance)
+        vkCreateInstance.pAllocator ann.optional
         vkEnumeratePhysicalDevices ann.enumerate(count: pPhysicalDeviceCount, items: pPhysicalDevices, incomplete: VK_INCOMPLETE)
         VkQueueFlagBits ann.flags(type: VkQueueFlagBits)
         VkInstanceCreateInfo ann.chain(tag: sType, next: pNext) ann.tag(value: VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO)
@@ -312,5 +313,17 @@ internal static class Fixtures
         "prefix mix_",
         [Path.Combine(GoldenFile.RepositoryRoot(), "tests", "CDelta.Projection.Tests", "Headers")]);
 
-    public static readonly Fixture[] All = [Zlib, Sqlite, Vulkan, Forms, Mapped, Tables, Slots, KernelEngine, Stores, Scopes, Blends];
+    public static readonly Fixture Regions = new(
+        "regions",
+        "Regions",
+        ["regions.h"],
+        [],
+        """
+        region_area_or_unit.box ann.optional
+        region_keep.box ann.kept(release: region_free, key: id)
+        """,
+        "prefix region_",
+        [Path.Combine(GoldenFile.RepositoryRoot(), "tests", "CDelta.Projection.Tests", "Headers")]);
+
+    public static readonly Fixture[] All = [Zlib, Sqlite, Vulkan, Forms, Mapped, Tables, Slots, KernelEngine, Stores, Scopes, Blends, Regions];
 }

@@ -96,6 +96,17 @@ public sealed class AnalysisTests
     }
 
     [Fact]
+    public void AConstPointerToAPlainStructIsPassedByAddress()
+    {
+        ProjectionAnalysis analysis = Fixtures.Regions.Analyze(Fixtures.Regions.Import());
+        Assert.Equal(ParamRole.ConstRef, Shape(analysis, "region_area").Params[0].Role);
+        Assert.Equal(ParamRole.ConstRef, Shape(analysis, "region_chain").Params[0].Role);
+        Assert.Contains(new Refusal("region_area_or_unit", ProjectionAnalyzer.ReasonRawPointer), analysis.Refusals);
+        Assert.Contains(new Refusal("region_keep", ProjectionAnalyzer.ReasonKept), analysis.Refusals);
+        Assert.Contains(new Refusal("region_write", ProjectionAnalyzer.ReasonRawPointer), analysis.Refusals);
+    }
+
+    [Fact]
     public void ReadsTheCallbacksAndTheirContexts()
     {
         ProjectionAnalysis analysis = Fixtures.Forms.Analyze(Fixtures.Forms.Import());

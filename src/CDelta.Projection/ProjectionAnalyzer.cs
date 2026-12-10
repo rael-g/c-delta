@@ -1107,6 +1107,12 @@ public static class ProjectionAnalyzer
                         item.TagValue = tag.Value;
                         return null;
                     }
+
+                    if (!item.Optional && !tagged.Has("ann.table"))
+                    {
+                        item.Role = ParamRole.ConstRef;
+                        return null;
+                    }
                 }
 
                 return ReasonRawPointer;

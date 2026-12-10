@@ -1,0 +1,7 @@
+class Api
+  Area(in Imports.C.region_box box) -> int
+  Chain(in Imports.C.region_node node) -> int
+skip region_area_or_unit: raw pointer
+skip region_free: raw pointer
+skip region_keep: ann.kept
+skip region_write: raw pointer
