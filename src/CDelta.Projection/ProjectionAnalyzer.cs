@@ -14,6 +14,7 @@ public static class ProjectionAnalyzer
     public const string ReasonRawPointer = "raw pointer";
     public const string ReasonDuplicate = "duplicate";
 
+    private const string AnnotationOut = "ann.out";
     private const string SuccessZero = "zero";
     private const string SuccessNonNegative = "nonnegative";
     private const string ScopeCall = "call";
@@ -955,7 +956,7 @@ public static class ProjectionAnalyzer
                 return ReasonRawPointer;
             }
 
-            if (index == 0 && !function.Slot && shape.Receiver == FunctionShape.None && !shape.Release && !options.Free.Contains(key) && OwnerOfPointer(parameterType) is var receiver && receiver >= 0)
+            if (index == 0 && !function.Slot && shape.Receiver == FunctionShape.None && !shape.Release && !options.Free.Contains(key) && !set.Has(AnnotationOut) && OwnerOfPointer(parameterType) is var receiver && receiver >= 0 && !analysis.Owners[receiver].ValueOwner)
             {
                 shape.Receiver = receiver;
                 item.Role = ParamRole.Receiver;

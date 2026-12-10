@@ -255,5 +255,18 @@ internal static class Fixtures
         """,
         [Path.Combine(GoldenFile.RepositoryRoot(), "tests", "CDelta.Projection.Tests", "Headers")]);
 
-    public static readonly Fixture[] All = [Zlib, Sqlite, Vulkan, Forms, Mapped, Tables, Slots, KernelEngine];
+    public static readonly Fixture Stores = new(
+        "stores",
+        "Stores",
+        ["stores.h"],
+        [],
+        """
+        store_status ann.status(type: store_status, success: STORE_OK)
+        store_handle ann.owner(value: ref, release: destroy)
+        store_create.out_store ann.out
+        """,
+        "prefix store_ STORE_",
+        [Path.Combine(GoldenFile.RepositoryRoot(), "tests", "CDelta.Projection.Tests", "Headers")]);
+
+    public static readonly Fixture[] All = [Zlib, Sqlite, Vulkan, Forms, Mapped, Tables, Slots, KernelEngine, Stores];
 }

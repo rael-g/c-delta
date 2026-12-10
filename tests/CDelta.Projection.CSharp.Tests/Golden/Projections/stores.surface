@@ -1,0 +1,11 @@
+class Api
+  Create() -> Result<Imports.C.store_handle, StatusError>
+  Dispose(this Imports.C.store_handle value) -> void
+enum Status
+  Ok = 0
+  Fail = 1
+  Full = 2
+enum StatusError
+  Fail = 1
+  Full = 2
+  Unknown = 3

@@ -22,6 +22,7 @@ internal sealed partial class ProjectionEmitter(ProjectionAnalysis analysis, Pro
     private readonly List<(string Key, string Text, string Surface)> _apiMembers = [];
     private readonly List<ProjectionTypeBlock> _blocks = [];
     private readonly HashSet<string> _helpers = [];
+    private readonly HashSet<string> _emitted = [];
     private readonly StringBuilder _helperText = new();
     private readonly HashSet<string> _flagsEnums = [];
 
@@ -61,7 +62,19 @@ internal sealed partial class ProjectionEmitter(ProjectionAnalysis analysis, Pro
 
         EmitTables();
         EmitFunctions();
+        RequireEveryFunctionEmitted();
         return new ProjectionOutput(Source(), Surface());
+    }
+
+    private void RequireEveryFunctionEmitted()
+    {
+        foreach (FunctionShape shape in analysis.Functions)
+        {
+            if (shape.IsProjected && !shape.Release && !_emitted.Contains(shape.Key))
+            {
+                throw new InvalidOperationException("the projected function " + shape.Key + " is neither in the surface nor refused");
+            }
+        }
     }
 
     private void CollectFlags()
@@ -555,6 +568,7 @@ internal sealed partial class ProjectionEmitter(ProjectionAnalysis analysis, Pro
 
     private List<ProjectionMember> Methods(FunctionShape shape)
     {
+        _emitted.Add(shape.Key);
         var result = new List<ProjectionMember>();
         string name = analysis.FunctionName(shape.Key);
         if (shape.EnumerateCount >= 0)
@@ -771,7 +785,7 @@ internal sealed partial class ProjectionEmitter(ProjectionAnalysis analysis, Pro
                 body.Add(Indent + line);
             }
 
-            body.Add(Indent + "return " + producedExpression + ";");
+            body.Add(Indent + "return " + (producedExpression) + ";");
             body.Add("}");
             body.Add(string.Empty);
             foreach (string line in onFailure)

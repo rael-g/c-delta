@@ -77,6 +77,16 @@ public sealed class AnalysisTests
     }
 
     [Fact]
+    public void AnOutParameterThatIsTheOnlyOneIsNotAReceiver()
+    {
+        ProjectionAnalysis analysis = Fixtures.Stores.Analyze(Fixtures.Stores.Import());
+        FunctionShape create = Shape(analysis, "store_create");
+        Assert.True(create.IsProjected);
+        Assert.Equal(FunctionShape.None, create.Receiver);
+        Assert.Equal(ParamRole.Out, create.Params[0].Role);
+    }
+
+    [Fact]
     public void ReadsTheCallbacksAndTheirContexts()
     {
         ProjectionAnalysis analysis = Fixtures.Forms.Analyze(Fixtures.Forms.Import());
