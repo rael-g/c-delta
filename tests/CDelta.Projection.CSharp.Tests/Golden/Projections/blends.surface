@@ -1,0 +1,2 @@
+class Api
+  Blend(int @base, float weight, double bias) -> int

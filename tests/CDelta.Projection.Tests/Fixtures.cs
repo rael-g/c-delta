@@ -284,5 +284,17 @@ internal static class Fixtures
         "prefix scope_ SCOPE_",
         [Path.Combine(GoldenFile.RepositoryRoot(), "tests", "CDelta.Projection.Tests", "Headers")]);
 
-    public static readonly Fixture[] All = [Zlib, Sqlite, Vulkan, Forms, Mapped, Tables, Slots, KernelEngine, Stores, Scopes];
+    public static readonly Fixture Blends = new(
+        "blends",
+        "Blends",
+        ["blends.h"],
+        [],
+        """
+        blend.weight ann.default(value: 0.5)
+        blend.bias ann.default(value: 2.25)
+        """,
+        "# default policy",
+        [Path.Combine(GoldenFile.RepositoryRoot(), "tests", "CDelta.Projection.Tests", "Headers")]);
+
+    public static readonly Fixture[] All = [Zlib, Sqlite, Vulkan, Forms, Mapped, Tables, Slots, KernelEngine, Stores, Scopes, Blends];
 }

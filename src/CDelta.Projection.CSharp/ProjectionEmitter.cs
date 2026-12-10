@@ -1136,8 +1136,32 @@ internal sealed partial class ProjectionEmitter(ProjectionAnalysis analysis, Pro
             return type.EndsWith('*') || type == "nint" || type == "nuint" ? "null" : "default";
         }
 
+        if (constant.Kind == ConstKind.Float)
+        {
+            return FloatDefault(BitConverter.UInt64BitsToDouble((ulong)constant.Value), type);
+        }
+
         string value = constant.Kind == ConstKind.Bool ? (constant.Value != 0 ? "true" : "false") : constant.Value.ToString(CultureInfo.InvariantCulture);
         return type is "bool" or "int" or "uint" or "long" or "ulong" or "short" or "ushort" or "byte" or "sbyte" or "nint" or "nuint" ? value : "(" + type + ")" + value;
+    }
+
+    private static string FloatDefault(double value, string type)
+    {
+        bool single = type == "float";
+        string owner = single ? "float" : "double";
+        if (double.IsNaN(value))
+        {
+            return owner + ".NaN";
+        }
+
+        if (double.IsInfinity(value))
+        {
+            return owner + (value < 0 ? ".NegativeInfinity" : ".PositiveInfinity");
+        }
+
+        return single
+            ? ((float)value).ToString("R", CultureInfo.InvariantCulture) + "f"
+            : value.ToString("R", CultureInfo.InvariantCulture);
     }
 
     private string OutType(ParamShape item)
