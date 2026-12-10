@@ -14,6 +14,7 @@ internal sealed partial class ProjectionEmitter(ProjectionAnalysis analysis, Pro
     private const string RawLocal = "raw";
     private const string DelegatePrefix = "delegate:";
     private const string TrampolineSuffix = "Trampoline";
+    private const string ValueResultName = "ToResult";
     private const string ContextLocal = "context";
     private const string CallbackLocal = "callback";
     private const string ArgumentPrefix = "arg";
@@ -785,7 +786,7 @@ internal sealed partial class ProjectionEmitter(ProjectionAnalysis analysis, Pro
                 body.Add(Indent + line);
             }
 
-            body.Add(Indent + "return " + (producedExpression) + ";");
+            body.Add(Indent + "return " + (foldedOut >= 0 && shape.Params[foldedOut].Table >= 0 ? ValueResult(producedExpression!, valueType, error) : producedExpression) + ";");
             body.Add("}");
             body.Add(string.Empty);
             foreach (string line in onFailure)
@@ -914,6 +915,17 @@ internal sealed partial class ProjectionEmitter(ProjectionAnalysis analysis, Pro
         text.Append(Indent).Append(Indent).Append('}');
         _apiMembers.Add((shape.Key, text.ToString(), string.Empty));
         return name;
+    }
+
+    private string ValueResult(string value, string valueType, string error)
+    {
+        if (_helpers.Add(ValueResultName))
+        {
+            _helperText.Append('\n').Append(Indent).Append(Indent).Append("internal static Result<T, E> ").Append(ValueResultName).Append("<T, E>(T value) where E : struct, Enum\n");
+            _helperText.Append(Indent).Append(Indent).Append("{\n").Append(Indent).Append(Indent).Append(Indent).Append("return value;\n").Append(Indent).Append(Indent).Append("}\n");
+        }
+
+        return ApiName + "." + ValueResultName + "<" + valueType + ", " + error + ">(" + value + ")";
     }
 
     private string CallbackOwner(FunctionShape shape)

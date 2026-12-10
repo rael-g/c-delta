@@ -1,0 +1,11 @@
+class Api
+  Open(IView parent, CString name) -> Result<IView, StatusError>
+interface IView
+  Count() -> int
+  Section(CString name) -> Result<IView, StatusError>
+enum Status
+  Ok = 0
+  Fail = 1
+enum StatusError
+  Fail = 1
+  Unknown = 2
