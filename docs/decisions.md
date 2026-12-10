@@ -1351,7 +1351,7 @@ which runs the test once to count its allocations and then once for each, failin
 run on a debug allocator of its own, so a failure path that leaks, frees twice or touches a freed
 block is caught as such, with the frames of the allocation that was made to fail.
 
-**D295. The std has a general allocator of its own, in the design of mimalloc.** `Heap.C()` is a
+**D295. The std has a general allocator of its own, over pages of one size class.** `Heap.C()` is a
 different allocator on each OS: glibc's fragments under threads and keeps memory it no longer uses,
 musl's trades speed for size, and Windows' changes with its version, so the same program behaves
 differently on each, and a freestanding target has none. The std gets `GeneralAllocator`, written
