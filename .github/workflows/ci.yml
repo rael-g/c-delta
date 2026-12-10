@@ -6,6 +6,10 @@ on:
   pull_request:
   workflow_dispatch:
   workflow_call:
+    inputs:
+      coverage:
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -38,6 +42,7 @@ jobs:
         run: bash eng/ci.sh --full
 
       - name: Measure coverage
+        if: inputs.coverage != false
         run: bash eng/coverage.sh
 
   host:

@@ -18,11 +18,31 @@ env:
   GIT_CLIFF_VERSION: 2.14.2
 
 jobs:
+  verified:
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: read
+    outputs:
+      passed: ${{ steps.check.outputs.passed }}
+    steps:
+      - name: Find a passed hosted run of the commit
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          passed="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&status=success&event=push" --jq '.total_count > 0')"
+          echo "passed=$passed" >> "$GITHUB_OUTPUT"
+
   ci:
+    needs: verified
+    if: needs.verified.outputs.passed != 'true'
     uses: ./.github/workflows/ci.yml
+    with:
+      coverage: false
 
   release:
-    needs: ci
+    needs: [verified, ci]
+    if: ${{ !cancelled() && !failure() }}
     runs-on: ubuntu-24.04
     permissions:
       contents: write

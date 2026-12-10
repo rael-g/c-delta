@@ -335,8 +335,9 @@ A release is a tag `v<version>` pushed on a commit of `main`, `<version>` a sema
 one with a pre-release part, such as `v0.2.0-rc.1`, is a pre-release. The workflow
 `.github/workflows/release.yml` runs on that tag:
 
-1. the jobs of the hosted level on the three hosts, over the tagged commit; when one fails, nothing
-   is published;
+1. the jobs of the hosted level on the three hosts, over the tagged commit, unless a push already
+   ran them on that commit and they passed, and without the coverage measure, which `main` already
+   ran; when one fails, nothing is published;
 2. the packages, packed once on Linux with the version of the tag, so no version is committed and
    `Version` in `Directory.Build.props` stays `0.0.0` for development builds: `CDelta.Cli`,
    `CDelta.Sdk` and the official packages of `packages/`;
