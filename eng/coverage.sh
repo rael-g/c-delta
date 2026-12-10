@@ -34,6 +34,7 @@ mkdir -p "$compiler_results" "$cdelta_results"
         "-reporttypes:Html;TextSummary"
 
     kcov --merge "$report/cdelta" "$cdelta_results"/*/
+    kcov --merge "$report/std" "$cdelta_results"/CDelta.Std.*/
 } > "$log" 2>&1 || { tail -n 40 "$log" >&2; exit 1; }
 
 compiler_line="$(grep -m1 'Line coverage' "$report/compiler/Summary.txt" | sed 's/^ *//; s/^Line coverage: //')"
@@ -67,6 +68,12 @@ cat "$report/summary.txt"
 
 if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
     { echo '```'; cat "$report/summary.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+fi
+
+if ! unreached="$(python3 -I "$root/eng/reach-types.py" "$root" "$report/std/kcov-merged/cobertura.xml")"; then
+    echo "public types of the std not reached by its own tests:" >&2
+    echo "$unreached" | sed 's/^/  /' >&2
+    exit 1
 fi
 
 floor_file="$root/eng/coverage-floor.txt"

@@ -238,6 +238,14 @@ a conformance or end to end case. Conformance cases check the language and the c
 stand in for the unit tests of the std. `eng/ci.sh` runs `cdc test` on every such package in the CI
 level, on the host.
 
+Every public type of `lib/std` is reached by the unit tests of the std itself: at least one
+executable line inside its declaration runs under `cdc test` of `lib/std`, the conformance cases
+not counted. A type is exempt only when its declaration has no member with a body, as an interface,
+an enumeration or a type of fields and constants; a type with a body that no test runs is unreached,
+a generic one that no test instantiates included. Code that the build conditions of
+`x86_64-linux-gnu` leave out, such as the Windows-only partials, is not part of the declaration.
+`eng/coverage.sh` fails and lists each type left out as `<type> (<file>:<line>)`.
+
 ## Coverage
 
 `eng/coverage.sh` measures what the tests reach and writes one report under `artifacts/coverage/`.
