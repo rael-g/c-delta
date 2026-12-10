@@ -1,0 +1,17 @@
+<Project>
+
+  <Import Project="../../../sdk/CDelta.Sdk/Sdk/Sdk.props" />
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <CDeltaTarget>x86_64-windows-gnu</CDeltaTarget>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <CSource Include="native/stray.c" />
+    <CIncludeDir Include="native" />
+  </ItemGroup>
+
+  <Import Project="../../../sdk/CDelta.Sdk/Sdk/Sdk.targets" />
+
+</Project>
