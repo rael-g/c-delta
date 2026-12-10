@@ -1,0 +1,7 @@
+sh_status ann.status(type: sh_status, success: SH_OK)
+sh_scale.weight ann.default(value: 0.5)
+sh_make.out_box ann.out
+sh_open.stream ann.out
+sh_each.user ann.context(callback: visit, index: 2, scope: call)
+sh_node ann.table(self: self)
+sh_node.child.out_child ann.out

@@ -1,0 +1,80 @@
+#ifndef SHAPES_H
+#define SHAPES_H
+
+enum sh_status { SH_OK = 0, SH_FAIL = 1 };
+
+typedef struct sh_box {
+    int w;
+    int h;
+} sh_box;
+
+typedef struct sh_stream {
+    long position;
+    int (*step)(struct sh_stream* self, int count);
+} sh_stream;
+
+typedef void (*sh_visit)(const sh_box* box, sh_stream* stream, void* user);
+
+typedef struct sh_node {
+    int (*value)(struct sh_node* self);
+    enum sh_status (*child)(struct sh_node* self, struct sh_node** out_child);
+} sh_node;
+
+static const sh_box sh_boxes[2] = { { 1, 2 }, { 3, 4 } };
+
+static inline int sh_scale(int base, float weight)
+{
+    return (int)((float)base * weight);
+}
+
+static inline int sh_area(const sh_box* box)
+{
+    return box->w * box->h;
+}
+
+static inline enum sh_status sh_make(sh_box* out_box)
+{
+    out_box->w = 3;
+    out_box->h = 4;
+    return SH_OK;
+}
+
+static inline int sh_advance(sh_stream* self, int count)
+{
+    self->position += count;
+    return (int)self->position;
+}
+
+static inline void sh_open(sh_stream* stream)
+{
+    stream->position = 10;
+    stream->step = sh_advance;
+}
+
+static inline void sh_each(sh_visit visit, void* user)
+{
+    sh_box box = { 2, 5 };
+    sh_stream stream;
+    sh_open(&stream);
+    visit(&box, &stream, user);
+}
+
+static inline int sh_node_value(sh_node* self)
+{
+    (void)self;
+    return 9;
+}
+
+static inline enum sh_status sh_node_child(sh_node* self, sh_node** out_child)
+{
+    *out_child = self;
+    return SH_OK;
+}
+
+static inline sh_node* sh_root(void)
+{
+    static sh_node root = { sh_node_value, sh_node_child };
+    return &root;
+}
+
+#endif
