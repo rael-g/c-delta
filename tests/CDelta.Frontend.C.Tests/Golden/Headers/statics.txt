@@ -10,6 +10,8 @@ struct entry layout c size 4 align 4 origin cheader(0, "struct entry") @0:0:0 {
   id: c.int @0
 }
 
+global entries: array<struct entry, 2> extern origin cheader(0, "entries") @0:0:0
+
 global label: ptr<c.char> nullable const many extern origin cheader(0, "label") @0:0:0
 
 global retries: c.int extern origin cheader(0, "retries") @0:0:0

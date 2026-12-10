@@ -386,6 +386,12 @@ public static class StubWriter
         {
             string key = module.Text(global.Key);
             WriteDoc(members, global.Attributes);
+            if (!global.Mutable && module.Types[global.Type.Index].Kind == TypeKind.Array)
+            {
+                members.Append(Indent).Append("[CName(").Append(Quote(key)).Append(")] public static ReadOnlySpan<").Append(Spell(new TypeId(module.Types[global.Type.Index].A))).Append("> ").Append(Identifier(key)).Append(" { get => default; }\n\n");
+                return;
+            }
+
             members.Append(Indent).Append("[CName(").Append(Quote(key)).Append(")] public static ").Append(global.Mutable ? string.Empty : "readonly ");
             members.Append(Spell(global.Type)).Append(' ').Append(Identifier(key)).Append(";\n\n");
         }

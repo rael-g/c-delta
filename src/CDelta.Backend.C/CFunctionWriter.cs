@@ -374,6 +374,7 @@ internal sealed partial class CFunctionWriter(
             case PlaceBase.Global:
                 text = names.Global(new GlobalId(place.Id));
                 current = module.Globals[place.Id].Type;
+                importedArray = IsImportedArrayGlobal(place.Id);
                 break;
             default:
                 text = "(*" + _locals[place.Id] + ")";
@@ -426,12 +427,15 @@ internal sealed partial class CFunctionWriter(
     private bool CrossesFunctionAndObject(OperandId source, TypeId target) =>
         (module.Types[IrTyper.OfOperand(module, _body, source).Index].Kind == TypeKind.Fn) != (module.Types[target.Index].Kind == TypeKind.Fn);
 
+    private bool IsImportedArrayGlobal(int global) =>
+        module.Globals[global].Origin.Kind == OriginKind.CHeader && module.Types[module.Globals[global].Type.Index].Kind == TypeKind.Array;
+
     private bool EndsInImportedArray(PlaceId id)
     {
         Place place = _body.Places[id.Index];
         if (place.Projections.Count == 0)
         {
-            return false;
+            return place.Base == PlaceBase.Global && IsImportedArrayGlobal(place.Id);
         }
 
         TypeId current = place.Base switch

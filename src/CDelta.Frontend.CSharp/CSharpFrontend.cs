@@ -49,6 +49,7 @@ public sealed partial class CSharpFrontend : IBodyProvider
     private readonly Dictionary<int, IFieldSymbol> _initializers = [];
     private readonly Dictionary<int, ComptimeRegion> _regions = [];
     private readonly Dictionary<IFieldSymbol, GlobalId> _globals = new(SymbolEqualityComparer.Default);
+    private readonly Dictionary<IPropertySymbol, GlobalId> _importedArrays = new(SymbolEqualityComparer.Default);
     private readonly Dictionary<string, SourceId> _sourceIds = [];
     private readonly TypeMapper _types;
 
@@ -346,6 +347,40 @@ public sealed partial class CSharpFrontend : IBodyProvider
         method.ContainingType.TypeKind == Microsoft.CodeAnalysis.TypeKind.Interface && TypeMapper.HasDefaultBody(method);
 
     internal bool IsReadOnlyMember(IMethodSymbol method) => method.MethodKind != MethodKind.Constructor && (method.IsReadOnly || method.ContainingType.IsReadOnly);
+
+    internal GlobalId? ImportedArrayOf(IPropertySymbol property)
+    {
+        property = property.OriginalDefinition;
+        if (_importedArrays.TryGetValue(property, out GlobalId existing))
+        {
+            return existing;
+        }
+
+        if (!property.IsStatic || property.GetMethod is null || ImportedOf(property) is not { } copier || !property.GetAttributes().Any(a => a.AttributeClass?.ToDisplayString() == "CDelta.CNameAttribute"))
+        {
+            return null;
+        }
+
+        GlobalId copied = copier.GlobalNamed(CNameOf(property))
+            ?? throw new UnsupportedConstructException("the array " + CNameOf(property) + " is not in the declarations read from its headers", property.Locations.FirstOrDefault() ?? Location.None);
+        Location location = property.Locations.FirstOrDefault() ?? Location.None;
+        Module module = Module;
+        int length = module.Types[module.Globals[copied.Index].Type.Index].B;
+        TypeId element = _types.Map(((INamedTypeSymbol)property.Type).TypeArguments[0], location);
+        GlobalId declared = Builder.DeclareGlobal(
+            KeyFor(property),
+            property.ContainingType.ToDisplayString(_typeFormat) + "." + property.Name,
+            SpanOf(location),
+            new Origin(OriginKind.CHeader, StringId.None, ImportIdOf(property.ContainingType), StringId.None, module.Intern(CNameOf(property))),
+            Builder.ArrayOf(element, length),
+            false,
+            false,
+            ConstId.None,
+            LinkageKind.Extern,
+            null);
+        _importedArrays.Add(property, declared);
+        return declared;
+    }
 
     internal GlobalId DeclareGlobal(IFieldSymbol field)
     {

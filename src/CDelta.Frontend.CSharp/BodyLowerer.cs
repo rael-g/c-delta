@@ -740,6 +740,16 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
             return LowerWideBound(bound.Name, frontend.Types.Map(bound.Type, location), boundKind == TypeKind.I128, SpanOf(operation));
         }
 
+        if (operation is IPropertyReferenceOperation { Property: { IsStatic: true } importedArray } && frontend.ImportedArrayOf(importedArray) is { } arrayGlobal)
+        {
+            PlaceId imported = _f.GlobalPlace(arrayGlobal, null);
+            TypeId importedType = IrTyper.OfPlace(_module, _body, imported);
+            TypeId index = _builder.Primitive(TypeKind.I32);
+            OperandId from = _f.Const(_builder.IntConstant(index, 0));
+            OperandId to = _f.Const(_builder.IntConstant(index, _module.Types[importedType.Index].B));
+            return Emit(frontend.Types.Map(importedArray.Type, location), _f.Slice(imported, from, to), SpanOf(operation));
+        }
+
         if (operation is IFieldReferenceOperation { Instance: { } described } member && TypeMapper.IsTypeInfo(member.Field.ContainingType))
         {
             return TypeInfoMember(member.Field.Name, member.Type!, described, SpanOf(operation));

@@ -241,7 +241,7 @@ public static unsafe class CHeaderReader
             case CXCursorKind.CXCursor_VarDecl when cursor.StorageClass != CX_StorageClass.CX_SC_Static:
                 ReadVariable(cursor, builder, translator, unsupported, true);
                 break;
-            case CXCursorKind.CXCursor_VarDecl when cursor.Type.IsConstQualified:
+            case CXCursorKind.CXCursor_VarDecl when cursor.Type.IsConstQualified || IsConstantArray(cursor):
                 ReadVariable(cursor, builder, translator, unsupported, false);
                 break;
             case CXCursorKind.CXCursor_TypedefDecl:
@@ -395,6 +395,9 @@ public static unsafe class CHeaderReader
             builder.AddDoc(function, doc);
         }
     }
+
+    private static bool IsConstantArray(CXCursor cursor) =>
+        cursor.Type.CanonicalType.kind == CXTypeKind.CXType_ConstantArray && cursor.Type.CanonicalType.IsConstQualified && cursor.IsDefinition;
 
     private static void ReadVariable(CXCursor cursor, ModuleBuilder builder, CTypeTranslator translator, Dictionary<string, string> unsupported, bool mutable)
     {
