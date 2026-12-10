@@ -351,9 +351,11 @@ internal static class CPrelude
 
         #if defined(_WIN32) && defined(__x86_64__) && !defined(CD_ABSOLUTE_FRAMES)
         #define CD_TEB_STACK_BASE_OFFSET 8
+        #define CD_TEB_STACK_LIMIT_OFFSET 16
         #if defined(_MSC_VER) && !defined(__clang__)
         unsigned __int64 __readgsqword(unsigned long offset);
         #define CD_STACK_END() ((uintptr_t)__readgsqword(CD_TEB_STACK_BASE_OFFSET))
+        #define CD_STACK_START() ((uintptr_t)__readgsqword(CD_TEB_STACK_LIMIT_OFFSET))
         #else
         static uintptr_t cd_stack_end(void)
         {
@@ -361,10 +363,19 @@ internal static class CPrelude
             __asm__("movq %%gs:%c1, %0" : "=r"(end) : "i"(CD_TEB_STACK_BASE_OFFSET));
             return end;
         }
+
+        static uintptr_t cd_stack_start(void)
+        {
+            uintptr_t start;
+            __asm__("movq %%gs:%c1, %0" : "=r"(start) : "i"(CD_TEB_STACK_LIMIT_OFFSET));
+            return start;
+        }
         #define CD_STACK_END() cd_stack_end()
+        #define CD_STACK_START() cd_stack_start()
         #endif
         #else
         #define CD_STACK_END() UINTPTR_MAX
+        #define CD_STACK_START() ((uintptr_t)0)
         #endif
 
         static uintptr_t cd_panic_site;
@@ -374,8 +385,9 @@ internal static class CPrelude
         #if defined(CD_FRAME_NEXT)
         static int32_t cd_stack_walk(uintptr_t* frame, uintptr_t* frames, int32_t count)
         {
+            uintptr_t start = CD_STACK_START();
             uintptr_t end = CD_STACK_END();
-            while (count < CD_STACK_CAPACITY && frame != 0 && (uintptr_t)frame % sizeof(uintptr_t) == 0 && (uintptr_t)frame < end - 2 * sizeof(uintptr_t))
+            while (count < CD_STACK_CAPACITY && frame != 0 && (uintptr_t)frame % sizeof(uintptr_t) == 0 && (uintptr_t)frame >= start && (uintptr_t)frame < end - 2 * sizeof(uintptr_t))
             {
                 uintptr_t address = frame[CD_FRAME_RETURN];
                 uintptr_t* next = (uintptr_t*)frame[CD_FRAME_NEXT];
