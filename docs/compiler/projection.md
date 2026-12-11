@@ -24,7 +24,7 @@ pointer other than an owner's `Handle`, when it uses a form this document does n
 (`ann.kept`, `ann.context` with a scope other than `call`, a variadic function), or
 when the options `skip` it or a type its projection names. A refusal is not a diagnostic: it is a
 line of the surface, so a package sees it as a diff. Its reason is one of `variadic`, `skip`,
-`raw pointer`, `duplicate`, or the name of the annotation whose form is not defined, such as
+`raw pointer`, `duplicate`, `layout`, or the name of the annotation whose form is not defined, such as
 `ann.kept`. Only the declarations the import's `Only` prefixes keep are projected, as for the
 stubs. Annotations that contradict each other are `CD6017` where they are
 read.
@@ -69,8 +69,12 @@ A struct that is not an owner or a table is projected as a struct of its layout,
 | `ann.sequence(count)` and its count | a property `Span<T>`, or `ReadOnlySpan<T>` for a `const` pointee, named after the pointer field, over the two, which are private; setting it writes both, with a checked conversion of the length |
 | `ann.bool` | a `bool` property over the private integer |
 | `ann.hidden` | private |
-| a function pointer | as [Structs with function pointers](#structs-with-function-pointers) says |
+| a function pointer | a public field of its function pointer type, named `<Name>Slot` when the struct also has a method of that name, or as [Structs with function pointers](#structs-with-function-pointers) says |
 | a pointer with no other form | none: the struct is refused as `raw pointer`, and its raw declaration is used where it appears |
+
+A struct with a bit-field, a flexible array member or a layout other than the target's default is
+refused as `layout`, and so is one with a field of a struct refused for any reason; its raw
+declaration is used where it appears. A struct with `ann.tag` is projected as any other.
 
 Wherever the C declarations use the struct, by value, by pointer or in a field, the projection uses
 the projected struct, passing its address as the raw struct's, since the two share their layout.

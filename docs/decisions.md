@@ -1409,7 +1409,10 @@ a `CString`, an owner, a table's interface value, another projected struct, is a
 field whose projection needs more than its own bytes, a sequence over a pointer and a count, a
 `bool` over an integer, is a property over private fields; an `ann.hidden` field is private. A field
 no annotation gives a form refuses the struct as `raw pointer`, and the raw struct stays where it
-is used. The `type` option still replaces a struct with a CΔ type of its own.
+is used; a bit-field, a flexible array member or a layout of its own, which a CΔ struct cannot
+hold, refuses it as `layout`. A function pointer field that shares its name with the method D298
+gives the struct is `<Name>Slot`, since a C# field hides a method of its name. The `type` option
+still replaces a struct with a CΔ type of its own.
 
 **D301. The slots that share a context field are an interface.** A struct may carry function
 pointers that C calls back with one `void` pointer field the caller set, as a stream's allocator
