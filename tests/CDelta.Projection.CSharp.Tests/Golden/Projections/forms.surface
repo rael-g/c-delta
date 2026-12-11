@@ -18,6 +18,7 @@ delegate VisitFn
   Invoke(int arg1) -> bool
 delegate VisitNamesCb
   Invoke(ReadOnlySpan<CString> arg0) -> bool
+skip config: raw pointer
 skip reconfigure: raw pointer
 skip scan_later: ann.context
 skip visit_text: raw pointer

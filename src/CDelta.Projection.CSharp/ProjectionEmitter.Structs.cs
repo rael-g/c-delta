@@ -1,0 +1,169 @@
+using System.Globalization;
+using CDelta.Ir;
+
+namespace CDelta.Projection.CSharp;
+
+internal sealed partial class ProjectionEmitter
+{
+    private const string PrivatePrefix = "_";
+    private const string SequenceView = "Span";
+    private const string SequenceReadOnlyView = "ReadOnlySpan";
+    private const string ValueParameterName = "value";
+    private const string PinLocal = "pin";
+    private const string CopyLocal = "copy";
+    private const string WithPrefix = "With";
+
+    private void EmitStructs()
+    {
+        foreach (StructShape shape in analysis.Structs)
+        {
+            EmitStruct(shape);
+        }
+    }
+
+    private void EmitStruct(StructShape shape)
+    {
+        var block = new ProjectionTypeBlock("struct", shape.Name);
+        List<string> lines = block.Source;
+        lines.Add(Indent + Access + " unsafe struct " + shape.Name);
+        lines.Add(Indent + "{");
+        var surface = new List<(string Key, string Line)>();
+        bool previousBlock = false;
+        bool first = true;
+        foreach (StructFieldShape field in shape.Fields)
+        {
+            var member = new List<string>();
+            string line = StructField(shape, field, member);
+            foreach (string text in line.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+            {
+                surface.Add((shape.Key + "." + field.Name, text));
+            }
+
+            if (member.Count == 0)
+            {
+                continue;
+            }
+
+            bool multiline = member.Count > 1;
+            if (!first && (multiline || previousBlock))
+            {
+                lines.Add(string.Empty);
+            }
+
+            lines.AddRange(member);
+            previousBlock = multiline;
+            first = false;
+        }
+
+        surface.Sort((a, b) => string.CompareOrdinal(a.Key, b.Key));
+        foreach ((string _, string line) in surface)
+        {
+            block.SurfaceLines.Add(line);
+        }
+
+        lines.Add(Indent + "}");
+        _blocks.Add(block);
+    }
+
+    private string StructField(StructShape shape, StructFieldShape field, List<string> lines)
+    {
+        string member = Indent + Indent;
+        string privateName = PrivatePrefix + field.Name;
+        TypeNode node = _module.Types[field.Type.Index];
+        switch (field.Role)
+        {
+            case StructFieldRole.Hidden:
+                lines.Add(node.Kind == TypeKind.Array ? member + "private fixed " + Mapped(new TypeId(node.A)) + " " + privateName + "[" + node.B.ToString(CultureInfo.InvariantCulture) + "];" : member + "private " + FieldTypeName(field) + " " + privateName + ";");
+                return string.Empty;
+            case StructFieldRole.Count:
+                lines.Add(member + "private " + Mapped(field.Type) + " " + privateName + ";");
+                return string.Empty;
+            case StructFieldRole.Function:
+                lines.Add(member + "public " + Raw(field.Type) + " " + field.Member + ";");
+                return field.Member + " -> " + Raw(field.Type);
+            case StructFieldRole.Array:
+                string element = Mapped(new TypeId(node.A));
+                lines.Add(member + "public fixed " + element + " " + field.Member + "[" + node.B.ToString(CultureInfo.InvariantCulture) + "];");
+                return field.Member + " -> " + element + "[" + node.B.ToString(CultureInfo.InvariantCulture) + "]";
+            case StructFieldRole.Sequence:
+                return SequenceProperty(shape, field, lines);
+            case StructFieldRole.Bool:
+                return BoolProperty(shape, field, lines);
+            default:
+                string type = FieldTypeName(field);
+                lines.Add(member + "public " + type + " " + field.Member + ";");
+                return field.Member + " -> " + type;
+        }
+    }
+
+    private string FieldTypeName(StructFieldShape field)
+    {
+        switch (field.Role)
+        {
+            case StructFieldRole.Text:
+                return "CString";
+            case StructFieldRole.Owner:
+                return OwnerName(field.Owner);
+            case StructFieldRole.Table:
+                return analysis.Tables[field.Table].InterfaceName;
+            case StructFieldRole.Enum when field.EnumKey.Length > 0:
+                return EnumName(field.EnumKey);
+            default:
+                return IsMappedValue(field.Type) ? Mapped(field.Type) : Projected(field.Type);
+        }
+    }
+
+    private string SequenceProperty(StructShape shape, StructFieldShape field, List<string> lines)
+    {
+        StructFieldShape counter = shape.Fields[field.Count];
+        string pointer = PrivatePrefix + field.Name;
+        string count = PrivatePrefix + counter.Name;
+        string element = ElementOf(field.Type);
+        string view = (field.ConstPointee ? SequenceReadOnlyView : SequenceView) + "<" + element + ">";
+        string countType = Raw(counter.Type);
+        string indent = Indent + Indent;
+        string with = WithPrefix + field.Member;
+        lines.Add(indent + "private " + element + "* " + pointer + ";");
+        lines.Add(string.Empty);
+        lines.Add(indent + "public " + view + " " + field.Member + "()");
+        lines.Add(indent + "{");
+        lines.Add(indent + Indent + "return new " + view + "(" + pointer + ", " + FromCount(countType, count) + ");");
+        lines.Add(indent + "}");
+        lines.Add(string.Empty);
+        lines.Add(indent + "public " + shape.Name + " " + with + "(" + view + " " + ValueParameterName + ")");
+        lines.Add(indent + "{");
+        lines.Add(indent + Indent + shape.Name + " " + CopyLocal + " = this;");
+        lines.Add(indent + Indent + "fixed (" + element + "* " + PinLocal + " = " + ValueParameterName + ")");
+        lines.Add(indent + Indent + "{");
+        lines.Add(indent + Indent + Indent + CopyLocal + "." + pointer + " = " + PinLocal + ";");
+        lines.Add(indent + Indent + "}");
+        lines.Add(string.Empty);
+        lines.Add(indent + Indent + CopyLocal + "." + count + " = " + ToCount(countType, ValueParameterName + ".Length") + ";");
+        lines.Add(indent + Indent + "return " + CopyLocal + ";");
+        lines.Add(indent + "}");
+        return field.Member + "() -> " + view + "\n" + with + "(" + view + " " + ValueParameterName + ") -> " + shape.Name;
+    }
+
+    private string BoolProperty(StructShape shape, StructFieldShape field, List<string> lines)
+    {
+        string storage = PrivatePrefix + field.Name;
+        string rawType = Raw(field.Type);
+        string indent = Indent + Indent;
+        bool wide = rawType is "CLong" or "CULong";
+        string with = WithPrefix + field.Member;
+        lines.Add(indent + "private " + rawType + " " + storage + ";");
+        lines.Add(string.Empty);
+        lines.Add(indent + "public bool " + field.Member + "()");
+        lines.Add(indent + "{");
+        lines.Add(indent + Indent + "return " + storage + (wide ? ".Value" : string.Empty) + " != 0;");
+        lines.Add(indent + "}");
+        lines.Add(string.Empty);
+        lines.Add(indent + "public " + shape.Name + " " + with + "(bool " + ValueParameterName + ")");
+        lines.Add(indent + "{");
+        lines.Add(indent + Indent + shape.Name + " " + CopyLocal + " = this;");
+        lines.Add(indent + Indent + CopyLocal + "." + storage + " = " + ToCount(rawType, "(" + ValueParameterName + " ? 1 : 0)") + ";");
+        lines.Add(indent + Indent + "return " + CopyLocal + ";");
+        lines.Add(indent + "}");
+        return field.Member + "() -> bool\n" + with + "(bool " + ValueParameterName + ") -> " + shape.Name;
+    }
+}

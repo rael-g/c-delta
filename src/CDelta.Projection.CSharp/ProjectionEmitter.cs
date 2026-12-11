@@ -64,6 +64,7 @@ internal sealed partial class ProjectionEmitter(ProjectionAnalysis analysis, Pro
         }
 
         EmitTables();
+        EmitStructs();
         EmitStructMethods();
         EmitFunctions();
         RequireEveryFunctionEmitted();
@@ -119,7 +120,7 @@ internal sealed partial class ProjectionEmitter(ProjectionAnalysis analysis, Pro
         }
 
         text.Append("using CDelta;\nusing Std;\nusing System;\n");
-        if (analysis.Tables.Count > 0 || analysis.StructMethods.Count > 0 || analysis.Functions.Any(shape => shape.IsProjected && shape.IsTyped) || _helpers.Any(h => h.StartsWith(DelegatePrefix, StringComparison.Ordinal)))
+        if (analysis.Tables.Count > 0 || analysis.StructMethods.Count > 0 || analysis.Structs.Count > 0 || analysis.Functions.Any(shape => shape.IsProjected && shape.IsTyped) || _helpers.Any(h => h.StartsWith(DelegatePrefix, StringComparison.Ordinal)))
         {
             text.Append("using System.Runtime.CompilerServices;\n");
         }
@@ -650,8 +651,7 @@ internal sealed partial class ProjectionEmitter(ProjectionAnalysis analysis, Pro
                     if (mode == EnumerateMode.Items)
                     {
                         visible.Add("Span<" + itemType + "> " + local);
-                        fixes.Add("fixed (" + itemType + "* " + local + "Pin = " + local + ")");
-                        args.Add(ToRaw(item.Type, local + "Pin"));
+                        args.Add(PinElements(item.Type, local, local, false, fixes));
                     }
                     else
                     {
@@ -681,8 +681,7 @@ internal sealed partial class ProjectionEmitter(ProjectionAnalysis analysis, Pro
                     string element = ElementOf(item.Type);
                     bool readOnly = item.ConstPointee;
                     visible.Add((readOnly ? "ReadOnlySpan<" : "Span<") + element + "> " + local);
-                    fixes.Add("fixed (" + element + "* " + local + "Pin = " + local + ")");
-                    args.Add(ToRaw(item.Type, local + "Pin"));
+                    args.Add(PinElements(item.Type, local, local, readOnly, fixes));
                     ParamShape counter = shape.Params[item.Count];
                     if (counter.Type.Index >= 0 && _module.Types[counter.Type.Index].Kind == TypeKind.Ptr)
                     {
@@ -699,6 +698,12 @@ internal sealed partial class ProjectionEmitter(ProjectionAnalysis analysis, Pro
                 case ParamRole.InOut:
                     string inoutType = IsMappedValue(PointeeOf(item.Type)) ? Mapped(PointeeOf(item.Type)) : Projected(PointeeOf(item.Type));
                     visible.Add("ref " + inoutType + " " + local);
+                    if (IsProjectedStruct(PointeeOf(item.Type)))
+                    {
+                        args.Add("(" + Raw(item.Type) + ")Unsafe.AsPointer(in " + local + ")");
+                        break;
+                    }
+
                     fixes.Add("fixed (" + (IsMappedValue(PointeeOf(item.Type)) ? inoutType : Raw(PointeeOf(item.Type))) + "* " + local + "Pin = &" + local + ")");
                     args.Add(ToRaw(item.Type, local + "Pin"));
                     break;
@@ -709,8 +714,8 @@ internal sealed partial class ProjectionEmitter(ProjectionAnalysis analysis, Pro
                     break;
                 case ParamRole.Tagged:
                     string structType = Raw(PointeeOf(item.Type));
-                    visible.Add("in " + structType + " " + local);
-                    pre.Add(structType + " " + local + "Tagged = " + local + ";");
+                    visible.Add("in " + Mapped(PointeeOf(item.Type)) + " " + local);
+                    pre.Add(structType + " " + local + "Tagged = " + ToRaw(PointeeOf(item.Type), local) + ";");
                     pre.Add(local + "Tagged." + Identifier(item.TagField) + " = " + TagValue(PointeeOf(item.Type), item) + ";");
                     args.Add("&" + local + "Tagged");
                     break;
@@ -720,10 +725,16 @@ internal sealed partial class ProjectionEmitter(ProjectionAnalysis analysis, Pro
                     args.Add(local + "Pin");
                     break;
                 case ParamRole.ConstRef:
-                    string constStruct = Raw(PointeeOf(item.Type));
+                    string constStruct = Mapped(PointeeOf(item.Type));
                     visible.Add("in " + constStruct + " " + local);
+                    if (IsProjectedStruct(PointeeOf(item.Type)))
+                    {
+                        args.Add("(" + Raw(item.Type) + ")Unsafe.AsPointer(in " + local + ")");
+                        break;
+                    }
+
                     fixes.Add("fixed (" + constStruct + "* " + local + "Pin = &" + local + ")");
-                    args.Add(local + "Pin");
+                    args.Add(ToRaw(item.Type, local + "Pin"));
                     break;
                 case ParamRole.Dropped:
                     args.Add(DefaultValue(item.Default!.Value, Raw(item.Type)));
@@ -903,8 +914,8 @@ internal sealed partial class ProjectionEmitter(ProjectionAnalysis analysis, Pro
             if (role.Role == CallbackParamRole.StructRef)
             {
                 string modifier = role.ConstPointee ? "in " : "ref ";
-                visible.Add(modifier + Raw(PointeeOf(type)) + " " + argument);
-                invoked.Add(modifier + "*" + argument);
+                visible.Add(modifier + Mapped(PointeeOf(type)) + " " + argument);
+                invoked.Add(IsProjectedStruct(PointeeOf(type)) ? modifier + "Unsafe.AsRef<" + Mapped(PointeeOf(type)) + ">(" + argument + ")" : modifier + "*" + ToMapped(type, argument));
                 continue;
             }
 
@@ -933,7 +944,7 @@ internal sealed partial class ProjectionEmitter(ProjectionAnalysis analysis, Pro
         }
         else if (IsMappedValue(returned))
         {
-            body = _module.Types[returned.Index].Kind == TypeKind.Ptr ? "return (" + rawReturn + ")" + call + ";" : Mapped(returned) + " " + CallbackLocal + "Result = " + call + "; return *(" + rawReturn + "*)&" + CallbackLocal + "Result;";
+            body = _module.Types[returned.Index].Kind == TypeKind.Ptr ? "return (" + rawReturn + ")" + call + ";" : IsProjectedStruct(returned) ? "return " + ToRaw(returned, call) + ";" : Mapped(returned) + " " + CallbackLocal + "Result = " + call + "; return *(" + rawReturn + "*)&" + CallbackLocal + "Result;";
         }
         else
         {
@@ -1061,7 +1072,7 @@ internal sealed partial class ProjectionEmitter(ProjectionAnalysis analysis, Pro
                 if (IsMappedValue(shape.RawReturn))
                 {
                     TypeId returned = shape.RawReturn;
-                    body.Add("return " + (node.Kind == TypeKind.Ptr ? "(" + Mapped(returned) + ")" + RawLocal : "*(" + Mapped(returned) + "*)&" + RawLocal) + ";");
+                    body.Add("return " + (node.Kind == TypeKind.Ptr ? "(" + Mapped(returned) + ")" + RawLocal : ToMapped(returned, RawLocal)) + ";");
                     break;
                 }
 
@@ -1243,7 +1254,7 @@ internal sealed partial class ProjectionEmitter(ProjectionAnalysis analysis, Pro
     {
         string rawType = item.Owner >= 0 ? RawOwnerPointer(item.Owner) : Mapped(PointeeOf(item.Type));
         pre.Add(rawType + " " + local + "Raw = default;");
-        args.Add(item.Owner >= 0 ? "&" + local + "Raw" : ToRaw(item.Type, "&" + local + "Raw"));
+        args.Add(item.Owner >= 0 ? "&" + local + "Raw" : IsProjectedStruct(PointeeOf(item.Type)) ? "(" + Raw(item.Type) + ")Unsafe.AsPointer(in " + local + "Raw)" : ToRaw(item.Type, "&" + local + "Raw"));
         if (folded)
         {
             if (item.Always && item.Owner >= 0)
@@ -1308,7 +1319,22 @@ internal sealed partial class ProjectionEmitter(ProjectionAnalysis analysis, Pro
             return Mapped(new TypeId(node.A)) + "*";
         }
 
-        return node.Kind == TypeKind.Struct && analysis.Options.Types.TryGetValue(_module.Text(_module.Structs[node.A].Key), out ProjectedType named) ? named.Type : Raw(type);
+        if (node.Kind != TypeKind.Struct)
+        {
+            return Raw(type);
+        }
+
+        return StructTypeName(_module.Text(_module.Structs[node.A].Key));
+    }
+
+    private string StructTypeName(string key)
+    {
+        if (analysis.Options.Types.TryGetValue(key, out ProjectedType named))
+        {
+            return named.Type;
+        }
+
+        return analysis.StructOf(key) is var projected and >= 0 ? analysis.Structs[projected].Name : Raw(key);
     }
 
     private string ToMapped(TypeId type, string expression)
@@ -1320,7 +1346,27 @@ internal sealed partial class ProjectionEmitter(ProjectionAnalysis analysis, Pro
             return expression;
         }
 
+        if (IsProjectedStruct(type))
+        {
+            return "Unsafe.BitCast<" + raw + ", " + mapped + ">(" + expression + ")";
+        }
+
         return _module.Types[type.Index].Kind == TypeKind.Ptr ? "(" + mapped + ")" + expression : "*(" + mapped + "*)&" + expression;
+    }
+
+    private bool IsProjectedStruct(TypeId type) =>
+        _module.Types[type.Index] is { Kind: TypeKind.Struct } node && analysis.StructOf(_module.Text(_module.Structs[node.A].Key)) >= 0 && !analysis.Options.Types.ContainsKey(_module.Text(_module.Structs[node.A].Key));
+
+    private string PinElements(TypeId pointer, string span, string local, bool readOnly, List<string> fixes)
+    {
+        if (IsProjectedStruct(PointeeOf(pointer)))
+        {
+            return "(" + Raw(pointer) + ")Unsafe.AsPointer(in " + span + ".GetPinnableReference())";
+        }
+
+        string element = ElementOf(pointer);
+        fixes.Add("fixed (" + element + "* " + local + "Pin = " + span + ")");
+        return ToRaw(pointer, local + "Pin");
     }
 
     private string ToRaw(TypeId type, string expression)
@@ -1330,6 +1376,11 @@ internal sealed partial class ProjectionEmitter(ProjectionAnalysis analysis, Pro
         if (mapped == raw)
         {
             return expression;
+        }
+
+        if (IsProjectedStruct(type))
+        {
+            return "Unsafe.BitCast<" + mapped + ", " + raw + ">(" + expression + ")";
         }
 
         return _module.Types[type.Index].Kind == TypeKind.Ptr ? "(" + raw + ")" + expression : "*(" + raw + "*)&" + expression;

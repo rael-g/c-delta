@@ -156,6 +156,37 @@ public sealed class AnalysisTests
     }
 
     [Fact]
+    public void AStructOfDataIsProjectedWithAFormPerField()
+    {
+        ProjectionAnalysis analysis = Fixtures.Structs.Analyze(Fixtures.Structs.Import());
+        StructShape item = analysis.Structs[analysis.StructOf("st_item")];
+        Assert.Equal([StructFieldRole.Plain, StructFieldRole.Plain, StructFieldRole.Text], item.Fields.Select(f => f.Role));
+        StructShape list = analysis.Structs[analysis.StructOf("st_list")];
+        Assert.Equal([StructFieldRole.Sequence, StructFieldRole.Count, StructFieldRole.Bool, StructFieldRole.Hidden, StructFieldRole.Plain, StructFieldRole.Array], list.Fields.Select(f => f.Role));
+        Assert.True(list.Fields[0].ConstPointee);
+        Assert.Equal(1, list.Fields[0].Count);
+    }
+
+    [Fact]
+    public void AStructThatCannotBeProjectedIsRefusedWithItsReason()
+    {
+        ProjectionAnalysis analysis = Fixtures.Structs.Analyze(Fixtures.Structs.Import());
+        Assert.Contains(new Refusal("st_raw", ProjectionAnalyzer.ReasonRawPointer), analysis.Refusals);
+        Assert.Contains(new Refusal("st_wrap", ProjectionAnalyzer.ReasonLayout), analysis.Refusals);
+        Assert.Contains(new Refusal("st_bits", ProjectionAnalyzer.ReasonLayout), analysis.Refusals);
+        Assert.Contains(new Refusal("st_packed", ProjectionAnalyzer.ReasonLayout), analysis.Refusals);
+        Assert.Equal(-1, analysis.StructOf("st_raw"));
+    }
+
+    [Fact]
+    public void AFunctionPointerFieldBesideItsMethodTakesTheSlotSuffix()
+    {
+        ProjectionAnalysis analysis = Fixtures.Streams.Analyze(Fixtures.Streams.Import());
+        StructShape stream = analysis.Structs[analysis.StructOf("stream")];
+        Assert.Equal(["Position", "Flags", "SeekSlot", "TellSlot", "Raw", "Plain"], stream.Fields.Select(f => f.Member));
+    }
+
+    [Fact]
     public void ReadsTheCallbacksAndTheirContexts()
     {
         ProjectionAnalysis analysis = Fixtures.Forms.Analyze(Fixtures.Forms.Import());
@@ -211,6 +242,7 @@ public sealed class AnalysisTests
         Assert.Equal("ctx", analysis.Tables[analysis.TableOf("logger_table")].ContextField);
         Assert.Contains(new TableField("meter_holder", "meter", analysis.TableOf("meter_table")), analysis.TableFields);
         Assert.Contains(new TableField("meter_holder", "source", analysis.TableOf("source_table")), analysis.TableFields);
+        Assert.Equal([StructFieldRole.Table, StructFieldRole.Table, StructFieldRole.Plain], analysis.Structs[analysis.StructOf("meter_holder")].Fields.Select(f => f.Role));
         TableShape meter = analysis.Tables[analysis.TableOf("meter_table")];
         Assert.Equal(TableForm.Self, meter.Form);
         Assert.Equal("size", meter.SizeField);

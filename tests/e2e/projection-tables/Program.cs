@@ -264,10 +264,10 @@ static unsafe class Program
 
     static int InField()
     {
-        Raw.bag_holder holder = default;
+        Holder holder = default;
         Api.HolderMake(out holder);
-        IBag held = holder.Bag();
-        return holder.tag == HolderTag && held.Sum([4, 5]) == HeldSum ? 0 : 13;
+        IBag held = holder.Bag;
+        return holder.Tag == HolderTag && held.Sum([4, 5]) == HeldSum ? 0 : 13;
     }
 
     static int Main()

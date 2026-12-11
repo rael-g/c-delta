@@ -1,14 +1,21 @@
 class Api
-  Seek(this ref Imports.C.stream self, CLong arg1, int arg2) -> Result<Void, StatusError>
-  Tell(this ref Imports.C.stream self) -> int
+  Seek(this ref Stream self, CLong arg1, int arg2) -> Result<Void, StatusError>
+  Tell(this ref Stream self) -> int
   Each(Visit visit) -> void
-  Position(in Imports.C.stream source) -> int
+  Position(in Stream source) -> int
 enum Status
   Ok = 0
   Fail = 1
 enum StatusError
   Fail = 1
   Unknown = 2
+struct Stream
+  Flags -> int
+  Plain -> delegate*<int, int>
+  Position -> CLong
+  Raw -> delegate*<Imports.C.stream*, void*>
+  SeekSlot -> delegate*<Imports.C.stream*, CLong, int, Imports.C.stream_status>
+  TellSlot -> delegate*<Imports.C.stream*, int>
 delegate Visit
-  Invoke(in Imports.C.stream arg0, ref Imports.C.stream arg1) -> void
+  Invoke(in Stream arg0, ref Stream arg1) -> void
 skip stream.raw: raw pointer

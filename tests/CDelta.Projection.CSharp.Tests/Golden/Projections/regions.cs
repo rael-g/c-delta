@@ -2,18 +2,16 @@
 using CDelta;
 using Std;
 using System;
+using System.Runtime.CompilerServices;
 
 namespace Regions
 {
     public static unsafe class Api
     {
-        public static int Area(in Imports.C.region_box box)
+        public static int Area(in Box box)
         {
-            fixed (Imports.C.region_box* boxPin = &box)
-            {
-                int raw = Imports.C.region_area(boxPin);
-                return raw;
-            }
+            int raw = Imports.C.region_area((Imports.C.region_box*)Unsafe.AsPointer(in box));
+            return raw;
         }
 
         public static int Chain(in Imports.C.region_node node)
@@ -24,5 +22,11 @@ namespace Regions
                 return raw;
             }
         }
+    }
+
+    public unsafe struct Box
+    {
+        public int X;
+        public int Y;
     }
 }

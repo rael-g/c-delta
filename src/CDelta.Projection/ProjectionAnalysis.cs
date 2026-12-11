@@ -18,6 +18,8 @@ public sealed class ProjectionAnalysis(Module module, ProjectionOptions options,
 
     public List<TableField> TableFields { get; } = [];
 
+    public List<StructShape> Structs { get; } = [];
+
     public List<FunctionShape> Functions { get; } = [];
 
     public List<Refusal> Refusals { get; } = [];
@@ -42,6 +44,22 @@ public sealed class ProjectionAnalysis(Module module, ProjectionOptions options,
 
         return -1;
     }
+
+    public int StructOf(string key)
+    {
+        for (int i = 0; i < Structs.Count; i++)
+        {
+            if (Structs[i].Key == key)
+            {
+                return i;
+            }
+        }
+
+        return -1;
+    }
+
+    public string FieldName(string structKey, string field) =>
+        Options.Names.TryGetValue(structKey + "." + field, out string? name) ? name : NameRules.Name(field, Options.Prefixes, Options.StyleOf(NameKind.Members));
 
     public int TableOf(string key)
     {

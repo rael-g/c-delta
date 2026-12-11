@@ -58,6 +58,11 @@ internal sealed partial class ProjectionEmitter
     {
         foreach (IGrouping<string, TableField> group in analysis.TableFields.GroupBy(field => field.StructKey))
         {
+            if (analysis.StructOf(group.Key) >= 0)
+            {
+                continue;
+            }
+
             string raw = Raw(group.Key);
             var text = new StringBuilder();
             var surface = new List<string>();
@@ -113,6 +118,7 @@ internal sealed partial class ProjectionEmitter
         foreach (StructMethods set in analysis.StructMethods)
         {
             string raw = Raw(set.Key);
+            string receiver = StructTypeName(set.Key);
             foreach (SlotShape slot in set.Methods)
             {
                 string field = Identifier(slot.Field);
@@ -120,7 +126,7 @@ internal sealed partial class ProjectionEmitter
                     args => StructLocal + "->" + field + "(" + string.Join(", ", args) + ")",
                     item => "(" + Raw(item.Type) + ")" + StructLocal);
                 ProjectionMember member = Build(slot.Shape, slot.Method, EnumerateMode.None, call);
-                string parameters = "this ref " + raw + " " + StructParameter + (member.Parameters.Length > 0 ? ", " + member.Parameters : string.Empty);
+                string parameters = "this ref " + receiver + " " + StructParameter + (member.Parameters.Length > 0 ? ", " + member.Parameters : string.Empty);
                 var text = new StringBuilder();
                 text.Append(Indent).Append(Indent).Append("public static ").Append(member.Return).Append(' ').Append(member.Name).Append('(').Append(parameters).Append(')').Append(member.Constraint).Append('\n');
                 text.Append(Indent).Append(Indent).Append("{\n");
@@ -520,10 +526,10 @@ internal sealed partial class ProjectionEmitter
                     after.Add("*" + name + " = " + OutToRaw(item, local) + ";");
                     break;
                 case ParamRole.InOut:
-                    arguments.Add("ref *" + name);
+                    arguments.Add(IsProjectedStruct(PointeeOf(item.Type)) ? "ref Unsafe.AsRef<" + Mapped(PointeeOf(item.Type)) + ">(" + name + ")" : "ref *" + ToMapped(item.Type, name));
                     break;
                 case ParamRole.Tagged:
-                    arguments.Add("in *" + name);
+                    arguments.Add(IsProjectedStruct(PointeeOf(item.Type)) ? "in Unsafe.AsRef<" + Mapped(PointeeOf(item.Type)) + ">(" + name + ")" : "in *" + name);
                     break;
                 case ParamRole.Table:
                     TableShape held = analysis.Tables[item.Table];

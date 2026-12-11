@@ -312,6 +312,13 @@ namespace KernelEngine
         Many = 3,
     }
 
+    public unsafe struct PartSlot
+    {
+        public CString Name;
+        public CString Contract;
+        public PartCardinality Cardinality;
+    }
+
     public enum Result : uint
     {
         Ok = 0,

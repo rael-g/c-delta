@@ -8,7 +8,7 @@ namespace Streams
 {
     public static unsafe class Api
     {
-        public static Result<Void, StatusError> Seek(this ref Imports.C.stream self, CLong arg1, int arg2)
+        public static Result<Void, StatusError> Seek(this ref Stream self, CLong arg1, int arg2)
         {
             Imports.C.stream* cdStruct = (Imports.C.stream*)Unsafe.AsPointer(ref self);
 
@@ -22,7 +22,7 @@ namespace Streams
             return Api.ToStatusError(status);
         }
 
-        public static int Tell(this ref Imports.C.stream self)
+        public static int Tell(this ref Stream self)
         {
             Imports.C.stream* cdStruct = (Imports.C.stream*)Unsafe.AsPointer(ref self);
 
@@ -33,7 +33,7 @@ namespace Streams
         internal static void VisitTrampoline(Imports.C.stream* arg0, Imports.C.stream* arg1, void* context)
         {
             Visit callback = Unsafe.AsRef<Visit>(context);
-            callback(in *arg0, ref *arg1);
+            callback(in Unsafe.AsRef<Stream>(arg0), ref Unsafe.AsRef<Stream>(arg1));
         }
 
         public static void Each(Visit visit)
@@ -41,13 +41,10 @@ namespace Streams
             Imports.C.stream_each(&Api.VisitTrampoline, Unsafe.AsPointer(ref visit));
         }
 
-        public static int Position(in Imports.C.stream source)
+        public static int Position(in Stream source)
         {
-            fixed (Imports.C.stream* sourcePin = &source)
-            {
-                int raw = Imports.C.stream_position(sourcePin);
-                return raw;
-            }
+            int raw = Imports.C.stream_position((Imports.C.stream*)Unsafe.AsPointer(in source));
+            return raw;
         }
 
         internal static StatusError ToStatusError(long code)
@@ -74,5 +71,15 @@ namespace Streams
         Unknown = 2,
     }
 
-    public unsafe delegate void Visit(in Imports.C.stream arg0, ref Imports.C.stream arg1);
+    public unsafe struct Stream
+    {
+        public CLong Position;
+        public int Flags;
+        public delegate*<Imports.C.stream*, CLong, int, Imports.C.stream_status> SeekSlot;
+        public delegate*<Imports.C.stream*, int> TellSlot;
+        public delegate*<Imports.C.stream*, void*> Raw;
+        public delegate*<int, int> Plain;
+    }
+
+    public unsafe delegate void Visit(in Stream arg0, ref Stream arg1);
 }

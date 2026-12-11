@@ -367,5 +367,19 @@ internal static class Fixtures
         "prefix typed_",
         [Path.Combine(GoldenFile.RepositoryRoot(), "tests", "CDelta.Projection.Tests", "Headers")]);
 
-    public static readonly Fixture[] All = [Zlib, Sqlite, Vulkan, Forms, Mapped, Tables, Slots, KernelEngine, Stores, Scopes, Blends, Regions, Streams, Texts, Typed];
+    public static readonly Fixture Structs = new(
+        "structs",
+        "Structs",
+        ["structs.h"],
+        [],
+        """
+        st_item.name ann.text
+        st_list.items ann.sequence(count: count)
+        st_list.visible ann.bool
+        st_list.secret ann.hidden
+        """,
+        "prefix st_ ST_",
+        [Path.Combine(GoldenFile.RepositoryRoot(), "tests", "CDelta.Projection.Tests", "Headers")]);
+
+    public static readonly Fixture[] All = [Zlib, Sqlite, Vulkan, Forms, Mapped, Tables, Slots, KernelEngine, Stores, Scopes, Blends, Regions, Streams, Texts, Typed, Structs];
 }

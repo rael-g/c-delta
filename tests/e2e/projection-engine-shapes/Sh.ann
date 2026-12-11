@@ -10,3 +10,5 @@ sh_say.sink.0 ann.text
 sh_cell ann.typed ann.optional
 sh_poke.value ann.typed
 sh_stream.data ann.typed
+sh_list.items ann.sequence(count: count)
+sh_list.on ann.bool

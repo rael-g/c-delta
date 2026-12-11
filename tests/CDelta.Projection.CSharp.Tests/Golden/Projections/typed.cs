@@ -8,13 +8,10 @@ namespace Typed
 {
     public static unsafe class Api
     {
-        public static int Count(in Imports.C.typed_reg reg)
+        public static int Count(in Reg reg)
         {
-            fixed (Imports.C.typed_reg* regPin = &reg)
-            {
-                int raw = Imports.C.typed_count(regPin);
-                return raw;
-            }
+            int raw = Imports.C.typed_count((Imports.C.typed_reg*)Unsafe.AsPointer(in reg));
+            return raw;
         }
 
         public static void Fill<T>(int id, ref T value) where T : unmanaged
@@ -50,7 +47,7 @@ namespace Typed
             }
         }
 
-        public static ref T Find<T>(this ref Imports.C.typed_reg self, int arg1) where T : unmanaged
+        public static ref T Find<T>(this ref Reg self, int arg1) where T : unmanaged
         {
             Imports.C.typed_reg* cdStruct = (Imports.C.typed_reg*)Unsafe.AsPointer(ref self);
 
@@ -58,7 +55,7 @@ namespace Typed
             return ref Unsafe.AsRef<T>(raw);
         }
 
-        public static void Store<T>(this ref Imports.C.typed_reg self, int arg1, in T arg2) where T : unmanaged
+        public static void Store<T>(this ref Reg self, int arg1, in T arg2) where T : unmanaged
         {
             Imports.C.typed_reg* cdStruct = (Imports.C.typed_reg*)Unsafe.AsPointer(ref self);
 
@@ -67,5 +64,12 @@ namespace Typed
                 cdStruct->store((Imports.C.typed_reg*)cdStruct, arg1, arg2Pin);
             }
         }
+    }
+
+    public unsafe struct Reg
+    {
+        public int Count;
+        public delegate*<Imports.C.typed_reg*, int, void*> FindSlot;
+        public delegate*<Imports.C.typed_reg*, int, void*, void> StoreSlot;
     }
 }

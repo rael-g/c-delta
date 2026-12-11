@@ -13,11 +13,13 @@ public static class ProjectionAnalyzer
     public const string ReasonTag = "ann.tag";
     public const string ReasonRawPointer = "raw pointer";
     public const string ReasonDuplicate = "duplicate";
+    public const string ReasonLayout = "layout";
 
     private const string AnnotationOut = "ann.out";
     private const string SuccessZero = "zero";
     private const string SuccessNonNegative = "nonnegative";
     private const string ScopeCall = "call";
+    private const string SlotSuffix = "Slot";
 
     public static ProjectionAnalysis Analyze(Module module, IReadOnlyList<ProjectionConstant> constants, ProjectionOptions options, string projectNamespace, IReadOnlyList<string> only)
     {
@@ -45,6 +47,7 @@ public static class ProjectionAnalyzer
             FindTables();
             FindTableFields();
             FindStructMethods();
+            FindStructs();
             foreach (string key in _functionKeys)
             {
                 FunctionShape shape = Shape(module.Functions[module.FunctionsByKey[key].Index], key);
@@ -328,6 +331,287 @@ public static class ProjectionAnalyzer
                 }
             }
         }
+
+        private void FindStructs()
+        {
+            var candidates = new List<string>();
+            var refused = new Dictionary<string, string>();
+            foreach (string key in SortedKeys(_structs))
+            {
+                StructDecl declaration = module.Structs[module.StructsByKey[key].Index];
+                if (!Projectable(key, declaration))
+                {
+                    continue;
+                }
+
+                if (options.Skip.Contains(key))
+                {
+                    analysis.Refusals.Add(new Refusal(key, ReasonSkip));
+                    refused[key] = ReasonSkip;
+                }
+                else if (!HasDefaultLayout(declaration))
+                {
+                    analysis.Refusals.Add(new Refusal(key, ReasonLayout));
+                    refused[key] = ReasonLayout;
+                }
+                else
+                {
+                    candidates.Add(key);
+                }
+            }
+
+            while (true)
+            {
+                analysis.Structs.Clear();
+                var failed = new List<(string Key, string Reason)>();
+                foreach (string key in candidates)
+                {
+                    if (ShapeStruct(key, refused, out string reason) is { } shape)
+                    {
+                        analysis.Structs.Add(shape);
+                    }
+                    else
+                    {
+                        failed.Add((key, reason));
+                    }
+                }
+
+                if (failed.Count == 0)
+                {
+                    break;
+                }
+
+                foreach ((string key, string reason) in failed)
+                {
+                    candidates.Remove(key);
+                    refused[key] = reason;
+                    analysis.Refusals.Add(new Refusal(key, reason));
+                }
+            }
+
+            foreach (StructShape shape in analysis.Structs)
+            {
+                foreach (StructFieldShape field in shape.Fields)
+                {
+                    TypeNode node = module.Types[field.Type.Index];
+                    if (field.Role == StructFieldRole.Plain && node.Kind == TypeKind.Enum)
+                    {
+                        _enums.Add(module.Text(module.Enums[node.A].Key));
+                    }
+                    else if (field.Role == StructFieldRole.Enum && field.EnumKey.Length > 0)
+                    {
+                        _enums.Add(field.EnumKey);
+                    }
+                }
+            }
+        }
+
+        private bool Projectable(string key, StructDecl declaration)
+        {
+            if (declaration.Layout == StructLayoutKind.Explicit || declaration.Fields.Count == 0 || options.Types.ContainsKey(key) || analysis.TableOf(key) >= 0 || analysis.OwnerOf(key) >= 0)
+            {
+                return false;
+            }
+
+            var attributes = new AnnotationSet(module, declaration.Attributes);
+            return !attributes.Has("ann.table") && !attributes.Has("ann.owner");
+        }
+
+        private bool HasDefaultLayout(StructDecl declaration)
+        {
+            if (declaration.Layout != StructLayoutKind.C)
+            {
+                return false;
+            }
+
+            for (int i = 0; i < declaration.Attributes.Count; i++)
+            {
+                if (module.Text(module.Attributes[declaration.Attributes.Start + i].Name) == IrTypes.FlexibleAttribute)
+                {
+                    return false;
+                }
+            }
+
+            for (int i = 0; i < declaration.Fields.Count; i++)
+            {
+                if (module.Fields[declaration.Fields.Start + i].BitWidth != FieldDecl.NoBits)
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        private StructShape? ShapeStruct(string key, Dictionary<string, string> refused, out string reason)
+        {
+            StructDecl declaration = module.Structs[module.StructsByKey[key].Index];
+            reason = ReasonRawPointer;
+            var shape = new StructShape { Key = key, Name = analysis.TypeName(key) };
+            for (int i = 0; i < declaration.Fields.Count; i++)
+            {
+                FieldDecl field = module.Fields[declaration.Fields.Start + i];
+                string name = module.Text(field.Name);
+                string member = analysis.FieldName(key, name);
+                if (module.Types[field.Type.Index].Kind == TypeKind.Fn && analysis.StructMethods.Exists(set => set.Key == key && set.Methods.Exists(method => method.Method == member)))
+                {
+                    member += SlotSuffix;
+                }
+
+                shape.Fields.Add(new StructFieldShape
+                {
+                    Name = name,
+                    Member = member,
+                    Type = field.Type,
+                    Count = -1,
+                    EnumKey = string.Empty,
+                    Owner = -1,
+                    Table = -1,
+                });
+            }
+
+            var counts = new List<int>();
+            for (int i = 0; i < shape.Fields.Count; i++)
+            {
+                StructFieldShape item = shape.Fields[i];
+                if (ShapeField(declaration, i, ref item, refused, counts) is { } failure)
+                {
+                    reason = failure;
+                    return null;
+                }
+
+                shape.Fields[i] = item;
+            }
+
+            foreach (int count in counts)
+            {
+                StructFieldShape counter = shape.Fields[count];
+                if (counter.Role == StructFieldRole.Plain)
+                {
+                    counter.Role = StructFieldRole.Count;
+                    shape.Fields[count] = counter;
+                }
+            }
+
+            return shape;
+        }
+
+        private string? ShapeField(StructDecl declaration, int index, ref StructFieldShape item, Dictionary<string, string> refused, List<int> counts)
+        {
+            FieldDecl field = module.Fields[declaration.Fields.Start + index];
+            var set = new AnnotationSet(module, field.Attributes);
+            TypeNode type = module.Types[field.Type.Index];
+            if (set.Has("ann.hidden"))
+            {
+                item.Role = StructFieldRole.Hidden;
+                return null;
+            }
+
+            switch (type.Kind)
+            {
+                case TypeKind.Fn:
+                    item.Role = StructFieldRole.Function;
+                    return null;
+                case TypeKind.Array:
+                    item.Role = StructFieldRole.Array;
+                    return IsFixedBufferElement(module.Types[type.A].Kind) ? null : ReasonRawPointer;
+                case TypeKind.Ptr:
+                    return ShapePointerField(declaration, set, type, ref item, counts) ? null : ReasonRawPointer;
+                case TypeKind.Struct:
+                    return refused.ContainsKey(module.Text(module.Structs[type.A].Key)) ? ReasonLayout : null;
+            }
+
+            if (set.TypeArgument("ann.enum", "type") is { } enumType)
+            {
+                item.Role = StructFieldRole.Enum;
+                item.EnumKey = EnumKeyOf(enumType);
+            }
+            else if (set.TypeArgument("ann.flags", "type") is { } flagsType)
+            {
+                item.Role = StructFieldRole.Enum;
+                item.EnumKey = EnumKeyOf(flagsType);
+            }
+            else if (set.Has("ann.bool") && type.Kind != TypeKind.Bool && type.Kind != TypeKind.Enum)
+            {
+                item.Role = StructFieldRole.Bool;
+            }
+
+            return null;
+        }
+
+        private bool ShapePointerField(StructDecl declaration, AnnotationSet set, TypeNode type, ref StructFieldShape item, List<int> counts)
+        {
+            if (set.Has("ann.sequence"))
+            {
+                int count = FieldSibling(declaration, set.Argument("ann.sequence", "count"));
+                if (count < 0 || module.Types[module.Fields[declaration.Fields.Start + count].Type.Index].Kind is TypeKind.Ptr or TypeKind.Fn or TypeKind.Array or TypeKind.Struct or TypeKind.Enum || ElementRefusal(new TypeId(type.A), false, true) is not null)
+                {
+                    return false;
+                }
+
+                item.Role = StructFieldRole.Sequence;
+                item.Count = count;
+                item.ConstPointee = module.Types[type.A].Flags.HasFlag(TypeFlags.Const) || type.Flags.HasFlag(TypeFlags.Const);
+                counts.Add(count);
+                return true;
+            }
+
+            int owner = OwnerOfPointer(item.Type);
+            if (owner >= 0)
+            {
+                item.Role = StructFieldRole.Owner;
+                item.Owner = owner;
+                return true;
+            }
+
+            if (TableOfPointer(item.Type) is var table and >= 0 && analysis.Tables[table].Form != TableForm.Context)
+            {
+                item.Role = StructFieldRole.Table;
+                item.Table = table;
+                return true;
+            }
+
+            if (set.Has("ann.text") && (set.Integer("ann.text", "depth") ?? 0) == 0)
+            {
+                item.Role = StructFieldRole.Text;
+                return true;
+            }
+
+            return false;
+        }
+
+        private int FieldSibling(StructDecl declaration, ConstNode? argument)
+        {
+            if (argument is not { } node)
+            {
+                return -1;
+            }
+
+            if (node.Kind == ConstKind.Int)
+            {
+                return node.Value >= 0 && node.Value < declaration.Fields.Count ? (int)node.Value : -1;
+            }
+
+            if (node.Kind != ConstKind.Bytes)
+            {
+                return -1;
+            }
+
+            string name = System.Text.Encoding.UTF8.GetString(module.Bytes[node.Bytes.Index]);
+            for (int i = 0; i < declaration.Fields.Count; i++)
+            {
+                if (module.Text(module.Fields[declaration.Fields.Start + i].Name) == name)
+                {
+                    return i;
+                }
+            }
+
+            return -1;
+        }
+
+        private static bool IsFixedBufferElement(TypeKind kind) =>
+            kind is TypeKind.Bool or TypeKind.I8 or TypeKind.U8 or TypeKind.I16 or TypeKind.U16 or TypeKind.I32 or TypeKind.U32 or TypeKind.I64 or TypeKind.U64
+                or TypeKind.F32 or TypeKind.F64 or TypeKind.CChar or TypeKind.CSChar or TypeKind.CUChar or TypeKind.CShort or TypeKind.CUShort or TypeKind.CInt or TypeKind.CUInt or TypeKind.CLongLong or TypeKind.CULongLong;
 
         private void FindStructMethods()
         {

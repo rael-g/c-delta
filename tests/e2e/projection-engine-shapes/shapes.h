@@ -8,6 +8,12 @@ typedef struct sh_box {
     int h;
 } sh_box;
 
+typedef struct sh_list {
+    const int* items;
+    unsigned long count;
+    int on;
+} sh_list;
+
 typedef struct sh_stream {
     long position;
     int (*step)(struct sh_stream* self, int count);
@@ -99,6 +105,17 @@ static inline sh_node* sh_root(void)
 static inline void sh_say(void (*sink)(const char* message, void* user), void* user)
 {
     sink("hello", user);
+}
+
+static inline int sh_sum(const sh_list* list)
+{
+    int total = 0;
+    for (unsigned long i = 0; i < list->count; i++)
+    {
+        total += list->items[i];
+    }
+
+    return list->on ? total : -total;
 }
 
 #endif

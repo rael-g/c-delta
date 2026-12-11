@@ -1,13 +1,13 @@
 class Api
   Run(IEmitter table, int count) -> void
   Default() -> IMeter
-  Meter(this Imports.C.meter_holder value) -> IMeter
-  WithMeter(this Imports.C.meter_holder value, IMeter value) -> Imports.C.meter_holder
-  Source(this Imports.C.meter_holder value) -> ISource
-  WithSource(this Imports.C.meter_holder value, ISource value) -> Imports.C.meter_holder
   Make(out IMeter result) -> void
   Use(IMeter meter) -> int
   Total(ISource source, int count) -> int
+struct Holder
+  Meter -> IMeter
+  Source -> ISource
+  Tag -> int
 interface IEmitter
   Emit(int value, bool urgent) -> void
 interface IMeter
@@ -31,4 +31,5 @@ enum StatusError
   Unknown = 3
 skip data_table: ann.table
 skip holder_fill: raw pointer
+skip source_object: raw pointer
 skip stray_table: ann.table

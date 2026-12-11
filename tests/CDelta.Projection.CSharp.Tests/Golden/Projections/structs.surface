@@ -1,0 +1,25 @@
+class Api
+  UseBits(in Imports.C.st_bits bits) -> int
+  UseItem(in Item item) -> int
+  UseList(in List list) -> int
+  UsePacked(in Imports.C.st_packed packed) -> int
+  UseRaw(in Imports.C.st_raw data) -> int
+  UseWrap(in Imports.C.st_wrap wrap) -> int
+struct Item
+  Id -> int
+  Mode -> Mode
+  Name -> CString
+struct List
+  First -> Item
+  Items() -> ReadOnlySpan<int>
+  WithItems(ReadOnlySpan<int> value) -> List
+  Label -> byte[8]
+  Visible() -> bool
+  WithVisible(bool value) -> List
+enum Mode
+  A = 0
+  B = 1
+skip st_bits: layout
+skip st_packed: layout
+skip st_raw: raw pointer
+skip st_wrap: layout

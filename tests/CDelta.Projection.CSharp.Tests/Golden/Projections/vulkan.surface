@@ -1,7 +1,10 @@
 class Api
-  EnumerateInstanceExtensionProperties(CString? pLayerName, Span<Imports.C.VkExtensionProperties> pProperties) -> Result<Span<Imports.C.VkExtensionProperties>, ResultCodeError>
+  EnumerateInstanceExtensionProperties(CString? pLayerName, Span<ExtensionProperties> pProperties) -> Result<Span<ExtensionProperties>, ResultCodeError>
   EnumerateInstanceExtensionPropertiesCount(CString? pLayerName) -> Result<uint, ResultCodeError>
   EnumerateInstanceVersion() -> Result<uint, ResultCodeError>
+struct ExtensionProperties
+  ExtensionName -> byte[256]
+  SpecVersion -> uint
 struct Instance
   Dispose() -> void
 enum QueueFlagBits
@@ -120,5 +123,8 @@ enum ResultCodeError
   ErrorIncompatibleShaderBinaryExt = 1000482000
   MaxEnum = 2147483647
   Unknown = 6
+skip VkAllocationCallbacks: raw pointer
+skip VkApplicationInfo: raw pointer
+skip VkInstanceCreateInfo: raw pointer
 skip vkCreateInstance: raw pointer
 skip vkEnumeratePhysicalDevices: raw pointer

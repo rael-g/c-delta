@@ -82,6 +82,10 @@ enum PartCardinality
   One = 1
   Optional = 2
   Many = 3
+struct PartSlot
+  Cardinality -> PartCardinality
+  Contract -> CString
+  Name -> CString
 enum Result
   Ok = 0
   General = 1

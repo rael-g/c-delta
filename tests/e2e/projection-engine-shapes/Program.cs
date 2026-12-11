@@ -13,30 +13,30 @@ static unsafe class Program
             return 1;
         }
 
-        Raw.sh_box box = default;
-        box.w = 6;
-        box.h = 7;
+        Box box = default;
+        box.W = 6;
+        box.H = 7;
         if (Api.Area(in box) != 42)
         {
             return 2;
         }
 
-        Result<Raw.sh_box, StatusError> made = Api.Make();
-        if (made.IsError || made.Value.w * made.Value.h != 12)
+        Result<Box, StatusError> made = Api.Make();
+        if (made.IsError || made.Value.W * made.Value.H != 12)
         {
             return 3;
         }
 
-        Api.Open(out Raw.sh_stream stream);
-        if (stream.Step(5) != 15 || stream.position.Value != 15)
+        Api.Open(out Stream stream);
+        if (stream.Step(5) != 15 || stream.Position.Value != 15)
         {
             return 4;
         }
 
         int seen = 0;
-        Api.Each((in Raw.sh_box item, ref Raw.sh_stream sink) =>
+        Api.Each((in Box item, ref Stream sink) =>
         {
-            seen = item.w * item.h + sink.Step(1);
+            seen = item.W * item.H + sink.Step(1);
         });
         if (seen != 21)
         {
@@ -67,6 +67,24 @@ static unsafe class Program
         if (stream.Data<int>(2) != 5)
         {
             return 11;
+        }
+
+        int* memory = stackalloc int[3];
+        Span<int> numbers = new Span<int>(memory, 3);
+        numbers[0] = 1;
+        numbers[1] = 2;
+        numbers[2] = 3;
+        List list = default;
+        list = list.WithItems(numbers).WithOn(true);
+        if (!list.On() || list.Items().Length != 3 || Api.Sum(in list) != 6)
+        {
+            return 12;
+        }
+
+        list = list.WithOn(false);
+        if (Api.Sum(in list) != -6)
+        {
+            return 13;
         }
 
         string said = "";

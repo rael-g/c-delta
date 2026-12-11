@@ -20,31 +20,6 @@ namespace Tables
             return MeterBridge.FromRaw(raw);
         }
 
-        extension(Imports.C.meter_holder self)
-        {
-            public IMeter Meter()
-            {
-                return MeterBridge.FromRaw(self.meter);
-            }
-
-            public Imports.C.meter_holder WithMeter(IMeter value)
-            {
-                self.meter = (Imports.C.meter_table*)MeterBridge.RawSelf(value);
-                return self;
-            }
-
-            public ISource Source()
-            {
-                return SourceBridge.FromRaw(self.source);
-            }
-
-            public Imports.C.meter_holder WithSource(ISource value)
-            {
-                self.source = (Imports.C.source_object*)SourceBridge.RawSelf(value);
-                return self;
-            }
-        }
-
         public static void Make(out IMeter result)
         {
             Imports.C.meter_table* resultRaw = default;
@@ -129,6 +104,13 @@ namespace Tables
             cdTable.emit = &EmitterSlots<T>.emit;
             return cdTable;
         }
+    }
+
+    public unsafe struct Holder
+    {
+        public IMeter Meter;
+        public ISource Source;
+        public int Tag;
     }
 
     [CTable(typeof(Imports.C.emitter_table), CTableForm.Context, typeof(EmitterBridge))]

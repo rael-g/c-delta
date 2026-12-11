@@ -1,8 +1,11 @@
 class Api
   CreateInstance(in Raw.VkInstanceCreateInfo pCreateInfo, out Instance pInstance) -> ResultCode
-  EnumerateInstanceExtensionProperties(CString? pLayerName, Span<Raw.VkExtensionProperties> pProperties) -> ResultCode
+  EnumerateInstanceExtensionProperties(CString? pLayerName, Span<ExtensionProperties> pProperties) -> ResultCode
   EnumerateInstanceExtensionPropertiesCount(CString? pLayerName) -> ResultCode
   EnumerateInstanceVersion(out uint pApiVersion) -> ResultCode
+struct ExtensionProperties
+  ExtensionName -> byte[256]
+  SpecVersion -> uint
 struct Instance
   Dispose() -> void
 enum QueueFlagBits
@@ -72,4 +75,7 @@ enum ResultCode
   PipelineCompileRequiredExt = 1000297000
   ErrorPipelineCompileRequiredExt = 1000297000
   MaxEnum = 2147483647
+skip VkAllocationCallbacks: raw pointer
+skip VkApplicationInfo: raw pointer
+skip VkInstanceCreateInfo: raw pointer
 skip vkEnumeratePhysicalDevices: raw pointer

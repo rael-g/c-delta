@@ -2,26 +2,24 @@
 using CDelta;
 using Std;
 using System;
+using System.Runtime.CompilerServices;
 
 namespace Vulkan
 {
     public static unsafe class Api
     {
-        public static Result<Span<Imports.C.VkExtensionProperties>, ResultCodeError> EnumerateInstanceExtensionProperties(CString? pLayerName, Span<Imports.C.VkExtensionProperties> pProperties)
+        public static Result<Span<ExtensionProperties>, ResultCodeError> EnumerateInstanceExtensionProperties(CString? pLayerName, Span<ExtensionProperties> pProperties)
         {
             uint pPropertyCountRaw = checked((uint)pProperties.Length);
 
-            fixed (Imports.C.VkExtensionProperties* pPropertiesPin = pProperties)
+            Imports.C.VkResult raw = Imports.C.vkEnumerateInstanceExtensionProperties(pLayerName.HasValue ? pLayerName.Value.Pointer : null, &pPropertyCountRaw, (Imports.C.VkExtensionProperties*)Unsafe.AsPointer(in pProperties.GetPinnableReference()));
+            long status = (long)raw;
+            if (status == 0L || status == 5L)
             {
-                Imports.C.VkResult raw = Imports.C.vkEnumerateInstanceExtensionProperties(pLayerName.HasValue ? pLayerName.Value.Pointer : null, &pPropertyCountRaw, pPropertiesPin);
-                long status = (long)raw;
-                if (status == 0L || status == 5L)
-                {
-                    return pProperties.Slice(0, (int)pPropertyCountRaw);
-                }
-
-                return Api.ToResultCodeError(status);
+                return pProperties.Slice(0, (int)pPropertyCountRaw);
             }
+
+            return Api.ToResultCodeError(status);
         }
 
         public static Result<uint, ResultCodeError> EnumerateInstanceExtensionPropertiesCount(CString? pLayerName)
@@ -154,6 +152,12 @@ namespace Vulkan
                     return ResultCodeError.Unknown;
             }
         }
+    }
+
+    public unsafe struct ExtensionProperties
+    {
+        public fixed byte ExtensionName[256];
+        public uint SpecVersion;
     }
 
     public unsafe struct Instance
