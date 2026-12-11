@@ -1,4 +1,5 @@
 using CDelta.Driver;
+using CDelta.Frontend.C;
 
 namespace CDelta.Driver.Tests;
 
@@ -56,5 +57,15 @@ public sealed class ImportCacheTests
         new ImportCache(root).Store(ImportCache.Key(["k"]), [header], new Dictionary<string, string>(), "declarations");
 
         Assert.All(Directory.GetDirectories(root), entry => Assert.DoesNotContain(".tmp-", entry, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void TheKeyChangesWithTheVersionOfTheCompiler()
+    {
+        var options = new ReadOptions("x86_64-linux-gnu", [], [], []);
+        string Key(string version) => ImportCache.Key(BuildPipeline.CacheKeyParts([], [], options, version));
+
+        Assert.NotEqual(Key("0.1.0+a"), Key("0.1.0+b"));
+        Assert.Equal(Key("0.1.0+a"), Key("0.1.0+a"));
     }
 }

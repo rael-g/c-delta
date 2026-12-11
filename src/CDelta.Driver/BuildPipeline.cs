@@ -832,7 +832,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
         var cache = new ImportCache(Path.Combine(intermediate, "imports-cache"));
         List<string> stubNames = [.. declarations.Select(d => d.ClassName + ".g.cs")];
         List<string> projectionNames = [.. ImportProjection.FileNames(declarations)];
-        string key = ImportCache.Key(CacheKeyParts(declarations, requests, options).Concat(ImportProjection.KeyParts(declarations, optionFiles)));
+        string key = ImportCache.Key(CacheKeyParts(declarations, requests, options, CompilerVersion).Concat(ImportProjection.KeyParts(declarations, optionFiles)));
         if (cache.TryLoad(key, [.. stubNames, .. projectionNames], out Dictionary<string, string> cached))
         {
             modules[packageName] = ParseDeclarations(cache.Declarations(key));
@@ -914,9 +914,12 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
         return true;
     }
 
-    private static IEnumerable<string> CacheKeyParts(List<ImportDeclaration> declarations, List<ImportRequest> requests, ReadOptions options)
+    private static string CompilerVersion { get; } = System.Reflection.CustomAttributeExtensions.GetCustomAttribute<System.Reflection.AssemblyInformationalVersionAttribute>(typeof(BuildPipeline).Assembly)!.InformationalVersion;
+
+    internal static IEnumerable<string> CacheKeyParts(List<ImportDeclaration> declarations, List<ImportRequest> requests, ReadOptions options, string compilerVersion)
     {
         yield return CHeaderReader.LibclangVersion();
+        yield return "cdc:" + compilerVersion;
         yield return options.Target;
         foreach (string directory in options.SystemIncludeDirs.Concat(options.IncludeDirs))
         {
