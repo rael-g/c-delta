@@ -1407,7 +1407,8 @@ owner, a table or a union is projected as a struct of the same layout, named and
 projection names and types the rest: a field whose projected type has the C field's layout, an enum,
 a `CString`, an owner, a table's interface value, another projected struct, is a public field; a
 field whose projection needs more than its own bytes, a sequence over a pointer and a count, a
-`bool` over an integer, is a property over private fields; an `ann.hidden` field is private. A field
+`bool` over an integer, is private, read with a method named after it and written with
+`With<Field>`, which returns a copy, since CΔ has no properties (D153); an `ann.hidden` field is private. A field
 no annotation gives a form refuses the struct as `raw pointer`, and the raw struct stays where it
 is used; a bit-field, a flexible array member or a layout of its own, which a CΔ struct cannot
 hold, refuses it as `layout`. A function pointer field that shares its name with the method D298

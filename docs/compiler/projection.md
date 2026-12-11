@@ -66,8 +66,8 @@ A struct that is not an owner or a table is projected as a struct of its layout,
 | Field | Projection |
 |---|---|
 | one whose projected type has the C field's layout: an enum, `ann.enum`, `ann.flags`, `ann.text` (a `CString`), an owner, a table's interface value, a projected struct, a fixed array of these | a public field of that type |
-| `ann.sequence(count)` and its count | a property `Span<T>`, or `ReadOnlySpan<T>` for a `const` pointee, named after the pointer field, over the two, which are private; setting it writes both, with a checked conversion of the length |
-| `ann.bool` | a `bool` property over the private integer |
+| `ann.sequence(count)` and its count | private, read with a method named after the pointer field that returns `Span<T>`, or `ReadOnlySpan<T>` for a `const` pointee, and written with `With<Field>(span)`, which returns a copy with both set, the length through a checked conversion |
+| `ann.bool` | private, read with a method named after the field that returns `bool`, and written with `With<Field>(bool)`, which returns a copy |
 | `ann.hidden` | private |
 | a function pointer | a public field of its function pointer type, named `<Name>Slot` when the struct also has a method of that name, or as [Structs with function pointers](#structs-with-function-pointers) says |
 | a pointer with no other form | none: the struct is refused as `raw pointer`, and its raw declaration is used where it appears |
