@@ -77,4 +77,9 @@ static inline sh_node* sh_root(void)
     return &root;
 }
 
+static inline void sh_say(void (*sink)(const char* message, void* user), void* user)
+{
+    sink("hello", user);
+}
+
 #endif

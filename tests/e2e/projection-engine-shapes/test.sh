@@ -7,3 +7,4 @@ $CDC build projection-engine-shapes.csproj -o "$work/program"
 "$work/program"
 grep -q 'Step(this ref Raw.sh_stream self' obj/cdelta/imports/Sh.cs
 grep -q 'Area(in Raw.sh_box box)' obj/cdelta/imports/Sh.cs
+grep -q 'delegate void SaySink(string arg0)' obj/cdelta/imports/Sh.cs

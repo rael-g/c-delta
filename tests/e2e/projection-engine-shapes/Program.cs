@@ -48,6 +48,13 @@ static unsafe class Program
             return 7;
         }
 
+        string said = "";
+        Api.Say(message => said = message);
+        if (said != "hello")
+        {
+            return 8;
+        }
+
         ReadOnlySpan<Raw.sh_box> boxes = Raw.sh_boxes;
         return boxes.Length == 2 && boxes[1].h == 4 ? 0 : 6;
     }

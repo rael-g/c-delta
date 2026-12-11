@@ -886,6 +886,13 @@ internal sealed partial class ProjectionEmitter(ProjectionAnalysis analysis, Pro
                 continue;
             }
 
+            if (role.Role == CallbackParamRole.Text)
+            {
+                visible.Add("string" + (role.Optional ? "?" : string.Empty) + " " + argument);
+                invoked.Add(ApiName + "." + TextHelper(role.Optional) + "((byte*)" + argument + ")");
+                continue;
+            }
+
             if (role.Role == CallbackParamRole.StructRef)
             {
                 string modifier = role.ConstPointee ? "in " : "ref ";

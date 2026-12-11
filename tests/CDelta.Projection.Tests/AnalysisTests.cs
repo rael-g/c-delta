@@ -127,6 +127,18 @@ public sealed class AnalysisTests
     }
 
     [Fact]
+    public void ACallbackTextIsAStringAndOptionalWhenAnnotated()
+    {
+        ProjectionAnalysis analysis = Fixtures.Texts.Analyze(Fixtures.Texts.Import());
+        FunctionShape each = Shape(analysis, "text_each");
+        Assert.True(each.IsProjected);
+        ParamShape callback = each.Params.Single(p => p.Role == ParamRole.Callback);
+        Assert.Equal([CallbackParamRole.Text, CallbackParamRole.Text, CallbackParamRole.Plain, CallbackParamRole.Context], callback.CallbackParams!.Select(p => p.Role));
+        Assert.Equal([false, true], callback.CallbackParams!.Take(2).Select(p => p.Optional));
+        Assert.Contains(new Refusal("text_bare", ProjectionAnalyzer.ReasonRawPointer), analysis.Refusals);
+    }
+
+    [Fact]
     public void ReadsTheCallbacksAndTheirContexts()
     {
         ProjectionAnalysis analysis = Fixtures.Forms.Analyze(Fixtures.Forms.Import());

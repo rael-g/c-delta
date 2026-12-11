@@ -973,6 +973,11 @@ public static class ProjectionAnalyzer
                     counter.Role = CallbackParamRole.Count;
                     item.CallbackParams[(int)count] = counter;
                 }
+                else if (set.Has("ann.text") && !set.Has("ann.sequence") && (set.Integer("ann.text", "depth") ?? 0) == 0 && node.Kind == TypeKind.Ptr && IsCharacter(module.Types[node.A].Kind))
+                {
+                    shape.Role = CallbackParamRole.Text;
+                    shape.Optional = set.Has("ann.optional");
+                }
                 else if (node.Kind == TypeKind.Ptr && module.Types[node.A].Kind == TypeKind.Struct && !set.Has("ann.optional") && !set.Has("ann.text") && !set.Has("ann.sequence") && OwnerOfPointer(type) < 0 && TableOfPointer(type) < 0)
                 {
                     shape.Role = CallbackParamRole.StructRef;
@@ -991,6 +996,9 @@ public static class ProjectionAnalyzer
 
             return null;
         }
+
+        private static bool IsCharacter(TypeKind kind) =>
+            kind is TypeKind.CChar or TypeKind.U8 or TypeKind.I8 or TypeKind.CUChar or TypeKind.CSChar;
 
         private bool IsPointerLike(TypeId type) =>
             module.Types[type.Index].Kind is TypeKind.Ptr or TypeKind.Fn or TypeKind.Array;

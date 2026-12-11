@@ -7,4 +7,5 @@ public enum CallbackParamRole
     Count,
     TextSpan,
     StructRef,
+    Text,
 }

@@ -5,3 +5,5 @@ sh_open.stream ann.out
 sh_each.user ann.context(callback: visit, index: 2, scope: call)
 sh_node ann.table(self: self)
 sh_node.child.out_child ann.out
+sh_say.user ann.context(callback: sink, index: 1, scope: call)
+sh_say.sink.0 ann.text

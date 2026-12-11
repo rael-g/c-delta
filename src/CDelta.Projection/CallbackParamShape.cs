@@ -5,4 +5,5 @@ public struct CallbackParamShape
     public CallbackParamRole Role;
     public int Count;
     public bool ConstPointee;
+    public bool Optional;
 }
