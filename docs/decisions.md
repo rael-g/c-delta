@@ -1399,6 +1399,43 @@ structs with a constant initializer, as a list of descriptors, and a macro givin
 object, of its length, and the length macro, an integer constant expression, as a constant, so
 neither stays a hand-written `[CMacro]`.
 
+**D300. A struct of data is projected.** A plain struct used raw keeps its C name and its raw
+members: an enum field stays the raw enum, a text field a `char` pointer, so code casts what the
+functions around it already project. A plain struct of a neutral library, a rectangle or a
+descriptor, is a value type with the names and types of its projection. Every struct that is not an
+owner, a table or a union is projected as a struct of the same layout, named and typed as the
+projection names and types the rest: a field whose projected type has the C field's layout, an enum,
+a `CString`, an owner, a table's interface value, another projected struct, is a public field; a
+field whose projection needs more than its own bytes, a sequence over a pointer and a count, a
+`bool` over an integer, is a property over private fields; an `ann.hidden` field is private. A field
+no annotation gives a form refuses the struct as `raw pointer`, and the raw struct stays where it
+is used. The `type` option still replaces a struct with a CΔ type of its own.
+
+**D301. The slots that share a context field are an interface.** A struct may carry function
+pointers that C calls back with one `void` pointer field the caller set, as a stream's allocator
+and its opaque state, or a handle's callbacks and its data. D298 keeps a function pointer field a
+field, which leaves the caller writing a C signature over raw types. `ann.context` on a field may
+name several callbacks, and the slots one context field names are `public interface I<Struct>`, a
+method per slot as in a table of the `context` form, an `ann.optional` slot with a default body.
+The struct sets them with `With<Context>(Interface<I<Struct>> value)`, which writes every slot from
+the value's table and the context field from its context, and the slots and the context field are
+private. The value must outlive the scope of the `ann.context`, as any value C keeps. A slot that
+no context names stays as D298 says.
+
+**D302. A text parameter of a callback is a `string`.** A callback receives a text as a function
+returns one: a `string` over the bytes up to the NUL, valid during the call, `string?` when
+`ann.optional`. Refusing the callback, and the function that takes it, left a logger or a visitor
+of keys raw for a parameter every projection already knows how to read.
+
+**D303. A pointer to a value of the caller's type is a generic `ref`.** A library may hand back a
+`void` pointer to one value whose type the caller chose when it stored it: a component's memory, a
+user value of a registry, a slot of a table keyed at run time. `ann.typed` says so of a `void`
+pointer return or parameter. The projection makes the function generic over `T : unmanaged`: a
+return is `ref T`, a null one `Unsafe.NullRef<T>()`
+when `ann.optional`, checked with `Unsafe.IsNullRef` as a lookup of the std is; a parameter is
+`ref T`, or `in T` for a `const` pointer, its address passed. That the value is a `T` is the
+caller's word, as in the C call.
+
 ## Process
 
 **D289. The design of a milestone is reviewed before its work starts.** Before work starts on a

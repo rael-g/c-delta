@@ -52,10 +52,28 @@ it is bound, checked and lowered with the package.
 | enum with `ann.flags` | the same, with `[Flags]` |
 | owner | `public struct <Name> { public <raw>* Handle; public void Dispose(); }`; `Dispose` calls `release` with `Handle`, and `default` for its other parameters, when it is not null and sets it to null; when `release` has a status, the struct also has `Close()`, which returns its `Result`, and `Dispose` discards it; `release` itself is not projected as a method |
 | struct with `ann.owner(value, release)` | the raw struct is used, and the projection adds an extension `Dispose()` that calls the function in `release` with `value` |
-| other struct, union | the raw declaration is used as it is, or the CΔ type its `type` option names, read and written in place since the two share their layout |
+| other struct | `public struct <Name>` of the same layout ([Structs](#structs)), or the CΔ type its `type` option names, read and written in place since the two share their layout |
+| union | the raw declaration is used as it is, or the CΔ type its `type` option names |
 
 An owner struct is the only place a raw pointer is public, as `Handle`, so code can still reach the
 raw import with it.
+
+### Structs
+
+A struct that is not an owner or a table is projected as a struct of its layout, whose name follows
+[Names](#names) and whose fields take the members' style:
+
+| Field | Projection |
+|---|---|
+| one whose projected type has the C field's layout: an enum, `ann.enum`, `ann.flags`, `ann.text` (a `CString`), an owner, a table's interface value, a projected struct, a fixed array of these | a public field of that type |
+| `ann.sequence(count)` and its count | a property `Span<T>`, or `ReadOnlySpan<T>` for a `const` pointee, named after the pointer field, over the two, which are private; setting it writes both, with a checked conversion of the length |
+| `ann.bool` | a `bool` property over the private integer |
+| `ann.hidden` | private |
+| a function pointer | as [Structs with function pointers](#structs-with-function-pointers) says |
+| a pointer with no other form | none: the struct is refused as `raw pointer`, and its raw declaration is used where it appears |
+
+Wherever the C declarations use the struct, by value, by pointer or in a field, the projection uses
+the projected struct, passing its address as the raw struct's, since the two share their layout.
 
 ### Structs with function pointers
 
@@ -66,6 +84,25 @@ field with a parameter that is a pointer to the struct itself also gives an exte
 `ref` of the struct, named as a function would be, that passes the struct's address for that
 parameter and projects its other parameters and its return by [Parameters](#parameters) and
 [Status](#status); one it would refuse is listed as refused, and the field stays.
+
+The function pointer fields that a `void` pointer field with `ann.context` names as its callbacks
+are `public interface I<Name>`, `<Name>` the struct's, a method per field without the parameter
+that receives the context, projected as a slot of a table of the `context` form, an `ann.optional`
+field a method with a default body. The fields and the context field are private, and the struct
+has `With<Context>(Interface<I<Name>> value)`, named after the context field, which returns a copy
+with every slot set from the value's table, a slot the value's type does not implement null, and
+the context field set to the value's context. The value must outlive the scope of the
+`ann.context`, as any value C keeps.
+
+```csharp
+public interface INodeTypeDesc
+{
+    Result<Void, ResultError> Update(ref NodeCtx ctx, float dt) => default;
+}
+
+var desc = new NodeTypeDesc { Name = "paddle" }
+    .WithUserData(Interface<INodeTypeDesc>.Of(ref paddle));
+```
 
 ```csharp
 public static Result<long, StreamError> Seek(this ref Stream stream, long offset, Whence whence);
@@ -92,6 +129,7 @@ of its error enum; it stays a constant of `Api`.
 | `ann.owned` pointer | the owner struct; `T?` when it is also `ann.optional` |
 | `ann.text` pointer | a `string` over the bytes up to the NUL, or of the length of its sequence, not validated (`string` is UTF-8 by convention); null gives `""`, or `null` as `string?` when `ann.optional` |
 | `ann.bool`, `ann.enum(type)`, `ann.flags(type)` | `bool`, that enum, that enum |
+| `ann.typed` | `ref T`, the function generic over `T : unmanaged`; with `ann.optional`, a null pointer is `Unsafe.NullRef<T>()` |
 | other | the raw type, or a refusal when it is a pointer |
 
 ### Parameters
@@ -112,6 +150,7 @@ of its error enum; it stays a constant of `Api`.
 | a function pointer with `ann.context(scope: call)` on another parameter | a delegate parameter; the projection passes a static trampoline as the callback and the delegate's address, on the caller's frame, as the context; the context parameter leaves the signature |
 | a struct whose type has `ann.tag(value)`, by `const` pointer | `in T`; the projection passes a copy whose `tag` field, the one named by the struct's own `ann.chain`, holds `value`; without `ann.chain` the declaration is refused as `ann.tag` |
 | a struct that is not an owner, a table, a text or a sequence, by `const` pointer, with no `ann.optional` and no `ann.kept` | `in T`, its address passed, never null |
+| `ann.typed` | `ref T`, or `in T` for a `const` pointer, the function generic over `T : unmanaged`, the address passed |
 | `ann.default(value)` on a parameter that has no projection | none: the parameter leaves the signature and the call passes `value` |
 
 The delegate of a callback is `public delegate R <Name>(...)`, named after the callback's typedef,
@@ -120,7 +159,9 @@ named `arg<position>`, since a function pointer type has no parameter names. Wit
 `ann.stop(when)` it returns `bool`, `true` to continue, and the trampoline returns what `when` asks
 for to stop. A parameter of a callback that is a pointer to a struct that is not an owner, a table, a text or a
 sequence, with no `ann.optional`, is `ref T`, or `in T` for a `const` pointee, valid during the
-call. A function pointer with no `ann.context`, or a callback with a parameter or return that would
+call. A parameter of a callback with `ann.text` and no sequence is a `string` over the bytes up to
+the NUL, valid during the call, or `string?` when `ann.optional`. A function pointer with no
+`ann.context`, or a callback with a parameter or return that would
 project to a raw pointer, is refused as `raw pointer`.
 
 ### Tables

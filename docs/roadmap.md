@@ -292,6 +292,10 @@ and pass their runtime checks, and `cdc project --check` passes against their su
   `const` pointer to a plain struct as `in T`, structs of slots and data as structs with a method per slot, and
   constant arrays of a header as spans ([compiler/projection.md](compiler/projection.md))
   (D296, D297, D298, D299).
+- What the engine's projection needs next: structs of data projected, the slots that share a
+  context field as an interface, text parameters of callbacks, and pointers to a value of the
+  caller's type as a generic `ref` ([compiler/projection.md](compiler/projection.md))
+  (D300, D301, D302, D303).
 - Releases: the release workflow of
   [compiler/engineering.md](compiler/engineering.md#releases) (D277).
 

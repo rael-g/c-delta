@@ -130,11 +130,11 @@ AST sequences).
 ## Caching
 
 The import cache key is the hash of every file clang opened, the defines, the include directories,
-the target and the libclang version. A hit skips parsing and reuses the IR and the stubs.
+the target, the libclang version and the version of `cdc`. A hit skips parsing and reuses the IR and the stubs.
 
 Which files clang opens is known only after a parse, so an entry of
 `obj/cdelta/imports-cache/<key>/` is found by a key of what is known before it: the headers of the
-import, the defines, the include directories, the target and the libclang version. It holds a
+import, the defines, the include directories, the target, the libclang version and the version of `cdc`. It holds a
 manifest listing every file clang opened with its hash, the IR declarations and the stubs, and a
 lookup is a hit when every file of the manifest still has its hash. An entry is written in a
 temporary directory and renamed into place, so builds running at once never see half of one.

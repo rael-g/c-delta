@@ -733,7 +733,7 @@ an enum as its type; a member as its value; a number as its integer or floating 
 `ann.default(value: 0.5)`; a null pointer as `null`; and a word of the table, such as `always`,
 `next` or `nonzero`, as a string. In a doc tag or a manifest, names and words are written bare and a
 string that is a value of its own, such as the prefix `type` of `ann.status`, in double quotes
-(`ann.status(type: "Z_", success: zero)`). Only `success` of `ann.status` may be given more than
+(`ann.status(type: "Z_", success: zero)`). Only `success` of `ann.status` and `callback` of `ann.context` may be given more than
 once, and its values form a list. Only what the declaration's types do not say is annotated: `const`
 already says a pointer is read only, and an attribute the source language has, such as
 `warn_unused_result`, is read from it.
@@ -762,10 +762,11 @@ already says a pointer is read only, and an attribute the source language has, s
 | `ann.kept(release, key)` | pointer parameter | the callee keeps the pointer after it returns, until `release` is called with the argument `key`, a parameter of this function | a reference held alive until released |
 | `ann.pinned` | struct | an initialized value must not move, since it holds its own address or is held by address | a class, or a pinned value |
 | `ann.status(type, success, mask)` | function, enum | the return is a status, `type` naming an enum, or, as a string, the prefix of the integer constants that are its members: `success` is `zero`, `nonnegative` or one or more members of `type`, every other value is an error named by a member of `type`, an unknown one included; `mask`, optional, keeps the bits that select the member; on an enum, it holds for every return of that enum | an exception, or a `Try` method |
-| `ann.context(callback, index, scope)` | `void` pointer parameter or field | the pointer is handed back unchanged to the function pointer `callback` as its parameter `index`, so the two are one closure, which lives for `scope`: `call`, `once` when it is called exactly once after the function returns, `owner`, or `kept` as the `ann.kept` of the same parameter says | a delegate capturing state |
+| `ann.context(callback, index, scope)` | `void` pointer parameter or field | the pointer is handed back unchanged to the function pointer `callback` as its parameter `index`; a field may give `callback` once per function pointer field it is handed to, with `index` the same for all; so the two are one closure, which lives for `scope`: `call`, `once` when it is called exactly once after the function returns, `owner`, or `kept` as the `ann.kept` of the same parameter says | a delegate capturing state |
 | `ann.stop(when)` | function pointer parameter, field or type | the callback's return asks to stop when it is `nonzero` or `true` | a `bool` returned by the delegate |
 | `ann.table(self, context, object, size)` | struct of function pointers | the struct is a table, and each slot finds its object by one of `self`, the parameter that takes a pointer to the table itself; `context`, the parameter that takes a context pointer given beside the table, by the parameter or field with `ann.context` naming the table, or in a field of the table with `ann.context`; `object`, the parameter that takes a pointer to a struct whose first field points to the table; `size`, optional, names the field holding the table's size in bytes, and a slot that ends past it is absent | an interface |
 | `ann.slot(self, context, object)` | function pointer field of an `ann.table` struct | written by the reader, never by hand: the zero-based position of the slot's parameter that the table names, `-1` when the slot has none | a method of the interface |
+| `ann.typed` | `void` pointer return or parameter | the pointee is one value of a type the caller chose, not the declaration | a generic method over the value's type |
 | `ann.hidden` | field | state of the implementation that the caller never reads | a private field |
 
 An annotation on a C typedef, from a tag in its doc comment or a manifest line keyed by it, holds
