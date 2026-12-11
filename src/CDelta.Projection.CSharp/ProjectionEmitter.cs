@@ -18,6 +18,8 @@ internal sealed partial class ProjectionEmitter(ProjectionAnalysis analysis, Pro
     private const string ContextLocal = "context";
     private const string CallbackLocal = "callback";
     private const string ArgumentPrefix = "arg";
+    private const string TypeParameter = "T";
+    private const string TypedConstraint = " where T : unmanaged";
 
     private readonly Module _module = analysis.Module;
     private readonly List<(string Key, string Text, string Surface)> _apiMembers = [];
@@ -117,7 +119,7 @@ internal sealed partial class ProjectionEmitter(ProjectionAnalysis analysis, Pro
         }
 
         text.Append("using CDelta;\nusing Std;\nusing System;\n");
-        if (analysis.Tables.Count > 0 || analysis.StructMethods.Count > 0 || _helpers.Any(h => h.StartsWith(DelegatePrefix, StringComparison.Ordinal)))
+        if (analysis.Tables.Count > 0 || analysis.StructMethods.Count > 0 || analysis.Functions.Any(shape => shape.IsProjected && shape.IsTyped) || _helpers.Any(h => h.StartsWith(DelegatePrefix, StringComparison.Ordinal)))
         {
             text.Append("using System.Runtime.CompilerServices;\n");
         }
@@ -420,7 +422,7 @@ internal sealed partial class ProjectionEmitter(ProjectionAnalysis analysis, Pro
         foreach (ProjectionMember member in members)
         {
             lines.Add(string.Empty);
-            lines.Add(Indent + Indent + "public " + member.Return + " " + member.Name + "(" + member.Parameters + ")");
+            lines.Add(Indent + Indent + "public " + member.Return + " " + member.Name + "(" + member.Parameters + ")" + member.Constraint);
             lines.Add(Indent + Indent + "{");
             foreach (string bodyLine in member.Body)
             {
@@ -488,7 +490,7 @@ internal sealed partial class ProjectionEmitter(ProjectionAnalysis analysis, Pro
             foreach (ProjectionMember member in Methods(shape))
             {
                 var text = new StringBuilder();
-                text.Append(Indent).Append(Indent).Append("public static ").Append(member.Return).Append(' ').Append(member.Name).Append('(').Append(member.Parameters).Append(")\n");
+                text.Append(Indent).Append(Indent).Append("public static ").Append(member.Return).Append(' ').Append(member.Name).Append('(').Append(member.Parameters).Append(')').Append(member.Constraint).Append('\n');
                 text.Append(Indent).Append(Indent).Append("{\n");
                 foreach (string line in member.Body)
                 {
@@ -712,6 +714,11 @@ internal sealed partial class ProjectionEmitter(ProjectionAnalysis analysis, Pro
                     pre.Add(local + "Tagged." + Identifier(item.TagField) + " = " + TagValue(PointeeOf(item.Type), item) + ";");
                     args.Add("&" + local + "Tagged");
                     break;
+                case ParamRole.Typed:
+                    visible.Add((item.ConstPointee ? "in " : "ref ") + TypeParameter + " " + local);
+                    fixes.Add("fixed (" + TypeParameter + "* " + local + "Pin = &" + local + ")");
+                    args.Add(local + "Pin");
+                    break;
                 case ParamRole.ConstRef:
                     string constStruct = Raw(PointeeOf(item.Type));
                     visible.Add("in " + constStruct + " " + local);
@@ -840,7 +847,7 @@ internal sealed partial class ProjectionEmitter(ProjectionAnalysis analysis, Pro
             lines.Add(new string(' ', depth * Indent.Length) + "}");
         }
 
-        return new ProjectionMember(shape.Key, name, string.Join(", ", visible), returnType, lines, shape.Receiver >= 0);
+        return new ProjectionMember(shape.Key, shape.IsTyped ? name + "<" + TypeParameter + ">" : name, string.Join(", ", visible), returnType, lines, shape.Receiver >= 0, shape.IsTyped ? TypedConstraint : string.Empty);
     }
 
     private string EmitCallback(FunctionShape shape, ParamShape item)
@@ -999,6 +1006,8 @@ internal sealed partial class ProjectionEmitter(ProjectionAnalysis analysis, Pro
                 return EnumName(shape.ReturnEnumKey);
             case ReturnRole.Table:
                 return analysis.Tables[shape.ReturnTable].InterfaceName;
+            case ReturnRole.Typed:
+                return "ref " + TypeParameter;
             default:
                 return IsMappedValue(shape.RawReturn) ? Mapped(shape.RawReturn) : Projected(shape.RawReturn);
         }
@@ -1034,6 +1043,18 @@ internal sealed partial class ProjectionEmitter(ProjectionAnalysis analysis, Pro
                 break;
             case ReturnRole.Table:
                 body.Add("return " + analysis.Tables[shape.ReturnTable].BridgeName + ".FromRaw(" + RawLocal + ");");
+                break;
+            case ReturnRole.Typed:
+                if (shape.ReturnOptional)
+                {
+                    body.Add("if (" + RawLocal + " == null)");
+                    body.Add("{");
+                    body.Add(Indent + "return ref Unsafe.NullRef<" + TypeParameter + ">();");
+                    body.Add("}");
+                    body.Add(string.Empty);
+                }
+
+                body.Add("return ref Unsafe.AsRef<" + TypeParameter + ">(" + RawLocal + ");");
                 break;
             default:
                 TypeNode node = _module.Types[shape.RawReturn.Index];

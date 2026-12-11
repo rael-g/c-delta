@@ -112,6 +112,18 @@ public sealed class CHeaderReaderTests
     }
 
     [Fact]
+    public void ReadsTypedOnAVoidPointerReturnAndParameter()
+    {
+        var manifest = new AnnotationManifest("typed.ann", "typed_get ann.typed ann.optional\ntyped_put.value ann.typed\n", true);
+        var diagnostics = new DiagnosticBag();
+        CImportResult result = CHeaderReader.Read("probe", [new ImportRequest(["typed.h"], [], [], [])], new ReadOptions(Target, [], [Path.Combine(GoldenFile.RepositoryRoot(), "tests", "CDelta.Frontend.C.Tests", "Headers")], [], [manifest]), diagnostics);
+        Assert.False(diagnostics.HasError, string.Join("\n", diagnostics.Items.Select(i => i.Code + " " + string.Join(",", i.Notes.Select(n => n.Text)))));
+        string text = IrPrinter.Print(result.Module);
+        Assert.Equal(2, text.Split("ann.typed").Length - 1);
+        Assert.Equal(text, IrPrinter.Print(IrParser.Parse(text).Module!));
+    }
+
+    [Fact]
     public void ReportsATableThatNamesNoFormOrMoreThanOneAsCd6017()
     {
         var manifest = new AnnotationManifest("tables.ann", "self_table ann.table\ncontext_table ann.table(self: self, context: context)\nobject_table ann.table(object: object, size: missing)\n", true);

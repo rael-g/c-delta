@@ -11,6 +11,7 @@ typedef struct sh_box {
 typedef struct sh_stream {
     long position;
     int (*step)(struct sh_stream* self, int count);
+    void* (*data)(struct sh_stream* self, int id);
 } sh_stream;
 
 typedef void (*sh_visit)(const sh_box* box, sh_stream* stream, void* user);
@@ -45,10 +46,28 @@ static inline int sh_advance(sh_stream* self, int count)
     return (int)self->position;
 }
 
+static inline void* sh_data(sh_stream* self, int id)
+{
+    static int cells[4];
+    return id < 4 ? &cells[id] : 0;
+}
+
 static inline void sh_open(sh_stream* stream)
 {
     stream->position = 10;
     stream->step = sh_advance;
+    stream->data = sh_data;
+}
+
+static inline void* sh_cell(int id)
+{
+    static int cells[4];
+    return id < 4 ? &cells[id] : 0;
+}
+
+static inline void sh_poke(int id, const void* value)
+{
+    *(int*)sh_cell(id) = *(const int*)value;
 }
 
 static inline void sh_each(sh_visit visit, void* user)

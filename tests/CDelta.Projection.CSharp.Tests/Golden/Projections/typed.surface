@@ -1,0 +1,9 @@
+class Api
+  Count(in Imports.C.typed_reg reg) -> int
+  Fill<T>(int id, ref T value) -> void
+  Find<T>(int id) -> ref T
+  Must<T>(int id) -> ref T
+  Put<T>(int id, in T value) -> void
+  Find<T>(this ref Imports.C.typed_reg self, int arg1) -> ref T
+  Store<T>(this ref Imports.C.typed_reg self, int arg1, in T arg2) -> void
+skip typed_plain: raw pointer

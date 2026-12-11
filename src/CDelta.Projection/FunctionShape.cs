@@ -27,4 +27,6 @@ public struct FunctionShape
     public Int128? EnumerateIncomplete;
 
     public readonly bool IsProjected => Refusal.Length == 0;
+
+    public readonly bool IsTyped => Return == ReturnRole.Typed || Params.Exists(item => item.Role == ParamRole.Typed);
 }

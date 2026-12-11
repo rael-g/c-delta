@@ -67,6 +67,7 @@ internal static class AnnotationVocabulary
         new("context", AnnotationTargets.Parameter | AnnotationTargets.Field, [new("callback", ArgumentKind.Sibling), new("index", ArgumentKind.Integer), new("scope", ArgumentKind.Word, false, _closureScopes)]),
         new("stop", AnnotationTargets.Parameter | AnnotationTargets.Field, [new("when", ArgumentKind.Word, false, _stopWhen)]),
         new("table", AnnotationTargets.Struct, [new("self", ArgumentKind.Plain, true), new("context", ArgumentKind.Plain, true), new("object", ArgumentKind.Plain, true), new("size", ArgumentKind.Sibling, true)]),
+        new("typed", Pointer, []),
         new("hidden", AnnotationTargets.Field, []),
     ];
 

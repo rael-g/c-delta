@@ -139,6 +139,23 @@ public sealed class AnalysisTests
     }
 
     [Fact]
+    public void ATypedVoidPointerIsGenericOverItsValue()
+    {
+        ProjectionAnalysis analysis = Fixtures.Typed.Analyze(Fixtures.Typed.Import());
+        FunctionShape find = Shape(analysis, "typed_find");
+        Assert.Equal(ReturnRole.Typed, find.Return);
+        Assert.True(find.ReturnOptional);
+        Assert.True(find.IsTyped);
+        Assert.Equal(ReturnRole.Typed, Shape(analysis, "typed_must").Return);
+        Assert.Equal(ParamRole.Typed, Shape(analysis, "typed_put").Params[1].Role);
+        Assert.True(Shape(analysis, "typed_put").Params[1].ConstPointee);
+        Assert.False(Shape(analysis, "typed_fill").Params[1].ConstPointee);
+        Assert.Contains(new Refusal("typed_plain", ProjectionAnalyzer.ReasonRawPointer), analysis.Refusals);
+        Assert.Equal(["Find", "Store"], Assert.Single(analysis.StructMethods).Methods.Select(m => m.Method));
+        Assert.All(Assert.Single(analysis.StructMethods).Methods, method => Assert.True(method.Shape.IsTyped));
+    }
+
+    [Fact]
     public void ReadsTheCallbacksAndTheirContexts()
     {
         ProjectionAnalysis analysis = Fixtures.Forms.Analyze(Fixtures.Forms.Import());

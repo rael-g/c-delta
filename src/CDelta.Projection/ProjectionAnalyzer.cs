@@ -577,6 +577,11 @@ public static class ProjectionAnalyzer
                 return "text return";
             }
 
+            if (shape.IsTyped)
+            {
+                return "typed pointer";
+            }
+
             foreach (ParamShape item in shape.Params)
             {
                 switch (item.Role)
@@ -1072,6 +1077,12 @@ public static class ProjectionAnalyzer
                 return ReasonRawPointer;
             }
 
+            if (set.Has("ann.typed") && type.Kind == TypeKind.Ptr && module.Types[type.A].Kind == TypeKind.Void)
+            {
+                item.Role = ParamRole.Typed;
+                return null;
+            }
+
             if (index == 0 && !function.Slot && shape.Receiver == FunctionShape.None && !shape.Release && !options.Free.Contains(key) && !set.Has(AnnotationOut) && OwnerOfPointer(parameterType) is var receiver && receiver >= 0 && !analysis.Owners[receiver].ValueOwner)
             {
                 shape.Receiver = receiver;
@@ -1283,6 +1294,12 @@ public static class ProjectionAnalyzer
                 if (attributes.Has("ann.text"))
                 {
                     shape.Return = ReturnRole.Text;
+                    return;
+                }
+
+                if (attributes.Has("ann.typed") && module.Types[type.A].Kind == TypeKind.Void)
+                {
+                    shape.Return = ReturnRole.Typed;
                     return;
                 }
 

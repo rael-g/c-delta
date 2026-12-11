@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Sh;
 
 [Import("shapes.h", IncludeDirs = ["."], Only = ["sh_", "SH_"], Project = "Sh")]
@@ -46,6 +47,26 @@ static unsafe class Program
         if (child.IsError || child.Value.Value() != 9)
         {
             return 7;
+        }
+
+        int poked = 41;
+        Api.Poke(1, in poked);
+        ref int cell = ref Api.Cell<int>(1);
+        if (cell != 41 || !Unsafe.IsNullRef(ref Api.Cell<int>(9)))
+        {
+            return 9;
+        }
+
+        cell = 43;
+        if (Api.Cell<int>(1) != 43)
+        {
+            return 10;
+        }
+
+        stream.Data<int>(2) = 5;
+        if (stream.Data<int>(2) != 5)
+        {
+            return 11;
         }
 
         string said = "";
