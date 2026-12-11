@@ -78,4 +78,34 @@ public sealed class DynProgramTests
         Assert.Single(final.Impls);
         Assert.Equal(42, CompiledProgram.Run(final, OptimizeMode.Debug).ExitCode);
     }
+
+    [Fact]
+    public void AThinDynInAZeroAggregateIsOnePointer()
+    {
+        var module = new Module("ThinZero");
+        var builder = new ModuleBuilder(module);
+        SourceId source = builder.AddSource("$ROOT/ThinZero.cs", "ThinZero.cs");
+        var span = new SourceSpan(source, 1, 1);
+        TypeId i32 = builder.Primitive(TypeKind.I32);
+        InterfaceId table = builder.DeclareInterface("Gen.ITable", "Gen.ITable", span, []);
+        module.Interfaces[table.Index] = module.Interfaces[table.Index] with { Thin = true };
+        TypeId dyn = builder.DynOf(builder.InterfaceType(table));
+        FieldDecl Field(string name, TypeId type) => new(module.Intern(name), type, IdRange.Empty, 0, FieldDecl.NoOffset, FieldDecl.NoBitOffset);
+        StructId holder = builder.DeclareStruct("Gen.Holder", "Gen.Holder", span, Origin.Synthetic, [Field("Table", dyn), Field("Tag", i32)], StructLayoutKind.C, 0, 0, []);
+        TypeId holderType = builder.StructType(holder);
+        TypeId word = builder.Pointer(builder.Primitive(TypeKind.Void), TypeFlags.Nullable | TypeFlags.Many);
+        ConstId zeroDyn = builder.AggregateConstant(dyn, [builder.NullConstant(word), builder.NullConstant(word)]);
+        ConstId init = builder.AggregateConstant(holderType, [zeroDyn, builder.IntConstant(i32, 7)]);
+        GlobalId global = builder.DeclareGlobal("Gen.Zero", "Gen.Zero", span, Origin.Synthetic, holderType, true, false, init, LinkageKind.Internal, null);
+        FunctionId main = builder.DeclareFunction("Gen.Main", "Gen.Main", span, Origin.FromSource(module.Intern("csharp")), [], false, i32, CallConv.Default, LinkageKind.Internal, null, ["cdelta.EntryPoint"]);
+        var body = new Body();
+        var f = new FunctionBuilder(module, body);
+        f.SetBlock(f.NewBlock());
+        f.Return(f.Copy(f.Project(f.GlobalPlace(global), ProjectionKind.Field, 1)), span);
+        builder.SetBody(main, body);
+
+        Module final = CompiledProgram.Final(module, BuildMode.Debug);
+
+        Assert.Equal(7, CompiledProgram.Run(final, OptimizeMode.Debug).ExitCode);
+    }
 }

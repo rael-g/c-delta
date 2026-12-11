@@ -97,7 +97,7 @@ internal static class CConstants
 
                 if (node.Kind == TypeKind.Dyn)
                 {
-                    return "{ .self = 0, .table = 0 }";
+                    return IrTypes.IsThinDyn(module, node) ? "0" : "{ .self = 0, .table = 0 }";
                 }
 
                 if (node.Kind == TypeKind.Closure)
