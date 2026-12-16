@@ -28,7 +28,7 @@ static class Program
             squares.Add(i * i);
 
         foreach (var square in squares)
-            Console.WriteLine($"{square}").Try();
+            Console.WriteLine($"{square}");
 
         C.puts("done");
         return default;

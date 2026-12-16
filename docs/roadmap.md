@@ -290,6 +290,8 @@ and pass their runtime checks, and `cdc project --check` passes against their su
   interface their interface extends.
 - A scratch buffer in one line: `new T[n]` converted to a span is stack memory
   ([language/types.md](language/types.md#arrays)) (D307).
+- Fewer `Try()`: running out of memory panics with `Try` twins for code that must survive, and
+  console writes return nothing ([std.md](std.md)) (D308, D309).
 - What the engine's projection needs: `ann.default` only on trailing parameters (`CD6022`), a
   `const` pointer to a plain struct as `in T`, structs of slots and data as structs with a method per slot, and
   constant arrays of a header as spans ([compiler/projection.md](compiler/projection.md))

@@ -1463,6 +1463,23 @@ zeroed and placed as a `stackalloc` is, new memory per evaluation inside a loop,
 evaluations never share storage as two C# arrays never do; returning it is `CD2006`, the one way a
 span outlives its function in C#. An array that is not a span stays removed.
 
+**D308. Running out of memory panics, and a `Try` twin reports it.** D026 made memory that runs out
+a `Result` where allocating is the purpose, and code that only uppercases a word or builds a path
+carried a `Try()` for a failure it cannot handle: where most code runs, an allocation that fails
+leaves the process killed later anyway, and the programs that recover from it are few and know it.
+Running out of memory panics, as in C#, Go and Rust; every allocating member carries
+`[AllocationPanic]`, so `AllocationPanics` set to `Deny`, the default on `freestanding`, still turns
+each such call into a compile error. A member whose purpose is to allocate or to reserve has a twin
+`Try<Name>` returning `AllocError.OutOfMemory`, so code that must survive reserves first and then
+works within its reservation, or formats into a buffer it owns. `IAllocator` keeps returning a
+`Result`: an allocator reports, the std decides.
+
+**D309. Writing to the console does not return an error.** Most `Try()` of a CΔ program were on
+`Console.WriteLine`, whose failures are a closed pipe or a full disk under redirection. `Console`
+writes return nothing: a closed pipe ends the program quietly, as C's default `SIGPIPE` does, and
+any other failure panics, as printing does in Rust. A program that must handle the error writes
+through the `File` of `OpenStandardOutput()`.
+
 ## Process
 
 **D289. The design of a milestone is reviewed before its work starts.** Before work starts on a

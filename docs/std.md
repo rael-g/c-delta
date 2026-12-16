@@ -8,11 +8,12 @@ and fits CΔ's rules, the std projects it instead of reimplementing it (D147).
 
 - Every function that allocates takes an `IAllocator` (or a type parameter constrained to it).
 - Every function that can fail returns a `Result`; nothing in the std panics on bad input, only on
-  illegal behavior and on running out of memory during incidental growth (D026).
-- An operation whose purpose is to allocate returns a `Result` when memory runs out. An operation
-  that grows a collection or a buffer as a side effect panics instead and carries
-  `[AllocationPanic]`; `EnsureCapacity` reserves fallibly beforehand, and `AddWithinCapacity`
-  returns an error instead of growing.
+  illegal behavior and on running out of memory (D308).
+- Running out of memory panics with `out of memory`, and every member that may allocate carries
+  `[AllocationPanic]`. A member whose purpose is to allocate or to reserve has a twin named `Try`
+  and its name (`TryAllocSpan`, `TryEnsureCapacity`) that returns `AllocError.OutOfMemory`
+  instead, and `AddWithinCapacity` returns an error instead of growing, so code that must survive
+  reserves first and then works within what it reserved.
 - Every public type is in namespace `Std`. A module (`Std.Mem`, `Std.Heap`) groups documentation and
   the folders of `lib/std`; it is not a namespace. A type takes the name of its .NET counterpart or
   the one its signature gives, and the members of a module that belong to no type are static members
@@ -153,7 +154,7 @@ the instantiation that needs it; a table of such keys takes an `IEqualityCompare
 
 Every member that can fail returns `Result<T, E>`, or `Result<Void, E>` without a value, where `E`
 is the error set of its module. A member whose only failure is running out of memory returns
-`Result<T, AllocError>`, and one that passes on the errors of an `IReader` or `IWriter` the caller
+`Result<T, AllocError>`, which only a `Try` twin does (D308), and one that passes on the errors of an `IReader` or `IWriter` the caller
 supplies returns `Result` or `Result<T>`. Errors are identified by name
 ([language/errors.md](language/errors.md#error-sets)), so `OutOfMemory` and `NotFound` are one error
 whichever set carries them.
@@ -212,19 +213,23 @@ public static class Mem
     public static void Set<T>(Span<T> destination, T value);
     public static bool Eql<T>(ReadOnlySpan<T> a, ReadOnlySpan<T> b);
     public static void Swap<T>(ref T a, ref T b);
-    public static Result<Void, AllocError> Create<T>(IAllocator allocator, out T* value)
+    public static T* Create<T>(IAllocator allocator) where T : unmanaged;
+    public static Result<Void, AllocError> TryCreate<T>(IAllocator allocator, out T* value)
         where T : unmanaged;
     public static void Destroy<T>(IAllocator allocator, T* value) where T : unmanaged;
-    public static Result<Span<T>, AllocError> AllocSpan<T>(IAllocator allocator, int length);
+    public static Span<T> AllocSpan<T>(IAllocator allocator, int length);
+    public static Result<Span<T>, AllocError> TryAllocSpan<T>(IAllocator allocator, int length);
     public static void FreeSpan<T>(IAllocator allocator, ReadOnlySpan<T> span);
-    public static Result<Span<T>, AllocError> Dupe<T>(IAllocator allocator, ReadOnlySpan<T> source);
+    public static Span<T> Dupe<T>(IAllocator allocator, ReadOnlySpan<T> source);
+    public static Result<Span<T>, AllocError> TryDupe<T>(IAllocator allocator, ReadOnlySpan<T> source);
 }
 ```
 
 `Copy` and `Set` keep the order of .NET's `CopyTo` and `Fill`, source before destination; a
 destination shorter than the source is illegal behavior. `Create<T>` gives its pointer through `out`
 because a pointer type is not a type argument in C#, so it cannot be the value of a `Result`.
-`Destroy` and `FreeSpan` give memory back to the allocator that made it, which is the caller's to
+`Create<T>` returns its pointer, which a `Result` cannot hold, and `TryCreate<T>`
+gives it through `out` for that reason. `Destroy` and `FreeSpan` give memory back to the allocator that made it, which is the caller's to
 pass.
 
 ### `Std.Heap`
@@ -389,7 +394,8 @@ public struct List<T> : IDisposable
     [AllocationPanic] public void AddRange(ReadOnlySpan<T> items);
     [AllocationPanic] public void Insert(int index, T item);
     public Result<Void, CollectionError> AddWithinCapacity(T item);
-    public Result<int, AllocError> EnsureCapacity(int capacity);
+    public int EnsureCapacity(int capacity);
+    public Result<int, AllocError> TryEnsureCapacity(int capacity);
     public void TrimExcess();
     public bool Contains(T item);
     public int IndexOf(T item);
@@ -423,7 +429,8 @@ public struct Dictionary<TKey, TValue, TComparer> : IDisposable
     [AllocationPanic] public bool TryAdd(TKey key, TValue value);
     [AllocationPanic] public ref TValue GetValueRefOrAddDefault(TKey key, out bool exists);
     public Result<Void, CollectionError> AddWithinCapacity(TKey key, TValue value);
-    public Result<int, AllocError> EnsureCapacity(int capacity);
+    public int EnsureCapacity(int capacity);
+    public Result<int, AllocError> TryEnsureCapacity(int capacity);
     public ref TValue GetValueRefOrNullRef(TKey key);
     public bool TryGetValue(TKey key, out TValue value);
     public TValue GetValueOrDefault(TKey key);
@@ -447,7 +454,8 @@ public struct HashSet<T, TComparer> : IDisposable where TComparer : IEqualityCom
     public int Count();
     [AllocationPanic] public bool Add(T item);
     public Result<bool, CollectionError> AddWithinCapacity(T item);
-    public Result<int, AllocError> EnsureCapacity(int capacity);
+    public int EnsureCapacity(int capacity);
+    public Result<int, AllocError> TryEnsureCapacity(int capacity);
     public bool Contains(T item);
     public bool Remove(T item);
     public void Clear();
@@ -468,7 +476,8 @@ the members of the first version; the rest of .NET's follow by the rules above.
 
 Growing doubles the capacity, starting at `4`, or takes the capacity asked for when it is larger;
 when the allocator refuses, a member with `[AllocationPanic]` panics with `out of memory`.
-`EnsureCapacity` returns the capacity it reached or `OutOfMemory`, and `TrimExcess` shrinks through
+`EnsureCapacity` returns the capacity it reached, as in .NET, and `TryEnsureCapacity` the same
+or `OutOfMemory`, and `TrimExcess` shrinks through
 `Resize` and keeps the memory when the allocator refuses. `AddWithinCapacity` never allocates: it is
 `CapacityExceeded` when the collection is full, and on a `Dictionary` `DuplicateKey` when the key is
 present, as `Add` is. `AsSpan()`, which .NET has as `CollectionsMarshal.AsSpan`, gives the items in
@@ -516,11 +525,11 @@ public struct BufferedWriter<T> : IWriter where T : IWriter
 
 public static class Console
 {
-    public static Result Write(ReadOnlySpan<byte> value);
-    public static Result Write(ref ConsoleHandler handler);
-    public static Result WriteLine();
-    public static Result WriteLine(ReadOnlySpan<byte> value);
-    public static Result WriteLine(ref ConsoleHandler handler);
+    public static void Write(ReadOnlySpan<byte> value);
+    public static void Write(ref ConsoleHandler handler);
+    public static void WriteLine();
+    public static void WriteLine(ReadOnlySpan<byte> value);
+    public static void WriteLine(ref ConsoleHandler handler);
     public static File OpenStandardInput();
     public static File OpenStandardOutput();
     public static File OpenStandardError();
@@ -542,9 +551,12 @@ when it is full or on `Flush`; it has no `Dispose`, since a write at the end of 
 report its error.
 
 `Console` writes each call to the standard output with one write after formatting into a stack
-buffer, keeping no buffer between calls, and returns its error, since a closed pipe is a real
-failure; `WriteLine` adds `\n`. On POSIX the entry point of an executable sets `SIGPIPE` to be
-ignored, so that a write to a closed pipe is `BrokenPipe` instead of a signal that ends the process.
+buffer, keeping no buffer between calls; `WriteLine` adds `\n` (D309). A write to a closed pipe ends the
+program quietly, as a C program ends on `SIGPIPE`: on POSIX by raising `SIGPIPE` with its default
+action, on Windows with exit code `1`; any other failure panics. Code that must handle the error
+writes through `OpenStandardOutput()`, a `File` whose writes return `Result`. On POSIX the entry
+point of an executable sets `SIGPIPE` to be ignored, so that a write to a closed pipe elsewhere is
+`BrokenPipe` instead of a signal that ends the process.
 
 ### `Std.Fmt`
 
@@ -559,7 +571,7 @@ public static class Fmt
         public static Result<string> Format(
             Span<byte> buffer,
             [InterpolatedStringHandlerArgument("buffer")] ref BufferHandler handler);
-        public static Result<string> Format(
+        public static string Format(
             IAllocator allocator,
             [InterpolatedStringHandlerArgument("allocator")] ref AllocatorHandler handler);
     }
@@ -598,8 +610,9 @@ methods that take a handler call, writes what is left and returns the first erro
 16 bytes per hole, doubles the allocation when it is full, and resizes it to the length of the text
 at the end, so the `string` is exactly the allocation and is freed by passing it to the same
 allocator, as `allocator.Free(text)` ([language/memory.md](language/memory.md#allocators)); running
-out of memory is `OutOfMemory`, and the allocation is freed. Both return `Result<string>` and not a
-single error set, since a type that formats itself passes on whatever error its `Format` returns.
+out of memory panics (D308), and so does an error a type that formats itself returns, since writing
+into memory fails for no other reason. `string.Format(buffer, ...)` returns `Result<string>` and not
+a single error set, since such a type passes on whatever error its `Format` returns.
 Formatting itself is [below](#formatting).
 
 ### `Std.Fs`
@@ -671,7 +684,7 @@ public static class Path
     public static string GetExtension(string path);
     public static string? GetDirectoryName(string path);
     public static bool IsPathRooted(string path);
-    public static Result<string, AllocError> Combine(
+    public static string Combine(
         IAllocator allocator, string path1, string path2);
 }
 ```
@@ -744,7 +757,7 @@ public struct Process : IDisposable
 
 public static class Environment
 {
-    public static Result<string?, AllocError> GetEnvironmentVariable(
+    public static string? GetEnvironmentVariable(
         IAllocator allocator, string variable);
 }
 ```
@@ -776,9 +789,9 @@ public static class Text
             StringSplitOptions options = StringSplitOptions.None);
         public StringLineEnumerator EnumerateLines();
         public bool EqualsIgnoreCase(string other);
-        public Result<string, AllocError> ToUpper(IAllocator allocator);
-        public Result<string, AllocError> ToLower(IAllocator allocator);
-        public static Result<string, AllocError> Concat(
+        public string ToUpper(IAllocator allocator);
+        public string ToLower(IAllocator allocator);
+        public static string Concat(
             IAllocator allocator, params ReadOnlySpan<string> values);
     }
 
@@ -808,7 +821,8 @@ public struct StringBuilder : IWriter, IDisposable
     public int Length();
     public int Capacity();
     public string AsString();
-    public Result<int, AllocError> EnsureCapacity(int capacity);
+    public int EnsureCapacity(int capacity);
+    public Result<int, AllocError> TryEnsureCapacity(int capacity);
     [AllocationPanic] public void Append(string value);
     [AllocationPanic] public void Append(Rune value);
     [AllocationPanic] public void Append(
@@ -923,7 +937,7 @@ public static class CInterop
 
     extension(string value)
     {
-        public Result<CString, AllocError> ToCString(IAllocator allocator);
+        public CString ToCString(IAllocator allocator);
     }
 }
 ```
@@ -1041,7 +1055,7 @@ public readonly struct Vec3Csv(Vec3 value) : IFormattable
     public static bool IsValidFormat(ReadOnlySpan<byte> format) => format.Length == 0;
 }
 
-Console.WriteLine($"{new Vec3Csv(position)}").Try();
+Console.WriteLine($"{new Vec3Csv(position)}");
 ```
 
 With an alignment, the handler first calls `Format` with a writer that only counts the bytes, pads

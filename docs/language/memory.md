@@ -12,10 +12,10 @@
 There is no other source. The language never allocates on its own: no construct, intrinsic or
 conversion allocates, and a function of the std that allocates takes an `IAllocator` parameter.
 
-Running out of memory is a `Result` where allocating is the purpose of the call, and a panic where
-it is a side effect of growing a collection or a buffer (D026). The panic goes through the program's
+Running out of memory panics (D308), and a member of the std whose purpose is to allocate or to
+reserve has a `Try` twin that returns it as a `Result` instead. The panic goes through the program's
 `[PanicHandler]`, which on bare metal can reset or log and on wasm can tell the host before the
-trap. Code that must not panic reserves with `EnsureCapacity` and stays within it, and
+trap. Code that must not panic reserves with `TryEnsureCapacity` and stays within it, and
 `AllocationPanics`, a property of the program, turns the remaining risk into compile errors:
 
 | `AllocationPanics` | Effect |
@@ -50,7 +50,8 @@ and the allocators listed in [std.md](../std.md). An allocator is passed as an i
 (`Interface<IAllocator>.Of(ref arena)`), so allocating code is not generic over it; code that wants
 static dispatch takes a type parameter `TAlloc : IAllocator` instead.
 
-Allocation failure is a `Result` error (`Std.AllocError.OutOfMemory`), never a panic. An alignment
+An allocator reports failure as a `Result` error (`Std.AllocError.OutOfMemory`), never a panic;
+the std's members decide whether it panics or returns (D308). An alignment
 is a power of two; passing another to any allocator is illegal behavior.
 
 `Free` takes a read-only span because giving memory back does not write it, so whatever the
