@@ -7,7 +7,9 @@ that allocates takes an `IAllocator`, and the caller decides.
 ## The allocator is a parameter
 
 `IAllocator` has three members: `Alloc`, `Resize` and `Free`. An allocation returns a `Result`,
-because memory can run out, and `Mem.AllocSpan<T>` gives a typed span instead of raw bytes.
+because memory can run out. `Mem.AllocSpan<T>` gives a typed span instead of raw bytes and panics
+when memory runs out, as most programs want; `Mem.TryAllocSpan<T>` gives the `Result` instead, for
+code that must survive it, as `SumOfSquares` does here.
 `Defer` runs the cleanup on every exit path, as `using` does for a value.
 
 From `samples/guide-allocators/allocators.cs`:
@@ -53,8 +55,8 @@ static class Program
 ```
 
 `SumOfSquares` is written once. The C heap, an arena and a buffer of stack memory (`new byte[256]`) all run it
-unchanged. The last call asks for more than the stack buffer holds, so the allocator returns an
-error value, `Try` would pass it up, and the program decides what to do. Nothing crashes and
+unchanged. The last call asks for more than the stack buffer holds, so `TryAllocSpan` returns an
+error value, `Try` passes it up, and the program decides what to do. Nothing crashes and
 nothing was written past the buffer.
 
 The same code is the unit under test: a test passes an allocator that fails after n calls or
@@ -96,7 +98,7 @@ struct CountingAllocator : IAllocator
 
 static class Program
 {
-    static Result Main()
+    static void Main()
     {
         CountingAllocator counting = new() { Inner = Heap.C() };
         IAllocator allocator = Interface<IAllocator>.Of(ref counting);
@@ -118,15 +120,15 @@ static class Program
         }
 
         Console.WriteLine($"after reserving, adding allocated {counting.Allocations - before} times");
-        return default;
     }
 }
 ```
 
 A list that grows by doubling made six allocations for a hundred items, and none once the
-capacity was reserved with `EnsureCapacity`, which returns a `Result` where `Add` would panic on
-exhaustion. The container and its call sites are the same in both runs; only the allocator
-changed.
+capacity was reserved with `EnsureCapacity`. `Add` and `EnsureCapacity` panic when memory runs
+out; `TryEnsureCapacity` returns a `Result` instead, for code that reserves first and then works
+within what it reserved ([safety-net.md](safety-net.md)). The container and its call sites are the
+same in both runs; only the allocator changed.
 
 ## The cost
 

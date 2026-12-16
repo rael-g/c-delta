@@ -22,7 +22,7 @@ static class Services
 
 static class Hidden
 {
-    public static Result<int> TotalLength(string text)
+    public static int TotalLength(string text)
     {
         IAllocator allocator = Services.Resolve();
         string upper = text.ToUpper(allocator);
@@ -33,7 +33,7 @@ static class Hidden
 
 static class Explicit
 {
-    public static Result<int> TotalLength(IAllocator allocator, string text)
+    public static int TotalLength(IAllocator allocator, string text)
     {
         string upper = text.ToUpper(allocator);
         Defer(() => allocator.Free(upper));
@@ -43,12 +43,11 @@ static class Explicit
 
 static class Program
 {
-    static Result Main()
+    static void Main()
     {
         Services.Allocator = Heap.C();
-        Console.WriteLine($"hidden {Hidden.TotalLength("abc").Try()}");
-        Console.WriteLine($"explicit {Explicit.TotalLength(Heap.C(), "abc").Try()}");
-        return default;
+        Console.WriteLine($"hidden {Hidden.TotalLength("abc")}");
+        Console.WriteLine($"explicit {Explicit.TotalLength(Heap.C(), "abc")}");
     }
 }
 ```
@@ -99,7 +98,7 @@ static class Safe
 
 static unsafe class Program
 {
-    static Result Main()
+    static void Main()
     {
         ReadOnlySpan<int> numbers = [1, 2, 3, 4];
         fixed (int* start = numbers)
@@ -108,7 +107,6 @@ static unsafe class Program
         }
 
         Console.WriteLine($"safe {Safe.Sum(numbers)}");
-        return default;
     }
 }
 ```
@@ -130,7 +128,7 @@ using Std;
 
 static class OneByOne
 {
-    public static Result<int> TotalLength(IAllocator allocator, ReadOnlySpan<string> words)
+    public static int TotalLength(IAllocator allocator, ReadOnlySpan<string> words)
     {
         int total = 0;
         foreach (string word in words)
@@ -146,7 +144,7 @@ static class OneByOne
 
 static class Phase
 {
-    public static Result<int> TotalLength(IAllocator allocator, ReadOnlySpan<string> words)
+    public static int TotalLength(IAllocator allocator, ReadOnlySpan<string> words)
     {
         using IArena memory = Heap.Arena(allocator);
         int total = 0;
@@ -161,17 +159,16 @@ static class Phase
 
 static class Program
 {
-    static Result Main()
+    static void Main()
     {
         ReadOnlySpan<string> words = ["one", "three", "five"];
-        Console.WriteLine($"one by one {OneByOne.TotalLength(Heap.C(), words).Try()}");
-        Console.WriteLine($"one phase {Phase.TotalLength(Heap.C(), words).Try()}");
-        return default;
+        Console.WriteLine($"one by one {OneByOne.TotalLength(Heap.C(), words)}");
+        Console.WriteLine($"one phase {Phase.TotalLength(Heap.C(), words)}");
     }
 }
 ```
 
-`OneByOne` must free every string on every path: one early `Try` and a block leaks. `Phase`
+`OneByOne` must free every string on every path: one early `return` and a block leaks. `Phase`
 allocates from an arena that its `using` returns in one call, so the function has no `free` to
 forget, and the allocations are pointer bumps instead of calls to the C heap. Use one-by-one
 frees only when blocks really live for different times.

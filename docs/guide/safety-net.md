@@ -123,8 +123,10 @@ the line of the allocation.
 
 ## Every allocation may fail
 
-`Squares.Build` reserves its memory with `EnsureCapacity` and fills it with `AddWithinCapacity`,
-so running out of memory is a `Result`, and `ErrDefer` disposes the list on that path.
+`Squares.Build` reserves its memory with `TryEnsureCapacity` and fills it with `AddWithinCapacity`,
+so running out of memory is a `Result`, and `ErrDefer` disposes the list on that path. The members
+without `Try` in their name panic instead, which is what most code wants; the ones with it are for
+code that must survive running out.
 `Testing.CheckAllocationFailures(Work)` runs `Work` once to count its allocations, then again for
 each of them, making that one fail. A run that leaks, or that swallows the failure and succeeds,
 fails the test. The error paths of a program, which are the paths nobody runs by hand, are run

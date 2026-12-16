@@ -57,7 +57,7 @@ using Std;
 
 static class Program
 {
-    static Result<int> LongestField(IAllocator allocator, string table)
+    static int LongestField(IAllocator allocator, string table)
     {
         int longest = 0;
         foreach (string line in table.EnumerateLines())
@@ -75,18 +75,16 @@ static class Program
         return longest;
     }
 
-    static Result Main()
+    static void Main()
     {
         using IArena memory = Heap.Arena(Heap.C());
         for (int pass = 1; pass <= 3; pass++)
         {
             string table = string.Format(memory, $"id, name\n{pass}, Beatrice{pass}\n");
-            int longest = LongestField(memory, table).Try();
+            int longest = LongestField(memory, table);
             Console.WriteLine($"pass {pass}: longest {longest}");
             memory.Reset();
         }
-
-        return default;
     }
 }
 ```
@@ -152,10 +150,9 @@ static class Program
         return best;
     }
 
-    static Result Main()
+    static void Main()
     {
         Console.WriteLine($"best {Best(Heap.C())}");
-        return default;
     }
 }
 ```

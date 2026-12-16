@@ -24,7 +24,7 @@ static class Program
         Rect rect => rect.Width * rect.Height,
     };
 
-    static Result Main()
+    static void Main()
     {
         ReadOnlySpan<IShape> shapes = [new Square { Side = 3 }, new Rect { Width = 2, Height = 5 }];
         int total = 0;
@@ -34,6 +34,5 @@ static class Program
         }
 
         Console.WriteLine($"union {total}");
-        return default;
     }
 }

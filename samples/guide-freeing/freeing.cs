@@ -2,7 +2,7 @@ using Std;
 
 static class OneByOne
 {
-    public static Result<int> TotalLength(IAllocator allocator, ReadOnlySpan<string> words)
+    public static int TotalLength(IAllocator allocator, ReadOnlySpan<string> words)
     {
         int total = 0;
         foreach (string word in words)
@@ -18,7 +18,7 @@ static class OneByOne
 
 static class Phase
 {
-    public static Result<int> TotalLength(IAllocator allocator, ReadOnlySpan<string> words)
+    public static int TotalLength(IAllocator allocator, ReadOnlySpan<string> words)
     {
         using IArena memory = Heap.Arena(allocator);
         int total = 0;
@@ -33,11 +33,10 @@ static class Phase
 
 static class Program
 {
-    static Result Main()
+    static void Main()
     {
         ReadOnlySpan<string> words = ["one", "three", "five"];
-        Console.WriteLine($"one by one {OneByOne.TotalLength(Heap.C(), words).Try()}");
-        Console.WriteLine($"one phase {Phase.TotalLength(Heap.C(), words).Try()}");
-        return default;
+        Console.WriteLine($"one by one {OneByOne.TotalLength(Heap.C(), words)}");
+        Console.WriteLine($"one phase {Phase.TotalLength(Heap.C(), words)}");
     }
 }

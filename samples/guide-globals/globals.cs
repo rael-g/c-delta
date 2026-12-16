@@ -9,7 +9,7 @@ static class Services
 
 static class Hidden
 {
-    public static Result<int> TotalLength(string text)
+    public static int TotalLength(string text)
     {
         IAllocator allocator = Services.Resolve();
         string upper = text.ToUpper(allocator);
@@ -20,7 +20,7 @@ static class Hidden
 
 static class Explicit
 {
-    public static Result<int> TotalLength(IAllocator allocator, string text)
+    public static int TotalLength(IAllocator allocator, string text)
     {
         string upper = text.ToUpper(allocator);
         Defer(() => allocator.Free(upper));
@@ -30,11 +30,10 @@ static class Explicit
 
 static class Program
 {
-    static Result Main()
+    static void Main()
     {
         Services.Allocator = Heap.C();
-        Console.WriteLine($"hidden {Hidden.TotalLength("abc").Try()}");
-        Console.WriteLine($"explicit {Explicit.TotalLength(Heap.C(), "abc").Try()}");
-        return default;
+        Console.WriteLine($"hidden {Hidden.TotalLength("abc")}");
+        Console.WriteLine($"explicit {Explicit.TotalLength(Heap.C(), "abc")}");
     }
 }

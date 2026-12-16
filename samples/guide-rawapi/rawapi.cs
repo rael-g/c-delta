@@ -30,7 +30,7 @@ static class Safe
 
 static unsafe class Program
 {
-    static Result Main()
+    static void Main()
     {
         ReadOnlySpan<int> numbers = [1, 2, 3, 4];
         fixed (int* start = numbers)
@@ -39,6 +39,5 @@ static unsafe class Program
         }
 
         Console.WriteLine($"safe {Safe.Sum(numbers)}");
-        return default;
     }
 }

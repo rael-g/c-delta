@@ -33,12 +33,11 @@ static class Program
         return total;
     }
 
-    static Result Main()
+    static void Main()
     {
         ReadOnlySpan<Square> squares = [new Square { Side = 2 }, new Square { Side = 3 }];
         ReadOnlySpan<Rect> rects = [new Rect { Width = 2, Height = 5 }];
         Console.WriteLine($"squares {TotalArea(squares)}");
         Console.WriteLine($"rects {TotalArea(rects)}");
-        return default;
     }
 }

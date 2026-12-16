@@ -13,12 +13,11 @@ static class Program
         return total;
     }
 
-    static Result Main()
+    static void Main()
     {
         ReadOnlySpan<int> numbers = [4, 8, 15, 16, 23, 42];
         Console.WriteLine($"all {Sum(numbers)}");
         Console.WriteLine($"first three {Sum(numbers[..3])}");
         Console.WriteLine($"last two {Sum(numbers[^2..])}");
-        return default;
     }
 }

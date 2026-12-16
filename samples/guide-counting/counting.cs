@@ -25,7 +25,7 @@ struct CountingAllocator : IAllocator
 
 static class Program
 {
-    static Result Main()
+    static void Main()
     {
         CountingAllocator counting = new() { Inner = Heap.C() };
         IAllocator allocator = Interface<IAllocator>.Of(ref counting);
@@ -47,6 +47,5 @@ static class Program
         }
 
         Console.WriteLine($"after reserving, adding allocated {counting.Allocations - before} times");
-        return default;
     }
 }

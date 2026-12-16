@@ -39,13 +39,12 @@ static class Program
         return total;
     }
 
-    static Result Main()
+    static void Main()
     {
         ReadOnlySpan<int> numbers = [4, 8, 15, 16, 23, 42];
         Console.WriteLine($"all {Sum(numbers)}");
         Console.WriteLine($"first three {Sum(numbers[..3])}");
         Console.WriteLine($"last two {Sum(numbers[^2..])}");
-        return default;
     }
 }
 ```
@@ -134,7 +133,7 @@ using Std;
 
 static class Program
 {
-    static Result<int> CountWords(IAllocator allocator, string text)
+    static int CountWords(IAllocator allocator, string text)
     {
         using Dictionary<string, int> counts = new(allocator);
         foreach (string word in text.Split(" ", StringSplitOptions.RemoveEmptyEntries))
@@ -151,7 +150,7 @@ static class Program
         return most;
     }
 
-    static Result Main()
+    static void Main()
     {
         IAllocator allocator = Heap.C();
         using List<int> squares = new(allocator);
@@ -165,9 +164,8 @@ static class Program
             Console.WriteLine($"{square}");
         }
 
-        int most = CountWords(allocator, "to be or not to be and to go").Try();
+        int most = CountWords(allocator, "to be or not to be and to go");
         Console.WriteLine($"most {most}");
-        return default;
     }
 }
 ```

@@ -33,12 +33,11 @@ static class Program
         return total;
     }
 
-    static Result Main()
+    static void Main()
     {
         Square square = new() { Side = 3 };
         Rect rect = new() { Width = 2, Height = 5 };
         ReadOnlySpan<IShape> shapes = [Interface<IShape>.Of(ref square), Interface<IShape>.Of(ref rect)];
         Console.WriteLine($"mixed {TotalArea(shapes)}");
-        return default;
     }
 }

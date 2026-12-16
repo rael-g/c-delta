@@ -158,3 +158,9 @@ An error is an expected failure the caller can handle. A panic is a bug: an inde
 integer overflow, a broken invariant. It stops the program with a message and a stack trace, and
 nothing unwinds. Use a `Result` when a caller could do something about it; do not use a panic for
 bad input.
+
+Running out of memory panics, so that a call such as `ToUpper` or `Path.Combine` has no `Try()` to
+write for a failure most code cannot handle, and neither does `Console.WriteLine`, which ends the
+program quietly when its output is a closed pipe. Code that must survive running out of memory
+asks for it: `Mem.TryAllocSpan` and `TryEnsureCapacity` return the error as a `Result`, and
+[safety-net.md](safety-net.md) shows how to test that path.
