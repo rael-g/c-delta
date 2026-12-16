@@ -305,6 +305,9 @@ and pass their runtime checks, and `cdc project --check` passes against their su
 - The language server (D311): `cdc lsp` serves completion, hover, signature help, definitions,
   references, rename, formatting and code actions filtered by the rules of CΔ, then CΔ sources take
   the extension `.cdl`.
+- Running, testing and debugging in any editor (D312): code lenses of `cdc lsp` to run, test and
+  debug, `cdc dap` over `lldb-dap` and `gdb -i dap`, the `cdelta-devkit` extension beside the
+  language extension `cdelta`, both on Open VSX.
 
 Accepted when: `eng/design.sh` lists nothing of M0 to M9; the conformance suite passes on every
 provider of every tier 1 target, the toolchain differential test passes, `eng/docs.sh` passes with
