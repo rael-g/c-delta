@@ -6,5 +6,7 @@ public sealed class StructShape
 
     public required string Name { get; init; }
 
+    public int ContextTable { get; set; } = -1;
+
     public List<StructFieldShape> Fields { get; } = [];
 }

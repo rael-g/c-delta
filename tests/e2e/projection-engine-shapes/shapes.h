@@ -118,4 +118,26 @@ static inline int sh_sum(const sh_list* list)
     return list->on ? total : -total;
 }
 
+typedef struct sh_ctx {
+    int tick;
+} sh_ctx;
+
+typedef struct sh_desc {
+    const char* name;
+    int (*update)(void* user, sh_ctx* ctx, int dt);
+    void (*finish)(void* user);
+    void* user;
+} sh_desc;
+
+static inline int sh_desc_run(const sh_desc* desc, sh_ctx* ctx)
+{
+    int result = desc->update(desc->user, ctx, 3);
+    if (desc->finish)
+    {
+        desc->finish(desc->user);
+    }
+
+    return result;
+}
+
 #endif

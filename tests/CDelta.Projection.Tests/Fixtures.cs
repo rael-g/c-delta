@@ -381,5 +381,20 @@ internal static class Fixtures
         "prefix st_ ST_",
         [Path.Combine(GoldenFile.RepositoryRoot(), "tests", "CDelta.Projection.Tests", "Headers")]);
 
-    public static readonly Fixture[] All = [Zlib, Sqlite, Vulkan, Forms, Mapped, Tables, Slots, KernelEngine, Stores, Scopes, Blends, Regions, Streams, Texts, Typed, Structs];
+    public static readonly Fixture Contexts = new(
+        "contexts",
+        "Contexts",
+        ["contexts.h"],
+        [],
+        """
+        node_desc.name ann.text
+        node_desc.user ann.context(callback: update, callback: finish, index: 0, scope: owner)
+        node_desc.finish ann.optional
+        node_desc.update.ctx ann.inout
+        node_run.ctx ann.inout
+        """,
+        "prefix node_",
+        [Path.Combine(GoldenFile.RepositoryRoot(), "tests", "CDelta.Projection.Tests", "Headers")]);
+
+    public static readonly Fixture[] All = [Zlib, Sqlite, Vulkan, Forms, Mapped, Tables, Slots, KernelEngine, Stores, Scopes, Blends, Regions, Streams, Texts, Typed, Structs, Contexts];
 }

@@ -187,6 +187,24 @@ public sealed class AnalysisTests
     }
 
     [Fact]
+    public void TheSlotsOneContextFieldNamesAreAnInterfaceOnTheStruct()
+    {
+        ProjectionAnalysis analysis = Fixtures.Contexts.Analyze(Fixtures.Contexts.Import());
+        TableShape table = Assert.Single(analysis.ContextTables);
+        Assert.Equal("node_desc", table.Key);
+        Assert.Equal("IDesc", table.InterfaceName);
+        Assert.Equal(TableForm.Context, table.Form);
+        Assert.Equal(["Update", "Finish"], table.Slots.Select(s => s.Method));
+        Assert.Equal([false, true], table.Slots.Select(s => s.Optional));
+        Assert.All(table.Slots, slot => Assert.Equal(ParamRole.Object, slot.Shape.Params[0].Role));
+        StructShape desc = analysis.Structs[analysis.StructOf("node_desc")];
+        Assert.Equal(0, desc.ContextTable);
+        Assert.Equal([StructFieldRole.Text, StructFieldRole.ContextSlot, StructFieldRole.ContextSlot, StructFieldRole.ContextPointer], desc.Fields.Select(f => f.Role));
+        Assert.Empty(analysis.StructMethods);
+        Assert.Equal(-1, analysis.TableOf("node_desc"));
+    }
+
+    [Fact]
     public void ReadsTheCallbacksAndTheirContexts()
     {
         ProjectionAnalysis analysis = Fixtures.Forms.Analyze(Fixtures.Forms.Import());

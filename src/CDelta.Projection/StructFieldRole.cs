@@ -13,4 +13,6 @@ public enum StructFieldRole
     Bool,
     Count,
     Hidden,
+    ContextSlot,
+    ContextPointer,
 }

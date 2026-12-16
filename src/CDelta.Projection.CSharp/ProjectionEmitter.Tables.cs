@@ -30,14 +30,14 @@ internal sealed partial class ProjectionEmitter
 
     private void EmitTables()
     {
-        if (analysis.Tables.Count == 0)
+        if (analysis.Tables.Count == 0 && analysis.ContextTables.Count == 0)
         {
             return;
         }
 
         EmitTableFields();
 
-        if (analysis.Tables.Any(table => table.Form == TableForm.Context))
+        if (analysis.Tables.Concat(analysis.ContextTables).Any(table => table.Form == TableForm.Context))
         {
             var bits = new ProjectionTypeBlock("struct", BitsName) { Surfaced = false };
             bits.Source.Add(Indent + Access + " unsafe struct " + BitsName);
@@ -48,7 +48,7 @@ internal sealed partial class ProjectionEmitter
             _blocks.Add(bits);
         }
 
-        foreach (TableShape table in analysis.Tables)
+        foreach (TableShape table in analysis.Tables.Concat(analysis.ContextTables))
         {
             EmitTable(table);
         }

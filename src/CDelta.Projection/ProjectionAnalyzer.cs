@@ -39,6 +39,7 @@ public static class ProjectionAnalyzer
         private readonly HashSet<int> _seenFieldTypes = [];
         private readonly List<HashSet<Int128>> _successes = [];
         private readonly List<bool> _nonNegative = [];
+        private readonly Dictionary<string, (string Context, HashSet<string> Callbacks)> _contextFields = [];
 
         public void Execute()
         {
@@ -46,6 +47,7 @@ public static class ProjectionAnalyzer
             FindOwners();
             FindTables();
             FindTableFields();
+            FindContextStructs();
             FindStructMethods();
             FindStructs();
             foreach (string key in _functionKeys)
@@ -332,6 +334,84 @@ public static class ProjectionAnalyzer
             }
         }
 
+        private void FindContextStructs()
+        {
+            foreach (string key in SortedKeys(_structs))
+            {
+                StructDecl declaration = module.Structs[module.StructsByKey[key].Index];
+                var attributes = new AnnotationSet(module, declaration.Attributes);
+                if (analysis.TableOf(key) >= 0 || analysis.OwnerOf(key) >= 0 || options.Skip.Contains(key) || options.Types.ContainsKey(key) || attributes.Has("ann.table") || attributes.Has("ann.owner"))
+                {
+                    continue;
+                }
+
+                for (int i = 0; i < declaration.Fields.Count; i++)
+                {
+                    FieldDecl field = module.Fields[declaration.Fields.Start + i];
+                    var set = new AnnotationSet(module, field.Attributes);
+                    if (!set.Has("ann.context") || module.Types[field.Type.Index].Kind != TypeKind.Ptr || set.Integer("ann.context", "index") is not { } index)
+                    {
+                        continue;
+                    }
+
+                    if (ContextTableOf(key, declaration, module.Text(field.Name), set, (int)index) is { } table)
+                    {
+                        analysis.ContextTables.Add(table);
+                        analysis.Refusals.AddRange(table.Refused);
+                    }
+
+                    break;
+                }
+            }
+        }
+
+        private TableShape? ContextTableOf(string key, StructDecl declaration, string contextName, AnnotationSet contextSet, int index)
+        {
+            List<ConstNode> named = contextSet.Arguments("ann.context", "callback");
+            var callbacks = new HashSet<string>();
+            var table = new TableShape { Key = key, Form = TableForm.Context, SizeField = string.Empty, Name = analysis.TypeName(key) };
+            foreach (ConstNode argument in named)
+            {
+                int position = FieldSibling(declaration, argument);
+                if (position < 0)
+                {
+                    return null;
+                }
+
+                FieldDecl callback = module.Fields[declaration.Fields.Start + position];
+                if (module.Types[callback.Type.Index].Kind != TypeKind.Fn)
+                {
+                    return null;
+                }
+
+                string name = module.Text(callback.Name);
+                var callbackSet = new AnnotationSet(module, callback.Attributes);
+                SlotShape? slot = BuildSlot(key, callback, callbackSet, index, out string reason);
+                if (slot is null && reason == ReasonTable)
+                {
+                    return null;
+                }
+
+                callbacks.Add(name);
+                if (slot is null)
+                {
+                    table.Refused.Add(new Refusal(key + "." + name, reason));
+                }
+                else
+                {
+                    table.Slots.Add(slot);
+                }
+            }
+
+            if (table.Slots.Count == 0)
+            {
+                return null;
+            }
+
+            _contextFields[key] = (contextName, callbacks);
+            return table;
+        }
+
         private void FindStructs()
         {
             var candidates = new List<string>();
@@ -389,8 +469,17 @@ public static class ProjectionAnalyzer
                 }
             }
 
+            for (int i = analysis.ContextTables.Count - 1; i >= 0; i--)
+            {
+                if (analysis.StructOf(analysis.ContextTables[i].Key) < 0)
+                {
+                    analysis.ContextTables.RemoveAt(i);
+                }
+            }
+
             foreach (StructShape shape in analysis.Structs)
             {
+                shape.ContextTable = analysis.ContextTables.FindIndex(table => table.Key == shape.Key);
                 foreach (StructFieldShape field in shape.Fields)
                 {
                     TypeNode node = module.Types[field.Type.Index];
@@ -474,6 +563,13 @@ public static class ProjectionAnalyzer
             for (int i = 0; i < shape.Fields.Count; i++)
             {
                 StructFieldShape item = shape.Fields[i];
+                if (_contextFields.TryGetValue(key, out (string Context, HashSet<string> Callbacks) contextual) && (contextual.Callbacks.Contains(item.Name) || contextual.Context == item.Name))
+                {
+                    item.Role = contextual.Context == item.Name ? StructFieldRole.ContextPointer : StructFieldRole.ContextSlot;
+                    shape.Fields[i] = item;
+                    continue;
+                }
+
                 if (ShapeField(declaration, i, ref item, refused, counts) is { } failure)
                 {
                     reason = failure;
@@ -483,6 +579,7 @@ public static class ProjectionAnalyzer
                 shape.Fields[i] = item;
             }
 
+            shape.ContextTable = analysis.ContextTables.FindIndex(table => table.Key == key);
             foreach (int count in counts)
             {
                 StructFieldShape counter = shape.Fields[count];
@@ -642,7 +739,7 @@ public static class ProjectionAnalyzer
                 {
                     FieldDecl field = module.Fields[declaration.Fields.Start + i];
                     var fieldSet = new AnnotationSet(module, field.Attributes);
-                    if (module.Types[field.Type.Index].Kind != TypeKind.Fn || fieldSet.Has("ann.hidden"))
+                    if (module.Types[field.Type.Index].Kind != TypeKind.Fn || fieldSet.Has("ann.hidden") || _contextFields.TryGetValue(key, out (string Context, HashSet<string> Callbacks) contextual) && contextual.Callbacks.Contains(module.Text(field.Name)))
                     {
                         continue;
                     }

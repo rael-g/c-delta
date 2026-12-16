@@ -4,6 +4,21 @@ using Sh;
 [Import("shapes.h", IncludeDirs = ["."], Only = ["sh_", "SH_"], Project = "Sh")]
 static unsafe partial class Raw { }
 
+struct Ticker : IDesc
+{
+    public int Total;
+    public int Finished;
+
+    public int Update(ref Ctx ctx, int dt)
+    {
+        ctx.Tick += dt;
+        Total += dt;
+        return Total;
+    }
+
+    public void Finish() => Finished++;
+}
+
 static unsafe class Program
 {
     static int Main()
@@ -85,6 +100,15 @@ static unsafe class Program
         if (Api.Sum(in list) != -6)
         {
             return 13;
+        }
+
+        Ticker ticker = default;
+        Desc desc = default;
+        desc = desc.WithUser(Interface<IDesc>.Of(ref ticker));
+        Ctx ctx = default;
+        if (Api.DescRun(in desc, ref ctx) != 3 || ctx.Tick != 3 || ticker.Finished != 1)
+        {
+            return 14;
         }
 
         string said = "";

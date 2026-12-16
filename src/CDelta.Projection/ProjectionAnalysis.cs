@@ -20,6 +20,8 @@ public sealed class ProjectionAnalysis(Module module, ProjectionOptions options,
 
     public List<StructShape> Structs { get; } = [];
 
+    public List<TableShape> ContextTables { get; } = [];
+
     public List<FunctionShape> Functions { get; } = [];
 
     public List<Refusal> Refusals { get; } = [];

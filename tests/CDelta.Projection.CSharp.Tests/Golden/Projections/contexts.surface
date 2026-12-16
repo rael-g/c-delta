@@ -1,0 +1,10 @@
+class Api
+  Run(in Desc desc, ref Ctx ctx) -> int
+struct Ctx
+  Tick -> int
+struct Desc
+  WithUser(IDesc value) -> Desc
+  Name -> CString
+interface IDesc
+  Update(ref Ctx arg1, int arg2) -> int
+  Finish() -> void

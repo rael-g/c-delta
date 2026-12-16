@@ -12,3 +12,8 @@ sh_poke.value ann.typed
 sh_stream.data ann.typed
 sh_list.items ann.sequence(count: count)
 sh_list.on ann.bool
+sh_desc.name ann.text
+sh_desc.user ann.context(callback: update, callback: finish, index: 0, scope: owner)
+sh_desc.finish ann.optional
+sh_desc.update.ctx ann.inout
+sh_desc_run.ctx ann.inout

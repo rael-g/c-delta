@@ -55,6 +55,11 @@ internal sealed partial class ProjectionEmitter
             first = false;
         }
 
+        if (shape.ContextTable >= 0)
+        {
+            surface.Add((shape.Key + ".", ContextWith(shape, lines)));
+        }
+
         surface.Sort((a, b) => string.CompareOrdinal(a.Key, b.Key));
         foreach ((string _, string line) in surface)
         {
@@ -74,6 +79,12 @@ internal sealed partial class ProjectionEmitter
         {
             case StructFieldRole.Hidden:
                 lines.Add(node.Kind == TypeKind.Array ? member + "private fixed " + Mapped(new TypeId(node.A)) + " " + privateName + "[" + node.B.ToString(CultureInfo.InvariantCulture) + "];" : member + "private " + FieldTypeName(field) + " " + privateName + ";");
+                return string.Empty;
+            case StructFieldRole.ContextSlot:
+                lines.Add(member + "private " + Raw(field.Type) + " " + privateName + ";");
+                return string.Empty;
+            case StructFieldRole.ContextPointer:
+                lines.Add(member + "private void* " + privateName + ";");
                 return string.Empty;
             case StructFieldRole.Count:
                 lines.Add(member + "private " + Mapped(field.Type) + " " + privateName + ";");
@@ -111,6 +122,35 @@ internal sealed partial class ProjectionEmitter
             default:
                 return IsMappedValue(field.Type) ? Mapped(field.Type) : Projected(field.Type);
         }
+    }
+
+    private string ContextWith(StructShape shape, List<string> lines)
+    {
+        TableShape table = analysis.ContextTables[shape.ContextTable];
+        string raw = Raw(shape.Key);
+        string indent = Indent + Indent;
+        string method = WithPrefix + shape.Fields.Single(field => field.Role == StructFieldRole.ContextPointer).Member;
+        string tableLocal = "table";
+        lines.Add(string.Empty);
+        lines.Add(indent + "public " + shape.Name + " " + method + "(" + table.InterfaceName + " " + ValueParameterName + ")");
+        lines.Add(indent + "{");
+        lines.Add(indent + Indent + shape.Name + " " + CopyLocal + " = this;");
+        lines.Add(indent + Indent + raw + "* " + tableLocal + " = " + table.BridgeName + ".RawTable(" + ValueParameterName + ");");
+        foreach (StructFieldShape field in shape.Fields)
+        {
+            if (field.Role == StructFieldRole.ContextSlot)
+            {
+                lines.Add(indent + Indent + CopyLocal + "." + PrivatePrefix + field.Name + " = " + tableLocal + "->" + Identifier(field.Name) + ";");
+            }
+            else if (field.Role == StructFieldRole.ContextPointer)
+            {
+                lines.Add(indent + Indent + CopyLocal + "." + PrivatePrefix + field.Name + " = " + table.BridgeName + ".RawSelf(" + ValueParameterName + ");");
+            }
+        }
+
+        lines.Add(indent + Indent + "return " + CopyLocal + ";");
+        lines.Add(indent + "}");
+        return method + "(" + table.InterfaceName + " " + ValueParameterName + ") -> " + shape.Name;
     }
 
     private string SequenceProperty(StructShape shape, StructFieldShape field, List<string> lines)
