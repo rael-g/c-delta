@@ -371,7 +371,7 @@ internal sealed partial class ProjectionEmitter(ProjectionAnalysis analysis, Pro
         FunctionShape release = ShapeOf(owner.Release);
         bool closes = release.Return == ReturnRole.Status;
         List<string> lines = block.Source;
-        lines.Add(Indent + Access + " unsafe struct " + name);
+        lines.Add(Indent + Access + " unsafe struct " + name + " : IDisposable");
         lines.Add(Indent + "{");
         lines.Add(Indent + Indent + "public " + RawOwnerPointer(index) + " " + HandleName + ";");
         string extra = ReleaseArguments(release);

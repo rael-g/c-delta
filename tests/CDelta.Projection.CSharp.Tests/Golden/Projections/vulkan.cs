@@ -160,7 +160,7 @@ namespace Vulkan
         public uint SpecVersion;
     }
 
-    public unsafe struct Instance
+    public unsafe struct Instance : IDisposable
     {
         public Imports.C.VkInstance_T* Handle;
 

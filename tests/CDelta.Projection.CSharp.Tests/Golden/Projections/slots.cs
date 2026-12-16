@@ -33,7 +33,7 @@ namespace Slots
         }
     }
 
-    public unsafe struct Gadget
+    public unsafe struct Gadget : IDisposable
     {
         public Imports.C.gadget* Handle;
 

@@ -92,7 +92,7 @@ namespace Sqlite
         }
     }
 
-    public unsafe struct Database
+    public unsafe struct Database : IDisposable
     {
         public Imports.C.sqlite3* Handle;
 
@@ -161,7 +161,7 @@ namespace Sqlite
         Unknown = 102,
     }
 
-    public unsafe struct Statement
+    public unsafe struct Statement : IDisposable
     {
         public Imports.C.sqlite3_stmt* Handle;
 

@@ -26,7 +26,7 @@ static unsafe class Program
             return 1;
         }
 
-        Database database = opened.Value;
+        using Database database = opened.Value;
         if (database.Exec("CREATE TABLE numbers (value INTEGER)", Count).IsError)
         {
             return 2;
@@ -48,7 +48,7 @@ static unsafe class Program
             return 8;
         }
 
-        Statement statement = default;
+        using Statement statement = default;
         fixed (byte* query = "SELECT value FROM numbers".Bytes)
         {
             if (Raw.sqlite3_prepare_v2(database.Handle, query, -1, &statement.Handle, null) != 0)
@@ -74,8 +74,6 @@ static unsafe class Program
             total += statement.ColumnInt(0);
         }
 
-        statement.Dispose();
-        database.Dispose();
         return Api.Libversion().Bytes.Length > 0 ? total : 5;
     }
 }

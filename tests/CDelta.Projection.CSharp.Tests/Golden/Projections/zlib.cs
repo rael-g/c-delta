@@ -118,7 +118,7 @@ namespace Zlib
         }
     }
 
-    public unsafe struct GzFile
+    public unsafe struct GzFile : IDisposable
     {
         public Imports.C.gzFile_s* Handle;
 
