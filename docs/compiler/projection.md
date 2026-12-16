@@ -233,7 +233,8 @@ size, then gives the value the form holds. The slots the type implements are kno
 instantiated, also for a type parameter, and the static table holds the slots of an `ann.optional`
 method only for the types that implement it. Each function finds the struct at the address its slot receives, so the struct may
 move between two calls of `Of`, and a `default` struct implements the interface as any other does.
-A struct with explicit layout cannot implement an interface of the forms `self` or `object`
+A struct with explicit layout cannot implement an interface of the forms `self`, `object` or
+`context field`, whose value is a pointer to a table the struct carries or points to,
 (`CD6020`), and no interface extends one of them (`CD6021`), so an interface value of these forms never converts to another interface; a struct with automatic layout keeps the table at its start. The helper types take the
 accessibility of the class that carries `[Import]`. When C keeps the value, the struct must outlive that use and stay where it is, as for
 any pointer C keeps.
