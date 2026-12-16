@@ -33,7 +33,7 @@ static class Program
         Console.WriteLine($"too long fails: {Label(buffer, tooLong, 7).IsError}").Try();
 
         Span<int> levels = [3, 1, 4, 1, 5];
-        Console.WriteLine($"{levels[0]} {levels[levels.Length - 1]}").Try();
+        Console.WriteLine($"{levels[0]} {levels[^1]}").Try();
         return default;
     }
 }

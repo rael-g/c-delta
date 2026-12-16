@@ -25,7 +25,7 @@ struct Square : IShape
 {
     public int Side;
 
-    public int Area() => Side * Side;
+    public readonly int Area() => Side * Side;
 }
 
 struct Rect : IShape
@@ -33,7 +33,7 @@ struct Rect : IShape
     public int Width;
     public int Height;
 
-    public int Area() => Width * Height;
+    public readonly int Area() => Width * Height;
 }
 
 static class Program
@@ -84,7 +84,7 @@ struct Square : IShape
 {
     public int Side;
 
-    public int Area() => Side * Side;
+    public readonly int Area() => Side * Side;
 }
 
 struct Rect : IShape
@@ -92,7 +92,7 @@ struct Rect : IShape
     public int Width;
     public int Height;
 
-    public int Area() => Width * Height;
+    public readonly int Area() => Width * Height;
 }
 
 static class Program
@@ -135,16 +135,16 @@ From `samples/guide-unions/unions.cs`:
 using Std;
 
 [Union]
-interface Shape
+interface IShape
 {
 }
 
-struct Square : Shape
+struct Square : IShape
 {
     public int Side;
 }
 
-struct Rect : Shape
+struct Rect : IShape
 {
     public int Width;
     public int Height;
@@ -152,7 +152,7 @@ struct Rect : Shape
 
 static class Program
 {
-    static int Area(Shape shape) => shape switch
+    static int Area(IShape shape) => shape switch
     {
         Square square => square.Side * square.Side,
         Rect rect => rect.Width * rect.Height,
@@ -160,9 +160,9 @@ static class Program
 
     static Result Main()
     {
-        ReadOnlySpan<Shape> shapes = [new Square { Side = 3 }, new Rect { Width = 2, Height = 5 }];
+        ReadOnlySpan<IShape> shapes = [new Square { Side = 3 }, new Rect { Width = 2, Height = 5 }];
         int total = 0;
-        foreach (Shape shape in shapes)
+        foreach (IShape shape in shapes)
         {
             total += Area(shape);
         }
@@ -173,7 +173,7 @@ static class Program
 }
 ```
 
-A `Shape` is the size of the largest member plus a tag, so the span above holds its values
+An `IShape` is the size of the largest member plus a tag, so the span above holds its values
 themselves and needs no pointer to anything. Adding a
 third struct to the set turns every `switch` that does not handle it into a compile error, which
 is the point of closing the set. The implementing structs must be in the same package.

@@ -22,7 +22,7 @@ struct Bump
         }
 
         _used = end;
-        return View<T>(_memory.Slice(start, end - start));
+        return View<T>(_memory[start..end]);
     }
 
     private static unsafe Span<T> View<T>(Span<byte> bytes) where T : unmanaged

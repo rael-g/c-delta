@@ -9,7 +9,7 @@ struct Square : IShape
 {
     public int Side;
 
-    public int Area() => Side * Side;
+    public readonly int Area() => Side * Side;
 }
 
 struct Rect : IShape
@@ -17,7 +17,7 @@ struct Rect : IShape
     public int Width;
     public int Height;
 
-    public int Area() => Width * Height;
+    public readonly int Area() => Width * Height;
 }
 
 static class Program

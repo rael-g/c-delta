@@ -1,16 +1,16 @@
 using Std;
 
 [Union]
-interface Shape
+interface IShape
 {
 }
 
-struct Square : Shape
+struct Square : IShape
 {
     public int Side;
 }
 
-struct Rect : Shape
+struct Rect : IShape
 {
     public int Width;
     public int Height;
@@ -18,7 +18,7 @@ struct Rect : Shape
 
 static class Program
 {
-    static int Area(Shape shape) => shape switch
+    static int Area(IShape shape) => shape switch
     {
         Square square => square.Side * square.Side,
         Rect rect => rect.Width * rect.Height,
@@ -26,9 +26,9 @@ static class Program
 
     static Result Main()
     {
-        ReadOnlySpan<Shape> shapes = [new Square { Side = 3 }, new Rect { Width = 2, Height = 5 }];
+        ReadOnlySpan<IShape> shapes = [new Square { Side = 3 }, new Rect { Width = 2, Height = 5 }];
         int total = 0;
-        foreach (Shape shape in shapes)
+        foreach (IShape shape in shapes)
         {
             total += Area(shape);
         }
