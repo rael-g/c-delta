@@ -14,7 +14,7 @@ static unsafe partial class C { }
 
 static class Program
 {
-    static Result Main()
+    static void Main()
     {
         var c = new CAllocator();
         var gpa = new DebugAllocator(Interface<IAllocator>.Of(ref c));
@@ -31,7 +31,6 @@ static class Program
             Console.WriteLine($"{square}");
 
         C.puts("done");
-        return default;
     }
 }
 ```
@@ -44,11 +43,12 @@ What to notice:
 - `Defer` runs its lambda body when the scope exits, in reverse order.
 - `Interface<IAllocator>.Of(ref gpa)` makes an interface value: a pointer to `gpa` plus a table of
   its methods. Nothing is copied or allocated.
-- `Add` grows the list and panics if memory runs out, since growing is incidental to it;
-  `EnsureCapacity` reserves memory first and returns a `Result` instead.
-- `Console.WriteLine` may fail, for one when standard output is a closed pipe; it returns `Result`,
-  and `Try` returns the error to the caller if there is one.
-- `Main` returns `Result`; an error becomes a non-zero exit code and a message.
+- `Add` grows the list and panics if memory runs out, as every allocation of the std does;
+  `TryEnsureCapacity` reserves memory first and returns a `Result` instead (D308).
+- `Console.WriteLine` returns nothing: a closed pipe ends the program quietly, and another failure
+  panics (D309).
+- `Main` returns nothing, since nothing here can fail; a `Main` that returns `Result` turns an error
+  into a non-zero exit code and a message.
 - `$"{square}"` does not build a string; it is lowered to direct writes by a formatting handler.
 - `"done"` is a UTF-8, NUL-terminated literal in static memory, passed to `puts` as `byte*`.
 
