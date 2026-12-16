@@ -20,7 +20,8 @@ internal static unsafe class CaseMapping
         return !others.MoveNext();
     }
 
-    public static Result<string, AllocError> Map(IAllocator allocator, string value, CaseTable table)
+    [AllocationPanic]
+    public static string Map(IAllocator allocator, string value, CaseTable table)
     {
         byte* encoded = stackalloc byte[LongestEncoding];
         int length = 0;
@@ -29,10 +30,7 @@ internal static unsafe class CaseMapping
             length = checked(length + Utf8.Encode(table.Map(rune.Value), encoded));
         }
 
-        if (!Mem.AllocSpan<byte>(allocator, length).TryGet(out Span<byte> text, out AllocError error))
-        {
-            return error;
-        }
+        Span<byte> text = Mem.AllocSpan<byte>(allocator, length);
 
         int at = 0;
         foreach (Rune rune in value.EnumerateRunes())

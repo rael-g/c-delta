@@ -280,7 +280,7 @@ public unsafe partial struct File
             return IoError.OutOfMemory;
         }
 
-        if (!Mem.AllocSpan<byte>(allocator, (int)length).TryGet(out Span<byte> bytes, out _))
+        if (!Mem.TryAllocSpan<byte>(allocator, (int)length).TryGet(out Span<byte> bytes, out _))
         {
             return IoError.OutOfMemory;
         }

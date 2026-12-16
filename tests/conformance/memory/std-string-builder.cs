@@ -58,7 +58,8 @@ static class Program
         if (builder.AsString() != "abc") return 16;
         builder.Remove(1, 1);
         if (builder.AsString() != "ac") return 17;
-        if (!builder.EnsureCapacity(100).TryGet(out int reached, out _) || reached < 100 || builder.Capacity() != reached) return 18;
+        int reached = builder.EnsureCapacity(100);
+        if (reached < 100 || builder.Capacity() != reached) return 18;
         if (Fmt.Write(Interface<IWriter>.Of(ref builder), $"{42}!").IsError) return 19;
         return builder.AsString() == "ac42!" ? 0 : 20;
     }

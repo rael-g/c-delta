@@ -12,7 +12,7 @@ static class Program
 
     static unsafe bool Combines(IAllocator allocator, string first, string second, string expected)
     {
-        string joined = Path.Combine(allocator, first, second).Value;
+        string joined = Path.Combine(allocator, first, second);
         bool same = joined == expected;
         allocator.Free(joined);
 

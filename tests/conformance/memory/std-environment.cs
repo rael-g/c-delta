@@ -12,9 +12,9 @@ static class Program
         var c = new CAllocator();
         var debug = new DebugAllocator(Interface<IAllocator>.Of(ref c));
         IAllocator allocator = Interface<IAllocator>.Of(ref debug);
-        if (Environment.GetEnvironmentVariable(allocator, "CDELTA_UNSET_VARIABLE").Value.HasValue) return 1;
+        if (Environment.GetEnvironmentVariable(allocator, "CDELTA_UNSET_VARIABLE").HasValue) return 1;
         _ = putenv("CDELTA_PROBE=value");
-        string? found = Environment.GetEnvironmentVariable(allocator, "CDELTA_PROBE").Value;
+        string? found = Environment.GetEnvironmentVariable(allocator, "CDELTA_PROBE");
         if (!found.HasValue || found.Value != "value") return 2;
         string held = found.Value;
         allocator.Free(held);

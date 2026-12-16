@@ -25,7 +25,7 @@ static class Hidden
     public static Result<int> TotalLength(string text)
     {
         IAllocator allocator = Services.Resolve();
-        string upper = text.ToUpper(allocator).Try();
+        string upper = text.ToUpper(allocator);
         Defer(() => allocator.Free(upper));
         return upper.Bytes.Length;
     }
@@ -35,7 +35,7 @@ static class Explicit
 {
     public static Result<int> TotalLength(IAllocator allocator, string text)
     {
-        string upper = text.ToUpper(allocator).Try();
+        string upper = text.ToUpper(allocator);
         Defer(() => allocator.Free(upper));
         return upper.Bytes.Length;
     }
@@ -135,7 +135,7 @@ static class OneByOne
         int total = 0;
         foreach (string word in words)
         {
-            string upper = word.ToUpper(allocator).Try();
+            string upper = word.ToUpper(allocator);
             total += upper.Bytes.Length;
             allocator.Free(upper);
         }
@@ -152,7 +152,7 @@ static class Phase
         int total = 0;
         foreach (string word in words)
         {
-            total += word.ToUpper(memory).Try().Bytes.Length;
+            total += word.ToUpper(memory).Bytes.Length;
         }
 
         return total;

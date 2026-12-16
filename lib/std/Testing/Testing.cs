@@ -101,8 +101,8 @@ static unsafe class CheckAllocationFailuresTests
 
     private static Result Careful(IAllocator allocator)
     {
-        Span<byte> first = Mem.AllocSpan<byte>(allocator, FirstSize).Try();
-        if (!Mem.AllocSpan<byte>(allocator, SecondSize).TryGet(out Span<byte> second, out AllocError error))
+        Span<byte> first = Mem.TryAllocSpan<byte>(allocator, FirstSize).Try();
+        if (!Mem.TryAllocSpan<byte>(allocator, SecondSize).TryGet(out Span<byte> second, out AllocError error))
         {
             allocator.Free(first);
             return Fail(error);
@@ -125,8 +125,8 @@ static unsafe class CheckAllocationFailuresTests
 
     private static Result Leaking(IAllocator allocator)
     {
-        Span<byte> first = Mem.AllocSpan<byte>(allocator, FirstSize).Try();
-        Span<byte> second = Mem.AllocSpan<byte>(allocator, SecondSize).Try();
+        Span<byte> first = Mem.TryAllocSpan<byte>(allocator, FirstSize).Try();
+        Span<byte> second = Mem.TryAllocSpan<byte>(allocator, SecondSize).Try();
         allocator.Free(second);
         allocator.Free(first);
         return default;
@@ -135,11 +135,11 @@ static unsafe class CheckAllocationFailuresTests
     private static Result Shrinking(IAllocator allocator)
     {
         _runs++;
-        Span<byte> first = Mem.AllocSpan<byte>(allocator, FirstSize).Try();
+        Span<byte> first = Mem.TryAllocSpan<byte>(allocator, FirstSize).Try();
         allocator.Free(first);
         if (_runs == 1)
         {
-            Span<byte> second = Mem.AllocSpan<byte>(allocator, SecondSize).Try();
+            Span<byte> second = Mem.TryAllocSpan<byte>(allocator, SecondSize).Try();
             allocator.Free(second);
         }
 
@@ -148,7 +148,7 @@ static unsafe class CheckAllocationFailuresTests
 
     private static Result Refusing(IAllocator allocator)
     {
-        Span<byte> block = Mem.AllocSpan<byte>(allocator, FirstSize).Try();
+        Span<byte> block = Mem.TryAllocSpan<byte>(allocator, FirstSize).Try();
         allocator.Free(block);
         return Fail(CollectionError.DuplicateKey);
     }

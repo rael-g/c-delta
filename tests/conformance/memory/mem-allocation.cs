@@ -45,7 +45,7 @@ static unsafe class Program
         var failing = new Failing();
         IAllocator none = Interface<IAllocator>.Of(ref failing);
         int total = 0;
-        if (Mem.Create<Point>(allocator, out Point* point).IsError) return 1;
+        Point* point = Mem.Create<Point>(allocator);
         point->X = 20;
         total += (int)point->X;
         Mem.Destroy(allocator, point);
@@ -53,12 +53,12 @@ static unsafe class Program
         source[0] = 1;
         source[1] = 2;
         source[2] = 3;
-        if (!Mem.Dupe(allocator, new ReadOnlySpan<int>(source, 3)).TryGet(out Span<int> copy, out _)) return 2;
+        Span<int> copy = Mem.Dupe(allocator, new ReadOnlySpan<int>(source, 3));
         total += copy[0] + copy[1] + copy[2];
         Mem.FreeSpan<int>(allocator, copy);
         total += bump.Freed;
-        total += Mem.AllocSpan<int>(none, 4).IsError ? 1 : 0;
-        Result<Void, AllocError> refused = Mem.Create<Point>(none, out _);
+        total += Mem.TryAllocSpan<int>(none, 4).IsError ? 1 : 0;
+        Result<Void, AllocError> refused = Mem.TryCreate<Point>(none, out _);
         total += refused.IsError && refused.Error == AllocError.OutOfMemory ? 1 : 0;
         return total;
     }

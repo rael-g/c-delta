@@ -37,9 +37,9 @@ public unsafe struct List<T> : IDisposable
     [AllocationPanic]
     public void Add(T item)
     {
-        if (_count == _items.Length && EnsureCapacity(_count + 1).IsError)
+        if (_count == _items.Length)
         {
-            Storage.OutOfMemory();
+            _ = EnsureCapacity(_count + 1);
         }
 
         _items[_count] = item;
@@ -54,10 +54,7 @@ public unsafe struct List<T> : IDisposable
         int wanted = checked(_count + items.Length);
         if (wanted > _items.Length)
         {
-            if (!Mem.AllocSpan<T>(_allocator, Storage.Grown(_items.Length, wanted)).TryGet(out Span<T> grown, out _))
-            {
-                Storage.OutOfMemory();
-            }
+            Span<T> grown = Mem.AllocSpan<T>(_allocator, Storage.Grown(_items.Length, wanted));
 
             Mem.Copy<T>(AsSpan(), grown);
             Mem.Copy(items, grown.Slice(_count));
@@ -105,12 +102,24 @@ public unsafe struct List<T> : IDisposable
         return default;
     }
 
+    /// <summary>Reserves room for <c>capacity</c> items and returns the capacity reached; panics when memory runs out.</summary>
+    [AllocationPanic]
+    public int EnsureCapacity(int capacity)
+    {
+        if (!TryEnsureCapacity(capacity).TryGet(out int reached, out _))
+        {
+            Storage.OutOfMemory();
+        }
+
+        return reached;
+    }
+
     /// <summary>Reserves room for <c>capacity</c> items and returns the capacity reached, or <c>OutOfMemory</c>.</summary>
-    public Result<int, AllocError> EnsureCapacity(int capacity)
+    public Result<int, AllocError> TryEnsureCapacity(int capacity)
     {
         if (capacity > _items.Length)
         {
-            if (!Mem.AllocSpan<T>(_allocator, Storage.Grown(_items.Length, capacity)).TryGet(out Span<T> grown, out AllocError error))
+            if (!Mem.TryAllocSpan<T>(_allocator, Storage.Grown(_items.Length, capacity)).TryGet(out Span<T> grown, out AllocError error))
             {
                 return error;
             }
@@ -290,7 +299,7 @@ static unsafe class ListTests
     {
         var counting = new FailingAllocator(Testing.Allocator(), int.MaxValue);
         var list = new List<int>(Interface<IAllocator>.Of(ref counting));
-        list.EnsureCapacity(10).Try();
+        list.EnsureCapacity(10);
         int before = counting.Allocations();
         list.AddRange([1, 2, 3]);
         Assert.Equal(before, counting.Allocations()).Try();
@@ -316,7 +325,7 @@ static unsafe class ListTests
     {
         var list = new List<int>(Testing.Allocator());
         Assert.Error(CollectionError.CapacityExceeded, list.AddWithinCapacity(1)).Try();
-        Assert.Equal(4, Assert.Ok(list.EnsureCapacity(4)).Try()).Try();
+        Assert.Equal(4, list.EnsureCapacity(4)).Try();
         for (int i = 0; i < 4; i++)
         {
             Assert.Ok(list.AddWithinCapacity(i)).Try();
@@ -334,10 +343,10 @@ static unsafe class ListTests
         var list = new List<int>(Testing.Allocator());
         list.Add(1);
         list.Add(2);
-        int reached = Assert.Ok(list.EnsureCapacity(100)).Try();
+        int reached = list.EnsureCapacity(100);
         Assert.True(reached >= 100).Try();
         Assert.Equal(reached, list.Capacity()).Try();
-        Assert.Equal(reached, Assert.Ok(list.EnsureCapacity(10)).Try()).Try();
+        Assert.Equal(reached, list.EnsureCapacity(10)).Try();
         Assert.True(Mem.Eql<int>(list.AsSpan(), [1, 2])).Try();
         list.Dispose();
         return default;
@@ -349,9 +358,28 @@ static unsafe class ListTests
         var failing = new FailingAllocator(Testing.Allocator(), 1);
         var list = new List<int>(Interface<IAllocator>.Of(ref failing));
         list.Add(1);
-        Assert.Error(AllocError.OutOfMemory, list.EnsureCapacity(1000)).Try();
+        Assert.Error(AllocError.OutOfMemory, list.TryEnsureCapacity(1000)).Try();
         Assert.Equal(1, list.Count()).Try();
         Assert.Equal(1, list[0]).Try();
+        list.Dispose();
+        return default;
+    }
+
+    [Test(Panics = "out of memory")]
+    static void EnsureCapacityPanicsWhenMemoryRunsOut()
+    {
+        var failing = new FailingAllocator(Testing.Allocator(), 0);
+        var list = new List<int>(Interface<IAllocator>.Of(ref failing));
+        list.EnsureCapacity(1000);
+    }
+
+    [Test]
+    static Result TryEnsureCapacityReturnsTheCapacityReached()
+    {
+        var list = new List<int>(Testing.Allocator());
+        int reached = Assert.Ok(list.TryEnsureCapacity(10)).Try();
+        Assert.True(reached >= 10).Try();
+        Assert.Equal(reached, list.Capacity()).Try();
         list.Dispose();
         return default;
     }
@@ -361,7 +389,7 @@ static unsafe class ListTests
     {
         var list = new List<int>(Testing.Allocator());
         list.AddRange([1, 2, 3]);
-        list.EnsureCapacity(50).Try();
+        list.EnsureCapacity(50);
         list.TrimExcess();
         Assert.Equal(3, list.Capacity()).Try();
         Assert.True(Mem.Eql<int>(list.AsSpan(), [1, 2, 3])).Try();
@@ -530,7 +558,7 @@ static unsafe class ListTests
     static Result AddWithinCapacityFillsTheReservedRoom()
     {
         var list = new List<int>(Testing.Allocator());
-        Assert.Ok(list.EnsureCapacity(3)).Try();
+        list.EnsureCapacity(3);
         for (int i = 0; i < list.Capacity(); i++)
         {
             Assert.Ok(list.AddWithinCapacity(i)).Try();
@@ -560,7 +588,7 @@ static unsafe class ListTests
         var list = new List<int>(allocator);
         for (int i = 0; i < SweepItems; i++)
         {
-            if (list.EnsureCapacity(i + 1).IsError)
+            if (list.TryEnsureCapacity(i + 1).IsError)
             {
                 list.Dispose();
                 return Fail(AllocError.OutOfMemory);

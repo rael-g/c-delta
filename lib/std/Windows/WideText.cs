@@ -105,7 +105,7 @@ internal static unsafe class WideText
     {
         byte* bytes = stackalloc byte[count * BytesPerUnit + 1];
         int length = Decode(units, count, bytes);
-        if (!Mem.Dupe<byte>(allocator, new Span<byte>(bytes, length)).TryGet(out Span<byte> copy, out AllocError error))
+        if (!Mem.TryDupe<byte>(allocator, new Span<byte>(bytes, length)).TryGet(out Span<byte> copy, out AllocError error))
         {
             return error;
         }

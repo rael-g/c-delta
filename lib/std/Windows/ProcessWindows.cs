@@ -39,7 +39,7 @@ public unsafe partial struct Process
             return IoError.NameTooLong;
         }
 
-        if (!Mem.AllocSpan<ushort>(allocator, capacity).TryGet(out Span<ushort> memory, out _))
+        if (!Mem.TryAllocSpan<ushort>(allocator, capacity).TryGet(out Span<ushort> memory, out _))
         {
             return IoError.OutOfMemory;
         }

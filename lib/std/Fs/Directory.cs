@@ -73,7 +73,7 @@ public static unsafe partial class Directory
         }
 
         var held = new CString { Pointer = buffer };
-        if (!Mem.Dupe<byte>(allocator, held.AsSpan()).TryGet(out Span<byte> copy, out _))
+        if (!Mem.TryDupe<byte>(allocator, held.AsSpan()).TryGet(out Span<byte> copy, out _))
         {
             return IoError.OutOfMemory;
         }

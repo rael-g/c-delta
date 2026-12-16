@@ -42,7 +42,7 @@ static unsafe class CStringTests
     static Result ToCStringCopiesTheBytesWithATerminator()
     {
         IAllocator allocator = Testing.Allocator();
-        CString text = Assert.Ok("hello".ToCString(allocator)).Try();
+        CString text = "hello".ToCString(allocator);
         Assert.Equal(5, text.AsSpan().Length).Try();
         Assert.True(Mem.Eql(text.AsSpan(), "hello"u8)).Try();
         Assert.Equal(0, (int)text.Pointer[5]).Try();
@@ -54,7 +54,7 @@ static unsafe class CStringTests
     static Result AnEmptyStringGivesAnEmptyCString()
     {
         IAllocator allocator = Testing.Allocator();
-        CString text = Assert.Ok("".ToCString(allocator)).Try();
+        CString text = "".ToCString(allocator);
         Assert.Equal(0, text.AsSpan().Length).Try();
         Assert.Equal(0, (int)text.Pointer[0]).Try();
         text.Free(allocator);
@@ -70,12 +70,11 @@ static unsafe class CStringTests
         return default;
     }
 
-    [Test]
-    static Result ToCStringReportsOutOfMemory()
+    [Test(Panics = "out of memory")]
+    static void ToCStringPanicsWhenMemoryRunsOut()
     {
         var failing = new FailingAllocator(Testing.Allocator(), 0);
-        IAllocator allocator = Interface<IAllocator>.Of(ref failing);
-        return Assert.Error(AllocError.OutOfMemory, "too long".ToCString(allocator));
+        _ = "too long".ToCString(Interface<IAllocator>.Of(ref failing));
     }
 
     [Test]

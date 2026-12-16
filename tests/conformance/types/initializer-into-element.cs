@@ -15,12 +15,12 @@ static class Program
     {
         var c = new CAllocator();
         IAllocator allocator = Interface<IAllocator>.Of(ref c);
-        if (!Mem.AllocSpan<Q>(allocator, 3).TryGet(out Span<Q> q, out _)) return 9;
+        Span<Q> q = Mem.AllocSpan<Q>(allocator, 3);
         q[1] = new Q { A = 5, B = 2 };
         if (q[1].A != 5) return 1;
         q[^1] = new Q { A = 6, B = 2 };
         if (q[2].A != 6) return 2;
-        if (!Mem.AllocSpan<P<int>>(allocator, 2).TryGet(out Span<P<int>> s, out _)) return 9;
+        Span<P<int>> s = Mem.AllocSpan<P<int>>(allocator, 2);
         Put(s, 0, 7);
         if (s[0].A != 7) return 3;
         Get() = new Q { A = 8 };

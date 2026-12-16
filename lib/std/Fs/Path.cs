@@ -66,7 +66,8 @@ public static class Path
     }
 
     /// <summary>Joins <c>path1</c> and <c>path2</c> with the platform's separator, unless one is already there, into memory from <c>allocator</c>; a rooted <c>path2</c> replaces <c>path1</c>.</summary>
-    public static Result<string, AllocError> Combine(IAllocator allocator, string path1, string path2)
+    [AllocationPanic]
+    public static string Combine(IAllocator allocator, string path1, string path2)
     {
         ReadOnlySpan<byte> first = path1;
         ReadOnlySpan<byte> second = path2;
@@ -78,10 +79,7 @@ public static class Path
         bool separated = first.Length == 0 || second.Length == 0 || IsSeparator(first[first.Length - 1]);
         int between = separated ? 0 : 1;
         int length = checked(first.Length + between + second.Length);
-        if (!Mem.AllocSpan<byte>(allocator, length).TryGet(out Span<byte> joined, out AllocError error))
-        {
-            return error;
-        }
+        Span<byte> joined = Mem.AllocSpan<byte>(allocator, length);
 
         Mem.Copy(first, joined.Slice(0, first.Length));
         if (!separated)
@@ -220,31 +218,10 @@ static unsafe class PathTests
 #endif
     }
 
-    [Test]
-    static Result CombineReportsOutOfMemory()
+    [Test(Panics = "out of memory")]
+    static void CombinePanicsWhenMemoryRunsOut()
     {
         var failing = new FailingAllocator(Testing.Allocator(), 0);
-        IAllocator allocator = Interface<IAllocator>.Of(ref failing);
-        return Assert.Error(AllocError.OutOfMemory, Path.Combine(allocator, "abc", "def"));
+        _ = Path.Combine(Interface<IAllocator>.Of(ref failing), "abc", "def");
     }
-
-    private static Result CombineAndFree(IAllocator allocator)
-    {
-        if (!Path.Combine(allocator, "abc", "def").TryGet(out string joined, out AllocError error))
-        {
-            return Fail(error);
-        }
-
-        allocator.Free(joined);
-        if (!Path.Combine(allocator, "abc", "/def").TryGet(out string rooted, out error))
-        {
-            return Fail(error);
-        }
-
-        allocator.Free(rooted);
-        return default;
-    }
-
-    [Test]
-    static Result CombineSurvivesEveryAllocationFailure() => Testing.CheckAllocationFailures(CombineAndFree);
 }

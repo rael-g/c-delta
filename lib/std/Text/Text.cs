@@ -92,11 +92,13 @@ public static partial class Text
         /// <summary>Returns whether the texts are equal rune by rune after the simple uppercase mapping.</summary>
         public bool EqualsIgnoreCase(string other) => CaseMapping.EqualsUpper(value, other);
 
-        /// <summary>Returns the text with the simple uppercase mappings applied, in memory from <c>allocator</c>.</summary>
-        public Result<string, AllocError> ToUpper(IAllocator allocator) => CaseMapping.Map(allocator, value, CaseTables.Mappings.Upper);
+        /// <summary>Returns the text with the simple uppercase mappings applied, in memory from <c>allocator</c>; panics when memory runs out.</summary>
+        [AllocationPanic]
+        public string ToUpper(IAllocator allocator) => CaseMapping.Map(allocator, value, CaseTables.Mappings.Upper);
 
-        /// <summary>Returns the text with the simple lowercase mappings applied, in memory from <c>allocator</c>.</summary>
-        public Result<string, AllocError> ToLower(IAllocator allocator) => CaseMapping.Map(allocator, value, CaseTables.Mappings.Lower);
+        /// <summary>Returns the text with the simple lowercase mappings applied, in memory from <c>allocator</c>; panics when memory runs out.</summary>
+        [AllocationPanic]
+        public string ToLower(IAllocator allocator) => CaseMapping.Map(allocator, value, CaseTables.Mappings.Lower);
 
         /// <summary>Returns the text without its leading white space, as a view.</summary>
         public string TrimStart()
@@ -132,8 +134,7 @@ public static partial class Text
 
     extension(string)
     {
-        /// <summary>Joins <c>values</c> into memory from <c>allocator</c>.</summary>
-        public static Result<string, AllocError> Concat(IAllocator allocator, params ReadOnlySpan<string> values)
+        private static int TotalLength(ReadOnlySpan<string> values)
         {
             int length = 0;
             foreach (string part in values)
@@ -142,10 +143,14 @@ public static partial class Text
                 length = checked(length + bytes.Length);
             }
 
-            if (!Mem.AllocSpan<byte>(allocator, length).TryGet(out Span<byte> text, out AllocError error))
-            {
-                return error;
-            }
+            return length;
+        }
+
+        /// <summary>Joins <c>values</c> into memory from <c>allocator</c>; panics when memory runs out.</summary>
+        [AllocationPanic]
+        public static string Concat(IAllocator allocator, params ReadOnlySpan<string> values)
+        {
+            Span<byte> text = Mem.AllocSpan<byte>(allocator, TotalLength(values));
 
             int at = 0;
             foreach (string part in values)
@@ -432,20 +437,25 @@ static unsafe class TextTests
     static Result CaseMappingAllocatesExactlyTheLengthOfTheResult()
     {
         IAllocator allocator = Testing.Allocator();
-        string upper = Assert.Ok("\u0250".ToUpper(allocator)).Try();
+        string upper = "\u0250".ToUpper(allocator);
         ReadOnlySpan<byte> bytes = upper;
         Assert.Equal(3, bytes.Length).Try();
         allocator.Free(upper);
         return default;
     }
 
-    [Test]
-    static Result CaseMappingReportsOutOfMemory()
+    [Test(Panics = "out of memory")]
+    static void ToUpperPanicsWhenMemoryRunsOut()
     {
         var failing = new FailingAllocator(Testing.Allocator(), 0);
-        IAllocator allocator = Interface<IAllocator>.Of(ref failing);
-        Assert.Error(AllocError.OutOfMemory, "abc".ToUpper(allocator)).Try();
-        return Assert.Error(AllocError.OutOfMemory, "abc".ToLower(allocator));
+        _ = "abc".ToUpper(Interface<IAllocator>.Of(ref failing));
+    }
+
+    [Test(Panics = "out of memory")]
+    static void ToLowerPanicsWhenMemoryRunsOut()
+    {
+        var failing = new FailingAllocator(Testing.Allocator(), 0);
+        _ = "abc".ToLower(Interface<IAllocator>.Of(ref failing));
     }
 
     [Test]
@@ -470,12 +480,11 @@ static unsafe class TextTests
         return TestOwned.Equal(allocator, "x", string.Concat(allocator, "x"));
     }
 
-    [Test]
-    static Result ConcatReportsOutOfMemory()
+    [Test(Panics = "out of memory")]
+    static void ConcatPanicsWhenMemoryRunsOut()
     {
         var failing = new FailingAllocator(Testing.Allocator(), 0);
-        IAllocator allocator = Interface<IAllocator>.Of(ref failing);
-        return Assert.Error(AllocError.OutOfMemory, string.Concat(allocator, "ab", "cd"));
+        _ = string.Concat(Interface<IAllocator>.Of(ref failing), "ab", "cd");
     }
 
     [Test(Panics = "split options are not members")]

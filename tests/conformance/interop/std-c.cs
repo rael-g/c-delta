@@ -8,7 +8,7 @@ static unsafe class Program
         var c = new CAllocator();
         IAllocator allocator = Interface<IAllocator>.Of(ref c);
         string name = "hello";
-        if (!name.ToCString(allocator).TryGet(out CString copy, out _)) return 1;
+        CString copy = name.ToCString(allocator);
         ReadOnlySpan<byte> bytes = copy.AsSpan();
         int total = bytes.Length + (Mem.Eql(bytes, "hello"u8) ? 1 : 0);
         copy.Free(allocator);

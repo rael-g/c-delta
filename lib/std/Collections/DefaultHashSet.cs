@@ -24,8 +24,12 @@ public struct HashSet<T> : IDisposable
     /// <summary>Adds <c>item</c> without allocating and returns whether it was absent, or returns <c>CapacityExceeded</c>.</summary>
     public Result<bool, CollectionError> AddWithinCapacity(T item) => _set.AddWithinCapacity(item);
 
+    /// <summary>Reserves room for <c>capacity</c> items and returns the capacity reached; panics when memory runs out.</summary>
+    [AllocationPanic]
+    public int EnsureCapacity(int capacity) => _set.EnsureCapacity(capacity);
+
     /// <summary>Reserves room for <c>capacity</c> items and returns the capacity reached, or <c>OutOfMemory</c>.</summary>
-    public Result<int, AllocError> EnsureCapacity(int capacity) => _set.EnsureCapacity(capacity);
+    public Result<int, AllocError> TryEnsureCapacity(int capacity) => _set.TryEnsureCapacity(capacity);
 
     /// <summary>Returns whether <c>item</c> is present.</summary>
     public bool Contains(T item) => _set.Contains(item);
@@ -87,7 +91,7 @@ static unsafe class DefaultHashSetTests
     {
         var set = new HashSet<int>(Testing.Allocator());
         Assert.Error(CollectionError.CapacityExceeded, set.AddWithinCapacity(1)).Try();
-        Assert.True(Assert.Ok(set.EnsureCapacity(4)).Try() >= 4).Try();
+        Assert.True(set.EnsureCapacity(4) >= 4).Try();
         Assert.True(Assert.Ok(set.AddWithinCapacity(1)).Try()).Try();
         Assert.False(Assert.Ok(set.AddWithinCapacity(1)).Try()).Try();
         set.Dispose();

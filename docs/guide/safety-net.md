@@ -24,7 +24,7 @@ static class Squares
     {
         List<int> squares = new(allocator);
         ErrDefer(() => squares.Dispose());
-        squares.EnsureCapacity(count).Try();
+        squares.TryEnsureCapacity(count).Try();
         for (int i = 0; i < count; i++)
         {
             squares.AddWithinCapacity(i * i).Try();

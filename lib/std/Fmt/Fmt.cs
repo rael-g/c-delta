@@ -13,8 +13,9 @@ public static class Fmt
         /// <summary>Formats the interpolated string at the start of <c>buffer</c> and returns the text, or <c>NoSpaceLeft</c> when it does not fit.</summary>
         public static Result<string> Format(Span<byte> buffer, [InterpolatedStringHandlerArgument("buffer")] ref BufferHandler handler) => handler.Text();
 
-        /// <summary>Formats the interpolated string into memory from <c>allocator</c> and returns exactly that allocation as text, or <c>OutOfMemory</c>.</summary>
-        public static Result<string> Format(IAllocator allocator, [InterpolatedStringHandlerArgument("allocator")] ref AllocatorHandler handler) => handler.Text();
+        /// <summary>Formats the interpolated string into memory from <c>allocator</c> and returns exactly that allocation as text; panics when memory runs out or a value fails to format.</summary>
+        [AllocationPanic]
+        public static string Format(IAllocator allocator, [InterpolatedStringHandlerArgument("allocator")] ref AllocatorHandler handler) => handler.Text();
     }
 }
 
@@ -89,7 +90,7 @@ static unsafe class FmtTests
     static Result FormatToAnAllocatorGivesExactlyTheAllocation()
     {
         IAllocator allocator = Testing.Allocator();
-        string text = Assert.Ok(string.Format(allocator, $"hello {"world"} {7}")).Try();
+        string text = string.Format(allocator, $"hello {"world"} {7}");
         Assert.Equal("hello world 7", text).Try();
         allocator.Free(text);
         return default;
@@ -100,29 +101,33 @@ static unsafe class FmtTests
     {
         IAllocator allocator = Testing.Allocator();
         string part = "0123456789012345678901234567890123456789";
-        string text = Assert.Ok(string.Format(allocator, $"{part}{part}{part}{part}")).Try();
+        string text = string.Format(allocator, $"{part}{part}{part}{part}");
         ReadOnlySpan<byte> bytes = text;
         Assert.Equal(160, bytes.Length).Try();
         allocator.Free(text);
         return default;
     }
 
-    [Test]
-    static Result FormatToAnAllocatorReportsOutOfMemoryAndLeavesNothingAllocated()
+    [Test(Panics = "out of memory")]
+    static void FormatToAnAllocatorPanicsWhenTheFirstAllocationFails()
     {
         var none = new FailingAllocator(Testing.Allocator(), 0);
-        Assert.Error(Fail(AllocError.OutOfMemory), string.Format(Interface<IAllocator>.Of(ref none), $"{1}")).Try();
+        _ = string.Format(Interface<IAllocator>.Of(ref none), $"{1}");
+    }
+
+    [Test(Panics = "out of memory")]
+    static void FormatToAnAllocatorPanicsWhenGrowingFails()
+    {
         var one = new FailingAllocator(Testing.Allocator(), 1);
         string part = "0123456789012345678901234567890123456789";
-        Assert.Error(Fail(AllocError.OutOfMemory), string.Format(Interface<IAllocator>.Of(ref one), $"{part}{part}{part}{part}{part}")).Try();
-        return default;
+        _ = string.Format(Interface<IAllocator>.Of(ref one), $"{part}{part}{part}{part}{part}");
     }
 
     [Test]
     static Result AnEmptyFormatGivesAnEmptyText()
     {
         IAllocator allocator = Testing.Allocator();
-        string text = Assert.Ok(string.Format(allocator, $"")).Try();
+        string text = string.Format(allocator, $"");
         ReadOnlySpan<byte> bytes = text;
         Assert.Equal(0, bytes.Length).Try();
         return default;

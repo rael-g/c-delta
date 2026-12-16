@@ -24,7 +24,7 @@ static class Program
         list.Clear();
         list.TrimExcess();
         if (list.Capacity() != 0) return 5;
-        if (list.EnsureCapacity(3).Value != 4) return 6;
+        if (list.EnsureCapacity(3) != 4) return 6;
         list.Dispose();
         if (debug.LiveCount() != 0) return 7;
         debug.Dispose();

@@ -38,8 +38,12 @@ public struct HashSet<T, TComparer> : IDisposable where TComparer : IEqualityCom
         return true;
     }
 
+    /// <summary>Reserves room for <c>capacity</c> items and returns the capacity reached; panics when memory runs out.</summary>
+    [AllocationPanic]
+    public int EnsureCapacity(int capacity) => _table.EnsureCapacity(capacity);
+
     /// <summary>Reserves room for <c>capacity</c> items and returns the capacity reached, or <c>OutOfMemory</c>.</summary>
-    public Result<int, AllocError> EnsureCapacity(int capacity) => _table.EnsureCapacity(capacity);
+    public Result<int, AllocError> TryEnsureCapacity(int capacity) => _table.TryEnsureCapacity(capacity);
 
     /// <summary>Returns whether <c>item</c> is present.</summary>
     public bool Contains(T item) => _table.ContainsKey(item);
@@ -103,7 +107,7 @@ static unsafe class HashSetTests
     {
         var set = new HashSet<int, EqualityComparer<int>>(Testing.Allocator(), EqualityComparer<int>.Default);
         Assert.Error(CollectionError.CapacityExceeded, set.AddWithinCapacity(1)).Try();
-        int capacity = Assert.Ok(set.EnsureCapacity(2)).Try();
+        int capacity = set.EnsureCapacity(2);
         Assert.True(capacity >= 2).Try();
         Assert.True(Assert.Ok(set.AddWithinCapacity(1)).Try()).Try();
         Assert.False(Assert.Ok(set.AddWithinCapacity(1)).Try()).Try();
@@ -161,7 +165,7 @@ static unsafe class HashSetTests
     {
         var failing = new FailingAllocator(Testing.Allocator(), 0);
         var set = new HashSet<int, EqualityComparer<int>>(Interface<IAllocator>.Of(ref failing), EqualityComparer<int>.Default);
-        Assert.Error(AllocError.OutOfMemory, set.EnsureCapacity(10)).Try();
+        Assert.Error(AllocError.OutOfMemory, set.TryEnsureCapacity(10)).Try();
         set.Dispose();
         return default;
     }

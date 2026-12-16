@@ -44,7 +44,7 @@ static class Program
         var c = new CAllocator();
         var debug = new DebugAllocator(Interface<IAllocator>.Of(ref c));
         IAllocator allocator = Interface<IAllocator>.Of(ref debug);
-        if (!string.Format(allocator, $"{"a long piece of text that outgrows the first allocation"}{1}").TryGet(out string made, out _)) return 8;
+        string made = string.Format(allocator, $"{"a long piece of text that outgrows the first allocation"}{1}");
         if (made.Bytes.Length != 56) return 9;
         allocator.Free(made);
         if (debug.LiveCount() != 0) return 10;

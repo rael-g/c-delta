@@ -7,7 +7,7 @@ static class OneByOne
         int total = 0;
         foreach (string word in words)
         {
-            string upper = word.ToUpper(allocator).Try();
+            string upper = word.ToUpper(allocator);
             total += upper.Bytes.Length;
             allocator.Free(upper);
         }
@@ -24,7 +24,7 @@ static class Phase
         int total = 0;
         foreach (string word in words)
         {
-            total += word.ToUpper(memory).Try().Bytes.Length;
+            total += word.ToUpper(memory).Bytes.Length;
         }
 
         return total;

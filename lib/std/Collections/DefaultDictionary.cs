@@ -35,8 +35,12 @@ public struct Dictionary<TKey, TValue> : IDisposable
     /// <summary>Adds <c>key</c> with <c>value</c> without allocating, or returns <c>DuplicateKey</c> or <c>CapacityExceeded</c>.</summary>
     public Result<Void, CollectionError> AddWithinCapacity(TKey key, TValue value) => _table.AddWithinCapacity(key, value);
 
+    /// <summary>Reserves room for <c>capacity</c> entries and returns the capacity reached; panics when memory runs out.</summary>
+    [AllocationPanic]
+    public int EnsureCapacity(int capacity) => _table.EnsureCapacity(capacity);
+
     /// <summary>Reserves room for <c>capacity</c> entries and returns the capacity reached, or <c>OutOfMemory</c>.</summary>
-    public Result<int, AllocError> EnsureCapacity(int capacity) => _table.EnsureCapacity(capacity);
+    public Result<int, AllocError> TryEnsureCapacity(int capacity) => _table.TryEnsureCapacity(capacity);
 
     /// <summary>Returns a reference to the value of <c>key</c>, or a null reference when absent.</summary>
     public ref TValue GetValueRefOrNullRef(TKey key) => ref _table.GetValueRefOrNullRef(key);
@@ -113,7 +117,7 @@ static unsafe class DefaultDictionaryTests
     {
         var table = new Dictionary<int, int>(Testing.Allocator());
         Assert.Error(CollectionError.CapacityExceeded, table.AddWithinCapacity(1, 1)).Try();
-        int capacity = Assert.Ok(table.EnsureCapacity(2)).Try();
+        int capacity = table.EnsureCapacity(2);
         Assert.True(capacity >= 2).Try();
         Assert.Ok(table.AddWithinCapacity(1, 1)).Try();
         Assert.Error(CollectionError.DuplicateKey, table.AddWithinCapacity(1, 2)).Try();

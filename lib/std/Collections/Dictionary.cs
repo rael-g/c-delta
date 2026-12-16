@@ -97,9 +97,9 @@ public unsafe struct Dictionary<TKey, TValue, TComparer> : IDisposable where TCo
         exists = index != None;
         if (!exists)
         {
-            if (_count == _pairs.Length && EnsureCapacity(_count + 1).IsError)
+            if (_count == _pairs.Length)
             {
-                Storage.OutOfMemory();
+                _ = EnsureCapacity(_count + 1);
             }
 
             index = Append(key, default);
@@ -125,8 +125,20 @@ public unsafe struct Dictionary<TKey, TValue, TComparer> : IDisposable where TCo
         return default;
     }
 
+    /// <summary>Reserves room for <c>capacity</c> entries and returns the capacity reached; panics when memory runs out.</summary>
+    [AllocationPanic]
+    public int EnsureCapacity(int capacity)
+    {
+        if (!TryEnsureCapacity(capacity).TryGet(out int reached, out _))
+        {
+            Storage.OutOfMemory();
+        }
+
+        return reached;
+    }
+
     /// <summary>Reserves room for <c>capacity</c> entries and returns the capacity reached, or <c>OutOfMemory</c>.</summary>
-    public Result<int, AllocError> EnsureCapacity(int capacity)
+    public Result<int, AllocError> TryEnsureCapacity(int capacity)
     {
         if (capacity <= _pairs.Length)
         {
@@ -134,25 +146,25 @@ public unsafe struct Dictionary<TKey, TValue, TComparer> : IDisposable where TCo
         }
 
         int length = Storage.Grown(_pairs.Length, capacity);
-        if (!Mem.AllocSpan<KeyValuePair<TKey, TValue>>(_allocator, length).TryGet(out Span<KeyValuePair<TKey, TValue>> pairs, out AllocError error))
+        if (!Mem.TryAllocSpan<KeyValuePair<TKey, TValue>>(_allocator, length).TryGet(out Span<KeyValuePair<TKey, TValue>> pairs, out AllocError error))
         {
             return error;
         }
 
-        if (!Mem.AllocSpan<int>(_allocator, length).TryGet(out Span<int> buckets, out error))
+        if (!Mem.TryAllocSpan<int>(_allocator, length).TryGet(out Span<int> buckets, out error))
         {
             Mem.FreeSpan<KeyValuePair<TKey, TValue>>(_allocator, pairs);
             return error;
         }
 
-        if (!Mem.AllocSpan<int>(_allocator, length).TryGet(out Span<int> hashes, out error))
+        if (!Mem.TryAllocSpan<int>(_allocator, length).TryGet(out Span<int> hashes, out error))
         {
             Mem.FreeSpan<KeyValuePair<TKey, TValue>>(_allocator, pairs);
             Mem.FreeSpan<int>(_allocator, buckets);
             return error;
         }
 
-        if (!Mem.AllocSpan<int>(_allocator, length).TryGet(out Span<int> next, out error))
+        if (!Mem.TryAllocSpan<int>(_allocator, length).TryGet(out Span<int> next, out error))
         {
             Mem.FreeSpan<KeyValuePair<TKey, TValue>>(_allocator, pairs);
             Mem.FreeSpan<int>(_allocator, buckets);
@@ -467,7 +479,7 @@ static unsafe class DictionaryTests
     {
         var table = new Dictionary<int, int, EqualityComparer<int>>(Testing.Allocator(), EqualityComparer<int>.Default);
         Assert.Error(CollectionError.CapacityExceeded, table.AddWithinCapacity(1, 1)).Try();
-        int capacity = Assert.Ok(table.EnsureCapacity(3)).Try();
+        int capacity = table.EnsureCapacity(3);
         Assert.True(capacity >= 3).Try();
         for (int i = 0; i < capacity; i++)
         {
@@ -487,7 +499,7 @@ static unsafe class DictionaryTests
         var failing = new FailingAllocator(Testing.Allocator(), GrowthAllocations);
         var table = new Dictionary<int, int, EqualityComparer<int>>(Interface<IAllocator>.Of(ref failing), EqualityComparer<int>.Default);
         table.Add(1, 10).Try();
-        Assert.Error(AllocError.OutOfMemory, table.EnsureCapacity(1000)).Try();
+        Assert.Error(AllocError.OutOfMemory, table.TryEnsureCapacity(1000)).Try();
         Assert.Equal(10, table[1]).Try();
         table.Dispose();
         return default;
@@ -500,7 +512,7 @@ static unsafe class DictionaryTests
         {
             var failing = new FailingAllocator(Testing.Allocator(), failAfter);
             var table = new Dictionary<int, int, EqualityComparer<int>>(Interface<IAllocator>.Of(ref failing), EqualityComparer<int>.Default);
-            Assert.Error(AllocError.OutOfMemory, table.EnsureCapacity(10)).Try();
+            Assert.Error(AllocError.OutOfMemory, table.TryEnsureCapacity(10)).Try();
             Assert.Equal(0, table.Count()).Try();
             table.Dispose();
         }
@@ -644,7 +656,7 @@ static unsafe class DictionaryTests
         var table = new Dictionary<int, int>(allocator);
         for (int i = 0; i < SweepEntries; i++)
         {
-            if (table.EnsureCapacity(i + 1).IsError)
+            if (table.TryEnsureCapacity(i + 1).IsError)
             {
                 table.Dispose();
                 return Fail(AllocError.OutOfMemory);

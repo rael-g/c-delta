@@ -3,14 +3,14 @@ namespace Std;
 
 public static unsafe partial class Environment
 {
-    /// <summary>Returns a copy of the value of <c>variable</c> from <c>allocator</c>, or null when it is not set.</summary>
-    public static Result<string?, AllocError> GetEnvironmentVariable(IAllocator allocator, string variable)
+    /// <summary>Returns a copy of the value of <c>variable</c> from <c>allocator</c>, or null when it is not set; panics when memory runs out.</summary>
+    [AllocationPanic]
+    public static string? GetEnvironmentVariable(IAllocator allocator, string variable)
     {
         ushort* name = stackalloc ushort[WideText.Capacity];
-        string? absent = null;
         if (WideText.Terminate(variable, name).IsError)
         {
-            return absent;
+            return null;
         }
 
         ushort* value = stackalloc ushort[WideText.Capacity];
@@ -18,16 +18,15 @@ public static unsafe partial class Environment
         uint length = Win32.GetEnvironmentVariableW(name, value, (uint)WideText.Capacity);
         if (length == 0 && Win32.GetLastError() == Win32.VariableNotFound)
         {
-            return absent;
+            return null;
         }
 
-        if (!WideText.Copy(allocator, value, (int)length).TryGet(out string copy, out AllocError error))
+        if (!WideText.Copy(allocator, value, (int)length).TryGet(out string copy, out _))
         {
-            return error;
+            Storage.OutOfMemory();
         }
 
-        string? found = copy;
-        return found;
+        return copy;
     }
 }
 #endif

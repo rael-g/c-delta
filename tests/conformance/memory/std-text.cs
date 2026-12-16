@@ -20,7 +20,7 @@ static class Program
 
         var c = new CAllocator();
         IAllocator allocator = Interface<IAllocator>.Of(ref c);
-        if (!string.Concat(allocator, "ab", "", "cd").TryGet(out string joined, out _)) return 8;
+        string joined = string.Concat(allocator, "ab", "", "cd");
         if (joined != "abcd") return 9;
         allocator.Free(joined);
         return 0;

@@ -10,15 +10,8 @@ static class Program
         byte* storage = stackalloc byte[128];
         var fixedBuffer = new FixedBufferAllocator(new Span<byte>(storage, 128));
         IAllocator allocator = Interface<IAllocator>.Of(ref fixedBuffer);
-        if (!"ação ɐ ß".ToUpper(allocator).TryGet(out string upper, out _))
-        {
-            return 1;
-        }
-
-        if (!"AÇÃO Ɐ".ToLower(allocator).TryGet(out string lower, out _))
-        {
-            return 2;
-        }
+        string upper = "ação ɐ ß".ToUpper(allocator);
+        string lower = "AÇÃO Ɐ".ToLower(allocator);
 
         if (!Mem.Eql<byte>(upper, "AÇÃO Ɐ ß") || !Mem.Eql<byte>(lower, "ação ɐ"))
         {

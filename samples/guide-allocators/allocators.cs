@@ -4,7 +4,7 @@ static class Program
 {
     static Result<int> SumOfSquares(IAllocator allocator, int count)
     {
-        Span<int> squares = Mem.AllocSpan<int>(allocator, count).Try();
+        Span<int> squares = Mem.TryAllocSpan<int>(allocator, count).Try();
         Defer(() => Mem.FreeSpan<int>(allocator, squares));
         int total = 0;
         for (int i = 0; i < squares.Length; i++)

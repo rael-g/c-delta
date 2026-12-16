@@ -184,17 +184,17 @@ public unsafe struct _FmtSink : IWriter
     }
 
     /// <summary>Implementation detail of the formatting handlers; not part of the contract.</summary>
-    public Result<string> AllocatedText()
+    public string AllocatedText()
     {
         if (_state.IsError)
         {
-            return _state.Error;
+            Storage.OutOfMemory();
         }
 
         if (!_allocator.Resize(_target, (nuint)_used, 1).TryGet(out Span<byte> exact, out _))
         {
             _allocator.Free(_target);
-            return Fail(AllocError.OutOfMemory);
+            Storage.OutOfMemory();
         }
 
         return Utf8.Trusted(exact);

@@ -34,12 +34,24 @@ public unsafe struct StringBuilder : IWriter, IDisposable
     /// <summary>Returns the text as a view, valid until the next change.</summary>
     public readonly string AsString() => Utf8.Trusted(_bytes.Slice(0, _length));
 
+    /// <summary>Reserves room for <c>capacity</c> bytes and returns the capacity reached; panics when memory runs out.</summary>
+    [AllocationPanic]
+    public int EnsureCapacity(int capacity)
+    {
+        if (!TryEnsureCapacity(capacity).TryGet(out int reached, out _))
+        {
+            Storage.OutOfMemory();
+        }
+
+        return reached;
+    }
+
     /// <summary>Reserves room for <c>capacity</c> bytes and returns the capacity reached, or <c>OutOfMemory</c>.</summary>
-    public Result<int, AllocError> EnsureCapacity(int capacity)
+    public Result<int, AllocError> TryEnsureCapacity(int capacity)
     {
         if (capacity > _bytes.Length)
         {
-            if (!Mem.AllocSpan<byte>(_allocator, capacity).TryGet(out Span<byte> grown, out AllocError error))
+            if (!Mem.TryAllocSpan<byte>(_allocator, capacity).TryGet(out Span<byte> grown, out AllocError error))
             {
                 return error;
             }
@@ -140,10 +152,7 @@ public unsafe struct StringBuilder : IWriter, IDisposable
 
         int length = checked(_length + found * (replacement.Length - wanted.Length));
         int capacity = length > _bytes.Length ? Storage.Grown(_bytes.Length, length) : _bytes.Length;
-        if (!Mem.AllocSpan<byte>(_allocator, capacity).TryGet(out Span<byte> result, out _))
-        {
-            Storage.OutOfMemory();
-        }
+        Span<byte> result = Mem.AllocSpan<byte>(_allocator, capacity);
 
         int read = 0;
         int written = 0;
@@ -308,7 +317,7 @@ public unsafe struct StringBuilder : IWriter, IDisposable
         if (length > _bytes.Length || (at < _length && Aliases(added)))
         {
             int capacity = length > _bytes.Length ? Storage.Grown(_bytes.Length, length) : _bytes.Length;
-            if (!Mem.AllocSpan<byte>(_allocator, capacity).TryGet(out Span<byte> moved, out _))
+            if (!Mem.TryAllocSpan<byte>(_allocator, capacity).TryGet(out Span<byte> moved, out _))
             {
                 return false;
             }
@@ -477,10 +486,10 @@ static unsafe class StringBuilderTests
         var counting = new FailingAllocator(Testing.Allocator(), int.MaxValue);
         var builder = new StringBuilder(Interface<IAllocator>.Of(ref counting));
         builder.Append("abc");
-        Assert.True(Assert.Ok(builder.EnsureCapacity(100)).Try() >= 100).Try();
+        Assert.True(builder.EnsureCapacity(100) >= 100).Try();
         Assert.Equal("abc", builder.AsString()).Try();
         int before = counting.Allocations();
-        builder.EnsureCapacity(50).Try();
+        builder.EnsureCapacity(50);
         Assert.Equal(before, counting.Allocations()).Try();
         builder.Dispose();
         return default;
@@ -492,7 +501,7 @@ static unsafe class StringBuilderTests
         var failing = new FailingAllocator(Testing.Allocator(), 1);
         var builder = new StringBuilder(Interface<IAllocator>.Of(ref failing));
         builder.Append("abc");
-        Assert.Error(AllocError.OutOfMemory, builder.EnsureCapacity(1000)).Try();
+        Assert.Error(AllocError.OutOfMemory, builder.TryEnsureCapacity(1000)).Try();
         Assert.Equal("abc", builder.AsString()).Try();
         builder.Dispose();
         return default;

@@ -33,7 +33,7 @@ static unsafe class Program
             items[i] = i * $2;
         }
 
-        Mem.Dupe<int>(Builtin.ComptimeAllocator, items).TryGet(out Span<int> kept, out _);
+        Span<int> kept = Mem.Dupe<int>(Builtin.ComptimeAllocator, items);
         fixed (int* start = kept)
         {
             return new Table { Items = start, Length = kept.Length, Letters = Embed("letters.txt").Length };

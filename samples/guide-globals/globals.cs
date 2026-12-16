@@ -12,7 +12,7 @@ static class Hidden
     public static Result<int> TotalLength(string text)
     {
         IAllocator allocator = Services.Resolve();
-        string upper = text.ToUpper(allocator).Try();
+        string upper = text.ToUpper(allocator);
         Defer(() => allocator.Free(upper));
         return upper.Bytes.Length;
     }
@@ -22,7 +22,7 @@ static class Explicit
 {
     public static Result<int> TotalLength(IAllocator allocator, string text)
     {
-        string upper = text.ToUpper(allocator).Try();
+        string upper = text.ToUpper(allocator);
         Defer(() => allocator.Free(upper));
         return upper.Bytes.Length;
     }

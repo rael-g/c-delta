@@ -9,7 +9,7 @@ static class Program
         {
             foreach (string field in line.Split(",", StringSplitOptions.TrimEntries))
             {
-                string upper = field.ToUpper(allocator).Try();
+                string upper = field.ToUpper(allocator);
                 if (upper.Bytes.Length > longest)
                 {
                     longest = upper.Bytes.Length;
@@ -25,7 +25,7 @@ static class Program
         using IArena memory = Heap.Arena(Heap.C());
         for (int pass = 1; pass <= 3; pass++)
         {
-            string table = string.Format(memory, $"id, name\n{pass}, Beatrice{pass}\n").Try();
+            string table = string.Format(memory, $"id, name\n{pass}, Beatrice{pass}\n");
             int longest = LongestField(memory, table).Try();
             Console.WriteLine($"pass {pass}: longest {longest}").Try();
             memory.Reset();

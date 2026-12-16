@@ -57,5 +57,5 @@ public struct AllocatorHandler
     /// <summary>Writes what is left and returns the first error.</summary>
     public Result Finish() => _sink.Finish();
 
-    internal Result<string> Text() => _sink.AllocatedText();
+    internal string Text() => _sink.AllocatedText();
 }

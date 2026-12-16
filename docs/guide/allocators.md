@@ -19,7 +19,7 @@ static class Program
 {
     static Result<int> SumOfSquares(IAllocator allocator, int count)
     {
-        Span<int> squares = Mem.AllocSpan<int>(allocator, count).Try();
+        Span<int> squares = Mem.TryAllocSpan<int>(allocator, count).Try();
         Defer(() => Mem.FreeSpan<int>(allocator, squares));
         int total = 0;
         for (int i = 0; i < squares.Length; i++)
@@ -110,7 +110,7 @@ static class Program
         Console.WriteLine($"100 items took {counting.Allocations} allocations").Try();
 
         using List<int> reserved = new(allocator);
-        reserved.EnsureCapacity(100).Try();
+        reserved.EnsureCapacity(100);
         int before = counting.Allocations;
         for (int i = 0; i < 100; i++)
         {

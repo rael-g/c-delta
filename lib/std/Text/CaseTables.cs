@@ -61,7 +61,7 @@ internal static unsafe class CaseTables
 
     private static CaseTable Table(ReadOnlySpan<CasePair> found)
     {
-        Mem.Dupe<CasePair>(Builtin.ComptimeAllocator, found).TryGet(out Span<CasePair> exact, out _);
+        Span<CasePair> exact = Mem.Dupe<CasePair>(Builtin.ComptimeAllocator, found);
         fixed (CasePair* start = exact)
         {
             return new CaseTable { Pairs = start, Length = exact.Length };

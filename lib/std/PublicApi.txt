@@ -91,7 +91,6 @@ public CDelta.Result<CDelta.Void, Std.CollectionError> Std.Dictionary<TKey, TVal
 public CDelta.Result<CDelta.Void, Std.CollectionError> Std.List<T>.AddWithinCapacity(T item)
 public CDelta.Result<CDelta.Void, Std.IoError> Std.Process.Kill()
 public CDelta.Result<CDelta.Void, Std.IoError> Std.Process.WaitForExit()
-public CDelta.Result<Std.CString, Std.AllocError> Std.CInterop.extension(string).ToCString(CDelta.IAllocator allocator)
 public CDelta.Result<Std.DirectoryEntry?, Std.IoError> Std.Directory.Enumerator.Next()
 public CDelta.Result<Std.FileStatus, Std.IoError> Std.File.GetStatus()
 public CDelta.Result<System.Span<byte>> Std.ArenaAllocator.Alloc(nuint size, nuint alignment)
@@ -108,19 +107,16 @@ public CDelta.Result<System.Span<byte>> Std.PageAllocator.Alloc(nuint size, nuin
 public CDelta.Result<System.Span<byte>> Std.PageAllocator.Resize(System.Span<byte> memory, nuint size, nuint alignment)
 public CDelta.Result<bool, Std.CollectionError> Std.HashSet<T, TComparer>.AddWithinCapacity(T item)
 public CDelta.Result<bool, Std.CollectionError> Std.HashSet<T>.AddWithinCapacity(T item)
-public CDelta.Result<int, Std.AllocError> Std.Dictionary<TKey, TValue, TComparer>.EnsureCapacity(int capacity)
-public CDelta.Result<int, Std.AllocError> Std.Dictionary<TKey, TValue>.EnsureCapacity(int capacity)
-public CDelta.Result<int, Std.AllocError> Std.HashSet<T, TComparer>.EnsureCapacity(int capacity)
-public CDelta.Result<int, Std.AllocError> Std.HashSet<T>.EnsureCapacity(int capacity)
-public CDelta.Result<int, Std.AllocError> Std.List<T>.EnsureCapacity(int capacity)
-public CDelta.Result<int, Std.AllocError> Std.StringBuilder.EnsureCapacity(int capacity)
+public CDelta.Result<int, Std.AllocError> Std.Dictionary<TKey, TValue, TComparer>.TryEnsureCapacity(int capacity)
+public CDelta.Result<int, Std.AllocError> Std.Dictionary<TKey, TValue>.TryEnsureCapacity(int capacity)
+public CDelta.Result<int, Std.AllocError> Std.HashSet<T, TComparer>.TryEnsureCapacity(int capacity)
+public CDelta.Result<int, Std.AllocError> Std.HashSet<T>.TryEnsureCapacity(int capacity)
+public CDelta.Result<int, Std.AllocError> Std.List<T>.TryEnsureCapacity(int capacity)
+public CDelta.Result<int, Std.AllocError> Std.StringBuilder.TryEnsureCapacity(int capacity)
 public CDelta.Result<int> Std.BufferedReader<T>.Read(System.Span<byte> buffer)
 public CDelta.Result<int> Std.File.Read(System.Span<byte> buffer)
 public CDelta.Result<long, Std.IoError> Std.File.Length()
 public CDelta.Result<long, Std.IoError> Std.File.Seek(long offset, Std.SeekOrigin origin)
-public CDelta.Result<string, Std.AllocError> Std.Text.extension(string).ToLower(CDelta.IAllocator allocator)
-public CDelta.Result<string, Std.AllocError> Std.Text.extension(string).ToUpper(CDelta.IAllocator allocator)
-public CDelta.Result<string> Std._FmtSink.AllocatedText()
 public CDelta.Result<string> Std._FmtSink.Text()
 public CDelta.Result<string?> Std.BufferedReader<T>.ReadLine()
 public Std.AllocatorHandler.AllocatorHandler(int literalLength, int formattedCount, CDelta.IAllocator allocator)
@@ -129,6 +125,7 @@ public Std.BufferHandler.BufferHandler(int literalLength, int formattedCount, Sy
 public Std.BufferedReader<T>.BufferedReader(T inner, System.Span<byte> buffer)
 public Std.BufferedWriter<T>.BufferedWriter(T inner, System.Span<byte> buffer)
 public Std.CInterop.extension(string)
+public Std.CString Std.CInterop.extension(string).ToCString(CDelta.IAllocator allocator)
 public Std.ConsoleHandler.ConsoleHandler(int literalLength, int formattedCount)
 public Std.DebugAllocator.DebugAllocator(CDelta.IAllocator backing)
 public Std.DebugHandler.DebugHandler(int literalLength, int formattedCount)
@@ -285,14 +282,19 @@ public int Std.BufferedWriter<T>._used
 public int Std.DebugAllocator.CheckLeaks()
 public int Std.DebugAllocator.LiveCount()
 public int Std.DebugAllocator._liveCount
+public int Std.Dictionary<TKey, TValue, TComparer>.EnsureCapacity(int capacity)
 public int Std.Dictionary<TKey, TValue, TComparer>.Enumerator._expected
 public int Std.Dictionary<TKey, TValue, TComparer>.Enumerator._index
 public int Std.Dictionary<TKey, TValue, TComparer>._count
 public int Std.Dictionary<TKey, TValue, TComparer>._version
+public int Std.Dictionary<TKey, TValue>.EnsureCapacity(int capacity)
 public int Std.FailingAllocator.Allocations()
 public int Std.FailingAllocator._allocations
 public int Std.FailingAllocator._failAfter
 public int Std.FailingAllocator._failedFrameCount
+public int Std.HashSet<T, TComparer>.EnsureCapacity(int capacity)
+public int Std.HashSet<T>.EnsureCapacity(int capacity)
+public int Std.List<T>.EnsureCapacity(int capacity)
 public int Std.List<T>.Enumerator._expected
 public int Std.List<T>.Enumerator._index
 public int Std.List<T>._count
@@ -301,6 +303,7 @@ public int Std.Process.ExitCode()
 public int Std.Process.Id()
 public int Std.Process._exitCode
 public int Std.Process._id
+public int Std.StringBuilder.EnsureCapacity(int capacity)
 public int Std.StringBuilder._length
 public int Std.TempDir._length
 public int Std.Text.extension(string).Split(string separator, System.Span<string> parts, Std.StringSplitOptions options = Std.StringSplitOptions.None)
@@ -369,7 +372,7 @@ public static CDelta.Result Std.Console.WriteLine(System.ReadOnlySpan<byte> valu
 public static CDelta.Result Std.Console.WriteLine(ref Std.ConsoleHandler handler)
 public static CDelta.Result Std.Fmt.Write(Std.IWriter writer, ref Std.WriterHandler handler)
 public static CDelta.Result Std.Testing.CheckAllocationFailures(System.Func<CDelta.IAllocator, CDelta.Result> test)
-public static CDelta.Result<CDelta.Void, Std.AllocError> Std.Mem.Create<T>(CDelta.IAllocator allocator, out T* value) where T : unmanaged
+public static CDelta.Result<CDelta.Void, Std.AllocError> Std.Mem.TryCreate<T>(CDelta.IAllocator allocator, out T* value) where T : unmanaged
 public static CDelta.Result<CDelta.Void, Std.IoError> Std.Directory.CreateDirectory(string path)
 public static CDelta.Result<CDelta.Void, Std.IoError> Std.Directory.Delete(string path, bool recursive)
 public static CDelta.Result<CDelta.Void, Std.IoError> Std.Directory.SetCurrentDirectory(string path)
@@ -386,8 +389,8 @@ public static CDelta.Result<Std.File, Std.IoError> Std.File.OpenRead(string path
 public static CDelta.Result<Std.FileStatus, Std.IoError> Std.File.GetStatus(string path)
 public static CDelta.Result<Std.Process, Std.IoError> Std.Process.Start(CDelta.IAllocator allocator, in Std.ProcessStartInfo startInfo, System.ReadOnlySpan<string> arguments)
 public static CDelta.Result<Std.TempDir> Std.TempDir.Create()
-public static CDelta.Result<System.Span<T>, Std.AllocError> Std.Mem.AllocSpan<T>(CDelta.IAllocator allocator, int length)
-public static CDelta.Result<System.Span<T>, Std.AllocError> Std.Mem.Dupe<T>(CDelta.IAllocator allocator, System.ReadOnlySpan<T> source)
+public static CDelta.Result<System.Span<T>, Std.AllocError> Std.Mem.TryAllocSpan<T>(CDelta.IAllocator allocator, int length)
+public static CDelta.Result<System.Span<T>, Std.AllocError> Std.Mem.TryDupe<T>(CDelta.IAllocator allocator, System.ReadOnlySpan<T> source)
 public static CDelta.Result<System.Span<byte>, Std.IoError> Std.File.ReadAllBytes(CDelta.IAllocator allocator, string path)
 public static CDelta.Result<T, Std.MathError> Std.Checked.Add<T>(T left, T right) where T : System.Numerics.IBinaryInteger<T>
 public static CDelta.Result<T, Std.MathError> Std.Checked.Multiply<T>(T left, T right) where T : System.Numerics.IBinaryInteger<T>
@@ -399,14 +402,10 @@ public static CDelta.Result<T> Std.Assert.Ok<T, E>(CDelta.Result<T, E> result) w
 public static CDelta.Result<T> Std.Assert.Ok<T>(CDelta.Result<T> result)
 public static CDelta.Result<TResult, Std.MathError> Std.Checked.Convert<TResult, T>(T value) where TResult : System.Numerics.IBinaryInteger<TResult> where T : System.Numerics.IBinaryInteger<T>
 public static CDelta.Result<bool, Std.TextError> Std.Text.extension(bool).Parse(string value)
-public static CDelta.Result<string, Std.AllocError> Std.Path.Combine(CDelta.IAllocator allocator, string path1, string path2)
-public static CDelta.Result<string, Std.AllocError> Std.Text.extension(string).Concat(CDelta.IAllocator allocator, params System.ReadOnlySpan<string> values)
 public static CDelta.Result<string, Std.IoError> Std.Directory.GetCurrentDirectory(CDelta.IAllocator allocator)
 public static CDelta.Result<string, Std.IoError> Std.File.ReadAllText(CDelta.IAllocator allocator, string path)
 public static CDelta.Result<string, Std.TextError> Std.Text.FromUtf8(System.ReadOnlySpan<byte> bytes)
-public static CDelta.Result<string> Std.Fmt.extension(string).Format(CDelta.IAllocator allocator, ref Std.AllocatorHandler handler)
 public static CDelta.Result<string> Std.Fmt.extension(string).Format(System.Span<byte> buffer, ref Std.BufferHandler handler)
-public static CDelta.Result<string?, Std.AllocError> Std.Environment.GetEnvironmentVariable(CDelta.IAllocator allocator, string variable)
 public static Std.CString.implicit operator Std.CString(string constant)
 public static Std.DebugAllocator Std.DebugAllocator.Pages()
 public static Std.File Std.Console.OpenStandardError()
@@ -419,7 +418,10 @@ public static Std._FmtSink Std._FmtSink.ToBuffer(System.Span<byte> buffer)
 public static Std._FmtSink Std._FmtSink.ToStream(Std.File stream)
 public static Std._FmtSink Std._FmtSink.ToWriter(Std.IWriter writer)
 public static System.ReadOnlySpan<string> Std.Process.Args()
+public static System.Span<T> Std.Mem.AllocSpan<T>(CDelta.IAllocator allocator, int length)
+public static System.Span<T> Std.Mem.Dupe<T>(CDelta.IAllocator allocator, System.ReadOnlySpan<T> source)
 public static System.Span<TElement> Std.CInterop.Flexible<TStruct, TElement>(TStruct* value, int length) where TStruct : unmanaged where TElement : unmanaged
+public static T* Std.Mem.Create<T>(CDelta.IAllocator allocator) where T : unmanaged
 public static bool Std.Ascii.EqualsIgnoreCase(System.ReadOnlySpan<byte> left, System.ReadOnlySpan<byte> right)
 public static bool Std.Directory.Exists(string path)
 public static bool Std.File.Exists(string path)
@@ -454,9 +456,13 @@ public static int Std.Mem.LastIndexOf<T>(this System.Span<T> span, T value)
 public static int Std.Process.Run(System.Func<CDelta.Result<int>> body)
 public static int Std.Process.Run(System.Func<CDelta.Result> body)
 public static ref int Std.CInterop.Errno()
+public static string Std.Fmt.extension(string).Format(CDelta.IAllocator allocator, ref Std.AllocatorHandler handler)
+public static string Std.Path.Combine(CDelta.IAllocator allocator, string path1, string path2)
 public static string Std.Path.GetExtension(string path)
 public static string Std.Path.GetFileName(string path)
 public static string Std.Path.GetFileNameWithoutExtension(string path)
+public static string Std.Text.extension(string).Concat(CDelta.IAllocator allocator, params System.ReadOnlySpan<string> values)
+public static string? Std.Environment.GetEnvironmentVariable(CDelta.IAllocator allocator, string variable)
 public static string? Std.Path.GetDirectoryName(string path)
 public static void Std.Debug.Assert(bool condition)
 public static void Std.Debug.Assert(bool condition, string message)
@@ -476,9 +482,12 @@ public string Std.StringSplitEnumerator._current
 public string Std.StringSplitEnumerator._remaining
 public string Std.StringSplitEnumerator._separator
 public string Std.TempDir.Path()
+public string Std.Text.extension(string).ToLower(CDelta.IAllocator allocator)
+public string Std.Text.extension(string).ToUpper(CDelta.IAllocator allocator)
 public string Std.Text.extension(string).Trim()
 public string Std.Text.extension(string).TrimEnd()
 public string Std.Text.extension(string).TrimStart()
+public string Std._FmtSink.AllocatedText()
 public string? Std.ProcessStartInfo.WorkingDirectory
 public struct Std.AllocatorHandler
 public struct Std.ArenaAllocator : interface CDelta.IAllocator, interface System.IDisposable

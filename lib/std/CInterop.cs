@@ -19,14 +19,12 @@ public static unsafe partial class CInterop
 
     extension(string value)
     {
-        /// <summary>Copies the text and a terminator into memory from <c>allocator</c>; give the result back with <c>CString.Free</c>.</summary>
-        public Result<CString, AllocError> ToCString(IAllocator allocator)
+        /// <summary>Copies the text and a terminator into memory from <c>allocator</c>, and panics when memory runs out; give the result back with <c>CString.Free</c>.</summary>
+        [AllocationPanic]
+        public CString ToCString(IAllocator allocator)
         {
             ReadOnlySpan<byte> bytes = value;
-            if (!Mem.AllocSpan<byte>(allocator, bytes.Length + 1).TryGet(out Span<byte> copy, out AllocError error))
-            {
-                return error;
-            }
+            Span<byte> copy = Mem.AllocSpan<byte>(allocator, bytes.Length + 1);
 
             Mem.Copy(bytes, copy);
             copy[bytes.Length] = 0;
