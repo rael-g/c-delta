@@ -5,20 +5,16 @@ follows three patterns, from the cheapest to the most explicit.
 
 ## 1. The stack: a fixed size known up front
 
-In C a scratch buffer is `char buf[32]`. In C# it is `stackalloc` into a `Span<byte>`. In CΔ it
-is an inline array struct viewed as a span, so the function works on a span and does not care
-where the bytes live.
+In C a scratch buffer is `char buf[32]`. In CΔ it is `Span<byte> buffer = new byte[32];`: one
+line, zeroed, and stack memory that is valid until the function returns. The function that fills
+it takes a span and does not care where the bytes live. Returning the span, or anything that
+points into it, does not compile (`CD2006`). Inside a loop each pass gets new memory. The form for
+a fixed array that is a field of a struct is `[InlineArray(N)]`.
 
 From `samples/guide-stack/stack.cs`:
 
 ```csharp
 using Std;
-
-[InlineArray(32)]
-struct LabelBuffer
-{
-    public byte _e;
-}
 
 static class Program
 {
@@ -29,8 +25,7 @@ static class Program
 
     static Result Main()
     {
-        LabelBuffer storage = default;
-        Span<byte> buffer = storage;
+        Span<byte> buffer = new byte[32];
         string label = Label(buffer, "boss", 7).Try();
         Console.WriteLine($"{label}").Try();
 

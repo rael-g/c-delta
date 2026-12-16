@@ -1,11 +1,5 @@
 using Std;
 
-[InlineArray(32)]
-struct LabelBuffer
-{
-    public byte _e;
-}
-
 static class Program
 {
     static Result<string> Label(Span<byte> buffer, string name, int level)
@@ -15,8 +9,7 @@ static class Program
 
     static Result Main()
     {
-        LabelBuffer storage = default;
-        Span<byte> buffer = storage;
+        Span<byte> buffer = new byte[32];
         string label = Label(buffer, "boss", 7).Try();
         Console.WriteLine($"{label}").Try();
 

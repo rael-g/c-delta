@@ -15,12 +15,6 @@ From `samples/guide-allocators/allocators.cs`:
 ```csharp
 using Std;
 
-[InlineArray(256)]
-struct Scratch
-{
-    public byte _e;
-}
-
 static class Program
 {
     static Result<int> SumOfSquares(IAllocator allocator, int count)
@@ -46,7 +40,7 @@ static class Program
         using IArena arena = Heap.Arena(Heap.Page());
         Console.WriteLine($"arena {SumOfSquares(arena, Count).Try()}").Try();
 
-        Scratch storage = default;
+        Span<byte> storage = new byte[256];
         FixedBufferAllocator fixedBuffer = new(storage);
         IAllocator onStack = Interface<IAllocator>.Of(ref fixedBuffer);
         Console.WriteLine($"stack {SumOfSquares(onStack, Count).Try()}").Try();
@@ -58,7 +52,7 @@ static class Program
 }
 ```
 
-`SumOfSquares` is written once. The C heap, an arena and a buffer on the stack all run it
+`SumOfSquares` is written once. The C heap, an arena and a buffer of stack memory (`new byte[256]`) all run it
 unchanged. The last call asks for more than the stack buffer holds, so the allocator returns an
 error value, `Try` would pass it up, and the program decides what to do. Nothing crashes and
 nothing was written past the buffer.

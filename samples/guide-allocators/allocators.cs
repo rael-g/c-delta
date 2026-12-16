@@ -1,11 +1,5 @@
 using Std;
 
-[InlineArray(256)]
-struct Scratch
-{
-    public byte _e;
-}
-
 static class Program
 {
     static Result<int> SumOfSquares(IAllocator allocator, int count)
@@ -31,7 +25,7 @@ static class Program
         using IArena arena = Heap.Arena(Heap.Page());
         Console.WriteLine($"arena {SumOfSquares(arena, Count).Try()}").Try();
 
-        Scratch storage = default;
+        Span<byte> storage = new byte[256];
         FixedBufferAllocator fixedBuffer = new(storage);
         IAllocator onStack = Interface<IAllocator>.Of(ref fixedBuffer);
         Console.WriteLine($"stack {SumOfSquares(onStack, Count).Try()}").Try();
