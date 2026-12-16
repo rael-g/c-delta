@@ -269,6 +269,19 @@ internal static class Fixtures
         "prefix store_ STORE_",
         [Path.Combine(GoldenFile.RepositoryRoot(), "tests", "CDelta.Projection.Tests", "Headers")]);
 
+    public static readonly Fixture Lates = new(
+        "lates",
+        "Lates",
+        ["lates.h"],
+        [],
+        """
+        late_open ann.owned(release: late_close)
+        late_open.name ann.text
+        late_put.text ann.text
+        """,
+        "prefix late_",
+        [Path.Combine(GoldenFile.RepositoryRoot(), "tests", "CDelta.Projection.Tests", "Headers")]);
+
     public static readonly Fixture Scopes = new(
         "scopes",
         "Scopes",

@@ -1464,7 +1464,7 @@ public static class ProjectionAnalyzer
                 return null;
             }
 
-            if (index == 0 && !function.Slot && shape.Receiver == FunctionShape.None && !shape.Release && !options.Free.Contains(key) && !set.Has(AnnotationOut) && OwnerOfPointer(parameterType) is var receiver && receiver >= 0 && !analysis.Owners[receiver].ValueOwner)
+            if (!function.Slot && shape.Receiver == FunctionShape.None && !shape.Release && !options.Free.Contains(key) && !set.Has(AnnotationOut) && OwnerOfPointer(parameterType) is var receiver && receiver >= 0 && !analysis.Owners[receiver].ValueOwner)
             {
                 shape.Receiver = receiver;
                 item.Role = ParamRole.Receiver;

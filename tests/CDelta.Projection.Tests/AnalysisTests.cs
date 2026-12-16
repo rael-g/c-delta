@@ -87,6 +87,18 @@ public sealed class AnalysisTests
     }
 
     [Fact]
+    public void TheReceiverIsTheFirstOwnerParameterWhereverItStands()
+    {
+        ProjectionAnalysis analysis = Fixtures.Lates.Analyze(Fixtures.Lates.Import());
+        FunctionShape put = Shape(analysis, "late_put");
+        Assert.Equal(analysis.OwnerOf("late"), put.Receiver);
+        Assert.Equal(ParamRole.Receiver, put.Params[1].Role);
+        FunctionShape pair = Shape(analysis, "late_pair");
+        Assert.Equal(ParamRole.Receiver, pair.Params[0].Role);
+        Assert.NotEqual(ParamRole.Receiver, pair.Params[1].Role);
+    }
+
+    [Fact]
     public void ADefaultFollowedByAProjectedParameterWithoutOneIsMisplaced()
     {
         ProjectionAnalysis analysis = Fixtures.Mixes.Analyze(Fixtures.Mixes.Import());
