@@ -191,6 +191,38 @@ public static class CBackend
             text.Append('\n').Append(ErrorHelpers(module, names, state));
         }
 
+        bool usesDyn = module.Types.Any(node => node.Kind == TypeKind.Dyn);
+        bool usesClosure = module.Types.Any(node => node.Kind == TypeKind.Closure);
+        if (usesDyn || usesClosure)
+        {
+            text.Append('\n').Append(CPrelude.FnType);
+        }
+
+        if (usesDyn)
+        {
+            text.Append(CPrelude.DynType);
+        }
+
+        if (usesClosure)
+        {
+            text.Append(CPrelude.ClosureType);
+        }
+
+        var unions = new StringBuilder();
+        var declaredUnions = new HashSet<int>();
+        foreach (TypeNode node in module.Types)
+        {
+            if (node.Kind == TypeKind.Union && declaredUnions.Add(node.A))
+            {
+                unions.Append(CTypes.UnionForwardDeclaration(names, node));
+            }
+        }
+
+        if (unions.Length > 0)
+        {
+            text.Append('\n').Append(unions);
+        }
+
         var emitted = new HashSet<string>();
         var slices = new StringBuilder();
         for (int i = 0; i < module.Types.Count; i++)
@@ -219,23 +251,6 @@ public static class CBackend
         if (functionPointers.Length > 0)
         {
             text.Append('\n').Append(functionPointers);
-        }
-
-        bool usesDyn = module.Types.Any(node => node.Kind == TypeKind.Dyn);
-        bool usesClosure = module.Types.Any(node => node.Kind == TypeKind.Closure);
-        if (usesDyn || usesClosure)
-        {
-            text.Append('\n').Append(CPrelude.FnType);
-        }
-
-        if (usesDyn)
-        {
-            text.Append(CPrelude.DynType);
-        }
-
-        if (usesClosure)
-        {
-            text.Append(CPrelude.ClosureType);
         }
 
         if (state.UsesTextEql)

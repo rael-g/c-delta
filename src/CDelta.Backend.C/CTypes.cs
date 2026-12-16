@@ -67,8 +67,13 @@ internal static class CTypes
             members.Append(Spell(module, names, module.UnionMembers[declaration.Members.Start + i])).Append(" m").Append(i).Append("; ");
         }
 
-        return "typedef struct { " + Primitive(module.Types[declaration.Tag.Index].Kind) + " tag; union { " + members + "} payload; } "
-            + names.Union(new UnionId(node.A)) + ";\n";
+        return "struct " + names.Union(new UnionId(node.A)) + " { " + Primitive(module.Types[declaration.Tag.Index].Kind) + " tag; union { " + members + "} payload; };\n";
+    }
+
+    public static string UnionForwardDeclaration(CNames names, TypeNode node)
+    {
+        string name = names.Union(new UnionId(node.A));
+        return "typedef struct " + name + " " + name + ";\n";
     }
 
     public static string OptionalName(Module module, CNames names, TypeNode node) =>
