@@ -20,7 +20,7 @@ internal sealed class ConstraintRule : SubsetRule
                 {
                     if (IsUnsatisfiable(node.SemanticModel, constraint))
                     {
-                        Report(node, constraint);
+                        Report(node, constraint, constraint + " constraint");
                     }
                 }
             },

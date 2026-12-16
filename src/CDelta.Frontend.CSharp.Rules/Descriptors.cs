@@ -6,6 +6,7 @@ namespace CDelta.Frontend.CSharp.Rules;
 public static class Descriptors
 {
     private const string Category = "CDelta";
+    private const string ConstructPlaceholder = "<construct>";
 
     private static readonly Dictionary<DiagnosticCode, DiagnosticDescriptor> _byCode = Build();
 
@@ -18,7 +19,7 @@ public static class Descriptors
         var result = new Dictionary<DiagnosticCode, DiagnosticDescriptor>();
         foreach (KeyValuePair<DiagnosticCode, string> entry in DiagnosticRegistry.Messages)
         {
-            string message = entry.Value.Replace("{", "{{").Replace("}", "}}");
+            string message = entry.Value.Replace("{", "{{").Replace("}", "}}").Replace(ConstructPlaceholder, "{0}");
             result.Add(
                 entry.Key,
                 new DiagnosticDescriptor(entry.Key.ToString(), message, message, Category, DiagnosticSeverity.Error, true));

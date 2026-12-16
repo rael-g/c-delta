@@ -23,7 +23,7 @@ internal sealed class AllowlistRule : SubsetRule
             {
                 if (!SyntaxAllowlist.Kinds.Contains(node.Kind()))
                 {
-                    tree.ReportDiagnostic(Create(node.GetLocation()));
+                    tree.ReportDiagnostic(Create(node.GetLocation(), Constructs.Name(node.Kind())));
                 }
             }
         });
@@ -32,7 +32,7 @@ internal sealed class AllowlistRule : SubsetRule
             {
                 if (!OperationAllowlist.Kinds.Contains(operation.Operation.Kind) && !operation.Operation.IsImplicit)
                 {
-                    Report(operation, operation.Operation);
+                    Report(operation, operation.Operation, Constructs.Name(operation.Operation.Kind));
                 }
             },
             _inspected);

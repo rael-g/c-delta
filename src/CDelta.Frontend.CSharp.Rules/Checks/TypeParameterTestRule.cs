@@ -7,6 +7,8 @@ namespace CDelta.Frontend.CSharp.Rules.Checks;
 
 internal sealed class TypeParameterTestRule : SubsetRule
 {
+    private const string TestConstruct = "type test on a type parameter";
+
     public override DiagnosticCode Code => DiagnosticCode.CD1000;
 
     public override void Register(AnalysisContext context)
@@ -17,7 +19,7 @@ internal sealed class TypeParameterTestRule : SubsetRule
                 var test = (IIsTypeOperation)operation.Operation;
                 if (test.ValueOperand.Type is ITypeParameterSymbol && IsAbstract(test.TypeOperand))
                 {
-                    Report(operation, test);
+                    Report(operation, test, TestConstruct);
                 }
             },
             OperationKind.IsType);
@@ -33,7 +35,7 @@ internal sealed class TypeParameterTestRule : SubsetRule
                 };
                 if (test.Value.Type is ITypeParameterSymbol && matched is not null && IsAbstract(matched))
                 {
-                    Report(operation, test);
+                    Report(operation, test, TestConstruct);
                 }
             },
             OperationKind.IsPattern);
