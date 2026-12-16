@@ -53,8 +53,8 @@ static class Program
     {
         ReadOnlySpan<Square> squares = [new Square { Side = 2 }, new Square { Side = 3 }];
         ReadOnlySpan<Rect> rects = [new Rect { Width = 2, Height = 5 }];
-        Console.WriteLine($"squares {TotalArea(squares)}").Try();
-        Console.WriteLine($"rects {TotalArea(rects)}").Try();
+        Console.WriteLine($"squares {TotalArea(squares)}");
+        Console.WriteLine($"rects {TotalArea(rects)}");
         return default;
     }
 }
@@ -113,7 +113,7 @@ static class Program
         Square square = new() { Side = 3 };
         Rect rect = new() { Width = 2, Height = 5 };
         ReadOnlySpan<IShape> shapes = [Interface<IShape>.Of(ref square), Interface<IShape>.Of(ref rect)];
-        Console.WriteLine($"mixed {TotalArea(shapes)}").Try();
+        Console.WriteLine($"mixed {TotalArea(shapes)}");
         return default;
     }
 }
@@ -167,7 +167,7 @@ static class Program
             total += Area(shape);
         }
 
-        Console.WriteLine($"union {total}").Try();
+        Console.WriteLine($"union {total}");
         return default;
     }
 }

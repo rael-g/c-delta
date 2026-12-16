@@ -47,9 +47,9 @@ static class Program
 
     static Result Main()
     {
-        Console.WriteLine($"saved {Save("lines.tmp")}").Try();
-        Console.WriteLine($"lines {CountLines("lines.tmp").Try()}").Try();
-        Console.WriteLine($"missing {CountLines("no-such-file.txt").IsError}").Try();
+        Console.WriteLine($"saved {Save("lines.tmp")}");
+        Console.WriteLine($"lines {CountLines("lines.tmp").Try()}");
+        Console.WriteLine($"missing {CountLines("no-such-file.txt").IsError}");
         _ = Api.Remove("lines.tmp");
         return default;
     }

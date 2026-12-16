@@ -46,8 +46,8 @@ static class Program
     static Result Main()
     {
         Services.Allocator = Heap.C();
-        Console.WriteLine($"hidden {Hidden.TotalLength("abc").Try()}").Try();
-        Console.WriteLine($"explicit {Explicit.TotalLength(Heap.C(), "abc").Try()}").Try();
+        Console.WriteLine($"hidden {Hidden.TotalLength("abc").Try()}");
+        Console.WriteLine($"explicit {Explicit.TotalLength(Heap.C(), "abc").Try()}");
         return default;
     }
 }
@@ -104,10 +104,10 @@ static unsafe class Program
         ReadOnlySpan<int> numbers = [1, 2, 3, 4];
         fixed (int* start = numbers)
         {
-            Console.WriteLine($"raw {Raw.Sum(start, numbers.Length)}").Try();
+            Console.WriteLine($"raw {Raw.Sum(start, numbers.Length)}");
         }
 
-        Console.WriteLine($"safe {Safe.Sum(numbers)}").Try();
+        Console.WriteLine($"safe {Safe.Sum(numbers)}");
         return default;
     }
 }
@@ -164,8 +164,8 @@ static class Program
     static Result Main()
     {
         ReadOnlySpan<string> words = ["one", "three", "five"];
-        Console.WriteLine($"one by one {OneByOne.TotalLength(Heap.C(), words).Try()}").Try();
-        Console.WriteLine($"one phase {Phase.TotalLength(Heap.C(), words).Try()}").Try();
+        Console.WriteLine($"one by one {OneByOne.TotalLength(Heap.C(), words).Try()}");
+        Console.WriteLine($"one phase {Phase.TotalLength(Heap.C(), words).Try()}");
         return default;
     }
 }

@@ -16,9 +16,9 @@ static class Program
     static Result Main()
     {
         ReadOnlySpan<int> numbers = [4, 8, 15, 16, 23, 42];
-        Console.WriteLine($"all {Sum(numbers)}").Try();
-        Console.WriteLine($"first three {Sum(numbers[..3])}").Try();
-        Console.WriteLine($"last two {Sum(numbers[^2..])}").Try();
+        Console.WriteLine($"all {Sum(numbers)}");
+        Console.WriteLine($"first three {Sum(numbers[..3])}");
+        Console.WriteLine($"last two {Sum(numbers[^2..])}");
         return default;
     }
 }

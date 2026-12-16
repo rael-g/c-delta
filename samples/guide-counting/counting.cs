@@ -36,7 +36,7 @@ static class Program
             numbers.Add(i);
         }
 
-        Console.WriteLine($"100 items took {counting.Allocations} allocations").Try();
+        Console.WriteLine($"100 items took {counting.Allocations} allocations");
 
         using List<int> reserved = new(allocator);
         reserved.EnsureCapacity(100);
@@ -46,7 +46,7 @@ static class Program
             reserved.Add(i);
         }
 
-        Console.WriteLine($"after reserving, adding allocated {counting.Allocations - before} times").Try();
+        Console.WriteLine($"after reserving, adding allocated {counting.Allocations - before} times");
         return default;
     }
 }

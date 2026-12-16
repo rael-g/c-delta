@@ -27,13 +27,13 @@ static class Program
     {
         Span<byte> buffer = new byte[32];
         string label = Label(buffer, "boss", 7).Try();
-        Console.WriteLine($"{label}").Try();
+        Console.WriteLine($"{label}");
 
         string tooLong = "a-name-that-does-not-fit-in-thirty-two-bytes";
-        Console.WriteLine($"too long fails: {Label(buffer, tooLong, 7).IsError}").Try();
+        Console.WriteLine($"too long fails: {Label(buffer, tooLong, 7).IsError}");
 
         Span<int> levels = [3, 1, 4, 1, 5];
-        Console.WriteLine($"{levels[0]} {levels[^1]}").Try();
+        Console.WriteLine($"{levels[0]} {levels[^1]}");
         return default;
     }
 }
@@ -82,7 +82,7 @@ static class Program
         {
             string table = string.Format(memory, $"id, name\n{pass}, Beatrice{pass}\n");
             int longest = LongestField(memory, table).Try();
-            Console.WriteLine($"pass {pass}: longest {longest}").Try();
+            Console.WriteLine($"pass {pass}: longest {longest}");
             memory.Reset();
         }
 
@@ -154,7 +154,7 @@ static class Program
 
     static Result Main()
     {
-        Console.WriteLine($"best {Best(Heap.C())}").Try();
+        Console.WriteLine($"best {Best(Heap.C())}");
         return default;
     }
 }

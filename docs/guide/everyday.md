@@ -42,9 +42,9 @@ static class Program
     static Result Main()
     {
         ReadOnlySpan<int> numbers = [4, 8, 15, 16, 23, 42];
-        Console.WriteLine($"all {Sum(numbers)}").Try();
-        Console.WriteLine($"first three {Sum(numbers[..3])}").Try();
-        Console.WriteLine($"last two {Sum(numbers[^2..])}").Try();
+        Console.WriteLine($"all {Sum(numbers)}");
+        Console.WriteLine($"first three {Sum(numbers[..3])}");
+        Console.WriteLine($"last two {Sum(numbers[^2..])}");
         return default;
     }
 }
@@ -110,8 +110,8 @@ static class Program
             total += Score(line).Try();
         }
 
-        Console.WriteLine($"total {total}").Try();
-        Console.WriteLine($"bad {Score("dee 7").IsError}").Try();
+        Console.WriteLine($"total {total}");
+        Console.WriteLine($"bad {Score("dee 7").IsError}");
         return default;
     }
 }
@@ -162,11 +162,11 @@ static class Program
 
         foreach (int square in squares)
         {
-            Console.WriteLine($"{square}").Try();
+            Console.WriteLine($"{square}");
         }
 
         int most = CountWords(allocator, "to be or not to be and to go").Try();
-        Console.WriteLine($"most {most}").Try();
+        Console.WriteLine($"most {most}");
         return default;
     }
 }

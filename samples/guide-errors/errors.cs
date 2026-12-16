@@ -43,20 +43,20 @@ static class Program
 
     static Result Main()
     {
-        Console.WriteLine($"ok {Port("80").Catch(-1)}").Try();
-        Console.WriteLine($"too large {Port("500").Catch(-1)}").Try();
-        Console.WriteLine($"empty {Port("").Catch(-1)}").Try();
+        Console.WriteLine($"ok {Port("80").Catch(-1)}");
+        Console.WriteLine($"too large {Port("500").Catch(-1)}");
+        Console.WriteLine($"empty {Port("").Catch(-1)}");
 
         if (!Port("x1").TryGet(out int port, out ConfigError error))
         {
-            Console.WriteLine($"error {error}").Try();
+            Console.WriteLine($"error {error}");
         }
 
         IAllocator allocator = Heap.C();
         Span<byte> block = Reserve(allocator, "80").Try();
-        Console.WriteLine($"reserved for port {block[0]}").Try();
+        Console.WriteLine($"reserved for port {block[0]}");
         allocator.Free(block);
-        Console.WriteLine($"rejected {Reserve(allocator, "500").IsError}").Try();
+        Console.WriteLine($"rejected {Reserve(allocator, "500").IsError}");
         return default;
     }
 }

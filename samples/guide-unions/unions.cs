@@ -33,7 +33,7 @@ static class Program
             total += Area(shape);
         }
 
-        Console.WriteLine($"union {total}").Try();
+        Console.WriteLine($"union {total}");
         return default;
     }
 }

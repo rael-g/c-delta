@@ -35,10 +35,10 @@ static unsafe class Program
         ReadOnlySpan<int> numbers = [1, 2, 3, 4];
         fixed (int* start = numbers)
         {
-            Console.WriteLine($"raw {Raw.Sum(start, numbers.Length)}").Try();
+            Console.WriteLine($"raw {Raw.Sum(start, numbers.Length)}");
         }
 
-        Console.WriteLine($"safe {Safe.Sum(numbers)}").Try();
+        Console.WriteLine($"safe {Safe.Sum(numbers)}");
         return default;
     }
 }

@@ -30,11 +30,11 @@ static class Program
 
         foreach (int square in squares)
         {
-            Console.WriteLine($"{square}").Try();
+            Console.WriteLine($"{square}");
         }
 
         int most = CountWords(allocator, "to be or not to be and to go").Try();
-        Console.WriteLine($"most {most}").Try();
+        Console.WriteLine($"most {most}");
         return default;
     }
 }

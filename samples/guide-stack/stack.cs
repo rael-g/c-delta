@@ -11,13 +11,13 @@ static class Program
     {
         Span<byte> buffer = new byte[32];
         string label = Label(buffer, "boss", 7).Try();
-        Console.WriteLine($"{label}").Try();
+        Console.WriteLine($"{label}");
 
         string tooLong = "a-name-that-does-not-fit-in-thirty-two-bytes";
-        Console.WriteLine($"too long fails: {Label(buffer, tooLong, 7).IsError}").Try();
+        Console.WriteLine($"too long fails: {Label(buffer, tooLong, 7).IsError}");
 
         Span<int> levels = [3, 1, 4, 1, 5];
-        Console.WriteLine($"{levels[0]} {levels[^1]}").Try();
+        Console.WriteLine($"{levels[0]} {levels[^1]}");
         return default;
     }
 }

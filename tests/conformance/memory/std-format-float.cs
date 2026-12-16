@@ -22,7 +22,7 @@ static class Program
     {
         if (!made.TryGet(out string text, out _)) return false;
         if (text == expected) return true;
-        _ = Console.WriteLine(text);
+        Console.WriteLine(text);
         return false;
     }
 }

@@ -35,18 +35,18 @@ static class Program
     {
         const int Count = 10;
 
-        Console.WriteLine($"C heap {SumOfSquares(Heap.C(), Count).Try()}").Try();
+        Console.WriteLine($"C heap {SumOfSquares(Heap.C(), Count).Try()}");
 
         using IArena arena = Heap.Arena(Heap.Page());
-        Console.WriteLine($"arena {SumOfSquares(arena, Count).Try()}").Try();
+        Console.WriteLine($"arena {SumOfSquares(arena, Count).Try()}");
 
         Span<byte> storage = new byte[256];
         FixedBufferAllocator fixedBuffer = new(storage);
         IAllocator onStack = Interface<IAllocator>.Of(ref fixedBuffer);
-        Console.WriteLine($"stack {SumOfSquares(onStack, Count).Try()}").Try();
+        Console.WriteLine($"stack {SumOfSquares(onStack, Count).Try()}");
 
         bool fits = !SumOfSquares(onStack, 1000).IsError;
-        Console.WriteLine($"1000 squares fit on the stack: {fits}").Try();
+        Console.WriteLine($"1000 squares fit on the stack: {fits}");
         return default;
     }
 }
@@ -107,7 +107,7 @@ static class Program
             numbers.Add(i);
         }
 
-        Console.WriteLine($"100 items took {counting.Allocations} allocations").Try();
+        Console.WriteLine($"100 items took {counting.Allocations} allocations");
 
         using List<int> reserved = new(allocator);
         reserved.EnsureCapacity(100);
@@ -117,7 +117,7 @@ static class Program
             reserved.Add(i);
         }
 
-        Console.WriteLine($"after reserving, adding allocated {counting.Allocations - before} times").Try();
+        Console.WriteLine($"after reserving, adding allocated {counting.Allocations - before} times");
         return default;
     }
 }

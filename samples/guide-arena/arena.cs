@@ -27,7 +27,7 @@ static class Program
         {
             string table = string.Format(memory, $"id, name\n{pass}, Beatrice{pass}\n");
             int longest = LongestField(memory, table).Try();
-            Console.WriteLine($"pass {pass}: longest {longest}").Try();
+            Console.WriteLine($"pass {pass}: longest {longest}");
             memory.Reset();
         }
 

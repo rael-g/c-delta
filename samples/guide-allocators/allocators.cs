@@ -20,18 +20,18 @@ static class Program
     {
         const int Count = 10;
 
-        Console.WriteLine($"C heap {SumOfSquares(Heap.C(), Count).Try()}").Try();
+        Console.WriteLine($"C heap {SumOfSquares(Heap.C(), Count).Try()}");
 
         using IArena arena = Heap.Arena(Heap.Page());
-        Console.WriteLine($"arena {SumOfSquares(arena, Count).Try()}").Try();
+        Console.WriteLine($"arena {SumOfSquares(arena, Count).Try()}");
 
         Span<byte> storage = new byte[256];
         FixedBufferAllocator fixedBuffer = new(storage);
         IAllocator onStack = Interface<IAllocator>.Of(ref fixedBuffer);
-        Console.WriteLine($"stack {SumOfSquares(onStack, Count).Try()}").Try();
+        Console.WriteLine($"stack {SumOfSquares(onStack, Count).Try()}");
 
         bool fits = !SumOfSquares(onStack, 1000).IsError;
-        Console.WriteLine($"1000 squares fit on the stack: {fits}").Try();
+        Console.WriteLine($"1000 squares fit on the stack: {fits}");
         return default;
     }
 }

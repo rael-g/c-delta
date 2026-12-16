@@ -55,7 +55,7 @@ static class Program
         if (!Is(string.Format(buffer, $"{(1, "two")}"), "(1, two)")) return 5;
         foreach (Rune rune in "é\U0001F600")
         {
-            if (Console.Write($"{rune}|").IsError) return 6;
+            Console.Write($"{rune}|");
         }
 
         return 0;
@@ -65,7 +65,7 @@ static class Program
     {
         if (!made.TryGet(out string text, out _)) return false;
         if (text == expected) return true;
-        _ = Console.WriteLine(text);
+        Console.WriteLine(text);
         return false;
     }
 }

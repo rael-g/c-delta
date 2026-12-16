@@ -33,8 +33,8 @@ static class Program
     static Result Main()
     {
         Services.Allocator = Heap.C();
-        Console.WriteLine($"hidden {Hidden.TotalLength("abc").Try()}").Try();
-        Console.WriteLine($"explicit {Explicit.TotalLength(Heap.C(), "abc").Try()}").Try();
+        Console.WriteLine($"hidden {Hidden.TotalLength("abc").Try()}");
+        Console.WriteLine($"explicit {Explicit.TotalLength(Heap.C(), "abc").Try()}");
         return default;
     }
 }

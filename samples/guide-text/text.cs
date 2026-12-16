@@ -34,8 +34,8 @@ static class Program
             total += Score(line).Try();
         }
 
-        Console.WriteLine($"total {total}").Try();
-        Console.WriteLine($"bad {Score("dee 7").IsError}").Try();
+        Console.WriteLine($"total {total}");
+        Console.WriteLine($"bad {Score("dee 7").IsError}");
         return default;
     }
 }

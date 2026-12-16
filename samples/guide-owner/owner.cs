@@ -47,7 +47,7 @@ static class Program
 
     static Result Main()
     {
-        Console.WriteLine($"best {Best(Heap.C())}").Try();
+        Console.WriteLine($"best {Best(Heap.C())}");
         return default;
     }
 }

@@ -66,9 +66,9 @@ static class Program
         if (out8[0] != 'b' || out8[7] != 'i') return 5;
         Result end = reader.ReadExactly(new Span<byte>(out8, 8));
         if (!end.IsError) return 6;
-        Console.Write("one "u8).Try();
-        Console.WriteLine("two"u8).Try();
-        Console.WriteLine().Try();
+        Console.Write("one "u8);
+        Console.WriteLine("two"u8);
+        Console.WriteLine();
         File output = Console.OpenStandardOutput();
         var buffered = new BufferedWriter<File>(output, new Span<byte>(buffer, 4));
         buffered.Write("three\n"u8).Try();

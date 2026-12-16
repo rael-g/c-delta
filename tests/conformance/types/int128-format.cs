@@ -8,9 +8,9 @@ static class Program
         UInt128 big = ulong.MaxValue;
         big++;
         Int128 negative = -42;
-        Console.WriteLine($"{big}").Try();
-        Console.WriteLine($"{big:x32}").Try();
-        Console.WriteLine($"{negative} {negative:X} {(UInt128)5:B8}").Try();
+        Console.WriteLine($"{big}");
+        Console.WriteLine($"{big:x32}");
+        Console.WriteLine($"{negative} {negative:X} {(UInt128)5:B8}");
         return default;
     }
 

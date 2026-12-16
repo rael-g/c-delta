@@ -51,8 +51,8 @@ static class Program
         Span<long> wide = bump.Take<long>(2).Try();
         numbers[0] = 7;
         wide[1] = 35;
-        Console.WriteLine($"{numbers[0] + wide[1]}").Try();
-        Console.WriteLine($"full {bump.Take<long>(8).IsError}").Try();
+        Console.WriteLine($"{numbers[0] + wide[1]}");
+        Console.WriteLine($"full {bump.Take<long>(8).IsError}");
         return default;
     }
 }

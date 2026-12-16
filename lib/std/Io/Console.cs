@@ -7,40 +7,54 @@ public static unsafe class Console
     private const int StandardOutput = 1;
     private const int StandardError = 2;
     private const int LineBufferSize = 512;
+    private const int BrokenPipeExitCode = 1;
 
-    /// <summary>Writes <c>value</c> to standard output with one write.</summary>
-    public static Result Write(ReadOnlySpan<byte> value)
+#if !(OS_WINDOWS || OS_WASI || OS_FREESTANDING)
+    private const int BrokenPipeSignal = 13;
+    private const nint DefaultSignalAction = 0;
+    private const int KilledBySignalExitBase = 128;
+
+    [DllImport("c")]
+    private static extern nint signal(int number, nint handler);
+
+    [DllImport("c")]
+    private static extern int raise(int number);
+#endif
+
+    /// <summary>Writes <c>value</c> to standard output with one write; a closed pipe ends the program quietly and any other failure panics.</summary>
+    public static void Write(ReadOnlySpan<byte> value)
     {
         File output = OpenStandardOutput();
-        return output.Write(value);
+        Settle(output.Write(value));
     }
 
-    /// <summary>Formats an interpolated string and writes it to standard output.</summary>
-    public static Result Write(ref ConsoleHandler handler) => handler.Finish();
+    /// <summary>Formats an interpolated string and writes it to standard output; a closed pipe ends the program quietly and any other failure panics.</summary>
+    public static void Write(ref ConsoleHandler handler) => Settle(handler.Finish());
 
-    /// <summary>Formats an interpolated string and writes it to standard output followed by a newline.</summary>
-    public static Result WriteLine(ref ConsoleHandler handler) => handler.FinishLine();
+    /// <summary>Formats an interpolated string and writes it to standard output followed by a newline; a closed pipe ends the program quietly and any other failure panics.</summary>
+    public static void WriteLine(ref ConsoleHandler handler) => Settle(handler.FinishLine());
 
-    /// <summary>Writes a newline to standard output.</summary>
-    public static Result WriteLine()
+    /// <summary>Writes a newline to standard output; a closed pipe ends the program quietly and any other failure panics.</summary>
+    public static void WriteLine()
     {
-        return Write("\n"u8);
+        Write("\n"u8);
     }
 
-    /// <summary>Writes <c>value</c> and a newline to standard output.</summary>
-    public static Result WriteLine(ReadOnlySpan<byte> value)
+    /// <summary>Writes <c>value</c> and a newline to standard output; a closed pipe ends the program quietly and any other failure panics.</summary>
+    public static void WriteLine(ReadOnlySpan<byte> value)
     {
         if (value.Length >= LineBufferSize)
         {
-            Write(value).Try();
-            return WriteLine();
+            Write(value);
+            WriteLine();
+            return;
         }
 
         byte* storage = stackalloc byte[LineBufferSize];
         var line = new Span<byte>(storage, value.Length + 1);
         Mem.Copy(value, line.Slice(0, value.Length));
         line[value.Length] = (byte)'\n';
-        return Write(line);
+        Write(line);
     }
 
     /// <summary>Returns the standard input as a file.</summary>
@@ -61,6 +75,32 @@ public static unsafe class Console
         return new File { Handle = StandardHandle(StandardError) };
     }
 
+    private static void Settle(Result written)
+    {
+        if (!written.IsError)
+        {
+            return;
+        }
+
+        if (Mem.Eql(written.Error.Name, Fail(IoError.BrokenPipe).Name))
+        {
+            EndQuietly();
+        }
+
+        throw Panic("writing to the standard output failed"u8);
+    }
+
+    private static void EndQuietly()
+    {
+#if OS_WINDOWS || OS_WASI || OS_FREESTANDING
+        Process.Exit(BrokenPipeExitCode);
+#else
+        _ = signal(BrokenPipeSignal, DefaultSignalAction);
+        _ = raise(BrokenPipeSignal);
+        Process.Exit(KilledBySignalExitBase + BrokenPipeSignal);
+#endif
+    }
+
     private static nint StandardHandle(int stream)
     {
 #if OS_WINDOWS
@@ -74,17 +114,17 @@ public static unsafe class Console
 static unsafe class ConsoleTests
 {
     [Test]
-    static Result WriteAndWriteLineReportSuccess()
+    static void WriteAndWriteLineReturnNothing()
     {
-        Assert.Ok(Console.Write("console write\n"u8)).Try();
-        Assert.Ok(Console.WriteLine()).Try();
-        Assert.Ok(Console.WriteLine("console line"u8)).Try();
-        Assert.Ok(Console.Write($"formatted {1}\n")).Try();
-        return Assert.Ok(Console.WriteLine($"formatted line {2}"));
+        Console.Write("console write\n"u8);
+        Console.WriteLine();
+        Console.WriteLine("console line"u8);
+        Console.Write($"formatted {1}\n");
+        Console.WriteLine($"formatted line {2}");
     }
 
     [Test]
-    static Result WriteLineOfALongLineWritesTheWholeText()
+    static void WriteLineOfALongLineWritesTheWholeText()
     {
         byte* text = stackalloc byte[1000];
         for (int i = 0; i < 1000; i++)
@@ -92,7 +132,7 @@ static unsafe class ConsoleTests
             text[i] = (byte)'x';
         }
 
-        return Assert.Ok(Console.WriteLine(new ReadOnlySpan<byte>(text, 1000)));
+        Console.WriteLine(new ReadOnlySpan<byte>(text, 1000));
     }
 
 #if !OS_WINDOWS

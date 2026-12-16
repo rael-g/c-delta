@@ -36,8 +36,8 @@ static class Program
     static Result Main()
     {
         ReadOnlySpan<string> words = ["one", "three", "five"];
-        Console.WriteLine($"one by one {OneByOne.TotalLength(Heap.C(), words).Try()}").Try();
-        Console.WriteLine($"one phase {Phase.TotalLength(Heap.C(), words).Try()}").Try();
+        Console.WriteLine($"one by one {OneByOne.TotalLength(Heap.C(), words).Try()}");
+        Console.WriteLine($"one phase {Phase.TotalLength(Heap.C(), words).Try()}");
         return default;
     }
 }
