@@ -1,7 +1,9 @@
 class Api
   Eof = -1
   Open(CString filename, CString modes) -> Stream?
+  Remove(CString filename) -> int
 struct Stream
   Dispose() -> void
   HasError() -> bool
   ReadByte() -> int
+  Write(CString s) -> int

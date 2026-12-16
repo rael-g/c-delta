@@ -2,3 +2,4 @@ name ferror HasError
 name FILE Stream
 name fopen Open
 name fgetc ReadByte
+name fputs Write

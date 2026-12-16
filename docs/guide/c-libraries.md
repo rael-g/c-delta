@@ -28,11 +28,22 @@ using Libc;
 
 enum CountError { CannotOpen, ReadFailed }
 
-[Import("stdio.h", Only = ["fopen", "fclose", "fgetc", "ferror", "EOF"], Project = "Libc")]
+[Import("stdio.h", Only = ["fopen", "fclose", "fgetc", "fputs", "ferror", "remove", "EOF"], Project = "Libc")]
 static unsafe partial class C { }
 
 static class Program
 {
+    static bool Save(CString path)
+    {
+        if (Api.Open(path, "wb") is not { } opened)
+        {
+            return false;
+        }
+
+        using Stream file = opened;
+        return file.Write("one\ntwo\n") >= 0 && file.Write("three\n") >= 0;
+    }
+
     static Result<int, CountError> CountLines(CString path)
     {
         if (Api.Open(path, "rb") is not { } opened)
@@ -40,8 +51,7 @@ static class Program
             return CountError.CannotOpen;
         }
 
-        Stream file = opened;
-        Defer(() => file.Dispose());
+        using Stream file = opened;
         int lines = 0;
         int next;
         while ((next = file.ReadByte()) != Api.Eof)
@@ -62,8 +72,10 @@ static class Program
 
     static Result Main()
     {
-        Console.WriteLine($"lines {CountLines("three-lines.txt").Try()}").Try();
+        Console.WriteLine($"saved {Save("lines.tmp")}").Try();
+        Console.WriteLine($"lines {CountLines("lines.tmp").Try()}").Try();
         Console.WriteLine($"missing {CountLines("no-such-file.txt").IsError}").Try();
+        _ = Api.Remove("lines.tmp");
         return default;
     }
 }
@@ -76,16 +88,19 @@ From `samples/guide-libc/libc.ann`:
 
 ```text
 fopen ann.owned(release: fclose) ann.optional
-fopen.__filename ann.text
-fopen.__modes ann.text
-fclose.__stream ann.consumes
+fopen.0 ann.text
+fopen.1 ann.text
+fclose.0 ann.consumes
+fputs.0 ann.text
 ferror ann.bool
+remove.0 ann.text
 ```
 
 `fopen` returns a pointer the caller owns and ends with `fclose`, so it projects to an owner
 struct that you dispose, or to nothing when it fails. The two texts are text, so a `string`
-literal passes as it is, and `fclose` consumes its argument. `ferror` returns a boolean. The
-parameter names are the header's own, which on this system start with underscores.
+literal passes as it is, and `fclose` consumes its argument. `ferror` returns a boolean. A
+parameter is keyed by its position, `fopen.0`, because parameter names belong to a header's
+spelling: glibc writes `__stream`, another libc `stream`, and the manifest holds on both.
 
 The projection policy, the choices no fact states, is a second small file:
 
@@ -96,10 +111,13 @@ name ferror HasError
 name FILE Stream
 name fopen Open
 name fgetc ReadByte
+name fputs Write
 ```
 
 It names the owner `Stream`, because `File` is the name of the std's own, and gives the
-functions the names a CΔ reader expects.
+functions the names a CΔ reader expects. `fputs` takes the stream last in C, and still becomes
+`file.Write(text)`: the receiver is the first parameter that points to an owner, wherever it
+stands.
 
 ## What you get
 
@@ -113,14 +131,16 @@ From `samples/guide-libc/Libc.surface`:
 class Api
   Eof = -1
   Open(CString filename, CString modes) -> Stream?
+  Remove(CString filename) -> int
 struct Stream
   Dispose() -> void
   HasError() -> bool
   ReadByte() -> int
+  Write(CString s) -> int
 ```
 
 No pointer appears: the only `unsafe` in the sample is the empty class that carries `[Import]`.
-`Api.Open` gives a `Stream?`, the caller disposes the stream, and `CountLines` returns an error
+`Api.Open` gives a `Stream?`, `using` ends the stream on every path, and `CountLines` returns an error
 value that names what went wrong, the same `Result` as the rest of the program.
 `cdc project --check` fails the build when the surface drifts, and the guide's CI runs it.
 

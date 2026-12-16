@@ -1,5 +1,7 @@
 fopen ann.owned(release: fclose) ann.optional
-fopen.__filename ann.text
-fopen.__modes ann.text
-fclose.__stream ann.consumes
+fopen.0 ann.text
+fopen.1 ann.text
+fclose.0 ann.consumes
+fputs.0 ann.text
 ferror ann.bool
+remove.0 ann.text
