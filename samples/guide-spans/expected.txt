@@ -1,0 +1,3 @@
+all 108
+first three 27
+last two 65

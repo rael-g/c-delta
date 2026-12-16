@@ -1,0 +1,4 @@
+C heap 285
+arena 285
+stack 285
+1000 squares fit on the stack: False
