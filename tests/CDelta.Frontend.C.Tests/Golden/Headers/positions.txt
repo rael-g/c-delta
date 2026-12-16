@@ -1,0 +1,9 @@
+module probe stage lowered
+
+package 0 "probe"
+
+cimport 1 {
+  header "positions.h"
+}
+
+fn by_position(#[ann.text] __filename: ptr<c.char> nullable const many, __flags: c.int, #[ann.out] __out: ptr<c.int> nullable many) -> c.int extern origin cheader(0, "by_position") @0:0:0

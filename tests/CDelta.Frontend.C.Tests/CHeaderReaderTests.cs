@@ -59,6 +59,16 @@ public sealed class CHeaderReaderTests
     }
 
     [Fact]
+    public void KeysAnyParameterOfAFunctionByPositionWhateverItsName()
+    {
+        var manifest = new AnnotationManifest("positions.ann", "by_position.0 ann.text\nby_position.2 ann.out\n", true);
+        var diagnostics = new DiagnosticBag();
+        CImportResult result = CHeaderReader.Read("probe", [new ImportRequest(["positions.h"], [], [], [])], new ReadOptions(Target, [], [Path.Combine(GoldenFile.RepositoryRoot(), "tests", "CDelta.Frontend.C.Tests", "Headers")], [], [manifest]), diagnostics);
+        Assert.False(diagnostics.HasError, string.Join("\n", diagnostics.Items.Select(i => i.Code + " " + string.Join(",", i.Notes.Select(n => n.Text)))));
+        GoldenFile.AssertMatches(Path.Combine(GoldenFile.AreaPath("CDelta.Frontend.C.Tests", "Headers"), "positions.txt"), IrPrinter.Print(result.Module));
+    }
+
+    [Fact]
     public void AcceptsAFloatingLiteralAsTheDefaultValue()
     {
         var manifest = new AnnotationManifest("defaults.ann", "scaled.count ann.default(value: 2.25)\n", true);

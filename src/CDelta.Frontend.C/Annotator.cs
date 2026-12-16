@@ -323,7 +323,7 @@ internal sealed class Annotator(ModuleBuilder builder, DiagnosticBag diagnostics
                 {
                     string name = module.Text(module.Params[declaration.Params.Start + i].Name);
                     siblings.Add(name);
-                    if (name == member || IsPosition(member, i, name))
+                    if (name == member || IsPosition(member, i))
                     {
                         found = i;
                     }
@@ -440,8 +440,8 @@ internal sealed class Annotator(ModuleBuilder builder, DiagnosticBag diagnostics
         return true;
     }
 
-    private static bool IsPosition(string? text, int index, string name) =>
-        text is not null && name == "p" + index.ToString(CultureInfo.InvariantCulture) && text == index.ToString(CultureInfo.InvariantCulture);
+    private static bool IsPosition(string? text, int index) =>
+        text is not null && text == index.ToString(CultureInfo.InvariantCulture);
 
     private List<(string? Name, ConstId Value)>? Arguments(PendingAnnotation pending, AnnotationSpec spec, List<string> siblings)
     {
