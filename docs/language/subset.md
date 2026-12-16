@@ -74,7 +74,7 @@ including the std, cannot declare them.
 | `string` | Kept as UTF-8 text, a struct view of bytes ([types.md](types.md#text)) |
 | `char` | Restricted: only constants. `CD1031` |
 | Arrays `T[]` | Restricted: only as the type of a `static readonly` field initialized with a constant-length initializer. `CD1019` |
-| Array creation `new T[n]` | Removed. `CD1019` |
+| Array creation `new T[n]` | Restricted: only converted to `Span<T>` or `ReadOnlySpan<T>`, where it is stack memory of the function ([types.md](types.md#arrays)); elsewhere `CD1019` |
 | Anonymous types | Removed. `CD1018` |
 | Tuples `(int, int)` | Kept: anonymous structs |
 | Nullable value types `T?` | Kept: optionals |

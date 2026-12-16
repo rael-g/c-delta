@@ -288,6 +288,8 @@ and pass their runtime checks, and `cdc project --check` passes against their su
   `Heap.C()`, `Heap.Page()` and `Heap.Arena()` ([std.md](std.md#stdheap)), and the conversion of
   [interface values](language/generics-interfaces-delegates.md#2-as-a-value-dynamic-dispatch) to an
   interface their interface extends.
+- A scratch buffer in one line: `new T[n]` converted to a span is stack memory
+  ([language/types.md](language/types.md#arrays)) (D307).
 - What the engine's projection needs: `ann.default` only on trailing parameters (`CD6022`), a
   `const` pointer to a plain struct as `in T`, structs of slots and data as structs with a method per slot, and
   constant arrays of a header as spans ([compiler/projection.md](compiler/projection.md))

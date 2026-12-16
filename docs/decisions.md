@@ -1455,6 +1455,14 @@ or not, and a manifest meant for several headers of one interface does.
 that .NET makes throw for a combination of arguments is illegal behavior. Its check is the kind
 `argument`, so the panic names the rule broken, not an index out of range.
 
+**D307. `new T[n]` converted to a span is stack memory.** A scratch buffer, `char buf[32]` in C,
+took a declared `[InlineArray]` struct, a local of it and a conversion, since a span is not a ref
+struct and Roslyn converts `stackalloc` only to one (D128). `new T[n]` where it converts to a span
+is stack memory of the function, so `Span<byte> buffer = new byte[32];` is one line of C#. It is
+zeroed and placed as a `stackalloc` is, new memory per evaluation inside a loop, so two spans of two
+evaluations never share storage as two C# arrays never do; returning it is `CD2006`, the one way a
+span outlives its function in C#. An array that is not a span stays removed.
+
 ## Process
 
 **D289. The design of a milestone is reviewed before its work starts.** Before work starts on a

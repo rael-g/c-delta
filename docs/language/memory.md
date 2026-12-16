@@ -6,7 +6,7 @@
 |---|---|---|
 | Static | `static` fields, `static readonly` arrays, literals | the whole program |
 | Thread-local | `[ThreadStatic] static` fields | the thread |
-| Stack | locals, `stackalloc`, collection expressions targeting spans | the enclosing function |
+| Stack | locals, `stackalloc`, `new T[n]` converted to a span, collection expressions targeting spans | the enclosing function |
 | Allocator | an `IAllocator` passed explicitly | until freed through the same allocator |
 
 There is no other source. The language never allocates on its own: no construct, intrinsic or
@@ -89,7 +89,7 @@ no behavior. `Dispose` is called on the variable, not on a copy.
 CΔ does not track lifetimes beyond what Roslyn already does for `ref`, `ref struct` and `scoped`,
 plus two checks of obvious mistakes:
 
-- returning `stackalloc` memory or the address of a local (`CD2006`);
+- returning `stackalloc` memory, a span over `new T[n]` or the address of a local (`CD2006`);
 - a capturing lambda escaping its frame (`CD2002`,
   [generics-interfaces-delegates.md](generics-interfaces-delegates.md#lambdas-and-closures)).
 

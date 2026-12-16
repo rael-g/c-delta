@@ -88,7 +88,7 @@ A code is never reused for another meaning. A retired code stays in this table m
 | CD1016 | `dynamic` is not part of CΔ | [../language/subset.md](../language/subset.md#types) |
 | CD1017 | `object` and boxing are not part of CΔ | [../language/subset.md](../language/subset.md#types) |
 | CD1018 | anonymous types are not part of CΔ; use a tuple | [../language/subset.md](../language/subset.md#types) |
-| CD1019 | arrays are only allowed as initialized `static readonly` fields | [../language/types.md](../language/types.md#arrays) |
+| CD1019 | arrays are only allowed as initialized `static readonly` fields, or created with `new T[n]` where they convert to a span | [../language/types.md](../language/types.md#arrays) |
 | CD1020 | retired: `string` is a run-time type (D148) | [../language/types.md](../language/types.md#text) |
 | CD1021 | only constant strings concatenate, and interpolation needs a handler type | [../language/types.md](../language/types.md#text) |
 | CD1022 | retired: top-level statements are kept (D155) | [../language/subset.md](../language/subset.md#namespaces-and-compilation-units) |

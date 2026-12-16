@@ -108,12 +108,19 @@ C# arrays are heap objects, so the general `T[]` is removed. Fixed-size data use
 |---|---|
 | Inline array of any element type | `[InlineArray(16)] struct Buf16 { int _e; }` |
 | Inline array of a primitive inside an `unsafe` struct | `fixed byte Name[32];` |
-| Stack array in a function | `Span<int> s = [1, 2, 3];`, or in an `unsafe` context `int* p = stackalloc int[n];` then `var s = new Span<int>(p, n);` |
+| Stack array in a function | `Span<byte> buffer = new byte[32];`, `Span<int> s = [1, 2, 3];`, or in an `unsafe` context `int* p = stackalloc int[n];` then `var s = new Span<int>(p, n);` |
 | Global table | `static readonly int[] Primes = [2, 3, 5, 7];` |
 
 A `static readonly` array is static data of constant length, mutable element by element, and
-converts implicitly to `Span<T>` and `ReadOnlySpan<T>`. `new T[n]` does not exist; dynamic arrays
-come from an allocator ([memory.md](memory.md)).
+converts implicitly to `Span<T>` and `ReadOnlySpan<T>`.
+
+`new T[n]` exists only where it converts to `Span<T>` or `ReadOnlySpan<T>`, as the initializer of a
+span local, an argument to a span parameter or an operand converted to a span: it is stack memory of
+the enclosing function, zeroed as in C#, placed as a `stackalloc` is (D137): of constant size outside
+a loop, one array of the function; inside a loop or of a size known at run time, new memory on each
+evaluation. Returning it is `CD2006`, since in C# it would be a heap array that outlives the call;
+anywhere else `new T[n]` is `CD1019`, and a dynamic array comes from an allocator
+([memory.md](memory.md)).
 
 ## Indexers
 
