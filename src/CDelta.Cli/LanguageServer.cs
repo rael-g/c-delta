@@ -81,17 +81,19 @@ internal sealed class LanguageServer(IProcessRunner runner, Stream input, Stream
 
     private void Analyze(string document, bool reload)
     {
-        if (ProjectCheck.ProjectOf(document) is not { } project || !ProjectCheck.IsCDelta(project))
+        string? owner = ProjectCheck.ProjectOf(document);
+        if (owner is not null && !ProjectCheck.IsCDelta(owner))
         {
             return;
         }
 
-        if (reload)
+        string project = owner ?? document;
+        if (reload && owner is not null)
         {
-            _check.Forget(project);
+            _check.Forget(owner);
         }
 
-        ILookup<string, EditorDiagnostic> found = _check.Run(project, document, _open).ToLookup(item => item.Path, StringComparer.Ordinal);
+        ILookup<string, EditorDiagnostic> found = _check.Run(owner, document, _open).ToLookup(item => item.Path, StringComparer.Ordinal);
         HashSet<string> before = _published.GetValueOrDefault(project) ?? [];
         HashSet<string> reported = [.. found.Select(group => group.Key)];
         foreach (string path in reported.Union(before).Append(document).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal))

@@ -42,9 +42,11 @@ internal sealed partial class ProjectCheck(IProcessRunner runner)
 
     public void Forget(string project) => _plans.Remove(project);
 
-    public IReadOnlyList<EditorDiagnostic> Run(string project, string document, IReadOnlyDictionary<string, string> overlays)
+    public IReadOnlyList<EditorDiagnostic> Run(string? project, string document, IReadOnlyDictionary<string, string> overlays)
     {
-        if (!_plans.TryGetValue(project, out ProjectPlan? plan))
+        string key = project ?? document;
+        ProjectPlan? plan = null;
+        if (project is not null && !_plans.TryGetValue(project, out plan))
         {
             var loading = new DiagnosticBag();
             plan = PackageGraph.Load(runner, project, loading);
@@ -56,18 +58,18 @@ internal sealed partial class ProjectCheck(IProcessRunner runner)
             _plans.Add(project, plan);
         }
 
-        if (!_sessions.TryGetValue(project, out BindingSession? session))
+        if (!_sessions.TryGetValue(key, out BindingSession? session))
         {
             session = new BindingSession();
-            _sessions.Add(project, session);
+            _sessions.Add(key, session);
         }
 
         var options = new CompilerOptions(
-            plan.Sources,
-            plan.Target ?? DefaultTarget,
-            plan.OptimizeMode ?? DefaultMode,
+            plan?.Sources ?? [document],
+            plan?.Target ?? DefaultTarget,
+            plan?.OptimizeMode ?? DefaultMode,
             null,
-            plan.Toolchain ?? DefaultToolchain,
+            plan?.Toolchain ?? DefaultToolchain,
             false,
             null,
             false,
