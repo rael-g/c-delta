@@ -1,0 +1,3 @@
+fail LeakTests.ForgetsToFree
+leak: 16 bytes
+0 passed, 1 failed

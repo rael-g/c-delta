@@ -1,0 +1,2 @@
+squares 13
+rects 10

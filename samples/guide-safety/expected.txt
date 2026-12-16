@@ -1,0 +1,5 @@
+ok SquaresTests.BuildsTheSquares
+ok SquaresTests.FreeingTwiceIsFound
+ok SquaresTests.SurvivesEveryAllocationFailure
+ok SquaresTests.WritingAfterFreeIsFound
+4 passed, 0 failed
