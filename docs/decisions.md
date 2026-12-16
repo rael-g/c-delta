@@ -1480,6 +1480,13 @@ writes return nothing: a closed pipe ends the program quietly, as C's default `S
 any other failure panics, as printing does in Rust. A program that must handle the error writes
 through the `File` of `OpenStandardOutput()`.
 
+**D310. The language server checks a file outside every project as `cdc build` does.** `cdc build`
+and `cdc run` take a single `.cs` file, but `cdc lsp` published nothing for it, so a one-file program
+opened in the editor showed no error. A `.cs` file with no project file in its directory or above is
+checked as the one-file program `cdc build <file>` would build, directives included. For such a file
+`cdc lsp` publishes every error of the build, those of C# included, since the C# language server
+binds a file with no project against the .NET libraries and knows nothing of `Std` or the corelib.
+
 ## Process
 
 **D289. The design of a milestone is reviewed before its work starts.** Before work starts on a
