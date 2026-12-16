@@ -9,7 +9,7 @@ import re
 import sys
 
 root = sys.argv[1]
-pattern = re.compile(r"From `([^`]+)`:\n\n```csharp\n(.*?)\n```", re.S)
+pattern = re.compile(r"From `([^`]+)`:\n\n```\w+\n(.*?)\n```", re.S)
 failures = []
 for page in sorted(glob.glob(os.path.join(root, "docs/guide/*.md"))):
     with open(page, encoding="utf-8") as handle:

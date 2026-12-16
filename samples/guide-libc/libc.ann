@@ -1,0 +1,5 @@
+fopen ann.owned(release: fclose) ann.optional
+fopen.__filename ann.text
+fopen.__modes ann.text
+fclose.__stream ann.consumes
+ferror ann.bool

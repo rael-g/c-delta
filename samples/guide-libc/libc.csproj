@@ -1,0 +1,16 @@
+<Project>
+
+  <Import Project="../../sdk/CDelta.Sdk/Sdk/Sdk.props" />
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <CAnnotations Include="libc.ann" />
+    <CProjection Include="Libc.projection" />
+  </ItemGroup>
+
+  <Import Project="../../sdk/CDelta.Sdk/Sdk/Sdk.targets" />
+
+</Project>

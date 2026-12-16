@@ -3,6 +3,7 @@ set -euo pipefail
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 samples="$(cd ../../../samples && pwd)"
+sdk="$(cd ../../../sdk/CDelta.Sdk/Sdk && pwd)"
 
 check() {
     local directory="$1" expected=0
@@ -23,6 +24,17 @@ check() {
 
 for directory in "$samples"/guide-*/; do
     name="$(basename "$directory")"
+    project="$(ls "$directory"*.csproj 2> /dev/null || true)"
+    if [[ -n "$project" ]]; then
+        copy="$work/$name-project"
+        mkdir "$copy"
+        cp "$directory"*.* "$copy/"
+        sed -i "s#\(\.\./\)*sdk/CDelta.Sdk/Sdk#$sdk#" "$copy/$(basename "$project")"
+        (cd "$copy" && $CDC project "$(basename "$project")" --check)
+        (cd "$copy" && $CDC build "$(basename "$project")" -o "$work/$name")
+        (cd "$copy" && check "$directory" "$work/$name")
+        continue
+    fi
     source="$(ls "$directory"*.cs)"
     if [[ -f "$directory/test" ]]; then
         (cd "$directory" && check "$directory" $CDC test "$source")
