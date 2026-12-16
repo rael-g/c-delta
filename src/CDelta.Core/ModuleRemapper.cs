@@ -7,6 +7,7 @@ internal sealed class ModuleRemapper(Module source, Module destination)
     private readonly Dictionary<int, StructId> _structs = [];
     private readonly Dictionary<int, EnumId> _enums = [];
     private readonly Dictionary<string, StructId> _structInstances = [];
+    private readonly Dictionary<int, bool> _dependsOnParams = [];
 
     public Dictionary<StructId, (StructId Source, IReadOnlyList<TypeId> Arguments)> Instances { get; } = [];
 
@@ -53,7 +54,9 @@ internal sealed class ModuleRemapper(Module source, Module destination)
                 int[] sourceArgs = IrTypes.StructTypeArgs(source, node);
                 if (sourceArgs.Length == 0)
                 {
-                    return destination.Type(node with { A = Struct(new StructId(node.A)).Index });
+                    return Bindings is not null && DependsOnParams(new StructId(node.A))
+                        ? new ModuleBuilder(destination).StructType(BoundStruct(new StructId(node.A)))
+                        : destination.Type(node with { A = Struct(new StructId(node.A)).Index });
                 }
 
                 var mappedArgs = sourceArgs.Select(arg => Type(new TypeId(arg))).ToList();
@@ -155,6 +158,78 @@ internal sealed class ModuleRemapper(Module source, Module destination)
         }
 
         return new ModuleBuilder(destination).DeclareOpaque(key, source.Text(declaration.Name), declaration.Span, Origin(declaration.Origin));
+    }
+
+    private bool DependsOnParams(StructId id)
+    {
+        if (_dependsOnParams.TryGetValue(id.Index, out bool known))
+        {
+            return known;
+        }
+
+        _dependsOnParams[id.Index] = false;
+        StructDecl declaration = source.Structs[id.Index];
+        bool depends = declaration.TypeParams.Count == 0;
+        if (depends)
+        {
+            depends = false;
+            for (int i = 0; i < declaration.Fields.Count && !depends; i++)
+            {
+                depends = MentionsParam(source.Fields[declaration.Fields.Start + i].Type);
+            }
+        }
+
+        _dependsOnParams[id.Index] = depends;
+        return depends;
+    }
+
+    private bool MentionsParam(TypeId type)
+    {
+        TypeNode node = source.Types[type.Index];
+        return node.Kind switch
+        {
+            TypeKind.Param or TypeKind.ErrorParam => true,
+            TypeKind.Ptr or TypeKind.Slice or TypeKind.Optional or TypeKind.Array or TypeKind.Dyn => MentionsParam(new TypeId(node.A)),
+            TypeKind.Result => MentionsParam(new TypeId(node.A)) || MentionsParam(new TypeId(node.B)),
+            TypeKind.Struct when IrTypes.StructTypeArgs(source, node).Length > 0 => IrTypes.StructTypeArgs(source, node).Any(argument => MentionsParam(new TypeId(argument))),
+            TypeKind.Struct => DependsOnParams(new StructId(node.A)),
+            _ => false,
+        };
+    }
+
+    private StructId BoundStruct(StructId id)
+    {
+        StructDecl declaration = source.Structs[id.Index];
+        var fields = new List<FieldDecl>();
+        for (int i = 0; i < declaration.Fields.Count; i++)
+        {
+            FieldDecl field = source.Fields[declaration.Fields.Start + i];
+            fields.Add(field with { Name = String(field.Name), Type = Type(field.Type), Attributes = CopyAttributes(field.Attributes) });
+        }
+
+        string name = source.Text(declaration.Key) + "<" + string.Join(", ", fields.Select(field => IrPrinter.TypeText(destination, field.Type))) + ">";
+        if (destination.StructsByKey.TryGetValue(name, out StructId existing))
+        {
+            return existing;
+        }
+
+        var created = new StructId(destination.Structs.Count);
+        destination.Structs.Add(declaration);
+        destination.StructsByKey.Add(name, created);
+        int fieldStart = destination.Fields.Count;
+        destination.Fields.AddRange(fields);
+        destination.Structs[created.Index] = declaration with
+        {
+            Key = destination.Intern(name),
+            Name = destination.Intern(name),
+            Origin = Origin(declaration.Origin),
+            Fields = new IdRange(fieldStart, fields.Count),
+            Attributes = CopyAttributes(declaration.Attributes),
+            Namespace = Scope(declaration.Namespace),
+            ExportName = StringId.None,
+            Declaring = Declaring(declaration.Declaring),
+        };
+        return created;
     }
 
     private StructId StructInstance(StructId id, IReadOnlyList<TypeId> typeArguments)
