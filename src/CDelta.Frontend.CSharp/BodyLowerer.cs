@@ -1797,6 +1797,11 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
             return null;
         }
 
+        if (IsClassifier(target))
+        {
+            return LowerClassifier(invocation, target, span);
+        }
+
         if (IsMathMember(target))
         {
             return LowerMath(invocation, target, span);

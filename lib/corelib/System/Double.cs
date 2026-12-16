@@ -12,6 +12,18 @@ public struct Double : INumber<double>
     /// <summary>Negative infinity.</summary>
     public const double NegativeInfinity = -1.0 / 0.0;
 
+    /// <summary>Returns whether <c>value</c> is not a number.</summary>
+    public static bool IsNaN(double value) => throw null;
+
+    /// <summary>Returns whether <c>value</c> is positive or negative infinity.</summary>
+    public static bool IsInfinity(double value) => throw null;
+
+    /// <summary>Returns whether <c>value</c> is neither infinite nor not a number.</summary>
+    public static bool IsFinite(double value) => throw null;
+
+    /// <summary>Returns whether the sign bit of <c>value</c> is set, which is true for <c>-0</c>.</summary>
+    public static bool IsNegative(double value) => throw null;
+
     static double IAdditionOperators<double,double,double>.operator +(double left, double right) => throw null;
 
     static double ISubtractionOperators<double,double,double>.operator -(double left, double right) => throw null;

@@ -1,4 +1,3 @@
-using System.Text;
 using CDelta.Ir;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Operations;
@@ -8,6 +7,10 @@ namespace CDelta.Frontend.CSharp;
 
 internal sealed partial class BodyLowerer
 {
+    private const ulong DoubleInfinityBits = 0x7FF0000000000000UL;
+    private const ulong DoubleSignBit = 0x8000000000000000UL;
+    private const ulong SingleInfinityBits = 0x7F800000UL;
+    private const ulong SingleSignBit = 0x80000000UL;
     private const string ClampBoundsMessage = "Clamp: min is greater than max";
     private const string SignOfNaNMessage = "Sign: the value is not a number";
 
@@ -15,6 +18,33 @@ internal sealed partial class BodyLowerer
         !target.IsExtern
         && target.ContainingType is { Name: "Math" or "MathF", ContainingNamespace: { Name: "System", ContainingNamespace.IsGlobalNamespace: true } }
         && target.Name is "Abs" or "Min" or "Max" or "Clamp" or "Sign";
+
+    private static bool IsClassifier(IMethodSymbol target) =>
+        !target.IsExtern
+        && target.ContainingType is { Name: "Double" or "Single", ContainingNamespace: { Name: "System", ContainingNamespace.IsGlobalNamespace: true } }
+        && target.Name is "IsNaN" or "IsInfinity" or "IsFinite" or "IsNegative";
+
+    private OperandId LowerClassifier(IInvocationOperation invocation, IMethodSymbol target, SourceSpan span)
+    {
+        OperandId value = Snapshot(LowerValue(invocation.Arguments[0].Value), span);
+        TypeId type = OperandType(value);
+        switch (target.Name)
+        {
+            case "IsNaN":
+                return Compare(BinOp.Ne, value, value, span);
+            case "IsNegative":
+                return IsNegative(value, span);
+            case "IsFinite":
+                OperandId difference = Emit(type, _f.Binop(BinOp.Sub, ArithMode.Default, value, value), span);
+                return Compare(BinOp.Eq, difference, ZeroOf(type), span);
+            default:
+                bool single = _module.Types[type.Index].Kind == TypeKind.F32;
+                ulong infinity = single ? SingleInfinityBits : DoubleInfinityBits;
+                OperandId positive = Compare(BinOp.Eq, value, _f.Const(_builder.FloatConstant(type, infinity)), span);
+                OperandId negative = Compare(BinOp.Eq, value, _f.Const(_builder.FloatConstant(type, infinity | (single ? SingleSignBit : DoubleSignBit))), span);
+                return Choose(BoolType(), positive, positive, negative, span);
+        }
+    }
 
     private OperandId LowerMath(IInvocationOperation invocation, IMethodSymbol target, SourceSpan span)
     {
@@ -101,13 +131,7 @@ internal sealed partial class BodyLowerer
 
     private OperandId LowerClamp(TypeId type, OperandId[] values, SourceSpan span)
     {
-        OperandId inverted = Compare(BinOp.Gt, values[1], values[2], span);
-        BlockId rejected = _f.NewBlock();
-        BlockId accepted = _f.NewBlock();
-        _f.Branch(inverted, rejected, accepted, span);
-        _f.SetBlock(rejected);
-        _f.Panic(PanicText(ClampBoundsMessage), span);
-        _f.SetBlock(accepted);
+        _f.Check(CheckKind.Bounds, Compare(BinOp.Le, values[1], values[2], span), ClampBoundsMessage, span);
         OperandId capped = Choose(type, Compare(BinOp.Gt, values[0], values[2], span), values[2], values[0], span);
         return Choose(type, Compare(BinOp.Lt, values[0], values[1], span), values[1], capped, span);
     }
@@ -117,12 +141,7 @@ internal sealed partial class BodyLowerer
         TypeId result = _builder.Primitive(TypeKind.I32);
         if (isFloat)
         {
-            BlockId rejected = _f.NewBlock();
-            BlockId accepted = _f.NewBlock();
-            _f.Branch(Compare(BinOp.Ne, value, value, span), rejected, accepted, span);
-            _f.SetBlock(rejected);
-            _f.Panic(PanicText(SignOfNaNMessage), span);
-            _f.SetBlock(accepted);
+            _f.Check(CheckKind.Bounds, Compare(BinOp.Eq, value, value, span), SignOfNaNMessage, span);
         }
 
         OperandId zero = ZeroOf(type);
@@ -132,7 +151,4 @@ internal sealed partial class BodyLowerer
         OperandId negative = Choose(result, Compare(BinOp.Lt, value, zero, span), minusOne, none, span);
         return Choose(result, Compare(BinOp.Gt, value, zero, span), one, negative, span);
     }
-
-    private OperandId PanicText(string text) =>
-        _f.Const(_builder.BytesConstant(_builder.SliceOf(_builder.Primitive(TypeKind.U8), true), Encoding.UTF8.GetBytes(text)));
 }
