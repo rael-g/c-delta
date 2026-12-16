@@ -44,6 +44,8 @@ internal sealed class StackEscapeRule : SubsetRule
                     && IsStackMemory(compilation, initializer, depth + 1);
             case IObjectCreationOperation creation:
                 return creation.Arguments.Any(a => IsStackMemory(compilation, a.Value, depth + 1));
+            case IArrayCreationOperation:
+                return operation.Parent is IConversionOperation { Type: INamedTypeSymbol { Name: "Span" or "ReadOnlySpan" } };
             default:
                 return operation.Syntax is StackAllocArrayCreationExpressionSyntax or ImplicitStackAllocArrayCreationExpressionSyntax;
         }

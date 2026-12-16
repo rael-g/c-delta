@@ -37,6 +37,14 @@ internal sealed class ArrayRule : SubsetRule
             SyntaxKind.CollectionExpression);
     }
 
+    private static bool ConvertsToSpan(SemanticModel model, ArrayCreationExpressionSyntax creation)
+    {
+        TypeInfo info = model.GetTypeInfo(creation);
+        return creation.Type.RankSpecifiers.Count == 1
+            && creation.Type.RankSpecifiers[0].Rank == 1
+            && info.ConvertedType is INamedTypeSymbol { Name: "Span" or "ReadOnlySpan", ContainingNamespace: { Name: "System", ContainingNamespace.IsGlobalNamespace: true } };
+    }
+
     private static bool Allowed(SemanticModel model, SyntaxNode node)
     {
         if (node.Parent is ParameterSyntax parameter && parameter.Modifiers.Any(SyntaxKind.ParamsKeyword))
@@ -45,6 +53,11 @@ internal sealed class ArrayRule : SubsetRule
         }
 
         if (node is ArrayTypeSyntax && node.Parent is ArrayCreationExpressionSyntax)
+        {
+            return true;
+        }
+
+        if (node is ArrayCreationExpressionSyntax creation && ConvertsToSpan(model, creation))
         {
             return true;
         }

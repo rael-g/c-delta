@@ -1344,6 +1344,11 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
             return _f.Copy(PlaceOf(conversion.Operand));
         }
 
+        if (TypeMapper.IsSpanLike(target) && Unparenthesized(conversion.Operand) is IArrayCreationOperation { DimensionSizes.Length: 1 } stackArray)
+        {
+            return LowerStackArrayAsSpan(stackArray, frontend.Types.Map(target, location));
+        }
+
         if (source is not null && TypeMapper.IsSpanLike(target) && TypeMapper.IsInlineArray(source, out int inlineLength, out _))
         {
             PlaceId storage = _f.Project(PlaceOf(conversion.Operand), ProjectionKind.Field, 0);
@@ -3041,30 +3046,64 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
 
     private const string SkipLocalsInitType = "System.Runtime.CompilerServices.SkipLocalsInitAttribute";
 
+    private static IOperation Unparenthesized(IOperation operation)
+    {
+        while (operation is IParenthesizedOperation parenthesized)
+        {
+            operation = parenthesized.Operand;
+        }
+
+        return operation;
+    }
+
     private OperandId LowerStackAlloc(IOperation operation)
     {
         Location location = operation.Syntax.GetLocation();
-        SourceSpan span = SpanOf(operation);
         TypeId pointerType = frontend.Types.Map(operation.Type!, location);
         TypeId element = IrTyper.Pointee(_module, pointerType);
         List<IOperation> children = [.. operation.ChildOperations];
-        IOperation? size = children[0];
         List<IOperation> elements = [.. children.Skip(1).SelectMany(child => child is IArrayInitializerOperation nested ? nested.ElementValues : [child])];
-        int count = elements.Count;
-        if (size is not null && size.ConstantValue is { HasValue: true, Value: int declared })
+        return LowerStackMemory(children[0], elements, operation.Syntax, element, pointerType, StackInit(operation.Syntax), out _);
+    }
+
+    private OperandId LowerStackArrayAsSpan(IArrayCreationOperation creation, TypeId spanType)
+    {
+        SourceSpan span = SpanOf(creation);
+        TypeNode slice = _module.Types[spanType.Index];
+        TypeId element = new(slice.A);
+        TypeFlags flags = TypeFlags.Nullable | TypeFlags.Many | (slice.Flags & TypeFlags.Const);
+        TypeId pointerType = _builder.Pointer(element, flags);
+        List<IOperation> elements = creation.Initializer is { } initializer ? [.. initializer.ElementValues] : [];
+        IOperation? size = creation.DimensionSizes.Length == 1 && creation.DimensionSizes[0].ConstantValue is not { HasValue: true } ? creation.DimensionSizes[0] : null;
+        int constantLength = creation.DimensionSizes.Length == 1 && creation.DimensionSizes[0].ConstantValue is { HasValue: true, Value: int declared } ? declared : elements.Count;
+        OperandId pointer = LowerStackMemory(size, elements, creation.Syntax, element, pointerType, AllocaInit.Zero, out OperandId length, constantLength);
+        return Emit(spanType, _f.Aggregate(spanType, [pointer, length]), span);
+    }
+
+    private OperandId LowerStackMemory(IOperation? size, List<IOperation> elements, SyntaxNode syntax, TypeId element, TypeId pointerType, AllocaInit init, out OperandId length, int? knownCount = null)
+    {
+        SourceSpan span = frontend.SpanOf(syntax.GetLocation());
+        TypeId usize = _builder.Primitive(TypeKind.USize);
+        TypeId i32 = _builder.Primitive(TypeKind.I32);
+        int count = knownCount ?? elements.Count;
+        if (size is not null && knownCount is null && size.ConstantValue is { HasValue: true, Value: int declared })
         {
             count = declared;
-        }
-        else if (size is not null)
-        {
-            TypeId usize = _builder.Primitive(TypeKind.USize);
-            OperandId length = Emit(usize, _f.Cast(CastKind.IntInt, ArithMode.Default, LowerValue(size), usize), span);
-            return Emit(pointerType, _f.Alloca(element, length, StackInit(operation.Syntax)), span);
+            size = null;
         }
 
-        if (IsInLoop(operation.Syntax))
+        if (size is not null)
         {
-            return LowerLoopStackAlloc(elements, element, pointerType, count, StackInit(operation.Syntax), span);
+            OperandId runtime = Snapshot(LowerValue(size), span);
+            OperandId wide = Emit(usize, _f.Cast(CastKind.IntInt, ArithMode.Default, runtime, usize), span);
+            length = runtime;
+            return Emit(pointerType, _f.Alloca(element, wide, init), span);
+        }
+
+        length = _f.Const(_builder.IntConstant(i32, count));
+        if (IsInLoop(syntax))
+        {
+            return LowerLoopStackAlloc(elements, element, pointerType, count, init, span);
         }
 
         TypeId arrayType = _builder.ArrayOf(element, count);
@@ -3081,7 +3120,7 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
         }
         else
         {
-            OperandId initial = StackInit(operation.Syntax) == AllocaInit.Undef ? _f.Undef(arrayType) : Zero(arrayType, span);
+            OperandId initial = init == AllocaInit.Undef ? _f.Undef(arrayType) : Zero(arrayType, span);
             _f.Assign(_f.LocalPlace(storage), _f.Use(initial), span);
         }
 
