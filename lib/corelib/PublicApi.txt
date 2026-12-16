@@ -321,9 +321,15 @@ public class System.Runtime.CompilerServices.CallConvSuppressGCTransition
 public class System.Runtime.CompilerServices.CallConvThiscall
 public const byte byte.MaxValue = 255
 public const byte byte.MinValue = 0
+public const double System.Math.E = 2.718281828459045
+public const double System.Math.PI = 3.141592653589793
+public const double System.Math.Tau = 6.283185307179586
 public const double double.NaN = NaN
 public const double double.NegativeInfinity = -Infinity
 public const double double.PositiveInfinity = Infinity
+public const float System.MathF.E = 2.7182817
+public const float System.MathF.PI = 3.1415927
+public const float System.MathF.Tau = 6.2831855
 public const float float.NaN = NaN
 public const float float.NegativeInfinity = -Infinity
 public const float float.PositiveInfinity = Infinity
@@ -751,6 +757,9 @@ public static bool System.UInt128.operator >(System.UInt128 left, System.UInt128
 public static bool System.UInt128.operator >=(System.UInt128 left, System.UInt128 right)
 public static bool string.operator !=(string left, string right)
 public static bool string.operator ==(string left, string right)
+public static byte System.Math.Clamp(byte value, byte min, byte max)
+public static byte System.Math.Max(byte x, byte y)
+public static byte System.Math.Min(byte x, byte y)
 public static byte** CDelta.Startup.ArgValues()
 public static class CDelta.Builtin
 public static class CDelta.CTableMask
@@ -758,23 +767,133 @@ public static class CDelta.Interface<I>
 public static class CDelta.Intrinsics
 public static class CDelta.Startup
 public static class System.Diagnostics.StackTrace
+public static class System.Math
+public static class System.MathF
 public static class System.RangeExtensions
 public static class System.Runtime.CompilerServices.IsExternalInit
 public static class System.Runtime.CompilerServices.RuntimeFeature
 public static class System.Runtime.CompilerServices.Unsafe
 public static class System.Runtime.InteropServices.MemoryMarshal
+public static double System.Math.Clamp(double value, double min, double max)
+public static double System.Math.Max(double x, double y)
+public static double System.Math.Min(double x, double y)
+public static extern double System.Math.Abs(double value)
+public static extern double System.Math.Acos(double x)
+public static extern double System.Math.Acosh(double x)
+public static extern double System.Math.Asin(double x)
+public static extern double System.Math.Asinh(double x)
+public static extern double System.Math.Atan(double x)
+public static extern double System.Math.Atan2(double x, double y)
+public static extern double System.Math.Atanh(double x)
+public static extern double System.Math.Cbrt(double x)
+public static extern double System.Math.Ceiling(double x)
+public static extern double System.Math.CopySign(double x, double y)
+public static extern double System.Math.Cos(double x)
+public static extern double System.Math.Cosh(double x)
+public static extern double System.Math.Exp(double x)
+public static extern double System.Math.Floor(double x)
+public static extern double System.Math.FusedMultiplyAdd(double x, double y, double z)
+public static extern double System.Math.IEEERemainder(double x, double y)
+public static extern double System.Math.Log(double x)
+public static extern double System.Math.Log10(double x)
+public static extern double System.Math.Log2(double x)
+public static extern double System.Math.Pow(double x, double y)
+public static extern double System.Math.Round(double x)
+public static extern double System.Math.ScaleB(double x, int n)
+public static extern double System.Math.Sin(double x)
+public static extern double System.Math.Sinh(double x)
+public static extern double System.Math.Sqrt(double x)
+public static extern double System.Math.Tan(double x)
+public static extern double System.Math.Tanh(double x)
+public static extern double System.Math.Truncate(double x)
+public static extern float System.Math.Abs(float value)
+public static extern float System.MathF.Abs(float value)
+public static extern float System.MathF.Acos(float x)
+public static extern float System.MathF.Acosh(float x)
+public static extern float System.MathF.Asin(float x)
+public static extern float System.MathF.Asinh(float x)
+public static extern float System.MathF.Atan(float x)
+public static extern float System.MathF.Atan2(float x, float y)
+public static extern float System.MathF.Atanh(float x)
+public static extern float System.MathF.Cbrt(float x)
+public static extern float System.MathF.Ceiling(float x)
+public static extern float System.MathF.CopySign(float x, float y)
+public static extern float System.MathF.Cos(float x)
+public static extern float System.MathF.Cosh(float x)
+public static extern float System.MathF.Exp(float x)
+public static extern float System.MathF.Floor(float x)
+public static extern float System.MathF.FusedMultiplyAdd(float x, float y, float z)
+public static extern float System.MathF.IEEERemainder(float x, float y)
+public static extern float System.MathF.Log(float x)
+public static extern float System.MathF.Log10(float x)
+public static extern float System.MathF.Log2(float x)
+public static extern float System.MathF.Pow(float x, float y)
+public static extern float System.MathF.Round(float x)
+public static extern float System.MathF.ScaleB(float x, int n)
+public static extern float System.MathF.Sin(float x)
+public static extern float System.MathF.Sinh(float x)
+public static extern float System.MathF.Sqrt(float x)
+public static extern float System.MathF.Tan(float x)
+public static extern float System.MathF.Tanh(float x)
+public static extern float System.MathF.Truncate(float x)
+public static extern int System.Math.ILogB(double x)
+public static extern int System.MathF.ILogB(float x)
+public static float System.Math.Clamp(float value, float min, float max)
+public static float System.Math.Max(float x, float y)
+public static float System.Math.Min(float x, float y)
+public static float System.MathF.Max(float x, float y)
+public static float System.MathF.Min(float x, float y)
 public static int CDelta.Builtin.PointerSize { get; }
 public static int CDelta.Startup.ArgCount()
 public static int System.Diagnostics.StackTrace.Capture(System.Span<nuint> frames)
+public static int System.Math.Abs(int value)
+public static int System.Math.Clamp(int value, int min, int max)
+public static int System.Math.Max(int x, int y)
+public static int System.Math.Min(int x, int y)
+public static int System.Math.Sign(double value)
+public static int System.Math.Sign(float value)
+public static int System.Math.Sign(int value)
+public static int System.Math.Sign(long value)
+public static int System.Math.Sign(nint value)
+public static int System.Math.Sign(sbyte value)
+public static int System.Math.Sign(short value)
 public static int System.Runtime.CompilerServices.Unsafe.SizeOf<T>()
+public static long System.Math.Abs(long value)
+public static long System.Math.Clamp(long value, long min, long max)
+public static long System.Math.Max(long x, long y)
+public static long System.Math.Min(long x, long y)
+public static nint System.Math.Abs(nint value)
+public static nint System.Math.Clamp(nint value, nint min, nint max)
+public static nint System.Math.Max(nint x, nint y)
+public static nint System.Math.Min(nint x, nint y)
+public static nuint System.Math.Clamp(nuint value, nuint min, nuint max)
+public static nuint System.Math.Max(nuint x, nuint y)
+public static nuint System.Math.Min(nuint x, nuint y)
 public static ref T System.Runtime.CompilerServices.Unsafe.Add<T>(ref T source, int elementOffset)
 public static ref T System.Runtime.CompilerServices.Unsafe.AsRef<T>(scoped ref readonly T source)
 public static ref T System.Runtime.CompilerServices.Unsafe.AsRef<T>(void* source)
 public static ref T System.Runtime.CompilerServices.Unsafe.NullRef<T>()
 public static ref TTo System.Runtime.CompilerServices.Unsafe.As<TFrom, TTo>(ref TFrom source)
+public static sbyte System.Math.Abs(sbyte value)
+public static sbyte System.Math.Clamp(sbyte value, sbyte min, sbyte max)
+public static sbyte System.Math.Max(sbyte x, sbyte y)
+public static sbyte System.Math.Min(sbyte x, sbyte y)
+public static short System.Math.Abs(short value)
+public static short System.Math.Clamp(short value, short min, short max)
+public static short System.Math.Max(short x, short y)
+public static short System.Math.Min(short x, short y)
 public static string.implicit operator System.ReadOnlySpan<byte>(string value)
 public static string.implicit operator byte*(string value)
+public static uint System.Math.Clamp(uint value, uint min, uint max)
+public static uint System.Math.Max(uint x, uint y)
+public static uint System.Math.Min(uint x, uint y)
 public static ulong CDelta.CTableMask.Of<T, TInterface>() where T : struct
+public static ulong System.Math.Clamp(ulong value, ulong min, ulong max)
+public static ulong System.Math.Max(ulong x, ulong y)
+public static ulong System.Math.Min(ulong x, ulong y)
+public static ushort System.Math.Clamp(ushort value, ushort min, ushort max)
+public static ushort System.Math.Max(ushort x, ushort y)
+public static ushort System.Math.Min(ushort x, ushort y)
 public static void CDelta.Intrinsics.CompileError(System.ReadOnlySpan<byte> message)
 public static void CDelta.Intrinsics.CompileError(System.ReadOnlySpan<byte> message, CDelta.SourceLocation location)
 public static void CDelta.Intrinsics.Comptime(System.Action block)

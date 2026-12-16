@@ -1797,6 +1797,11 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
             return null;
         }
 
+        if (IsMathMember(target))
+        {
+            return LowerMath(invocation, target, span);
+        }
+
         if (target.ContainingType.ToDisplayString() == "System.Runtime.CompilerServices.Unsafe" && LowerUnsafe(invocation, target, span) is { } raw)
         {
             return raw;
