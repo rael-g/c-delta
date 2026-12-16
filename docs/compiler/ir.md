@@ -641,7 +641,7 @@ term        = ( "goto" bref
               | "unreachable" ("default" | "trap" | "assume")
               | "panic" operand ) span NL
 ckind       = "bounds" | "null" | "optional" | "result.value" | "result.error" | "enum"
-            | "align" | "divzero" | "overlap"
+            | "align" | "divzero" | "overlap" | "argument"
 
 place       = base {"." "field" "(" int ")" | "[" operand "]" | "." "payload" "(" int ")"}
 base        = lref | "global" ref [targs] | "(" "*" lref ")"
@@ -789,7 +789,7 @@ In a C header an annotation is a doc tag: `@param[out]` and `@param[in,out]` giv
 for a parameter as `@ann param: name(arguments)`, with the name written without `ann.`. A field
 takes its tags in its own comment. An annotation manifest is a text file `<name>.ann` beside the
 project, one declaration per line: its IR key, a `.` and a parameter or field name, or the position
-of a parameter with no name, when the annotation is theirs, then one or more annotations written
+of a parameter, named or not, when the annotation is theirs, then one or more annotations written
 with `ann.` and separated by spaces; `#` starts a comment. A parameter of a callback is keyed by
 the key of the function pointer, a `.` and the callback parameter's name or position, as
 `sqlite3_exec.callback.2`; one of a function pointer typedef by the typedef, a `.` and the

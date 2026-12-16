@@ -13,7 +13,7 @@ A projection reads declarations, their types and their annotations
 | Analysis | Result |
 |---|---|
 | owners | every struct or opaque type a pointer to which is `ann.owned` somewhere (a return, an `ann.out` parameter, a field), with its `release` function; and every struct with `ann.owner` |
-| receivers | for each function, the owner whose pointer is its first parameter, unless the options make it `free` |
+| receivers | for each function, the owner that its first parameter pointing to an owner points to, wherever that parameter stands, unless the options make it `free` |
 | shape | for each function: `status` when it has `ann.status`, directly or through its return's enum; the `ann.out` parameters it answers through; its sequences, texts, callbacks and enumerations |
 | status types | for each `ann.status`, the members that are successes and those that are errors |
 | names | the projected name of every declaration, member, parameter and field, from the options |
@@ -50,7 +50,7 @@ it is bound, checked and lowered with the package.
 | integer constant | `public const` of `Api` with the C value and type |
 | enum | an enum with the same underlying type; a member drops the prefixes, then the words that repeat the enum's C name at its start (`VK_FORMAT_R8_UNORM` of `VkFormat` is `R8Unorm`) |
 | enum with `ann.flags` | the same, with `[Flags]` |
-| owner | `public struct <Name> { public <raw>* Handle; public void Dispose(); }`; `Dispose` calls `release` with `Handle`, and `default` for its other parameters, when it is not null and sets it to null; when `release` has a status, the struct also has `Close()`, which returns its `Result`, and `Dispose` discards it; `release` itself is not projected as a method |
+| owner | `public struct <Name> : IDisposable { public <raw>* Handle; public void Dispose(); }`, so `using` ends it; `Dispose` calls `release` with `Handle`, and `default` for its other parameters, when it is not null and sets it to null; when `release` has a status, the struct also has `Close()`, which returns its `Result`, and `Dispose` discards it; `release` itself is not projected as a method |
 | struct with `ann.owner(value, release)` | the raw struct is used, and the projection adds an extension `Dispose()` that calls the function in `release` with `value` |
 | other struct | `public struct <Name>` of the same layout ([Structs](#structs)), or the CΔ type its `type` option names, read and written in place since the two share their layout |
 | union | the raw declaration is used as it is, or the CΔ type its `type` option names |

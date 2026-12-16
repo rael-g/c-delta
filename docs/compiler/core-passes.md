@@ -247,6 +247,7 @@ The build mode and `[Safety]` overrides decide, per function, whether checks are
 | `align` | pointer casts to a type of larger alignment |
 | `divzero` | integer division and remainder, in every mode, checks on or off |
 | `overlap` | `Std.Mem.Copy` (an intrinsic of the std) |
+| `argument` | a call whose arguments the callee excludes, as `Math.Clamp` with its minimum above its maximum or `Math.Sign` of a NaN |
 
 - `unreachable` becomes `trap` with checks on and `assume` with checks off.
 

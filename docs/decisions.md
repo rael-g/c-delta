@@ -1440,6 +1440,21 @@ when `ann.optional`, checked with `Unsafe.IsNullRef` as a lookup of the std is; 
 `ref T`, or `in T` for a `const` pointer, its address passed. That the value is a `T` is the
 caller's word, as in the C call.
 
+**D304. The receiver is the first parameter that points to an owner.** A C library does not always
+put its object first: stdio takes the stream last in `fputs`, `fread` and `fwrite`. Taking only the
+first parameter as the receiver left those functions free, and a projection of stdio half methods.
+The receiver is the first parameter that points to an owner, wherever it stands; the options still
+make a function `free`.
+
+**D305. A manifest names a parameter by its position too.** Parameter names belong to a header's
+spelling: glibc writes `__stream`, another libc `stream` or nothing. A manifest that names them
+breaks on another libc, so a manifest line may key any parameter by its zero-based position, named
+or not, and a manifest meant for several headers of one interface does.
+
+**D306. An argument the callee excludes is a check of its own.** A member of the corelib or the std
+that .NET makes throw for a combination of arguments is illegal behavior. Its check is the kind
+`argument`, so the panic names the rule broken, not an index out of range.
+
 ## Process
 
 **D289. The design of a milestone is reviewed before its work starts.** Before work starts on a
