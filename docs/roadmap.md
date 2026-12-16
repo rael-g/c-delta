@@ -302,6 +302,9 @@ and pass their runtime checks, and `cdc project --check` passes against their su
   (D300, D301, D302, D303).
 - Releases: the release workflow of
   [compiler/engineering.md](compiler/engineering.md#releases) (D277).
+- The language server (D311): `cdc lsp` serves completion, hover, signature help, definitions,
+  references, rename, formatting and code actions filtered by the rules of CΔ, then CΔ sources take
+  the extension `.cdl`.
 
 Accepted when: `eng/design.sh` lists nothing of M0 to M9; the conformance suite passes on every
 provider of every tier 1 target, the toolchain differential test passes, `eng/docs.sh` passes with

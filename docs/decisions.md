@@ -1487,6 +1487,17 @@ checked as the one-file program `cdc build <file>` would build, directives inclu
 `cdc lsp` publishes every error of the build, those of C# included, since the C# language server
 binds a file with no project against the .NET libraries and knows nothing of `Std` or the corelib.
 
+**D311. A CΔ source is a `.cdl` file, and `cdc lsp` is its whole language server.** A CΔ source
+named `.cs` was opened by the C# tooling as C# of .NET: it bound a file with no project against the
+.NET libraries, called a needed `using Std;` unnecessary, and offered fixes that leave the subset or
+change its meaning, such as `readonly` on a method that mutates a field. CΔ sources take the
+extension `.cdl`; the syntax stays that of C#, and Roslyn parses and binds them as before. `cdc lsp`
+serves completion, hover, signature help, go to definition, references, rename, formatting and code
+actions, computed by Roslyn's editor services over the references of the CΔ build, so only what the
+corelib, the std and the packages declare is offered. A code action is applied in memory and the
+rules of CΔ run on the result; it is offered only when it adds no error. The server comes first, the
+extension follows, so no step leaves the editor without completion.
+
 ## Process
 
 **D289. The design of a milestone is reviewed before its work starts.** Before work starts on a
