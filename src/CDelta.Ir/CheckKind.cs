@@ -11,4 +11,5 @@ public enum CheckKind
     Align,
     DivZero,
     Overlap,
+    Argument,
 }

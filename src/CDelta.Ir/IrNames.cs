@@ -104,7 +104,8 @@ public static class IrNames
         CheckKind.Enum => "enum",
         CheckKind.Align => "align",
         CheckKind.DivZero => "divzero",
-        _ => "overlap",
+        CheckKind.Overlap => "overlap",
+        _ => "argument",
     };
 
     public static string Conv(CallConv conv) => conv switch
@@ -178,7 +179,7 @@ public static class IrNames
 
     public static CheckKind? ParseCheck(string word)
     {
-        foreach (CheckKind kind in new[] { CheckKind.Bounds, CheckKind.Null, CheckKind.Optional, CheckKind.ResultValue, CheckKind.ResultError, CheckKind.Enum, CheckKind.Align, CheckKind.DivZero, CheckKind.Overlap })
+        foreach (CheckKind kind in new[] { CheckKind.Bounds, CheckKind.Null, CheckKind.Optional, CheckKind.ResultValue, CheckKind.ResultError, CheckKind.Enum, CheckKind.Align, CheckKind.DivZero, CheckKind.Overlap, CheckKind.Argument })
         {
             if (Check(kind) == word)
             {

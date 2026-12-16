@@ -131,7 +131,7 @@ internal sealed partial class BodyLowerer
 
     private OperandId LowerClamp(TypeId type, OperandId[] values, SourceSpan span)
     {
-        _f.Check(CheckKind.Bounds, Compare(BinOp.Le, values[1], values[2], span), ClampBoundsMessage, span);
+        _f.Check(CheckKind.Argument, Compare(BinOp.Le, values[1], values[2], span), ClampBoundsMessage, span);
         OperandId capped = Choose(type, Compare(BinOp.Gt, values[0], values[2], span), values[2], values[0], span);
         return Choose(type, Compare(BinOp.Lt, values[0], values[1], span), values[1], capped, span);
     }
@@ -141,7 +141,7 @@ internal sealed partial class BodyLowerer
         TypeId result = _builder.Primitive(TypeKind.I32);
         if (isFloat)
         {
-            _f.Check(CheckKind.Bounds, Compare(BinOp.Eq, value, value, span), SignOfNaNMessage, span);
+            _f.Check(CheckKind.Argument, Compare(BinOp.Eq, value, value, span), SignOfNaNMessage, span);
         }
 
         OperandId zero = ZeroOf(type);

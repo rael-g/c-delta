@@ -27,6 +27,14 @@ public sealed class IrRoundTripTests
     }
 
     [Fact]
+    public void AnArgumentCheckHasItsOwnName()
+    {
+        Assert.Equal("argument", IrNames.Check(CheckKind.Argument));
+        Assert.Equal(CheckKind.Argument, IrNames.ParseCheck("argument"));
+        Assert.Equal(CheckKind.Overlap, IrNames.ParseCheck("overlap"));
+    }
+
+    [Fact]
     public void ParseOfPrintIsTheSameModule()
     {
         Module module = SampleModules.Arithmetic(ModuleStage.Lowered, ArithMode.Default);
