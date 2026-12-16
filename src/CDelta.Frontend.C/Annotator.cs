@@ -461,7 +461,7 @@ internal sealed class Annotator(ModuleBuilder builder, DiagnosticBag diagnostics
                 return null;
             }
 
-            bool repeats = parsed.Name == AnnotationVocabulary.Namespace + "status" && name == "success";
+            bool repeats = parsed.Name == AnnotationVocabulary.Namespace + "status" && name == "success" || parsed.Name == AnnotationVocabulary.Namespace + "context" && name == "callback";
             if (!repeats && values.Exists(v => v.Name == name))
             {
                 Report(pending, "the argument " + name + " of " + parsed.Name + " is given twice");

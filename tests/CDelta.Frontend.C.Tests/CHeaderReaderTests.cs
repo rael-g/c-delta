@@ -124,6 +124,27 @@ public sealed class CHeaderReaderTests
     }
 
     [Fact]
+    public void AFieldContextMayNameSeveralCallbacks()
+    {
+        var manifest = new AnnotationManifest("contexts.ann", "ctx_desc.user ann.context(callback: update, callback: finish, index: 1, scope: owner)\n", true);
+        var diagnostics = new DiagnosticBag();
+        CImportResult result = CHeaderReader.Read("probe", [new ImportRequest(["contexts.h"], [], [], [])], new ReadOptions(Target, [], [Path.Combine(GoldenFile.RepositoryRoot(), "tests", "CDelta.Frontend.C.Tests", "Headers")], [], [manifest]), diagnostics);
+        Assert.False(diagnostics.HasError, string.Join("\n", diagnostics.Items.Select(i => i.Code + " " + string.Join(",", i.Notes.Select(n => n.Text)))));
+        string text = IrPrinter.Print(result.Module);
+        Assert.Equal(2, text.Split("callback=").Length - 1);
+        Assert.Equal(text, IrPrinter.Print(IrParser.Parse(text).Module!));
+    }
+
+    [Fact]
+    public void RejectsARepeatedArgumentOtherThanSuccessAndCallback()
+    {
+        var manifest = new AnnotationManifest("contexts.ann", "ctx_desc.user ann.context(callback: update, index: 1, index: 2, scope: owner)\n", true);
+        var diagnostics = new DiagnosticBag();
+        CHeaderReader.Read("probe", [new ImportRequest(["contexts.h"], [], [], [])], new ReadOptions(Target, [], [Path.Combine(GoldenFile.RepositoryRoot(), "tests", "CDelta.Frontend.C.Tests", "Headers")], [], [manifest]), diagnostics);
+        Assert.Single(diagnostics.Items, item => item.Code == DiagnosticCode.CD6017);
+    }
+
+    [Fact]
     public void ReportsATableThatNamesNoFormOrMoreThanOneAsCd6017()
     {
         var manifest = new AnnotationManifest("tables.ann", "self_table ann.table\ncontext_table ann.table(self: self, context: context)\nobject_table ann.table(object: object, size: missing)\n", true);
