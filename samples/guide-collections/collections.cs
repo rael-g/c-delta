@@ -13,10 +13,7 @@ static class Program
         int most = 0;
         foreach (var entry in counts)
         {
-            if (entry.Value > most)
-            {
-                most = entry.Value;
-            }
+            most = Math.Max(most, entry.Value);
         }
 
         return most;
