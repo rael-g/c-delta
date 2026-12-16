@@ -22,18 +22,23 @@ struct Rect : IShape
 
 static class Program
 {
-    static int Describe(IShape first, IShape second)
+    static int TotalArea(ReadOnlySpan<IShape> shapes)
     {
-        return first.Area() * 100 + second.Area();
+        int total = 0;
+        foreach (IShape shape in shapes)
+        {
+            total += shape.Area();
+        }
+
+        return total;
     }
 
     static Result Main()
     {
         Square square = new() { Side = 3 };
         Rect rect = new() { Width = 2, Height = 5 };
-        IShape first = Interface<IShape>.Of(ref square);
-        IShape second = Interface<IShape>.Of(ref rect);
-        Console.WriteLine($"mixed {Describe(first, second)} {Describe(second, first)}").Try();
+        ReadOnlySpan<IShape> shapes = [Interface<IShape>.Of(ref square), Interface<IShape>.Of(ref rect)];
+        Console.WriteLine($"mixed {TotalArea(shapes)}").Try();
         return default;
     }
 }

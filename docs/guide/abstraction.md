@@ -41,9 +41,9 @@ static class Program
     static int TotalArea<T>(ReadOnlySpan<T> shapes) where T : IShape
     {
         int total = 0;
-        for (int i = 0; i < shapes.Length; i++)
+        foreach (T shape in shapes)
         {
-            total += shapes[i].Area();
+            total += shape.Area();
         }
 
         return total;
@@ -97,26 +97,32 @@ struct Rect : IShape
 
 static class Program
 {
-    static int Describe(IShape first, IShape second)
+    static int TotalArea(ReadOnlySpan<IShape> shapes)
     {
-        return first.Area() * 100 + second.Area();
+        int total = 0;
+        foreach (IShape shape in shapes)
+        {
+            total += shape.Area();
+        }
+
+        return total;
     }
 
     static Result Main()
     {
         Square square = new() { Side = 3 };
         Rect rect = new() { Width = 2, Height = 5 };
-        IShape first = Interface<IShape>.Of(ref square);
-        IShape second = Interface<IShape>.Of(ref rect);
-        Console.WriteLine($"mixed {Describe(first, second)} {Describe(second, first)}").Try();
+        ReadOnlySpan<IShape> shapes = [Interface<IShape>.Of(ref square), Interface<IShape>.Of(ref rect)];
+        Console.WriteLine($"mixed {TotalArea(shapes)}").Try();
         return default;
     }
 }
 ```
 
-`Describe` is not generic and takes any shape. The conversion is spelled out because an implicit
-conversion from a struct to an interface would be a copy to the heap in C#, and CΔ has no hidden
-allocation. This is how `IAllocator` is passed throughout the guide.
+`TotalArea` is not generic, and the span holds a square and a rectangle side by side. The
+conversion is spelled out because an implicit conversion from a struct to an interface would be a
+copy to the heap in C#, and CΔ has no hidden allocation. This is how `IAllocator` is passed
+throughout the guide.
 
 ## 3. A closed set: `[Union]`
 
@@ -154,15 +160,21 @@ static class Program
 
     static Result Main()
     {
-        Shape first = new Square { Side = 3 };
-        Shape second = new Rect { Width = 2, Height = 5 };
-        Console.WriteLine($"union {Area(first)} {Area(second)}").Try();
+        ReadOnlySpan<Shape> shapes = [new Square { Side = 3 }, new Rect { Width = 2, Height = 5 }];
+        int total = 0;
+        foreach (Shape shape in shapes)
+        {
+            total += Area(shape);
+        }
+
+        Console.WriteLine($"union {total}").Try();
         return default;
     }
 }
 ```
 
-A `Shape` is the size of the largest member plus a tag, and needs no pointer to anything. Adding a
+A `Shape` is the size of the largest member plus a tag, so the span above holds its values
+themselves and needs no pointer to anything. Adding a
 third struct to the set turns every `switch` that does not handle it into a compile error, which
 is the point of closing the set. The implementing structs must be in the same package.
 

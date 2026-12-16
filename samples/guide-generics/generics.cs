@@ -25,9 +25,9 @@ static class Program
     static int TotalArea<T>(ReadOnlySpan<T> shapes) where T : IShape
     {
         int total = 0;
-        for (int i = 0; i < shapes.Length; i++)
+        foreach (T shape in shapes)
         {
-            total += shapes[i].Area();
+            total += shape.Area();
         }
 
         return total;

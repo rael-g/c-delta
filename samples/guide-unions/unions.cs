@@ -26,9 +26,14 @@ static class Program
 
     static Result Main()
     {
-        Shape first = new Square { Side = 3 };
-        Shape second = new Rect { Width = 2, Height = 5 };
-        Console.WriteLine($"union {Area(first)} {Area(second)}").Try();
+        ReadOnlySpan<Shape> shapes = [new Square { Side = 3 }, new Rect { Width = 2, Height = 5 }];
+        int total = 0;
+        foreach (Shape shape in shapes)
+        {
+            total += Area(shape);
+        }
+
+        Console.WriteLine($"union {total}").Try();
         return default;
     }
 }
