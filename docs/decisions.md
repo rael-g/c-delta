@@ -1512,6 +1512,20 @@ the test view fed by `cdc test --list` and the events of `cdc test --json`, and 
 configuration of `cdc dap`. Both are published to the Open VSX registry as well as to the VS Code
 Marketplace, so editors built on VS Code that use Open VSX install the same extensions.
 
+**D313. What an engine needs to adopt CΔ comes before self-hosting.** KernelEngine already uses CΔ,
+but its build orchestrates the rest outside it: for each target it fetches vcpkg, writes CMake
+toolchain files and vcpkg triplets by hand for `zig cc`, separates the host's triplet from the
+target's, fetches prebuilt libraries and host tools per platform, builds its plugins into a shared
+prefix, copies assets next to the programs, and only then calls `cdc`. Until CΔ orchestrates that
+itself, the engine cannot move more of itself to it, and the arcs after M11 that would do it come
+too late, after M10 rewrites the compiler. Into M9 move: `CDelta.Composition`; the dependency
+providers with `CDelta.Vcpkg` and `CDelta.CMake`, which fetch their own tool fixed by hash; a CMake
+toolchain file written by `cdc` for any target, from which a provider derives a vcpkg triplet;
+dependencies for the host beside those for the target, for tools that run during the build;
+prebuilt libraries chosen by target; content files copied to the output, a dependency's included;
+the `Dynamic` linkage and several outputs sharing one prefix; several projects in one build; and
+C projects with `cdc cmake`. Each is designed in the build documents before it is built.
+
 ## Process
 
 **D289. The design of a milestone is reviewed before its work starts.** Before work starts on a

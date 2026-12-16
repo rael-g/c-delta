@@ -308,6 +308,23 @@ and pass their runtime checks, and `cdc project --check` passes against their su
 - Running, testing and debugging in any editor (D312): code lenses of `cdc lsp` to run, test and
   debug, `cdc dap` over `lldb-dap` and `gdb -i dap`, the `cdelta-devkit` extension beside the
   language extension `cdelta`, both on Open VSX.
+- Build orchestration for an engine (D313), each designed in the build documents first:
+  - `CDelta.Composition` ([composition.md](composition.md), D282).
+  - `PkgConfigPath` and dependency providers that add an installed prefix or write a recipe,
+    reading the toolchain from `cdc toolchain --json`; the providers `CDelta.Vcpkg` and
+    `CDelta.CMake`, each fetching its own tool fixed by hash.
+  - A CMake toolchain file written by `cdc` for any target, and the vcpkg triplet a provider
+    derives from it.
+  - Dependencies for the host beside those for the target, for tools that run during the build.
+  - Prebuilt libraries chosen by target.
+  - Content files copied to the output, a dependency's included.
+  - The linkage `Dynamic`, and several outputs sharing one prefix.
+  - Several projects in one build.
+  - C projects (D186): the entry point at the C `main`, `CHeader`, the export header in the
+    package's own C sources, and `cdc cmake` with `cdelta_add_library`.
+  - Done when a test project shaped as an engine (a vcpkg port, a CMake library, a prebuilt library
+    and a host tool, a plugin loaded at run time, assets) builds for Linux and Windows through `cdc`
+    with no toolchain file or triplet written by hand.
 
 Accepted when: `eng/design.sh` lists nothing of M0 to M9; the conformance suite passes on every
 provider of every tier 1 target, the toolchain differential test passes, `eng/docs.sh` passes with
@@ -396,23 +413,10 @@ Accepted when: each module ships with its tests passing in all modes.
 ### Dependencies
 
 - `CConfigHeader` and `CD0012`.
-- The linkage `Dynamic`, with shared libraries found outside the system's directories copied next
-  to the output.
 - `cdc deps` and `cdc recipe`.
-- `PkgConfigPath` and dependency providers that add an installed prefix or write a recipe,
-  reading the toolchain from `cdc toolchain --json`.
 
 Accepted when: a dependency built with a config header links statically and dynamically from the
-same reference; a provider package in the tests adds an installed prefix, and another writes a
-recipe for a library with a `CMakeLists.txt`.
-
-### C projects
-
-- C projects (D186): the entry point at the C `main`, `CHeader`, the export header in the
-  package's own C sources, and `cdc cmake` with `cdelta_add_library`.
-
-Accepted when: the `cmake` end to end case links a CΔ library into a CMake project through
-`cdelta_add_library`, and builds a C project by `cdc` with one of its files rewritten in CΔ.
+same reference.
 
 ### File-based programs
 
