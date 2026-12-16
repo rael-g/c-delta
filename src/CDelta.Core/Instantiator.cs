@@ -761,8 +761,15 @@ public sealed partial class Instantiator
         else
         {
             impl = _source.Impls[rvalue.Aux];
-            bindings = [];
-            key = Impls().First(pair => pair.Value.Key == impl.Key).Key;
+            if (HasParam(impl.Type))
+            {
+                impl = FindImpl(_remap.Type(impl.Type), _source.Types[impl.Interface.Index], out bindings, out key);
+            }
+            else
+            {
+                bindings = [];
+                key = Impls().First(pair => pair.Value.Key == impl.Key).Key;
+            }
         }
 
         return ReachFound(impl, bindings, key);
