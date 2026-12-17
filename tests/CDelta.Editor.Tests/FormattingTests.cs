@@ -158,7 +158,7 @@ public sealed class FormattingTests : IDisposable
     {
         string path = Write("Program.cs", Messy);
 
-        Assert.Empty(FormattingHandler.OnType(Workspace(path, Messy).Find(path), Params(path, "a", 0, 1))!.AsArray());
+        Assert.Empty(FormattingHandler.OnType(Workspace(path, Messy).Find(path), Params(path, "a", 4, 11))!.AsArray());
     }
 
     [Fact]
