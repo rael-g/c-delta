@@ -32,7 +32,7 @@ internal sealed class EditorClient : IDisposable
         _log = log;
     }
 
-    /// <summary>Where the program is: next to <c>cdc</c>, or in the build output of a development tree.</summary>
+    /// <summary>Where the program is: in the <c>editor</c> directory of the package, next to <c>cdc</c>, or in the build output of a development tree.</summary>
     public static (string File, string? Host)? Locate(Func<string, string?> environment, string baseDirectory)
     {
         if (environment(OverrideVariable) is { Length: > 0 } chosen)
@@ -48,7 +48,7 @@ internal sealed class EditorClient : IDisposable
         }
 
         string executable = OperatingSystem.IsWindows() ? ProgramName + ".exe" : ProgramName;
-        foreach (string directory in new[] { baseDirectory, Path.Combine(baseDirectory, PackagedDirectory) })
+        foreach (string directory in new[] { Path.Combine(baseDirectory, PackagedDirectory), baseDirectory })
         {
             string beside = Path.Combine(directory, executable);
             if (File.Exists(beside))
