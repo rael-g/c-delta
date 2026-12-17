@@ -48,6 +48,11 @@ internal static class Program
             return ToolchainCommand.Run(new ProcessRunner(), args[1..]);
         }
 
+        if (args is ["fmt", ..])
+        {
+            return FormatCommand.Run(args[1..], Directory.GetCurrentDirectory());
+        }
+
         if (args is ["lsp"])
         {
             return new LanguageServer(new ProcessRunner(), Console.OpenStandardInput(), Console.OpenStandardOutput()).Run();

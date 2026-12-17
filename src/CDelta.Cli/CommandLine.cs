@@ -27,6 +27,7 @@ internal sealed record CommandLine(
         + "       cdc symbolize [report] --output dir\n"
         + "       cdc generate [project]\n"
         + "       cdc project [project] --surface | --check\n"
+        + "       cdc fmt [paths] [--check]\n"
         + "       cdc lsp\n"
         + "       cdc cimport [project]\n"
         + "       cdc refasm [project] [-o file]\n"

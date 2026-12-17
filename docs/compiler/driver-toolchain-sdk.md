@@ -18,7 +18,7 @@
 | `cdc fetch [project]` | download into the cache every `SourceReference` of the build whose hash is not there, verifying it; `cdc build` fetches what is missing too |
 | `cdc ir [project] --stage lowered or instantiated or final` | print the IR |
 | `cdc cache [clean]` | print one line per cache, `<user or project> <cache>: <size>`, with `(kept)` after fetched sources, or empty every cache but fetched sources and print them again; the project caches are those of the project file in the current directory, wherever D320 puts them (D319) |
-| `cdc fmt [paths] [--check]` | format sources with Roslyn's formatter and the one CΔ style |
+| `cdc fmt [paths] [--check]` | format the `.cs` and `.cdl` files of the paths, the current directory by default, with the formatter of `cdelta-editor` under the `.editorconfig` of each file, the text `cdc lsp` formats a whole document to; print each file it changes, or with `--check` change none and exit `1` when any would change |
 | `cdc fix --edition <n> [project]` | move a package to edition `n`, applying the code fixes of every rule that changed, and set `CDeltaEdition` |
 | `cdc init [--lib] [--from file.cs]` | create a project; with `--from`, one whose project file holds the directives of a [file-based program](#file-based-programs), which are removed from the file |
 | `cdc targets` | list supported targets and their tiers |
@@ -487,7 +487,9 @@ with `code --extensionDevelopmentPath=editors/vscode`.
 The editor services are Roslyn's (D315): completion, hover, signature help, definitions,
 references, rename, formatting and code actions run in `cdelta-editor`, a .NET program that
 `cdc lsp` starts and that ships self-contained with the compiler, so neither building nor editing
-needs .NET installed. A code action is offered only when the rules of CΔ find no new error in its
+needs .NET installed. Formatting, of a document, a range or what is typed at `}`, `;` and a new line,
+is Roslyn's formatter with the options of the `.editorconfig` files above the file, as `dotnet format`
+reads them. A code action is offered only when the rules of CΔ find no new error in its
 result, and `cdelta-editor` adds the fix of each `CD` diagnostic.
 
 `samples/` includes a VS Code launch configuration for LLDB.

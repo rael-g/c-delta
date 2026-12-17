@@ -9,6 +9,9 @@ internal sealed class LanguageServer(IProcessRunner runner, Stream input, Stream
     private const string CompletionTrigger = ".";
     private const string SignatureTrigger = "(";
     private const string SignatureRetrigger = ",";
+    private const string FormattingFirstTrigger = "}";
+    private const string FormattingSemicolonTrigger = ";";
+    private const string FormattingNewlineTrigger = "\n";
     private const int RequestRefused = -32803;
     private const int FullSynchronization = 1;
     private const int UnknownMethod = -32601;
@@ -47,6 +50,13 @@ internal sealed class LanguageServer(IProcessRunner runner, Stream input, Stream
                             ["referencesProvider"] = true,
                             ["documentHighlightProvider"] = true,
                             ["renameProvider"] = new JsonObject { ["prepareProvider"] = true },
+                            ["documentFormattingProvider"] = true,
+                            ["documentRangeFormattingProvider"] = true,
+                            ["documentOnTypeFormattingProvider"] = new JsonObject
+                            {
+                                ["firstTriggerCharacter"] = FormattingFirstTrigger,
+                                ["moreTriggerCharacter"] = new JsonArray(FormattingSemicolonTrigger, FormattingNewlineTrigger),
+                            },
                         },
                         ["serverInfo"] = new JsonObject { ["name"] = Source },
                     });
@@ -60,7 +70,8 @@ internal sealed class LanguageServer(IProcessRunner runner, Stream input, Stream
                     return _shutDown ? 0 : 1;
                 case "textDocument/completion" or "textDocument/hover" or "textDocument/signatureHelp"
                     or "textDocument/definition" or "textDocument/typeDefinition" or "textDocument/references"
-                    or "textDocument/documentHighlight":
+                    or "textDocument/documentHighlight" or "textDocument/formatting" or "textDocument/rangeFormatting"
+                    or "textDocument/onTypeFormatting":
                     Reply(id, Forward(method, parameters!, out _));
                     break;
                 case "textDocument/prepareRename" or "textDocument/rename":
