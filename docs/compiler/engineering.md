@@ -361,7 +361,8 @@ one with a pre-release part, such as `v0.2.0-rc.1`, is a pre-release. The workfl
 3. the end to end case `release`, which installs the tool from those packages, checks that
    `cdelta-editor` is there self-contained beside `cdc` with the corelib documentation, that
    `cdc lsp` of the installed tool answers a completion request through it, and builds and runs a
-   project made by `cdc init` with them;
+   project made by `cdc init` with them; the editor checks run when `CDELTA_PACKAGES` names the
+   packages, as the workflow does, since the packages of a development build carry no editor;
 4. the release notes, written from the Conventional Commits since the previous tag by `git-cliff`
    with `cliff.toml`, grouped by type;
 5. a GitHub release of the tag with the packages, their provenance attestation and the notes,
