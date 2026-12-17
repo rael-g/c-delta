@@ -496,7 +496,10 @@ action is offered only when every error found was there before, so `readonly` on
 writes an array field, a conversion to a query or a generated class are not. An action that edits
 a file outside the package, adds or removes a file, or asks for options is not offered. The list
 carries no edit; `codeAction/resolve` returns it, for the text the list was made for. `cdelta-editor`
-adds the fix of a `CD` diagnostic where one change fixes it.
+adds the fix of a `CD` diagnostic where one change fixes it: `CD2014` becomes `Mem.Copy` into the
+field when the right side is an array of the same constant length, and `CD1028` takes
+`ReadOnlySpan<T>`. The other `CD` diagnostics have several fixes or none that keeps the meaning of
+the code, so they have no fix of their own.
 
 `samples/` includes a VS Code launch configuration for LLDB.
 

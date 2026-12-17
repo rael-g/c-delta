@@ -25,7 +25,7 @@ internal static class EditorHost
 
     public static MefHostServices Services { get; } = MefHostServices.Create(_container);
 
-    public static IReadOnlyList<CodeFixProvider> Fixes { get; } = Create<CodeFixProvider>();
+    public static IReadOnlyList<CodeFixProvider> Fixes { get; } = [.. Create<CodeFixProvider>(), new ArrayFieldCopyFix(), new ParamsSpanFix()];
 
     public static IReadOnlyList<CodeRefactoringProvider> Refactorings { get; } = Create<CodeRefactoringProvider>();
 
