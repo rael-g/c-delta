@@ -1601,6 +1601,12 @@ variable `CDELTA_CACHE_DIR` does the same for a build with no project.
 visibilities of a field, but `file` applies only to a type, and Roslyn refuses it on a member. A
 field private to its file is a field of a `file` type.
 
+**D322. A CΔ source is a `.csz` file.** D311 named CΔ sources `.cdl`, an extension already taken by
+the text form of netCDF and by languages that describe circuits, so an editor or a file manager may
+claim it. `.csz` keeps `cs`, which says the syntax is that of C#, is not matched by the `*.cs`
+patterns of the .NET tools, and names no known format. Everything D311 says of `.cdl` holds for
+`.csz`.
+
 ## Process
 
 **D289. The design of a milestone is reviewed before its work starts.** Before work starts on a
