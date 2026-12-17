@@ -12,6 +12,7 @@ internal sealed class EditorServer(Stream input, Stream output)
     private readonly LanguageChannel _channel = new(input, output);
     private readonly Dictionary<string, EditorWorkspace> _workspaces = new(StringComparer.Ordinal);
     private readonly CompletionHandler _completion = new();
+    private readonly CodeActionHandler _actions = new();
     private bool _shutDown;
 
     public int Run()
@@ -105,6 +106,12 @@ internal sealed class EditorServer(Stream input, Stream output)
                 break;
             case FormatMessage.Method:
                 Reply(id, FormatMessage.Result(SourceFormatter.Format(FormatMessage.Path(parameters!), FormatMessage.Text(parameters!))));
+                break;
+            case "textDocument/codeAction":
+                Reply(id, _actions.List(Find(parameters!), parameters!));
+                break;
+            case "codeAction/resolve":
+                Reply(id, _actions.Resolve(Find(parameters!), parameters!));
                 break;
             case "textDocument/formatting":
                 Reply(id, FormattingHandler.Document(Find(parameters!)));

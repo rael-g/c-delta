@@ -489,8 +489,14 @@ references, rename, formatting and code actions run in `cdelta-editor`, a .NET p
 `cdc lsp` starts and that ships self-contained with the compiler, so neither building nor editing
 needs .NET installed. Formatting, of a document, a range or what is typed at `}`, `;` and a new line,
 is Roslyn's formatter with the options of the `.editorconfig` files above the file, as `dotnet format`
-reads them. A code action is offered only when the rules of CΔ find no new error in its
-result, and `cdelta-editor` adds the fix of each `CD` diagnostic.
+reads them. The code actions are Roslyn's code fixes and refactorings of C#, for the diagnostics and
+the selection of the request. Each is applied in memory and the errors `cdc build` reports, the
+compiler's, the subset analyzer's and the stored-array filters', are computed on the result: the
+action is offered only when every error found was there before, so `readonly` on a member that
+writes an array field, a conversion to a query or a generated class are not. An action that edits
+a file outside the package, adds or removes a file, or asks for options is not offered. The list
+carries no edit; `codeAction/resolve` returns it, for the text the list was made for. `cdelta-editor`
+adds the fix of a `CD` diagnostic where one change fixes it.
 
 `samples/` includes a VS Code launch configuration for LLDB.
 

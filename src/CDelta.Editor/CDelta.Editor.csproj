@@ -16,6 +16,7 @@
   <ItemGroup>
     <ProjectReference Include="..\CDelta.Editor.Protocol\CDelta.Editor.Protocol.csproj" />
     <ProjectReference Include="..\CDelta.Frontend.CSharp\CDelta.Frontend.CSharp.csproj" />
+    <ProjectReference Include="..\CDelta.Frontend.CSharp.Rules\CDelta.Frontend.CSharp.Rules.csproj" />
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Workspaces" />
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Features" />
   </ItemGroup>
