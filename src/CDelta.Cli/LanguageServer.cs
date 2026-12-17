@@ -9,6 +9,8 @@ internal sealed class LanguageServer(IProcessRunner runner, Stream input, Stream
     private const string CompletionTrigger = ".";
     private const string SignatureTrigger = "(";
     private const string SignatureRetrigger = ",";
+    private const string QuickFixKind = "quickfix";
+    private const string RefactorKind = "refactor";
     private const string FormattingFirstTrigger = "}";
     private const string FormattingSemicolonTrigger = ";";
     private const string FormattingNewlineTrigger = "\n";
@@ -50,6 +52,11 @@ internal sealed class LanguageServer(IProcessRunner runner, Stream input, Stream
                             ["referencesProvider"] = true,
                             ["documentHighlightProvider"] = true,
                             ["renameProvider"] = new JsonObject { ["prepareProvider"] = true },
+                            ["codeActionProvider"] = new JsonObject
+                            {
+                                ["codeActionKinds"] = new JsonArray(QuickFixKind, RefactorKind),
+                                ["resolveProvider"] = true,
+                            },
                             ["documentFormattingProvider"] = true,
                             ["documentRangeFormattingProvider"] = true,
                             ["documentOnTypeFormattingProvider"] = new JsonObject
@@ -71,8 +78,23 @@ internal sealed class LanguageServer(IProcessRunner runner, Stream input, Stream
                 case "textDocument/completion" or "textDocument/hover" or "textDocument/signatureHelp"
                     or "textDocument/definition" or "textDocument/typeDefinition" or "textDocument/references"
                     or "textDocument/documentHighlight" or "textDocument/formatting" or "textDocument/rangeFormatting"
-                    or "textDocument/onTypeFormatting":
+                    or "textDocument/onTypeFormatting" or "textDocument/codeAction":
                     Reply(id, Forward(method, parameters!, out _));
+                    break;
+                case "codeAction/resolve":
+                    JsonNode action = parameters!.DeepClone();
+                    action["textDocument"] = new JsonObject { ["uri"] = parameters["data"]?["uri"]?.DeepClone() };
+                    string? declined = null;
+                    JsonNode? resolvedAction = parameters["data"]?["uri"] is null ? null : Forward(method, action, out declined);
+                    if (declined is null)
+                    {
+                        Reply(id, resolvedAction ?? parameters.DeepClone());
+                    }
+                    else
+                    {
+                        Refuse(id, declined);
+                    }
+
                     break;
                 case "textDocument/prepareRename" or "textDocument/rename":
                     JsonNode? renamed = Forward(method, parameters!, out string? refusal);
@@ -82,7 +104,7 @@ internal sealed class LanguageServer(IProcessRunner runner, Stream input, Stream
                     }
                     else
                     {
-                        _channel.Write(new JsonObject { ["id"] = id, ["error"] = new JsonObject { ["code"] = RequestRefused, ["message"] = refusal } });
+                        Refuse(id, refusal);
                     }
 
                     break;
@@ -141,6 +163,9 @@ internal sealed class LanguageServer(IProcessRunner runner, Stream input, Stream
     }
 
     private static string PathOf(JsonNode parameters) => new Uri(parameters["textDocument"]!["uri"]!.GetValue<string>()).LocalPath;
+
+    private void Refuse(JsonNode? id, string message) =>
+        _channel.Write(new JsonObject { ["id"] = id, ["error"] = new JsonObject { ["code"] = RequestRefused, ["message"] = message } });
 
     private void Reply(JsonNode? id, JsonNode? result) => _channel.Write(new JsonObject { ["id"] = id, ["result"] = result });
 

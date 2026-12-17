@@ -19,12 +19,13 @@ internal sealed class CodeActionHandler
     private const string NothingToAct = "The document is not part of the package.";
     private const string UnknownAction = "There is no such code action.";
     private const string AnalyzerFailure = "AD0001";
+    private const int RememberedOffers = 512;
     private const int ErrorSeverity = 1;
     private const int WarningSeverity = 2;
     private const int InformationSeverity = 3;
     private const int HintSeverity = 4;
 
-    private readonly Dictionary<string, Offer> _offers = new(StringComparer.Ordinal);
+    private readonly OrderedDictionary<string, Offer> _offers = new(StringComparer.Ordinal);
     private readonly List<string> _refused = [];
 
     private sealed record Offer(string Path, string Text, JsonObject Changes);
@@ -47,7 +48,6 @@ internal sealed class CodeActionHandler
         var span = TextSpan.FromBounds(Math.Min(start, end), Math.Max(start, end));
         string[] only = [.. (parameters["context"]?["only"]?.AsArray() ?? []).Select(kind => kind!.GetValue<string>())];
 
-        _offers.Clear();
         _refused.Clear();
         ImmutableArray<string> before = CdRules.Errors(document.Project);
         var listed = new JsonArray();
@@ -71,11 +71,16 @@ internal sealed class CodeActionHandler
 
             string id = Guid.NewGuid().ToString("N");
             _offers[id] = new Offer(document.FilePath!, text.ToString(), changes);
+            while (_offers.Count > RememberedOffers)
+            {
+                _offers.RemoveAt(0);
+            }
+
             var item = new JsonObject
             {
                 ["title"] = candidate.Title,
                 ["kind"] = candidate.Kind,
-                ["data"] = new JsonObject { ["id"] = id },
+                ["data"] = new JsonObject { ["id"] = id, ["uri"] = new Uri(document.FilePath!).AbsoluteUri },
             };
             if (candidate.Diagnostic is { } diagnostic)
             {
@@ -101,7 +106,9 @@ internal sealed class CodeActionHandler
             throw new RequestRefusedException(Stale);
         }
 
-        JsonNode resolved = parameters.DeepClone();
+        JsonObject resolved = parameters.DeepClone().AsObject();
+        resolved.Remove("textDocument");
+        resolved.Remove("workspace");
         resolved["edit"] = new JsonObject { ["changes"] = offer.Changes.DeepClone() };
         return resolved;
     }

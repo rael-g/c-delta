@@ -20,6 +20,9 @@ const signatureParameterLabelPair = 2;
 const invokedTrigger = 1;
 const characterTrigger = 2;
 const protocolKindBase = 1;
+const typingFirstTrigger = "}";
+const typingMoreTriggers = [";", "\n"];
+const quickFixKind = "quickfix";
 
 let server;
 
@@ -116,6 +119,12 @@ function start(context) {
     vscode.languages.registerReferenceProvider(sourceSelector, referenceProvider(request)),
     vscode.languages.registerDocumentHighlightProvider(sourceSelector, highlightProvider(request)),
     vscode.languages.registerRenameProvider(sourceSelector, renameProvider(request)),
+    vscode.languages.registerDocumentFormattingEditProvider(sourceSelector, formattingProvider(request)),
+    vscode.languages.registerDocumentRangeFormattingEditProvider(sourceSelector, rangeFormattingProvider(request)),
+    vscode.languages.registerOnTypeFormattingEditProvider(sourceSelector, typingProvider(request), typingFirstTrigger, ...typingMoreTriggers),
+    vscode.languages.registerCodeActionsProvider(sourceSelector, codeActionProvider(request), {
+      providedCodeActionKinds: [vscode.CodeActionKind.QuickFix, vscode.CodeActionKind.Refactor],
+    }),
     vscode.workspace.onDidOpenTextDocument(opened),
     vscode.workspace.onDidChangeTextDocument((change) => {
       if (isSource(change.document) && change.contentChanges.length > 0) {
@@ -291,6 +300,87 @@ function renameProvider(request) {
       }
 
       return edit;
+    },
+  };
+}
+
+function formattingOptions(options) {
+  return { tabSize: options.tabSize, insertSpaces: options.insertSpaces };
+}
+
+function editsOf(result) {
+  return result ? result.map((edit) => new vscode.TextEdit(rangeOf(edit.range), edit.newText)) : undefined;
+}
+
+function formattingProvider(request) {
+  return {
+    async provideDocumentFormattingEdits(document, options) {
+      return editsOf(await request("textDocument/formatting", { textDocument: { uri: document.uri.toString() }, options: formattingOptions(options) }));
+    },
+  };
+}
+
+function rangeFormattingProvider(request) {
+  return {
+    async provideDocumentRangeFormattingEdits(document, range, options) {
+      return editsOf(
+        await request("textDocument/rangeFormatting", {
+          textDocument: { uri: document.uri.toString() },
+          range: { start: { line: range.start.line, character: range.start.character }, end: { line: range.end.line, character: range.end.character } },
+          options: formattingOptions(options),
+        }),
+      );
+    },
+  };
+}
+
+function typingProvider(request) {
+  return {
+    async provideOnTypeFormattingEdits(document, position, character, options) {
+      return editsOf(await request("textDocument/onTypeFormatting", { ...positionParams(document, position), ch: character, options: formattingOptions(options) }));
+    },
+  };
+}
+
+function protocolDiagnostic(diagnostic) {
+  return {
+    range: { start: { line: diagnostic.range.start.line, character: diagnostic.range.start.character }, end: { line: diagnostic.range.end.line, character: diagnostic.range.end.character } },
+    message: diagnostic.message,
+    code: diagnostic.code,
+    source: diagnostic.source,
+  };
+}
+
+function codeActionProvider(request) {
+  return {
+    async provideCodeActions(document, range, context) {
+      const result = await request("textDocument/codeAction", {
+        textDocument: { uri: document.uri.toString() },
+        range: { start: { line: range.start.line, character: range.start.character }, end: { line: range.end.line, character: range.end.character } },
+        context: { diagnostics: context.diagnostics.map(protocolDiagnostic), only: context.only ? [context.only.value] : undefined },
+      });
+      if (!result) {
+        return undefined;
+      }
+
+      return result.map((entry) => {
+        const kind = entry.kind === quickFixKind ? vscode.CodeActionKind.QuickFix : vscode.CodeActionKind.Refactor;
+        const action = new vscode.CodeAction(entry.title, kind);
+        action.entry = entry;
+        return action;
+      });
+    },
+    async resolveCodeAction(action) {
+      const resolved = await request("codeAction/resolve", action.entry, true);
+      const edit = new vscode.WorkspaceEdit();
+      for (const [uri, edits] of Object.entries(resolved && resolved.edit ? resolved.edit.changes : {})) {
+        for (const change of edits) {
+          edit.replace(vscode.Uri.parse(uri), rangeOf(change.range), change.newText);
+        }
+      }
+
+      action.edit = edit;
+      return action;
     },
   };
 }
