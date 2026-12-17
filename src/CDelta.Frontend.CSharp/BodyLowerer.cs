@@ -1797,7 +1797,10 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
             case IFieldReferenceOperation field when !TypeMapper.IsTypeInfo(field.Field.ContainingType):
                 PlaceId owner = PlaceOf(field.Instance!);
                 int index = frontend.Types.FieldIndex((INamedTypeSymbol)field.Field.ContainingType, field.Field);
-                return _f.Project(owner, ProjectionKind.Field, index);
+                PlaceId stored = _f.Project(owner, ProjectionKind.Field, index);
+                return field.Field.RefKind == RefKind.None
+                    ? stored
+                    : _f.DerefPlace(Spill(_f.Copy(stored), SpanOf(field)));
             case IOperation { Kind: OperationKind.None } when target.Syntax.IsKind(SyntaxKind.PointerIndirectionExpression)
                 || target.Syntax.Parent?.IsKind(SyntaxKind.PointerMemberAccessExpression) == true:
                 return _f.DerefPlace(PointerLocal(target.ChildOperations.First()));
@@ -3804,20 +3807,25 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
     private OperandId LowerRefAssignment(ISimpleAssignmentOperation assignment)
     {
         SourceSpan span = SpanOf(assignment);
-        LocalId target = assignment.Target switch
+        PlaceId target = assignment.Target switch
         {
-            ILocalReferenceOperation local => LocalOf(local.Local, span),
-            IParameterReferenceOperation parameter => _locals[parameter.Parameter],
+            ILocalReferenceOperation local => _f.LocalPlace(LocalOf(local.Local, span)),
+            IParameterReferenceOperation parameter => _f.LocalPlace(_locals[parameter.Parameter]),
+            IFieldReferenceOperation { Field.IsStatic: false } field => _f.Project(
+                PlaceOf(field.Instance!),
+                ProjectionKind.Field,
+                frontend.Types.FieldIndex((INamedTypeSymbol)field.Field.ContainingType, field.Field)),
             _ => throw new UnsupportedConstructException("a ref assignment target is not supported yet", assignment.Syntax.GetLocation()),
         };
         PlaceId source = PlaceOf(assignment.Value);
-        bool mutable = assignment.Target is ILocalReferenceOperation { Local.RefKind: RefKind.Ref } or IParameterReferenceOperation { Parameter.RefKind: RefKind.Ref };
+        bool mutable = assignment.Target is ILocalReferenceOperation { Local.RefKind: RefKind.Ref } or IParameterReferenceOperation { Parameter.RefKind: RefKind.Ref }
+            or IFieldReferenceOperation { Field.RefKind: RefKind.Ref };
         TypeId stored = IrTyper.OfPlace(_module, _body, source);
         TypeFlags flags = mutable ? TypeFlags.None : TypeFlags.Const;
         OperandId address = Emit(_builder.Pointer(stored, flags), _f.Addr(source, mutable), span);
         TypeId viewed = ViewOf(assignment.Value, source);
-        _f.Assign(_f.LocalPlace(target), _f.Use(viewed == stored ? address : Reconciled(address, _builder.Pointer(viewed, flags), span)), span);
-        return _f.Copy(_f.LocalPlace(target));
+        _f.Assign(target, _f.Use(viewed == stored ? address : Reconciled(address, _builder.Pointer(viewed, flags), span)), span);
+        return _f.Copy(target);
     }
 
     private OperandId Zero(TypeId type, SourceSpan span) => _f.Const(ZeroConstant(type));

@@ -795,7 +795,7 @@ internal sealed partial class TypeMapper(ModuleBuilder builder, Func<Location, S
         }
         else
         {
-            type = Map(field.Type, location);
+            type = ReferenceType(Map(field.Type, location), field.RefKind);
         }
 
         int width = FieldDecl.NoBits;

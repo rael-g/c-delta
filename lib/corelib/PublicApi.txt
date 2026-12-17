@@ -168,6 +168,7 @@ public System.Action<in T1, in T2, in T3>.Action(object object, System.IntPtr me
 public System.Action<in T1, in T2>.Action(object object, System.IntPtr method)
 public System.Action<in T>.Action(object object, System.IntPtr method)
 public System.AttributeUsageAttribute.AttributeUsageAttribute(System.AttributeTargets validOn)
+public System.Diagnostics.CodeAnalysis.SetsRequiredMembersAttribute.SetsRequiredMembersAttribute()
 public System.Diagnostics.CodeAnalysis.UnscopedRefAttribute.UnscopedRefAttribute()
 public System.Diagnostics.StackTraceHiddenAttribute.StackTraceHiddenAttribute()
 public System.Exception.Exception()
@@ -216,11 +217,13 @@ public System.Runtime.CompilerServices.CallConvSuppressGCTransition.CallConvSupp
 public System.Runtime.CompilerServices.CallConvThiscall.CallConvThiscall()
 public System.Runtime.CompilerServices.CallerFilePathAttribute.CallerFilePathAttribute()
 public System.Runtime.CompilerServices.CallerLineNumberAttribute.CallerLineNumberAttribute()
+public System.Runtime.CompilerServices.CompilerFeatureRequiredAttribute.CompilerFeatureRequiredAttribute(string featureName)
 public System.Runtime.CompilerServices.ExtensionAttribute.ExtensionAttribute()
 public System.Runtime.CompilerServices.InlineArrayAttribute.InlineArrayAttribute(int length)
 public System.Runtime.CompilerServices.InterpolatedStringHandlerArgumentAttribute.InterpolatedStringHandlerArgumentAttribute(params string[] arguments)
 public System.Runtime.CompilerServices.InterpolatedStringHandlerArgumentAttribute.InterpolatedStringHandlerArgumentAttribute(string argument)
 public System.Runtime.CompilerServices.InterpolatedStringHandlerAttribute.InterpolatedStringHandlerAttribute()
+public System.Runtime.CompilerServices.RequiredMemberAttribute.RequiredMemberAttribute()
 public System.Runtime.CompilerServices.SkipLocalsInitAttribute.SkipLocalsInitAttribute()
 public System.Runtime.CompilerServices.TupleElementNamesAttribute.TupleElementNamesAttribute(string[] transformNames)
 public System.Runtime.InteropServices.CLong.CLong(int value)
@@ -303,6 +306,7 @@ public bool System.Index.IsFromEnd { get; }
 public bool System.Nullable<T>.HasValue { get; }
 public bool System.RangeEnumerator.MoveNext()
 public bool System.ReadOnlySpan<T>.Enumerator.MoveNext()
+public bool System.Runtime.CompilerServices.CompilerFeatureRequiredAttribute.IsOptional { get; init; }
 public bool System.Runtime.InteropServices.DllImportAttribute.BestFitMapping
 public bool System.Runtime.InteropServices.DllImportAttribute.PreserveSig
 public bool System.Runtime.InteropServices.DllImportAttribute.SetLastError
@@ -341,6 +345,9 @@ public const sbyte sbyte.MaxValue = 127
 public const sbyte sbyte.MinValue = -128
 public const short short.MaxValue = 32767
 public const short short.MinValue = -32768
+public const string System.Runtime.CompilerServices.CompilerFeatureRequiredAttribute.RefStructs = "RefStructs"
+public const string System.Runtime.CompilerServices.CompilerFeatureRequiredAttribute.RequiredMembers = "RequiredMembers"
+public const string System.Runtime.CompilerServices.RuntimeFeature.ByRefFields = "ByRefFields"
 public const string System.Runtime.CompilerServices.RuntimeFeature.DefaultImplementationsOfInterfaces = "DefaultImplementationsOfInterfaces"
 public const string System.Runtime.CompilerServices.RuntimeFeature.UnmanagedSignatureCallingConvention = "UnmanagedSignatureCallingConvention"
 public const string System.Runtime.CompilerServices.RuntimeFeature.VirtualStaticsInInterfaces = "VirtualStaticsInInterfaces"
@@ -537,6 +544,7 @@ public sealed class CDelta.UnionAttribute
 public sealed class CDelta.UnsupportedAttribute
 public sealed class CDelta.WeakAttribute
 public sealed class System.AttributeUsageAttribute
+public sealed class System.Diagnostics.CodeAnalysis.SetsRequiredMembersAttribute
 public sealed class System.Diagnostics.CodeAnalysis.UnscopedRefAttribute
 public sealed class System.Diagnostics.StackTraceHiddenAttribute
 public sealed class System.FlagsAttribute
@@ -545,10 +553,12 @@ public sealed class System.Reflection.AssemblyVersionAttribute
 public sealed class System.Reflection.DefaultMemberAttribute
 public sealed class System.Runtime.CompilerServices.CallerFilePathAttribute
 public sealed class System.Runtime.CompilerServices.CallerLineNumberAttribute
+public sealed class System.Runtime.CompilerServices.CompilerFeatureRequiredAttribute
 public sealed class System.Runtime.CompilerServices.ExtensionAttribute
 public sealed class System.Runtime.CompilerServices.InlineArrayAttribute
 public sealed class System.Runtime.CompilerServices.InterpolatedStringHandlerArgumentAttribute
 public sealed class System.Runtime.CompilerServices.InterpolatedStringHandlerAttribute
+public sealed class System.Runtime.CompilerServices.RequiredMemberAttribute
 public sealed class System.Runtime.CompilerServices.SkipLocalsInitAttribute
 public sealed class System.Runtime.CompilerServices.TupleElementNamesAttribute
 public sealed class System.Runtime.InteropServices.DllImportAttribute
@@ -914,6 +924,7 @@ public static void System.Runtime.CompilerServices.Unsafe.SkipInit<T>(out T valu
 public static void* System.Runtime.CompilerServices.Unsafe.AsPointer<T>(ref readonly T value)
 public string CDelta.ImportAttribute.Project { get; set; }
 public string CDelta.TestAttribute.Panics { get; set; }
+public string System.Runtime.CompilerServices.CompilerFeatureRequiredAttribute.FeatureName { get; }
 public string System.Runtime.InteropServices.DllImportAttribute.EntryPoint
 public string System.Runtime.InteropServices.DllImportAttribute.Value { get; }
 public string string.Slice(int start, int count)

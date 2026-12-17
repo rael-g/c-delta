@@ -11,4 +11,7 @@ public static class RuntimeFeature
 
     /// <summary>The feature name for calling conventions in unmanaged function pointer signatures, which the corelib supports.</summary>
     public const string UnmanagedSignatureCallingConvention = nameof(UnmanagedSignatureCallingConvention);
+
+    /// <summary>The feature name for <c>ref</c> fields in <c>ref struct</c> types, which the corelib supports.</summary>
+    public const string ByRefFields = nameof(ByRefFields);
 }
