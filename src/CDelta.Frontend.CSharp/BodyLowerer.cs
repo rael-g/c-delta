@@ -105,7 +105,7 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
 
         if (initialized is not null)
         {
-            _initialValue = NewTemp(frontend.Types.Map(initialized.Type, location));
+            _initialValue = NewTemp(frontend.TypeOfGlobal(initialized, location));
         }
 
         DeclareFrame(syntax, methodSpan);
@@ -248,7 +248,7 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
         if (!_locals.TryGetValue(symbol, out LocalId id))
         {
             Location location = symbol.Locations.FirstOrDefault() ?? Location.None;
-            TypeId type = frontend.Types.ReferenceType(frontend.Types.Map(symbol.Type, location), symbol.RefKind);
+            TypeId type = frontend.Types.ReferenceType(frontend.TypeOfLocal(symbol, location), symbol.RefKind);
             id = _f.NewLocal(symbol.Name, type, LocalKind.User, span);
             _locals[symbol] = id;
         }
@@ -2713,7 +2713,7 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
 
     private TypeId CallReturnType(IMethodSymbol target) =>
         frontend.Types.ReferenceType(
-            frontend.Types.Map(target.ReturnType, target.Locations.FirstOrDefault() ?? Location.None),
+            frontend.ReturnTypeOf(target, target.Locations.FirstOrDefault() ?? Location.None),
             target.RefKind);
 
     private OperandId TextEquals(OperandId left, OperandId right, SourceSpan span) =>

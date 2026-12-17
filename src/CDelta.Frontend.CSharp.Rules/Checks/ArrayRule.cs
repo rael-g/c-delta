@@ -45,6 +45,24 @@ internal sealed class ArrayRule : SubsetRule
             && info.ConvertedType is INamedTypeSymbol { Name: "Span" or "ReadOnlySpan", ContainingNamespace: { Name: "System", ContainingNamespace.IsGlobalNamespace: true } };
     }
 
+    private static bool InArrayMethod(SyntaxNode node)
+    {
+        foreach (SyntaxNode ancestor in node.Ancestors())
+        {
+            if (ancestor is MethodDeclarationSyntax or LocalFunctionStatementSyntax)
+            {
+                return Syntax.ReturnsArray(ancestor);
+            }
+
+            if (ancestor is MemberDeclarationSyntax)
+            {
+                return false;
+            }
+        }
+
+        return false;
+    }
+
     private static bool HasConstantLength(SemanticModel model, ExpressionSyntax value) => value switch
     {
         CollectionExpressionSyntax collection => collection.Elements.All(element => element is ExpressionElementSyntax),
@@ -84,6 +102,21 @@ internal sealed class ArrayRule : SubsetRule
         }
 
         if (node.Parent is StackAllocArrayCreationExpressionSyntax)
+        {
+            return true;
+        }
+
+        if (Syntax.ReturnsArray(node.Parent) && node is ArrayTypeSyntax)
+        {
+            return true;
+        }
+
+        if (node is ArrayTypeSyntax && node.Parent is VariableDeclarationSyntax { Parent: LocalDeclarationStatementSyntax } && InArrayMethod(node))
+        {
+            return true;
+        }
+
+        if (node is not ArrayTypeSyntax && InArrayMethod(node))
         {
             return true;
         }

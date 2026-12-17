@@ -17,6 +17,13 @@ internal static class Syntax
         _ => default,
     };
 
+    public static bool ReturnsArray(SyntaxNode? member) => member switch
+    {
+        MethodDeclarationSyntax method => method.ReturnType is ArrayTypeSyntax { RankSpecifiers.Count: 1 },
+        LocalFunctionStatementSyntax local => local.ReturnType is ArrayTypeSyntax { RankSpecifiers.Count: 1 },
+        _ => false,
+    };
+
     public static bool Has(SyntaxNode node, SyntaxKind modifier) => ModifiersOf(node).Any(modifier);
 
     public static bool InAttributeClass(SemanticModel model, SyntaxNode node)

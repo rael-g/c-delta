@@ -4,6 +4,7 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Diagnostics;
 using Microsoft.CodeAnalysis.Emit;
+using Microsoft.CodeAnalysis.Operations;
 using Microsoft.CodeAnalysis.Text;
 using DiagnosticBag = CDelta.Diagnostics.DiagnosticBag;
 using DiagnosticCode = CDelta.Diagnostics.DiagnosticCode;
@@ -47,6 +48,7 @@ public sealed partial class CSharpFrontend : IBodyProvider
     private const string InitializerKeySuffix = "/init";
     private readonly List<IMethodSymbol> _symbols = [];
     private readonly Dictionary<int, IFieldSymbol> _initializers = [];
+    private readonly HashSet<IMethodSymbol> _unsizedReturns = new(SymbolEqualityComparer.Default);
     private readonly Dictionary<int, ComptimeRegion> _regions = [];
     private readonly Dictionary<IFieldSymbol, GlobalId> _globals = new(SymbolEqualityComparer.Default);
     private readonly Dictionary<IPropertySymbol, GlobalId> _importedArrays = new(SymbolEqualityComparer.Default);
@@ -481,6 +483,45 @@ public sealed partial class CSharpFrontend : IBodyProvider
         return id;
     }
 
+    internal TypeId ReturnTypeOf(IMethodSymbol method, Location location)
+    {
+        if (method.ReturnType is not IArrayTypeSymbol { Rank: 1 } array)
+        {
+            return _types.Map(method.ReturnType, location);
+        }
+
+        int length = FixedArrays.LengthOf(method, ModelOf);
+        if (length == FixedArrays.NotConstant)
+        {
+            if (_unsizedReturns.Add(method.OriginalDefinition))
+            {
+                Report(DiagnosticCode.CD4006, method.Locations.FirstOrDefault() ?? location, "the length of the returned array is not constant");
+            }
+
+            length = 0;
+        }
+
+        return Builder.ArrayOf(_types.Map(array.ElementType, location), length);
+    }
+
+    internal TypeId TypeOfGlobal(IFieldSymbol field, Location location) =>
+        field.Type is IArrayTypeSymbol && _globals.TryGetValue(field, out GlobalId id)
+            ? Module.Globals[id.Index].Type
+            : _types.Map(field.Type, location);
+
+    internal TypeId TypeOfLocal(ILocalSymbol local, Location location)
+    {
+        if (local.Type is not IArrayTypeSymbol { Rank: 1 } array)
+        {
+            return _types.Map(local.Type, location);
+        }
+
+        int length = FixedArrays.LengthOf(local, ModelOf);
+        return length == FixedArrays.NotConstant
+            ? throw new UnsupportedConstructException("an array local is initialized with a constant length", location)
+            : Builder.ArrayOf(_types.Map(array.ElementType, location), length);
+    }
+
     private static IReadOnlyList<string> GlobalTypeParameters(IFieldSymbol field) =>
         [.. TypeMapper.AllTypeParameters(field.ContainingType).Select(parameter => parameter.Name)];
 
@@ -495,6 +536,11 @@ public sealed partial class CSharpFrontend : IBodyProvider
             }
 
             SemanticModel model = ModelOf(initializer.SyntaxTree);
+            if (model.GetOperation(initializer.Value) is IInvocationOperation { TargetMethod.ReturnType: IArrayTypeSymbol } computed)
+            {
+                return (ReturnTypeOf(computed.TargetMethod, location), ConstId.None);
+            }
+
             IEnumerable<Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax>? items = initializer.Value switch
             {
                 Microsoft.CodeAnalysis.CSharp.Syntax.CollectionExpressionSyntax collection =>
@@ -1237,7 +1283,7 @@ public sealed partial class CSharpFrontend : IBodyProvider
             origin,
             parameters,
             method.IsVararg,
-            _types.ReferenceType(_types.Map(method.ReturnType, location), method.RefKind),
+            _types.ReferenceType(ReturnTypeOf(method, location), method.RefKind),
             conv,
             linkage,
             exportName,

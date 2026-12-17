@@ -46,4 +46,96 @@ internal static class FixedArrays
         ICollectionExpressionOperation collection => collection.Elements,
         _ => [],
     };
+
+    public static int LengthOf(IMethodSymbol method, Func<SyntaxTree, SemanticModel> modelOf) =>
+        LengthOf(method, modelOf, []);
+
+    public static int LengthOf(ILocalSymbol local, Func<SyntaxTree, SemanticModel> modelOf) =>
+        LengthOf(local, modelOf, []);
+
+    private static int LengthOf(IMethodSymbol method, Func<SyntaxTree, SemanticModel> modelOf, HashSet<ISymbol> visiting)
+    {
+        if (!visiting.Add(method.OriginalDefinition))
+        {
+            return NotConstant;
+        }
+
+        int length = NotConstant;
+        bool seen = false;
+        foreach (SyntaxReference reference in method.OriginalDefinition.DeclaringSyntaxReferences)
+        {
+            SyntaxNode declaration = reference.GetSyntax();
+            SemanticModel model = modelOf(declaration.SyntaxTree);
+            foreach (ExpressionSyntax returned in ReturnedExpressions(declaration))
+            {
+                int current = LengthOfValue(model.GetOperation(returned), modelOf, visiting);
+                if (current == NotConstant || (seen && current != length))
+                {
+                    visiting.Remove(method.OriginalDefinition);
+                    return NotConstant;
+                }
+
+                length = current;
+                seen = true;
+            }
+        }
+
+        visiting.Remove(method.OriginalDefinition);
+        return length;
+    }
+
+    private static int LengthOf(ILocalSymbol local, Func<SyntaxTree, SemanticModel> modelOf, HashSet<ISymbol> visiting)
+    {
+        foreach (SyntaxReference reference in local.DeclaringSyntaxReferences)
+        {
+            if (reference.GetSyntax() is VariableDeclaratorSyntax { Initializer: { } initializer })
+            {
+                return LengthOfValue(modelOf(initializer.SyntaxTree).GetOperation(initializer.Value), modelOf, visiting);
+            }
+        }
+
+        return NotConstant;
+    }
+
+    private static int LengthOfValue(IOperation? value, Func<SyntaxTree, SemanticModel> modelOf, HashSet<ISymbol> visiting)
+    {
+        while (value is IConversionOperation or IParenthesizedOperation)
+        {
+            value = value is IConversionOperation conversion ? conversion.Operand : ((IParenthesizedOperation)value).Operand;
+        }
+
+        return value switch
+        {
+            ILocalReferenceOperation reference => LengthOf(reference.Local, modelOf, visiting),
+            IInvocationOperation invocation => LengthOf(invocation.TargetMethod, modelOf, visiting),
+            _ => LengthOf(value),
+        };
+    }
+
+    private static IEnumerable<ExpressionSyntax> ReturnedExpressions(SyntaxNode declaration)
+    {
+        (BlockSyntax? body, ArrowExpressionClauseSyntax? expression) = declaration switch
+        {
+            BaseMethodDeclarationSyntax method => (method.Body, method.ExpressionBody),
+            LocalFunctionStatementSyntax local => (local.Body, local.ExpressionBody),
+            _ => ((BlockSyntax?)null, (ArrowExpressionClauseSyntax?)null),
+        };
+        if (expression is not null)
+        {
+            yield return expression.Expression;
+        }
+
+        if (body is null)
+        {
+            yield break;
+        }
+
+        foreach (ReturnStatementSyntax statement in body.DescendantNodes(node => node is not (LocalFunctionStatementSyntax or AnonymousFunctionExpressionSyntax)).OfType<ReturnStatementSyntax>())
+        {
+            if (statement.Expression is { } returned)
+            {
+                yield return returned;
+            }
+        }
+    }
 }
