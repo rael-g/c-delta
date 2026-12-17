@@ -29,7 +29,8 @@ public sealed partial class BuildPipeline
         string Corelib,
         IReadOnlyList<string> Symbols,
         CoreOptions Options,
-        IReadOnlyDictionary<string, Module> Imports);
+        IReadOnlyDictionary<string, Module> Imports,
+        CacheUse Use);
 
     private static bool UsesHooks(HookedPackage package) =>
         package.Sources.Concat(package.Dependencies.Where(item => item.Name != LibraryLocator.StdPackage).SelectMany(item => item.Sources))
@@ -147,7 +148,8 @@ public sealed partial class BuildPipeline
             inputs.Add(new HookInput(item, File.ReadAllBytes(path)));
         }
 
-        var cache = new HookCaching(Path.Combine(package.Intermediate, HookResultsDirectory), SourcesHash(package.Sources));
+        string results = Path.Combine(package.Intermediate, HookResultsDirectory);
+        var cache = new HookCaching(results, SourcesHash(package.Sources), package.Use.Track(results));
         return HookRunner.Run(frontend.Module, new CachingBodyProvider(frontend, frontend.Builder), package.Options, kind, inputs, cache, diagnostics);
     }
 

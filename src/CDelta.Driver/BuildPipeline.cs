@@ -29,6 +29,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
     private const string SharedKind = "Shared";
     private const string ReferenceDirectory = "ref";
     private const string EmbeddedListExtension = ".embeds";
+    private const string TestSuffix = "-test";
     private const string CheckedRole = BindingSession.CheckedRole;
 
     private readonly List<string> _generated = [];
@@ -39,6 +40,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
     private readonly StageTimes _times = new();
     private string? _symbols;
     private ZigCaches? _zigCaches;
+    private CacheUse? _use;
 
     public BuildResult Build(CompilerOptions options)
     {
@@ -49,13 +51,20 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
         _typeUses.Clear();
         _symbols = null;
         _zigCaches = null;
+        _use = null;
         _times.Restart(options.LoadTime);
         var messages = new List<string>();
         var diagnostics = new DiagnosticBag();
         try
         {
             string? output = Run(options, diagnostics, messages);
-            return Timed(options, Finish(diagnostics, messages, output) with { GeneratedC = [.. _generated], Tests = [.. _tests], TestPanics = new Dictionary<string, string>(_testPanics), Symbols = _symbols, Surfaces = new Dictionary<string, string>(_surfaces) });
+            BuildResult finished = Finish(diagnostics, messages, output);
+            if (finished.ExitCode == Success)
+            {
+                _use?.Prune();
+            }
+
+            return Timed(options, finished with { GeneratedC = [.. _generated], Tests = [.. _tests], TestPanics = new Dictionary<string, string>(_testPanics), Symbols = _symbols, Surfaces = new Dictionary<string, string>(_surfaces) });
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
@@ -212,6 +221,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
         }
 
         _zigCaches = BuildPaths.ZigFor(environment, intermediate);
+        CacheUse used = _use = new CacheUse($"{options.Mode}-{target}{(test ? TestSuffix : string.Empty)}", DateTime.UtcNow);
         IToolchainProvider? toolchain = _times.Measure(Stage.Toolchain, () => ToolchainSelector.Select(options.Toolchain, target, target == HostTarget.Resolve(), runner, environment, PathSearch.Find, diagnostics, zigTarget, _zigCaches));
         if (toolchain is null)
         {
@@ -223,7 +233,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
 
         var importedModules = new Dictionary<string, Module>(StringComparer.Ordinal);
         ProjectPlan? imported = plan is null ? null : WithInheritedC(plan, plan.Dependencies ?? []);
-        if (!_times.Measure(Stage.Imports, () => ImportC(sources, toolchain, target, packageName, intermediate, includeDirectories, imported, importedModules, _surfaces, _typeUses, diagnostics)))
+        if (!_times.Measure(Stage.Imports, () => ImportC(used, sources, toolchain, target, packageName, intermediate, includeDirectories, imported, importedModules, _surfaces, _typeUses, diagnostics)))
         {
             return null;
         }
@@ -249,13 +259,13 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
             ProjectPlan visible = WithInheritedC(dependency, plan!.Dependencies!);
             List<SourceInput> own = _times.Measure(Stage.Load, () => ReadPackageSources(dependency.Sources, dependency.Directory, dependency.PackageName + "/", options.Overlays, diagnostics));
             string owned = Path.Combine(intermediate, PackagesDirectory, dependency.PackageName);
-            if (diagnostics.HasError || !_times.Measure(Stage.Imports, () => ImportC(own, toolchain, target, dependency.PackageName, owned, includeDirectories, visible, importedModules, new Dictionary<string, string>(), _typeUses, diagnostics)))
+            if (diagnostics.HasError || !_times.Measure(Stage.Imports, () => ImportC(used, own, toolchain, target, dependency.PackageName, owned, includeDirectories, visible, importedModules, new Dictionary<string, string>(), _typeUses, diagnostics)))
             {
                 return null;
             }
 
             string[] references = [LibraryLocator.StdPackage, .. dependency.References ?? []];
-            var built = new HookedPackage(dependency.PackageName, own, Reachable(packages, references), dependency, owned, dependency.PackageName + "/", dependency.Directory, corelib, symbols, hooked with { PackageRoot = dependency.Directory }, importedModules);
+            var built = new HookedPackage(dependency.PackageName, own, Reachable(packages, references), dependency, owned, dependency.PackageName + "/", dependency.Directory, corelib, symbols, hooked with { PackageRoot = dependency.Directory }, importedModules, used);
             if (_times.Measure(Stage.Hooks, () => Generate(built, options.Session, diagnostics, messages)) is not { } added || (!options.GenerateOnly && !CheckDependency(built, added, diagnostics, messages)))
             {
                 return null;
@@ -266,7 +276,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
         }
 
         string root = plan?.Directory ?? Path.GetDirectoryName(sources[0].FullPath)!;
-        var main = new HookedPackage(packageName, sources, packages, plan, intermediate, string.Empty, root, corelib, symbols, hooked with { PackageRoot = root }, importedModules);
+        var main = new HookedPackage(packageName, sources, packages, plan, intermediate, string.Empty, root, corelib, symbols, hooked with { PackageRoot = root }, importedModules, used);
         if (_times.Measure(Stage.Hooks, () => Generate(main, options.Session, diagnostics, messages)) is not { } generatedSources)
         {
             return null;
@@ -447,7 +457,8 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
         string objects = Path.Combine(intermediate, "objects");
         Directory.CreateDirectory(objects);
         toolchain.MeetsMinimumVersion(out string toolchainVersion);
-        var compiler = new ObjectCache(Path.Combine(intermediate, ObjectCacheDirectory), toolchain, toolchainVersion);
+        string objectCache = Path.Combine(intermediate, ObjectCacheDirectory);
+        var compiler = new ObjectCache(objectCache, toolchain, toolchainVersion, _use!.Track(objectCache));
         OptimizeMode optimize = Enum.Parse<OptimizeMode>(mode.ToString());
         var objectPaths = new List<string>();
         var shipped = new List<string>();
@@ -790,6 +801,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
         Enum.TryParse(text, false, out mode) && Enum.IsDefined(mode);
 
     private static bool ImportC(
+        CacheUse use,
         List<SourceInput> sources,
         IToolchainProvider toolchain,
         string target,
@@ -836,7 +848,8 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
         var options = new ReadOptions(clangTarget, toolchain.SystemIncludeDirectories(target), plan?.IncludeDirectories ?? [], plan?.Defines ?? [], manifests);
         string stubs = Path.Combine(intermediate, "imports");
         Directory.CreateDirectory(stubs);
-        var cache = new ImportCache(Path.Combine(intermediate, "imports-cache"));
+        string importsCache = Path.Combine(intermediate, "imports-cache");
+        var cache = new ImportCache(importsCache, use.Track(importsCache));
         List<string> stubNames = [.. declarations.Select(d => d.ClassName + ".g.cs")];
         List<string> projectionNames = [.. ImportProjection.FileNames(declarations)];
         string key = ImportCache.Key(CacheKeyParts(declarations, requests, options, CompilerVersion).Concat(ImportProjection.KeyParts(declarations, optionFiles)));

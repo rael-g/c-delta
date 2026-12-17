@@ -3,7 +3,7 @@ using CDelta.Toolchain;
 
 namespace CDelta.Driver;
 
-internal sealed class ObjectCache(string root, IToolchainProvider toolchain, string toolchainVersion)
+internal sealed class ObjectCache(string root, IToolchainProvider toolchain, string toolchainVersion, Action<string>? used = null)
 {
     private const string ObjectName = "object";
     private const string ManifestName = "manifest";
@@ -14,6 +14,7 @@ internal sealed class ObjectCache(string root, IToolchainProvider toolchain, str
     public ToolResult Compile(CompileRequest request)
     {
         string key = KeyOf(request);
+        used?.Invoke(key);
         string entry = Path.Combine(root, key);
         if (TryLoad(entry, request.Output))
         {

@@ -11,6 +11,7 @@ internal sealed class HookCache(HookCaching caching, string identity)
 
     public HookOutput? Read()
     {
+        caching.Used?.Invoke(_key);
         if (_entries.Read(_key) is not { } payload)
         {
             return null;
@@ -42,6 +43,7 @@ internal sealed class HookCache(HookCaching caching, string identity)
 
     public void Write(HookOutput output)
     {
+        caching.Used?.Invoke(_key);
         var payload = new MemoryStream();
         using (var writer = new BinaryWriter(payload, Encoding.UTF8, true))
         {

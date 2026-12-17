@@ -3,7 +3,7 @@ using System.Text;
 
 namespace CDelta.Driver;
 
-public sealed class ImportCache(string root)
+public sealed class ImportCache(string root, Action<string>? used = null)
 {
     private const string ManifestName = "manifest";
     private const string StubsDirectory = "stubs";
@@ -28,6 +28,7 @@ public sealed class ImportCache(string root)
     public bool TryLoad(string key, IReadOnlyList<string> stubNames, out Dictionary<string, string> stubs)
     {
         stubs = [];
+        used?.Invoke(key);
         string entry = Path.Combine(root, key);
         string manifest = Path.Combine(entry, ManifestName);
         if (!File.Exists(manifest))
@@ -60,6 +61,7 @@ public sealed class ImportCache(string root)
 
     public void Store(string key, IEnumerable<string> openedFiles, IReadOnlyDictionary<string, string> stubs, string declarations)
     {
+        used?.Invoke(key);
         string entry = Path.Combine(root, key);
         string temporary = Path.Combine(root, key + ".tmp-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(Path.Combine(temporary, StubsDirectory));
