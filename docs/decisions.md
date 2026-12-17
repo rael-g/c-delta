@@ -1575,6 +1575,18 @@ produces. One arc measures all of them with one harness and one history, gives e
 budget that CI enforces, adds stress programs that run each limit until it breaks, and only then
 optimizes, so a change that makes one front faster cannot silently make another slower.
 
+**D319. Every cache `cdc` writes is bounded.** A cache addressed by content grows with every change:
+each new version of a header makes new entries and nothing removes the old ones, which is how a
+build directory of `zig` reaches tens of gigabytes. A build directory of Make or Ninja holds one
+object per source, and a cache of compilations keeps a maximum size; `cdc` keeps each of its caches
+bounded the same way. The caches of a project in `obj/cdelta/` keep only what the last successful
+build of each configuration and target used, so they hold one build's worth, as a build directory
+does. `zig` runs with its local cache in a directory `cdc` empties after the build, since `cdc`
+caches objects itself, and its global cache, where the C library and runtime of each target are
+built, in `<cache>/zig`. Entries of the user's cache unread for 30 days are deleted, as comptime
+results already were, except packages and fetched sources; `cdc cache` prints the size of each
+cache and `cdc cache clean` empties them.
+
 ## Process
 
 **D289. The design of a milestone is reviewed before its work starts.** Before work starts on a

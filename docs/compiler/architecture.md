@@ -212,14 +212,21 @@ hold the project's headers, declarations, sources and flags. Packages, fetched s
 user's cache directory: they depend on nothing of the project, so every project and every clean
 build share them.
 
+Every cache is bounded (D319). After a successful build, the caches of `obj/cdelta/` delete the
+entries that build did not use for its configuration and target, so they hold one build's worth.
+`zig` runs with `ZIG_LOCAL_CACHE_DIR` in `obj/cdelta/zig-local/`, emptied after each build since the
+object cache of `cdc` already keeps what is worth keeping, and `ZIG_GLOBAL_CACHE_DIR` in
+`<cache>/zig`, where the C library and runtime of each target are built once.
+
 A build that misses a comptime result takes an exclusive lock on `<key>.lock` beside it, which the
 system releases if the build dies, and reads the entry again once it holds the lock, so builds that
 need the same result at once compute it once.
 
 Every entry is written to a temporary file in its directory and renamed into place, so concurrent
 builds never read half an entry, and holds the SHA-256 of its contents, so a damaged entry is a
-miss. Reading a comptime result sets its modification time; a build deletes the comptime results
-unread for 30 days, at most once a day, which also removes those of older compilers. Packages and
+miss. Reading an entry of the user's cache sets its modification time; a build deletes the comptime
+results, the outputs of `cdc run` under `<cache>/files/` and the entries of `<cache>/zig` unread for
+30 days, at most once a day, which also removes those of older compilers. Packages and
 fetched sources are never evicted, since a project names them by hash and would need the network
 again. Incremental compilation of CΔ code below the module level is a later milestone; whole-program
 compilation is correct first.
