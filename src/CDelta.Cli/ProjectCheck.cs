@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.RegularExpressions;
 using CDelta.Diagnostics;
 using CDelta.Driver;
+using CDelta.Frontend.CSharp;
 using CDelta.Toolchain;
 
 namespace CDelta.Cli;
@@ -39,6 +40,8 @@ internal sealed partial class ProjectCheck(IProcessRunner runner)
 
         return null;
     }
+
+    public BindingInputs? Inputs(string project) => _sessions.GetValueOrDefault(project)?.Inputs(BindingSession.CheckedRole);
 
     public void Forget(string project) => _plans.Remove(project);
 

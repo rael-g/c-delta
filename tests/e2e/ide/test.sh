@@ -1,9 +1,13 @@
 set -euo pipefail
 
+root="$(cd ../../.. && pwd)"
+if [[ -n "${CDELTA_FULL:-}" ]]; then
+    export CDELTA_EDITOR="$root/artifacts/editor/cdelta-editor"
+fi
 work="$(mktemp -d)"
 trap 'exec 7>&- 2>/dev/null || true; rm -rf "$work"' EXIT
 export XDG_CACHE_HOME="$work/cache"
-sdk="$(cd ../../../sdk/CDelta.Sdk/Sdk && pwd)"
+sdk="$root/sdk/CDelta.Sdk/Sdk"
 
 mkdir "$work/app"
 cd "$work/app"
@@ -50,6 +54,76 @@ send "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"tex
 await '"code":"CS0103"' 2
 send "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didChange\",\"params\":{\"textDocument\":{\"uri\":\"file://$work/plain/Loose.cs\"},\"contentChanges\":[{\"text\":\"using Std; static class Loose { static void Main() { Console.WriteLine(); } }\"}]}}"
 await "\"uri\":\"file://$work/plain/Loose.cs\",\"diagnostics\":\[\]" 1
+reply() {
+    python3 -I - "$work/out" "$1" <<'PY'
+import json
+import sys
+
+data = open(sys.argv[1], "rb").read()
+while data:
+    header, _, rest = data.partition(b"\r\n\r\n")
+    length = int(header.split(b":")[1])
+    message = json.loads(rest[:length])
+    data = rest[length:]
+    if message.get("id") == int(sys.argv[2]):
+        print(json.dumps(message, separators=(",", ":")))
+PY
+}
+
+has() {
+    reply "$1" | grep -q "$2" || { echo "missing $2 in reply $1"; reply "$1" | cut -c1-2000; exit 1; }
+}
+
+lacks() {
+    ! reply "$1" | grep -q "$2" || { echo "unexpected $2 in reply $1"; exit 1; }
+}
+
+edit_loose() {
+    local method=didChange
+    if [[ ! -e "$work/plain/$1.cs" ]]; then
+        method=didOpen
+        : > "$work/plain/$1.cs"
+    fi
+    if [[ "$method" == didOpen ]]; then
+        send "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{\"uri\":\"file://$work/plain/$1.cs\",\"text\":\"$2\"}}}"
+    else
+        send "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didChange\",\"params\":{\"textDocument\":{\"uri\":\"file://$work/plain/$1.cs\"},\"contentChanges\":[{\"text\":\"$2\"}]}}"
+    fi
+}
+
+ask() {
+    send "{\"jsonrpc\":\"2.0\",\"id\":$1,\"method\":\"$2\",\"params\":{\"textDocument\":{\"uri\":\"file://$work/plain/$3.cs\"},\"position\":{\"line\":0,\"character\":$4}}}"
+    await "\"id\":$1," 1
+}
+
+before='using Std; static class Probe { static void Main() { '
+after=' } }'
+
+edit_loose Probe "${before}Console.${after}"
+ask 10 textDocument/completion Probe $((${#before} + 8))
+has 10 '"label":"WriteLine"'
+
+edit_loose Probe "${before}Enumer${after}"
+ask 11 textDocument/completion Probe $((${#before} + 6))
+has 11 '"items":\[{'
+lacks 11 '"label":"Enumerable"'
+
+edit_loose Probe "${before}System.${after}"
+ask 12 textDocument/completion Probe $((${#before} + 7))
+has 12 '"label":"Math"'
+lacks 12 '"label":"Console"'
+
+edit_loose Probe "${before}Std.${after}"
+ask 13 textDocument/completion Probe $((${#before} + 4))
+has 13 '"label":"Console"'
+
+edit_loose Probe "${before}Console.WriteLine();${after}"
+ask 14 textDocument/hover Probe $((${#before} + 10))
+has 14 'Console.WriteLine()'
+has 14 'Writes a newline to standard output'
+
+send "{\"jsonrpc\":\"2.0\",\"id\":15,\"method\":\"completionItem/resolve\",\"params\":$(reply 10 | python3 -I -c 'import json,sys; print(json.dumps(json.load(sys.stdin)["result"]["items"][0], separators=(",", ":")))')}"
+await '"id":15,' 1
 printf 'static class Hooks\n{\n    [CompilationHook]\n    static void Check(Compilation compilation, DiagnosticOutput diagnostics) => diagnostics.Report("AP0001"u8, Severity.Warning, default, "seen by the hook"u8);\n}\n' > Hooks.cs
 send "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{\"uri\":\"file://$work/app/Hooks.cs\",\"text\":\"static class Hooks { [CompilationHook] static void Check(Compilation compilation, DiagnosticOutput diagnostics) => diagnostics.Report(\\\"AP0001\\\"u8, Severity.Warning, default, \\\"seen by the hook\\\"u8); }\"}}}"
 send "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didChange\",\"params\":{\"textDocument\":{\"uri\":\"$uri\"},\"contentChanges\":[{\"text\":\"static class Program { static int Main() => 0; }\"}]}}"

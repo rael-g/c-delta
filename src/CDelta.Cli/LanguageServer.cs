@@ -6,6 +6,7 @@ namespace CDelta.Cli;
 
 internal sealed class LanguageServer(IProcessRunner runner, Stream input, Stream output)
 {
+    private const string CompletionTrigger = ".";
     private const int FullSynchronization = 1;
     private const int UnknownMethod = -32601;
     private const string Source = "cdc";
@@ -14,6 +15,7 @@ internal sealed class LanguageServer(IProcessRunner runner, Stream input, Stream
     private readonly ProjectCheck _check = new(runner);
     private readonly Dictionary<string, string> _open = new(StringComparer.Ordinal);
     private readonly Dictionary<string, HashSet<string>> _published = new(StringComparer.Ordinal);
+    private readonly EditorClient _editor = new(Environment.GetEnvironmentVariable, AppContext.BaseDirectory, message => Console.Error.WriteLine(message));
     private bool _shutDown;
 
     public int Run()
@@ -31,6 +33,8 @@ internal sealed class LanguageServer(IProcessRunner runner, Stream input, Stream
                         ["capabilities"] = new JsonObject
                         {
                             ["textDocumentSync"] = new JsonObject { ["openClose"] = true, ["change"] = FullSynchronization, ["save"] = true },
+                            ["completionProvider"] = new JsonObject { ["triggerCharacters"] = new JsonArray(CompletionTrigger), ["resolveProvider"] = true },
+                            ["hoverProvider"] = true,
                         },
                         ["serverInfo"] = new JsonObject { ["name"] = Source },
                     });
@@ -40,7 +44,14 @@ internal sealed class LanguageServer(IProcessRunner runner, Stream input, Stream
                     Reply(id, null);
                     break;
                 case "exit":
+                    _editor.Dispose();
                     return _shutDown ? 0 : 1;
+                case "textDocument/completion" or "textDocument/hover":
+                    Reply(id, Forward(method, parameters!));
+                    break;
+                case "completionItem/resolve":
+                    Reply(id, _editor.Request(method, parameters) ?? parameters!.DeepClone());
+                    break;
                 case "textDocument/didOpen":
                     Edited(parameters!, parameters!["textDocument"]!["text"]!.GetValue<string>(), true);
                     break;
@@ -67,6 +78,28 @@ internal sealed class LanguageServer(IProcessRunner runner, Stream input, Stream
         }
 
         return 1;
+    }
+
+    private JsonNode? Forward(string method, JsonNode parameters)
+    {
+        string document = PathOf(parameters);
+        string? owner = ProjectCheck.ProjectOf(document);
+        if (owner is not null && !ProjectCheck.IsCDelta(owner))
+        {
+            return null;
+        }
+
+        string key = owner ?? document;
+        if (_check.Inputs(key) is not { } inputs)
+        {
+            return null;
+        }
+
+        _editor.Synchronize(key, WorkspaceMessage.ToJson(key, inputs, _open));
+
+        JsonNode request = parameters.DeepClone();
+        request["workspace"] = key;
+        return _editor.Request(method, request);
     }
 
     private static string PathOf(JsonNode parameters) => new Uri(parameters["textDocument"]!["uri"]!.GetValue<string>()).LocalPath;
