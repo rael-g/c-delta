@@ -161,6 +161,68 @@ has 27 '"error":{"code":-32803,"message":"[^"]*outside this package'
 rename 28 $((${#list_before} + 51)) Largest
 has 28 '"error":{"code":-32803'
 
+cat > "$work/apply.py" <<'PY'
+import json
+import sys
+
+data = open(sys.argv[1], "rb").read()
+found = None
+while data:
+    header, _, rest = data.partition(b"\r\n\r\n")
+    length = int(header.split(b":")[1])
+    message = json.loads(rest[:length])
+    data = rest[length:]
+    if message.get("id") == int(sys.argv[2]):
+        found = message["result"]
+text = open(sys.argv[3], encoding="utf-8").read()
+edits = found if isinstance(found, list) else next(iter(found["edit"]["changes"].values()))
+lines = text.split("\n")
+starts = [sum(len(line) + 1 for line in lines[:index]) for index in range(len(lines))]
+
+
+def offset(position):
+    return starts[position["line"]] + position["character"]
+
+
+for edit in sorted(edits, key=lambda item: offset(item["range"]["start"]), reverse=True):
+    text = text[: offset(edit["range"]["start"])] + edit["newText"] + text[offset(edit["range"]["end"]) :]
+print(json.dumps(text) if len(sys.argv) > 4 else text, end="")
+PY
+
+printf 'root = true\n[*.cs]\nindent_size = 2\n' > "$work/plain/.editorconfig"
+messy='static class Fmt\n{\nstatic int Add(int a,int b)\n{\nreturn a+b;\n}\n}\n'
+edit_loose Fmt "$messy"
+printf "$messy" > "$work/plain/Fmt.cs"
+send "{\"jsonrpc\":\"2.0\",\"id\":30,\"method\":\"textDocument/formatting\",\"params\":{\"textDocument\":{\"uri\":\"file://$work/plain/Fmt.cs\"},\"options\":{\"tabSize\":4,\"insertSpaces\":true}}}"
+await '"id":30,' 1
+python3 -I "$work/apply.py" "$work/out" 30 "$work/plain/Fmt.cs" > "$work/formatted-by-editor"
+grep -q '^  static int Add(int a, int b)$' "$work/formatted-by-editor" || { cat "$work/formatted-by-editor"; exit 1; }
+! $CDC fmt --check "$work/plain/Fmt.cs" > /dev/null || { echo "cdc fmt --check accepted unformatted text"; exit 1; }
+$CDC fmt "$work/plain/Fmt.cs" > /dev/null
+cmp "$work/formatted-by-editor" "$work/plain/Fmt.cs" || { echo "cdc fmt and the editor format differently"; exit 1; }
+$CDC fmt --check "$work/plain/Fmt.cs" > /dev/null
+
+send "{\"jsonrpc\":\"2.0\",\"id\":31,\"method\":\"textDocument/rangeFormatting\",\"params\":{\"textDocument\":{\"uri\":\"file://$work/plain/Fmt.cs\"},\"range\":{\"start\":{\"line\":0,\"character\":0},\"end\":{\"line\":1,\"character\":1}},\"options\":{\"tabSize\":4,\"insertSpaces\":true}}}"
+await '"id":31,' 1
+has 31 '"result":\['
+send "{\"jsonrpc\":\"2.0\",\"id\":32,\"method\":\"textDocument/onTypeFormatting\",\"params\":{\"textDocument\":{\"uri\":\"file://$work/plain/Fmt.cs\"},\"position\":{\"line\":4,\"character\":17},\"ch\":\";\",\"options\":{\"tabSize\":4,\"insertSpaces\":true}}}"
+await '"id":32,' 1
+has 32 '"result":\['
+
+fix_head='static class Fix { static void Main() { '
+edit_loose Fix "${fix_head}Console.WriteLine(); } }"
+await "\"uri\":\"file://$work/plain/Fix.cs\",\"diagnostics\":\[{" 1
+send "{\"jsonrpc\":\"2.0\",\"id\":33,\"method\":\"textDocument/codeAction\",\"params\":{\"textDocument\":{\"uri\":\"file://$work/plain/Fix.cs\"},\"range\":{\"start\":{\"line\":0,\"character\":$((${#fix_head} + 2))},\"end\":{\"line\":0,\"character\":$((${#fix_head} + 2))}},\"context\":{\"diagnostics\":[]}}}"
+await '"id":33,' 1
+has 33 '"title":"using Std;"'
+lacks 33 "Generate class"
+send "{\"jsonrpc\":\"2.0\",\"id\":34,\"method\":\"codeAction/resolve\",\"params\":$(reply 33 | python3 -I -c 'import json,sys; print(json.dumps(next(item for item in json.load(sys.stdin)["result"] if item["title"] == "using Std;"), separators=(",", ":")))')}"
+await '"id":34,' 1
+has 34 '"newText":"using Std;'
+printf '%s' "${fix_head}Console.WriteLine(); } }" > "$work/plain/Fix.cs"
+send "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didChange\",\"params\":{\"textDocument\":{\"uri\":\"file://$work/plain/Fix.cs\"},\"contentChanges\":[{\"text\":$(python3 -I "$work/apply.py" "$work/out" 34 "$work/plain/Fix.cs" json)}]}}"
+await "\"uri\":\"file://$work/plain/Fix.cs\",\"diagnostics\":\[\]" 1
+
 edit_loose Probe "static class Probe { static void M(CDelta.IAllocator allocator) { } }"
 ask 16 textDocument/hover Probe 45
 has 16 'allocation failure is an error value'

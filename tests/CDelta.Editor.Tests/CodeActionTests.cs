@@ -141,6 +141,20 @@ public sealed class CodeActionTests
     }
 
     [Fact]
+    public void AnEarlierListingStaysResolvableAfterALaterOne()
+    {
+        const string program = "static class P { static void M() { int x = (int)1; } }";
+        EditorWorkspace workspace = ActionFixture.Workspace(program);
+        var handler = new CodeActionHandler();
+        JsonNode first = handler.List(workspace.Find(ActionFixture.MainPath), ActionFixture.Request(program, "(int)"))!.AsArray().First(item => item!["title"]!.GetValue<string>() == "Remove Unnecessary Cast")!;
+        handler.List(workspace.Find(ActionFixture.MainPath), ActionFixture.Request(program, "static"));
+
+        JsonNode? resolved = handler.Resolve(workspace.Find(ActionFixture.MainPath), first);
+
+        Assert.NotNull(resolved!["edit"]);
+    }
+
+    [Fact]
     public void ResolveRefusesAnActionOfAnEarlierText()
     {
         const string program = "static class P { static void M() { int x = (int)1; } }";

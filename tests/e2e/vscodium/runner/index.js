@@ -14,6 +14,14 @@ const usesOfTwice = 3;
 const cdDiagnosticPrefix = "CD";
 const callTrigger = "(";
 const memberTrigger = ".";
+const formatTabSize = 4;
+const resolvedActionCount = 100;
+const addUsingTitle = "using Std;";
+const refusedActionTitle = "Generate class 'Console'";
+const messyFormatSource = "static class Fmt\n{\nstatic int Add(int a,int b)\n{\nreturn a+b;\n}\n}\n";
+const formattedSource = "static class Fmt\n{\n  static int Add(int a, int b)\n  {\n    return a + b;\n  }\n}\n";
+const editorConfigSource = "root = true\n[*.cs]\nindent_size = 2\n";
+const missingUsingSource = "static class Fix { static void Main() { Console.WriteLine(); } }";
 
 const probeHead = "using Std; static class Probe { static int Twice(int value) => value; static void Main() { ";
 const probeTail = " } }";
@@ -203,6 +211,36 @@ async function run() {
     }
 
     assert.ok(message.includes(renameRefusal), `message was: ${message}`);
+  });
+
+  await check("format document gives the text of the editorconfig", async () => {
+    fs.writeFileSync(path.join(plain, ".editorconfig"), editorConfigSource);
+    const messy = await open(path.join(plain, "Fmt.cs"), messyFormatSource);
+    const edits = await eventually("formatting edits", async () => {
+      const found = await vscode.commands.executeCommand("vscode.executeFormatDocumentProvider", messy.uri, { tabSize: formatTabSize, insertSpaces: true });
+      return found && found.length > 0 ? found : undefined;
+    });
+    const edit = new vscode.WorkspaceEdit();
+    edit.set(messy.uri, edits);
+    assert.ok(await vscode.workspace.applyEdit(edit));
+    assert.strictEqual(messy.getText(), formattedSource);
+  });
+
+  await check("the actions on a missing using hold its fix and not the refused one, and the fix clears the diagnostic", async () => {
+    const fixable = await open(path.join(plain, "Fix.cs"), missingUsingSource);
+    await eventually("the missing name diagnostic", () => vscode.languages.getDiagnostics(fixable.uri).length > 0);
+    const range = new vscode.Range(after(fixable, "Console").translate(0, -1), after(fixable, "Console"));
+    const actions = await eventually("code actions", async () => {
+      const found = await vscode.commands.executeCommand("vscode.executeCodeActionProvider", fixable.uri, range, undefined, resolvedActionCount);
+      return found && found.some((action) => action.title === addUsingTitle) ? found : undefined;
+    });
+    const titles = actions.map((action) => action.title);
+    assert.ok(!titles.includes(refusedActionTitle), titles.join("\n"));
+    const fix = actions.find((action) => action.title === addUsingTitle);
+    assert.ok(fix.edit, "the fix was not resolved");
+    assert.ok(await vscode.workspace.applyEdit(fix.edit));
+    assert.ok(fixable.getText().includes(addUsingTitle), fixable.getText());
+    await eventually("the diagnostic to clear", () => vscode.languages.getDiagnostics(fixable.uri).length === 0);
   });
 }
 
