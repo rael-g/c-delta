@@ -1533,6 +1533,14 @@ added to a copy that C# then dropped, and CΔ, which made no copy, added to the 
 source meant two things (D156). CΔ refuses that call with `CD2013`, so the source means one thing:
 the member is made `readonly`, the receiver writable, or the copy explicit.
 
+**D315. The editor services of CΔ are Roslyn's own, published self-contained.** D311 has `cdc lsp`
+serve what Roslyn's editor services compute; writing them again for CΔ would give fewer and weaker
+ones. They run in `cdelta-editor`, a .NET program that `cdc lsp` starts, published self-contained
+with the compiler, so editing needs no .NET installed. It is not NativeAOT, since those services
+compose their providers by reflection; the compiler's path, `cdelta-roslyn`, stays NativeAOT. On top
+of them `cdelta-editor` adds the actions of CΔ, such as the fix of each `CD` diagnostic. Writing it
+in CΔ later starts from a parity table of those services.
+
 ## Process
 
 **D289. The design of a milestone is reviewed before its work starts.** Before work starts on a

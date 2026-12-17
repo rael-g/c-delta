@@ -474,8 +474,11 @@ extension speaks the protocol itself over the standard input and output of `cdc 
 opened, changed, saved and closed documents and showing the diagnostics it receives. It runs `cdc`
 from the setting `cdelta.cdcPath`, or from `PATH`. Until it is published, it runs from its directory
 with `code --extensionDevelopmentPath=editors/vscode`.
-Completion and navigation stay with the C# language server, which runs on .NET: editing with them
-needs .NET, building does not.
+The editor services are Roslyn's (D315): completion, hover, signature help, definitions,
+references, rename, formatting and code actions run in `cdelta-editor`, a .NET program that
+`cdc lsp` starts and that ships self-contained with the compiler, so neither building nor editing
+needs .NET installed. A code action is offered only when the rules of CΔ find no new error in its
+result, and `cdelta-editor` adds the fix of each `CD` diagnostic.
 
 `samples/` includes a VS Code launch configuration for LLDB.
 
