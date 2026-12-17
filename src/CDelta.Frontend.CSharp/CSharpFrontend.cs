@@ -536,9 +536,16 @@ public sealed partial class CSharpFrontend : IBodyProvider
             }
 
             SemanticModel model = ModelOf(initializer.SyntaxTree);
-            if (model.GetOperation(initializer.Value) is IInvocationOperation { TargetMethod.ReturnType: IArrayTypeSymbol } computed)
+            IOperation? written = model.GetOperation(initializer.Value);
+            if (written is IInvocationOperation { TargetMethod.ReturnType: IArrayTypeSymbol } computed)
             {
                 return (ReturnTypeOf(computed.TargetMethod, location), ConstId.None);
+            }
+
+            if (written is IArrayCreationOperation { Initializer: null } zeroed && FixedArrays.LengthOf(zeroed) is var zeroedLength and not FixedArrays.NotConstant)
+            {
+                TypeId zeroedType = Builder.ArrayOf(element, zeroedLength);
+                return (zeroedType, ZeroConstant(zeroedType));
             }
 
             IEnumerable<Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax>? items = initializer.Value switch
