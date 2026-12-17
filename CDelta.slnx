@@ -15,11 +15,15 @@
     <Project Path="src/CDelta.Backend.C/CDelta.Backend.C.csproj" />
     <Project Path="src/CDelta.Projection/CDelta.Projection.csproj" />
     <Project Path="src/CDelta.Projection.CSharp/CDelta.Projection.CSharp.csproj" />
-    <Project Path="src/CDelta.Cli/CDelta.Cli.csproj" />
+    <Project Path="src/CDelta.Cli/CDelta.Cli.csproj">
+      <BuildDependency Project="src/CDelta.Editor/CDelta.Editor.csproj" />
+    </Project>
     <Project Path="src/CDelta.Core/CDelta.Core.csproj" />
     <Project Path="src/CDelta.Diagnostics.Generator/CDelta.Diagnostics.Generator.csproj" />
     <Project Path="src/CDelta.Diagnostics/CDelta.Diagnostics.csproj" />
     <Project Path="src/CDelta.Driver/CDelta.Driver.csproj" />
+    <Project Path="src/CDelta.Editor/CDelta.Editor.csproj" />
+    <Project Path="src/CDelta.Editor.Protocol/CDelta.Editor.Protocol.csproj" />
     <Project Path="src/CDelta.Frontend.C/CDelta.Frontend.C.csproj" />
     <Project Path="src/CDelta.Frontend.CSharp.Rules/CDelta.Frontend.CSharp.Rules.csproj" />
     <Project Path="src/CDelta.Frontend.CSharp/CDelta.Frontend.CSharp.csproj" />
@@ -38,6 +42,7 @@
     <Project Path="tests/CDelta.Diagnostics.Tests/CDelta.Diagnostics.Tests.csproj" />
     <Project Path="tests/CDelta.Ir.Tests/CDelta.Ir.Tests.csproj" />
     <Project Path="tests/CDelta.Driver.Tests/CDelta.Driver.Tests.csproj" />
+    <Project Path="tests/CDelta.Editor.Tests/CDelta.Editor.Tests.csproj" />
     <Project Path="tests/CDelta.Frontend.C.Tests/CDelta.Frontend.C.Tests.csproj" />
     <Project Path="tests/CDelta.Projection.CSharp.Tests/CDelta.Projection.CSharp.Tests.csproj" />
     <Project Path="tests/CDelta.Projection.Tests/CDelta.Projection.Tests.csproj" />

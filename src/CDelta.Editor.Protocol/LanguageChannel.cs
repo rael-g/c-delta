@@ -2,12 +2,14 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json.Nodes;
 
-namespace CDelta.Cli;
+namespace CDelta.Editor.Protocol;
 
-internal sealed class LanguageChannel(Stream input, Stream output)
+/// <summary>Reads and writes JSON-RPC messages framed with a Content-Length header.</summary>
+public sealed class LanguageChannel(Stream input, Stream output)
 {
     private const string LengthHeader = "Content-Length:";
 
+    /// <summary>The next message, or null when the stream ends.</summary>
     public JsonObject? Read()
     {
         int length = -1;
@@ -33,6 +35,7 @@ internal sealed class LanguageChannel(Stream input, Stream output)
         return null;
     }
 
+    /// <summary>Writes the message as a JSON-RPC 2.0 message and flushes.</summary>
     public void Write(JsonObject message)
     {
         message["jsonrpc"] = "2.0";

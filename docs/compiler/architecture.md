@@ -84,6 +84,8 @@ These are invariants, checked by project references (a forbidden reference does 
 | `src/CDelta.Projection.Zig` (M12) | CΔ | IR declarations to idiomatic Zig bindings |
 | `src/CDelta.Toolchain` | `net10.0` | C toolchain discovery and invocation, target triples |
 | `src/CDelta.Roslyn` | `net10.0`, NativeAOT | the library `cdelta-roslyn`: `Frontend.CSharp` and `Frontend.CSharp.Rules` behind the C API of [frontend-csharp.md](frontend-csharp.md) |
+| `src/CDelta.Editor` | `net10.0`, self-contained | the program `cdelta-editor`: Roslyn's editor services over the workspace of a package (D315) |
+| `src/CDelta.Editor.Protocol` | `net10.0` | the messages between `cdc lsp` and `cdelta-editor` |
 | `src/CDelta.Driver` | `net10.0` | project model, pipeline, caches |
 | `src/CDelta.Cli` | `net10.0` | the `cdc` command |
 | `sdk/CDelta.Sdk` | | MSBuild SDK: props, targets, packaging of `cdc`, corelib, std |

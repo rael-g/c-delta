@@ -6,6 +6,8 @@
 
   <ItemGroup>
     <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="5.0.0" />
+    <PackageVersion Include="Microsoft.CodeAnalysis.CSharp.Workspaces" Version="5.0.0" />
+    <PackageVersion Include="Microsoft.CodeAnalysis.CSharp.Features" Version="5.0.0" />
     <PackageVersion Include="ClangSharp" Version="23.1.5" />
     <PackageVersion Include="libClangSharp.runtime.linux-x64" Version="23.1.5" />
     <PackageVersion Include="libClangSharp.runtime.linux-arm64" Version="23.1.5" />

@@ -47,6 +47,7 @@ decisions.
 | Package | Line | Projects |
 |---|---|---|
 | `Microsoft.CodeAnalysis.CSharp` | 5.0.x, the line whose newest language version is C# 14 | `Frontend.CSharp`, `Frontend.CSharp.Rules` (with `PrivateAssets=all`), their tests |
+| `Microsoft.CodeAnalysis.CSharp.Workspaces`, `Microsoft.CodeAnalysis.CSharp.Features` | the same version as `Microsoft.CodeAnalysis.CSharp` | `Editor` (D315) |
 | `ClangSharp` and its `libClangSharp.runtime.*` and `libclang.runtime.*` packages for `linux-x64`, `linux-arm64`, `win-x64`, `osx-arm64` | the newest stable major, all of the same version | `Frontend.C` |
 | `xunit.v3`, `xunit.runner.visualstudio`, `Microsoft.NET.Test.Sdk` | newest stable | tests |
 | `coverlet.collector` | newest stable | tests, for [Coverage](#coverage) |

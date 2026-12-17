@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using CDelta.Editor.Protocol;
 using CDelta.Toolchain;
 
 namespace CDelta.Cli;
