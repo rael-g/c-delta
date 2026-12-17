@@ -20,12 +20,15 @@ fi
 editor="$cache/$version"
 if [[ ! -x "$editor/codium" ]]; then
     staging="$(mktemp -d "$cache/extract.XXXXXX")"
+    trap 'rm -rf "$staging"' EXIT
     tar -xzf "$cache/$archive" -C "$staging"
     rm -rf "$editor"
     mv "$staging" "$editor"
+    trap - EXIT
 fi
 
 work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
 sdk="$root/sdk/CDelta.Sdk/Sdk"
 
 mkdir -p "$work/app" "$work/plain" "$work/bin" "$work/user/User" "$work/extensions" "$work/cache"

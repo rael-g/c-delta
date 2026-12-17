@@ -5,6 +5,16 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 export CDC="dotnet $root/artifacts/bin/CDelta.Cli/debug/cdc.dll"
 
 hosted_case=roslyn
+leftover_minutes=180
+
+remove_leftovers() {
+    local cache="${XDG_CACHE_HOME:-$HOME/.cache}"
+    find "$cache" -maxdepth 1 -type d \( -name 'cdelta-sdk.??????' -o -name 'cdelta-release.??????' \) \
+        -mmin "+$leftover_minutes" -exec rm -rf {} + 2> /dev/null || true
+    find "$cache/cdelta/e2e" -mindepth 2 -maxdepth 2 -type d -name 'extract.??????' \
+        -mmin "+$leftover_minutes" -exec rm -rf {} + 2> /dev/null || true
+}
+remove_leftovers
 
 if [[ $# -gt 0 ]]; then
     cases=("$@")
