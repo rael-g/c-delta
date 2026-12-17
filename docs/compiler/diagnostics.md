@@ -117,6 +117,7 @@ A code is never reused for another meaning. A retired code stays in this table m
 | CD2011 | this reaches a method that panics when memory runs out, and `AllocationPanics` is `Deny`; call its `Try` twin, or reserve with `TryEnsureCapacity` and use `AddWithinCapacity` | [../language/memory.md](../language/memory.md#where-memory-comes-from) |
 | CD2012 | `Unsafe.BitCast` needs two types of the same size | [../language/types.md](../language/types.md) |
 | CD2013 | `<member>` is not `readonly`, and C# would call it on a copy of this read-only struct; make it `readonly`, the receiver writable, or the copy explicit | [../language/subset.md](../language/subset.md) |
+| CD2014 | an array field holds its elements in the struct, so the field itself is not assigned; assign its elements or `CopyTo` it | [../language/types.md](../language/types.md#arrays) |
 | CD3001 | `Try` needs the function to return a `Result` | [../language/errors.md](../language/errors.md#try) |
 | CD3002 | the error set returned here lacks errors `Try` can propagate | [../language/errors.md](../language/errors.md#try) |
 | CD3003 | `ErrDefer` needs the function to return a `Result` | [../language/errors.md](../language/errors.md#errdefer) |
@@ -146,6 +147,7 @@ A code is never reused for another meaning. A retired code stays in this table m
 | CD4017 | this compilation hook reaches a declaration that a hook of its own package generates | [../language/comptime.md](../language/comptime.md#compilation-hooks) |
 | CD4018 | the name of a generated source must be letters, digits, `.`, `_` and `-`, not start with `.`, and be unique in its hook | [../language/comptime.md](../language/comptime.md#compilation-hooks) |
 | CD4019 | a compilation hook is a static, non generic `void` method taking `Compilation`, `SourceOutput` and `DiagnosticOutput`, or `Compilation` and `DiagnosticOutput` | [../language/comptime.md](../language/comptime.md#compilation-hooks) |
+| CD4020 | a method returning an array runs only at compile time, for a `static readonly` initializer | [../language/types.md](../language/types.md#arrays) |
 | CD5001 | a struct converts to an interface only through `Interface<I>.Of(ref x)`, or to a `[Union]` interface | [../language/generics-interfaces-delegates.md](../language/generics-interfaces-delegates.md#2-as-a-value-dynamic-dispatch) |
 | CD5002 | a `[Union]` member must be a non-generic, non-ref struct of the same package | [../language/generics-interfaces-delegates.md](../language/generics-interfaces-delegates.md#3-as-a-tagged-union-union) |
 | CD5003 | variance is not part of CΔ | [../language/subset.md](../language/subset.md#types) |

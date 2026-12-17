@@ -106,13 +106,22 @@ C# arrays are heap objects, so the general `T[]` is removed. Fixed-size data use
 
 | Need | CΔ |
 |---|---|
-| Inline array of any element type | `[InlineArray(16)] struct Buf16 { int _e; }` |
-| Inline array of a primitive inside an `unsafe` struct | `fixed byte Name[32];` |
+| Array inside a struct | `public int[] History = new int[16];` or `= [1, 2, 3];` (D316) |
 | Stack array in a function | `Span<byte> buffer = new byte[32];`, `Span<int> s = [1, 2, 3];`, or in an `unsafe` context `int* p = stackalloc int[n];` then `var s = new Span<int>(p, n);` |
 | Global table | `static readonly int[] Primes = [2, 3, 5, 7];` |
 
 A `static readonly` array is static data of constant length, mutable element by element, and
 converts implicitly to `Span<T>` and `ReadOnlySpan<T>`.
+
+An instance field `T[]` initialized with `new T[N]` or a collection expression of constant length
+holds its `N` elements in the struct, as `T x[N]` does in C, aligned as `T`. It indexes with a
+bounds check, its `Length` is the constant `N`, and it converts to `Span<T>`, or to
+`ReadOnlySpan<T>` where the struct is read-only, a span of the elements in place. Copying the
+struct copies the elements.
+Assigning the field itself is `CD2014`; its elements are assigned one by one or with
+`CopyTo`. A struct whose only field initializers are such arrays needs no declared constructor.
+A method returning `T[]` runs only at compile time, for a `static readonly` initializer, where the
+array it returns becomes static data; a call at run time is `CD4020`.
 
 `new T[n]` exists only where it converts to `Span<T>` or `ReadOnlySpan<T>`, as the initializer of a
 span local, an argument to a span parameter or an operand converted to a span: it is stack memory of

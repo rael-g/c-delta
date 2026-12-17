@@ -174,7 +174,7 @@ order, with the type declaration that encloses it.
 | Roslyn | IR |
 |---|---|
 | namespace and static class | path segments of member names; no IR type |
-| struct | `Struct`; fixed buffers become `array` fields; `[InlineArray(n)]` becomes a struct with one `array<T, n>` field |
+| struct | `Struct`; a `T[]` field initialized with a constant length becomes an `array<T, n>` field (D316) |
 | enum | `Enum`, exhaustive unless `[Flags]`, `[NonExhaustive]` or imported |
 | `[Union]` interface and its implementers | `Interface`, and a `Union` naming it with the implementers in declaration order, then by file path; one `Impl` per implementer |
 | other interface | `Interface`, and one `Impl` per implementing struct |

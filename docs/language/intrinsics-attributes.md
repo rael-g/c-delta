@@ -84,7 +84,6 @@ The second table lists the C# names CΔ reuses.
 |---|---|
 | `[DllImport(string library)]` on `static extern` | a C function from a library linked statically or dynamically by the build |
 | `[StructLayout]`, `[FieldOffset]` | struct layout |
-| `[InlineArray(n)]` | fixed array struct |
 | `[MethodImpl(MethodImplOptions.AggressiveInlining)]`, `NoInlining` | `inline` hint, `noinline` |
 | `[SkipLocalsInit]` | `stackalloc` is not zeroed |
 | `[ThreadStatic]` | `_Thread_local` |

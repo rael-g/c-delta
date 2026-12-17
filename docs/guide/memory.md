@@ -9,7 +9,7 @@ In C a scratch buffer is `char buf[32]`. In CΔ it is `Span<byte> buffer = new b
 line, zeroed, and stack memory that is valid until the function returns. The function that fills
 it takes a span and does not care where the bytes live. Returning the span, or anything that
 points into it, does not compile (`CD2006`). Inside a loop each pass gets new memory. The form for
-a fixed array that is a field of a struct is `[InlineArray(N)]`.
+a fixed array that is a field of a struct is a `T[]` field initialized with `new T[N]`.
 
 From `samples/guide-stack/stack.cs`:
 

@@ -22,15 +22,13 @@ runs once for each.
 A table computed once by the compiler:
 
 ```csharp
-[InlineArray(256)] struct Table256 { uint _e; }
-
 static class Crc
 {
-    public static readonly Table256 Table = MakeTable();
+    public static readonly uint[] Table = MakeTable();
 
-    static Table256 MakeTable()
+    static uint[] MakeTable()
     {
-        var table = new Table256();
+        var table = new uint[256];
         for (uint i = 0; i < 256; i++)
         {
             uint c = i;
@@ -195,9 +193,8 @@ constructed type is that of its definition, `OnAttribute`. Reading the `TypeArgu
 `Result`, a delegate, an interface value or a union is `CD4010`.
 
 `Element()` is the type a pointer points to, the element of a span or an array and the value of an
-optional; on any other kind it is `CD4010`. An `Array` is a fixed buffer field, whose
-`FieldInfo.Type` is an `Array` with an empty `Name`, or an `[InlineArray(n)]` struct, which keeps
-its `Name`, `Methods` and interfaces and has no `Fields`. Its `Length` elements start at offset `0`,
+optional; on any other kind it is `CD4010`. An `Array` is the type of an array field
+(D316), with an empty `Name`. Its `Length` elements start at offset `0`,
 each `Element().Size` bytes after the previous one; `Length` is `0` for every other kind. `Flags` is
 `true` for an enum with `[Flags]`.
 

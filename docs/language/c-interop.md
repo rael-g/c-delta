@@ -55,7 +55,7 @@ file of a `partial` class, is `CD6019`.
 | incomplete struct | `[Opaque] public struct` |
 | bit-field | field with `[Bits(n)]` |
 | anonymous struct or union member | nested struct named `<parent>_<n>` where `n` counts anonymous members from `0` |
-| array field `T x[N]` | `fixed` buffer for a primitive `T`, otherwise a generated `[InlineArray(N)]` struct |
+| array field `T x[N]` | a field `T[] x = new T[N]` (D316) |
 | flexible array member | omitted; the struct gets `[CFlexible("name", typeof(T))]` and the std helper `CInterop.Flexible<TStruct, TElement>` reaches the elements |
 | enum | `public enum` with the underlying type clang reports, non-exhaustive; constants with their values |
 | `typedef` of a struct, union or enum | the record takes the typedef name; the tag name, if different, is recorded in `[CName]` |

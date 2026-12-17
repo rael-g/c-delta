@@ -73,7 +73,8 @@ including the std, cannot declare them.
 | `dynamic` | Removed. `CD1016` |
 | `string` | Kept as UTF-8 text, a struct view of bytes ([types.md](types.md#text)) |
 | `char` | Restricted: only constants. `CD1031` |
-| Arrays `T[]` | Restricted: only as the type of a `static readonly` field initialized with a constant-length initializer. `CD1019` |
+| Arrays `T[]` | Restricted: only as the type of a field initialized with a constant length, stored in place (D316), or the return of a method run at compile time. `CD1019` |
+| `fixed` buffers, `[InlineArray]` | Removed: an array field (D316). `CD1000` |
 | Array creation `new T[n]` | Restricted: only converted to `Span<T>` or `ReadOnlySpan<T>`, where it is stack memory of the function ([types.md](types.md#arrays)); elsewhere `CD1019` |
 | Anonymous types | Removed. `CD1018` |
 | Tuples `(int, int)` | Kept: anonymous structs |

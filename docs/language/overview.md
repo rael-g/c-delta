@@ -62,7 +62,7 @@ What to notice:
 | A single-item pointer that is never null | `ref T`, `ref readonly T`, `in T` | [types.md](types.md) |
 | A C pointer | `T*` | [types.md](types.md) |
 | A slice | `Span<T>`, `ReadOnlySpan<T>` | [types.md](types.md) |
-| A fixed array | `[InlineArray(N)]` struct, `fixed` buffer, `stackalloc` | [types.md](types.md) |
+| A fixed array | a `T[]` field initialized with `new T[N]`, `new T[N]` converted to a span | [types.md](types.md#arrays) |
 | Text | `ReadOnlySpan<byte>` holding UTF-8 | [types.md](types.md) |
 | An optional value | `T?` | [types.md](types.md) |
 | A fallible result | `Result`, `Result<T>`, `Result<T, E>` | [errors.md](errors.md) |
