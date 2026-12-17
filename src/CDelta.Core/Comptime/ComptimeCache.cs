@@ -5,38 +5,11 @@ namespace CDelta.Core.Comptime;
 internal sealed class ComptimeCache(string directory)
 {
     private const string PartialSuffix = ".partial";
-    private const string EvictionStamp = ".evicted";
     private const string LockSuffix = ".lock";
 
     private static readonly TimeSpan _lockRetry = TimeSpan.FromMilliseconds(50);
 
-    private static readonly TimeSpan _unreadLimit = TimeSpan.FromDays(30);
-    private static readonly TimeSpan _evictionInterval = TimeSpan.FromDays(1);
-
-    public void Evict()
-    {
-        try
-        {
-            string stamp = Path.Combine(directory, EvictionStamp);
-            DateTime now = DateTime.UtcNow;
-            if (!Directory.Exists(directory) || (File.Exists(stamp) && now - File.GetLastWriteTimeUtc(stamp) < _evictionInterval))
-            {
-                return;
-            }
-
-            File.WriteAllBytes(stamp, []);
-            foreach (string entry in Directory.EnumerateFiles(directory))
-            {
-                if (now - File.GetLastWriteTimeUtc(entry) > _unreadLimit)
-                {
-                    File.Delete(entry);
-                }
-            }
-        }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
-        {
-        }
-    }
+    public void Evict() => CacheEviction.Run(directory);
 
     public IDisposable? Lock(string key)
     {

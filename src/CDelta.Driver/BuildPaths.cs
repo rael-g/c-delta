@@ -38,6 +38,8 @@ public static class BuildPaths
     public static ZigCaches ZigForProbe(Func<string, string?> environment) =>
         new(Path.Combine(Path.GetTempPath(), ProbePrefix + Guid.NewGuid().ToString("N")), ZigGlobal(environment));
 
+    public static string FilesRoot(Func<string, string?> environment) => Path.Combine(CacheRoot(environment), FilesDirectory);
+
     public static string ComptimeResults(Func<string, string?> environment) => Path.Combine(CacheRoot(environment), ComptimeDirectory);
 
     public static string IntermediateForFiles(Func<string, string?> environment, IReadOnlyList<string> fullPaths)
@@ -46,6 +48,6 @@ public static class BuildPaths
         sorted.Sort(StringComparer.Ordinal);
         byte[] hash = SHA256.HashData(Encoding.UTF8.GetBytes(string.Join('\n', sorted)));
         string id = Convert.ToHexString(hash).ToLowerInvariant()[..IdLength];
-        return Path.Combine(CacheRoot(environment), FilesDirectory, id);
+        return Path.Combine(FilesRoot(environment), id);
     }
 }

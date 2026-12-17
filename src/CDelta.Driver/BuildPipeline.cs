@@ -211,6 +211,12 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
             ? BuildPaths.IntermediateForFiles(environment, sources.ConvertAll(s => s.FullPath))
             : Path.Combine(plan.Directory, "obj", "cdelta");
         Directory.CreateDirectory(intermediate);
+        if (plan is null)
+        {
+            CacheEviction.Touch(intermediate);
+        }
+
+        CacheDirectories.EvictUnread(environment);
         if (plan is not null)
         {
             plan = Configured(plan, intermediate, diagnostics);
