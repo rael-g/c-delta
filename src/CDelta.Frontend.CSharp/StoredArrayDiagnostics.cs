@@ -8,6 +8,7 @@ public static class StoredArrayDiagnostics
 {
     private const string InitializersNeedConstructor = "CS8983";
     private const string ManagedAddress = "CS8500";
+    private const string NeverAssigned = "CS0649";
 
     public static bool Reports(CSharpCompilation compilation, Diagnostic diagnostic)
     {
@@ -20,6 +21,7 @@ public static class StoredArrayDiagnostics
         {
             InitializersNeedConstructor => !OnlyStoredArrayInitializers(compilation, tree, diagnostic),
             ManagedAddress => !OnlyStoredArrayTypes(compilation, tree, diagnostic),
+            NeverAssigned => !IsStoredArrayField(compilation, tree, diagnostic),
             _ => true,
         };
     }
@@ -51,6 +53,15 @@ public static class StoredArrayDiagnostics
         }
 
         return true;
+    }
+
+    private static bool IsStoredArrayField(CSharpCompilation compilation, SyntaxTree tree, Diagnostic diagnostic)
+    {
+        SemanticModel model = compilation.GetSemanticModel(tree);
+        return tree.GetRoot().FindNode(diagnostic.Location.SourceSpan, getInnermostNodeForTie: true).FirstAncestorOrSelf<VariableDeclaratorSyntax>() is { Initializer: not null } declarator
+            && model.GetDeclaredSymbol(declarator) is IFieldSymbol field
+            && FixedArrays.HoldsElements(field)
+            && FixedArrays.LengthOf(field, syntaxTree => compilation.GetSemanticModel(syntaxTree)) != FixedArrays.NotConstant;
     }
 
     private static bool OnlyStoredArrayTypes(CSharpCompilation compilation, SyntaxTree tree, Diagnostic diagnostic)
