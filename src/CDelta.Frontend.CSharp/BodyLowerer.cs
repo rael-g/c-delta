@@ -2483,10 +2483,7 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
             arguments.Add(ReceiverAddress(instance!, frontend.IsReadOnlyMember(target), span));
         }
 
-        foreach (IArgumentOperation argument in callArguments)
-        {
-            arguments.Add(LowerArgument(argument, span));
-        }
+        arguments.AddRange(LowerArguments(callArguments, span));
 
         Location location = target.Locations.FirstOrDefault() ?? Location.None;
         TypeId contract = frontend.Types.InterfaceType(target.ContainingType, location);
@@ -2521,15 +2518,11 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
         {
             if (target.IsVararg && argument.Value is { Kind: OperationKind.None, Syntax: InvocationExpressionSyntax arglist } && arglist.Expression.IsKind(SyntaxKind.ArgListExpression))
             {
-                foreach (IOperation extra in argument.Value.ChildOperations)
-                {
-                    arguments.Add(Snapshot(LowerValue(extra), span));
-                }
-
+                evaluated.Add((ordinal, [.. argument.Value.ChildOperations.Select(extra => Snapshot(LowerValue(extra), span))]));
                 continue;
             }
 
-            arguments.Add(LowerArgument(argument, span));
+            evaluated.Add((ordinal, [LowerArgument(argument, span)]));
         }
 
         FunctionId callee = frontend.Declare(target);
@@ -2550,8 +2543,10 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
         return Emit(returnType, call, span);
     }
 
+        var evaluated = new List<(int Ordinal, List<OperandId> Values)>();
     private OperandId? LowerImportedCall(IMethodSymbol target, FunctionId callee, FunctionDecl declaration, List<OperandId> arguments, SourceSpan span)
     {
+            int ordinal = argument.Parameter?.Ordinal ?? evaluated.Count;
         for (int i = 0; i < arguments.Count && i < declaration.Params.Count; i++)
         {
             arguments[i] = Reconciled(arguments[i], _module.Params[declaration.Params.Start + i].Type, span);
@@ -2565,6 +2560,8 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
         }
 
         return Reconciled(Emit(declaration.Return, call, span), CallReturnType(target), span);
+        arguments.AddRange(evaluated.OrderBy(item => item.Ordinal).SelectMany(item => item.Values));
+
     }
 
     private List<TypeId> TypeArguments(IMethodSymbol target)
@@ -2779,6 +2776,17 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
         if (name is "Zero")
         {
             return Constant(0);
+    private List<OperandId> LowerArguments(IEnumerable<IArgumentOperation> source, SourceSpan span)
+    {
+        var evaluated = new List<(int Ordinal, OperandId Value)>();
+        foreach (IArgumentOperation argument in source)
+        {
+            evaluated.Add((argument.Parameter?.Ordinal ?? evaluated.Count, LowerArgument(argument, span)));
+        }
+
+        return [.. evaluated.OrderBy(item => item.Ordinal).Select(item => item.Value)];
+    }
+
         }
 
         if (name is "One")
@@ -2850,10 +2858,7 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
         _f.Assign(_f.LocalPlace(temp), _f.Use(Zero(type, span)), span);
         TypeId pointer = _builder.Pointer(type, TypeFlags.None);
         var arguments = new List<OperandId> { Emit(pointer, _f.Addr(_f.LocalPlace(temp), true), span) };
-        foreach (IArgumentOperation argument in creation.Arguments)
-        {
-            arguments.Add(LowerArgument(argument, span));
-        }
+        arguments.AddRange(LowerArguments(creation.Arguments, span));
 
         _f.CallStatement(_f.CallDirect(frontend.Declare(constructor), arguments, TypeArguments(constructor)), span);
         return _f.Copy(_f.LocalPlace(temp));
