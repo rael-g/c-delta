@@ -132,7 +132,7 @@ list_source="${list_before}list.Add(1); Twice(1); Twice(2); int top = Math.Max(1
 edit_loose Probe "$list_source"
 ask 21 textDocument/definition Probe $((${#list_before} + 8))
 has 21 '"uri":"file://[^"]*/lib/std/Collections/List.cs"'
-has 21 '"range":{"start":{"line":37,'
+has 21 '"range":{"start":{"line":33,'
 
 twice=$((${#list_before} + 18))
 ask 22 textDocument/definition Probe $twice
