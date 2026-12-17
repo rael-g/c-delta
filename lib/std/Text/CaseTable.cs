@@ -5,7 +5,7 @@ internal unsafe struct CaseTable
     public CasePair* Pairs;
     public int Length;
 
-    public int Map(int scalar)
+    public readonly int Map(int scalar)
     {
         int low = 0;
         int high = Length - 1;
