@@ -27,6 +27,12 @@ public sealed class StubWriterTests
         Assert.Contains("public static readonly int retries;", stub);
     }
 
+    [Fact]
+    public void AnArrayFieldIsAnArrayFieldWithTheLengthOfTheCArray()
+    {
+        GoldenFile.AssertMatches(Golden("arrays.cs"), Stub([], "arrays.h"));
+    }
+
     private static string Golden(string name) => Path.Combine(GoldenFile.AreaPath("CDelta.Projection.CSharp.Tests", "Stubs"), name);
 
     private static string Stub(string[] only, string header = "sample.h")

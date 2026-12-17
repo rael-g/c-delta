@@ -78,7 +78,7 @@ internal sealed partial class ProjectionEmitter
         switch (field.Role)
         {
             case StructFieldRole.Hidden:
-                lines.Add(node.Kind == TypeKind.Array ? member + "private fixed " + Mapped(new TypeId(node.A)) + " " + privateName + "[" + node.B.ToString(CultureInfo.InvariantCulture) + "];" : member + "private " + FieldTypeName(field) + " " + privateName + ";");
+                lines.Add(node.Kind == TypeKind.Array ? member + "private " + ArrayField(node, privateName) : member + "private " + FieldTypeName(field) + " " + privateName + ";");
                 return string.Empty;
             case StructFieldRole.ContextSlot:
                 lines.Add(member + "private " + Raw(field.Type) + " " + privateName + ";");
@@ -94,7 +94,7 @@ internal sealed partial class ProjectionEmitter
                 return field.Member + " -> " + Raw(field.Type);
             case StructFieldRole.Array:
                 string element = Mapped(new TypeId(node.A));
-                lines.Add(member + "public fixed " + element + " " + field.Member + "[" + node.B.ToString(CultureInfo.InvariantCulture) + "];");
+                lines.Add(member + "public " + ArrayField(node, field.Member));
                 return field.Member + " -> " + element + "[" + node.B.ToString(CultureInfo.InvariantCulture) + "]";
             case StructFieldRole.Sequence:
                 return SequenceProperty(shape, field, lines);
@@ -105,6 +105,12 @@ internal sealed partial class ProjectionEmitter
                 lines.Add(member + "public " + type + " " + field.Member + ";");
                 return field.Member + " -> " + type;
         }
+    }
+
+    private string ArrayField(TypeNode array, string name)
+    {
+        string element = Mapped(new TypeId(array.A));
+        return element + "[] " + name + " = new " + element + "[" + array.B.ToString(CultureInfo.InvariantCulture) + "];";
     }
 
     private string FieldTypeName(StructFieldShape field)

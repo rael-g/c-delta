@@ -11,8 +11,8 @@ static unsafe class Program
         B.bridge value = default;
         value.points[0].x = First;
         value.points[1].y = Second;
-        var copy = value.points;
+        B.bridge copy = value;
         value.points[0].x = 0;
-        return copy[0].x + copy[1].y == First + Second ? 0 : 1;
+        return copy.points[0].x + copy.points[1].y == First + Second ? 0 : 1;
     }
 }

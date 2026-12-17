@@ -930,9 +930,10 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
                 return Emit(frontend.Types.Map(macroField.Type!, operation.Syntax.GetLocation()), _f.CallDirect(frontend.DeclareMacroField(macroField.Field), []), SpanOf(operation));
             case IFieldReferenceOperation:
                 return ReadPlace(operation);
+            case IArrayElementReferenceOperation:
+                return ReadPlace(operation);
             case ILocalReferenceOperation or IParameterReferenceOperation or IFlowCaptureReferenceOperation
-                or IInstanceReferenceOperation or IDeclarationExpressionOperation
-                or IArrayElementReferenceOperation:
+                or IInstanceReferenceOperation or IDeclarationExpressionOperation:
                 return _f.Copy(PlaceOf(operation));
             case IPropertyReferenceOperation { Property.IsIndexer: true } when TypeMapper.IsSpanLike(((IPropertyReferenceOperation)operation).Instance?.Type):
                 return _f.Copy(PlaceOf(operation));
@@ -1684,7 +1685,7 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
     private bool IsInlineArrayStore(PlaceId place, OperandId value) =>
         _module.Types[IrTyper.OfPlace(_module, _body, place).Index].Kind == TypeKind.Array && _module.Types[OperandType(value).Index].Kind == TypeKind.Struct;
 
-    private static bool IsDeclaredByHeader(IOperation target) => target is IFieldReferenceOperation or IInlineArrayAccessOperation;
+    private static bool IsDeclaredByHeader(IOperation target) => target is IFieldReferenceOperation or IInlineArrayAccessOperation or IArrayElementReferenceOperation;
 
     private OperandId ReadPlace(IOperation operation) => ReadPlace(operation, PlaceOf(operation));
 
@@ -3283,6 +3284,15 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
         PlaceId place = PlaceOf(source);
         TypeId i32 = _builder.Primitive(TypeKind.I32);
         OperandId end = Emit(i32, _f.Len(place), span);
+        TypeNode stored = _module.Types[IrTyper.OfPlace(_module, _body, place).Index];
+        TypeNode wanted = _module.Types[type.Index];
+        if (stored.Kind == TypeKind.Array && wanted.Kind == TypeKind.Slice && stored.A != wanted.A)
+        {
+            TypeId natural = _builder.SliceOf(new TypeId(stored.A), wanted.Flags.HasFlag(TypeFlags.Const));
+            OperandId whole = Emit(natural, _f.Slice(place, _f.Const(_builder.IntConstant(i32, 0)), end), span);
+            return Emit(type, _f.Cast(CastKind.Bitcast, ArithMode.Default, whole, type), span);
+        }
+
         return Emit(type, _f.Slice(place, _f.Const(_builder.IntConstant(i32, 0)), end), span);
     }
 

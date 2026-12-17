@@ -103,7 +103,7 @@ namespace Structs
 
         private int _secret;
         public Item First;
-        public fixed byte Label[8];
+        public byte[] Label = new byte[8];
     }
 
     public enum Mode : uint

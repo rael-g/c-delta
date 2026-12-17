@@ -18,6 +18,7 @@
     <Compile Include="..\CDelta.Projection.Tests\Imports.cs" Link="Imports.cs" />
     <Content Include="..\CDelta.Frontend.C.Tests\Headers\sample.h" Link="Headers\sample.h" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\CDelta.Frontend.C.Tests\Headers\statics.h" Link="Headers\statics.h" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Headers\arrays.h" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <Target Name="CopyCorelib" BeforeTargets="AssignTargetPaths">

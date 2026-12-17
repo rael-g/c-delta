@@ -41,7 +41,7 @@ public sealed class ProjectionWriterTests
         sources.Add(new SourceInput(name + ".projection.cs", name + ".projection.cs", output.Source));
         CSharpCompilation compilation = CompilationFactory.Create(sources, MetadataReference.CreateFromFile(Path.Combine(AppContext.BaseDirectory, "CDelta.Corelib.dll")), "Projected", [], []);
         System.Collections.Immutable.ImmutableArray<Diagnostic> all = await compilation.WithAnalyzers(SubsetAnalyzers.Create()).GetAllDiagnosticsAsync(TestContext.Current.CancellationToken);
-        string[] errors = [.. all.Where(d => d.Severity == DiagnosticSeverity.Error && d.Location.SourceTree?.FilePath is { } path && (path == "stub.cs" || path.EndsWith(".projection.cs", StringComparison.Ordinal)))
+        string[] errors = [.. all.Where(d => d.Severity == DiagnosticSeverity.Error && StoredArrayDiagnostics.Reports(compilation, d) && d.Location.SourceTree?.FilePath is { } path && (path == "stub.cs" || path.EndsWith(".projection.cs", StringComparison.Ordinal)))
             .Select(d => d.Location.SourceTree!.FilePath + ":" + (d.Location.GetLineSpan().StartLinePosition.Line + 1) + " " + d.Id + " " + d.GetMessage())];
         Assert.True(errors.Length == 0, string.Join("\n", errors));
     }

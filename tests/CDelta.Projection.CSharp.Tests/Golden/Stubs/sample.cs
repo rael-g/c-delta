@@ -2,7 +2,6 @@
 #pragma warning disable CS0649, CS0169, CS8981, CS1591
 using CDelta;
 using System;
-using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
 static unsafe partial class Sample
@@ -20,7 +19,7 @@ static unsafe partial class Sample
     {
         public int a;
         public CLong b;
-        public fixed byte tag[4];
+        public byte[] tag = new byte[4];
     }
 
     [CName("point")]

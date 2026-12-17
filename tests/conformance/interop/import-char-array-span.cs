@@ -6,7 +6,7 @@ static unsafe class Program
     static int Main()
     {
         N.named value = default;
-        byte* text = value.name;
+        Span<byte> text = value.name;
         text[0] = (byte)'o';
         text[1] = (byte)'k';
         text[2] = 0;

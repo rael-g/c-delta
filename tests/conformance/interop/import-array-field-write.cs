@@ -12,7 +12,8 @@ static unsafe class Program
         source.points[0].x = First;
         source.points[1].y = Second;
         B.bridge target = default;
-        target.points = source.points;
+        Span<B.bridge_point> destination = target.points;
+        Std.Mem.Copy(source.points, destination);
         source.points[0].x = 0;
         return B.bridge_sum(&target) == First + Second ? 0 : 1;
     }

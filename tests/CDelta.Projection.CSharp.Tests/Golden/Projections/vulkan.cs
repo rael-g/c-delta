@@ -156,7 +156,7 @@ namespace Vulkan
 
     public unsafe struct ExtensionProperties
     {
-        public fixed byte ExtensionName[256];
+        public byte[] ExtensionName = new byte[256];
         public uint SpecVersion;
     }
 
