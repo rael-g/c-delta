@@ -4,15 +4,15 @@ namespace Std;
 public struct StringSplitEnumerator
 {
     /// <summary>State of the implementation; not part of the contract.</summary>
-    public string _remaining;
+    internal string _remaining;
     /// <summary>State of the implementation; not part of the contract.</summary>
-    public string _separator;
+    internal string _separator;
     /// <summary>State of the implementation; not part of the contract.</summary>
-    public string _current;
+    internal string _current;
     /// <summary>State of the implementation; not part of the contract.</summary>
-    public StringSplitOptions _options;
+    internal StringSplitOptions _options;
     /// <summary>State of the implementation; not part of the contract.</summary>
-    public bool _done;
+    private bool _done;
 
     /// <summary>The current part.</summary>
     public readonly string Current => _current;

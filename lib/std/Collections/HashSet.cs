@@ -6,7 +6,7 @@ namespace Std;
 public struct HashSet<T, TComparer> : IDisposable where TComparer : IEqualityComparer<T>
 {
     /// <summary>State of the implementation; not part of the contract.</summary>
-    public Dictionary<T, bool, TComparer> _table;
+    private Dictionary<T, bool, TComparer> _table;
 
     /// <summary>Makes an empty set that allocates from <c>allocator</c> and compares and hashes items with <c>comparer</c>.</summary>
     public HashSet(IAllocator allocator, TComparer comparer)
@@ -64,7 +64,7 @@ public struct HashSet<T, TComparer> : IDisposable where TComparer : IEqualityCom
     public struct Enumerator
     {
         /// <summary>State of the implementation; not part of the contract.</summary>
-        public Dictionary<T, bool, TComparer>.Enumerator _inner;
+        internal Dictionary<T, bool, TComparer>.Enumerator _inner;
 
         /// <summary>The current item.</summary>
         public readonly T Current => _inner.Current.Key;

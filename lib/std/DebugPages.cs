@@ -17,8 +17,8 @@ internal unsafe struct DebugPages
 
 internal static unsafe class AccessFaults
 {
-    public static DebugPages* _first;
-    public static delegate*<nuint, byte**, int> _probe;
+    internal static DebugPages* _first;
+    internal static delegate*<nuint, byte**, int> _probe;
 
     public static int Probe(nuint address, byte** text)
     {
@@ -230,7 +230,7 @@ static unsafe class DebugPagesTests
     private const nuint Small = 16;
     private const nuint Large = 20000;
     private const nuint Unaligned = 20;
-    public static byte _sink;
+    private static byte _sink;
 
     private static Span<byte> Take(ref DebugAllocator debug, nuint size)
     {

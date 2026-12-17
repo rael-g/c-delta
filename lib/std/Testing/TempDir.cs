@@ -19,13 +19,13 @@ public unsafe struct TempDir : IDisposable
 #else
     private const byte WindowsSeparator = (byte)'\\';
     /// <summary>State of the implementation; not part of the contract.</summary>
-    public static uint _counter;
+    private static uint _counter;
 #endif
 
     /// <summary>State of the implementation; not part of the contract.</summary>
-    public byte[] _path = new byte[Capacity];
+    private byte[] _path = new byte[Capacity];
     /// <summary>State of the implementation; not part of the contract.</summary>
-    public int _length;
+    private int _length;
 
     /// <summary>State of the implementation; not part of the contract.</summary>
     public TempDir()

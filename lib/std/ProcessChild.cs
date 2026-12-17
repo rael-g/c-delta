@@ -11,13 +11,13 @@ public unsafe partial struct Process : IDisposable
     /// <summary>The pipe from the child's standard error when redirected, otherwise the default file.</summary>
     public File StandardError;
     /// <summary>State of the implementation; not part of the contract.</summary>
-    public int _id;
+    private int _id;
     /// <summary>State of the implementation; not part of the contract.</summary>
-    public int _exitCode;
+    private int _exitCode;
     /// <summary>State of the implementation; not part of the contract.</summary>
-    public byte _state;
+    private byte _state;
     /// <summary>State of the implementation; not part of the contract.</summary>
-    public nint _handle;
+    private nint _handle;
 
     private const byte Running = 1;
     private const byte Exited = 2;

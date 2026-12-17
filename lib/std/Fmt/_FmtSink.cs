@@ -24,21 +24,21 @@ public unsafe struct _FmtSink : IWriter
     private const int ContinuationTag = 0x80;
 
     /// <summary>State of the implementation; not part of the contract.</summary>
-    public byte[] _pending = new byte[PendingCapacity];
+    private byte[] _pending = new byte[PendingCapacity];
     /// <summary>State of the implementation; not part of the contract.</summary>
-    public int _used;
+    private int _used;
     /// <summary>State of the implementation; not part of the contract.</summary>
-    public _SinkKind _kind;
+    private _SinkKind _kind;
     /// <summary>State of the implementation; not part of the contract.</summary>
-    public IWriter _writer;
+    private IWriter _writer;
     /// <summary>State of the implementation; not part of the contract.</summary>
-    public File _stream;
+    private File _stream;
     /// <summary>State of the implementation; not part of the contract.</summary>
-    public Span<byte> _target;
+    private Span<byte> _target;
     /// <summary>State of the implementation; not part of the contract.</summary>
-    public IAllocator _allocator;
+    private IAllocator _allocator;
     /// <summary>State of the implementation; not part of the contract.</summary>
-    public Result _state;
+    private Result _state;
 
     /// <summary>Implementation detail of the formatting handlers; not part of the contract.</summary>
     public _FmtSink()

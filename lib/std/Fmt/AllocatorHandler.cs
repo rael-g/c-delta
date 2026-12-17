@@ -7,7 +7,7 @@ namespace Std;
 public struct AllocatorHandler
 {
     /// <summary>State of the implementation; not part of the contract.</summary>
-    public _FmtSink _sink;
+    private _FmtSink _sink;
 
     /// <summary>Makes a handler that formats into memory from an allocator.</summary>
     public AllocatorHandler(int literalLength, int formattedCount, IAllocator allocator)

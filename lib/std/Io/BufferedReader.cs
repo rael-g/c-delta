@@ -6,11 +6,11 @@ public struct BufferedReader<T> : IReader where T : IReader
     /// <summary>The reader that is buffered.</summary>
     public T Inner;
     /// <summary>State of the implementation; not part of the contract.</summary>
-    public Span<byte> _buffer;
+    private Span<byte> _buffer;
     /// <summary>State of the implementation; not part of the contract.</summary>
-    public int _start;
+    private int _start;
     /// <summary>State of the implementation; not part of the contract.</summary>
-    public int _end;
+    private int _end;
 
     /// <summary>Buffers <c>inner</c> in <c>buffer</c>.</summary>
     public BufferedReader(T inner, Span<byte> buffer)

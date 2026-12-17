@@ -459,7 +459,7 @@ internal struct Point
 {
     public int X;
     public int Y;
-    public int _hidden;
+    internal int _hidden;
 }
 
 internal struct Empty

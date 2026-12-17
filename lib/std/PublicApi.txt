@@ -59,13 +59,6 @@ Std._SinkKind.Stream = 2
 Std._SinkKind.Writer = 1
 bool Std.IFormattable.IsValidFormat(System.ReadOnlySpan<byte> format)
 public (string Before, string After)? Std.Text.extension(string).SplitOnce(string separator)
-public CDelta.IAllocator Std.ArenaAllocator._backing
-public CDelta.IAllocator Std.DebugAllocator._backing
-public CDelta.IAllocator Std.Dictionary<TKey, TValue, TComparer>._allocator
-public CDelta.IAllocator Std.FailingAllocator._backing
-public CDelta.IAllocator Std.List<T>._allocator
-public CDelta.IAllocator Std.StringBuilder._allocator
-public CDelta.IAllocator Std._FmtSink._allocator
 public CDelta.Result Std.AllocatorHandler.Finish()
 public CDelta.Result Std.BufferHandler.Finish()
 public CDelta.Result Std.BufferedReader<T>.ReadExactly(System.Span<byte> buffer)
@@ -83,7 +76,6 @@ public CDelta.Result Std.WriterHandler.Finish()
 public CDelta.Result Std._FmtSink.Finish()
 public CDelta.Result Std._FmtSink.Flush()
 public CDelta.Result Std._FmtSink.Write(System.ReadOnlySpan<byte> buffer)
-public CDelta.Result Std._FmtSink._state
 public CDelta.Result<CDelta.Void, Std.CollectionError> Std.Dictionary<TKey, TValue, TComparer>.Add(TKey key, TValue value)
 public CDelta.Result<CDelta.Void, Std.CollectionError> Std.Dictionary<TKey, TValue, TComparer>.AddWithinCapacity(TKey key, TValue value)
 public CDelta.Result<CDelta.Void, Std.CollectionError> Std.Dictionary<TKey, TValue>.Add(TKey key, TValue value)
@@ -129,10 +121,6 @@ public Std.CString Std.CInterop.extension(string).ToCString(CDelta.IAllocator al
 public Std.ConsoleHandler.ConsoleHandler(int literalLength, int formattedCount)
 public Std.DebugAllocator.DebugAllocator(CDelta.IAllocator backing)
 public Std.DebugHandler.DebugHandler(int literalLength, int formattedCount)
-public Std.Dictionary<T, bool, TComparer> Std.HashSet<T, TComparer>._table
-public Std.Dictionary<T, bool, TComparer>.Enumerator Std.HashSet<T, TComparer>.Enumerator._inner
-public Std.Dictionary<TKey, TValue, System.Collections.Generic.EqualityComparer<TKey>> Std.Dictionary<TKey, TValue>._table
-public Std.Dictionary<TKey, TValue, System.Collections.Generic.EqualityComparer<TKey>>.Enumerator Std.Dictionary<TKey, TValue>.Enumerator._inner
 public Std.Dictionary<TKey, TValue, TComparer>.Dictionary(CDelta.IAllocator allocator, TComparer comparer)
 public Std.Dictionary<TKey, TValue, TComparer>.Enumerator Std.Dictionary<TKey, TValue, TComparer>.GetEnumerator()
 public Std.Dictionary<TKey, TValue>.Dictionary(CDelta.IAllocator allocator)
@@ -141,54 +129,30 @@ public Std.FailingAllocator.FailingAllocator(CDelta.IAllocator backing, int fail
 public Std.File Std.Process.StandardError
 public Std.File Std.Process.StandardInput
 public Std.File Std.Process.StandardOutput
-public Std.File Std._FmtSink._stream
 public Std.FileKind Std.DirectoryEntry.Kind
 public Std.FileKind Std.FileStatus.Kind
 public Std.FixedBufferAllocator.FixedBufferAllocator(System.Span<byte> buffer)
 public Std.Fmt.extension(string)
-public Std.HashSet<T, System.Collections.Generic.EqualityComparer<T>> Std.HashSet<T>._set
-public Std.HashSet<T, System.Collections.Generic.EqualityComparer<T>>.Enumerator Std.HashSet<T>.Enumerator._inner
 public Std.HashSet<T, TComparer>.Enumerator Std.HashSet<T, TComparer>.GetEnumerator()
 public Std.HashSet<T, TComparer>.HashSet(CDelta.IAllocator allocator, TComparer comparer)
 public Std.HashSet<T>.Enumerator Std.HashSet<T>.GetEnumerator()
 public Std.HashSet<T>.HashSet(CDelta.IAllocator allocator)
-public Std.IWriter Std._FmtSink._writer
 public Std.List<T>.Enumerator Std.List<T>.GetEnumerator()
 public Std.List<T>.List(CDelta.IAllocator allocator)
 public Std.StringBuilder.AppendInterpolatedStringHandler.AppendInterpolatedStringHandler(int literalLength, int formattedCount, in Std.StringBuilder stringBuilder)
 public Std.StringBuilder.StringBuilder(CDelta.IAllocator allocator)
 public Std.StringLineEnumerator Std.Text.extension(string).EnumerateLines()
 public Std.StringSplitEnumerator Std.Text.extension(string).Split(string separator, Std.StringSplitOptions options = Std.StringSplitOptions.None)
-public Std.StringSplitOptions Std.StringSplitEnumerator._options
 public Std.TempDir.TempDir()
 public Std.Text.extension(bool)
 public Std.Text.extension(string)
 public Std.Text.extension(string)
 public Std.Text.extension<T>(T) where T : System.Numerics.INumber<T>
 public Std.WriterHandler.WriterHandler(int literalLength, int formattedCount, Std.IWriter writer)
-public Std._FmtSink Std.AllocatorHandler._sink
-public Std._FmtSink Std.BufferHandler._sink
-public Std._FmtSink Std.ConsoleHandler._sink
-public Std._FmtSink Std.DebugHandler._sink
-public Std._FmtSink Std.StringBuilder.AppendInterpolatedStringHandler._sink
-public Std._FmtSink Std.WriterHandler._sink
 public Std._FmtSink._FmtSink()
-public Std._SinkKind Std._FmtSink._kind
 public System.ReadOnlySpan<byte> Std.CString.AsSpan()
-public System.Span<Std.KeyValuePair<TKey, TValue>> Std.Dictionary<TKey, TValue, TComparer>.Enumerator._pairs
-public System.Span<Std.KeyValuePair<TKey, TValue>> Std.Dictionary<TKey, TValue, TComparer>._pairs
-public System.Span<T> Std.List<T>.Enumerator._items
-public System.Span<T> Std.List<T>._items
-public System.Span<byte> Std.BufferedReader<T>._buffer
-public System.Span<byte> Std.BufferedWriter<T>._buffer
-public System.Span<byte> Std.StringBuilder._bytes
-public System.Span<byte> Std._FmtSink._target
-public System.Span<int> Std.Dictionary<TKey, TValue, TComparer>._buckets
-public System.Span<int> Std.Dictionary<TKey, TValue, TComparer>._hashes
-public System.Span<int> Std.Dictionary<TKey, TValue, TComparer>._next
 public T Std.BufferedReader<T>.Inner
 public T Std.BufferedWriter<T>.Inner
-public TComparer Std.Dictionary<TKey, TValue, TComparer>._comparer
 public TKey Std.KeyValuePair<TKey, TValue>.Key
 public TValue Std.Dictionary<TKey, TValue, TComparer>.GetValueOrDefault(TKey key)
 public TValue Std.Dictionary<TKey, TValue, TComparer>.this[TKey key] { get; }
@@ -227,7 +191,6 @@ public bool Std.Dictionary<TKey, TValue>.Remove(TKey key)
 public bool Std.Dictionary<TKey, TValue>.Remove(TKey key, out TValue value)
 public bool Std.Dictionary<TKey, TValue>.TryAdd(TKey key, TValue value)
 public bool Std.Dictionary<TKey, TValue>.TryGetValue(TKey key, out TValue value)
-public bool Std.FailingAllocator._failed
 public bool Std.HashSet<T, TComparer>.Add(T item)
 public bool Std.HashSet<T, TComparer>.Contains(T item)
 public bool Std.HashSet<T, TComparer>.Enumerator.MoveNext()
@@ -248,7 +211,6 @@ public bool Std.StringBuilder.AppendInterpolatedStringHandler.AppendFormatted<T>
 public bool Std.StringBuilder.AppendInterpolatedStringHandler.AppendLiteral(string value)
 public bool Std.StringLineEnumerator.MoveNext()
 public bool Std.StringSplitEnumerator.MoveNext()
-public bool Std.StringSplitEnumerator._done
 public bool Std.Text.extension(string).Contains(string part)
 public bool Std.Text.extension(string).EndsWith(string suffix)
 public bool Std.Text.extension(string).EqualsIgnoreCase(string other)
@@ -259,11 +221,7 @@ public bool Std.WriterHandler.AppendFormatted<T>(T value, int alignment)
 public bool Std.WriterHandler.AppendFormatted<T>(T value, int alignment, System.ReadOnlySpan<byte> format)
 public bool Std.WriterHandler.AppendLiteral(string value)
 public bool Std._FmtSink.Succeeding()
-public byte Std.Process._state
 public byte* Std.CString.Pointer
-public byte* Std.FixedBufferAllocator._start
-public byte[] Std.TempDir._path
-public byte[] Std._FmtSink._pending
 public const int Std.DebugAllocator.Frames = 8
 public enum Std.AllocError
 public enum Std.AssertError
@@ -277,42 +235,20 @@ public enum Std.SeekOrigin
 public enum Std.StringSplitOptions
 public enum Std.TextError
 public enum Std._SinkKind
-public int Std.BufferedReader<T>._end
-public int Std.BufferedReader<T>._start
-public int Std.BufferedWriter<T>._used
 public int Std.DebugAllocator.CheckLeaks()
 public int Std.DebugAllocator.LiveCount()
-public int Std.DebugAllocator._liveCount
 public int Std.Dictionary<TKey, TValue, TComparer>.EnsureCapacity(int capacity)
-public int Std.Dictionary<TKey, TValue, TComparer>.Enumerator._expected
-public int Std.Dictionary<TKey, TValue, TComparer>.Enumerator._index
-public int Std.Dictionary<TKey, TValue, TComparer>._count
-public int Std.Dictionary<TKey, TValue, TComparer>._version
 public int Std.Dictionary<TKey, TValue>.EnsureCapacity(int capacity)
 public int Std.FailingAllocator.Allocations()
-public int Std.FailingAllocator._allocations
-public int Std.FailingAllocator._failAfter
-public int Std.FailingAllocator._failedFrameCount
 public int Std.HashSet<T, TComparer>.EnsureCapacity(int capacity)
 public int Std.HashSet<T>.EnsureCapacity(int capacity)
 public int Std.List<T>.EnsureCapacity(int capacity)
-public int Std.List<T>.Enumerator._expected
-public int Std.List<T>.Enumerator._index
-public int Std.List<T>._count
-public int Std.List<T>._version
 public int Std.Process.ExitCode()
 public int Std.Process.Id()
-public int Std.Process._exitCode
-public int Std.Process._id
 public int Std.StringBuilder.EnsureCapacity(int capacity)
-public int Std.StringBuilder._length
-public int Std.TempDir._length
 public int Std.Text.extension(string).Split(string separator, System.Span<string> parts, Std.StringSplitOptions options = Std.StringSplitOptions.None)
 public int Std._FmtSink.ByteCount
 public int Std._FmtSink.CharacterCount
-public int Std._FmtSink._used
-public int* Std.Dictionary<TKey, TValue, TComparer>.Enumerator._current
-public int* Std.List<T>.Enumerator._current
 public interface Std.IArena : interface CDelta.IAllocator, interface System.IDisposable
 public interface Std.IFormattable
 public interface Std.IReader
@@ -320,14 +256,8 @@ public interface Std.IWriter
 public long Std.FileStatus.LastWriteTimeUnixNanoseconds
 public long Std.FileStatus.Length
 public nint Std.File.Handle
-public nint Std.Process._handle
 public nuint Std.DebugAllocator.LiveBytes()
 public nuint Std.DebugAllocator.PeakBytes()
-public nuint Std.DebugAllocator._liveBytes
-public nuint Std.DebugAllocator._peakBytes
-public nuint Std.FixedBufferAllocator._capacity
-public nuint Std.FixedBufferAllocator._used
-public nuint[] Std.FailingAllocator._failedFrames
 public readonly Std.KeyValuePair<TKey, TValue> Std.Dictionary<TKey, TValue, TComparer>.Enumerator.Current { get; }
 public readonly Std.KeyValuePair<TKey, TValue> Std.Dictionary<TKey, TValue>.Enumerator.Current { get; }
 public readonly Std.StringLineEnumerator Std.StringLineEnumerator.GetEnumerator()
@@ -477,11 +407,6 @@ public static void Std.Mem.Swap<T>(ref T a, ref T b)
 public static void Std.Process.Exit(int code)
 public string Std.DirectoryEntry.Name
 public string Std.ProcessStartInfo.FileName
-public string Std.StringLineEnumerator._current
-public string Std.StringLineEnumerator._remaining
-public string Std.StringSplitEnumerator._current
-public string Std.StringSplitEnumerator._remaining
-public string Std.StringSplitEnumerator._separator
 public string Std.TempDir.Path()
 public string Std.Text.extension(string).ToLower(CDelta.IAllocator allocator)
 public string Std.Text.extension(string).ToUpper(CDelta.IAllocator allocator)
@@ -571,8 +496,4 @@ public void Std.TempDir.Dispose()
 public void Std._FmtSink.Append(System.ReadOnlySpan<byte> bytes)
 public void Std._FmtSink.Reject(CDelta.Result failure)
 public void Std._FmtSink.Repeat(byte value, int count)
-public void* Std.ArenaAllocator._newest
-public void* Std.DebugAllocator._newest
-public void* Std.DebugAllocator._pages
-public void* Std.Directory.Enumerator._stream
 void Std.IArena.Reset()

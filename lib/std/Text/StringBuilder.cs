@@ -7,11 +7,11 @@ namespace Std;
 public unsafe struct StringBuilder : IWriter, IDisposable
 {
     /// <summary>State of the implementation; not part of the contract.</summary>
-    public IAllocator _allocator;
+    private IAllocator _allocator;
     /// <summary>State of the implementation; not part of the contract.</summary>
-    public Span<byte> _bytes;
+    private Span<byte> _bytes;
     /// <summary>State of the implementation; not part of the contract.</summary>
-    public int _length;
+    private int _length;
 
     private const int LongestRune = 4;
     private const int ContinuationMask = 0xC0;
@@ -223,7 +223,7 @@ public unsafe struct StringBuilder : IWriter, IDisposable
     public struct AppendInterpolatedStringHandler
     {
         /// <summary>State of the implementation; not part of the contract.</summary>
-        public _FmtSink _sink;
+        private _FmtSink _sink;
 
         /// <summary>Makes a handler that appends to <c>stringBuilder</c>.</summary>
         public AppendInterpolatedStringHandler(int literalLength, int formattedCount, in StringBuilder stringBuilder)

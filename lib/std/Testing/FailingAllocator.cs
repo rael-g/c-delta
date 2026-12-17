@@ -6,17 +6,17 @@ namespace Std;
 public unsafe struct FailingAllocator : IAllocator
 {
     /// <summary>State of the implementation; not part of the contract.</summary>
-    public IAllocator _backing;
+    private IAllocator _backing;
     /// <summary>State of the implementation; not part of the contract.</summary>
-    public int _failAfter;
+    private int _failAfter;
     /// <summary>State of the implementation; not part of the contract.</summary>
-    public int _allocations;
+    private int _allocations;
     /// <summary>State of the implementation; not part of the contract.</summary>
-    public int _failedFrameCount;
+    internal int _failedFrameCount;
     /// <summary>State of the implementation; not part of the contract.</summary>
-    public bool _failed;
+    internal bool _failed;
     /// <summary>State of the implementation; not part of the contract.</summary>
-    public nuint[] _failedFrames = new nuint[DebugAllocator.Frames];
+    internal nuint[] _failedFrames = new nuint[DebugAllocator.Frames];
 
     /// <summary>Makes an allocator over <c>backing</c> that fails once <c>failAfter</c> allocations have passed.</summary>
     public FailingAllocator(IAllocator backing, int failAfter)

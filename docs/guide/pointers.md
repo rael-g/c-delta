@@ -22,8 +22,8 @@ using Std;
 
 struct Bump
 {
-    public Span<byte> _memory;
-    public int _used;
+    private Span<byte> _memory;
+    private int _used;
 
     public Bump(Span<byte> memory)
     {

@@ -7,7 +7,7 @@ namespace Std;
 public struct DebugHandler
 {
     /// <summary>State of the implementation; not part of the contract.</summary>
-    public _FmtSink _sink;
+    private _FmtSink _sink;
 
     /// <summary>Makes a handler that formats to standard error.</summary>
     public DebugHandler(int literalLength, int formattedCount)

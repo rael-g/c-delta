@@ -4,13 +4,13 @@ namespace Std;
 public unsafe struct List<T> : IDisposable
 {
     /// <summary>State of the implementation; not part of the contract.</summary>
-    public IAllocator _allocator;
+    private IAllocator _allocator;
     /// <summary>State of the implementation; not part of the contract.</summary>
-    public Span<T> _items;
+    private Span<T> _items;
     /// <summary>State of the implementation; not part of the contract.</summary>
-    public int _count;
+    private int _count;
     /// <summary>State of the implementation; not part of the contract.</summary>
-    public int _version;
+    private int _version;
 
     /// <summary>Makes an empty list that allocates from <c>allocator</c>.</summary>
     public List(IAllocator allocator)
@@ -213,13 +213,13 @@ public unsafe struct List<T> : IDisposable
     public struct Enumerator
     {
         /// <summary>State of the implementation; not part of the contract.</summary>
-        public Span<T> _items;
+        internal Span<T> _items;
         /// <summary>State of the implementation; not part of the contract.</summary>
-        public int* _current;
+        internal int* _current;
         /// <summary>State of the implementation; not part of the contract.</summary>
-        public int _expected;
+        internal int _expected;
         /// <summary>State of the implementation; not part of the contract.</summary>
-        public int _index;
+        internal int _index;
 
         /// <summary>A reference to the current item.</summary>
         public readonly T Current => _items[_index];

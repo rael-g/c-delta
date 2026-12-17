@@ -97,7 +97,7 @@ static unsafe class CheckAllocationFailuresTests
 {
     private const int FirstSize = 24;
     private const int SecondSize = 40;
-    public static int _runs;
+    private static int _runs;
 
     private static Result Careful(IAllocator allocator)
     {

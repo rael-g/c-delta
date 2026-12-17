@@ -7,7 +7,7 @@ namespace Std;
 public struct BufferHandler
 {
     /// <summary>State of the implementation; not part of the contract.</summary>
-    public _FmtSink _sink;
+    private _FmtSink _sink;
 
     /// <summary>Makes a handler that formats into a buffer the caller gives.</summary>
     public BufferHandler(int literalLength, int formattedCount, Span<byte> buffer)

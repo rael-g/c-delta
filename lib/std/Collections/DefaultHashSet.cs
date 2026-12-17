@@ -6,7 +6,7 @@ namespace Std;
 public struct HashSet<T> : IDisposable
 {
     /// <summary>State of the implementation; not part of the contract.</summary>
-    public HashSet<T, EqualityComparer<T>> _set;
+    private HashSet<T, EqualityComparer<T>> _set;
 
     /// <summary>Makes an empty set that allocates from <c>allocator</c> and compares items by the std's equality.</summary>
     public HashSet(IAllocator allocator)
@@ -50,7 +50,7 @@ public struct HashSet<T> : IDisposable
     public struct Enumerator
     {
         /// <summary>State of the implementation; not part of the contract.</summary>
-        public HashSet<T, EqualityComparer<T>>.Enumerator _inner;
+        internal HashSet<T, EqualityComparer<T>>.Enumerator _inner;
 
         /// <summary>The current item.</summary>
         public readonly T Current => _inner.Current;

@@ -8,7 +8,7 @@ struct Point
 {
     public int X;
     public long Y;
-    public int _hidden;
+    private int _hidden;
 }
 
 struct Empty

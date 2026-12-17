@@ -355,11 +355,11 @@ public unsafe struct CAllocator : IAllocator
 public unsafe struct FixedBufferAllocator : IAllocator
 {
     /// <summary>State of the implementation; not part of the contract.</summary>
-    public byte* _start;
+    private byte* _start;
     /// <summary>State of the implementation; not part of the contract.</summary>
-    public nuint _capacity;
+    private nuint _capacity;
     /// <summary>State of the implementation; not part of the contract.</summary>
-    public nuint _used;
+    private nuint _used;
 
     /// <summary>Makes an allocator over <c>buffer</c>.</summary>
     public FixedBufferAllocator(Span<byte> buffer)
@@ -425,9 +425,9 @@ public unsafe struct ArenaAllocator : IAllocator, IDisposable
     internal const int BlockAlignment = 16;
 
     /// <summary>State of the implementation; not part of the contract.</summary>
-    public IAllocator _backing;
+    internal IAllocator _backing;
     /// <summary>State of the implementation; not part of the contract.</summary>
-    public void* _newest;
+    internal void* _newest;
 
     /// <summary>Makes an arena that takes memory from <c>backing</c>.</summary>
     public ArenaAllocator(IAllocator backing)
@@ -515,9 +515,9 @@ public interface IArena : IAllocator, IDisposable
 
 internal unsafe struct HeapArena : IArena
 {
-    public ArenaAllocator _arena;
-    public void* _first;
-    public nuint _used;
+    internal ArenaAllocator _arena;
+    internal void* _first;
+    internal nuint _used;
 
     public Result<Span<byte>> Alloc(nuint size, nuint alignment) => _arena.Alloc(size, alignment);
 
@@ -552,8 +552,8 @@ internal unsafe struct HeapArena : IArena
 
 internal static class HeapStatics
 {
-    public static CAllocator _c;
-    public static PageAllocator _page;
+    internal static CAllocator _c;
+    internal static PageAllocator _page;
 }
 
 /// <summary>The general-purpose allocators as interface values, and the arena that needs no variable to hold it.</summary>
@@ -625,17 +625,17 @@ public unsafe partial struct DebugAllocator : IAllocator, IDisposable
     private const int ChangedAfterFree = 3;
 
     /// <summary>State of the implementation; not part of the contract.</summary>
-    public IAllocator _backing;
+    private IAllocator _backing;
     /// <summary>State of the implementation; not part of the contract.</summary>
-    public void* _newest;
+    private void* _newest;
     /// <summary>State of the implementation; not part of the contract.</summary>
-    public int _liveCount;
+    private int _liveCount;
     /// <summary>State of the implementation; not part of the contract.</summary>
-    public nuint _liveBytes;
+    private nuint _liveBytes;
     /// <summary>State of the implementation; not part of the contract.</summary>
-    public nuint _peakBytes;
+    private nuint _peakBytes;
     /// <summary>State of the implementation; not part of the contract.</summary>
-    public void* _pages;
+    private void* _pages;
 
     /// <summary>Makes an allocator over <c>backing</c>.</summary>
     public DebugAllocator(IAllocator backing)

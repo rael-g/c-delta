@@ -6,7 +6,7 @@ namespace Std;
 public struct Dictionary<TKey, TValue> : IDisposable
 {
     /// <summary>State of the implementation; not part of the contract.</summary>
-    public Dictionary<TKey, TValue, EqualityComparer<TKey>> _table;
+    private Dictionary<TKey, TValue, EqualityComparer<TKey>> _table;
 
     /// <summary>Makes an empty dictionary that allocates from <c>allocator</c> and compares keys by the std's equality.</summary>
     public Dictionary(IAllocator allocator)
@@ -73,7 +73,7 @@ public struct Dictionary<TKey, TValue> : IDisposable
     public struct Enumerator
     {
         /// <summary>State of the implementation; not part of the contract.</summary>
-        public Dictionary<TKey, TValue, EqualityComparer<TKey>>.Enumerator _inner;
+        internal Dictionary<TKey, TValue, EqualityComparer<TKey>>.Enumerator _inner;
 
         /// <summary>The current entry.</summary>
         public readonly KeyValuePair<TKey, TValue> Current => _inner.Current;

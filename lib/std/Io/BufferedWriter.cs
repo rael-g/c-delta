@@ -6,9 +6,9 @@ public struct BufferedWriter<T> : IWriter where T : IWriter
     /// <summary>The writer that is buffered.</summary>
     public T Inner;
     /// <summary>State of the implementation; not part of the contract.</summary>
-    public Span<byte> _buffer;
+    private Span<byte> _buffer;
     /// <summary>State of the implementation; not part of the contract.</summary>
-    public int _used;
+    private int _used;
 
     /// <summary>Buffers <c>inner</c> in <c>buffer</c>.</summary>
     public BufferedWriter(T inner, Span<byte> buffer)

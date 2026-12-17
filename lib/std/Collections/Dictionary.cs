@@ -17,21 +17,21 @@ public unsafe struct Dictionary<TKey, TValue, TComparer> : IDisposable where TCo
     private const int None = -1;
 
     /// <summary>State of the implementation; not part of the contract.</summary>
-    public IAllocator _allocator;
+    private IAllocator _allocator;
     /// <summary>State of the implementation; not part of the contract.</summary>
-    public TComparer _comparer;
+    private TComparer _comparer;
     /// <summary>State of the implementation; not part of the contract.</summary>
-    public Span<int> _buckets;
+    private Span<int> _buckets;
     /// <summary>State of the implementation; not part of the contract.</summary>
-    public Span<KeyValuePair<TKey, TValue>> _pairs;
+    private Span<KeyValuePair<TKey, TValue>> _pairs;
     /// <summary>State of the implementation; not part of the contract.</summary>
-    public Span<int> _hashes;
+    private Span<int> _hashes;
     /// <summary>State of the implementation; not part of the contract.</summary>
-    public Span<int> _next;
+    private Span<int> _next;
     /// <summary>State of the implementation; not part of the contract.</summary>
-    public int _count;
+    private int _count;
     /// <summary>State of the implementation; not part of the contract.</summary>
-    public int _version;
+    private int _version;
 
     /// <summary>Makes an empty dictionary that allocates from <c>allocator</c> and compares and hashes keys with <c>comparer</c>.</summary>
     public Dictionary(IAllocator allocator, TComparer comparer)
@@ -357,13 +357,13 @@ public unsafe struct Dictionary<TKey, TValue, TComparer> : IDisposable where TCo
     public struct Enumerator
     {
         /// <summary>State of the implementation; not part of the contract.</summary>
-        public Span<KeyValuePair<TKey, TValue>> _pairs;
+        internal Span<KeyValuePair<TKey, TValue>> _pairs;
         /// <summary>State of the implementation; not part of the contract.</summary>
-        public int* _current;
+        internal int* _current;
         /// <summary>State of the implementation; not part of the contract.</summary>
-        public int _expected;
+        internal int _expected;
         /// <summary>State of the implementation; not part of the contract.</summary>
-        public int _index;
+        internal int _index;
 
         /// <summary>The current entry.</summary>
         public readonly KeyValuePair<TKey, TValue> Current => _pairs[_index];

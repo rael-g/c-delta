@@ -2,8 +2,8 @@ namespace Std;
 
 internal static unsafe class TestScope
 {
-    public static DebugAllocator _allocator;
-    public static bool _active;
+    internal static DebugAllocator _allocator;
+    internal static bool _active;
 
     public static void Begin()
     {

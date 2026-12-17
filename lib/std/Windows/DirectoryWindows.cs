@@ -244,13 +244,13 @@ public static unsafe partial class Directory
     public unsafe struct Enumerator : IDisposable
     {
         /// <summary>State of the implementation; not part of the contract.</summary>
-        public nint _search;
+        private nint _search;
         /// <summary>State of the implementation; not part of the contract.</summary>
-        public bool _waiting;
+        private bool _waiting;
         /// <summary>State of the implementation; not part of the contract.</summary>
-        public uint[] _found = new uint[FoundWords];
+        private uint[] _found = new uint[FoundWords];
         /// <summary>State of the implementation; not part of the contract.</summary>
-        public byte[] _name = new byte[EntryNameBytes];
+        private byte[] _name = new byte[EntryNameBytes];
 
         /// <summary>State of the implementation; not part of the contract.</summary>
         public Enumerator()
