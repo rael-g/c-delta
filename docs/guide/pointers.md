@@ -34,7 +34,7 @@ struct Bump
     public Result<Span<T>> Take<T>(int count) where T : unmanaged
     {
         int alignment = Unsafe.SizeOf<T>();
-        int start = (_used + alignment - 1) / alignment * alignment;
+        int start = _used + Padding(_memory[_used..], alignment);
         int end = start + count * alignment;
         if (end > _memory.Length)
         {
@@ -43,6 +43,15 @@ struct Bump
 
         _used = end;
         return View<T>(_memory[start..end]);
+    }
+
+    private static unsafe int Padding(Span<byte> from, int alignment)
+    {
+        fixed (byte* address = from)
+        {
+            nuint misalignment = (nuint)address % (nuint)alignment;
+            return (int)(((nuint)alignment - misalignment) % (nuint)alignment);
+        }
     }
 
     private static unsafe Span<T> View<T>(Span<byte> bytes) where T : unmanaged
@@ -54,18 +63,11 @@ struct Bump
     }
 }
 
-[Align(8)]
-[InlineArray(64)]
-struct Storage
-{
-    public byte _e;
-}
-
 static class Program
 {
     static Result Main()
     {
-        Storage storage = default;
+        Span<byte> storage = new byte[64];
         Bump bump = new(storage);
         Span<int> numbers = bump.Take<int>(4).Try();
         Span<long> wide = bump.Take<long>(2).Try();
@@ -81,9 +83,10 @@ static class Program
 `Take<T>` is the safe API. It computes the alignment, checks that the memory is large enough,
 returns an error value when it is not, and gives back a `Span<T>`: a bounds-checked view the
 caller cannot lose track of. The cast from bytes to `T*` is the one place that needs `unsafe`, so
-it is the one place marked, and `View` is a private function of one `fixed` block. A reader who wants
-to audit the memory safety of `Bump` reads that function and the arithmetic above it, nothing
-else.
+it is the one place marked, and `View` is a private function of one `fixed` block. `Padding` reads
+the address of the memory in another one, since the alignment of a span is a property of where its
+bytes are, not of its offset. A reader who wants to audit the memory safety of `Bump` reads those
+two functions and the arithmetic above them, nothing else.
 
 The rules that keep it small:
 
@@ -92,7 +95,8 @@ The rules that keep it small:
   spans, `Result` and allocators.
 - A span is built from a pointer and a length together, in one place, so the length is never
   separated from its memory.
-- The alignment of the backing storage is stated (`[Align(8)]` above), not assumed.
+- The alignment is computed from the address of the memory (`Padding` above), not assumed from its
+  offset.
 
 ## When it is the right tool
 

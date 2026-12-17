@@ -1,12 +1,11 @@
-[InlineArray(4)]
 struct Four
 {
-    public int Element;
+    public int[] Items = new int[4];
 }
 
-unsafe struct Packet
+struct Packet
 {
-    public fixed byte Name[8];
+    public byte[] Name = new byte[8];
     public int Id;
 }
 
@@ -19,9 +18,14 @@ static unsafe class Program
         Packet packet = default;
         packet.Name[2] = 7;
         int sum = packet.Name[2];
+        fixed (byte* name = packet.Name)
+        {
+            sum += name[2];
+        }
+
         Four four = default;
-        four[1] = 5;
-        sum += four[1];
+        four.Items[1] = 5;
+        sum += four.Items[1];
         fixed (int* table = Table)
         {
             sum += table[2];

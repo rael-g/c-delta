@@ -137,7 +137,6 @@ public Std.Dictionary<TKey, TValue, TComparer>.Dictionary(CDelta.IAllocator allo
 public Std.Dictionary<TKey, TValue, TComparer>.Enumerator Std.Dictionary<TKey, TValue, TComparer>.GetEnumerator()
 public Std.Dictionary<TKey, TValue>.Dictionary(CDelta.IAllocator allocator)
 public Std.Dictionary<TKey, TValue>.Enumerator Std.Dictionary<TKey, TValue>.GetEnumerator()
-public Std.FailedFrames Std.FailingAllocator._failedFrames
 public Std.FailingAllocator.FailingAllocator(CDelta.IAllocator backing, int failAfter)
 public Std.File Std.Process.StandardError
 public Std.File Std.Process.StandardInput
@@ -161,6 +160,7 @@ public Std.StringBuilder.StringBuilder(CDelta.IAllocator allocator)
 public Std.StringLineEnumerator Std.Text.extension(string).EnumerateLines()
 public Std.StringSplitEnumerator Std.Text.extension(string).Split(string separator, Std.StringSplitOptions options = Std.StringSplitOptions.None)
 public Std.StringSplitOptions Std.StringSplitEnumerator._options
+public Std.TempDir.TempDir()
 public Std.Text.extension(bool)
 public Std.Text.extension(string)
 public Std.Text.extension(string)
@@ -172,6 +172,7 @@ public Std._FmtSink Std.ConsoleHandler._sink
 public Std._FmtSink Std.DebugHandler._sink
 public Std._FmtSink Std.StringBuilder.AppendInterpolatedStringHandler._sink
 public Std._FmtSink Std.WriterHandler._sink
+public Std._FmtSink._FmtSink()
 public Std._SinkKind Std._FmtSink._kind
 public System.ReadOnlySpan<byte> Std.CString.AsSpan()
 public System.Span<Std.KeyValuePair<TKey, TValue>> Std.Dictionary<TKey, TValue, TComparer>.Enumerator._pairs
@@ -261,8 +262,8 @@ public bool Std._FmtSink.Succeeding()
 public byte Std.Process._state
 public byte* Std.CString.Pointer
 public byte* Std.FixedBufferAllocator._start
-public byte* Std.TempDir._path
-public byte* Std._FmtSink._pending
+public byte[] Std.TempDir._path
+public byte[] Std._FmtSink._pending
 public const int Std.DebugAllocator.Frames = 8
 public enum Std.AllocError
 public enum Std.AssertError
@@ -324,9 +325,9 @@ public nuint Std.DebugAllocator.LiveBytes()
 public nuint Std.DebugAllocator.PeakBytes()
 public nuint Std.DebugAllocator._liveBytes
 public nuint Std.DebugAllocator._peakBytes
-public nuint Std.FailedFrames.Element
 public nuint Std.FixedBufferAllocator._capacity
 public nuint Std.FixedBufferAllocator._used
+public nuint[] Std.FailingAllocator._failedFrames
 public readonly Std.KeyValuePair<TKey, TValue> Std.Dictionary<TKey, TValue, TComparer>.Enumerator.Current { get; }
 public readonly Std.KeyValuePair<TKey, TValue> Std.Dictionary<TKey, TValue>.Enumerator.Current { get; }
 public readonly Std.StringLineEnumerator Std.StringLineEnumerator.GetEnumerator()
@@ -505,7 +506,6 @@ public struct Std.Dictionary<TKey, TValue> : interface System.IDisposable
 public struct Std.Dictionary<TKey, TValue>.Enumerator
 public struct Std.Directory.Enumerator : interface System.IDisposable
 public struct Std.DirectoryEntry
-public struct Std.FailedFrames
 public struct Std.FailingAllocator : interface CDelta.IAllocator
 public struct Std.File : interface Std.IReader, interface Std.IWriter, interface System.IDisposable
 public struct Std.FileStatus

@@ -119,7 +119,7 @@ static class TableWriter
         var number = new StringBuilder(Builtin.ComptimeAllocator);
         number.Append($"{capacity}");
         string count = number.AsString();
-        statics.Append($"[InlineArray({count})]\npublic struct {slot}Pool\n{{\npublic nint Item;\n}}\npublic static {slot}Pool {slot}Live;\n");
+        statics.Append($"public static readonly nint[] {slot}Live = new nint[{count}];\n");
         statics.Append($"static ref #SELF {slot}Owner(int index)\n{{\nnint owner = {slot}Live[index];\nif (owner == 0) Failure.Released(\"{slot}\"u8);\nreturn ref Unsafe.AsRef<#SELF>((void*)owner);\n}}\n");
         taken.Append($"public int {slot}Taken;\n");
         checks.Append($"if ({slot}Taken == 0) Failure.Released(\"{slot}\"u8);\n");

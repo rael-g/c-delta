@@ -83,7 +83,7 @@ public static unsafe class Testing
         if (failing._failedFrameCount != 0)
         {
             Debug.Print("failed at:\n"u8);
-            fixed (nuint* frames = &failing._failedFrames.Element)
+            fixed (nuint* frames = failing._failedFrames)
             {
                 DebugAllocator.PrintFrames(frames, failing._failedFrameCount);
             }

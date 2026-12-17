@@ -1,15 +1,6 @@
 using System.Diagnostics;
-using System.Runtime.CompilerServices;
 
 namespace Std;
-
-/// <summary>State of the implementation; not part of the contract.</summary>
-[InlineArray(DebugAllocator.Frames)]
-public struct FailedFrames
-{
-    /// <summary>State of the implementation; not part of the contract.</summary>
-    public nuint Element;
-}
 
 /// <summary>An allocator that passes <c>failAfter</c> allocations and resizes to its backing and returns <c>OutOfMemory</c> from then on, keeping the frames of the first call it failed; frees always pass through.</summary>
 public unsafe struct FailingAllocator : IAllocator
@@ -25,7 +16,7 @@ public unsafe struct FailingAllocator : IAllocator
     /// <summary>State of the implementation; not part of the contract.</summary>
     public bool _failed;
     /// <summary>State of the implementation; not part of the contract.</summary>
-    public FailedFrames _failedFrames;
+    public nuint[] _failedFrames = new nuint[DebugAllocator.Frames];
 
     /// <summary>Makes an allocator over <c>backing</c> that fails once <c>failAfter</c> allocations have passed.</summary>
     public FailingAllocator(IAllocator backing, int failAfter)
@@ -46,7 +37,7 @@ public unsafe struct FailingAllocator : IAllocator
         }
 
         _failed = true;
-        fixed (nuint* frames = &_failedFrames.Element)
+        fixed (nuint* frames = _failedFrames)
         {
             _failedFrameCount = StackTrace.Capture(new Span<nuint>(frames, DebugAllocator.Frames));
         }

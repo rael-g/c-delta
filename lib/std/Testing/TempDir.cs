@@ -23,9 +23,14 @@ public unsafe struct TempDir : IDisposable
 #endif
 
     /// <summary>State of the implementation; not part of the contract.</summary>
-    public fixed byte _path[Capacity];
+    public byte[] _path = new byte[Capacity];
     /// <summary>State of the implementation; not part of the contract.</summary>
     public int _length;
+
+    /// <summary>State of the implementation; not part of the contract.</summary>
+    public TempDir()
+    {
+    }
 
     /// <summary>Returns the absolute path of the directory, a view of the buffer of the struct.</summary>
     public string Path()
@@ -40,103 +45,105 @@ public unsafe struct TempDir : IDisposable
     public static Result<TempDir> Create()
     {
         TempDir made = default;
-        byte* path = made._path;
+        fixed (byte* path = made._path)
+        {
 #if !OS_WINDOWS
-        ReadOnlySpan<byte> variable = "TMPDIR\0"u8;
-        byte* root;
-        fixed (byte* name = variable)
-        {
-            root = getenv(name);
-        }
-
-        int length = 0;
-        if (root != null)
-        {
-            while (root[length] != 0)
+            ReadOnlySpan<byte> variable = "TMPDIR\0"u8;
+            byte* root;
+            fixed (byte* name = variable)
             {
-                length++;
-            }
-        }
-
-        ReadOnlySpan<byte> prefix = "/cdelta-XXXXXX\0"u8;
-        if (length == 0)
-        {
-            ReadOnlySpan<byte> fallback = DefaultRoot;
-            if (fallback.Length + prefix.Length > Capacity)
-            {
-                return Fail(IoError.NameTooLong);
+                root = getenv(name);
             }
 
-            Mem.Copy(fallback, new Span<byte>(path, Capacity));
-            length = fallback.Length;
-        }
-        else
-        {
-            while (length > 1 && root[length - 1] == Separator)
+            int length = 0;
+            if (root != null)
+            {
+                while (root[length] != 0)
+                {
+                    length++;
+                }
+            }
+
+            ReadOnlySpan<byte> prefix = "/cdelta-XXXXXX\0"u8;
+            if (length == 0)
+            {
+                ReadOnlySpan<byte> fallback = DefaultRoot;
+                if (fallback.Length + prefix.Length > Capacity)
+                {
+                    return Fail(IoError.NameTooLong);
+                }
+
+                Mem.Copy(fallback, new Span<byte>(path, Capacity));
+                length = fallback.Length;
+            }
+            else
+            {
+                while (length > 1 && root[length - 1] == Separator)
+                {
+                    length--;
+                }
+
+                if (length + prefix.Length > Capacity)
+                {
+                    return Fail(IoError.NameTooLong);
+                }
+
+                Mem.Copy(new ReadOnlySpan<byte>(root, length), new Span<byte>(path, Capacity));
+            }
+
+            Mem.Copy(prefix, new Span<byte>(path + length, Capacity - length));
+            if (mkdtemp(path) == null)
+            {
+                return Fail(Errno.ToError(CInterop.Errno()));
+            }
+
+            made._length = length + prefix.Length - 1;
+            return made;
+#else
+            ushort* units = stackalloc ushort[WideText.Capacity];
+            uint count = Win32.GetTempPathW((uint)WideText.Capacity, units);
+            if (count == 0 || count >= (uint)WideText.Capacity)
+            {
+                return Fail(Win32.LastError());
+            }
+
+            byte* decoded = stackalloc byte[WideText.Capacity * WideText.BytesPerUnit];
+            int length = WideText.Decode(units, (int)count, decoded);
+            while (length > 1 && (decoded[length - 1] == WindowsSeparator || decoded[length - 1] == Separator))
             {
                 length--;
             }
 
-            if (length + prefix.Length > Capacity)
+            ReadOnlySpan<byte> stem = "/cdelta-"u8;
+            int room = stem.Length + Radix * 2 + 2;
+            if (length + room > Capacity)
             {
                 return Fail(IoError.NameTooLong);
             }
 
-            Mem.Copy(new ReadOnlySpan<byte>(root, length), new Span<byte>(path, Capacity));
-        }
-
-        Mem.Copy(prefix, new Span<byte>(path + length, Capacity - length));
-        if (mkdtemp(path) == null)
-        {
-            return Fail(Errno.ToError(CInterop.Errno()));
-        }
-
-        made._length = length + prefix.Length - 1;
-        return made;
-#else
-        ushort* units = stackalloc ushort[WideText.Capacity];
-        uint count = Win32.GetTempPathW((uint)WideText.Capacity, units);
-        if (count == 0 || count >= (uint)WideText.Capacity)
-        {
-            return Fail(Win32.LastError());
-        }
-
-        byte* decoded = stackalloc byte[WideText.Capacity * WideText.BytesPerUnit];
-        int length = WideText.Decode(units, (int)count, decoded);
-        while (length > 1 && (decoded[length - 1] == WindowsSeparator || decoded[length - 1] == Separator))
-        {
-            length--;
-        }
-
-        ReadOnlySpan<byte> stem = "/cdelta-"u8;
-        int room = stem.Length + Radix * 2 + 2;
-        if (length + room > Capacity)
-        {
-            return Fail(IoError.NameTooLong);
-        }
-
-        for (int attempt = 0; attempt < MaxAttempts; attempt++)
-        {
-            Mem.Copy(new ReadOnlySpan<byte>(decoded, length), new Span<byte>(path, Capacity));
-            Mem.Copy(stem, new Span<byte>(path + length, Capacity - length));
-            int at = length + stem.Length;
-            at += Digits(Win32.GetCurrentProcessId(), path + at);
-            path[at++] = (byte)'-';
-            _counter++;
-            at += Digits(Win32.GetTickCount64() + _counter, path + at);
-            made._length = at;
-            string candidate = made.Path();
-            if (Directory.Exists(candidate))
+            for (int attempt = 0; attempt < MaxAttempts; attempt++)
             {
-                continue;
+                Mem.Copy(new ReadOnlySpan<byte>(decoded, length), new Span<byte>(path, Capacity));
+                Mem.Copy(stem, new Span<byte>(path + length, Capacity - length));
+                int at = length + stem.Length;
+                at += Digits(Win32.GetCurrentProcessId(), path + at);
+                path[at++] = (byte)'-';
+                _counter++;
+                at += Digits(Win32.GetTickCount64() + _counter, path + at);
+                made._length = at;
+                string candidate = made.Path();
+                if (Directory.Exists(candidate))
+                {
+                    continue;
+                }
+
+                Directory.CreateDirectory(candidate).Try();
+                return made;
             }
 
-            Directory.CreateDirectory(candidate).Try();
-            return made;
-        }
-
-        return Fail(IoError.AlreadyExists);
+            return Fail(IoError.AlreadyExists);
 #endif
+        }
     }
 
 #if OS_WINDOWS

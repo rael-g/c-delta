@@ -13,10 +13,9 @@ enum Shade
     Light = 9,
 }
 
-[InlineArray(8)]
 struct Eight
 {
-    public int First;
+    public int[] Items = new int[8];
 }
 
 static class Program
@@ -36,9 +35,9 @@ static class Program
     static Eight Fibonacci()
     {
         var items = new Eight();
-        items[0] = 1;
-        items[1] = 1;
-        for (int i = 2; i < 8; i++) items[i] = items[i - 1] + items[i - 2];
+        items.Items[0] = 1;
+        items.Items[1] = 1;
+        for (int i = 2; i < 8; i++) items.Items[i] = items.Items[i - 1] + items.Items[i - 2];
         return items;
     }
 

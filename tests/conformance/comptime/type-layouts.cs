@@ -10,15 +10,14 @@ enum Access { Read = 1, Write = 2 }
 
 enum Plain { One }
 
-[InlineArray(3)]
 struct Triple
 {
-    public int _element;
+    public int[] Items = new int[3];
 }
 
-unsafe struct Buffer
+struct Buffer
 {
-    public fixed byte Data[5];
+    public byte[] Data = new byte[5];
 }
 
 static unsafe class P
@@ -80,6 +79,14 @@ static unsafe class P
         }
     }
 
+    static int ReadFirstField<T>(T value)
+    {
+        fixed (byte* start = &Unsafe.As<T, byte>(ref value))
+        {
+            return Read(Comptime(() => TypeInfo.Of<T>().Fields[0].Type), start + Comptime(() => TypeInfo.Of<T>().Fields[0].Offset));
+        }
+    }
+
     static bool Flagged<T>() => Comptime(() => TypeInfo.Of<T>().Flags);
 
     static int Main()
@@ -91,10 +98,10 @@ static unsafe class P
         IShape shape = new Squared { Side = 9 };
         if (Read(shape) != 9) return 3;
         Triple triple = default;
-        triple[0] = 1;
-        triple[2] = 4;
-        if (Read(triple) != 5) return 4;
-        if (Comptime(() => TypeInfo.Of<Triple>().Fields.Length) != 0) return 5;
+        triple.Items[0] = 1;
+        triple.Items[2] = 4;
+        if (ReadFirstField(triple) != 5) return 4;
+        if (Comptime(() => TypeInfo.Of<Triple>().Fields.Length) != 1) return 5;
         if (Comptime(() => TypeInfo.Of<Buffer>().Fields[0].Type.Length) != 5) return 6;
         if (Comptime(() => TypeInfo.Of<IShape>().Members[1].Value) != 1) return 7;
         return 0;

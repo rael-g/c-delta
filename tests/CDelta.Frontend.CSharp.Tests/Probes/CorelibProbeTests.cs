@@ -22,12 +22,20 @@ public sealed class CorelibProbeTests
         """);
 
     [Fact]
-    public void ReadonlyStaticInlineArrayElement() => CorelibCompilation.AssertBinds("""
-        [System.Runtime.CompilerServices.InlineArray(4)] struct Four { public int E; }
+    public void ArrayFieldConvertsToSpans() => CorelibCompilation.AssertBinds("""
+        struct S
+        {
+            public int[] Items = new int[4];
+
+            public S()
+            {
+            }
+        }
+
         static class M
         {
-            static readonly Four Table = default;
-            static int F(int i) => Table[1] + Table[i];
+            static Span<int> F(ref S s) => s.Items;
+            static int G(in S s) { ReadOnlySpan<int> view = s.Items; return view[0] + s.Items[1] + s.Items.Length; }
         }
         """);
 

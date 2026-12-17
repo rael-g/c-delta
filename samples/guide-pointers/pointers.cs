@@ -14,7 +14,7 @@ struct Bump
     public Result<Span<T>> Take<T>(int count) where T : unmanaged
     {
         int alignment = Unsafe.SizeOf<T>();
-        int start = (_used + alignment - 1) / alignment * alignment;
+        int start = _used + Padding(_memory[_used..], alignment);
         int end = start + count * alignment;
         if (end > _memory.Length)
         {
@@ -23,6 +23,15 @@ struct Bump
 
         _used = end;
         return View<T>(_memory[start..end]);
+    }
+
+    private static unsafe int Padding(Span<byte> from, int alignment)
+    {
+        fixed (byte* address = from)
+        {
+            nuint misalignment = (nuint)address % (nuint)alignment;
+            return (int)(((nuint)alignment - misalignment) % (nuint)alignment);
+        }
     }
 
     private static unsafe Span<T> View<T>(Span<byte> bytes) where T : unmanaged
@@ -34,18 +43,11 @@ struct Bump
     }
 }
 
-[Align(8)]
-[InlineArray(64)]
-struct Storage
-{
-    public byte _e;
-}
-
 static class Program
 {
     static Result Main()
     {
-        Storage storage = default;
+        Span<byte> storage = new byte[64];
         Bump bump = new(storage);
         Span<int> numbers = bump.Take<int>(4).Try();
         Span<long> wide = bump.Take<long>(2).Try();

@@ -1,7 +1,6 @@
-[InlineArray(3)]
 struct Three
 {
-    public int Element;
+    public int[] Items = new int[3];
 }
 
 static class Program
@@ -15,9 +14,9 @@ static class Program
         }
 
         Three three = default;
-        three[0] = 4;
-        three[2] = 1;
-        foreach (int value in three)
+        three.Items[0] = 4;
+        three.Items[2] = 1;
+        foreach (int value in three.Items)
         {
             total += value;
         }

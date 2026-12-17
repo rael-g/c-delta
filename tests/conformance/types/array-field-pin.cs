@@ -1,6 +1,6 @@
 unsafe struct Held
 {
-    public fixed byte Data[4];
+    public byte[] Data = new byte[4];
 
     public int Fill()
     {

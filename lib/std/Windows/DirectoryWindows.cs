@@ -4,6 +4,7 @@ namespace Std;
 public static unsafe partial class Directory
 {
     private const int FoundWords = 148;
+    private const int EntryNameBytes = 780;
     private const int FoundAttributeWord = 0;
     private const int FoundNameOffset = 44;
     private const ushort Backslash = '\\';
@@ -87,7 +88,12 @@ public static unsafe partial class Directory
         name[length + 1] = Wildcard;
         name[length + PatternLength] = 0;
         Enumerator entries = default;
-        nint search = Win32.FindFirstFileW(name, entries._found);
+        nint search;
+        fixed (uint* found = entries._found)
+        {
+            search = Win32.FindFirstFileW(name, found);
+        }
+
         if (search == Win32.InvalidHandle)
         {
             name[length] = 0;
@@ -242,9 +248,14 @@ public static unsafe partial class Directory
         /// <summary>State of the implementation; not part of the contract.</summary>
         public bool _waiting;
         /// <summary>State of the implementation; not part of the contract.</summary>
-        public fixed uint _found[148];
+        public uint[] _found = new uint[FoundWords];
         /// <summary>State of the implementation; not part of the contract.</summary>
-        public fixed byte _name[780];
+        public byte[] _name = new byte[EntryNameBytes];
+
+        /// <summary>State of the implementation; not part of the contract.</summary>
+        public Enumerator()
+        {
+        }
 
         /// <summary>Returns the next entry, or null at the end, skipping <c>.</c> and <c>..</c>; the name is valid until the next call.</summary>
         public Result<DirectoryEntry?, IoError> Next()

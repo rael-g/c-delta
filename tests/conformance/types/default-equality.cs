@@ -21,10 +21,9 @@ static unsafe class Program
         public long Extra;
     }
 
-    [InlineArray(3)]
     struct Three
     {
-        public int First;
+        public int[] Items = new int[3];
     }
 
     static bool Same<T>(T a, T b) => EqualityComparer<T>.Default.Equals(a, b);
@@ -53,9 +52,9 @@ static unsafe class Program
         total += Same(none, none) ? 1 : 100;
         Three first = default;
         Three second = default;
-        first[2] = 7;
+        first.Items[2] = 7;
         total += Same(first, second) ? 100 : 1;
-        second[2] = 7;
+        second.Items[2] = 7;
         total += Same(first, second) ? 1 : 100;
         int* storage = stackalloc int[2];
         var span = new Span<int>(storage, 2);

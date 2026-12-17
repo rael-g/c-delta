@@ -24,15 +24,14 @@ struct Rect : IShape
     public int Height;
 }
 
-[InlineArray(3)]
 struct Triple
 {
-    public int _element;
+    public int[] Items = new int[3];
 }
 
-unsafe struct Held
+struct Held
 {
-    public fixed byte Data[2];
+    public byte[] Data = new byte[2];
 }
 
 static class Program
@@ -47,10 +46,10 @@ static class Program
         IShape shape = new Rect { Width = 2, Height = 3 };
         if (!Is(string.Format(buffer, $"{shape}"), "Rect { Width = 2, Height = 3 }")) return 2;
         Triple triple = default;
-        triple[1] = 5;
+        triple.Items[1] = 5;
         Held held = default;
         held.Data[1] = 9;
-        if (!Is(string.Format(buffer, $"{triple} {held}"), "[0, 5, 0] Held { Data = [0, 9] }")) return 3;
+        if (!Is(string.Format(buffer, $"{triple} {held}"), "Triple { Items = [0, 5, 0] } Held { Data = [0, 9] }")) return 3;
         if (!Is(string.Format(buffer, $"{Access.Read | Access.Execute}; {(Access)9}; {(Access)0}; {Mode.None}; {Mode.On}; {Access.Write:D}"), "Read, Execute; 9; 0; None; On; 2")) return 4;
         if (!Is(string.Format(buffer, $"{(1, "two")}"), "(1, two)")) return 5;
         foreach (Rune rune in "é\U0001F600")
