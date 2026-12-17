@@ -16,12 +16,16 @@ export CDELTA_CASE_TIMES="$logs/times"
 touch "$CDELTA_CASE_TIMES"
 trap 'bash eng/slowest.sh "$CDELTA_CASE_TIMES"; rm -rf "$logs"' EXIT
 
-dotnet build CDelta.slnx
+build=()
+if [[ -n "${CDELTA_FULL:-}" ]]; then
+    eng/publish-editor.sh
+    build=(-p:PackEditor=true)
+fi
+dotnet build CDelta.slnx "${build[@]}"
 eng/docs.sh
 eng/design.sh
 if [[ -n "${CDELTA_FULL:-}" ]]; then
     eng/publish-roslyn.sh
-    eng/publish-editor.sh
 fi
 
 tests/e2e/run.sh > "$logs/e2e" 2>&1 &

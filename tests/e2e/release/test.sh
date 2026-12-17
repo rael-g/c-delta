@@ -32,7 +32,7 @@ END
 dotnet tool install CDelta.Cli --version "$version" --tool-path "$work/tool" --configfile "$work/nuget.config" > "$work/install" 2>&1 || { cat "$work/install"; exit 1; }
 cdc="$work/tool/cdc"
 
-if [[ -n "${CDELTA_PACKAGES:-}" ]]; then
+if [[ -n "${CDELTA_PACKAGES:-}" || -n "${CDELTA_FULL:-}" ]]; then
     package_root="$(dirname "$(find "$work/tool/.store" -name cdc.dll | head -n 1)")"
     test -n "$package_root" || { echo "no cdc.dll in the installed tool" >&2; exit 1; }
     editor_files=("$package_root"/editor/cdelta-editor*)
