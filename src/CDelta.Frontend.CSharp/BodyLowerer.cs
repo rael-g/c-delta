@@ -37,6 +37,7 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
     private readonly Dictionary<(ControlFlowGraph Cfg, CaptureId Id), LocalId> _captures = [];
     private readonly Dictionary<(ControlFlowGraph Cfg, CaptureId Id), PlaceId> _captureAliases = [];
     private readonly Dictionary<ControlFlowGraph, HashSet<CaptureId>> _assignedCaptures = [];
+    private readonly Dictionary<ControlFlowGraph, Dictionary<CaptureId, bool>> _addressCaptures = [];
     private readonly List<DeferRecord> _defers = [];
     private readonly Dictionary<ControlFlowGraph, List<HashSet<int>>> _dominators = [];
     private Dictionary<int, BlockId> _blocks = [];
@@ -723,6 +724,22 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
 
     private void LowerCapture(IFlowCaptureOperation capture)
     {
+        if (AddressCaptures().TryGetValue(capture.Id, out bool readOnly))
+        {
+            SourceSpan captureSpan = SpanOf(capture);
+            PlaceId target = PlaceOf(capture.Value);
+            TypeId pointee = IrTyper.OfPlace(_module, _body, target);
+            OperandId address = Emit(_builder.Pointer(pointee, readOnly ? TypeFlags.Const : TypeFlags.None), _f.Addr(target, !readOnly), captureSpan);
+            if (!_captures.TryGetValue((_cfg, capture.Id), out LocalId holder))
+            {
+                holder = NewTemp(OperandType(address));
+                _captures[(_cfg, capture.Id)] = holder;
+            }
+
+            _f.Assign(_f.LocalPlace(holder), _f.Use(address), captureSpan);
+            return;
+        }
+
         if (AssignedCaptures().Contains(capture.Id) && IsStorage(capture.Value))
         {
             _captureAliases[(_cfg, capture.Id)] = PlaceOf(capture.Value);
@@ -755,6 +772,68 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
         IInvocationOperation { TargetMethod.IsStatic: false, Instance: IFlowCaptureReferenceOperation { Type.IsValueType: true } receiver } => receiver,
         IArgumentOperation { Parameter.RefKind: not RefKind.None, Value: IFlowCaptureReferenceOperation passed } => passed,
         _ => null,
+    };
+
+    private Dictionary<CaptureId, bool> AddressCaptures()
+    {
+        if (_addressCaptures.TryGetValue(_cfg, out Dictionary<CaptureId, bool>? known))
+        {
+            return known;
+        }
+
+        var writes = new Dictionary<CaptureId, List<IFlowCaptureOperation>>();
+        var addressed = new HashSet<CaptureId>();
+        foreach (BasicBlock block in _cfg.Blocks)
+        {
+            foreach (IOperation root in block.Operations.Concat(block.BranchValue is null ? [] : [block.BranchValue]))
+            {
+                foreach (IOperation node in root.DescendantsAndSelf())
+                {
+                    if (node is IFlowCaptureOperation written)
+                    {
+                        if (!writes.TryGetValue(written.Id, out List<IFlowCaptureOperation>? list))
+                        {
+                            writes[written.Id] = list = [];
+                        }
+
+                        list.Add(written);
+                    }
+                    else if (node is IFlowCaptureReferenceOperation reference && UsedAsReference(reference))
+                    {
+                        addressed.Add(reference.Id);
+                    }
+                }
+            }
+        }
+
+        var ids = new Dictionary<CaptureId, bool>();
+        foreach (CaptureId id in addressed)
+        {
+            if (writes.TryGetValue(id, out List<IFlowCaptureOperation>? list) && list.Count > 1 && list.All(write => IsStorage(write.Value) || write.Value is IFlowCaptureReferenceOperation))
+            {
+                ids[id] = list.Any(write => IsReadOnlyReference(write.Value));
+            }
+        }
+
+        _addressCaptures[_cfg] = ids;
+        return ids;
+    }
+
+    private static bool IsReadOnlyReference(IOperation value) => value switch
+    {
+        ILocalReferenceOperation local => local.Local.RefKind == RefKind.RefReadOnly,
+        IParameterReferenceOperation parameter => parameter.Parameter.RefKind is RefKind.In or RefKind.RefReadOnlyParameter,
+        _ => false,
+    };
+
+    private bool UsedAsReference(IFlowCaptureReferenceOperation reference) => reference.Parent switch
+    {
+        IAssignmentOperation assignment => assignment.Target == reference || assignment is ISimpleAssignmentOperation { IsRef: true },
+        IArgumentOperation argument => argument.Parameter?.RefKind is not (null or RefKind.None),
+        IIncrementOrDecrementOperation => true,
+        IInvocationOperation { Instance: { } instance } => instance == reference && reference.Type?.IsValueType == true,
+        null => method.RefKind != RefKind.None,
+        _ => false,
     };
 
     private HashSet<CaptureId> AssignedCaptures()
@@ -1659,6 +1738,8 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
                 return _f.Project(_f.DerefPlace(_thisLocal), ProjectionKind.Field, captured);
             case IParameterReferenceOperation parameter:
                 return ValuePlace(_locals[parameter.Parameter], parameter.Parameter.RefKind);
+            case IFlowCaptureReferenceOperation reference when AddressCaptures().ContainsKey(reference.Id):
+                return _f.DerefPlace(_captures[(_cfg, reference.Id)]);
             case IFlowCaptureReferenceOperation reference:
                 return _captureAliases.TryGetValue((_cfg, reference.Id), out PlaceId alias)
                     ? alias
