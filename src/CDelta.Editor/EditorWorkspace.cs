@@ -20,6 +20,8 @@ internal sealed class EditorWorkspace
 
     private static readonly MefHostServices _host = MefHostServices.Create(_hostAssemblies.Select(Assembly.Load));
 
+    private const string DocumentationExtension = ".xml";
+
     private readonly AdhocWorkspace _workspace = new(_host);
     private readonly Dictionary<string, DocumentId> _documents = new(StringComparer.Ordinal);
     private string _shape = string.Empty;
@@ -55,6 +57,14 @@ internal sealed class EditorWorkspace
             ? _workspace.CurrentSolution.GetDocument(id)
             : null;
 
+    private static MetadataReference Corelib(string assembly)
+    {
+        string documentation = Path.ChangeExtension(assembly, DocumentationExtension);
+        return MetadataReference.CreateFromFile(
+            assembly,
+            documentation: File.Exists(documentation) ? XmlDocumentationProvider.CreateFromFile(documentation) : null);
+    }
+
     private static string ShapeOf(BindingInputs inputs) =>
         string.Join(
             '\0',
@@ -70,7 +80,7 @@ internal sealed class EditorWorkspace
     {
         _workspace.ClearSolution();
         _documents.Clear();
-        MetadataReference corelib = MetadataReference.CreateFromFile(inputs.Corelib);
+        MetadataReference corelib = Corelib(inputs.Corelib);
         CSharpParseOptions parse = CompilationFactory.ParseOptions(inputs.Symbols);
         CSharpCompilationOptions options = CompilationFactory.CompilationOptions(OutputKind.DynamicallyLinkedLibrary);
         var projects = new Dictionary<string, ProjectId>(StringComparer.Ordinal);

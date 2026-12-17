@@ -27,6 +27,7 @@
   <Target Name="CopyCorelib" BeforeTargets="AssignTargetPaths">
     <ItemGroup>
       <None Include="@(CorelibAssembly)" CopyToOutputDirectory="PreserveNewest" Link="lib/corelib/%(Filename)%(Extension)" />
+      <None Include="@(CorelibAssembly->'%(RootDir)%(Directory)%(Filename).xml')" CopyToOutputDirectory="PreserveNewest" Link="lib/corelib/%(Filename).xml" />
     </ItemGroup>
   </Target>
 

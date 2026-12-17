@@ -86,6 +86,19 @@ public sealed class EditorWorkspaceTests
         Assert.Contains("Writes a newline to standard output.", value);
     }
 
+    [Theory]
+    [InlineData("static class P { static void M(CDelta.IAllocator allocator) { } }", "IAllocator", "allocation failure is an error value")]
+    [InlineData("static class P { static int M() => System.Runtime.CompilerServices.Unsafe.SizeOf<int>(); }", "Unsafe.SizeOf", "Returns the size of")]
+    public void HoverShowsTheSummaryOfASymbolOfTheCorelib(string program, string marker, string summary)
+    {
+        var workspace = new EditorWorkspace();
+        workspace.Update(Inputs(program));
+
+        JsonNode? hover = HoverHandler.Hover(workspace.Find(MainPath), Request(program, marker));
+
+        Assert.Contains(summary, hover!["contents"]!["value"]!.GetValue<string>());
+    }
+
     [Fact]
     public void ChangedTextOfAPackageIsSeenWithoutRebuildingTheWorkspace()
     {

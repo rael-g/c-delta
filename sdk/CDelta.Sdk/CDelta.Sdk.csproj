@@ -26,6 +26,7 @@
       <_Tool Include="$(ProducedBy)/CDelta.Cli/$(ProducedIn)/**/*" Exclude="$(ProducedBy)/CDelta.Cli/$(ProducedIn)/**/*.pdb" />
       <TfmSpecificPackageFile Include="@(_Tool)" PackagePath="tools/cdc/" />
       <TfmSpecificPackageFile Include="$(ProducedBy)/CDelta.Corelib/$(ProducedIn)/CDelta.Corelib.dll" PackagePath="ref/" />
+      <TfmSpecificPackageFile Include="$(ProducedBy)/CDelta.Corelib/$(ProducedIn)/CDelta.Corelib.xml" PackagePath="ref/" />
       <TfmSpecificPackageFile Include="$(ProducedBy)/CDelta.Std/$(ProducedIn)/CDelta.Std.dll" PackagePath="ref/" />
     </ItemGroup>
   </Target>

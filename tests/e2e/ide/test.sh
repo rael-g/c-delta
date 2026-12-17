@@ -122,6 +122,14 @@ ask 14 textDocument/hover Probe $((${#before} + 10))
 has 14 'Console.WriteLine()'
 has 14 'Writes a newline to standard output'
 
+edit_loose Probe "static class Probe { static void M(CDelta.IAllocator allocator) { } }"
+ask 16 textDocument/hover Probe 45
+has 16 'allocation failure is an error value'
+
+edit_loose Probe "static class Probe { static int M() => System.Runtime.CompilerServices.Unsafe.SizeOf<int>(); }"
+ask 17 textDocument/hover Probe 81
+has 17 'Returns the size of'
+
 send "{\"jsonrpc\":\"2.0\",\"id\":15,\"method\":\"completionItem/resolve\",\"params\":$(reply 10 | python3 -I -c 'import json,sys; print(json.dumps(json.load(sys.stdin)["result"]["items"][0], separators=(",", ":")))')}"
 await '"id":15,' 1
 printf 'static class Hooks\n{\n    [CompilationHook]\n    static void Check(Compilation compilation, DiagnosticOutput diagnostics) => diagnostics.Report("AP0001"u8, Severity.Warning, default, "seen by the hook"u8);\n}\n' > Hooks.cs
