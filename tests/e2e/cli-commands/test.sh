@@ -8,7 +8,7 @@ $CDC > "$work/usage" 2>&1
 status=$?
 set -e
 test "$status" = 2
-for command in build ir targets run test symbolize generate project lsp cimport refasm fetch init toolchain version add remove recipe publish; do
+for command in build ir cache targets run test symbolize generate project lsp cimport refasm fetch init toolchain version add remove recipe publish; do
     grep -q "cdc $command" "$work/usage"
 done
 

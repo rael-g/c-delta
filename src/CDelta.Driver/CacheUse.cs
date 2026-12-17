@@ -6,6 +6,8 @@ internal sealed class CacheUse(string build, DateTime began)
 
     private readonly Dictionary<string, HashSet<string>> _used = new(StringComparer.Ordinal);
 
+    public static string ManifestsOf(string directory) => directory + ManifestsSuffix;
+
     public Action<string> Track(string directory)
     {
         if (!_used.TryGetValue(directory, out HashSet<string>? keys))
@@ -23,7 +25,7 @@ internal sealed class CacheUse(string build, DateTime began)
         {
             try
             {
-                string manifests = directory + ManifestsSuffix;
+                string manifests = ManifestsOf(directory);
                 Directory.CreateDirectory(manifests);
                 File.WriteAllLines(Path.Combine(manifests, build), keys.Order(StringComparer.Ordinal));
                 var kept = new HashSet<string>(Directory.EnumerateFiles(manifests).SelectMany(File.ReadLines), StringComparer.Ordinal);

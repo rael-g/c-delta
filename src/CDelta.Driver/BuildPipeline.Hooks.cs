@@ -12,7 +12,7 @@ public sealed partial class BuildPipeline
 {
     private const string HookMarker = "CompilationHook";
     private const string GeneratedDirectory = "generated";
-    private const string HookResultsDirectory = "hooks";
+    private const string HookResultsDirectory = BuildPaths.HooksDirectory;
     private const string GeneratedDisplay = "obj/cdelta/generated/";
     private const string GeneratedExtension = ".cs";
     private const string ChainNote = "called from here";

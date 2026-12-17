@@ -9,8 +9,14 @@ public static class BuildPaths
     private const string CacheName = "cdelta";
     private const string FilesDirectory = "files";
     private const string ComptimeDirectory = "comptime";
+    public const string ImportsCacheDirectory = "imports-cache";
+    public const string ObjectCacheDirectory = "object-cache";
+    public const string HooksDirectory = "hooks";
+    public const string ZigLocalDirectory = "zig-local";
+    public const string PackagesDirectory = "packages";
+
+    private const string SourcesDirectory = "sources";
     private const string ZigDirectory = "zig";
-    private const string ZigLocalDirectory = "zig-local";
     private const string ProbePrefix = "cdelta-zig-local-";
     private const int IdLength = 16;
 
@@ -39,6 +45,8 @@ public static class BuildPaths
         new(Path.Combine(Path.GetTempPath(), ProbePrefix + Guid.NewGuid().ToString("N")), ZigGlobal(environment));
 
     public static string FilesRoot(Func<string, string?> environment) => Path.Combine(CacheRoot(environment), FilesDirectory);
+
+    public static string FetchedSources(Func<string, string?> environment) => Path.Combine(CacheRoot(environment), SourcesDirectory);
 
     public static string ComptimeResults(Func<string, string?> environment) => Path.Combine(CacheRoot(environment), ComptimeDirectory);
 

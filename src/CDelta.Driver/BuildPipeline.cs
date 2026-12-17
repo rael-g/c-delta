@@ -18,8 +18,8 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
     private const string DynamicLinkage = "Dynamic";
     private const string NativeTarget = "native";
     private const string TestSymbol = "TEST";
-    private const string PackagesDirectory = "packages";
-    private const string ObjectCacheDirectory = "object-cache";
+    private const string PackagesDirectory = BuildPaths.PackagesDirectory;
+    private const string ObjectCacheDirectory = BuildPaths.ObjectCacheDirectory;
     private const string WindowsMarker = "-windows-";
     private const string MacosMarker = "-macos-";
     private const string DebugSymbolExtractor = "dsymutil";
@@ -854,7 +854,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
         var options = new ReadOptions(clangTarget, toolchain.SystemIncludeDirectories(target), plan?.IncludeDirectories ?? [], plan?.Defines ?? [], manifests);
         string stubs = Path.Combine(intermediate, "imports");
         Directory.CreateDirectory(stubs);
-        string importsCache = Path.Combine(intermediate, "imports-cache");
+        string importsCache = Path.Combine(intermediate, BuildPaths.ImportsCacheDirectory);
         var cache = new ImportCache(importsCache, use.Track(importsCache));
         List<string> stubNames = [.. declarations.Select(d => d.ClassName + ".g.cs")];
         List<string> projectionNames = [.. ImportProjection.FileNames(declarations)];

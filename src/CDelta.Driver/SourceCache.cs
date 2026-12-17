@@ -7,7 +7,6 @@ namespace CDelta.Driver;
 
 internal static partial class SourceCache
 {
-    private const string CacheDirectory = "sources";
     private const string GitPrefix = "git+";
     private const string GitMetadata = ".git";
     private const string ZipExtension = ".zip";
@@ -23,7 +22,7 @@ internal static partial class SourceCache
             return null;
         }
 
-        string cache = Path.Combine(BuildPaths.CacheRoot(environment), CacheDirectory);
+        string cache = BuildPaths.FetchedSources(environment);
         string content = Path.Combine(cache, hash);
         if (Directory.Exists(content))
         {
@@ -44,7 +43,7 @@ internal static partial class SourceCache
     }
 
     public static string? Add(IProcessRunner runner, string url, Func<string, string?> environment, out string hash, out string? failure) =>
-        Store(runner, url, Path.Combine(BuildPaths.CacheRoot(environment), CacheDirectory), null, out hash, out failure);
+        Store(runner, url, BuildPaths.FetchedSources(environment), null, out hash, out failure);
 
     private static string? Store(IProcessRunner runner, string url, string cache, string? expected, out string actual, out string? failure)
     {

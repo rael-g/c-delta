@@ -33,6 +33,7 @@ internal sealed record CommandLine(
         + "       cdc fetch [project]\n"
         + "       cdc init [--lib]\n"
         + "       cdc toolchain [--target t] [--json]\n"
+        + "       cdc cache [clean]\n"
         + "       cdc targets\n"
         + "       cdc version\n"
         + "       cdc add <dependency> [--system] [--project p | --file f.cs] [--linkage l] [--name n]\n"

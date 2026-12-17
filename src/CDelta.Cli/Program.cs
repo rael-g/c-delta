@@ -23,6 +23,11 @@ internal static class Program
             return DependencyCommand.Run(new ProcessRunner(), args, Directory.GetCurrentDirectory());
         }
 
+        if (args is ["cache"] or ["cache", "clean"])
+        {
+            return CacheCommand.Run(args.Length == 2, Directory.GetCurrentDirectory());
+        }
+
         if (args is ["targets"])
         {
             foreach (string triple in TargetTable.Triples)
