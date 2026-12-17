@@ -135,6 +135,36 @@ public sealed class StoredArrayDiagnosticsTests
             """, "CS8500"));
     }
 
+    [Fact]
+    public void TheBindingOfAProjectAppliesTheFilters()
+    {
+        var bag = new CDelta.Diagnostics.DiagnosticBag();
+        var frontend = CSharpFrontend.Create(
+            [new SourceInput("probe.cs", "probe.cs", """
+                struct Frame
+                {
+                    public int Tag;
+                    public byte[] Data = new byte[8];
+                }
+
+                struct View
+                {
+                    public Frame Slot;
+                }
+
+                static unsafe class M
+                {
+                    static int F(Frame* frame) => frame->Tag + sizeof(Frame);
+                }
+                """)],
+            Path.Combine(AppContext.BaseDirectory, CorelibFileName),
+            "Probe",
+            [],
+            [],
+            bag);
+        Assert.Empty(frontend.BindingErrors);
+    }
+
     private static List<string> Reported(string source, string id)
     {
         MetadataReference corelib = MetadataReference.CreateFromFile(Path.Combine(AppContext.BaseDirectory, CorelibFileName));

@@ -49,7 +49,10 @@ public sealed partial class CSharpFrontend
     public bool HasErrors(FunctionId function) =>
         _types.HookView && function.Index < _symbols.Count && _symbols[function.Index] is { } symbol
         && symbol.DeclaringSyntaxReferences.Any(reference => reference.GetSyntax() is { } syntax
-            && ModelOf(syntax.SyntaxTree).GetDiagnostics(syntax.Span).Any(item => item.Severity == DiagnosticSeverity.Error));
+            && HasReportedError(ModelOf(syntax.SyntaxTree), syntax.Span));
+
+    private static bool HasReportedError(SemanticModel model, Microsoft.CodeAnalysis.Text.TextSpan span) =>
+        model.GetDiagnostics(span).Any(item => item.Severity == DiagnosticSeverity.Error && StoredArrayDiagnostics.Reports((CSharpCompilation)model.Compilation, item));
 
     public ImmutableArray<Reference> References(StructId structure) => ReferencesTo(Declared(type => type == Builder.StructType(structure)));
 
