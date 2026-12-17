@@ -45,6 +45,27 @@ internal sealed class ArrayRule : SubsetRule
             && info.ConvertedType is INamedTypeSymbol { Name: "Span" or "ReadOnlySpan", ContainingNamespace: { Name: "System", ContainingNamespace.IsGlobalNamespace: true } };
     }
 
+    private static bool HasConstantLength(SemanticModel model, ExpressionSyntax value) => value switch
+    {
+        CollectionExpressionSyntax collection => collection.Elements.All(element => element is ExpressionElementSyntax),
+        ImplicitArrayCreationExpressionSyntax => true,
+        ArrayCreationExpressionSyntax creation => HasConstantLength(model, creation),
+        _ => false,
+    };
+
+    private static bool HasConstantLength(SemanticModel model, ArrayCreationExpressionSyntax creation)
+    {
+        if (creation.Type.RankSpecifiers.Count != 1 || creation.Type.RankSpecifiers[0].Rank != 1)
+        {
+            return false;
+        }
+
+        ExpressionSyntax size = creation.Type.RankSpecifiers[0].Sizes[0];
+        return size is OmittedArraySizeExpressionSyntax
+            ? creation.Initializer is not null
+            : model.GetConstantValue(size) is { HasValue: true, Value: int and >= 0 };
+    }
+
     private static bool Allowed(SemanticModel model, SyntaxNode node)
     {
         if (node.Parent is ParameterSyntax parameter && parameter.Modifiers.Any(SyntaxKind.ParamsKeyword))
@@ -81,9 +102,14 @@ internal sealed class ArrayRule : SubsetRule
 
             if (ancestor is FieldDeclarationSyntax field)
             {
-                return Syntax.Has(field, SyntaxKind.StaticKeyword)
-                    && Syntax.Has(field, SyntaxKind.ReadOnlyKeyword)
-                    && field.Declaration.Variables.All(v => v.Initializer is not null);
+                if (Syntax.Has(field, SyntaxKind.StaticKeyword))
+                {
+                    return Syntax.Has(field, SyntaxKind.ReadOnlyKeyword)
+                        && field.Declaration.Variables.All(v => v.Initializer is not null);
+                }
+
+                return !Syntax.Has(field, SyntaxKind.ConstKeyword)
+                    && field.Declaration.Variables.All(v => v.Initializer is not null && HasConstantLength(model, v.Initializer.Value));
             }
 
             if (ancestor is MemberDeclarationSyntax or StatementSyntax)

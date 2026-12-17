@@ -34,7 +34,7 @@ public sealed class RuleTests
             .WithAnalyzers(SubsetAnalyzers.Create())
             .GetAllDiagnosticsAsync(TestContext.Current.CancellationToken);
         IEnumerable<string> lines = all
-            .Where(d => d.Severity == DiagnosticSeverity.Error)
+            .Where(d => d.Severity == DiagnosticSeverity.Error && ImpliedConstructorFilter.Reports(compilation, d))
             .OrderBy(d => d.Location.SourceSpan.Start)
             .ThenBy(d => d.Id, StringComparer.Ordinal)
             .Select(d =>

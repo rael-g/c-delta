@@ -134,6 +134,11 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
         if (_blocks.Count == 0)
         {
             _f.SetBlock(_f.NewBlock());
+            if (RunsInstanceInitializers())
+            {
+                LowerInstanceInitializers();
+            }
+
             _f.Return(OperandId.None, methodSpan);
         }
 
@@ -170,9 +175,12 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
         return _body;
     }
 
-    private void LowerInstanceInitializers()
+    private void LowerInstanceInitializers() =>
+        LowerInstanceInitializers(method.ContainingType, _f.DerefPlace(_thisLocal), listedOnly: false);
+
+    private void LowerInstanceInitializers(INamedTypeSymbol owner, PlaceId target, bool listedOnly)
     {
-        foreach (SyntaxReference reference in method.ContainingType.DeclaringSyntaxReferences)
+        foreach (SyntaxReference reference in owner.OriginalDefinition.DeclaringSyntaxReferences)
         {
             if (reference.GetSyntax() is not TypeDeclarationSyntax declaration)
             {
@@ -187,10 +195,15 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
                 {
                     var field = (IFieldSymbol)model.GetDeclaredSymbol(declarator)!;
                     var initializer = (IFieldInitializerOperation)model.GetOperation(declarator.Initializer!)!;
+                    if (listedOnly && !FixedArrays.ElementsOf(initializer.Value).Any())
+                    {
+                        continue;
+                    }
+
                     SourceSpan span = SpanOf(initializer);
                     OperandId value = LowerValue(initializer.Value);
-                    int index = frontend.Types.FieldIndex(method.ContainingType, field);
-                    _f.Assign(_f.Project(_f.DerefPlace(_thisLocal), ProjectionKind.Field, index), _f.Use(value), span);
+                    int index = frontend.Types.FieldIndex(owner, field);
+                    _f.Assign(_f.Project(target, ProjectionKind.Field, index), _f.Use(value), span);
                 }
             }
         }
@@ -944,6 +957,8 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
                 return ReadPlace(operation);
             case IIsNullOperation isNull:
                 return LowerIsNull(isNull);
+            case IArrayCreationOperation or ICollectionExpressionOperation { Type: IArrayTypeSymbol }:
+                return LowerArrayValue(operation);
             case ICollectionExpressionOperation collection:
                 return LowerCollectionExpression(collection);
             case IInvocationOperation { TargetMethod: { Name: "GetEnumerator", ContainingType.Name: "RangeExtensions" } } rangeEnumeration:
@@ -2969,7 +2984,16 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
 
         if (constructor is null || constructor.IsImplicitlyDeclared)
         {
-            return Zero(type, span);
+            if (creation.Type is not INamedTypeSymbol { TypeKind: Microsoft.CodeAnalysis.TypeKind.Struct } created
+                || !created.GetMembers().OfType<IFieldSymbol>().Any(field => FixedArrays.HoldsElements(field) && !field.IsImplicitlyDeclared))
+            {
+                return Zero(type, span);
+            }
+
+            LocalId initialized = NewTemp(type);
+            _f.Assign(_f.LocalPlace(initialized), _f.Use(Zero(type, span)), span);
+            LowerInstanceInitializers(created, _f.LocalPlace(initialized), listedOnly: true);
+            return _f.Copy(_f.LocalPlace(initialized));
         }
 
         LocalId temp = NewTemp(type);
@@ -3174,6 +3198,33 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
         TypeId view = _builder.Pointer(new TypeId(wanted.A), wanted.Flags | TypeFlags.Const);
         OperandId start = Emit(view, _f.Cast(CastKind.SlicePtr, ArithMode.Default, pinned, view), span);
         return Emit(pointerType, _f.Cast(CastKind.PtrPtr, ArithMode.Default, start, pointerType), span);
+    }
+
+    private OperandId LowerArrayValue(IOperation creation)
+    {
+        Location location = creation.Syntax.GetLocation();
+        SourceSpan span = SpanOf(creation);
+        int count = FixedArrays.LengthOf(creation);
+        if (count == FixedArrays.NotConstant)
+        {
+            throw new UnsupportedConstructException("an array has a constant length", location);
+        }
+
+        TypeId element = frontend.Types.Map(((IArrayTypeSymbol)creation.Type!).ElementType, location);
+        TypeId arrayType = _builder.ArrayOf(element, count);
+        List<IOperation> elements = [.. FixedArrays.ElementsOf(creation)];
+        if (elements.Count == 0)
+        {
+            return Zero(arrayType, span);
+        }
+
+        var values = new List<OperandId>();
+        foreach (IOperation item in elements)
+        {
+            values.Add(Snapshot(LowerValue(item), span));
+        }
+
+        return Emit(arrayType, _f.Aggregate(arrayType, values), span);
     }
 
     private OperandId LowerCollectionExpression(ICollectionExpressionOperation collection)

@@ -66,6 +66,7 @@ public sealed class SubsetAnalyzer : DiagnosticAnalyzer
         new SurrogateRule(),
         new TestRule(),
         new ReadOnlyReceiverRule(),
+        new ArrayFieldAssignmentRule(),
     ];
 
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } =

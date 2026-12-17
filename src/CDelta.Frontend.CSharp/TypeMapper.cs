@@ -25,6 +25,8 @@ internal sealed partial class TypeMapper(ModuleBuilder builder, Func<Location, S
 
     public Func<INamedTypeSymbol?, int> ImportIdOf { get; set; } = _ => -1;
 
+    public Func<SyntaxTree, SemanticModel> ModelOf { get; set; } = _ => throw new InvalidOperationException("no semantic model");
+
     public Func<ISymbol, DeclarationCopier?> ImportedOf { get; set; } = _ => null;
 
     public Func<INamedTypeSymbol, IReadOnlyList<INamedTypeSymbol>> ImplementersOf { get; set; } = _ => [];
@@ -792,6 +794,13 @@ internal sealed partial class TypeMapper(ModuleBuilder builder, Func<Location, S
         else if (IsInlineArray(owner, out int length, out _))
         {
             type = builder.ArrayOf(Map(field.Type, location), length);
+        }
+        else if (FixedArrays.HoldsElements(field))
+        {
+            int count = FixedArrays.LengthOf(field, ModelOf);
+            type = count >= 0
+                ? builder.ArrayOf(Map(((IArrayTypeSymbol)field.Type).ElementType, location), count)
+                : throw new UnsupportedConstructException("an array field is initialized with a constant length", location);
         }
         else
         {
