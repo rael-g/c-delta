@@ -6,14 +6,14 @@ internal static class IncludeProbe
     private const string EndMarker = "End of search list.";
     private const string FrameworkSuffix = " (framework directory)";
 
-    public static IReadOnlyList<string> Directories(IProcessRunner runner, string executable, IReadOnlyList<string> prefix)
+    public static IReadOnlyList<string> Directories(Func<IReadOnlyList<string>, ToolResult> run, IReadOnlyList<string> prefix)
     {
         string empty = Path.Combine(Path.GetTempPath(), "cdelta-empty-" + Guid.NewGuid().ToString("N") + ".c");
         File.WriteAllText(empty, string.Empty);
         try
         {
             var arguments = new List<string>(prefix) { "-E", "-x", "c", "-v", empty };
-            ToolResult result = runner.Run(executable, arguments);
+            ToolResult result = run(arguments);
             return Parse(result.StandardError);
         }
         finally

@@ -20,7 +20,7 @@ public sealed class GccProvider(IProcessRunner runner, string executable) : IToo
     }
 
     public IReadOnlyList<string> SystemIncludeDirectories(string target) =>
-        IncludeProbe.Directories(runner, Executable, []);
+        IncludeProbe.Directories(arguments => runner.Run(Executable, arguments), []);
 
     public ToolResult Compile(CompileRequest request)
     {

@@ -38,6 +38,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
     private readonly List<ProjectedTypeUse> _typeUses = [];
     private readonly StageTimes _times = new();
     private string? _symbols;
+    private ZigCaches? _zigCaches;
 
     public BuildResult Build(CompilerOptions options)
     {
@@ -47,6 +48,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
         _surfaces.Clear();
         _typeUses.Clear();
         _symbols = null;
+        _zigCaches = null;
         _times.Restart(options.LoadTime);
         var messages = new List<string>();
         var diagnostics = new DiagnosticBag();
@@ -60,6 +62,10 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
             diagnostics.Add(DiagnosticCode.CD9001, new Location("cdc", 0, 0), new Note(null, exception.ToString()));
             BuildResult result = Finish(diagnostics, messages, null);
             return Timed(options, result with { ExitCode = InternalError });
+        }
+        finally
+        {
+            _zigCaches?.EmptyLocal();
         }
     }
 
@@ -135,12 +141,6 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
             return null;
         }
 
-        IToolchainProvider? toolchain = _times.Measure(Stage.Toolchain, () => ToolchainSelector.Select(options.Toolchain, target, target == HostTarget.Resolve(), runner, environment, PathSearch.Find, diagnostics, zigTarget));
-        if (toolchain is null)
-        {
-            return null;
-        }
-
         List<SourceInput> sources = _times.Measure(Stage.Load, () => ReadSources(options, diagnostics));
         if (diagnostics.HasError)
         {
@@ -209,6 +209,13 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
             {
                 return null;
             }
+        }
+
+        _zigCaches = BuildPaths.ZigFor(environment, intermediate);
+        IToolchainProvider? toolchain = _times.Measure(Stage.Toolchain, () => ToolchainSelector.Select(options.Toolchain, target, target == HostTarget.Resolve(), runner, environment, PathSearch.Find, diagnostics, zigTarget, _zigCaches));
+        if (toolchain is null)
+        {
+            return null;
         }
 
         List<string> includeDirectories = [.. plan?.IncludeDirectories ?? []];

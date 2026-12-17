@@ -20,7 +20,7 @@ public sealed class ClangProvider(IProcessRunner runner, string executable, stri
     }
 
     public IReadOnlyList<string> SystemIncludeDirectories(string target) =>
-        IncludeProbe.Directories(runner, Executable, [.. TargetArguments(target)]);
+        IncludeProbe.Directories(arguments => runner.Run(Executable, arguments), [.. TargetArguments(target)]);
 
     public ToolResult Compile(CompileRequest request)
     {

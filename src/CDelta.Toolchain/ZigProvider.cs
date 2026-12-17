@@ -1,6 +1,6 @@
 namespace CDelta.Toolchain;
 
-public sealed class ZigProvider(IProcessRunner runner, string executable, string? requestedTarget = null) : IToolchainProvider
+public sealed class ZigProvider(IProcessRunner runner, string executable, string? requestedTarget = null, ZigCaches? caches = null) : IToolchainProvider
 {
     private const int MinimumMajor = 0;
     private const int MinimumMinor = 15;
@@ -18,7 +18,7 @@ public sealed class ZigProvider(IProcessRunner runner, string executable, string
 
     public bool MeetsMinimumVersion(out string version)
     {
-        ToolResult result = runner.Run(Executable, ["version"]);
+        ToolResult result = Run(["version"]);
         version = result.StandardOutput.Trim();
         if (result.ExitCode != 0 || !Versions.TryParse(version, out int major, out int minor, out int patch))
         {
@@ -29,7 +29,7 @@ public sealed class ZigProvider(IProcessRunner runner, string executable, string
     }
 
     public IReadOnlyList<string> SystemIncludeDirectories(string target) =>
-        IncludeProbe.Directories(runner, Executable, ["cc", .. Arguments(target)]);
+        IncludeProbe.Directories(Run, ["cc", .. Arguments(target)]);
 
     public ToolResult Compile(CompileRequest request)
     {
@@ -51,11 +51,11 @@ public sealed class ZigProvider(IProcessRunner runner, string executable, string
         arguments.Add(request.Source);
         arguments.Add("-o");
         arguments.Add(request.Output);
-        return runner.Run(Executable, arguments);
+        return Run(arguments);
     }
 
     public ToolResult Archive(ArchiveRequest request) =>
-        runner.Run(Executable, ["ar", "rcs", request.Output, .. request.Objects]);
+        Run(["ar", "rcs", request.Output, .. request.Objects]);
 
     public ToolResult Link(LinkRequest request)
     {
@@ -70,8 +70,11 @@ public sealed class ZigProvider(IProcessRunner runner, string executable, string
         arguments.Add(request.Output);
         CommonFlags.AddLibraries(arguments, request.Libraries, request.NativeLibraries ?? [], request.LibraryDirectories ?? []);
         CommonFlags.AddLinkerOptions(arguments, request);
-        return runner.Run(Executable, arguments);
+        return Run(arguments);
     }
+
+    private ToolResult Run(IReadOnlyList<string> arguments) =>
+        caches is null ? runner.Run(Executable, arguments) : runner.Run(Executable, arguments, caches.Environment);
 
     private IReadOnlyList<string> Arguments(string target)
     {

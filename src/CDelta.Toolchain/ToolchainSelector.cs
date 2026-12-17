@@ -17,10 +17,11 @@ public static class ToolchainSelector
         Func<string, string?> environment,
         Func<string, string?> findOnPath,
         DiagnosticBag diagnostics,
-        string? zigTarget = null)
+        string? zigTarget = null,
+        ZigCaches? zigCaches = null)
     {
         string? sysroot = isHost ? null : environment(SysrootVariable(target));
-        IToolchainProvider? Zig() => (environment("CDELTA_ZIG") ?? findOnPath("zig")) is { } zig ? new ZigProvider(runner, zig, zigTarget) : null;
+        IToolchainProvider? Zig() => (environment("CDELTA_ZIG") ?? findOnPath("zig")) is { } zig ? new ZigProvider(runner, zig, zigTarget, zigCaches) : null;
         IToolchainProvider? Clang() => (isHost || sysroot is not null) && (environment("CDELTA_CLANG") ?? findOnPath("clang")) is { } clang ? new ClangProvider(runner, clang, sysroot) : null;
         IToolchainProvider? Gcc() => isHost && (environment("CDELTA_GCC") ?? findOnPath("gcc")) is { } gcc ? new GccProvider(runner, gcc) : null;
         IEnumerable<Func<IToolchainProvider?>> order = preference switch

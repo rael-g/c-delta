@@ -20,9 +20,11 @@ internal static class VersionCommand
         Console.Out.Write("roslyn " + roslyn + "\n");
         Console.Out.Write("libclang " + CHeaderReader.LibclangVersion() + "\n");
         string? host = HostTarget.Resolve();
-        IToolchainProvider? provider = host is null ? null : ToolchainSelector.Select("auto", host, true, runner, Environment.GetEnvironmentVariable, PathSearch.Find, new DiagnosticBag());
+        ZigCaches caches = BuildPaths.ZigForProbe(Environment.GetEnvironmentVariable);
+        IToolchainProvider? provider = host is null ? null : ToolchainSelector.Select("auto", host, true, runner, Environment.GetEnvironmentVariable, PathSearch.Find, new DiagnosticBag(), null, caches);
         string version = string.Empty;
         provider?.MeetsMinimumVersion(out version);
+        caches.RemoveLocal();
         Console.Out.Write("toolchain " + (provider is null ? NoToolchain : provider.Name + " " + version) + "\n");
         return 0;
     }

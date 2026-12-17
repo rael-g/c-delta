@@ -45,7 +45,8 @@ internal static class ToolchainCommand
         }
 
         string? zigTarget = target == NativeTarget ? NativeTarget : TargetTriples.HasGlibcVersion(target) ? target : null;
-        IToolchainProvider? provider = ToolchainSelector.Select(DefaultToolchain, resolved, resolved == HostTarget.Resolve(), runner, Environment.GetEnvironmentVariable, PathSearch.Find, diagnostics, zigTarget);
+        ZigCaches caches = BuildPaths.ZigForProbe(Environment.GetEnvironmentVariable);
+        IToolchainProvider? provider = ToolchainSelector.Select(DefaultToolchain, resolved, resolved == HostTarget.Resolve(), runner, Environment.GetEnvironmentVariable, PathSearch.Find, diagnostics, zigTarget, caches);
         if (provider is null)
         {
             DiagnosticStream.Write(diagnostics.Items.Select(DiagnosticFormatter.Format));
@@ -54,6 +55,7 @@ internal static class ToolchainCommand
 
         provider.MeetsMinimumVersion(out string version);
         IReadOnlyList<string> includes = provider.SystemIncludeDirectories(resolved);
+        caches.RemoveLocal();
         Console.Out.Write(json ? Json(resolved, provider, version, includes) : Text(resolved, provider, version, includes));
         return Success;
     }

@@ -43,6 +43,27 @@ public sealed class ProviderTests
             runner.Calls[0].Arguments);
     }
 
+    [Fact]
+    public void EveryZigRunReceivesBothCacheDirectories()
+    {
+        var runner = new FakeProcessRunner((_, _) => Ok("0.16.0"));
+        var caches = new ZigCaches("/project/obj/cdelta/zig-local", "/user/cache/zig");
+        var zig = new ZigProvider(runner, "zig", null, caches);
+
+        zig.MeetsMinimumVersion(out _);
+        zig.SystemIncludeDirectories("x86_64-linux-gnu");
+        zig.Compile(new CompileRequest("a.c", "a.o", "x86_64-linux-gnu", OptimizeMode.Debug, [], []));
+        zig.Archive(new ArchiveRequest(["a.o"], "a.a", "x86_64-linux-gnu"));
+        zig.Link(new LinkRequest(["a.o"], "a", "x86_64-linux-gnu", OptimizeMode.Debug, []));
+
+        Assert.Equal(5, runner.Environments.Count);
+        Assert.All(runner.Environments, environment =>
+        {
+            Assert.Equal("/project/obj/cdelta/zig-local", environment["ZIG_LOCAL_CACHE_DIR"]);
+            Assert.Equal("/user/cache/zig", environment["ZIG_GLOBAL_CACHE_DIR"]);
+        });
+    }
+
     [Theory]
     [InlineData("native")]
     [InlineData("x86_64-linux-gnu.2.34")]
