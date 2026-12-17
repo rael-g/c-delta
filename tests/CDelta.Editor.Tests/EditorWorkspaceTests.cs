@@ -99,6 +99,28 @@ public sealed class EditorWorkspaceTests
         Assert.Contains(summary, hover!["contents"]!["value"]!.GetValue<string>());
     }
 
+    [Theory]
+    [InlineData("static class P { static void M(CDelta.IAllocator allocator) { } }", "CDelta.IAlloc")]
+    [InlineData("static class P { static void M(CDelta.Result result) { } }", "CDelta.Resu")]
+    [InlineData("static class P { static void M(int value) { } }", "M(in")]
+    [InlineData("static class P { static void M(string value) { } }", "M(stri")]
+    [InlineData("static class P { static void M(byte value) { } }", "M(by")]
+    [InlineData("static class P { static void M() { System.Runtime.CompilerServices.Unsafe.SizeOf<int>(); } }", "CompilerServices.Unsa")]
+    [InlineData("static class P { static int M() => System.Runtime.CompilerServices.Unsafe.SizeOf<int>(); }", "Unsafe.Size")]
+    [InlineData("static class P { static void M(CDelta.Error error) { CDelta.Intrinsics.Fail(error); } }", "Intrinsics.Fai")]
+    [InlineData("static class P { static int M(CDelta.TypeInfo info) => info.Alignment; }", "info.Align")]
+    public void HoverOfEachCorelibSymbolHasASummary(string program, string marker)
+    {
+        var workspace = new EditorWorkspace();
+        workspace.Update(Inputs(program));
+
+        JsonNode? hover = HoverHandler.Hover(workspace.Find(MainPath), Request(program, marker));
+
+        string value = hover!["contents"]!["value"]!.GetValue<string>();
+        string summary = value[(value.LastIndexOf("\n```", StringComparison.Ordinal) + "\n```".Length)..];
+        Assert.False(string.IsNullOrWhiteSpace(summary), value);
+    }
+
     [Fact]
     public void ChangedTextOfAPackageIsSeenWithoutRebuildingTheWorkspace()
     {
