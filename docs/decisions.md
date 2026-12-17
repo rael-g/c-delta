@@ -1526,6 +1526,13 @@ prebuilt libraries chosen by target; content files copied to the output, a depen
 the `Dynamic` linkage and several outputs sharing one prefix; several projects in one build; and
 C projects with `cdc cmake`. Each is designed in the build documents before it is built.
 
+**D314. A mutating member is not called on a read-only struct.** C# runs a member that is not
+`readonly` on a copy when its receiver is a struct it may not change: a `readonly` field, `this` in
+a `readonly` member, an `in` or `ref readonly` value. A `readonly` method adding to a `List` field
+added to a copy that C# then dropped, and CΔ, which made no copy, added to the field: the same
+source meant two things (D156). CΔ refuses that call with `CD2013`, so the source means one thing:
+the member is made `readonly`, the receiver writable, or the copy explicit.
+
 ## Process
 
 **D289. The design of a milestone is reviewed before its work starts.** Before work starts on a

@@ -93,7 +93,7 @@ including the std, cannot declare them.
 | `[ThreadStatic]` static fields | Kept: thread-local storage |
 | Methods (static and instance), local functions | Kept |
 | Instance methods of structs | Kept: `this` is a reference to the receiver |
-| `readonly` members | Kept |
+| `readonly` members | Kept; a member that is not `readonly` is not called on a struct C# would copy to call it: a `readonly` field, `this` in a `readonly` member, an `in` or `ref readonly` value. `CD2013` (D314) |
 | Extension methods, extension blocks (methods only) | Kept |
 | Extension properties | Removed. `CD1004` |
 | Extension operators (in extension blocks) | Kept with the same set as operators below; this is how operators reach imported C structs |

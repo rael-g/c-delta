@@ -116,6 +116,7 @@ A code is never reused for another meaning. A retired code stays in this table m
 | CD2010 | a `Task` must be held by a `using` declaration, so it is joined before its scope ends | [../language/concurrency.md](../language/concurrency.md#tasks) |
 | CD2011 | this reaches a method that panics when memory runs out, and `AllocationPanics` is `Deny`; call its `Try` twin, or reserve with `TryEnsureCapacity` and use `AddWithinCapacity` | [../language/memory.md](../language/memory.md#where-memory-comes-from) |
 | CD2012 | `Unsafe.BitCast` needs two types of the same size | [../language/types.md](../language/types.md) |
+| CD2013 | `<member>` is not `readonly`, and C# would call it on a copy of this read-only struct; make it `readonly`, the receiver writable, or the copy explicit | [../language/subset.md](../language/subset.md) |
 | CD3001 | `Try` needs the function to return a `Result` | [../language/errors.md](../language/errors.md#try) |
 | CD3002 | the error set returned here lacks errors `Try` can propagate | [../language/errors.md](../language/errors.md#try) |
 | CD3003 | `ErrDefer` needs the function to return a `Result` | [../language/errors.md](../language/errors.md#errdefer) |
