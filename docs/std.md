@@ -20,11 +20,9 @@ and fits CΔ's rules, the std projects it instead of reimplementing it (D147).
   of a class named after the last segment of the module (`Mem.Copy`, `Text.FromUtf8`, `Fmt.Write`),
   except in `Std.C`, whose class is `CInterop` because `C` is the usual name of a class of imports,
   and `Std.Math`, whose class is `Checked` because `Math` is the corelib's.
-- A field that is not part of its type's contract has a name that starts with `_` (`_backing`,
-  `_used`), and so does a type that is not part of the contract but must be public because such a
-  field holds it. Fields are public in CΔ and a public field needs a public type, so both are in the
-  baseline, but a program that uses one relies on nothing: it may change in any version, and the
-  documents never name one.
+- A field that is not part of its type's contract is `private`, or `internal` when another type of
+  the std uses it, and its name starts with `_` (`_backing`, `_used`), as C# names private fields; a
+  type only such fields hold is `internal`.
 - Wrapping is an implementation detail: the public surface of the std speaks CΔ (spans, `Result`,
   allocators), never raw C types.
 - What needs the OS works through libc on targets that link it, and through the OS API where

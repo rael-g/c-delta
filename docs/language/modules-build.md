@@ -16,9 +16,9 @@
 | `private` (default for members) | the containing type |
 | `file` | the source file |
 
-Fields are always `public` (`CD1025`): there is no encapsulation of data. Constants (`const`)
-are not data and take any visibility. A struct that wants a
-narrow surface exposes functions and documents which fields are its contract.
+Fields take a visibility like any member, `private` by default (D317). Visibility limits which code
+names a field, never the layout: a struct keeps every field in its C declaration, its size and its
+projection.
 
 ## Packages
 

@@ -94,7 +94,7 @@ A code is never reused for another meaning. A retired code stays in this table m
 | CD1022 | retired: top-level statements are kept (D155) | [../language/subset.md](../language/subset.md#namespaces-and-compilation-units) |
 | CD1023 | `#define` and `#undef` are not part of CΔ, and `#if` only tests build symbols | [../language/modules-build.md](../language/modules-build.md#conditional-compilation) |
 | CD1024 | `Deconstruct` methods are not part of CΔ | [../language/subset.md](../language/subset.md#members) |
-| CD1025 | fields must be `public` | [../language/modules-build.md](../language/modules-build.md#visibility) |
+| CD1025 | retired: fields take a visibility (D317) | [../language/modules-build.md](../language/modules-build.md#visibility) |
 | CD1026 | `as` is not part of CΔ | [../language/subset.md](../language/subset.md#expressions) |
 | CD1027 | `TypedReference` constructs are not part of CΔ, and `__arglist` is only for variadic C functions | [../language/c-interop.md](../language/c-interop.md#what-a-header-becomes) |
 | CD1028 | `params` arrays are not part of CΔ; use `params ReadOnlySpan<T>` | [../language/subset.md](../language/subset.md#members) |
