@@ -334,7 +334,7 @@ public sealed partial class CSharpFrontend : IBodyProvider
 
         try
         {
-            return new BodyLowerer(this, method, initialized).Lower();
+            return new BodyLowerer(this, method.PartialImplementationPart ?? method, initialized).Lower();
         }
         catch (UnsupportedConstructException exception)
         {
