@@ -32,6 +32,39 @@ END
 dotnet tool install CDelta.Cli --version "$version" --tool-path "$work/tool" --configfile "$work/nuget.config" > "$work/install" 2>&1 || { cat "$work/install"; exit 1; }
 cdc="$work/tool/cdc"
 
+package_root="$(dirname "$(find "$work/tool/.store" -name cdc.dll | head -n 1)")"
+test -n "$package_root" || { echo "no cdc.dll in the installed tool" >&2; exit 1; }
+editor_files=("$package_root"/editor/cdelta-editor*)
+test -e "${editor_files[0]}" || { echo "no cdelta-editor beside cdc" >&2; exit 1; }
+test -f "$package_root/editor/System.Private.CoreLib.dll" || { echo "cdelta-editor is not self-contained" >&2; exit 1; }
+test -s "$package_root/lib/corelib/CDelta.Corelib.xml" || { echo "no corelib documentation in the package" >&2; exit 1; }
+
+mkdir "$work/lsp"
+mkfifo "$work/lsp/in"
+"$cdc" lsp < "$work/lsp/in" > "$work/lsp/out" &
+server=$!
+exec 7> "$work/lsp/in"
+send() {
+    local LC_ALL=C
+    printf 'Content-Length: %d\r\n\r\n%s' "${#1}" "$1" >&7
+}
+source_text='using Std; static class Probe { static void Main() { Console. } }'
+uri="file://$work/lsp/Probe.cs"
+send '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}'
+send "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{\"uri\":\"$uri\",\"text\":\"$source_text\"}}}"
+after_member="${source_text#*Console.}"
+column=$((${#source_text} - ${#after_member}))
+send "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"textDocument/completion\",\"params\":{\"textDocument\":{\"uri\":\"$uri\"},\"position\":{\"line\":0,\"character\":$column}}}"
+for _ in $(seq 600); do
+    grep -q '"id":2,' "$work/lsp/out" && break
+    read -rt 0.1 <> <(:) || true
+done
+grep -q '"label":"WriteLine"' "$work/lsp/out" || { cat "$work/lsp/out"; exit 1; }
+send '{"jsonrpc":"2.0","id":3,"method":"shutdown"}'
+send '{"jsonrpc":"2.0","method":"exit"}'
+wait "$server"
+exec 7>&-
+
 mkdir "$work/hello"
 cd "$work/hello"
 "$cdc" init
