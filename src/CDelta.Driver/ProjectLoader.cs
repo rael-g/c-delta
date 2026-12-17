@@ -7,7 +7,7 @@ namespace CDelta.Driver;
 
 public static class ProjectLoader
 {
-    private const string Properties = "OutputType,OptimizeMode,PackageName,CToolchain,EmitC,CDeltaTarget,EntrySymbol,LinkerScript,LinkerArgs,LibraryKind,Version,IsTestProject,AllocationPanics,TestRunner,StackTraces,PkgConfig,ProjectAssetsFile,NoWarn,WarningsAsErrors,LinkLibC";
+    private const string Properties = "OutputType,OptimizeMode,PackageName,CToolchain,EmitC,CDeltaTarget,EntrySymbol,LinkerScript,LinkerArgs,LibraryKind,Version,IsTestProject,AllocationPanics,TestRunner,StackTraces,PkgConfig,ProjectAssetsFile,NoWarn,WarningsAsErrors,LinkLibC,UseArtifactsOutput,ArtifactsPath,CDeltaCacheDir";
     public const string SourceKey = "source:";
     public const string PackageKey = "package:";
     public const string NativeKey = "native:";
@@ -96,7 +96,9 @@ public static class ProjectLoader
             ],
             Inputs: [.. Entries(items, "CDeltaInput").Select(e => (Identity(e), Full(e, directory)))],
             NoWarn: Ids(Property(properties, "NoWarn")),
-            WarningsAsErrors: Ids(Property(properties, "WarningsAsErrors")));
+            WarningsAsErrors: Ids(Property(properties, "WarningsAsErrors")),
+            ArtifactsPath: string.Equals(Property(properties, "UseArtifactsOutput"), "true", StringComparison.OrdinalIgnoreCase) && Property(properties, "ArtifactsPath") is { } artifacts ? Path.GetFullPath(artifacts, directory) : null,
+            CacheDirectory: Property(properties, "CDeltaCacheDir") is { } cache ? Path.GetFullPath(cache, directory) : null);
     }
 
     private static bool IsTest(JsonElement entry) => string.Equals(Metadata(entry, "Test"), "true", StringComparison.OrdinalIgnoreCase);

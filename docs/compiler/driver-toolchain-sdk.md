@@ -17,7 +17,7 @@
 | `cdc refasm [project] [-o file]` | write the Roslyn reference assembly of a package, for packing; by default `obj/cdelta/ref/<PackageName>.dll` |
 | `cdc fetch [project]` | download into the cache every `SourceReference` of the build whose hash is not there, verifying it; `cdc build` fetches what is missing too |
 | `cdc ir [project] --stage lowered or instantiated or final` | print the IR |
-| `cdc cache [clean]` | print one line per cache, `<user or project> <cache>: <size>`, with `(kept)` after fetched sources, or empty every cache but fetched sources and print them again (D319) |
+| `cdc cache [clean]` | print one line per cache, `<user or project> <cache>: <size>`, with `(kept)` after fetched sources, or empty every cache but fetched sources and print them again; the project caches are those of the project file in the current directory, wherever D320 puts them (D319) |
 | `cdc fmt [paths] [--check]` | format sources with Roslyn's formatter and the one CΔ style |
 | `cdc fix --edition <n> [project]` | move a package to edition `n`, applying the code fixes of every rule that changed, and set `CDeltaEdition` |
 | `cdc init [--lib] [--from file.cs]` | create a project; with `--from`, one whose project file holds the directives of a [file-based program](#file-based-programs), which are removed from the file |
@@ -142,9 +142,13 @@ has no entry.
   `$XDG_CACHE_HOME/cdelta`, else `~/.cache/cdelta`; on Windows `%LOCALAPPDATA%\cdelta` (D320).
   Packages restored by NuGet go where `RestorePackagesPath` says. A tree that sets
   `UseArtifactsOutput`, `ArtifactsPath`, `RestorePackagesPath` and `CDeltaCacheDir` in its
-  `Directory.Build.props` keeps everything `cdc` writes for it under one directory. `<id>` is the first 16 hex digits of the SHA-256 of the sorted full
-  paths of the files. `<cache>/comptime/` holds the comptime results of
-  [architecture.md](architecture.md#caching).
+  `Directory.Build.props` keeps everything `cdc` writes for it under one directory. A relative
+  `ArtifactsPath` or `CDeltaCacheDir` is relative to the project directory, as in MSBuild, so a
+  shared `Directory.Build.props` writes them from `$(MSBuildThisFileDirectory)`. The caches of a
+  dependency live under the intermediate directory of the project that builds it, and its own
+  `CDeltaCacheDir` is not read.
+  `<id>` is the first 16 hex digits of the SHA-256 of the sorted full paths of the files.
+  `<cache>/comptime/` holds the comptime results of [architecture.md](architecture.md#caching).
 - A library output is a prefix, laid out as an installed C library:
 
   | Path | Contents |
@@ -346,7 +350,9 @@ produces no native output; `cdc build` produces it.
 | `Pack` | extended | packs a CΔ package, with `PackageType` `CDelta` |
 | `CDeltaSources` | before restore and before `CDeltaImports`, also in design-time builds | runs `cdc fetch` |
 
-Outputs go to `bin/<Configuration>/<Target>/`.
+Outputs go to `bin/<Configuration>/<Target>/`, or where `UseArtifactsOutput` puts them
+([above](#outputs-and-intermediate-files)). The targets that need the intermediate directory, the
+imports, the generated sources and the pack directory among them, read it from the same rule.
 
 #### Running `cdc`
 

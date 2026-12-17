@@ -135,7 +135,7 @@ public static class PackageGraph
             }
 
             (SourceReference reference, string referrer, _) = build.Chosen[item.Name];
-            if (SourceRoot(runner, reference, referrer, diagnostics) is not { } root)
+            if (SourceRoot(runner, reference, referrer, build, diagnostics) is not { } root)
             {
                 return false;
             }
@@ -217,7 +217,7 @@ public static class PackageGraph
                     continue;
                 }
 
-                if (SourceRoot(runner, reference, referrer, diagnostics) is not { } root)
+                if (SourceRoot(runner, reference, referrer, build, diagnostics) is not { } root)
                 {
                     return false;
                 }
@@ -317,6 +317,7 @@ public static class PackageGraph
             build.Target ??= plan.Target ?? HostTarget.Resolve() ?? string.Empty;
             if (build.Evaluated.Count == 0)
             {
+                build.CacheDirectory = plan.CacheDirectory;
                 build.Carry(plan);
             }
 
@@ -340,7 +341,7 @@ public static class PackageGraph
         return plan;
     }
 
-    private static string? SourceRoot(IProcessRunner runner, SourceReference reference, string referrer, DiagnosticBag diagnostics)
+    private static string? SourceRoot(IProcessRunner runner, SourceReference reference, string referrer, Selection build, DiagnosticBag diagnostics)
     {
         if (reference.Url is not null)
         {
@@ -350,7 +351,7 @@ public static class PackageGraph
                 return null;
             }
 
-            return SourceCache.Fetch(runner, reference, referrer, Environment.GetEnvironmentVariable, diagnostics);
+            return SourceCache.Fetch(runner, reference, referrer, BuildPaths.WithCache(Environment.GetEnvironmentVariable, build.CacheDirectory), diagnostics);
         }
 
         if (reference.Path is not { } root || !Directory.Exists(root))
@@ -462,6 +463,8 @@ public static class PackageGraph
         public string? Target { get; set; }
 
         public string? Configuration { get; init; }
+
+        public string? CacheDirectory { get; set; }
 
         public Dictionary<string, ProjectPlan> Evaluated { get; } = new(StringComparer.Ordinal);
 

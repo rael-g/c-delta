@@ -12,8 +12,6 @@ public static class CacheDirectories
     public const string UserScope = "user";
     public const string ProjectScope = "project";
 
-    private const string ObjectDirectory = "obj";
-    private const string IntermediateDirectory = "cdelta";
     private const int ZigEntryDepth = 1;
 
     public static IReadOnlyList<CacheEntry> User(Func<string, string?> environment) =>
@@ -24,9 +22,9 @@ public static class CacheDirectories
         new(UserScope, "sources", [BuildPaths.FetchedSources(environment)], false),
     ];
 
-    public static IReadOnlyList<CacheEntry> Project(string projectDirectory)
+    public static IReadOnlyList<CacheEntry> Project(ProjectPlan plan)
     {
-        string root = Path.Combine(projectDirectory, ObjectDirectory, IntermediateDirectory);
+        string root = BuildPaths.ProjectIntermediate(plan);
         List<string> owners = [root];
         string packages = Path.Combine(root, BuildPaths.PackagesDirectory);
         if (Directory.Exists(packages))

@@ -21,4 +21,5 @@ public sealed record CompilerOptions(
     bool GenerateOnly = false,
     BindingSession? Session = null,
     TimeSpan LoadTime = default,
-    bool EmulatedInt128 = false);
+    bool EmulatedInt128 = false,
+    bool OutputInCache = false);

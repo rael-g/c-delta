@@ -12,7 +12,9 @@
     <_CDeltaPackageName>$(PackageName)</_CDeltaPackageName>
     <_CDeltaPackageName Condition="'$(_CDeltaPackageName)' == ''">$([System.Text.RegularExpressions.Regex]::Replace('$(MSBuildProjectName)', '[^A-Za-z0-9._-]', '_'))</_CDeltaPackageName>
     <_CDeltaExecutableExtension Condition="$(_CDeltaTriple.Contains('windows'))">.exe</_CDeltaExecutableExtension>
-    <RunCommand>$(MSBuildProjectDirectory)/bin/$(_CDeltaFolder)/$(_CDeltaTriple)/$(_CDeltaPackageName)$(_CDeltaExecutableExtension)</RunCommand>
+    <_CDeltaOutputDirectory>$(MSBuildProjectDirectory)/bin/$(_CDeltaFolder)/$(_CDeltaTriple)/</_CDeltaOutputDirectory>
+    <_CDeltaOutputDirectory Condition="'$(UseArtifactsOutput)' == 'true'">$([MSBuild]::NormalizeDirectory('$(ArtifactsPath)', 'bin', '$(MSBuildProjectName)', '$(_CDeltaFolder.ToLowerInvariant())_$(_CDeltaTriple)'))</_CDeltaOutputDirectory>
+    <RunCommand>$(_CDeltaOutputDirectory)$(_CDeltaPackageName)$(_CDeltaExecutableExtension)</RunCommand>
     <RunArguments>$(StartArguments)</RunArguments>
   </PropertyGroup>
 

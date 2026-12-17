@@ -14,6 +14,7 @@ internal static class PublishCommand
     private const string WindowsMarker = "windows";
     private const string ZipExtension = ".zip";
     private const string TarExtension = ".tar.gz";
+    private const string PublishDirectory = "publish";
     private const string LicensesDirectory = "licenses";
     private const int Success = 0;
 
@@ -22,9 +23,9 @@ internal static class PublishCommand
     public static int Run(IProcessRunner runner, CompilerOptions options, string? output)
     {
         ProjectPlan plan = options.Plan!;
-        string directory = Path.GetFullPath(output ?? Path.Combine(plan.Directory, "bin", Configuration, options.Target));
+        string directory = Path.GetFullPath(output ?? BuildPaths.ProjectOutputDirectory(plan, Configuration, options.Target));
         string name = plan.PackageName + "-" + plan.Version + "-" + options.Target;
-        string staging = Path.Combine(plan.Directory, "obj", "cdelta", "publish", name);
+        string staging = Path.Combine(BuildPaths.ProjectIntermediate(plan), PublishDirectory, name);
         if (Directory.Exists(staging))
         {
             Directory.Delete(staging, true);

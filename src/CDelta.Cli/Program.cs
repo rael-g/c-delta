@@ -25,7 +25,7 @@ internal static class Program
 
         if (args is ["cache"] or ["cache", "clean"])
         {
-            return CacheCommand.Run(args.Length == 2, Directory.GetCurrentDirectory());
+            return CacheCommand.Run(new ProcessRunner(), args.Length == 2, Directory.GetCurrentDirectory());
         }
 
         if (args is ["targets"])
@@ -113,7 +113,8 @@ internal static class Program
             command.Command == "test",
             command.Command == "refasm",
             GenerateOnly: command.Command == "generate",
-            LoadTime: Stopwatch.GetElapsedTime(loadBegan));
+            LoadTime: Stopwatch.GetElapsedTime(loadBegan),
+            OutputInCache: command.Command == "run");
         if (publishing)
         {
             return PublishCommand.Run(runner, options, command.Output);

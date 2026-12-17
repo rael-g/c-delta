@@ -1,24 +1,40 @@
 using System.Globalization;
 using System.Text;
+using CDelta.Diagnostics;
 using CDelta.Driver;
+using CDelta.Toolchain;
 
 namespace CDelta.Cli;
 
 internal static class CacheCommand
 {
     private const int Success = 0;
+    private const int Failure = 1;
     private const string ProjectPattern = "*.csproj";
     private const string KeptNote = " (kept)";
     private const int UnitStep = 1024;
 
     private static readonly string[] _units = ["B", "KiB", "MiB", "GiB", "TiB"];
 
-    public static int Run(bool clean, string directory)
+    public static int Run(IProcessRunner runner, bool clean, string directory)
     {
-        List<CacheEntry> caches = [.. CacheDirectories.User(Environment.GetEnvironmentVariable)];
-        if (Directory.GetFiles(directory, ProjectPattern) is [_])
+        ProjectPlan? plan = null;
+        if (Directory.GetFiles(directory, ProjectPattern) is [var project])
         {
-            caches.AddRange(CacheDirectories.Project(directory));
+            var loading = new DiagnosticBag();
+            plan = ProjectLoader.Load(runner, project, loading);
+            if (plan is null)
+            {
+                DiagnosticStream.Write(loading.Items.Select(DiagnosticFormatter.Format));
+
+                return Failure;
+            }
+        }
+
+        List<CacheEntry> caches = [.. CacheDirectories.User(BuildPaths.WithCache(Environment.GetEnvironmentVariable, plan?.CacheDirectory))];
+        if (plan is not null)
+        {
+            caches.AddRange(CacheDirectories.Project(plan));
         }
 
         if (clean)

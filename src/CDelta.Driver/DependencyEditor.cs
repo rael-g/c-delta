@@ -54,7 +54,7 @@ public sealed class DependencyEditor(IProcessRunner runner, Func<string, string?
             return Fail(project, "the project has no SourceReference named " + name);
         }
 
-        string? root = reference.Url is null ? reference.Path : SourceCache.Fetch(runner, reference, project, environment, Diagnostics);
+        string? root = reference.Url is null ? reference.Path : SourceCache.Fetch(runner, reference, project, BuildPaths.WithCache(environment, plan.CacheDirectory), Diagnostics);
         if (root is null || !Directory.Exists(root))
         {
             return reference.Url is null && Fail(project, "the SourceReference " + name + " names no directory");
@@ -376,7 +376,8 @@ public sealed class DependencyEditor(IProcessRunner runner, Func<string, string?
 
     private bool AddUrl(string project, string url, string? linkage, string? name)
     {
-        if (SourceCache.Add(runner, url, environment, out string hash, out string? failure) is null)
+        string? cache = ProjectLoader.Load(runner, project, new DiagnosticBag())?.CacheDirectory;
+        if (SourceCache.Add(runner, url, BuildPaths.WithCache(environment, cache), out string hash, out string? failure) is null)
         {
             return Fail(project, url + " could not be fetched: " + failure);
         }

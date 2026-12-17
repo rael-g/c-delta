@@ -30,8 +30,12 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
     private const string ReferenceDirectory = "ref";
     private const string EmbeddedListExtension = ".embeds";
     private const string TestSuffix = "-test";
+    private const string DebugConfiguration = "Debug";
+    private const string ReleaseConfiguration = "Release";
     private const string CheckedRole = BindingSession.CheckedRole;
 
+    private readonly Func<string, string?> _processEnvironment = environment;
+    private Func<string, string?> _environment = environment;
     private readonly List<string> _generated = [];
     private readonly List<string> _tests = [];
     private readonly Dictionary<string, string> _testPanics = [];
@@ -134,6 +138,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
 
     private string? Run(CompilerOptions options, DiagnosticBag diagnostics, List<string> messages)
     {
+        _environment = BuildPaths.WithCache(_processEnvironment, options.Plan?.CacheDirectory);
         string? written = ResolveTarget(options.Target);
         string? target = written is null ? null : TargetTriples.WithoutGlibcVersion(written);
         string? zigTarget = options.Target == NativeTarget ? NativeTarget : written is not null && TargetTriples.HasGlibcVersion(written) ? written : null;
@@ -208,15 +213,15 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
         }
 
         string intermediate = plan is null
-            ? BuildPaths.IntermediateForFiles(environment, sources.ConvertAll(s => s.FullPath))
-            : Path.Combine(plan.Directory, "obj", "cdelta");
+            ? BuildPaths.IntermediateForFiles(_environment, sources.ConvertAll(s => s.FullPath))
+            : BuildPaths.ProjectIntermediate(plan);
         Directory.CreateDirectory(intermediate);
         if (plan is null)
         {
             CacheEviction.Touch(intermediate);
         }
 
-        CacheDirectories.EvictUnread(environment);
+        CacheDirectories.EvictUnread(_environment);
         if (plan is not null)
         {
             plan = Configured(plan, intermediate, diagnostics);
@@ -226,16 +231,16 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
             }
         }
 
-        _zigCaches = BuildPaths.ZigFor(environment, intermediate);
+        _zigCaches = BuildPaths.ZigFor(_environment, intermediate);
         CacheUse used = _use = new CacheUse($"{options.Mode}-{target}{(test ? TestSuffix : string.Empty)}", DateTime.UtcNow);
-        IToolchainProvider? toolchain = _times.Measure(Stage.Toolchain, () => ToolchainSelector.Select(options.Toolchain, target, target == HostTarget.Resolve(), runner, environment, PathSearch.Find, diagnostics, zigTarget, _zigCaches));
+        IToolchainProvider? toolchain = _times.Measure(Stage.Toolchain, () => ToolchainSelector.Select(options.Toolchain, target, target == HostTarget.Resolve(), runner, _environment, PathSearch.Find, diagnostics, zigTarget, _zigCaches));
         if (toolchain is null)
         {
             return null;
         }
 
         List<string> includeDirectories = [.. plan?.IncludeDirectories ?? []];
-        List<SourceInput> std = [.. LibraryLocator.StdSources(environment).Select(file => new SourceInput(file, LibraryLocator.StdPackage + "/" + Path.GetFileName(file), File.ReadAllText(file)))];
+        List<SourceInput> std = [.. LibraryLocator.StdSources(_environment).Select(file => new SourceInput(file, LibraryLocator.StdPackage + "/" + Path.GetFileName(file), File.ReadAllText(file)))];
 
         var importedModules = new Dictionary<string, Module>(StringComparer.Ordinal);
         ProjectPlan? imported = plan is null ? null : WithInheritedC(plan, plan.Dependencies ?? []);
@@ -249,17 +254,17 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
             return Path.Combine(intermediate, "imports");
         }
 
-        bool isStd = plan is not null && LibraryLocator.IsStdProject(plan.ProjectPath, environment);
+        bool isStd = plan is not null && LibraryLocator.IsStdProject(plan.ProjectPath, _environment);
         List<SourcePackage> packages = isStd ? [] : [new SourcePackage(LibraryLocator.StdPackage, std, [])];
         string[] symbols = [.. BuildSymbols.For(target, options.Mode, linksLibC), .. test ? new[] { TestSymbol } : []];
-        string corelib = LibraryLocator.Corelib(environment);
+        string corelib = LibraryLocator.Corelib(_environment);
         if (!LibraryLocator.CorelibMatchesCompiler(corelib, typeof(BuildPipeline).Assembly.GetName().Version))
         {
             diagnostics.Add(DiagnosticCode.CD0008, new Location(corelib, 0, 0), new Note(null, "the corelib is not the CDelta.Corelib assembly of version " + typeof(BuildPipeline).Assembly.GetName().Version));
             return null;
         }
 
-        var hooked = new CoreOptions(mode, targetData, BuildOptions: Merged(plan?.BuildOptions, options.BuildOptions), IsTest: test, DependencyRoots: EmbedRoots(plan), ComptimeCache: BuildPaths.ComptimeResults(environment), LinkLibC: linksLibC);
+        var hooked = new CoreOptions(mode, targetData, BuildOptions: Merged(plan?.BuildOptions, options.BuildOptions), IsTest: test, DependencyRoots: EmbedRoots(plan), ComptimeCache: BuildPaths.ComptimeResults(_environment), LinkLibC: linksLibC);
         foreach (ProjectPlan dependency in plan?.Dependencies ?? [])
         {
             ProjectPlan visible = WithInheritedC(dependency, plan!.Dependencies!);
@@ -350,7 +355,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
         }
 
         var bodies = new CachingBodyProvider(frontend, frontend.Builder);
-        Module? final = _times.Measure(Stage.Core, () => CorePipeline.Run(frontend.Module, bodies, new CoreOptions(mode, targetData, BuildOptions: Merged(plan?.BuildOptions, options.BuildOptions), PackageRoot: plan?.Directory ?? Path.GetDirectoryName(sources[0].FullPath)!, IsTest: test, TestPackageDirectories: TestDirectories(plan, test), OnInstantiated: options.DumpIrStage == InstantiatedStage ? module => DumpedIr = IrPrinter.Print(module) : null, DeniesAllocationPanics: deniesAllocationPanics, DependencyRoots: EmbedRoots(plan), ComptimeCache: BuildPaths.ComptimeResults(environment), LinkLibC: linksLibC), diagnostics));
+        Module? final = _times.Measure(Stage.Core, () => CorePipeline.Run(frontend.Module, bodies, new CoreOptions(mode, targetData, BuildOptions: Merged(plan?.BuildOptions, options.BuildOptions), PackageRoot: plan?.Directory ?? Path.GetDirectoryName(sources[0].FullPath)!, IsTest: test, TestPackageDirectories: TestDirectories(plan, test), OnInstantiated: options.DumpIrStage == InstantiatedStage ? module => DumpedIr = IrPrinter.Print(module) : null, DeniesAllocationPanics: deniesAllocationPanics, DependencyRoots: EmbedRoots(plan), ComptimeCache: BuildPaths.ComptimeResults(_environment), LinkLibC: linksLibC), diagnostics));
         DumpIr(options, intermediate, frontend.Module, final);
         if (final is null)
         {
@@ -392,7 +397,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
     }
 
     private EmbedRoot[] EmbedRoots(ProjectPlan? plan) =>
-        [new EmbedRoot(LibraryLocator.StdPackage, LibraryLocator.StdRoot(environment)),
+        [new EmbedRoot(LibraryLocator.StdPackage, LibraryLocator.StdRoot(_environment)),
             .. (plan?.Dependencies ?? []).Select(dependency => new EmbedRoot(dependency.PackageName, dependency.Directory))];
 
     private static string? WriteReference(CSharpFrontend frontend, string path, List<string> messages)
@@ -452,7 +457,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
         LibraryLayout? layout = library
             ? new LibraryLayout(Path.GetFullPath(options.OutputPath ?? ProjectPrefix(plan!, target, mode)), packageName, plan!.Version, shared, target)
             : null;
-        string output = layout?.Artifact ?? options.OutputPath ?? (plan is null ? DefaultOutput(packageName, target) : ProjectOutput(plan, target, mode));
+        string output = layout?.Artifact ?? options.OutputPath ?? (plan is null ? DefaultOutput(options.OutputInCache ? intermediate : Directory.GetCurrentDirectory(), packageName, target) : ProjectOutput(plan, target, mode));
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(output))!);
         if (layout is not null)
         {
@@ -678,7 +683,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
     }
 
     private static string ProjectPrefix(ProjectPlan plan, string target, BuildMode mode) =>
-        Path.Combine(plan.Directory, "bin", mode == BuildMode.Debug ? "Debug" : "Release", target);
+        BuildPaths.ProjectOutputDirectory(plan, mode == BuildMode.Debug ? DebugConfiguration : ReleaseConfiguration, target);
 
     private static void Trace(CompilerOptions options, ToolResult result, List<string> messages)
     {
@@ -697,7 +702,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
     }
 
     private static string ProjectOutput(ProjectPlan plan, string target, BuildMode mode) =>
-        Path.Combine(plan.Directory, "bin", mode == BuildMode.Debug ? "Debug" : "Release", target, OutputName(plan, target));
+        Path.Combine(ProjectPrefix(plan, target, mode), OutputName(plan, target));
 
     public static string OutputName(ProjectPlan plan, string target)
     {
@@ -717,8 +722,8 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
         return "lib" + plan.PackageName + extension;
     }
 
-    private static string DefaultOutput(string packageName, string target) =>
-        Path.Combine(Directory.GetCurrentDirectory(), packageName + (target.Contains(WindowsMarker, StringComparison.Ordinal) ? ".exe" : string.Empty));
+    private static string DefaultOutput(string directory, string packageName, string target) =>
+        Path.Combine(directory, packageName + (target.Contains(WindowsMarker, StringComparison.Ordinal) ? ".exe" : string.Empty));
 
     private static List<string> LibrariesOf(Module module)
     {

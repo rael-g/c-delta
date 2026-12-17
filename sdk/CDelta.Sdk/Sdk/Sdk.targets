@@ -5,7 +5,9 @@
   <Import Project="CDelta.Symbols.targets" />
 
   <PropertyGroup>
-    <CDeltaImportsDirectory>$(MSBuildProjectDirectory)/obj/cdelta/imports/</CDeltaImportsDirectory>
+    <CDeltaIntermediateDirectory>$(MSBuildProjectDirectory)/obj/cdelta/</CDeltaIntermediateDirectory>
+    <CDeltaIntermediateDirectory Condition="'$(UseArtifactsOutput)' == 'true'">$([MSBuild]::NormalizeDirectory('$(ArtifactsPath)', 'obj', '$(MSBuildProjectName)', 'cdelta'))</CDeltaIntermediateDirectory>
+    <CDeltaImportsDirectory>$(CDeltaIntermediateDirectory)imports/</CDeltaImportsDirectory>
   </PropertyGroup>
 
   <PropertyGroup>
@@ -47,7 +49,7 @@
 
   <Target Name="CDeltaAddGenerated" AfterTargets="CDeltaGenerate" BeforeTargets="BeforeCompile;CoreCompile;CompileDesignTime">
     <ItemGroup>
-      <Compile Include="$(MSBuildProjectDirectory)/obj/cdelta/generated/**/*.cs" CDeltaGenerated="true" />
+      <Compile Include="$(CDeltaIntermediateDirectory)generated/**/*.cs" CDeltaGenerated="true" />
     </ItemGroup>
   </Target>
 

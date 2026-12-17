@@ -101,7 +101,7 @@
     <PropertyGroup>
       <_CDeltaPackName>$(PackageName)</_CDeltaPackName>
       <_CDeltaPackName Condition="'$(_CDeltaPackName)' == ''">$([System.Text.RegularExpressions.Regex]::Replace('$(MSBuildProjectName)', '[^A-Za-z0-9._-]', '_'))</_CDeltaPackName>
-      <_CDeltaPackDirectory>$(MSBuildProjectDirectory)/obj/cdelta/pack/</_CDeltaPackDirectory>
+      <_CDeltaPackDirectory>$(CDeltaIntermediateDirectory)pack/</_CDeltaPackDirectory>
     </PropertyGroup>
 
     <Exec Command="dotnet &quot;$(CDeltaCdc)&quot; refasm &quot;$(MSBuildProjectFullPath)&quot; -o &quot;$(_CDeltaPackDirectory)$(_CDeltaPackName).dll&quot;" IgnoreExitCode="true">
