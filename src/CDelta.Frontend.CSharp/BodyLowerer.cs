@@ -2562,6 +2562,7 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
 
         arguments.AddRange(evaluated.OrderBy(item => item.Ordinal).SelectMany(item => item.Values));
 
+
         FunctionId callee = frontend.Declare(target);
         FunctionDecl declaration = _module.Functions[callee.Index];
         if (declaration.Origin.Kind == OriginKind.CHeader && declaration.Linkage == LinkageKind.Extern)
@@ -3451,6 +3452,8 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
                 return _f.Const(_builder.BoolConstant(boolean, true));
             case IRecursivePatternOperation recursive:
                 return TestRecursive(recursive, place, span);
+            case IListPatternOperation list:
+                return TestList(list, place, span);
             default:
                 throw new UnsupportedConstructException("the pattern " + pattern.Kind + " is not supported yet", pattern.Syntax.GetLocation());
         }
@@ -3598,6 +3601,103 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
 
         _ = inputType;
         return result;
+    }
+
+    private OperandId TestList(IListPatternOperation pattern, PlaceId place, SourceSpan span)
+    {
+        ITypeSymbol subject = pattern.InputType;
+        if (!TypeMapper.IsSpanLike(subject) && subject is not IArrayTypeSymbol && !TypeMapper.IsString(subject))
+        {
+            throw new UnsupportedConstructException("a list pattern needs a span, an array or a string", pattern.Syntax.GetLocation());
+        }
+
+        TypeId boolean = _builder.Primitive(TypeKind.Bool);
+        TypeId i32 = _builder.Primitive(TypeKind.I32);
+        foreach (IOperation node in pattern.DescendantsAndSelf())
+        {
+            ILocalSymbol? bound = node switch
+            {
+                IDeclarationPatternOperation declaration => declaration.DeclaredSymbol as ILocalSymbol,
+                IRecursivePatternOperation recursive => recursive.DeclaredSymbol as ILocalSymbol,
+                IListPatternOperation list => list.DeclaredSymbol as ILocalSymbol,
+                _ => null,
+            };
+            if (bound is not null)
+            {
+                LocalId local = LocalOf(bound, span);
+                _f.Assign(_f.LocalPlace(local), _f.Use(Zero(_body.Locals[local.Index].Type, span)), span);
+            }
+        }
+
+        int sliceAt = -1;
+        for (int i = 0; i < pattern.Patterns.Length; i++)
+        {
+            if (pattern.Patterns[i] is ISlicePatternOperation)
+            {
+                sliceAt = i;
+            }
+        }
+
+        int count = pattern.Patterns.Length;
+        OperandId length = Emit(i32, _f.Len(place), span);
+        BinOp comparison = sliceAt < 0 ? BinOp.Eq : BinOp.Ge;
+        int required = sliceAt < 0 ? count : count - 1;
+        OperandId lengthMatches = Emit(boolean, _f.Binop(comparison, ArithMode.Default, length, _f.Const(_builder.IntConstant(i32, required))), span);
+
+        LocalId result = NewTemp(boolean);
+        _f.Assign(_f.LocalPlace(result), _f.Use(_f.Const(_builder.BoolConstant(boolean, false))), span);
+        BlockId elements = _f.NewBlock();
+        BlockId join = _f.NewBlock();
+        _f.Branch(lengthMatches, elements, join, span);
+        _f.SetBlock(elements);
+        if (pattern.DeclaredSymbol is ILocalSymbol declared)
+        {
+            _f.Assign(_f.LocalPlace(LocalOf(declared, span)), _f.Use(_f.Copy(place)), span);
+        }
+
+        for (int i = 0; i < count; i++)
+        {
+            OperandId test;
+            if (pattern.Patterns[i] is ISlicePatternOperation slice)
+            {
+                test = TestSlice(slice, place, length, sliceAt, count - sliceAt - 1, span);
+            }
+            else
+            {
+                OperandId position = sliceAt >= 0 && i > sliceAt
+                    ? Emit(i32, _f.Binop(BinOp.Sub, ArithMode.Default, length, _f.Const(_builder.IntConstant(i32, count - i))), span)
+                    : _f.Const(_builder.IntConstant(i32, i));
+                test = TestPattern(pattern.Patterns[i], _f.Project(place, ProjectionKind.Index, position.Index), span);
+            }
+
+            BlockId next = _f.NewBlock();
+            _f.Branch(test, next, join, span);
+            _f.SetBlock(next);
+        }
+
+        _f.Assign(_f.LocalPlace(result), _f.Use(_f.Const(_builder.BoolConstant(boolean, true))), span);
+        _f.Goto(join, span);
+        _f.SetBlock(join);
+        return _f.Copy(_f.LocalPlace(result));
+    }
+
+    private OperandId TestSlice(ISlicePatternOperation slice, PlaceId place, OperandId length, int start, int after, SourceSpan span)
+    {
+        if (slice.Pattern is null)
+        {
+            return _f.Const(_builder.BoolConstant(_builder.Primitive(TypeKind.Bool), true));
+        }
+
+        if (slice.Pattern.InputType is IArrayTypeSymbol)
+        {
+            throw new UnsupportedConstructException("a slice pattern with a subpattern is not supported on an array", slice.Syntax.GetLocation());
+        }
+
+        TypeId i32 = _builder.Primitive(TypeKind.I32);
+        OperandId end = Emit(i32, _f.Binop(BinOp.Sub, ArithMode.Default, length, _f.Const(_builder.IntConstant(i32, after))), span);
+        TypeId sliceType = frontend.Types.Map(slice.Pattern.InputType, slice.Syntax.GetLocation());
+        OperandId part = Emit(sliceType, _f.Slice(place, _f.Const(_builder.IntConstant(i32, start)), end), span);
+        return TestPattern(slice.Pattern, _f.LocalPlace(Spill(part, span)), span);
     }
 
     private OperandId ReferenceTo(IOperation operation, bool readOnly, SourceSpan span)
