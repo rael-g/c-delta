@@ -1597,6 +1597,10 @@ every cache of the user's directory, `zig`'s global cache included. Set in a `Di
 at the root, the three put everything `cdc` writes for that tree under one directory, and the
 variable `CDELTA_CACHE_DIR` does the same for a build with no project.
 
+**D321. A field takes `public`, `internal` or `private`, not `file`.** D317 listed `file` among the
+visibilities of a field, but `file` applies only to a type, and Roslyn refuses it on a member. A
+field private to its file is a field of a `file` type.
+
 ## Process
 
 **D289. The design of a milestone is reviewed before its work starts.** Before work starts on a
