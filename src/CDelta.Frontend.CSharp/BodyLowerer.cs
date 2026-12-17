@@ -66,6 +66,11 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
             ? method.DeclaringSyntaxReferences[0].GetSyntax()
             : ((VariableDeclaratorSyntax)initialized.DeclaringSyntaxReferences[0].GetSyntax()).Initializer!;
         SemanticModel model = _model = frontend.ModelOf(syntax.SyntaxTree);
+        if (region is null && initialized is null && PrimaryConstructors.IsPrimary(method))
+        {
+            return LowerPrimaryConstructor(location);
+        }
+
         IOperation? operation = model.GetOperation(syntax);
         _cfg = region is not null ? region.Graph : frontend.Closures.TryGraph(method, out ControlFlowGraph lambdaGraph) ? lambdaGraph : operation switch
         {
@@ -134,6 +139,62 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
         return _body;
     }
 
+    private bool RunsInstanceInitializers() =>
+        region is null && initialized is null
+        && method is { MethodKind: MethodKind.Constructor, IsStatic: false, ContainingType.TypeKind: Microsoft.CodeAnalysis.TypeKind.Struct }
+        && method.DeclaringSyntaxReferences is [{ } reference, ..]
+        && reference.GetSyntax() is ConstructorDeclarationSyntax { Initializer: null or { ThisOrBaseKeyword.RawKind: not (int)SyntaxKind.ThisKeyword } };
+
+    private Body LowerPrimaryConstructor(Location location)
+    {
+        _f = new FunctionBuilder(_module, _body);
+        SourceSpan span = frontend.SpanOf(location);
+        TypeId self = frontend.Types.Map(method.ContainingType, location);
+        _thisLocal = _f.NewLocal("this", _builder.Pointer(self, TypeFlags.None), LocalKind.Param, span);
+        foreach (IParameterSymbol parameter in method.Parameters)
+        {
+            _locals[parameter] = _f.NewLocal(parameter.Name, frontend.Types.ParameterType(parameter, location), LocalKind.Param, span);
+        }
+
+        _f.SetBlock(_f.NewBlock());
+        foreach (IParameterSymbol parameter in frontend.Types.Primary.Captured(method.ContainingType))
+        {
+            int index = frontend.Types.PrimaryFieldIndex(method.ContainingType, parameter);
+            PlaceId field = _f.Project(_f.DerefPlace(_thisLocal), ProjectionKind.Field, index);
+            _f.Assign(field, _f.Use(_f.Copy(_f.LocalPlace(_locals[parameter]))), span);
+        }
+
+        LowerInstanceInitializers();
+        _f.Return(OperandId.None, span);
+        return _body;
+    }
+
+    private void LowerInstanceInitializers()
+    {
+        foreach (SyntaxReference reference in method.ContainingType.DeclaringSyntaxReferences)
+        {
+            if (reference.GetSyntax() is not TypeDeclarationSyntax declaration)
+            {
+                continue;
+            }
+
+            SemanticModel model = frontend.ModelOf(declaration.SyntaxTree);
+            foreach (FieldDeclarationSyntax declared in declaration.Members.OfType<FieldDeclarationSyntax>()
+                .Where(member => !member.Modifiers.Any(SyntaxKind.StaticKeyword) && !member.Modifiers.Any(SyntaxKind.ConstKeyword)))
+            {
+                foreach (VariableDeclaratorSyntax declarator in declared.Declaration.Variables.Where(variable => variable.Initializer is not null))
+                {
+                    var field = (IFieldSymbol)model.GetDeclaredSymbol(declarator)!;
+                    var initializer = (IFieldInitializerOperation)model.GetOperation(declarator.Initializer!)!;
+                    SourceSpan span = SpanOf(initializer);
+                    OperandId value = LowerValue(initializer.Value);
+                    int index = frontend.Types.FieldIndex(method.ContainingType, field);
+                    _f.Assign(_f.Project(_f.DerefPlace(_thisLocal), ProjectionKind.Field, index), _f.Use(value), span);
+                }
+            }
+        }
+    }
+
     private static bool InFinally(BasicBlock block)
     {
         for (ControlFlowRegion? region = block.EnclosingRegion; region is not null; region = region.EnclosingRegion)
@@ -194,6 +255,10 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
         {
             _prologueDone = true;
             WriteFramePrologue(frontend.SpanOf(method.Locations[0]));
+            if (RunsInstanceInitializers())
+            {
+                LowerInstanceInitializers();
+            }
         }
 
         SourceSpan blockSpan = frontend.SpanOf(method.Locations[0]);
@@ -1583,6 +1648,9 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
                 return capturedParameter;
             case ILocalReferenceOperation local:
                 return ValuePlace(LocalOf(local.Local, SpanOf(target)), local.Local.RefKind);
+            case IParameterReferenceOperation parameter when !_locals.ContainsKey(parameter.Parameter)
+                && frontend.Types.PrimaryFieldIndex(method.ContainingType, parameter.Parameter) is var captured and >= 0:
+                return _f.Project(_f.DerefPlace(_thisLocal), ProjectionKind.Field, captured);
             case IParameterReferenceOperation parameter:
                 return ValuePlace(_locals[parameter.Parameter], parameter.Parameter.RefKind);
             case IFlowCaptureReferenceOperation reference:

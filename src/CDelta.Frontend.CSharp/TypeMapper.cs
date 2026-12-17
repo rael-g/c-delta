@@ -31,6 +31,8 @@ internal sealed partial class TypeMapper(ModuleBuilder builder, Func<Location, S
 
     public Func<IMethodSymbol, FunctionId> DefaultOf { get; set; } = _ => FunctionId.None;
 
+    public PrimaryConstructors Primary { get; set; } = new(_ => throw new InvalidOperationException("no semantic model"));
+
     public const string SelfParameter = "Self";
 
     private readonly Dictionary<INamedTypeSymbol, UnionId> _unions = new(SymbolEqualityComparer.Default);
@@ -166,6 +168,11 @@ internal sealed partial class TypeMapper(ModuleBuilder builder, Func<Location, S
             }
 
             fields.Add(FieldOf(type, field, layout));
+        }
+
+        foreach (IParameterSymbol captured in Primary.Captured(type))
+        {
+            fields.Add(new FieldDecl(module.Intern(PrimaryConstructors.FieldPrefix + captured.Name), Map(captured.Type, captured.Locations[0]), IdRange.Empty, FieldDecl.NoBits, FieldDecl.NoOffset, FieldDecl.NoBitOffset));
         }
 
         if (type.Name == ArgumentInfoName && IsReflectionStruct(type))
@@ -560,6 +567,19 @@ internal sealed partial class TypeMapper(ModuleBuilder builder, Func<Location, S
         char v => v,
         _ => throw new ArgumentException("not an integer constant"),
     };
+
+    public int PrimaryFieldIndex(INamedTypeSymbol type, IParameterSymbol parameter)
+    {
+        int position = Primary.IndexOf(type, parameter);
+        if (position < 0)
+        {
+            return -1;
+        }
+
+        int declared = CTables.PrefixOf(type) is null ? 0 : 1;
+        declared += type.OriginalDefinition.GetMembers().OfType<IFieldSymbol>().Count(field => !field.IsStatic && !field.IsConst && !field.IsImplicitlyDeclared);
+        return declared + position;
+    }
 
     public int FieldIndex(INamedTypeSymbol type, IFieldSymbol field)
     {

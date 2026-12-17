@@ -60,7 +60,7 @@ public sealed partial class CSharpFrontend : IBodyProvider
         _diagnostics = diagnostics;
         Primitives = new PrimitiveImpls(this);
         Closures = new ClosureFunctions(this);
-        _types = new TypeMapper(builder, location => SpanOf(location)) { KeyFor = KeyFor, ImportIdOf = ImportIdOf, ImportedOf = ImportedOf, StructDefined = QueueImpls, ImplementersOf = ImplementersOf, DefaultOf = Declare };
+        _types = new TypeMapper(builder, location => SpanOf(location)) { KeyFor = KeyFor, ImportIdOf = ImportIdOf, ImportedOf = ImportedOf, StructDefined = QueueImpls, ImplementersOf = ImplementersOf, DefaultOf = Declare, Primary = new PrimaryConstructors(ModelOf) };
     }
 
     private const string StubSuffix = ".g.cs";
