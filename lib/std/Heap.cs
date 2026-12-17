@@ -354,11 +354,8 @@ public unsafe struct CAllocator : IAllocator
 /// <summary>An allocator that hands out memory from a buffer the caller owns and frees nothing until <c>Reset</c>.</summary>
 public unsafe struct FixedBufferAllocator : IAllocator
 {
-    /// <summary>State of the implementation; not part of the contract.</summary>
     private byte* _start;
-    /// <summary>State of the implementation; not part of the contract.</summary>
     private nuint _capacity;
-    /// <summary>State of the implementation; not part of the contract.</summary>
     private nuint _used;
 
     /// <summary>Makes an allocator over <c>buffer</c>.</summary>
@@ -424,9 +421,7 @@ public unsafe struct ArenaAllocator : IAllocator, IDisposable
     private const int MinimumBlock = 4096;
     internal const int BlockAlignment = 16;
 
-    /// <summary>State of the implementation; not part of the contract.</summary>
     internal IAllocator _backing;
-    /// <summary>State of the implementation; not part of the contract.</summary>
     internal void* _newest;
 
     /// <summary>Makes an arena that takes memory from <c>backing</c>.</summary>
@@ -624,17 +619,11 @@ public unsafe partial struct DebugAllocator : IAllocator, IDisposable
     private const int ChangedPastEnd = 2;
     private const int ChangedAfterFree = 3;
 
-    /// <summary>State of the implementation; not part of the contract.</summary>
     private IAllocator _backing;
-    /// <summary>State of the implementation; not part of the contract.</summary>
     private void* _newest;
-    /// <summary>State of the implementation; not part of the contract.</summary>
     private int _liveCount;
-    /// <summary>State of the implementation; not part of the contract.</summary>
     private nuint _liveBytes;
-    /// <summary>State of the implementation; not part of the contract.</summary>
     private nuint _peakBytes;
-    /// <summary>State of the implementation; not part of the contract.</summary>
     private void* _pages;
 
     /// <summary>Makes an allocator over <c>backing</c>.</summary>

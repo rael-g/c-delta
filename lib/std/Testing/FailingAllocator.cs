@@ -5,17 +5,11 @@ namespace Std;
 /// <summary>An allocator that passes <c>failAfter</c> allocations and resizes to its backing and returns <c>OutOfMemory</c> from then on, keeping the frames of the first call it failed; frees always pass through.</summary>
 public unsafe struct FailingAllocator : IAllocator
 {
-    /// <summary>State of the implementation; not part of the contract.</summary>
     private IAllocator _backing;
-    /// <summary>State of the implementation; not part of the contract.</summary>
     private int _failAfter;
-    /// <summary>State of the implementation; not part of the contract.</summary>
     private int _allocations;
-    /// <summary>State of the implementation; not part of the contract.</summary>
     internal int _failedFrameCount;
-    /// <summary>State of the implementation; not part of the contract.</summary>
     internal bool _failed;
-    /// <summary>State of the implementation; not part of the contract.</summary>
     internal nuint[] _failedFrames = new nuint[DebugAllocator.Frames];
 
     /// <summary>Makes an allocator over <c>backing</c> that fails once <c>failAfter</c> allocations have passed.</summary>

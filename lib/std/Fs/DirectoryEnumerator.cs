@@ -14,7 +14,6 @@ public static unsafe partial class Directory
     /// <summary>The entries of a directory, read one by one with <c>Next</c>; it is not a <c>foreach</c> enumerator.</summary>
     public unsafe struct Enumerator : IDisposable
     {
-        /// <summary>State of the implementation; not part of the contract.</summary>
         private void* _stream;
 
 #if OS_MACOS

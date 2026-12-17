@@ -5,7 +5,6 @@ namespace Std;
 /// <summary>A hash table from keys to values over an allocator; it enumerates in insertion order and must be disposed.</summary>
 public struct Dictionary<TKey, TValue> : IDisposable
 {
-    /// <summary>State of the implementation; not part of the contract.</summary>
     private Dictionary<TKey, TValue, EqualityComparer<TKey>> _table;
 
     /// <summary>Makes an empty dictionary that allocates from <c>allocator</c> and compares keys by the std's equality.</summary>
@@ -72,7 +71,6 @@ public struct Dictionary<TKey, TValue> : IDisposable
     /// <summary>The enumerator of a dictionary.</summary>
     public struct Enumerator
     {
-        /// <summary>State of the implementation; not part of the contract.</summary>
         internal Dictionary<TKey, TValue, EqualityComparer<TKey>>.Enumerator _inner;
 
         /// <summary>The current entry.</summary>

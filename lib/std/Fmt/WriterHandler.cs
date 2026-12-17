@@ -6,7 +6,6 @@ namespace Std;
 [InterpolatedStringHandler]
 public struct WriterHandler
 {
-    /// <summary>State of the implementation; not part of the contract.</summary>
     private _FmtSink _sink;
 
     /// <summary>Makes a handler that formats into a writer.</summary>

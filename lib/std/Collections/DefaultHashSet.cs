@@ -5,7 +5,6 @@ namespace Std;
 /// <summary>A hash set over an allocator; it enumerates in insertion order and must be disposed.</summary>
 public struct HashSet<T> : IDisposable
 {
-    /// <summary>State of the implementation; not part of the contract.</summary>
     private HashSet<T, EqualityComparer<T>> _set;
 
     /// <summary>Makes an empty set that allocates from <c>allocator</c> and compares items by the std's equality.</summary>
@@ -49,7 +48,6 @@ public struct HashSet<T> : IDisposable
     /// <summary>The enumerator of a set.</summary>
     public struct Enumerator
     {
-        /// <summary>State of the implementation; not part of the contract.</summary>
         internal HashSet<T, EqualityComparer<T>>.Enumerator _inner;
 
         /// <summary>The current item.</summary>

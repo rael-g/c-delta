@@ -18,13 +18,10 @@ public unsafe struct TempDir : IDisposable
     private static extern byte* mkdtemp(byte* template);
 #else
     private const byte WindowsSeparator = (byte)'\\';
-    /// <summary>State of the implementation; not part of the contract.</summary>
     private static uint _counter;
 #endif
 
-    /// <summary>State of the implementation; not part of the contract.</summary>
     private byte[] _path = new byte[Capacity];
-    /// <summary>State of the implementation; not part of the contract.</summary>
     private int _length;
 
     /// <summary>State of the implementation; not part of the contract.</summary>

@@ -6,11 +6,8 @@ namespace Std;
 /// <summary>A growable text buffer over an allocator; it is a writer and must be disposed.</summary>
 public unsafe struct StringBuilder : IWriter, IDisposable
 {
-    /// <summary>State of the implementation; not part of the contract.</summary>
     private IAllocator _allocator;
-    /// <summary>State of the implementation; not part of the contract.</summary>
     private Span<byte> _bytes;
-    /// <summary>State of the implementation; not part of the contract.</summary>
     private int _length;
 
     private const int LongestRune = 4;
@@ -222,7 +219,6 @@ public unsafe struct StringBuilder : IWriter, IDisposable
     [InterpolatedStringHandler]
     public struct AppendInterpolatedStringHandler
     {
-        /// <summary>State of the implementation; not part of the contract.</summary>
         private _FmtSink _sink;
 
         /// <summary>Makes a handler that appends to <c>stringBuilder</c>.</summary>

@@ -23,21 +23,13 @@ public unsafe struct _FmtSink : IWriter
     private const int ContinuationMask = 0xC0;
     private const int ContinuationTag = 0x80;
 
-    /// <summary>State of the implementation; not part of the contract.</summary>
     private byte[] _pending = new byte[PendingCapacity];
-    /// <summary>State of the implementation; not part of the contract.</summary>
     private int _used;
-    /// <summary>State of the implementation; not part of the contract.</summary>
     private _SinkKind _kind;
-    /// <summary>State of the implementation; not part of the contract.</summary>
     private IWriter _writer;
-    /// <summary>State of the implementation; not part of the contract.</summary>
     private File _stream;
-    /// <summary>State of the implementation; not part of the contract.</summary>
     private Span<byte> _target;
-    /// <summary>State of the implementation; not part of the contract.</summary>
     private IAllocator _allocator;
-    /// <summary>State of the implementation; not part of the contract.</summary>
     private Result _state;
 
     /// <summary>Implementation detail of the formatting handlers; not part of the contract.</summary>

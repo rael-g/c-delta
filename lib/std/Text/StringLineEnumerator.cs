@@ -6,9 +6,7 @@ public struct StringLineEnumerator
     private const byte LineFeed = (byte)'\n';
     private const byte CarriageReturn = (byte)'\r';
 
-    /// <summary>State of the implementation; not part of the contract.</summary>
     internal string _remaining;
-    /// <summary>State of the implementation; not part of the contract.</summary>
     internal string _current;
 
     /// <summary>The current line.</summary>

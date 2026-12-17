@@ -3,15 +3,10 @@ namespace Std;
 /// <summary>The parts of a text between separators, as views, in order.</summary>
 public struct StringSplitEnumerator
 {
-    /// <summary>State of the implementation; not part of the contract.</summary>
     internal string _remaining;
-    /// <summary>State of the implementation; not part of the contract.</summary>
     internal string _separator;
-    /// <summary>State of the implementation; not part of the contract.</summary>
     internal string _current;
-    /// <summary>State of the implementation; not part of the contract.</summary>
     internal StringSplitOptions _options;
-    /// <summary>State of the implementation; not part of the contract.</summary>
     private bool _done;
 
     /// <summary>The current part.</summary>

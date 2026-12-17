@@ -16,21 +16,13 @@ public unsafe struct Dictionary<TKey, TValue, TComparer> : IDisposable where TCo
 {
     private const int None = -1;
 
-    /// <summary>State of the implementation; not part of the contract.</summary>
     private IAllocator _allocator;
-    /// <summary>State of the implementation; not part of the contract.</summary>
     private TComparer _comparer;
-    /// <summary>State of the implementation; not part of the contract.</summary>
     private Span<int> _buckets;
-    /// <summary>State of the implementation; not part of the contract.</summary>
     private Span<KeyValuePair<TKey, TValue>> _pairs;
-    /// <summary>State of the implementation; not part of the contract.</summary>
     private Span<int> _hashes;
-    /// <summary>State of the implementation; not part of the contract.</summary>
     private Span<int> _next;
-    /// <summary>State of the implementation; not part of the contract.</summary>
     private int _count;
-    /// <summary>State of the implementation; not part of the contract.</summary>
     private int _version;
 
     /// <summary>Makes an empty dictionary that allocates from <c>allocator</c> and compares and hashes keys with <c>comparer</c>.</summary>
@@ -356,13 +348,9 @@ public unsafe struct Dictionary<TKey, TValue, TComparer> : IDisposable where TCo
     /// <summary>The enumerator of a dictionary.</summary>
     public struct Enumerator
     {
-        /// <summary>State of the implementation; not part of the contract.</summary>
         internal Span<KeyValuePair<TKey, TValue>> _pairs;
-        /// <summary>State of the implementation; not part of the contract.</summary>
         internal int* _current;
-        /// <summary>State of the implementation; not part of the contract.</summary>
         internal int _expected;
-        /// <summary>State of the implementation; not part of the contract.</summary>
         internal int _index;
 
         /// <summary>The current entry.</summary>

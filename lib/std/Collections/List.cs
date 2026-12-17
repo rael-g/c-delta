@@ -3,13 +3,9 @@ namespace Std;
 /// <summary>A growable array over an allocator; it grows by doubling and must be disposed.</summary>
 public unsafe struct List<T> : IDisposable
 {
-    /// <summary>State of the implementation; not part of the contract.</summary>
     private IAllocator _allocator;
-    /// <summary>State of the implementation; not part of the contract.</summary>
     private Span<T> _items;
-    /// <summary>State of the implementation; not part of the contract.</summary>
     private int _count;
-    /// <summary>State of the implementation; not part of the contract.</summary>
     private int _version;
 
     /// <summary>Makes an empty list that allocates from <c>allocator</c>.</summary>
@@ -212,13 +208,9 @@ public unsafe struct List<T> : IDisposable
     /// <summary>The enumerator of a list.</summary>
     public struct Enumerator
     {
-        /// <summary>State of the implementation; not part of the contract.</summary>
         internal Span<T> _items;
-        /// <summary>State of the implementation; not part of the contract.</summary>
         internal int* _current;
-        /// <summary>State of the implementation; not part of the contract.</summary>
         internal int _expected;
-        /// <summary>State of the implementation; not part of the contract.</summary>
         internal int _index;
 
         /// <summary>A reference to the current item.</summary>
