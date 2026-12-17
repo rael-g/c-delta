@@ -341,7 +341,8 @@ one with a pre-release part, such as `v0.2.0-rc.1`, is a pre-release. The workfl
    ran; when one fails, nothing is published;
 2. the packages, packed once on Linux with the version of the tag, so no version is committed and
    `Version` in `Directory.Build.props` stays `0.0.0` for development builds: `CDelta.Cli`,
-   `CDelta.Sdk` and the official packages of `packages/`;
+   `CDelta.Sdk` and the official packages of `packages/`; `CDelta.Cli` carries `cdelta-editor`,
+   published self-contained by `eng/publish-editor.sh`, in the `editor` directory beside `cdc`;
 3. the end to end case `release`, which installs the tool from those packages and builds and runs
    a project made by `cdc init` with them;
 4. the release notes, written from the Conventional Commits since the previous tag by `git-cliff`

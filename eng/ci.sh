@@ -21,6 +21,7 @@ eng/docs.sh
 eng/design.sh
 if [[ -n "${CDELTA_FULL:-}" ]]; then
     eng/publish-roslyn.sh
+    eng/publish-editor.sh
 fi
 
 tests/e2e/run.sh > "$logs/e2e" 2>&1 &

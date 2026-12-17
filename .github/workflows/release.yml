@@ -81,6 +81,7 @@ jobs:
         run: |
           mkdir -p artifacts/packages
           rm -f artifacts/packages/*
+          eng/publish-editor.sh
           projects=(src/CDelta.Cli/CDelta.Cli.csproj sdk/CDelta.Sdk/CDelta.Sdk.csproj)
           if [[ -d packages ]]; then
             dotnet build src/CDelta.Cli/CDelta.Cli.csproj -p:GeneratePackageOnBuild=false
@@ -89,7 +90,11 @@ jobs:
             done < <(find packages -name '*.csproj' | sort)
           fi
           for project in "${projects[@]}"; do
-            dotnet pack "$project" -c Release -p:Version="$VERSION" -p:GeneratePackageOnBuild=false -o artifacts/packages
+            packed=()
+            if [[ "$project" == */CDelta.Cli.csproj ]]; then
+              packed=(-p:PackEditor=true)
+            fi
+            dotnet pack "$project" -c Release -p:Version="$VERSION" -p:GeneratePackageOnBuild=false "${packed[@]}" -o artifacts/packages
           done
           ls -l artifacts/packages
 

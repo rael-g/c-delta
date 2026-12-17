@@ -20,6 +20,10 @@
       <None Include="..\..\lib\std\Unicode\*.txt" CopyToOutputDirectory="PreserveNewest" Link="lib/std/Unicode/%(Filename)%(Extension)" />
 </ItemGroup>
 
+  <ItemGroup Condition="'$(PackEditor)' == 'true'">
+    <None Include="$(ArtifactsPath)/editor/**" Pack="true" PackagePath="tools/$(TargetFramework)/any/editor/%(RecursiveDir)" />
+  </ItemGroup>
+
   <Target Name="CopyCorelib" BeforeTargets="AssignTargetPaths">
     <ItemGroup>
       <None Include="@(CorelibAssembly)" CopyToOutputDirectory="PreserveNewest" Link="lib/corelib/%(Filename)%(Extension)" />
