@@ -180,6 +180,21 @@ side, each on one thread.
   parameters.
 - **End to end** cases are directories `tests/e2e/<case>/` with a `test.sh` that exits `0` on
   success; `tests/e2e/run.sh` runs every case, or the ones named as arguments.
+- The case `vscodium` runs the VS Code extension of `editors/vscode/` in a real VSCodium. It
+  fetches a pinned VSCodium release for Linux x64 once, checks its SHA-256 and keeps it under
+  `$XDG_CACHE_HOME/cdelta/e2e/vscodium`, so it needs the network on the first run only. The editor
+  runs headless on a virtual X server (`xvfb-run`, installed by `eng/setup-dev.sh`), with
+  `WAYLAND_DISPLAY` unset and the X11 backend forced, so it never reaches the display of the
+  person running it; its configuration, state, data, cache and runtime directories, the user data
+  and the extensions are all in the temporary directory of the case, and the whole process group
+  is killed when the case ends. It starts with `--extensionDevelopmentPath=editors/vscode`, the
+  setting `cdelta.cdcPath` pointing at the `cdc` under test, and `--extensionTestsPath` pointing at
+  `tests/e2e/vscodium/runner/index.js`, which uses only the `vscode` API and Node's `assert`. The
+  runner opens a project of `CDelta.Sdk` and a file with no project, and checks through the
+  built-in commands of the editor the diagnostics of a `CD` rule appearing and clearing,
+  completion, hover, signature help, definition, references, highlights, and the rename of a
+  member of the project and the refusal to rename one of the std. The exit code of the editor is
+  the result. Like every case it runs at the CI level and, on Linux, in the hosted level.
 - **Running a foreign target's program**:
 
 | Target | Command |
