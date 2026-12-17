@@ -55,7 +55,7 @@ internal sealed class ReadOnlyReceiverRule : SubsetRule
     private static bool IsMutating(IMethodSymbol method) =>
         method is { IsStatic: false, IsReadOnly: false, ContainingType: { TypeKind: TypeKind.Struct, IsReadOnly: false } };
 
-    private static bool IsCopied(IOperation receiver, ISymbol containing)
+    internal static bool IsCopied(IOperation receiver, ISymbol containing)
     {
         while (true)
         {
