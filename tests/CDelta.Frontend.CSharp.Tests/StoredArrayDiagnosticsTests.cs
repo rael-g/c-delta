@@ -44,6 +44,43 @@ public sealed class StoredArrayDiagnosticsTests
     }
 
     [Fact]
+    public void AFieldOfAStructThatStoresArraysIsNotReportedAsNeverAssigned()
+    {
+        Assert.Empty(Reported("""
+            struct Cells
+            {
+                public int[] Items = new int[4];
+            }
+
+            struct View
+            {
+                public Cells Slot;
+            }
+            """, "CS0649"));
+    }
+
+    [Fact]
+    public void AFieldOfAStructThatStoresArraysOfDelegatesIsNotReportedAsNeverAssigned()
+    {
+        Assert.DoesNotContain(Reported("""
+            struct Rule
+            {
+                public Action Handler;
+            }
+
+            struct When
+            {
+                public Rule[] Rules = new Rule[2];
+            }
+
+            struct View
+            {
+                public When Slot;
+            }
+            """, "CS0649"), line => line.Contains("Slot", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void ARealUnassignedFieldIsStillReported()
     {
         Assert.Single(Reported("""

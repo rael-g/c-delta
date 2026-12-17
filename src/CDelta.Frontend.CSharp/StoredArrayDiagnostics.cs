@@ -58,9 +58,18 @@ public static class StoredArrayDiagnostics
     private static bool IsStoredArrayField(CSharpCompilation compilation, SyntaxTree tree, Diagnostic diagnostic)
     {
         SemanticModel model = compilation.GetSemanticModel(tree);
-        return tree.GetRoot().FindNode(diagnostic.Location.SourceSpan, getInnermostNodeForTie: true).FirstAncestorOrSelf<VariableDeclaratorSyntax>() is { Initializer: not null } declarator
-            && model.GetDeclaredSymbol(declarator) is IFieldSymbol field
-            && FixedArrays.HoldsElements(field)
+        if (tree.GetRoot().FindNode(diagnostic.Location.SourceSpan, getInnermostNodeForTie: true).FirstAncestorOrSelf<VariableDeclaratorSyntax>() is not { } declarator
+            || model.GetDeclaredSymbol(declarator) is not IFieldSymbol field)
+        {
+            return false;
+        }
+
+        if (declarator.Initializer is null)
+        {
+            return IsStoredArrayStruct(field.Type, compilation, unmanagedElements: false);
+        }
+
+        return FixedArrays.HoldsElements(field)
             && FixedArrays.LengthOf(field, syntaxTree => compilation.GetSemanticModel(syntaxTree)) != FixedArrays.NotConstant;
     }
 
@@ -138,7 +147,7 @@ public static class StoredArrayDiagnostics
         }
     }
 
-    private static bool IsStoredArrayStruct(ITypeSymbol type, CSharpCompilation compilation)
+    private static bool IsStoredArrayStruct(ITypeSymbol type, CSharpCompilation compilation, bool unmanagedElements = true)
     {
         if (type is not INamedTypeSymbol { TypeKind: TypeKind.Struct } named)
         {
@@ -162,8 +171,8 @@ public static class StoredArrayDiagnostics
             {
                 IArrayTypeSymbol { Rank: 1 } array => FixedArrays.HoldsElements(field)
                     && FixedArrays.LengthOf(field, syntaxTree => compilation.GetSemanticModel(syntaxTree)) != FixedArrays.NotConstant
-                    && (array.ElementType.IsUnmanagedType || IsStoredArrayStruct(array.ElementType, compilation)),
-                INamedTypeSymbol { TypeKind: TypeKind.Struct } inner => IsStoredArrayStruct(inner, compilation),
+                    && (!unmanagedElements || array.ElementType.IsUnmanagedType || IsStoredArrayStruct(array.ElementType, compilation)),
+                INamedTypeSymbol { TypeKind: TypeKind.Struct } inner => IsStoredArrayStruct(inner, compilation, unmanagedElements),
                 _ => false,
             };
             if (!storedField)

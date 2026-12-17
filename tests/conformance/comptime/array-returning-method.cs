@@ -46,6 +46,6 @@ static class Program
     {
         Span<byte> squares = Tables.Squares;
         return squares.Length == 6 && squares[5] == 25 && Tables.Tail.Length == 3 && Tables.Tail[2] == 6
-            && Tables.Pair[0] == 25 && Tables.Pair[1] == 6 && Tables.Direct.Length == 3 ? 42 : 1;
+            && Tables.Pair[0] == 25 && Tables.Pair[1] == 6 && Tables.Direct.Length == 3 && Tables.Direct[1] == 2 ? 42 : 1;
     }
 }
