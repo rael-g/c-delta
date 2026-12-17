@@ -1,8 +1,6 @@
-using System.Reflection;
 using CDelta.Frontend.CSharp;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
-using Microsoft.CodeAnalysis.Host.Mef;
 using Microsoft.CodeAnalysis.Text;
 
 namespace CDelta.Editor;
@@ -10,19 +8,9 @@ namespace CDelta.Editor;
 /// <summary>A Roslyn workspace holding a package and the packages it sees, as the build binds them.</summary>
 internal sealed class EditorWorkspace
 {
-    private static readonly string[] _hostAssemblies =
-    [
-        "Microsoft.CodeAnalysis.Workspaces",
-        "Microsoft.CodeAnalysis.CSharp.Workspaces",
-        "Microsoft.CodeAnalysis.Features",
-        "Microsoft.CodeAnalysis.CSharp.Features",
-    ];
-
-    private static readonly MefHostServices _host = MefHostServices.Create(_hostAssemblies.Select(Assembly.Load));
-
     private const string DocumentationExtension = ".xml";
 
-    private readonly AdhocWorkspace _workspace = new(_host);
+    private readonly AdhocWorkspace _workspace = new(EditorHost.Services);
     private readonly Dictionary<string, DocumentId> _documents = new(StringComparer.Ordinal);
     private string _shape = string.Empty;
     private ProjectId? _main;

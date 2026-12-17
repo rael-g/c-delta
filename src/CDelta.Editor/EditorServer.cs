@@ -103,6 +103,18 @@ internal sealed class EditorServer(Stream input, Stream output)
             case "textDocument/rename":
                 Reply(id, RenameHandler.Rename(Find(parameters!), parameters!));
                 break;
+            case FormatMessage.Method:
+                Reply(id, FormatMessage.Result(SourceFormatter.Format(FormatMessage.Path(parameters!), FormatMessage.Text(parameters!))));
+                break;
+            case "textDocument/formatting":
+                Reply(id, FormattingHandler.Document(Find(parameters!)));
+                break;
+            case "textDocument/rangeFormatting":
+                Reply(id, FormattingHandler.Range(Find(parameters!), parameters!));
+                break;
+            case "textDocument/onTypeFormatting":
+                Reply(id, FormattingHandler.OnType(Find(parameters!), parameters!));
+                break;
             default:
                 if (id is not null)
                 {
