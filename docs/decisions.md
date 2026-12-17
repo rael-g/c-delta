@@ -1587,6 +1587,16 @@ built, in `<cache>/zig`. Entries of the user's cache unread for 30 days are dele
 results already were, except packages and fetched sources; `cdc cache` prints the size of each
 cache and `cdc cache clean` empties them.
 
+**D320. A project can keep everything `cdc` writes under one directory of its own.** Outputs and
+intermediate files go under each project, and caches under the user's cache directory, which suits
+a single project but scatters a large tree: a repository of many packages that wants one directory
+it can delete, as an engine does with `build/`, had to fight its tools to get it. MSBuild already
+gathers outputs and intermediates with `UseArtifactsOutput` and `ArtifactsPath`, and NuGet's
+packages with `RestorePackagesPath`; `cdc` honours both and adds `CDeltaCacheDir`, which moves
+every cache of the user's directory, `zig`'s global cache included. Set in a `Directory.Build.props`
+at the root, the three put everything `cdc` writes for that tree under one directory, and the
+variable `CDELTA_CACHE_DIR` does the same for a build with no project.
+
 ## Process
 
 **D289. The design of a milestone is reviewed before its work starts.** Before work starts on a

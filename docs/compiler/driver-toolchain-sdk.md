@@ -132,14 +132,17 @@ has no entry.
 
 | Build of | Output | Intermediate files |
 |---|---|---|
-| a project | `bin/<Configuration>/<Target>/<PackageName>[.exe]` under the project directory | `obj/cdelta/` under the project directory |
+| a project | `bin/<Configuration>/<Target>/<PackageName>[.exe]` under the project directory, or `<ArtifactsPath>/bin/<project>/<configuration>_<target>/` with `UseArtifactsOutput` | `obj/cdelta/` under the project directory, or `<ArtifactsPath>/obj/<project>/cdelta/` with `UseArtifactsOutput` |
 | files, by `cdc build` | `<stem of the first file>[.exe]` in the current directory | `<cache>/files/<id>/` |
 | files, by `cdc run` | `<cache>/files/<id>/<stem of the first file>[.exe]` | `<cache>/files/<id>/` |
 
 - `<Configuration>` is `Debug` for the `Debug` mode and `Release` for the others. `<Target>` is the
   resolved triple, also when the project says `native`.
-- `<cache>` is `$XDG_CACHE_HOME/cdelta`, else `~/.cache/cdelta`; on Windows
-  `%LOCALAPPDATA%\cdelta`. `<id>` is the first 16 hex digits of the SHA-256 of the sorted full
+- `<cache>` is the project's `CDeltaCacheDir` when set, else `$CDELTA_CACHE_DIR`, else
+  `$XDG_CACHE_HOME/cdelta`, else `~/.cache/cdelta`; on Windows `%LOCALAPPDATA%\cdelta` (D320).
+  Packages restored by NuGet go where `RestorePackagesPath` says. A tree that sets
+  `UseArtifactsOutput`, `ArtifactsPath`, `RestorePackagesPath` and `CDeltaCacheDir` in its
+  `Directory.Build.props` keeps everything `cdc` writes for it under one directory. `<id>` is the first 16 hex digits of the SHA-256 of the sorted full
   paths of the files. `<cache>/comptime/` holds the comptime results of
   [architecture.md](architecture.md#caching).
 - A library output is a prefix, laid out as an installed C library:

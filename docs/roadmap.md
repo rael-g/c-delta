@@ -328,6 +328,8 @@ and pass their runtime checks, and `cdc project --check` passes against their su
 - Bounded caches (D319): the caches of `obj/cdelta/` keep one build's worth, `zig`'s local cache is
   emptied after each build and its global cache lives in `<cache>/zig`, entries of the user's cache
   unread for 30 days are deleted, and `cdc cache [clean]`.
+- One directory for a tree (D320): `UseArtifactsOutput`, `ArtifactsPath` and `RestorePackagesPath`
+  honoured, `CDeltaCacheDir` and `CDELTA_CACHE_DIR` for every cache, `zig`'s included.
 
 Accepted when: `eng/design.sh` lists nothing of M0 to M9; the conformance suite passes on every
 provider of every tier 1 target, the toolchain differential test passes, `eng/docs.sh` passes with
