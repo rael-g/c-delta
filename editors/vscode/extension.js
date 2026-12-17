@@ -11,6 +11,12 @@ const buildOutput = "**/{bin,obj,artifacts}/**";
 const protocolSeverityBase = 1;
 const initializeRequest = 1;
 const shutdownRequest = 2;
+const firstFeatureRequest = 3;
+const sourceSelector = { scheme: "file", pattern: "**/*.cs" };
+const completionTrigger = ".";
+const invokedTrigger = 1;
+const characterTrigger = 2;
+const protocolKindBase = 1;
 
 let server;
 
@@ -31,6 +37,8 @@ function start(context) {
     cwd: vscode.workspace.workspaceFolders[0].uri.fsPath,
   });
   let running = true;
+  const pending = new Map();
+  let nextRequest = firstFeatureRequest;
 
   const send = (message) => {
     if (running) {
@@ -38,6 +46,21 @@ function start(context) {
     }
   };
   const notify = (method, params) => send({ method, params });
+  const request = (method, params) =>
+    new Promise((resolve) => {
+      if (!running) {
+        resolve(null);
+        return;
+      }
+
+      const id = nextRequest++;
+      pending.set(id, resolve);
+      send({ id, method, params });
+    });
+  const settleAll = () => {
+    pending.forEach((resolve) => resolve(null));
+    pending.clear();
+  };
   const identified = (document) => ({ uri: document.uri.toString(), version: document.version });
 
   const opened = (document) => {
@@ -50,6 +73,9 @@ function start(context) {
     if (message.id === initializeRequest) {
       notify("initialized", {});
       vscode.workspace.textDocuments.forEach(opened);
+    } else if (pending.has(message.id)) {
+      pending.get(message.id)(message.error ? null : (message.result ?? null));
+      pending.delete(message.id);
     } else if (message.method === "textDocument/publishDiagnostics") {
       diagnostics.set(vscode.Uri.parse(message.params.uri), message.params.diagnostics.map(translated));
     }
@@ -57,16 +83,20 @@ function start(context) {
   started.stderr.on("data", (chunk) => output.append(chunk.toString()));
   started.on("error", (error) => {
     running = false;
+    settleAll();
     vscode.window.showErrorMessage(`cdc lsp did not start: ${error.message}. Set cdelta.cdcPath.`);
   });
   started.on("exit", (code) => {
     running = false;
+    settleAll();
     output.appendLine(`cdc lsp exited with code ${code}`);
   });
 
   context.subscriptions.push(
     diagnostics,
     output,
+    vscode.languages.registerCompletionItemProvider(sourceSelector, completionProvider(request), completionTrigger),
+    vscode.languages.registerHoverProvider(sourceSelector, hoverProvider(request)),
     vscode.workspace.onDidOpenTextDocument(opened),
     vscode.workspace.onDidChangeTextDocument((change) => {
       if (isSource(change.document) && change.contentChanges.length > 0) {
@@ -91,6 +121,69 @@ function start(context) {
     notify("exit");
     running = false;
     started.stdin.end();
+  };
+}
+
+function rangeOf(range) {
+  return new vscode.Range(range.start.line, range.start.character, range.end.line, range.end.character);
+}
+
+function markdownOf(contents) {
+  const text = typeof contents === "string" ? contents : contents.value;
+  return new vscode.MarkdownString(text);
+}
+
+function completionProvider(request) {
+  return {
+    async provideCompletionItems(document, position, token, context) {
+      const triggered = context.triggerKind === vscode.CompletionTriggerKind.TriggerCharacter;
+      const result = await request("textDocument/completion", {
+        textDocument: { uri: document.uri.toString() },
+        position: { line: position.line, character: position.character },
+        context: { triggerKind: triggered ? characterTrigger : invokedTrigger, triggerCharacter: context.triggerCharacter },
+      });
+      if (!result) {
+        return undefined;
+      }
+
+      return result.items.map((entry) => {
+        const item = new vscode.CompletionItem(entry.label, entry.kind ? entry.kind - protocolKindBase : undefined);
+        item.filterText = entry.filterText;
+        item.sortText = entry.sortText;
+        item.detail = entry.detail;
+        if (entry.textEdit) {
+          item.range = rangeOf(entry.textEdit.range);
+          item.insertText = entry.textEdit.newText;
+        }
+
+        item.entry = entry;
+        return item;
+      });
+    },
+    async resolveCompletionItem(item) {
+      const resolved = await request("completionItem/resolve", item.entry);
+      if (resolved && resolved.documentation) {
+        item.documentation = markdownOf(resolved.documentation);
+      }
+
+      return item;
+    },
+  };
+}
+
+function hoverProvider(request) {
+  return {
+    async provideHover(document, position) {
+      const result = await request("textDocument/hover", {
+        textDocument: { uri: document.uri.toString() },
+        position: { line: position.line, character: position.character },
+      });
+      if (!result) {
+        return undefined;
+      }
+
+      return new vscode.Hover(markdownOf(result.contents), result.range ? rangeOf(result.range) : undefined);
+    },
   };
 }
 

@@ -1,7 +1,7 @@
 {
   "name": "cdelta",
   "displayName": "CΔ",
-  "description": "CΔ diagnostics from cdc lsp, beside the C# language server.",
+  "description": "CΔ diagnostics, completion and hover from cdc lsp, beside the C# language server.",
   "version": "0.1.0",
   "publisher": "cdelta",
   "private": true,
