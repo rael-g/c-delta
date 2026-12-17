@@ -772,7 +772,7 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
     private static bool IsStorage(IOperation operation) => operation switch
     {
         ILocalReferenceOperation or IParameterReferenceOperation or IFieldReferenceOperation or IArrayElementReferenceOperation => true,
-        IInlineArrayAccessOperation or IInstanceReferenceOperation => true,
+        IInstanceReferenceOperation => true,
         IPropertyReferenceOperation property => property.Property.RefKind != RefKind.None
             || (property.Property.IsIndexer && TypeMapper.IsSpanLike(property.Instance?.Type)),
         IInvocationOperation invocation => invocation.TargetMethod.RefKind != RefKind.None,
@@ -954,8 +954,6 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
                 return LowerRangeSlice(rangeSlice);
             case IOperation { Kind: OperationKind.ImplicitIndexerReference }:
                 return _f.Copy(PlaceOf(operation));
-            case IInlineArrayAccessOperation:
-                return ReadPlace(operation);
             case IIsNullOperation isNull:
                 return LowerIsNull(isNull);
             case IArrayCreationOperation or ICollectionExpressionOperation { Type: IArrayTypeSymbol }:
@@ -1515,14 +1513,6 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
             return LowerStackArrayAsSpan(stackArray, frontend.Types.Map(target, location));
         }
 
-        if (source is not null && TypeMapper.IsSpanLike(target) && TypeMapper.IsInlineArray(source, out int inlineLength, out _))
-        {
-            PlaceId storage = _f.Project(PlaceOf(conversion.Operand), ProjectionKind.Field, 0);
-            TypeId i32 = _builder.Primitive(TypeKind.I32);
-            OperandId whole = _f.Const(_builder.IntConstant(i32, inlineLength));
-            return Emit(frontend.Types.Map(target, location), _f.Slice(storage, _f.Const(_builder.IntConstant(i32, 0)), whole), SpanOf(conversion));
-        }
-
         if (source is not null && TypeMapper.IsSpanLike(target) && (source is IArrayTypeSymbol || TypeMapper.IsSpanLike(source)) && !SymbolEqualityComparer.Default.Equals(source, target))
         {
             return LowerSliceOfWhole(conversion.Operand, frontend.Types.Map(target, location), SpanOf(conversion));
@@ -1669,23 +1659,11 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
     {
         PlaceId place = PlaceOf(target);
         SourceSpan span = SpanOf(origin);
-        if (IsInlineArrayStore(place, value))
-        {
-            TypeId stored = IrTyper.OfPlace(_module, _body, place);
-            TypeId viewPointer = _builder.Pointer(OperandType(value), TypeFlags.None);
-            OperandId viewed = AddressOfFirst(place, new TypeId(_module.Types[stored.Index].A), viewPointer, span);
-            _f.Assign(_f.DerefPlace(Spill(viewed, span)), _f.Use(value), span);
-            return ReadPlace(target, place);
-        }
-
         _f.Assign(place, _f.Use(Reconciled(value, IrTyper.OfPlace(_module, _body, place), span)), span);
         return IsDeclaredByHeader(target) ? ReadPlace(target, place) : _f.Copy(place);
     }
 
-    private bool IsInlineArrayStore(PlaceId place, OperandId value) =>
-        _module.Types[IrTyper.OfPlace(_module, _body, place).Index].Kind == TypeKind.Array && _module.Types[OperandType(value).Index].Kind == TypeKind.Struct;
-
-    private static bool IsDeclaredByHeader(IOperation target) => target is IFieldReferenceOperation or IInlineArrayAccessOperation or IArrayElementReferenceOperation;
+    private static bool IsDeclaredByHeader(IOperation target) => target is IFieldReferenceOperation or IArrayElementReferenceOperation;
 
     private OperandId ReadPlace(IOperation operation) => ReadPlace(operation, PlaceOf(operation));
 
@@ -1698,14 +1676,6 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
 
         TypeId view = frontend.Types.Map(operation.Type, operation.Syntax.GetLocation());
         SourceSpan span = SpanOf(operation);
-        TypeId stored = IrTyper.OfPlace(_module, _body, place);
-        if (_module.Types[stored.Index].Kind == TypeKind.Array && _module.Types[view.Index].Kind == TypeKind.Struct)
-        {
-            TypeId viewPointer = _builder.Pointer(view, TypeFlags.None);
-            OperandId viewed = AddressOfFirst(place, new TypeId(_module.Types[stored.Index].A), viewPointer, span);
-            return _f.Copy(_f.DerefPlace(Spill(viewed, span)));
-        }
-
         return Reconciled(_f.Copy(place), view, span);
     }
 
@@ -1782,12 +1752,6 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
                 return _f.LocalPlace(NewTemp(discard.Type!, discard.Syntax.GetLocation()));
             case IOperation { Kind: OperationKind.ImplicitIndexerReference } implicitIndexer:
                 return ImplicitElementPlace(implicitIndexer);
-            case IInlineArrayAccessOperation inline:
-                PlaceId inlineContainer = PlaceOf(inline.Instance);
-                PlaceId storage = _module.Types[IrTyper.OfPlace(_module, _body, inlineContainer).Index].Kind == TypeKind.Array
-                    ? inlineContainer
-                    : _f.Project(inlineContainer, ProjectionKind.Field, 0);
-                return _f.Project(storage, ProjectionKind.Index, LowerValue(inline.Argument).Index);
             case IPropertyReferenceOperation { Property: { Name: "Current" } } current when IsEnumeratorMember(current.Property.ContainingType):
                 PlaceId enumerator = PlaceOf(current.Instance!);
                 PlaceId items = _f.Project(enumerator, ProjectionKind.Field, EnumeratorItems);

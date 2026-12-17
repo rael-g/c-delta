@@ -214,11 +214,6 @@ internal sealed partial class Interpreter
     private bool TryArray(TypeId type, out TypeId element, out int length)
     {
         TypeNode node = _module.Types[type.Index];
-        if (node.Kind == TypeKind.Struct && IrTypes.IsInlineArray(_module, _module.Structs[node.A]))
-        {
-            node = _module.Types[IrSubstitution.FieldType(_module, node, 0).Index];
-        }
-
         bool array = node.Kind == TypeKind.Array;
         element = array ? new TypeId(node.A) : TypeId.None;
         length = array ? node.B : 0;

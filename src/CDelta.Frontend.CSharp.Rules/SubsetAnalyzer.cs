@@ -67,6 +67,7 @@ public sealed class SubsetAnalyzer : DiagnosticAnalyzer
         new TestRule(),
         new ReadOnlyReceiverRule(),
         new ArrayFieldAssignmentRule(),
+        new RemovedArrayFormsRule(),
         new ArrayReturnCallRule(),
     ];
 

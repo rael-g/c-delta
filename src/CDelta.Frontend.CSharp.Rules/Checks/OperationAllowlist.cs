@@ -56,7 +56,6 @@ internal static class OperationAllowlist
         OperationKind.FunctionPointerInvocation,
         OperationKind.ImplicitIndexerReference,
         OperationKind.Increment,
-        OperationKind.InlineArrayAccess,
         OperationKind.InstanceReference,
         OperationKind.InterpolatedString,
         OperationKind.InterpolatedStringAddition,

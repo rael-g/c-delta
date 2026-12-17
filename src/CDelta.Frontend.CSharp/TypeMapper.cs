@@ -50,7 +50,7 @@ internal sealed partial class TypeMapper(ModuleBuilder builder, Func<Location, S
     private Origin OriginOf(INamedTypeSymbol type)
     {
         int import = ImportIdOf(type.ContainingType);
-        return import < 0 || IsInlineArray(type, out _, out _)
+        return import < 0
             ? Origin.FromSource(builder.Module.Intern(Language))
             : new Origin(OriginKind.CHeader, StringId.None, import, StringId.None, builder.Module.Intern(CSharpFrontend.CNameOf(type)));
     }
@@ -116,7 +116,7 @@ internal sealed partial class TypeMapper(ModuleBuilder builder, Func<Location, S
             throw new UnsupportedConstructException("the type " + type.ToDisplayString() + " is not supported yet", location);
         }
 
-        if (!IsInlineArray(type, out _, out _) && ImportedOf(type) is { } copier)
+        if (ImportedOf(type) is { } copier)
         {
             StructId copied = copier.StructNamed(CSharpFrontend.CNameOf(type))
                 ?? throw new UnsupportedConstructException("the type " + CSharpFrontend.CNameOf(type) + " is not in the declarations read from its headers", location);
@@ -191,11 +191,6 @@ internal sealed partial class TypeMapper(ModuleBuilder builder, Func<Location, S
 
         builder.DefineFields(id, fields);
         module.Structs[id.Index] = module.Structs[id.Index] with { Attributes = builder.ExtendAttributes(module.Structs[id.Index].Attributes, AttributesOf(type)) };
-        if (IsInlineArray(type, out _, out _))
-        {
-            module.Structs[id.Index] = module.Structs[id.Index] with { Attributes = builder.ExtendAttributes(module.Structs[id.Index].Attributes, [(IrTypes.InlineArrayAttribute, TypeId.None, [])]) };
-        }
-
         foreach (AttributeData attribute in type.GetAttributes())
         {
             if (attribute.AttributeClass?.ToDisplayString() == FlexibleAttributeType
@@ -791,10 +786,6 @@ internal sealed partial class TypeMapper(ModuleBuilder builder, Func<Location, S
         {
             type = builder.ArrayOf(Map(((IPointerTypeSymbol)field.Type).PointedAtType, location), field.FixedSize);
         }
-        else if (IsInlineArray(owner, out int length, out _))
-        {
-            type = builder.ArrayOf(Map(field.Type, location), length);
-        }
         else if (FixedArrays.HoldsElements(field))
         {
             int count = FixedArrays.LengthOf(field, ModelOf);
@@ -828,29 +819,6 @@ internal sealed partial class TypeMapper(ModuleBuilder builder, Func<Location, S
         }
 
         return new FieldDecl(builder.Module.Intern(field.Name), type, builder.AddAttributes(AttributesOf(field)), width, offset, FieldDecl.NoBitOffset, AlignOf(field), field.Locations.Any(item => item.IsInSource) ? spanOf(location) : null);
-    }
-
-    public static bool IsInlineArray(ITypeSymbol type, out int length, out ITypeSymbol? element)
-    {
-        length = 0;
-        element = null;
-        foreach (AttributeData attribute in type.GetAttributes())
-        {
-            if (attribute.AttributeClass?.ToDisplayString() == "System.Runtime.CompilerServices.InlineArrayAttribute"
-                && attribute.ConstructorArguments[0].Value is int count
-                && type is INamedTypeSymbol named)
-            {
-                IFieldSymbol? only = named.GetMembers().OfType<IFieldSymbol>().FirstOrDefault(f => !f.IsStatic);
-                if (only is not null)
-                {
-                    length = count;
-                    element = only.Type;
-                    return true;
-                }
-            }
-        }
-
-        return false;
     }
 
     public static string? DocOf(ISymbol symbol)

@@ -165,11 +165,6 @@ public sealed partial class Instantiator
 
             owner.RefuseOverlap(new StructId(node.A), span);
             StructDecl declaration = Module.Structs[node.A];
-            if (IrTypes.IsInlineArray(Module, declaration))
-            {
-                return Of(builder.Project(place, ProjectionKind.Field, 0), IrSubstitution.FieldType(Module, node, 0));
-            }
-
             OperandId hash = Constant(HashStart);
             for (int i = 0; i < declaration.Fields.Count; i++)
             {
