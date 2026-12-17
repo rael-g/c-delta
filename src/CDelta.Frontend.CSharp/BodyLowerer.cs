@@ -1145,7 +1145,8 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
             return CallOperator(method, [first, Snapshot(LowerValue(binary.RightOperand), span)], ModeOf(binary), span)!.Value;
         }
 
-        BinOp op = BinaryOperator(binary.OperatorKind)
+        bool unsignedShift = binary.OperatorKind == BinaryOperatorKind.UnsignedRightShift;
+        BinOp op = unsignedShift ? BinOp.Shr : BinaryOperator(binary.OperatorKind)
             ?? throw new UnsupportedConstructException("the operator " + binary.OperatorKind + " is not supported yet", location);
         OperandId left = LowerValue(binary.LeftOperand);
         if (!IsPure(binary.RightOperand))
@@ -1154,6 +1155,11 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
         }
 
         OperandId right = LowerValue(binary.RightOperand);
+        if (unsignedShift)
+        {
+            return UnsignedShiftRight(left, right, span);
+        }
+
         bool leftPointer = IsPointer(left);
         bool rightPointer = IsPointer(right);
         if (leftPointer || rightPointer)
@@ -1766,7 +1772,8 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
     private OperandId LowerCompound(ICompoundAssignmentOperation compound)
     {
         Location location = compound.Syntax.GetLocation();
-        BinOp op = BinaryOperator(compound.OperatorKind)
+        bool unsignedShift = compound.OperatorKind == BinaryOperatorKind.UnsignedRightShift;
+        BinOp op = unsignedShift ? BinOp.Shr : BinaryOperator(compound.OperatorKind)
             ?? throw new UnsupportedConstructException("the operator " + compound.OperatorKind + " is not supported yet", location);
         SourceSpan span = SpanOf(compound);
         PlaceId place = PlaceOf(compound.Target);
@@ -1782,10 +1789,36 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
 
         ArithMode mode = ModeOf(compound);
         OperandId result = IsPromoted(type)
-            ? Converted(Promoted(mode, op, Converted(current, _builder.Primitive(TypeKind.I32), mode, span), right, span), type, op is BinOp.Shl or BinOp.Shr ? ArithMode.Wrap : mode, span)
-            : Emit(type, _f.Binop(op, mode, current, right), span);
+            ? Converted(PromotedOperation(unsignedShift, mode, op, Converted(current, _builder.Primitive(TypeKind.I32), mode, span), right, span), type, op is BinOp.Shl or BinOp.Shr ? ArithMode.Wrap : mode, span)
+            : unsignedShift ? UnsignedShiftRight(current, right, span) : Emit(type, _f.Binop(op, mode, current, right), span);
         _f.Assign(place, _f.Use(Reconciled(result, stored, span)), span);
         return Reconciled(_f.Copy(place), type, span);
+    }
+
+    private OperandId PromotedOperation(bool unsignedShift, ArithMode mode, BinOp op, OperandId left, OperandId right, SourceSpan span) =>
+        unsignedShift ? UnsignedShiftRight(left, right, span) : Promoted(mode, op, left, right, span);
+
+    private OperandId UnsignedShiftRight(OperandId value, OperandId count, SourceSpan span)
+    {
+        TypeId type = OperandType(value);
+        TypeKind? unsigned = _module.Types[type.Index].Kind switch
+        {
+            TypeKind.I8 => TypeKind.U8,
+            TypeKind.I16 => TypeKind.U16,
+            TypeKind.I32 => TypeKind.U32,
+            TypeKind.I64 => TypeKind.U64,
+            TypeKind.I128 => TypeKind.U128,
+            TypeKind.ISize => TypeKind.USize,
+            _ => null,
+        };
+        if (unsigned is null)
+        {
+            return Emit(type, _f.Binop(BinOp.Shr, ArithMode.Wrap, value, count), span);
+        }
+
+        TypeId bits = _builder.Primitive(unsigned.Value);
+        OperandId shifted = Emit(bits, _f.Binop(BinOp.Shr, ArithMode.Wrap, Converted(value, bits, ArithMode.Wrap, span), count), span);
+        return Converted(shifted, type, ArithMode.Wrap, span);
     }
 
     private bool IsPromoted(TypeId type) => _module.Types[type.Index].Kind is TypeKind.I8 or TypeKind.U8 or TypeKind.I16 or TypeKind.U16;
@@ -2514,8 +2547,10 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
                 : ReceiverAddress(instance!, kind != RefKind.Ref, span));
         }
 
+        var evaluated = new List<(int Ordinal, List<OperandId> Values)>();
         foreach (IArgumentOperation argument in callArguments)
         {
+            int ordinal = argument.Parameter?.Ordinal ?? evaluated.Count;
             if (target.IsVararg && argument.Value is { Kind: OperationKind.None, Syntax: InvocationExpressionSyntax arglist } && arglist.Expression.IsKind(SyntaxKind.ArgListExpression))
             {
                 evaluated.Add((ordinal, [.. argument.Value.ChildOperations.Select(extra => Snapshot(LowerValue(extra), span))]));
@@ -2524,6 +2559,8 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
 
             evaluated.Add((ordinal, [LowerArgument(argument, span)]));
         }
+
+        arguments.AddRange(evaluated.OrderBy(item => item.Ordinal).SelectMany(item => item.Values));
 
         FunctionId callee = frontend.Declare(target);
         FunctionDecl declaration = _module.Functions[callee.Index];
@@ -2543,10 +2580,8 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
         return Emit(returnType, call, span);
     }
 
-        var evaluated = new List<(int Ordinal, List<OperandId> Values)>();
     private OperandId? LowerImportedCall(IMethodSymbol target, FunctionId callee, FunctionDecl declaration, List<OperandId> arguments, SourceSpan span)
     {
-            int ordinal = argument.Parameter?.Ordinal ?? evaluated.Count;
         for (int i = 0; i < arguments.Count && i < declaration.Params.Count; i++)
         {
             arguments[i] = Reconciled(arguments[i], _module.Params[declaration.Params.Start + i].Type, span);
@@ -2560,8 +2595,6 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
         }
 
         return Reconciled(Emit(declaration.Return, call, span), CallReturnType(target), span);
-        arguments.AddRange(evaluated.OrderBy(item => item.Ordinal).SelectMany(item => item.Values));
-
     }
 
     private List<TypeId> TypeArguments(IMethodSymbol target)
@@ -2743,6 +2776,17 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
         argument.ArgumentKind == ArgumentKind.DefaultValue
         && argument.Parameter!.GetAttributes().Any(attribute => attribute.AttributeClass?.ToDisplayString() == CallerFilePathType);
 
+    private List<OperandId> LowerArguments(IEnumerable<IArgumentOperation> source, SourceSpan span)
+    {
+        var evaluated = new List<(int Ordinal, OperandId Value)>();
+        foreach (IArgumentOperation argument in source)
+        {
+            evaluated.Add((argument.Parameter?.Ordinal ?? evaluated.Count, LowerArgument(argument, span)));
+        }
+
+        return [.. evaluated.OrderBy(item => item.Ordinal).Select(item => item.Value)];
+    }
+
     private OperandId LowerArgument(IArgumentOperation argument, SourceSpan span)
     {
         if (IsCallerFilePath(argument))
@@ -2776,17 +2820,6 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
         if (name is "Zero")
         {
             return Constant(0);
-    private List<OperandId> LowerArguments(IEnumerable<IArgumentOperation> source, SourceSpan span)
-    {
-        var evaluated = new List<(int Ordinal, OperandId Value)>();
-        foreach (IArgumentOperation argument in source)
-        {
-            evaluated.Add((argument.Parameter?.Ordinal ?? evaluated.Count, LowerArgument(argument, span)));
-        }
-
-        return [.. evaluated.OrderBy(item => item.Ordinal).Select(item => item.Value)];
-    }
-
         }
 
         if (name is "One")
