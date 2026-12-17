@@ -14,6 +14,9 @@ const shutdownRequest = 2;
 const firstFeatureRequest = 3;
 const sourceSelector = { scheme: "file", pattern: "**/*.cs" };
 const completionTrigger = ".";
+const signatureTriggers = ["(", ","];
+const signatureRetriggers = [","];
+const signatureParameterLabelPair = 2;
 const invokedTrigger = 1;
 const characterTrigger = 2;
 const protocolKindBase = 1;
@@ -46,19 +49,19 @@ function start(context) {
     }
   };
   const notify = (method, params) => send({ method, params });
-  const request = (method, params) =>
-    new Promise((resolve) => {
+  const request = (method, params, refusable) =>
+    new Promise((resolve, reject) => {
       if (!running) {
         resolve(null);
         return;
       }
 
       const id = nextRequest++;
-      pending.set(id, resolve);
+      pending.set(id, { resolve, reject: refusable ? reject : undefined });
       send({ id, method, params });
     });
   const settleAll = () => {
-    pending.forEach((resolve) => resolve(null));
+    pending.forEach((entry) => entry.resolve(null));
     pending.clear();
   };
   const identified = (document) => ({ uri: document.uri.toString(), version: document.version });
@@ -74,7 +77,13 @@ function start(context) {
       notify("initialized", {});
       vscode.workspace.textDocuments.forEach(opened);
     } else if (pending.has(message.id)) {
-      pending.get(message.id)(message.error ? null : (message.result ?? null));
+      const entry = pending.get(message.id);
+      if (message.error && entry.reject) {
+        entry.reject(new Error(message.error.message));
+      } else {
+        entry.resolve(message.error ? null : (message.result ?? null));
+      }
+
       pending.delete(message.id);
     } else if (message.method === "textDocument/publishDiagnostics") {
       diagnostics.set(vscode.Uri.parse(message.params.uri), message.params.diagnostics.map(translated));
@@ -97,6 +106,16 @@ function start(context) {
     output,
     vscode.languages.registerCompletionItemProvider(sourceSelector, completionProvider(request), completionTrigger),
     vscode.languages.registerHoverProvider(sourceSelector, hoverProvider(request)),
+    vscode.languages.registerSignatureHelpProvider(
+      sourceSelector,
+      signatureHelpProvider(request),
+      { triggerCharacters: signatureTriggers, retriggerCharacters: signatureRetriggers },
+    ),
+    vscode.languages.registerDefinitionProvider(sourceSelector, definitionProvider(request, "textDocument/definition")),
+    vscode.languages.registerTypeDefinitionProvider(sourceSelector, definitionProvider(request, "textDocument/typeDefinition")),
+    vscode.languages.registerReferenceProvider(sourceSelector, referenceProvider(request)),
+    vscode.languages.registerDocumentHighlightProvider(sourceSelector, highlightProvider(request)),
+    vscode.languages.registerRenameProvider(sourceSelector, renameProvider(request)),
     vscode.workspace.onDidOpenTextDocument(opened),
     vscode.workspace.onDidChangeTextDocument((change) => {
       if (isSource(change.document) && change.contentChanges.length > 0) {
@@ -183,6 +202,95 @@ function hoverProvider(request) {
       }
 
       return new vscode.Hover(markdownOf(result.contents), result.range ? rangeOf(result.range) : undefined);
+    },
+  };
+}
+
+function positionParams(document, position) {
+  return { textDocument: { uri: document.uri.toString() }, position: { line: position.line, character: position.character } };
+}
+
+function locationOf(entry) {
+  return new vscode.Location(vscode.Uri.parse(entry.uri), rangeOf(entry.range));
+}
+
+function signatureHelpProvider(request) {
+  return {
+    async provideSignatureHelp(document, position, token, context) {
+      const result = await request("textDocument/signatureHelp", {
+        ...positionParams(document, position),
+        context: { triggerCharacter: context.triggerCharacter },
+      });
+      if (!result) {
+        return undefined;
+      }
+
+      const help = new vscode.SignatureHelp();
+      help.activeSignature = result.activeSignature;
+      help.activeParameter = result.activeParameter;
+      help.signatures = result.signatures.map((entry) => {
+        const signature = new vscode.SignatureInformation(entry.label, entry.documentation && markdownOf(entry.documentation));
+        signature.parameters = entry.parameters.map((parameter) => {
+          const label = parameter.label.length === signatureParameterLabelPair ? parameter.label : String(parameter.label);
+          return new vscode.ParameterInformation(label, parameter.documentation && markdownOf(parameter.documentation));
+        });
+        return signature;
+      });
+      return help;
+    },
+  };
+}
+
+function definitionProvider(request, method) {
+  return {
+    async provideDefinition(document, position) {
+      const result = await request(method, positionParams(document, position));
+      return result ? result.map(locationOf) : undefined;
+    },
+    async provideTypeDefinition(document, position) {
+      const result = await request(method, positionParams(document, position));
+      return result ? result.map(locationOf) : undefined;
+    },
+  };
+}
+
+function referenceProvider(request) {
+  return {
+    async provideReferences(document, position, context) {
+      const result = await request("textDocument/references", {
+        ...positionParams(document, position),
+        context: { includeDeclaration: context.includeDeclaration },
+      });
+      return result ? result.map(locationOf) : undefined;
+    },
+  };
+}
+
+function highlightProvider(request) {
+  return {
+    async provideDocumentHighlights(document, position) {
+      const result = await request("textDocument/documentHighlight", positionParams(document, position));
+      return result ? result.map((entry) => new vscode.DocumentHighlight(rangeOf(entry.range), entry.kind)) : undefined;
+    },
+  };
+}
+
+function renameProvider(request) {
+  return {
+    async prepareRename(document, position) {
+      const result = await request("textDocument/prepareRename", positionParams(document, position), true);
+      return result ? { range: rangeOf(result.range), placeholder: result.placeholder } : undefined;
+    },
+    async provideRenameEdits(document, position, newName) {
+      const result = await request("textDocument/rename", { ...positionParams(document, position), newName }, true);
+      const edit = new vscode.WorkspaceEdit();
+      for (const [uri, edits] of Object.entries(result ? result.changes : {})) {
+        for (const change of edits) {
+          edit.replace(vscode.Uri.parse(uri), rangeOf(change.range), change.newText);
+        }
+      }
+
+      return edit;
     },
   };
 }
