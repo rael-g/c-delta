@@ -35,6 +35,13 @@ internal sealed class EditorServer(Stream input, Stream output)
             {
                 Handle(method, id, parameters);
             }
+            catch (RequestRefusedException refusal)
+            {
+                if (id is not null)
+                {
+                    _channel.Write(new JsonObject { ["id"] = id, ["error"] = new JsonObject { ["code"] = RefusalCode.Refused, ["message"] = refusal.Message } });
+                }
+            }
             catch (Exception exception) when (exception is not OutOfMemoryException)
             {
                 Console.Error.WriteLine(exception);
@@ -74,6 +81,27 @@ internal sealed class EditorServer(Stream input, Stream output)
                 break;
             case "textDocument/hover":
                 Reply(id, HoverHandler.Hover(Find(parameters!), parameters!));
+                break;
+            case "textDocument/signatureHelp":
+                Reply(id, SignatureHelpHandler.Help(Find(parameters!), parameters!));
+                break;
+            case "textDocument/definition":
+                Reply(id, NavigationHandler.Definition(Find(parameters!), parameters!));
+                break;
+            case "textDocument/typeDefinition":
+                Reply(id, NavigationHandler.TypeDefinition(Find(parameters!), parameters!));
+                break;
+            case "textDocument/references":
+                Reply(id, NavigationHandler.References(Find(parameters!), parameters!));
+                break;
+            case "textDocument/documentHighlight":
+                Reply(id, NavigationHandler.Highlights(Find(parameters!), parameters!));
+                break;
+            case "textDocument/prepareRename":
+                Reply(id, RenameHandler.Prepare(Find(parameters!), parameters!));
+                break;
+            case "textDocument/rename":
+                Reply(id, RenameHandler.Rename(Find(parameters!), parameters!));
                 break;
             default:
                 if (id is not null)

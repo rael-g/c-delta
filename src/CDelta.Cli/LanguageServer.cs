@@ -7,6 +7,9 @@ namespace CDelta.Cli;
 internal sealed class LanguageServer(IProcessRunner runner, Stream input, Stream output)
 {
     private const string CompletionTrigger = ".";
+    private const string SignatureTrigger = "(";
+    private const string SignatureRetrigger = ",";
+    private const int RequestRefused = -32803;
     private const int FullSynchronization = 1;
     private const int UnknownMethod = -32601;
     private const string Source = "cdc";
@@ -35,6 +38,15 @@ internal sealed class LanguageServer(IProcessRunner runner, Stream input, Stream
                             ["textDocumentSync"] = new JsonObject { ["openClose"] = true, ["change"] = FullSynchronization, ["save"] = true },
                             ["completionProvider"] = new JsonObject { ["triggerCharacters"] = new JsonArray(CompletionTrigger), ["resolveProvider"] = true },
                             ["hoverProvider"] = true,
+                            ["signatureHelpProvider"] = new JsonObject
+                            {
+                                ["triggerCharacters"] = new JsonArray(SignatureTrigger, SignatureRetrigger),
+                            },
+                            ["definitionProvider"] = true,
+                            ["typeDefinitionProvider"] = true,
+                            ["referencesProvider"] = true,
+                            ["documentHighlightProvider"] = true,
+                            ["renameProvider"] = new JsonObject { ["prepareProvider"] = true },
                         },
                         ["serverInfo"] = new JsonObject { ["name"] = Source },
                     });
@@ -46,8 +58,22 @@ internal sealed class LanguageServer(IProcessRunner runner, Stream input, Stream
                 case "exit":
                     _editor.Dispose();
                     return _shutDown ? 0 : 1;
-                case "textDocument/completion" or "textDocument/hover":
-                    Reply(id, Forward(method, parameters!));
+                case "textDocument/completion" or "textDocument/hover" or "textDocument/signatureHelp"
+                    or "textDocument/definition" or "textDocument/typeDefinition" or "textDocument/references"
+                    or "textDocument/documentHighlight":
+                    Reply(id, Forward(method, parameters!, out _));
+                    break;
+                case "textDocument/prepareRename" or "textDocument/rename":
+                    JsonNode? renamed = Forward(method, parameters!, out string? refusal);
+                    if (refusal is null)
+                    {
+                        Reply(id, renamed);
+                    }
+                    else
+                    {
+                        _channel.Write(new JsonObject { ["id"] = id, ["error"] = new JsonObject { ["code"] = RequestRefused, ["message"] = refusal } });
+                    }
+
                     break;
                 case "completionItem/resolve":
                     Reply(id, _editor.Request(method, parameters) ?? parameters!.DeepClone());
@@ -80,8 +106,9 @@ internal sealed class LanguageServer(IProcessRunner runner, Stream input, Stream
         return 1;
     }
 
-    private JsonNode? Forward(string method, JsonNode parameters)
+    private JsonNode? Forward(string method, JsonNode parameters, out string? refusal)
     {
+        refusal = null;
         string document = PathOf(parameters);
         string? owner = ProjectCheck.ProjectOf(document);
         if (owner is not null && !ProjectCheck.IsCDelta(owner))
@@ -99,7 +126,7 @@ internal sealed class LanguageServer(IProcessRunner runner, Stream input, Stream
 
         JsonNode request = parameters.DeepClone();
         request["workspace"] = key;
-        return _editor.Request(method, request);
+        return _editor.Request(method, request, out refusal);
     }
 
     private static string PathOf(JsonNode parameters) => new Uri(parameters["textDocument"]!["uri"]!.GetValue<string>()).LocalPath;

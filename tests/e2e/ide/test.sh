@@ -122,6 +122,45 @@ ask 14 textDocument/hover Probe $((${#before} + 10))
 has 14 'Console.WriteLine()'
 has 14 'Writes a newline to standard output'
 
+edit_loose Probe "${before}Console.WriteLine(${after}"
+ask 20 textDocument/signatureHelp Probe $((${#before} + 18))
+has 20 '"label":"void Console.WriteLine()"'
+has 20 '"label":"void Console.WriteLine(ReadOnlySpan<byte> value)"'
+
+list_before='using Std; static class Probe { static int Twice(int value) => value; static void Main() { var list = new List<int>(); '
+list_source="${list_before}list.Add(1); Twice(1); Twice(2); int top = Math.Max(1, 2); } }"
+edit_loose Probe "$list_source"
+ask 21 textDocument/definition Probe $((${#list_before} + 8))
+has 21 '"uri":"file://[^"]*/lib/std/Collections/List.cs"'
+has 21 '"range":{"start":{"line":37,'
+
+twice=$((${#list_before} + 18))
+ask 22 textDocument/definition Probe $twice
+has 22 "\"uri\":\"file://$work/plain/Probe.cs\""
+has 22 '"start":{"line":0,"character":43}'
+
+send "{\"jsonrpc\":\"2.0\",\"id\":23,\"method\":\"textDocument/references\",\"params\":{\"textDocument\":{\"uri\":\"file://$work/plain/Probe.cs\"},\"position\":{\"line\":0,\"character\":$twice},\"context\":{\"includeDeclaration\":true}}}"
+await '"id":23,' 1
+test "$(reply 23 | grep -o 'Probe.cs' | wc -l)" -eq 3 || { reply 23; exit 1; }
+
+ask 24 textDocument/definition Probe $((${#list_before} + 51))
+has 24 '"result":\[\]'
+
+ask 25 textDocument/documentHighlight Probe $twice
+test "$(reply 25 | grep -o '"range"' | wc -l)" -eq 3 || { reply 25; exit 1; }
+
+rename() {
+    send "{\"jsonrpc\":\"2.0\",\"id\":$1,\"method\":\"textDocument/rename\",\"params\":{\"textDocument\":{\"uri\":\"file://$work/plain/Probe.cs\"},\"position\":{\"line\":0,\"character\":$2},\"newName\":\"$3\"}}"
+    await "\"id\":$1," 1
+}
+
+rename 26 $twice Double
+test "$(reply 26 | grep -o '"newText"' | wc -l)" -eq 3 || { reply 26; exit 1; }
+rename 27 $((${#list_before} + 8)) Append
+has 27 '"error":{"code":-32803,"message":"[^"]*outside this package'
+rename 28 $((${#list_before} + 51)) Largest
+has 28 '"error":{"code":-32803'
+
 edit_loose Probe "static class Probe { static void M(CDelta.IAllocator allocator) { } }"
 ask 16 textDocument/hover Probe 45
 has 16 'allocation failure is an error value'

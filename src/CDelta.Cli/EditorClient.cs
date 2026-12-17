@@ -9,6 +9,7 @@ internal sealed class EditorClient : IDisposable
 {
     internal const string ProgramName = "cdelta-editor";
     internal const string OverrideVariable = "CDELTA_EDITOR";
+    private const int RefusedCode = CDelta.Editor.Protocol.RefusalCode.Refused;
     private const int MaxStarts = 3;
     private const int ReplyTimeoutMilliseconds = 30000;
     private const int ExitTimeoutMilliseconds = 3000;
@@ -59,8 +60,12 @@ internal sealed class EditorClient : IDisposable
         return null;
     }
 
-    public JsonNode? Request(string method, JsonNode? parameters)
+    public JsonNode? Request(string method, JsonNode? parameters) => Request(method, parameters, out _);
+
+    /// <summary>Asks the program; a refusal it states on purpose comes back as its message.</summary>
+    public JsonNode? Request(string method, JsonNode? parameters, out string? refusal)
     {
+        refusal = null;
         if (!Ensure())
         {
             return null;
@@ -85,6 +90,12 @@ internal sealed class EditorClient : IDisposable
 
                 if (message["error"] is { } error)
                 {
+                    if (error["code"]?.GetValue<int>() == RefusedCode)
+                    {
+                        refusal = error["message"]?.GetValue<string>();
+                        return null;
+                    }
+
                     _log($"{ProgramName} failed {method}: {error["message"]}");
                     return null;
                 }
@@ -165,7 +176,7 @@ internal sealed class EditorClient : IDisposable
         if (Locate(_environment, _baseDirectory) is not { } located)
         {
             _starts = MaxStarts;
-            _log($"{ProgramName} was not found; completion and hover are off");
+            _log($"{ProgramName} was not found; the editor services are off");
             return false;
         }
 
