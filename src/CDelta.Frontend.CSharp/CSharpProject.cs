@@ -81,7 +81,7 @@ public sealed class CSharpProject
         return
         [
             .. all
-                .Where(d => d.Severity >= DiagnosticSeverity.Warning && !d.IsSuppressed && ImpliedConstructorFilter.Reports(compilation, d))
+                .Where(d => d.Severity >= DiagnosticSeverity.Warning && !d.IsSuppressed && StoredArrayDiagnostics.Reports(compilation, d))
                 .OrderBy(d => d.Location.GetLineSpan().Path, StringComparer.Ordinal)
                 .ThenBy(d => d.Location.SourceSpan.Start)
                 .ThenBy(d => d.Id, StringComparer.Ordinal),
