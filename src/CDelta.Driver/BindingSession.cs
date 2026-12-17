@@ -9,10 +9,16 @@ namespace CDelta.Driver;
 public sealed class BindingSession
 {
     private readonly Dictionary<string, Bound> _projects = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, BindingInputs> _inputs = new(StringComparer.Ordinal);
 
     private sealed record Bound(CSharpProject Project, string Shape, Dictionary<string, string> Texts);
 
+    public const string CheckedRole = "checked";
+
     public int Created { get; private set; }
+
+    /// <summary>The inputs of the last binding of a role, or null when the role was never bound.</summary>
+    public BindingInputs? Inputs(string role) => _inputs.GetValueOrDefault(role);
 
     internal CSharpFrontend Bind(
         string role,
@@ -41,6 +47,7 @@ public sealed class BindingSession
         }
 
         _projects[key] = known with { Texts = texts };
+        _inputs[role] = new BindingInputs(corelib, package, symbols, sources, dependencies);
         return known.Project.Bind(diagnostics);
     }
 }

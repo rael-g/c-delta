@@ -29,7 +29,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
     private const string SharedKind = "Shared";
     private const string ReferenceDirectory = "ref";
     private const string EmbeddedListExtension = ".embeds";
-    private const string CheckedRole = "checked";
+    private const string CheckedRole = BindingSession.CheckedRole;
 
     private readonly List<string> _generated = [];
     private readonly List<string> _tests = [];
