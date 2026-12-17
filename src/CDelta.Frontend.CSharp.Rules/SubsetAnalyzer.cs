@@ -43,7 +43,6 @@ public sealed class SubsetAnalyzer : DiagnosticAnalyzer
         new StringConcatenationRule(),
         new DirectiveRule(),
         new DeconstructRule(),
-        new FieldVisibilityRule(),
         new KindRule(DiagnosticCode.CD1026, SyntaxKind.AsExpression),
         new TypedReferenceRule(),
         new ParamsArrayRule(),
