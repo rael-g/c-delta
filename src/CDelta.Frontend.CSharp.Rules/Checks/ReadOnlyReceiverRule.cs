@@ -72,7 +72,7 @@ internal sealed class ReadOnlyReceiverRule : SubsetRule
                 case IFieldReferenceOperation { Instance: { Type.TypeKind: TypeKind.Struct } instance }:
                     receiver = instance;
                     break;
-                case IInstanceReferenceOperation { Type.TypeKind: TypeKind.Struct }:
+                case IInstanceReferenceOperation { ReferenceKind: InstanceReferenceKind.ContainingTypeInstance, Type.TypeKind: TypeKind.Struct }:
                     return IsReadOnlyThis(containing);
                 case IParameterReferenceOperation parameter:
                     return parameter.Parameter.RefKind is RefKind.In or RefKind.RefReadOnlyParameter;
