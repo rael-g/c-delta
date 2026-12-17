@@ -119,7 +119,12 @@ bounds check, its `Length` is the constant `N`, and it converts to `Span<T>`, or
 `ReadOnlySpan<T>` where the struct is read-only, a span of the elements in place. Copying the
 struct copies the elements.
 Assigning the field itself is `CD2014`; its elements are assigned one by one or with
-`CopyTo`. A struct whose only field initializers are such arrays needs no declared constructor.
+`Mem.Copy`. Where the struct is read-only, in a `readonly` member, through `in` or a `readonly`
+field, its elements are read-only too, and a write to one is `CD2015`. A struct whose only field
+initializers are such arrays needs no declared constructor, and its address and size are taken as
+those of any struct. It does not satisfy `where T : unmanaged`, a constraint Roslyn checks with the
+array as a reference.
+A `static readonly` array is initialized with a collection expression or with `new T[N]`, zeroed.
 A method returning `T[]` runs only at compile time, for a `static readonly` initializer, where the
 array it returns becomes static data; a call at run time is `CD4020`.
 

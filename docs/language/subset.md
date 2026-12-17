@@ -187,9 +187,16 @@ including the std, cannot declare them.
 
 Discards (`_ = expr;`) are the way to say a value is deliberately unused.
 
-A Roslyn diagnostic that CΔ decides otherwise at some sites is not suppressed site by site, since
-the IDE runs no code of CΔ's: it is in the table below, off in the compiler and in the IDE through
-`NoWarn`, and a rule of the compiler reports it where CΔ means it.
+A Roslyn diagnostic that CΔ decides otherwise at some sites is off through `NoWarn` and a rule of
+the compiler reports it where CΔ means it, as in the table below; the diagnostics that follow from
+an array field (D316) are the exception, dropped only for those structs, since they hold at every
+other site.
+
+| Diagnostic | Not reported for |
+|---|---|
+| CS8983 | a struct whose only field initializers are array fields |
+| CS8500 | a struct that is managed to Roslyn only because of its array fields |
+| CS0649 | an array field, which its initializer fills |
 
 ## Roslyn warnings that are suppressed
 
