@@ -151,7 +151,7 @@ Ordinary C#. The Roslyn object model is used as Roslyn intends.
 
 ## Parallelism
 
-Everything runs on one thread until the [build speed arc](../roadmap.md#build-speed). The
+Everything runs on one thread until the [performance arc](../roadmap.md#performance). The
 parallelism of [architecture.md](architecture.md#parallelism) is a later optimization, which
 determinism already allows. Tests are not the compiler: [CI](#ci) runs independent builds side by
 side, each on one thread.

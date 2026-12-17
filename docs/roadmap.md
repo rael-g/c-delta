@@ -444,24 +444,42 @@ Accepted when: the `test` end to end case runs a theory, an expected panic and a
 executable; the C library of a `Test` reference is absent from a non-test build; VS Code lists and
 runs a test.
 
-### Build speed
+### Performance
 
-Measured before it is optimized (D158).
+Measured before it is optimized (D158), on every front a user or a contributor waits on or pays for
+(D318). Every measure is recorded in CI on the same machine class, kept as a history, and a
+regression beyond its budget fails the build.
 
-- A benchmark corpus of real samples and of generated stress programs that grow along one axis
-  each: modules, functions, generic instances, imported headers, comptime work. Timings and memory
-  of every phase are recorded in CI, and a regression beyond its budget fails the build.
-- A compiler server, `cdc watch`, that keeps Roslyn, the imports and the core's state warm.
-- The generated C split by module, with object files cached by the SHA-256 of their C.
-- The parallelism of [compiler/architecture.md](compiler/architecture.md#parallelism), over the
-  `Std.Threading` of the BCL parity arc.
-- The `tcc` provider for `Debug` builds (D108).
-- The comptime interpreter's execution form for every statement kind, decoded once per build, with
-  frames from a stack of bytes and scalar locals in slots
+- Measurement: a benchmark corpus of real samples and of generated stress programs that grow along
+  one axis each (modules, functions, generic instances, imported headers, comptime work, file
+  size); `cdc --time` and memory per phase; a harness that runs each measure several times and
+  reports the median and the spread; the budgets in a committed file, changed only by a commit
+  that says why.
+- Building `cdc`: the time of a clean and of an incremental build of the compiler, the size of the
+  published `cdc`, `cdelta-roslyn` and `cdelta-editor`, and the startup time of `cdc`.
+- Building with `cdc`: a compiler server, `cdc watch`, that keeps Roslyn, the imports and the core's
+  state warm; the generated C split by module, with object files cached by the SHA-256 of their C;
+  the parallelism of [compiler/architecture.md](compiler/architecture.md#parallelism), over the
+  `Std.Threading` of the BCL parity arc; the `tcc` provider for `Debug` builds (D108); the comptime
+  interpreter's execution form for every statement kind, decoded once per build, with frames from
+  a stack of bytes and scalar locals in slots
   ([compiler/core-passes.md](compiler/core-passes.md#2a-comptime-interpreter), D265).
+- The output: the size of executables and libraries in every mode, by section and by origin (the
+  program, the std, generic instances, panic messages, formatting); the time and memory of the
+  programs of the corpus against the same programs written in C, and the std's collections,
+  allocators, text and formatting under their own benchmarks.
+- The editor: the latency of diagnostics, completion and hover after an edit, and the memory of
+  `cdc lsp` and `cdelta-editor` on the largest stress program.
+- The repository: the time of `eng/check.sh`, of `eng/ci.sh` and of the hosted CI, and of each test
+  suite, with the slowest cases listed so each is made faster or justified.
+- Stress: programs at the limits (a function of tens of thousands of statements, generics nested
+  deep, thousands of packages, headers the size of a platform's), run until they fail or finish,
+  each failure ended as a fix or a documented limit.
 
 Accepted when: a one-line change to a sample of a few thousand lines rebuilds and runs in Debug in
-under one second on the CI machine; every stress program stays within its budget.
+under one second on the CI machine; every measure has a budget and stays within it; the outputs of
+the corpus are within a stated factor of their C versions in time and size; and every stress program
+finishes or fails with a diagnostic naming the limit.
 
 ### Toolchains
 

@@ -1568,6 +1568,13 @@ Fields take `public`, `internal`, `private` and `file` like any member, with `pr
 its projection are unchanged; visibility only limits which CΔ code names a field. A field that is
 not part of its type's contract is `private`, or `internal` when other types of its package use it.
 
+**D318. Performance is one arc over every front, measured before it is optimized.** The arc of
+build speed covered only how fast `cdc` compiles, while users and contributors also wait on the
+compiler's own build, the editor, the tests and CI, and pay for the size and speed of what `cdc`
+produces. One arc measures all of them with one harness and one history, gives each measure a
+budget that CI enforces, adds stress programs that run each limit until it breaks, and only then
+optimizes, so a change that makes one front faster cannot silently make another slower.
+
 ## Process
 
 **D289. The design of a milestone is reviewed before its work starts.** Before work starts on a
