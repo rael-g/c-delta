@@ -24,6 +24,11 @@ const protocolKindBase = 1;
 const typingFirstTrigger = "}";
 const typingMoreTriggers = [";", "\n"];
 const quickFixKind = "quickfix";
+const logMessageMethod = "window/logMessage";
+const devkitId = "cdelta.cdelta-devkit";
+const startDebuggingCommand = "cdelta.startDebugging";
+const lensCommands = ["cdelta.run", "cdelta.test"];
+const debugLensCommands = ["cdelta.debug", "cdelta.debugTest"];
 
 let server;
 
@@ -89,6 +94,8 @@ function start(context) {
       }
 
       pending.delete(message.id);
+    } else if (message.method === logMessageMethod) {
+      output.appendLine(message.params.message);
     } else if (message.method === "textDocument/publishDiagnostics") {
       diagnostics.set(vscode.Uri.parse(message.params.uri), message.params.diagnostics.map(translated));
     }
@@ -123,6 +130,9 @@ function start(context) {
     vscode.languages.registerDocumentFormattingEditProvider(sourceSelector, formattingProvider(request)),
     vscode.languages.registerDocumentRangeFormattingEditProvider(sourceSelector, rangeFormattingProvider(request)),
     vscode.languages.registerOnTypeFormattingEditProvider(sourceSelector, typingProvider(request), typingFirstTrigger, ...typingMoreTriggers),
+    vscode.languages.registerCodeLensProvider(sourceSelector, codeLensProvider(request)),
+    ...lensCommands.map((command) => vscode.commands.registerCommand(command, (...args) => execute(request, output, command, args))),
+    ...debugLensCommands.map((command) => vscode.commands.registerCommand(command, (...args) => debug(request, command, args))),
     vscode.languages.registerCodeActionsProvider(sourceSelector, codeActionProvider(request), {
       providedCodeActionKinds: [vscode.CodeActionKind.QuickFix, vscode.CodeActionKind.Refactor],
     }),
@@ -384,6 +394,39 @@ function codeActionProvider(request) {
       return action;
     },
   };
+}
+
+function codeLensProvider(request) {
+  return {
+    async provideCodeLenses(document) {
+      const result = await request("textDocument/codeLens", { textDocument: { uri: document.uri.toString() } });
+      return (result ?? []).map((entry) => new vscode.CodeLens(rangeOf(entry.range), {
+        title: entry.command.title,
+        command: entry.command.command,
+        arguments: entry.command.arguments,
+      }));
+    },
+  };
+}
+
+async function execute(request, output, command, args) {
+  output.show(true);
+  const result = await request("workspace/executeCommand", { command, arguments: args }, true);
+  if (result && typeof result.exitCode === "number") {
+    output.appendLine(`${command} exited with code ${result.exitCode}`);
+  }
+}
+
+async function debug(request, command, args) {
+  if (!vscode.extensions.getExtension(devkitId)) {
+    vscode.window.showErrorMessage(`Debugging needs the CΔ Devkit extension (${devkitId}).`);
+    return;
+  }
+
+  const result = await request("workspace/executeCommand", { command, arguments: args }, true);
+  if (result && result.debug) {
+    await vscode.commands.executeCommand(startDebuggingCommand, result.debug);
+  }
 }
 
 function translated(item) {
