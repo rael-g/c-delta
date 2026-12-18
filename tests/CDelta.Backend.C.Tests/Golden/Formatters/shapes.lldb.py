@@ -33,7 +33,10 @@ def _show(valobj):
     if summary is not None:
         return summary
     value = valobj.GetValue()
-    return value if value is not None else '{...}'
+    if value is not None:
+        return value
+    fields = ['%s = %s' % (child.GetName(), _show(child)) for child in valobj]
+    return '{' + ', '.join(fields) + '}'
 
 
 def string_summary(valobj, internal_dict):

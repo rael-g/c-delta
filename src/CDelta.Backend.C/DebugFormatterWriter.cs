@@ -207,58 +207,61 @@ internal sealed class DebugFormatterWriter
             return text + '...' if length > shown else text
 
 
-        class StringPrinter:
+        class Printer:
             def __init__(self, value):
                 self.value = value
 
             def to_string(self):
+                try:
+                    return self.render()
+                except gdb.error:
+                    return '<unreadable>'
+
+
+        class StringPrinter(Printer):
+            def render(self):
                 return _text(self.value)
 
             def display_hint(self):
                 return 'string'
 
 
-        class SlicePrinter:
-            def __init__(self, value):
-                self.value = value
-
-            def to_string(self):
+        class SlicePrinter(Printer):
+            def render(self):
                 return 'len %d' % int(self.value['len'])
 
             def children(self):
-                for index in range(min(int(self.value['len']), MAX_ELEMENTS)):
-                    yield '[%d]' % index, self.value['ptr'][index]
+                try:
+                    count = min(int(self.value['len']), MAX_ELEMENTS)
+                    pointer = self.value['ptr']
+                    if count > 0:
+                        gdb.selected_inferior().read_memory(int(pointer), count * pointer.type.target().sizeof)
+                except gdb.error:
+                    return
+                for index in range(count):
+                    yield '[%d]' % index, pointer[index]
 
             def display_hint(self):
                 return 'array'
 
 
-        class OptionalPrinter:
-            def __init__(self, value):
-                self.value = value
-
-            def to_string(self):
+        class OptionalPrinter(Printer):
+            def render(self):
                 if not self.value['has']:
                     return 'None'
                 return str(self.value['value'])
 
 
-        class ResultPrinter:
-            def __init__(self, value):
-                self.value = value
-
-            def to_string(self):
+        class ResultPrinter(Printer):
+            def render(self):
                 code = int(self.value['err'])
                 if code == 0:
                     return 'Ok(%s)' % self.value['value']
                 return 'Err(%s)' % ERRORS.get(code, code)
 
 
-        class UnionPrinter:
-            def __init__(self, value):
-                self.value = value
-
-            def to_string(self):
+        class UnionPrinter(Printer):
+            def render(self):
                 tag = int(self.value['tag'])
                 members = UNIONS[self.value.type.unqualified().name]
                 if tag >= len(members):
@@ -266,11 +269,8 @@ internal sealed class DebugFormatterWriter
                 return '%s(%s)' % (members[tag], self.value['payload']['m%d' % tag])
 
 
-        class EnumPrinter:
-            def __init__(self, value):
-                self.value = value
-
-            def to_string(self):
+        class EnumPrinter(Printer):
+            def render(self):
                 name, cases = ENUMS[self.value.type.unqualified().name]
                 number = int(self.value)
                 return cases.get(number, '%s(%d)' % (name, number))
@@ -333,7 +333,10 @@ internal sealed class DebugFormatterWriter
             if summary is not None:
                 return summary
             value = valobj.GetValue()
-            return value if value is not None else '{...}'
+            if value is not None:
+                return value
+            fields = ['%s = %s' % (child.GetName(), _show(child)) for child in valobj]
+            return '{' + ', '.join(fields) + '}'
 
 
         def string_summary(valobj, internal_dict):
