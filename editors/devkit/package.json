@@ -1,0 +1,134 @@
+{
+  "name": "cdelta-devkit",
+  "displayName": "CΔ Devkit",
+  "description": "Run, test and debug CΔ projects: the debug adapter of cdc dap and the Test view fed by cdc test.",
+  "version": "0.1.0",
+  "publisher": "cdelta",
+  "private": true,
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "extensionDependencies": [
+    "cdelta.cdelta"
+  ],
+  "main": "./extension.js",
+  "activationEvents": [
+    "workspaceContains:**/*.csproj",
+    "onDebugResolve:cdelta",
+    "onDebugDynamicConfigurations:cdelta"
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "command": "cdelta.runProject",
+        "title": "CΔ: Run Project"
+      },
+      {
+        "command": "cdelta.refreshTests",
+        "title": "CΔ: Refresh Tests"
+      }
+    ],
+    "breakpoints": [
+      {
+        "language": "cdelta"
+      }
+    ],
+    "debuggers": [
+      {
+        "type": "cdelta",
+        "label": "CΔ",
+        "languages": [
+          "cdelta"
+        ],
+        "configurationAttributes": {
+          "launch": {
+            "required": [
+              "program"
+            ],
+            "properties": {
+              "program": {
+                "type": "string",
+                "description": "A project file, a directory holding one, or a .csz file.",
+                "default": "${workspaceFolder}"
+              },
+              "test": {
+                "type": "string",
+                "description": "The full name of one test; the session debugs only that test."
+              },
+              "args": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "The arguments of the program; a test gets --run <test> in their place."
+              },
+              "cwd": {
+                "type": "string",
+                "description": "The working directory of the debuggee; the directory of the project by default."
+              },
+              "env": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "description": "Environment variables of the debuggee."
+              },
+              "stopOnEntry": {
+                "type": "boolean",
+                "description": "Stop at the start of the program.",
+                "default": false
+              },
+              "debugger": {
+                "type": "string",
+                "enum": [
+                  "lldb",
+                  "gdb"
+                ],
+                "description": "The native debugger whose adapter is used."
+              },
+              "initCommands": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "LLDB commands run after the formatters are loaded."
+              }
+            }
+          }
+        },
+        "initialConfigurations": [
+          {
+            "type": "cdelta",
+            "request": "launch",
+            "name": "CΔ: debug",
+            "program": "${workspaceFolder}"
+          }
+        ],
+        "configurationSnippets": [
+          {
+            "label": "CΔ: Launch a project",
+            "description": "Debug a CΔ project.",
+            "body": {
+              "type": "cdelta",
+              "request": "launch",
+              "name": "CΔ: debug",
+              "program": "^\"\\${workspaceFolder}\""
+            }
+          },
+          {
+            "label": "CΔ: Debug one test",
+            "description": "Debug a single test of a CΔ project.",
+            "body": {
+              "type": "cdelta",
+              "request": "launch",
+              "name": "CΔ: debug test",
+              "program": "^\"\\${workspaceFolder}\"",
+              "test": "${1:Namespace.Class.Method}"
+            }
+          }
+        ]
+      }
+    ]
+  }
+}
