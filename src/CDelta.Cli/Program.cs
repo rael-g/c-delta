@@ -107,6 +107,11 @@ internal static class Program
             return new LanguageServer(runner, Console.OpenStandardInput(), Console.OpenStandardOutput()).Run();
         }
 
+        if (args is ["dap"])
+        {
+            return DapCommand.Run(runner);
+        }
+
         if (args is ["recipe", var named])
         {
             return DependencyCommand.Recipe(runner, named, Directory.GetCurrentDirectory());

@@ -1,0 +1,20 @@
+using Std;
+
+namespace Sample;
+
+static class Pair
+{
+    [Test]
+    static void First()
+    {
+        string marker = "first";
+        Console.WriteLine(marker);
+    }
+
+    [Test]
+    static void Second()
+    {
+        string marker = "second";
+        Console.WriteLine(marker);
+    }
+}

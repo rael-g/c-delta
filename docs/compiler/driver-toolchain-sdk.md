@@ -13,6 +13,7 @@
 | `cdc generate [project]` | run the [compilation hooks](../language/comptime.md#compilation-hooks) of the project and write their sources to `obj/cdelta/generated/`; the SDK runs it in design-time builds |
 | `cdc project [project] --surface \| --check` | write the surface of every projected import of the project to its `<Namespace>.surface`, or fail when the surface the build projects differs ([../language/c-interop.md](../language/c-interop.md#projection)); with `--lang` and a domain manifest, write the projection for another language ([../kabic-migration.md](../kabic-migration.md#the-command)) |
 | `cdc lsp` | serve the diagnostics of CΔ to an editor over the Language Server Protocol on standard input and output, [below](#ide) |
+| `cdc dap` | serve a debugging session to an editor over the Debug Adapter Protocol on standard input and output: build in Debug, start the native debugger's adapter and relay it, [below](#ide) |
 | `cdc cimport [project]` | generate the import stubs only; the SDK runs it before every compile, including the IDE's design-time builds |
 | `cdc refasm [project] [-o file]` | write the Roslyn reference assembly of a package, for packing; by default `obj/cdelta/ref/<PackageName>.dll` |
 | `cdc fetch [project]` | download into the cache every `SourceReference` of the build whose hash is not there, verifying it; `cdc build` fetches what is missing too |
@@ -567,6 +568,58 @@ requests are served meanwhile. The two debug commands start nothing: the client 
 session of type `cdelta` whose launch configuration takes the members of `debug`, `program` and,
 for a test, `test`, as the members of the same names. The debug adapter that serves that session is
 `cdc dap`. A command with other arguments than these is answered with the error `-32602`.
+
+`cdc dap` (D312) is a Debug Adapter Protocol server on standard input and output, one session per
+process, so an editor configures one command for every target. It does not debug by itself: on
+`launch` it builds the program, starts the native debugger's own adapter and relays the session.
+It answers `initialize` itself, with `supportsConfigurationDoneRequest` and
+`supportsTerminateRequest`, because the adapter is chosen by the `launch` that follows; the
+capabilities of the adapter reach the client in a `capabilities` event once it is started.
+
+The arguments of `launch`:
+
+| argument | meaning |
+| --- | --- |
+| `program` | required: a project file, a directory holding one, or a `.csz` file |
+| `test` | the full name of one test, as `cdc test --list` prints it and the debug lens of the test gives it; the session debugs only that test |
+| `args` | the arguments of the program; a test gets `--run <test>` in their place |
+| `cwd` | the working directory of the debuggee, the directory of the project by default |
+| `env` | an object of environment variables of the debuggee |
+| `stopOnEntry` | stop at the start of the program (`stopOnEntry` of `lldb-dap`, `stopAtBeginningOfMainSubprogram` of GDB) |
+| `debugger` | `lldb` or `gdb`, to pick the adapter |
+| `initCommands` | LLDB commands run after the formatters are loaded; any other member is passed to the adapter |
+
+The build is `cdc build` in Debug, whatever `OptimizeMode` the project sets, for the host, into a
+temporary directory that is removed when the session ends. With `test` it is the build of
+`cdc test`, which holds the tests, and the debuggee is started with `--run <test>`, so only that
+test runs; a name the package does not have is an error. The diagnostics of a failed build are sent
+as `output` events of category `stderr` and come back as the error response to `launch`, with
+`success` false, the message `the build failed` and every diagnostic, one per line, in
+`body.error.format`.
+
+The adapter is `debugger` when given. Otherwise it is `lldb-dap` on macOS and Windows, and on
+Linux `lldb-dap` if found, else `gdb -i dap`. They are found on `PATH` as `lldb-dap`, then as
+`lldb-dap-<n>` from the newest version to 14, and `gdb`. When none is found, or the one asked for
+is not, the response to `launch` says what to install: LLDB, which ships `lldb-dap`, or GDB 14 or
+newer, which has the server.
+
+The formatters of the build ([backend-c.md](backend-c.md#debug-information)) are loaded before
+the program starts. For LLDB, `initCommands` begins with a `script` command that executes
+`<PackageName>.lldb.py` as the module `cdelta_formatters` and calls its `__lldb_init_module`;
+`command script import` cannot be used, because it refuses the dot of the file name. For GDB the
+adapter is started as `gdb -i dap -cd <directory> -iex "source <PackageName>.gdb.py" <program>`,
+so the symbols are there when the client sets its breakpoints, and the `launch` is sent to GDB
+when the client sends `configurationDone`, because GDB runs the program as soon as it launches.
+A build that wrote no formatters, with `DebugSymbols` false, loads none.
+
+The relay keeps each message as it came, in order, but for the `launch` it rewrote. Each side
+numbers the messages it receives in its own sequence, so those the server adds, the `output`
+events, the answers it gives and the `initialize` it sends the adapter with the arguments of the
+client's, fit in; `request_seq` is mapped back to the request that was answered, in both
+directions, requests of the adapter such as `runInTerminal` included. `disconnect` is relayed and
+the adapter, with the debuggee, is ended once it answers; `terminate` is relayed, and after its
+answer the adapter and the debuggee are ended and a `terminated` event is sent if the adapter did
+not send one. The end of standard input ends both at once. No process outlives the session.
 
 `samples/` includes a VS Code launch configuration for LLDB.
 

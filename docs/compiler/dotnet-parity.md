@@ -49,9 +49,10 @@ for something CΔ does not have is refused with the reason.
 
 ## Only in `cdc`
 
-`cdc lsp`, `cdc toolchain`, `cdc targets`, `cdc cimport`, `cdc refasm`, `cdc fetch`, `cdc recipe`,
-`cdc generate`, `cdc project`, `cdc ir`, `cdc symbolize`, `cdc fix`, `cdc cache` and `cdc cmake`
-have no `dotnet` command; [driver-toolchain-sdk.md](driver-toolchain-sdk.md) describes them.
+`cdc lsp`, `cdc dap`, `cdc toolchain`, `cdc targets`, `cdc cimport`, `cdc refasm`, `cdc fetch`,
+`cdc recipe`, `cdc generate`, `cdc project`, `cdc ir`, `cdc symbolize`, `cdc fix`, `cdc cache` and
+`cdc cmake` have no `dotnet` command; [driver-toolchain-sdk.md](driver-toolchain-sdk.md)
+describes them.
 
 ## Keeping it true
 

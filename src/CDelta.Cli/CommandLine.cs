@@ -29,6 +29,7 @@ internal sealed record CommandLine(
         + "       cdc project [project] --surface | --check\n"
         + "       cdc fmt [paths] [--check]\n"
         + "       cdc lsp\n"
+        + "       cdc dap\n"
         + "       cdc cimport [project]\n"
         + "       cdc refasm [project] [-o file]\n"
         + "       cdc fetch [project]\n"

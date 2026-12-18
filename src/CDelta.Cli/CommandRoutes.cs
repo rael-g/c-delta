@@ -26,7 +26,7 @@ internal static class CommandRoutes
     private static readonly HashSet<string> _own =
     [
         "build", "ir", "run", "cimport", "test", "init", "symbolize", "fetch", "refasm", "publish", "generate", "project",
-        "fmt", "format", "lsp", "recipe", "toolchain", "cache", "targets", "version", "add", "remove", "help", "pack", "clean", "restore",
+        "fmt", "format", "lsp", "dap", "recipe", "toolchain", "cache", "targets", "version", "add", "remove", "help", "pack", "clean", "restore",
     ];
 
     private static readonly HashSet<string> _wrapped = ["sln", "nuget", "tool", "msbuild"];
