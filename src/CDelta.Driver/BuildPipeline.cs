@@ -19,7 +19,6 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
     private const string NativeTarget = "native";
     private const string TestSymbol = "TEST";
     private const string PackagesDirectory = BuildPaths.PackagesDirectory;
-    private const string ObjectCacheDirectory = BuildPaths.ObjectCacheDirectory;
     private const string WindowsMarker = "-windows-";
     private const string MacosMarker = "-macos-";
     private const string DebugSymbolExtractor = "dsymutil";
@@ -468,8 +467,9 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
         string objects = Path.Combine(intermediate, "objects");
         Directory.CreateDirectory(objects);
         toolchain.MeetsMinimumVersion(out string toolchainVersion);
-        string objectCache = Path.Combine(intermediate, ObjectCacheDirectory);
-        var compiler = new ObjectCache(objectCache, toolchain, toolchainVersion, _use!.Track(objectCache));
+        string objectCache = BuildPaths.CompiledObjects(_environment);
+        Directory.CreateDirectory(objectCache);
+        var compiler = new ObjectCache(objectCache, toolchain, toolchainVersion, CompilerVersion);
         OptimizeMode optimize = Enum.Parse<OptimizeMode>(mode.ToString());
         var objectPaths = new List<string>();
         var shipped = new List<string>();

@@ -17,6 +17,7 @@ public static class CacheDirectories
     public static IReadOnlyList<CacheEntry> User(Func<string, string?> environment) =>
     [
         new(UserScope, "comptime", [BuildPaths.ComptimeResults(environment)], true),
+        new(UserScope, "objects", [BuildPaths.CompiledObjects(environment)], true),
         new(UserScope, "files", [BuildPaths.FilesRoot(environment)], true),
         new(UserScope, "zig", [BuildPaths.ZigGlobal(environment)], true),
         new(UserScope, "sources", [BuildPaths.FetchedSources(environment)], false),
@@ -38,7 +39,6 @@ public static class CacheDirectories
         return
         [
             Of(BuildPaths.ImportsCacheDirectory),
-            Of(BuildPaths.ObjectCacheDirectory),
             Of(BuildPaths.HooksDirectory),
             Of(BuildPaths.ZigLocalDirectory),
         ];
@@ -47,6 +47,7 @@ public static class CacheDirectories
     public static void EvictUnread(Func<string, string?> environment)
     {
         CacheEviction.Run(BuildPaths.FilesRoot(environment));
+        CacheEviction.Run(BuildPaths.CompiledObjects(environment));
         CacheEviction.Run(BuildPaths.ZigGlobal(environment), ZigEntryDepth);
     }
 

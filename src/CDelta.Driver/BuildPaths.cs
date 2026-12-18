@@ -15,8 +15,8 @@ public static class BuildPaths
     private const char PivotSeparator = '_';
     private const string FilesDirectory = "files";
     private const string ComptimeDirectory = "comptime";
+    private const string ObjectsDirectory = "objects";
     public const string ImportsCacheDirectory = "imports-cache";
-    public const string ObjectCacheDirectory = "object-cache";
     public const string HooksDirectory = "hooks";
     public const string ZigLocalDirectory = "zig-local";
     public const string PackagesDirectory = "packages";
@@ -71,6 +71,8 @@ public static class BuildPaths
     public static string FilesRoot(Func<string, string?> environment) => Path.Combine(CacheRoot(environment), FilesDirectory);
 
     public static string FetchedSources(Func<string, string?> environment) => Path.Combine(CacheRoot(environment), SourcesDirectory);
+
+    public static string CompiledObjects(Func<string, string?> environment) => Path.Combine(CacheRoot(environment), ObjectsDirectory);
 
     public static string ComptimeResults(Func<string, string?> environment) => Path.Combine(CacheRoot(environment), ComptimeDirectory);
 

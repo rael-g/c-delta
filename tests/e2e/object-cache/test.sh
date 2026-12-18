@@ -1,6 +1,7 @@
 set -euo pipefail
 
 work="$(mktemp -d)"
+export XDG_CACHE_HOME="$work/cache"
 trap 'rm -rf "$work"' EXIT
 sdk="$(cd ../../../sdk/CDelta.Sdk/Sdk && pwd)"
 
@@ -44,7 +45,7 @@ builds 41 0
 echo '#define ANSWER 42' > "$work/app/include/answer value.h"
 builds 42 1
 builds 42 0
-for object in "$work"/app/obj/cdelta/object-cache/*/object; do
+for object in "$XDG_CACHE_HOME"/cdelta/objects/*/object; do
     printf 'x' >> "$object"
 done
 builds 42 3

@@ -202,17 +202,18 @@ serial point. The C compiler is invoked once per translation unit.
 | Cache | Key | Value |
 |---|---|---|
 | C import | hash of headers read (transitively), defines, include paths, target, libclang version | IR declarations and generated stubs |
-| C sources | hash of the source and its includes, flags, target, toolchain | object file |
-| Generated C | hash of the final IR module | object file |
+| Objects | SHA-256 of the C text of a translation unit, its flags, target and mode, the version of the C compiler and of `cdc`; the files it includes are checked by content | object file |
 | Hook output | compiler version, target, the hook's qualified key, hash of the IR of the hook and of every function it reaches, of every type declaration of the module it ran over with the methods reflection lists and their positions, contents of the package's `CDeltaInput` files, and contents of every source of the package when it asked for references | the sources it added and the diagnostics it reported |
 | Comptime results | compiler version, target, hash of the IR of the `static readonly` initializer or comptime region and of every function it reaches, content of the files it embeds | the value, as IR constants |
 
-The C import, hook output and object caches live in `obj/cdelta/` of the project, or in
+The C import and hook output caches live in `obj/cdelta/` of the project, or in
 `<ArtifactsPath>/obj/<project>/cdelta/` with `UseArtifactsOutput` (D320), since their keys hold the
-project's headers, declarations, sources and flags. Packages, fetched sources and comptime results
+project's headers, declarations and sources. Objects, packages, fetched sources and comptime results
 live in the user's cache directory, `<cache>` of
 [driver-toolchain-sdk.md](driver-toolchain-sdk.md#outputs-and-intermediate-files): they depend on
-nothing of the project, so every project and every clean build share them.
+nothing of the project, so every project and every clean build share them. An object is addressed
+by the text it was compiled from, never by a path, so two projects, or two cases of a test run
+that share a cache directory, compile a translation unit of the same text once.
 
 Every cache is bounded (D319). After a successful build, the caches of `obj/cdelta/` delete the
 entries that build did not use for its configuration and target, so they hold one build's worth.
@@ -227,11 +228,11 @@ need the same result at once compute it once.
 Every entry is written to a temporary file in its directory and renamed into place, so concurrent
 builds never read half an entry, and holds the SHA-256 of its contents, so a damaged entry is a
 miss. Reading an entry of the user's cache sets its modification time; a build deletes the comptime
-results, the outputs of `cdc run` under `<cache>/files/` and the entries of `<cache>/zig` unread for
-30 days, at most once a day, which also removes those of older compilers. Packages and
-fetched sources are never evicted, since a project names them by hash and would need the network
-again. Incremental compilation of CΔ code below the module level is a later milestone; whole-program
-compilation is correct first.
+results, the objects under `<cache>/objects/`, the outputs of `cdc run` under `<cache>/files/` and
+the entries of `<cache>/zig` unread for 30 days, at most once a day, which also removes those of
+older compilers. Packages and fetched sources are never evicted, since a project names them by hash
+and would need the network again. Incremental compilation of CΔ code below the module level is a
+later milestone; whole-program compilation is correct first.
 
 ## Internal errors
 

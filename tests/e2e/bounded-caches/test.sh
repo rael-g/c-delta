@@ -4,6 +4,7 @@ work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 sdk="$(cd ../../../sdk/CDelta.Sdk/Sdk && pwd)"
 app="$work/app"
+export XDG_CACHE_HOME="$work/cache"
 cache="$app/obj/cdelta"
 
 mkdir -p "$app/include"
@@ -44,24 +45,19 @@ entries() {
 edit 1
 build Debug
 imports="$(entries imports-cache)"
-objects="$(entries object-cache)"
 test "$imports" -ge 1
-test "$objects" -ge 3
+test "$(find "$XDG_CACHE_HOME/cdelta/objects" -mindepth 1 -maxdepth 1 | wc -l)" -ge 3
 
 for change in 2 3 4; do
     edit "$change"
     build Debug
     test "$(entries imports-cache)" = "$imports" || { echo "imports-cache grew"; exit 1; }
-    test "$(entries object-cache)" = "$objects" || { echo "object-cache grew"; exit 1; }
 done
 
 build ReleaseFast
-both="$(entries object-cache)"
-test "$both" -gt "$objects"
 for change in 5 6; do
     edit "$change"
     build Debug
     build ReleaseFast
     test "$(entries imports-cache)" = "$imports" || { echo "imports-cache grew"; exit 1; }
-    test "$(entries object-cache)" = "$both" || { echo "object-cache grew"; exit 1; }
 done

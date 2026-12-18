@@ -1,20 +1,21 @@
 using System.Text;
+using CDelta.Core;
 using CDelta.Toolchain;
 
 namespace CDelta.Driver;
 
-internal sealed class ObjectCache(string root, IToolchainProvider toolchain, string toolchainVersion, Action<string>? used = null)
+internal sealed class ObjectCache(string root, IToolchainProvider toolchain, string toolchainVersion, string compilerVersion)
 {
     private const string ObjectName = "object";
     private const string ManifestName = "manifest";
     private const string DependencyExtension = ".d";
+    private const string ReplacedSuffix = ".old-";
     private const string TargetSeparator = ": ";
     private const char FieldSeparator = '\t';
 
     public ToolResult Compile(CompileRequest request)
     {
         string key = KeyOf(request);
-        used?.Invoke(key);
         string entry = Path.Combine(root, key);
         if (TryLoad(entry, request.Output))
         {
@@ -35,8 +36,8 @@ internal sealed class ObjectCache(string root, IToolchainProvider toolchain, str
     private string KeyOf(CompileRequest request) => ImportCache.Key(
     [
         toolchain.Name,
-        toolchain.Executable,
         toolchainVersion,
+        compilerVersion,
         request.Target,
         toolchain.TargetSpelling(request.Target),
         request.Mode.ToString(),
@@ -44,7 +45,6 @@ internal sealed class ObjectCache(string root, IToolchainProvider toolchain, str
         .. request.IncludeDirectories.Select(directory => "I" + directory),
         .. request.Defines.Select(define => "D" + define),
         .. (request.ExtraFlags ?? []).Select(flag => "F" + flag),
-        request.Source,
         ImportCache.Hash(File.ReadAllBytes(request.Source)),
     ]);
 
@@ -75,6 +75,7 @@ internal sealed class ObjectCache(string root, IToolchainProvider toolchain, str
             }
 
             File.WriteAllBytes(output, built);
+            CacheEviction.Touch(entry);
             return true;
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
@@ -94,16 +95,19 @@ internal sealed class ObjectCache(string root, IToolchainProvider toolchain, str
             }
 
             byte[] built = File.ReadAllBytes(request.Output);
+            string own = Path.GetFullPath(request.Source);
             IEnumerable<string> included = File.Exists(dependencies) ? Prerequisites(File.ReadAllText(dependencies)) : [];
             Directory.CreateDirectory(temporary);
             File.WriteAllBytes(Path.Combine(temporary, ObjectName), built);
             File.WriteAllLines(
                 Path.Combine(temporary, ManifestName),
-                [ImportCache.Hash(built), .. included.Where(File.Exists).Select(file => ImportCache.Hash(File.ReadAllBytes(file)) + FieldSeparator + Path.GetFullPath(file))]);
+                [ImportCache.Hash(built), .. included.Select(Path.GetFullPath).Where(file => file != own && File.Exists(file)).Select(file => ImportCache.Hash(File.ReadAllBytes(file)) + FieldSeparator + file)]);
             string entry = Path.Combine(root, key);
             if (Directory.Exists(entry))
             {
-                Directory.Delete(entry, true);
+                string replaced = entry + ReplacedSuffix + Guid.NewGuid().ToString("N");
+                Directory.Move(entry, replaced);
+                Directory.Delete(replaced, true);
             }
 
             Directory.Move(temporary, entry);
