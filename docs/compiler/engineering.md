@@ -321,7 +321,7 @@ full CI runs once per push:
 |---|---|---|---|---|
 | check | `eng/check.sh` | before every commit | `dotnet build CDelta.slnx`, every test project but conformance, and conformance in `Debug` on the host; nothing when every staged path is under `docs/` | 1 minute |
 | CI | `eng/ci.sh` | before every push, by the hook `eng/hooks/pre-push` | the build; every test project but conformance; conformance once, in `Debug` and `ReleaseFast` on the host, with strict C and sanitizers on the C of the `Debug` build on the host ([testing.md](testing.md#strict-c)); end to end cases, at the same time as conformance; the reference, `eng/docs.sh`; the design against the code, `eng/design.sh` | 3 minutes |
-| hosted | `.github/workflows/ci.yml` | every push to `main` and every pull request | `eng/ci.sh --full`: the CI level with conformance in all four modes, on the host and on the foreign targets a case lists through the runners above, the toolchain differential test on the host ([testing.md](testing.md#differential-tests)), and `cdelta-roslyn` published with NativeAOT before the end to end cases, which adds the `roslyn` case | |
+| hosted | `.github/workflows/ci.yml` | every push to `main` and every pull request | `eng/ci.sh --full`: the CI level with conformance in all four modes, on the host and on the foreign targets a case lists through the runners above, the end to end cases' builds for foreign targets, the toolchain differential test on the host ([testing.md](testing.md#differential-tests)), and `cdelta-roslyn` published with NativeAOT before the end to end cases, which adds the `roslyn` case | |
 
 Budgets are wall time in the distrobox `dev` on the owner's machine. A level that exceeds its budget
 is a finding ([../quality-review.md](../quality-review.md#findings-while-working)), and the part
@@ -332,9 +332,13 @@ cases, so a phase or a case that grows is seen before the budget is exceeded.
 
 Conformance and end to end cases run in parallel, as many at once as the machine has processors.
 Each case builds in its own temporary and intermediate directories and the driver keeps no mutable
-static state, so cases share nothing; the compiler itself stays on one thread
-([Parallelism](#parallelism)). `tests/conformance/run.sh` without options runs what `eng/ci.sh`
-runs, `--full` what the hosted level runs, and `--mode`, `--target` and `--filter` narrow it.
+static state, so cases share nothing but the cache of objects a run keeps in its temporary
+directory, where a translation unit of the same text, flags, target and mode is compiled once, and
+which is removed with the run. The compiler itself stays on one thread
+([Parallelism](#parallelism)). An end to end case builds for
+a target other than the host only when `CDELTA_FULL` is set. `tests/conformance/run.sh` without
+options runs what `eng/ci.sh` runs, `--full` what the hosted level runs, and `--mode`, `--target`
+and `--filter` narrow it.
 
 `eng/setup-dev.sh` sets `core.hooksPath` to `eng/hooks`. The hook runs `eng/ci.sh` in `dev` and
 refuses the push when it fails. `eng/ci.sh`, when it passes on a checkout with no changes to tracked
