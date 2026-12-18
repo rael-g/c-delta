@@ -16,6 +16,9 @@ internal static class InitCommand
     private const string IgnoredDirectories = "bin/\nobj/\n";
     private const string EntryFile = "Program" + SourceFiles.Extension;
     private const string LibraryFile = "Library" + SourceFiles.Extension;
+    private const string EditorDirectory = ".vscode";
+    private const string LaunchFile = "launch.json";
+    private const string LaunchTemplate = "{\n  \"version\": \"0.2.0\",\n  \"configurations\": [\n    {\n      \"type\": \"cdelta\",\n      \"request\": \"launch\",\n      \"name\": \"CΔ: debug\",\n      \"program\": \"${workspaceFolder}/{0}.csproj\"\n    }\n  ]\n}\n";
     private const string Entry = "static class Program\n{\n    static void Main()\n    {\n    }\n}\n";
 
     internal static string ToolVersion()
@@ -61,6 +64,13 @@ internal static class InitCommand
         foreach ((string file, string text) in files)
         {
             File.WriteAllText(Path.Combine(directory, file), text);
+        }
+
+        string launch = Path.Combine(directory, EditorDirectory, LaunchFile);
+        if (!File.Exists(launch))
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(launch)!);
+            File.WriteAllText(launch, LaunchTemplate.Replace("{0}", name, StringComparison.Ordinal));
         }
 
         return Success;
