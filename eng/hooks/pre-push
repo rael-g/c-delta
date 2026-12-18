@@ -8,22 +8,34 @@ if [[ -d "${root#"$host_mount"}" ]]; then
     root="${root#"$host_mount"}"
 fi
 
-passed="$(cat "$(git rev-parse --git-dir)/cdelta-ci-tree" 2> /dev/null || true)"
-verified=1
+recorded_file="$(git rev-parse --git-dir)/cdelta-ci-tree"
+recorded="$(cat "$recorded_file" 2> /dev/null || true)"
+trees=()
 while read -r _ local_sha _ _; do
-    if [[ "$local_sha" =~ ^0+$ ]]; then
-        continue
-    fi
-    if [[ -z "$passed" || "$(git rev-parse "$local_sha^{tree}")" != "$passed" ]]; then
-        verified=0
+    if [[ ! "$local_sha" =~ ^0+$ ]]; then
+        trees+=("$(git rev-parse "$local_sha^{tree}")")
     fi
 done
-if [[ "$verified" == 1 && -n "$passed" ]]; then
+
+scope="$("$root/eng/push-scope.sh" "$recorded" "${trees[@]}")"
+if [[ "$scope" == skip ]]; then
     exit 0
 fi
 
-if [[ ! -f /run/.containerenv ]] && command -v distrobox > /dev/null 2>&1; then
-    exec distrobox enter dev -- bash -lc 'exec "$0/eng/ci.sh"' "$root" < /dev/null
+run_in_dev() {
+    if [[ ! -f /run/.containerenv ]] && command -v distrobox > /dev/null 2>&1; then
+        distrobox enter dev -- bash -lc "$1" "$root" < /dev/null
+    else
+        bash -c "$1" "$root" < /dev/null
+    fi
+}
+
+if [[ "$scope" == docs ]]; then
+    run_in_dev 'cd "$0" && eng/docs.sh && eng/design.sh'
+    if [[ "$(printf '%s\n' "${trees[@]}" | sort -u | wc -l)" == 1 ]]; then
+        printf '%s\n' "${trees[0]}" > "$recorded_file"
+    fi
+    exit 0
 fi
 
-exec "$root/eng/ci.sh" < /dev/null
+run_in_dev 'exec "$0/eng/ci.sh"'
