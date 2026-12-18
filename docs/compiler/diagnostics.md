@@ -71,6 +71,7 @@ A code is never reused for another meaning. A retired code stays in this table m
 | CD0013 | invalid test: a `[Test]` or `[Theory]` method, one of its cases, or a name given to `Testing.Executable` | [../language/modules-build.md](../language/modules-build.md#tests) |
 | CD0014 | a `Test` reference is used by code outside tests | [../language/modules-build.md](../language/modules-build.md#tests) |
 | CD0015 | the severity option `<option>` cannot lower an error of CΔ; errors of CΔ cannot be lowered | [driver-toolchain-sdk.md](driver-toolchain-sdk.md#ide) |
+| CD0016 | a `dotnet` command or template that CΔ does not have; the note says why | [dotnet-parity.md](dotnet-parity.md) |
 | CD1000 | the C# construct `<construct>` is not part of CΔ | [../language/subset.md](../language/subset.md) |
 | CD1001 | classes are not part of CΔ; use a struct, or a static class for a module | [../language/subset.md](../language/subset.md#types) |
 | CD1002 | records are not part of CΔ | [../language/subset.md](../language/subset.md#types) |

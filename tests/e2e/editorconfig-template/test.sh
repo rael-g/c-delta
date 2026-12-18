@@ -18,7 +18,7 @@ END
 }
 
 mkdir -p "$work/top/nested"
-(cd "$work/top" && dotnet new editorconfig > /dev/null)
+(cd "$work/top" && $CDC new editorconfig > /dev/null)
 cp "$work/top/.editorconfig" "$work/template"
 
 printf 'static class Fmt\n{\nstatic int Add(int a,int b)\n{\nreturn a+b;\n}\n}\n' > "$work/top/Fmt.csz"

@@ -15,17 +15,61 @@ internal static class Program
     private const string DefaultMode = "Debug";
     private const string DefaultToolchain = "auto";
     private const int ForwardedBytes = 4096;
+    private const string HelpOption = "--help";
+    private const string InfoOption = "--info";
+    private const string ProgramArgumentsSeparator = "--";
+    private const string SourceExtension = ".csz";
 
-    private static int Main(string[] args)
+    private static int Main(string[] args) => Dispatch(args, new ProcessRunner(), new DotnetHost());
+
+    internal static int Dispatch(string[] args, IProcessRunner runner, IDotnetHost dotnet)
     {
+        switch (CommandRoutes.Of(args))
+        {
+            case Route.Wrapped:
+                return dotnet.Run(CommandRoutes.DotnetArguments(args));
+            case Route.Refused:
+                DiagnosticStream.Write([DiagnosticFormatter.Format(CommandRoutes.Refusal(args))]);
+                return InvalidInvocation;
+            case Route.Own when args is ["help"] || args is [_, .., HelpOption] && !args.Contains(ProgramArgumentsSeparator):
+                Console.Out.WriteLine(CommandLine.Usage);
+                return Success;
+        }
+
+        if (args is [InfoOption])
+        {
+            int shown = VersionCommand.Run(runner);
+            return shown != Success ? shown : dotnet.Run(args);
+        }
+
+        if (args is ["new", ..])
+        {
+            return NewCommand.Run(args, Directory.GetCurrentDirectory());
+        }
+
+        if (args is ["pack" or "restore" or "clean", ..])
+        {
+            return ProjectLifecycle.Run(args, runner, dotnet);
+        }
+
+        if (args is [var source, ..] && source.EndsWith(SourceExtension, StringComparison.Ordinal))
+        {
+            args = ["run", .. args];
+        }
+
+        if (args is ["format", ..])
+        {
+            args = ["fmt", .. args[1..]];
+        }
+
         if (args is ["add" or "remove", ..])
         {
-            return DependencyCommand.Run(new ProcessRunner(), args, Directory.GetCurrentDirectory());
+            return DependencyCommand.Run(runner, args, Directory.GetCurrentDirectory());
         }
 
         if (args is ["cache"] or ["cache", "clean"])
         {
-            return CacheCommand.Run(new ProcessRunner(), args.Length == 2, Directory.GetCurrentDirectory());
+            return CacheCommand.Run(runner, args.Length == 2, Directory.GetCurrentDirectory());
         }
 
         if (args is ["targets"])
@@ -40,12 +84,12 @@ internal static class Program
 
         if (args is ["version"])
         {
-            return VersionCommand.Run(new ProcessRunner());
+            return VersionCommand.Run(runner);
         }
 
         if (args is ["toolchain", ..] && args is not ["toolchain", "install", ..])
         {
-            return ToolchainCommand.Run(new ProcessRunner(), args[1..]);
+            return ToolchainCommand.Run(runner, args[1..]);
         }
 
         if (args is ["fmt", ..])
@@ -55,12 +99,12 @@ internal static class Program
 
         if (args is ["lsp"])
         {
-            return new LanguageServer(new ProcessRunner(), Console.OpenStandardInput(), Console.OpenStandardOutput()).Run();
+            return new LanguageServer(runner, Console.OpenStandardInput(), Console.OpenStandardOutput()).Run();
         }
 
         if (args is ["recipe", var named])
         {
-            return DependencyCommand.Recipe(new ProcessRunner(), named, Directory.GetCurrentDirectory());
+            return DependencyCommand.Recipe(runner, named, Directory.GetCurrentDirectory());
         }
 
         CommandLine? command = CommandLineParser.Parse(args);
@@ -76,7 +120,6 @@ internal static class Program
             return InitCommand.Run(Directory.GetCurrentDirectory(), command.Library);
         }
 
-        var runner = new ProcessRunner();
         if (command.Command == "symbolize")
         {
             return SymbolizeCommand.Run(runner, command.Files.Count == 0 ? null : command.Files[0], command.Output!);

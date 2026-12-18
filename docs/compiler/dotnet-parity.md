@@ -55,6 +55,7 @@ have no `dotnet` command; [driver-toolchain-sdk.md](driver-toolchain-sdk.md) des
 
 ## Keeping it true
 
-A test reads the table above and runs each `cdc` command of a row that is not missing with
-`--help`: an own or wrapped command must answer, a refused one must exit with its reason. A row
-marked missing is a finding of its milestone.
+A test reads the table above and checks every `cdc` command of a row against the command line: a
+wrapped command reaches `dotnet` with its arguments and returns its exit code, an own command is
+`cdc`'s, a refused one exits with `CD0016` and its reason, and a missing one is an unknown command.
+A row marked missing is a finding of its milestone.
