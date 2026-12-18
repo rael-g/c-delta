@@ -22,21 +22,24 @@ public sealed class CSharpProject
         string packageName,
         IReadOnlyList<string> preprocessorSymbols,
         ImmutableArray<DiagnosticAnalyzer> analyzers,
-        IReadOnlyList<SourcePackage>? dependencies = null)
+        IReadOnlyList<SourcePackage>? dependencies = null,
+        IVerdictStore? verdicts = null,
+        DependencyCache? cache = null)
     {
         _analyzers = analyzers;
         _dependencies = dependencies ?? [];
         _sources = [.. sources];
-        MetadataReference corelib = MetadataReference.CreateFromFile(corelibPath);
-        var built = new Dictionary<string, CSharpCompilation>(StringComparer.Ordinal);
+        MetadataReference corelib = DependencyCache.Corelib(corelibPath);
+        cache ??= DependencyCache.Shared;
+        var built = new Dictionary<string, DependencyCache.SharedPackage>(StringComparer.Ordinal);
         foreach (SourcePackage package in _dependencies)
         {
-            CSharpCompilation dependency = CompilationFactory.Create(package.Sources, corelib, package.Name, preprocessorSymbols, package.References.Select(name => built[name]));
+            DependencyCache.SharedPackage dependency = cache.Get(package, corelib, corelibPath, preprocessorSymbols, [.. package.References.Select(name => built[name])]);
             built.Add(package.Name, dependency);
-            _compilations.Add(dependency);
+            _compilations.Add(dependency.Compilation);
             if (_dependencyErrors.Count == 0)
             {
-                _dependencyErrors.AddRange(ErrorsOf(dependency, analyzers));
+                _dependencyErrors.AddRange(dependency.Errors(analyzers, verdicts));
             }
         }
 
@@ -70,7 +73,7 @@ public sealed class CSharpProject
 
     internal static List<string> Lines(IEnumerable<Microsoft.CodeAnalysis.Diagnostic> reported) => [.. reported.Select(diagnostic => Format(diagnostic, IsError(diagnostic)))];
 
-    private static List<string> ErrorsOf(CSharpCompilation compilation, ImmutableArray<DiagnosticAnalyzer> analyzers) =>
+    internal static List<string> ErrorsOf(CSharpCompilation compilation, ImmutableArray<DiagnosticAnalyzer> analyzers) =>
         Lines(Reported(compilation, analyzers).Where(IsError));
 
     private static ImmutableArray<Microsoft.CodeAnalysis.Diagnostic> Reported(CSharpCompilation compilation, ImmutableArray<DiagnosticAnalyzer> analyzers)
