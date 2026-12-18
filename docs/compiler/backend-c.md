@@ -263,7 +263,7 @@ operation's type and every result back to it:
 ### Checks, panics and unreachable
 
 ```c
-if (__builtin_expect(!(i < s.len), 0)) cd_panic_bounds(i, s.len, "Program.cs", 12);
+if (__builtin_expect(!(i < s.len), 0)) cd_panic_bounds(i, s.len, "Program.csz", 12);
 ```
 
 - `check` becomes a test calling a `noreturn` panic helper with the message and source location.

@@ -6,7 +6,7 @@
 
 | Command | Does |
 |---|---|
-| `cdc build [project.csproj or files.cs]` | build the output |
+| `cdc build [project.csproj or files.csz]` | build the output |
 | `cdc run [project or file] [-- args]` | build and run an executable |
 | `cdc test [project] [--filter text] [--target t] [--runner command] [--list] [--json] [--report junit file]` | build and run the tests ([../language/modules-build.md](../language/modules-build.md#tests)); `--runner` starts each test executable through `command`, in place of the `TestRunner`, also on the host |
 | `cdc symbolize [report] --output dir` | resolve the stack blocks of a saved panic report, read from the file or standard input, with the `.symbols` file and debug information of the build in `dir` ([backend-c.md](backend-c.md#frames)) |
@@ -18,17 +18,17 @@
 | `cdc fetch [project]` | download into the cache every `SourceReference` of the build whose hash is not there, verifying it; `cdc build` fetches what is missing too |
 | `cdc ir [project] --stage lowered or instantiated or final` | print the IR |
 | `cdc cache [clean]` | print one line per cache, `<user or project> <cache>: <size>`, with `(kept)` after fetched sources, or empty every cache but fetched sources and print them again; the project caches are those of the project file in the current directory, wherever D320 puts them (D319) |
-| `cdc fmt [paths] [--check]` | format the `.cs` and `.csz` files of the paths, the current directory by default, with the formatter of `cdelta-editor` under the `.editorconfig` of each file, the text `cdc lsp` formats a whole document to; print each file it changes, or with `--check` change none and exit `1` when any would change |
+| `cdc fmt [paths] [--check]` | format the `.csz` files of the paths, and the `.cs` files still accepted, the current directory by default, with the formatter of `cdelta-editor` under the `.editorconfig` of each file, the text `cdc lsp` formats a whole document to; print each file it changes, or with `--check` change none and exit `1` when any would change |
 | `cdc fix --edition <n> [project]` | move a package to edition `n`, applying the code fixes of every rule that changed, and set `CDeltaEdition` |
-| `cdc init [--lib] [--from file.cs]` | create a project; with `--from`, one whose project file holds the directives of a [file-based program](#file-based-programs), which are removed from the file |
+| `cdc init [--lib] [--from file.csz]` | create a project; with `--from`, one whose project file holds the directives of a [file-based program](#file-based-programs), which are removed from the file |
 | `cdc targets` | list supported targets and their tiers |
 | `cdc toolchain [--target t] [--json]` | show the C toolchain chosen for a target and its paths; `--json` prints them for tools such as a dependency provider |
-| `cdc <file.cs> [args]` | `cdc run <file.cs> -- [args]`, so that `#!/usr/bin/env cdc` runs a file |
+| `cdc <file.csz> [args]` | `cdc run <file.csz> -- [args]`, so that `#!/usr/bin/env cdc` runs a file |
 | `cdc cmake` | print the directory of the CMake package `CDelta`, [below](#cmake-projects) |
 | `cdc version` | compiler, corelib, Roslyn, libclang and toolchain versions |
 | `cdc toolchain install <target>` | install the pinned toolchain pack for a target ([below](#toolchain-packs)) |
-| `cdc add <dependency> [--project p or --file f.cs] [--linkage l] [--name n]` | add a dependency to the project, [below](#adding-dependencies) |
-| `cdc remove <name or path> [--project p or --file f.cs]` | remove the items `cdc add` would have written for it |
+| `cdc add <dependency> [--project p or --file f.csz] [--linkage l] [--name n]` | add a dependency to the project, [below](#adding-dependencies) |
+| `cdc remove <name or path> [--project p or --file f.csz]` | remove the items `cdc add` would have written for it |
 | `cdc deps [project]` | print the resolved dependency graph: each dependency, where it comes from, its linkage, and the reference that decided it ([../language/modules-build.md](../language/modules-build.md#resolution)) |
 | `cdc recipe <name>` | write a draft recipe for the C library of the `SourceReference` item `name` to `recipes/<name>.props` and point its `Recipe` at it |
 | `cdc publish [project] --target t [-o dir]` | build in the project's release mode and write an archive of the output, [below](#publishing) |
@@ -47,9 +47,10 @@ the stubs), `bind` (with the subset checker), `hooks`, `core` (with the lowering
 `generate`, `compile`, `link`. A stage summed over packages or files is one line; a stage the build
 skipped or answered from a cache still has its line, so two builds compare line by line.
 
-Given `.cs` files instead of a project, `cdc` builds them as one executable package with the
-default properties, so a single file program needs no project file. Its package root is the
-directory of the first file, and its `PackageName` is derived from that file's stem
+Given `.csz` files (`.cs` files are still accepted) instead of a project, `cdc` builds them as one
+executable package with the default properties, so a single file program needs no project file. Its
+package root is the directory of the first file, and its `PackageName` is derived from that file's
+stem
 ([../language/modules-build.md](../language/modules-build.md#package-names)).
 
 ### File-based programs
@@ -61,7 +62,7 @@ at the top of the file. `cdc` parses files given on its command line with Roslyn
 | Directive | Meaning |
 |---|---|
 | `#!` on the first line | nothing; `#!/usr/bin/env cdc` makes the file a script |
-| `#:sdk CDelta.Sdk@<version>` | the SDK of the project the IDE and `dotnet run <file.cs>` build for the file; `cdc` reads only its name |
+| `#:sdk CDelta.Sdk@<version>` | the SDK of the project the IDE and `dotnet run <file.csz>` build for the file; `cdc` reads only its name |
 | `#:property <Name>=<Value>` | a property of [the project file](../language/modules-build.md#properties) |
 | `#:package <Name>@<Version>` | a `PackageReference` |
 | `#:project <path>` | a `ProjectReference`, relative to the file |
@@ -183,8 +184,8 @@ has no entry.
 Exit codes: `0` success, `1` compile errors, `2` invalid invocation, `3` internal error.
 
 `cdc init` creates, in the current directory, `<directory>.csproj` with `Sdk="CDelta.Sdk/<version>"`
-of the running `cdc`, `OutputType` `Exe` (or `Library` with `--lib`), `Program.cs` with an empty
-`static void Main()` (or `Library.cs` with an empty `public static class` named after the package),
+of the running `cdc`, `OutputType` `Exe` (or `Library` with `--lib`), `Program.csz` with an empty
+`static void Main()` (or `Library.csz` with an empty `public static class` named after the package),
 and a `.gitignore` of `bin/` and `obj/`. A file of these that already exists is `CD0001` and nothing
 is written. The class name is the `PackageName` derived from the directory ([../language/modules-
 build.md](../language/modules-build.md#package-names)) split at `.`, `-` and `_`, with the first
@@ -466,7 +467,7 @@ What works with no IDE plugin, because CΔ is C#:
 - C import declarations, through the design-time stubs, with C doc comments;
 - formatting with `cdc fmt` or the IDE's C# formatter;
 - debugging the native output with a native debugger (GDB, LLDB, the Visual Studio debugger),
-  stepping through `.cs` sources thanks to `#line`.
+  stepping through `.csz` sources thanks to `#line`.
 
 The diagnostics of CΔ come from `cdc lsp`, a language server that runs beside the C# one and
 publishes only diagnostics: the subset rules, comptime errors, and what the compilation hooks
@@ -482,7 +483,10 @@ The extension lives in `editors/vscode/`. It is JavaScript, which VS Code requir
 with no package dependency and no build step: since `cdc lsp` only publishes diagnostics, the
 extension speaks the protocol itself over the standard input and output of `cdc lsp`, sending the
 opened, changed, saved and closed documents and showing the diagnostics it receives. It runs `cdc`
-from the setting `cdelta.cdcPath`, or from `PATH`. Until it is published, it runs from its directory
+from the setting `cdelta.cdcPath`, or from `PATH`. It contributes the language `cdelta` (alias `CΔ`)
+for the `.csz` files, with a language configuration for comments, brackets and auto-closing as in C#
+and a TextMate grammar of its own, so highlighting needs no other extension, and it serves only the
+documents of that language: a `.cs` file is left to the C# tooling. Until it is published, it runs from its directory
 with `code --extensionDevelopmentPath=editors/vscode`.
 The editor services are Roslyn's (D315): completion, hover, signature help, definitions,
 references, rename, formatting and code actions run in `cdelta-editor`, a .NET program that

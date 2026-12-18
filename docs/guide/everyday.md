@@ -21,7 +21,7 @@ int sum(const int *values, size_t count)
 In CΔ the two travel together as a `ReadOnlySpan<T>`. It is bounds-checked, slices without
 copying, and `foreach` walks it. A collection expression makes a small array on the stack.
 
-From `samples/guide-spans/spans.cs`:
+From `samples/guide-spans/spans.csz`:
 
 ```csharp
 using Std;
@@ -70,7 +70,7 @@ In C an error is an `int` that callers forget to test. In C# it is an exception 
 stack invisibly. In CΔ it is the return type: `Result<T, E>` holds a value or an error, and
 `.Try()` returns early on an error, exactly where you can see it.
 
-From `samples/guide-text/text.cs`:
+From `samples/guide-text/text.csz`:
 
 ```csharp
 using Std;
@@ -126,7 +126,7 @@ In C a growable array is a `realloc` you write again each time. In C# `List<T>` 
 collector. In CΔ `List<T>` and `Dictionary<TKey, TValue>` are structs over an allocator you pass
 in, and `using` disposes them when the scope ends, on every path, including an early `Try`.
 
-From `samples/guide-collections/collections.cs`:
+From `samples/guide-collections/collections.csz`:
 
 ```csharp
 using Std;

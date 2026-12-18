@@ -13,7 +13,7 @@ if (fd < 0) return -1;
 
 ## Error sets are enums, and an error is its name
 
-From `samples/guide-errors/errors.cs`:
+From `samples/guide-errors/errors.csz`:
 
 ```csharp
 using Std;
@@ -103,7 +103,7 @@ does not compile, and `_ =` says on purpose that you do not care.
 A failing `Main` prints the error and the path it took through the program, one line for every
 `Try` and `return` that carried it. There is nothing to enable and no debug information is needed.
 
-From `samples/guide-trace/trace.cs`:
+From `samples/guide-trace/trace.csz`:
 
 ```csharp
 using Std;
@@ -142,9 +142,9 @@ Running it prints:
 ```
 error: NotFound
 error return trace:
-  trace.cs:11
-  trace.cs:19
-  trace.cs:26
+  trace.csz:11
+  trace.csz:19
+  trace.csz:26
 ```
 
 and exits with status 1. The three lines are where `Fail` made the error, where `Settings` passed

@@ -11,7 +11,7 @@ a direct call to the struct's own method, and it can be inlined.
 In C that is a macro or a function taking a callback; in C# it is a generic method over an
 interface, which boxes a struct unless it is constrained as here.
 
-From `samples/guide-generics/generics.cs`:
+From `samples/guide-generics/generics.csz`:
 
 ```csharp
 using Std;
@@ -69,7 +69,7 @@ interface value is a pointer to the struct and a pointer to a table of its funct
 `Interface<IShape>.Of(ref square)` makes one; it does not copy or allocate, and it is valid as
 long as the struct it points to.
 
-From `samples/guide-interfaces/interfaces.cs`:
+From `samples/guide-interfaces/interfaces.csz`:
 
 ```csharp
 using Std;
@@ -127,7 +127,7 @@ throughout the guide.
 When all the cases are known, a `[Union]` interface holds one of them by value, with a tag, and
 `switch` must cover every one.
 
-From `samples/guide-unions/unions.cs`:
+From `samples/guide-unions/unions.csz`:
 
 ```csharp
 using Std;

@@ -20,7 +20,7 @@ fclose(file);
 `[Import]` names the header and the declarations to take; `Project` asks for the idiomatic
 form in a namespace of that name.
 
-From `samples/guide-libc/Program.cs`:
+From `samples/guide-libc/Program.csz`:
 
 ```csharp
 using Std;

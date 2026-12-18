@@ -13,7 +13,7 @@ In C you reach for a sanitizer or a tool outside the build. In C# a leak is not 
 disposed after it, whether the test passed or not, and it fails the test for every block still
 live.
 
-From `samples/guide-safety/safety.cs`:
+From `samples/guide-safety/safety.csz`:
 
 ```csharp
 using Std;
@@ -91,7 +91,7 @@ instruction that does it, with the stack of the allocation and of the free.
 
 A test that forgets to free:
 
-From `samples/guide-leak/leak.cs`:
+From `samples/guide-leak/leak.csz`:
 
 ```csharp
 using Std;
@@ -114,7 +114,7 @@ reports the block and where it was allocated, and fails:
 fail LeakTests.ForgetsToFree
 leak: 16 bytes
 stack ce03b858c687ac17daef65be720c06d8:
- #3 leak.cs:8 in LeakTests.ForgetsToFree
+ #3 leak.csz:8 in LeakTests.ForgetsToFree
 0 passed, 1 failed
 ```
 

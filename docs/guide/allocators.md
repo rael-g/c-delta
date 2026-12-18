@@ -12,7 +12,7 @@ when memory runs out, as most programs want; `Mem.TryAllocSpan<T>` gives the `Re
 code that must survive it, as `SumOfSquares` does here.
 `Defer` runs the cleanup on every exit path, as `using` does for a value.
 
-From `samples/guide-allocators/allocators.cs`:
+From `samples/guide-allocators/allocators.csz`:
 
 ```csharp
 using Std;
@@ -68,7 +68,7 @@ An allocator is a struct that implements `IAllocator`. `Interface<IAllocator>.Of
 makes the interface value to pass around, and it copies nothing: the struct stays where it is.
 Here one wraps another to count the allocations of a list.
 
-From `samples/guide-counting/counting.cs`:
+From `samples/guide-counting/counting.csz`:
 
 ```csharp
 using Std;

@@ -15,7 +15,7 @@ The caller gets a `void *` and a promise.
 
 ## One `unsafe` method behind a safe API
 
-From `samples/guide-pointers/pointers.cs`:
+From `samples/guide-pointers/pointers.csz`:
 
 ```csharp
 using Std;

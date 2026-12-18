@@ -522,7 +522,7 @@ annotations travel from any frontend to the projections without new IR construct
 ```
 module Hello stage final target x86_64-linux-gnu
 
-source 1 "$ROOT/samples/hello/src/Program.cs" "src/Program.cs"
+source 1 "$ROOT/samples/hello/src/Program.csz" "src/Program.csz"
 
 struct Hello.Vec2 layout c size 8 align 4 @1:3:8 {
   X: f32 @0

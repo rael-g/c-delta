@@ -31,7 +31,7 @@ read.
 
 ## Output
 
-The projection of an import is one file, `obj/cdelta/imports/<Namespace>.cs`, written in the same
+The projection of an import is one file, `obj/cdelta/imports/<Namespace>.csz`, written in the same
 build step as the stubs and cached with them. It declares, in the namespace `Project` names:
 
 - one `public static class Api`, holding the constants and the functions that have no receiver;

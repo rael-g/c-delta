@@ -8,7 +8,7 @@ prints the same result: the difference is in what the code hides.
 In C this is `malloc` called anywhere. In C# it is the collector, or a static `Services.Get<T>()`.
 In CΔ it is a static field that holds an `IAllocator`, and any function that reads it.
 
-From `samples/guide-globals/globals.cs`:
+From `samples/guide-globals/globals.csz`:
 
 ```csharp
 using Std;
@@ -63,7 +63,7 @@ checked one ([safety-net.md](safety-net.md)), a phase passes its arena
 In C a pointer and a count are two parameters that must agree. A CΔ API that takes `int*` and an
 `int` has the same flaw and gains nothing.
 
-From `samples/guide-rawapi/rawapi.cs`:
+From `samples/guide-rawapi/rawapi.csz`:
 
 ```csharp
 using Std;
@@ -121,7 +121,7 @@ inside, as in [pointers.md](pointers.md).
 In C that is a loop of `free`, with an error path that must repeat it. In C# the collector hides
 it.
 
-From `samples/guide-freeing/freeing.cs`:
+From `samples/guide-freeing/freeing.csz`:
 
 ```csharp
 using Std;

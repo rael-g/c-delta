@@ -100,7 +100,7 @@ These follow from the north and decide most design questions directly.
 - The compiler command is `cdc`.
 - The .NET namespace of the compiler and of the core library is `CDelta`.
 - The IR is **Delta IR**.
-- Source files use the `.cs` extension, so C# tooling recognizes them.
+- Source files use the `.csz` extension: the syntax is that of C#, and no .NET tool claims them.
 
 ## Glossary
 

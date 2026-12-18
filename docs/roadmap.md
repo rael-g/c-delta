@@ -426,7 +426,7 @@ same reference.
 ### File-based programs
 
 - File-based programs (D184): the `#:` directives, the `CSource`, `CIncludeDir`, `CDefine` and
-  `NativeLibrary` properties, `cdc <file.cs>` with its cache, `cdc init --from`, `CD0011`.
+  `NativeLibrary` properties, `cdc <file.csz>` with its cache, `cdc init --from`, `CD0011`.
 
 Accepted when: the `file` end to end case runs a file-based program with a C source as a script,
 by `cdc` and by `dotnet run`.

@@ -3,8 +3,8 @@
 ## Format
 
 ```
-src/Program.cs(12,9): error CD3004: a 'Result' is discarded
-src/Program.cs(12,9): note: 'Close' returns 'Result'; handle it or write '_ ='
+src/Program.csz(12,9): error CD3004: a 'Result' is discarded
+src/Program.csz(12,9): note: 'Close' returns 'Result'; handle it or write '_ ='
 ```
 
 - Path, line and column of the start of the offending code; the MSBuild format, so every C# tool

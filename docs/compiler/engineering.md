@@ -106,7 +106,7 @@ its name does not clash with itself.
 
 ```
 lib/corelib/CDelta.Corelib.dll
-lib/std/**/*.cs
+lib/std/**/*.csz
 ```
 
 `cdc` finds them under `<AppContext.BaseDirectory>/lib`. When `CDELTA_LIB` is set it replaces that
@@ -165,7 +165,7 @@ side, each on one thread.
 
 - xunit v3. Each test project mirrors the folders of the project it tests.
 - **Golden files** live in `tests/<Project>.Tests/Golden/<Area>/`, one input and one expected file
-  per case with the same name (`try-propagates.cs` and `try-propagates.ir`, `vec2.ir` and
+  per case with the same name (`try-propagates.csz` and `try-propagates.ir`, `vec2.ir` and
   `vec2.c`). A shared helper compares the output with the expected file and, when
   `CDELTA_UPDATE_GOLDEN=1`, writes it instead.
 - **Public API baselines** of the std and the corelib are compared as golden files, with the same
@@ -175,7 +175,7 @@ side, each on one thread.
   `CompilationWithAnalyzers`, and compares the diagnostics with a `.diagnostics` file in the
   conformance format.
 - **Conformance** is the project `tests/CDelta.Conformance.Tests`, an xunit theory over
-  `tests/conformance/**/*.cs`, one case per file, mode and target. `tests/conformance/run.sh`
+  `tests/conformance/**/*.csz`, one case per file, mode and target. `tests/conformance/run.sh`
   runs it with `dotnet test` and passes `--mode`, `--target` and `--filter` as test run
   parameters.
 - **End to end** cases are directories `tests/e2e/<case>/` with a `test.sh` that exits `0` on
@@ -277,7 +277,7 @@ level runs the script, and writes the short report to the summary of the run.
 - CΔ code: `cdc test` of every package of CΔ code, and the conformance cases, run in `Debug` on
   `x86_64-linux-gnu` under `kcov` (`cdc test --runner kcov ...`), which reads the line table of the
   program; since the C backend writes `#line` directives ([backend-c.md](backend-c.md)), lines are
-  counted in the `.cs` sources. Only the lines of the packages count, so neither test cases nor
+  counted in the `.csz` sources. Only the lines of the packages count, so neither test cases nor
   generated C inflate the figure.
   The programs are linked without position independence, because `kcov` loses the whole line
   table of a position independent program in a share of the runs; each test of a package writes to

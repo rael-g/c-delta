@@ -33,9 +33,9 @@ diff like code.
 ```
 tests/conformance/
   errors/
-    try-propagates.cs
+    try-propagates.csz
     try-propagates.stdout
-    try-incompatible-set.cs
+    try-incompatible-set.csz
     try-incompatible-set.diagnostics
   ...
 ```

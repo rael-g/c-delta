@@ -458,7 +458,7 @@ public enum Severity { Warning = 1, Error = 2 }
   generated sources: a type that a hook generates is `Unknown` where a declaration names it, with
   only its `Name`, reading any other member of it is `CD4010`, and the errors of the first binding
   outside the hooks and what they call are not reported. `Add` writes the source to
-  `obj/cdelta/generated/<Namespace>.<Type>.<Method>/<name>.cs`, named by the hook, and the sources
+  `obj/cdelta/generated/<Namespace>.<Type>.<Method>/<name>.csz`, named by the hook, and the sources
   join the package in the order of those paths. A name is letters, digits, `.`, `_` and `-`, does
   not start with `.`, and is given once per hook, or it is `CD4018`. A hook does not see what
   another hook generates, and the second binding happens only when a generated source changed.

@@ -11,7 +11,7 @@ it takes a span and does not care where the bytes live. Returning the span, or a
 points into it, does not compile (`CD2006`). Inside a loop each pass gets new memory. The form for
 a fixed array that is a field of a struct is a `T[]` field initialized with `new T[N]`.
 
-From `samples/guide-stack/stack.cs`:
+From `samples/guide-stack/stack.csz`:
 
 ```csharp
 using Std;
@@ -50,7 +50,7 @@ collector frees them later, at a time you do not choose. In CΔ the phase gets a
 allocation is a pointer bump, nothing is freed one by one, and `Reset` or the end of the scope
 releases the whole phase at once.
 
-From `samples/guide-arena/arena.cs`:
+From `samples/guide-arena/arena.csz`:
 
 ```csharp
 using Std;
@@ -100,7 +100,7 @@ When memory outlives one phase, someone owns it and gives it back. In C that is 
 `create` and `destroy` that every caller must match. In C# it is `IDisposable`. CΔ uses the same
 `IDisposable` and the same `using`, and the owner is a plain struct.
 
-From `samples/guide-owner/owner.cs`:
+From `samples/guide-owner/owner.csz`:
 
 ```csharp
 using Std;

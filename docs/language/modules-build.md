@@ -279,7 +279,7 @@ written `_xHH`, as the C names of the backend are, so two names never give the s
 
 | Item | Metadata | Meaning |
 |---|---|---|
-| `Compile` | | CΔ sources; by default every `*.cs` under the project directory |
+| `Compile` | | CΔ sources; by default every `*.csz` under the project directory, and every `*.cs` while it is still accepted |
 | `CSource` | `Flags` | C sources compiled and linked |
 | `AsmSource` | `Flags` | assembly sources (`.s`, `.S`) assembled by the toolchain and linked |
 | `CppSource` | `Flags` | C++ sources compiled by the toolchain's C++ compiler (`clang++`, `g++`, `zig c++`, `cl`) and linked with its C++ library; CΔ reaches them only through `extern "C"` declarations |
@@ -360,7 +360,7 @@ Comptime `if` on `Builtin` is the default way to vary code by target and mode
 | `LINK_LIBC` | libc is linked |
 | `TEST` | building tests |
 
-A source file named `*.<os>.cs` (for example `Fs.windows.cs`) is compiled only for that OS.
+A source file named `*.<os>.csz` (for example `Fs.windows.csz`) is compiled only for that OS.
 
 ## Tests
 
