@@ -443,8 +443,22 @@ static class ParseTests
 - `cdc test --filter <text>` runs the tests whose full name contains the text. `--target t` runs
   them on `t` through the `TestRunner` property; a target with no runner is built and reported as
   not run, which fails the command.
-- `cdc test --list` prints each test with its file and line, `--json` prints one event per test
-  as it runs, and `--report junit <file>` writes a JUnit report for CI.
+- `cdc test --list` builds and runs nothing: it prints one line per test, in the order tests run,
+  with its full name, the full path of its file and the line of its method, separated by a tab. A
+  case of a theory is a test of its own, on the line of its `[InlineData]`, or of the method for a
+  case of `[MemberData]`. The names are those `--filter` matches and the code lenses of `cdc lsp`
+  give.
+- `--json` prints, in place of the lines of the results, one JSON object per line as the tests run:
+  `{"event": "start", "name"}` before a test, then `{"event": "end", "name", "outcome", "output",
+  "durationMs"}`, where `outcome` is `passed`, `failed`, `skipped` or `notRun` and `output` is what
+  the test wrote, kept for a passing test too, so an editor can show it; then a last
+  `{"event": "summary", "passed", "failed", "skipped", "notRun"}`. With `--list`, it prints
+  `{"name", "file", "line"}` per test. Compile errors go to standard error as in every build, and
+  the exit codes are those of the text form.
+- `--report junit <file>` writes, besides the usual output, a JUnit XML report: one `testsuite`
+  named after the package, one `testcase` per test with its `classname` (the name up to its last
+  `.`) and `name`, a `failure` with the output for a failed test, `skipped` for a skipped or not run
+  one, and `time` in seconds.
 
 ## Generated sources
 
