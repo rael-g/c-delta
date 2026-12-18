@@ -8,8 +8,47 @@ out="artifacts/reference"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
-docir read lib/corelib -o "$work/corelib.json"
-docir read lib/std -o "$work/std.json"
+source_extension=.csz
+reader_extension=.cs
+
+read_library() {
+    local library="$1" output="$2" stage="$work/stage"
+    while IFS= read -r -d '' file; do
+        mkdir -p "$stage/$(dirname "$file")"
+        cp "$file" "$stage/${file%"$source_extension"}$reader_extension"
+    done < <(find "$library" -type f -name "*$source_extension" -print0)
+    (cd "$stage" && docir read "$library" -o "$output")
+    python3 -I - "$output" "$reader_extension" "$source_extension" <<'PY'
+import json
+import sys
+
+path, reader, source = sys.argv[1:]
+with open(path, encoding="utf-8") as handle:
+    document = json.load(handle)
+
+
+def restore(symbol):
+    for location in symbol["locations"]:
+        if location["file"].endswith(reader):
+            location["file"] = location["file"][: -len(reader)] + source
+    for member in symbol["members"]:
+        restore(member)
+
+
+for symbol in document["symbols"]:
+    restore(symbol)
+if "files" in document:
+    document["files"] = [
+        entry if not isinstance(entry, str) or not entry.endswith(reader) else entry[: -len(reader)] + source
+        for entry in document["files"]
+    ]
+with open(path, "w", encoding="utf-8") as handle:
+    json.dump(document, handle, ensure_ascii=False, indent=2)
+PY
+}
+
+read_library lib/corelib "$work/corelib.json"
+read_library lib/std "$work/std.json"
 docir read src -o "$work/src.json"
 
 docir link "$work/corelib.json" "$work/std.json" "$work/src.json" --strict -o "$work/linked.json"
