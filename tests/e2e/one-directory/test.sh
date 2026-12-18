@@ -4,6 +4,7 @@ work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 sdk="$(cd ../../../sdk/CDelta.Sdk/Sdk && pwd)"
 tree="$work/tree"
+warm_zig="${XDG_CACHE_HOME:-$HOME/.cache}/cdelta/zig"
 empty="$work/empty"
 export HOME="$empty/home"
 export XDG_CACHE_HOME="$empty/xdg"
@@ -118,7 +119,15 @@ outside_build() { (cd "$tree" && find . -mindepth 1 -not -path './build' -not -p
 outside_build > "$work/sources"
 build="$tree/build"
 
+seed_zig() {
+    if [[ -d "$warm_zig" ]]; then
+        mkdir -p "$build/cache"
+        cp -r --reflink=auto "$warm_zig" "$build/cache/zig"
+    fi
+}
+
 cd "$tree/app"
+seed_zig
 dotnet build > "$work/log" 2>&1 || { cat "$work/log"; exit 1; }
 output="$(echo "$build"/bin/app/debug_*/)"
 test -x "$output/app"
@@ -173,6 +182,7 @@ test -z "$(find "$empty" -type d -path '*/.nuget/packages/*' | head -1)"
 
 rm -rf "$build"
 cd "$tree/app"
+seed_zig
 dotnet build > "$work/log" 2>&1 || { cat "$work/log"; exit 1; }
 set +e
 dotnet run --no-build > "$work/log" 2>&1
