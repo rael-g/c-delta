@@ -12,7 +12,7 @@ sed -i "s#\(\.\./\)*sdk/CDelta.Sdk/Sdk#$sdk#" "$work/generated-fields.csproj"
 cd "$work"
 
 dotnet msbuild -restore -t:Compile -p:DesignTimeBuild=true -p:SkipCompilerExecution=true -p:ProvideCommandLineArgs=true -getItem:CscCommandLineArgs > "$work/design" 2>&1 || { cat "$work/design"; exit 1; }
-test -f obj/cdelta/generated/Hooks.Generate/Settings.cszz
+test -f obj/cdelta/generated/Hooks.Generate/Settings.csz
 grep -q 'generated/Hooks.Generate/Settings.csz' "$work/design" || { cat "$work/design"; exit 1; }
 
 dotnet run > "$work/run" 2>&1 || { cat "$work/run"; exit 1; }
