@@ -24,7 +24,7 @@ internal static class SourceFormatter
                 ProjectName,
                 LanguageNames.CSharp,
                 parseOptions: CompilationFactory.ParseOptions([]))
-            .WithAnalyzerConfigDocuments(EditorConfigs.Of(path).Select(config => ConfigDocument(projectId, config.Path, config.Text)));
+            .WithAnalyzerConfigDocuments([ConfigDocument(projectId, EditorConfigs.Synthesize([path]))]);
         Solution solution = workspace.AddProject(project).Solution.AddDocument(documentId, Path.GetFileName(path), SourceText.From(text), filePath: path);
         Document document = solution.GetDocument(documentId)!;
         SourceText original = document.GetTextAsync().GetAwaiter().GetResult();
@@ -36,10 +36,10 @@ internal static class SourceFormatter
     public static string Format(string path, string text) =>
         SourceText.From(text).WithChanges(Changes(path, text)).ToString();
 
-    private static DocumentInfo ConfigDocument(ProjectId project, string path, string text) =>
+    internal static DocumentInfo ConfigDocument(ProjectId project, (string Path, string Text) config) =>
         DocumentInfo.Create(
             DocumentId.CreateNewId(project),
-            Path.GetFileName(path),
-            filePath: path,
-            loader: TextLoader.From(TextAndVersion.Create(SourceText.From(text), VersionStamp.Create(), path)));
+            Path.GetFileName(config.Path),
+            filePath: config.Path,
+            loader: TextLoader.From(TextAndVersion.Create(SourceText.From(config.Text), VersionStamp.Create(), config.Path)));
 }

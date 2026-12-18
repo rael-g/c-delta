@@ -99,6 +99,7 @@ public sealed class DependencyCache
             Add(reference.Key);
         }
 
+        Add(EditorConfigs.Fingerprint(package.Sources.Select(source => source.FullPath)));
         Add(package.Sources.Count.ToString());
         foreach (SourceInput source in package.Sources)
         {

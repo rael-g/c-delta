@@ -82,7 +82,7 @@ public sealed class CSharpProject
     {
         ImmutableArray<Microsoft.CodeAnalysis.Diagnostic> all = analyzers.IsDefaultOrEmpty
             ? compilation.GetDiagnostics()
-            : compilation.WithAnalyzers(analyzers).GetAllDiagnosticsAsync().GetAwaiter().GetResult();
+            : compilation.WithAnalyzers(analyzers, EditorConfigOptions.AnalyzerOptionsOf(compilation)).GetAllDiagnosticsAsync().GetAwaiter().GetResult();
         return
         [
             .. all

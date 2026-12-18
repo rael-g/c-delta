@@ -89,7 +89,7 @@ internal sealed class EditorWorkspace
         Solution solution,
         ProjectId id,
         string name,
-        IEnumerable<SourceInput> sources,
+        IReadOnlyList<SourceInput> sources,
         IEnumerable<ProjectId> references,
         MetadataReference corelib,
         CSharpParseOptions parse,
@@ -97,6 +97,7 @@ internal sealed class EditorWorkspace
     {
         solution = solution.AddProject(ProjectInfo.Create(id, VersionStamp.Create(), name, name, LanguageNames.CSharp, compilationOptions: options, parseOptions: parse)
             .WithMetadataReferences([corelib])
+            .WithAnalyzerConfigDocuments(sources.Count == 0 ? [] : [SourceFormatter.ConfigDocument(id, EditorConfigs.Synthesize([.. sources.Select(source => source.FullPath)]))])
             .WithProjectReferences(references.Select(reference => new ProjectReference(reference))));
         solution = solution.AddDocument(DocumentId.CreateNewId(id), CompilationFactory.GlobalUsingsPath, SourceText.From(CompilationFactory.GlobalUsings), filePath: CompilationFactory.GlobalUsingsPath);
         foreach (SourceInput source in sources)

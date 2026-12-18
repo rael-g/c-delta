@@ -46,7 +46,8 @@ public static class CompilationFactory
             .WithOverflowChecks(false)
             .WithNullableContextOptions(NullableContextOptions.Disable)
             .WithDeterministic(true)
-            .WithSpecificDiagnosticOptions(DiagnosticOptions());
+            .WithSpecificDiagnosticOptions(DiagnosticOptions())
+            .WithSyntaxTreeOptionsProvider(new EditorConfigOptions().Severities);
 
     internal static CSharpCompilation Replace(CSharpCompilation compilation, SourceInput source)
     {

@@ -71,6 +71,16 @@ public sealed class FormattingTests : IDisposable
     }
 
     [Fact]
+    public void ACszDocumentTakesTheStyleOfTheCsSection()
+    {
+        Write(".editorconfig", "root = true\n[*.cs]\nindent_size = 2\n");
+        string path = Write("Program.csz", Messy);
+
+        Assert.Equal(TwoSpaceAllman, SourceFormatter.Format(path, Messy));
+        Assert.Equal(TwoSpaceAllman, Apply(Messy, FormattingHandler.Document(Workspace(path, Messy).Find(path))));
+    }
+
+    [Fact]
     public void ANearerEditorconfigWinsAndTheRootStopsTheSearch()
     {
         Write(".editorconfig", "[*.cs]\nindent_size = 8\n");
