@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<AutoVisualizer xmlns="http://schemas.microsoft.com/vstudio/debugger/natvis/2010">
+  <Type Name="cd_T_slice_const_uint8_t">
+    <DisplayString>{ptr,[len]s8}</DisplayString>
+    <StringView>ptr,[len]s8</StringView>
+  </Type>
+  <Type Name="cd_T_slice_int32_t">
+    <DisplayString>len = {len}</DisplayString>
+    <Expand>
+      <ArrayItems>
+        <Size>len</Size>
+        <ValuePointer>ptr</ValuePointer>
+      </ArrayItems>
+    </Expand>
+  </Type>
+  <Type Name="cd_T_optional_int32_t">
+    <DisplayString Condition="!has">None</DisplayString>
+    <DisplayString>{value}</DisplayString>
+  </Type>
+  <Type Name="cd_T_result_int32_t">
+    <DisplayString Condition="err == 0">Ok({value})</DisplayString>
+    <DisplayString Condition="err == 1">Err(Missing)</DisplayString>
+    <DisplayString>Err({err})</DisplayString>
+  </Type>
+  <Type Name="cd_T_union_Gen_U__f053f90c">
+    <DisplayString Condition="tag == 0">Gen.A({payload.m0})</DisplayString>
+    <DisplayString Condition="tag == 1">Gen.B({payload.m1})</DisplayString>
+  </Type>
+</AutoVisualizer>

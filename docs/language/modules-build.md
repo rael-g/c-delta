@@ -244,7 +244,7 @@ so such a project, and a [dependency provider](#dependency-providers), builds on
 | `PackageName` | the C-visible name of the package (header name, library name), [below](#package-names) | the project name |
 | `Version` | the version of a library, `major.minor.patch`: its soname, and the version of its CMake and `pkg-config` files | `1.0.0` |
 | `ErrorReturnTrace` | `true`, `false` | `true` in safe modes |
-| `DebugSymbols` | `true`, `false` | `true` in Debug and ReleaseSafe |
+| `DebugSymbols` | `true`, `false`: the debugger formatters written next to the output ([backend-c.md](../compiler/backend-c.md#debug-information)) | `true` in Debug and ReleaseSafe |
 | `StackTraces` | `true`, `false`: frame pointers kept and frames captured on a panic ([errors.md](errors.md#stack-traces)) | `true` in Debug and ReleaseSafe |
 | `EntrySymbol` | the symbol the linker starts at, for freestanding targets | the toolchain's default |
 | `LinkerScript` | a linker script, relative to the project | none |

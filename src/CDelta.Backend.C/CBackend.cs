@@ -315,7 +315,7 @@ public static class CBackend
             ? Packaged(CPrelude.LibcUnit + (entry ? CPrelude.EntryUnit : string.Empty) + (faults ? CPrelude.FaultUnit : string.Empty) + (writesStdout ? CPrelude.StdoutUnit : string.Empty), options)
             : null;
         string? functions = options.StackTraces ? FunctionTable(module, names, order, state) : null;
-        return new CBackendOutput(text.ToString(), libc, CHeaderWriter.Write(module, names, options.PackageName, options.DependencyMajors), functions);
+        return new CBackendOutput(text.ToString(), libc, CHeaderWriter.Write(module, names, options.PackageName, options.DependencyMajors), functions, options.DebugSymbols ? new DebugFormatterWriter(module, names).Write() : null);
     }
 
     private static string FunctionTable(Module module, CNames names, List<FunctionId> order, CEmitState state)

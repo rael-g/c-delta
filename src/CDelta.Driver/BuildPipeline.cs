@@ -414,6 +414,10 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
         return path;
     }
 
+    public const string GdbFormatterExtension = ".gdb.py";
+    public const string LldbFormatterExtension = ".lldb.py";
+    public const string NatvisExtension = ".natvis";
+
     private string? Native(
         CompilerOptions options,
         bool linksLibC,
@@ -433,8 +437,9 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
         bool library = plan is { OutputType: LibraryOutputType, IsTestProject: false } && !options.IsTest;
         bool shared = library && plan!.LibraryKind == SharedKind;
         bool stackTraces = plan?.StackTraces is { } wanted ? string.Equals(wanted, "true", StringComparison.OrdinalIgnoreCase) : debugInfo;
+        bool debugSymbols = plan?.DebugSymbols is { } symbols ? string.Equals(symbols, "true", StringComparison.OrdinalIgnoreCase) : debugInfo;
         bool frames = stackTraces && !target.StartsWith(WasmPrefix, StringComparison.Ordinal);
-        CBackendOutput generated = _times.Measure(Stage.Generate, () => CBackend.Generate(final, new BackendOptions(debugInfo, linksLibC, library, packageName, plan?.Dependencies?.ToDictionary(d => d.PackageName, d => MajorOf(d.Version)), stackTraces, frames)));
+        CBackendOutput generated = _times.Measure(Stage.Generate, () => CBackend.Generate(final, new BackendOptions(debugInfo, linksLibC, library, packageName, plan?.Dependencies?.ToDictionary(d => d.PackageName, d => MajorOf(d.Version)), stackTraces, frames, debugSymbols)));
         string cPath = Path.Combine(intermediate, packageName + ".c");
         string identifier = BuildIdentifier.Of(generated, target, mode.ToString(), toolchain.GetType().Name, plan?.Defines ?? []);
         File.WriteAllText(cPath, BuildIdentifier.Stamp(generated, identifier));
@@ -574,6 +579,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
         }
 
         SharedLibraries.Copy(copied, Path.GetDirectoryName(Path.GetFullPath(output))!);
+        WriteFormatters(generated.Formatters, Path.GetDirectoryName(Path.GetFullPath(output))!, packageName);
 
         if (headerPath is not null)
         {
@@ -619,6 +625,16 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
         }
 
         return output;
+    }
+
+    private static void WriteFormatters(DebugFormatters? formatters, string directory, string packageName)
+    {
+        if (formatters is { } written)
+        {
+            File.WriteAllText(Path.Combine(directory, packageName + GdbFormatterExtension), written.Gdb);
+            File.WriteAllText(Path.Combine(directory, packageName + LldbFormatterExtension), written.Lldb);
+            File.WriteAllText(Path.Combine(directory, packageName + NatvisExtension), written.Natvis);
+        }
     }
 
     private static int MajorOf(string version) =>

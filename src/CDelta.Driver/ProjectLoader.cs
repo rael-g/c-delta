@@ -7,7 +7,7 @@ namespace CDelta.Driver;
 
 public static class ProjectLoader
 {
-    private const string Properties = "OutputType,OptimizeMode,PackageName,CToolchain,EmitC,CDeltaTarget,EntrySymbol,LinkerScript,LinkerArgs,LibraryKind,Version,IsTestProject,AllocationPanics,TestRunner,StackTraces,PkgConfig,ProjectAssetsFile,NoWarn,WarningsAsErrors,LinkLibC,UseArtifactsOutput,ArtifactsPath,CDeltaCacheDir";
+    private const string Properties = "OutputType,OptimizeMode,PackageName,CToolchain,EmitC,CDeltaTarget,EntrySymbol,LinkerScript,LinkerArgs,LibraryKind,Version,IsTestProject,AllocationPanics,TestRunner,StackTraces,DebugSymbols,PkgConfig,ProjectAssetsFile,NoWarn,WarningsAsErrors,LinkLibC,UseArtifactsOutput,ArtifactsPath,CDeltaCacheDir";
     public const string SourceKey = "source:";
     public const string PackageKey = "package:";
     public const string NativeKey = "native:";
@@ -66,6 +66,7 @@ public static class ProjectLoader
             AllocationPanics: Property(properties, "AllocationPanics"),
             TestRunner: Property(properties, "TestRunner"),
             StackTraces: Property(properties, "StackTraces"),
+            DebugSymbols: Property(properties, "DebugSymbols"),
             SourceReferences: [.. Entries(items, "SourceReference").Select(e => new SourceReference(
                 Identity(e),
                 Set(e, "Url"),

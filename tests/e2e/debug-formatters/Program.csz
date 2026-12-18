@@ -1,0 +1,42 @@
+using System;
+using Std;
+
+enum Color { Red, Green, Blue }
+enum Failure { Missing }
+
+[Union] interface Shape { }
+struct Circle : Shape { public int Radius; }
+struct Rect : Shape { public int Width; public int Height; }
+
+static class Program
+{
+    static Result<int, Failure> Fail() => Failure.Missing;
+
+    static Result<int, Failure> Succeed() => 3;
+
+    static int Main()
+    {
+        string name = "hello";
+        Span<int> numbers = new int[3];
+        numbers[1] = 5;
+        Color color = Color.Green;
+        int? present = 7;
+        int? absent = null;
+        Shape shape = new Rect { Width = 2, Height = 4 };
+        var failed = Fail();
+        var succeeded = Succeed();
+        Console.WriteLine(name);
+        int total = numbers[1] + (int)color + present!.Value + (absent.HasValue ? 1 : 0);
+        if (shape is Circle circle)
+        {
+            total += circle.Radius;
+        }
+
+        if (shape is Rect rect)
+        {
+            total += rect.Width;
+        }
+
+        return total + succeeded.Value + (failed.IsError ? 1 : 0) - 21;
+    }
+}

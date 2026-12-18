@@ -320,19 +320,25 @@ In Debug and ReleaseSafe, each statement is preceded by `#line <line> "<file>"`,
 compiler's debug information points at the CΔ source. Locals and fields keep their source names,
 so a debugger shows them. ReleaseFast and ReleaseSmall omit `#line` unless `DebugSymbols` is set.
 
-When `DebugSymbols` is set, the build also writes debugger formatters generated from the IR
-(D159), next to the output:
+When `DebugSymbols` is set, which is the default in Debug and ReleaseSafe, the build also writes
+debugger formatters generated from the IR (D159), next to the output, named after the package and
+holding the C names the backend emits for the types of the program:
 
-| File | Debugger |
-|---|---|
-| `<PackageName>.gdb.py`, loaded through a `.debug_gdb_scripts` section | GDB |
-| `<PackageName>.lldb.py`, loaded by the generated launch configuration | LLDB |
-| `<PackageName>.natvis` and `<PackageName>.natstepfilter` | Visual Studio and the MSVC debugger |
+| File | Debugger | Loaded by |
+|---|---|---|
+| `<PackageName>.gdb.py` | GDB | `source <file>`; it appends a pretty-printer lookup to `gdb.pretty_printers` |
+| `<PackageName>.lldb.py` | LLDB | `__lldb_init_module(debugger, globals())` after the file is executed as a module under a name without dots, which `command script import` refuses for `<PackageName>.lldb`; it registers the summaries and synthetic children in the category `cdelta` and enables it |
+| `<PackageName>.natvis` | Visual Studio and the MSVC debugger | the debugger's natvis directory or the project's `.natvis` item |
 
-They show `string` as its text, a slice as its elements, `result` as `Ok(value)` or
-`Err(Name)` with the error's name, `optional` as `None` or its value, a `[Union]` as its active
-member, an exhaustive enum by member name, and every type and function by its CΔ name; they make
-stepping skip the prelude helpers.
+They show `string` as its text, a slice as `len = n` with its elements as children, `result` as
+`Ok(value)` or `Err(Name)` with the error's name, `optional` as `None` or its value, a `[Union]` as
+its active member and its payload, and an enum by member name, or by `Name(value)` for a value that
+names no member. Text longer than 4096 bytes and slices of more than 1000 elements are cut. A
+`result<void, E>` is a bare `uint16_t` in C, so it is shown as a number, and a `.natvis` file has
+no rule for an enum, whose C type is a `typedef` of an integer that the Visual Studio debugger
+sees as the integer. The error names are those of the program's `errorname` items. A release
+build has no `DebugSymbols` by default, so `cdc publish` ships none of these files unless the
+project sets it.
 
 ### Frames
 

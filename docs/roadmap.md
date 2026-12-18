@@ -513,8 +513,8 @@ the compiler held before D275; and a target outside that list builds from a CMak
 ### Tooling
 
 - `cdc fmt`.
-- Debugging (D159): the formatters of [compiler/backend-c.md](compiler/backend-c.md#debug-information)
-  and a launch configuration written by `cdc init`.
+- Debugging (D159): a launch configuration written by `cdc init`. The formatters of
+  [compiler/backend-c.md](compiler/backend-c.md#debug-information) are built.
 - The `BuildOptions` class that `cdc` generates
   ([language/modules-build.md](language/modules-build.md#build-options)).
 - Editions (D161): `CDeltaEdition`, `LangVersion` per package, `cdc fix --edition`, and `CD0009` for a package of a newer edition.
