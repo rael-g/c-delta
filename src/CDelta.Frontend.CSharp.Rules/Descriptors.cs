@@ -20,6 +20,11 @@ public static class Descriptors
         var result = new Dictionary<DiagnosticCode, DiagnosticDescriptor>();
         foreach (KeyValuePair<DiagnosticCode, string> entry in DiagnosticRegistry.Messages)
         {
+            if (entry.Key == DiagnosticCode.CD0015)
+            {
+                continue;
+            }
+
             string message = entry.Value.Replace("{", "{{").Replace("}", "}}").Replace(ConstructPlaceholder, "{0}").Replace(MemberPlaceholder, "{0}");
             result.Add(
                 entry.Key,

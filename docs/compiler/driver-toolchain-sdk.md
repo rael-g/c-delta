@@ -496,7 +496,9 @@ is Roslyn's formatter with the options of the `.editorconfig` files above the fi
 reads them. A `.csz` file takes the options of the same path named `.cs`, so the sections `[*.cs]`
 and `[*.{cs,vb}]` of the file `dotnet new editorconfig` writes apply to it, and the sections that
 match `.csz` are applied over them (D324). The same options reach the analyzers of a build, where
-`dotnet_diagnostic.<id>.severity` sets the severity of a `CD` rule, and the code actions. The code actions are Roslyn's code fixes and refactorings of C#, for the diagnostics and
+`dotnet_diagnostic.<id>.severity` sets the severity of a warning or of a Roslyn diagnostic, and the
+code actions. No option lowers an error of CΔ (D327): an option that names one changes nothing and
+the build reports `CD0015` at the line of the option. The code actions are Roslyn's code fixes and refactorings of C#, for the diagnostics and
 the selection of the request. Each is applied in memory and the errors `cdc build` reports, the
 compiler's, the subset analyzer's and the stored-array filters', are computed on the result: the
 action is offered only when every error found was there before, so `readonly` on a member that

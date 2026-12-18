@@ -104,6 +104,25 @@ internal static class EditorConfigs
         }
     }
 
+    /// <summary>The <c>.editorconfig</c> and the 1-based line that set an option for a file, nearest file first.</summary>
+    public static (string Path, int Line)? Locate(string file, string key)
+    {
+        foreach ((string path, string text) in Of(Path.GetFullPath(file)))
+        {
+            string[] lines = text.Split('\n');
+            for (int index = lines.Length - 1; index >= 0; index--)
+            {
+                int separator = lines[index].IndexOf('=', StringComparison.Ordinal);
+                if (separator > 0 && lines[index][..separator].Trim().Equals(key, StringComparison.OrdinalIgnoreCase))
+                {
+                    return (path, index + 1);
+                }
+            }
+        }
+
+        return null;
+    }
+
     public static string SeverityKey(string id) => "dotnet_diagnostic." + id.ToLowerInvariant() + ".severity";
 
     private static string SeverityName(ReportDiagnostic severity) => severity switch

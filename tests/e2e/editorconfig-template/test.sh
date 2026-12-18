@@ -43,7 +43,12 @@ grep -q 'error CD1010' "$work/rejected.out" || { cat "$work/rejected.out"; exit 
 printf 'dotnet_diagnostic.CD1010.severity = none\n' >> "$work/top/nested/.editorconfig"
 cp "$work/top/Program.csz" "$work/top/nested/Program.csz"
 project "$work/top/nested"
-$CDC build "$work/top/nested/app.csproj" -o "$work/accepted" > /dev/null
-"$work/accepted" > /dev/null
+set +e
+$CDC build "$work/top/nested/app.csproj" -o "$work/kept" > "$work/kept.out" 2>&1
+status=$?
+set -e
+test "$status" = 1
+grep -q 'nested/Program.csz(.*error CD1010' "$work/kept.out" || { cat "$work/kept.out"; exit 1; }
+grep -q 'nested/.editorconfig(5,1): warning CD0015: .*dotnet_diagnostic.cd1010.severity' "$work/kept.out" || { cat "$work/kept.out"; exit 1; }
 
 cmp "$work/top/.editorconfig" "$work/template"

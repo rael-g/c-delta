@@ -78,7 +78,7 @@ public sealed class CSharpProject
     internal static List<string> ErrorsOf(CSharpCompilation compilation, ImmutableArray<DiagnosticAnalyzer> analyzers) =>
         Lines(Reported(compilation, analyzers).Where(IsError));
 
-    private static ImmutableArray<Microsoft.CodeAnalysis.Diagnostic> Reported(CSharpCompilation compilation, ImmutableArray<DiagnosticAnalyzer> analyzers)
+    internal static ImmutableArray<Microsoft.CodeAnalysis.Diagnostic> Reported(CSharpCompilation compilation, ImmutableArray<DiagnosticAnalyzer> analyzers)
     {
         ImmutableArray<Microsoft.CodeAnalysis.Diagnostic> all = analyzers.IsDefaultOrEmpty
             ? compilation.GetDiagnostics()
@@ -87,6 +87,7 @@ public sealed class CSharpProject
         [
             .. all
                 .Where(d => d.Severity >= DiagnosticSeverity.Warning && !d.IsSuppressed && StoredArrayDiagnostics.Reports(compilation, d))
+                .Concat(EditorConfigOptions.Warnings(compilation))
                 .OrderBy(d => d.Location.GetLineSpan().Path, StringComparer.Ordinal)
                 .ThenBy(d => d.Location.SourceSpan.Start)
                 .ThenBy(d => d.Id, StringComparer.Ordinal),
@@ -96,7 +97,7 @@ public sealed class CSharpProject
     internal static string Format(Microsoft.CodeAnalysis.Diagnostic diagnostic, bool error)
     {
         FileLinePositionSpan span = diagnostic.Location.GetLineSpan();
-        string where = diagnostic.Location.IsInSource
+        string where = diagnostic.Location.IsInSource || diagnostic.Location.Kind == LocationKind.ExternalFile
             ? span.Path + "(" + (span.StartLinePosition.Line + 1) + "," + (span.StartLinePosition.Character + 1) + ")"
             : CDelta.Diagnostics.Location.Tool;
         return where + (error ? ": error " : ": warning ") + diagnostic.Id + ": " + diagnostic.GetMessage(System.Globalization.CultureInfo.InvariantCulture);

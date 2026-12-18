@@ -10,7 +10,8 @@ src/Program.csz(12,9): note: 'Close' returns 'Result'; handle it or write '_ ='
 - Path, line and column of the start of the offending code; the MSBuild format, so every C# tool
   links it. The path is the one the driver received: full paths for project items, as typed for
   files on the command line. Line and column are 1-based; the column counts UTF-16 code units.
-- Every registered code is an error. CΔ has no warnings of its own: a rule is either a rule or not.
+- Every registered code is an error, except `CD0015`, the one warning of CΔ: a rule is either a
+  rule or not.
 - The message of a code is fixed: exactly the registry text, with each pair of backticks written
   as single quotes. It never contains names or values from the program.
 - What is specific to the occurrence (names, the expected set, the other declaration) goes in
@@ -69,6 +70,7 @@ A code is never reused for another meaning. A retired code stays in this table m
 | CD0012 | a name of a `CConfigHeader` template has no value | [../language/modules-build.md](../language/modules-build.md#generated-c-headers) |
 | CD0013 | invalid test: a `[Test]` or `[Theory]` method, one of its cases, or a name given to `Testing.Executable` | [../language/modules-build.md](../language/modules-build.md#tests) |
 | CD0014 | a `Test` reference is used by code outside tests | [../language/modules-build.md](../language/modules-build.md#tests) |
+| CD0015 | the severity option `<option>` cannot lower an error of CΔ; errors of CΔ cannot be lowered | [driver-toolchain-sdk.md](driver-toolchain-sdk.md#ide) |
 | CD1000 | the C# construct `<construct>` is not part of CΔ | [../language/subset.md](../language/subset.md) |
 | CD1001 | classes are not part of CΔ; use a struct, or a static class for a module | [../language/subset.md](../language/subset.md#types) |
 | CD1002 | records are not part of CΔ | [../language/subset.md](../language/subset.md#types) |
