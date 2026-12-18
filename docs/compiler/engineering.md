@@ -190,7 +190,8 @@ side, each on one thread.
   is killed when the case ends. It starts with `--extensionDevelopmentPath=editors/vscode`, the
   setting `cdelta.cdcPath` pointing at the `cdc` under test, and `--extensionTestsPath` pointing at
   `tests/e2e/vscodium/runner/index.js`, which uses only the `vscode` API and Node's `assert`. The
-  runner opens a project of `CDelta.Sdk` and a file with no project, and checks through the
+  runner opens a project of `CDelta.Sdk` and a file with no project, checks that a `.csz` document
+  is of the language `cdelta` and that a `.cs` one is not served, and checks through the
   built-in commands of the editor the diagnostics of a `CD` rule appearing and clearing,
   completion, hover, signature help, definition, references, highlights, and the rename of a
   member of the project and the refusal to rename one of the std. The exit code of the editor is

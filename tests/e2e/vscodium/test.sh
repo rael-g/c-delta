@@ -38,7 +38,7 @@ cat > "$work/app/app.csproj" <<END_PROJECT
   <Import Project="$sdk/Sdk.targets" />
 </Project>
 END_PROJECT
-printf 'static class Program\n{\n    static int Main() => 0;\n}\n' > "$work/app/Program.cs"
+printf 'static class Program\n{\n    static int Main() => 0;\n}\n' > "$work/app/Program.csz"
 
 printf '#!/usr/bin/env bash\nexec %s "$@"\n' "$CDC" > "$work/bin/cdc"
 chmod +x "$work/bin/cdc"

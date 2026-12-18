@@ -20,7 +20,7 @@ const addUsingTitle = "using Std;";
 const refusedActionTitle = "Generate class 'Console'";
 const messyFormatSource = "static class Fmt\n{\nstatic int Add(int a,int b)\n{\nreturn a+b;\n}\n}\n";
 const formattedSource = "static class Fmt\n{\n  static int Add(int a, int b)\n  {\n    return a + b;\n  }\n}\n";
-const editorConfigSource = "root = true\n[*.cs]\nindent_size = 2\n";
+const editorConfigSource = "root = true\n[*.csz]\nindent_size = 2\n";
 const missingUsingSource = "static class Fix { static void Main() { Console.WriteLine(); } }";
 
 const probeHead = "using Std; static class Probe { static int Twice(int value) => value; static void Main() { ";
@@ -114,14 +114,18 @@ async function run() {
   const app = process.env.CDELTA_E2E_APP;
   const plain = process.env.CDELTA_E2E_PLAIN;
 
-  const project = await open(path.join(app, "Program.cs"), "static class Program { static int Main() { object boxed = 1; return 0; } }");
+  const project = await open(path.join(app, "Program.csz"), "static class Program { static int Main() { object boxed = 1; return 0; } }");
   await check("a CD diagnostic appears and clears after a fix", async () => {
     await eventually("a CD diagnostic", () => diagnosticsOf(project).length > 0);
     await replaceAll(project, "static class Program { static int Main() => 0; }");
     await eventually("the diagnostic to clear", () => diagnosticsOf(project).length === 0);
   });
 
-  const probe = path.join(plain, "Probe.cs");
+  await check("a .csz document is of the language cdelta", async () => {
+    assert.strictEqual(project.languageId, "cdelta");
+  });
+
+  const probe = path.join(plain, "Probe.csz");
   const consoleSource = `${probeHead}Console.WriteLine();${probeTail}`;
   const loose = await open(probe, consoleSource);
 
@@ -173,7 +177,7 @@ async function run() {
       return locations && locations.length > 0 ? locations : undefined;
     });
     const target = found[0].uri ?? found[0].targetUri;
-    assert.ok(target.fsPath.endsWith(path.join("lib", "std", "Collections", "List.cs")), target.fsPath);
+    assert.ok(target.fsPath.endsWith(path.join("lib", "std", "Collections", "List.csz")), target.fsPath);
   });
 
   await check("definition of a user method is in the file", async () => {
@@ -215,7 +219,7 @@ async function run() {
 
   await check("format document gives the text of the editorconfig", async () => {
     fs.writeFileSync(path.join(plain, ".editorconfig"), editorConfigSource);
-    const messy = await open(path.join(plain, "Fmt.cs"), messyFormatSource);
+    const messy = await open(path.join(plain, "Fmt.csz"), messyFormatSource);
     const edits = await eventually("formatting edits", async () => {
       const found = await vscode.commands.executeCommand("vscode.executeFormatDocumentProvider", messy.uri, { tabSize: formatTabSize, insertSpaces: true });
       return found && found.length > 0 ? found : undefined;
@@ -227,7 +231,7 @@ async function run() {
   });
 
   await check("the actions on a missing using hold its fix and not the refused one, and the fix clears the diagnostic", async () => {
-    const fixable = await open(path.join(plain, "Fix.cs"), missingUsingSource);
+    const fixable = await open(path.join(plain, "Fix.csz"), missingUsingSource);
     await eventually("the missing name diagnostic", () => vscode.languages.getDiagnostics(fixable.uri).length > 0);
     const range = new vscode.Range(after(fixable, "Console").translate(0, -1), after(fixable, "Console"));
     const actions = await eventually("code actions", async () => {
@@ -241,6 +245,15 @@ async function run() {
     assert.ok(await vscode.workspace.applyEdit(fix.edit));
     assert.ok(fixable.getText().includes(addUsingTitle), fixable.getText());
     await eventually("the diagnostic to clear", () => vscode.languages.getDiagnostics(fixable.uri).length === 0);
+  });
+
+  await check("a .cs document is not of the language cdelta and the extension does not serve it", async () => {
+    const foreign = await open(path.join(plain, "Foreign.cs"), missingUsingSource);
+    const served = await open(path.join(plain, "Served.csz"), missingUsingSource);
+    assert.notStrictEqual(foreign.languageId, "cdelta");
+    await eventually("the diagnostics of the .csz document", () => vscode.languages.getDiagnostics(served.uri).length > 0);
+    assert.strictEqual(vscode.languages.getDiagnostics(foreign.uri).length, 0);
+    assert.ok(!(await hoverText(foreign, after(foreign, "Console.Write"))).includes(hoverSummaryConsole));
   });
 }
 

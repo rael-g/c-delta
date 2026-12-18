@@ -1,7 +1,7 @@
 {
   "name": "cdelta",
   "displayName": "CΔ",
-  "description": "CΔ diagnostics and editor services from cdc lsp, beside the C# language server.",
+  "description": "CΔ language support: highlighting and the editor services of cdc lsp.",
   "version": "0.1.0",
   "publisher": "cdelta",
   "private": true,
@@ -14,6 +14,26 @@
     "workspaceContains:**/*.csproj"
   ],
   "contributes": {
+    "languages": [
+      {
+        "id": "cdelta",
+        "aliases": [
+          "CΔ",
+          "cdelta"
+        ],
+        "extensions": [
+          ".csz"
+        ],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "cdelta",
+        "scopeName": "source.cdelta",
+        "path": "./syntaxes/cdelta.tmLanguage.json"
+      }
+    ],
     "configuration": {
       "title": "CΔ",
       "properties": {

@@ -12,7 +12,8 @@ const protocolSeverityBase = 1;
 const initializeRequest = 1;
 const shutdownRequest = 2;
 const firstFeatureRequest = 3;
-const sourceSelector = { scheme: "file", pattern: "**/*.cs" };
+const languageId = "cdelta";
+const sourceSelector = { scheme: "file", language: languageId };
 const completionTrigger = ".";
 const signatureTriggers = ["(", ","];
 const signatureRetriggers = [","];
@@ -32,7 +33,7 @@ async function holdsProject() {
 }
 
 function isSource(document) {
-  return document.uri.scheme === "file" && document.uri.fsPath.endsWith(".cs");
+  return document.uri.scheme === "file" && document.languageId === languageId;
 }
 
 function start(context) {

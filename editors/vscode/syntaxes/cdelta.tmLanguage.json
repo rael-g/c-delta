@@ -1,0 +1,237 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "CΔ",
+  "scopeName": "source.cdelta",
+  "fileTypes": ["csz"],
+  "patterns": [{ "include": "#directive" }, { "include": "#code" }],
+  "repository": {
+    "code": {
+      "patterns": [
+        { "include": "#comment" },
+        { "include": "#preprocessor" },
+        { "include": "#string" },
+        { "include": "#character" },
+        { "include": "#number" },
+        { "include": "#attribute" },
+        { "include": "#declaration" },
+        { "include": "#keyword" },
+        { "include": "#constant" },
+        { "include": "#invocation" },
+        { "include": "#type" },
+        { "include": "#operator" },
+        { "include": "#punctuation" }
+      ]
+    },
+    "directive": {
+      "match": "^\\s*(#!|#:)(.*)$",
+      "captures": {
+        "1": { "name": "punctuation.definition.directive.cdelta" },
+        "2": { "name": "meta.directive.cdelta string.unquoted.cdelta" }
+      }
+    },
+    "comment": {
+      "patterns": [
+        {
+          "name": "comment.line.documentation.cdelta",
+          "begin": "///",
+          "end": "$",
+          "beginCaptures": { "0": { "name": "punctuation.definition.comment.cdelta" } },
+          "patterns": [{ "include": "#documentation-tag" }]
+        },
+        {
+          "name": "comment.line.double-slash.cdelta",
+          "match": "(//).*$",
+          "captures": { "1": { "name": "punctuation.definition.comment.cdelta" } }
+        },
+        {
+          "name": "comment.block.cdelta",
+          "begin": "/\\*",
+          "end": "\\*/",
+          "captures": { "0": { "name": "punctuation.definition.comment.cdelta" } }
+        }
+      ]
+    },
+    "documentation-tag": {
+      "match": "</?[A-Za-z][A-Za-z0-9]*(?:\\s+[A-Za-z]+=\"[^\"]*\")*\\s*/?>",
+      "name": "keyword.other.documentation.cdelta"
+    },
+    "preprocessor": {
+      "match": "^\\s*(#)\\s*(if|elif|else|endif|define|undef|region|endregion|line|error|warning|pragma|nullable)\\b(.*)$",
+      "captures": {
+        "1": { "name": "punctuation.definition.directive.cdelta" },
+        "2": { "name": "keyword.control.directive.cdelta" },
+        "3": { "name": "meta.preprocessor.cdelta" }
+      }
+    },
+    "string": {
+      "patterns": [
+        {
+          "name": "string.quoted.double.raw.cdelta",
+          "begin": "\\$*\"\"\"",
+          "end": "\"\"\"(?:u8)?",
+          "patterns": [{ "include": "#interpolation" }]
+        },
+        {
+          "name": "string.quoted.double.verbatim.cdelta",
+          "begin": "(?:\\$@|@\\$|@)\"",
+          "end": "\"(?!\")(?:u8)?",
+          "patterns": [
+            { "name": "constant.character.escape.cdelta", "match": "\"\"" },
+            { "include": "#interpolation" }
+          ]
+        },
+        {
+          "name": "string.quoted.double.cdelta",
+          "begin": "\\$?\"",
+          "end": "\"(?:u8)?|$",
+          "patterns": [
+            { "include": "#escape" },
+            { "include": "#interpolation" }
+          ]
+        }
+      ]
+    },
+    "interpolation": {
+      "begin": "(?<!\\{)\\{(?!\\{)",
+      "end": "\\}",
+      "name": "meta.interpolation.cdelta",
+      "beginCaptures": { "0": { "name": "punctuation.definition.interpolation.begin.cdelta" } },
+      "endCaptures": { "0": { "name": "punctuation.definition.interpolation.end.cdelta" } },
+      "patterns": [{ "include": "#code" }]
+    },
+    "escape": {
+      "name": "constant.character.escape.cdelta",
+      "match": "\\\\(?:[0abfnrtv\\\\'\"]|x[0-9A-Fa-f]{1,4}|u[0-9A-Fa-f]{4}|U[0-9A-Fa-f]{8})"
+    },
+    "character": {
+      "name": "string.quoted.single.cdelta",
+      "begin": "'",
+      "end": "'|$",
+      "patterns": [{ "include": "#escape" }]
+    },
+    "number": {
+      "patterns": [
+        {
+          "name": "constant.numeric.hex.cdelta",
+          "match": "\\b0[xX][0-9A-Fa-f_]+(?:[uU][lL]?|[lL][uU]?)?\\b"
+        },
+        {
+          "name": "constant.numeric.binary.cdelta",
+          "match": "\\b0[bB][01_]+(?:[uU][lL]?|[lL][uU]?)?\\b"
+        },
+        {
+          "name": "constant.numeric.decimal.cdelta",
+          "match": "\\b[0-9][0-9_]*(?:\\.[0-9][0-9_]*)?(?:[eE][+-]?[0-9]+)?(?:[uU][lL]?|[lL][uU]?|[fFdDmM])?\\b"
+        }
+      ]
+    },
+    "attribute": {
+      "begin": "(\\[)(?:\\s*(?:assembly|module|return|field|method|param|property|type)\\s*:)?\\s*(?=[A-Za-z_@])",
+      "end": "\\]",
+      "beginCaptures": { "1": { "name": "punctuation.squarebracket.open.cdelta" } },
+      "endCaptures": { "0": { "name": "punctuation.squarebracket.close.cdelta" } },
+      "name": "meta.attribute.cdelta",
+      "patterns": [
+        { "include": "#string" },
+        { "include": "#character" },
+        { "include": "#number" },
+        {
+          "match": "\\b[A-Z][A-Za-z0-9_]*(?:\\.[A-Z][A-Za-z0-9_]*)*\\b(?=\\s*(?:[(,\\]]|$))",
+          "name": "entity.name.type.attribute.cdelta"
+        },
+        { "include": "#constant" },
+        { "include": "#type" },
+        { "include": "#operator" }
+      ]
+    },
+    "declaration": {
+      "patterns": [
+        {
+          "match": "\\b(namespace)\\s+([A-Za-z_][A-Za-z0-9_.]*)",
+          "captures": {
+            "1": { "name": "storage.type.namespace.cdelta" },
+            "2": { "name": "entity.name.namespace.cdelta" }
+          }
+        },
+        {
+          "match": "\\b(using)\\s+(?:(static)\\s+)?(?:([A-Za-z_][A-Za-z0-9_]*)\\s*(=)\\s*)?([A-Za-z_][A-Za-z0-9_.]*)\\s*;",
+          "captures": {
+            "1": { "name": "keyword.other.using.cdelta" },
+            "2": { "name": "storage.modifier.cdelta" },
+            "3": { "name": "entity.name.type.alias.cdelta" },
+            "4": { "name": "keyword.operator.assignment.cdelta" },
+            "5": { "name": "entity.name.namespace.cdelta" }
+          }
+        },
+        {
+          "match": "\\b(?:(record)\\s+(struct)|(class|struct|interface|enum|union|record|extension))\\s+(@?[A-Za-z_][A-Za-z0-9_]*)",
+          "captures": {
+            "1": { "name": "storage.type.record.cdelta" },
+            "2": { "name": "storage.type.struct.cdelta" },
+            "3": { "name": "storage.type.cdelta" },
+            "4": { "name": "entity.name.type.cdelta" }
+          }
+        },
+        {
+          "match": "\\b(delegate)\\s+[A-Za-z_][A-Za-z0-9_<>,.?*\\[\\]\\s]*?\\s+(@?[A-Za-z_][A-Za-z0-9_]*)\\s*(?=[<(])",
+          "captures": {
+            "1": { "name": "storage.type.delegate.cdelta" },
+            "2": { "name": "entity.name.type.delegate.cdelta" }
+          }
+        }
+      ]
+    },
+    "keyword": {
+      "patterns": [
+        {
+          "name": "keyword.control.cdelta",
+          "match": "\\b(?:if|else|switch|case|default|do|while|for|foreach|in|break|continue|goto|return|yield|try|catch|finally|throw|when|defer|errdefer|comptime)\\b"
+        },
+        {
+          "name": "storage.modifier.cdelta",
+          "match": "\\b(?:public|private|protected|internal|file|static|readonly|const|extern|unsafe|partial|abstract|sealed|virtual|override|new|ref|out|in|params|scoped|required|volatile|fixed|implicit|explicit|operator|unmanaged|init|get|set|add|remove|global|async|checked|unchecked)\\b"
+        },
+        {
+          "name": "keyword.operator.expression.cdelta",
+          "match": "\\b(?:is|as|and|or|not|with|typeof|sizeof|nameof|stackalloc|default|await|from|where|select|let|into|orderby|group|join|on|equals|by|ascending|descending|var)\\b"
+        },
+        {
+          "name": "storage.type.primitive.cdelta",
+          "match": "\\b(?:void|bool|byte|sbyte|char|short|ushort|int|uint|long|ulong|nint|nuint|float|double|decimal|string|object|dynamic|Int128|UInt128|Half)\\b"
+        },
+        { "name": "variable.language.this.cdelta", "match": "\\b(?:this|base)\\b" },
+        { "name": "keyword.other.using.cdelta", "match": "\\busing\\b" }
+      ]
+    },
+    "constant": {
+      "name": "constant.language.cdelta",
+      "match": "\\b(?:true|false|null)\\b"
+    },
+    "invocation": {
+      "match": "(@?[A-Za-z_][A-Za-z0-9_]*)\\s*(?:<[^<>()]*(?:<[^<>()]*>[^<>()]*)*>\\s*)?(?=\\()",
+      "captures": { "1": { "name": "entity.name.function.cdelta" } }
+    },
+    "type": {
+      "match": "\\b[A-Z][A-Za-z0-9_]*\\b",
+      "name": "entity.name.type.cdelta"
+    },
+    "operator": {
+      "patterns": [
+        { "name": "keyword.operator.arrow.cdelta", "match": "=>|->" },
+        { "name": "keyword.operator.range.cdelta", "match": "\\.\\.|\\^" },
+        { "name": "keyword.operator.null-coalescing.cdelta", "match": "\\?\\?=?|\\?\\.|\\?\\[" },
+        { "name": "keyword.operator.assignment.cdelta", "match": "(?:<<|>>>?|[-+*/%&|^])?=(?!=)" },
+        { "name": "keyword.operator.comparison.cdelta", "match": "==|!=|<=|>=" },
+        { "name": "keyword.operator.logical.cdelta", "match": "&&|\\|\\||!" },
+        { "name": "keyword.operator.arithmetic.cdelta", "match": "\\+\\+|--|<<|>>>?|[-+*/%&|~<>?:]" }
+      ]
+    },
+    "punctuation": {
+      "patterns": [
+        { "name": "punctuation.terminator.statement.cdelta", "match": ";" },
+        { "name": "punctuation.separator.comma.cdelta", "match": "," },
+        { "name": "punctuation.accessor.cdelta", "match": "\\." }
+      ]
+    }
+  }
+}
