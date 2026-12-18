@@ -11,33 +11,43 @@ case "${1:-}" in
     *) echo "usage: ci.sh [--full]" >&2; exit 2 ;;
 esac
 
+std_and_package_tests() {
+    local project status=0
+    for project in lib/std/CDelta.Std.csproj packages/*/*.csproj; do
+        [[ -e "$project" ]] || continue
+        dotnet artifacts/bin/CDelta.Cli/debug/cdc.dll test "$project" || status=1
+    done
+    return "$status"
+}
+
 logs="$(mktemp -d)"
 export CDELTA_CASE_TIMES="$logs/times"
 touch "$CDELTA_CASE_TIMES"
-trap 'bash eng/slowest.sh "$CDELTA_CASE_TIMES"; rm -rf "$logs"' EXIT
+source eng/phases.sh
+phases_begin "$logs/phases"
+trap 'phases_report; bash eng/slowest.sh "$CDELTA_CASE_TIMES"; rm -rf "$logs"' EXIT
 
 build=()
 if [[ -n "${CDELTA_FULL:-}" ]]; then
-    eng/publish-editor.sh
+    phase "publish editor" eng/publish-editor.sh
     build=(-p:PackEditor=true)
 fi
-dotnet build CDelta.slnx "${build[@]}"
-eng/docs.sh
-eng/design.sh
+phase build dotnet build CDelta.slnx "${build[@]}"
+phase docs eng/docs.sh
+phase design eng/design.sh
 if [[ -n "${CDELTA_FULL:-}" ]]; then
-    eng/publish-roslyn.sh
+    phase "publish roslyn" eng/publish-roslyn.sh
 fi
 
-tests/e2e/run.sh > "$logs/e2e" 2>&1 &
+phase e2e tests/e2e/run.sh > "$logs/e2e" 2>&1 &
 cases=$!
 status=0
-dotnet test CDelta.slnx --no-build || status=1
-for project in lib/std/CDelta.Std.csproj packages/*/*.csproj; do
-    [[ -e "$project" ]] || continue
-    dotnet artifacts/bin/CDelta.Cli/debug/cdc.dll test "$project" || status=1
-done
+phase "unit tests" dotnet test CDelta.slnx --no-build --filter "FullyQualifiedName!~CDelta.Conformance.Tests" || status=1
+phase "std and package tests" std_and_package_tests || status=1
+phase conformance dotnet test tests/CDelta.Conformance.Tests --no-build \
+    --filter "FullyQualifiedName!~ToolchainDifferentialTests" || status=1
 if [[ -n "${CDELTA_FULL:-}" ]]; then
-    tests/conformance/run.sh --toolchain-differential || status=1
+    phase "toolchain differential" tests/conformance/run.sh --toolchain-differential || status=1
 fi
 wait "$cases" || status=1
 cat "$logs/e2e"
