@@ -31,7 +31,7 @@ work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 sdk="$root/sdk/CDelta.Sdk/Sdk"
 
-mkdir -p "$work/app" "$work/plain" "$work/bin" "$work/user/User" "$work/extensions" "$work/cache"
+mkdir -p "$work/app" "$work/checks" "$work/plain" "$work/bin" "$work/user/User" "$work/extensions" "$work/cache"
 cat > "$work/app/app.csproj" <<END_PROJECT
 <Project>
   <Import Project="$sdk/Sdk.props" />
@@ -39,6 +39,46 @@ cat > "$work/app/app.csproj" <<END_PROJECT
 </Project>
 END_PROJECT
 printf 'static class Program\n{\n    static int Main() => 0;\n}\n' > "$work/app/Program.csz"
+
+cat > "$work/checks/checks.csproj" <<END_PROJECT
+<Project>
+  <Import Project="$sdk/Sdk.props" />
+  <Import Project="$sdk/Sdk.targets" />
+</Project>
+END_PROJECT
+cat > "$work/checks/Checks.csz" <<'END_CHECKS'
+using Std;
+
+namespace Sample;
+
+static class Checks
+{
+    static int Main()
+    {
+        int total = 20;
+        return total - 20;
+    }
+
+    [Test]
+    static Result Passes()
+    {
+        int value = 4;
+        return Assert.Equal(4, value);
+    }
+
+    [Test]
+    static Result Fails()
+    {
+        Console.WriteLine("before failing");
+        return Assert.Equal(1, 2);
+    }
+}
+END_CHECKS
+
+for extension in vscode devkit; do
+    (cd "$root/editors/$extension" && npx --yes @vscode/vsce package --allow-missing-repository --skip-license -o "$work/$extension.vsix" > "$work/package-$extension" 2>&1) \
+        || { cat "$work/package-$extension"; exit 1; }
+done
 
 printf '#!/usr/bin/env bash\nexec %s "$@"\n' "$CDC" > "$work/bin/cdc"
 chmod +x "$work/bin/cdc"
@@ -55,6 +95,7 @@ END_SETTINGS
 
 export CDELTA_E2E_APP="$work/app"
 export CDELTA_E2E_PLAIN="$work/plain"
+export CDELTA_E2E_CHECKS="$work/checks"
 export CDELTA_E2E_ROOT="$root"
 export CDELTA_E2E_REPORT="$work/report"
 export CDELTA_E2E_EDITOR="$editor/codium"
@@ -72,12 +113,16 @@ test -z "${WAYLAND_DISPLAY-}" || { echo "WAYLAND_DISPLAY is set" >&2; exit 1; }
 export XDG_CONFIG_HOME="$CDELTA_E2E_WORK/xdg/config" XDG_STATE_HOME="$CDELTA_E2E_WORK/xdg/state"
 export XDG_DATA_HOME="$CDELTA_E2E_WORK/xdg/data" XDG_CACHE_HOME="$CDELTA_E2E_WORK/xdg/cache"
 export XDG_RUNTIME_DIR="$CDELTA_E2E_WORK/xdg/runtime"
+for vsix in vscode devkit; do
+    "$(dirname "$CDELTA_E2E_EDITOR")/bin/codium" --user-data-dir "$CDELTA_E2E_WORK/user" --extensions-dir "$CDELTA_E2E_WORK/extensions" \
+        --install-extension "$CDELTA_E2E_WORK/$vsix.vsix" > /dev/null
+done
 exec "$CDELTA_E2E_EDITOR" --ozone-platform=x11 \
     --no-sandbox --disable-gpu --disable-updates --disable-workspace-trust --disable-telemetry \
     --user-data-dir "$CDELTA_E2E_WORK/user" --extensions-dir "$CDELTA_E2E_WORK/extensions" \
-    --extensionDevelopmentPath="$CDELTA_E2E_ROOT/editors/vscode" \
+    --extensionDevelopmentPath="$CDELTA_E2E_ROOT/tests/e2e/vscodium/host" \
     --extensionTestsPath="$CDELTA_E2E_ROOT/tests/e2e/vscodium/runner/index.js" \
-    "$CDELTA_E2E_APP"
+    "$CDELTA_E2E_WORK"
 END_LAUNCH
 
 group=

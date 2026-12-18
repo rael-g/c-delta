@@ -1,0 +1,9 @@
+{
+  "name": "cdelta-e2e-host",
+  "publisher": "cdelta",
+  "version": "0.0.0",
+  "private": true,
+  "engines": {
+    "vscode": "^1.90.0"
+  }
+}

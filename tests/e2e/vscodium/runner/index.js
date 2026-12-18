@@ -4,6 +4,7 @@ const assert = require("assert");
 const fs = require("fs");
 const path = require("path");
 const vscode = require("vscode");
+const devkit = require("./devkit");
 
 const settleTimeoutMilliseconds = 120000;
 const pollIntervalMilliseconds = 100;
@@ -246,6 +247,8 @@ async function run() {
     assert.ok(fixable.getText().includes(addUsingTitle), fixable.getText());
     await eventually("the diagnostic to clear", () => vscode.languages.getDiagnostics(fixable.uri).length === 0);
   });
+
+  await devkit.run({ checks: process.env.CDELTA_E2E_CHECKS, check, open });
 
   await check("a .cs document is not of the language cdelta and the extension does not serve it", async () => {
     const foreign = await open(path.join(plain, "Foreign.cs"), missingUsingSource);
