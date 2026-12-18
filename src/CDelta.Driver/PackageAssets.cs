@@ -29,7 +29,8 @@ internal static class PackageAssets
             if (library.Value.TryGetProperty(LibraryPath, out JsonElement relative)
                 && folders.Select(folder => Path.GetFullPath(Path.Combine(folder, relative.GetString()!))).FirstOrDefault(Directory.Exists) is { } found)
             {
-                packages[library.Name.Split(VersionSeparator)[0]] = new PackageAsset(found + Path.DirectorySeparatorChar, IsCDelta(found), HoldsOnlyBuildFiles(library.Value));
+                string[] identity = library.Name.Split(VersionSeparator);
+                packages[identity[0]] = new PackageAsset(found + Path.DirectorySeparatorChar, IsCDelta(found), HoldsOnlyBuildFiles(library.Value), identity.ElementAtOrDefault(1) ?? string.Empty);
             }
         }
 

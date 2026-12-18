@@ -47,6 +47,11 @@ internal static class Program
             return NewCommand.Run(args, Directory.GetCurrentDirectory());
         }
 
+        if (args is ["deps", ..])
+        {
+            return GraphCommand.Run(runner, args, Directory.GetCurrentDirectory());
+        }
+
         if (args is ["pack" or "restore" or "clean", ..])
         {
             return ProjectLifecycle.Run(args, runner, dotnet);

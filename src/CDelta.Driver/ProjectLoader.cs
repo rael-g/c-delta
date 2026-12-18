@@ -98,7 +98,8 @@ public static class ProjectLoader
             NoWarn: Ids(Property(properties, "NoWarn")),
             WarningsAsErrors: Ids(Property(properties, "WarningsAsErrors")),
             ArtifactsPath: string.Equals(Property(properties, "UseArtifactsOutput"), "true", StringComparison.OrdinalIgnoreCase) && Property(properties, "ArtifactsPath") is { } artifacts ? Path.GetFullPath(artifacts, directory) : null,
-            CacheDirectory: Property(properties, "CDeltaCacheDir") is { } cache ? Path.GetFullPath(cache, directory) : null);
+            CacheDirectory: Property(properties, "CDeltaCacheDir") is { } cache ? Path.GetFullPath(cache, directory) : null,
+            NativeLinkages: [.. Entries(items, "NativeLibrary").Select(e => (Identity(e), Metadata(e, "Linkage") ?? string.Empty))]);
     }
 
     private static bool IsTest(JsonElement entry) => string.Equals(Metadata(entry, "Test"), "true", StringComparison.OrdinalIgnoreCase);

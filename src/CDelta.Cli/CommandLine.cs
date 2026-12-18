@@ -39,6 +39,8 @@ internal sealed record CommandLine(
         + "       cdc version\n"
         + "       cdc add <dependency> [--system] [--project p | --file f.csz] [--linkage l] [--name n]\n"
         + "       cdc remove <name or path> [--project p | --file f.csz]\n"
+        + "       cdc deps [project] [--json]\n"
+        + "       cdc new <template> [-n name] [-o dir] [--project p]\n"
         + "       cdc recipe <name>\n"
         + "       cdc publish [project] --target t [-o dir]\n"
         + "options: --target t --mode m -o path --emit-c --dump-ir stage --toolchain name --option name=value --verbose --time --color mode";

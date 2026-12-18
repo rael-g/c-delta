@@ -13,7 +13,6 @@ public sealed class DotnetParityTests
 
     private static readonly string[][] _pending =
     [
-        ["deps"],
         ["new", "test"],
     ];
 

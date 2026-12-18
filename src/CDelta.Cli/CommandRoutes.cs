@@ -31,7 +31,7 @@ internal static class CommandRoutes
 
     private static readonly HashSet<string> _wrapped = ["sln", "nuget", "tool", "msbuild"];
 
-    private static readonly HashSet<string> _ownTemplates = ["console", "classlib"];
+    private static readonly HashSet<string> _ownTemplates = ["console", "classlib", "test"];
 
     private static readonly HashSet<string> _wrappedTemplates =
         ["editorconfig", "gitignore", "sln", "globaljson", "nugetconfig", "buildprops", "buildtargets", "tool-manifest"];
@@ -81,7 +81,7 @@ internal static class CommandRoutes
 
         if (first == DepsName)
         {
-            return args.Count > 1 && _listings.Contains(args[1]) ? Route.Wrapped : Route.Unknown;
+            return args.Count > 1 && _listings.Contains(args[1]) ? Route.Wrapped : Route.Own;
         }
 
         if (_wrapped.Contains(first))

@@ -9,13 +9,32 @@ public static class PackageGraph
     private const string DynamicLinkage = "Dynamic";
     private const string SystemLinkage = "System";
     private const string SourceKey = ProjectLoader.SourceKey;
+    private const string ProjectKind = "project";
+    private const string PackageKind = "package";
+    private const string SourceKind = "source";
+    private const string NativeKind = "native";
+    private const string StdKind = "std";
+    private const string ProjectReferenceItem = "ProjectReference";
+    private const string PackageReferenceItem = "PackageReference";
+    private const string SourceReferenceItem = "SourceReference";
+    private const string NativeLibraryItem = "NativeLibrary";
+    private const string NoVersion = "-";
+    private const char HashSeparator = '-';
+    private const int VersionDigits = 12;
 
-    public static ProjectPlan? Load(IProcessRunner runner, string projectPath, DiagnosticBag diagnostics, string? target = null, string? configuration = null)
+    public static ProjectPlan? Load(IProcessRunner runner, string projectPath, DiagnosticBag diagnostics, string? target = null, string? configuration = null) =>
+        Resolve(runner, projectPath, diagnostics, target, configuration, out _);
+
+    public static IReadOnlyList<ResolvedDependency>? Describe(IProcessRunner runner, string projectPath, DiagnosticBag diagnostics) =>
+        Resolve(runner, projectPath, diagnostics, null, null, out Selection? build) is { } root ? Rows(build!, root) : null;
+
+    private static ProjectPlan? Resolve(IProcessRunner runner, string projectPath, DiagnosticBag diagnostics, string? target, string? configuration, out Selection? selection)
     {
         var build = new Selection { Target = target, Configuration = configuration };
         var loaded = new Dictionary<string, ProjectPlan>(StringComparer.Ordinal);
         var ordered = new List<ProjectPlan>();
         var open = new HashSet<string>(StringComparer.Ordinal);
+        selection = build;
         string rootPath = Path.GetFullPath(projectPath);
         if (!Choose(runner, rootPath, build, diagnostics))
         {
@@ -175,6 +194,7 @@ public static class PackageGraph
                 }
 
                 bool carried = path != rootPath && Is(build.LinkageOf(path), DynamicLinkage);
+                IReadOnlyList<string> via = path == rootPath ? [rootPath] : build.Decisions[path].Via;
                 foreach ((string reference, string linkage) in plan.ProjectReferences ?? [])
                 {
                     if (path != rootPath && plan.TestReferences?.Contains(reference) == true)
@@ -182,7 +202,12 @@ public static class PackageGraph
                         continue;
                     }
 
-                    if (!Decide(build, reference, linkage, null, carried, distance, path, diagnostics))
+                    string? package = build.PackageIdOf(reference);
+                    DependencyOrigin item = package is null
+                        ? build.Locate(path, ProjectReferenceItem, include => string.Equals(Path.GetFullPath(include.Replace('\\', '/'), Path.GetDirectoryName(path)!), reference, StringComparison.Ordinal))
+                        : build.Locate(path, PackageReferenceItem, include => string.Equals(include, package, StringComparison.OrdinalIgnoreCase));
+                    var found = new Found(package is null ? ProjectKind : PackageKind, item, [.. via, reference]);
+                    if (!Decide(build, reference, linkage, null, carried, distance, path, found, diagnostics))
                     {
                         return false;
                     }
@@ -197,7 +222,9 @@ public static class PackageGraph
                         continue;
                     }
 
-                    if (!Decide(build, SourceKey + reference.Name, reference.Linkage, reference.Hash, carried, distance, path, diagnostics))
+                    DependencyOrigin item = build.Locate(path, SourceReferenceItem, include => string.Equals(include, reference.Name, StringComparison.Ordinal));
+                    var found = new Found(SourceKind, item, [.. via, SourceKey + reference.Name]);
+                    if (!Decide(build, SourceKey + reference.Name, reference.Linkage, reference.Hash, carried, distance, path, found, diagnostics))
                     {
                         return false;
                     }
@@ -205,6 +232,21 @@ public static class PackageGraph
                     if (build.Chosen.TryAdd(reference.Name, (reference, path, distance)))
                     {
                         added.Add(reference.Name);
+                    }
+                }
+
+                if (!Is(build.LinkageOf(path), SystemLinkage))
+                {
+                    foreach ((string library, _, _) in plan.Libraries)
+                    {
+                        if (path != rootPath && plan.TestReferences?.Contains(ProjectLoader.NativeKey + library) == true)
+                        {
+                            continue;
+                        }
+
+                        DependencyOrigin item = build.Locate(path, NativeLibraryItem, include => string.Equals(include, library, StringComparison.Ordinal));
+                        string declared = plan.NativeLinkages?.FirstOrDefault(native => native.Name == library).Linkage ?? string.Empty;
+                        build.Natives.TryAdd(library, new Decision(ProjectLoader.NativeKey + library, declared, null, distance, new Found(NativeKind, item, [.. via, ProjectLoader.NativeKey + library])));
                     }
                 }
             }
@@ -250,13 +292,61 @@ public static class PackageGraph
         return true;
     }
 
-    private static bool Decide(Selection build, string key, string? declared, string? hash, bool carried, int distance, string referrer, DiagnosticBag diagnostics)
+    private static List<ResolvedDependency> Rows(Selection build, ProjectPlan root)
+    {
+        string NameOf(string key) =>
+            key.StartsWith(SourceKey, StringComparison.Ordinal) ? key[SourceKey.Length..]
+            : key.StartsWith(ProjectLoader.NativeKey, StringComparison.Ordinal) ? key[ProjectLoader.NativeKey.Length..]
+            : build.PackageIdOf(key) ?? build.Evaluated[key].PackageName;
+
+        List<ResolvedDependency> rows = [];
+        foreach (Decision decision in build.Decisions.Values.Distinct().Concat(build.Natives.Values))
+        {
+            rows.Add(new ResolvedDependency(
+                NameOf(decision.Key),
+                VersionOf(build, decision),
+                decision.Found.Kind,
+                LinkageOf(decision.Linkage),
+                decision.Found.Item,
+                [.. decision.Via.Select(NameOf)]));
+        }
+
+        if (!LibraryLocator.IsStdProject(root.ProjectPath, Environment.GetEnvironmentVariable))
+        {
+            rows.Add(new ResolvedDependency(LibraryLocator.StdPackage, NoVersion, StdKind, StaticLinkage, new DependencyOrigin(root.ProjectPath, 0), [root.PackageName, LibraryLocator.StdPackage]));
+        }
+
+        rows.Sort((left, right) => string.CompareOrdinal(left.Name, right.Name) is var byName and not 0 ? byName : string.CompareOrdinal(left.Kind, right.Kind));
+        return rows;
+    }
+
+    private static string VersionOf(Selection build, Decision decision)
+    {
+        if (decision.Found.Kind == PackageKind)
+        {
+            return build.PackageVersions[build.PackageIdOf(decision.Key)!];
+        }
+
+        if (decision.Found.Kind != SourceKind)
+        {
+            return NoVersion;
+        }
+
+        SourceReference reference = build.Chosen[decision.Key[SourceKey.Length..]].Reference;
+        string hash = reference.Url is not null && reference.Hash is { } declared ? declared : ContentHash.Of(reference.Path!);
+        return hash[(hash.IndexOf(HashSeparator, StringComparison.Ordinal) + 1)..][..VersionDigits];
+    }
+
+    private static string LinkageOf(string linkage) =>
+        new[] { StaticLinkage, DynamicLinkage, SystemLinkage }.FirstOrDefault(known => Is(linkage, known)) ?? (linkage.Length == 0 ? NoVersion : linkage);
+
+    private static bool Decide(Selection build, string key, string? declared, string? hash, bool carried, int distance, string referrer, Found found, DiagnosticBag diagnostics)
     {
         string wanted = declared is { Length: > 0 } ? declared : StaticLinkage;
         string linkage = carried && !Is(wanted, SystemLinkage) ? DynamicLinkage : wanted;
         if (!build.Decisions.TryGetValue(key, out Decision? decided))
         {
-            build.Decisions.Add(key, new Decision(linkage, hash, distance));
+            build.Decisions.Add(key, new Decision(key, linkage, hash, distance, found));
             return true;
         }
 
@@ -456,7 +546,12 @@ public static class PackageGraph
 
     private static bool IsSystem(SourceReference reference) => Is(reference.Linkage, SystemLinkage);
 
-    private sealed record Decision(string Linkage, string? Hash, int Distance);
+    private sealed record Found(string Kind, DependencyOrigin Item, IReadOnlyList<string> Via);
+
+    private sealed record Decision(string Key, string Linkage, string? Hash, int Distance, Found Found)
+    {
+        public IReadOnlyList<string> Via => Found.Via;
+    }
 
     private sealed class Selection
     {
@@ -471,6 +566,14 @@ public static class PackageGraph
         public Dictionary<string, ProjectPlan> Recipes { get; } = new(StringComparer.OrdinalIgnoreCase);
 
         public Dictionary<string, Decision> Decisions { get; } = new(StringComparer.Ordinal);
+
+        public Dictionary<string, Decision> Natives { get; } = new(StringComparer.Ordinal);
+
+        public Dictionary<string, string> PackageVersions { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+        public string? PackageIdOf(string project) => Packages.Where(package => package.Value == project).Select(package => package.Key).FirstOrDefault();
+
+        public DependencyOrigin Locate(string file, string item, Func<string, bool> include) => new(file, ItemLines.Of(file, item, include));
 
         public string LinkageOf(string key) => Decisions.TryGetValue(key, out Decision? decision) ? decision.Linkage : StaticLinkage;
 
@@ -501,6 +604,7 @@ public static class PackageGraph
                 if (carried.FirstOrDefault(project => project.StartsWith(package.Directory, StringComparison.Ordinal)) is { } project)
                 {
                     Packages[id] = project;
+                    PackageVersions[id] = package.Version;
                 }
             }
         }
