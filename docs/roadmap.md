@@ -513,7 +513,10 @@ the compiler held before D275; and a target outside that list builds from a CMak
 ### Tooling
 
 - `cdc fmt`.
-- Debugging (D159): a launch configuration written by `cdc init`. The formatters of
+- Debugging (D159): a launch configuration written by `cdc init`; GDB loading its formatters by
+  itself through a `.debug_gdb_scripts` section; a `.natstepfilter` and stepping that skips the
+  prelude helpers; every type and function shown by its CΔ name; `result<void, E>` and enums
+  shown by name in every debugger, the enum in a `.natvis` file included. The formatters of
   [compiler/backend-c.md](compiler/backend-c.md#debug-information) are built.
 - The `BuildOptions` class that `cdc` generates
   ([language/modules-build.md](language/modules-build.md#build-options)).
