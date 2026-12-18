@@ -12,7 +12,7 @@ ln -s libshapes.so.1 "$work/prebuilt/lib/libshapes.so"
 
 build() {
     mkdir "$work/$1"
-    cp Program.cs "$work/$1/"
+    cp Program.csz "$work/$1/"
     sed -e "s|\.\./\.\./\.\./sdk/CDelta.Sdk/Sdk|$sdk|" -e "s|$2|$3|" app.csproj > "$work/$1/app.csproj"
     $CDC build "$work/$1/app.csproj" -o "$work/$1/out/program"
 }
@@ -40,7 +40,7 @@ Cflags: -I${pcfiledir}/../../include
 Libs: -L${libdir} -lshapes
 PC
 mkdir "$work/found"
-cp Program.cs "$work/found/"
+cp Program.csz "$work/found/"
 cat > "$work/found/app.csproj" <<XML
 <Project>
   <Import Project="$sdk/Sdk.props" />

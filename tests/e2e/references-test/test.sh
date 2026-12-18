@@ -23,4 +23,4 @@ status=$?
 set -e
 test "$status" = 1
 grep -q 'CD0014' "$work/bad.log"
-grep -q 'bad/Program.cs(5,' "$work/bad.log"
+grep -q 'bad/Program.csz(5,' "$work/bad.log"

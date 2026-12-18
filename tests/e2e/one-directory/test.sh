@@ -43,7 +43,7 @@ cat > "$tree/lib/lib.csproj" <<END
 END
 printf '#ifndef TWICE_H\n#define TWICE_H\nint twice(int value);\n#endif\n' > "$tree/lib/native/twice.h"
 printf '#include "twice.h"\nint twice(int value) { return value * 2; }\n' > "$tree/lib/native/twice.c"
-cat > "$tree/lib/Numbers.cs" <<'END'
+cat > "$tree/lib/Numbers.csz" <<'END'
 using CDelta;
 using Std;
 using static CDelta.Intrinsics;
@@ -99,7 +99,7 @@ cat > "$tree/app/app.csproj" <<END
   <Import Project="$sdk/Sdk.targets" />
 </Project>
 END
-cat > "$tree/app/Program.cs" <<'END'
+cat > "$tree/app/Program.csz" <<'END'
 using Lib;
 
 static class Program

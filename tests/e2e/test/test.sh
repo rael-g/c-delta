@@ -37,7 +37,7 @@ ok Sample.Program.Parsing.Skipped
 5 passed, 7 failed
 END
 grep -q '^panic: boom' "$work/all"
-grep -q "Asserts.cs:$(grep -n 'Assert.Ok(Fails()).Try' Asserts.cs | cut -d: -f1)" "$work/all"
+grep -q "Asserts.csz:$(grep -n 'Assert.Ok(Fails()).Try' Asserts.csz | cut -d: -f1)" "$work/all"
 
 for target in aarch64-linux-gnu x86_64-windows-gnu; do
     set +e
@@ -45,7 +45,7 @@ for target in aarch64-linux-gnu x86_64-windows-gnu; do
     status=$?
     set -e
     test "$status" = 1
-    grep -qE '^ #0 .*Program\.cs:[0-9]+ in Sample\.Program\.Panics' "$work/$target"
+    grep -qE '^ #0 .*Program\.csz:[0-9]+ in Sample\.Program\.Panics' "$work/$target"
     grep -q '^5 passed, 7 failed' "$work/$target"
 done
 
@@ -79,7 +79,7 @@ set -e
 test "$status" = 7
 
 mkdir "$work/project"
-cp test.csproj Program.cs "$work/project/"
+cp test.csproj Program.csz "$work/project/"
 sed -i "s#\.\./\.\./\.\./#$PWD/../../../#; s#<OutputType>Exe</OutputType>#<IsTestProject>true</IsTestProject>#" "$work/project/test.csproj"
 $CDC build "$work/project/test.csproj" -o "$work/runner"
 
@@ -101,7 +101,7 @@ set +e
 status=$?
 set -e
 test "$status" = 2
-sed -i '/^#if TEST/,/^#endif/d' "$work/project/Program.cs"
+sed -i '/^#if TEST/,/^#endif/d' "$work/project/Program.csz"
 $CDC build "$work/project/test.csproj" -o "$work/shared"
 set +e
 "$work/shared" > "$work/single" 2> /dev/null

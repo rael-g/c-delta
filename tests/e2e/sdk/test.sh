@@ -3,7 +3,7 @@ set -euo pipefail
 source ../sdk-common.sh
 
 application
-cat > Program.cs <<'END'
+cat > Program.csz <<'END'
 static class Program
 {
     static int Main() => 7;
@@ -32,7 +32,7 @@ grep -q '1 passed, 0 failed' "$work/test" || { cat "$work/test"; exit 1; }
 dotnet build -c Release > "$work/release" 2>&1 || { cat "$work/release"; exit 1; }
 test -n "$(find bin/Release \( -name my-app -o -name my-app.exe \) -type f)"
 
-echo 'static class Program { static void Main() { object boxed = 1; } }' > Program.cs
+echo 'static class Program { static void Main() { object boxed = 1; } }' > Program.csz
 set +e
 dotnet build > "$work/rejected" 2>&1
 status=$?
@@ -40,7 +40,7 @@ set -e
 test "$status" != 0
 grep -q 'error CD1' "$work/rejected" || { cat "$work/rejected"; exit 1; }
 
-echo 'static class Program { static void Main() { } }' > Program.cs
+echo 'static class Program { static void Main() { } }' > Program.csz
 dotnet msbuild -t:Compile -p:DesignTimeBuild=true -p:SkipCompilerExecution=true -p:ProvideCommandLineArgs=true -getItem:CscCommandLineArgs > "$work/design" 2>&1 || { cat "$work/design"; exit 1; }
 grep -q 'CDelta.Corelib.dll' "$work/design" || { cat "$work/design"; exit 1; }
 ! grep -qE '/analyzer:[^"]*CDelta' "$work/design" || { cat "$work/design"; exit 1; }

@@ -10,13 +10,13 @@ public sealed class StubWriterTests
     [Fact]
     public void WritesTheStubOfASampleHeader()
     {
-        GoldenFile.AssertMatches(Golden("sample.cs"), Stub([]));
+        GoldenFile.AssertMatches(Golden("sample.csz"), Stub([]));
     }
 
     [Fact]
     public void OnlyKeepsTheNamedPrefixesAndTheTypesTheyNeed()
     {
-        GoldenFile.AssertMatches(Golden("sample-only.cs"), Stub(["sample_open", "SAMPLE_OK"]));
+        GoldenFile.AssertMatches(Golden("sample-only.csz"), Stub(["sample_open", "SAMPLE_OK"]));
     }
 
     [Fact]
@@ -30,7 +30,7 @@ public sealed class StubWriterTests
     [Fact]
     public void AnArrayFieldIsAnArrayFieldWithTheLengthOfTheCArray()
     {
-        GoldenFile.AssertMatches(Golden("arrays.cs"), Stub([], "arrays.h"));
+        GoldenFile.AssertMatches(Golden("arrays.csz"), Stub([], "arrays.h"));
     }
 
     private static string Golden(string name) => Path.Combine(GoldenFile.AreaPath("CDelta.Projection.CSharp.Tests", "Stubs"), name);

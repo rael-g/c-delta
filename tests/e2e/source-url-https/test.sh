@@ -38,7 +38,7 @@ done
 port="$(cat "$work/port")"
 
 mkdir "$work/app"
-cp "$source_case/Program.cs" "$work/app/"
+cp "$source_case/Program.csz" "$work/app/"
 cat > "$work/app/app.csproj" <<XML
 <Project>
   <Import Project="$sdk/Sdk.props" />

@@ -10,7 +10,7 @@ magic() {
 }
 
 build() {
-    $CDC build Program.cs --target "$1" -o "$work/$1/hello"
+    $CDC build Program.csz --target "$1" -o "$work/$1/hello"
 }
 
 build x86_64-linux-gnu

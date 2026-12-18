@@ -8,7 +8,7 @@ cd "$work/foreign"
 dotnet pack -o "$work/feed" > "$work/foreign.log" 2>&1 || { cat "$work/foreign.log"; exit 1; }
 
 package mixed Exe Sample.Mixed '    <PackageReference Include="Sample.Foreign" Version="1.0.0" />'
-echo 'static class Program { static int Main() => 0; }' > "$work/mixed/Program.cs"
+echo 'static class Program { static int Main() => 0; }' > "$work/mixed/Program.csz"
 cd "$work/mixed"
 set +e
 dotnet build > "$work/mixed.log" 2>&1

@@ -16,7 +16,7 @@ project() {
   <Import Project="$sdk/Sdk.targets" />
 </Project>
 PROJECT
-    cat > "$work/$1/Program.cs"
+    cat > "$work/$1/Program.csz"
 }
 
 panics() {

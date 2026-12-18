@@ -8,7 +8,7 @@ package base Library Sample.Base '    <CSource Include="native/seven.c" />
 mkdir "$work/base/native"
 echo 'int seven(void);' > "$work/base/native/seven.h"
 printf '#include "seven.h"\nint seven(void) { return 7; }\n' > "$work/base/native/seven.c"
-cat > "$work/base/Base.cs" <<'END'
+cat > "$work/base/Base.csz" <<'END'
 namespace Sample;
 
 [Import("seven.h")]
@@ -25,12 +25,12 @@ cd "$work/base"
 packs
 
 package middle Library Sample.Middle '    <PackageReference Include="Sample.Base" Version="1.0.0" />'
-echo 'namespace Sample; public static class Middle { public static int Twice() => Base.Seven() * 2; }' > "$work/middle/Middle.cs"
+echo 'namespace Sample; public static class Middle { public static int Twice() => Base.Seven() * 2; }' > "$work/middle/Middle.csz"
 cd "$work/middle"
 packs
 
 package consumer Exe Sample.Consumer '    <PackageReference Include="Sample.Middle" Version="1.0.0" />'
-echo 'static class Program { static int Main() => Sample.Middle.Twice(); }' > "$work/consumer/Program.cs"
+echo 'static class Program { static int Main() => Sample.Middle.Twice(); }' > "$work/consumer/Program.csz"
 cd "$work/consumer"
 set +e
 dotnet run > "$work/consumed" 2>&1

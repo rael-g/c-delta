@@ -11,7 +11,7 @@ set -e
 test "$status" = 48
 
 mkdir -p "$work/recipe/recipes"
-cp -r Program.cs vendor "$work/recipe/"
+cp -r Program.csz vendor "$work/recipe/"
 sed -e 's|<SourceReference .*/>|<SourceReference Include="shapes" Path="vendor/shapes" Recipe="recipes/shapes.props" />|' \
     -e "s|\.\./\.\./\.\./sdk|$(pwd)/../../../sdk|" vendored-library.csproj > "$work/recipe/recipe.csproj"
 cat > "$work/recipe/recipes/shapes.props" <<'XML'
@@ -83,7 +83,7 @@ grep -q 'config.h.in(4,1): error CD0012' "$work/errors"
 
 mkdir -p "$work/draft/shapes/include" "$work/draft/shapes/src"
 cp "$work/recipe/recipe.csproj" "$work/draft/draft.csproj"
-echo 'static class Program { static void Main() { } }' > "$work/draft/Program.cs"
+echo 'static class Program { static void Main() { } }' > "$work/draft/Program.csz"
 sed -i 's#<SourceReference[^>]*/>#<SourceReference Include="shapes" Path="shapes" />#' "$work/draft/draft.csproj"
 printf '#define SIZED 1\n' > "$work/draft/shapes/include/size.h"
 printf '#cmakedefine WIDE\n#define SCALE @SCALE@\n' > "$work/draft/shapes/config.h.in"

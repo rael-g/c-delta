@@ -11,7 +11,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <Compile Include="../Geometry.cs" />
+    <Compile Include="../Geometry.csz" />
   </ItemGroup>
 
   <Import Project="../../../../sdk/CDelta.Sdk/Sdk/Sdk.targets" />

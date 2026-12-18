@@ -4,10 +4,10 @@ work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 export XDG_CACHE_HOME="$work/cache"
 cache="$XDG_CACHE_HOME/cdelta"
-printf 'static class Program { static int Main() => 0; }\n' > "$work/main.cs"
+printf 'static class Program { static int Main() => 0; }\n' > "$work/main.csz"
 
 build() {
-    $CDC build "$work/main.cs" -o "$work/main" > "$work/log" 2>&1 || { cat "$work/log"; exit 1; }
+    $CDC build "$work/main.csz" -o "$work/main" > "$work/log" 2>&1 || { cat "$work/log"; exit 1; }
 }
 
 age() {

@@ -6,7 +6,7 @@ sdk="$(cd ../../../sdk/CDelta.Sdk/Sdk && pwd)"
 original="$(cd ../../../samples/count-lines && pwd)"
 sample="$work/sample"
 mkdir "$sample"
-cp "$original"/*.cs "$original"/*.csproj "$original"/three-lines.txt "$sample/"
+cp "$original"/*.csz "$original"/*.csproj "$original"/three-lines.txt "$sample/"
 sed -i "s#\(\.\./\)*sdk/CDelta.Sdk/Sdk#$sdk#" "$sample/count-lines.csproj"
 export WINEDEBUG=-all
 sysroot="${CDELTA_SYSROOT_AARCH64_LINUX_GNU:-/usr/aarch64-linux-gnu}"
@@ -28,7 +28,7 @@ check() {
     test "$usage" = 2
 }
 
-$CDC build "$sample/count-lines.cs" -o "$work/host"
+$CDC build "$sample/count-lines.csz" -o "$work/host"
 check "$work/host"
 
 (cd "$sample" && dotnet build count-lines.csproj -o "$work/checked" > "$work/build.log" 2>&1) || { cat "$work/build.log"; exit 1; }
@@ -36,12 +36,12 @@ $CDC build "$sample/count-lines.csproj" -o "$work/project"
 check "$work/project"
 
 if command -v qemu-aarch64 > /dev/null; then
-    $CDC build "$sample/count-lines.cs" --target aarch64-linux-gnu -o "$work/arm"
+    $CDC build "$sample/count-lines.csz" --target aarch64-linux-gnu -o "$work/arm"
     check "$work/arm" qemu-aarch64 -L "$sysroot"
 fi
 
 if command -v wine > /dev/null; then
-    $CDC build "$sample/count-lines.cs" --target x86_64-windows-gnu -o "$work/windows.exe"
+    $CDC build "$sample/count-lines.csz" --target x86_64-windows-gnu -o "$work/windows.exe"
     check "$work/windows.exe" wine
 fi
 

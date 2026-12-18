@@ -22,13 +22,13 @@ grep -q '^x86_64-linux-gnu tier 1$' "$work/targets"
 grep -q '^x86_64-linux-musl tier 2$' "$work/targets"
 grep -q '^thumbv6m-none-eabi tier 3$' "$work/targets"
 
-printf 'static class P { static int Main() => 0; }\n' > "$work/ir.cs"
+printf 'static class P { static int Main() => 0; }\n' > "$work/ir.csz"
 for stage in lowered instantiated final; do
-    $CDC ir "$work/ir.cs" --stage "$stage" -o "$work/ir-out" > "$work/ir" 2>&1
+    $CDC ir "$work/ir.csz" --stage "$stage" -o "$work/ir-out" > "$work/ir" 2>&1
     grep -q 'Main' "$work/ir"
 done
 set +e
-$CDC ir "$work/ir.cs" > /dev/null 2>&1
+$CDC ir "$work/ir.csz" > /dev/null 2>&1
 status=$?
 set -e
 test "$status" = 2

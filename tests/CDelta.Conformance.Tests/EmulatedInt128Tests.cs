@@ -6,9 +6,9 @@ namespace CDelta.Conformance.Tests;
 public sealed class EmulatedInt128Tests
 {
     [Theory]
-    [InlineData("memory/int128-ops.cs", "Debug")]
-    [InlineData("memory/int128-ops.cs", "ReleaseFast")]
-    [InlineData("memory/std-checked-wide.cs", "Debug")]
+    [InlineData("memory/int128-ops.csz", "Debug")]
+    [InlineData("memory/int128-ops.csz", "ReleaseFast")]
+    [InlineData("memory/std-checked-wide.csz", "Debug")]
     public void TheEmulatedTypesAgreeWithTheNativeOnes(string relativePath, string mode)
     {
         string directory = Directory.CreateTempSubdirectory("cdelta-int128").FullName;

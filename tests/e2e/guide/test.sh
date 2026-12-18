@@ -35,7 +35,7 @@ for directory in "$samples"/guide-*/; do
         (cd "$copy" && check "$directory" "$work/$name")
         continue
     fi
-    source="$(ls "$directory"*.cs)"
+    source="$(ls "$directory"*.csz)"
     if [[ -f "$directory/test" ]]; then
         (cd "$directory" && check "$directory" $CDC test "$source")
         continue

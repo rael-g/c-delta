@@ -11,7 +11,7 @@ cp -r tally/. "$work/tally-1.0/"
 tar -czf "$work/tally.tar.gz" -C "$work" tally-1.0
 
 mkdir "$work/app"
-cp "$case_directory/Program.cs" "$work/app/"
+cp "$case_directory/Program.csz" "$work/app/"
 cat > "$work/app/deps.csproj" <<XML
 <Project>
 
@@ -67,7 +67,7 @@ $tally
   </ItemGroup>
 </Project>
 XML
-cat > Program.cs <<'END'
+cat > Program.csz <<'END'
 [Import("summary.h")]
 static partial class Summary
 {

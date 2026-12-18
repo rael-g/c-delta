@@ -13,7 +13,7 @@ public sealed class RuleTests
     private const string Area = "Rules";
 
     public static IEnumerable<TheoryDataRow<string>> Cases() =>
-        Directory.GetFiles(GoldenFile.AreaPath("CDelta.Frontend.CSharp.Rules.Tests", Area), "*.cs")
+        Directory.GetFiles(GoldenFile.AreaPath("CDelta.Frontend.CSharp.Rules.Tests", Area), "*" + SourceFiles.Extension)
             .Order(StringComparer.Ordinal)
             .Select(path => new TheoryDataRow<string>(Path.GetFileNameWithoutExtension(path)));
 
@@ -22,9 +22,9 @@ public sealed class RuleTests
     public async Task ReportsExactlyTheExpectedDiagnostics(string name)
     {
         string directory = GoldenFile.AreaPath("CDelta.Frontend.CSharp.Rules.Tests", Area);
-        string path = Path.Combine(directory, name + ".cs");
+        string path = Path.Combine(directory, name + SourceFiles.Extension);
         CSharpCompilation compilation = CompilationFactory.Create(
-            [new SourceInput(path, name + ".cs", File.ReadAllText(path))],
+            [new SourceInput(path, name + SourceFiles.Extension, File.ReadAllText(path))],
             MetadataReference.CreateFromFile(Path.Combine(AppContext.BaseDirectory, "CDelta.Corelib.dll")),
             "Rules",
             [],
@@ -40,7 +40,7 @@ public sealed class RuleTests
             .Select(d =>
             {
                 LinePosition start = d.Location.GetLineSpan().StartLinePosition;
-                return name + ".cs(" + (start.Line + 1) + "," + (start.Character + 1) + "): " + d.Id;
+                return name + SourceFiles.Extension + "(" + (start.Line + 1) + "," + (start.Character + 1) + "): " + d.Id;
             });
 
         string text = string.Concat(lines.Select(l => l + "\n"));

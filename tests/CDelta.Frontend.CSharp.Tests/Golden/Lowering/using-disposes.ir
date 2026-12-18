@@ -1,6 +1,6 @@
 module Golden stage lowered
 
-source 1 "$ROOT/tests/CDelta.Frontend.CSharp.Tests/Golden/Lowering/using-disposes.cs" "using-disposes.cs"
+source 1 "$ROOT/tests/CDelta.Frontend.CSharp.Tests/Golden/Lowering/using-disposes.csz" "using-disposes.csz"
 
 package 0 "Golden"
 package 1 "CDelta.Corelib"

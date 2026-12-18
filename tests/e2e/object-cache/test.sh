@@ -15,7 +15,7 @@ cat > "$work/app/app.csproj" <<END
   <Import Project="$sdk/Sdk.targets" />
 </Project>
 END
-cat > "$work/app/main.cs" <<'END'
+cat > "$work/app/main.csz" <<'END'
 using System.Runtime.InteropServices;
 
 static class Program

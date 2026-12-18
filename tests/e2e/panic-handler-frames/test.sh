@@ -13,7 +13,7 @@ report() {
 
 report Debug
 grep -qx 'frames True' "$work/Debug"
-grep -qE '^ #0 .*Program\.cs:[0-9]+ in Sample\.Program\.Inner$' "$work/Debug"
+grep -qE '^ #0 .*Program\.csz:[0-9]+ in Sample\.Program\.Inner$' "$work/Debug"
 
 report ReleaseFast
 grep -qx 'frames False' "$work/ReleaseFast"

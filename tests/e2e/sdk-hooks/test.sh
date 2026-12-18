@@ -7,7 +7,7 @@ export MSBUILDDISABLENODEREUSE=1
 sdk="$(cd ../../../sdk/CDelta.Sdk/Sdk && pwd)"
 sample="$(cd ../../../samples/generated-fields && pwd)"
 
-cp "$sample"/*.cs "$sample"/*.csproj "$sample"/fields.txt "$work/"
+cp "$sample"/*.csz "$sample"/*.csproj "$sample"/fields.txt "$work/"
 sed -i "s#\(\.\./\)*sdk/CDelta.Sdk/Sdk#$sdk#" "$work/generated-fields.csproj"
 cd "$work"
 

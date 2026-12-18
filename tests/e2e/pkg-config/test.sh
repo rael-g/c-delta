@@ -12,7 +12,7 @@ test "$status" = 42
 
 mkdir "$work/missing"
 sed -e 's/PkgConfig="zlib"/PkgConfig="cdelta-no-such-package"/' -e "s|\.\./\.\./\.\./sdk|$(pwd)/../../../sdk|" pkg-config.csproj > "$work/missing/missing.csproj"
-cp Program.cs "$work/missing/"
+cp Program.csz "$work/missing/"
 set +e
 $CDC build "$work/missing/missing.csproj" -o "$work/none" > "$work/errors" 2>&1
 status=$?
@@ -24,7 +24,7 @@ mkdir -p "$work/system/vendor/zlib"
 echo '#error the sources of a System reference are not built' > "$work/system/vendor/zlib/broken.c"
 sed -e 's|<NativeLibrary Include="zlib" PkgConfig="zlib" />|<SourceReference Include="zlib" Path="vendor/zlib" Sources="*.c" Linkage="System" PkgConfig="zlib" />|' \
     -e "s|\.\./\.\./\.\./sdk|$(pwd)/../../../sdk|" pkg-config.csproj > "$work/system/system.csproj"
-cp Program.cs "$work/system/"
+cp Program.csz "$work/system/"
 $CDC build "$work/system/system.csproj" -o "$work/system/program"
 set +e
 "$work/system/program"

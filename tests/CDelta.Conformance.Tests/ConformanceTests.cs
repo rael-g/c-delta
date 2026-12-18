@@ -1,3 +1,4 @@
+using CDelta.Frontend.CSharp;
 using System.Diagnostics;
 using System.Text.RegularExpressions;
 using CDelta.Driver;
@@ -21,7 +22,7 @@ public sealed partial class ConformanceTests
     public void Case(string relativePath, string mode, string target)
     {
         string source = Path.Combine(CaseDiscovery.Root(), relativePath);
-        string stem = source[..^".cs".Length];
+        string stem = source[..^SourceFiles.Extension.Length];
         string directory = Directory.CreateTempSubdirectory("cdelta-conformance").FullName;
         var elapsed = Stopwatch.StartNew();
         try

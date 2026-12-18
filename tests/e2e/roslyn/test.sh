@@ -11,7 +11,7 @@ dotnet build "$work/harness/Managed.csproj" -o "$work/managed" -p:FrontendDirect
 
 projects=()
 count=0
-for source in "$root"/tests/conformance/*/*.cs; do
+for source in "$root"/tests/conformance/*/*.csz; do
     count=$((count + 1))
     mkdir "$work/$count"
     cp "$source" "$work/$count/"
@@ -36,6 +36,6 @@ different=0
 for ((i = 1; i <= count; i++)); do
     test -s "$work/$i/native.txt"
     ! grep -q '^internal: ' "$work/$i/native.txt"
-    cmp -s "$work/$i/native.txt" "$work/$i/managed.txt" || { ls "$work/$i"/*.cs; different=1; }
+    cmp -s "$work/$i/native.txt" "$work/$i/managed.txt" || { ls "$work/$i"/*.csz; different=1; }
 done
 test "$different" = 0

@@ -3,7 +3,7 @@ set -euo pipefail
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
-$CDC build Program.cs -o "$work/run"
+$CDC build Program.csz -o "$work/run"
 set +e
 "$work/run"
 ok=$?

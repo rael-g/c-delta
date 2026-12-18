@@ -38,7 +38,7 @@ check_run "$work/cmake-static/consumer"
 test -f static/obj/cdelta/CMakeLists.txt
 sed 's#<CHeader Include="../plain.h" />#<CHeader Include="../plain.h" /><CHeader Include="../public/geometry.h" />#' static/export-static.csproj > static/clash.csproj.tmp
 mkdir "$work/clash"
-cp -r Geometry.cs public plain.h "$work/clash/"
+cp -r Geometry.csz public plain.h "$work/clash/"
 echo '' > "$work/clash/public/geometry.h"
 mkdir "$work/clash/static"
 sed "s#\.\./\.\./\.\./\.\./#$PWD/../../../#g" static/clash.csproj.tmp > "$work/clash/static/clash.csproj"

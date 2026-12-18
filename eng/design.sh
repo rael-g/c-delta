@@ -125,7 +125,7 @@ def read_text(path):
 
 
 tests_text = "\n".join(
-    read_text(path) for path in files(["tests/**/*", "lib/std/**/*.cs", "lib/corelib/**/*.cs", "packages/**/*.cs"])
+    read_text(path) for path in files(["tests/**/*", "lib/std/**/*.csz", "lib/corelib/**/*.csz", "packages/**/*.csz"])
 )
 src_text = "\n".join(read(path) for path in files(["src/**/*.cs"]))
 cli_text = "\n".join(read(path) for path in files(["src/CDelta.Cli/*.cs"]))
@@ -175,7 +175,7 @@ for number, cells in table_rows(f"{DOCS}/compiler/driver-toolchain-sdk.md"):
 # ---- the attributes the compiler reads
 
 attribute_classes = set()
-for path in files(["lib/corelib/**/*.cs"]):
+for path in files(["lib/corelib/**/*.csz"]):
     attribute_classes.update(re.findall(r"class (\w+)Attribute\b", read(path)))
 for number, cells in table_rows(f"{DOCS}/language/intrinsics-attributes.md"):
     attribute = re.match(r"`\[(\w+)", cells[0])
@@ -271,7 +271,7 @@ check_signatures(f"{DOCS}/std.md")
 
 # ---- the normative tables of behaviour are traced to tests
 
-traced = tests_text + "\n" + "\n".join(read(path) for path in files(["lib/std/**/*.cs"]))
+traced = tests_text + "\n" + "\n".join(read(path) for path in files(["lib/std/**/*.csz"]))
 for number, cells in table_rows(f"{DOCS}/language/memory.md"):
     for message in re.findall(r'panic "([^"]+)"', cells[-1] if cells else ""):
         if message not in traced:

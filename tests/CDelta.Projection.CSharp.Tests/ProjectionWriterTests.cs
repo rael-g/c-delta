@@ -22,7 +22,7 @@ public sealed class ProjectionWriterTests
     {
         Fixture fixture = Fixtures.All.Single(f => f.Name == name);
         (ProjectionOutput output, _) = Generate(fixture);
-        GoldenFile.AssertMatches(Golden(name + ".cs"), output.Source);
+        GoldenFile.AssertMatches(Golden(name + SourceFiles.Extension), output.Source);
         GoldenFile.AssertMatches(Golden(name + ".surface"), output.Surface);
     }
 
@@ -33,7 +33,7 @@ public sealed class ProjectionWriterTests
         Fixture fixture = Fixtures.All.Single(f => f.Name == name);
         (ProjectionOutput output, string stub) = Generate(fixture);
         string std = Path.Combine(GoldenFile.RepositoryRoot(), "lib", "std");
-        List<SourceInput> sources = [.. Directory.GetFiles(std, "*.cs", SearchOption.AllDirectories).Order(StringComparer.Ordinal)
+        List<SourceInput> sources = [.. Directory.GetFiles(std, "*" + SourceFiles.Extension, SearchOption.AllDirectories).Order(StringComparer.Ordinal)
             .Select(file => new SourceInput(file, Path.GetRelativePath(std, file), File.ReadAllText(file)))];
         sources.Add(new SourceInput("stub.cs", "stub.cs", stub));
         sources.Add(new SourceInput("access.cs", "access.cs", "namespace " + RawNamespace + " { public static unsafe partial class " + RawClassName + " { } }"));

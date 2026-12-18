@@ -10,7 +10,7 @@ public sealed class LoweringTests
     private const string CorelibFileName = "CDelta.Corelib.dll";
 
     public static IEnumerable<TheoryDataRow<string>> Cases() =>
-        Directory.GetFiles(GoldenFile.AreaPath("CDelta.Frontend.CSharp.Tests", "Lowering"), "*.cs")
+        Directory.GetFiles(GoldenFile.AreaPath("CDelta.Frontend.CSharp.Tests", "Lowering"), "*" + SourceFiles.Extension)
             .Select(path => new TheoryDataRow<string>(Path.GetFileNameWithoutExtension(path)));
 
     [Theory]
@@ -18,10 +18,10 @@ public sealed class LoweringTests
     public void LowersToTheExpectedIr(string name)
     {
         string directory = GoldenFile.AreaPath("CDelta.Frontend.CSharp.Tests", "Lowering");
-        string sourcePath = Path.Combine(directory, name + ".cs");
+        string sourcePath = Path.Combine(directory, name + SourceFiles.Extension);
         var bag = new DiagnosticBag();
         var frontend = CSharpFrontend.Create(
-            [new SourceInput(sourcePath, name + ".cs", File.ReadAllText(sourcePath))],
+            [new SourceInput(sourcePath, name + SourceFiles.Extension, File.ReadAllText(sourcePath))],
             Path.Combine(AppContext.BaseDirectory, CorelibFileName),
             "Golden",
             [],

@@ -1,6 +1,6 @@
 module Golden stage lowered
 
-source 1 "$ROOT/tests/CDelta.Frontend.CSharp.Tests/Golden/Lowering/static-arrays.cs" "static-arrays.cs"
+source 1 "$ROOT/tests/CDelta.Frontend.CSharp.Tests/Golden/Lowering/static-arrays.csz" "static-arrays.csz"
 
 package 0 "Golden"
 package 1 "CDelta.Corelib"

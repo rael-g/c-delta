@@ -1,3 +1,4 @@
+using CDelta.Frontend.CSharp;
 using CDelta.Driver;
 using CDelta.Toolchain;
 
@@ -12,7 +13,7 @@ public sealed class ToolchainDifferentialTests
     {
         List<TheoryDataRow<string, string, string>> rows = Environment.GetEnvironmentVariable(EnabledVariable) is { Length: > 0 }
             ? CaseDiscovery.Cases()
-                .Where(c => c.Target == CaseDiscovery.Host() && !File.Exists(Path.Combine(CaseDiscovery.Root(), c.RelativePath[..^".cs".Length] + ".diagnostics")))
+                .Where(c => c.Target == CaseDiscovery.Host() && !File.Exists(Path.Combine(CaseDiscovery.Root(), c.RelativePath[..^SourceFiles.Extension.Length] + ".diagnostics")))
                 .Select(c => new TheoryDataRow<string, string, string>(c.RelativePath, c.Mode, c.Target))
                 .ToList()
             : [];
@@ -29,7 +30,7 @@ public sealed class ToolchainDifferentialTests
         }
 
         string source = Path.Combine(CaseDiscovery.Root(), relativePath);
-        bool panics = File.Exists(source[..^".cs".Length] + ".panic");
+        bool panics = File.Exists(source[..^SourceFiles.Extension.Length] + ".panic");
         var outcomes = new List<(string Toolchain, int ExitCode, string StandardOutput, string StandardError)>();
         foreach (string toolchain in _toolchains)
         {

@@ -66,26 +66,26 @@ for name in native/one.c 'native/*.s' headers ../lib/lib.csproj local shapes-1.0
 done
 diff "$work/original.csproj" app.csproj
 
-printf '#!/usr/bin/env cdc\nusing Std;\n' > tool.cs
-cp tool.cs "$work/original.cs"
-$CDC add --file tool.cs native/one.c
-$CDC add --file tool.cs 'native/*.c'
-$CDC add --file tool.cs headers
-$CDC add --file tool.cs ../lib
-$CDC add --file tool.cs Some.Package@1.2.3
-$CDC add --file tool.cs --system zlib
+printf '#!/usr/bin/env cdc\nusing Std;\n' > tool.csz
+cp tool.csz "$work/original.csz"
+$CDC add --file tool.csz native/one.c
+$CDC add --file tool.csz 'native/*.c'
+$CDC add --file tool.csz headers
+$CDC add --file tool.csz ../lib
+$CDC add --file tool.csz Some.Package@1.2.3
+$CDC add --file tool.csz --system zlib
 
-grep -qxF '#:property CSource=native/one.c;native/*.c' tool.cs
-grep -qxF '#:property CIncludeDir=headers' tool.cs
-grep -qxF '#:project ../lib/lib.csproj' tool.cs
-grep -qxF '#:package Some.Package@1.2.3' tool.cs
-grep -qxF '#:property NativePkgConfig=zlib' tool.cs
-test "$(head -1 tool.cs)" = '#!/usr/bin/env cdc'
-test "$(tail -1 tool.cs)" = 'using Std;'
+grep -qxF '#:property CSource=native/one.c;native/*.c' tool.csz
+grep -qxF '#:property CIncludeDir=headers' tool.csz
+grep -qxF '#:project ../lib/lib.csproj' tool.csz
+grep -qxF '#:package Some.Package@1.2.3' tool.csz
+grep -qxF '#:property NativePkgConfig=zlib' tool.csz
+test "$(head -1 tool.csz)" = '#!/usr/bin/env cdc'
+test "$(tail -1 tool.csz)" = 'using Std;'
 
 for dependency in vendored "file://$work/shapes-1.0.tar.gz" 'native/*.s'; do
     set +e
-    $CDC add --file tool.cs "$dependency" > "$work/errors" 2>&1
+    $CDC add --file tool.csz "$dependency" > "$work/errors" 2>&1
     status=$?
     set -e
     test "$status" = 1
@@ -93,9 +93,9 @@ for dependency in vendored "file://$work/shapes-1.0.tar.gz" 'native/*.s'; do
 done
 
 for name in native/one.c 'native/*.c' headers ../lib/lib.csproj Some.Package zlib; do
-    $CDC remove --file tool.cs "$name"
+    $CDC remove --file tool.csz "$name"
 done
-diff "$work/original.cs" tool.cs
+diff "$work/original.csz" tool.csz
 
 cd "$work"
 $CDC add --project app/app.csproj app/headers

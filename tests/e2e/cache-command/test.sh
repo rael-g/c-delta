@@ -18,7 +18,7 @@ cat > "$app/app.csproj" <<END
 </Project>
 END
 printf 'int answer(void) { return 7; }\n' > "$app/answer.c"
-cat > "$app/main.cs" <<'END'
+cat > "$app/main.csz" <<'END'
 using System.Runtime.InteropServices;
 
 static class Program

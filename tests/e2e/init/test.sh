@@ -30,9 +30,9 @@ test "$status" = 1
 grep -q CD0001 "$work/digit"
 test ! -e "$work/2d/2d.csproj"
 
-echo 'static class Program { static void Main() { } }' > "$work/2d/2d.cs"
+echo 'static class Program { static void Main() { } }' > "$work/2d/2d.csz"
 set +e
-$CDC build "$work/2d/2d.cs" > "$work/file" 2>&1
+$CDC build "$work/2d/2d.csz" > "$work/file" 2>&1
 status=$?
 set -e
 test "$status" = 1

@@ -32,7 +32,7 @@ grep -q '^    internal static unsafe class Api$' obj/cdelta/imports/Zlib.csz
 variant() {
     mkdir "$work/$1"
     sed -e "s|\.\./\.\./\.\./sdk|$(pwd)/../../../sdk|" -e "$2" projection-surface.csproj > "$work/$1/$1.csproj"
-    cp Program.cs Zlib.projection "$work/$1/"
+    cp Program.csz Zlib.projection "$work/$1/"
 }
 
 variant orphan 's|<CProjection Include="Zlib.projection" />|&<CProjection Include="Other.projection" />|'
@@ -45,7 +45,7 @@ test "$status" = 1
 grep -q 'Other.projection.*CD6018' "$work/errors"
 
 variant twice 's|x|x|'
-echo '[Import("zlib.h", Only = ["crc32"], Project = "Zlib")] static unsafe partial class Again { }' >> "$work/twice/Program.cs"
+echo '[Import("zlib.h", Only = ["crc32"], Project = "Zlib")] static unsafe partial class Again { }' >> "$work/twice/Program.csz"
 set +e
 $CDC project "$work/twice/twice.csproj" --check 2> "$work/errors"
 status=$?

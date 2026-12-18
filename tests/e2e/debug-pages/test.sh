@@ -17,12 +17,12 @@ for mode in Debug ReleaseSafe; do
     grep -qx 'allocated at:' "$out"
     grep -qx 'freed at:' "$out"
     grep -qx 'panic: use after free' "$out"
-    grep -qE '^ #[0-9]+ .*Program\.cs:17 in Sample\.Program\.Main$' "$out"
+    grep -qE '^ #[0-9]+ .*Program\.csz:17 in Sample\.Program\.Main$' "$out"
 
     fault "$mode" past-end
     out="$work/$mode-past-end"
     grep -qx 'allocated at:' "$out"
     ! grep -qx 'freed at:' "$out"
     grep -qx 'panic: access past the end of a block' "$out"
-    grep -qE '^ #[0-9]+ .*Program\.cs:21 in Sample\.Program\.Main$' "$out"
+    grep -qE '^ #[0-9]+ .*Program\.csz:21 in Sample\.Program\.Main$' "$out"
 done

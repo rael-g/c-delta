@@ -10,10 +10,10 @@ variable="$work/variable"
 property="$work/property"
 unset CDELTA_CACHE_DIR
 
-printf 'static class Program { static int Main() => 7; }\n' > "$work/script.cs"
+printf 'static class Program { static int Main() => 7; }\n' > "$work/script.csz"
 cd "$work"
 set +e
-CDELTA_CACHE_DIR="$variable" $CDC run script.cs > "$work/log" 2>&1
+CDELTA_CACHE_DIR="$variable" $CDC run script.csz > "$work/log" 2>&1
 status=$?
 set -e
 test "$status" = 7 || { cat "$work/log"; exit 1; }
@@ -33,7 +33,7 @@ $2
   <Import Project="$sdk/Sdk.targets" />
 </Project>
 END
-    printf 'static class Program { static int Main() => 0; }\n' > "$work/$1/main.cs"
+    printf 'static class Program { static int Main() => 0; }\n' > "$work/$1/main.csz"
 }
 
 project configured "<PropertyGroup><CDeltaCacheDir>$property</CDeltaCacheDir></PropertyGroup>"

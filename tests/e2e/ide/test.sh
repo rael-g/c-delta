@@ -17,7 +17,7 @@ cat > app.csproj <<END
   <Import Project="$sdk/Sdk.targets" />
 </Project>
 END
-printf 'static class Program\n{\n    static int Main() => 0;\n}\n' > Program.cs
+printf 'static class Program\n{\n    static int Main() => 0;\n}\n' > Program.csz
 
 mkfifo "$work/in"
 $CDC lsp < "$work/in" > "$work/out" &
@@ -38,7 +38,7 @@ await() {
     exit 1
 }
 
-uri="file://$work/app/Program.cs"
+uri="file://$work/app/Program.csz"
 send '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}'
 await '"textDocumentSync"' 1
 send "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{\"uri\":\"$uri\",\"text\":\"static class Program { static int Main() { object boxed = 1; return 0; } }\"}}}"
@@ -50,10 +50,10 @@ await '"code":"CS0103"' 1
 mkdir "$work/plain" "$work/dotnet"
 printf '<Project Sdk="Microsoft.NET.Sdk" />\n' > "$work/dotnet/dotnet.csproj"
 send "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{\"uri\":\"file://$work/dotnet/Other.cs\",\"text\":\"static class Other { int x = ; }\"}}}"
-send "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{\"uri\":\"file://$work/plain/Loose.cs\",\"text\":\"static class Loose { static void Main() { Console.WriteLine(); } }\"}}}"
+send "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{\"uri\":\"file://$work/plain/Loose.csz\",\"text\":\"static class Loose { static void Main() { Console.WriteLine(); } }\"}}}"
 await '"code":"CS0103"' 2
-send "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didChange\",\"params\":{\"textDocument\":{\"uri\":\"file://$work/plain/Loose.cs\"},\"contentChanges\":[{\"text\":\"using Std; static class Loose { static void Main() { Console.WriteLine(); } }\"}]}}"
-await "\"uri\":\"file://$work/plain/Loose.cs\",\"diagnostics\":\[\]" 1
+send "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didChange\",\"params\":{\"textDocument\":{\"uri\":\"file://$work/plain/Loose.csz\"},\"contentChanges\":[{\"text\":\"using Std; static class Loose { static void Main() { Console.WriteLine(); } }\"}]}}"
+await "\"uri\":\"file://$work/plain/Loose.csz\",\"diagnostics\":\[\]" 1
 reply() {
     python3 -I - "$work/out" "$1" <<'PY'
 import json
@@ -80,19 +80,19 @@ lacks() {
 
 edit_loose() {
     local method=didChange
-    if [[ ! -e "$work/plain/$1.cs" ]]; then
+    if [[ ! -e "$work/plain/$1.csz" ]]; then
         method=didOpen
-        : > "$work/plain/$1.cs"
+        : > "$work/plain/$1.csz"
     fi
     if [[ "$method" == didOpen ]]; then
-        send "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{\"uri\":\"file://$work/plain/$1.cs\",\"text\":\"$2\"}}}"
+        send "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{\"uri\":\"file://$work/plain/$1.csz\",\"text\":\"$2\"}}}"
     else
-        send "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didChange\",\"params\":{\"textDocument\":{\"uri\":\"file://$work/plain/$1.cs\"},\"contentChanges\":[{\"text\":\"$2\"}]}}"
+        send "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didChange\",\"params\":{\"textDocument\":{\"uri\":\"file://$work/plain/$1.csz\"},\"contentChanges\":[{\"text\":\"$2\"}]}}"
     fi
 }
 
 ask() {
-    send "{\"jsonrpc\":\"2.0\",\"id\":$1,\"method\":\"$2\",\"params\":{\"textDocument\":{\"uri\":\"file://$work/plain/$3.cs\"},\"position\":{\"line\":0,\"character\":$4}}}"
+    send "{\"jsonrpc\":\"2.0\",\"id\":$1,\"method\":\"$2\",\"params\":{\"textDocument\":{\"uri\":\"file://$work/plain/$3.csz\"},\"position\":{\"line\":0,\"character\":$4}}}"
     await "\"id\":$1," 1
 }
 
@@ -131,17 +131,17 @@ list_before='using Std; static class Probe { static int Twice(int value) => valu
 list_source="${list_before}list.Add(1); Twice(1); Twice(2); int top = Math.Max(1, 2); } }"
 edit_loose Probe "$list_source"
 ask 21 textDocument/definition Probe $((${#list_before} + 8))
-has 21 '"uri":"file://[^"]*/lib/std/Collections/List.cs"'
+has 21 '"uri":"file://[^"]*/lib/std/Collections/List.csz"'
 has 21 '"range":{"start":{"line":33,'
 
 twice=$((${#list_before} + 18))
 ask 22 textDocument/definition Probe $twice
-has 22 "\"uri\":\"file://$work/plain/Probe.cs\""
+has 22 "\"uri\":\"file://$work/plain/Probe.csz\""
 has 22 '"start":{"line":0,"character":43}'
 
-send "{\"jsonrpc\":\"2.0\",\"id\":23,\"method\":\"textDocument/references\",\"params\":{\"textDocument\":{\"uri\":\"file://$work/plain/Probe.cs\"},\"position\":{\"line\":0,\"character\":$twice},\"context\":{\"includeDeclaration\":true}}}"
+send "{\"jsonrpc\":\"2.0\",\"id\":23,\"method\":\"textDocument/references\",\"params\":{\"textDocument\":{\"uri\":\"file://$work/plain/Probe.csz\"},\"position\":{\"line\":0,\"character\":$twice},\"context\":{\"includeDeclaration\":true}}}"
 await '"id":23,' 1
-test "$(reply 23 | grep -o 'Probe.cs' | wc -l)" -eq 3 || { reply 23; exit 1; }
+test "$(reply 23 | grep -o 'Probe.csz' | wc -l)" -eq 3 || { reply 23; exit 1; }
 
 ask 24 textDocument/definition Probe $((${#list_before} + 51))
 has 24 '"result":\[\]'
@@ -150,7 +150,7 @@ ask 25 textDocument/documentHighlight Probe $twice
 test "$(reply 25 | grep -o '"range"' | wc -l)" -eq 3 || { reply 25; exit 1; }
 
 rename() {
-    send "{\"jsonrpc\":\"2.0\",\"id\":$1,\"method\":\"textDocument/rename\",\"params\":{\"textDocument\":{\"uri\":\"file://$work/plain/Probe.cs\"},\"position\":{\"line\":0,\"character\":$2},\"newName\":\"$3\"}}"
+    send "{\"jsonrpc\":\"2.0\",\"id\":$1,\"method\":\"textDocument/rename\",\"params\":{\"textDocument\":{\"uri\":\"file://$work/plain/Probe.csz\"},\"position\":{\"line\":0,\"character\":$2},\"newName\":\"$3\"}}"
     await "\"id\":$1," 1
 }
 
@@ -189,39 +189,39 @@ for edit in sorted(edits, key=lambda item: offset(item["range"]["start"]), rever
 print(json.dumps(text) if len(sys.argv) > 4 else text, end="")
 PY
 
-printf 'root = true\n[*.cs]\nindent_size = 2\n' > "$work/plain/.editorconfig"
+printf 'root = true\n[*.csz]\nindent_size = 2\n' > "$work/plain/.editorconfig"
 messy='static class Fmt\n{\nstatic int Add(int a,int b)\n{\nreturn a+b;\n}\n}\n'
 edit_loose Fmt "$messy"
-printf "$messy" > "$work/plain/Fmt.cs"
-send "{\"jsonrpc\":\"2.0\",\"id\":30,\"method\":\"textDocument/formatting\",\"params\":{\"textDocument\":{\"uri\":\"file://$work/plain/Fmt.cs\"},\"options\":{\"tabSize\":4,\"insertSpaces\":true}}}"
+printf "$messy" > "$work/plain/Fmt.csz"
+send "{\"jsonrpc\":\"2.0\",\"id\":30,\"method\":\"textDocument/formatting\",\"params\":{\"textDocument\":{\"uri\":\"file://$work/plain/Fmt.csz\"},\"options\":{\"tabSize\":4,\"insertSpaces\":true}}}"
 await '"id":30,' 1
-python3 -I "$work/apply.py" "$work/out" 30 "$work/plain/Fmt.cs" > "$work/formatted-by-editor"
+python3 -I "$work/apply.py" "$work/out" 30 "$work/plain/Fmt.csz" > "$work/formatted-by-editor"
 grep -q '^  static int Add(int a, int b)$' "$work/formatted-by-editor" || { cat "$work/formatted-by-editor"; exit 1; }
-! $CDC fmt --check "$work/plain/Fmt.cs" > /dev/null || { echo "cdc fmt --check accepted unformatted text"; exit 1; }
-$CDC fmt "$work/plain/Fmt.cs" > /dev/null
-cmp "$work/formatted-by-editor" "$work/plain/Fmt.cs" || { echo "cdc fmt and the editor format differently"; exit 1; }
-$CDC fmt --check "$work/plain/Fmt.cs" > /dev/null
+! $CDC fmt --check "$work/plain/Fmt.csz" > /dev/null || { echo "cdc fmt --check accepted unformatted text"; exit 1; }
+$CDC fmt "$work/plain/Fmt.csz" > /dev/null
+cmp "$work/formatted-by-editor" "$work/plain/Fmt.csz" || { echo "cdc fmt and the editor format differently"; exit 1; }
+$CDC fmt --check "$work/plain/Fmt.csz" > /dev/null
 
-send "{\"jsonrpc\":\"2.0\",\"id\":31,\"method\":\"textDocument/rangeFormatting\",\"params\":{\"textDocument\":{\"uri\":\"file://$work/plain/Fmt.cs\"},\"range\":{\"start\":{\"line\":0,\"character\":0},\"end\":{\"line\":1,\"character\":1}},\"options\":{\"tabSize\":4,\"insertSpaces\":true}}}"
+send "{\"jsonrpc\":\"2.0\",\"id\":31,\"method\":\"textDocument/rangeFormatting\",\"params\":{\"textDocument\":{\"uri\":\"file://$work/plain/Fmt.csz\"},\"range\":{\"start\":{\"line\":0,\"character\":0},\"end\":{\"line\":1,\"character\":1}},\"options\":{\"tabSize\":4,\"insertSpaces\":true}}}"
 await '"id":31,' 1
 has 31 '"result":\['
-send "{\"jsonrpc\":\"2.0\",\"id\":32,\"method\":\"textDocument/onTypeFormatting\",\"params\":{\"textDocument\":{\"uri\":\"file://$work/plain/Fmt.cs\"},\"position\":{\"line\":4,\"character\":17},\"ch\":\";\",\"options\":{\"tabSize\":4,\"insertSpaces\":true}}}"
+send "{\"jsonrpc\":\"2.0\",\"id\":32,\"method\":\"textDocument/onTypeFormatting\",\"params\":{\"textDocument\":{\"uri\":\"file://$work/plain/Fmt.csz\"},\"position\":{\"line\":4,\"character\":17},\"ch\":\";\",\"options\":{\"tabSize\":4,\"insertSpaces\":true}}}"
 await '"id":32,' 1
 has 32 '"result":\['
 
 fix_head='static class Fix { static void Main() { '
 edit_loose Fix "${fix_head}Console.WriteLine(); } }"
-await "\"uri\":\"file://$work/plain/Fix.cs\",\"diagnostics\":\[{" 1
-send "{\"jsonrpc\":\"2.0\",\"id\":33,\"method\":\"textDocument/codeAction\",\"params\":{\"textDocument\":{\"uri\":\"file://$work/plain/Fix.cs\"},\"range\":{\"start\":{\"line\":0,\"character\":$((${#fix_head} + 2))},\"end\":{\"line\":0,\"character\":$((${#fix_head} + 2))}},\"context\":{\"diagnostics\":[]}}}"
+await "\"uri\":\"file://$work/plain/Fix.csz\",\"diagnostics\":\[{" 1
+send "{\"jsonrpc\":\"2.0\",\"id\":33,\"method\":\"textDocument/codeAction\",\"params\":{\"textDocument\":{\"uri\":\"file://$work/plain/Fix.csz\"},\"range\":{\"start\":{\"line\":0,\"character\":$((${#fix_head} + 2))},\"end\":{\"line\":0,\"character\":$((${#fix_head} + 2))}},\"context\":{\"diagnostics\":[]}}}"
 await '"id":33,' 1
 has 33 '"title":"using Std;"'
 lacks 33 "Generate class"
 send "{\"jsonrpc\":\"2.0\",\"id\":34,\"method\":\"codeAction/resolve\",\"params\":$(reply 33 | python3 -I -c 'import json,sys; print(json.dumps(next(item for item in json.load(sys.stdin)["result"] if item["title"] == "using Std;"), separators=(",", ":")))')}"
 await '"id":34,' 1
 has 34 '"newText":"using Std;'
-printf '%s' "${fix_head}Console.WriteLine(); } }" > "$work/plain/Fix.cs"
-send "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didChange\",\"params\":{\"textDocument\":{\"uri\":\"file://$work/plain/Fix.cs\"},\"contentChanges\":[{\"text\":$(python3 -I "$work/apply.py" "$work/out" 34 "$work/plain/Fix.cs" json)}]}}"
-await "\"uri\":\"file://$work/plain/Fix.cs\",\"diagnostics\":\[\]" 1
+printf '%s' "${fix_head}Console.WriteLine(); } }" > "$work/plain/Fix.csz"
+send "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didChange\",\"params\":{\"textDocument\":{\"uri\":\"file://$work/plain/Fix.csz\"},\"contentChanges\":[{\"text\":$(python3 -I "$work/apply.py" "$work/out" 34 "$work/plain/Fix.csz" json)}]}}"
+await "\"uri\":\"file://$work/plain/Fix.csz\",\"diagnostics\":\[\]" 1
 
 edit_loose Probe "static class Probe { static void M(CDelta.IAllocator allocator) { } }"
 ask 16 textDocument/hover Probe 45
@@ -233,8 +233,8 @@ has 17 'Returns the size of'
 
 send "{\"jsonrpc\":\"2.0\",\"id\":15,\"method\":\"completionItem/resolve\",\"params\":$(reply 10 | python3 -I -c 'import json,sys; print(json.dumps(json.load(sys.stdin)["result"]["items"][0], separators=(",", ":")))')}"
 await '"id":15,' 1
-printf 'static class Hooks\n{\n    [CompilationHook]\n    static void Check(Compilation compilation, DiagnosticOutput diagnostics) => diagnostics.Report("AP0001"u8, Severity.Warning, default, "seen by the hook"u8);\n}\n' > Hooks.cs
-send "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{\"uri\":\"file://$work/app/Hooks.cs\",\"text\":\"static class Hooks { [CompilationHook] static void Check(Compilation compilation, DiagnosticOutput diagnostics) => diagnostics.Report(\\\"AP0001\\\"u8, Severity.Warning, default, \\\"seen by the hook\\\"u8); }\"}}}"
+printf 'static class Hooks\n{\n    [CompilationHook]\n    static void Check(Compilation compilation, DiagnosticOutput diagnostics) => diagnostics.Report("AP0001"u8, Severity.Warning, default, "seen by the hook"u8);\n}\n' > Hooks.csz
+send "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{\"uri\":\"file://$work/app/Hooks.csz\",\"text\":\"static class Hooks { [CompilationHook] static void Check(Compilation compilation, DiagnosticOutput diagnostics) => diagnostics.Report(\\\"AP0001\\\"u8, Severity.Warning, default, \\\"seen by the hook\\\"u8); }\"}}}"
 send "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didChange\",\"params\":{\"textDocument\":{\"uri\":\"$uri\"},\"contentChanges\":[{\"text\":\"static class Program { static int Main() => 0; }\"}]}}"
 await 'seen by the hook' 1
 ! grep -q 'dotnet/Other.cs' "$work/out" || { cat "$work/out"; exit 1; }

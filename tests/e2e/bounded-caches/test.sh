@@ -22,7 +22,7 @@ printf '#include "answer.h"\nint answer(void) { return ANSWER; }\n' > "$app/answ
 
 edit() {
     printf '#define ANSWER %s\nint answer(void);\n' "$1" > "$app/include/answer.h"
-    cat > "$app/main.cs" <<END
+    cat > "$app/main.csz" <<END
 [Import("answer.h", Only = ["answer"])]
 static unsafe partial class A { }
 

@@ -7,7 +7,7 @@ cp -r ../references/lib ../references/middle ../references/app ../references/tes
 rm -rf "$work"/*/obj "$work"/*/bin "$work"/cycle/*/obj "$work"/cycle/*/bin
 sed -i "s#\(\.\./\)*sdk/CDelta.Sdk/Sdk#$sdk#" "$work"/*/*.csproj "$work"/cycle/*/*.csproj
 
-sed -i 's/Numbers.Double(21)/Numbers.Double(21) + Numbers.Hidden()/' "$work/app/Program.cs"
+sed -i 's/Numbers.Double(21)/Numbers.Double(21) + Numbers.Hidden()/' "$work/app/Program.csz"
 set +e
 $CDC build "$work/app/app.csproj" > "$work/internal" 2>&1
 status=$?

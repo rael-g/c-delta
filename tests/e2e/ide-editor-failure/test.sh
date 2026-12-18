@@ -27,7 +27,7 @@ for editor in "$work/missing" "$work/crashing"; do
     CDELTA_EDITOR="$editor" $CDC lsp < "$work/in" > "$work/out" 2> "$work/log" &
     server=$!
     exec 7> "$work/in"
-    uri="file://$work/plain/Loose.cs"
+    uri="file://$work/plain/Loose.csz"
     send '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}'
     await '"completionProvider"' "$work/out" 1
     send "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{\"uri\":\"$uri\",\"text\":\"using Std; static class Loose { static void Main() { Console. } }\"}}}"

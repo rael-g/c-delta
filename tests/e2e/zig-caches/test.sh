@@ -14,7 +14,7 @@ cat > app.csproj <<END
   <Import Project="$sdk/Sdk.targets" />
 </Project>
 END
-printf 'static class Program { static int Main() => 0; }\n' > main.cs
+printf 'static class Program { static int Main() => 0; }\n' > main.csz
 
 $CDC build app.csproj --toolchain zig -o "$work/program"
 "$work/program"
@@ -26,8 +26,8 @@ test ! -e "$work/app/.zig-cache"
 test -d obj/cdelta/zig-local
 test -z "$(ls -A obj/cdelta/zig-local)"
 
-cp main.cs script.cs
-$CDC build script.cs --toolchain zig -o "$work/script"
+cp main.csz script.csz
+$CDC build script.csz --toolchain zig -o "$work/script"
 test ! -e "$HOME/.cache/zig"
 test ! -e "$XDG_CACHE_HOME/zig"
 for local in "$XDG_CACHE_HOME"/cdelta/files/*/zig-local; do

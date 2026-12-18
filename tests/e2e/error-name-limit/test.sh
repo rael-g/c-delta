@@ -3,7 +3,7 @@ set -euo pipefail
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
-python3 -I - "$work/names.cs" <<'PY'
+python3 -I - "$work/names.csz" <<'PY'
 import sys
 
 members = ",\n".join(f"    E{number}" for number in range(65536))
@@ -12,7 +12,7 @@ with open(sys.argv[1], "w", encoding="utf-8") as handle:
 PY
 
 set +e
-$CDC build "$work/names.cs" -o "$work/out" > "$work/standard" 2> "$work/errors"
+$CDC build "$work/names.csz" -o "$work/out" > "$work/standard" 2> "$work/errors"
 status=$?
 set -e
 test "$status" = 1

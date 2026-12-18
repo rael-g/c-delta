@@ -19,7 +19,7 @@ cat > "$work/app.csproj" <<END
   <Import Project="$sdk/Sdk.targets" />
 </Project>
 END
-cat > "$work/main.cs" <<'END'
+cat > "$work/main.csz" <<'END'
 using CDelta;
 
 static class Program

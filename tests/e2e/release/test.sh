@@ -50,7 +50,7 @@ if [[ -n "${CDELTA_PACKAGES:-}" || -n "${CDELTA_FULL:-}" ]]; then
         printf 'Content-Length: %d\r\n\r\n%s' "${#1}" "$1" >&7
     }
     source_text='using Std; static class Probe { static void Main() { Console. } }'
-    uri="file://$work/lsp/Probe.cs"
+    uri="file://$work/lsp/Probe.csz"
     send '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}'
     send "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{\"uri\":\"$uri\",\"text\":\"$source_text\"}}}"
     after_member="${source_text#*Console.}"
@@ -71,7 +71,7 @@ mkdir "$work/hello"
 cd "$work/hello"
 "$cdc" init
 grep -q "Sdk=\"CDelta.Sdk/$version\"" hello.csproj || { cat hello.csproj; exit 1; }
-cat > Program.cs <<'END'
+cat > Program.csz <<'END'
 static unsafe class Program
 {
     [DllImport("c")]

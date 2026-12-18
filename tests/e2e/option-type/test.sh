@@ -17,7 +17,7 @@ set -e
 test "$status" = 1
 grep -q CD4014 "$work/value.log"
 
-cp option-type.csproj Program.cs "$work/"
+cp option-type.csproj Program.csz "$work/"
 sed -i "s#\.\./\.\./\.\./#$PWD/../../../#; s#System\.Int64#System.Int32#" "$work/option-type.csproj"
 set +e
 $CDC build "$work/option-type.csproj" -o "$work/declared" > "$work/declared.log" 2>&1

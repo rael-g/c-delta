@@ -1,6 +1,6 @@
 module Golden stage lowered
 
-source 1 "$ROOT/tests/CDelta.Frontend.CSharp.Tests/Golden/Lowering/control.cs" "control.cs"
+source 1 "$ROOT/tests/CDelta.Frontend.CSharp.Tests/Golden/Lowering/control.csz" "control.csz"
 
 package 0 "Golden"
 package 1 "CDelta.Corelib"

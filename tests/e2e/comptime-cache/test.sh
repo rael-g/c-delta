@@ -7,7 +7,7 @@ results="$XDG_CACHE_HOME/cdelta/comptime"
 
 program() {
     mkdir -p "$work/$1"
-    cat > "$work/$1/main.cs" <<END
+    cat > "$work/$1/main.csz" <<END
 using System;
 using CDelta;
 using Std;
@@ -47,7 +47,7 @@ END
 }
 
 expect() {
-    $CDC build "$work/$1/main.cs" -o "$work/$1/main" > "$work/log" 2>&1 || { cat "$work/log"; exit 1; }
+    $CDC build "$work/$1/main.csz" -o "$work/$1/main" > "$work/log" 2>&1 || { cat "$work/log"; exit 1; }
     set +e
     "$work/$1/main"
     status=$?

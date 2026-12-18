@@ -1,3 +1,4 @@
+using CDelta.Frontend.CSharp;
 using CDelta.Driver;
 using CDelta.Tests;
 
@@ -27,7 +28,7 @@ internal static class CaseDiscovery
         bool everyMode = modeFilter is not null || Environment.GetEnvironmentVariable(FullVariable) is { Length: > 0 };
         string host = Host();
         string root = Root();
-        foreach (string path in Directory.GetFiles(root, "*.cs", SearchOption.AllDirectories).Order(StringComparer.Ordinal))
+        foreach (string path in Directory.GetFiles(root, "*" + SourceFiles.Extension, SearchOption.AllDirectories).Order(StringComparer.Ordinal))
         {
             string relative = Path.GetRelativePath(root, path).Replace('\\', '/');
             if (textFilter is not null && !relative.Contains(textFilter, StringComparison.Ordinal))
@@ -35,7 +36,7 @@ internal static class CaseDiscovery
                 continue;
             }
 
-            string stem = path[..^".cs".Length];
+            string stem = path[..^SourceFiles.Extension.Length];
             string[] modes = ReadList(stem + ".modes") ?? (File.Exists(stem + ".panic") ? _safeModes : _allModes);
             string[] targets = ReadList(stem + ".targets") ?? [host];
             targets = [.. targets.Select(t => t == NativeTarget ? host : t).Distinct(StringComparer.Ordinal)];

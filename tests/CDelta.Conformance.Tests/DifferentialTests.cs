@@ -1,3 +1,4 @@
+using CDelta.Frontend.CSharp;
 using CDelta.Driver;
 using CDelta.Toolchain;
 
@@ -10,7 +11,7 @@ public sealed class DifferentialTests
     public static IEnumerable<TheoryDataRow<string, string, string>> Cases()
     {
         var rows = CaseDiscovery.Cases()
-            .Where(c => File.Exists(Path.Combine(CaseDiscovery.Root(), c.RelativePath[..^".cs".Length] + Marker)))
+            .Where(c => File.Exists(Path.Combine(CaseDiscovery.Root(), c.RelativePath[..^SourceFiles.Extension.Length] + Marker)))
             .Select(c => new TheoryDataRow<string, string, string>(c.RelativePath, c.Mode, c.Target))
             .ToList();
         return rows.Count > 0 ? rows : [new TheoryDataRow<string, string, string>(string.Empty, string.Empty, string.Empty)];

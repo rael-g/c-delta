@@ -11,7 +11,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <Compile Include="../Geometry.cs" />
+    <Compile Include="../Geometry.csz" />
     <CIncludeDir Include="../public" />
     <CHeader Include="../public/geometry/nested.h" />
     <CHeader Include="../plain.h" />

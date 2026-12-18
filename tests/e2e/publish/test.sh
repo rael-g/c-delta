@@ -24,7 +24,7 @@ set +e
 "$published/app" 2> "$work/report"
 set -e
 $CDC symbolize "$work/report" --output "$work/linux" > "$work/resolved"
-grep -q 'Program.cs:7' "$work/resolved" || { cat "$work/report" "$work/resolved"; exit 1; }
+grep -q 'Program.csz:7' "$work/resolved" || { cat "$work/report" "$work/resolved"; exit 1; }
 
 $CDC publish app/app.csproj --target x86_64-windows-gnu
 test -f app/bin/Release/x86_64-windows-gnu/app-2.1.0-x86_64-windows-gnu.zip

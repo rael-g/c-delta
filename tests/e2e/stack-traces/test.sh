@@ -12,15 +12,15 @@ report() {
 }
 
 frames() {
-    grep -qE '^ #0 .*Program\.cs:7 in Sample\.Program\.Inner$' "$1"
-    grep -qE '^ #1 .*Program\.cs:10 in Sample\.Program\.Outer$' "$1"
-    grep -qE '^ #2 .*Program\.cs:14 in Sample\.Program\.Main$' "$1"
+    grep -qE '^ #0 .*Program\.csz:7 in Sample\.Program\.Inner$' "$1"
+    grep -qE '^ #1 .*Program\.csz:10 in Sample\.Program\.Outer$' "$1"
+    grep -qE '^ #2 .*Program\.csz:14 in Sample\.Program\.Main$' "$1"
 }
 
 inlined() {
-    grep -qE '^ #[0-9] .*Program\.cs:7 in Sample\.Program\.Inner$' "$1"
-    grep -qE '^ #[0-9] .*Program\.cs:10 in Sample\.Program\.Outer$' "$1"
-    grep -qE '^ #[0-9] .*Program\.cs:14 in Sample\.Program\.Main$' "$1"
+    grep -qE '^ #[0-9] .*Program\.csz:7 in Sample\.Program\.Inner$' "$1"
+    grep -qE '^ #[0-9] .*Program\.csz:10 in Sample\.Program\.Outer$' "$1"
+    grep -qE '^ #[0-9] .*Program\.csz:14 in Sample\.Program\.Main$' "$1"
 }
 
 report Debug

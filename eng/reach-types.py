@@ -144,7 +144,7 @@ def main():
     root = Path(sys.argv[1])
     lines = executable_lines(sys.argv[2])
     declarations = {}
-    for path in sorted((root / "lib" / "std").rglob("*.cs")):
+    for path in sorted((root / "lib" / "std").rglob("*.csz")):
         relative = path.relative_to(root).as_posix()
         inside = path.relative_to(root / "lib" / "std").as_posix()
         numbers = next((lines[name] for name in lines

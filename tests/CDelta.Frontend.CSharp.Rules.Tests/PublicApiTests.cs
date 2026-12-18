@@ -34,7 +34,7 @@ public sealed class PublicApiTests
     public void StdMatchesItsBaseline()
     {
         string directory = Path.Combine(GoldenFile.RepositoryRoot(), "lib", "std");
-        List<SourceInput> sources = [.. Directory.GetFiles(directory, "*.cs", SearchOption.AllDirectories).Order(StringComparer.Ordinal)
+        List<SourceInput> sources = [.. Directory.GetFiles(directory, "*" + SourceFiles.Extension, SearchOption.AllDirectories).Order(StringComparer.Ordinal)
             .Select(file => new SourceInput(file, Path.GetRelativePath(directory, file), File.ReadAllText(file)))];
         Compare("std", CompilationFactory.Create(sources, Corelib(), "CDelta.Std", [], []).Assembly);
     }

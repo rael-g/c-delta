@@ -10,8 +10,8 @@ grep -q 'Mine.Vec2 Add(Mine.Vec2' obj/cdelta/imports/Ke.csz
 variant() {
     mkdir "$work/$1"
     sed -e "s|\.\./\.\./\.\./sdk|$(pwd)/../../../sdk|" projection-type.csproj > "$work/$1/$1.csproj"
-    cp vec.h Program.cs Ke.projection "$work/$1/"
-    sed -i "$2" "$work/$1/Program.cs"
+    cp vec.h Program.csz Ke.projection "$work/$1/"
+    sed -i "$2" "$work/$1/Program.csz"
 }
 
 refused() {

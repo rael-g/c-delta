@@ -7,7 +7,7 @@ sdk="$(cd ../../../sdk/CDelta.Sdk/Sdk && pwd)"
 sample="$(cd ../../../samples/generated-fields && pwd)"
 
 mkdir "$work/sample"
-cp "$sample"/*.cs "$sample"/*.csproj "$sample"/fields.txt "$work/sample/"
+cp "$sample"/*.csz "$sample"/*.csproj "$sample"/fields.txt "$work/sample/"
 sed -i "s#\(\.\./\)*sdk/CDelta.Sdk/Sdk#$sdk#" "$work/sample/generated-fields.csproj"
 cd "$work/sample"
 generated=obj/cdelta/generated/Hooks.Generate/Settings.csz
@@ -39,7 +39,7 @@ cat > "$work/rules/rules.csproj" <<END
   <Import Project="$sdk/Sdk.targets" />
 </Project>
 END
-cat > "$work/rules/Rules.cs" <<'END'
+cat > "$work/rules/Rules.csz" <<'END'
 public static class Rules
 {
     [CompilationHook]
@@ -61,7 +61,7 @@ cat > "$work/app/app.csproj" <<END
   <Import Project="$sdk/Sdk.targets" />
 </Project>
 END
-printf 'partial struct Marked\n{\n}\n\nstatic class Program\n{\n    static int Main() => Marked.Value;\n}\n' > "$work/app/Program.cs"
+printf 'partial struct Marked\n{\n}\n\nstatic class Program\n{\n    static int Main() => Marked.Value;\n}\n' > "$work/app/Program.csz"
 set +e
 $CDC run "$work/app/app.csproj" > "$work/referenced" 2>&1
 status=$?
