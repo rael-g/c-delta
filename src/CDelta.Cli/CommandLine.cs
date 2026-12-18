@@ -17,13 +17,17 @@ internal sealed record CommandLine(
     bool Library = false,
     string Color = "auto",
     string? SurfaceAction = null,
-    string? Runner = null)
+    string? Runner = null,
+    bool List = false,
+    bool Json = false,
+    string? JunitReport = null)
 {
     public const string Usage =
         "usage: cdc build [project.csproj or files.csz]\n"
         + "       cdc ir [project or file] --stage lowered|instantiated|final\n"
         + "       cdc run [project or file] [-- args]\n"
         + "       cdc test [project] [--filter text] [--target t] [--runner command]\n"
+        + "                [--list] [--json] [--report junit file]\n"
         + "       cdc symbolize [report] --output dir\n"
         + "       cdc generate [project]\n"
         + "       cdc project [project] --surface | --check\n"

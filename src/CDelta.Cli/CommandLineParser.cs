@@ -34,6 +34,9 @@ internal static class CommandLineParser
         bool library = false;
         string? filter = null;
         string? runner = null;
+        bool list = false;
+        bool json = false;
+        string? junit = null;
         string color = DiagnosticStream.Automatic;
         var buildOptions = new Dictionary<string, string>();
 
@@ -78,6 +81,21 @@ internal static class CommandLineParser
                     }
 
                     runner = args[++i];
+                    break;
+                case "--list" when testing:
+                    list = true;
+                    break;
+                case "--json" when testing:
+                    json = true;
+                    break;
+                case "--report" when testing:
+                    if (i + 2 >= args.Length || args[i + 1] != "junit" || junit is not null)
+                    {
+                        return null;
+                    }
+
+                    junit = args[i + 2];
+                    i += 2;
                     break;
                 case ProgramArgumentsSeparator:
                     programArguments.AddRange(args[(i + 1)..]);
@@ -204,6 +222,6 @@ internal static class CommandLineParser
             return null;
         }
 
-        return new CommandLine(printingIr ? "build" : args[0], files, programArguments, target, mode, output, toolchain, emitC, dumpIr, verbose, time, buildOptions, filter, library, color, surfaceAction, runner);
+        return new CommandLine(printingIr ? "build" : args[0], files, programArguments, target, mode, output, toolchain, emitC, dumpIr, verbose, time, buildOptions, filter, library, color, surfaceAction, runner, list, json, junit);
     }
 }

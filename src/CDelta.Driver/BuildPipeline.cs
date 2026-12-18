@@ -38,6 +38,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
     private readonly List<string> _generated = [];
     private readonly List<string> _tests = [];
     private readonly Dictionary<string, string> _testPanics = [];
+    private readonly Dictionary<string, TestLocation> _testLocations = [];
     private readonly Dictionary<string, string> _surfaces = new(StringComparer.Ordinal);
     private readonly List<ProjectedTypeUse> _typeUses = [];
     private readonly StageTimes _times = new();
@@ -50,6 +51,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
         _generated.Clear();
         _tests.Clear();
         _testPanics.Clear();
+        _testLocations.Clear();
         _surfaces.Clear();
         _typeUses.Clear();
         _symbols = null;
@@ -67,7 +69,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
                 _use?.Prune();
             }
 
-            return Timed(options, finished with { GeneratedC = [.. _generated], Tests = [.. _tests], TestPanics = new Dictionary<string, string>(_testPanics), Symbols = _symbols, Surfaces = new Dictionary<string, string>(_surfaces) });
+            return Timed(options, finished with { GeneratedC = [.. _generated], Tests = [.. _tests], TestPanics = new Dictionary<string, string>(_testPanics), TestLocations = new Dictionary<string, TestLocation>(_testLocations), Symbols = _symbols, Surfaces = new Dictionary<string, string>(_surfaces) });
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
@@ -361,11 +363,6 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
             return null;
         }
 
-        if (options.CheckOnly)
-        {
-            return intermediate;
-        }
-
         if (test)
         {
             _tests.AddRange(final.Functions
@@ -374,11 +371,22 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
                 .Order(StringComparer.Ordinal));
             foreach (FunctionDecl function in final.Functions.Where(function => RootsPass.HasAttribute(final, function, RootsPass.TestAttribute)))
             {
+                string name = final.Text(function.Name);
                 if (IrTypes.TestPanicsOf(final, function) is { } panics)
                 {
-                    _testPanics[final.Text(function.Name)] = panics;
+                    _testPanics[name] = panics;
+                }
+
+                if (!function.Span.IsNone)
+                {
+                    _testLocations[name] = new TestLocation(final.Sources[function.Span.File.Index].FullPath, function.Span.Line);
                 }
             }
+        }
+
+        if (options.CheckOnly)
+        {
+            return intermediate;
         }
 
         return Native(options, linksLibC, diagnostics, toolchain, final, target, mode, intermediate, packageName, includeDirectories, messages, plan, packaged);

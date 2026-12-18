@@ -240,7 +240,7 @@ await 'seen by the hook' 1
 ! grep -q 'dotnet/Other.cs' "$work/out" || { cat "$work/out"; exit 1; }
 mkdir "$work/checked"
 cp "$work/app/app.csproj" "$work/checked/checked.csproj"
-checks='using CDelta; namespace Sample; static class Checks { static int Main() => 0; [Test] static void One() { } [Test] static void Two() { } }'
+checks='using CDelta; namespace Sample; static class Checks { static int Main() => 0; [Test] static void One() { } [Test] static void Two() { } static class Inner { [Test] static void Deep() { } } }'
 printf '%s\n' "$checks" > "$work/checked/Checks.csz"
 send "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{\"uri\":\"file://$work/checked/Checks.csz\",\"text\":\"$checks\"}}}"
 send "{\"jsonrpc\":\"2.0\",\"id\":40,\"method\":\"textDocument/codeLens\",\"params\":{\"textDocument\":{\"uri\":\"file://$work/checked/Checks.csz\"}}}"
@@ -248,6 +248,10 @@ await '"id":40,' 1
 has 40 '"command":"cdelta.run","arguments":\["[^"]*/checked/checked.csproj"\]'
 has 40 '"command":"cdelta.test","arguments":\["[^"]*/checked/checked.csproj","Sample.Checks.One"\]'
 has 40 '"command":"cdelta.debugTest","arguments":\["[^"]*/checked/checked.csproj","Sample.Checks.Two"\]'
+grep -ao '"command":"cdelta.test","arguments":\["[^"]*","[^"]*"' "$work/out" | sed 's/.*","\([^"]*\)"$/\1/' | sort -u > "$work/lens-names"
+(cd "$work/checked" && $CDC test checked.csproj --list | cut -f1 | sort) > "$work/listed-names"
+test -s "$work/lens-names"
+diff "$work/lens-names" "$work/listed-names"
 send "{\"jsonrpc\":\"2.0\",\"id\":41,\"method\":\"workspace/executeCommand\",\"params\":{\"command\":\"cdelta.test\",\"arguments\":[\"$work/checked/checked.csproj\",\"Sample.Checks.One\"]}}"
 await '"id":41,' 1
 has 41 '"result":{"exitCode":0}'

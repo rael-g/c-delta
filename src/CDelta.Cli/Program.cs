@@ -180,7 +180,7 @@ internal static class Program
 
         if (command.Command == "test")
         {
-            return TestCommand.Run(runner, options, command.Filter, command.Runner);
+            return TestCommand.Run(runner, options, command.Filter, command.Runner, new TestOutput(command.List, command.Json, command.JunitReport));
         }
 
         if (command.Command == "run" && plan?.OutputType == BuildPipeline.NoOutputType)

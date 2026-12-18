@@ -18,8 +18,14 @@ internal static class TestCommand
     private const string WindowsMarker = "-windows-";
     private const string WindowsShell = "cmd.exe";
 
-    public static int Run(IProcessRunner runner, CompilerOptions options, string? filter, string? runnerCommand = null)
+    public static int Run(IProcessRunner runner, CompilerOptions options, string? filter, string? runnerCommand = null, TestOutput? format = null)
     {
+        format ??= new TestOutput(false, false, null);
+        if (format.List)
+        {
+            return List(runner, options, filter, format.Json);
+        }
+
         DirectoryInfo output = Directory.CreateTempSubdirectory("cdelta-test");
         try
         {
@@ -45,7 +51,9 @@ internal static class TestCommand
                 [.. result.Tests.Where(name => filter is null || name.Contains(filter, StringComparison.Ordinal))],
                 command,
                 Program.Resolver(runner, result.Symbols, executable),
-                result.TestPanics);
+                result.TestPanics,
+                format,
+                options.Plan?.PackageName ?? Path.GetFileNameWithoutExtension(options.Files[0]));
         }
         finally
         {
@@ -53,29 +61,67 @@ internal static class TestCommand
         }
     }
 
-    private static int Report(string executable, string directory, List<string> tests, string? command, StackResolver resolver, IReadOnlyDictionary<string, string> panics)
+    private static int List(IProcessRunner runner, CompilerOptions options, string? filter, bool json)
     {
-        int passed = 0;
-        int failed = 0;
-        foreach (string test in command is null ? [] : tests)
+        BuildResult result = new BuildPipeline(runner, Environment.GetEnvironmentVariable).Build(options with { CheckOnly = true });
+        DiagnosticStream.Write(result.Messages);
+        if (result.ExitCode != Success)
         {
-            (int status, string written) = Start(command!, executable, directory, test);
-            if (panics.TryGetValue(test, out string? expected) ? Panicked(written, expected) : status == Success)
-            {
-                passed++;
-                Console.Out.WriteLine("ok " + test);
-            }
-            else
-            {
-                failed++;
-                Console.Out.WriteLine("fail " + test);
-                Console.Out.Write(StackFilter.Apply(resolver, written.Replace("\r\n", "\n", StringComparison.Ordinal)));
-            }
+            return result.ExitCode;
         }
 
-        int skipped = command is null ? tests.Count : 0;
-        Console.Out.WriteLine(passed + " passed, " + failed + " failed" + (skipped > 0 ? ", " + skipped + " not run" : string.Empty));
-        return failed == 0 && skipped == 0 ? Success : Failure;
+        foreach (string name in Selected(result.Tests, filter))
+        {
+            TestLocation location = result.TestLocations.GetValueOrDefault(name);
+            Console.Out.WriteLine(json ? TestReport.Listing(name, location) : name + "\t" + location.File + "\t" + location.Line);
+        }
+
+        return Success;
+    }
+
+    private static List<string> Selected(IEnumerable<string> names, string? filter) =>
+        [.. names.Where(name => filter is null || name.Contains(filter, StringComparison.Ordinal))];
+
+    private static int Report(string executable, string directory, List<string> tests, string? command, StackResolver resolver, IReadOnlyDictionary<string, string> panics, TestOutput format, string package)
+    {
+        var results = new List<TestResult>();
+        foreach (string test in tests)
+        {
+            if (format.Json)
+            {
+                Console.Out.WriteLine(TestReport.Started(test));
+            }
+
+            TestResult result = command is null ? new TestResult(test, TestOutcome.NotRun, string.Empty, TimeSpan.Zero) : Execute(command, executable, directory, test, resolver, panics);
+            results.Add(result);
+            Console.Out.Write(format.Json ? TestReport.Ended(result) + "\n" : TestReport.Line(result));
+        }
+
+        int passed = results.Count(result => result.Outcome == TestOutcome.Passed);
+        int failed = results.Count(result => result.Outcome == TestOutcome.Failed);
+        int notRun = results.Count(result => result.Outcome == TestOutcome.NotRun);
+        int skipped = results.Count(result => result.Outcome == TestOutcome.Skipped);
+        Console.Out.WriteLine(format.Json ? TestReport.Summary(passed, failed, skipped, notRun) : TestReport.Totals(passed, failed, skipped, notRun));
+        if (format.JunitPath is { } path)
+        {
+            File.WriteAllText(path, TestReport.Junit(package, results));
+        }
+
+        return failed == 0 && notRun == 0 ? Success : Failure;
+    }
+
+    private static TestResult Execute(string command, string executable, string directory, string test, StackResolver resolver, IReadOnlyDictionary<string, string> panics)
+    {
+        long began = Stopwatch.GetTimestamp();
+        (int status, string written) = Start(command, executable, directory, test);
+        TimeSpan elapsed = Stopwatch.GetElapsedTime(began);
+        string output = written.Replace("\r\n", "\n", StringComparison.Ordinal);
+        if (panics.TryGetValue(test, out string? expected) ? Panicked(written, expected) : status == Success)
+        {
+            return new TestResult(test, TestOutcome.Passed, output, elapsed);
+        }
+
+        return new TestResult(test, TestOutcome.Failed, StackFilter.Apply(resolver, output), elapsed);
     }
 
     private static bool Panicked(string written, string expected) =>
