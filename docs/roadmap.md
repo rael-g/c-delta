@@ -333,6 +333,8 @@ and pass their runtime checks, and `cdc project --check` passes against their su
 - The check before a push costs what the change needs (D323): a push of documentation runs the checks
   of the documentation, foreign targets run at the hosted level, the object cache comes before the
   rest of the Performance arc, and each level prints the time of each phase.
+- A dependency is checked once for its content (D326): the compilation of a source package shared
+  within a process, and its verdict kept in the user's cache across processes.
 - One directory for a tree (D320): `UseArtifactsOutput`, `ArtifactsPath` and `RestorePackagesPath`
   honoured, `CDeltaCacheDir` and `CDELTA_CACHE_DIR` for every cache, `zig`'s included.
 
