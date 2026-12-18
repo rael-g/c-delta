@@ -1646,6 +1646,14 @@ errors it reports, is kept in the user's cache by the SHA-256 of that content an
 and a package whose verdict is known is not analyzed again. Splitting the std into a unit of its own
 waits for a measure that shows the C worth it.
 
+**D327. No option lowers an error of CΔ.** D324 has builds read the options of `.editorconfig`, and
+with them `dotnet_diagnostic.<id>.severity`, which can make any analyzer diagnostic a warning or
+nothing. The rules of CΔ are analyzers to Roslyn, but an error among them says the source is not CΔ:
+a `try` that no error stops reaches a compiler that has no lowering for it. A severity option
+applies to a diagnostic of CΔ only when its own severity is below error, as Roslyn already holds for
+its own errors; an option that names an error of CΔ is reported as a warning and changes nothing.
+Warnings of CΔ and diagnostics of Roslyn keep the options .NET gives them.
+
 ## Process
 
 **D289. The design of a milestone is reviewed before its work starts.** Before work starts on a
