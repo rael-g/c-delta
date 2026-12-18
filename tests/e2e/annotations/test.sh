@@ -13,7 +13,7 @@ grep -q 'ann.borrowed(scope=slice<u8> const bytes "next", param=i64 0)' <<< "$de
 grep -q 'ann.context(callback=slice<u8> const bytes "callback", index=i64 0, scope=slice<u8> const bytes "call")' <<< "$declarations"
 grep -q 'ann.stop(when=slice<u8> const bytes "nonzero")' <<< "$declarations"
 
-stubs="$(cat obj/cdelta/imports/Sq.g.cs)"
+stubs="$(cat obj/cdelta/imports/Sq.g.csz)"
 ! grep -q 'ann\.' <<< "$stubs"
 
 rm -rf obj bin

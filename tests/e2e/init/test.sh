@@ -6,7 +6,7 @@ trap 'rm -rf "$work"' EXIT
 mkdir "$work/fresh"
 (cd "$work/fresh" && $CDC init)
 test -f "$work/fresh/fresh.csproj"
-test -f "$work/fresh/Program.cs"
+test -f "$work/fresh/Program.csz"
 test -f "$work/fresh/.gitignore"
 set +e
 (cd "$work/fresh" && $CDC init > "$work/again" 2>&1)
@@ -16,11 +16,11 @@ test "$status" = 1
 grep -q CD0001 "$work/again"
 mkdir "$work/Parser"
 (cd "$work/Parser" && $CDC init --lib)
-grep -q 'public static class Parser' "$work/Parser/Library.cs"
+grep -q 'public static class Parser' "$work/Parser/Library.csz"
 grep -q '<OutputType>Library</OutputType>' "$work/Parser/Parser.csproj"
 mkdir "$work/my-lib.core"
 (cd "$work/my-lib.core" && $CDC init --lib)
-grep -q 'public static class MyLibCore' "$work/my-lib.core/Library.cs"
+grep -q 'public static class MyLibCore' "$work/my-lib.core/Library.csz"
 mkdir "$work/2d"
 set +e
 (cd "$work/2d" && $CDC init --lib > "$work/digit" 2>&1)
@@ -39,7 +39,7 @@ test "$status" = 1
 grep -q 'CD0001' "$work/file"
 
 mkdir "$work/named"
-cp "$work/fresh/Program.cs" "$work/named/"
+cp "$work/fresh/Program.csz" "$work/named/"
 cat > "$work/named/named.csproj" <<END
 <Project>
   <Import Project="$PWD/../../../sdk/CDelta.Sdk/Sdk/Sdk.props" />

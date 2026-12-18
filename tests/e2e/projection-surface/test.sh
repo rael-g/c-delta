@@ -6,7 +6,7 @@ trap 'rm -rf "$work" obj bin Zlib.surface' EXIT
 $CDC project projection-surface.csproj --surface
 test -s Zlib.surface
 grep -q 'CompressBound' Zlib.surface
-test -s obj/cdelta/imports/Zlib.cs
+test -s obj/cdelta/imports/Zlib.csz
 
 $CDC project projection-surface.csproj --check
 
@@ -26,8 +26,8 @@ set -e
 test "$status" = 1
 grep -q '^+ ' "$work/errors"
 
-grep -q '^    internal static unsafe class Api$' obj/cdelta/imports/Zlib.cs
-! grep -q '^    public ' obj/cdelta/imports/Zlib.cs
+grep -q '^    internal static unsafe class Api$' obj/cdelta/imports/Zlib.csz
+! grep -q '^    public ' obj/cdelta/imports/Zlib.csz
 
 variant() {
     mkdir "$work/$1"

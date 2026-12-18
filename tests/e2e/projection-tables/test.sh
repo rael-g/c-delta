@@ -5,6 +5,6 @@ trap 'rm -rf "$work" obj bin' EXIT
 
 $CDC build projection-tables.csproj -o "$work/program"
 "$work/program"
-grep -q 'public interface ICounter' obj/cdelta/imports/Tables.cs
-grep -q 'CTableForm.Context' obj/cdelta/imports/Tables.cs
-grep -q 'CTableForm.Object' obj/cdelta/imports/Tables.cs
+grep -q 'public interface ICounter' obj/cdelta/imports/Tables.csz
+grep -q 'CTableForm.Context' obj/cdelta/imports/Tables.csz
+grep -q 'CTableForm.Object' obj/cdelta/imports/Tables.csz

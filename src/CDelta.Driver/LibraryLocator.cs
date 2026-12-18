@@ -1,3 +1,5 @@
+using CDelta.Frontend.CSharp;
+
 namespace CDelta.Driver;
 
 public static class LibraryLocator
@@ -12,7 +14,7 @@ public static class LibraryLocator
     {
         string directory = StdRoot(environment);
         return Directory.Exists(directory)
-            ? [.. Directory.GetFiles(directory, "*.cs", SearchOption.AllDirectories).Order(StringComparer.Ordinal)]
+            ? [.. SourceFiles.Enumerate(directory).Order(StringComparer.Ordinal)]
             : [];
     }
 

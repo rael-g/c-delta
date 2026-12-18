@@ -38,7 +38,7 @@
 
   <Target Name="CDeltaAddImports" BeforeTargets="BeforeCompile;CoreCompile;CompileDesignTime" DependsOnTargets="CDeltaImports">
     <ItemGroup>
-      <Compile Include="$(CDeltaImportsDirectory)*.cs" CDeltaGenerated="true" />
+      <Compile Include="$(CDeltaImportsDirectory)*.csz" CDeltaGenerated="true" />
     </ItemGroup>
   </Target>
 
@@ -49,7 +49,7 @@
 
   <Target Name="CDeltaAddGenerated" AfterTargets="CDeltaGenerate" BeforeTargets="BeforeCompile;CoreCompile;CompileDesignTime">
     <ItemGroup>
-      <Compile Include="$(CDeltaIntermediateDirectory)generated/**/*.cs" CDeltaGenerated="true" />
+      <Compile Include="$(CDeltaIntermediateDirectory)generated/**/*.csz" CDeltaGenerated="true" />
     </ItemGroup>
   </Target>
 

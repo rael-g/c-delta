@@ -1,5 +1,6 @@
 using System.Text;
 using CDelta.Editor.Protocol;
+using CDelta.Frontend.CSharp;
 
 namespace CDelta.Cli;
 
@@ -10,7 +11,6 @@ internal static class FormatCommand
     private const int Success = 0;
     private const int Unformatted = 1;
     private const int InvalidInvocation = 2;
-    private static readonly string[] _extensions = [".cs", ".cdl"];
     private static readonly string[] _skipped = ["bin", "obj", "artifacts"];
     private static readonly byte[] _byteOrderMark = [0xEF, 0xBB, 0xBF];
 
@@ -66,7 +66,7 @@ internal static class FormatCommand
                 foreach (string file in Directory.EnumerateFiles(path, "*", SearchOption.AllDirectories).Order(StringComparer.Ordinal))
                 {
                     string[] parts = Path.GetRelativePath(path, file).Split(Path.DirectorySeparatorChar);
-                    if (_extensions.Contains(Path.GetExtension(file)) && !parts[..^1].Any(part => _skipped.Contains(part) || part.StartsWith('.')))
+                    if (SourceFiles.IsSource(file) && !parts[..^1].Any(part => _skipped.Contains(part) || part.StartsWith('.')))
                     {
                         yield return file;
                     }

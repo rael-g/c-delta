@@ -9,7 +9,7 @@ namespace CDelta.Driver;
 
 internal static class ImportProjection
 {
-    public const string SourceExtension = ".cs";
+    public const string SourceExtension = SourceFiles.Extension;
     public const string SurfaceExtension = ".surface";
 
     public static IEnumerable<ImportDeclaration> Projected(IEnumerable<ImportDeclaration> declarations) =>

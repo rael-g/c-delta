@@ -5,7 +5,7 @@ trap 'rm -rf "$work" obj bin' EXIT
 
 $CDC build projection-type.csproj -o "$work/program"
 "$work/program"
-grep -q 'Mine.Vec2 Add(Mine.Vec2' obj/cdelta/imports/Ke.cs
+grep -q 'Mine.Vec2 Add(Mine.Vec2' obj/cdelta/imports/Ke.csz
 
 variant() {
     mkdir "$work/$1"

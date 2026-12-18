@@ -861,7 +861,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
         Directory.CreateDirectory(stubs);
         string importsCache = Path.Combine(intermediate, BuildPaths.ImportsCacheDirectory);
         var cache = new ImportCache(importsCache, use.Track(importsCache));
-        List<string> stubNames = [.. declarations.Select(d => d.ClassName + ".g.cs")];
+        List<string> stubNames = [.. declarations.Select(d => d.ClassName + SourceFiles.StubSuffix)];
         List<string> projectionNames = [.. ImportProjection.FileNames(declarations)];
         string key = ImportCache.Key(CacheKeyParts(declarations, requests, options, CompilerVersion).Concat(ImportProjection.KeyParts(declarations, optionFiles)));
         if (cache.TryLoad(key, [.. stubNames, .. projectionNames], out Dictionary<string, string> cached))

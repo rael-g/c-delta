@@ -65,8 +65,6 @@ public sealed partial class CSharpFrontend : IBodyProvider
         _types = new TypeMapper(builder, location => SpanOf(location)) { KeyFor = KeyFor, ImportIdOf = ImportIdOf, ImportedOf = ImportedOf, StructDefined = QueueImpls, ImplementersOf = ImplementersOf, DefaultOf = Declare, ModelOf = ModelOf, Primary = new PrimaryConstructors(ModelOf) };
     }
 
-    private const string StubSuffix = ".g.cs";
-
     private readonly Dictionary<string, DeclarationCopier> _copiers = [];
 
     /// <summary>The declarations the C frontend read for each package's imports, by package name; a symbol of a generated stub takes its IR declaration from them.</summary>
@@ -75,7 +73,7 @@ public sealed partial class CSharpFrontend : IBodyProvider
     internal DeclarationCopier? ImportedOf(ISymbol symbol)
     {
         if (ImportedDeclarations is null
-            || (symbol.Locations.FirstOrDefault()?.SourceTree?.FilePath.EndsWith(StubSuffix, StringComparison.Ordinal) ?? false) is false)
+            || (symbol.Locations.FirstOrDefault()?.SourceTree?.FilePath.EndsWith(SourceFiles.StubSuffix, StringComparison.Ordinal) ?? false) is false)
         {
             return null;
         }

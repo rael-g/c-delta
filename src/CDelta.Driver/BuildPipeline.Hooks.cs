@@ -14,7 +14,7 @@ public sealed partial class BuildPipeline
     private const string GeneratedDirectory = "generated";
     private const string HookResultsDirectory = BuildPaths.HooksDirectory;
     private const string GeneratedDisplay = "obj/cdelta/generated/";
-    private const string GeneratedExtension = ".cs";
+    private const string GeneratedExtension = SourceFiles.Extension;
     private const string ChainNote = "called from here";
     private const string ViewRole = "view";
 
@@ -81,7 +81,7 @@ public sealed partial class BuildPipeline
 
         if (Directory.Exists(generated))
         {
-            foreach (string stale in Directory.EnumerateFiles(generated, "*" + GeneratedExtension, SearchOption.AllDirectories).Where(path => !paths.Contains(Path.GetFullPath(path))).ToList())
+            foreach (string stale in SourceFiles.Enumerate(generated).Where(path => !paths.Contains(Path.GetFullPath(path))).ToList())
             {
                 File.Delete(stale);
             }

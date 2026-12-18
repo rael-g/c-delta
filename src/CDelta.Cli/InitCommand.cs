@@ -1,6 +1,7 @@
 using System.Reflection;
 using CDelta.Diagnostics;
 using CDelta.Driver;
+using CDelta.Frontend.CSharp;
 
 namespace CDelta.Cli;
 
@@ -13,8 +14,8 @@ internal static class InitCommand
     private const string LibraryType = "Library";
     private const string IgnoreFile = ".gitignore";
     private const string IgnoredDirectories = "bin/\nobj/\n";
-    private const string EntryFile = "Program.cs";
-    private const string LibraryFile = "Library.cs";
+    private const string EntryFile = "Program" + SourceFiles.Extension;
+    private const string LibraryFile = "Library" + SourceFiles.Extension;
     private const string Entry = "static class Program\n{\n    static void Main()\n    {\n    }\n}\n";
 
     private static string ToolVersion()

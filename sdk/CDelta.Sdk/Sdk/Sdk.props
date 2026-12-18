@@ -49,6 +49,10 @@
     <OptimizeMode Condition="'$(OptimizeMode)' == ''">Debug</OptimizeMode>
   </PropertyGroup>
 
+  <ItemGroup Condition="'$(EnableDefaultItems)' == 'true' And '$(EnableDefaultCompileItems)' == 'true'">
+    <Compile Include="**/*.csz" Exclude="$(DefaultItemExcludes);$(DefaultExcludesInProjectFolder)" />
+  </ItemGroup>
+
   <ItemGroup>
     <Reference Include="CDelta.Corelib">
       <HintPath>$(CDeltaCorelibAssembly)</HintPath>

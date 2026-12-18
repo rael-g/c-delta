@@ -12,7 +12,6 @@ public sealed class Session
 {
     private const string StdPackage = "CDelta.Std";
     private const string BuildMode = "Debug";
-    private const string SourcePattern = "*.cs";
 
     private static readonly string[] _outputDirectories = ["bin", "obj"];
 
@@ -50,7 +49,7 @@ public sealed class Session
         + (OperatingSystem.IsWindows() ? "-windows-gnu" : OperatingSystem.IsMacOS() ? "-macos-none" : "-linux-gnu");
 
     private static IEnumerable<string> Sources(string directory) =>
-        Directory.GetFiles(directory, SourcePattern, SearchOption.AllDirectories)
+        SourceFiles.Enumerate(directory)
             .Where(file => !Path.GetRelativePath(directory, file).Split(Path.DirectorySeparatorChar).Any(part => _outputDirectories.Contains(part)))
             .Order(StringComparer.Ordinal);
 

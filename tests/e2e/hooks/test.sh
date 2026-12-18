@@ -10,7 +10,7 @@ mkdir "$work/sample"
 cp "$sample"/*.cs "$sample"/*.csproj "$sample"/fields.txt "$work/sample/"
 sed -i "s#\(\.\./\)*sdk/CDelta.Sdk/Sdk#$sdk#" "$work/sample/generated-fields.csproj"
 cd "$work/sample"
-generated=obj/cdelta/generated/Hooks.Generate/Settings.cs
+generated=obj/cdelta/generated/Hooks.Generate/Settings.csz
 
 $CDC generate generated-fields.csproj > "$work/generate" 2>&1 || { cat "$work/generate"; exit 1; }
 grep -q 'public int Depth;' "$generated"

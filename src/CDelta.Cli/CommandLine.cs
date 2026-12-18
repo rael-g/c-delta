@@ -20,7 +20,7 @@ internal sealed record CommandLine(
     string? Runner = null)
 {
     public const string Usage =
-        "usage: cdc build [project.csproj or files.cs]\n"
+        "usage: cdc build [project.csproj or files.csz]\n"
         + "       cdc ir [project or file] --stage lowered|instantiated|final\n"
         + "       cdc run [project or file] [-- args]\n"
         + "       cdc test [project] [--filter text] [--target t] [--runner command]\n"
@@ -37,8 +37,8 @@ internal sealed record CommandLine(
         + "       cdc cache [clean]\n"
         + "       cdc targets\n"
         + "       cdc version\n"
-        + "       cdc add <dependency> [--system] [--project p | --file f.cs] [--linkage l] [--name n]\n"
-        + "       cdc remove <name or path> [--project p | --file f.cs]\n"
+        + "       cdc add <dependency> [--system] [--project p | --file f.csz] [--linkage l] [--name n]\n"
+        + "       cdc remove <name or path> [--project p | --file f.csz]\n"
         + "       cdc recipe <name>\n"
         + "       cdc publish [project] --target t [-o dir]\n"
         + "options: --target t --mode m -o path --emit-c --dump-ir stage --toolchain name --option name=value --verbose --time --color mode";
