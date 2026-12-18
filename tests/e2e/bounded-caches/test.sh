@@ -46,8 +46,7 @@ edit 1
 build Debug
 imports="$(entries imports-cache)"
 test "$imports" -ge 1
-verdicts="$(find "$XDG_CACHE_HOME/cdelta/verdicts" -type f ! -name ".*" | wc -l)"
-test "$verdicts" -ge 1
+test "$(find "$XDG_CACHE_HOME/cdelta/verdicts" -type f ! -name ".*" | wc -l)" -ge 1
 test "$(find "$XDG_CACHE_HOME/cdelta/objects" -mindepth 1 -maxdepth 1 | wc -l)" -ge 3
 
 for change in 2 3 4; do
@@ -57,6 +56,7 @@ for change in 2 3 4; do
 done
 
 build ReleaseFast
+verdicts="$(find "$XDG_CACHE_HOME/cdelta/verdicts" -type f ! -name ".*" | wc -l)"
 for change in 5 6; do
     edit "$change"
     build Debug
