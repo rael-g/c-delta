@@ -131,6 +131,7 @@ seed_zig
 dotnet build > "$work/log" 2>&1 || { cat "$work/log"; exit 1; }
 output="$(echo "$build"/bin/app/debug_*/)"
 test -x "$output/app"
+test -d "$build/cache/verdicts"
 test -d "$build/cache/objects"
 test -d "$build/obj/app/cdelta/packages/lib"
 
@@ -157,6 +158,7 @@ ls "$build"/bin/app/release_*/app-*.tar.gz > /dev/null
 test -d "$build/obj/app/cdelta/publish"
 
 $CDC cache > "$work/listing"
+grep -q '^user verdicts: [1-9]' "$work/listing" || { cat "$work/listing"; exit 1; }
 grep -q '^user objects: [1-9]' "$work/listing" || { cat "$work/listing"; exit 1; }
 grep -q '^user zig: [1-9]' "$work/listing" || { cat "$work/listing"; exit 1; }
 grep -q '^user comptime: [1-9]' "$work/listing" || { cat "$work/listing"; exit 1; }

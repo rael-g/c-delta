@@ -28,7 +28,8 @@ public sealed class BindingSession
         IReadOnlyList<string> symbols,
         ImmutableArray<DiagnosticAnalyzer> analyzers,
         IReadOnlyList<SourcePackage> dependencies,
-        DiagnosticBag diagnostics)
+        DiagnosticBag diagnostics,
+        IVerdictStore? verdicts = null)
     {
         string key = role + '\0' + package;
         string shape = string.Join('\0', [corelib, .. symbols, .. dependencies.SelectMany(item => (string[])[item.Name, .. item.References, .. item.Sources.Select(source => source.FullPath + '\0' + source.Text)])]);
@@ -42,7 +43,7 @@ public sealed class BindingSession
         }
         else
         {
-            known = new Bound(new CSharpProject(sources, corelib, package, symbols, analyzers, dependencies), shape, texts);
+            known = new Bound(new CSharpProject(sources, corelib, package, symbols, analyzers, dependencies, verdicts), shape, texts);
             Created++;
         }
 

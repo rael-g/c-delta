@@ -16,6 +16,7 @@ public static class BuildPaths
     private const string FilesDirectory = "files";
     private const string ComptimeDirectory = "comptime";
     private const string ObjectsDirectory = "objects";
+    private const string VerdictsDirectory = "verdicts";
     public const string ImportsCacheDirectory = "imports-cache";
     public const string HooksDirectory = "hooks";
     public const string ZigLocalDirectory = "zig-local";
@@ -73,6 +74,8 @@ public static class BuildPaths
     public static string FetchedSources(Func<string, string?> environment) => Path.Combine(CacheRoot(environment), SourcesDirectory);
 
     public static string CompiledObjects(Func<string, string?> environment) => Path.Combine(CacheRoot(environment), ObjectsDirectory);
+
+    public static string DependencyVerdicts(Func<string, string?> environment) => Path.Combine(CacheRoot(environment), VerdictsDirectory);
 
     public static string ComptimeResults(Func<string, string?> environment) => Path.Combine(CacheRoot(environment), ComptimeDirectory);
 

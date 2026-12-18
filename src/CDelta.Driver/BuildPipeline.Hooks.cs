@@ -36,14 +36,14 @@ public sealed partial class BuildPipeline
         package.Sources.Concat(package.Dependencies.Where(item => item.Name != LibraryLocator.StdPackage).SelectMany(item => item.Sources))
             .Any(source => source.Text.Contains(HookMarker, StringComparison.Ordinal));
 
-    private static HashSet<string>? Generate(HookedPackage package, BindingSession? session, DiagnosticBag diagnostics, List<string> messages)
+    private static HashSet<string>? Generate(HookedPackage package, BindingSession? session, DiagnosticBag diagnostics, List<string> messages, IVerdictStore verdicts)
     {
         string generated = Path.Combine(package.Intermediate, GeneratedDirectory);
         var written = new SortedDictionary<string, byte[]>(StringComparer.Ordinal);
         bool failed = false;
         if (UsesHooks(package))
         {
-            CSharpFrontend view = (session ?? new BindingSession()).Bind(ViewRole, [.. package.Sources], package.Corelib, package.Name, package.Symbols, [], package.Dependencies, diagnostics);
+            CSharpFrontend view = (session ?? new BindingSession()).Bind(ViewRole, [.. package.Sources], package.Corelib, package.Name, package.Symbols, [], package.Dependencies, diagnostics, verdicts);
             view.ImportedDeclarations = package.Imports;
             if (view.HasGeneratingHooks && view.DeclareHooks(true))
             {
@@ -123,7 +123,7 @@ public sealed partial class BuildPipeline
             return true;
         }
 
-        CSharpFrontend frontend = _times.Measure(Stage.Bind, () => new CSharpProject(package.Sources, package.Corelib, package.Name, package.Symbols, [], package.Dependencies).Bind(diagnostics));
+        CSharpFrontend frontend = _times.Measure(Stage.Bind, () => new CSharpProject(package.Sources, package.Corelib, package.Name, package.Symbols, [], package.Dependencies, Verdicts()).Bind(diagnostics));
         frontend.ImportedDeclarations = package.Imports;
         if (frontend.BindingErrors.Count > 0)
         {
