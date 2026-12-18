@@ -14,7 +14,7 @@ indent_size = 2
 [*.md]
 trim_trailing_whitespace = false
 
-[*.{cs,csz}]
+[*.cs]
 csharp_style_namespace_declarations = file_scoped:error
 
 csharp_style_var_for_built_in_types = false:error

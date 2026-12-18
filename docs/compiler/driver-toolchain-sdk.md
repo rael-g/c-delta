@@ -493,7 +493,10 @@ references, rename, formatting and code actions run in `cdelta-editor`, a .NET p
 `cdc lsp` starts and that ships self-contained with the compiler, so neither building nor editing
 needs .NET installed. Formatting, of a document, a range or what is typed at `}`, `;` and a new line,
 is Roslyn's formatter with the options of the `.editorconfig` files above the file, as `dotnet format`
-reads them. The code actions are Roslyn's code fixes and refactorings of C#, for the diagnostics and
+reads them. A `.csz` file takes the options of the same path named `.cs`, so the sections `[*.cs]`
+and `[*.{cs,vb}]` of the file `dotnet new editorconfig` writes apply to it, and the sections that
+match `.csz` are applied over them (D324). The same options reach the analyzers of a build, where
+`dotnet_diagnostic.<id>.severity` sets the severity of a `CD` rule, and the code actions. The code actions are Roslyn's code fixes and refactorings of C#, for the diagnostics and
 the selection of the request. Each is applied in memory and the errors `cdc build` reports, the
 compiler's, the subset analyzer's and the stored-array filters', are computed on the result: the
 action is offered only when every error found was there before, so `readonly` on a member that
