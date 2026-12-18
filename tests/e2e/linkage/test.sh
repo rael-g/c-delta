@@ -13,14 +13,16 @@ status=$?
 set -e
 test "$status" = 42
 
-$CDC build app/app.csproj --target x86_64-windows-gnu -o "$work/windows/program.exe"
-test -f "$work/windows/shapes.dll"
-test -f "$work/windows/base.dll"
-set +e
-wine "$work/windows/program.exe" 2> /dev/null
-status=$?
-set -e
-test "$status" = 42
+if [[ -n "${CDELTA_FULL:-}" ]]; then
+    $CDC build app/app.csproj --target x86_64-windows-gnu -o "$work/windows/program.exe"
+    test -f "$work/windows/shapes.dll"
+    test -f "$work/windows/base.dll"
+    set +e
+    wine "$work/windows/program.exe" 2> /dev/null
+    status=$?
+    set -e
+    test "$status" = 42
+fi
 
 $CDC build system/system.csproj -o "$work/system/program"
 "$work/system/program"

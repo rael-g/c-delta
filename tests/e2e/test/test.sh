@@ -39,15 +39,17 @@ END
 grep -q '^panic: boom' "$work/all"
 grep -q "Asserts.csz:$(grep -n 'Assert.Ok(Fails()).Try' Asserts.csz | cut -d: -f1)" "$work/all"
 
-for target in aarch64-linux-gnu x86_64-windows-gnu; do
-    set +e
-    (ulimit -c 0 && WINEDEBUG=-all exec $CDC test test.csproj --target "$target" > "$work/$target" 2>&1)
-    status=$?
-    set -e
-    test "$status" = 1
-    grep -qE '^ #0 .*Program\.csz:[0-9]+ in Sample\.Program\.Panics' "$work/$target"
-    grep -q '^5 passed, 7 failed' "$work/$target"
-done
+if [[ -n "${CDELTA_FULL:-}" ]]; then
+    for target in aarch64-linux-gnu x86_64-windows-gnu; do
+        set +e
+        (ulimit -c 0 && WINEDEBUG=-all exec $CDC test test.csproj --target "$target" > "$work/$target" 2>&1)
+        status=$?
+        set -e
+        test "$status" = 1
+        grep -qE '^ #0 .*Program\.csz:[0-9]+ in Sample\.Program\.Panics' "$work/$target"
+        grep -q '^5 passed, 7 failed' "$work/$target"
+    done
+fi
 
 $CDC test test.csproj --filter Parsing.Pass > "$work/one"
 diff - "$work/one" <<'END'

@@ -35,14 +35,16 @@ check "$work/host"
 $CDC build "$sample/count-lines.csproj" -o "$work/project"
 check "$work/project"
 
-if command -v qemu-aarch64 > /dev/null; then
-    $CDC build "$sample/count-lines.csz" --target aarch64-linux-gnu -o "$work/arm"
-    check "$work/arm" qemu-aarch64 -L "$sysroot"
-fi
+if [[ -n "${CDELTA_FULL:-}" ]]; then
+    if command -v qemu-aarch64 > /dev/null; then
+        $CDC build "$sample/count-lines.csz" --target aarch64-linux-gnu -o "$work/arm"
+        check "$work/arm" qemu-aarch64 -L "$sysroot"
+    fi
 
-if command -v wine > /dev/null; then
-    $CDC build "$sample/count-lines.csz" --target x86_64-windows-gnu -o "$work/windows.exe"
-    check "$work/windows.exe" wine
+    if command -v wine > /dev/null; then
+        $CDC build "$sample/count-lines.csz" --target x86_64-windows-gnu -o "$work/windows.exe"
+        check "$work/windows.exe" wine
+    fi
 fi
 
 readelf -d "$work/host" | grep NEEDED | grep -qv 'libc.so\|ld-linux\|libpthread' && exit 1

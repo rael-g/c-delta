@@ -4,7 +4,12 @@ work="$(mktemp -d)"
 trap 'rm -rf "$work" obj bin' EXIT
 export WINEDEBUG=-all
 
-for target in aarch64-linux-gnu x86_64-windows-gnu x86_64-linux-musl; do
+targets=(x86_64-linux-gnu)
+if [[ -n "${CDELTA_FULL:-}" ]]; then
+    targets+=(aarch64-linux-gnu x86_64-windows-gnu x86_64-linux-musl)
+fi
+
+for target in "${targets[@]}"; do
     set +e
     $CDC test test-foreign.csproj --target "$target" > "$work/all" 2>&1
     status=$?
@@ -20,11 +25,13 @@ leak: 16 bytes
 END
 done
 
-set +e
-$CDC test test-foreign.csproj --target wasm32-wasi-musl --filter StartsClean > "$work/none" 2> /dev/null
-status=$?
-set -e
-test "$status" = 1
-diff - "$work/none" <<'END'
+if [[ -n "${CDELTA_FULL:-}" ]]; then
+    set +e
+    $CDC test test-foreign.csproj --target wasm32-wasi-musl --filter StartsClean > "$work/none" 2> /dev/null
+    status=$?
+    set -e
+    test "$status" = 1
+    diff - "$work/none" <<'END'
 0 passed, 0 failed, 1 not run
 END
+fi

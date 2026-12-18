@@ -26,17 +26,19 @@ set -e
 $CDC symbolize "$work/report" --output "$work/linux" > "$work/resolved"
 grep -q 'Program.csz:7' "$work/resolved" || { cat "$work/report" "$work/resolved"; exit 1; }
 
-$CDC publish app/app.csproj --target x86_64-windows-gnu
-test -f app/bin/Release/x86_64-windows-gnu/app-2.1.0-x86_64-windows-gnu.zip
-unzip -l app/bin/Release/x86_64-windows-gnu/app-2.1.0-x86_64-windows-gnu.zip > "$work/zip.listing"
-grep -q 'app-2.1.0-x86_64-windows-gnu/app.exe' "$work/zip.listing"
+if [[ -n "${CDELTA_FULL:-}" ]]; then
+    $CDC publish app/app.csproj --target x86_64-windows-gnu
+    test -f app/bin/Release/x86_64-windows-gnu/app-2.1.0-x86_64-windows-gnu.zip
+    unzip -l app/bin/Release/x86_64-windows-gnu/app-2.1.0-x86_64-windows-gnu.zip > "$work/zip.listing"
+    grep -q 'app-2.1.0-x86_64-windows-gnu/app.exe' "$work/zip.listing"
 
-$CDC publish app/app.csproj --target aarch64-macos-none -o "$work/macos"
-test -d "$work/macos/app.dSYM"
-test -f "$work/macos/app.symbols"
-tar -tf "$work/macos/"app-2.1.0-aarch64-macos-none.* > "$work/macos.listing"
-grep -q 'app-2.1.0-aarch64-macos-none/app$' "$work/macos.listing"
-! grep -q 'dSYM' "$work/macos.listing"
+    $CDC publish app/app.csproj --target aarch64-macos-none -o "$work/macos"
+    test -d "$work/macos/app.dSYM"
+    test -f "$work/macos/app.symbols"
+    tar -tf "$work/macos/"app-2.1.0-aarch64-macos-none.* > "$work/macos.listing"
+    grep -q 'app-2.1.0-aarch64-macos-none/app$' "$work/macos.listing"
+    ! grep -q 'dSYM' "$work/macos.listing"
+fi
 
 $CDC publish base/base.csproj --target x86_64-linux-gnu -o "$work/library"
 tar -tzf "$work/library/base-1.0.0-x86_64-linux-gnu.tar.gz" > "$work/listing"

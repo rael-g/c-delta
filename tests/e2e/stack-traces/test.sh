@@ -45,26 +45,34 @@ saved() {
     $CDC symbolize "$work/saved" --output "$work/$target" > "$work/resolved"
 }
 
-for target in x86_64-linux-gnu x86_64-linux-musl aarch64-linux-gnu x86_64-windows-gnu; do
+targets=(x86_64-linux-gnu)
+if [[ -n "${CDELTA_FULL:-}" ]]; then
+    targets+=(x86_64-linux-musl aarch64-linux-gnu x86_64-windows-gnu)
+fi
+
+for target in "${targets[@]}"; do
     saved "$target" Debug
     frames "$work/resolved"
     saved "$target" ReleaseSafe
     inlined "$work/resolved"
 done
 
-rm "$work/x86_64-windows-gnu/stack-traces.symbols"
-$CDC symbolize "$work/saved" --output "$work/x86_64-windows-gnu" > "$work/unresolved"
+last="${targets[-1]}"
+rm "$work/$last/stack-traces.symbols"
+$CDC symbolize "$work/saved" --output "$work/$last" > "$work/unresolved"
 grep -qE '^ note: not resolved: no symbols for build [0-9a-f]{32}' "$work/unresolved"
 
-$CDC build stack-traces.csproj --target aarch64-macos-none -o "$work/macos/stack-traces"
-test -d "$work/macos/stack-traces.dSYM"
-identifier="$(sed -n '1s/^cdelta-symbols 1 //p' "$work/macos/stack-traces.symbols")"
-printf 'stack %s:\n  #0 +0x10\n' "$identifier" > "$work/macos/report"
-$CDC symbolize "$work/macos/report" --output "$work/macos" > "$work/macos/resolved"
-! grep -q 'not resolved' "$work/macos/resolved"
-rm -r "$work/macos/stack-traces.dSYM"
-$CDC symbolize "$work/macos/report" --output "$work/macos" > "$work/macos/unresolved"
-grep -q ' note: not resolved: no dSYM for .*stack-traces$' "$work/macos/unresolved"
+if [[ -n "${CDELTA_FULL:-}" ]]; then
+    $CDC build stack-traces.csproj --target aarch64-macos-none -o "$work/macos/stack-traces"
+    test -d "$work/macos/stack-traces.dSYM"
+    identifier="$(sed -n '1s/^cdelta-symbols 1 //p' "$work/macos/stack-traces.symbols")"
+    printf 'stack %s:\n  #0 +0x10\n' "$identifier" > "$work/macos/report"
+    $CDC symbolize "$work/macos/report" --output "$work/macos" > "$work/macos/resolved"
+    ! grep -q 'not resolved' "$work/macos/resolved"
+    rm -r "$work/macos/stack-traces.dSYM"
+    $CDC symbolize "$work/macos/report" --output "$work/macos" > "$work/macos/unresolved"
+    grep -q ' note: not resolved: no dSYM for .*stack-traces$' "$work/macos/unresolved"
 
-$CDC build stack-traces.csproj --target wasm32-wasi-musl -o "$work/wasm/stack-traces.wasm"
-grep -qP '_Program_Inner\t-\tSample\.Program\.Inner$' "$work/wasm/stack-traces.symbols"
+    $CDC build stack-traces.csproj --target wasm32-wasi-musl -o "$work/wasm/stack-traces.wasm"
+    grep -qP '_Program_Inner\t-\tSample\.Program\.Inner$' "$work/wasm/stack-traces.symbols"
+fi
