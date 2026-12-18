@@ -19,7 +19,7 @@ for something CΔ does not have is refused with the reason.
 | `dotnet` | `cdc` | Kind | Notes |
 |---|---|---|---|
 | `dotnet new console`, `classlib` | `cdc new console`, `classlib`; `cdc init [--lib]` | own | the project and its `Program.csz` or `Library.csz` |
-| `dotnet new xunit` and the other test templates | `cdc new test` | own | a test project of CΔ ([testing](../guide/testing.md)) |
+| `dotnet new xunit` and the other test templates | `cdc new test` | own | a [test project](driver-toolchain-sdk.md#test-projects) of CΔ |
 | `dotnet new editorconfig`, `gitignore`, `sln`, `globaljson`, `nugetconfig`, `buildprops`, `buildtargets`, `tool-manifest` | `cdc new <same>` | wraps | the `.editorconfig` of .NET serves `.csz` as it is (D324) |
 | `dotnet new <other template>` | `cdc new <same>` | refused | a template of a .NET application type produces no CΔ project |
 | `dotnet build` | `cdc build` | own | |
@@ -32,7 +32,7 @@ for something CΔ does not have is refused with the reason.
 | `dotnet format` | `cdc fmt`, `cdc format` | own | whitespace and style through `cdelta-editor`; analyzers' fixes are the code actions of the editor |
 | `dotnet add package`, `add reference` | `cdc add` | own + wraps | `dotnet add package` for a NuGet package; C libraries and sources are `cdc`'s own |
 | `dotnet remove package`, `remove reference` | `cdc remove` | own + wraps | |
-| `dotnet list package` | `cdc deps` | own | the resolved graph with linkage |
+| `dotnet list package` | `cdc deps` | own | the [resolved graph](driver-toolchain-sdk.md#the-dependency-graph) with linkage |
 | `dotnet list package --outdated`, `--vulnerable`, `--deprecated` | `cdc deps --outdated` and the rest | wraps | NuGet decides them |
 | `dotnet list reference` | `cdc deps` | own | |
 | `dotnet sln` | `cdc sln` | wraps | |

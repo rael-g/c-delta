@@ -111,6 +111,27 @@ headers as `CIncludeDir` items, and the templates (`*.h.in`, `*.h.cmake`) as `CC
 items with every name of the template and no values, so the draft builds only once `CD0012` has
 been answered for each.
 
+### The dependency graph
+
+`cdc deps` prints one line per dependency of the project, direct or transitive, in ordinal order of
+the name, with five fields separated by a tab: the name, the version (a package's version, or the
+first twelve hexadecimal digits of the content hash of a `SourceReference`, or `-`), the kind
+(`package`, `project`, `source`, `native` or `std`), the
+[linkage](../language/modules-build.md#linkage), and the reference that decided it, written `path(line)`: the item, nearest the root, whose version,
+hash or linkage the [resolution](../language/modules-build.md#resolution) kept. A dependency that
+NuGet unified names the `PackageReference` nearest the root that asked for it. `--json` prints an
+array of objects `{name, version, kind, linkage, decidedBy: {path, line}, via}`, where `via` lists
+the names from the root to the dependency. `cdc deps` with no project in the directory, or two,
+is `CD0001`, as for `cdc add`. The lines of kind `project` are what `dotnet list reference` prints.
+
+### Test projects
+
+`cdc new test [-n name] [-o dir] [--project p]` writes a [test
+project](../language/modules-build.md#tests): a project file with `IsTestProject` set, named after
+`-n` or the directory, a `ProjectReference` to `p` when given, and `Tests.csz` with one test that
+passes, so `cdc test` of the new project prints one `ok` line at once. `-o` names the directory,
+the current one by default; a directory that already holds a project file is `CD0001`.
+
 ### Publishing
 
 `cdc publish` builds with the `OptimizeMode` the project evaluates with `Configuration=Release`,
