@@ -238,6 +238,24 @@ send "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"tex
 send "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didChange\",\"params\":{\"textDocument\":{\"uri\":\"$uri\"},\"contentChanges\":[{\"text\":\"static class Program { static int Main() => 0; }\"}]}}"
 await 'seen by the hook' 1
 ! grep -q 'dotnet/Other.cs' "$work/out" || { cat "$work/out"; exit 1; }
+mkdir "$work/checked"
+cp "$work/app/app.csproj" "$work/checked/checked.csproj"
+checks='using CDelta; namespace Sample; static class Checks { static int Main() => 0; [Test] static void One() { } [Test] static void Two() { } }'
+printf '%s\n' "$checks" > "$work/checked/Checks.csz"
+send "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{\"uri\":\"file://$work/checked/Checks.csz\",\"text\":\"$checks\"}}}"
+send "{\"jsonrpc\":\"2.0\",\"id\":40,\"method\":\"textDocument/codeLens\",\"params\":{\"textDocument\":{\"uri\":\"file://$work/checked/Checks.csz\"}}}"
+await '"id":40,' 1
+has 40 '"command":"cdelta.run","arguments":\["[^"]*/checked/checked.csproj"\]'
+has 40 '"command":"cdelta.test","arguments":\["[^"]*/checked/checked.csproj","Sample.Checks.One"\]'
+has 40 '"command":"cdelta.debugTest","arguments":\["[^"]*/checked/checked.csproj","Sample.Checks.Two"\]'
+send "{\"jsonrpc\":\"2.0\",\"id\":41,\"method\":\"workspace/executeCommand\",\"params\":{\"command\":\"cdelta.test\",\"arguments\":[\"$work/checked/checked.csproj\",\"Sample.Checks.One\"]}}"
+await '"id":41,' 1
+has 41 '"result":{"exitCode":0}'
+grep -q '"message":"ok Sample.Checks.One"' "$work/out" || { cat "$work/out"; exit 1; }
+! grep -q 'Sample.Checks.Two"' <(grep '"message":"ok ' "$work/out") || { echo "the filter ran another test"; exit 1; }
+send "{\"jsonrpc\":\"2.0\",\"id\":42,\"method\":\"workspace/executeCommand\",\"params\":{\"command\":\"cdelta.debugTest\",\"arguments\":[\"$work/checked/checked.csproj\",\"Sample.Checks.Two\"]}}"
+await '"id":42,' 1
+has 42 '"result":{"debug":{"program":"[^"]*/checked/checked.csproj","test":"Sample.Checks.Two"}}'
 send '{"jsonrpc":"2.0","id":2,"method":"shutdown"}'
 await '"id":2' 1
 send '{"jsonrpc":"2.0","method":"exit"}'

@@ -18,12 +18,16 @@ internal sealed class LanguageServer(IProcessRunner runner, Stream input, Stream
     private const int FullSynchronization = 1;
     private const int UnknownMethod = -32601;
     private const string Source = "cdc";
+    private const int InvalidParams = -32602;
+    private const int InfoMessage = 3;
 
     private readonly LanguageChannel _channel = new(input, output);
     private readonly ProjectCheck _check = new(runner);
     private readonly Dictionary<string, string> _open = new(StringComparer.Ordinal);
     private readonly Dictionary<string, HashSet<string>> _published = new(StringComparer.Ordinal);
     private readonly EditorClient _editor = new(Environment.GetEnvironmentVariable, AppContext.BaseDirectory, message => Console.Error.WriteLine(message));
+    private readonly CdcProcesses _processes = new();
+    private readonly object _writing = new();
     private bool _shutDown;
 
     public int Run()
@@ -42,6 +46,11 @@ internal sealed class LanguageServer(IProcessRunner runner, Stream input, Stream
                         {
                             ["textDocumentSync"] = new JsonObject { ["openClose"] = true, ["change"] = FullSynchronization, ["save"] = true },
                             ["completionProvider"] = new JsonObject { ["triggerCharacters"] = new JsonArray(CompletionTrigger), ["resolveProvider"] = true },
+                            ["codeLensProvider"] = new JsonObject { ["resolveProvider"] = false },
+                            ["executeCommandProvider"] = new JsonObject
+                            {
+                                ["commands"] = new JsonArray(LensCommands.Run, LensCommands.Debug, LensCommands.Test, LensCommands.DebugTest),
+                            },
                             ["hoverProvider"] = true,
                             ["signatureHelpProvider"] = new JsonObject
                             {
@@ -73,13 +82,17 @@ internal sealed class LanguageServer(IProcessRunner runner, Stream input, Stream
                     Reply(id, null);
                     break;
                 case "exit":
+                    _processes.StopAll();
                     _editor.Dispose();
                     return _shutDown ? 0 : 1;
                 case "textDocument/completion" or "textDocument/hover" or "textDocument/signatureHelp"
                     or "textDocument/definition" or "textDocument/typeDefinition" or "textDocument/references"
                     or "textDocument/documentHighlight" or "textDocument/formatting" or "textDocument/rangeFormatting"
-                    or "textDocument/onTypeFormatting" or "textDocument/codeAction":
+                    or "textDocument/onTypeFormatting" or "textDocument/codeAction" or "textDocument/codeLens":
                     Reply(id, Forward(method, parameters!, out _));
+                    break;
+                case "workspace/executeCommand":
+                    Execute(id, parameters!);
                     break;
                 case "codeAction/resolve":
                     JsonNode action = parameters!.DeepClone();
@@ -129,7 +142,7 @@ internal sealed class LanguageServer(IProcessRunner runner, Stream input, Stream
                 default:
                     if (method is not null && id is not null)
                     {
-                        _channel.Write(new JsonObject { ["id"] = id, ["error"] = new JsonObject { ["code"] = UnknownMethod, ["message"] = method } });
+                        Send(new JsonObject { ["id"] = id, ["error"] = new JsonObject { ["code"] = UnknownMethod, ["message"] = method } });
                     }
 
                     break;
@@ -162,12 +175,57 @@ internal sealed class LanguageServer(IProcessRunner runner, Stream input, Stream
         return _editor.Request(method, request, out refusal);
     }
 
+    private void Execute(JsonNode? id, JsonNode parameters)
+    {
+        string command = parameters["command"]?.GetValue<string>() ?? string.Empty;
+        if (!LensCommandRunner.Handles(command))
+        {
+            Fail(id, UnknownMethod, command);
+            return;
+        }
+
+        var runner = new LensCommandRunner(_processes.Start);
+        var arguments = parameters["arguments"] as JsonArray;
+        Task.Run(() =>
+        {
+            try
+            {
+                Reply(id, runner.Execute(command, arguments, Log));
+            }
+            catch (ArgumentException exception)
+            {
+                Fail(id, InvalidParams, exception.Message);
+            }
+            catch (Exception exception) when (exception is System.ComponentModel.Win32Exception or IOException or InvalidOperationException)
+            {
+                Fail(id, RequestRefused, exception.Message);
+            }
+        });
+    }
+
+    private void Log(string line) => Send(new JsonObject
+    {
+        ["method"] = "window/logMessage",
+        ["params"] = new JsonObject { ["type"] = InfoMessage, ["message"] = line },
+    });
+
+    private void Fail(JsonNode? id, int code, string message) =>
+        Send(new JsonObject { ["id"] = id?.DeepClone(), ["error"] = new JsonObject { ["code"] = code, ["message"] = message } });
+
+    private void Send(JsonObject message)
+    {
+        lock (_writing)
+        {
+            _channel.Write(message);
+        }
+    }
+
     private static string PathOf(JsonNode parameters) => new Uri(parameters["textDocument"]!["uri"]!.GetValue<string>()).LocalPath;
 
     private void Refuse(JsonNode? id, string message) =>
-        _channel.Write(new JsonObject { ["id"] = id, ["error"] = new JsonObject { ["code"] = RequestRefused, ["message"] = message } });
+        Send(new JsonObject { ["id"] = id, ["error"] = new JsonObject { ["code"] = RequestRefused, ["message"] = message } });
 
-    private void Reply(JsonNode? id, JsonNode? result) => _channel.Write(new JsonObject { ["id"] = id, ["result"] = result });
+    private void Reply(JsonNode? id, JsonNode? result) => Send(new JsonObject { ["id"] = id, ["result"] = result });
 
     private void Edited(JsonNode parameters, string text, bool opened)
     {
@@ -216,7 +274,7 @@ internal sealed class LanguageServer(IProcessRunner runner, Stream input, Stream
             });
         }
 
-        _channel.Write(new JsonObject
+        Send(new JsonObject
         {
             ["method"] = "textDocument/publishDiagnostics",
             ["params"] = new JsonObject { ["uri"] = new Uri(path).AbsoluteUri, ["diagnostics"] = items },

@@ -113,6 +113,9 @@ internal sealed class EditorServer(Stream input, Stream output)
             case "codeAction/resolve":
                 Reply(id, _actions.Resolve(Find(parameters!), parameters!));
                 break;
+            case "textDocument/codeLens":
+                Reply(id, CodeLensHandler.Lenses(Find(parameters!), parameters!));
+                break;
             case "textDocument/formatting":
                 Reply(id, FormattingHandler.Document(Find(parameters!)));
                 break;

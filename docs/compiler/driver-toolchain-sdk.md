@@ -531,6 +531,43 @@ field when the right side is an array of the same constant length, and `CD1028` 
 `ReadOnlySpan<T>`. The other `CD` diagnostics have several fixes or none that keeps the meaning of
 the code, so they have no fix of their own.
 
+Code lenses (D312) put actions over what a document can run. `textDocument/codeLens` answers, in
+document order, two lenses over each of:
+
+- the entry point: a `static` method named `Main`, the lens over its name, or, in a file of
+  top-level statements, over the first statement. The lenses are `Run` (`cdelta.run`) and `Debug`
+  (`cdelta.debug`);
+- each test of the package: a `static` `[Test]` method with no parameters, the lens over its name,
+  and each `[InlineData]` of a `[Theory]`, the lens over that attribute. A `[Theory]` with
+  `[MemberData]` has one lens pair over its name, whose test name ends at the opening parenthesis
+  of its cases, so the filter selects every case. The lenses are `Run test` (`cdelta.test`) and
+  `Debug test` (`cdelta.debugTest`).
+
+A method of a generic type, a generic method and a local function have none, as they are not tests
+(`CD0013`), and neither has a file with no entry point and no test. The lens of a test carries the
+name that `cdc test --list` prints and `cdc test --filter` matches: the fully qualified name of the
+method, nested types joined by `.`, and for a case the arguments written as C# literals, as in
+`Parser.Tests.ParseTests.DecimalValues("7", 7)`.
+
+`cdc lsp` advertises `codeLensProvider` and `executeCommandProvider`, and answers
+`workspace/executeCommand` for the four commands. The first argument of each is the path of the
+project file, or of the source file for a file with no project; a test command adds the test name as
+its second argument. The command is not done by the editor but by what the result says:
+
+| command | arguments | result |
+| --- | --- | --- |
+| `cdelta.run` | `[project]` | runs `cdc run <project>` in its directory and answers `{ "exitCode": n }` |
+| `cdelta.test` | `[project, test]` | runs `cdc test <project> --filter <test>` and answers `{ "exitCode": n }` |
+| `cdelta.debug` | `[project]` | answers `{ "debug": { "program": project } }` |
+| `cdelta.debugTest` | `[project, test]` | answers `{ "debug": { "program": project, "test": test } }` |
+
+While `cdelta.run` and `cdelta.test` run, each line the process writes, standard error included, is
+sent as a `window/logMessage` notification of type Info, and the answer follows when it exits; other
+requests are served meanwhile. The two debug commands start nothing: the client starts a debug
+session of type `cdelta` whose launch configuration takes the members of `debug`, `program` and,
+for a test, `test`, as the members of the same names. The debug adapter that serves that session is
+`cdc dap`. A command with other arguments than these is answered with the error `-32602`.
+
 `samples/` includes a VS Code launch configuration for LLDB.
 
 The SDK ships a test adapter that lists the tests through `cdc test --list` and runs them through
