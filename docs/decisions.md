@@ -1617,6 +1617,14 @@ arc: an object is kept by the SHA-256 of its C, its flags and the compiler, in t
 bounded by D319, so the C of the std that every case shares is compiled once for each mode and
 target. Each level prints the time of each phase beside its slowest cases.
 
+**D324. The `.editorconfig` sections of C# apply to `.csz` files.** A `.csz` file took only the
+sections whose pattern matched `.csz`, so the `.editorconfig` that `dotnet new editorconfig` writes,
+with its `[*.cs]` and `[*.{cs,vb}]` sections, formatted and analyzed nothing of CΔ, and every
+project had to repeat its rules under `[*.csz]`. The syntax of a `.csz` file is that of C#, and so are
+its style options: the formatter and the analyzers read the options of a `.csz` file as those of the
+same path named `.cs`, then apply the sections that match `.csz` over them. The template of .NET
+serves CΔ as it is, and `[*.csz]` holds only what differs.
+
 ## Process
 
 **D289. The design of a milestone is reviewed before its work starts.** Before work starts on a
