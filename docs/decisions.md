@@ -1606,6 +1606,16 @@ the text form of netCDF and by languages that describe circuits, so an editor or
 claim it. `.csz` keeps `cs`, which says the syntax is that of C#, is not matched by the `*.cs`
 patterns of the .NET tools, and names no known format. Everything D311 says of `.cdl` holds for
 `.csz`.
+**D323. The check before a push costs what the change needs.** The CI level had a budget of three
+minutes and took eleven: about four hundred conformance cases built in two modes on the host and on
+the foreign targets each lists, every case compiled again the C of the std it uses, and the hook ran
+all of it for a push that changed only documentation. A push whose changes since the tree last
+tested are all under `docs/` runs the checks of the documentation, `eng/docs.sh` and
+`eng/design.sh`, and records the tree. Foreign targets leave the CI level for the hosted level,
+which runs on every push and pull request. The object cache of D318 comes before the rest of that
+arc: an object is kept by the SHA-256 of its C, its flags and the compiler, in the user's cache
+bounded by D319, so the C of the std that every case shares is compiled once for each mode and
+target. Each level prints the time of each phase beside its slowest cases.
 
 ## Process
 
