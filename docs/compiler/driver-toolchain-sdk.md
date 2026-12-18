@@ -623,5 +623,39 @@ not send one. The end of standard input ends both at once. No process outlives t
 
 `samples/` includes a VS Code launch configuration for LLDB.
 
+`cdc init` writes `.vscode/launch.json` with one `cdelta` configuration whose `program` is the
+project file, unless the directory already has that file, which it leaves as it is.
+
+#### VS Code extensions
+
+VS Code has two extensions, both in `editors/`:
+
+- `cdelta` (`editors/vscode`) is the language. It holds the grammar, the client of `cdc lsp`
+  (diagnostics, completion, hover, navigation, rename, formatting, code actions) and the code
+  lenses. `cdelta.run` and `cdelta.test` are answered by `workspace/executeCommand`: the server
+  runs `cdc run` or `cdc test` and its lines reach the `CΔ` output channel. `cdelta.debug` and
+  `cdelta.debugTest` take the `{ "debug": { program, test } }` result to the command
+  `cdelta.startDebugging` of the devkit; without the devkit they show a message that debugging
+  needs it. It needs no other extension, and `cdelta.cdcPath` names the `cdc` that both use.
+- `cdelta-devkit` (`editors/devkit`) depends on `cdelta` and adds:
+  - the debug type `cdelta`, whose adapter is `cdc dap` started as a `DebugAdapterExecutable`. Its
+    configuration attributes are the arguments of `launch` in the table above, with an initial
+    configuration and snippets for a project and for one test. Pressing F5 with no `launch.json`
+    debugs the project of the active file, or the file itself when it has no project;
+  - the Test view: one item per project, its children the tests that `cdc test <project> --list
+    --json` prints, refreshed when a `.csz` file changes. Running runs `cdc test <project> --json`,
+    with `--filter` for a selection that is not the whole project, and turns each `end` event into
+    a pass, a failure or a skip, with the output the test wrote, a passing test's included. The
+    debug profile starts a `cdelta` session with the project and the `test` of the item;
+  - `CΔ: Run Project`, which runs `cdc run` in a terminal for the project of the active file.
+
+Both are packaged with `npx --yes @vscode/vsce package --allow-missing-repository --skip-license`
+run in `editors/vscode` and in `editors/devkit`, which writes a `.vsix` in the directory. The
+`vscode-extensions` end-to-end case does it and runs the unit tests of the devkit with `node
+--test`; the `vscodium` case installs both packages into an isolated editor and starts a session
+that stops at a breakpoint. Publishing the two to the Open VSX registry and to the VS Code
+Marketplace, with `ovsx publish` and `vsce publish`, is a step of a release, never of a build.
+
+
 The SDK ships a test adapter that lists the tests through `cdc test --list` and runs them through
 `cdc test --json`, so the test explorers of VS Code and Visual Studio show and run each test.
