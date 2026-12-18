@@ -68,10 +68,10 @@ public sealed class DependencyCache
 
     private SharedPackage Make(SourcePackage package, string corelibPath, IReadOnlyList<string> symbols, IReadOnlyList<SharedPackage> references, string key)
     {
-        MetadataReference corelib = references.Count > 0 ? references[0].Corelib : MetadataReference.CreateFromFile(corelibPath);
+        MetadataReference corelib = Corelib(corelibPath, symbols);
         CSharpCompilation compilation = CompilationFactory.Create(package.Sources, corelib, package.Name, symbols, references.Select(reference => reference.Compilation));
         Interlocked.Increment(ref _created);
-        return new SharedPackage(this, key, compilation, corelib);
+        return new SharedPackage(this, key, compilation);
     }
 
     private void CountAnalysis() => Interlocked.Increment(ref _analyzed);
@@ -110,6 +110,22 @@ public sealed class DependencyCache
         return Convert.ToHexString(hash.GetHashAndReset());
     }
 
+    internal static MetadataReference Corelib(string path, IReadOnlyList<string> symbols)
+    {
+        CorelibFile file = CorelibOf(path);
+        string variant = string.Join(FieldSeparator, symbols);
+        lock (file.References)
+        {
+            if (!file.References.TryGetValue(variant, out MetadataReference? reference))
+            {
+                reference = MetadataReference.CreateFromFile(path);
+                file.References.Add(variant, reference);
+            }
+
+            return reference;
+        }
+    }
+
     private static CorelibFile CorelibOf(string path)
     {
         var info = new FileInfo(path);
@@ -141,17 +157,18 @@ public sealed class DependencyCache
         return string.Join(FieldSeparator, [.. parts, typeof(DependencyCache).Assembly.ManifestModule.ModuleVersionId.ToString()]);
     }
 
-    private sealed record CorelibFile(string Stamp, string Hash);
+    private sealed record CorelibFile(string Stamp, string Hash)
+    {
+        public Dictionary<string, MetadataReference> References { get; } = new(StringComparer.Ordinal);
+    }
 
-    internal sealed class SharedPackage(DependencyCache owner, string key, CSharpCompilation compilation, MetadataReference corelib)
+    internal sealed class SharedPackage(DependencyCache owner, string key, CSharpCompilation compilation)
     {
         private readonly ConcurrentDictionary<string, Lazy<IReadOnlyList<string>>> _errors = new(StringComparer.Ordinal);
 
         public string Key { get; } = key;
 
         public CSharpCompilation Compilation { get; } = compilation;
-
-        public MetadataReference Corelib { get; } = corelib;
 
         public IReadOnlyList<string> Errors(ImmutableArray<DiagnosticAnalyzer> analyzers, IVerdictStore? verdicts)
         {

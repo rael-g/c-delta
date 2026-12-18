@@ -44,7 +44,7 @@ public sealed class CSharpProject
             }
         }
 
-        MetadataReference corelib = _dependencies.Count > 0 ? built[_dependencies[0].Name].Corelib : MetadataReference.CreateFromFile(corelibPath);
+        MetadataReference corelib = DependencyCache.Corelib(corelibPath, preprocessorSymbols);
         _compilation = CompilationFactory.Create(sources, corelib, packageName, preprocessorSymbols, _compilations);
     }
 

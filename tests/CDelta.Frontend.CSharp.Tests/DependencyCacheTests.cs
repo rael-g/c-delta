@@ -158,6 +158,23 @@ public sealed class DependencyCacheTests
         Assert.Same(first.Compilation.GetAssemblyOrModuleSymbol(shared), second.Compilation.GetAssemblyOrModuleSymbol(second.Compilation.References.Single(reference => reference is CompilationReference)));
     }
 
+    [Fact]
+    public void IndependentRootPackagesAreSeenThroughTheSameCorelibAssembly()
+    {
+        var cache = new DependencyCache();
+        SourcePackage left = new("Left", [new SourceInput("/p/left.cs", "left.cs", "public static class LeftType { public static int One() => 1; }")], []);
+        SourcePackage right = new("Right", [new SourceInput("/p/right.cs", "right.cs", "public static class RightType { public static int Two() => 2; }")], []);
+        string corelib = Path.Combine(AppContext.BaseDirectory, CorelibFileName);
+        var project = new CSharpProject([new SourceInput("/p/m.cs", "m.cs", "int x = LeftType.One() + RightType.Two();")], corelib, "M", _noSymbols, default, [left, right], null, cache);
+
+        foreach (SourcePackage root in new[] { left, right })
+        {
+            Microsoft.CodeAnalysis.CSharp.CSharpCompilation owned = cache.Get(root, corelib, _noSymbols, []).Compilation;
+            MetadataReference seen = project.Compilation.References.Single(reference => reference is CompilationReference compiled && compiled.Compilation.AssemblyName == root.Name);
+            Assert.Same(owned.Assembly, project.Compilation.GetAssemblyOrModuleSymbol(seen));
+        }
+    }
+
     private static SourcePackage Package(string text, string name = "Lib") =>
         new(name, [new SourceInput("/p/" + name + ".cs", name + ".cs", text)], []);
 
