@@ -146,19 +146,16 @@ public sealed class DependencyCacheTests
     }
 
     [Fact]
-    public void TheCorelibIsOneReferenceWhileItsFileIsUnchanged()
+    public void EveryProjectSeesASharedPackageThroughTheSameAssembly()
     {
-        string path = Path.Combine(AppContext.BaseDirectory, CorelibFileName);
-        string copy = Path.Combine(Directory.CreateTempSubdirectory("cdelta-corelib").FullName, CorelibFileName);
-        File.Copy(path, copy);
+        var cache = new DependencyCache();
+        SourcePackage package = Package(CleanText);
+        string corelib = Path.Combine(AppContext.BaseDirectory, CorelibFileName);
+        var first = new CSharpProject([new SourceInput("/p/a.cs", "a.cs", Main)], corelib, "A", _noSymbols, default, [package], null, cache);
+        var second = new CSharpProject([new SourceInput("/p/b.cs", "b.cs", Main)], corelib, "B", _noSymbols, default, [package], null, cache);
+        MetadataReference shared = first.Compilation.References.Single(reference => reference is CompilationReference);
 
-        Assert.Same(DependencyCache.Corelib(copy), DependencyCache.Corelib(copy));
-
-        MetadataReference before = DependencyCache.Corelib(copy);
-        File.AppendAllText(copy, " ");
-        File.SetLastWriteTimeUtc(copy, DateTime.UtcNow.AddMinutes(1));
-
-        Assert.NotSame(before, DependencyCache.Corelib(copy));
+        Assert.Same(first.Compilation.GetAssemblyOrModuleSymbol(shared), second.Compilation.GetAssemblyOrModuleSymbol(second.Compilation.References.Single(reference => reference is CompilationReference)));
     }
 
     private static SourcePackage Package(string text, string name = "Lib") =>

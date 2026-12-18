@@ -6,6 +6,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="cdelta-editor" />
+    <InternalsVisibleTo Include="CDelta.Frontend.CSharp.Tests" />
   </ItemGroup>
 
   <ItemGroup>

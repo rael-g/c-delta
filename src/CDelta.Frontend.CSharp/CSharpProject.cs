@@ -16,6 +16,8 @@ public sealed class CSharpProject
     private readonly List<SourceInput> _sources;
     private CSharpCompilation _compilation;
 
+    internal CSharpCompilation Compilation => _compilation;
+
     public CSharpProject(
         IReadOnlyList<SourceInput> sources,
         string corelibPath,
@@ -29,12 +31,11 @@ public sealed class CSharpProject
         _analyzers = analyzers;
         _dependencies = dependencies ?? [];
         _sources = [.. sources];
-        MetadataReference corelib = DependencyCache.Corelib(corelibPath);
         cache ??= DependencyCache.Shared;
         var built = new Dictionary<string, DependencyCache.SharedPackage>(StringComparer.Ordinal);
         foreach (SourcePackage package in _dependencies)
         {
-            DependencyCache.SharedPackage dependency = cache.Get(package, corelib, corelibPath, preprocessorSymbols, [.. package.References.Select(name => built[name])]);
+            DependencyCache.SharedPackage dependency = cache.Get(package, corelibPath, preprocessorSymbols, [.. package.References.Select(name => built[name])]);
             built.Add(package.Name, dependency);
             _compilations.Add(dependency.Compilation);
             if (_dependencyErrors.Count == 0)
@@ -43,6 +44,7 @@ public sealed class CSharpProject
             }
         }
 
+        MetadataReference corelib = _dependencies.Count > 0 ? built[_dependencies[0].Name].Corelib : MetadataReference.CreateFromFile(corelibPath);
         _compilation = CompilationFactory.Create(sources, corelib, packageName, preprocessorSymbols, _compilations);
     }
 
