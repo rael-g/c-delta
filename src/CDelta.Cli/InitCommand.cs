@@ -18,7 +18,7 @@ internal static class InitCommand
     private const string LibraryFile = "Library" + SourceFiles.Extension;
     private const string Entry = "static class Program\n{\n    static void Main()\n    {\n    }\n}\n";
 
-    private static string ToolVersion()
+    internal static string ToolVersion()
     {
         string version = typeof(InitCommand).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion;
         int metadata = version.IndexOf(BuildMetadataSeparator, StringComparison.Ordinal);

@@ -11,17 +11,12 @@ public sealed class DotnetParityTests
     private const string Refused = "refused";
     private const string Missing = "missing";
 
-    private static readonly string[][] _pending =
-    [
-        ["new", "test"],
-    ];
-
     [Fact]
     public void EveryRowOfTheTableIsTrueInTheCli()
     {
         foreach (ParityRow row in ParityRow.Read())
         {
-            foreach (string[] probe in row.Probes().Where(probe => !_pending.Any(waiting => probe.SequenceEqual(waiting))))
+            foreach (string[] probe in row.Probes())
             {
                 AssertAgrees(row, probe);
             }
