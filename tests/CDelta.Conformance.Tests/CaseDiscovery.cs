@@ -20,14 +20,18 @@ internal static class CaseDiscovery
 
     public static string Host() => HostTarget.Resolve() ?? "x86_64-linux-gnu";
 
-    public static IEnumerable<ConformanceCase> Cases()
+    public static IEnumerable<ConformanceCase> Cases() =>
+        Discover(
+            Root(),
+            Host(),
+            Environment.GetEnvironmentVariable("CDELTA_MODE"),
+            Environment.GetEnvironmentVariable("CDELTA_TARGET"),
+            Environment.GetEnvironmentVariable("CDELTA_FILTER"),
+            Environment.GetEnvironmentVariable(FullVariable) is { Length: > 0 });
+
+    public static IEnumerable<ConformanceCase> Discover(string root, string host, string? modeFilter, string? targetFilter, string? textFilter, bool full)
     {
-        string? modeFilter = Environment.GetEnvironmentVariable("CDELTA_MODE");
-        string? targetFilter = Environment.GetEnvironmentVariable("CDELTA_TARGET");
-        string? textFilter = Environment.GetEnvironmentVariable("CDELTA_FILTER");
-        bool everyMode = modeFilter is not null || Environment.GetEnvironmentVariable(FullVariable) is { Length: > 0 };
-        string host = Host();
-        string root = Root();
+        bool everyMode = modeFilter is not null || full;
         foreach (string path in Directory.GetFiles(root, "*" + SourceFiles.Extension, SearchOption.AllDirectories).Order(StringComparer.Ordinal))
         {
             string relative = Path.GetRelativePath(root, path).Replace('\\', '/');
@@ -44,7 +48,7 @@ internal static class CaseDiscovery
             {
                 foreach (string target in targets)
                 {
-                    if ((modeFilter is null || modeFilter == mode) && Selected(target, targetFilter, host))
+                    if ((modeFilter is null || modeFilter == mode) && Selected(target, targetFilter, host, full))
                     {
                         yield return new ConformanceCase(relative, mode, target);
                     }
@@ -53,9 +57,9 @@ internal static class CaseDiscovery
         }
     }
 
-    private static bool Selected(string target, string? filter, string host) => filter switch
+    private static bool Selected(string target, string? filter, string host, bool full) => filter switch
     {
-        null => target == host || _foreignTargets.Contains(target, StringComparer.Ordinal),
+        null => target == host || (full && _foreignTargets.Contains(target, StringComparer.Ordinal)),
         NativeTarget => target == host,
         _ => target == filter,
     };
