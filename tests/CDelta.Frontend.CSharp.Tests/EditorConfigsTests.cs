@@ -25,6 +25,15 @@ public sealed class EditorConfigsTests : IDisposable
     }
 
     [Fact]
+    public void ARelativePathFindsTheSameOptions()
+    {
+        Setup("[*.cs]\nindent_size = 2\n");
+        string relative = Path.GetRelativePath(Environment.CurrentDirectory, Path.Combine(_directory, "A.csz"));
+
+        Assert.Equal("2", EditorConfigs.Effective(relative).GetValueOrDefault(IndentSize));
+    }
+
+    [Fact]
     public void ACszSectionOverridesTheCsSection()
     {
         Setup("[*.cs]\nindent_size = 2\n[*.csz]\nindent_size = 3\n");

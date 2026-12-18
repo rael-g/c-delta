@@ -40,8 +40,9 @@ internal static class EditorConfigs
     /// The options of a source file: those of the same path named <c>.cs</c> for a <c>.csz</c> file,
     /// with the sections that match the file itself applied over them.
     /// </summary>
-    public static IReadOnlyDictionary<string, string> Effective(string file)
+    public static IReadOnlyDictionary<string, string> Effective(string source)
     {
+        string file = Path.GetFullPath(source);
         IReadOnlyList<(string Path, string Text)> configs = Of(file);
         var options = new Dictionary<string, string>(StringComparer.Ordinal);
         if (configs.Count == 0)
