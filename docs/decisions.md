@@ -1625,6 +1625,14 @@ its style options: the formatter and the analyzers read the options of a `.csz` 
 same path named `.cs`, then apply the sections that match `.csz` over them. The template of .NET
 serves CΔ as it is, and `[*.csz]` holds only what differs.
 
+**D325. `cdc` answers every command of `dotnet`, and wraps it where CΔ adds nothing.** A C# developer
+came to `cdc` knowing `dotnet`, and found some commands with another name, some missing, and no list
+saying which. `cdc` already carries a self-contained .NET, so a command with nothing of CΔ in it,
+such as `new editorconfig`, `sln` or `nuget push`, runs `dotnet` with the same arguments rather than
+being written again; a command whose work differs in CΔ is `cdc`'s own, and a command for something
+CΔ does not have is refused with the reason. [compiler/dotnet-parity.md](compiler/dotnet-parity.md)
+is the table, and a test keeps every row true.
+
 ## Process
 
 **D289. The design of a milestone is reviewed before its work starts.** Before work starts on a
