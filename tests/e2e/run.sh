@@ -16,6 +16,23 @@ remove_leftovers() {
 }
 remove_leftovers
 
+share_cache() {
+    local real="${XDG_CACHE_HOME:-$HOME/.cache}/cdelta" run
+    run="$(mktemp -d)"
+    mkdir -p "$run/cdelta" "$real/e2e"
+    local shared
+    for shared in zig sources comptime e2e; do
+        [[ -e "$real/$shared" ]] && ln -s "$real/$shared" "$run/cdelta/$shared"
+    done
+    echo "$run"
+}
+
+if [[ -z "${CDELTA_CACHE_DIR:-}" ]]; then
+    run_cache="$(share_cache)"
+    export XDG_CACHE_HOME="$run_cache"
+    trap 'rm -rf "$run_cache"' EXIT
+fi
+
 if [[ $# -gt 0 ]]; then
     cases=("$@")
 else
