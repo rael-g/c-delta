@@ -216,7 +216,10 @@ anywhere else is `CD4010`.
 
 `Methods` lists the methods declared in a struct or an interface, static and instance, of every
 visibility, in declaration order; those of an interface include its default bodies. Constructors,
-local functions, operators and generic methods are not listed. `GenericMethods` lists the generic
+local functions, operators and generic methods are not listed. `Constructors` lists the
+constructors a struct declares, of every visibility, in declaration order, as `MethodInfo` values
+named `.ctor`, not static, whose return type is the struct (D328); the parameterless constructor
+every struct has is listed only when declared. `GenericMethods` lists the generic
 methods the same way, so a hook can see and refuse them; a type parameter of one is a `TypeInfo` of
 kind `Unknown` with the parameter's name. `As` on a generic method, or on a method of an interface,
 default bodies included, is `CD4011`. `Interfaces` are the interfaces a struct or an interface lists
@@ -428,6 +431,12 @@ public readonly struct ReferenceInfo
 {
     public readonly TypeInfo Within;
     public readonly SourceLocation Location;
+    public readonly ReferenceRole Role;
+}
+
+public enum ReferenceRole
+{
+    Other, Declaration, Creation, LocalType, ParameterType, FieldType, ReturnType, TypeArgument,
 }
 
 public struct SourceOutput
@@ -452,8 +461,12 @@ public enum Severity { Warning = 1, Error = 2 }
   of [What comptime code can do](#what-comptime-code-can-do) hold, so its output depends only on
   what it reads, and a build reuses that output while what it read is unchanged.
 - `References` gives every use of the type or method in the package's sources, in source order,
-  with the type whose declaration holds it. They are computed only when a hook asks for them, and a
-  hook that asks depends on every source of the package.
+  with the type whose declaration holds it and its `Role` (D328): `Declaration` for the type's own
+  declaration, `Creation` for `new T(...)`, `LocalType`, `ParameterType`, `FieldType` and
+  `ReturnType` where the type is named as such, `TypeArgument` where it is the argument of a
+  generic type or method, written or inferred, and `Other` for any other use. A `var` local is not
+  a use of its type. The references of a method have the role `Other`. They are computed only
+  when a hook asks for them, and a hook that asks depends on every source of the package.
 - A hook with a `SourceOutput` parameter runs before a second binding and sees the package without
   generated sources: a type that a hook generates is `Unknown` where a declaration names it, with
   only its `Name`, reading any other member of it is `CD4010`, and the errors of the first binding

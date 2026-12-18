@@ -11,10 +11,10 @@ up at run time, and a missing, ambiguous or circular dependency is a compile err
 [Composition]
 [Bind<ILog, ConsoleLog>]
 [Root<Game>]
-partial struct Services;
+partial ref struct Services;
 ```
 
-A composition is a `partial struct` with `Composition`. Its attributes are facts about the
+A composition is a `partial ref struct` with `Composition`. Its attributes are facts about the
 container, never about the types it builds:
 
 | Attribute | Meaning |
@@ -26,7 +26,8 @@ container, never about the types it builds:
 The types the composition builds are ordinary types: they take what they need through a public
 constructor, carry no attribute, and know nothing of the composition, so a type of another package,
 C imports included, is built the same way. A type with more than one public constructor is built
-through the one with the most parameters.
+through the one with the most parameters; two public constructors with that many parameters are
+`COMP0001`. The hook reads them through `TypeInfo.Constructors` (D328).
 
 ## What the hook writes
 
@@ -43,14 +44,20 @@ services.Game().Run();
 
 A parameter of type `Factory<T>` is given a factory that builds a new `T`, with its dependencies
 resolved as for any other service, each time its `Create()` is called. It builds only `T`, so the
-type that receives it still states in its constructor what it creates.
+type that receives it still states in its constructor what it creates. `Factory<T>` is a type of the
+package: a function the hook writes and an opaque reference to the composition, which the type that
+receives it cannot read, so it reaches only what building `T` needs. It is valid while the
+composition is, as every service is.
 
 ## A composition is a root
 
 A composition exists only as a local variable of the method that creates it. Passing it as an
 argument, storing it in a field, static or not, returning it, or capturing it in a closure is the
 diagnostic `COMP0002`: a type reaching into the composition would be a service locator, its
-dependencies hidden from its constructor. No service is ever given the composition itself.
+dependencies hidden from its constructor. No service is ever given the composition itself. Being a
+`ref struct`, a composition cannot be captured, boxed or held by a field outside a `ref struct`,
+which Roslyn refuses; the hook reports `COMP0002` for every reference to the composition's type
+whose `Role` is `ParameterType`, `FieldType`, `ReturnType` or `TypeArgument` (D328).
 
 ## Diagnostics
 

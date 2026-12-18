@@ -1654,6 +1654,19 @@ applies to a diagnostic of CΔ only when its own severity is below error, as Ros
 its own errors; an option that names an error of CΔ is reported as a warning and changes nothing.
 Warnings of CΔ and diagnostics of Roslyn keep the options .NET gives them.
 
+**D328. A hook sees constructors and the role of each reference.** `CDelta.Composition` builds each
+service through its public constructor and refuses a composition that leaves its local, but a hook
+saw neither: `Methods` lists no constructor, and a `ReferenceInfo` says where a type is used, not
+how. Both are facts of the program that any hook may need, so the reflection of comptime gains them
+for every hook rather than the compiler learning about compositions. `TypeInfo.Constructors` lists
+the constructors a struct declares, as `MethodInfo` values named `.ctor` with their parameters and
+their `Passing`. `ReferenceInfo.Role` says what a use of a type is: its declaration, a creation, the
+type of a local, of a parameter, of a field or of a return, a type argument, named or inferred, or
+another use. A composition is a `ref struct`, so Roslyn already refuses to capture it, box it or
+hold it in a field outside a `ref struct`, and the hook refuses the roles that would let it leave
+its local. `Factory<T>` is a type of the package that holds the function the hook writes and an
+opaque reference to the composition, which the type that receives it cannot reach through it.
+
 ## Process
 
 **D289. The design of a milestone is reviewed before its work starts.** Before work starts on a
