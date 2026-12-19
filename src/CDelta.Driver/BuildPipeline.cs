@@ -496,6 +496,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
             Directory.CreateDirectory(directory);
             bool apart = owner != plan && string.Equals(owner.Linkage, DynamicLinkage, StringComparison.OrdinalIgnoreCase);
             var own = new List<string>();
+            string[] exportHeaderDirectories = owner == plan && headerPath is not null ? [intermediate] : [];
             IEnumerable<(string Path, string Flags, string Suffix, bool Cpp, bool Assembly)> units =
             [
                 .. owner.CSources.Select(c => (c.Path, c.Flags, ".c.o", false, false)),
@@ -512,7 +513,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
                 }
 
                 string[] extra = flags.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-                List<string> searched = [.. visible.IncludeDirectories, .. includeDirectories.Except(owners.SelectMany(o => o.IncludeDirectories), StringComparer.Ordinal)];
+                List<string> searched = [.. exportHeaderDirectories, .. visible.IncludeDirectories, .. includeDirectories.Except(owners.SelectMany(o => o.IncludeDirectories), StringComparer.Ordinal)];
                 ToolResult built = _times.Measure(Stage.Compile, () => compiler.Compile(new CompileRequest(unit, objectPath, target, optimize, searched, visible.Defines, extra, cpp, assembly, shared || apart, frames && !assembly, apart, options.Stripped)));
                 Trace(options, built, messages);
                 if (built.ExitCode != 0)

@@ -1,0 +1,5 @@
+static class Maths
+{
+    [Export("maths_twice")]
+    public static int Twice(int value) => value * 2;
+}
