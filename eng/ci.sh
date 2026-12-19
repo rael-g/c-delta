@@ -16,6 +16,7 @@ std_and_package_tests() {
     local project status=0
     for project in lib/std/CDelta.Std.csproj packages/*/*.csproj; do
         [[ -e "$project" ]] || continue
+        compgen -G "$(dirname "$project")/*.csz" > /dev/null || continue
         dotnet artifacts/bin/CDelta.Cli/debug/cdc.dll test "$project" || status=1
     done
     return "$status"

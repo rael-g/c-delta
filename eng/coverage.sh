@@ -26,6 +26,7 @@ mkdir -p "$compiler_results" "$cdelta_results"
 
     for project in lib/std/CDelta.Std.csproj packages/*/*.csproj; do
         [[ -e "$project" ]] || continue
+        compgen -G "$(dirname "$project")/*.csz" > /dev/null || continue
         $cdc test "$project" --mode Debug --runner "$root/eng/kcov-run.sh --include-pattern=$package_patterns $cdelta_results/$(basename "$project" .csproj)"
     done
 
