@@ -10,6 +10,8 @@ internal static class ProjectLifecycle
     private const string ProjectExtension = ".csproj";
     private const string ProjectPattern = "*" + ProjectExtension;
 
+    private static readonly string[] _isolation = ["-nodeReuse:false", "-p:UseSharedCompilation=false"];
+
     public static int Run(string[] args, IProcessRunner runner, IDotnetHost dotnet)
     {
         string? project = args.FirstOrDefault(argument => argument.EndsWith(ProjectExtension, StringComparison.OrdinalIgnoreCase))
@@ -19,13 +21,13 @@ internal static class ProjectLifecycle
         {
             case "pack":
                 int reference = Program.Dispatch(["refasm", .. target], runner, dotnet);
-                return reference != Success ? reference : dotnet.Run(args);
+                return reference != Success ? reference : dotnet.Run([.. args, .. _isolation]);
             case "restore":
-                int restored = dotnet.Run(args);
+                int restored = dotnet.Run([.. args, .. _isolation]);
                 return restored != Success ? restored : Program.Dispatch(["fetch", .. target], runner, dotnet);
             default:
                 RemoveProjectCaches(runner, project);
-                return dotnet.Run(args);
+                return dotnet.Run([.. args, .. _isolation]);
         }
     }
 

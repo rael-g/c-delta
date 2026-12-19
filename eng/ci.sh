@@ -3,6 +3,7 @@ set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$root"
+source eng/dotnet-env.sh
 unset CDELTA_MODE CDELTA_TARGET CDELTA_FILTER CDELTA_FULL CDELTA_STRICT_C CDELTA_TOOLCHAIN CDELTA_TOOLCHAIN_DIFFERENTIAL
 
 case "${1:-}" in

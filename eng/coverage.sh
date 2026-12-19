@@ -3,6 +3,7 @@ set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$root"
+source eng/dotnet-env.sh
 
 report="$root/artifacts/coverage"
 compiler_results="$report/.compiler"

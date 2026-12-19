@@ -3,6 +3,7 @@ set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 export CDC="dotnet $root/artifacts/bin/CDelta.Cli/debug/cdc.dll"
+source "$root/eng/dotnet-env.sh"
 
 hosted_case=roslyn
 leftover_minutes=180

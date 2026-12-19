@@ -3,6 +3,7 @@ set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$root"
+source eng/dotnet-env.sh
 
 staged="$(git diff --cached --name-only)"
 if [[ -n "$staged" ]] && ! grep -qv '^docs/' <<< "$staged"; then

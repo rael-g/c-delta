@@ -10,7 +10,7 @@ if command -v cygpath > /dev/null; then
     work="$(cygpath -m "$work")"
 fi
 export NUGET_PACKAGES="$work/restored"
-export MSBUILDDISABLENODEREUSE=1
+source "$(cd ../../.. && pwd)/eng/dotnet-env.sh"
 
 cat > "$work/nuget.config" <<END
 <?xml version="1.0" encoding="utf-8"?>

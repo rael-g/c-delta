@@ -19,7 +19,7 @@ public static class ProjectLoader
     public static ProjectPlan? Load(IProcessRunner runner, string projectPath, DiagnosticBag diagnostics, string? configuration = null, IReadOnlyDictionary<string, string>? globalProperties = null)
     {
         string full = Path.GetFullPath(projectPath);
-        ToolResult result = runner.Run("dotnet", ["msbuild", full, "-getProperty:" + Properties, "-getItem:" + Items, "-nologo", .. configuration is null ? Array.Empty<string>() : ["-property:Configuration=" + configuration], .. (globalProperties ?? new Dictionary<string, string>()).Select(pair => "-property:" + pair.Key + "=" + pair.Value)]);
+        ToolResult result = runner.Run("dotnet", ["msbuild", full, "-getProperty:" + Properties, "-getItem:" + Items, "-nologo", "-nodeReuse:false", "-p:UseSharedCompilation=false", .. configuration is null ? Array.Empty<string>() : ["-property:Configuration=" + configuration], .. (globalProperties ?? new Dictionary<string, string>()).Select(pair => "-property:" + pair.Key + "=" + pair.Value)]);
         if (result.ExitCode != 0)
         {
             diagnostics.Add(DiagnosticCode.CD0001, new Location(projectPath, 0, 0), new Note(null, "the project could not be evaluated: " + result.StandardOutput.Trim() + result.StandardError.Trim()));
