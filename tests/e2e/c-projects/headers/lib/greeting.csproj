@@ -1,0 +1,19 @@
+<Project>
+
+  <Import Project="../../../../../sdk/CDelta.Sdk/Sdk/Sdk.props" />
+
+  <PropertyGroup>
+    <OutputType>Library</OutputType>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <LibraryKind>Static</LibraryKind>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <CSource Include="greeting.c" />
+    <CIncludeDir Include="include" />
+    <CHeader Include="include/greeting.h" />
+  </ItemGroup>
+
+  <Import Project="../../../../../sdk/CDelta.Sdk/Sdk/Sdk.targets" />
+
+</Project>
