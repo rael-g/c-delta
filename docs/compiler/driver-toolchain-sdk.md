@@ -23,7 +23,7 @@
 | `cdc fix --edition <n> [project]` | move a package to edition `n`, applying the code fixes of every rule that changed, and set `CDeltaEdition` |
 | `cdc init [--lib] [--from file.csz]` | create a project; with `--from`, one whose project file holds the directives of a [file-based program](#file-based-programs), which are removed from the file |
 | `cdc targets` | list supported targets and their tiers |
-| `cdc toolchain [--target t] [--json]` | show the C toolchain chosen for a target and its paths; `--json` prints them for tools such as a dependency provider |
+| `cdc toolchain [--target t] [--json] [--cmake]` | show the C toolchain chosen for a target and its paths; `--json` prints them for tools such as a dependency provider, `--cmake` writes a CMake toolchain file for the target and prints its path ([below](#toolchain-files)) |
 | `cdc <file.csz> [args]` | `cdc run <file.csz> -- [args]`, so that `#!/usr/bin/env cdc` runs a file |
 | `cdc cmake` | print the directory of the CMake package `CDelta`, [below](#cmake-projects) |
 | `cdc version` | compiler, corelib, Roslyn, libclang and toolchain versions |
@@ -150,6 +150,17 @@ are `<PackageName>.symbols` and the output as built, with its debug information,
 and its `.dSYM` on macOS, so a report sent back is resolved with `cdc symbolize --output` on that
 directory from what the publisher kept. A package linked as `System` is the system's to license, and
 has no entry.
+
+### Several projects
+
+`cdc build`, `cdc test`, `cdc clean` and `cdc publish` take a solution, `.slnx` or `.sln`, or
+several projects, and act on each project of it, as `dotnet` does. Restore and resolution happen
+once for the whole set, so a source reference is fetched once and two projects that reach one
+package agree on its version, by the rules of
+[Resolution](../language/modules-build.md#resolution) applied from every root. Host tools are built
+first, then the projects in dependency order, those that do not depend on each other in parallel
+up to the number of processors. A failed project does not stop the projects that do not depend on
+it, and the command exits as if each had been built alone, with the worst of their codes.
 
 ### Outputs and intermediate files
 
@@ -280,6 +291,52 @@ Nothing is downloaded without that command.
   in [engineering.md](engineering.md#environment).
 - Command lines are shown with `--verbose`; a failing C compilation of generated C is `CD0003`
   (always a compiler bug), of a user C source `CD0004`, a failing link `CD0005`.
+
+### Toolchain files
+
+`cdc toolchain --target t --cmake` writes a CMake toolchain file for the target and prints its
+path, so CMake compiles with the C compiler `cdc` uses and the libraries it builds link with the
+output. The file depends only on the toolchain, its version and the target, so it lives in
+`<cache>/toolchains/<id>/`, `<id>` being the first 16 hexadecimal digits of the SHA-256 of the
+three, and a path written once stays valid. It sets:
+
+| Variable | Value |
+|---|---|
+| `CMAKE_SYSTEM_NAME`, `CMAKE_SYSTEM_PROCESSOR` | from the target: `Linux`, `Windows`, `Darwin`, or `Generic` for one with no OS |
+| `CMAKE_C_COMPILER`, `CMAKE_CXX_COMPILER`, `CMAKE_ASM_COMPILER`, `CMAKE_AR`, `CMAKE_RANLIB` | the toolchain's programs; for `zig`, scripts written beside the file that run `zig cc`, `zig c++`, `zig ar` and `zig ranlib` with the target, since CMake takes one program per variable |
+| `CMAKE_C_COMPILER_TARGET`, `CMAKE_CXX_COMPILER_TARGET` | the target as the toolchain spells it, for `clang` |
+| `CMAKE_SYSROOT` | the sysroot of the target, when the toolchain uses one |
+| `CMAKE_FIND_ROOT_PATH_MODE_LIBRARY`, `_INCLUDE`, `_PACKAGE` | `ONLY`, and `_PROGRAM` `NEVER`, so a cross build finds no library of the host |
+| `CMAKE_TRY_COMPILE_TARGET_TYPE` | `STATIC_LIBRARY` for a target with no OS |
+
+The mode is not in the file: it is CMake's build type, by the table of
+[CMake projects](#cmake-projects) read backwards. `--json` gives the path as `cmakeToolchainFile`
+once the file is written.
+
+### Providers
+
+`CDelta.Vcpkg` and `CDelta.CMake` are the
+[dependency providers](../language/modules-build.md#dependency-providers) shipped beside `cdc`.
+Each fetches its own tool, at a version and SHA-256 fixed in the provider's
+release, into `<cache>/tools/`, so a build never uses a tool of the system and two machines use the
+same one.
+
+- `CDelta.Vcpkg` reads the `vcpkg.json` beside the project, or `VcpkgPackage` items with their
+  `Features`, and installs them into `obj/cdelta/vcpkg/<target>/` with a triplet it writes:
+  `VCPKG_TARGET_ARCHITECTURE` and `VCPKG_CMAKE_SYSTEM_NAME` from the target,
+  `VCPKG_CHAINLOAD_TOOLCHAIN_FILE` the file of `cdc toolchain --cmake`, `VCPKG_LIBRARY_LINKAGE`
+  `static`, or `dynamic` for a package referenced with the `Dynamic` linkage, and
+  `VCPKG_BUILD_TYPE` `release` except in the `Debug` mode. The host triplet is written the same way
+  for the host, so a port's tools run during its build. Its binary cache is `<cache>/vcpkg/`, and
+  the registry is pinned by the `builtin-baseline` of `vcpkg.json`, or by the provider's own when
+  there is none. It adds the installed prefix as `CIncludeDir`, `NativeLibraryDir` and
+  `PkgConfigPath` items.
+- `CDelta.CMake` takes `CMakeLibrary` items: `Include` a directory of the package or the name of a
+  `SourceReference`, `Targets` the CMake targets wanted, separated by `;`, and `Options` the cache
+  entries passed as `-D`. It configures them with the file of `cdc toolchain --cmake`, reads the
+  targets through CMake's file API and writes their recipe, as the providers section says, so
+  `cdc` compiles their sources; a target CMake builds with a custom command is built by CMake and
+  linked as a prebuilt library.
 
 ### Target triples per toolchain
 

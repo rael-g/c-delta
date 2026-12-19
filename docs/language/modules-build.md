@@ -172,6 +172,51 @@ CMake library as it compiles any other. Providers read the target and the C tool
 `cdc toolchain --json`. The SDK knows no package manager and no build system; a provider is
 referenced like any package, and `#:package` adds one to a file-based program.
 
+### Host references
+
+A reference with `Host="true"`, of any of the four kinds, is built for the host and in the
+`ReleaseFast` mode, whatever the target and mode of the build, and is never linked into the output:
+it is a tool that runs during the build, such as a code generator. A host reference to an `Exe`
+project or package is built before the package that names it, and its output is the item
+`HostTool`, its `Include` the package name and its `Path` the executable, which the package's own
+MSBuild targets and its providers run. A provider installs what a host tool needs for the host as
+well, beside what the output needs for the target. Host references form a graph of their own,
+resolved as the target's is, so a package may be both a host tool and a dependency of the output,
+built once for each. `cdc deps` prints them with the kind `host`.
+
+### Prebuilt libraries
+
+A `PrebuiltLibrary` item names a library compiled elsewhere for one target: its `Url` and `Hash`
+are those of a `SourceReference` (D164), its `Target` a triple or a list of them separated by `;`,
+and its `Include` the name the link uses, as for `NativeLibrary`. Several items of one name give
+the library for several targets, and the build takes the one whose `Target` lists the resolved
+target; none is `CD0001`, unless the item has `Optional="true"`. Its content is a prefix: `include/`
+becomes a `CIncludeDir`, `lib/` a `NativeLibraryDir`, `bin/` the directory of its Windows DLLs and
+`lib/pkgconfig/` a `PkgConfigPath`, so the library is then linked as a `NativeLibrary` of that name
+with its `Linkage`, and a shared one travels with the output by the rule of [Linkage](#linkage).
+
+### Content files
+
+A `Content` or `None` item with `CopyToOutputDirectory` set to `PreserveNewest` or `Always` is
+copied next to the output, at its path relative to the project, or at its `Link` metadata when set,
+as MSBuild does. The content items of a dependency, a package's `contentFiles` with `copyToOutput`
+included, are copied as well, so an asset travels with the library that reads it. In a library's
+prefix they go under `share/<PackageName>/`. Two items copied to one path with different contents
+are `CD0001`. `PreserveNewest` copies a file whose size or time differs from the copy, `Always`
+every time, and `cdc publish` takes them into its archive.
+
+### Prefixes
+
+`CDeltaPrefix` names a directory that several outputs share, as an engine and its plugins do. An
+output built with it is laid out as an installed prefix rather than in `bin/<Configuration>/`: an
+executable in `bin/`, a shared library in `lib/` (`bin/` on Windows), headers in `include/` and
+content in `share/<PackageName>/`, and the shared libraries of `Dynamic` dependencies are copied
+into `lib/` once. An executable of the prefix finds them through `$ORIGIN/../lib` on Linux,
+`@loader_path/../lib` on macOS and its own directory on Windows, and a shared library through its
+own directory, so a plugin loaded at run time finds the libraries the engine already holds. Two
+outputs that put different files at one path of the prefix are `CD0001`, and the same file twice is
+written once.
+
 ### Editions
 
 An edition fixes the C# language version a package is bound with and the version of CΔ's own
@@ -238,6 +283,7 @@ so such a project, and a [dependency provider](#dependency-providers), builds on
 | `OptimizeMode` | `Debug`, `ReleaseSafe`, `ReleaseFast`, `ReleaseSmall` | `Debug` for `Configuration=Debug`, `ReleaseSafe` for `Release` |
 | `LinkLibC` | `true`, `false` | `true` unless the target OS is `freestanding` |
 | `CToolchain` | `zig`, `clang`, `gcc`, `msvc`, `tcc`, `auto` | `auto` |
+| `CDeltaPrefix` | a directory that several outputs share ([below](#prefixes)) | none |
 | `EmitC` | `true` to keep the generated C next to the output | `false` |
 | `AllocationPanics` | `Allow`, `Deny`: whether the program may reach methods that panic when incidental growth runs out of memory; the root package's value applies to the whole program ([memory.md](memory.md#where-memory-comes-from)) | `Deny` on `freestanding`, otherwise `Allow` |
 | `Sanitize` | `None`, `Thread`, `Address`, `Undefined`: a sanitizer of the toolchain, in `Debug` only, where the toolchain has it | `None` |
@@ -288,7 +334,9 @@ written `_xHH`, as the C names of the backend are, so two names never give the s
 | `CDefine` | `Value` | macros for imports and C sources, also of dependents |
 | `NativeLibrary` | `Linkage` ([below](#linkage)), `PkgConfig` | libraries compiled elsewhere; with `PkgConfig="name"`, flags and paths come from `pkg-config` |
 | `SourceReference` | `Url` and `Hash`, or `Path`; `Linkage`; and for a C library `Sources`, `IncludeDirs`, `Defines`, `Recipe`, `PkgConfig` | a dependency given by its sources, [below](#source-references) |
-| `PackageReference`, `ProjectReference` | `Linkage` | as in MSBuild; `Linkage` chooses how the package's C is linked |
+| `PackageReference`, `ProjectReference` | `Linkage`, `Host` | as in MSBuild; `Linkage` chooses how the package's C is linked, and `Host` builds it for the host as a tool ([below](#host-references)) |
+| `PrebuiltLibrary` | `Url`, `Hash`, `Target`, `Linkage`, `Optional` | a library compiled elsewhere for a target, [below](#prebuilt-libraries) |
+| `Content`, `None` | `CopyToOutputDirectory`, `Link` | files copied next to the output, [below](#content-files) |
 | `NativeLibraryDir` | | library search directories |
 | `PkgConfigPath` | | directories `pkg-config` searches before `PKG_CONFIG_PATH` |
 | `CConfigHeader` | `Style` (`CMake`, `Autoconf`), `Header`, `Values` | a header generated from a template, [below](#generated-c-headers) |
