@@ -1,0 +1,11 @@
+namespace Sample;
+
+[Import("shapes.h")]
+static partial class Shapes
+{
+}
+
+static class Program
+{
+    static int Main() => Shapes.shapes_scale() * 40 + Shapes.shapes_level() * 20 + Shapes.generated_value();
+}

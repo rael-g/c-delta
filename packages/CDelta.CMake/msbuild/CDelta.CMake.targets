@@ -1,0 +1,735 @@
+<Project>
+
+  <ItemGroup Condition="'$(MSBuildRestoreSessionId)' == ''">
+    <CMakeLibrary Update="@(CMakeLibrary)" CMakeName="%(Filename)%(Extension)" CMakePath="%(FullPath)" />
+    <SourceReference Update="@(CMakeLibrary->'%(CMakeName)')" Recipe="$(CDeltaIntermediateDirectory)cmake/%(Identity).props" />
+    <_CDeltaCMakeDirectory Include="@(CMakeLibrary->'%(CMakeName)')" Exclude="@(SourceReference)" />
+    <SourceReference Include="@(_CDeltaCMakeDirectory)" />
+    <SourceReference Update="@(_CDeltaCMakeDirectory)"
+                     Path="%(CMakePath)"
+                     Recipe="$(CDeltaIntermediateDirectory)cmake/%(Identity).props" />
+  </ItemGroup>
+
+  <UsingTask TaskName="CDeltaCMakeConfigure" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll">
+    <Task>
+      <Using Namespace="System" />
+      <Using Namespace="System.Collections.Generic" />
+      <Using Namespace="System.Diagnostics" />
+      <Using Namespace="System.IO" />
+      <Using Namespace="System.Linq" />
+      <Using Namespace="System.Security.Cryptography" />
+      <Using Namespace="System.Text" />
+      <Code Type="Class" Language="cs"><![CDATA[
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
+using Microsoft.Build.Framework;
+using Microsoft.Build.Utilities;
+
+public sealed class CDeltaCMakeConfigure : Task
+{
+    private const string Failure = "CD0001";
+    private const int TailLines = 40;
+    private const string QueryFile = ".cmake/api/v1/query/codemodel-v2";
+    private const string ReplyDirectory = ".cmake/api/v1/reply";
+    private const string StampSuffix = ".stamp";
+    private const string RecipeExtension = ".props";
+    private const string BuildDirectoryName = "build";
+    private const string LogName = "cmake.log";
+
+    private static readonly string[] _listFiles = { "CMakeLists.txt", ".cmake", ".in" };
+    private static readonly string[] _dropped = { "-O", "-g", "--target", "-target" };
+
+    [Required] public string CMake { get; set; }
+    [Required] public string Cdc { get; set; }
+    [Required] public string Name { get; set; }
+    [Required] public string Directory { get; set; }
+    [Required] public string Recipes { get; set; }
+    [Required] public string HostTriple { get; set; }
+    [Required] public string ToolchainJson { get; set; }
+    [Required] public string Identity { get; set; }
+    [Required] public string BuildType { get; set; }
+    [Required] public string CacheRoot { get; set; }
+    public ITaskItem[] SourceReferences { get; set; }
+    public string Targets { get; set; }
+    public string Options { get; set; }
+    public string Generator { get; set; }
+
+    public override bool Execute()
+    {
+        try
+        {
+            return Run();
+        }
+        catch (Exception exception) when (!(exception is OperationCanceledException))
+        {
+            return Fail(exception.Message);
+        }
+    }
+
+    private bool Fail(string message)
+    {
+        Log.LogError(null, Failure, null, null, 0, 0, 0, 0, "CMakeLibrary " + Name + ": " + message);
+        return false;
+    }
+
+    private bool Run()
+    {
+        string[] wanted = (Targets ?? string.Empty).Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries).Select(target => target.Trim()).ToArray();
+        if (wanted.Length == 0)
+        {
+            return Fail("it needs Targets, the CMake targets wanted");
+        }
+
+        string source = SourceOf();
+        if (source == null)
+        {
+            return false;
+        }
+
+        string build = Path.Combine(Directory, Name, BuildDirectoryName);
+        string recipe = Path.Combine(Directory, Name + RecipeExtension);
+        string stamp = Path.Combine(Directory, Name + StampSuffix);
+        string toolchain = File.ReadAllText(ToolchainJson);
+        string toolchainFile = (string)Json.Get(Json.Parse(toolchain), "cmakeToolchainFile");
+        if (toolchainFile == null)
+        {
+            return Fail("cdc toolchain gave no CMake toolchain file");
+        }
+
+        string generator = ChooseGenerator();
+        string[] options = (Options ?? string.Empty).Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries).Select(option => option.Trim()).ToArray();
+        string configuration = Hash(string.Join("\n", new[] { Identity, string.Join(";", wanted), string.Join(";", options), BuildType, generator ?? string.Empty, toolchain, source }));
+        string files = ListFiles(source);
+        string[] held = File.Exists(stamp) ? File.ReadAllLines(stamp) : new string[0];
+        WriteMainRecipe();
+        if (held.Length >= 2 && held[0] == configuration && held[1] == files && File.Exists(recipe))
+        {
+            Log.LogMessage(MessageImportance.High, "CMake library " + Name + " is up to date");
+            return Build(build, held.Skip(2).ToArray());
+        }
+
+        if (held.Length < 1 || held[0] != configuration)
+        {
+            if (System.IO.Directory.Exists(build))
+            {
+                System.IO.Directory.Delete(build, true);
+            }
+        }
+
+        System.IO.Directory.CreateDirectory(Path.Combine(build, Path.GetDirectoryName(QueryFile)));
+        File.WriteAllText(Path.Combine(build, QueryFile), string.Empty);
+        string reply = Path.Combine(build, ReplyDirectory);
+        if (System.IO.Directory.Exists(reply))
+        {
+            System.IO.Directory.Delete(reply, true);
+        }
+
+        var arguments = new List<string> { "-S", source, "-B", build };
+        if (generator != null)
+        {
+            arguments.AddRange(new[] { "-G", generator });
+        }
+
+        arguments.Add("-DCMAKE_TOOLCHAIN_FILE=" + toolchainFile);
+        arguments.Add("-DCMAKE_BUILD_TYPE=" + BuildType);
+        arguments.AddRange(options.Select(option => "-D" + option));
+        if (!Invoke(CMake, arguments, Path.Combine(build, LogName), "configuring"))
+        {
+            return false;
+        }
+
+        object model = ReadCodeModel(build);
+        if (model == null)
+        {
+            return false;
+        }
+
+        string sourceRoot = (string)Json.Get(Json.Get(model, "paths"), "source");
+        Dictionary<string, object> byId = new Dictionary<string, object>();
+        object configurationModel = Json.Items(Json.Get(model, "configurations")).First();
+        foreach (object target in Json.Items(Json.Get(configurationModel, "targets")))
+        {
+            string id = (string)Json.Get(target, "id");
+            byId[id] = Json.Parse(File.ReadAllText(Path.Combine(build, ReplyDirectory, (string)Json.Get(target, "jsonFile"))));
+        }
+
+        var closure = new List<object>();
+        var seen = new HashSet<string>();
+        foreach (string name in wanted)
+        {
+            object found = byId.Values.FirstOrDefault(target => (string)Json.Get(target, "name") == name && (string)Json.Get(target, "type") != "UTILITY");
+            if (found == null)
+            {
+                return Fail("the CMake target " + name + " does not exist; the library has " + string.Join(", ", byId.Values.Select(target => (string)Json.Get(target, "name")).OrderBy(n => n, StringComparer.Ordinal)));
+            }
+
+            Collect(found, byId, closure, seen);
+        }
+
+        var built = new List<string>();
+        var text = new StringBuilder("<Project>\n  <ItemGroup>\n");
+        var includes = new List<string>();
+        var defines = new List<string>();
+        var compiled = new HashSet<string>();
+        var libraries = new List<string>();
+        foreach (object target in closure)
+        {
+            string name = (string)Json.Get(target, "name");
+            string type = (string)Json.Get(target, "type");
+            if (type == "UTILITY")
+            {
+                built.Add(name);
+                continue;
+            }
+
+            if (type != "STATIC_LIBRARY" && type != "OBJECT_LIBRARY" && type != "INTERFACE_LIBRARY")
+            {
+                return Fail("the CMake target " + name + " is of type " + type + ", and only static, object and interface libraries are read");
+            }
+
+            object[] sources = Json.Items(Json.Get(target, "sources")).ToArray();
+            object[] groups = Json.Items(Json.Get(target, "compileGroups")).ToArray();
+            foreach (object group in groups)
+            {
+                foreach (object include in Json.Items(Json.Get(group, "includes")))
+                {
+                    includes.Add(Path.GetFullPath(Path.Combine(sourceRoot, (string)Json.Get(include, "path"))));
+                }
+
+                foreach (object define in Json.Items(Json.Get(group, "defines")))
+                {
+                    defines.Add((string)Json.Get(define, "define"));
+                }
+            }
+
+            bool generated = sources.Any(entry => Json.Get(entry, "isGenerated") is bool flag && flag);
+            if (generated)
+            {
+                built.Add(name);
+                libraries.Add(name);
+                continue;
+            }
+
+            foreach (object entry in sources)
+            {
+                object index = Json.Get(entry, "compileGroupIndex");
+                if (index == null)
+                {
+                    continue;
+                }
+
+                object group = groups[int.Parse((string)index)];
+                string path = Path.GetFullPath(Path.Combine(sourceRoot, (string)Json.Get(entry, "path")));
+                if (!compiled.Add(path))
+                {
+                    continue;
+                }
+
+                string kind = SourceKind((string)Json.Get(group, "language"));
+                if (kind == null)
+                {
+                    return Fail("the source " + path + " is of the language " + Json.Get(group, "language") + ", which is not C, C++ or assembly");
+                }
+
+                string flags = string.Join(" ", Json.Items(Json.Get(group, "compileCommandFragments")).SelectMany(fragment => ((string)Json.Get(fragment, "fragment")).Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries)).Where(token => !_dropped.Any(prefix => token.StartsWith(prefix, StringComparison.Ordinal))));
+                text.Append("    <" + kind + " Include=\"" + Escape(path) + "\" Flags=\"" + Escape(flags) + "\" />\n");
+            }
+        }
+
+        if (built.Count > 0 && !Build(build, built.ToArray()))
+        {
+            return false;
+        }
+
+        foreach (string include in includes.Distinct())
+        {
+            text.Append("    <CIncludeDir Include=\"" + Escape(include) + "\" />\n");
+        }
+
+        foreach (string define in defines.Distinct())
+        {
+            int equals = define.IndexOf('=');
+            text.Append(equals < 0
+                ? "    <CDefine Include=\"" + Escape(define) + "\" />\n"
+                : "    <CDefine Include=\"" + Escape(define.Substring(0, equals)) + "\" Value=\"" + Escape(define.Substring(equals + 1)) + "\" />\n");
+        }
+
+        foreach (string library in libraries)
+        {
+            object target = byId.Values.First(candidate => (string)Json.Get(candidate, "name") == library);
+            string artifact = Path.GetFullPath(Path.Combine(build, (string)Json.Get(Json.Items(Json.Get(target, "artifacts")).First(), "path")));
+            string extension = Path.GetExtension(artifact);
+            bool unix = extension == ".a" || extension == ".so" || extension == ".dylib";
+            string stem = Path.GetFileNameWithoutExtension(artifact);
+            if (unix && stem.StartsWith("lib", StringComparison.Ordinal))
+            {
+                stem = stem.Substring(3);
+            }
+
+            string linkage = extension == ".a" || extension == ".lib" ? "Static" : "Dynamic";
+            text.Append("    <NativeLibraryDir Include=\"" + Escape(Path.GetDirectoryName(artifact)) + "\" />\n");
+            text.Append("    <NativeLibrary Include=\"" + Escape(stem) + "\" Linkage=\"" + linkage + "\" />\n");
+        }
+
+        text.Append("  </ItemGroup>\n</Project>\n");
+        System.IO.Directory.CreateDirectory(Directory);
+        File.WriteAllText(recipe, text.ToString());
+        File.WriteAllLines(stamp, new[] { configuration, files }.Concat(built).ToArray());
+        Log.LogMessage(MessageImportance.High, "CMake library " + Name + " is configured");
+        return true;
+    }
+
+    private string SourceOf()
+    {
+        ITaskItem reference = (SourceReferences ?? new ITaskItem[0]).FirstOrDefault(item => item.ItemSpec == Name);
+        if (reference == null)
+        {
+            Fail("it is neither a directory nor the name of a SourceReference");
+            return null;
+        }
+
+        string path = reference.GetMetadata("Path");
+        if (path.Length > 0)
+        {
+            if (!System.IO.Directory.Exists(path))
+            {
+                Fail("the directory " + path + " does not exist");
+                return null;
+            }
+
+            return path;
+        }
+
+        string url = reference.GetMetadata("Url");
+        string hash = reference.GetMetadata("Hash");
+        if (url.Length == 0 || hash.Length == 0)
+        {
+            Fail("the SourceReference has neither a Path nor a Url and a Hash");
+            return null;
+        }
+
+        string fetch = Path.Combine(Directory, "fetch");
+        System.IO.Directory.CreateDirectory(fetch);
+        string project = Path.Combine(fetch, "fetch-" + Name + ".csproj");
+        File.WriteAllText(project, "<Project>\n  <ItemGroup>\n    <SourceReference Include=\"" + Escape(Name) + "\" Url=\"" + Escape(url) + "\" Hash=\"" + Escape(hash) + "\" />\n  </ItemGroup>\n</Project>\n");
+        var arguments = new List<string> { Cdc, "fetch", project };
+        if (!Invoke("dotnet", arguments, Path.Combine(fetch, Name + ".log"), "fetching"))
+        {
+            return null;
+        }
+
+        return Path.Combine(CacheRoot, "sources", hash);
+    }
+
+    private object ReadCodeModel(string build)
+    {
+        string reply = Path.Combine(build, ReplyDirectory);
+        string index = System.IO.Directory.GetFiles(reply, "index-*.json").OrderBy(file => file, StringComparer.Ordinal).LastOrDefault();
+        if (index == null)
+        {
+            Fail("CMake wrote no reply of its file API");
+            return null;
+        }
+
+        object reference = Json.Get(Json.Get(Json.Parse(File.ReadAllText(index)), "reply"), "codemodel-v2");
+        string file = (string)Json.Get(reference, "jsonFile");
+        if (file == null)
+        {
+            Fail("CMake's file API gave no code model");
+            return null;
+        }
+
+        return Json.Parse(File.ReadAllText(Path.Combine(reply, file)));
+    }
+
+    private static void Collect(object target, Dictionary<string, object> byId, List<object> closure, HashSet<string> seen)
+    {
+        if (!seen.Add((string)Json.Get(target, "id")))
+        {
+            return;
+        }
+
+        foreach (object dependency in Json.Items(Json.Get(target, "dependencies")))
+        {
+            object found;
+            if (byId.TryGetValue((string)Json.Get(dependency, "id"), out found))
+            {
+                Collect(found, byId, closure, seen);
+            }
+        }
+
+        closure.Add(target);
+    }
+
+    private static string SourceKind(string language)
+    {
+        switch (language)
+        {
+            case "C": return "CSource";
+            case "CXX": return "CppSource";
+            case "ASM": return "AsmSource";
+            default: return null;
+        }
+    }
+
+    private bool Build(string build, string[] targets)
+    {
+        if (targets.Length == 0)
+        {
+            return true;
+        }
+
+        var arguments = new List<string> { "--build", build, "--target" };
+        arguments.AddRange(targets);
+        return Invoke(CMake, arguments, Path.Combine(build, LogName), "building");
+    }
+
+    private string ChooseGenerator()
+    {
+        if (!string.IsNullOrEmpty(Generator))
+        {
+            return Generator;
+        }
+
+        if (OnPath("ninja"))
+        {
+            return "Ninja";
+        }
+
+        return OnPath("make") ? "Unix Makefiles" : null;
+    }
+
+    private static bool OnPath(string program)
+    {
+        string[] directories = (Environment.GetEnvironmentVariable("PATH") ?? string.Empty).Split(Path.PathSeparator);
+        return directories.Any(directory => directory.Length > 0 && (File.Exists(Path.Combine(directory, program)) || File.Exists(Path.Combine(directory, program + ".exe"))));
+    }
+
+    private string ListFiles(string source)
+    {
+        var entries = new List<string>();
+        string excluded = Path.GetFullPath(Recipes).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        Walk(source, source, excluded, entries);
+        entries.Sort(StringComparer.Ordinal);
+        return Hash(string.Join("\n", entries));
+    }
+
+    private static void Walk(string root, string directory, string excluded, List<string> entries)
+    {
+        foreach (string file in System.IO.Directory.GetFiles(directory))
+        {
+            string name = Path.GetFileName(file);
+            if (_listFiles.Any(listed => name == listed || (listed.StartsWith(".", StringComparison.Ordinal) && name.EndsWith(listed, StringComparison.Ordinal))))
+            {
+                entries.Add(file.Substring(root.Length) + " " + Hash(File.ReadAllText(file)));
+            }
+        }
+
+        foreach (string child in System.IO.Directory.GetDirectories(directory))
+        {
+            if (Path.GetFileName(child) != ".git" && Path.GetFullPath(child).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) != excluded)
+            {
+                Walk(root, child, excluded, entries);
+            }
+        }
+    }
+
+    private void WriteMainRecipe()
+    {
+        System.IO.Directory.CreateDirectory(Recipes);
+        string target = "$" + "(CDeltaTarget)";
+        string chosen = "$" + "(_CDeltaCMakeTarget)";
+        File.WriteAllText(
+            Path.Combine(Recipes, Name + RecipeExtension),
+            "<Project>\n  <PropertyGroup>\n    <_CDeltaCMakeTarget>" + target + "</_CDeltaCMakeTarget>\n"
+            + "    <_CDeltaCMakeTarget Condition=\"'" + chosen + "' == '' Or '" + chosen + "' == 'native'\">" + Escape(HostTriple) + "</_CDeltaCMakeTarget>\n"
+            + "  </PropertyGroup>\n  <Import Project=\"" + Escape(Recipes) + chosen + "/" + Escape(Name) + RecipeExtension + "\" />\n</Project>\n");
+    }
+
+    private bool Invoke(string program, List<string> arguments, string log, string verb)
+    {
+        System.IO.Directory.CreateDirectory(Path.GetDirectoryName(log));
+        var info = new ProcessStartInfo(program, string.Join(" ", arguments.Select(Quote)))
+        {
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+        };
+        var output = new StringBuilder();
+        using (Process process = new Process { StartInfo = info })
+        {
+            DataReceivedEventHandler append = (sender, line) => { if (line.Data != null) { lock (output) { output.Append(line.Data).Append('\n'); } } };
+            process.OutputDataReceived += append;
+            process.ErrorDataReceived += append;
+            process.Start();
+            process.BeginOutputReadLine();
+            process.BeginErrorReadLine();
+            process.WaitForExit();
+            File.WriteAllText(log, output.ToString());
+            if (process.ExitCode != 0)
+            {
+                string[] lines = output.ToString().Split('\n');
+                Fail(verb + " failed with the exit code " + process.ExitCode + "; its output is in " + log + ":\n" + string.Join("\n", lines.Skip(Math.Max(0, lines.Length - TailLines))));
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static string Quote(string argument) => "\"" + argument.Replace("\"", "\\\"") + "\"";
+
+    private static string Hash(string text)
+    {
+        using (SHA256 sha = SHA256.Create())
+        {
+            return BitConverter.ToString(sha.ComputeHash(Encoding.UTF8.GetBytes(text))).Replace("-", string.Empty).ToLowerInvariant();
+        }
+    }
+
+    private static string Escape(string value)
+    {
+        string escaped = value.Replace("%", "%25").Replace(";", "%3B").Replace("$", "%24").Replace("@", "%40").Replace("'", "%27").Replace("*", "%2A").Replace("?", "%3F");
+        return escaped.Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;").Replace("\"", "&quot;");
+    }
+
+    private static class Json
+    {
+        public static object Get(object node, string key)
+        {
+            var map = node as Dictionary<string, object>;
+            object value;
+            return map != null && map.TryGetValue(key, out value) ? value : null;
+        }
+
+        public static IEnumerable<object> Items(object node) => node as List<object> ?? new List<object>();
+
+        public static object Parse(string text)
+        {
+            int index = 0;
+            return Value(text, ref index);
+        }
+
+        private static void Skip(string text, ref int index)
+        {
+            while (index < text.Length && char.IsWhiteSpace(text[index]))
+            {
+                index++;
+            }
+        }
+
+        private static object Value(string text, ref int index)
+        {
+            Skip(text, ref index);
+            char first = text[index];
+            if (first == '{')
+            {
+                index++;
+                var map = new Dictionary<string, object>();
+                Skip(text, ref index);
+                if (text[index] == '}')
+                {
+                    index++;
+                    return map;
+                }
+
+                while (true)
+                {
+                    Skip(text, ref index);
+                    string key = Text(text, ref index);
+                    Skip(text, ref index);
+                    index++;
+                    map[key] = Value(text, ref index);
+                    Skip(text, ref index);
+                    if (text[index++] == '}')
+                    {
+                        return map;
+                    }
+                }
+            }
+
+            if (first == '[')
+            {
+                index++;
+                var list = new List<object>();
+                Skip(text, ref index);
+                if (text[index] == ']')
+                {
+                    index++;
+                    return list;
+                }
+
+                while (true)
+                {
+                    list.Add(Value(text, ref index));
+                    Skip(text, ref index);
+                    if (text[index++] == ']')
+                    {
+                        return list;
+                    }
+                }
+            }
+
+            if (first == '"')
+            {
+                return Text(text, ref index);
+            }
+
+            int start = index;
+            while (index < text.Length && ",]} \t\r\n".IndexOf(text[index]) < 0)
+            {
+                index++;
+            }
+
+            string literal = text.Substring(start, index - start);
+            if (literal == "true")
+            {
+                return true;
+            }
+
+            return literal == "false" ? (object)false : literal == "null" ? null : literal;
+        }
+
+        private static string Text(string text, ref int index)
+        {
+            index++;
+            var value = new StringBuilder();
+            while (text[index] != '"')
+            {
+                if (text[index] != '\\')
+                {
+                    value.Append(text[index++]);
+                    continue;
+                }
+
+                index++;
+                char escape = text[index++];
+                switch (escape)
+                {
+                    case 'n': value.Append('\n'); break;
+                    case 't': value.Append('\t'); break;
+                    case 'r': value.Append('\r'); break;
+                    case 'b': value.Append('\b'); break;
+                    case 'f': value.Append('\f'); break;
+                    case 'u':
+                        value.Append((char)Convert.ToInt32(text.Substring(index, 4), 16));
+                        index += 4;
+                        break;
+                    default: value.Append(escape); break;
+                }
+            }
+
+            index++;
+            return value.ToString();
+        }
+    }
+}
+]]></Code>
+    </Task>
+  </UsingTask>
+
+  <Target Name="CDeltaCMakeResolve">
+    <PropertyGroup>
+      <CDeltaCMakeDirectory>$(CDeltaIntermediateDirectory)cmake/</CDeltaCMakeDirectory>
+      <_CDeltaCMakeOs Condition="$([MSBuild]::IsOSPlatform('Linux'))">linux</_CDeltaCMakeOs>
+      <_CDeltaCMakeOs Condition="$([MSBuild]::IsOSPlatform('OSX'))">macos</_CDeltaCMakeOs>
+      <_CDeltaCMakeOs Condition="$([MSBuild]::IsOSPlatform('Windows'))">windows</_CDeltaCMakeOs>
+      <_CDeltaCMakeProcessor>$([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture)</_CDeltaCMakeProcessor>
+      <CDeltaCMakeHost Condition="'$(CDeltaCMakeHost)' == '' And '$(_CDeltaCMakeOs)' == 'macos'">macos-universal</CDeltaCMakeHost>
+      <CDeltaCMakeHost Condition="'$(CDeltaCMakeHost)' == '' And '$(_CDeltaCMakeProcessor)' == 'X64'">$(_CDeltaCMakeOs)-x86_64</CDeltaCMakeHost>
+      <CDeltaCMakeHost Condition="'$(CDeltaCMakeHost)' == '' And '$(_CDeltaCMakeProcessor)' == 'Arm64' And '$(_CDeltaCMakeOs)' == 'linux'">linux-aarch64</CDeltaCMakeHost>
+      <CDeltaCMakeHost Condition="'$(CDeltaCMakeHost)' == '' And '$(_CDeltaCMakeProcessor)' == 'Arm64' And '$(_CDeltaCMakeOs)' == 'windows'">windows-arm64</CDeltaCMakeHost>
+    </PropertyGroup>
+    <ItemGroup>
+      <_CDeltaCMakePin Include="@(CDeltaCMakeRelease)" Condition="'%(Identity)' == '$(CDeltaCMakeHost)'" />
+    </ItemGroup>
+    <Error Code="CD0001" Condition="('$(CDeltaCMakeUrl)' == '' And '$(CDeltaCMakeSha256)' != '') Or ('$(CDeltaCMakeUrl)' != '' And '$(CDeltaCMakeSha256)' == '')"
+           Text="CDeltaCMakeUrl and CDeltaCMakeSha256 override the pinned CMake together, and only one of them is set" />
+    <Error Code="CD0001" Condition="'$(CDeltaCMakeUrl)' == '' And '@(_CDeltaCMakePin)' == ''"
+           Text="CDelta.CMake pins no CMake for the host '$(CDeltaCMakeHost)'; set CDeltaCMakeUrl and CDeltaCMakeSha256" />
+    <PropertyGroup>
+      <CDeltaCMakeResolvedUrl>$(CDeltaCMakeUrl)</CDeltaCMakeResolvedUrl>
+      <CDeltaCMakeResolvedSha256>$(CDeltaCMakeSha256.ToLowerInvariant())</CDeltaCMakeResolvedSha256>
+      <CDeltaCMakeResolvedUrl Condition="'$(CDeltaCMakeUrl)' == ''">%(_CDeltaCMakePin.Url)</CDeltaCMakeResolvedUrl>
+      <CDeltaCMakeResolvedSha256 Condition="'$(CDeltaCMakeUrl)' == ''">%(_CDeltaCMakePin.Sha256)</CDeltaCMakeResolvedSha256>
+    </PropertyGroup>
+    <Error Code="CD0001" Condition="'$(CDeltaCMakeResolvedSha256.Length)' != '64'"
+           Text="the SHA-256 of the CMake archive is 64 hexadecimal digits, not '$(CDeltaCMakeResolvedSha256)'" />
+    <PropertyGroup>
+      <_CDeltaCMakeCacheRoot>$(CDeltaCacheDir)</_CDeltaCMakeCacheRoot>
+      <_CDeltaCMakeCacheRoot Condition="'$(_CDeltaCMakeCacheRoot)' != ''">$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(_CDeltaCMakeCacheRoot)'))</_CDeltaCMakeCacheRoot>
+      <_CDeltaCMakeCacheRoot Condition="'$(_CDeltaCMakeCacheRoot)' == '' And '$(CDELTA_CACHE_DIR)' != ''">$([MSBuild]::NormalizeDirectory('$(CDELTA_CACHE_DIR)'))</_CDeltaCMakeCacheRoot>
+      <_CDeltaCMakeCacheRoot Condition="'$(_CDeltaCMakeCacheRoot)' == '' And '$(_CDeltaCMakeOs)' == 'windows'">$([MSBuild]::NormalizeDirectory('$(LOCALAPPDATA)', 'cdelta'))</_CDeltaCMakeCacheRoot>
+      <_CDeltaCMakeCacheRoot Condition="'$(_CDeltaCMakeCacheRoot)' == '' And '$(XDG_CACHE_HOME)' != ''">$([MSBuild]::NormalizeDirectory('$(XDG_CACHE_HOME)', 'cdelta'))</_CDeltaCMakeCacheRoot>
+      <_CDeltaCMakeCacheRoot Condition="'$(_CDeltaCMakeCacheRoot)' == ''">$([MSBuild]::NormalizeDirectory('$(HOME)', '.cache', 'cdelta'))</_CDeltaCMakeCacheRoot>
+      <CDeltaCMakeToolDirectory>$(_CDeltaCMakeCacheRoot)tools/cmake-$(CDeltaCMakeResolvedSha256.Substring(0, 16))/</CDeltaCMakeToolDirectory>
+      <_CDeltaCMakeArchive>$(CDeltaCMakeToolDirectory)archive</_CDeltaCMakeArchive>
+      <_CDeltaCMakeLocal>$(CDeltaCMakeResolvedUrl)</_CDeltaCMakeLocal>
+      <_CDeltaCMakeLocal Condition="$(CDeltaCMakeResolvedUrl.StartsWith('file://'))">$(CDeltaCMakeResolvedUrl.Substring(7))</_CDeltaCMakeLocal>
+      <_CDeltaCMakeInstalling Condition="!Exists('$(CDeltaCMakeToolDirectory).installed')">true</_CDeltaCMakeInstalling>
+    </PropertyGroup>
+  </Target>
+
+  <Target Name="CDeltaCMakeTool" DependsOnTargets="CDeltaCMakeInstall">
+    <PropertyGroup>
+      <CDeltaCMakeExecutable Condition="Exists('$(CDeltaCMakeToolDirectory)bin/cmake')">$(CDeltaCMakeToolDirectory)bin/cmake</CDeltaCMakeExecutable>
+      <CDeltaCMakeExecutable Condition="Exists('$(CDeltaCMakeToolDirectory)bin/cmake.exe')">$(CDeltaCMakeToolDirectory)bin/cmake.exe</CDeltaCMakeExecutable>
+      <CDeltaCMakeExecutable Condition="Exists('$(CDeltaCMakeToolDirectory)CMake.app/Contents/bin/cmake')">$(CDeltaCMakeToolDirectory)CMake.app/Contents/bin/cmake</CDeltaCMakeExecutable>
+    </PropertyGroup>
+    <Error Code="CD0001" Condition="'$(CDeltaCMakeExecutable)' == ''" Text="the CMake archive of $(CDeltaCMakeResolvedUrl) holds no bin/cmake" />
+  </Target>
+
+  <Target Name="CDeltaCMakeInstall"
+          DependsOnTargets="CDeltaCMakeResolve">
+    <RemoveDir Directories="$(CDeltaCMakeToolDirectory)" Condition="'$(_CDeltaCMakeInstalling)' == 'true'" />
+    <MakeDir Directories="$(CDeltaCMakeToolDirectory)" Condition="'$(_CDeltaCMakeInstalling)' == 'true'" />
+    <DownloadFile SourceUrl="$(CDeltaCMakeResolvedUrl)" DestinationFolder="$(CDeltaCMakeToolDirectory)" DestinationFileName="archive" Retries="3"
+                  Condition="'$(_CDeltaCMakeInstalling)' == 'true' And ($(CDeltaCMakeResolvedUrl.StartsWith('http://')) Or $(CDeltaCMakeResolvedUrl.StartsWith('https://')))" />
+    <Copy SourceFiles="$(_CDeltaCMakeLocal)" DestinationFiles="$(_CDeltaCMakeArchive)"
+          Condition="'$(_CDeltaCMakeInstalling)' == 'true' And !$(CDeltaCMakeResolvedUrl.StartsWith('http://')) And !$(CDeltaCMakeResolvedUrl.StartsWith('https://'))" />
+    <GetFileHash Files="$(_CDeltaCMakeArchive)" Algorithm="SHA256" HashEncoding="hex" Condition="'$(_CDeltaCMakeInstalling)' == 'true'">
+      <Output TaskParameter="Hash" PropertyName="_CDeltaCMakeActual" />
+    </GetFileHash>
+    <RemoveDir Directories="$(CDeltaCMakeToolDirectory)" Condition="'$(_CDeltaCMakeInstalling)' == 'true' And '$(_CDeltaCMakeActual.ToLowerInvariant())' != '$(CDeltaCMakeResolvedSha256)'" />
+    <Error Code="CD0010" Condition="'$(_CDeltaCMakeInstalling)' == 'true' And '$(_CDeltaCMakeActual.ToLowerInvariant())' != '$(CDeltaCMakeResolvedSha256)'"
+           Text="the CMake archive $(CDeltaCMakeResolvedUrl) does not match its hash, it has the SHA-256 $(_CDeltaCMakeActual.ToLowerInvariant())" />
+    <Exec Condition="'$(_CDeltaCMakeInstalling)' == 'true'" Command="tar -xf &quot;$(_CDeltaCMakeArchive)&quot; -C &quot;$(CDeltaCMakeToolDirectory)&quot; --strip-components=1" StandardOutputImportance="low" />
+    <Delete Files="$(_CDeltaCMakeArchive)" Condition="'$(_CDeltaCMakeInstalling)' == 'true'" />
+    <WriteLinesToFile Condition="'$(_CDeltaCMakeInstalling)' == 'true'" File="$(CDeltaCMakeToolDirectory).installed" Lines="$(CDeltaCMakeResolvedSha256)" Overwrite="true" />
+  </Target>
+
+  <Target Name="CDeltaCMakeToolchain">
+    <PropertyGroup>
+      <_CDeltaCMakeTriple>$(_CDeltaTriple)</_CDeltaCMakeTriple>
+      <_CDeltaCMakeWork>$(CDeltaCMakeDirectory)$(_CDeltaCMakeTriple)/</_CDeltaCMakeWork>
+      <_CDeltaCMakeBuildType>Release</_CDeltaCMakeBuildType>
+      <_CDeltaCMakeBuildType Condition="'$(OptimizeMode)' == 'Debug'">Debug</_CDeltaCMakeBuildType>
+      <_CDeltaCMakeBuildType Condition="'$(OptimizeMode)' == 'ReleaseSafe'">RelWithDebInfo</_CDeltaCMakeBuildType>
+      <_CDeltaCMakeBuildType Condition="'$(OptimizeMode)' == 'ReleaseFast'">Release</_CDeltaCMakeBuildType>
+      <_CDeltaCMakeBuildType Condition="'$(OptimizeMode)' == 'ReleaseSmall'">MinSizeRel</_CDeltaCMakeBuildType>
+    </PropertyGroup>
+    <MakeDir Directories="$(_CDeltaCMakeWork)" />
+    <Exec Command="dotnet &quot;$(CDeltaCdc)&quot; toolchain --target $(_CDeltaCMakeTriple) --cmake --json &gt; &quot;$(_CDeltaCMakeWork)toolchain.json&quot;"
+          EnvironmentVariables="CDELTA_CACHE_DIR=$(_CDeltaCMakeCacheRoot)" />
+  </Target>
+
+  <Target Name="CDeltaCMake" BeforeTargets="CDeltaSources" DependsOnTargets="CDeltaCMakeTool;CDeltaCMakeToolchain"
+          Condition="'@(CMakeLibrary)' != '' And '$(MSBuildRestoreSessionId)' == ''">
+    <CDeltaCMakeConfigure CMake="$(CDeltaCMakeExecutable)" Cdc="$(CDeltaCdc)"
+                          Name="%(CMakeLibrary.CMakeName)"
+                          Directory="$(_CDeltaCMakeWork)" Recipes="$(CDeltaCMakeDirectory)"
+                          HostTriple="$(_CDeltaArchitecture)-$(_CDeltaSystem)"
+                          ToolchainJson="$(_CDeltaCMakeWork)toolchain.json"
+                          Identity="$(CDeltaCMakeResolvedSha256)" BuildType="$(_CDeltaCMakeBuildType)"
+                          CacheRoot="$(_CDeltaCMakeCacheRoot)"
+                          SourceReferences="@(SourceReference)"
+                          Targets="%(CMakeLibrary.Targets)" Options="%(CMakeLibrary.Options)"
+                          Generator="$(CDeltaCMakeGenerator)" />
+  </Target>
+
+</Project>

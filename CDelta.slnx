@@ -8,6 +8,9 @@
       <BuildDependency Project="src/CDelta.Frontend.CSharp.Rules/CDelta.Frontend.CSharp.Rules.csproj" />
     </Project>
   </Folder>
+  <Folder Name="/packages/">
+    <Project Path="packages/CDelta.CMake/CDelta.CMake.csproj" />
+  </Folder>
   <Folder Name="/sdk/">
     <Project Path="sdk/CDelta.Sdk/CDelta.Sdk.csproj" />
   </Folder>
