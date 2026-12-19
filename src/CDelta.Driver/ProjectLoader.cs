@@ -109,7 +109,7 @@ public static class ProjectLoader
                 Identity(e),
                 Set(e, "Url"),
                 Set(e, "Hash"),
-                Ids(Metadata(e, "Target")),
+                Ids(Metadata(e, "Targets")),
                 Set(e, "Linkage"),
                 string.Equals(Metadata(e, "Optional"), "true", StringComparison.OrdinalIgnoreCase)))]);
     }
