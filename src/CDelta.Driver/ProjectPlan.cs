@@ -53,7 +53,8 @@ public sealed record ProjectPlan(
     string? CacheDirectory = null,
     IReadOnlyList<(string Name, string Linkage)>? NativeLinkages = null,
     string? DebugSymbols = null,
-    IReadOnlyList<ContentFile>? Content = null)
+    IReadOnlyList<ContentFile>? Content = null,
+    IReadOnlyList<PrebuiltLibrary>? PrebuiltLibraries = null)
 {
     public string Directory => System.IO.Path.GetDirectoryName(ProjectPath)!;
 }

@@ -18,6 +18,7 @@ public static class PackageGraph
     private const string PackageReferenceItem = "PackageReference";
     private const string SourceReferenceItem = "SourceReference";
     private const string NativeLibraryItem = "NativeLibrary";
+    private const string PrebuiltLibraryItem = "PrebuiltLibrary";
     private const string NoVersion = "-";
     private const char HashSeparator = '-';
     private const int VersionDigits = 12;
@@ -244,9 +245,10 @@ public static class PackageGraph
                             continue;
                         }
 
-                        DependencyOrigin item = build.Locate(path, NativeLibraryItem, include => string.Equals(include, library, StringComparison.Ordinal));
+                        PrebuiltLibrary? prebuilt = plan.PrebuiltLibraries?.FirstOrDefault(item => item.Name == library);
+                        DependencyOrigin item = build.Locate(path, prebuilt is null ? NativeLibraryItem : PrebuiltLibraryItem, include => string.Equals(include, library, StringComparison.Ordinal));
                         string declared = plan.NativeLinkages?.FirstOrDefault(native => native.Name == library).Linkage ?? string.Empty;
-                        build.Natives.TryAdd(library, new Decision(ProjectLoader.NativeKey + library, declared, null, distance, new Found(NativeKind, item, [.. via, ProjectLoader.NativeKey + library])));
+                        build.Natives.TryAdd(library, new Decision(ProjectLoader.NativeKey + library, declared, prebuilt?.Hash, distance, new Found(NativeKind, item, [.. via, ProjectLoader.NativeKey + library])));
                     }
                 }
             }
@@ -325,6 +327,11 @@ public static class PackageGraph
         if (decision.Found.Kind == PackageKind)
         {
             return build.PackageVersions[build.PackageIdOf(decision.Key)!];
+        }
+
+        if (decision.Found.Kind == NativeKind)
+        {
+            return decision.Hash is { } prebuilt ? prebuilt[(prebuilt.IndexOf(HashSeparator, StringComparison.Ordinal) + 1)..][..VersionDigits] : NoVersion;
         }
 
         if (decision.Found.Kind != SourceKind)
@@ -410,6 +417,13 @@ public static class PackageGraph
                 build.CacheDirectory = plan.CacheDirectory;
                 build.Carry(plan);
             }
+
+            if (PrebuiltLibraries.Apply(runner, plan, build.Target!, BuildPaths.WithCache(Environment.GetEnvironmentVariable, build.CacheDirectory), diagnostics) is not { } prebuilt)
+            {
+                return null;
+            }
+
+            plan = prebuilt;
 
             if (build.ForeignReference(plan) is { } foreign)
             {

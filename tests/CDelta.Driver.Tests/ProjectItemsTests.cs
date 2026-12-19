@@ -16,6 +16,7 @@ public sealed class ProjectItemsTests
         ("CProjection", []),
         ("CDefine", ["Value"]),
         ("NativeLibrary", ["Linkage", "PkgConfig"]),
+        ("PrebuiltLibrary", ["Url", "Hash", "Target", "Linkage", "Optional"]),
         ("SourceReference", ["Url", "Hash", "Path", "Linkage", "Sources", "IncludeDirs", "Defines", "Recipe", "PkgConfig"]),
         ("PackageReference", ["Linkage"]),
         ("ProjectReference", ["Linkage"]),

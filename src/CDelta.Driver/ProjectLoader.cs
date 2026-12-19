@@ -14,7 +14,7 @@ public static class ProjectLoader
     private const string AlwaysMode = "Always";
     private const string PreserveNewestMode = "PreserveNewest";
     private const string ParentPrefix = "..";
-    private const string Items = "Compile,CSource,CppSource,AsmSource,CIncludeDir,CDefine,NativeLibrary,NativeLibraryDir,BuildOption,ProjectReference,SourceReference,PkgConfigPath,CConfigHeader,CHeader,PackageReference,CDeltaPackage,CDeltaInput,CAnnotations,CProjection,Content,None";
+    private const string Items = "Compile,CSource,CppSource,AsmSource,CIncludeDir,CDefine,NativeLibrary,NativeLibraryDir,BuildOption,ProjectReference,SourceReference,PkgConfigPath,CConfigHeader,CHeader,PackageReference,CDeltaPackage,CDeltaInput,CAnnotations,CProjection,Content,None,PrebuiltLibrary";
 
     public static ProjectPlan? Load(IProcessRunner runner, string projectPath, DiagnosticBag diagnostics, string? configuration = null, IReadOnlyDictionary<string, string>? globalProperties = null)
     {
@@ -104,7 +104,14 @@ public static class ProjectLoader
             ArtifactsPath: string.Equals(Property(properties, "UseArtifactsOutput"), "true", StringComparison.OrdinalIgnoreCase) && Property(properties, "ArtifactsPath") is { } artifacts ? Path.GetFullPath(artifacts, directory) : null,
             CacheDirectory: Property(properties, "CDeltaCacheDir") is { } cache ? Path.GetFullPath(cache, directory) : null,
             NativeLinkages: [.. Entries(items, "NativeLibrary").Select(e => (Identity(e), Metadata(e, "Linkage") ?? string.Empty))],
-            Content: [.. ContentItems(items, directory, name)]);
+            Content: [.. ContentItems(items, directory, name)],
+            PrebuiltLibraries: [.. Entries(items, "PrebuiltLibrary").Select(e => new PrebuiltLibrary(
+                Identity(e),
+                Set(e, "Url"),
+                Set(e, "Hash"),
+                Ids(Metadata(e, "Target")),
+                Set(e, "Linkage"),
+                string.Equals(Metadata(e, "Optional"), "true", StringComparison.OrdinalIgnoreCase)))]);
     }
 
     private static IEnumerable<ContentFile> ContentItems(JsonElement items, string directory, string owner) =>
