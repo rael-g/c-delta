@@ -1,0 +1,4 @@
+static class Program
+{
+    static int Main() => Gen.Answer.Value() == 42 ? 7 : 1;
+}

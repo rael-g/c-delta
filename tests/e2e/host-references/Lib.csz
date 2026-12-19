@@ -1,0 +1,6 @@
+namespace Lib;
+
+public static class Numbers
+{
+    public static int Base() => 40;
+}

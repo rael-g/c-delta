@@ -1,0 +1,24 @@
+using Std;
+
+[Import("stdio.h")]
+static unsafe partial class C { }
+
+static unsafe class Program
+{
+    static Result Main()
+    {
+        var args = Process.Args();
+        if (args.Length != 2)
+        {
+            Process.Exit(2);
+        }
+
+        fixed (byte* text = args[1].Bytes)
+        {
+            C.printf("namespace Gen;\npublic static class Answer { public static int Value() => %d + %s; }\n", __arglist(Lib.Numbers.Base(), text));
+            C.fprintf(C.stderr, "GENERATOR-ONLY-MARKER\n", __arglist());
+        }
+
+        return default;
+    }
+}

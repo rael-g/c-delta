@@ -1,0 +1,6 @@
+namespace Shared;
+
+public static class Unused
+{
+    public static int Value() => 1;
+}
