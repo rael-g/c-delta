@@ -70,7 +70,7 @@ public sealed class ZigProvider(IProcessRunner runner, string executable, string
         arguments.AddRange(request.Objects);
         arguments.Add("-o");
         arguments.Add(request.Output);
-        CommonFlags.AddLibraries(arguments, request.Libraries, request.NativeLibraries ?? [], request.LibraryDirectories ?? []);
+        CommonFlags.AddLibraries(arguments, request.Libraries, request.NativeLibraries ?? [], request.LibraryDirectories ?? [], false);
         CommonFlags.AddLinkerOptions(arguments, request);
         return Run(arguments);
     }

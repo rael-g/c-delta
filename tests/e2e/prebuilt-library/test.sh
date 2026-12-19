@@ -99,6 +99,15 @@ test "$status" = 42
 test ! -e "$work/static/out/libanswer.so"
 
 
+project staticzig zig "$(both Static)"
+build staticzig
+status_of "$work/staticzig/out/program"
+test "$status" = 42
+rm -rf "$work/staticzig/out"
+build staticzig --target "$other"
+test "$(od -An -tx1 -j18 -N2 "$work/staticzig/out/program" | xargs)" = "$machine_of_other"
+test ! -e "$work/staticzig/out/libanswer.so"
+
 project shared zig "$(both Dynamic)"
 build shared
 test -e "$work/shared/out/libanswer.so"

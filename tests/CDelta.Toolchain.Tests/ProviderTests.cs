@@ -107,6 +107,18 @@ public sealed class ProviderTests
         Assert.Equal("c++", runner.Calls[1].Arguments[0]);
     }
 
+    [Fact]
+    public void ZigLinksAStaticNativeLibraryWithoutTheColonForm()
+    {
+        var runner = new FakeProcessRunner((_, _) => Ok(string.Empty));
+        var zig = new ZigProvider(runner, "zig");
+
+        zig.Link(new LinkRequest(["a.o"], "a", "x86_64-linux-gnu", OptimizeMode.Debug, [], [new NativeLibrary("answer", true)], ["/prefix/lib"]));
+
+        Assert.Equal(["-L/prefix/lib", "-Wl,-Bstatic", "-lanswer", "-Wl,-Bdynamic"], runner.Calls[0].Arguments.Skip(runner.Calls[0].Arguments.ToList().IndexOf("-L/prefix/lib")));
+        Assert.DoesNotContain(runner.Calls[0].Arguments, argument => argument.StartsWith("-l:", StringComparison.Ordinal));
+    }
+
     [Theory]
     [InlineData("clang", "clang++")]
     [InlineData("/usr/bin/clang", "/usr/bin/clang++")]

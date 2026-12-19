@@ -97,7 +97,8 @@ internal static class CommonFlags
         List<string> arguments,
         IReadOnlyList<string> libraries,
         IReadOnlyList<NativeLibrary> nativeLibraries,
-        IReadOnlyList<string> directories)
+        IReadOnlyList<string> directories,
+        bool colonForm = true)
     {
         foreach (string directory in directories)
         {
@@ -106,6 +107,12 @@ internal static class CommonFlags
 
         foreach (NativeLibrary native in nativeLibraries)
         {
+            if (native.Static && !colonForm)
+            {
+                arguments.AddRange(["-Wl,-Bstatic", "-l" + native.Name, "-Wl,-Bdynamic"]);
+                continue;
+            }
+
             arguments.Add(native.Static ? "-l:lib" + native.Name + ".a" : "-l" + native.Name);
         }
 
