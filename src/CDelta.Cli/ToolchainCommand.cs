@@ -19,12 +19,16 @@ internal static class ToolchainCommand
     {
         string target = NativeTarget;
         bool json = false;
+        bool cmake = false;
         for (int i = 0; i < args.Count; i++)
         {
             switch (args[i])
             {
                 case "--json":
                     json = true;
+                    break;
+                case "--cmake":
+                    cmake = true;
                     break;
                 case "--target" when i + 1 < args.Count:
                     target = args[++i];
@@ -56,7 +60,16 @@ internal static class ToolchainCommand
         provider.MeetsMinimumVersion(out string version);
         IReadOnlyList<string> includes = provider.SystemIncludeDirectories(resolved);
         caches.RemoveLocal();
-        Console.Out.Write(json ? Json(resolved, provider, version, includes) : Text(resolved, provider, version, includes));
+        string? cmakeFile = cmake
+            ? CMakeToolchainFile.Write(BuildPaths.Toolchains(Environment.GetEnvironmentVariable), provider, version, resolved, OperatingSystem.IsWindows())
+            : null;
+        if (cmakeFile is not null && !json)
+        {
+            Console.Out.Write(cmakeFile + "\n");
+            return Success;
+        }
+
+        Console.Out.Write(json ? Json(resolved, provider, version, includes, cmakeFile) : Text(resolved, provider, version, includes));
         return Success;
     }
 
@@ -75,7 +88,7 @@ internal static class ToolchainCommand
         return text.ToString();
     }
 
-    private static string Json(string target, IToolchainProvider provider, string version, IReadOnlyList<string> includes)
+    private static string Json(string target, IToolchainProvider provider, string version, IReadOnlyList<string> includes, string? cmakeFile)
     {
         using var stream = new MemoryStream();
         using (var writer = new Utf8JsonWriter(stream, new JsonWriterOptions { Indented = true }))
@@ -92,6 +105,11 @@ internal static class ToolchainCommand
             }
 
             writer.WriteEndArray();
+            if (cmakeFile is not null)
+            {
+                writer.WriteString("cmakeToolchainFile", cmakeFile);
+            }
+
             writer.WriteEndObject();
         }
 

@@ -22,6 +22,7 @@ public static class BuildPaths
     public const string ZigLocalDirectory = "zig-local";
     public const string PackagesDirectory = "packages";
 
+    private const string ToolchainsDirectory = "toolchains";
     private const string SourcesDirectory = "sources";
     private const string ZigDirectory = "zig";
     private const string ProbePrefix = "cdelta-zig-local-";
@@ -68,6 +69,8 @@ public static class BuildPaths
 
     public static ZigCaches ZigForProbe(Func<string, string?> environment) =>
         new(Path.Combine(Path.GetTempPath(), ProbePrefix + Guid.NewGuid().ToString("N")), ZigGlobal(environment));
+
+    public static string Toolchains(Func<string, string?> environment) => Path.Combine(CacheRoot(environment), ToolchainsDirectory);
 
     public static string FilesRoot(Func<string, string?> environment) => Path.Combine(CacheRoot(environment), FilesDirectory);
 

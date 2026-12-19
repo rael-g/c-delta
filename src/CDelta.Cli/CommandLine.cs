@@ -39,7 +39,7 @@ internal sealed record CommandLine(
         + "       cdc refasm [project] [-o file]\n"
         + "       cdc fetch [project]\n"
         + "       cdc init [--lib]\n"
-        + "       cdc toolchain [--target t] [--json]\n"
+        + "       cdc toolchain [--target t] [--json] [--cmake]\n"
         + "       cdc cache [clean]\n"
         + "       cdc targets\n"
         + "       cdc cmake\n"

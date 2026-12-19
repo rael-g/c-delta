@@ -12,6 +12,8 @@ public sealed class ZigProvider(IProcessRunner runner, string executable, string
 
     public string CppLibrary => "c++";
 
+    public string? GlobalCache => caches?.Global;
+
     public string TargetSpelling(string target) => requestedTarget ?? target;
 
     public bool SupportsTarget(string target) => TargetTriples.Zig(target) is not null;
@@ -76,7 +78,7 @@ public sealed class ZigProvider(IProcessRunner runner, string executable, string
     private ToolResult Run(IReadOnlyList<string> arguments) =>
         caches is null ? runner.Run(Executable, arguments) : runner.Run(Executable, arguments, caches.Environment);
 
-    private IReadOnlyList<string> Arguments(string target)
+    public IReadOnlyList<string> Arguments(string target)
     {
         IReadOnlyList<string> arguments = TargetTriples.ZigArguments(target);
         return requestedTarget is null ? arguments : ["-target", requestedTarget, .. arguments.Skip(2)];

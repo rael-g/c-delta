@@ -10,6 +10,21 @@ public sealed class ClangProvider(IProcessRunner runner, string executable, stri
 
     public string CppLibrary => "stdc++";
 
+    public string? Sysroot => sysroot;
+
+    public string CxxExecutable => DriverFor(true);
+
+    public string ArchiverExecutable => ArchiverPath();
+
+    public string RanlibExecutable
+    {
+        get
+        {
+            string sibling = Path.Combine(Path.GetDirectoryName(Executable) ?? string.Empty, "llvm-ranlib");
+            return File.Exists(sibling) ? sibling : PathSearch.Find("llvm-ranlib") ?? PathSearch.Find("ranlib") ?? "ranlib";
+        }
+    }
+
     public bool SupportsTarget(string target) => TargetTriples.Clang(target) is not null;
 
     public bool MeetsMinimumVersion(out string version)

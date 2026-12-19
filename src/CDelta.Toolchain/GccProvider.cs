@@ -10,6 +10,8 @@ public sealed class GccProvider(IProcessRunner runner, string executable) : IToo
 
     public string CppLibrary => "stdc++";
 
+    public string CxxExecutable => DriverFor(true);
+
     public bool SupportsTarget(string target) => TargetTriples.Clang(target) is not null;
 
     public bool MeetsMinimumVersion(out string version)
