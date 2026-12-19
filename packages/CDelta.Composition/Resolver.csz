@@ -1,0 +1,310 @@
+using Std;
+
+namespace CDelta.Composition;
+
+static class Resolver
+{
+    private const int NoDeclaredConstructor = -1;
+    private const int NoConstructor = -2;
+    private const string StorageName = "_parts";
+    private const string FactoryStorageName = "parts";
+
+    public static string NameOf(TypeInfo type) => Text.FromUtf8(type.Name).Value;
+
+    public static bool Fail(ref Graph graph, TypeInfo asking, string reason)
+    {
+        if (graph.Failed) return false;
+        graph.Failed = true;
+        var message = new StringBuilder(Builtin.ComptimeAllocator);
+        message.Append($"{reason}; asked by the constructor of {NameOf(asking)}");
+        for (int i = 0; i < graph.Chain.Count(); i++)
+        {
+            message.Append(i == 0 ? "; chain: " : " -> ");
+            message.Append(NameOf(graph.Chain[i]));
+        }
+
+        graph.Diagnostics.Report("COMP0001"u8, Severity.Error, graph.Composition.Location, message.AsString());
+        return false;
+    }
+
+    public static bool Root(ref Graph graph, TypeInfo type, ref StringBuilder members)
+    {
+        graph.Chain.Clear();
+        if (!SlotFor(ref graph, type, type, "root", false, out Slot slot)) return false;
+        var name = new StringBuilder(Builtin.ComptimeAllocator);
+        if (!TypeNames.Write(ref name, type)) return Fail(ref graph, type, "a root has a type that cannot be written");
+        if (slot.Type == type)
+        {
+            members.Append($"[global::System.Diagnostics.CodeAnalysis.UnscopedRef]\npublic ref {name.AsString()} {NameOf(type)}() => ref {StorageName}.{slot.Field};\n");
+        }
+        else
+        {
+            members.Append($"public {name.AsString()} {NameOf(type)}() => global::CDelta.Interface<{name.AsString()}>.Of(ref {StorageName}.{slot.Field});\n");
+        }
+
+        return true;
+    }
+
+    private static bool SlotFor(ref Graph graph, TypeInfo asking, TypeInfo type, string parameter, bool fresh, out Slot slot)
+    {
+        slot = default;
+        TypeInfo implementation = Implementation(ref graph, type);
+        if (fresh) return Build(ref graph, implementation, true, out slot);
+        for (int i = 0; i < graph.Built.Count(); i++)
+        {
+            if (graph.Built[i].Type == implementation)
+            {
+                slot = graph.Built[i];
+                return true;
+            }
+        }
+
+        for (int i = 0; i < graph.Surfaced.Count(); i++)
+        {
+            if (graph.Surfaced[i].Type == type)
+            {
+                slot = graph.Surfaced[i];
+                return true;
+            }
+        }
+
+        if (IsRegistered(ref graph, type)) return Build(ref graph, implementation, false, out slot);
+        return Surface(ref graph, asking, type, parameter, out slot);
+    }
+
+    private static TypeInfo Implementation(ref Graph graph, TypeInfo type)
+    {
+        for (int i = 0; i < graph.Bindings.Count(); i++)
+        {
+            if (graph.Bindings[i].Service == type) return graph.Bindings[i].Implementation;
+        }
+
+        return type;
+    }
+
+    private static bool IsRegistered(ref Graph graph, TypeInfo type)
+    {
+        for (int i = 0; i < graph.Bindings.Count(); i++)
+        {
+            if (graph.Bindings[i].Service == type || graph.Bindings[i].Implementation == type) return true;
+        }
+
+        for (int i = 0; i < graph.Roots.Count(); i++)
+        {
+            if (graph.Roots[i] == type) return true;
+        }
+
+        return false;
+    }
+
+    private static bool IsTransient(ref Graph graph, TypeInfo type)
+    {
+        for (int i = 0; i < graph.Transients.Count(); i++)
+        {
+            if (graph.Transients[i] == type) return true;
+        }
+
+        return false;
+    }
+
+    private static bool Surface(ref Graph graph, TypeInfo asking, TypeInfo type, string parameter, out Slot slot)
+    {
+        slot = default;
+        var written = new StringBuilder(Builtin.ComptimeAllocator);
+        if (!TypeNames.Write(ref written, type)) return Fail(ref graph, asking, "a parameter has a type the composition cannot write");
+        string name = Unique(ref graph, parameter);
+        string field = Field(ref graph);
+        if (graph.Parameters.Length() > 0) graph.Parameters.Append(", ");
+        graph.Parameters.Append($"{written.AsString()} {name}");
+        graph.Fields.Append($"public {written.AsString()} {field};\n");
+        graph.Body.Append($"{StorageName}.{field} = {name};\n");
+        slot = new Slot { Type = type, Field = field };
+        graph.Surfaced.Add(slot);
+        return true;
+    }
+
+    private static string Unique(ref Graph graph, string name)
+    {
+        string candidate = name;
+        int attempt = 1;
+        while (Taken(ref graph, candidate))
+        {
+            attempt++;
+            var text = new StringBuilder(Builtin.ComptimeAllocator);
+            text.Append($"{name}{attempt}");
+            candidate = text.AsString();
+        }
+
+        graph.Names.Add(candidate);
+        return candidate;
+    }
+
+    private static bool Taken(ref Graph graph, string name)
+    {
+        for (int i = 0; i < graph.Names.Count(); i++)
+        {
+            if (Mem.Eql<byte>(graph.Names[i], name)) return true;
+        }
+
+        return false;
+    }
+
+    private static string Field(ref Graph graph)
+    {
+        var text = new StringBuilder(Builtin.ComptimeAllocator);
+        text.Append($"s{graph.Counter++}");
+        return text.AsString();
+    }
+
+    private static bool Build(ref Graph graph, TypeInfo type, bool fresh, out Slot slot)
+    {
+        slot = default;
+        var arguments = new StringBuilder(Builtin.ComptimeAllocator);
+        if (!Construct(ref graph, type, false, ref arguments)) return false;
+        var written = new StringBuilder(Builtin.ComptimeAllocator);
+        TypeNames.Write(ref written, type);
+        string field = Field(ref graph);
+        graph.Fields.Append($"public {written.AsString()} {field};\n");
+        graph.Body.Append($"{StorageName}.{field} = {arguments.AsString()};\n");
+        slot = new Slot { Type = type, Field = field };
+        if (!fresh) graph.Built.Add(slot);
+        return true;
+    }
+
+    private static bool Construct(ref Graph graph, TypeInfo type, bool inFactory, ref StringBuilder expression)
+    {
+        if (type.Kind != TypeKind.Struct)
+        {
+            return Fail(ref graph, type, "the composition cannot build a type that is not a struct");
+        }
+
+        for (int i = 0; i < graph.Chain.Count(); i++)
+        {
+            if (graph.Chain[i] == type) return Fail(ref graph, type, "a dependency is circular");
+        }
+
+        int chosen = Pick(ref graph, type);
+        if (chosen == NoConstructor) return false;
+        graph.Chain.Add(type);
+        var written = new StringBuilder(Builtin.ComptimeAllocator);
+        if (!TypeNames.Write(ref written, type)) return Fail(ref graph, type, "a service has a type the composition cannot write");
+        expression.Append($"new {written.AsString()}(");
+        if (chosen != NoDeclaredConstructor)
+        {
+            var parameters = type.Constructors[chosen].Parameters;
+            for (int i = 0; i < parameters.Length; i++)
+            {
+                if (i > 0) expression.Append(", ");
+                if (!Argument(ref graph, type, parameters[i], inFactory, ref expression)) return false;
+            }
+        }
+
+        expression.Append(")");
+        graph.Chain.RemoveAt(graph.Chain.Count() - 1);
+        return true;
+    }
+
+    private static int Pick(ref Graph graph, TypeInfo type)
+    {
+        var constructors = type.Constructors;
+        if (constructors.Length == 0) return NoDeclaredConstructor;
+        int chosen = 0;
+        bool tied = false;
+        for (int i = 1; i < constructors.Length; i++)
+        {
+            int count = constructors[i].Parameters.Length;
+            int best = constructors[chosen].Parameters.Length;
+            if (count > best)
+            {
+                chosen = i;
+                tied = false;
+            }
+            else if (count == best)
+            {
+                tied = true;
+            }
+        }
+
+        if (tied)
+        {
+            Fail(ref graph, type, "two constructors have the most parameters");
+            return NoConstructor;
+        }
+
+        return chosen;
+    }
+
+    private static bool IsFactory(TypeInfo type) =>
+        type.Kind == TypeKind.Struct && type.TypeArguments.Length == 1
+        && Mem.Eql(type.Name, "Factory"u8) && Mem.Eql(type.Namespace, "CDelta.Composition"u8);
+
+    private static bool Argument(ref Graph graph, TypeInfo owner, ParameterInfo parameter, bool inFactory, ref StringBuilder text)
+    {
+        TypeInfo type = parameter.Type;
+        string storage = inFactory ? FactoryStorageName : StorageName;
+        if (parameter.Passing == Passing.Out) return Fail(ref graph, owner, "an out parameter cannot be satisfied");
+        if (IsFactory(type))
+        {
+            if (parameter.Passing != Passing.Value) return Fail(ref graph, owner, "a factory is passed by value");
+            int index = FactoryFor(ref graph, owner, type.TypeArguments[0]);
+            if (index < 0) return false;
+            var written = new StringBuilder(Builtin.ComptimeAllocator);
+            TypeNames.Write(ref written, type.TypeArguments[0]);
+            text.Append($"new global::CDelta.Composition.Factory<{written.AsString()}>(&Create{index}, global::System.Runtime.CompilerServices.Unsafe.AsPointer(ref {storage}))");
+            return true;
+        }
+
+        bool transient = IsTransient(ref graph, type);
+        if (inFactory && transient)
+        {
+            if (parameter.Passing != Passing.Value || type.Kind == TypeKind.Interface)
+            {
+                return Fail(ref graph, owner, "a transient built by a factory is passed by value");
+            }
+
+            return Construct(ref graph, Implementation(ref graph, type), true, ref text);
+        }
+
+        if (!SlotFor(ref graph, owner, type, Text.FromUtf8(parameter.Name).Value, transient, out Slot slot)) return false;
+        bool viaInterface = type.Kind == TypeKind.Interface && slot.Type != type;
+        if (viaInterface && parameter.Passing != Passing.Value)
+        {
+            return Fail(ref graph, owner, "a ref or in parameter of an interface type cannot be satisfied");
+        }
+
+        if (viaInterface)
+        {
+            var written = new StringBuilder(Builtin.ComptimeAllocator);
+            TypeNames.Write(ref written, type);
+            text.Append($"global::CDelta.Interface<{written.AsString()}>.Of(ref {storage}.{slot.Field})");
+            return true;
+        }
+
+        text.Append(parameter.Passing == Passing.Ref ? "ref " : parameter.Passing == Passing.In ? "in " : "");
+        text.Append($"{storage}.{slot.Field}");
+        return true;
+    }
+
+    private static int FactoryFor(ref Graph graph, TypeInfo owner, TypeInfo built)
+    {
+        for (int i = 0; i < graph.Factories.Count(); i++)
+        {
+            if (graph.Factories[i] == built) return i;
+        }
+
+        int index = graph.Factories.Count();
+        graph.Factories.Add(built);
+        var saved = new List<TypeInfo>(Builtin.ComptimeAllocator);
+        saved.AddRange(graph.Chain.AsSpan());
+        graph.Chain.Clear();
+        var expression = new StringBuilder(Builtin.ComptimeAllocator);
+        bool ok = Construct(ref graph, built, true, ref expression);
+        graph.Chain.Clear();
+        graph.Chain.AddRange(saved.AsSpan());
+        if (!ok) return -1;
+        var written = new StringBuilder(Builtin.ComptimeAllocator);
+        TypeNames.Write(ref written, built);
+        graph.Functions.Append($"private static unsafe {written.AsString()} Create{index}(void* composition)\n{{\nref Parts {FactoryStorageName} = ref global::System.Runtime.CompilerServices.Unsafe.AsRef<Parts>(composition);\nreturn {expression.AsString()};\n}}\n");
+        return index;
+    }
+}

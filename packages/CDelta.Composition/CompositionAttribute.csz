@@ -1,0 +1,7 @@
+namespace CDelta.Composition;
+
+/// <summary>Marks a <c>ref partial struct</c> as a composition, which a compilation hook completes.</summary>
+[AttributeUsage(AttributeTargets.Struct)]
+public class CompositionAttribute : Attribute
+{
+}

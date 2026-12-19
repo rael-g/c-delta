@@ -1,0 +1,71 @@
+using CDelta.Composition;
+using Std;
+
+static class CompositionTests
+{
+    [Test]
+    static Result InterfaceIsBoundToItsImplementation()
+    {
+        var services = new Simple();
+        services.Game().Run();
+        services.Game().Run();
+        Assert.Equal(10, services.CountingLog().Total).Try();
+        return default;
+    }
+
+    [Test]
+    static Result RootIsAReferenceToTheService()
+    {
+        var services = new Simple();
+        ref Game game = ref services.Game();
+        game.Run();
+        Assert.Equal(1, services.Game().Rounds).Try();
+        return default;
+    }
+
+    [Test]
+    static Result TransientGivesEachParameterItsOwnInstance()
+    {
+        var services = new Stamped();
+        Assert.Equal(1, services.Pair().First).Try();
+        Assert.Equal(1, services.Pair().Second).Try();
+        return default;
+    }
+
+    [Test]
+    static Result BoundTypeIsSharedByEveryParameter()
+    {
+        var services = new Shared();
+        Assert.Equal(1, services.Pair().First).Try();
+        Assert.Equal(2, services.Pair().Second).Try();
+        return default;
+    }
+
+    [Test]
+    static Result UnsatisfiedParametersBecomeConstructorParameters()
+    {
+        var log = new CountingLog();
+        var services = new Surfacing(6, 7, Interface<ILog>.Of(ref log));
+        Assert.Equal(42, services.Shop().Price).Try();
+        Assert.Equal(42, log.Total).Try();
+        return default;
+    }
+
+    [Test]
+    static Result FactoryBuildsANewInstanceEachTime()
+    {
+        var services = new Spawning();
+        Assert.Equal(7, services.Spawner().Spawn()).Try();
+        Assert.Equal(7, services.Spawner().Spawn()).Try();
+        Assert.Equal(2, services.CountingLog().Total).Try();
+        return default;
+    }
+
+    [Test]
+    static Result ConstructorWithTheMostParametersIsUsed()
+    {
+        var services = new Widest(1, 2, 3);
+        Assert.Equal(6, services.Many().Used).Try();
+        return default;
+    }
+}

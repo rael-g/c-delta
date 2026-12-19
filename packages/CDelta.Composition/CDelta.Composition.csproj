@@ -1,0 +1,12 @@
+<Project>
+
+  <Import Project="../../sdk/CDelta.Sdk/Sdk/Sdk.props" />
+
+  <PropertyGroup>
+    <OutputType>Library</OutputType>
+    <PackageName>CDelta.Composition</PackageName>
+  </PropertyGroup>
+
+  <Import Project="../../sdk/CDelta.Sdk/Sdk/Sdk.targets" />
+
+</Project>

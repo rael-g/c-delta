@@ -1,0 +1,19 @@
+namespace CDelta.Composition;
+
+/// <summary>Builds a new <c>T</c>, with its dependencies resolved by the composition that handed this value over.</summary>
+/// <typeparam name="T">The type built by each call of <c>Create</c>.</typeparam>
+public readonly unsafe struct Factory<T>
+{
+    private readonly delegate*<void*, T> _create;
+    private readonly void* _composition;
+
+    /// <summary>Makes a factory from the function a composition writes and the storage that function reads.</summary>
+    public Factory(delegate*<void*, T> create, void* composition)
+    {
+        _create = create;
+        _composition = composition;
+    }
+
+    /// <summary>Builds a new <c>T</c>.</summary>
+    public T Create() => _create(_composition);
+}

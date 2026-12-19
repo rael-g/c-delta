@@ -1,0 +1,8 @@
+namespace CDelta.Composition;
+
+/// <summary>Exposes <c>T</c> through a method of the composition named after it.</summary>
+/// <typeparam name="T">The type the composition hands to its owner.</typeparam>
+[AttributeUsage(AttributeTargets.Struct, AllowMultiple = true)]
+public class RootAttribute<T> : Attribute
+{
+}

@@ -1,0 +1,9 @@
+namespace CDelta.Composition;
+
+/// <summary>Gives a parameter of type <c>TService</c> the one instance of <c>TImplementation</c> of the composition.</summary>
+/// <typeparam name="TService">The type a constructor asks for.</typeparam>
+/// <typeparam name="TImplementation">The type the composition builds in its place.</typeparam>
+[AttributeUsage(AttributeTargets.Struct, AllowMultiple = true)]
+public class BindAttribute<TService, TImplementation> : Attribute where TImplementation : TService
+{
+}

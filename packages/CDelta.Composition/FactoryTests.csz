@@ -1,0 +1,21 @@
+using Std;
+
+namespace CDelta.Composition;
+
+static unsafe class FactoryTests
+{
+    private const int Stored = 41;
+
+    private static int Next(void* storage) => *(int*)storage + 1;
+
+    [Test]
+    static Result CreateCallsTheFunctionOnTheStorage()
+    {
+        int storage = Stored;
+        var factory = new Factory<int>(&Next, &storage);
+        Assert.Equal(Stored + 1, factory.Create()).Try();
+        storage = 0;
+        Assert.Equal(1, factory.Create()).Try();
+        return default;
+    }
+}

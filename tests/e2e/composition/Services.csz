@@ -1,0 +1,174 @@
+using CDelta.Composition;
+
+interface ILog
+{
+    void Say(int value);
+}
+
+struct CountingLog : ILog
+{
+    public int Total;
+
+    public void Say(int value)
+    {
+        Total += value;
+    }
+}
+
+struct Game
+{
+    public int Rounds;
+    private ILog _log;
+
+    public Game(ILog log)
+    {
+        _log = log;
+        Rounds = 0;
+    }
+
+    public void Run()
+    {
+        Rounds++;
+        _log.Say(5);
+    }
+}
+
+[Composition]
+[Bind<ILog, CountingLog>]
+[Root<Game>]
+[Root<CountingLog>]
+ref partial struct Simple;
+
+struct Stamp
+{
+    public int Value;
+}
+
+struct Left
+{
+    public int Seen;
+
+    public Left(ref Stamp stamp)
+    {
+        stamp.Value += 1;
+        Seen = stamp.Value;
+    }
+}
+
+struct Right
+{
+    public int Seen;
+
+    public Right(ref Stamp stamp)
+    {
+        stamp.Value += 1;
+        Seen = stamp.Value;
+    }
+}
+
+struct Pair
+{
+    public int First;
+    public int Second;
+
+    public Pair(Left left, Right right)
+    {
+        First = left.Seen;
+        Second = right.Seen;
+    }
+}
+
+[Composition]
+[Transient<Stamp>]
+[Bind<Left, Left>]
+[Bind<Right, Right>]
+[Root<Pair>]
+ref partial struct Stamped;
+
+[Composition]
+[Bind<Stamp, Stamp>]
+[Bind<Left, Left>]
+[Bind<Right, Right>]
+[Root<Pair>]
+ref partial struct Shared;
+
+struct Wallet
+{
+    public int Coins;
+    public long Multiplier;
+
+    public Wallet(int coins, long multiplier)
+    {
+        Coins = coins * (int)multiplier;
+        Multiplier = multiplier;
+    }
+}
+
+struct Shop
+{
+    public int Price;
+
+    public Shop(Wallet wallet, ILog log)
+    {
+        Price = wallet.Coins;
+        log.Say(Price);
+    }
+}
+
+[Composition]
+[Bind<Wallet, Wallet>]
+[Root<Shop>]
+ref partial struct Surfacing;
+
+struct Enemy
+{
+    public int Id;
+
+    public Enemy(ILog log)
+    {
+        log.Say(1);
+        Id = 7;
+    }
+}
+
+struct Spawner
+{
+    private Factory<Enemy> _factory;
+
+    public Spawner(Factory<Enemy> factory)
+    {
+        _factory = factory;
+    }
+
+    public int Spawn() => _factory.Create().Id;
+}
+
+[Composition]
+[Bind<ILog, CountingLog>]
+[Root<Spawner>]
+[Root<CountingLog>]
+ref partial struct Spawning;
+
+struct Many
+{
+    public int Used;
+
+    public Many(int one)
+    {
+        Used = 1;
+    }
+
+    public Many(int one, long two)
+    {
+        Used = 2;
+    }
+
+    public Many(int one, long two, short three)
+    {
+        Used = one + (int)two + three;
+    }
+}
+
+[Composition]
+[Root<Many>]
+ref partial struct Widest;

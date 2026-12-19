@@ -1,0 +1,57 @@
+using Std;
+
+namespace CDelta.Composition;
+
+struct Binding
+{
+    public TypeInfo Service;
+    public TypeInfo Implementation;
+}
+
+struct Slot
+{
+    public TypeInfo Type;
+    public string Field;
+}
+
+struct Graph
+{
+    public TypeInfo Composition;
+    public DiagnosticOutput Diagnostics;
+    public List<Binding> Bindings;
+    public List<TypeInfo> Transients;
+    public List<TypeInfo> Roots;
+    public List<Slot> Built;
+    public List<Slot> Surfaced;
+    public List<string> Names;
+    public List<TypeInfo> Chain;
+    public List<TypeInfo> Factories;
+    public StringBuilder Fields;
+    public StringBuilder Body;
+    public StringBuilder Parameters;
+    public StringBuilder Functions;
+    public int Counter;
+    public bool Failed;
+
+    public static Graph Create(TypeInfo composition, DiagnosticOutput diagnostics)
+    {
+        var allocator = Builtin.ComptimeAllocator;
+        return new Graph
+        {
+            Composition = composition,
+            Diagnostics = diagnostics,
+            Bindings = new List<Binding>(allocator),
+            Transients = new List<TypeInfo>(allocator),
+            Roots = new List<TypeInfo>(allocator),
+            Built = new List<Slot>(allocator),
+            Surfaced = new List<Slot>(allocator),
+            Names = new List<string>(allocator),
+            Chain = new List<TypeInfo>(allocator),
+            Factories = new List<TypeInfo>(allocator),
+            Fields = new StringBuilder(allocator),
+            Body = new StringBuilder(allocator),
+            Parameters = new StringBuilder(allocator),
+            Functions = new StringBuilder(allocator),
+        };
+    }
+}

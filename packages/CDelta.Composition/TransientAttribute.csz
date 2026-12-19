@@ -1,0 +1,8 @@
+namespace CDelta.Composition;
+
+/// <summary>Gives each parameter of type <c>T</c> an instance of its own.</summary>
+/// <typeparam name="T">The type built for each parameter that asks for it.</typeparam>
+[AttributeUsage(AttributeTargets.Struct, AllowMultiple = true)]
+public class TransientAttribute<T> : Attribute
+{
+}

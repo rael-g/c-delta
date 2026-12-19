@@ -1,0 +1,89 @@
+using Std;
+
+namespace CDelta.Composition;
+
+static class CompositionHook
+{
+    private const int HookQuota = 16000000;
+
+    [CompilationHook]
+    [ComptimeQuota(HookQuota)]
+    static void Generate(Compilation compilation, SourceOutput sources, DiagnosticOutput diagnostics)
+    {
+        foreach (var type in compilation.Types)
+        {
+            if (!IsComposition(type)) continue;
+            Leaks(compilation, type, diagnostics);
+            Write(type, ref sources, diagnostics);
+        }
+    }
+
+    private static bool IsComposition(TypeInfo type)
+    {
+        foreach (var attribute in type.Attributes)
+        {
+            if (attribute.Is(typeof(CompositionAttribute))) return true;
+        }
+
+        return false;
+    }
+
+    private static void Leaks(Compilation compilation, TypeInfo type, DiagnosticOutput diagnostics)
+    {
+        foreach (var use in compilation.References(type))
+        {
+            if (use.Role == ReferenceRole.ParameterType || use.Role == ReferenceRole.FieldType
+                || use.Role == ReferenceRole.ReturnType || use.Role == ReferenceRole.TypeArgument)
+            {
+                diagnostics.Report("COMP0002"u8, Severity.Error, use.Location, "a composition stays in the local variable of the method that created it"u8);
+            }
+        }
+    }
+
+    private static void Write(TypeInfo type, ref SourceOutput sources, DiagnosticOutput diagnostics)
+    {
+        var graph = Graph.Create(type, diagnostics);
+        foreach (var attribute in type.Attributes)
+        {
+            if (attribute.Is(typeof(BindAttribute<,>)))
+            {
+                var service = attribute.Type.TypeArguments[0];
+                for (int i = 0; i < graph.Bindings.Count(); i++)
+                {
+                    if (graph.Bindings[i].Service == service)
+                    {
+                        Resolver.Fail(ref graph, service, "two Bind name the same service");
+                    }
+                }
+
+                graph.Bindings.Add(new Binding { Service = service, Implementation = attribute.Type.TypeArguments[1] });
+            }
+            else if (attribute.Is(typeof(TransientAttribute<>)))
+            {
+                graph.Transients.Add(attribute.Type.TypeArguments[0]);
+            }
+            else if (attribute.Is(typeof(RootAttribute<>)))
+            {
+                graph.Roots.Add(attribute.Type.TypeArguments[0]);
+            }
+        }
+
+        var members = new StringBuilder(Builtin.ComptimeAllocator);
+        foreach (var root in graph.Roots.AsSpan())
+        {
+            if (!Resolver.Root(ref graph, root, ref members)) break;
+        }
+
+        if (graph.Failed) return;
+        var text = new StringBuilder(Builtin.ComptimeAllocator);
+        if (type.Namespace.Length > 0) text.Append($"namespace {Text.FromUtf8(type.Namespace).Value};\n");
+        Nesting.Open(ref text, type);
+        text.Append($"unsafe ref partial struct {Resolver.NameOf(type)}\n{{\n");
+        text.Append($"private struct Parts\n{{\n{graph.Fields.AsString()}}}\n");
+        text.Append($"private Parts _parts;\n");
+        text.Append($"public {Resolver.NameOf(type)}({graph.Parameters.AsString()})\n{{\n{graph.Body.AsString()}}}\n");
+        text.Append($"{graph.Functions.AsString()}{members.AsString()}}}\n");
+        Nesting.Close(ref text, type);
+        sources.Add(Nesting.FileName(type), text.AsString());
+    }
+}
