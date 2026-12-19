@@ -13,10 +13,10 @@ public static class ProjectLoader
     public const string NativeKey = "native:";
     private const string Items = "Compile,CSource,CppSource,AsmSource,CIncludeDir,CDefine,NativeLibrary,NativeLibraryDir,BuildOption,ProjectReference,SourceReference,PkgConfigPath,CConfigHeader,CHeader,PackageReference,CDeltaPackage,CDeltaInput,CAnnotations,CProjection";
 
-    public static ProjectPlan? Load(IProcessRunner runner, string projectPath, DiagnosticBag diagnostics, string? configuration = null)
+    public static ProjectPlan? Load(IProcessRunner runner, string projectPath, DiagnosticBag diagnostics, string? configuration = null, IReadOnlyDictionary<string, string>? globalProperties = null)
     {
         string full = Path.GetFullPath(projectPath);
-        ToolResult result = runner.Run("dotnet", ["msbuild", full, "-getProperty:" + Properties, "-getItem:" + Items, "-nologo", .. configuration is null ? Array.Empty<string>() : ["-property:Configuration=" + configuration]]);
+        ToolResult result = runner.Run("dotnet", ["msbuild", full, "-getProperty:" + Properties, "-getItem:" + Items, "-nologo", .. configuration is null ? Array.Empty<string>() : ["-property:Configuration=" + configuration], .. (globalProperties ?? new Dictionary<string, string>()).Select(pair => "-property:" + pair.Key + "=" + pair.Value)]);
         if (result.ExitCode != 0)
         {
             diagnostics.Add(DiagnosticCode.CD0001, new Location(projectPath, 0, 0), new Note(null, "the project could not be evaluated: " + result.StandardOutput.Trim() + result.StandardError.Trim()));

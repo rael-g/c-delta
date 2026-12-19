@@ -20,7 +20,8 @@ internal sealed record CommandLine(
     string? Runner = null,
     bool List = false,
     bool Json = false,
-    string? JunitReport = null)
+    string? JunitReport = null,
+    IReadOnlyDictionary<string, string>? Properties = null)
 {
     public const string Usage =
         "usage: cdc build [project.csproj or files.csz]\n"
@@ -49,5 +50,5 @@ internal sealed record CommandLine(
         + "       cdc new <template> [-n name] [-o dir] [--project p]\n"
         + "       cdc recipe <name>\n"
         + "       cdc publish [project] --target t [-o dir]\n"
-        + "options: --target t --mode m -o path --emit-c --dump-ir stage --toolchain name --option name=value --verbose --time --color mode";
+        + "options: --target t --mode m -o path --emit-c --dump-ir stage --toolchain name --option name=value -p:name=value --verbose --time --color mode";
 }

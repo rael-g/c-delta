@@ -147,7 +147,7 @@ internal static class Program
         if (command.Files.Count == 1 && command.Files[0].EndsWith(".csproj", StringComparison.OrdinalIgnoreCase))
         {
             var loading = new DiagnosticBag();
-            plan = PackageGraph.Load(runner, command.Files[0], loading, command.Target == DefaultTarget ? null : command.Target, publishing ? PublishCommand.Configuration : null);
+            plan = PackageGraph.Load(runner, command.Files[0], loading, command.Target == DefaultTarget ? null : command.Target, publishing ? PublishCommand.Configuration : null, command.Properties);
             if (plan is null)
             {
                 DiagnosticStream.Write(loading.Items.Select(DiagnosticFormatter.Format));

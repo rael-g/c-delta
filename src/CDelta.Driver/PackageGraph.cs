@@ -22,15 +22,15 @@ public static class PackageGraph
     private const char HashSeparator = '-';
     private const int VersionDigits = 12;
 
-    public static ProjectPlan? Load(IProcessRunner runner, string projectPath, DiagnosticBag diagnostics, string? target = null, string? configuration = null) =>
-        Resolve(runner, projectPath, diagnostics, target, configuration, out _);
+    public static ProjectPlan? Load(IProcessRunner runner, string projectPath, DiagnosticBag diagnostics, string? target = null, string? configuration = null, IReadOnlyDictionary<string, string>? globalProperties = null) =>
+        Resolve(runner, projectPath, diagnostics, target, configuration, globalProperties, out _);
 
     public static IReadOnlyList<ResolvedDependency>? Describe(IProcessRunner runner, string projectPath, DiagnosticBag diagnostics) =>
-        Resolve(runner, projectPath, diagnostics, null, null, out Selection? build) is { } root ? Rows(build!, root) : null;
+        Resolve(runner, projectPath, diagnostics, null, null, null, out Selection? build) is { } root ? Rows(build!, root) : null;
 
-    private static ProjectPlan? Resolve(IProcessRunner runner, string projectPath, DiagnosticBag diagnostics, string? target, string? configuration, out Selection? selection)
+    private static ProjectPlan? Resolve(IProcessRunner runner, string projectPath, DiagnosticBag diagnostics, string? target, string? configuration, IReadOnlyDictionary<string, string>? globalProperties, out Selection? selection)
     {
-        var build = new Selection { Target = target, Configuration = configuration };
+        var build = new Selection { Target = target, Configuration = configuration, GlobalProperties = globalProperties, RootPath = Path.GetFullPath(projectPath) };
         var loaded = new Dictionary<string, ProjectPlan>(StringComparer.Ordinal);
         var ordered = new List<ProjectPlan>();
         var open = new HashSet<string>(StringComparer.Ordinal);
@@ -398,7 +398,7 @@ public static class PackageGraph
     {
         if (!build.Evaluated.TryGetValue(path, out ProjectPlan? plan))
         {
-            plan = ProjectLoader.Load(runner, path, diagnostics, build.Configuration);
+            plan = ProjectLoader.Load(runner, path, diagnostics, build.Configuration, string.Equals(Path.GetFullPath(path), build.RootPath, StringComparison.Ordinal) ? build.GlobalProperties : null);
             if (plan is null)
             {
                 return null;
@@ -558,6 +558,10 @@ public static class PackageGraph
         public string? Target { get; set; }
 
         public string? Configuration { get; init; }
+
+        public IReadOnlyDictionary<string, string>? GlobalProperties { get; init; }
+
+        public string? RootPath { get; init; }
 
         public string? CacheDirectory { get; set; }
 

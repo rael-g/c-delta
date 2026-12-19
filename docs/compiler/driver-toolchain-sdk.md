@@ -40,7 +40,7 @@
 `{target, toolchain, executable, version, includeDirectories}`.
 
 Common options: `--target`, `--mode`, `-o`, `--emit-c`, `--dump-ir <stage>`, `--toolchain`,
-`--option name=value`, `--verbose`, `--time`, `--color`.
+`--option name=value`, `-p:name=value`, `--verbose`, `--time`, `--color`.
 
 `--time` writes to standard error, after the build, one line per stage, `time: <stage> <n> ms`,
 then `time: total <n> ms`, in this order: `load`, `toolchain`, `imports` (scanning, reading C and
@@ -82,6 +82,7 @@ those of the last build. It uses the compiler server when one is running (D158).
 | `-o` | output path | below |
 | `--toolchain` | `zig`, `clang`, `gcc`, `msvc`, `tcc`, `auto` | the project's `CToolchain`, else `auto` |
 | `--option name=value` | a `BuildOption` | none |
+| `-p:name=value`, `--property:name=value` | a global property of the evaluation of the project, which overrides the value the project file sets, as in MSBuild; the project given on the command line only, not its dependencies | none |
 | `--color` | `auto`, `always`, `never` | `auto` |
 
 Options are written `--name value`; `-o` takes the next argument. An unknown option or a missing
@@ -494,8 +495,8 @@ target_link_libraries(app PRIVATE parser)
 
 - It runs `cdc build` of the project as a step of the CMake build, rerun when a file under the
   project's directory changes, into the CMake binary directory, with `LibraryKind=Shared` for
-  `SHARED` and `Static` otherwise, set in the environment of the step, so a project that sets
-  `LibraryKind` itself keeps its own. The command is `CDelta_CDC`, a CMake list, which defaults to
+  `SHARED` and `Static` otherwise, passed as `-p:LibraryKind=`, so it wins over the project's own
+  value. The command is `CDelta_CDC`, a CMake list, which defaults to
   the `cdc` of the directory that holds the package's `lib/`, else the one found on `PATH`.
 - The target is the CMake project's (`CMAKE_C_COMPILER_TARGET`, else `native`), the toolchain its C
   compiler's (`MSVC` gives `msvc`, `GNU` gives `gcc`, `Clang` gives `clang`), and the mode its

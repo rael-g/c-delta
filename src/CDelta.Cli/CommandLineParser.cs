@@ -6,6 +6,8 @@ internal static class CommandLineParser
     private const string DefaultTarget = "native";
     private const string DefaultMode = "Debug";
     private const string DefaultToolchain = "auto";
+    private const string ShortPropertyPrefix = "-p:";
+    private const string LongPropertyPrefix = "--property:";
 
     public static CommandLine? Parse(string[] args)
     {
@@ -39,6 +41,7 @@ internal static class CommandLineParser
         string? junit = null;
         string color = DiagnosticStream.Automatic;
         var buildOptions = new Dictionary<string, string>();
+        var properties = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
         for (int i = 1; i < args.Length; i++)
         {
@@ -116,6 +119,16 @@ internal static class CommandLineParser
                     }
 
                     dumpIr = args[++i];
+                    break;
+                case var property when property.StartsWith(ShortPropertyPrefix, StringComparison.Ordinal) || property.StartsWith(LongPropertyPrefix, StringComparison.Ordinal):
+                    string assignment = property[(property.IndexOf(':', StringComparison.Ordinal) + 1)..];
+                    int equals = assignment.IndexOf('=', StringComparison.Ordinal);
+                    if (equals <= 0)
+                    {
+                        return null;
+                    }
+
+                    properties[assignment[..equals]] = assignment[(equals + 1)..];
                     break;
                 case "--emit-c":
                     emitC = true;
@@ -222,6 +235,6 @@ internal static class CommandLineParser
             return null;
         }
 
-        return new CommandLine(printingIr ? "build" : args[0], files, programArguments, target, mode, output, toolchain, emitC, dumpIr, verbose, time, buildOptions, filter, library, color, surfaceAction, runner, list, json, junit);
+        return new CommandLine(printingIr ? "build" : args[0], files, programArguments, target, mode, output, toolchain, emitC, dumpIr, verbose, time, buildOptions, filter, library, color, surfaceAction, runner, list, json, junit, properties);
     }
 }

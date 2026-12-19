@@ -5,6 +5,7 @@
   <PropertyGroup>
     <OutputType>Library</OutputType>
     <PackageName>parser</PackageName>
+    <LibraryKind>Static</LibraryKind>
   </PropertyGroup>
 
   <Import Project="../../../../sdk/CDelta.Sdk/Sdk/Sdk.targets" />

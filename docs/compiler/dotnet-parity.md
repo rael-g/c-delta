@@ -22,7 +22,7 @@ for something CΔ does not have is refused with the reason.
 | `dotnet new xunit` and the other test templates | `cdc new test` | own | a [test project](driver-toolchain-sdk.md#test-projects) of CΔ |
 | `dotnet new editorconfig`, `gitignore`, `sln`, `globaljson`, `nugetconfig`, `buildprops`, `buildtargets`, `tool-manifest` | `cdc new <same>` | wraps | the `.editorconfig` of .NET serves `.csz` as it is (D324) |
 | `dotnet new <other template>` | `cdc new <same>` | refused | a template of a .NET application type produces no CΔ project |
-| `dotnet build` | `cdc build` | own | |
+| `dotnet build` | `cdc build` | own | `-p:name=value` and `--property:name=value` as global properties |
 | `dotnet run` | `cdc run`, `cdc <file.csz>` | own | |
 | `dotnet test` | `cdc test` | own | `dotnet test` runs `cdc test` through the SDK |
 | `dotnet publish` | `cdc publish` | own | an archive per target ([publishing](driver-toolchain-sdk.md#publishing)) |

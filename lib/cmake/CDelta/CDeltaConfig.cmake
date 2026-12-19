@@ -54,14 +54,13 @@ function(cdelta_add_library target project)
   get_filename_component(project_directory "${project}" DIRECTORY)
   set(prefix "${CMAKE_CURRENT_BINARY_DIR}/cdelta/${target}")
   set(stamp "${CMAKE_CURRENT_BINARY_DIR}/cdelta/${target}.stamp")
-  set(build_command ${CMAKE_COMMAND} -E env)
   if(ARG_SHARED)
-    list(APPEND build_command LibraryKind=Shared)
+    set(library_kind Shared)
   else()
-    list(APPEND build_command LibraryKind=Static)
+    set(library_kind Static)
   endif()
-  list(APPEND build_command ${CDelta_CDC} build "${project}" -o "${prefix}"
-       --target "${cdelta_target}" --toolchain "${cdelta_toolchain}" --mode "${cdelta_mode}")
+  set(build_command ${CDelta_CDC} build "${project}" -o "${prefix}" -p:LibraryKind=${library_kind}
+      --target "${cdelta_target}" --toolchain "${cdelta_toolchain}" --mode "${cdelta_mode}")
 
   file(GLOB configs "${prefix}/lib/cmake/*/*Config.cmake")
   if(NOT configs)

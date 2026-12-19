@@ -24,3 +24,11 @@ $CDC build headers/app/app.csproj -o "$work/headers"
 run "$work/headers"
 test "$status" = 4
 test "$(cat "$work/output")" = 42
+
+for option in -p:LibraryKind=Shared --property:LibraryKind=Shared; do
+    shared="$work/shared${option%%:*}"
+    $CDC build headers/lib/greeting.csproj -o "$shared" "$option"
+    test -f "$shared/lib/libgreeting.so"
+done
+$CDC build headers/lib/greeting.csproj -o "$work/headers-static"
+test -f "$work/headers-static/lib/libgreeting.a"
