@@ -362,10 +362,45 @@ same one.
   `PkgConfigPath` items.
 - `CDelta.CMake` takes `CMakeLibrary` items: `Include` a directory of the package or the name of a
   `SourceReference`, `Targets` the CMake targets wanted, separated by `;`, and `Options` the cache
-  entries passed as `-D`. It configures them with the file of `cdc toolchain --cmake`, reads the
-  targets through CMake's file API and writes their recipe, as the providers section says, so
-  `cdc` compiles their sources; a target CMake builds with a custom command is built by CMake and
-  linked as a prebuilt library.
+  entries passed as `-D`, separated by `;`. It configures them with the file of
+  `cdc toolchain --cmake`, reads the targets through CMake's file API and writes their recipe, as
+  the providers section says, so `cdc` compiles their sources; a target CMake builds with a custom
+  command is built by CMake and linked as a prebuilt library. `Targets` is required, and the targets
+  the wanted ones depend on are read too, so a target left out is neither configured into the
+  recipe nor compiled.
+  - A directory is a `SourceReference` named after it, with `Path` set, that the provider adds. A
+    `SourceReference` named by `Include` keeps its own `Path`, or its `Url` and `Hash`, which the
+    provider fetches with `cdc fetch` before configuring. The provider sets its `Recipe`, so a
+    `Recipe` of its own is replaced.
+  - The tool is the CMake the provider's release pins: `build/CDelta.CMake.props` holds, for each
+    host (`linux-x86_64`, `linux-aarch64`, `macos-universal`, `windows-x86_64`, `windows-arm64`),
+    the URL and the SHA-256 of the official archive, and is the only file of the package that names
+    them. The archive is downloaded once into `<cache>/tools/cmake-<h>/`, `<h>` the first 16
+    digits of its SHA-256, and unpacked with `tar`; one whose SHA-256 differs is `CD0010`, and
+    nothing of it is kept. `CDeltaCMakeUrl` and `CDeltaCMakeSha256` together replace the pin with
+    an archive at a path, a `file://` URL or an `https://` URL, for a mirror or an offline build;
+    one without the other is `CD0001`, and `CDeltaCMakeHost` picks the entry of another host.
+  - CMake is configured in `obj/cdelta/cmake/<target>/<name>/build/` with the generator
+    `CDeltaCMakeGenerator`, else `Ninja` when `ninja` is on the `PATH`, else `Unix Makefiles` when
+    `make` is, else CMake's default, and the build type that the mode gives in the table of
+    [CMake projects](#cmake-projects) read backwards.
+  - A static, object or interface library is read; a target of another type is `CD0001`. Its
+    C, C++ and assembly sources are `CSource`, `CppSource` and `AsmSource` items with its compile
+    options as `Flags`, without the options of optimization, debug information and target, which
+    the build mode and the target decide. Its include directories are `CIncludeDir` items and its
+    definitions `CDefine` items, so they reach what depends on the library, the private ones
+    included. A target with a source that a custom command generates is built by `cmake --build`
+    on every build, and its library is a `NativeLibraryDir` and a `NativeLibrary`, `Static` for an
+    archive. A custom target the wanted ones depend on is built the same way.
+  - The recipe for the target `t` is `obj/cdelta/cmake/t/<name>.props`, and
+    `obj/cdelta/cmake/<name>.props`, the `Recipe` of the item, imports the one of the target the
+    build is for. CMake is configured again only when a `CMakeLists.txt`, `.cmake` or `.in` file
+    of the library, `Targets`, `Options`, the mode, the toolchain or the pinned tool changes;
+    otherwise the build reports that the library is up to date. An option removed from `Options`
+    is not kept in CMake's cache.
+  - The provider's targets run in the build of the SDK, so only `dotnet build` writes a recipe,
+    and `cdc` alone, with no earlier `dotnet build` for that target, reports its absence as
+    `CD0001`. The provider does nothing during a restore.
 
 ### Target triples per toolchain
 
