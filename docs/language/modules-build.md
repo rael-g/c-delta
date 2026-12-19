@@ -187,10 +187,11 @@ built once for each. `cdc deps` prints them with the kind `host`.
 ### Prebuilt libraries
 
 A `PrebuiltLibrary` item names a library compiled elsewhere for one target: its `Url` and `Hash`
-are those of a `SourceReference` (D164), its `Target` a triple or a list of them separated by `;`,
-and its `Include` the name the link uses, as for `NativeLibrary`. Several items of one name give
-the library for several targets, and the build takes the one whose `Target` lists the resolved
-target; none is `CD0001`, unless the item has `Optional="true"`. Its content is a prefix: `include/`
+are those of a `SourceReference` (D164), its `Targets` a triple or a list of them separated by `;`
+(MSBuild reserves `Target`), and its `Include` the name the link uses, as for `NativeLibrary`.
+Several items of one name give the library for several targets, and the build takes the one whose
+`Targets` lists the resolved target; none is `CD0001`, unless an item of that name has
+`Optional="true"`, and two are `CD0001` as well. Its content is a prefix: `include/`
 becomes a `CIncludeDir`, `lib/` a `NativeLibraryDir`, `bin/` the directory of its Windows DLLs and
 `lib/pkgconfig/` a `PkgConfigPath`, so the library is then linked as a `NativeLibrary` of that name
 with its `Linkage`, and a shared one travels with the output by the rule of [Linkage](#linkage).
@@ -337,7 +338,7 @@ written `_xHH`, as the C names of the backend are, so two names never give the s
 | `NativeLibrary` | `Linkage` ([below](#linkage)), `PkgConfig` | libraries compiled elsewhere; with `PkgConfig="name"`, flags and paths come from `pkg-config` |
 | `SourceReference` | `Url` and `Hash`, or `Path`; `Linkage`; and for a C library `Sources`, `IncludeDirs`, `Defines`, `Recipe`, `PkgConfig` | a dependency given by its sources, [below](#source-references) |
 | `PackageReference`, `ProjectReference` | `Linkage`, `Host` | as in MSBuild; `Linkage` chooses how the package's C is linked, and `Host` builds it for the host as a tool ([below](#host-references)) |
-| `PrebuiltLibrary` | `Url`, `Hash`, `Target`, `Linkage`, `Optional` | a library compiled elsewhere for a target, [below](#prebuilt-libraries) |
+| `PrebuiltLibrary` | `Url`, `Hash`, `Targets`, `Linkage`, `Optional` | a library compiled elsewhere for a target, [below](#prebuilt-libraries) |
 | `Content`, `None` | `CopyToOutputDirectory`, `Link` | files copied next to the output, [below](#content-files) |
 | `NativeLibraryDir` | | library search directories |
 | `PkgConfigPath` | | directories `pkg-config` searches before `PKG_CONFIG_PATH` |
