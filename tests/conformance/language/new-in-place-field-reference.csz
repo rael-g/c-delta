@@ -1,0 +1,29 @@
+struct Cell
+{
+    public int Value;
+}
+
+unsafe struct Keeper
+{
+    public Cell Cell;
+    public int* Pointer;
+
+    public Keeper(int start)
+    {
+        Cell.Value = start;
+        Pointer = (int*)System.Runtime.CompilerServices.Unsafe.AsPointer(ref Cell.Value);
+    }
+}
+
+static unsafe class Program
+{
+    static int Main()
+    {
+        var keeper = new Keeper(5);
+        *keeper.Pointer = 40;
+        Keeper other;
+        other = new Keeper(1);
+        *other.Pointer += 1;
+        return keeper.Cell.Value + other.Cell.Value;
+    }
+}

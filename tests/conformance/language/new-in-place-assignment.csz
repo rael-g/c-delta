@@ -1,0 +1,29 @@
+struct Pair
+{
+    public int A;
+    public int B;
+
+    public Pair(int a, int b)
+    {
+        A = a;
+        B = b;
+    }
+}
+
+struct Owner
+{
+    public Pair Inner;
+}
+
+static class Program
+{
+    static int Main()
+    {
+        Pair pair = new Pair(1, 2);
+        pair = new Pair(pair.B, pair.A);
+        Owner owner = default;
+        owner.Inner = new Pair(7, 8);
+        owner.Inner = new Pair(owner.Inner.B, owner.Inner.A);
+        return pair.A * 64 + pair.B * 16 + owner.Inner.A * 2 + owner.Inner.B;
+    }
+}

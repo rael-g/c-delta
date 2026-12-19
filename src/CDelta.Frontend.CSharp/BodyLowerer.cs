@@ -729,8 +729,15 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
             IOperation? initializer = declarator.Initializer?.Value ?? declaration.Initializer?.Value;
             if (initializer is not null)
             {
+                PlaceId place = captured ?? _f.LocalPlace(local);
+                if (BuildsInPlace(initializer))
+                {
+                    ConstructInPlace((IObjectCreationOperation)initializer, place);
+                    continue;
+                }
+
                 OperandId value = LowerValue(initializer);
-                _f.Assign(captured ?? _f.LocalPlace(local), _f.Use(value), span);
+                _f.Assign(place, _f.Use(value), span);
             }
         }
     }
@@ -1040,6 +1047,10 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
                 return LowerConversion(conversion);
             case ISimpleAssignmentOperation { IsRef: true } refAssignment:
                 return LowerRefAssignment(refAssignment);
+            case ISimpleAssignmentOperation { Target: ILocalReferenceOperation or IFieldReferenceOperation } built when BuildsInPlace(built.Value):
+                PlaceId stored = PlaceOf(built.Target);
+                ConstructInPlace((IObjectCreationOperation)built.Value, stored);
+                return IsDeclaredByHeader(built.Target) ? ReadPlace(built.Target, stored) : _f.Copy(stored);
             case ISimpleAssignmentOperation assignment:
                 return LowerAssignment(assignment.Target, LowerValue(assignment.Value), assignment);
             case ICompoundAssignmentOperation compound:
@@ -2961,14 +2972,26 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
             return _f.Copy(_f.LocalPlace(initialized));
         }
 
-        LocalId temp = NewTemp(type);
-        _f.Assign(_f.LocalPlace(temp), _f.Use(Zero(type, span)), span);
-        TypeId pointer = _builder.Pointer(type, TypeFlags.None);
-        var arguments = new List<OperandId> { Emit(pointer, _f.Addr(_f.LocalPlace(temp), true), span) };
-        arguments.AddRange(LowerArguments(creation.Arguments, span));
+        PlaceId built = _f.LocalPlace(NewTemp(type));
+        ConstructInPlace(creation, built);
+        return _f.Copy(built);
+    }
 
+    private static bool BuildsInPlace(IOperation value) =>
+        value is IObjectCreationOperation { Constructor: { IsImplicitlyDeclared: false } constructor, Type: INamedTypeSymbol { TypeKind: Microsoft.CodeAnalysis.TypeKind.Struct } created }
+        && !TypeMapper.IsSpanLike(created) && !TypeMapper.IsCLong(created) && TypeMapper.WideKind(created) is null && !TypeMapper.IsNullable(created)
+        && constructor.MethodKind == MethodKind.Constructor;
+
+    private void ConstructInPlace(IObjectCreationOperation creation, PlaceId place)
+    {
+        SourceSpan span = SpanOf(creation);
+        TypeId type = IrTyper.OfPlace(_module, _body, place);
+        IMethodSymbol constructor = creation.Constructor!;
+        List<OperandId> values = LowerArguments(creation.Arguments, span);
+        _f.Assign(place, _f.Use(Zero(type, span)), span);
+        var arguments = new List<OperandId> { Emit(_builder.Pointer(type, TypeFlags.None), _f.Addr(place, true), span) };
+        arguments.AddRange(values);
         _f.CallStatement(_f.CallDirect(frontend.Declare(constructor), arguments, TypeArguments(constructor)), span);
-        return _f.Copy(_f.LocalPlace(temp));
     }
 
     private OperandId LowerSpanFromPointer(IObjectCreationOperation creation, TypeId type, SourceSpan span)

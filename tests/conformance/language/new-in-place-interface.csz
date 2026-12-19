@@ -1,0 +1,39 @@
+interface ICounter
+{
+    void Add(int value);
+}
+
+struct Total : ICounter
+{
+    public int Sum;
+
+    public void Add(int value)
+    {
+        Sum += value;
+    }
+}
+
+struct Holder
+{
+    public Total Counter;
+    public ICounter View;
+
+    public Holder(int start)
+    {
+        Counter = new Total();
+        Counter.Sum = start;
+        View = Interface<ICounter>.Of(ref Counter);
+    }
+}
+
+static class Program
+{
+    static int Main()
+    {
+        Holder holder = new Holder(3);
+        holder.View.Add(4);
+        var second = new Holder(10);
+        second.View.Add(5);
+        return holder.Counter.Sum + second.Counter.Sum;
+    }
+}
