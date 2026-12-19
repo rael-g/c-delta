@@ -11,17 +11,17 @@ up at run time, and a missing, ambiguous or circular dependency is a compile err
 [Composition]
 [Bind<ILog, ConsoleLog>]
 [Root<Game>]
-partial ref struct Services;
+ref partial struct Services;
 ```
 
-A composition is a `partial ref struct` with `Composition`. Its attributes are facts about the
+A composition is a `ref partial struct` with `Composition`. Its attributes are facts about the
 container, never about the types it builds:
 
 | Attribute | Meaning |
 |---|---|
 | `Bind<TService, TImplementation>` | a parameter of type `TService` is given `TImplementation`, one instance per composition |
 | `Transient<T>` | each parameter of type `T` gets its own instance, built where it is asked for |
-| `Root<T>` | the composition exposes `T` through the method `<T>()`, a `ref` to it |
+| `Root<T>` | the composition exposes `T` through a method named after `T`: a `ref` to it, or `Interface<T>` for an interface bound by `Bind` |
 
 The types the composition builds are ordinary types: they take what they need through a public
 constructor, carry no attribute, and know nothing of the composition, so a type of another package,
@@ -31,11 +31,17 @@ through the one with the most parameters; two public constructors with that many
 
 ## What the hook writes
 
-For each service, a field of the composition, in dependency order, so the services live as long as
-the composition does and allocate nothing of their own. A parameter of an interface type is given
-`Interface<I>.Of(ref field)`, and a `ref` parameter a `ref` to the field. A parameter no binding
-and no service satisfies becomes a parameter of the composition's constructor, in order of first
-need: the composition never invents a resource its caller must control, such as an allocator.
+A service is a type that `Root`, `Bind` or `Transient` names; the composition builds no type it is
+not told of. For each service that is not transient, a field of a private struct the composition
+holds, in dependency order, so the services live as long as the composition does and allocate
+nothing of their own; the struct is not a `ref struct`, so a `Factory<T>` can point at it. A
+parameter of an interface type is given `Interface<I>.Of(ref field)`, and a `ref` parameter a `ref`
+to the field; a `ref` or `in` parameter of an interface type is `COMP0001`. The composition is built
+in place, where its local is (D329), so these references stay valid; a copy of it made in the same
+method shares the services of the first. A parameter no binding and no service satisfies becomes a
+parameter of the composition's constructor, in order of first need: the composition never invents a
+resource its caller must control, such as an allocator. The methods of `Root` return a `ref` to a
+field, which the hook marks `[UnscopedRef]`.
 
 ```csharp
 var services = new Services(allocator);
@@ -63,5 +69,5 @@ whose `Role` is `ParameterType`, `FieldType`, `ReturnType` or `TypeArgument` (D3
 
 | Code | Meaning |
 |---|---|
-| `COMP0001` | a dependency is missing, ambiguous or circular; the message names the constructor that asks for it and the chain that led there |
+| `COMP0001` | a dependency is missing (a service that is not a struct, or declares constructors and none of them public, or an `out` parameter), ambiguous (two public constructors with the most parameters, or two `Bind` of one service) or circular; the message names the constructor that asks for it and the chain that led there |
 | `COMP0002` | a composition leaves the local variable of the method that created it |
