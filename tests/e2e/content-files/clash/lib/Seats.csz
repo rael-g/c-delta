@@ -1,0 +1,1 @@
+namespace Crowd; public static class Seats { public static int Count() => 1; }

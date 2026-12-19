@@ -203,7 +203,9 @@ as MSBuild does. The content items of a dependency, a package's `contentFiles` w
 included, are copied as well, so an asset travels with the library that reads it. In a library's
 prefix they go under `share/<PackageName>/`. Two items copied to one path with different contents
 are `CD0001`. `PreserveNewest` copies a file whose size or time differs from the copy, `Always`
-every time, and `cdc publish` takes them into its archive.
+every time, and `cdc publish` takes them into its archive. An item outside the project directory
+is copied under its file name when it has no `Link`, and an item whose file does not exist is
+`CD0001`.
 
 ### Prefixes
 

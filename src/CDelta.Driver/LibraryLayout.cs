@@ -21,6 +21,8 @@ public sealed record LibraryLayout(
 
     public string IncludeDirectory => Path.Combine(Prefix, "include");
 
+    public string ShareDirectory => Path.Combine(Prefix, "share");
+
     public string LibraryDirectory => Path.Combine(Prefix, "lib");
 
     public string Header => Path.Combine(IncludeDirectory, PackageName + ".h");

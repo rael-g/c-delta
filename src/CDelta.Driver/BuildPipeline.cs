@@ -588,6 +588,12 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
         }
 
         SharedLibraries.Copy(copied, Path.GetDirectoryName(Path.GetFullPath(output))!);
+        string outputDirectory = Path.GetDirectoryName(Path.GetFullPath(output))!;
+        if (!ContentFiles.Copy(Declared(plan).SelectMany(owner => owner.Content ?? []), file => layout is null ? Path.Combine(outputDirectory, file.Path) : Path.Combine(layout.ShareDirectory, file.Owner, file.Path), diagnostics))
+        {
+            return null;
+        }
+
         WriteFormatters(generated.Formatters, Path.GetDirectoryName(Path.GetFullPath(output))!, packageName);
 
         if (headerPath is not null)

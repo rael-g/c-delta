@@ -1,0 +1,18 @@
+<Project>
+
+  <Import Project="../../../../../sdk/CDelta.Sdk/Sdk/Sdk.props" />
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <CSource Include="../../app/main.c" />
+    <Content Include="../../app/assets/data.txt" Link="assets/data.txt" CopyToOutputDirectory="PreserveNewest" />
+    <ProjectReference Include="../lib/crowd.csproj" />
+  </ItemGroup>
+
+  <Import Project="../../../../../sdk/CDelta.Sdk/Sdk/Sdk.targets" />
+
+</Project>

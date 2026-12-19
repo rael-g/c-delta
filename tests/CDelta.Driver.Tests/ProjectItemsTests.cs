@@ -23,6 +23,8 @@ public sealed class ProjectItemsTests
         ("PkgConfigPath", []),
         ("CConfigHeader", ["Style", "Header", "Values"]),
         ("BuildOption", ["Value", "Type"]),
+        ("Content", ["CopyToOutputDirectory", "Link"]),
+        ("None", ["CopyToOutputDirectory", "Link"]),
     ];
 
     [Theory]

@@ -52,7 +52,8 @@ public sealed record ProjectPlan(
     string? ArtifactsPath = null,
     string? CacheDirectory = null,
     IReadOnlyList<(string Name, string Linkage)>? NativeLinkages = null,
-    string? DebugSymbols = null)
+    string? DebugSymbols = null,
+    IReadOnlyList<ContentFile>? Content = null)
 {
     public string Directory => System.IO.Path.GetDirectoryName(ProjectPath)!;
 }

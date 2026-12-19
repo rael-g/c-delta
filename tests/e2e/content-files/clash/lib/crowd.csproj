@@ -1,0 +1,16 @@
+<Project>
+
+  <Import Project="../../../../../sdk/CDelta.Sdk/Sdk/Sdk.props" />
+
+  <PropertyGroup>
+    <OutputType>Library</OutputType>
+    <LibraryKind>Static</LibraryKind>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Content Include="other.txt" Link="assets/data.txt" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <Import Project="../../../../../sdk/CDelta.Sdk/Sdk/Sdk.targets" />
+
+</Project>

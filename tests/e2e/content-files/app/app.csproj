@@ -1,0 +1,21 @@
+<Project>
+
+  <Import Project="../../../../sdk/CDelta.Sdk/Sdk/Sdk.props" />
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <CSource Include="main.c" />
+    <Content Include="assets/data.txt" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="notes/readme.txt" Link="docs/readme.txt" CopyToOutputDirectory="Always" />
+    <None Include="notes/ignored.txt" />
+    <Content Include="notes/never.txt" CopyToOutputDirectory="Never" />
+    <ProjectReference Include="../lib/shelf.csproj" />
+  </ItemGroup>
+
+  <Import Project="../../../../sdk/CDelta.Sdk/Sdk/Sdk.targets" />
+
+</Project>

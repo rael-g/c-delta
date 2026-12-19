@@ -11,7 +11,10 @@ public static class ProjectLoader
     public const string SourceKey = "source:";
     public const string PackageKey = "package:";
     public const string NativeKey = "native:";
-    private const string Items = "Compile,CSource,CppSource,AsmSource,CIncludeDir,CDefine,NativeLibrary,NativeLibraryDir,BuildOption,ProjectReference,SourceReference,PkgConfigPath,CConfigHeader,CHeader,PackageReference,CDeltaPackage,CDeltaInput,CAnnotations,CProjection";
+    private const string AlwaysMode = "Always";
+    private const string PreserveNewestMode = "PreserveNewest";
+    private const string ParentPrefix = "..";
+    private const string Items = "Compile,CSource,CppSource,AsmSource,CIncludeDir,CDefine,NativeLibrary,NativeLibraryDir,BuildOption,ProjectReference,SourceReference,PkgConfigPath,CConfigHeader,CHeader,PackageReference,CDeltaPackage,CDeltaInput,CAnnotations,CProjection,Content,None";
 
     public static ProjectPlan? Load(IProcessRunner runner, string projectPath, DiagnosticBag diagnostics, string? configuration = null, IReadOnlyDictionary<string, string>? globalProperties = null)
     {
@@ -100,7 +103,29 @@ public static class ProjectLoader
             WarningsAsErrors: Ids(Property(properties, "WarningsAsErrors")),
             ArtifactsPath: string.Equals(Property(properties, "UseArtifactsOutput"), "true", StringComparison.OrdinalIgnoreCase) && Property(properties, "ArtifactsPath") is { } artifacts ? Path.GetFullPath(artifacts, directory) : null,
             CacheDirectory: Property(properties, "CDeltaCacheDir") is { } cache ? Path.GetFullPath(cache, directory) : null,
-            NativeLinkages: [.. Entries(items, "NativeLibrary").Select(e => (Identity(e), Metadata(e, "Linkage") ?? string.Empty))]);
+            NativeLinkages: [.. Entries(items, "NativeLibrary").Select(e => (Identity(e), Metadata(e, "Linkage") ?? string.Empty))],
+            Content: [.. ContentItems(items, directory, name)]);
+    }
+
+    private static IEnumerable<ContentFile> ContentItems(JsonElement items, string directory, string owner) =>
+        Entries(items, "Content").Concat(Entries(items, "None"))
+            .Where(e => CopyMode(e) is not null)
+            .Select(e => new ContentFile(owner, Full(e, directory), ContentPath(e, directory), CopyMode(e) == AlwaysMode));
+
+    private static string? CopyMode(JsonElement entry) =>
+        Metadata(entry, "CopyToOutputDirectory") is { } mode
+            ? new[] { AlwaysMode, PreserveNewestMode }.FirstOrDefault(known => string.Equals(known, mode, StringComparison.OrdinalIgnoreCase))
+            : null;
+
+    private static string ContentPath(JsonElement entry, string directory)
+    {
+        if (Set(entry, "Link") is { } link)
+        {
+            return link;
+        }
+
+        string relative = Path.GetRelativePath(directory, Full(entry, directory));
+        return relative.StartsWith(ParentPrefix, StringComparison.Ordinal) || Path.IsPathRooted(relative) ? Path.GetFileName(relative) : relative;
     }
 
     private static bool IsTest(JsonElement entry) => string.Equals(Metadata(entry, "Test"), "true", StringComparison.OrdinalIgnoreCase);

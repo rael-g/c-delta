@@ -94,6 +94,8 @@ check on every real build.
 | `sdk-pack` | `dotnet pack` and a consumer of the packages, through `PackageReference` and through a `ProjectReference` packed as a dependency |
 | `sdk-embed` | a package carries the files its sources embed |
 | `sdk-rejected` | a package that is not CΔ and an item outside the project directory are `CD0001` |
+| `content-files` | content items copied next to an executable, from a project reference, into a library's `share/`, in a `cdc publish` archive, with a conflict as `CD0001` and the copy rules of `PreserveNewest` and `Always` |
+| `sdk-content` | a NuGet package's `contentFiles` with `copyToOutput` copied next to the output |
 | `sdk-defines` | the conditional symbols of a target through MSBuild |
 | `roslyn` | a C program opens a session of `cdelta-roslyn` on each conformance source, changes a document, and compares the diagnostics and the IR with the managed frontend's; hosted level only |
 | `ide` | a design-time build produces the import stubs and the hooks' sources, and `cdc lsp` publishes the CΔ diagnostics of a source with errors and updates them after an edit |
