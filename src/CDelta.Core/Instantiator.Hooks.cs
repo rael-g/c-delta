@@ -105,7 +105,7 @@ public sealed partial class Instantiator
                 continue;
             }
 
-            foreach (ReflectedMethod method in ((IComptimeHost)this).MethodsOf(new StructId(node.A)))
+            foreach (ReflectedMethod method in ((IComptimeHost)this).MethodsOf(new StructId(node.A)).Concat(((IComptimeHost)this).ConstructorsOf(new StructId(node.A))))
             {
                 reflected.Append(method.Name).Append(' ').Append(method.IsStatic).Append(' ').Append(IrPrinter.TypeText(_destination, method.Return))
                     .Append(' ').Append(method.Span.File.Index).Append(':').Append(method.Span.Line).Append(':').Append(method.Span.Column);

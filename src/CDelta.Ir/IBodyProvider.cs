@@ -14,6 +14,8 @@ public interface IBodyProvider
 
     ImmutableArray<FunctionId> GenericMethods(StructId structure) => [];
 
+    ImmutableArray<FunctionId> Constructors(StructId structure) => [];
+
     ImmutableArray<FunctionId> GenericMethods(InterfaceId contract) => [];
 
     bool HasErrors(FunctionId function) => false;

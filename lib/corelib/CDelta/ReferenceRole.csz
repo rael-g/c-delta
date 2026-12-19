@@ -1,0 +1,22 @@
+namespace CDelta;
+
+/// <summary>What a use of a type is.</summary>
+public enum ReferenceRole
+{
+    /// <summary>Any use not named below.</summary>
+    Other,
+    /// <summary>The declaration of the type itself.</summary>
+    Declaration,
+    /// <summary>A <c>new T(...)</c> expression.</summary>
+    Creation,
+    /// <summary>The written type of a local variable.</summary>
+    LocalType,
+    /// <summary>The type of a parameter.</summary>
+    ParameterType,
+    /// <summary>The type of a field or a property.</summary>
+    FieldType,
+    /// <summary>The return type of a method, delegate or indexer.</summary>
+    ReturnType,
+    /// <summary>A type argument of a generic type or method, written or inferred.</summary>
+    TypeArgument,
+}

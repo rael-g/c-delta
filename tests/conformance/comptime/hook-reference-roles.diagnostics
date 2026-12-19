@@ -1,0 +1,16 @@
+hook-reference-roles.csz(1,8): RoleDeclaration
+hook-reference-roles.csz(21,33): RoleParameterType
+hook-reference-roles.csz(31,12): RoleFieldType
+hook-reference-roles.csz(32,16): RoleTypeArgument
+hook-reference-roles.csz(34,12): RoleReturnType
+hook-reference-roles.csz(34,26): RoleParameterType
+hook-reference-roles.csz(34,48): RoleParameterType
+hook-reference-roles.csz(36,9): RoleLocalType
+hook-reference-roles.csz(39,21): RoleCreation
+hook-reference-roles.csz(40,34): RoleTypeArgument
+hook-reference-roles.csz(41,28): RoleTypeArgument
+hook-reference-roles.csz(42,15): RoleTypeArgument
+hook-reference-roles.csz(43,24): RoleLocalType
+hook-reference-roles.csz(45,30): RoleOther
+hook-reference-roles.csz(47,15): MethodOther
+hook-reference-roles.csz(48,15): MethodOther

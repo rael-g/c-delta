@@ -8,11 +8,13 @@ public sealed partial class Instantiator
 {
     private const string ThunkSuffix = "/thunk";
     private const string ContextName = "ctx";
+    private const string ConstructorName = ".ctor";
     private const string UnboundMethod = "the signature of the method does not match the delegate";
 
     private readonly Dictionary<StructId, List<(FunctionId Source, ReflectedMethod Method)>> _methods = [];
     private readonly Dictionary<InterfaceId, List<ReflectedMethod>> _interfaceMethods = [];
     private readonly Dictionary<TypeId, List<ReflectedMethod>> _genericMethods = [];
+    private readonly Dictionary<StructId, List<ReflectedMethod>> _constructors = [];
     private readonly Dictionary<string, FunctionId> _bound = [];
     private readonly List<(FunctionId Source, IReadOnlyList<TypeId> Arguments)> _implementing = [];
     private readonly HashSet<SourceSpan> _unbound = [];
@@ -110,6 +112,26 @@ public sealed partial class Instantiator
         }
 
         _genericMethods.Add(type, known);
+        return known;
+    }
+
+    IReadOnlyList<ReflectedMethod> IComptimeHost.ConstructorsOf(StructId structure)
+    {
+        _reflections++;
+        if (_constructors.TryGetValue(structure, out List<ReflectedMethod>? known))
+        {
+            return known;
+        }
+
+        known = [];
+        if (_remap.Origin(structure) is { } origin)
+        {
+            IReadOnlyList<TypeId> arguments = ((IComptimeHost)this).TypeArgumentsOf(structure);
+            TypeId built = _builder.StructType(structure);
+            known.AddRange(_provider.Constructors(origin).Select(constructor => Reflect(constructor, arguments) with { Name = ConstructorName, Return = built }));
+        }
+
+        _constructors.Add(structure, known);
         return known;
     }
 

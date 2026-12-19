@@ -1,0 +1,104 @@
+struct Marked
+{
+    public int Value;
+}
+
+struct Box<T>
+{
+    public T Item;
+}
+
+static class Items
+{
+    public static T Echo<T>(T value) => value;
+
+    public static T Make<T>() => default;
+
+    public static void Pass<T>(ref T value)
+    {
+    }
+
+    public static void Fill(out Marked value)
+    {
+        value = default;
+    }
+
+    public static int Touch(int value) => value;
+}
+
+struct Holder
+{
+    public Marked Field;
+    public Box<Marked> Boxed;
+
+    public Marked Return(Marked parameter, ref Marked reference)
+    {
+        Marked local = parameter;
+        var inferred = local;
+        local.Value = 1;
+        Field = new Marked();
+        var written = Items.Make<Marked>();
+        var echoed = Items.Echo(local);
+        Items.Pass(ref echoed);
+        Items.Fill(out Marked filled);
+        Boxed.Item = filled;
+        Boxed.Item = default(Marked);
+        reference = written;
+        Items.Touch(1);
+        Items.Touch(2);
+        local = inferred;
+        return local;
+    }
+}
+
+static class Program
+{
+    static bool Is(ReadOnlySpan<byte> name, ReadOnlySpan<byte> text)
+    {
+        if (name.Length != text.Length) return false;
+        for (int i = 0; i < text.Length; i++)
+        {
+            if (name[i] != text[i]) return false;
+        }
+
+        return true;
+    }
+
+    static ReadOnlySpan<byte> IdOf(ReferenceRole role)
+    {
+        if (role == ReferenceRole.Declaration) return "RoleDeclaration"u8;
+        if (role == ReferenceRole.Creation) return "RoleCreation"u8;
+        if (role == ReferenceRole.LocalType) return "RoleLocalType"u8;
+        if (role == ReferenceRole.ParameterType) return "RoleParameterType"u8;
+        if (role == ReferenceRole.FieldType) return "RoleFieldType"u8;
+        if (role == ReferenceRole.ReturnType) return "RoleReturnType"u8;
+        if (role == ReferenceRole.TypeArgument) return "RoleTypeArgument"u8;
+        return "RoleOther"u8;
+    }
+
+    [CompilationHook]
+    static void Check(Compilation compilation, DiagnosticOutput diagnostics)
+    {
+        foreach (var type in compilation.Types)
+        {
+            if (Is(type.Name, "Marked"u8))
+            {
+                foreach (var use in compilation.References(type))
+                    diagnostics.Report(IdOf(use.Role), Severity.Error, use.Location, "use"u8);
+            }
+
+            if (!Is(type.Name, "Items"u8)) continue;
+            foreach (var method in type.Methods)
+            {
+                if (!Is(method.Name, "Touch"u8)) continue;
+                foreach (var use in compilation.References(method))
+                {
+                    var id = use.Role == ReferenceRole.Other ? "MethodOther"u8 : "MethodWrongRole"u8;
+                    diagnostics.Report(id, Severity.Error, use.Location, "use"u8);
+                }
+            }
+        }
+    }
+
+    static int Main() => 0;
+}

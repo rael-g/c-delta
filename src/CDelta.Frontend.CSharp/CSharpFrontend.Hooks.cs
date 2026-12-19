@@ -151,27 +151,114 @@ public sealed partial class CSharpFrontend
         foreach (SyntaxTree tree in _compilation.SyntaxTrees.Where(tree => _sourceIds.ContainsKey(tree.FilePath)).OrderBy(tree => _sourceIds[tree.FilePath].Index))
         {
             SemanticModel model = ModelOf(tree);
-            foreach (SimpleNameSyntax name in tree.GetRoot().DescendantNodes().OfType<SimpleNameSyntax>().Where(name => name is not IdentifierNameSyntax { IsVar: true }))
+            var inTree = new List<(int Position, Reference Reference)>();
+            foreach (SyntaxNode node in tree.GetRoot().DescendantNodes())
             {
-                ISymbol? used = model.GetSymbolInfo(name).Symbol;
-                if (used is IMethodSymbol { ReducedFrom: { } extended })
+                switch (node)
                 {
-                    used = extended;
-                }
-
-                if (!SymbolEqualityComparer.Default.Equals(used?.OriginalDefinition, target))
-                {
-                    continue;
-                }
-
-                if (name.Ancestors().OfType<BaseTypeDeclarationSyntax>().FirstOrDefault() is { } holder
-                    && model.GetDeclaredSymbol(holder) is { } within && _declarations.TryGetValue(within, out TypeId type))
-                {
-                    found.Add(new Reference(type, SpanOf(name.GetLocation())));
+                    case IdentifierNameSyntax { IsVar: true }:
+                        break;
+                    case SimpleNameSyntax name when Matches(model.GetSymbolInfo(name).Symbol, target):
+                        Add(inTree, model, name, name.GetLocation(), target is INamedTypeSymbol ? RoleOf(name) : ReferenceRole.Other);
+                        break;
+                    case BaseTypeDeclarationSyntax declaration when target is INamedTypeSymbol && SymbolEqualityComparer.Default.Equals(model.GetDeclaredSymbol(declaration), target):
+                        Add(inTree, model, declaration, declaration.Identifier.GetLocation(), ReferenceRole.Declaration);
+                        break;
+                    case InvocationExpressionSyntax invocation when target is INamedTypeSymbol && InfersTypeArgument(model, invocation, target):
+                        Add(inTree, model, invocation, NameOf(invocation.Expression).GetLocation(), ReferenceRole.TypeArgument);
+                        break;
                 }
             }
+
+            found.AddRange(inTree.OrderBy(entry => entry.Position).Select(entry => entry.Reference));
         }
 
         return found.ToImmutable();
     }
+
+    private void Add(List<(int Position, Reference Reference)> found, SemanticModel model, SyntaxNode at, Location location, ReferenceRole role)
+    {
+        BaseTypeDeclarationSyntax? holder = at as BaseTypeDeclarationSyntax ?? at.Ancestors().OfType<BaseTypeDeclarationSyntax>().FirstOrDefault();
+        if (holder is not null && model.GetDeclaredSymbol(holder) is { } within && _declarations.TryGetValue(within, out TypeId type))
+        {
+            found.Add((location.SourceSpan.Start, new Reference(type, SpanOf(location), role)));
+        }
+    }
+
+    private static bool Matches(ISymbol? used, ISymbol target)
+    {
+        if (used is IMethodSymbol { ReducedFrom: { } extended })
+        {
+            used = extended;
+        }
+
+        return SymbolEqualityComparer.Default.Equals(used?.OriginalDefinition, target);
+    }
+
+    private static SimpleNameSyntax NameOf(ExpressionSyntax callee) => callee switch
+    {
+        MemberAccessExpressionSyntax access => access.Name,
+        MemberBindingExpressionSyntax binding => binding.Name,
+        SimpleNameSyntax simple => simple,
+        _ => throw new UnsupportedConstructException("a call through this expression has no name", callee.GetLocation()),
+    };
+
+    private static bool InfersTypeArgument(SemanticModel model, InvocationExpressionSyntax invocation, ISymbol target)
+    {
+        if (model.GetSymbolInfo(invocation).Symbol is not IMethodSymbol { IsGenericMethod: true } method
+            || invocation.Expression is not (MemberAccessExpressionSyntax or MemberBindingExpressionSyntax or SimpleNameSyntax)
+            || NameOf(invocation.Expression) is GenericNameSyntax)
+        {
+            return false;
+        }
+
+        return method.TypeArguments.Any(argument => Mentions(argument, target));
+    }
+
+    private static bool Mentions(ITypeSymbol type, ISymbol target) =>
+        SymbolEqualityComparer.Default.Equals(type.OriginalDefinition, target)
+        || type switch
+        {
+            INamedTypeSymbol named => named.TypeArguments.Any(argument => Mentions(argument, target)),
+            IArrayTypeSymbol array => Mentions(array.ElementType, target),
+            IPointerTypeSymbol pointer => Mentions(pointer.PointedAtType, target),
+            _ => false,
+        };
+
+    private static ReferenceRole RoleOf(SimpleNameSyntax name)
+    {
+        SyntaxNode node = name;
+        while (node.Parent is { } parent && IsPartOfTypeSyntax(parent, node))
+        {
+            node = parent;
+        }
+
+        return node.Parent switch
+        {
+            TypeArgumentListSyntax => ReferenceRole.TypeArgument,
+            ObjectCreationExpressionSyntax creation when creation.Type == node => ReferenceRole.Creation,
+            ParameterSyntax parameter when parameter.Type == node => ReferenceRole.ParameterType,
+            VariableDeclarationSyntax { Parent: FieldDeclarationSyntax or EventFieldDeclarationSyntax } declaration when declaration.Type == node => ReferenceRole.FieldType,
+            VariableDeclarationSyntax declaration when declaration.Type == node => ReferenceRole.LocalType,
+            DeclarationExpressionSyntax declaration when declaration.Type == node => ReferenceRole.LocalType,
+            ForEachStatementSyntax loop when loop.Type == node => ReferenceRole.LocalType,
+            PropertyDeclarationSyntax property when property.Type == node => ReferenceRole.FieldType,
+            IndexerDeclarationSyntax indexer when indexer.Type == node => ReferenceRole.ReturnType,
+            MethodDeclarationSyntax method when method.ReturnType == node => ReferenceRole.ReturnType,
+            LocalFunctionStatementSyntax local when local.ReturnType == node => ReferenceRole.ReturnType,
+            DelegateDeclarationSyntax declaration when declaration.ReturnType == node => ReferenceRole.ReturnType,
+            OperatorDeclarationSyntax declaration when declaration.ReturnType == node => ReferenceRole.ReturnType,
+            ConversionOperatorDeclarationSyntax declaration when declaration.Type == node => ReferenceRole.ReturnType,
+            _ => ReferenceRole.Other,
+        };
+    }
+
+    private static bool IsPartOfTypeSyntax(SyntaxNode parent, SyntaxNode node) => parent switch
+    {
+        QualifiedNameSyntax qualified => qualified.Right == node,
+        AliasQualifiedNameSyntax alias => alias.Name == node,
+        NullableTypeSyntax or PointerTypeSyntax or RefTypeSyntax or ScopedTypeSyntax => true,
+        ArrayTypeSyntax array => array.ElementType == node,
+        _ => false,
+    };
 }

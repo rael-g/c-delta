@@ -281,6 +281,11 @@ public sealed partial class CSharpFrontend : IBodyProvider
 
     public ImmutableArray<FunctionId> GenericMethods(StructId structure) => DeclaredMethods(_types.SymbolOf(structure), true, true);
 
+    public ImmutableArray<FunctionId> Constructors(StructId structure) =>
+        _types.SymbolOf(structure) is { } type && type.Locations.Any(location => location.IsInSource)
+            ? [.. type.InstanceConstructors.Where(constructor => !constructor.IsImplicitlyDeclared).Select(constructor => Declare(constructor, []))]
+            : [];
+
     public ImmutableArray<FunctionId> GenericMethods(InterfaceId contract) => DeclaredMethods(_types.SymbolOf(contract), true, false);
 
     private ImmutableArray<FunctionId> DeclaredMethods(INamedTypeSymbol? type, bool generic, bool explicitImplementations)

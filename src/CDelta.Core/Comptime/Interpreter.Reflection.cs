@@ -93,6 +93,8 @@ internal sealed partial class Interpreter
                 return Described(result, MethodsOf(type, result));
             case IrTyper.TypeInfoGenericMethodsIntrinsic:
                 return Described(result, MethodItems(type, result, _host.GenericMethodsOf(type).Select(method => (UnboundIndex, method))));
+            case IrTyper.TypeInfoConstructorsIntrinsic:
+                return Described(result, MethodItems(type, result, ConstructorsOf(node).Select(method => (UnboundIndex, method))));
             case IrTyper.TypeInfoInvokeIntrinsic:
                 return InvokeOf(type, node, result, span);
             case IrTyper.TypeInfoInterfacesIntrinsic:
@@ -230,6 +232,9 @@ internal sealed partial class Interpreter
         IdRange attributes = _module.Enums[node.A].Attributes;
         return Enumerable.Range(attributes.Start, attributes.Count).Any(index => _module.Text(_module.Attributes[index].Name) == IrTypes.FlagsAttribute);
     }
+
+    private IReadOnlyList<ReflectedMethod> ConstructorsOf(TypeNode node) =>
+        node.Kind == TypeKind.Struct ? _host.ConstructorsOf(new StructId(node.A)) : [];
 
     private List<Dictionary<string, Value>> MethodsOf(TypeId type, TypeId slice)
     {

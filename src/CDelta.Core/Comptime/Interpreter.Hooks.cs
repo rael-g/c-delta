@@ -13,6 +13,8 @@ internal sealed partial class Interpreter
     private const string ColumnMember = "Column";
     private const string LocationMember = "Location";
     private const string WithinMember = "Within";
+    private const string RoleMember = "Role";
+    private const int RoleSize = 4;
     private const string ContentsMember = "Contents";
     private const string TypesMember = "Types";
     private const string InputsMember = "Inputs";
@@ -112,6 +114,7 @@ internal sealed partial class Interpreter
             {
                 [WithinMember] = DescribedHandle(reference.Within.Index),
                 [LocationMember] = Location(location, reference.Span),
+                [RoleMember] = Scalars.Encode((int)reference.Role, RoleSize),
             }),
         ]);
     }

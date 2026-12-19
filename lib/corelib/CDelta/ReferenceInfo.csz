@@ -8,4 +8,7 @@ public readonly struct ReferenceInfo
 
     /// <summary>Where the reference is written.</summary>
     public readonly SourceLocation Location;
+
+    /// <summary>What the use is.</summary>
+    public readonly ReferenceRole Role;
 }

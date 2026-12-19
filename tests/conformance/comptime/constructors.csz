@@ -1,0 +1,76 @@
+using CDelta;
+
+struct Plain
+{
+    public int Number;
+}
+
+struct Built
+{
+    public int Number;
+
+    private Built(long wide)
+    {
+        Number = (int)wide;
+    }
+
+    public Built()
+    {
+        Number = 1;
+    }
+
+    internal Built(int first, ref int second, in int third, out int fourth, Plain fifth)
+    {
+        Number = first;
+        fourth = second + third + fifth.Number;
+    }
+
+    public int Method() => Number;
+}
+
+static class Program
+{
+    static bool Is(ReadOnlySpan<byte> name, ReadOnlySpan<byte> text)
+    {
+        if (name.Length != text.Length) return false;
+        for (int i = 0; i < text.Length; i++)
+        {
+            if (name[i] != text[i]) return false;
+        }
+
+        return true;
+    }
+
+    static int Describe()
+    {
+        if (TypeInfo.Of<Plain>().Constructors.Length != 0) return -1;
+
+        var built = TypeInfo.Of<Built>();
+        if (built.Methods.Length != 1) return -2;
+        var constructors = built.Constructors;
+        if (constructors.Length != 3) return -3;
+        for (int i = 0; i < constructors.Length; i++)
+        {
+            if (!Is(constructors[i].Name, ".ctor"u8)) return -4;
+            if (constructors[i].IsStatic) return -5;
+            if (constructors[i].ReturnType != built) return -6;
+        }
+
+        var wide = constructors[0].Parameters;
+        if (wide.Length != 1 || wide[0].Type != TypeInfo.Of<long>() || !Is(wide[0].Name, "wide"u8)) return -7;
+        if (constructors[1].Parameters.Length != 0) return -8;
+        var many = constructors[2].Parameters;
+        if (many.Length != 5) return -9;
+        if (many[0].Passing != Passing.Value || many[0].Type != TypeInfo.Of<int>()) return -10;
+        if (many[1].Passing != Passing.Ref || many[1].Type != TypeInfo.Of<int>()) return -11;
+        if (many[2].Passing != Passing.In) return -12;
+        if (many[3].Passing != Passing.Out) return -13;
+        if (many[4].Passing != Passing.Value || many[4].Type != TypeInfo.Of<Plain>()) return -14;
+        if (!Is(many[4].Name, "fifth"u8)) return -15;
+        return 42;
+    }
+
+    public static readonly int Described = Describe();
+
+    static int Main() => Described;
+}

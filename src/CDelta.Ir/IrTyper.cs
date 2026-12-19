@@ -53,6 +53,7 @@ public static class IrTyper
     public const string TypeInfoAttributesIntrinsic = TypeInfoPrefix + "attributes";
     public const string TypeInfoMethodsIntrinsic = TypeInfoPrefix + "methods";
     public const string TypeInfoGenericMethodsIntrinsic = TypeInfoPrefix + "genericmethods";
+    public const string TypeInfoConstructorsIntrinsic = TypeInfoPrefix + "constructors";
     public const string TypeInfoInterfacesIntrinsic = TypeInfoPrefix + "interfaces";
     public const string TypeInfoInvokeIntrinsic = TypeInfoPrefix + "invoke";
     public const string TypeInfoFlagsIntrinsic = TypeInfoPrefix + "flags";
@@ -313,7 +314,7 @@ public static class IrTyper
                         return SliceOfStruct(module, EnumMemberInfoKey);
                     case TypeInfoAttributesIntrinsic:
                         return SliceOfStruct(module, AttributeInfoKey);
-                    case TypeInfoMethodsIntrinsic or TypeInfoGenericMethodsIntrinsic or TypeInfoImplementationIntrinsic:
+                    case TypeInfoMethodsIntrinsic or TypeInfoGenericMethodsIntrinsic or TypeInfoConstructorsIntrinsic or TypeInfoImplementationIntrinsic:
                         return SliceOfStruct(module, MethodInfoKey);
                     case TypeInfoInvokeIntrinsic:
                         return module.StructsByKey.TryGetValue(MethodInfoKey, out StructId methodInfo) ? new ModuleBuilder(module).StructType(methodInfo) : TypeId.None;

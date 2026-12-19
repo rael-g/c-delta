@@ -32,6 +32,14 @@ CDelta.Passing.In = 2
 CDelta.Passing.Out = 3
 CDelta.Passing.Ref = 1
 CDelta.Passing.Value = 0
+CDelta.ReferenceRole.Creation = 2
+CDelta.ReferenceRole.Declaration = 1
+CDelta.ReferenceRole.FieldType = 5
+CDelta.ReferenceRole.LocalType = 3
+CDelta.ReferenceRole.Other = 0
+CDelta.ReferenceRole.ParameterType = 4
+CDelta.ReferenceRole.ReturnType = 6
+CDelta.ReferenceRole.TypeArgument = 7
 CDelta.Result<System.Span<byte>> CDelta.IAllocator.Alloc(nuint size, nuint alignment)
 CDelta.Result<System.Span<byte>> CDelta.IAllocator.Resize(System.Span<byte> memory, nuint size, nuint alignment)
 CDelta.Severity.Error = 2
@@ -400,6 +408,7 @@ public enum CDelta.Endian
 public enum CDelta.InterruptKind
 public enum CDelta.Os
 public enum CDelta.Passing
+public enum CDelta.ReferenceRole
 public enum CDelta.Severity
 public enum CDelta.TypeKind
 public enum System.AttributeTargets
@@ -445,6 +454,7 @@ public nuint System.Runtime.InteropServices.CULong.Value { get; }
 public object
 public object.Object()
 public readonly CDelta.Passing CDelta.ParameterInfo.Passing
+public readonly CDelta.ReferenceRole CDelta.ReferenceInfo.Role
 public readonly CDelta.SourceLocation CDelta.FieldInfo.Location
 public readonly CDelta.SourceLocation CDelta.MethodInfo.Location
 public readonly CDelta.SourceLocation CDelta.ReferenceInfo.Location
@@ -466,6 +476,7 @@ public readonly System.ReadOnlySpan<CDelta.AttributeInfo> CDelta.TypeInfo.Attrib
 public readonly System.ReadOnlySpan<CDelta.EnumMemberInfo> CDelta.TypeInfo.Members
 public readonly System.ReadOnlySpan<CDelta.FieldInfo> CDelta.TypeInfo.Fields
 public readonly System.ReadOnlySpan<CDelta.InputInfo> CDelta.Compilation.Inputs
+public readonly System.ReadOnlySpan<CDelta.MethodInfo> CDelta.TypeInfo.Constructors
 public readonly System.ReadOnlySpan<CDelta.MethodInfo> CDelta.TypeInfo.GenericMethods
 public readonly System.ReadOnlySpan<CDelta.MethodInfo> CDelta.TypeInfo.Methods
 public readonly System.ReadOnlySpan<CDelta.ParameterInfo> CDelta.MethodInfo.Parameters
