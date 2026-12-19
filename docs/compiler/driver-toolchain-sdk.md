@@ -299,7 +299,9 @@ Nothing is downloaded without that command.
 path, so CMake compiles with the C compiler `cdc` uses and the libraries it builds link with the
 output. The file depends only on the toolchain, its version and the target, so it lives in
 `<cache>/toolchains/<id>/`, `<id>` being the first 16 hexadecimal digits of the SHA-256 of the
-three, and a path written once stays valid. It sets:
+three, and a path written once names the same file whenever it is written again. Like every entry of
+the user's cache it is deleted after 30 days unread (D319); a provider writes it on each build, and a
+CMake build directory configured by hand runs `cdc toolchain --cmake` again to have it back. It sets:
 
 | Variable | Value |
 |---|---|
