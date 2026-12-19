@@ -335,8 +335,8 @@ written `_xHH`, as the C names of the backend are, so two names never give the s
 | `CIncludeDir` | | include directories for imports and C sources, also of dependents ([resolution](#resolution)) |
 | `CHeader` | | the public headers of a library, installed in `include/` of its prefix under their path relative to the `CIncludeDir` that holds them, else by file name; two headers installed under one path, the generated `<PackageName>.h` included, are `CD0001` |
 | `CDefine` | `Value` | macros for imports and C sources, also of dependents |
-| `NativeLibrary` | `Linkage` ([below](#linkage)), `PkgConfig` | libraries compiled elsewhere; with `PkgConfig="name"`, flags and paths come from `pkg-config` |
-| `SourceReference` | `Url` and `Hash`, or `Path`; `Linkage`; and for a C library `Sources`, `IncludeDirs`, `Defines`, `Recipe`, `PkgConfig` | a dependency given by its sources, [below](#source-references) |
+| `NativeLibrary` | `Linkage` ([below](#linkage)), `PkgConfig`, `Host` ([below](#host-references)) | libraries compiled elsewhere; with `PkgConfig="name"`, flags and paths come from `pkg-config` |
+| `SourceReference` | `Url` and `Hash`, or `Path`; `Linkage`; `Host`; and for a C library `Sources`, `IncludeDirs`, `Defines`, `Recipe`, `PkgConfig` | a dependency given by its sources, [below](#source-references) |
 | `PackageReference`, `ProjectReference` | `Linkage`, `Host` | as in MSBuild; `Linkage` chooses how the package's C is linked, and `Host` builds it for the host as a tool ([below](#host-references)) |
 | `PrebuiltLibrary` | `Url`, `Hash`, `Targets`, `Linkage`, `Optional` | a library compiled elsewhere for a target, [below](#prebuilt-libraries) |
 | `Content`, `None` | `CopyToOutputDirectory`, `Link` | files copied next to the output, [below](#content-files) |

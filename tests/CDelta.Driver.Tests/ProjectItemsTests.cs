@@ -1,9 +1,12 @@
+using CDelta.Tests;
 using CDelta.Toolchain;
 
 namespace CDelta.Driver.Tests;
 
 public sealed class ProjectItemsTests
 {
+    private const string ItemsHeading = "### Items";
+
     private static readonly (string Item, string[] Metadata)[] _documented =
     [
         ("Compile", []),
@@ -15,11 +18,11 @@ public sealed class ProjectItemsTests
         ("CAnnotations", []),
         ("CProjection", []),
         ("CDefine", ["Value"]),
-        ("NativeLibrary", ["Linkage", "PkgConfig"]),
+        ("NativeLibrary", ["Linkage", "PkgConfig", "Host"]),
         ("PrebuiltLibrary", ["Url", "Hash", "Targets", "Linkage", "Optional"]),
-        ("SourceReference", ["Url", "Hash", "Path", "Linkage", "Sources", "IncludeDirs", "Defines", "Recipe", "PkgConfig"]),
-        ("PackageReference", ["Linkage"]),
-        ("ProjectReference", ["Linkage"]),
+        ("SourceReference", ["Url", "Hash", "Path", "Linkage", "Sources", "IncludeDirs", "Defines", "Recipe", "PkgConfig", "Host"]),
+        ("PackageReference", ["Linkage", "Host"]),
+        ("ProjectReference", ["Linkage", "Host"]),
         ("NativeLibraryDir", []),
         ("PkgConfigPath", []),
         ("CConfigHeader", ["Style", "Header", "Values"]),
@@ -49,6 +52,25 @@ public sealed class ProjectItemsTests
         {
             Directory.Delete(directory, true);
         }
+    }
+
+    [Fact]
+    public void TheItemsTableNamesEveryMetadataOfEveryItem()
+    {
+        string[] rows =
+        [
+            .. File.ReadAllLines(Path.Combine(GoldenFile.RepositoryRoot(), "docs", "language", "modules-build.md"))
+                .SkipWhile(line => line != ItemsHeading)
+                .Skip(1)
+                .TakeWhile(line => !line.StartsWith("###", StringComparison.Ordinal))
+                .Where(line => line.StartsWith("| `", StringComparison.Ordinal)),
+        ];
+
+        Assert.All(_documented, item =>
+        {
+            string row = Assert.Single(rows, line => line.Split('|')[1].Contains("`" + item.Item + "`", StringComparison.Ordinal));
+            Assert.All(item.Metadata, name => Assert.Contains("`" + name + "`", row.Split('|')[2], StringComparison.Ordinal));
+        });
     }
 
     private static string Element(string item, string[] metadata, bool asAttributes) =>

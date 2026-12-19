@@ -118,7 +118,7 @@ been answered for each.
 `cdc deps` prints one line per dependency of the project, direct or transitive, in ordinal order of
 the name, with five fields separated by a tab: the name, the version (a package's version, or the
 first twelve hexadecimal digits of the content hash of a `SourceReference`, or `-`), the kind
-(`package`, `project`, `source`, `native` or `std`), the
+(`package`, `project`, `source`, `native`, `host` or `std`), the
 [linkage](../language/modules-build.md#linkage), and the reference that decided it, written `path(line)`: the item, nearest the root, whose version,
 hash or linkage the [resolution](../language/modules-build.md#resolution) kept. A dependency that
 NuGet unified names the `PackageReference` nearest the root that asked for it. `--json` prints an

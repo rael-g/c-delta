@@ -22,14 +22,51 @@ public static class PackageGraph
     private const string NoVersion = "-";
     private const char HashSeparator = '-';
     private const int VersionDigits = 12;
+    private const string HostKindName = "host";
+    private const string HostConfiguration = "Release";
 
     public static ProjectPlan? Load(IProcessRunner runner, string projectPath, DiagnosticBag diagnostics, string? target = null, string? configuration = null, IReadOnlyDictionary<string, string>? globalProperties = null) =>
-        Resolve(runner, projectPath, diagnostics, target, configuration, globalProperties, out _);
+        Resolve(runner, projectPath, diagnostics, target, configuration, globalProperties, [], out _);
 
     public static IReadOnlyList<ResolvedDependency>? Describe(IProcessRunner runner, string projectPath, DiagnosticBag diagnostics) =>
-        Resolve(runner, projectPath, diagnostics, null, null, null, out Selection? build) is { } root ? Rows(build!, root) : null;
+        Resolve(runner, projectPath, diagnostics, null, null, null, [], out Selection? build) is { } root ? WithHosts(Rows(build!, root), build!, root.PackageName) : null;
 
-    private static ProjectPlan? Resolve(IProcessRunner runner, string projectPath, DiagnosticBag diagnostics, string? target, string? configuration, IReadOnlyDictionary<string, string>? globalProperties, out Selection? selection)
+    private static List<ResolvedDependency> WithHosts(List<ResolvedDependency> rows, Selection build, string owner)
+    {
+        rows.AddRange(HostRows(build, [owner]));
+        rows.Sort(CompareRows);
+        return rows;
+    }
+
+    private static int CompareRows(ResolvedDependency left, ResolvedDependency right) =>
+        string.CompareOrdinal(left.Name, right.Name) is var byName and not 0 ? byName : string.CompareOrdinal(left.Kind, right.Kind);
+
+    private static IEnumerable<ResolvedDependency> HostRows(Selection build, IReadOnlyList<string> via)
+    {
+        foreach (HostGraph host in build.Hosts)
+        {
+            string name = host.Plan?.PackageName ?? host.Reference.Name;
+            string version = host.Reference.Kind == HostKind.Package && build.PackageVersions.TryGetValue(host.Reference.Name, out string? known) ? known : NoVersion;
+            IReadOnlyList<string> chain = [.. via, name];
+            yield return new ResolvedDependency(name, version, HostKindName, StaticLinkage, host.Origin, chain);
+            if (host.Graph is null || host.Plan is null)
+            {
+                continue;
+            }
+
+            foreach (ResolvedDependency row in Rows(host.Graph, host.Plan, false))
+            {
+                yield return row with { Kind = HostKindName, Via = [.. via, .. row.Via] };
+            }
+
+            foreach (ResolvedDependency nested in HostRows(host.Graph, chain))
+            {
+                yield return nested;
+            }
+        }
+    }
+
+    private static ProjectPlan? Resolve(IProcessRunner runner, string projectPath, DiagnosticBag diagnostics, string? target, string? configuration, IReadOnlyDictionary<string, string>? globalProperties, IReadOnlyList<string> hosting, out Selection? selection)
     {
         var build = new Selection { Target = target, Configuration = configuration, GlobalProperties = globalProperties, RootPath = Path.GetFullPath(projectPath) };
         var loaded = new Dictionary<string, ProjectPlan>(StringComparer.Ordinal);
@@ -64,7 +101,79 @@ public static class PackageGraph
             }
         }
 
-        return root with { Dependencies = ordered, TestPackages = [.. build.TestNames.Except(build.NormalNames, StringComparer.OrdinalIgnoreCase)] };
+        List<HostTool>? tools = Hosts(runner, root, build, [.. hosting, rootPath], diagnostics);
+        if (tools is null)
+        {
+            return null;
+        }
+
+        return root with { Dependencies = ordered, TestPackages = [.. build.TestNames.Except(build.NormalNames, StringComparer.OrdinalIgnoreCase)], HostTools = tools };
+    }
+
+    private static List<HostTool>? Hosts(IProcessRunner runner, ProjectPlan root, Selection build, IReadOnlyList<string> hosting, DiagnosticBag diagnostics)
+    {
+        var tools = new List<HostTool>();
+        foreach (HostReference reference in root.HostReferences ?? [])
+        {
+            (string item, Func<string, bool> include) = reference.Kind switch
+            {
+                HostKind.Project => (ProjectReferenceItem, (Func<string, bool>)(written => string.Equals(Path.GetFullPath(written.Replace('\\', '/'), root.Directory), reference.Path, StringComparison.Ordinal))),
+                HostKind.Package => (PackageReferenceItem, written => string.Equals(written, reference.Name, StringComparison.OrdinalIgnoreCase)),
+                HostKind.Source => (SourceReferenceItem, written => string.Equals(written, reference.Name, StringComparison.Ordinal)),
+                _ => (NativeLibraryItem, written => string.Equals(written, reference.Name, StringComparison.Ordinal)),
+            };
+            DependencyOrigin origin = build.Locate(root.ProjectPath, item, include);
+            string? path = reference.Kind switch
+            {
+                HostKind.Project => reference.Path,
+                HostKind.Package => build.CarriedPath(reference.Name),
+                HostKind.Source => HostSourceProject(runner, reference.Source!, root.ProjectPath, build, diagnostics),
+                _ => null,
+            };
+            if (diagnostics.HasError)
+            {
+                return null;
+            }
+
+            if (reference.Kind == HostKind.Package && path is null)
+            {
+                Report(diagnostics, root.ProjectPath, "the host package " + reference.Name + " is not a restored CΔ package");
+                return null;
+            }
+
+            if (path is null)
+            {
+                build.Hosts.Add(new HostGraph(reference, origin, null, null));
+                tools.Add(new HostTool(reference.Name, null));
+                continue;
+            }
+
+            if (hosting.Contains(path, StringComparer.Ordinal))
+            {
+                Report(diagnostics, root.ProjectPath, "the host references form a cycle through " + reference.Name);
+                return null;
+            }
+
+            if (Resolve(runner, path, diagnostics, HostTarget.Resolve(), HostConfiguration, null, hosting, out Selection? graph) is not { } plan)
+            {
+                return null;
+            }
+
+            build.Hosts.Add(new HostGraph(reference, origin, graph, plan));
+            tools.Add(new HostTool(plan.PackageName, plan));
+        }
+
+        return tools;
+    }
+
+    private static string? HostSourceProject(IProcessRunner runner, SourceReference reference, string referrer, Selection build, DiagnosticBag diagnostics)
+    {
+        if (SourceRoot(runner, reference, referrer, build, diagnostics) is not { } root)
+        {
+            return null;
+        }
+
+        return reference.Url is not null && Directory.GetFiles(root, "*.csproj") is [var project] ? project : null;
     }
 
     private static ProjectPlan? Visit(
@@ -294,7 +403,7 @@ public static class PackageGraph
         return true;
     }
 
-    private static List<ResolvedDependency> Rows(Selection build, ProjectPlan root)
+    private static List<ResolvedDependency> Rows(Selection build, ProjectPlan root, bool withStd = true)
     {
         string NameOf(string key) =>
             key.StartsWith(SourceKey, StringComparison.Ordinal) ? key[SourceKey.Length..]
@@ -313,12 +422,12 @@ public static class PackageGraph
                 [.. decision.Via.Select(NameOf)]));
         }
 
-        if (!LibraryLocator.IsStdProject(root.ProjectPath, Environment.GetEnvironmentVariable))
+        if (withStd && !LibraryLocator.IsStdProject(root.ProjectPath, Environment.GetEnvironmentVariable))
         {
             rows.Add(new ResolvedDependency(LibraryLocator.StdPackage, NoVersion, StdKind, StaticLinkage, new DependencyOrigin(root.ProjectPath, 0), [root.PackageName, LibraryLocator.StdPackage]));
         }
 
-        rows.Sort((left, right) => string.CompareOrdinal(left.Name, right.Name) is var byName and not 0 ? byName : string.CompareOrdinal(left.Kind, right.Kind));
+        rows.Sort(CompareRows);
         return rows;
     }
 
@@ -560,6 +669,8 @@ public static class PackageGraph
 
     private static bool IsSystem(SourceReference reference) => Is(reference.Linkage, SystemLinkage);
 
+    private sealed record HostGraph(HostReference Reference, DependencyOrigin Origin, Selection? Graph, ProjectPlan? Plan);
+
     private sealed record Found(string Kind, DependencyOrigin Item, IReadOnlyList<string> Via);
 
     private sealed record Decision(string Key, string Linkage, string? Hash, int Distance, Found Found)
@@ -585,6 +696,10 @@ public static class PackageGraph
 
         public Dictionary<string, Decision> Decisions { get; } = new(StringComparer.Ordinal);
 
+        public List<HostGraph> Hosts { get; } = [];
+
+        public string? CarriedPath(string package) => Packages.GetValueOrDefault(package);
+
         public Dictionary<string, Decision> Natives { get; } = new(StringComparer.Ordinal);
 
         public Dictionary<string, string> PackageVersions { get; } = new(StringComparer.OrdinalIgnoreCase);
@@ -606,7 +721,8 @@ public static class PackageGraph
 
         public void Carry(ProjectPlan root)
         {
-            if (root.PackageReferences is not { Count: > 0 } || root.AssetsFile is not { } assets || !File.Exists(assets))
+            bool names = root.PackageReferences is { Count: > 0 } || root.HostReferences?.Any(reference => reference.Kind == HostKind.Package) == true;
+            if (!names || root.AssetsFile is not { } assets || !File.Exists(assets))
             {
                 return;
             }

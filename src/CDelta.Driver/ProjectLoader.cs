@@ -54,7 +54,7 @@ public static class ProjectLoader
             [.. Entries(items, "CppSource").Select(e => (Full(e, directory), Metadata(e, "Flags") ?? string.Empty))],
             [.. Entries(items, "CIncludeDir").Select(e => Full(e, directory))],
             [.. Entries(items, "CDefine").Select(e => Metadata(e, "Value") is { Length: > 0 } value ? Identity(e) + "=" + value : Identity(e))],
-            [.. Entries(items, "NativeLibrary").Select(e => (Identity(e), string.Equals(Metadata(e, "Linkage"), "Static", StringComparison.OrdinalIgnoreCase), Metadata(e, "PkgConfig")))],
+            [.. Own(items, "NativeLibrary").Select(e => (Identity(e), string.Equals(Metadata(e, "Linkage"), "Static", StringComparison.OrdinalIgnoreCase), Metadata(e, "PkgConfig")))],
             [.. Entries(items, "NativeLibraryDir").Select(e => Full(e, directory))],
             [.. Entries(items, "AsmSource").Select(e => (Full(e, directory), Metadata(e, "Flags") ?? string.Empty))],
             Property(properties, "EntrySymbol"),
@@ -65,12 +65,12 @@ public static class ProjectLoader
             Property(properties, "Version") ?? "1.0.0",
             Entries(items, "BuildOption").ToDictionary(Identity, e => new BuildOption(Metadata(e, "Value") ?? string.Empty, Metadata(e, "Type") is { Length: > 0 } type ? type : null), StringComparer.Ordinal),
             string.Equals(Property(properties, "IsTestProject"), "true", StringComparison.OrdinalIgnoreCase),
-            [.. Entries(items, "ProjectReference").Select(e => (Full(e, directory), Metadata(e, "Linkage") ?? string.Empty))],
+            [.. Own(items, "ProjectReference").Select(e => (Full(e, directory), Metadata(e, "Linkage") ?? string.Empty))],
             AllocationPanics: Property(properties, "AllocationPanics"),
             TestRunner: Property(properties, "TestRunner"),
             StackTraces: Property(properties, "StackTraces"),
             DebugSymbols: Property(properties, "DebugSymbols"),
-            SourceReferences: [.. Entries(items, "SourceReference").Select(e => new SourceReference(
+            SourceReferences: [.. Own(items, "SourceReference").Select(e => new SourceReference(
                 Identity(e),
                 Set(e, "Url"),
                 Set(e, "Path") is { } vendored ? Path.GetFullPath(vendored, directory) : null,
@@ -84,7 +84,7 @@ public static class ProjectLoader
             PkgConfigPaths: [.. Entries(items, "PkgConfigPath").Select(e => Full(e, directory))],
             ConfigHeaders: [.. Entries(items, "CConfigHeader").Select(e => new ConfigHeader(Full(e, directory), Set(e, "Style"), Set(e, "Header"), Set(e, "Values")))],
             PkgConfig: Property(properties, "PkgConfig"),
-            PackageReferences: [.. Entries(items, "PackageReference").Select(e => (Identity(e), Metadata(e, "Linkage") ?? string.Empty))],
+            PackageReferences: [.. Own(items, "PackageReference").Select(e => (Identity(e), Metadata(e, "Linkage") ?? string.Empty))],
             CarriedPackages: [.. Entries(items, "CDeltaPackage").Select(e => Full(e, directory))],
             AssetsFile: Property(properties, "ProjectAssetsFile") is { } assets ? Path.GetFullPath(assets, directory) : null,
             LinkLibC: Property(properties, "LinkLibC"),
@@ -93,18 +93,19 @@ public static class ProjectLoader
             Projections: [.. Entries(items, "CProjection").Select(e => Full(e, directory))],
             TestReferences:
             [
-                .. Entries(items, "ProjectReference").Where(IsTest).Select(e => Full(e, directory)),
-                .. Entries(items, "SourceReference").Where(IsTest).Select(e => SourceKey + Identity(e)),
-                .. Entries(items, "PackageReference").Where(IsTest).Select(e => PackageKey + Identity(e)),
-                .. Entries(items, "NativeLibrary").Where(IsTest).Select(e => NativeKey + Identity(e)),
+                .. Own(items, "ProjectReference").Where(IsTest).Select(e => Full(e, directory)),
+                .. Own(items, "SourceReference").Where(IsTest).Select(e => SourceKey + Identity(e)),
+                .. Own(items, "PackageReference").Where(IsTest).Select(e => PackageKey + Identity(e)),
+                .. Own(items, "NativeLibrary").Where(IsTest).Select(e => NativeKey + Identity(e)),
             ],
             Inputs: [.. Entries(items, "CDeltaInput").Select(e => (Identity(e), Full(e, directory)))],
             NoWarn: Ids(Property(properties, "NoWarn")),
             WarningsAsErrors: Ids(Property(properties, "WarningsAsErrors")),
             ArtifactsPath: string.Equals(Property(properties, "UseArtifactsOutput"), "true", StringComparison.OrdinalIgnoreCase) && Property(properties, "ArtifactsPath") is { } artifacts ? Path.GetFullPath(artifacts, directory) : null,
             CacheDirectory: Property(properties, "CDeltaCacheDir") is { } cache ? Path.GetFullPath(cache, directory) : null,
-            NativeLinkages: [.. Entries(items, "NativeLibrary").Select(e => (Identity(e), Metadata(e, "Linkage") ?? string.Empty))],
+            NativeLinkages: [.. Own(items, "NativeLibrary").Select(e => (Identity(e), Metadata(e, "Linkage") ?? string.Empty))],
             Content: [.. ContentItems(items, directory, name)],
+            HostReferences: [.. HostReferences(items, directory)],
             PrebuiltLibraries: [.. Entries(items, "PrebuiltLibrary").Select(e => new PrebuiltLibrary(
                 Identity(e),
                 Set(e, "Url"),
@@ -142,6 +143,24 @@ public static class ProjectLoader
 
     private static string? Property(JsonElement properties, string name) =>
         properties.TryGetProperty(name, out JsonElement value) && value.GetString() is { Length: > 0 } text ? text : null;
+
+    private static IEnumerable<HostReference> HostReferences(JsonElement items, string directory) =>
+    [
+        .. Hosted(items, "ProjectReference").Select(e => new HostReference(HostKind.Project, Identity(e), Full(e, directory))),
+        .. Hosted(items, "PackageReference").Select(e => new HostReference(HostKind.Package, Identity(e), null)),
+        .. Hosted(items, "SourceReference").Select(e => new HostReference(
+            HostKind.Source,
+            Identity(e),
+            null,
+            new SourceReference(Identity(e), Set(e, "Url"), Set(e, "Path") is { } path ? Path.GetFullPath(path, directory) : null, Set(e, "Sources"), Set(e, "IncludeDirs"), Set(e, "Defines"), Set(e, "Recipe"), Set(e, "Linkage"), Set(e, "Hash"), Set(e, "PkgConfig")))),
+        .. Hosted(items, "NativeLibrary").Select(e => new HostReference(HostKind.Native, Identity(e), null)),
+    ];
+
+    private static IEnumerable<JsonElement> Own(JsonElement items, string name) => Entries(items, name).Where(e => !IsHost(e));
+
+    private static IEnumerable<JsonElement> Hosted(JsonElement items, string name) => Entries(items, name).Where(IsHost);
+
+    private static bool IsHost(JsonElement entry) => string.Equals(Metadata(entry, "Host"), "true", StringComparison.OrdinalIgnoreCase);
 
     private static IEnumerable<JsonElement> Entries(JsonElement items, string name) =>
         items.TryGetProperty(name, out JsonElement list) ? list.EnumerateArray() : [];
