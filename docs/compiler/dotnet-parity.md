@@ -22,12 +22,12 @@ for something CΔ does not have is refused with the reason.
 | `dotnet new xunit` and the other test templates | `cdc new test` | own | a [test project](driver-toolchain-sdk.md#test-projects) of CΔ |
 | `dotnet new editorconfig`, `gitignore`, `sln`, `globaljson`, `nugetconfig`, `buildprops`, `buildtargets`, `tool-manifest` | `cdc new <same>` | wraps | the `.editorconfig` of .NET serves `.csz` as it is (D324) |
 | `dotnet new <other template>` | `cdc new <same>` | refused | a template of a .NET application type produces no CΔ project |
-| `dotnet build` | `cdc build` | own | `-p:name=value` and `--property:name=value` as global properties |
+| `dotnet build` | `cdc build` | own | `-p:name=value` and `--property:name=value` as global properties; a solution or several projects ([several projects](driver-toolchain-sdk.md#several-projects)) |
 | `dotnet run` | `cdc run`, `cdc <file.csz>` | own | |
-| `dotnet test` | `cdc test` | own | `dotnet test` runs `cdc test` through the SDK |
-| `dotnet publish` | `cdc publish` | own | an archive per target ([publishing](driver-toolchain-sdk.md#publishing)) |
+| `dotnet test` | `cdc test` | own | `dotnet test` runs `cdc test` through the SDK; a solution or several projects |
+| `dotnet publish` | `cdc publish` | own | an archive per target ([publishing](driver-toolchain-sdk.md#publishing)); a solution or several projects |
 | `dotnet pack` | `cdc pack` | own + wraps | `cdc refasm` writes the reference assembly, `dotnet pack` the package |
-| `dotnet clean` | `cdc clean` | own + wraps | the outputs and the project caches of D319, then `dotnet clean` |
+| `dotnet clean` | `cdc clean` | own + wraps | the outputs and the project caches of D319, then `dotnet clean`; a solution or several projects |
 | `dotnet restore` | `cdc restore` | own + wraps | `dotnet restore`, then `cdc fetch` for the sources of C |
 | `dotnet format` | `cdc fmt`, `cdc format` | own | whitespace and style through `cdelta-editor`; analyzers' fixes are the code actions of the editor |
 | `dotnet add package`, `add reference` | `cdc add` | own + wraps | `dotnet add package` for a NuGet package; C libraries and sources are `cdc`'s own |

@@ -155,14 +155,32 @@ has no entry.
 
 ### Several projects
 
-`cdc build`, `cdc test`, `cdc clean` and `cdc publish` take a solution, `.slnx` or `.sln`, or
-several projects, and act on each project of it, as `dotnet` does. Restore and resolution happen
-once for the whole set, so a source reference is fetched once and two projects that reach one
-package agree on its version, by the rules of
-[Resolution](../language/modules-build.md#resolution) applied from every root. Host tools are built
-first, then the projects in dependency order, those that do not depend on each other in parallel
-up to the number of processors. A failed project does not stop the projects that do not depend on
-it, and the command exits as if each had been built alone, with the worst of their codes.
+`cdc build`, `cdc test`, `cdc publish` and `cdc clean` take a solution, `.slnx` or `.sln`, or
+several projects, and act on each project of it, as `dotnet` does. A solution names its projects
+by the `.csproj` files it lists, folders included; the entries of other kinds are ignored. A
+project named twice is acted on once.
+
+- Restore and resolution happen once for the whole set, so a source reference is fetched once and
+  two projects that reach one package agree on its version, by the rules of
+  [Resolution](../language/modules-build.md#resolution) applied from every root: the distance of
+  a reference is the least distance from any project of the set, and two at that distance that
+  disagree are `CD0001`. Such a conflict fails the whole set before anything is built. A project
+  that cannot be resolved alone fails alone, and the rest of the set is resolved without it.
+- Host tools are built first, once each however many projects reference them, then the projects.
+  A project is built after the projects of the set that it references, and projects that do not
+  depend on each other run in parallel, up to the number of processors. Projects that write one
+  `CDeltaPrefix` run one after another.
+- A failed project does not stop the projects that do not depend on it. A project that depends
+  on a failed one is not built, and a line says so. The exit code is the greatest of the codes of
+  the projects, as if each had been run alone: 0 when all succeeded.
+- `-p:` properties, `--target`, `--mode` and the other options apply to every project. The output
+  of each project is what it is for a project alone, printed as a whole when that project ends,
+  so parallel projects do not interleave. `--verbose` also prints a line when each project starts
+  and when it ends.
+- `cdc test` runs the tests of every project of the set, and `--report` and `-o` are refused for
+  more than one project, since every project would write the same file.
+- `cdc clean` removes the caches of each project, then runs `dotnet clean` on the solution, or on
+  each project named.
 
 ### Outputs and intermediate files
 

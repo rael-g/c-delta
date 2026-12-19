@@ -11,9 +11,6 @@ internal static class Program
     private const int Success = 0;
     private const int CompileErrors = 1;
     private const int InvalidInvocation = 2;
-    private const string DefaultTarget = "native";
-    private const string DefaultMode = "Debug";
-    private const string DefaultToolchain = "auto";
     private const int ForwardedBytes = 4096;
     private const string HelpOption = "--help";
     private const string InfoOption = "--info";
@@ -141,13 +138,18 @@ internal static class Program
             return SymbolizeCommand.Run(runner, command.Files.Count == 0 ? null : command.Files[0], command.Output!);
         }
 
+        if (command.Command is "build" or "test" or "publish" && ProjectSetCommand.Applies(command.Files))
+        {
+            return ProjectSetCommand.Run(runner, command);
+        }
+
         bool publishing = command.Command == "publish";
         ProjectPlan? plan = null;
         long loadBegan = Stopwatch.GetTimestamp();
         if (command.Files.Count == 1 && command.Files[0].EndsWith(".csproj", StringComparison.OrdinalIgnoreCase))
         {
             var loading = new DiagnosticBag();
-            plan = PackageGraph.Load(runner, command.Files[0], loading, command.Target == DefaultTarget ? null : command.Target, publishing ? PublishCommand.Configuration : null, command.Properties);
+            plan = PackageGraph.Load(runner, command.Files[0], loading, command.Target == ProjectRun.DefaultTarget ? null : command.Target, publishing ? PublishCommand.Configuration : null, command.Properties);
             if (plan is null)
             {
                 DiagnosticStream.Write(loading.Items.Select(DiagnosticFormatter.Format));
@@ -177,24 +179,7 @@ internal static class Program
             return Success;
         }
 
-        var options = new CompilerOptions(
-            plan?.Sources ?? command.Files,
-            command.Target == DefaultTarget && plan?.Target is { } projectTarget ? projectTarget : command.Target,
-            command.Mode == DefaultMode && plan?.OptimizeMode is { } projectMode ? projectMode : command.Mode,
-            command.Output,
-            command.Toolchain == DefaultToolchain && plan?.Toolchain is { } projectToolchain ? projectToolchain : command.Toolchain,
-            command.EmitC || plan?.EmitC == true,
-            command.DumpIr,
-            command.Verbose,
-            command.Time,
-            plan,
-            command.Command is "cimport" or "project",
-            command.BuildOptions,
-            command.Command == "test",
-            command.Command == "refasm",
-            GenerateOnly: command.Command == "generate",
-            LoadTime: Stopwatch.GetElapsedTime(loadBegan),
-            OutputInCache: command.Command == "run");
+        CompilerOptions options = ProjectRun.Options(command, plan, loadBegan);
         if (publishing)
         {
             return PublishCommand.Run(runner, options, command.Output);

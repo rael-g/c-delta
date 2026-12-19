@@ -1,3 +1,5 @@
+using CDelta.Driver;
+
 namespace CDelta.Cli;
 
 internal static class CommandLineParser
@@ -218,7 +220,12 @@ internal static class CommandLineParser
             return null;
         }
 
-        if ((fetching || referencing || publishing || generating || projecting) && (files.Count > 1 || files.Any(file => !file.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase))))
+        if ((fetching || referencing || generating || projecting) && (files.Count > 1 || files.Any(file => !file.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase))))
+        {
+            return null;
+        }
+
+        if (publishing && files.Any(file => !file.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase) && !SolutionFile.IsSolution(file)))
         {
             return null;
         }
