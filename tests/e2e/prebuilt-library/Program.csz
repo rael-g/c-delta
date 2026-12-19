@@ -1,0 +1,9 @@
+[Import("answer.h")]
+static partial class Answer
+{
+}
+
+static class Program
+{
+    static int Main() => Answer.answer();
+}
