@@ -26,10 +26,52 @@ public static class PackageGraph
     private const string HostConfiguration = "Release";
 
     public static ProjectPlan? Load(IProcessRunner runner, string projectPath, DiagnosticBag diagnostics, string? target = null, string? configuration = null, IReadOnlyDictionary<string, string>? globalProperties = null) =>
-        Resolve(runner, projectPath, diagnostics, target, configuration, globalProperties, [], out _);
+        Resolve(runner, [projectPath], diagnostics, target, configuration, globalProperties, [], out _) is { } plans ? plans[0] : null;
+
+    public static ProjectSetPlan LoadSet(IProcessRunner runner, IReadOnlyList<string> projectPaths, DiagnosticBag diagnostics, string? target = null, string? configuration = null, IReadOnlyDictionary<string, string>? globalProperties = null)
+    {
+        List<string> paths = [.. projectPaths.Select(Path.GetFullPath).Distinct(StringComparer.Ordinal)];
+        var together = new DiagnosticBag();
+        if (Resolve(runner, paths, together, target, configuration, globalProperties, [], out _) is { } all)
+        {
+            return new ProjectSetPlan(all, []);
+        }
+
+        var alone = new List<ProjectPlan>();
+        var failed = new List<string>();
+        foreach (string path in paths)
+        {
+            if (Resolve(runner, [path], diagnostics, target, configuration, globalProperties, [], out _) is { } plans)
+            {
+                alone.Add(plans[0]);
+            }
+            else
+            {
+                failed.Add(path);
+            }
+        }
+
+        if (failed.Count == 0)
+        {
+            foreach (Diagnostic conflict in together.Items)
+            {
+                diagnostics.Add(conflict);
+            }
+
+            return new ProjectSetPlan([], paths);
+        }
+
+        if (alone.Count < 2)
+        {
+            return new ProjectSetPlan(alone, failed);
+        }
+
+        ProjectSetPlan rest = LoadSet(runner, [.. alone.Select(plan => plan.ProjectPath)], diagnostics, target, configuration, globalProperties);
+        return new ProjectSetPlan(rest.Plans, [.. failed, .. rest.Failed]);
+    }
 
     public static IReadOnlyList<ResolvedDependency>? Describe(IProcessRunner runner, string projectPath, DiagnosticBag diagnostics) =>
-        Resolve(runner, projectPath, diagnostics, null, null, null, [], out Selection? build) is { } root ? WithHosts(Rows(build!, root), build!, root.PackageName) : null;
+        Resolve(runner, [projectPath], diagnostics, null, null, null, [], out Selection? build) is [var root] ? WithHosts(Rows(build!, root), build!, root.PackageName) : null;
 
     private static List<ResolvedDependency> WithHosts(List<ResolvedDependency> rows, Selection build, string owner)
     {
@@ -66,19 +108,45 @@ public static class PackageGraph
         }
     }
 
-    private static ProjectPlan? Resolve(IProcessRunner runner, string projectPath, DiagnosticBag diagnostics, string? target, string? configuration, IReadOnlyDictionary<string, string>? globalProperties, IReadOnlyList<string> hosting, out Selection? selection)
+    private static List<ProjectPlan>? Resolve(IProcessRunner runner, IReadOnlyList<string> projectPaths, DiagnosticBag diagnostics, string? target, string? configuration, IReadOnlyDictionary<string, string>? globalProperties, IReadOnlyList<string> hosting, out Selection? selection)
     {
-        var build = new Selection { Target = target, Configuration = configuration, GlobalProperties = globalProperties, RootPath = Path.GetFullPath(projectPath) };
-        var loaded = new Dictionary<string, ProjectPlan>(StringComparer.Ordinal);
-        var ordered = new List<ProjectPlan>();
-        var open = new HashSet<string>(StringComparer.Ordinal);
+        List<string> rootPaths = [.. projectPaths.Select(Path.GetFullPath)];
+        var build = new Selection { Target = target, Configuration = configuration, GlobalProperties = globalProperties, Roots = new HashSet<string>(rootPaths, StringComparer.Ordinal) };
         selection = build;
-        string rootPath = Path.GetFullPath(projectPath);
-        if (!Choose(runner, rootPath, build, diagnostics))
+        foreach (string rootPath in rootPaths)
+        {
+            if (!LoadRoot(runner, rootPath, build, diagnostics))
+            {
+                return null;
+            }
+        }
+
+        if (!Choose(runner, rootPaths, build, diagnostics))
         {
             return null;
         }
 
+        var plans = new List<ProjectPlan>();
+        foreach (string rootPath in rootPaths)
+        {
+            if (Plan(runner, rootPath, build, hosting, diagnostics) is not { } plan)
+            {
+                return null;
+            }
+
+            plans.Add(plan);
+        }
+
+        return plans;
+    }
+
+    private static ProjectPlan? Plan(IProcessRunner runner, string rootPath, Selection build, IReadOnlyList<string> hosting, DiagnosticBag diagnostics)
+    {
+        var loaded = new Dictionary<string, ProjectPlan>(StringComparer.Ordinal);
+        var ordered = new List<ProjectPlan>();
+        var open = new HashSet<string>(StringComparer.Ordinal);
+        build.TestNames.Clear();
+        build.NormalNames.Clear();
         ProjectPlan? root = Visit(runner, rootPath, build, loaded, ordered, open, diagnostics, true);
         if (root is null)
         {
@@ -154,7 +222,7 @@ public static class PackageGraph
                 return null;
             }
 
-            if (Resolve(runner, path, diagnostics, HostTarget.Resolve(), HostConfiguration, null, hosting, out Selection? graph) is not { } plan)
+            if (Resolve(runner, [path], diagnostics, HostTarget.Resolve(), HostConfiguration, null, hosting, out Selection? graph) is not [var plan])
             {
                 return null;
             }
@@ -232,7 +300,7 @@ public static class PackageGraph
         }
 
         open.Remove(path);
-        string linkage = build.LinkageOf(path);
+        string linkage = isRoot ? StaticLinkage : build.LinkageOf(path);
         if (Linked(plan with { References = [.. references], Linkage = linkage }, diagnostics) is not { } resolved)
         {
             return null;
@@ -288,10 +356,10 @@ public static class PackageGraph
         return true;
     }
 
-    private static bool Choose(IProcessRunner runner, string rootPath, Selection build, DiagnosticBag diagnostics)
+    private static bool Choose(IProcessRunner runner, IReadOnlyList<string> rootPaths, Selection build, DiagnosticBag diagnostics)
     {
-        var seen = new HashSet<string>(StringComparer.Ordinal) { rootPath };
-        List<string> level = [rootPath];
+        var seen = new HashSet<string>(rootPaths, StringComparer.Ordinal);
+        List<string> level = [.. rootPaths];
         for (int distance = 1; level.Count > 0; distance++)
         {
             var next = new List<string>();
@@ -303,11 +371,12 @@ public static class PackageGraph
                     return false;
                 }
 
-                bool carried = path != rootPath && Is(build.LinkageOf(path), DynamicLinkage);
-                IReadOnlyList<string> via = path == rootPath ? [rootPath] : build.Decisions[path].Via;
+                bool isRoot = build.Roots.Contains(path);
+                bool carried = !isRoot && Is(build.LinkageOf(path), DynamicLinkage);
+                IReadOnlyList<string> via = isRoot ? [path] : build.Decisions[path].Via;
                 foreach ((string reference, string linkage) in plan.ProjectReferences ?? [])
                 {
-                    if (path != rootPath && plan.TestReferences?.Contains(reference) == true)
+                    if (!isRoot && plan.TestReferences?.Contains(reference) == true)
                     {
                         continue;
                     }
@@ -327,7 +396,7 @@ public static class PackageGraph
 
                 foreach (SourceReference reference in plan.SourceReferences ?? [])
                 {
-                    if (path != rootPath && plan.TestReferences?.Contains(SourceKey + reference.Name) == true)
+                    if (!isRoot && plan.TestReferences?.Contains(SourceKey + reference.Name) == true)
                     {
                         continue;
                     }
@@ -345,11 +414,11 @@ public static class PackageGraph
                     }
                 }
 
-                if (!Is(build.LinkageOf(path), SystemLinkage))
+                if (isRoot || !Is(build.LinkageOf(path), SystemLinkage))
                 {
                     foreach ((string library, _, _) in plan.Libraries)
                     {
-                        if (path != rootPath && plan.TestReferences?.Contains(ProjectLoader.NativeKey + library) == true)
+                        if (!isRoot && plan.TestReferences?.Contains(ProjectLoader.NativeKey + library) == true)
                         {
                             continue;
                         }
@@ -514,17 +583,15 @@ public static class PackageGraph
     {
         if (!build.Evaluated.TryGetValue(path, out ProjectPlan? plan))
         {
-            plan = ProjectLoader.Load(runner, path, diagnostics, build.Configuration, string.Equals(Path.GetFullPath(path), build.RootPath, StringComparison.Ordinal) ? build.GlobalProperties : null);
-            if (plan is null)
+            if (!build.Loaded.Remove(path, out plan))
             {
-                return null;
-            }
+                plan = ProjectLoader.Load(runner, path, diagnostics, build.Configuration, null);
+                if (plan is null)
+                {
+                    return null;
+                }
 
-            build.Target ??= plan.Target ?? HostTarget.Resolve() ?? string.Empty;
-            if (build.Evaluated.Count == 0)
-            {
-                build.CacheDirectory = plan.CacheDirectory;
-                build.Carry(plan);
+                build.Target ??= plan.Target ?? HostTarget.Resolve() ?? string.Empty;
             }
 
             if (PrebuiltLibraries.Apply(runner, plan, build.Target!, BuildPaths.WithCache(Environment.GetEnvironmentVariable, build.CacheDirectory), diagnostics) is not { } prebuilt)
@@ -552,6 +619,23 @@ public static class PackageGraph
         }
 
         return plan;
+    }
+
+    private static bool LoadRoot(IProcessRunner runner, string path, Selection build, DiagnosticBag diagnostics)
+    {
+        if (ProjectLoader.Load(runner, path, diagnostics, build.Configuration, build.GlobalProperties) is not { } plan)
+        {
+            return false;
+        }
+
+        build.Target ??= plan.Target ?? HostTarget.Resolve() ?? string.Empty;
+        if (build.Loaded.Count == 0)
+        {
+            build.CacheDirectory = plan.CacheDirectory;
+        }
+
+        build.Loaded.Add(path, plan);
+        return build.Carry(plan, diagnostics);
     }
 
     private static string? SourceRoot(IProcessRunner runner, SourceReference reference, string referrer, Selection build, DiagnosticBag diagnostics)
@@ -686,7 +770,9 @@ public static class PackageGraph
 
         public IReadOnlyDictionary<string, string>? GlobalProperties { get; init; }
 
-        public string? RootPath { get; init; }
+        public required HashSet<string> Roots { get; init; }
+
+        public Dictionary<string, ProjectPlan> Loaded { get; } = new(StringComparer.Ordinal);
 
         public string? CacheDirectory { get; set; }
 
@@ -700,9 +786,11 @@ public static class PackageGraph
 
         public string? CarriedPath(string package) => Packages.GetValueOrDefault(package);
 
+        private CarriedPackages Carried { get; } = new();
+
         public Dictionary<string, Decision> Natives { get; } = new(StringComparer.Ordinal);
 
-        public Dictionary<string, string> PackageVersions { get; } = new(StringComparer.OrdinalIgnoreCase);
+        public Dictionary<string, string> PackageVersions => Carried.Versions;
 
         public string? PackageIdOf(string project) => Packages.Where(package => package.Value == project).Select(package => package.Key).FirstOrDefault();
 
@@ -712,21 +800,22 @@ public static class PackageGraph
 
         public Dictionary<string, (SourceReference Reference, string Referrer, int Distance)> Chosen { get; } = new(StringComparer.OrdinalIgnoreCase);
 
-        private Dictionary<string, string> Packages { get; } = new(StringComparer.OrdinalIgnoreCase);
+        private Dictionary<string, string> Packages => Carried.Paths;
 
         private HashSet<string> Foreign { get; } = new(StringComparer.OrdinalIgnoreCase);
 
         public string? ForeignReference(ProjectPlan plan) =>
             (plan.PackageReferences ?? []).Select(reference => reference.Name).FirstOrDefault(Foreign.Contains);
 
-        public void Carry(ProjectPlan root)
+        public bool Carry(ProjectPlan root, DiagnosticBag diagnostics)
         {
-            bool names = root.PackageReferences is { Count: > 0 } || root.HostReferences?.Any(reference => reference.Kind == HostKind.Package) == true;
-            if (!names || root.AssetsFile is not { } assets || !File.Exists(assets))
+            IEnumerable<string> direct = [.. (root.PackageReferences ?? []).Select(reference => reference.Name), .. (root.HostReferences ?? []).Where(reference => reference.Kind == HostKind.Package).Select(reference => reference.Name)];
+            if (!direct.Any() || root.AssetsFile is not { } assets || !File.Exists(assets))
             {
-                return;
+                return true;
             }
 
+            IReadOnlyDictionary<string, int> distances = PackageAssets.Distances(assets, direct);
             IReadOnlyList<string> carried = root.CarriedPackages ?? [];
             foreach ((string id, PackageAsset package) in PackageAssets.Read(assets))
             {
@@ -735,12 +824,15 @@ public static class PackageGraph
                     Foreign.Add(id);
                 }
 
-                if (carried.FirstOrDefault(project => project.StartsWith(package.Directory, StringComparison.Ordinal)) is { } project)
+                if (carried.FirstOrDefault(project => project.StartsWith(package.Directory, StringComparison.Ordinal)) is { } project
+                    && Carried.Offer(id, project, package.Version, distances.GetValueOrDefault(id, int.MaxValue)) is { } conflict)
                 {
-                    Packages[id] = project;
-                    PackageVersions[id] = package.Version;
+                    Report(diagnostics, root.ProjectPath, "two references to the package " + conflict);
+                    return false;
                 }
             }
+
+            return true;
         }
 
         public HashSet<string> TestNames { get; } = new(StringComparer.OrdinalIgnoreCase);

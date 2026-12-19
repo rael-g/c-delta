@@ -15,9 +15,9 @@ public static class HostBuilds
     private const string PathMetadata = "Path";
     private const string ReturnTarget = "CDeltaHostToolItems";
 
-    public static IReadOnlyList<(string Name, string Path)>? Build(IProcessRunner runner, Func<string, string?> environment, ProjectPlan plan, List<string> messages)
+    public static IReadOnlyList<(string Name, string Path)>? Build(IProcessRunner runner, Func<string, string?> environment, ProjectPlan plan, List<string> messages, Dictionary<string, string>? compiled = null)
     {
-        List<(string Name, string Path)>? tools = Compile(runner, environment, plan, messages);
+        List<(string Name, string Path)>? tools = Compile(runner, environment, plan, messages, compiled ?? []);
         if (tools is null)
         {
             return null;
@@ -29,7 +29,7 @@ public static class HostBuilds
         return tools;
     }
 
-    private static List<(string Name, string Path)>? Compile(IProcessRunner runner, Func<string, string?> environment, ProjectPlan plan, List<string> messages)
+    private static List<(string Name, string Path)>? Compile(IProcessRunner runner, Func<string, string?> environment, ProjectPlan plan, List<string> messages, Dictionary<string, string> compiled)
     {
         var built = new List<(string Name, string Path)>();
         foreach (HostTool tool in plan.HostTools ?? [])
@@ -39,22 +39,28 @@ public static class HostBuilds
                 continue;
             }
 
-            if (Compile(runner, environment, hosted, messages) is null)
+            if (!compiled.TryGetValue(hosted.ProjectPath, out string? output))
             {
-                return null;
-            }
+                if (Compile(runner, environment, hosted, messages, compiled) is null)
+                {
+                    return null;
+                }
 
-            var options = new CompilerOptions(hosted.Sources, NativeTarget, Mode, null, hosted.Toolchain ?? DefaultToolchain, hosted.EmitC, null, false, false, hosted);
-            BuildResult result = new BuildPipeline(runner, environment).Build(options);
-            messages.AddRange(result.Messages);
-            if (result.ExitCode != 0 || result.OutputPath is null)
-            {
-                return null;
+                var options = new CompilerOptions(hosted.Sources, NativeTarget, Mode, null, hosted.Toolchain ?? DefaultToolchain, hosted.EmitC, null, false, false, hosted);
+                BuildResult result = new BuildPipeline(runner, environment).Build(options);
+                messages.AddRange(result.Messages);
+                if (result.ExitCode != 0 || result.OutputPath is null)
+                {
+                    return null;
+                }
+
+                output = Path.GetFullPath(result.OutputPath);
+                compiled[hosted.ProjectPath] = output;
             }
 
             if (hosted.OutputType is null or ExeOutputType)
             {
-                built.Add((tool.Name, Path.GetFullPath(result.OutputPath)));
+                built.Add((tool.Name, output!));
             }
         }
 

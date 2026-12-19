@@ -67,6 +67,11 @@ assembly for the IDE. The format is in [../compiler/driver-toolchain-sdk.md](../
   project.
 - Where two references to one package disagree, on a hash or a linkage, the one nearest the root
   wins, as NuGet chooses versions; two at the same distance are `CD0001`.
+  When one command builds several projects, every project is a root at distance 0, and the
+  distance of a reference is the least of its distances from the roots. The nearest wins for all
+  of them, and two at the least distance that disagree are `CD0001`. For a package restored by
+  NuGet the distance counts the dependencies between the project's own `PackageReference` items
+  and the package.
 - A package's `CIncludeDir` and `CDefine` items apply to its imports and C sources and to those of
   every package that depends on it, transitively, so a header is read the same way everywhere.
   Its `CSource`, `CppSource` and `AsmSource` items, their `Flags`, and its `CConfigHeader` items

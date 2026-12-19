@@ -7,6 +7,8 @@ internal static class PackageAssets
 {
     private const string Folders = "packageFolders";
     private const string Libraries = "libraries";
+    private const string Targets = "targets";
+    private const string DependenciesKey = "dependencies";
     private const string LibraryPath = "path";
     private const char VersionSeparator = '/';
     private const string Files = "files";
@@ -18,6 +20,30 @@ internal static class PackageAssets
 
     private static readonly string[] _msbuildExtensions = [".props", ".targets"];
     private static readonly string[] _metadataExtensions = [".nuspec", ".sha512", ".metadata", ".p7s", ".nupkg"];
+
+    public static IReadOnlyDictionary<string, int> Distances(string assetsFile, IEnumerable<string> direct)
+    {
+        using var document = JsonDocument.Parse(File.ReadAllText(assetsFile));
+        var dependencies = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+        if (document.RootElement.TryGetProperty(Targets, out JsonElement targets) && targets.EnumerateObject().FirstOrDefault() is { Value.ValueKind: JsonValueKind.Object } framework)
+        {
+            foreach (JsonProperty entry in framework.Value.EnumerateObject())
+            {
+                dependencies[entry.Name.Split(VersionSeparator)[0]] = entry.Value.TryGetProperty(DependenciesKey, out JsonElement listed)
+                    ? [.. listed.EnumerateObject().Select(dependency => dependency.Name)]
+                    : [];
+            }
+        }
+
+        var distances = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        List<string> level = [.. direct.Where(name => distances.TryAdd(name, 1))];
+        for (int distance = 2; level.Count > 0; distance++)
+        {
+            level = [.. level.SelectMany(name => dependencies.GetValueOrDefault(name) ?? []).Where(name => distances.TryAdd(name, distance))];
+        }
+
+        return distances;
+    }
 
     public static IReadOnlyDictionary<string, PackageAsset> Read(string assetsFile)
     {

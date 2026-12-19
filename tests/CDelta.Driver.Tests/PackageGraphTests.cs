@@ -48,6 +48,77 @@ public sealed class PackageGraphTests
         }
     }
 
+    [Fact]
+    public void TheReferenceNearestAnyRootDecidesForEveryRoot()
+    {
+        string directory = Directory.CreateTempSubdirectory("cdelta-graph").FullName;
+        try
+        {
+            Write(directory, "middle", Reference("../vendor", "Linkage=\"System\" PkgConfig=\"shapes\""));
+            string far = Write(directory, "far", "<ProjectReference Include=\"../middle/middle.csproj\" />");
+            string near = Write(directory, "near", Reference("../vendor", string.Empty));
+            var diagnostics = new DiagnosticBag();
+
+            ProjectSetPlan set = PackageGraph.LoadSet(new ProcessRunner(), [far, near], diagnostics);
+
+            Assert.Empty(diagnostics.Items);
+            Assert.Empty(set.Failed);
+            foreach (ProjectPlan plan in set.Plans)
+            {
+                Assert.Empty(plan.Dependencies!.Single(dependency => dependency.PackageName == Name).Libraries);
+            }
+        }
+        finally
+        {
+            Directory.Delete(directory, true);
+        }
+    }
+
+    [Fact]
+    public void RootsThatDisagreeAtTheSameMinimumDistanceAreAnError()
+    {
+        string directory = Directory.CreateTempSubdirectory("cdelta-graph").FullName;
+        try
+        {
+            string first = Write(directory, "first", Reference("../vendor", string.Empty));
+            string second = Write(directory, "second", Reference("../vendor", "Linkage=\"System\" PkgConfig=\"shapes\""));
+            var diagnostics = new DiagnosticBag();
+
+            ProjectSetPlan set = PackageGraph.LoadSet(new ProcessRunner(), [first, second], diagnostics);
+
+            Assert.Empty(set.Plans);
+            Assert.Equal(2, set.Failed.Count);
+            Assert.Equal(DiagnosticCode.CD0001, Assert.Single(diagnostics.Items).Code);
+        }
+        finally
+        {
+            Directory.Delete(directory, true);
+        }
+    }
+
+    [Fact]
+    public void ARootThatFailsAloneLeavesTheOthersResolved()
+    {
+        string directory = Directory.CreateTempSubdirectory("cdelta-graph").FullName;
+        try
+        {
+            string good = Write(directory, "good", Reference("../vendor", string.Empty));
+            string also = Write(directory, "also", Reference("../vendor", string.Empty));
+            string broken = Write(directory, "broken", "<ProjectReference Include=\"../missing/missing.csproj\" />");
+            var diagnostics = new DiagnosticBag();
+
+            ProjectSetPlan set = PackageGraph.LoadSet(new ProcessRunner(), [good, broken, also], diagnostics);
+
+            Assert.Equal([good, also], set.Plans.Select(plan => plan.ProjectPath));
+            Assert.Equal([broken], set.Failed);
+            Assert.Single(diagnostics.Items);
+        }
+        finally
+        {
+            Directory.Delete(directory, true);
+        }
+    }
+
     private static string Reference(string path, string metadata) =>
         "<SourceReference Include=\"" + Name + "\" Path=\"" + path + "\" Sources=\"*.c\" " + metadata + " />";
 
