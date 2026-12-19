@@ -169,6 +169,7 @@ it, and the command exits as if each had been built alone, with the worst of the
 | Build of | Output | Intermediate files |
 |---|---|---|
 | a project | `bin/<Configuration>/<Target>/<PackageName>[.exe]` under the project directory, or `<ArtifactsPath>/bin/<project>/<configuration>_<target>/` with `UseArtifactsOutput` | `obj/cdelta/` under the project directory, or `<ArtifactsPath>/obj/<project>/cdelta/` with `UseArtifactsOutput` |
+| a project with `CDeltaPrefix` | `<CDeltaPrefix>/bin/<PackageName>[.exe]` for an executable; a library as below, with the prefix being `CDeltaPrefix` | `obj/cdelta/` as for a project |
 | files, by `cdc build` | `<stem of the first file>[.exe]` in the current directory | `<cache>/files/<id>/` |
 | files, by `cdc run` | `<cache>/files/<id>/<stem of the first file>[.exe]` | `<cache>/files/<id>/` |
 
@@ -212,6 +213,11 @@ it, and the command exits as if each had been built alone, with the worst of the
   items and the C++ library of the toolchain when the package has `CppSource` items.
 - Inside the intermediate directory: `<PackageName>.c`, `<PackageName>.libc.c`, `<PackageName>.h`, `ir/` for
   `--dump-ir`, `imports/` for import stubs, `objects/` for object files.
+- With `CDeltaPrefix` ([../language/modules-build.md](../language/modules-build.md#prefixes)) every
+  output has this layout: an executable in `bin/`, content in `share/<PackageName>/`, and the shared
+  libraries of its dependencies in `lib/` (`bin/` on Windows). An executable gets the run-time
+  search path `$ORIGIN/../lib` (`@loader_path/../lib` on macOS) and a shared library `$ORIGIN`
+  (`@loader_path`).
 - Shared libraries of dependencies are copied next to the output by the rule of
   [../language/modules-build.md](../language/modules-build.md#linkage).
 - `cdc run` runs the output with the arguments after `--` and exits with its exit code.

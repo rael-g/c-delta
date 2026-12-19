@@ -7,7 +7,7 @@ namespace CDelta.Driver;
 
 public static class ProjectLoader
 {
-    private const string Properties = "OutputType,OptimizeMode,PackageName,CToolchain,EmitC,CDeltaTarget,EntrySymbol,LinkerScript,LinkerArgs,LibraryKind,Version,IsTestProject,AllocationPanics,TestRunner,StackTraces,DebugSymbols,PkgConfig,ProjectAssetsFile,NoWarn,WarningsAsErrors,LinkLibC,UseArtifactsOutput,ArtifactsPath,CDeltaCacheDir";
+    private const string Properties = "OutputType,OptimizeMode,PackageName,CToolchain,EmitC,CDeltaTarget,EntrySymbol,LinkerScript,LinkerArgs,LibraryKind,Version,IsTestProject,AllocationPanics,TestRunner,StackTraces,DebugSymbols,PkgConfig,ProjectAssetsFile,NoWarn,WarningsAsErrors,LinkLibC,UseArtifactsOutput,ArtifactsPath,CDeltaCacheDir,CDeltaPrefix";
     public const string SourceKey = "source:";
     public const string PackageKey = "package:";
     public const string NativeKey = "native:";
@@ -103,6 +103,7 @@ public static class ProjectLoader
             WarningsAsErrors: Ids(Property(properties, "WarningsAsErrors")),
             ArtifactsPath: string.Equals(Property(properties, "UseArtifactsOutput"), "true", StringComparison.OrdinalIgnoreCase) && Property(properties, "ArtifactsPath") is { } artifacts ? Path.GetFullPath(artifacts, directory) : null,
             CacheDirectory: Property(properties, "CDeltaCacheDir") is { } cache ? Path.GetFullPath(cache, directory) : null,
+            Prefix: Property(properties, "CDeltaPrefix") is { Length: > 0 } prefix ? Path.GetFullPath(prefix, directory) : null,
             NativeLinkages: [.. Own(items, "NativeLibrary").Select(e => (Identity(e), Metadata(e, "Linkage") ?? string.Empty))],
             Content: [.. ContentItems(items, directory, name)],
             HostReferences: [.. HostReferences(items, directory)],

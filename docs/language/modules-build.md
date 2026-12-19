@@ -231,6 +231,13 @@ own directory, so a plugin loaded at run time finds the libraries the engine alr
 outputs that put different files at one path of the prefix are `CD0001`, and the same file twice is
 written once.
 
+A relative `CDeltaPrefix` is relative to the project directory. A static library, its headers and
+its CMake and `pkg-config` files land in the prefix as they do in the prefix of a library output
+([driver-toolchain-sdk.md](../compiler/driver-toolchain-sdk.md#outputs-and-intermediate-files)). An
+output built again replaces its own files, which the build records in its intermediate directory;
+a file of the prefix that no earlier build of this output wrote and whose contents differ is
+`CD0001`. `-o` names the output and takes the place of the prefix.
+
 ### Editions
 
 An edition fixes the C# language version a package is bound with and the version of CΔ's own

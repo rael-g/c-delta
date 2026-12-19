@@ -56,7 +56,8 @@ public sealed record ProjectPlan(
     IReadOnlyList<ContentFile>? Content = null,
     IReadOnlyList<PrebuiltLibrary>? PrebuiltLibraries = null,
     IReadOnlyList<HostReference>? HostReferences = null,
-    IReadOnlyList<HostTool>? HostTools = null)
+    IReadOnlyList<HostTool>? HostTools = null,
+    string? Prefix = null)
 {
     public string Directory => System.IO.Path.GetDirectoryName(ProjectPath)!;
 }

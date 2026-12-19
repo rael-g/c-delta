@@ -1,0 +1,14 @@
+<Project>
+  <Import Project="../../../../sdk/CDelta.Sdk/Sdk/Sdk.props" />
+  <PropertyGroup>
+    <OutputType>Library</OutputType>
+    <LibraryKind>Shared</LibraryKind>
+    <PackageName>plugin</PackageName>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <CDeltaPrefix>../out</CDeltaPrefix>
+  </PropertyGroup>
+  <ItemGroup>
+    <CSource Include="rival.c" />
+  </ItemGroup>
+  <Import Project="../../../../sdk/CDelta.Sdk/Sdk/Sdk.targets" />
+</Project>

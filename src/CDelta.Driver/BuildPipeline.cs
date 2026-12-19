@@ -30,6 +30,10 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
     private const string EmbeddedListExtension = ".embeds";
     private const string TestSuffix = "-test";
     private const string DebugConfiguration = "Debug";
+    private const string PrefixBinDirectory = "bin";
+    private const string PrefixLibDirectory = "lib";
+    private const string PrefixShareDirectory = "share";
+    private const string PrefixOriginToLib = "/../lib";
     private const string ReleaseConfiguration = "Release";
     private const string CheckedRole = BindingSession.CheckedRole;
 
@@ -467,9 +471,17 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
         }
 
         LibraryLayout? layout = library
-            ? new LibraryLayout(Path.GetFullPath(options.OutputPath ?? ProjectPrefix(plan!, target, mode)), packageName, plan!.Version, shared, target)
+            ? new LibraryLayout(Path.GetFullPath(options.OutputPath ?? plan!.Prefix ?? ProjectPrefix(plan!, target, mode)), packageName, plan!.Version, shared, target)
             : null;
-        string output = layout?.Artifact ?? options.OutputPath ?? (plan is null ? DefaultOutput(options.OutputInCache ? intermediate : Directory.GetCurrentDirectory(), packageName, target) : ProjectOutput(plan, target, mode));
+        bool prefixed = plan?.Prefix is not null && options.OutputPath is null;
+        bool windows = target.Contains(WindowsMarker, StringComparison.Ordinal);
+        string output = layout?.Artifact ?? options.OutputPath ?? (plan is null ? DefaultOutput(options.OutputInCache ? intermediate : Directory.GetCurrentDirectory(), packageName, target) : prefixed ? Path.Combine(plan.Prefix!, PrefixBinDirectory, OutputName(plan, target)) : ProjectOutput(plan, target, mode));
+        PrefixFiles? claimed = prefixed ? new PrefixFiles(intermediate) : null;
+        if (claimed is not null && !claimed.Reserve(output, null, diagnostics))
+        {
+            return null;
+        }
+
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(output))!);
         if (layout is not null)
         {
@@ -486,8 +498,9 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
         OptimizeMode optimize = Enum.Parse<OptimizeMode>(mode.ToString());
         var objectPaths = new List<string>();
         var shipped = new List<string>();
-        string placed = Path.GetDirectoryName(Path.GetFullPath(output))!;
+        string placed = prefixed && !library ? Path.Combine(plan!.Prefix!, windows ? PrefixBinDirectory : PrefixLibDirectory) : Path.GetDirectoryName(Path.GetFullPath(output))!;
         Directory.CreateDirectory(placed);
+        var apartLibraries = new List<string>();
         List<ProjectPlan> owners = plan is null ? [] : [plan, .. plan.Dependencies ?? []];
         foreach (ProjectPlan owner in owners)
         {
@@ -527,7 +540,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
 
             if (apart && own.Count > 0)
             {
-                var built = new PackageLibrary(owner.PackageName, target, placed, directory);
+                var built = new PackageLibrary(owner.PackageName, target, directory, directory);
                 List<NativeLibrary> needed = [.. owners.SelectMany(o => o.Libraries).DistinctBy(l => l.Name).SelectMany(l => packaged.Links(l.Name, l.Static))];
                 ToolResult sharing = _times.Measure(Stage.Link, () => toolchain.Link(new LinkRequest([.. own, .. shipped], built.Path, target, optimize, [], needed, [.. owners.SelectMany(o => o.LibraryDirectories).Distinct(StringComparer.Ordinal)], owner.CppSources.Count > 0, null, null, [.. built.LinkerArguments, .. packaged.LinkerArguments], true, options.Stripped)));
                 Trace(options, sharing, messages);
@@ -538,6 +551,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
                 }
 
                 shipped.Add(built.Linked);
+                apartLibraries.Add(built.Path);
             }
         }
 
@@ -566,7 +580,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
                 .. from owner in Declared(options.Plan) from directory in owner.LibraryDirectories from native in natives where !native.Static select (directory, native.Name),
                 .. packaged.Found,
             ]);
-        linkerArguments.AddRange(SharedLibraries.LinkerArguments(target, [.. copied, .. shipped]));
+        linkerArguments.AddRange(SharedLibraries.LinkerArguments(target, [.. copied, .. shipped], prefixed && !library ? PrefixOriginToLib : string.Empty, prefixed && !(library && !shared)));
         ToolResult linked = _times.Measure(Stage.Link, () => library && !shared
             ? toolchain.Archive(new ArchiveRequest(objectPaths, output, target))
             : toolchain.Link(new LinkRequest(objectPaths, output, target, optimize, LibrariesOf(final), natives, [.. owners.SelectMany(o => o.LibraryDirectories).Distinct(StringComparer.Ordinal)], usesCpp, plan?.EntrySymbol, plan?.LinkerScript, linkerArguments, shared, options.Stripped, !linksLibC && !BuildSymbols.IsFreestanding(target))));
@@ -587,9 +601,13 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
             }
         }
 
-        SharedLibraries.Copy(copied, Path.GetDirectoryName(Path.GetFullPath(output))!);
+        if (!SharedLibraries.Copy([.. copied, .. apartLibraries], placed, claimed, diagnostics))
+        {
+            return null;
+        }
+
         string outputDirectory = Path.GetDirectoryName(Path.GetFullPath(output))!;
-        if (!ContentFiles.Copy(Declared(plan).SelectMany(owner => owner.Content ?? []), file => layout is null ? Path.Combine(outputDirectory, file.Path) : Path.Combine(layout.ShareDirectory, file.Owner, file.Path), diagnostics))
+        if (!ContentFiles.Copy(Declared(plan).SelectMany(owner => owner.Content ?? []), file => layout is not null ? Path.Combine(layout.ShareDirectory, file.Owner, file.Path) : prefixed ? Path.Combine(plan!.Prefix!, PrefixShareDirectory, file.Owner, file.Path) : Path.Combine(outputDirectory, file.Path), diagnostics, claimed))
         {
             return null;
         }
@@ -605,13 +623,15 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
 
         if (layout is not null)
         {
-            if (!InstallHeaders(plan!, layout, headerPath is not null, diagnostics))
+            if (!InstallHeaders(plan!, layout, headerPath is not null, diagnostics, claimed))
             {
                 return null;
             }
 
             WritePackage(layout, libraries, usesCpp, toolchain);
         }
+
+        claimed?.Save();
 
         if (options.EmitC && library)
         {
@@ -666,7 +686,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
         };
     }
 
-    private static bool InstallHeaders(ProjectPlan plan, LibraryLayout layout, bool exported, DiagnosticBag diagnostics)
+    private static bool InstallHeaders(ProjectPlan plan, LibraryLayout layout, bool exported, DiagnosticBag diagnostics, PrefixFiles? claimed)
     {
         var installed = new HashSet<string>(StringComparer.Ordinal);
         if (exported)
@@ -686,6 +706,11 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
             if (!installed.Add(target))
             {
                 diagnostics.Add(DiagnosticCode.CD0001, new Location(header, 0, 0), new Note(null, "another header is installed as " + Path.GetRelativePath(layout.IncludeDirectory, target)));
+                return false;
+            }
+
+            if (claimed is not null && !claimed.Reserve(target, header, diagnostics))
+            {
                 return false;
             }
 

@@ -1,0 +1,17 @@
+<Project>
+  <Import Project="../../../../sdk/CDelta.Sdk/Sdk/Sdk.props" />
+  <PropertyGroup>
+    <OutputType>Library</OutputType>
+    <LibraryKind>Shared</LibraryKind>
+    <PackageName>plugin</PackageName>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <CDeltaPrefix>../out</CDeltaPrefix>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../dep/dep.csproj" Linkage="Dynamic" />
+    <CSource Include="plugin.c" />
+    <CIncludeDir Include="../dep" />
+    <CHeader Include="plugin.h" />
+  </ItemGroup>
+  <Import Project="../../../../sdk/CDelta.Sdk/Sdk/Sdk.targets" />
+</Project>

@@ -4,7 +4,7 @@ namespace CDelta.Driver;
 
 internal static class ContentFiles
 {
-    public static bool Copy(IEnumerable<ContentFile> files, Func<ContentFile, string> destination, DiagnosticBag diagnostics)
+    public static bool Copy(IEnumerable<ContentFile> files, Func<ContentFile, string> destination, DiagnosticBag diagnostics, PrefixFiles? prefix = null)
     {
         var planned = new Dictionary<string, (ContentFile File, bool Always)>(StringComparer.Ordinal);
         foreach (ContentFile file in files)
@@ -33,6 +33,11 @@ internal static class ContentFiles
 
         foreach ((string target, (ContentFile file, bool always)) in planned)
         {
+            if (prefix is not null && !prefix.Reserve(target, file.Source, diagnostics))
+            {
+                return false;
+            }
+
             if (System.IO.Path.GetFullPath(file.Source) != target && (always || Differs(file.Source, target)))
             {
                 Directory.CreateDirectory(System.IO.Path.GetDirectoryName(target)!);
