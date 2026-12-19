@@ -167,11 +167,32 @@ public sealed class DependencyCacheTests
         string corelib = Path.Combine(AppContext.BaseDirectory, CorelibFileName);
         var project = new CSharpProject([new SourceInput("/p/m.cs", "m.cs", "int x = LeftType.One() + RightType.Two();")], corelib, "M", _noSymbols, default, [left, right], null, cache);
 
-        foreach (SourcePackage root in new[] { left, right })
+        foreach ((SourcePackage root, string typeName) in new[] { (left, "LeftType"), (right, "RightType") })
         {
             Microsoft.CodeAnalysis.CSharp.CSharpCompilation owned = cache.Get(root, corelib, _noSymbols, []).Compilation;
-            MetadataReference seen = project.Compilation.References.Single(reference => reference is CompilationReference compiled && compiled.Compilation.AssemblyName == root.Name);
-            Assert.Same(owned.Assembly, project.Compilation.GetAssemblyOrModuleSymbol(seen));
+            INamedTypeSymbol seenType = project.Compilation.GetTypeByMetadataName(typeName)!;
+
+            Assert.Equal(owned.Assembly.Identity, seenType.ContainingAssembly.Identity);
+            Assert.Same(project.Compilation.GetSpecialType(SpecialType.System_Object), seenType.BaseType);
+        }
+    }
+
+    [Fact]
+    public void ACorelibTouchedBetweenLookupsIsStillTheSameReference()
+    {
+        string directory = Directory.CreateTempSubdirectory().FullName;
+        string corelib = Path.Combine(directory, CorelibFileName);
+        File.Copy(Path.Combine(AppContext.BaseDirectory, CorelibFileName), corelib);
+        try
+        {
+            MetadataReference before = DependencyCache.Corelib(corelib, _noSymbols);
+            File.SetLastWriteTimeUtc(corelib, DateTime.UtcNow.AddMinutes(1));
+
+            Assert.Same(before, DependencyCache.Corelib(corelib, _noSymbols));
+        }
+        finally
+        {
+            Directory.Delete(directory, true);
         }
     }
 

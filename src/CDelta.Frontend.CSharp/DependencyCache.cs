@@ -17,6 +17,7 @@ public sealed class DependencyCache
     private const char FieldSeparator = '\0';
 
     private static readonly ConcurrentDictionary<string, CorelibFile> _corelibs = new(StringComparer.Ordinal);
+    private static readonly Dictionary<string, MetadataReference> _references = new(StringComparer.Ordinal);
 
     private readonly object _gate = new();
     private readonly Dictionary<string, Lazy<SharedPackage>> _packages = new(StringComparer.Ordinal);
@@ -114,13 +115,13 @@ public sealed class DependencyCache
     internal static MetadataReference Corelib(string path, IReadOnlyList<string> symbols)
     {
         CorelibFile file = CorelibOf(path);
-        string variant = string.Join(FieldSeparator, symbols);
-        lock (file.References)
+        string variant = file.Hash + FieldSeparator + string.Join(FieldSeparator, symbols);
+        lock (_references)
         {
-            if (!file.References.TryGetValue(variant, out MetadataReference? reference))
+            if (!_references.TryGetValue(variant, out MetadataReference? reference))
             {
                 reference = MetadataReference.CreateFromFile(path);
-                file.References.Add(variant, reference);
+                _references.Add(variant, reference);
             }
 
             return reference;
@@ -158,10 +159,7 @@ public sealed class DependencyCache
         return string.Join(FieldSeparator, [.. parts, typeof(DependencyCache).Assembly.ManifestModule.ModuleVersionId.ToString()]);
     }
 
-    private sealed record CorelibFile(string Stamp, string Hash)
-    {
-        public Dictionary<string, MetadataReference> References { get; } = new(StringComparer.Ordinal);
-    }
+    private sealed record CorelibFile(string Stamp, string Hash);
 
     internal sealed class SharedPackage(DependencyCache owner, string key, CSharpCompilation compilation)
     {
