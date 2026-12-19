@@ -23,11 +23,12 @@ container, never about the types it builds:
 | `Transient<T>` | each parameter of type `T` gets its own instance, built where it is asked for |
 | `Root<T>` | the composition exposes `T` through a method named after `T`: a `ref` to it, or `Interface<T>` for an interface bound by `Bind` |
 
-The types the composition builds are ordinary types: they take what they need through a public
+The types the composition builds are ordinary types: they take what they need through a
 constructor, carry no attribute, and know nothing of the composition, so a type of another package,
-C imports included, is built the same way. A type with more than one public constructor is built
-through the one with the most parameters; two public constructors with that many parameters are
-`COMP0001`. The hook reads them through `TypeInfo.Constructors` (D328).
+C imports included, is built the same way. A type that declares several constructors is built
+through the one with the most parameters; two with that many parameters are `COMP0001`. A hook reads
+the constructors through `TypeInfo.Constructors` (D328), which does not say which are public, so a
+constructor the composition may not call is refused by C# where the generated code calls it.
 
 ## What the hook writes
 
@@ -39,7 +40,8 @@ parameter of an interface type is given `Interface<I>.Of(ref field)`, and a `ref
 to the field; a `ref` or `in` parameter of an interface type is `COMP0001`. The composition is built
 in place, where its local is (D329), so these references stay valid; a copy of it made in the same
 method shares the services of the first. A parameter no binding and no service satisfies becomes a
-parameter of the composition's constructor, in order of first need: the composition never invents a
+parameter of the composition's constructor, in order of first need, one for each type, so two
+constructors that ask for an allocator share the one the caller gives: the composition never invents a
 resource its caller must control, such as an allocator. The methods of `Root` return a `ref` to a
 field, which the hook marks `[UnscopedRef]`.
 
@@ -69,5 +71,5 @@ whose `Role` is `ParameterType`, `FieldType`, `ReturnType` or `TypeArgument` (D3
 
 | Code | Meaning |
 |---|---|
-| `COMP0001` | a dependency is missing (a service that is not a struct, or declares constructors and none of them public, or an `out` parameter), ambiguous (two public constructors with the most parameters, or two `Bind` of one service) or circular; the message names the constructor that asks for it and the chain that led there |
+| `COMP0001` | a dependency is missing (a service that is not a struct, or an `out` parameter), ambiguous (two public constructors with the most parameters, or two `Bind` of one service) or circular; the message names the constructor that asks for it and the chain that led there |
 | `COMP0002` | a composition leaves the local variable of the method that created it |

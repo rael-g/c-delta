@@ -268,6 +268,9 @@ and pass their runtime checks, and `cdc project --check` passes against their su
 - The reflection the substitutes' hook reads: the `Methods`, `GenericMethods` and `Interfaces` of
   an interface, and `Invoke()` of a delegate or function pointer
   ([language/comptime.md](language/comptime.md#comptime-only-values)) (D279).
+- The reflection the hook of `CDelta.Composition` reads: `TypeInfo.Constructors` and the `Role` of
+  each `ReferenceInfo` ([language/comptime.md](language/comptime.md)) (D328), and a struct built
+  where `new` stores it (D329).
 - Unit tests of the std, and `cdc test` of every package of CΔ code in the CI level
   ([compiler/engineering.md](compiler/engineering.md#tests-of-cδ-code)) (D278).
 - C tables of function pointers projected as CΔ interfaces, consumed and implemented in CΔ
