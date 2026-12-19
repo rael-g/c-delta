@@ -492,14 +492,22 @@ cdelta_add_library(parser src/parser/Parser.csproj)
 target_link_libraries(app PRIVATE parser)
 ```
 
-- It runs `cdc build` of the project as a step of the CMake build, rerun when a source of the
-  package changes, into the CMake binary directory, with `LibraryKind=Shared` for `SHARED`.
+- It runs `cdc build` of the project as a step of the CMake build, rerun when a file under the
+  project's directory changes, into the CMake binary directory, with `LibraryKind=Shared` for
+  `SHARED` and `Static` otherwise, set in the environment of the step, so a project that sets
+  `LibraryKind` itself keeps its own. The command is `CDelta_CDC`, a CMake list, which defaults to
+  the `cdc` of the directory that holds the package's `lib/`, else the one found on `PATH`.
 - The target is the CMake project's (`CMAKE_C_COMPILER_TARGET`, else `native`), the toolchain its C
   compiler's (`MSVC` gives `msvc`, `GNU` gives `gcc`, `Clang` gives `clang`), and the mode its
   build type: `Debug` gives `Debug`, `RelWithDebInfo` gives `ReleaseSafe`, `Release` gives
-  `ReleaseFast` and `MinSizeRel` gives `ReleaseSmall`.
-- `<target>` is the imported target of the library's own `<PackageName>Config.cmake`, so its
-  include directory and link libraries come with it.
+  `ReleaseFast` and `MinSizeRel` gives `ReleaseSmall`. The build type is read when CMake
+  configures, so a multi-configuration generator builds `Debug`.
+- The library's `<PackageName>Config.cmake` is written by `cdc build`, so when it does not exist
+  yet in the output, configuring runs that build once to write it, and the package name is the
+  one it finds there, whatever the project file is called.
+- `<target>` is an interface library that links the imported target `<PackageName>::<PackageName>`
+  of the library's own `<PackageName>Config.cmake` and depends on the build step, so its include
+  directory and link libraries come with it.
 
 A CMake project adopts CΔ one library at a time, and the build system changes only when the owner
 chooses.
