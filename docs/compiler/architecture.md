@@ -232,8 +232,8 @@ Every entry is written to a temporary file in its directory and renamed into pla
 builds never read half an entry, and holds the SHA-256 of its contents, so a damaged entry is a
 miss. Reading an entry of the user's cache sets its modification time; a build deletes the comptime
 results, the verdicts under `<cache>/verdicts/`, the objects under `<cache>/objects/`, the outputs
-of `cdc run` under `<cache>/files/` and the entries of `<cache>/zig` unread for 30 days, at most
-once a day, which also removes those of older compilers. Packages and fetched sources are never
+of `cdc run` under `<cache>/files/`, the CMake toolchain files under `<cache>/toolchains/` and the
+entries of `<cache>/zig` unread for 30 days, at most once a day, which also removes those of older compilers. Packages and fetched sources are never
 evicted, since a project names them by hash and would need the network again. Incremental
 compilation of CΔ code below the module level is a later milestone; whole-program compilation is
 correct first.

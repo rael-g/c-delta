@@ -21,6 +21,7 @@ public static class CacheDirectories
         new(UserScope, "verdicts", [BuildPaths.DependencyVerdicts(environment)], true),
         new(UserScope, "files", [BuildPaths.FilesRoot(environment)], true),
         new(UserScope, "zig", [BuildPaths.ZigGlobal(environment)], true),
+        new(UserScope, "toolchains", [BuildPaths.Toolchains(environment)], true),
         new(UserScope, "sources", [BuildPaths.FetchedSources(environment)], false),
     ];
 
@@ -51,6 +52,7 @@ public static class CacheDirectories
         CacheEviction.Run(BuildPaths.CompiledObjects(environment));
         CacheEviction.Run(BuildPaths.DependencyVerdicts(environment));
         CacheEviction.Run(BuildPaths.ZigGlobal(environment), ZigEntryDepth);
+        CacheEviction.Run(BuildPaths.Toolchains(environment));
     }
 
     public static void Clean(IEnumerable<CacheEntry> caches)

@@ -161,6 +161,38 @@ public sealed class ObjectCacheTests
         Assert.Equal(0, listed.Size);
     }
 
+    [Fact]
+    public void ToolchainFilesAreAUserCacheThatCleanEmpties()
+    {
+        string directory = Path.Combine(Path.GetTempPath(), "cdelta-toolchain-cache-" + Guid.NewGuid().ToString("N"));
+        Func<string, string?> environment = name => name == BuildPaths.CacheVariable ? directory : null;
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(BuildPaths.Toolchains(environment), "0123456789abcdef"));
+            File.WriteAllText(Path.Combine(BuildPaths.Toolchains(environment), "0123456789abcdef", "toolchain.cmake"), "set()");
+
+            string abandoned = Path.Combine(BuildPaths.Toolchains(environment), "fedcba9876543210");
+            Directory.CreateDirectory(abandoned);
+            DateTime old = DateTime.UtcNow - CacheEviction.UnreadLimit - TimeSpan.FromDays(1);
+            Directory.SetLastWriteTimeUtc(abandoned, old);
+            Directory.SetLastAccessTimeUtc(abandoned, old);
+            CacheDirectories.EvictUnread(environment);
+            Assert.False(Directory.Exists(abandoned));
+            Assert.Single(Directory.EnumerateDirectories(BuildPaths.Toolchains(environment)));
+
+            CacheEntry listed = Assert.Single(CacheDirectories.User(environment), cache => cache.Name == "toolchains");
+            Assert.Equal(CacheDirectories.UserScope, listed.Scope);
+            Assert.True(listed.Cleaned);
+            Assert.True(listed.Size > 0);
+            CacheDirectories.Clean([listed]);
+            Assert.Equal(0, listed.Size);
+        }
+        finally
+        {
+            Directory.Delete(directory, true);
+        }
+    }
+
     private static ToolResult Compile(CountingRunner runner, string cache, string directory, string name, string text, Func<CompileRequest, CompileRequest>? change = null, string compilerVersion = "cdc-test", string toolchainVersion = "0.16.0")
     {
         string source = Path.Combine(directory, name + ".c");
