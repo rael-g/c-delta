@@ -161,6 +161,22 @@ internal static class Program
             return Success;
         }
 
+        if (plan is not null && command.Command is "host" or "build" or "run" or "test" or "publish")
+        {
+            var hostMessages = new List<string>();
+            IReadOnlyList<(string Name, string Path)>? tools = HostBuilds.Build(runner, Environment.GetEnvironmentVariable, plan, hostMessages);
+            DiagnosticStream.Write(hostMessages);
+            if (tools is null)
+            {
+                return CompileErrors;
+            }
+        }
+
+        if (command.Command == "host")
+        {
+            return Success;
+        }
+
         var options = new CompilerOptions(
             plan?.Sources ?? command.Files,
             command.Target == DefaultTarget && plan?.Target is { } projectTarget ? projectTarget : command.Target,

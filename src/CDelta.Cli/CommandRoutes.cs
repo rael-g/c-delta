@@ -25,7 +25,7 @@ internal static class CommandRoutes
 
     private static readonly HashSet<string> _own =
     [
-        "build", "ir", "run", "cimport", "test", "init", "symbolize", "fetch", "refasm", "publish", "generate", "project",
+        "build", "ir", "run", "cimport", "test", "init", "symbolize", "fetch", "host", "refasm", "publish", "generate", "project",
         "fmt", "format", "lsp", "dap", "recipe", "toolchain", "cache", "targets", "cmake", "version", "add", "remove", "help", "pack", "clean", "restore",
     ];
 

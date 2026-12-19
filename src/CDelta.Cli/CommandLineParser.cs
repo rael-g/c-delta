@@ -11,7 +11,7 @@ internal static class CommandLineParser
 
     public static CommandLine? Parse(string[] args)
     {
-        if (args.Length == 0 || args[0] is not ("build" or "ir" or "run" or "cimport" or "test" or "init" or "symbolize" or "fetch" or "refasm" or "publish" or "generate" or "project"))
+        if (args.Length == 0 || args[0] is not ("build" or "ir" or "run" or "cimport" or "test" or "init" or "symbolize" or "fetch" or "host" or "refasm" or "publish" or "generate" or "project"))
         {
             return null;
         }
@@ -199,7 +199,7 @@ internal static class CommandLineParser
             return null;
         }
 
-        bool fetching = args[0] == "fetch";
+        bool fetching = args[0] is "fetch" or "host";
         bool referencing = args[0] == "refasm";
         bool publishing = args[0] == "publish";
         if (publishing && target == DefaultTarget)

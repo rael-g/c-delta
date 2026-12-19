@@ -16,6 +16,7 @@
 | `cdc dap` | serve a debugging session to an editor over the Debug Adapter Protocol on standard input and output: build in Debug, start the native debugger's adapter and relay it, [below](#ide) |
 | `cdc cimport [project]` | generate the import stubs only; the SDK runs it before every compile, including the IDE's design-time builds |
 | `cdc refasm [project] [-o file]` | write the Roslyn reference assembly of a package, for packing; by default `obj/cdelta/ref/<PackageName>.dll` |
+| `cdc host [project]` | build the [host references](../language/modules-build.md#host-references) of the project for the host in `ReleaseFast` and write `obj/cdelta/host-tools.proj`, whose `HostTool` items the SDK reads |
 | `cdc fetch [project]` | download into the cache every `SourceReference` of the build whose hash is not there, verifying it; `cdc build` fetches what is missing too |
 | `cdc ir [project] --stage lowered or instantiated or final` | print the IR |
 | `cdc cache [clean]` | print one line per cache, `<user or project> <cache>: <size>`, with `(kept)` after fetched sources, or empty every cache but fetched sources and print them again; the project caches are those of the project file in the current directory, wherever D320 puts them (D319) |
@@ -432,6 +433,7 @@ produces no native output; `cdc build` produces it.
 | `Run` | `RunCommand` | points `dotnet run` at the native output |
 | `VSTest` | replaced | runs `cdc test`, so `dotnet test` works |
 | `Pack` | extended | packs a CΔ package, with `PackageType` `CDelta` |
+| `CDeltaHostTools` | an initial target, so before every provider's targets, also in design-time builds | runs `cdc host`, reads `HostTool` from `obj/cdelta/host-tools.proj` and removes the host `ProjectReference` items from the references MSBuild builds |
 | `CDeltaSources` | before restore and before `CDeltaImports`, also in design-time builds | runs `cdc fetch` |
 
 Outputs go to `bin/<Configuration>/<Target>/`, or where `UseArtifactsOutput` puts them

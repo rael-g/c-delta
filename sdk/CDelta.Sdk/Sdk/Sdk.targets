@@ -1,4 +1,4 @@
-<Project>
+<Project InitialTargets="CDeltaHostTools">
 
   <Import Project="Sdk.targets" Sdk="Microsoft.NET.Sdk" />
 
@@ -17,6 +17,19 @@
   <ItemGroup>
     <CompilerVisibleProperty Include="AllocationPanics" />
   </ItemGroup>
+
+  <Target Name="CDeltaHostTools" Condition="'$(MSBuildRestoreSessionId)' == '' And ('@(ProjectReference->AnyHaveMetadataValue('Host', 'true'))' == 'true' Or '@(PackageReference->AnyHaveMetadataValue('Host', 'true'))' == 'true' Or '@(SourceReference->AnyHaveMetadataValue('Host', 'true'))' == 'true' Or '@(NativeLibrary->AnyHaveMetadataValue('Host', 'true'))' == 'true')">
+    <Exec Command="dotnet &quot;$(CDeltaCdc)&quot; host &quot;$(MSBuildProjectFullPath)&quot;" IgnoreExitCode="true">
+      <Output TaskParameter="ExitCode" PropertyName="CDeltaExitCode" />
+    </Exec>
+    <Error Condition="'$(CDeltaExitCode)' != '0'" Text="cdc host exited with code $(CDeltaExitCode)" />
+    <MSBuild Projects="$(CDeltaIntermediateDirectory)host-tools.proj" Targets="CDeltaHostToolItems">
+      <Output TaskParameter="TargetOutputs" ItemName="HostTool" />
+    </MSBuild>
+    <ItemGroup>
+      <ProjectReference Remove="@(ProjectReference->WithMetadataValue('Host', 'true'))" />
+    </ItemGroup>
+  </Target>
 
   <Target Name="CDeltaSources" BeforeTargets="Restore;CDeltaImports"
           Condition="'@(SourceReference)' != '' Or '@(ProjectReference)' != ''">

@@ -184,6 +184,17 @@ well, beside what the output needs for the target. Host references form a graph 
 resolved as the target's is, so a package may be both a host tool and a dependency of the output,
 built once for each. `cdc deps` prints them with the kind `host`.
 
+- A host reference to a `Library` project, a `SourceReference` or a `NativeLibrary` is accepted and
+  resolved for the host, and a library project is built for the host, but it gives no `HostTool`
+  item, since there is no executable to run.
+- The SDK builds the host references before every other target of the project, with `cdc host`,
+  so the items exist for targets that run before `CDeltaSources`, and takes a `ProjectReference`
+  with `Host="true"` out of the references MSBuild builds for the target. `cdc build`, `cdc run`,
+  `cdc test` and `cdc publish` build them too, but only `dotnet build` runs the MSBuild targets
+  that read `HostTool`.
+- A host build always uses `ReleaseFast` and the target of the host, whatever `OptimizeMode` or
+  `CDeltaTarget` its own project file sets.
+
 ### Prebuilt libraries
 
 A `PrebuiltLibrary` item names a library compiled elsewhere for one target: its `Url` and `Hash`
