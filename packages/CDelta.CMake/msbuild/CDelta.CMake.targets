@@ -40,6 +40,29 @@ public sealed class CDeltaCMakeConfigure : Task
     private const string RecipeExtension = ".props";
     private const string BuildDirectoryName = "build";
     private const string LogName = "cmake.log";
+    private const string UsageDirectoryName = "cdelta-usage";
+    private const string UsageExtension = ".usage";
+    private const string UsageScriptName = "cdelta-usage.cmake";
+    private const string UsageScript = @"get_property(done GLOBAL PROPERTY CDELTA_USAGE_DEFERRED)
+if(NOT done)
+  set_property(GLOBAL PROPERTY CDELTA_USAGE_DEFERRED TRUE)
+  function(cdelta_write_usage directory output)
+    get_property(targets DIRECTORY ""${directory}"" PROPERTY BUILDSYSTEM_TARGETS)
+    foreach(target IN LISTS targets)
+      get_target_property(kind ""${target}"" TYPE)
+      if(NOT kind STREQUAL ""UTILITY"" AND NOT kind STREQUAL ""EXECUTABLE"")
+        file(GENERATE OUTPUT ""${output}/${target}.usage"" CONTENT
+          ""$<TARGET_PROPERTY:${target},INTERFACE_COMPILE_DEFINITIONS>\n$<TARGET_PROPERTY:${target},INTERFACE_INCLUDE_DIRECTORIES>;$<TARGET_PROPERTY:${target},INTERFACE_SYSTEM_INCLUDE_DIRECTORIES>\n"")
+      endif()
+    endforeach()
+    get_property(children DIRECTORY ""${directory}"" PROPERTY SUBDIRECTORIES)
+    foreach(child IN LISTS children)
+      cdelta_write_usage(""${child}"" ""${output}"")
+    endforeach()
+  endfunction()
+  cmake_language(DEFER DIRECTORY ""${CMAKE_SOURCE_DIR}"" CALL cdelta_write_usage ""${CMAKE_SOURCE_DIR}"" ""${CDELTA_USAGE_DIRECTORY}"")
+endif()
+";
 
     private static readonly string[] _listFiles = { "CMakeLists.txt", ".cmake", ".in" };
     private static readonly string[] _dropped = { "-O", "-g", "--target", "-target" };
@@ -103,7 +126,7 @@ public sealed class CDeltaCMakeConfigure : Task
 
         string generator = ChooseGenerator();
         string[] options = (Options ?? string.Empty).Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries).Select(option => option.Trim()).ToArray();
-        string configuration = Hash(string.Join("\n", new[] { Identity, string.Join(";", wanted), string.Join(";", options), BuildType, generator ?? string.Empty, toolchain, source }));
+        string configuration = Hash(string.Join("\n", new[] { Identity, string.Join(";", wanted), string.Join(";", options), BuildType, generator ?? string.Empty, toolchain, source, UsageScript }));
         string files = ListFiles(source);
         string[] held = File.Exists(stamp) ? File.ReadAllLines(stamp) : new string[0];
         WriteMainRecipe();
@@ -135,7 +158,11 @@ public sealed class CDeltaCMakeConfigure : Task
             arguments.AddRange(new[] { "-G", generator });
         }
 
+        string usageScript = Path.Combine(build, UsageScriptName);
+        File.WriteAllText(usageScript, UsageScript);
         arguments.Add("-DCMAKE_TOOLCHAIN_FILE=" + toolchainFile);
+        arguments.Add("-DCMAKE_PROJECT_INCLUDE=" + usageScript);
+        arguments.Add("-DCDELTA_USAGE_DIRECTORY=" + Path.Combine(build, UsageDirectoryName));
         arguments.Add("-DCMAKE_BUILD_TYPE=" + BuildType);
         arguments.AddRange(options.Select(option => "-D" + option));
         if (!Invoke(CMake, arguments, Path.Combine(build, LogName), "configuring"))
@@ -175,6 +202,13 @@ public sealed class CDeltaCMakeConfigure : Task
         var text = new StringBuilder("<Project>\n  <ItemGroup>\n");
         var includes = new List<string>();
         var defines = new List<string>();
+        foreach (object target in closure)
+        {
+            ReadUsage(build, (string)Json.Get(target, "name"), sourceRoot, defines, includes);
+        }
+
+        var publicDefines = new HashSet<string>(defines);
+        var publicIncludes = new HashSet<string>(includes);
         var compiled = new HashSet<string>();
         var libraries = new List<string>();
         foreach (object target in closure)
@@ -194,19 +228,6 @@ public sealed class CDeltaCMakeConfigure : Task
 
             object[] sources = Json.Items(Json.Get(target, "sources")).ToArray();
             object[] groups = Json.Items(Json.Get(target, "compileGroups")).ToArray();
-            foreach (object group in groups)
-            {
-                foreach (object include in Json.Items(Json.Get(group, "includes")))
-                {
-                    includes.Add(Path.GetFullPath(Path.Combine(sourceRoot, (string)Json.Get(include, "path"))));
-                }
-
-                foreach (object define in Json.Items(Json.Get(group, "defines")))
-                {
-                    defines.Add((string)Json.Get(define, "define"));
-                }
-            }
-
             bool generated = sources.Any(entry => Json.Get(entry, "isGenerated") is bool flag && flag);
             if (generated)
             {
@@ -236,7 +257,8 @@ public sealed class CDeltaCMakeConfigure : Task
                     return Fail("the source " + path + " is of the language " + Json.Get(group, "language") + ", which is not C, C++ or assembly");
                 }
 
-                string flags = string.Join(" ", Json.Items(Json.Get(group, "compileCommandFragments")).SelectMany(fragment => ((string)Json.Get(fragment, "fragment")).Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries)).Where(token => !_dropped.Any(prefix => token.StartsWith(prefix, StringComparison.Ordinal))));
+                IEnumerable<string> compileOptions = Json.Items(Json.Get(group, "compileCommandFragments")).SelectMany(fragment => ((string)Json.Get(fragment, "fragment")).Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries)).Where(token => !_dropped.Any(prefix => token.StartsWith(prefix, StringComparison.Ordinal)));
+                string flags = string.Join(" ", compileOptions.Concat(PrivateFlags(group, sourceRoot, publicDefines, publicIncludes)));
                 text.Append("    <" + kind + " Include=\"" + Escape(path) + "\" Flags=\"" + Escape(flags) + "\" />\n");
             }
         }
@@ -283,6 +305,45 @@ public sealed class CDeltaCMakeConfigure : Task
         Log.LogMessage(MessageImportance.High, "CMake library " + Name + " is configured");
         return true;
     }
+
+    private static void ReadUsage(string build, string name, string sourceRoot, List<string> defines, List<string> includes)
+    {
+        string file = Path.Combine(build, UsageDirectoryName, name + UsageExtension);
+        if (!File.Exists(file))
+        {
+            return;
+        }
+
+        string[] lines = File.ReadAllLines(file);
+        defines.AddRange(lines[0].Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries));
+        if (lines.Length > 1)
+        {
+            includes.AddRange(lines[1].Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries).Select(include => Normal(sourceRoot, include)));
+        }
+    }
+
+    private static IEnumerable<string> PrivateFlags(object group, string sourceRoot, HashSet<string> publicDefines, HashSet<string> publicIncludes)
+    {
+        foreach (object include in Json.Items(Json.Get(group, "includes")))
+        {
+            string path = Normal(sourceRoot, (string)Json.Get(include, "path"));
+            if (!publicIncludes.Contains(path))
+            {
+                yield return (Json.Get(include, "isSystem") is bool system && system ? "-isystem" : "-I") + path;
+            }
+        }
+
+        foreach (object define in Json.Items(Json.Get(group, "defines")))
+        {
+            string text = (string)Json.Get(define, "define");
+            if (!publicDefines.Contains(text))
+            {
+                yield return "-D" + text;
+            }
+        }
+    }
+
+    private static string Normal(string sourceRoot, string path) => Path.GetFullPath(Path.Combine(sourceRoot, path)).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
 
     private string SourceOf()
     {

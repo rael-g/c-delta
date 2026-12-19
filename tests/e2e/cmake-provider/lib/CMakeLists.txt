@@ -7,6 +7,7 @@ configure_file(config.h.in config.h)
 
 add_library(shapes STATIC src/shapes.c)
 target_compile_definitions(shapes PUBLIC SHAPES_SCALE=3)
+target_compile_definitions(shapes PRIVATE SHAPES_SECRET=5)
 target_include_directories(shapes PUBLIC include ${CMAKE_CURRENT_BINARY_DIR})
 
 add_library(unused STATIC src/unused.c)

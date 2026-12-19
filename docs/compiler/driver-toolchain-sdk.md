@@ -387,9 +387,10 @@ same one.
   - A static, object or interface library is read; a target of another type is `CD0001`. Its
     C, C++ and assembly sources are `CSource`, `CppSource` and `AsmSource` items with its compile
     options as `Flags`, without the options of optimization, debug information and target, which
-    the build mode and the target decide. Its include directories are `CIncludeDir` items and its
-    definitions `CDefine` items, so they reach what depends on the library, the private ones
-    included. A target with a source that a custom command generates is built by `cmake --build`
+    the build mode and the target decide. Its `PUBLIC` and `INTERFACE` include directories are
+    `CIncludeDir` items and its definitions `CDefine` items, so they reach what depends on the
+    library; the `PRIVATE` ones are `-I` and `-D` in the `Flags` of its own sources, so a macro the
+    library defines for itself never changes how a dependent reads its headers. A target with a source that a custom command generates is built by `cmake --build`
     on every build, and its library is a `NativeLibraryDir` and a `NativeLibrary`, `Static` for an
     archive. A custom target the wanted ones depend on is built the same way.
   - The recipe for the target `t` is `obj/cdelta/cmake/t/<name>.props`, and

@@ -61,10 +61,14 @@ dotnet build > "$work/first.log" 2>&1 || { cat "$work/first.log"; exit 1; }
 grep -q "CMake library lib is configured" "$work/first.log" || { cat "$work/first.log"; exit 1; }
 program="$work/app/bin/Debug/$host/app"
 status_of "$program"
-test "$status" = 147
+test "$status" = 152
 
 cmake_build="obj/cdelta/cmake/$host/lib/build"
 test -f "$cmake_build/libgenerated.a"
+recipe="obj/cdelta/cmake/$host/lib.props"
+grep -q 'Flags="[^"]*-DSHAPES_SECRET=5' "$recipe"
+test -z "$(grep -E 'CDefine Include="SHAPES_SECRET"' "$recipe" || true)"
+grep -q 'CDefine Include="SHAPES_SCALE"' "$recipe"
 test -z "$(find "$cmake_build" -name '*.o' | grep -E 'shapes|unused' || true)"
 test -f obj/cdelta/objects/lib/shapes.c.o
 test ! -e obj/cdelta/objects/lib/unused.c.o
@@ -82,13 +86,13 @@ dotnet build > "$work/edited.log" 2>&1 || { cat "$work/edited.log"; exit 1; }
 grep -q "CMake library lib is configured" "$work/edited.log" || { cat "$work/edited.log"; exit 1; }
 test "$stamp" != "$(stat -c %Y "$cmake_build/CMakeCache.txt")"
 status_of "$program"
-test "$status" = 147
+test "$status" = 152
 
 project "SHAPES_LEVEL=2"
 dotnet build > "$work/option.log" 2>&1 || { cat "$work/option.log"; exit 1; }
 grep -q "CMake library lib is configured" "$work/option.log" || { cat "$work/option.log"; exit 1; }
 status_of "$program"
-test "$status" = 167
+test "$status" = 172
 
 dotnet build > "$work/again.log" 2>&1 || { cat "$work/again.log"; exit 1; }
 grep -q "CMake library lib is up to date" "$work/again.log" || { cat "$work/again.log"; exit 1; }
@@ -96,7 +100,7 @@ grep -q "CMake library lib is up to date" "$work/again.log" || { cat "$work/agai
 rm -rf "$work/by-cdc"
 $CDC build app.csproj -o "$work/by-cdc/app" > "$work/cdc.log" 2>&1 || { cat "$work/cdc.log"; exit 1; }
 status_of "$work/by-cdc/app"
-test "$status" = 167
+test "$status" = 172
 
 dotnet build -p:CDeltaTarget=$other > "$work/other.log" 2>&1 || { cat "$work/other.log"; exit 1; }
 grep -q "CMake library lib is configured" "$work/other.log" || { cat "$work/other.log"; exit 1; }
@@ -129,7 +133,7 @@ cd "$work/fetched"
 dotnet build > "$work/fetched.log" 2>&1 || { cat "$work/fetched.log"; exit 1; }
 grep -q "CMake library shapes is configured" "$work/fetched.log" || { cat "$work/fetched.log"; exit 1; }
 status_of "$work/fetched/bin/Debug/$host/app"
-test "$status" = 167
+test "$status" = 172
 
 mkdir "$work/wrong"
 cp -r "$work/app/Program.csz" "$work/app/lib" "$work/wrong/"

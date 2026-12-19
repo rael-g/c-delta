@@ -7,5 +7,5 @@ static partial class Shapes
 
 static class Program
 {
-    static int Main() => Shapes.shapes_scale() * 40 + Shapes.shapes_level() * 20 + Shapes.generated_value();
+    static int Main() => Shapes.shapes_scale() * 40 + Shapes.shapes_level() * 20 + Shapes.generated_value() + Shapes.shapes_secret() + Shapes.SHAPES_SEES_SECRET;
 }
