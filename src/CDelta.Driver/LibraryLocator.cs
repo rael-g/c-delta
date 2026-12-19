@@ -8,6 +8,8 @@ public static class LibraryLocator
     private const string LibraryVariable = "CDELTA_LIB";
     private const string CorelibDirectory = "corelib";
     private const string StdDirectory = "std";
+    private const string CMakeDirectory = "cmake";
+    private const string CMakePackageName = "CDelta";
     private const string CorelibFile = "CDelta.Corelib.dll";
 
     public static IReadOnlyList<string> StdSources(Func<string, string?> environment)
@@ -43,6 +45,9 @@ public static class LibraryLocator
             return false;
         }
     }
+
+    public static string CMakePackage(Func<string, string?> environment) =>
+        Path.GetFullPath(Path.Combine(environment(LibraryVariable) ?? Path.Combine(AppContext.BaseDirectory, "lib"), CMakeDirectory, CMakePackageName));
 
     public static string Corelib(Func<string, string?> environment)
     {

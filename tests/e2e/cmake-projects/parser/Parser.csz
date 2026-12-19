@@ -1,0 +1,5 @@
+static class Parser
+{
+    [Export("parser_digit")]
+    public static int Digit(int value) => value + 100;
+}

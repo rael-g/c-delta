@@ -39,6 +39,8 @@ if [[ -n "${CDELTA_PACKAGES:-}" || -n "${CDELTA_FULL:-}" ]]; then
     test -e "${editor_files[0]}" || { echo "no cdelta-editor beside cdc" >&2; exit 1; }
     test -f "$package_root/editor/System.Private.CoreLib.dll" || { echo "cdelta-editor is not self-contained" >&2; exit 1; }
     test -s "$package_root/lib/corelib/CDelta.Corelib.xml" || { echo "no corelib documentation in the package" >&2; exit 1; }
+    test "$("$cdc" cmake)" = "$package_root/lib/cmake/CDelta" || { echo "cdc cmake does not name the CMake package" >&2; exit 1; }
+    test -f "$package_root/lib/cmake/CDelta/CDeltaConfig.cmake" || { echo "no CMake package in the package" >&2; exit 1; }
 
     mkdir "$work/lsp"
     mkfifo "$work/lsp/in"

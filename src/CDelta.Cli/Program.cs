@@ -87,6 +87,12 @@ internal static class Program
             return Success;
         }
 
+        if (args is ["cmake"])
+        {
+            Console.WriteLine(LibraryLocator.CMakePackage(Environment.GetEnvironmentVariable));
+            return Success;
+        }
+
         if (args is ["version"])
         {
             return VersionCommand.Run(runner);

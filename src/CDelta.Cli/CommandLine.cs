@@ -41,6 +41,7 @@ internal sealed record CommandLine(
         + "       cdc toolchain [--target t] [--json]\n"
         + "       cdc cache [clean]\n"
         + "       cdc targets\n"
+        + "       cdc cmake\n"
         + "       cdc version\n"
         + "       cdc add <dependency> [--system] [--project p | --file f.csz] [--linkage l] [--name n]\n"
         + "       cdc remove <name or path> [--project p | --file f.csz]\n"
