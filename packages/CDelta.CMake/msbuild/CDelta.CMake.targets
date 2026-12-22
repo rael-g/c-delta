@@ -43,7 +43,10 @@ public sealed class CDeltaCMakeConfigure : Task
     private const string UsageDirectoryName = "cdelta-usage";
     private const string UsageExtension = ".usage";
     private const string UsageScriptName = "cdelta-usage.cmake";
-    private const string UsageScript = @"get_property(done GLOBAL PROPERTY CDELTA_USAGE_DEFERRED)
+    private const string UsageScript = @"foreach(file IN LISTS CDELTA_PROJECT_INCLUDE)
+  include(""${file}"")
+endforeach()
+get_property(done GLOBAL PROPERTY CDELTA_USAGE_DEFERRED)
 if(NOT done)
   set_property(GLOBAL PROPERTY CDELTA_USAGE_DEFERRED TRUE)
   function(cdelta_write_usage directory output)
@@ -64,10 +67,14 @@ if(NOT done)
 endif()
 ";
 
+    private const string NinjaGenerator = "Ninja";
+    private const string ProjectInclude = "CMAKE_PROJECT_INCLUDE";
+
     private static readonly string[] _listFiles = { "CMakeLists.txt", ".cmake", ".in" };
     private static readonly string[] _dropped = { "-O", "-g", "--target", "-target" };
 
     [Required] public string CMake { get; set; }
+    [Required] public string Ninja { get; set; }
     [Required] public string Cdc { get; set; }
     [Required] public string Name { get; set; }
     [Required] public string Directory { get; set; }
@@ -124,9 +131,9 @@ endif()
             return Fail("cdc toolchain gave no CMake toolchain file");
         }
 
-        string generator = ChooseGenerator();
+        string generator = string.IsNullOrEmpty(Generator) ? NinjaGenerator : Generator;
         string[] options = (Options ?? string.Empty).Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries).Select(option => option.Trim()).ToArray();
-        string configuration = Hash(string.Join("\n", new[] { Identity, string.Join(";", wanted), string.Join(";", options), BuildType, generator ?? string.Empty, toolchain, source, UsageScript }));
+        string configuration = Hash(string.Join("\n", new[] { Identity, string.Join(";", wanted), string.Join(";", options), BuildType, generator, toolchain, source, UsageScript }));
         string files = ListFiles(source);
         string[] held = File.Exists(stamp) ? File.ReadAllLines(stamp) : new string[0];
         WriteMainRecipe();
@@ -152,19 +159,19 @@ endif()
             System.IO.Directory.Delete(reply, true);
         }
 
-        var arguments = new List<string> { "-S", source, "-B", build };
-        if (generator != null)
+        var arguments = new List<string> { "-S", source, "-B", build, "-G", generator };
+        if (generator == NinjaGenerator)
         {
-            arguments.AddRange(new[] { "-G", generator });
+            arguments.Add("-DCMAKE_MAKE_PROGRAM=" + Ninja);
         }
 
         string usageScript = Path.Combine(build, UsageScriptName);
         File.WriteAllText(usageScript, UsageScript);
         arguments.Add("-DCMAKE_TOOLCHAIN_FILE=" + toolchainFile);
-        arguments.Add("-DCMAKE_PROJECT_INCLUDE=" + usageScript);
+        arguments.Add("-D" + ProjectInclude + "=" + usageScript);
         arguments.Add("-DCDELTA_USAGE_DIRECTORY=" + Path.Combine(build, UsageDirectoryName));
         arguments.Add("-DCMAKE_BUILD_TYPE=" + BuildType);
-        arguments.AddRange(options.Select(option => "-D" + option));
+        arguments.AddRange(options.Select(option => "-D" + (IsProjectInclude(option) ? "CDELTA_" + ProjectInclude.Substring("CMAKE_".Length) + option.Substring(ProjectInclude.Length) : option)));
         if (!Invoke(CMake, arguments, Path.Combine(build, LogName), "configuring"))
         {
             return false;
@@ -450,26 +457,8 @@ endif()
         return Invoke(CMake, arguments, Path.Combine(build, LogName), "building");
     }
 
-    private string ChooseGenerator()
-    {
-        if (!string.IsNullOrEmpty(Generator))
-        {
-            return Generator;
-        }
-
-        if (OnPath("ninja"))
-        {
-            return "Ninja";
-        }
-
-        return OnPath("make") ? "Unix Makefiles" : null;
-    }
-
-    private static bool OnPath(string program)
-    {
-        string[] directories = (Environment.GetEnvironmentVariable("PATH") ?? string.Empty).Split(Path.PathSeparator);
-        return directories.Any(directory => directory.Length > 0 && (File.Exists(Path.Combine(directory, program)) || File.Exists(Path.Combine(directory, program + ".exe"))));
-    }
+    private static bool IsProjectInclude(string option)
+        => option.StartsWith(ProjectInclude + "=", StringComparison.Ordinal) || option.StartsWith(ProjectInclude + ":", StringComparison.Ordinal);
 
     private string ListFiles(string source)
     {
@@ -764,6 +753,58 @@ endif()
     <WriteLinesToFile Condition="'$(_CDeltaCMakeInstalling)' == 'true'" File="$(CDeltaCMakeToolDirectory).installed" Lines="$(CDeltaCMakeResolvedSha256)" Overwrite="true" />
   </Target>
 
+  <Target Name="CDeltaNinjaResolve" DependsOnTargets="CDeltaCMakeResolve">
+    <PropertyGroup>
+      <CDeltaNinjaHost Condition="'$(CDeltaNinjaHost)' == ''">$(CDeltaCMakeHost)</CDeltaNinjaHost>
+    </PropertyGroup>
+    <ItemGroup>
+      <_CDeltaNinjaPin Include="@(CDeltaNinjaRelease)" Condition="'%(Identity)' == '$(CDeltaNinjaHost)'" />
+    </ItemGroup>
+    <Error Code="CD0001" Condition="('$(CDeltaNinjaUrl)' == '' And '$(CDeltaNinjaSha256)' != '') Or ('$(CDeltaNinjaUrl)' != '' And '$(CDeltaNinjaSha256)' == '')"
+           Text="CDeltaNinjaUrl and CDeltaNinjaSha256 override the pinned Ninja together, and only one of them is set" />
+    <Error Code="CD0001" Condition="'$(CDeltaNinjaUrl)' == '' And '@(_CDeltaNinjaPin)' == ''"
+           Text="CDelta.CMake pins no Ninja for the host '$(CDeltaNinjaHost)'; set CDeltaNinjaUrl and CDeltaNinjaSha256" />
+    <PropertyGroup>
+      <CDeltaNinjaResolvedUrl>$(CDeltaNinjaUrl)</CDeltaNinjaResolvedUrl>
+      <CDeltaNinjaResolvedSha256>$(CDeltaNinjaSha256.ToLowerInvariant())</CDeltaNinjaResolvedSha256>
+      <CDeltaNinjaResolvedUrl Condition="'$(CDeltaNinjaUrl)' == ''">%(_CDeltaNinjaPin.Url)</CDeltaNinjaResolvedUrl>
+      <CDeltaNinjaResolvedSha256 Condition="'$(CDeltaNinjaUrl)' == ''">%(_CDeltaNinjaPin.Sha256)</CDeltaNinjaResolvedSha256>
+    </PropertyGroup>
+    <Error Code="CD0001" Condition="'$(CDeltaNinjaResolvedSha256.Length)' != '64'"
+           Text="the SHA-256 of the Ninja archive is 64 hexadecimal digits, not '$(CDeltaNinjaResolvedSha256)'" />
+    <PropertyGroup>
+      <CDeltaNinjaToolDirectory>$(_CDeltaCMakeCacheRoot)tools/ninja-$(CDeltaNinjaResolvedSha256.Substring(0, 16))/</CDeltaNinjaToolDirectory>
+      <_CDeltaNinjaArchive>$(CDeltaNinjaToolDirectory)archive</_CDeltaNinjaArchive>
+      <_CDeltaNinjaLocal>$(CDeltaNinjaResolvedUrl)</_CDeltaNinjaLocal>
+      <_CDeltaNinjaLocal Condition="$(CDeltaNinjaResolvedUrl.StartsWith('file://'))">$(CDeltaNinjaResolvedUrl.Substring(7))</_CDeltaNinjaLocal>
+      <_CDeltaNinjaRemote Condition="$(CDeltaNinjaResolvedUrl.StartsWith('http://')) Or $(CDeltaNinjaResolvedUrl.StartsWith('https://'))">true</_CDeltaNinjaRemote>
+      <_CDeltaNinjaInstalling Condition="!Exists('$(CDeltaNinjaToolDirectory).installed')">true</_CDeltaNinjaInstalling>
+    </PropertyGroup>
+  </Target>
+
+  <Target Name="CDeltaNinjaTool" DependsOnTargets="CDeltaCMakeTool;CDeltaNinjaResolve">
+    <RemoveDir Directories="$(CDeltaNinjaToolDirectory)" Condition="'$(_CDeltaNinjaInstalling)' == 'true'" />
+    <MakeDir Directories="$(CDeltaNinjaToolDirectory)" Condition="'$(_CDeltaNinjaInstalling)' == 'true'" />
+    <DownloadFile SourceUrl="$(CDeltaNinjaResolvedUrl)" DestinationFolder="$(CDeltaNinjaToolDirectory)" DestinationFileName="archive" Retries="3"
+                  Condition="'$(_CDeltaNinjaInstalling)' == 'true' And '$(_CDeltaNinjaRemote)' == 'true'" />
+    <Copy SourceFiles="$(_CDeltaNinjaLocal)" DestinationFiles="$(_CDeltaNinjaArchive)"
+          Condition="'$(_CDeltaNinjaInstalling)' == 'true' And '$(_CDeltaNinjaRemote)' != 'true'" />
+    <GetFileHash Files="$(_CDeltaNinjaArchive)" Algorithm="SHA256" HashEncoding="hex" Condition="'$(_CDeltaNinjaInstalling)' == 'true'">
+      <Output TaskParameter="Hash" PropertyName="_CDeltaNinjaActual" />
+    </GetFileHash>
+    <RemoveDir Directories="$(CDeltaNinjaToolDirectory)" Condition="'$(_CDeltaNinjaInstalling)' == 'true' And '$(_CDeltaNinjaActual.ToLowerInvariant())' != '$(CDeltaNinjaResolvedSha256)'" />
+    <Error Code="CD0010" Condition="'$(_CDeltaNinjaInstalling)' == 'true' And '$(_CDeltaNinjaActual.ToLowerInvariant())' != '$(CDeltaNinjaResolvedSha256)'"
+           Text="the Ninja archive $(CDeltaNinjaResolvedUrl) does not match its hash, it has the SHA-256 $(_CDeltaNinjaActual.ToLowerInvariant())" />
+    <Exec Condition="'$(_CDeltaNinjaInstalling)' == 'true'" Command="&quot;$(CDeltaCMakeExecutable)&quot; -E tar xf &quot;$(_CDeltaNinjaArchive)&quot;" WorkingDirectory="$(CDeltaNinjaToolDirectory)" StandardOutputImportance="low" />
+    <PropertyGroup>
+      <CDeltaNinjaExecutable Condition="Exists('$(CDeltaNinjaToolDirectory)ninja')">$(CDeltaNinjaToolDirectory)ninja</CDeltaNinjaExecutable>
+      <CDeltaNinjaExecutable Condition="Exists('$(CDeltaNinjaToolDirectory)ninja.exe')">$(CDeltaNinjaToolDirectory)ninja.exe</CDeltaNinjaExecutable>
+    </PropertyGroup>
+    <Error Code="CD0001" Condition="'$(CDeltaNinjaExecutable)' == ''" Text="the Ninja archive of $(CDeltaNinjaResolvedUrl) holds no ninja" />
+    <Delete Files="$(_CDeltaNinjaArchive)" Condition="'$(_CDeltaNinjaInstalling)' == 'true'" />
+    <WriteLinesToFile Condition="'$(_CDeltaNinjaInstalling)' == 'true'" File="$(CDeltaNinjaToolDirectory).installed" Lines="$(CDeltaNinjaResolvedSha256)" Overwrite="true" />
+  </Target>
+
   <Target Name="CDeltaCMakeToolchain">
     <PropertyGroup>
       <_CDeltaCMakeTriple>$(_CDeltaTriple)</_CDeltaCMakeTriple>
@@ -779,14 +820,14 @@ endif()
           EnvironmentVariables="CDELTA_CACHE_DIR=$(_CDeltaCMakeCacheRoot)" />
   </Target>
 
-  <Target Name="CDeltaCMake" BeforeTargets="CDeltaSources" DependsOnTargets="CDeltaCMakeTool;CDeltaCMakeToolchain"
+  <Target Name="CDeltaCMake" BeforeTargets="CDeltaSources" DependsOnTargets="CDeltaNinjaTool;CDeltaCMakeToolchain"
           Condition="'@(CMakeLibrary)' != '' And '$(MSBuildRestoreSessionId)' == ''">
-    <CDeltaCMakeConfigure CMake="$(CDeltaCMakeExecutable)" Cdc="$(CDeltaCdc)"
+    <CDeltaCMakeConfigure CMake="$(CDeltaCMakeExecutable)" Ninja="$(CDeltaNinjaExecutable)" Cdc="$(CDeltaCdc)"
                           Name="%(CMakeLibrary.CMakeName)"
                           Directory="$(_CDeltaCMakeWork)" Recipes="$(CDeltaCMakeDirectory)"
                           HostTriple="$(_CDeltaArchitecture)-$(_CDeltaSystem)"
                           ToolchainJson="$(_CDeltaCMakeWork)toolchain.json"
-                          Identity="$(CDeltaCMakeResolvedSha256)" BuildType="$(_CDeltaCMakeBuildType)"
+                          Identity="$(CDeltaCMakeResolvedSha256) $(CDeltaNinjaResolvedSha256)" BuildType="$(_CDeltaCMakeBuildType)"
                           CacheRoot="$(_CDeltaCMakeCacheRoot)"
                           SourceReferences="@(SourceReference)"
                           Targets="%(CMakeLibrary.Targets)" Options="%(CMakeLibrary.Options)"

@@ -379,8 +379,8 @@ same one.
     another host, by default `CDeltaCMakeHost`.
   - vcpkg builds with the CMake that `CDelta.CMake` pins, so the provider depends on that package
     and takes its `CDeltaCMakeUrl` override. It is run with `VCPKG_FORCE_SYSTEM_BINARIES` and that
-    CMake first on the `PATH`, so it downloads no tool of its own and uses no CMake of the system.
-    `git`, `ninja` and `pkg-config` are taken from the `PATH`.
+    CMake and the Ninja it pins first on the `PATH`, so it downloads no tool of its own and uses no
+    CMake or Ninja of the system. `git` and `pkg-config` are taken from the `PATH`.
   - The ports and scripts are those of `CDeltaVcpkgRegistry` at `CDeltaVcpkgCommit`, cloned with
     `git` once into `<cache>/vcpkg/registry/`, and a `builtin-baseline` of `vcpkg.json` is fetched
     there. `CDeltaVcpkgRoot` names a vcpkg root to use as it is, instead of the clone, for a mirror
@@ -414,10 +414,15 @@ same one.
     nothing of it is kept. `CDeltaCMakeUrl` and `CDeltaCMakeSha256` together replace the pin with
     an archive at a path, a `file://` URL or an `https://` URL, for a mirror or an offline build;
     one without the other is `CD0001`, and `CDeltaCMakeHost` picks the entry of another host.
+  - Ninja is pinned the same way: `build/CDelta.CMake.props` holds its URL and SHA-256 for each
+    host, it is unpacked by the pinned CMake into `<cache>/tools/ninja-<h>/`, one whose SHA-256
+    differs is `CD0010`, and `CDeltaNinjaUrl`, `CDeltaNinjaSha256` and `CDeltaNinjaHost` replace
+    the pin as the CMake properties do.
   - CMake is configured in `obj/cdelta/cmake/<target>/<name>/build/` with the generator
-    `CDeltaCMakeGenerator`, else `Ninja` when `ninja` is on the `PATH`, else `Unix Makefiles` when
-    `make` is, else CMake's default, and the build type that the mode gives in the table of
-    [CMake projects](#cmake-projects) read backwards.
+    `CDeltaCMakeGenerator`, else `Ninja`, the pinned one, and the build type that the mode gives
+    in the table of [CMake projects](#cmake-projects) read backwards.
+  - A `CMAKE_PROJECT_INCLUDE` among the `Options` is included first by the script the provider
+    adds through that variable, so both take effect.
   - A static, object or interface library is read; a target of another type is `CD0001`. Its
     C, C++ and assembly sources are `CSource`, `CppSource` and `AsmSource` items with its compile
     options as `Flags`, without the options of optimization, debug information and target, which

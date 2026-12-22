@@ -30,6 +30,11 @@ vcpkg_root="$(dirname "$vcpkg_real")"
 cp "$vcpkg_real" "$work/vcpkg-local"
 vcpkg_hash="$(sha256sum "$work/vcpkg-local" | cut -d' ' -f1)"
 
+mkdir -p "$work/stage/ninja-local"
+cp "$(readlink -f "$(command -v ninja)")" "$work/stage/ninja-local/ninja"
+tar -czf "$work/ninja-local.tar.gz" -C "$work/stage/ninja-local" ninja
+ninja_hash="$(sha256sum "$work/ninja-local.tar.gz" | cut -d' ' -f1)"
+
 unzip -Z1 "$packages/CDelta.Vcpkg.0.0.0.nupkg" | grep -E '^build/' | sort > "$work/package-files"
 printf 'build/CDelta.Vcpkg.props\nbuild/CDelta.Vcpkg.targets\n' | diff - "$work/package-files"
 unzip -p "$packages/CDelta.Vcpkg.0.0.0.nupkg" CDelta.Vcpkg.nuspec | grep -q 'dependency id="CDelta.CMake"'
@@ -52,6 +57,8 @@ project() {
     <OutputType>Exe</OutputType>
     <CDeltaCMakeUrl>file://$work/cmake-local.tar.gz</CDeltaCMakeUrl>
     <CDeltaCMakeSha256>$cmake_hash</CDeltaCMakeSha256>
+    <CDeltaNinjaUrl>file://$work/ninja-local.tar.gz</CDeltaNinjaUrl>
+    <CDeltaNinjaSha256>$ninja_hash</CDeltaNinjaSha256>
     <CDeltaVcpkgUrl>file://$work/vcpkg-local</CDeltaVcpkgUrl>
     <CDeltaVcpkgSha256>$hash</CDeltaVcpkgSha256>
     <CDeltaVcpkgRoot>$vcpkg_root</CDeltaVcpkgRoot>
@@ -100,6 +107,9 @@ test "$(machine_of "$program")" = "$host_machine"
 
 cmake_tool="$cache/cdelta/tools/cmake-${cmake_hash:0:16}/bin/cmake"
 grep -h '^CMAKE_COMMAND:INTERNAL=' obj/cdelta/vcpkg/$host/buildtrees/demo/*-rel/CMakeCache.txt | grep -qx "CMAKE_COMMAND:INTERNAL=$cmake_tool"
+
+ninja_tool="$cache/cdelta/tools/ninja-${ninja_hash:0:16}/ninja"
+grep -h '^CMAKE_MAKE_PROGRAM:' obj/cdelta/vcpkg/$host/buildtrees/demo/*-rel/CMakeCache.txt | grep -qx "CMAKE_MAKE_PROGRAM:[A-Z]*=$ninja_tool"
 
 test -f "$cache/cdelta/tools/vcpkg-${vcpkg_hash:0:16}/.installed"
 grep -q 'Building demo\[core,extra\]' "obj/cdelta/vcpkg/$host/vcpkg.log"
