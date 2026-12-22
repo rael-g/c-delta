@@ -10,6 +10,7 @@
   </Folder>
   <Folder Name="/packages/">
     <Project Path="packages/CDelta.CMake/CDelta.CMake.csproj" />
+    <Project Path="packages/CDelta.Vcpkg/CDelta.Vcpkg.csproj" />
   </Folder>
   <Folder Name="/sdk/">
     <Project Path="sdk/CDelta.Sdk/CDelta.Sdk.csproj" />

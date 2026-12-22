@@ -1,0 +1,27 @@
+<Project>
+
+  <PropertyGroup>
+    <CDeltaVcpkgVersion>2026-11-30</CDeltaVcpkgVersion>
+    <CDeltaVcpkgRegistry>https://github.com/microsoft/vcpkg</CDeltaVcpkgRegistry>
+    <CDeltaVcpkgCommit>27c5bb0a5135fc82649f2634cf0488342fd3b058</CDeltaVcpkgCommit>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <CDeltaVcpkgRelease Include="linux-x86_64"
+                        Url="https://github.com/microsoft/vcpkg-tool/releases/download/2026-11-30/vcpkg-glibc"
+                        Sha256="3a5511d35669995261b4e9befe2a947d0f30633b5cd7f316cdbe27d21aff7d81" />
+    <CDeltaVcpkgRelease Include="linux-aarch64"
+                        Url="https://github.com/microsoft/vcpkg-tool/releases/download/2026-11-30/vcpkg-glibc-arm64"
+                        Sha256="c94e9b3b1b7cc539da60a762c4e0a015d7154e6e4bf8ffe667d4bdea58e20911" />
+    <CDeltaVcpkgRelease Include="macos-universal"
+                        Url="https://github.com/microsoft/vcpkg-tool/releases/download/2026-11-30/vcpkg-macos"
+                        Sha256="12937c49856d2be825c337cecb39f853d544a9263a3b8b511fe7e38911dacaeb" />
+    <CDeltaVcpkgRelease Include="windows-x86_64"
+                        Url="https://github.com/microsoft/vcpkg-tool/releases/download/2026-11-30/vcpkg.exe"
+                        Sha256="7c4019759e715731e068fe689b91e3c95c0dd2d3e64da80300c0e90cc3ca565b" />
+    <CDeltaVcpkgRelease Include="windows-arm64"
+                        Url="https://github.com/microsoft/vcpkg-tool/releases/download/2026-11-30/vcpkg-arm64.exe"
+                        Sha256="24812d9349972037c5cb5c21d535a7a86904845463eb16041bfbe6165dbc3ecf" />
+  </ItemGroup>
+
+</Project>

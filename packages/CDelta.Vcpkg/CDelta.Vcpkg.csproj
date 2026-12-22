@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <PackageId>CDelta.Vcpkg</PackageId>
+    <PackageType>Dependency</PackageType>
+    <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
+    <PackageOutputPath>$(ArtifactsPath)/packages</PackageOutputPath>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <EnableDefaultItems>false</EnableDefaultItems>
+    <NoWarn>$(NoWarn);NU5128</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="msbuild/*" Pack="true" PackagePath="build/" />
+    <ProjectReference Include="../CDelta.CMake/CDelta.CMake.csproj" PrivateAssets="none" />
+  </ItemGroup>
+
+</Project>

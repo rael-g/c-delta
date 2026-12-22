@@ -1,0 +1,493 @@
+<Project>
+
+  <PropertyGroup>
+    <_CDeltaVcpkgIntermediate>$(MSBuildProjectDirectory)/obj/cdelta/</_CDeltaVcpkgIntermediate>
+    <_CDeltaVcpkgIntermediate Condition="'$(UseArtifactsOutput)' == 'true'">$([MSBuild]::NormalizeDirectory('$(ArtifactsPath)', 'obj', '$(MSBuildProjectName)', 'cdelta'))</_CDeltaVcpkgIntermediate>
+  </PropertyGroup>
+
+  <Import Project="$(_CDeltaVcpkgIntermediate)vcpkg/vcpkg.props" Condition="Exists('$(_CDeltaVcpkgIntermediate)vcpkg/vcpkg.props')" />
+
+  <UsingTask TaskName="CDeltaVcpkgInstall" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll">
+    <Task>
+      <Using Namespace="System" />
+      <Using Namespace="System.Collections.Generic" />
+      <Using Namespace="System.Diagnostics" />
+      <Using Namespace="System.IO" />
+      <Using Namespace="System.Linq" />
+      <Using Namespace="System.Text" />
+      <Using Namespace="System.Text.RegularExpressions" />
+      <Code Type="Class" Language="cs"><![CDATA[
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Text.RegularExpressions;
+using Microsoft.Build.Framework;
+using Microsoft.Build.Utilities;
+
+public sealed class CDeltaVcpkgInstall : Task
+{
+    private const string Failure = "CD0001";
+    private const int TailLines = 40;
+    private const string ManifestName = "vcpkg.json";
+    private const string PropsName = "vcpkg.props";
+    private const string ItemsName = "items.props";
+    private const string LogName = "vcpkg.log";
+    private const string TripletPrefix = "cdelta-";
+    private const string HostTripletPrefix = "cdelta-host-";
+    private const string RegistryDirectory = "registry";
+    private const string InstalledMarker = ".cdelta-installed";
+    private const int RegistryDirectoryLength = 16;
+    private const string GeneratedProject = "cdelta-project";
+    private const string GeneratedVersion = "0";
+    private const string DynamicLinkage = "Dynamic";
+
+    private static readonly Regex _name = new Regex("^[a-z0-9]+(-[a-z0-9]+)*$");
+    private static readonly Regex _baseline = new Regex("\"builtin-baseline\"\\s*:\\s*\"([0-9a-fA-F]{40})\"");
+    private static readonly Regex _toolchainFile = new Regex("\"cmakeToolchainFile\"\\s*:\\s*\"((?:\\\\.|[^\"\\\\])*)\"");
+
+    [Required] public string Vcpkg { get; set; }
+    [Required] public string Cmake { get; set; }
+    [Required] public string Work { get; set; }
+    [Required] public string Recipes { get; set; }
+    [Required] public string Target { get; set; }
+    [Required] public string HostTarget { get; set; }
+    [Required] public string TargetToolchain { get; set; }
+    [Required] public string HostToolchain { get; set; }
+    [Required] public string ProjectDirectory { get; set; }
+    [Required] public string CacheRoot { get; set; }
+    [Required] public string Registry { get; set; }
+    [Required] public string Commit { get; set; }
+    public string Root { get; set; }
+    public bool Debug { get; set; }
+    public string Linkage { get; set; }
+    public string OverlayPorts { get; set; }
+    public ITaskItem[] Packages { get; set; }
+
+    public override bool Execute()
+    {
+        try
+        {
+            return Run();
+        }
+        catch (Exception exception) when (!(exception is OperationCanceledException))
+        {
+            return Fail(exception.Message);
+        }
+    }
+
+    private bool Fail(string message)
+    {
+        Log.LogError(null, Failure, null, null, 0, 0, 0, 0, "vcpkg: " + message);
+        return false;
+    }
+
+    private bool Run()
+    {
+        ITaskItem[] packages = Packages ?? new ITaskItem[0];
+        string manifest = Path.Combine(ProjectDirectory, ManifestName);
+        bool hasManifest = File.Exists(manifest);
+        string manifestRoot = ProjectDirectory;
+        if (hasManifest)
+        {
+            foreach (ITaskItem package in packages.Where(item => item.GetMetadata("Features").Length > 0))
+            {
+                return Fail("the package " + package.ItemSpec + " has Features, and the project has a " + ManifestName + " that gives the features of its dependencies");
+            }
+        }
+        else
+        {
+            manifestRoot = Path.Combine(Work, "manifest");
+            string generated = Generate(packages);
+            if (generated == null)
+            {
+                return false;
+            }
+
+            System.IO.Directory.CreateDirectory(manifestRoot);
+            WriteIfChanged(Path.Combine(manifestRoot, ManifestName), generated);
+            manifest = Path.Combine(manifestRoot, ManifestName);
+        }
+
+        string root = PrepareRoot(File.ReadAllText(manifest));
+        if (root == null)
+        {
+            return false;
+        }
+
+        string targetToolchain = ToolchainFile(TargetToolchain);
+        string hostToolchain = ToolchainFile(HostToolchain);
+        string[] targetParts = Target.Split('-');
+        string[] hostParts = HostTarget.Split('-');
+        string targetTriplet = TripletPrefix + Target.Replace('_', '-');
+        string hostTriplet = HostTripletPrefix + HostTarget.Replace('_', '-');
+        string triplets = Path.Combine(Work, "triplets");
+        System.IO.Directory.CreateDirectory(triplets);
+        string targetFile = Triplet(targetParts, Target, targetToolchain, packages, !Debug);
+        string hostFile = Triplet(hostParts, HostTarget, hostToolchain, new ITaskItem[0], true);
+        if (targetFile == null || hostFile == null)
+        {
+            return false;
+        }
+
+        WriteIfChanged(Path.Combine(triplets, targetTriplet + ".cmake"), targetFile);
+        WriteIfChanged(Path.Combine(triplets, hostTriplet + ".cmake"), hostFile);
+
+        string installed = Path.Combine(Work, "installed");
+        string downloads = Path.Combine(CacheRoot, "vcpkg", "downloads");
+        var arguments = new List<string>
+        {
+            "install", "--triplet", targetTriplet, "--host-triplet", hostTriplet,
+            "--overlay-triplets=" + triplets,
+            "--x-manifest-root=" + manifestRoot,
+            "--x-install-root=" + installed,
+            "--x-buildtrees-root=" + Path.Combine(Work, "buildtrees"),
+            "--x-packages-root=" + Path.Combine(Work, "packages"),
+            "--downloads-root=" + downloads,
+            "--binarysource=clear;files," + Path.Combine(CacheRoot, "vcpkg") + ",readwrite",
+        };
+        foreach (string overlay in (OverlayPorts ?? string.Empty).Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries))
+        {
+            arguments.Add("--overlay-ports=" + overlay.Trim());
+        }
+
+        var environment = new Dictionary<string, string>
+        {
+            { "VCPKG_ROOT", root },
+            { "VCPKG_FORCE_SYSTEM_BINARIES", "1" },
+            { "VCPKG_DISABLE_METRICS", "1" },
+            { "PATH", Path.GetDirectoryName(Cmake) + Path.PathSeparator + Environment.GetEnvironmentVariable("PATH") },
+        };
+        if (!Invoke(Vcpkg, arguments, ProjectDirectory, environment, Path.Combine(Work, LogName), "installing"))
+        {
+            return false;
+        }
+
+        WriteItems(Path.Combine(installed, targetTriplet), Target.Contains("windows"));
+        WriteMain();
+        Log.LogMessage(MessageImportance.High, "vcpkg packages are installed for " + Target);
+        return true;
+    }
+
+    private string Generate(ITaskItem[] packages)
+    {
+        var entries = new List<string>();
+        foreach (ITaskItem package in packages)
+        {
+            string name = package.ItemSpec;
+            string[] features = package.GetMetadata("Features").Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries).Select(feature => feature.Trim()).ToArray();
+            foreach (string part in new[] { name }.Concat(features))
+            {
+                if (!_name.IsMatch(part))
+                {
+                    Fail("'" + part + "' is not a vcpkg name: lowercase letters and digits separated by '-'");
+                    return null;
+                }
+            }
+
+            entries.Add("{\"name\":\"" + name + "\",\"features\":[" + string.Join(",", features.Select(feature => "\"" + feature + "\"")) + "]}");
+        }
+
+        return "{\"name\":\"" + GeneratedProject + "\",\"version-string\":\"" + GeneratedVersion + "\",\"dependencies\":[" + string.Join(",", entries) + "]}\n";
+    }
+
+    private string PrepareRoot(string manifestText)
+    {
+        if (!string.IsNullOrEmpty(Root))
+        {
+            if (!File.Exists(Path.Combine(Root, "scripts", "ports.cmake")))
+            {
+                Fail("CDeltaVcpkgRoot " + Root + " is not a vcpkg root, it has no scripts/ports.cmake");
+                return null;
+            }
+
+            return Root;
+        }
+
+        string root = Path.Combine(CacheRoot, "vcpkg", RegistryDirectory, Commit.Substring(0, RegistryDirectoryLength));
+        string marker = Path.Combine(root, InstalledMarker);
+        string log = Path.Combine(Work, "registry.log");
+        if (!File.Exists(marker))
+        {
+            if (System.IO.Directory.Exists(root))
+            {
+                System.IO.Directory.Delete(root, true);
+            }
+
+            System.IO.Directory.CreateDirectory(root);
+            if (!Git(root, log, false, "init", "--quiet") || !Git(root, log, false, "remote", "add", "origin", Registry) || !Git(root, log, false, "fetch", "--quiet", "--filter=blob:none", "origin", Commit) || !Git(root, log, false, "checkout", "--quiet", "--detach", "FETCH_HEAD"))
+            {
+                return null;
+            }
+
+            File.WriteAllText(marker, Commit + "\n");
+        }
+
+        Match baseline = _baseline.Match(manifestText);
+        if (baseline.Success && !Git(root, log, true, "cat-file", "-e", baseline.Groups[1].Value + "^{commit}") && !Git(root, log, false, "fetch", "--quiet", "--filter=blob:none", "origin", baseline.Groups[1].Value))
+        {
+            return null;
+        }
+
+        return root;
+    }
+
+    private bool Git(string root, string log, bool quiet, params string[] arguments)
+    {
+        var all = new List<string> { "-C", root };
+        all.AddRange(arguments);
+        var info = new ProcessStartInfo("git", string.Join(" ", all.Select(Quote)))
+        {
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+        };
+        using (Process process = Process.Start(info))
+        {
+            string output = process.StandardOutput.ReadToEnd() + process.StandardError.ReadToEnd();
+            process.WaitForExit();
+            if (process.ExitCode != 0 && !quiet)
+            {
+                System.IO.Directory.CreateDirectory(Path.GetDirectoryName(log));
+                File.WriteAllText(log, output);
+                Fail("git " + string.Join(" ", arguments) + " failed with the exit code " + process.ExitCode + " in the registry " + Registry + ":\n" + output);
+            }
+
+            return process.ExitCode == 0;
+        }
+    }
+
+    private string ToolchainFile(string json)
+    {
+        Match match = _toolchainFile.Match(File.ReadAllText(json));
+        if (!match.Success)
+        {
+            Fail("cdc toolchain gave no CMake toolchain file in " + json);
+            return null;
+        }
+
+        return match.Groups[1].Value.Replace("\\\\", "\\").Replace("\\/", "/");
+    }
+
+    private string Triplet(string[] parts, string target, string toolchain, ITaskItem[] packages, bool releaseOnly)
+    {
+        if (toolchain == null)
+        {
+            return null;
+        }
+
+        string architecture;
+        switch (parts[0])
+        {
+            case "x86_64": architecture = "x64"; break;
+            case "aarch64": architecture = "arm64"; break;
+            case "x86": architecture = "x86"; break;
+            case "riscv64": architecture = "riscv64"; break;
+            default:
+                Fail("there is no vcpkg architecture for the target " + target);
+                return null;
+        }
+
+        string system = parts.Length > 1 ? parts[1] : string.Empty;
+        string environment = parts.Length > 2 ? parts[2] : string.Empty;
+        string name;
+        switch (system)
+        {
+            case "linux": name = "Linux"; break;
+            case "macos": name = "Darwin"; break;
+            case "windows": name = environment == "gnu" ? "MinGW" : "Windows"; break;
+            default:
+                Fail("there is no vcpkg system for the target " + target);
+                return null;
+        }
+
+        var text = new StringBuilder();
+        text.Append("set(VCPKG_TARGET_ARCHITECTURE " + architecture + ")\n");
+        text.Append("set(VCPKG_CMAKE_SYSTEM_NAME " + name + ")\n");
+        text.Append("set(VCPKG_CHAINLOAD_TOOLCHAIN_FILE \"" + toolchain.Replace("\\", "/") + "\")\n");
+        text.Append("set(VCPKG_CRT_LINKAGE dynamic)\n");
+        bool dynamic = string.Equals(Linkage, DynamicLinkage, StringComparison.OrdinalIgnoreCase);
+        text.Append("set(VCPKG_LIBRARY_LINKAGE " + (dynamic ? "dynamic" : "static") + ")\n");
+        foreach (ITaskItem package in packages.Where(item => string.Equals(item.GetMetadata("Linkage"), DynamicLinkage, StringComparison.OrdinalIgnoreCase)))
+        {
+            text.Append("if(PORT STREQUAL \"" + package.ItemSpec + "\")\n  set(VCPKG_LIBRARY_LINKAGE dynamic)\nendif()\n");
+        }
+
+        if (releaseOnly)
+        {
+            text.Append("set(VCPKG_BUILD_TYPE release)\n");
+        }
+
+        return text.ToString();
+    }
+
+    private void WriteItems(string prefix, bool windows)
+    {
+        string flavour = Debug ? Path.Combine(prefix, "debug") : prefix;
+        var text = new StringBuilder("<Project>\n  <ItemGroup>\n");
+        text.Append("    <CIncludeDir Include=\"" + Escape(Path.Combine(prefix, "include")) + "\" />\n");
+        text.Append("    <NativeLibraryDir Include=\"" + Escape(Path.Combine(flavour, "lib")) + "\" />\n");
+        if (windows)
+        {
+            text.Append("    <NativeLibraryDir Include=\"" + Escape(Path.Combine(flavour, "bin")) + "\" />\n");
+        }
+
+        text.Append("    <PkgConfigPath Include=\"" + Escape(Path.Combine(flavour, "lib", "pkgconfig")) + "\" />\n");
+        text.Append("    <PkgConfigPath Include=\"" + Escape(Path.Combine(prefix, "share", "pkgconfig")) + "\" />\n");
+        text.Append("  </ItemGroup>\n</Project>\n");
+        string directory = Path.Combine(Recipes, Target);
+        System.IO.Directory.CreateDirectory(directory);
+        WriteIfChanged(Path.Combine(directory, ItemsName), text.ToString());
+    }
+
+    private void WriteMain()
+    {
+        string target = "$" + "(CDeltaTarget)";
+        string chosen = "$" + "(_CDeltaVcpkgTarget)";
+        string recipe = Escape(Recipes) + chosen + "/" + ItemsName;
+        WriteIfChanged(
+            Path.Combine(Recipes, PropsName),
+            "<Project>\n  <PropertyGroup>\n    <_CDeltaVcpkgTarget>" + target + "</_CDeltaVcpkgTarget>\n"
+            + "    <_CDeltaVcpkgTarget Condition=\"'" + chosen + "' == '' Or '" + chosen + "' == 'native'\">" + Escape(HostTarget) + "</_CDeltaVcpkgTarget>\n"
+            + "  </PropertyGroup>\n  <Import Project=\"" + recipe + "\" Condition=\"Exists('" + recipe + "')\" />\n</Project>\n");
+    }
+
+    private static void WriteIfChanged(string path, string text)
+    {
+        System.IO.Directory.CreateDirectory(Path.GetDirectoryName(path));
+        if (!File.Exists(path) || File.ReadAllText(path) != text)
+        {
+            File.WriteAllText(path, text);
+        }
+    }
+
+    private bool Invoke(string program, List<string> arguments, string directory, Dictionary<string, string> environment, string log, string verb)
+    {
+        System.IO.Directory.CreateDirectory(Path.GetDirectoryName(log));
+        var info = new ProcessStartInfo(program, string.Join(" ", arguments.Select(Quote)))
+        {
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+            WorkingDirectory = directory,
+        };
+        foreach (KeyValuePair<string, string> pair in environment)
+        {
+            info.Environment[pair.Key] = pair.Value;
+        }
+
+        var output = new StringBuilder();
+        using (Process process = new Process { StartInfo = info })
+        {
+            DataReceivedEventHandler append = (sender, line) => { if (line.Data != null) { lock (output) { output.Append(line.Data).Append('\n'); } } };
+            process.OutputDataReceived += append;
+            process.ErrorDataReceived += append;
+            process.Start();
+            process.BeginOutputReadLine();
+            process.BeginErrorReadLine();
+            process.WaitForExit();
+            File.WriteAllText(log, output.ToString());
+            if (process.ExitCode != 0)
+            {
+                string[] lines = output.ToString().Split('\n');
+                Fail(verb + " failed with the exit code " + process.ExitCode + "; its output is in " + log + ":\n" + string.Join("\n", lines.Skip(Math.Max(0, lines.Length - TailLines))));
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static string Quote(string argument) => "\"" + argument.Replace("\"", "\\\"") + "\"";
+
+    private static string Escape(string value)
+    {
+        string escaped = value.Replace("%", "%25").Replace(";", "%3B").Replace("$", "%24").Replace("@", "%40").Replace("'", "%27").Replace("*", "%2A").Replace("?", "%3F");
+        return escaped.Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;").Replace("\"", "&quot;");
+    }
+}
+]]></Code>
+    </Task>
+  </UsingTask>
+
+  <Target Name="CDeltaVcpkgResolve" DependsOnTargets="CDeltaCMakeResolve">
+    <PropertyGroup>
+      <CDeltaVcpkgHost Condition="'$(CDeltaVcpkgHost)' == ''">$(CDeltaCMakeHost)</CDeltaVcpkgHost>
+    </PropertyGroup>
+    <ItemGroup>
+      <_CDeltaVcpkgPin Include="@(CDeltaVcpkgRelease)" Condition="'%(Identity)' == '$(CDeltaVcpkgHost)'" />
+    </ItemGroup>
+    <Error Code="CD0001" Condition="('$(CDeltaVcpkgUrl)' == '' And '$(CDeltaVcpkgSha256)' != '') Or ('$(CDeltaVcpkgUrl)' != '' And '$(CDeltaVcpkgSha256)' == '')"
+           Text="CDeltaVcpkgUrl and CDeltaVcpkgSha256 override the pinned vcpkg together, and only one of them is set" />
+    <Error Code="CD0001" Condition="'$(CDeltaVcpkgUrl)' == '' And '@(_CDeltaVcpkgPin)' == ''"
+           Text="CDelta.Vcpkg pins no vcpkg for the host '$(CDeltaVcpkgHost)'; set CDeltaVcpkgUrl and CDeltaVcpkgSha256" />
+    <PropertyGroup>
+      <CDeltaVcpkgResolvedUrl>$(CDeltaVcpkgUrl)</CDeltaVcpkgResolvedUrl>
+      <CDeltaVcpkgResolvedSha256>$(CDeltaVcpkgSha256.ToLowerInvariant())</CDeltaVcpkgResolvedSha256>
+      <CDeltaVcpkgResolvedUrl Condition="'$(CDeltaVcpkgUrl)' == ''">%(_CDeltaVcpkgPin.Url)</CDeltaVcpkgResolvedUrl>
+      <CDeltaVcpkgResolvedSha256 Condition="'$(CDeltaVcpkgUrl)' == ''">%(_CDeltaVcpkgPin.Sha256)</CDeltaVcpkgResolvedSha256>
+    </PropertyGroup>
+    <Error Code="CD0001" Condition="'$(CDeltaVcpkgResolvedSha256.Length)' != '64'"
+           Text="the SHA-256 of the vcpkg executable is 64 hexadecimal digits, not '$(CDeltaVcpkgResolvedSha256)'" />
+    <PropertyGroup>
+      <_CDeltaVcpkgExecutableName>vcpkg</_CDeltaVcpkgExecutableName>
+      <_CDeltaVcpkgExecutableName Condition="$(CDeltaVcpkgHost.StartsWith('windows'))">vcpkg.exe</_CDeltaVcpkgExecutableName>
+      <CDeltaVcpkgToolDirectory>$(_CDeltaCMakeCacheRoot)tools/vcpkg-$(CDeltaVcpkgResolvedSha256.Substring(0, 16))/</CDeltaVcpkgToolDirectory>
+      <CDeltaVcpkgExecutable>$(CDeltaVcpkgToolDirectory)$(_CDeltaVcpkgExecutableName)</CDeltaVcpkgExecutable>
+      <_CDeltaVcpkgLocal>$(CDeltaVcpkgResolvedUrl)</_CDeltaVcpkgLocal>
+      <_CDeltaVcpkgLocal Condition="$(CDeltaVcpkgResolvedUrl.StartsWith('file://'))">$(CDeltaVcpkgResolvedUrl.Substring(7))</_CDeltaVcpkgLocal>
+      <_CDeltaVcpkgRemote Condition="$(CDeltaVcpkgResolvedUrl.StartsWith('http://')) Or $(CDeltaVcpkgResolvedUrl.StartsWith('https://'))">true</_CDeltaVcpkgRemote>
+      <_CDeltaVcpkgInstalling Condition="!Exists('$(CDeltaVcpkgToolDirectory).installed')">true</_CDeltaVcpkgInstalling>
+    </PropertyGroup>
+  </Target>
+
+  <Target Name="CDeltaVcpkgTool" DependsOnTargets="CDeltaVcpkgResolve">
+    <RemoveDir Directories="$(CDeltaVcpkgToolDirectory)" Condition="'$(_CDeltaVcpkgInstalling)' == 'true'" />
+    <MakeDir Directories="$(CDeltaVcpkgToolDirectory)" Condition="'$(_CDeltaVcpkgInstalling)' == 'true'" />
+    <DownloadFile SourceUrl="$(CDeltaVcpkgResolvedUrl)" DestinationFolder="$(CDeltaVcpkgToolDirectory)" DestinationFileName="$(_CDeltaVcpkgExecutableName)" Retries="3"
+                  Condition="'$(_CDeltaVcpkgInstalling)' == 'true' And '$(_CDeltaVcpkgRemote)' == 'true'" />
+    <Copy SourceFiles="$(_CDeltaVcpkgLocal)" DestinationFiles="$(CDeltaVcpkgExecutable)"
+          Condition="'$(_CDeltaVcpkgInstalling)' == 'true' And '$(_CDeltaVcpkgRemote)' != 'true'" />
+    <GetFileHash Files="$(CDeltaVcpkgExecutable)" Algorithm="SHA256" HashEncoding="hex" Condition="'$(_CDeltaVcpkgInstalling)' == 'true'">
+      <Output TaskParameter="Hash" PropertyName="_CDeltaVcpkgActual" />
+    </GetFileHash>
+    <RemoveDir Directories="$(CDeltaVcpkgToolDirectory)" Condition="'$(_CDeltaVcpkgInstalling)' == 'true' And '$(_CDeltaVcpkgActual.ToLowerInvariant())' != '$(CDeltaVcpkgResolvedSha256)'" />
+    <Error Code="CD0010" Condition="'$(_CDeltaVcpkgInstalling)' == 'true' And '$(_CDeltaVcpkgActual.ToLowerInvariant())' != '$(CDeltaVcpkgResolvedSha256)'"
+           Text="the vcpkg executable $(CDeltaVcpkgResolvedUrl) does not match its hash, it has the SHA-256 $(_CDeltaVcpkgActual.ToLowerInvariant())" />
+    <Exec Condition="'$(_CDeltaVcpkgInstalling)' == 'true' And '$(_CDeltaCMakeOs)' != 'windows'" Command="chmod +x &quot;$(CDeltaVcpkgExecutable)&quot;" />
+    <WriteLinesToFile Condition="'$(_CDeltaVcpkgInstalling)' == 'true'" File="$(CDeltaVcpkgToolDirectory).installed" Lines="$(CDeltaVcpkgResolvedSha256)" Overwrite="true" />
+  </Target>
+
+  <Target Name="CDeltaVcpkgToolchain">
+    <PropertyGroup>
+      <_CDeltaVcpkgTriple>$(_CDeltaTriple)</_CDeltaVcpkgTriple>
+      <_CDeltaVcpkgHostTriple>$(_CDeltaArchitecture)-$(_CDeltaSystem)</_CDeltaVcpkgHostTriple>
+      <CDeltaVcpkgDirectory>$(_CDeltaVcpkgIntermediate)vcpkg/</CDeltaVcpkgDirectory>
+      <_CDeltaVcpkgWork>$(CDeltaVcpkgDirectory)$(_CDeltaVcpkgTriple)/</_CDeltaVcpkgWork>
+    </PropertyGroup>
+    <MakeDir Directories="$(_CDeltaVcpkgWork)" />
+    <Exec Command="dotnet &quot;$(CDeltaCdc)&quot; toolchain --target $(_CDeltaVcpkgTriple) --cmake --json &gt; &quot;$(_CDeltaVcpkgWork)toolchain.json&quot;"
+          EnvironmentVariables="CDELTA_CACHE_DIR=$(_CDeltaCMakeCacheRoot)" />
+    <Exec Command="dotnet &quot;$(CDeltaCdc)&quot; toolchain --target $(_CDeltaVcpkgHostTriple) --cmake --json &gt; &quot;$(_CDeltaVcpkgWork)toolchain-host.json&quot;"
+          EnvironmentVariables="CDELTA_CACHE_DIR=$(_CDeltaCMakeCacheRoot)" />
+  </Target>
+
+  <Target Name="CDeltaVcpkg" BeforeTargets="CDeltaSources;CDeltaImports" DependsOnTargets="CDeltaCMakeTool;CDeltaVcpkgTool;CDeltaVcpkgToolchain"
+          Condition="('@(VcpkgPackage)' != '' Or Exists('$(MSBuildProjectDirectory)/vcpkg.json')) And '$(MSBuildRestoreSessionId)' == ''">
+    <PropertyGroup>
+      <_CDeltaVcpkgDebug>false</_CDeltaVcpkgDebug>
+      <_CDeltaVcpkgDebug Condition="'$(OptimizeMode)' == 'Debug'">true</_CDeltaVcpkgDebug>
+    </PropertyGroup>
+    <CDeltaVcpkgInstall Vcpkg="$(CDeltaVcpkgExecutable)" Cmake="$(CDeltaCMakeExecutable)"
+                        Work="$(_CDeltaVcpkgWork)" Recipes="$(CDeltaVcpkgDirectory)"
+                        Target="$(_CDeltaVcpkgTriple)" HostTarget="$(_CDeltaVcpkgHostTriple)"
+                        TargetToolchain="$(_CDeltaVcpkgWork)toolchain.json" HostToolchain="$(_CDeltaVcpkgWork)toolchain-host.json"
+                        ProjectDirectory="$(MSBuildProjectDirectory)" CacheRoot="$(_CDeltaCMakeCacheRoot)"
+                        Registry="$(CDeltaVcpkgRegistry)" Commit="$(CDeltaVcpkgCommit)" Root="$(CDeltaVcpkgRoot)"
+                        Debug="$(_CDeltaVcpkgDebug)" Linkage="$(CDeltaVcpkgLinkage)" OverlayPorts="$(CDeltaVcpkgOverlayPorts)"
+                        Packages="@(VcpkgPackage)" />
+  </Target>
+
+</Project>
