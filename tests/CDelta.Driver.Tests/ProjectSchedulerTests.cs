@@ -3,24 +3,28 @@ namespace CDelta.Driver.Tests;
 public sealed class ProjectSchedulerTests
 {
     private const int Pause = 50;
+    private const int Limit = 3;
+    private static readonly TimeSpan _patience = TimeSpan.FromSeconds(60);
 
     [Fact]
     public void IndependentProjectsRunTogetherUpToTheLimit()
     {
         int running = 0;
         int peak = 0;
-        ScheduledProject[] projects = [.. Enumerable.Range(0, 6).Select(index => new ScheduledProject("p" + index, []))];
+        ScheduledProject[] projects = [.. Enumerable.Range(0, 2 * Limit).Select(index => new ScheduledProject("p" + index, []))];
+        using var together = new Barrier(Limit);
 
-        ProjectScheduler.Run(projects, 3, _ =>
+        IReadOnlyDictionary<string, int> codes = ProjectScheduler.Run(projects, Limit, _ =>
         {
             int now = Interlocked.Increment(ref running);
             InterlockedMax(ref peak, now);
-            Thread.Sleep(Pause);
+            bool met = together.SignalAndWait(_patience);
             Interlocked.Decrement(ref running);
-            return 0;
+            return met ? 0 : 1;
         });
 
-        Assert.Equal(3, peak);
+        Assert.All(codes.Values, code => Assert.Equal(0, code));
+        Assert.Equal(Limit, peak);
     }
 
     [Fact]
