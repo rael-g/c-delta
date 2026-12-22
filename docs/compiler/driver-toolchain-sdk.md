@@ -364,6 +364,36 @@ same one.
   the registry is pinned by the `builtin-baseline` of `vcpkg.json`, or by the provider's own when
   there is none. It adds the installed prefix as `CIncludeDir`, `NativeLibraryDir` and
   `PkgConfigPath` items.
+  - The dependencies are those of the `vcpkg.json` beside the project, or, without one, of the
+    `VcpkgPackage` items, `Include` the port and `Features` its features separated by `;`, from
+    which the provider writes a manifest. With a `vcpkg.json`, an item only sets the `Linkage` of a
+    port, and one with `Features` is `CD0001`. A project with neither is left alone.
+  - `Linkage="Dynamic"` on a `VcpkgPackage` builds that port as a shared library, not the ports it
+    depends on, and `CDeltaVcpkgLinkage` set to `Dynamic` builds every port so. The `NativeLibrary`
+    that names the library says `Dynamic` too.
+  - The tool is the executable the provider's release pins: `build/CDelta.Vcpkg.props` holds its
+    URL and SHA-256 for each host, and the registry and its commit. It is downloaded once into
+    `<cache>/tools/vcpkg-<h>/`, `<h>` the first 16 digits of its SHA-256; one whose SHA-256 differs
+    is `CD0010`, and nothing of it is kept. `CDeltaVcpkgUrl` and `CDeltaVcpkgSha256` together
+    replace the pin, one without the other is `CD0001`, and `CDeltaVcpkgHost` picks the entry of
+    another host, by default `CDeltaCMakeHost`.
+  - vcpkg builds with the CMake that `CDelta.CMake` pins, so the provider depends on that package
+    and takes its `CDeltaCMakeUrl` override. It is run with `VCPKG_FORCE_SYSTEM_BINARIES` and that
+    CMake first on the `PATH`, so it downloads no tool of its own and uses no CMake of the system.
+    `git`, `ninja` and `pkg-config` are taken from the `PATH`.
+  - The ports and scripts are those of `CDeltaVcpkgRegistry` at `CDeltaVcpkgCommit`, cloned with
+    `git` once into `<cache>/vcpkg/registry/`, and a `builtin-baseline` of `vcpkg.json` is fetched
+    there. `CDeltaVcpkgRoot` names a vcpkg root to use as it is, instead of the clone, for a mirror
+    or an offline build. `CDeltaVcpkgOverlayPorts` lists directories of overlay ports, separated by
+    `;`.
+  - The provider takes the architectures `x86_64`, `aarch64`, `x86` and `riscv64` and the systems
+    `linux`, `macos` and `windows` (`MinGW` for `gnu`); another target is `CD0001`.
+  - The recipe of the items is `obj/cdelta/vcpkg/<target>/items.props`, imported through
+    `obj/cdelta/vcpkg/vcpkg.props` by the `CDeltaTarget` of the evaluation, so `cdc` alone sees the
+    packages that the last `dotnet build` for the target installed. In the `Debug` mode the
+    libraries are those of the `debug/` directory of the prefix.
+  - vcpkg runs on every build and does nothing when the packages are installed. Its output is in
+    `obj/cdelta/vcpkg/<target>/vcpkg.log`.
 - `CDelta.CMake` takes `CMakeLibrary` items: `Include` a directory of the package or the name of a
   `SourceReference`, `Targets` the CMake targets wanted, separated by `;`, and `Options` the cache
   entries passed as `-D`, separated by `;`. It configures them with the file of
@@ -394,7 +424,8 @@ same one.
     the build mode and the target decide. Its `PUBLIC` and `INTERFACE` include directories are
     `CIncludeDir` items and its definitions `CDefine` items, so they reach what depends on the
     library; the `PRIVATE` ones are `-I` and `-D` in the `Flags` of its own sources, so a macro the
-    library defines for itself never changes how a dependent reads its headers. A target with a source that a custom command generates is built by `cmake --build`
+    library defines for itself never changes how a dependent reads its headers. A target
+    with a source that a custom command generates is built by `cmake --build`
     on every build, and its library is a `NativeLibraryDir` and a `NativeLibrary`, `Static` for an
     archive. A custom target the wanted ones depend on is built the same way.
   - The recipe for the target `t` is `obj/cdelta/cmake/t/<name>.props`, and
