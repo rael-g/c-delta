@@ -210,20 +210,9 @@ public sealed class CDeltaVcpkgInstall : Task
         string root = Path.Combine(CacheRoot, "vcpkg", RegistryDirectory, Commit.Substring(0, RegistryDirectoryLength));
         string marker = Path.Combine(root, InstalledMarker);
         string log = Path.Combine(Work, "registry.log");
-        if (!File.Exists(marker))
+        if (!File.Exists(marker) && !Clone(root, log))
         {
-            if (System.IO.Directory.Exists(root))
-            {
-                System.IO.Directory.Delete(root, true);
-            }
-
-            System.IO.Directory.CreateDirectory(root);
-            if (!Git(root, log, false, "init", "--quiet") || !Git(root, log, false, "remote", "add", "origin", Registry) || !Git(root, log, false, "fetch", "--quiet", "--filter=blob:none", "origin", Commit) || !Git(root, log, false, "checkout", "--quiet", "--detach", "FETCH_HEAD"))
-            {
-                return null;
-            }
-
-            File.WriteAllText(marker, Commit + "\n");
+            return null;
         }
 
         Match baseline = _baseline.Match(manifestText);
@@ -233,6 +222,58 @@ public sealed class CDeltaVcpkgInstall : Task
         }
 
         return root;
+    }
+
+    private bool Clone(string root, string log)
+    {
+        string staging = root + "." + Guid.NewGuid().ToString("N");
+        System.IO.Directory.CreateDirectory(staging);
+        try
+        {
+            if (!Git(staging, log, false, "init", "--quiet") || !Git(staging, log, false, "remote", "add", "origin", Registry) || !Git(staging, log, false, "fetch", "--quiet", "--filter=blob:none", "origin", Commit) || !Git(staging, log, false, "checkout", "--quiet", "--detach", "FETCH_HEAD"))
+            {
+                return false;
+            }
+
+            File.WriteAllText(Path.Combine(staging, InstalledMarker), Commit + "\n");
+            Publish(staging, root);
+            return true;
+        }
+        finally
+        {
+            Remove(staging);
+        }
+    }
+
+    private static void Publish(string staging, string root)
+    {
+        try
+        {
+            System.IO.Directory.Move(staging, root);
+        }
+        catch (IOException)
+        {
+            if (!File.Exists(Path.Combine(root, InstalledMarker)))
+            {
+                Remove(root);
+                System.IO.Directory.Move(staging, root);
+            }
+        }
+    }
+
+    private static void Remove(string directory)
+    {
+        if (!System.IO.Directory.Exists(directory))
+        {
+            return;
+        }
+
+        foreach (string file in System.IO.Directory.GetFiles(directory, "*", SearchOption.AllDirectories))
+        {
+            File.SetAttributes(file, FileAttributes.Normal);
+        }
+
+        System.IO.Directory.Delete(directory, true);
     }
 
     private bool Git(string root, string log, bool quiet, params string[] arguments)

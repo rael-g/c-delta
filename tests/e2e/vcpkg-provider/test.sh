@@ -1,6 +1,8 @@
 set -euo pipefail
 
 source ../sdk-common.sh
+racers=6
+registry_files=3000
 case_directory="$PWD"
 export LC_ALL=C
 
@@ -241,3 +243,42 @@ set -e
 test "$status" != 0
 grep -q "error CD0010" "$work/wrong.log" || { cat "$work/wrong.log"; exit 1; }
 test ! -e "$cache/cdelta/tools/vcpkg-$(printf '0%.0s' {1..16})/.installed"
+
+registry="$work/registry"
+mkdir -p "$registry/scripts" "$registry/filler"
+touch "$registry/scripts/ports.cmake"
+for filler in $(seq "$registry_files"); do
+    echo "$filler" > "$registry/filler/$filler"
+done
+git -C "$registry" init --quiet
+git -C "$registry" add .
+git -C "$registry" -c user.name=test -c user.email=test@invalid commit --quiet -m registry
+git -C "$registry" config uploadpack.allowFilter true
+commit="$(git -C "$registry" rev-parse HEAD)"
+
+printf '#!/bin/sh\nexit 0\n' > "$work/vcpkg-idle"
+idle_hash="$(sha256sum "$work/vcpkg-idle" | cut -d' ' -f1)"
+sed -e "s|$work/vcpkg-local|$work/vcpkg-idle|" -e "s|$vcpkg_hash|$idle_hash|" \
+    -e "s|<CDeltaVcpkgRoot>.*</CDeltaVcpkgRoot>|<CDeltaCacheDir>$work/raced</CDeltaCacheDir><CDeltaVcpkgRegistry>file://$registry</CDeltaVcpkgRegistry><CDeltaVcpkgCommit>$commit</CDeltaVcpkgCommit>|" \
+    "$work/unbuilt/app.csproj" > "$work/race.csproj"
+for racer in $(seq "$racers"); do
+    mkdir "$work/race-$racer"
+    cp "$work/race.csproj" "$work/race-$racer/app.csproj"
+    cp "$work/unbuilt/Program.csz" "$work/race-$racer/"
+    (cd "$work/race-$racer" && dotnet restore > restore.log 2>&1) || { cat "$work/race-$racer/restore.log"; exit 1; }
+done
+races=()
+for racer in $(seq "$racers"); do
+    (cd "$work/race-$racer" && dotnet msbuild app.csproj -t:CDeltaPrepare -nologo > build.log 2>&1) &
+    races+=($!)
+done
+failed=
+for racer in $(seq "$racers"); do
+    wait "${races[racer - 1]}" || failed="$racer"
+done
+if [[ -n "$failed" ]]; then
+    cat "$work/race-$failed/build.log"
+    exit 1
+fi
+test "$(ls "$work/raced/vcpkg/registry" | wc -l)" = 1
+test "$(ls "$work/raced/vcpkg/registry/${commit:0:16}/filler" | wc -l)" = "$registry_files"
