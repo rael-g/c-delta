@@ -195,8 +195,8 @@ built once for each. `cdc deps` prints them with the kind `host`.
 - The SDK builds the host references before every other target of the project, with `cdc host`,
   so the items exist for targets that run before `CDeltaSources`, and takes a `ProjectReference`
   with `Host="true"` out of the references MSBuild builds for the target. `cdc build`, `cdc run`,
-  `cdc test` and `cdc publish` build them too, but only `dotnet build` runs the MSBuild targets
-  that read `HostTool`.
+  `cdc test` and `cdc publish` build them too, and run the MSBuild targets that read `HostTool`
+  through `CDeltaPrepare` (D332).
 - A host build always uses `ReleaseFast` and the target of the host, whatever `OptimizeMode` or
   `CDeltaTarget` its own project file sets.
 
@@ -545,4 +545,4 @@ any other. No .NET assembly runs as part of a build: an `Analyzer` item and a
 `ProjectReference` with `OutputItemType="Analyzer"` are `CD0001`.
 
 A tool that must run as a process, such as a compiler of schemas, writes source to `obj/` through an
-MSBuild target and adds it to `Compile`, which only `dotnet build` runs. There is no macro system.
+MSBuild target and adds it to `Compile`. There is no macro system.

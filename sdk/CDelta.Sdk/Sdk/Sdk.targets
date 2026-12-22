@@ -20,7 +20,7 @@
   </ItemGroup>
 
   <Target Name="CDeltaHostTools" Condition="'$(MSBuildRestoreSessionId)' == '' And ('@(ProjectReference->AnyHaveMetadataValue('Host', 'true'))' == 'true' Or '@(PackageReference->AnyHaveMetadataValue('Host', 'true'))' == 'true' Or '@(SourceReference->AnyHaveMetadataValue('Host', 'true'))' == 'true' Or '@(NativeLibrary->AnyHaveMetadataValue('Host', 'true'))' == 'true')">
-    <Exec Command="dotnet &quot;$(CDeltaCdc)&quot; host &quot;$(MSBuildProjectFullPath)&quot;" IgnoreExitCode="true">
+    <Exec Command="dotnet &quot;$(CDeltaCdc)&quot; host &quot;$(MSBuildProjectFullPath)&quot;" IgnoreExitCode="true" EnvironmentVariables="CDELTA_PREPARED=$(CDELTA_PREPARED)%3B$(MSBuildProjectFullPath)">
       <Output TaskParameter="ExitCode" PropertyName="CDeltaExitCode" />
     </Exec>
     <Error Condition="'$(CDeltaExitCode)' != '0'" Text="cdc host exited with code $(CDeltaExitCode)" />
@@ -31,6 +31,8 @@
       <ProjectReference Remove="@(ProjectReference->WithMetadataValue('Host', 'true'))" />
     </ItemGroup>
   </Target>
+
+  <Target Name="CDeltaPrepare" DependsOnTargets="CDeltaHostTools;CDeltaSources" />
 
   <Target Name="CDeltaSources" BeforeTargets="Restore;CDeltaImports"
           Condition="'@(SourceReference)' != '' Or '@(ProjectReference)' != ''">

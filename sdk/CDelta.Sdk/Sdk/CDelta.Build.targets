@@ -27,7 +27,7 @@
   </Target>
 
   <Target Name="CoreCompile" DependsOnTargets="$(CoreCompileDependsOn)">
-    <Exec Command="dotnet &quot;$(CDeltaCdc)&quot; build &quot;$(MSBuildProjectFullPath)&quot; --mode $(OptimizeMode) $(_CDeltaTargetOption)" IgnoreExitCode="true">
+    <Exec Command="dotnet &quot;$(CDeltaCdc)&quot; build &quot;$(MSBuildProjectFullPath)&quot; --mode $(OptimizeMode) $(_CDeltaTargetOption)" IgnoreExitCode="true" EnvironmentVariables="CDELTA_PREPARED=*">
       <Output TaskParameter="ExitCode" PropertyName="CDeltaExitCode" />
     </Exec>
     <Error Condition="'$(CDeltaExitCode)' != '0'" Text="cdc build exited with code $(CDeltaExitCode)" />

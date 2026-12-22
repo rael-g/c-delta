@@ -11,6 +11,11 @@ internal static class ProjectRun
     private const string DefaultMode = "Debug";
     private const string DefaultToolchain = "auto";
 
+    public static ProjectPreparation? Preparation(CommandLine command) =>
+        command.Command is "build" or "run" or "test" or "publish" or "host"
+            ? new ProjectPreparation(command.Mode == DefaultMode ? null : command.Mode)
+            : null;
+
     public static CompilerOptions Options(CommandLine command, ProjectPlan? plan, long loadBegan) =>
         new(
             plan?.Sources ?? command.Files,

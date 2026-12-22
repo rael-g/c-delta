@@ -217,6 +217,17 @@ set -e
 test "$status" != 0
 grep -q "error CD0001" "$work/features.log" || { cat "$work/features.log"; exit 1; }
 
+mkdir "$work/unbuilt"
+cd "$work/app"
+project '<VcpkgPackage Include="demo" Features="extra" />' "$static_library"
+cp app.csproj Program.csz "$work/unbuilt/"
+cd "$work/unbuilt"
+$CDC build app.csproj -o "$work/unbuilt/program" > "$work/unbuilt.log" 2>&1 || { cat "$work/unbuilt.log"; exit 1; }
+status_of "$work/unbuilt/program"
+test "$status" = 40
+$CDC build app.csproj --target "$other" -o "$work/unbuilt/other" > "$work/unbuilt-other.log" 2>&1 || { cat "$work/unbuilt-other.log"; exit 1; }
+test "$(machine_of "$work/unbuilt/other")" = "$other_machine"
+
 mkdir "$work/wrong"
 cp "$work/app/Program.csz" "$work/wrong/"
 cd "$work/app"

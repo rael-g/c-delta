@@ -88,3 +88,34 @@ grep -q "^tool.*host" "$work/graph"
 grep -q "^shared.*host" "$work/graph"
 grep -P "^lib\t" "$work/graph" | grep -q project
 grep -P "^lib\t" "$work/graph" | grep -q host
+
+forget() { rm -rf "$work"/*/bin "$work"/*/obj "$work/app/Generated.csz" "$work/app/host-tools.txt"; }
+forget
+$CDC build app.csproj -o "$work/alone/app" > "$work/alone.log" 2>&1 || { cat "$work/alone.log"; exit 1; }
+set +e
+"$work/alone/app"
+status=$?
+set -e
+test "$status" = 7
+test "$(cat host-tools.txt)" = tool
+forget
+$CDC build app.csproj --target $other -o "$work/alone-other/app" > "$work/alone-other.log" 2>&1 || { cat "$work/alone-other.log"; exit 1; }
+test "$(machine_of "$work/alone-other/app")" = "$other_machine"
+test "$(cat host-tools.txt)" = tool
+
+recorded='
+  <Target Name="Record" BeforeTargets="CDeltaSources" Condition="'"'"'$(MSBuildRestoreSessionId)'"'"' == '"'"''"'"'">
+    <WriteLinesToFile File="'"$work"'/prepared.log" Lines="$(MSBuildProjectName) $(CDeltaTarget) $(OptimizeMode)" />
+  </Target>'
+mkdir "$work/engine" "$work/core"
+project core Library "" "$recorded"
+project engine Exe '<ProjectReference Include="../core/core.csproj" />' "$recorded"
+echo 'namespace Core; public static class Value { public static int Get() => 0; }' > "$work/core/Value.csz"
+echo 'static class Program { static int Main() => Core.Value.Get(); }' > "$work/engine/Program.csz"
+cd "$work"
+$CDC build engine/engine.csproj core/core.csproj --target $other --mode ReleaseSafe > "$work/set.log" 2>&1 || { cat "$work/set.log"; exit 1; }
+printf 'core %s ReleaseSafe\nengine %s ReleaseSafe\n' "$other" "$other" | diff - "$work/prepared.log"
+
+rm "$work/prepared.log"
+dotnet build engine/engine.csproj > "$work/engine.log" 2>&1 || { cat "$work/engine.log"; exit 1; }
+test "$(grep -c '^engine ' "$work/prepared.log")" = 1

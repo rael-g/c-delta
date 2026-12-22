@@ -391,7 +391,7 @@ time may share a cache.
     `linux`, `macos` and `windows` (`MinGW` for `gnu`); another target is `CD0001`.
   - The recipe of the items is `obj/cdelta/vcpkg/<target>/items.props`, imported through
     `obj/cdelta/vcpkg/vcpkg.props` by the `CDeltaTarget` of the evaluation, so `cdc` alone sees the
-    packages that the last `dotnet build` for the target installed. In the `Debug` mode the
+    packages installed for the target. In the `Debug` mode the
     libraries are those of the `debug/` directory of the prefix.
   - vcpkg runs on every build and does nothing when the packages are installed. Its output is in
     `obj/cdelta/vcpkg/<target>/vcpkg.log`.
@@ -440,9 +440,18 @@ time may share a cache.
     of the library, `Targets`, `Options`, the mode, the toolchain or the pinned tool changes;
     otherwise the build reports that the library is up to date. An option removed from `Options`
     is not kept in CMake's cache.
-  - The provider's targets run in the build of the SDK, so only `dotnet build` writes a recipe,
-    and `cdc` alone, with no earlier `dotnet build` for that target, reports its absence as
-    `CD0001`. The provider does nothing during a restore.
+  - The provider does nothing during a restore.
+
+`cdc build`, `run`, `test` and `publish` write the recipes themselves (D332). A project has targets
+of its own when its project file, or the `Directory.Build.props` or `Directory.Build.targets` above
+it, holds a `Target` or an `Import` other than of an SDK file, when a restored package brings
+targets, or when a `PackageReference` of it is not restored yet. For each such project of the build,
+its project references and host tool projects included, `cdc` runs `dotnet msbuild -restore
+-t:CDeltaPrepare` with the target and the properties of the build, once per project and target, the
+projects of one command after those they reference, and then evaluates the project again. A project
+without targets runs no MSBuild target. `CDELTA_PREPARED` lists, separated by `;`, the project files
+that are not prepared again, and `*` names all: the SDK and `cdc` set it where MSBuild already runs
+those targets. A failure of the targets is `CD0001` with their output.
 
 ### Target triples per toolchain
 
@@ -536,6 +545,7 @@ produces no native output; `cdc build` produces it.
 | `Pack` | extended | packs a CΔ package, with `PackageType` `CDelta` |
 | `CDeltaHostTools` | an initial target, so before every provider's targets, also in design-time builds | runs `cdc host`, reads `HostTool` from `obj/cdelta/host-tools.proj` and removes the host `ProjectReference` items from the references MSBuild builds |
 | `CDeltaSources` | before restore and before `CDeltaImports`, also in design-time builds | runs `cdc fetch` |
+| `CDeltaPrepare` | run by `cdc` (D332) | depends on `CDeltaHostTools` and `CDeltaSources`, so every provider that hooks before them runs |
 
 Outputs go to `bin/<Configuration>/<Target>/`, or where `UseArtifactsOutput` puts them
 ([above](#outputs-and-intermediate-files)). The targets that need the intermediate directory, the
@@ -557,8 +567,7 @@ project file and the command line carries only it, the project file and the opti
 A CΔ NuGet package has the NuGet package type `CDelta`, so feeds can filter CΔ packages and a
 reference to a package without it is `CD0001` with a note that it is not a CΔ package, unless the
 package holds only MSBuild files under `build/`, as a [dependency
-provider](../language/modules-build.md#dependency-providers) does, which only `dotnet build` runs
-and `cdc` alone reports as `CD0001`. It carries the package as its project directory, so a consumer
+provider](../language/modules-build.md#dependency-providers) does. It carries the package as its project directory, so a consumer
 builds it exactly as a `ProjectReference` to that directory, and no second description of its items
 exists:
 

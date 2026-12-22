@@ -56,7 +56,7 @@ internal static class ProjectSetCommand
         }
 
         bool publishing = command.Command == "publish";
-        ProjectSetPlan set = PackageGraph.LoadSet(runner, projects, diagnostics, command.Target == ProjectRun.DefaultTarget ? null : command.Target, publishing ? PublishCommand.Configuration : null, command.Properties);
+        ProjectSetPlan set = PackageGraph.LoadSet(runner, projects, diagnostics, command.Target == ProjectRun.DefaultTarget ? null : command.Target, publishing ? PublishCommand.Configuration : null, command.Properties, ProjectRun.Preparation(command));
         DiagnosticStream.Write(diagnostics.Items.Select(DiagnosticFormatter.Format));
         int status = set.Failed.Count > 0 ? CompileErrors : Success;
 

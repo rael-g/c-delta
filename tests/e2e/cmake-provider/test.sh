@@ -183,13 +183,20 @@ test ! -e "$cache/cdelta/tools/ninja-$(printf '1%.0s' {1..16})/.installed"
 mkdir "$work/unconfigured"
 cp -r "$work/app/Program.csz" "$work/app/lib" "$work/app/app.csproj" "$work/unconfigured/"
 cd "$work/unconfigured"
-dotnet restore > "$work/restore.log" 2>&1 || { cat "$work/restore.log"; exit 1; }
-set +e
-$CDC build app.csproj -o "$work/unconfigured/app" > "$work/unconfigured.log" 2>&1
-status=$?
-set -e
-test "$status" != 0
-grep -q "Recipe .* does not exist" "$work/unconfigured.log" || { cat "$work/unconfigured.log"; exit 1; }
+$CDC build app.csproj -o "$work/unconfigured/program" > "$work/unconfigured.log" 2>&1 || { cat "$work/unconfigured.log"; exit 1; }
+status_of "$work/unconfigured/program"
+test "$status" = 172
+$CDC build app.csproj --target "$other" -o "$work/unconfigured/other" > "$work/unconfigured-other.log" 2>&1 || { cat "$work/unconfigured-other.log"; exit 1; }
+test "$(machine_of "$work/unconfigured/other")" = "$other_machine"
+
+test -f "$work/unconfigured/obj/project.assets.json"
+
+mkdir "$work/plain"
+echo 'static class Program { static int Main() => 0; }' > "$work/plain/Program.csz"
+echo "<Project Sdk=\"CDelta.Sdk/$version\"><PropertyGroup><OutputType>Exe</OutputType></PropertyGroup></Project>" > "$work/plain/app.csproj"
+cd "$work/plain"
+$CDC build app.csproj -o "$work/plain/program" > "$work/plain.log" 2>&1 || { cat "$work/plain.log"; exit 1; }
+test ! -e "$work/plain/obj/project.assets.json"
 
 cat > "$work/race.proj" <<XML
 <Project>
