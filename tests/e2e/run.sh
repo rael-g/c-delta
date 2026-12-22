@@ -9,6 +9,9 @@ export DOTNET_TieredPGO="${DOTNET_TieredPGO:-0}"
 hosted_case=roslyn
 leftover_minutes=180
 
+durations="${XDG_CACHE_HOME:-$HOME/.cache}/cdelta/e2e/case-seconds"
+unmeasured_seconds=100000
+
 remove_leftovers() {
     local cache="${XDG_CACHE_HOME:-$HOME/.cache}"
     find "$cache" -maxdepth 1 -type d \( -name 'cdelta-sdk.??????' -o -name 'cdelta-release.??????' \) \
@@ -74,11 +77,31 @@ else
     done
 fi
 
+longest_first() {
+    local history="$durations"
+    [[ -f "$history" ]] || history=/dev/null
+    printf '%s\n' "$@" | LC_ALL=C awk -v unmeasured="$unmeasured_seconds" -v history="$history" '
+        BEGIN { while ((getline line < history) > 0) { split(line, field, " "); seconds[field[1]] = field[2] } }
+        { print ($1 in seconds ? seconds[$1] : unmeasured), $1 }' | LC_ALL=C sort -s -k1,1gr | cut -d' ' -f2
+}
+
+remember_durations() {
+    local history="$durations" merged
+    [[ -f "$history" ]] || history=/dev/null
+    mkdir -p "$(dirname "$durations")"
+    merged="$(mktemp "$durations.XXXXXX")"
+    awk '{ seconds[$1] = $2 } END { for (name in seconds) print name, seconds[name] }' "$history" "$sdk_run/durations" > "$merged"
+    mv "$merged" "$durations"
+}
+
 run_case() {
     local name="$1" output status=ok began="$(date +%s.%N)"
     output="$(cd "$root/tests/e2e/$name" && bash test.sh 2>&1)" || status=FAIL
+    local seconds
+    seconds="$(LC_ALL=C awk -v began="$began" -v ended="$(date +%s.%N)" 'BEGIN { printf "%.1f", ended - began }')"
+    echo "$name $seconds" >> "$sdk_run/durations"
     if [[ -n "${CDELTA_CASE_TIMES:-}" ]]; then
-        awk -v began="$began" -v ended="$(date +%s.%N)" -v name="$name" 'BEGIN { printf "%.1f e2e %s\n", ended - began, name }' >> "$CDELTA_CASE_TIMES"
+        echo "$seconds e2e $name" >> "$CDELTA_CASE_TIMES"
     fi
     if [[ "$status" == ok ]]; then
         echo "ok   $name"
@@ -88,6 +111,10 @@ run_case() {
     fi
 }
 
-export root
+export root sdk_run
 export -f run_case
-printf '%s\n' "${cases[@]}" | xargs -P "$(getconf _NPROCESSORS_ONLN)" -I {} bash -c 'run_case "$1"' run_case {}
+: > "$sdk_run/durations"
+status=0
+longest_first "${cases[@]}" | xargs -P "$(getconf _NPROCESSORS_ONLN)" -I {} bash -c 'run_case "$1"' run_case {} || status=$?
+remember_durations
+exit "$status"
