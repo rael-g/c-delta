@@ -296,7 +296,8 @@ in `PropertyGroup` and `ItemGroup`, a `Condition` that compares `$(Name)` expans
 `Directory.Build.props` files of the directories above it. Any other element, such as `Import`,
 `Target` or `Choose`, or a property function, is `CD0001` when `cdc` builds alone. Through
 `dotnet build` the SDK hands `cdc` MSBuild's evaluation of the same properties and items instead,
-so such a project, and a [dependency provider](#dependency-providers), builds only through MSBuild.
+and a project with targets of its own, a [dependency provider](#dependency-providers) among them,
+has `cdc` run the SDK's `CDeltaPrepare` target through MSBuild before it builds (D332).
 
 ### Properties
 
