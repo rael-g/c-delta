@@ -1,0 +1,1 @@
+#define TARGETED_VALUE 7

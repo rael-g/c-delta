@@ -1,0 +1,11 @@
+namespace Sample;
+
+[Import("targeted.h")]
+static partial class Targeted
+{
+}
+
+static class Program
+{
+    static int Main() => Targeted.TARGETED_VALUE;
+}

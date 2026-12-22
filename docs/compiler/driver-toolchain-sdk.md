@@ -89,6 +89,10 @@ those of the last build. It uses the compiler server when one is running (D158).
 Options are written `--name value`; `-o` takes the next argument. An unknown option or a missing
 value is exit code `2` with a usage line.
 
+A `--target` that is given is also the `CDeltaTarget` property of the evaluation of every project,
+the dependencies included, so a condition on it, a provider's among them, sees the target of the
+build.
+
 ### Adding dependencies
 
 | `cdc add` of | Writes |
@@ -486,7 +490,7 @@ produces no native output; `cdc build` produces it.
 
 | Target | Hooks | Does |
 |---|---|---|
-| `CDeltaImports` | before `BeforeCompile`, also in design-time builds | runs `cdc cimport` with inputs and outputs for incrementality; adds the stubs to `Compile` |
+| `CDeltaImports` | before `BeforeCompile`, also in design-time builds | runs `cdc cimport` for the `CDeltaTarget` with inputs and outputs for incrementality; adds the stubs to `Compile` |
 | `CDeltaGenerate` | after `CDeltaImports`, in design-time builds | runs `cdc generate`, so a project opened in the IDE has its generated sources before `cdc lsp` starts |
 | `CoreCompile` | replaced when not a design-time build | runs `cdc build` on the project file through `Exec`, [below](#running-cdc) |
 | design-time `CoreCompile` | unchanged | the IDE still gets the Csc command line it needs for its language service |

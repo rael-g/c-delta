@@ -7,6 +7,7 @@ public static class PackageGraph
 {
     private const string StaticLinkage = "Static";
     private const string DynamicLinkage = "Dynamic";
+    private const string TargetProperty = "CDeltaTarget";
     private const string SystemLinkage = "System";
     private const string SourceKey = ProjectLoader.SourceKey;
     private const string ProjectKind = "project";
@@ -111,7 +112,14 @@ public static class PackageGraph
     private static List<ProjectPlan>? Resolve(IProcessRunner runner, IReadOnlyList<string> projectPaths, DiagnosticBag diagnostics, string? target, string? configuration, IReadOnlyDictionary<string, string>? globalProperties, IReadOnlyList<string> hosting, out Selection? selection)
     {
         List<string> rootPaths = [.. projectPaths.Select(Path.GetFullPath)];
-        var build = new Selection { Target = target, Configuration = configuration, GlobalProperties = globalProperties, Roots = new HashSet<string>(rootPaths, StringComparer.Ordinal) };
+        Dictionary<string, string>? targeted = target is null ? null : new(StringComparer.OrdinalIgnoreCase) { [TargetProperty] = target };
+        Dictionary<string, string>? rootProperties = globalProperties is null && targeted is null ? null : new(StringComparer.OrdinalIgnoreCase);
+        foreach ((string name, string value) in (globalProperties ?? new Dictionary<string, string>()).Concat(targeted ?? []))
+        {
+            rootProperties![name] = value;
+        }
+
+        var build = new Selection { Target = target, Configuration = configuration, GlobalProperties = rootProperties, DependencyProperties = targeted, Roots = new HashSet<string>(rootPaths, StringComparer.Ordinal) };
         selection = build;
         foreach (string rootPath in rootPaths)
         {
@@ -585,7 +593,7 @@ public static class PackageGraph
         {
             if (!build.Loaded.Remove(path, out plan))
             {
-                plan = ProjectLoader.Load(runner, path, diagnostics, build.Configuration, null);
+                plan = ProjectLoader.Load(runner, path, diagnostics, build.Configuration, build.DependencyProperties);
                 if (plan is null)
                 {
                     return null;
@@ -769,6 +777,7 @@ public static class PackageGraph
         public string? Configuration { get; init; }
 
         public IReadOnlyDictionary<string, string>? GlobalProperties { get; init; }
+        public IReadOnlyDictionary<string, string>? DependencyProperties { get; init; }
 
         public required HashSet<string> Roots { get; init; }
 

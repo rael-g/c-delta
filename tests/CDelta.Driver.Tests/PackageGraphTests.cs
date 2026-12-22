@@ -146,6 +146,30 @@ public sealed class PackageGraphTests
         }
     }
 
+    [Fact]
+    public void TheRequestedTargetIsTheCDeltaTargetOfEveryProjectEvaluated()
+    {
+        const string Target = "aarch64-linux-gnu";
+        const string Targeted = "<CDefine Include=\"TARGETED\" Condition=\"'$(CDeltaTarget)' == '" + Target + "'\" />";
+        string directory = Directory.CreateTempSubdirectory("cdelta-graph").FullName;
+        try
+        {
+            Write(directory, "middle", Targeted);
+            string root = Write(directory, "root", "<ProjectReference Include=\"../middle/middle.csproj\" />" + Targeted);
+            var diagnostics = new DiagnosticBag();
+
+            ProjectPlan? plan = PackageGraph.Load(new ProcessRunner(), root, diagnostics, Target);
+
+            Assert.NotNull(plan);
+            Assert.Contains("TARGETED", plan.Defines);
+            Assert.Contains("TARGETED", plan.Dependencies!.Single().Defines);
+        }
+        finally
+        {
+            Directory.Delete(directory, true);
+        }
+    }
+
     private static string Write(string directory, string name, string items)
     {
         Directory.CreateDirectory(Path.Combine(directory, "vendor"));

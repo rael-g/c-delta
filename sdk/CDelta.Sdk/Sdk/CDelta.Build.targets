@@ -6,7 +6,6 @@
     <CopyOutputSymbolsToOutputDirectory>false</CopyOutputSymbolsToOutputDirectory>
     <GenerateDependencyFile>false</GenerateDependencyFile>
     <GenerateRuntimeConfigurationFiles>false</GenerateRuntimeConfigurationFiles>
-    <_CDeltaTargetOption Condition="'$(CDeltaTarget)' != ''">--target $(CDeltaTarget)</_CDeltaTargetOption>
     <_CDeltaFolder>Release</_CDeltaFolder>
     <_CDeltaFolder Condition="'$(OptimizeMode)' == 'Debug'">Debug</_CDeltaFolder>
     <_CDeltaPackageName>$(PackageName)</_CDeltaPackageName>
