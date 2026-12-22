@@ -683,6 +683,35 @@ endif()
     </Task>
   </UsingTask>
 
+  <UsingTask TaskName="CDeltaPublishTool" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <Staging ParameterType="System.String" Required="true" />
+      <Destination ParameterType="System.String" Required="true" />
+    </ParameterGroup>
+    <Task>
+      <Code Type="Fragment" Language="cs"><![CDATA[
+string staging = System.IO.Path.GetFullPath(Staging).TrimEnd(System.IO.Path.DirectorySeparatorChar, System.IO.Path.AltDirectorySeparatorChar);
+string destination = System.IO.Path.GetFullPath(Destination).TrimEnd(System.IO.Path.DirectorySeparatorChar, System.IO.Path.AltDirectorySeparatorChar);
+try
+{
+    System.IO.Directory.Move(staging, destination);
+}
+catch (System.IO.IOException)
+{
+    if (System.IO.File.Exists(System.IO.Path.Combine(destination, ".installed")))
+    {
+        System.IO.Directory.Delete(staging, true);
+    }
+    else
+    {
+        System.IO.Directory.Delete(destination, true);
+        System.IO.Directory.Move(staging, destination);
+    }
+}
+]]></Code>
+    </Task>
+  </UsingTask>
+
   <Target Name="CDeltaCMakeResolve">
     <PropertyGroup>
       <CDeltaCMakeDirectory>$(CDeltaIntermediateDirectory)cmake/</CDeltaCMakeDirectory>
@@ -718,7 +747,8 @@ endif()
       <_CDeltaCMakeCacheRoot Condition="'$(_CDeltaCMakeCacheRoot)' == '' And '$(XDG_CACHE_HOME)' != ''">$([MSBuild]::NormalizeDirectory('$(XDG_CACHE_HOME)', 'cdelta'))</_CDeltaCMakeCacheRoot>
       <_CDeltaCMakeCacheRoot Condition="'$(_CDeltaCMakeCacheRoot)' == ''">$([MSBuild]::NormalizeDirectory('$(HOME)', '.cache', 'cdelta'))</_CDeltaCMakeCacheRoot>
       <CDeltaCMakeToolDirectory>$(_CDeltaCMakeCacheRoot)tools/cmake-$(CDeltaCMakeResolvedSha256.Substring(0, 16))/</CDeltaCMakeToolDirectory>
-      <_CDeltaCMakeArchive>$(CDeltaCMakeToolDirectory)archive</_CDeltaCMakeArchive>
+      <_CDeltaCMakeStaging>$(CDeltaCMakeToolDirectory.TrimEnd('/')).$([System.Guid]::NewGuid().ToString('N'))/</_CDeltaCMakeStaging>
+      <_CDeltaCMakeArchive>$(_CDeltaCMakeStaging)archive</_CDeltaCMakeArchive>
       <_CDeltaCMakeLocal>$(CDeltaCMakeResolvedUrl)</_CDeltaCMakeLocal>
       <_CDeltaCMakeLocal Condition="$(CDeltaCMakeResolvedUrl.StartsWith('file://'))">$(CDeltaCMakeResolvedUrl.Substring(7))</_CDeltaCMakeLocal>
       <_CDeltaCMakeInstalling Condition="!Exists('$(CDeltaCMakeToolDirectory).installed')">true</_CDeltaCMakeInstalling>
@@ -736,21 +766,21 @@ endif()
 
   <Target Name="CDeltaCMakeInstall"
           DependsOnTargets="CDeltaCMakeResolve">
-    <RemoveDir Directories="$(CDeltaCMakeToolDirectory)" Condition="'$(_CDeltaCMakeInstalling)' == 'true'" />
-    <MakeDir Directories="$(CDeltaCMakeToolDirectory)" Condition="'$(_CDeltaCMakeInstalling)' == 'true'" />
-    <DownloadFile SourceUrl="$(CDeltaCMakeResolvedUrl)" DestinationFolder="$(CDeltaCMakeToolDirectory)" DestinationFileName="archive" Retries="3"
+    <MakeDir Directories="$(_CDeltaCMakeStaging)" Condition="'$(_CDeltaCMakeInstalling)' == 'true'" />
+    <DownloadFile SourceUrl="$(CDeltaCMakeResolvedUrl)" DestinationFolder="$(_CDeltaCMakeStaging)" DestinationFileName="archive" Retries="3"
                   Condition="'$(_CDeltaCMakeInstalling)' == 'true' And ($(CDeltaCMakeResolvedUrl.StartsWith('http://')) Or $(CDeltaCMakeResolvedUrl.StartsWith('https://')))" />
     <Copy SourceFiles="$(_CDeltaCMakeLocal)" DestinationFiles="$(_CDeltaCMakeArchive)"
           Condition="'$(_CDeltaCMakeInstalling)' == 'true' And !$(CDeltaCMakeResolvedUrl.StartsWith('http://')) And !$(CDeltaCMakeResolvedUrl.StartsWith('https://'))" />
     <GetFileHash Files="$(_CDeltaCMakeArchive)" Algorithm="SHA256" HashEncoding="hex" Condition="'$(_CDeltaCMakeInstalling)' == 'true'">
       <Output TaskParameter="Hash" PropertyName="_CDeltaCMakeActual" />
     </GetFileHash>
-    <RemoveDir Directories="$(CDeltaCMakeToolDirectory)" Condition="'$(_CDeltaCMakeInstalling)' == 'true' And '$(_CDeltaCMakeActual.ToLowerInvariant())' != '$(CDeltaCMakeResolvedSha256)'" />
+    <RemoveDir Directories="$(_CDeltaCMakeStaging)" Condition="'$(_CDeltaCMakeInstalling)' == 'true' And '$(_CDeltaCMakeActual.ToLowerInvariant())' != '$(CDeltaCMakeResolvedSha256)'" />
     <Error Code="CD0010" Condition="'$(_CDeltaCMakeInstalling)' == 'true' And '$(_CDeltaCMakeActual.ToLowerInvariant())' != '$(CDeltaCMakeResolvedSha256)'"
            Text="the CMake archive $(CDeltaCMakeResolvedUrl) does not match its hash, it has the SHA-256 $(_CDeltaCMakeActual.ToLowerInvariant())" />
-    <Exec Condition="'$(_CDeltaCMakeInstalling)' == 'true'" Command="tar -xf &quot;$(_CDeltaCMakeArchive)&quot; -C &quot;$(CDeltaCMakeToolDirectory)&quot; --strip-components=1" StandardOutputImportance="low" />
+    <Exec Condition="'$(_CDeltaCMakeInstalling)' == 'true'" Command="tar -xf &quot;$(_CDeltaCMakeArchive)&quot; -C &quot;$(_CDeltaCMakeStaging)&quot; --strip-components=1" StandardOutputImportance="low" />
     <Delete Files="$(_CDeltaCMakeArchive)" Condition="'$(_CDeltaCMakeInstalling)' == 'true'" />
-    <WriteLinesToFile Condition="'$(_CDeltaCMakeInstalling)' == 'true'" File="$(CDeltaCMakeToolDirectory).installed" Lines="$(CDeltaCMakeResolvedSha256)" Overwrite="true" />
+    <WriteLinesToFile Condition="'$(_CDeltaCMakeInstalling)' == 'true'" File="$(_CDeltaCMakeStaging).installed" Lines="$(CDeltaCMakeResolvedSha256)" Overwrite="true" />
+    <CDeltaPublishTool Condition="'$(_CDeltaCMakeInstalling)' == 'true'" Staging="$(_CDeltaCMakeStaging)" Destination="$(CDeltaCMakeToolDirectory)" />
   </Target>
 
   <Target Name="CDeltaNinjaResolve" DependsOnTargets="CDeltaCMakeResolve">
@@ -774,7 +804,8 @@ endif()
            Text="the SHA-256 of the Ninja archive is 64 hexadecimal digits, not '$(CDeltaNinjaResolvedSha256)'" />
     <PropertyGroup>
       <CDeltaNinjaToolDirectory>$(_CDeltaCMakeCacheRoot)tools/ninja-$(CDeltaNinjaResolvedSha256.Substring(0, 16))/</CDeltaNinjaToolDirectory>
-      <_CDeltaNinjaArchive>$(CDeltaNinjaToolDirectory)archive</_CDeltaNinjaArchive>
+      <_CDeltaNinjaStaging>$(CDeltaNinjaToolDirectory.TrimEnd('/')).$([System.Guid]::NewGuid().ToString('N'))/</_CDeltaNinjaStaging>
+      <_CDeltaNinjaArchive>$(_CDeltaNinjaStaging)archive</_CDeltaNinjaArchive>
       <_CDeltaNinjaLocal>$(CDeltaNinjaResolvedUrl)</_CDeltaNinjaLocal>
       <_CDeltaNinjaLocal Condition="$(CDeltaNinjaResolvedUrl.StartsWith('file://'))">$(CDeltaNinjaResolvedUrl.Substring(7))</_CDeltaNinjaLocal>
       <_CDeltaNinjaRemote Condition="$(CDeltaNinjaResolvedUrl.StartsWith('http://')) Or $(CDeltaNinjaResolvedUrl.StartsWith('https://'))">true</_CDeltaNinjaRemote>
@@ -783,26 +814,26 @@ endif()
   </Target>
 
   <Target Name="CDeltaNinjaTool" DependsOnTargets="CDeltaCMakeTool;CDeltaNinjaResolve">
-    <RemoveDir Directories="$(CDeltaNinjaToolDirectory)" Condition="'$(_CDeltaNinjaInstalling)' == 'true'" />
-    <MakeDir Directories="$(CDeltaNinjaToolDirectory)" Condition="'$(_CDeltaNinjaInstalling)' == 'true'" />
-    <DownloadFile SourceUrl="$(CDeltaNinjaResolvedUrl)" DestinationFolder="$(CDeltaNinjaToolDirectory)" DestinationFileName="archive" Retries="3"
+    <MakeDir Directories="$(_CDeltaNinjaStaging)" Condition="'$(_CDeltaNinjaInstalling)' == 'true'" />
+    <DownloadFile SourceUrl="$(CDeltaNinjaResolvedUrl)" DestinationFolder="$(_CDeltaNinjaStaging)" DestinationFileName="archive" Retries="3"
                   Condition="'$(_CDeltaNinjaInstalling)' == 'true' And '$(_CDeltaNinjaRemote)' == 'true'" />
     <Copy SourceFiles="$(_CDeltaNinjaLocal)" DestinationFiles="$(_CDeltaNinjaArchive)"
           Condition="'$(_CDeltaNinjaInstalling)' == 'true' And '$(_CDeltaNinjaRemote)' != 'true'" />
     <GetFileHash Files="$(_CDeltaNinjaArchive)" Algorithm="SHA256" HashEncoding="hex" Condition="'$(_CDeltaNinjaInstalling)' == 'true'">
       <Output TaskParameter="Hash" PropertyName="_CDeltaNinjaActual" />
     </GetFileHash>
-    <RemoveDir Directories="$(CDeltaNinjaToolDirectory)" Condition="'$(_CDeltaNinjaInstalling)' == 'true' And '$(_CDeltaNinjaActual.ToLowerInvariant())' != '$(CDeltaNinjaResolvedSha256)'" />
+    <RemoveDir Directories="$(_CDeltaNinjaStaging)" Condition="'$(_CDeltaNinjaInstalling)' == 'true' And '$(_CDeltaNinjaActual.ToLowerInvariant())' != '$(CDeltaNinjaResolvedSha256)'" />
     <Error Code="CD0010" Condition="'$(_CDeltaNinjaInstalling)' == 'true' And '$(_CDeltaNinjaActual.ToLowerInvariant())' != '$(CDeltaNinjaResolvedSha256)'"
            Text="the Ninja archive $(CDeltaNinjaResolvedUrl) does not match its hash, it has the SHA-256 $(_CDeltaNinjaActual.ToLowerInvariant())" />
-    <Exec Condition="'$(_CDeltaNinjaInstalling)' == 'true'" Command="&quot;$(CDeltaCMakeExecutable)&quot; -E tar xf &quot;$(_CDeltaNinjaArchive)&quot;" WorkingDirectory="$(CDeltaNinjaToolDirectory)" StandardOutputImportance="low" />
+    <Exec Condition="'$(_CDeltaNinjaInstalling)' == 'true'" Command="&quot;$(CDeltaCMakeExecutable)&quot; -E tar xf &quot;$(_CDeltaNinjaArchive)&quot;" WorkingDirectory="$(_CDeltaNinjaStaging)" StandardOutputImportance="low" />
+    <Delete Files="$(_CDeltaNinjaArchive)" Condition="'$(_CDeltaNinjaInstalling)' == 'true'" />
+    <WriteLinesToFile Condition="'$(_CDeltaNinjaInstalling)' == 'true'" File="$(_CDeltaNinjaStaging).installed" Lines="$(CDeltaNinjaResolvedSha256)" Overwrite="true" />
+    <CDeltaPublishTool Condition="'$(_CDeltaNinjaInstalling)' == 'true'" Staging="$(_CDeltaNinjaStaging)" Destination="$(CDeltaNinjaToolDirectory)" />
     <PropertyGroup>
       <CDeltaNinjaExecutable Condition="Exists('$(CDeltaNinjaToolDirectory)ninja')">$(CDeltaNinjaToolDirectory)ninja</CDeltaNinjaExecutable>
       <CDeltaNinjaExecutable Condition="Exists('$(CDeltaNinjaToolDirectory)ninja.exe')">$(CDeltaNinjaToolDirectory)ninja.exe</CDeltaNinjaExecutable>
     </PropertyGroup>
     <Error Code="CD0001" Condition="'$(CDeltaNinjaExecutable)' == ''" Text="the Ninja archive of $(CDeltaNinjaResolvedUrl) holds no ninja" />
-    <Delete Files="$(_CDeltaNinjaArchive)" Condition="'$(_CDeltaNinjaInstalling)' == 'true'" />
-    <WriteLinesToFile Condition="'$(_CDeltaNinjaInstalling)' == 'true'" File="$(CDeltaNinjaToolDirectory).installed" Lines="$(CDeltaNinjaResolvedSha256)" Overwrite="true" />
   </Target>
 
   <Target Name="CDeltaCMakeToolchain">

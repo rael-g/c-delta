@@ -352,7 +352,8 @@ once the file is written.
 [dependency providers](../language/modules-build.md#dependency-providers) shipped beside `cdc`.
 Each fetches its own tool, at a version and SHA-256 fixed in the provider's
 release, into `<cache>/tools/`, so a build never uses a tool of the system and two machines use the
-same one.
+same one. A tool is installed beside its place and moved there whole, so builds that run at the same
+time may share a cache.
 
 - `CDelta.Vcpkg` reads the `vcpkg.json` beside the project, or `VcpkgPackage` items with their
   `Features`, and installs them into `obj/cdelta/vcpkg/<target>/` with a triplet it writes:

@@ -1,6 +1,8 @@
 set -euo pipefail
 
 source ../sdk-common.sh
+provider="$(cd ../../../packages/CDelta.CMake/msbuild && pwd)"
+racers=8
 case_directory="$PWD"
 export LC_ALL=C
 
@@ -188,3 +190,22 @@ status=$?
 set -e
 test "$status" != 0
 grep -q "Recipe .* does not exist" "$work/unconfigured.log" || { cat "$work/unconfigured.log"; exit 1; }
+
+cat > "$work/race.proj" <<XML
+<Project>
+  <Import Project="$provider/CDelta.CMake.props" />
+  <Import Project="$provider/CDelta.CMake.targets" />
+</Project>
+XML
+races=()
+for racer in $(seq "$racers"); do
+    dotnet msbuild "$work/race.proj" -t:CDeltaNinjaTool -nologo -p:CDeltaCacheDir="$work/raced" \
+        -p:CDeltaCMakeUrl="file://$work/cmake-local.tar.gz" -p:CDeltaCMakeSha256="$archive_hash" \
+        -p:CDeltaNinjaUrl="file://$work/ninja-local.tar.gz" -p:CDeltaNinjaSha256="$ninja_hash" \
+        > "$work/race-$racer.log" 2>&1 &
+    races+=($!)
+done
+for racer in $(seq "$racers"); do
+    wait "${races[racer - 1]}" || { cat "$work/race-$racer.log"; exit 1; }
+done
+test "$(ls "$work/raced/tools" | wc -l)" = 2

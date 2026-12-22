@@ -437,6 +437,7 @@ public sealed class CDeltaVcpkgInstall : Task
       <_CDeltaVcpkgExecutableName Condition="$(CDeltaVcpkgHost.StartsWith('windows'))">vcpkg.exe</_CDeltaVcpkgExecutableName>
       <CDeltaVcpkgToolDirectory>$(_CDeltaCMakeCacheRoot)tools/vcpkg-$(CDeltaVcpkgResolvedSha256.Substring(0, 16))/</CDeltaVcpkgToolDirectory>
       <CDeltaVcpkgExecutable>$(CDeltaVcpkgToolDirectory)$(_CDeltaVcpkgExecutableName)</CDeltaVcpkgExecutable>
+      <_CDeltaVcpkgStaging>$(CDeltaVcpkgToolDirectory.TrimEnd('/')).$([System.Guid]::NewGuid().ToString('N'))/</_CDeltaVcpkgStaging>
       <_CDeltaVcpkgLocal>$(CDeltaVcpkgResolvedUrl)</_CDeltaVcpkgLocal>
       <_CDeltaVcpkgLocal Condition="$(CDeltaVcpkgResolvedUrl.StartsWith('file://'))">$(CDeltaVcpkgResolvedUrl.Substring(7))</_CDeltaVcpkgLocal>
       <_CDeltaVcpkgRemote Condition="$(CDeltaVcpkgResolvedUrl.StartsWith('http://')) Or $(CDeltaVcpkgResolvedUrl.StartsWith('https://'))">true</_CDeltaVcpkgRemote>
@@ -445,20 +446,20 @@ public sealed class CDeltaVcpkgInstall : Task
   </Target>
 
   <Target Name="CDeltaVcpkgTool" DependsOnTargets="CDeltaVcpkgResolve">
-    <RemoveDir Directories="$(CDeltaVcpkgToolDirectory)" Condition="'$(_CDeltaVcpkgInstalling)' == 'true'" />
-    <MakeDir Directories="$(CDeltaVcpkgToolDirectory)" Condition="'$(_CDeltaVcpkgInstalling)' == 'true'" />
-    <DownloadFile SourceUrl="$(CDeltaVcpkgResolvedUrl)" DestinationFolder="$(CDeltaVcpkgToolDirectory)" DestinationFileName="$(_CDeltaVcpkgExecutableName)" Retries="3"
+    <MakeDir Directories="$(_CDeltaVcpkgStaging)" Condition="'$(_CDeltaVcpkgInstalling)' == 'true'" />
+    <DownloadFile SourceUrl="$(CDeltaVcpkgResolvedUrl)" DestinationFolder="$(_CDeltaVcpkgStaging)" DestinationFileName="$(_CDeltaVcpkgExecutableName)" Retries="3"
                   Condition="'$(_CDeltaVcpkgInstalling)' == 'true' And '$(_CDeltaVcpkgRemote)' == 'true'" />
-    <Copy SourceFiles="$(_CDeltaVcpkgLocal)" DestinationFiles="$(CDeltaVcpkgExecutable)"
+    <Copy SourceFiles="$(_CDeltaVcpkgLocal)" DestinationFiles="$(_CDeltaVcpkgStaging)$(_CDeltaVcpkgExecutableName)"
           Condition="'$(_CDeltaVcpkgInstalling)' == 'true' And '$(_CDeltaVcpkgRemote)' != 'true'" />
-    <GetFileHash Files="$(CDeltaVcpkgExecutable)" Algorithm="SHA256" HashEncoding="hex" Condition="'$(_CDeltaVcpkgInstalling)' == 'true'">
+    <GetFileHash Files="$(_CDeltaVcpkgStaging)$(_CDeltaVcpkgExecutableName)" Algorithm="SHA256" HashEncoding="hex" Condition="'$(_CDeltaVcpkgInstalling)' == 'true'">
       <Output TaskParameter="Hash" PropertyName="_CDeltaVcpkgActual" />
     </GetFileHash>
-    <RemoveDir Directories="$(CDeltaVcpkgToolDirectory)" Condition="'$(_CDeltaVcpkgInstalling)' == 'true' And '$(_CDeltaVcpkgActual.ToLowerInvariant())' != '$(CDeltaVcpkgResolvedSha256)'" />
+    <RemoveDir Directories="$(_CDeltaVcpkgStaging)" Condition="'$(_CDeltaVcpkgInstalling)' == 'true' And '$(_CDeltaVcpkgActual.ToLowerInvariant())' != '$(CDeltaVcpkgResolvedSha256)'" />
     <Error Code="CD0010" Condition="'$(_CDeltaVcpkgInstalling)' == 'true' And '$(_CDeltaVcpkgActual.ToLowerInvariant())' != '$(CDeltaVcpkgResolvedSha256)'"
            Text="the vcpkg executable $(CDeltaVcpkgResolvedUrl) does not match its hash, it has the SHA-256 $(_CDeltaVcpkgActual.ToLowerInvariant())" />
-    <Exec Condition="'$(_CDeltaVcpkgInstalling)' == 'true' And '$(_CDeltaCMakeOs)' != 'windows'" Command="chmod +x &quot;$(CDeltaVcpkgExecutable)&quot;" />
-    <WriteLinesToFile Condition="'$(_CDeltaVcpkgInstalling)' == 'true'" File="$(CDeltaVcpkgToolDirectory).installed" Lines="$(CDeltaVcpkgResolvedSha256)" Overwrite="true" />
+    <Exec Condition="'$(_CDeltaVcpkgInstalling)' == 'true' And '$(_CDeltaCMakeOs)' != 'windows'" Command="chmod +x &quot;$(_CDeltaVcpkgStaging)$(_CDeltaVcpkgExecutableName)&quot;" />
+    <WriteLinesToFile Condition="'$(_CDeltaVcpkgInstalling)' == 'true'" File="$(_CDeltaVcpkgStaging).installed" Lines="$(CDeltaVcpkgResolvedSha256)" Overwrite="true" />
+    <CDeltaPublishTool Condition="'$(_CDeltaVcpkgInstalling)' == 'true'" Staging="$(_CDeltaVcpkgStaging)" Destination="$(CDeltaVcpkgToolDirectory)" />
   </Target>
 
   <Target Name="CDeltaVcpkgToolchain">
