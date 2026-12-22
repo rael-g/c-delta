@@ -1,0 +1,9 @@
+prefix=@CMAKE_INSTALL_PREFIX@
+libdir=${prefix}/lib
+includedir=${prefix}/include
+
+Name: demo
+Description: the demo library
+Version: 1.0
+Libs: -L${libdir} -ldemo
+Cflags: -I${includedir}

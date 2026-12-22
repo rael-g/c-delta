@@ -1,0 +1,6 @@
+vcpkg_extract_source_archive(SOURCE_PATH ARCHIVE "@ARCHIVE@")
+vcpkg_check_features(OUT_FEATURE_OPTIONS options FEATURES extra DEMO_EXTRA)
+vcpkg_cmake_configure(SOURCE_PATH "${SOURCE_PATH}" OPTIONS ${options})
+vcpkg_cmake_install()
+vcpkg_fixup_pkgconfig()
+file(INSTALL "${SOURCE_PATH}/CMakeLists.txt" DESTINATION "${CURRENT_PACKAGES_DIR}/share/${PORT}" RENAME copyright)

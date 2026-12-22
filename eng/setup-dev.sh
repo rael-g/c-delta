@@ -4,7 +4,7 @@ set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 git -C "$root" config core.hooksPath eng/hooks
 
-packages=(llvm qemu-user libc6-arm64-cross wine64 clang libclang-rt-dev gcc zlib1g-dev libsqlite3-dev libvulkan-dev cmake pkg-config libcurl4-openssl-dev libelf-dev libdw-dev libssl-dev binutils-dev libiberty-dev python3 xvfb libnss3 libasound2t64 libgbm1 libgtk-3-0t64)
+packages=(llvm qemu-user libc6-arm64-cross wine64 clang libclang-rt-dev gcc zlib1g-dev libsqlite3-dev libvulkan-dev cmake pkg-config libcurl4-openssl-dev libelf-dev libdw-dev libssl-dev binutils-dev libiberty-dev python3 xvfb libnss3 libasound2t64 libgbm1 libgtk-3-0t64 ninja-build git curl zip unzip)
 sysroot="${CDELTA_SYSROOT_AARCH64_LINUX_GNU:-/usr/aarch64-linux-gnu}"
 
 missing=()
@@ -44,6 +44,30 @@ if ! kcov --version 2>/dev/null | grep -q "${kcov_tag#v}"; then
     rm -rf "$kcov_source"
 fi
 
+vcpkg_props="$root/packages/CDelta.Vcpkg/msbuild/CDelta.Vcpkg.props"
+vcpkg_root="$HOME/.local/share/vcpkg"
+vcpkg_host="linux-x86_64"
+if [[ "$(uname -m)" == aarch64 ]]; then
+    vcpkg_host="linux-aarch64"
+fi
+vcpkg_property() { sed -n "s|.*<$1>\(.*\)</$1>.*|\1|p" "$vcpkg_props"; }
+vcpkg_release() { grep -A2 "Include=\"$vcpkg_host\"" "$vcpkg_props" | sed -n "s|.*$1=\"\([^\"]*\)\".*|\1|p"; }
+vcpkg_commit="$(vcpkg_property CDeltaVcpkgCommit)"
+vcpkg_sha256="$(vcpkg_release Sha256)"
+if [[ "$(git -C "$vcpkg_root" rev-parse HEAD 2>/dev/null || true)" != "$vcpkg_commit" ]]; then
+    rm -rf "$vcpkg_root"
+    git init --quiet "$vcpkg_root"
+    git -C "$vcpkg_root" fetch --quiet --depth 1 "$(vcpkg_property CDeltaVcpkgRegistry)" "$vcpkg_commit"
+    git -C "$vcpkg_root" checkout --quiet --detach FETCH_HEAD
+fi
+if ! echo "$vcpkg_sha256  $vcpkg_root/vcpkg" | sha256sum --check --status 2>/dev/null; then
+    curl -sSfL -o "$vcpkg_root/vcpkg" "$(vcpkg_release Url)"
+    echo "$vcpkg_sha256  $vcpkg_root/vcpkg" | sha256sum --check --status
+    chmod +x "$vcpkg_root/vcpkg"
+fi
+mkdir -p "$HOME/.local/bin"
+ln -sf "$vcpkg_root/vcpkg" "$HOME/.local/bin/vcpkg"
+
 fail=0
 
 require_version() {
@@ -69,6 +93,11 @@ require_version "gcc" "13" "$gcc_version"
 require_version "tcc" "0.9.28" "$tcc_version"
 require_version "kcov" "42" "$kcov_version"
 require_version "wine" "9" "$wine_version"
+
+if ! command -v vcpkg > /dev/null 2>&1; then
+    echo "missing: vcpkg in the PATH, installed in $HOME/.local/bin" >&2
+    fail=1
+fi
 
 if ! command -v qemu-aarch64 > /dev/null 2>&1; then
     echo "missing: qemu-aarch64" >&2

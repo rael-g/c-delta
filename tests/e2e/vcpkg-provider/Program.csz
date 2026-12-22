@@ -1,0 +1,11 @@
+namespace Sample;
+
+[Import("demo.h")]
+static partial class Demo
+{
+}
+
+static class Program
+{
+    static int Main() => Demo.demo_value();
+}
