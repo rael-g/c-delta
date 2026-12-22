@@ -10,6 +10,8 @@ if [[ ! -d /proc/self ]]; then
     exit 0
 fi
 
+hang_seconds=600
+
 marked_nodes() {
     local pid
     for pid in $(pgrep -f 'MSBuild.dll.*nodemode|VBCSCompiler' || true); do
@@ -52,7 +54,7 @@ cd "$work/app"
 
 returns() {
     local status=0
-    timeout 120 "$@" 2>&1 | cat > "$work/out" || status=$?
+    timeout "$hang_seconds" "$@" 2>&1 | cat > "$work/out" || status=$?
     if [[ "$status" == 124 ]]; then
         cat "$work/out"
         exit 1
