@@ -10,6 +10,9 @@ if command -v cygpath > /dev/null; then
     work="$(cygpath -m "$work")"
 fi
 export NUGET_PACKAGES="$work/restored"
+if [[ -n "${CDELTA_E2E_SDK_PACKAGES:-}" ]]; then
+    export NUGET_FALLBACK_PACKAGES="$CDELTA_E2E_SDK_PACKAGES"
+fi
 source "$(cd ../../.. && pwd)/eng/dotnet-env.sh"
 
 cat > "$work/nuget.config" <<END

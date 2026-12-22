@@ -28,11 +28,38 @@ share_cache() {
     echo "$run"
 }
 
+extract_sdk() {
+    local packages="$root/artifacts/packages" into="$1" sdk version
+    sdk=("$packages"/CDelta.Sdk.*.nupkg)
+    [[ -e "${sdk[0]}" ]] || return 0
+    version="$(basename "${sdk[0]}" .nupkg)"
+    version="${version#CDelta.Sdk.}"
+    if command -v cygpath > /dev/null; then
+        packages="$(cygpath -m "$packages")"
+    fi
+    mkdir "$into/seed"
+    printf '<configuration><packageSources><clear /><add key="cdelta" value="%s" /></packageSources></configuration>\n' \
+        "$packages" > "$into/seed/nuget.config"
+    printf '<Project Sdk="CDelta.Sdk/%s" />\n' "$version" > "$into/seed/seed.csproj"
+    NUGET_PACKAGES="$into/packages" dotnet restore "$into/seed/seed.csproj" > "$into/restore.log" 2>&1 \
+        || { cat "$into/restore.log" >&2; return 1; }
+    chmod -R a-w "$into/packages"
+    export CDELTA_E2E_SDK_PACKAGES="$into/packages"
+}
+
+remove_run() {
+    chmod -R u+w "$sdk_run"
+    rm -rf "$sdk_run" ${run_cache:+"$run_cache"}
+}
+
+run_cache=
+sdk_run="$(mktemp -d)"
+trap remove_run EXIT
 if [[ -z "${CDELTA_CACHE_DIR:-}" ]]; then
     run_cache="$(share_cache)"
     export XDG_CACHE_HOME="$run_cache"
-    trap 'rm -rf "$run_cache"' EXIT
 fi
+extract_sdk "$sdk_run"
 
 if [[ $# -gt 0 ]]; then
     cases=("$@")
