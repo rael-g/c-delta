@@ -109,7 +109,7 @@ internal static class CommonFlags
         {
             if (native.Static && !colonForm)
             {
-                arguments.AddRange(["-Wl,-Bstatic", "-l" + native.Name, "-Wl,-Bdynamic"]);
+                arguments.AddRange(["-Wl,-Bstatic", "-l" + native.Name, "-Wl,-Bdynamic", "-Wl,-search_paths_first"]);
                 continue;
             }
 

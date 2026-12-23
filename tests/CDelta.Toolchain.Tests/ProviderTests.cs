@@ -115,7 +115,7 @@ public sealed class ProviderTests
 
         zig.Link(new LinkRequest(["a.o"], "a", "x86_64-linux-gnu", OptimizeMode.Debug, [], [new NativeLibrary("answer", true)], ["/prefix/lib"]));
 
-        Assert.Equal(["-L/prefix/lib", "-Wl,-Bstatic", "-lanswer", "-Wl,-Bdynamic"], runner.Calls[0].Arguments.Skip(runner.Calls[0].Arguments.ToList().IndexOf("-L/prefix/lib")));
+        Assert.Equal(["-L/prefix/lib", "-Wl,-Bstatic", "-lanswer", "-Wl,-Bdynamic", "-Wl,-search_paths_first"], runner.Calls[0].Arguments.Skip(runner.Calls[0].Arguments.ToList().IndexOf("-L/prefix/lib")));
         Assert.DoesNotContain(runner.Calls[0].Arguments, argument => argument.StartsWith("-l:", StringComparison.Ordinal));
     }
 
