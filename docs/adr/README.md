@@ -274,3 +274,4 @@
 * [337. Subset check before a port](0337-subset-check-before-a-port.md)
 * [338. Projections arc beside M10](0338-projections-arc-beside-m10.md)
 * [339. Projection files written by cdc project](0339-projection-files-written-by-cdc-project.md)
+* [340. Decision records managed by adr-tools](0340-decision-records-managed-by-adr-tools.md)
