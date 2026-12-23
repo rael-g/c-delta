@@ -11,6 +11,8 @@ for namespace in Probe Extra; do
 done
 
 run_suite
+grep -q "where T : unmanaged" "$generated/Probe.cs"
+! grep -q "where T : struct" "$generated/Probe.cs"
 
 arguments=(project "$project/projection-probe.csproj" --lang csharp --out "$generated")
 echo stale > "$generated/Old.cs"

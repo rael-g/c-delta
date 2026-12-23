@@ -19,7 +19,7 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
     protected const string CallbackLocal = "callback";
     protected const string ArgumentPrefix = "arg";
     protected const string TypeParameter = "T";
-    protected const string TypedConstraint = " where T : struct";
+    protected virtual string TypedConstraint => " where T : struct";
 
     protected readonly ProjectionAnalysis Analysis = analysis;
     protected readonly ProjectionWriterOptions Options = options;
