@@ -12,6 +12,8 @@
     <NativeLibrary Include="z" Linkage="Dynamic" />
     <CAnnotations Include="zlib.ann" />
     <CProjection Include="Zlib.projection" />
+    <CProjection Include="Zlib.csharp.projection" />
+    <CIncludeDir Include="$(SuiteHeaders)" Condition="'$(SuiteHeaders)' != ''" />
   </ItemGroup>
 
   <Import Project="../../../sdk/CDelta.Sdk/Sdk/Sdk.targets" />

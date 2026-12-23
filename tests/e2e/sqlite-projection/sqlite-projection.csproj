@@ -12,6 +12,8 @@
     <NativeLibrary Include="sqlite3" Linkage="Dynamic" />
     <CAnnotations Include="sqlite.ann" />
     <CProjection Include="Sqlite.projection" />
+    <CProjection Include="Sqlite.csharp.projection" />
+    <CIncludeDir Include="$(SuiteHeaders)" Condition="'$(SuiteHeaders)' != ''" />
   </ItemGroup>
 
   <Import Project="../../../sdk/CDelta.Sdk/Sdk/Sdk.targets" />

@@ -12,6 +12,8 @@
     <NativeLibrary Include="vulkan" Linkage="Dynamic" />
     <CAnnotations Include="vulkan.ann" />
     <CProjection Include="Vulkan.projection" />
+    <CProjection Include="Vulkan.csharp.projection" />
+    <CIncludeDir Include="$(SuiteHeaders)" Condition="'$(SuiteHeaders)' != ''" />
   </ItemGroup>
 
   <Import Project="../../../sdk/CDelta.Sdk/Sdk/Sdk.targets" />
