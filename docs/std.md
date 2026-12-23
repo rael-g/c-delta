@@ -1171,7 +1171,7 @@ is how it runs on a freestanding target.
   up to 64 KiB, 4 MiB pages for blocks up to 1 MiB. A larger block has a segment of its own, sized
   to it.
 - A page holds blocks of one size class. There are 8 classes of word steps up to 64 bytes, then
-  four for each power of two, so a block wastes at most an eighth of its size. A block of up to
+  four for each power of two, so a block wastes less than a fifth of its size. A block of up to
   64 KiB whose size is a multiple of the alignment asked for is aligned by its place in the page;
   a larger alignment takes the class above the size that leaves room for it.
 - Each page keeps three lists of free blocks, their links stored in the blocks: `free`, from which
