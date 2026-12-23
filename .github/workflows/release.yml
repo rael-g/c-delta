@@ -101,7 +101,8 @@ jobs:
       - name: Install zig
         run: |
           zig_version="$(sed -n 's/^  ZIG_VERSION: //p' .github/workflows/ci.yml)"
-          curl -fsSL "https://ziglang.org/download/$zig_version/zig-x86_64-linux-$zig_version.tar.xz" | tar -xJ -C "$RUNNER_TEMP"
+          curl -fsSL --retry 5 --retry-all-errors --connect-timeout 20 --max-time 300 -o "$RUNNER_TEMP/zig.tar.xz" "https://ziglang.org/download/$zig_version/zig-x86_64-linux-$zig_version.tar.xz"
+          tar -xJf "$RUNNER_TEMP/zig.tar.xz" -C "$RUNNER_TEMP"
           echo "$RUNNER_TEMP/zig-x86_64-linux-$zig_version" >> "$GITHUB_PATH"
 
       - name: Test the packages
