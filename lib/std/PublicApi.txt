@@ -95,6 +95,8 @@ public CDelta.Result<System.Span<byte>> Std.FailingAllocator.Alloc(nuint size, n
 public CDelta.Result<System.Span<byte>> Std.FailingAllocator.Resize(System.Span<byte> memory, nuint size, nuint alignment)
 public CDelta.Result<System.Span<byte>> Std.FixedBufferAllocator.Alloc(nuint size, nuint alignment)
 public CDelta.Result<System.Span<byte>> Std.FixedBufferAllocator.Resize(System.Span<byte> memory, nuint size, nuint alignment)
+public CDelta.Result<System.Span<byte>> Std.GeneralAllocator.Alloc(nuint size, nuint alignment)
+public CDelta.Result<System.Span<byte>> Std.GeneralAllocator.Resize(System.Span<byte> memory, nuint size, nuint alignment)
 public CDelta.Result<System.Span<byte>> Std.PageAllocator.Alloc(nuint size, nuint alignment)
 public CDelta.Result<System.Span<byte>> Std.PageAllocator.Resize(System.Span<byte> memory, nuint size, nuint alignment)
 public CDelta.Result<bool, Std.CollectionError> Std.HashSet<T, TComparer>.AddWithinCapacity(T item)
@@ -133,6 +135,8 @@ public Std.FileKind Std.DirectoryEntry.Kind
 public Std.FileKind Std.FileStatus.Kind
 public Std.FixedBufferAllocator.FixedBufferAllocator(System.Span<byte> buffer)
 public Std.Fmt.extension(string)
+public Std.GeneralAllocator.GeneralAllocator()
+public Std.GeneralAllocator.GeneralAllocator(System.Span<byte> region)
 public Std.HashSet<T, TComparer>.Enumerator Std.HashSet<T, TComparer>.GetEnumerator()
 public Std.HashSet<T, TComparer>.HashSet(CDelta.IAllocator allocator, TComparer comparer)
 public Std.HashSet<T>.Enumerator Std.HashSet<T>.GetEnumerator()
@@ -285,6 +289,7 @@ public ref TValue Std.Dictionary<TKey, TValue, TComparer>.GetValueRefOrNullRef(T
 public ref TValue Std.Dictionary<TKey, TValue>.GetValueRefOrAddDefault(TKey key, out bool exists)
 public ref TValue Std.Dictionary<TKey, TValue>.GetValueRefOrNullRef(TKey key)
 public static CDelta.IAllocator Std.Heap.C()
+public static CDelta.IAllocator Std.Heap.General()
 public static CDelta.IAllocator Std.Heap.Page()
 public static CDelta.IAllocator Std.Testing.Allocator()
 public static CDelta.Result Std.Assert.Equal<T>(T expected, T actual)
@@ -435,6 +440,7 @@ public struct Std.FailingAllocator : interface CDelta.IAllocator
 public struct Std.File : interface Std.IReader, interface Std.IWriter, interface System.IDisposable
 public struct Std.FileStatus
 public struct Std.FixedBufferAllocator : interface CDelta.IAllocator
+public struct Std.GeneralAllocator : interface CDelta.IAllocator, interface System.IDisposable
 public struct Std.HashSet<T, TComparer> where TComparer : System.Collections.Generic.IEqualityComparer<T> : interface System.IDisposable
 public struct Std.HashSet<T, TComparer>.Enumerator
 public struct Std.HashSet<T> : interface System.IDisposable
@@ -468,6 +474,8 @@ public void Std.FailingAllocator.Free(System.ReadOnlySpan<byte> memory)
 public void Std.File.Dispose()
 public void Std.FixedBufferAllocator.Free(System.ReadOnlySpan<byte> memory)
 public void Std.FixedBufferAllocator.Reset()
+public void Std.GeneralAllocator.Dispose()
+public void Std.GeneralAllocator.Free(System.ReadOnlySpan<byte> memory)
 public void Std.HashSet<T, TComparer>.Clear()
 public void Std.HashSet<T, TComparer>.Dispose()
 public void Std.HashSet<T>.Clear()

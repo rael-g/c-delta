@@ -51,6 +51,8 @@ public unsafe struct PageAllocator : IAllocator
     private const uint Commit = 0x1000;
     private const uint Reserve = 0x2000;
     private const uint ReleaseRegion = 0x8000;
+    private const uint Decommit = 0x4000;
+    private const uint Reset = 0x80000;
     private const uint NoAccess = 1;
     private const uint ReadWrite = 4;
 
@@ -102,6 +104,28 @@ public unsafe struct PageAllocator : IAllocator
         return system.PageSize;
     }
 
+    internal static void Discard(byte* start, nuint size) =>
+        _ = VirtualAlloc(start, size, Reset, ReadWrite);
+
+    internal static bool TryResize(byte* start, nuint from, nuint to)
+    {
+        if (to < from)
+        {
+            return VirtualFree(start + to, from - to, Decommit) != 0;
+        }
+
+        RegionInfo held;
+        RegionInfo after;
+        if (VirtualQuery(start, &held, (nuint)sizeof(RegionInfo)) == 0
+            || VirtualQuery(start + from, &after, (nuint)sizeof(RegionInfo)) == 0
+            || after.AllocationBase != held.AllocationBase)
+        {
+            return false;
+        }
+
+        return VirtualAlloc(start + from, to - from, Commit, ReadWrite) != null;
+    }
+
     internal static void Deny(byte* start, nuint size)
     {
         uint previous;
@@ -145,9 +169,14 @@ public unsafe struct PageAllocator : IAllocator
 #if OS_MACOS
     private const int PrivateAnonymous = 0x1002;
     private const int PageSizeName = 29;
+    private const int Unneeded = 5;
 #else
     private const int PrivateAnonymous = 0x22;
     private const int PageSizeName = 30;
+    private const int Unneeded = 4;
+
+    [DllImport("c")]
+    private static extern void* mremap(void* address, nuint from, nuint to, int flags);
 #endif
     private const int NoFile = -1;
     private const nint Failed = -1;
@@ -163,6 +192,20 @@ public unsafe struct PageAllocator : IAllocator
 
     [DllImport("c")]
     private static extern int mprotect(void* address, nuint length, int protection);
+
+    [DllImport("c")]
+    private static extern int madvise(void* address, nuint length, int advice);
+
+    internal static void Discard(byte* start, nuint size) => _ = madvise(start, size, Unneeded);
+
+    internal static bool TryResize(byte* start, nuint from, nuint to)
+    {
+#if OS_MACOS
+        return to < from && munmap(start + to, from - to) == 0;
+#else
+        return (nint)mremap(start, from, to, 0) != Failed;
+#endif
+    }
 
     internal static nuint PageSize() => (nuint)(nint)sysconf(PageSizeName).Value;
 
@@ -549,6 +592,7 @@ internal static class HeapStatics
 {
     internal static CAllocator _c;
     internal static PageAllocator _page;
+    internal static GeneralAllocator _general;
 }
 
 /// <summary>The general-purpose allocators as interface values, and the arena that needs no variable to hold it.</summary>
@@ -562,6 +606,12 @@ public static unsafe class Heap
 
     /// <summary>Returns the allocator that maps whole pages from the operating system, valid for the whole program.</summary>
     public static IAllocator Page() => Interface<IAllocator>.Of(ref HeapStatics._page);
+
+    /// <summary>
+    /// Returns the general purpose allocator over segments from the operating system, valid for the
+    /// whole program; it is for one thread.
+    /// </summary>
+    public static IAllocator General() => Interface<IAllocator>.Of(ref HeapStatics._general);
 
     /// <summary>Returns an arena over <c>backing</c> whose state is at the start of its first block, which it takes at once and panics with <c>out of memory</c> when <c>backing</c> has none.</summary>
     public static IArena Arena(IAllocator backing)
