@@ -1,0 +1,195 @@
+using Std;
+
+namespace Allocators;
+
+internal struct Random
+{
+    private const ulong Seed = 0x9E3779B97F4A7C15;
+    private const int FirstShift = 13;
+    private const int SecondShift = 7;
+    private const int ThirdShift = 17;
+
+    private ulong _state;
+
+    public Random()
+    {
+        _state = Seed;
+    }
+
+    public int Next(int bound)
+    {
+        _state ^= _state << FirstShift;
+        _state ^= _state >> SecondShift;
+        _state ^= _state << ThirdShift;
+        return (int)(_state % (ulong)bound);
+    }
+
+    public int Magnitude(int lowest, int highest)
+    {
+        int low = 1 << (lowest + Next(highest - lowest));
+        return low + Next(low);
+    }
+}
+
+internal static unsafe class Workloads
+{
+    private const nuint Alignment = 8;
+    private const int TouchStride = 4096;
+    private const int SmallestSmall = 8;
+    private const int SmallSpread = 121;
+    private const int SmallRounds = 20;
+    private const int ReorderedRounds = 10;
+    private const int GrowingRounds = 10;
+    private const int GrowingBuffers = 4000;
+    private const int GrowingStart = 16;
+    private const int GrowingLowestMagnitude = 6;
+    private const int GrowingHighestMagnitude = 15;
+    private const int MixedSlots = 256;
+    private const int MixedOperations = 40_000;
+    private const int MixedLowestMagnitude = 3;
+    private const int MixedHighestMagnitude = 22;
+
+    public static void ManySmall(IAllocator allocator, Blocks blocks)
+    {
+        var random = new Random();
+        for (int round = 0; round < SmallRounds; round++)
+        {
+            for (int i = 0; i < Blocks.Capacity; i++)
+            {
+                blocks.Set(i, Take(allocator, SmallestSmall + random.Next(SmallSpread)));
+            }
+
+            for (int i = 0; i < Blocks.Capacity; i++)
+            {
+                Give(allocator, blocks, i);
+            }
+        }
+    }
+
+    public static void Reordered(IAllocator allocator, Blocks blocks)
+    {
+        var random = new Random();
+        for (int round = 0; round < ReorderedRounds; round++)
+        {
+            for (int i = 0; i < Blocks.Capacity; i++)
+            {
+                blocks.Set(i, Take(allocator, SmallestSmall + random.Next(SmallSpread)));
+            }
+
+            for (int i = 0; i < Blocks.Capacity; i++)
+            {
+                int index = random.Next(Blocks.Capacity);
+                if (blocks.Holds(index))
+                {
+                    Give(allocator, blocks, index);
+                }
+                else
+                {
+                    blocks.Set(index, Take(allocator, SmallestSmall + random.Next(SmallSpread)));
+                }
+            }
+
+            for (int i = Blocks.Capacity - 1; i >= 0; i--)
+            {
+                if (blocks.Holds(i))
+                {
+                    Give(allocator, blocks, i);
+                }
+            }
+        }
+    }
+
+    public static void Growing(IAllocator allocator, Blocks blocks)
+    {
+        var random = new Random();
+        for (int round = 0; round < GrowingRounds; round++)
+        {
+            for (int i = 0; i < GrowingBuffers; i++)
+            {
+                blocks.Set(i, Take(allocator, GrowingStart));
+                blocks.Set(GrowingBuffers + i, default(Span<byte>));
+            }
+
+            var targets = new Random();
+            bool grew = true;
+            while (grew)
+            {
+                grew = false;
+                var sizes = targets;
+                for (int i = 0; i < GrowingBuffers; i++)
+                {
+                    int target = sizes.Magnitude(GrowingLowestMagnitude, GrowingHighestMagnitude);
+                    Span<byte> block = blocks.Get(i);
+                    if (block.Length < target)
+                    {
+                        Span<byte> grown =
+                            allocator.Resize(block, (nuint)(block.Length * 2), Alignment).Value;
+                        Touch(grown.Slice(block.Length, grown.Length - block.Length));
+                        blocks.Set(i, grown);
+                        grew = true;
+                    }
+                }
+            }
+
+            for (int i = 0; i < GrowingBuffers; i++)
+            {
+                Give(allocator, blocks, i);
+            }
+        }
+    }
+
+    public static void Mixed(IAllocator allocator, Blocks blocks)
+    {
+        var random = new Random();
+        for (int i = 0; i < MixedSlots; i++)
+        {
+            blocks.Clear(i);
+        }
+
+        for (int operation = 0; operation < MixedOperations; operation++)
+        {
+            int index = random.Next(MixedSlots);
+            if (blocks.Holds(index))
+            {
+                Give(allocator, blocks, index);
+            }
+
+            int size = random.Magnitude(MixedLowestMagnitude, MixedHighestMagnitude);
+            blocks.Set(index, Take(allocator, size));
+        }
+
+        for (int i = 0; i < MixedSlots; i++)
+        {
+            if (blocks.Holds(i))
+            {
+                Give(allocator, blocks, i);
+            }
+        }
+    }
+
+    private static Span<byte> Take(IAllocator allocator, int size)
+    {
+        Span<byte> block = allocator.Alloc((nuint)size, Alignment).Value;
+        Touch(block);
+        return block;
+    }
+
+    private static void Give(IAllocator allocator, Blocks blocks, int index)
+    {
+        allocator.Free(blocks.Get(index));
+        blocks.Clear(index);
+    }
+
+    private static void Touch(Span<byte> block)
+    {
+        for (int i = 0; i < block.Length; i += TouchStride)
+        {
+            block[i] = 1;
+        }
+
+        if (block.Length > 0)
+        {
+            block[block.Length - 1] = 1;
+        }
+    }
+}

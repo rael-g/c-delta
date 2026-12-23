@@ -1,0 +1,59 @@
+using Std;
+
+namespace Allocators;
+
+internal static class Program
+{
+    private const int UsageFailure = 2;
+    private const int ArgumentCount = 3;
+    private const int WorkloadArgument = 1;
+    private const int AllocatorArgument = 2;
+
+    static int Main()
+    {
+        ReadOnlySpan<string> arguments = Process.Args();
+        if (arguments.Length != ArgumentCount
+            || !Choose(arguments[AllocatorArgument], out IAllocator allocator))
+        {
+            Console.WriteLine("usage: allocators many-small|reordered|growing|mixed c|general"u8);
+            return UsageFailure;
+        }
+
+        string workload = arguments[WorkloadArgument];
+        var blocks = new Blocks(Heap.Page());
+        long start = Clock.Nanoseconds();
+        if (workload == "many-small")
+        {
+            Workloads.ManySmall(allocator, blocks);
+        }
+        else if (workload == "reordered")
+        {
+            Workloads.Reordered(allocator, blocks);
+        }
+        else if (workload == "growing")
+        {
+            Workloads.Growing(allocator, blocks);
+        }
+        else if (workload == "mixed")
+        {
+            Workloads.Mixed(allocator, blocks);
+        }
+        else
+        {
+            return UsageFailure;
+        }
+
+        long elapsed = Clock.Nanoseconds() - start;
+        blocks.Dispose();
+        Memory held = Memory.OfProcess();
+        Console.WriteLine($"{elapsed} {held.Peak} {held.Current}");
+        return 0;
+    }
+
+    private static bool Choose(string name, out IAllocator allocator)
+    {
+        bool general = name == "general";
+        allocator = general ? Heap.General() : Heap.C();
+        return general || name == "c";
+    }
+}

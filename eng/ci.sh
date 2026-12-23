@@ -19,6 +19,8 @@ std_and_package_tests() {
         compgen -G "$(dirname "$project")/*.csz" > /dev/null || continue
         dotnet artifacts/bin/CDelta.Cli/debug/cdc.dll test "$project" || status=1
     done
+    dotnet artifacts/bin/CDelta.Cli/debug/cdc.dll build benchmarks/allocators/allocators.csproj \
+        -o "$logs/allocators" || status=1
     return "$status"
 }
 
