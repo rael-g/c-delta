@@ -375,6 +375,16 @@ runs the parts that exist at the current milestone. The hosted workflow runs on 
 image of `dev`: it installs the .NET SDK of `global.json` and the `zig` of `dev`, then runs
 `eng/setup-dev.sh` and `eng/ci.sh --full`.
 
+## Merging into main
+
+Work reaches `main` in batches: the commits of one front, a branch of atomic Conventional Commits,
+enter through `git merge --no-ff` with a one-line Conventional message that states the change for
+someone who uses CΔ, such as `feat(std): GeneralAllocator and Heap.General`. The type of the merge
+decides whether the release notes show it, so a batch that only touches documents, CI, builds or
+tests takes `docs`, `ci`, `build` or `test`. `git log --first-parent main` reads as the list of
+batches, and the atomic commits stay below each one. Until a batch reaches `origin`, its commits
+may still be rewritten.
+
 ## Releases
 
 A release is a tag `v<version>` pushed on a commit of `main`, `<version>` a semantic version;
@@ -399,8 +409,9 @@ one with a pre-release part, such as `v0.2.0-rc.1`, is a pre-release. The workfl
    packages, as the workflow does, and in the hosted level, where `eng/ci.sh --full` publishes the
    editor before the build and packs `CDelta.Cli` with it; the CI level, whose packages carry no
    editor, skips them;
-4. the release notes, written from the Conventional Commits since the previous tag by `git-cliff`
-   with `cliff.toml`, grouped by type;
+4. the release notes, written by `git-cliff` with `cliff.toml` from the merge commits of `main`
+   since the previous tag: `feat` under Added, `perf` and breaking changes under Changed, `fix`
+   under Fixed, and every other type left out;
 5. a GitHub release of the tag with the packages, their provenance attestation and the notes,
    marked a pre-release when the version has a pre-release part.
 
