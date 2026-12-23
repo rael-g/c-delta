@@ -119,3 +119,9 @@ printf 'core %s ReleaseSafe\nengine %s ReleaseSafe\n' "$other" "$other" | diff -
 rm "$work/prepared.log"
 dotnet build engine/engine.csproj > "$work/engine.log" 2>&1 || { cat "$work/engine.log"; exit 1; }
 test "$(grep -c '^engine ' "$work/prepared.log")" = 1
+
+mkdir -p "$work/late/sources"
+project late Exe '<ProjectReference Include="../tool/tool.csproj" Host="true" />
+    <SourceReference Include="late" Path="sources" Recipe="obj/late.props" />'
+$CDC host "$work/late/late.csproj" > "$work/late.log" 2>&1 || { cat "$work/late.log"; exit 1; }
+grep -q '<HostTool Include="tool"' "$work/late/obj/cdelta/host-tools.proj"

@@ -29,6 +29,19 @@ public static class PackageGraph
     public static ProjectPlan? Load(IProcessRunner runner, string projectPath, DiagnosticBag diagnostics, string? target = null, string? configuration = null, IReadOnlyDictionary<string, string>? globalProperties = null, ProjectPreparation? preparation = null) =>
         Resolve(runner, [projectPath], diagnostics, target, configuration, globalProperties, preparation, [], out _) is { } plans ? plans[0] : null;
 
+    public static ProjectPlan? LoadHostTools(IProcessRunner runner, string projectPath, DiagnosticBag diagnostics, string? target = null, IReadOnlyDictionary<string, string>? globalProperties = null, ProjectPreparation? preparation = null)
+    {
+        string rootPath = Path.GetFullPath(projectPath);
+        Selection build = Selected([rootPath], target, null, globalProperties, preparation);
+        if (!LoadRoot(runner, rootPath, build, [], diagnostics))
+        {
+            return null;
+        }
+
+        ProjectPlan root = build.Loaded[rootPath];
+        return Hosts(runner, root, build, [rootPath], diagnostics) is { } tools ? root with { HostTools = tools } : null;
+    }
+
     public static ProjectSetPlan LoadSet(IProcessRunner runner, IReadOnlyList<string> projectPaths, DiagnosticBag diagnostics, string? target = null, string? configuration = null, IReadOnlyDictionary<string, string>? globalProperties = null, ProjectPreparation? preparation = null)
     {
         List<string> paths = [.. projectPaths.Select(Path.GetFullPath).Distinct(StringComparer.Ordinal)];
@@ -112,14 +125,7 @@ public static class PackageGraph
     private static List<ProjectPlan>? Resolve(IProcessRunner runner, IReadOnlyList<string> projectPaths, DiagnosticBag diagnostics, string? target, string? configuration, IReadOnlyDictionary<string, string>? globalProperties, ProjectPreparation? preparation, IReadOnlyList<string> hosting, out Selection? selection)
     {
         List<string> rootPaths = [.. projectPaths.Select(Path.GetFullPath)];
-        Dictionary<string, string>? targeted = target is null ? null : new(StringComparer.OrdinalIgnoreCase) { [TargetProperty] = target };
-        Dictionary<string, string>? rootProperties = globalProperties is null && targeted is null ? null : new(StringComparer.OrdinalIgnoreCase);
-        foreach ((string name, string value) in (globalProperties ?? new Dictionary<string, string>()).Concat(targeted ?? []))
-        {
-            rootProperties![name] = value;
-        }
-
-        var build = new Selection { Target = target, Configuration = configuration, GlobalProperties = rootProperties, DependencyProperties = targeted, Roots = new HashSet<string>(rootPaths, StringComparer.Ordinal), Preparation = preparation, FirstRoot = rootPaths[0] };
+        Selection build = Selected(rootPaths, target, configuration, globalProperties, preparation);
         selection = build;
         var loading = new HashSet<string>(StringComparer.Ordinal);
         foreach (string rootPath in rootPaths)
@@ -147,6 +153,18 @@ public static class PackageGraph
         }
 
         return plans;
+    }
+
+    private static Selection Selected(IReadOnlyList<string> rootPaths, string? target, string? configuration, IReadOnlyDictionary<string, string>? globalProperties, ProjectPreparation? preparation)
+    {
+        Dictionary<string, string>? targeted = target is null ? null : new(StringComparer.OrdinalIgnoreCase) { [TargetProperty] = target };
+        Dictionary<string, string>? rootProperties = globalProperties is null && targeted is null ? null : new(StringComparer.OrdinalIgnoreCase);
+        foreach ((string name, string value) in (globalProperties ?? new Dictionary<string, string>()).Concat(targeted ?? []))
+        {
+            rootProperties![name] = value;
+        }
+
+        return new Selection { Target = target, Configuration = configuration, GlobalProperties = rootProperties, DependencyProperties = targeted, Roots = new HashSet<string>(rootPaths, StringComparer.Ordinal), Preparation = preparation, FirstRoot = rootPaths[0] };
     }
 
     private static ProjectPlan? Plan(IProcessRunner runner, string rootPath, Selection build, IReadOnlyList<string> hosting, DiagnosticBag diagnostics)
