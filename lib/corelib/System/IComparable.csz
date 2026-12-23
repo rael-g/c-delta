@@ -1,0 +1,8 @@
+namespace System;
+
+/// <summary>The contract of a type whose values order against another <c>T</c>.</summary>
+public interface IComparable<in T>
+{
+    /// <summary>Returns a negative number, zero or a positive number as this value sorts before, with or after <c>other</c>.</summary>
+    int CompareTo(T other);
+}

@@ -1,0 +1,4 @@
+namespace System;
+
+/// <summary>A method that orders two values of <c>T</c>.</summary>
+public delegate int Comparison<in T>(T x, T y);

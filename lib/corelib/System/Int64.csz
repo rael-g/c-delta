@@ -3,7 +3,7 @@ using System.Numerics;
 namespace System;
 
 /// <summary>The <c>long</c> integer type.</summary>
-public struct Int64 : IBinaryInteger<long>
+public struct Int64 : IBinaryInteger<long>, IComparable<long>
 {
     /// <summary>The smallest value of <c>long</c>.</summary>
     public const long MinValue = -9223372036854775807L - 1;
@@ -37,4 +37,6 @@ public struct Int64 : IBinaryInteger<long>
     static long INumberBase<long>.One => throw null;
 
     static long INumberBase<long>.Zero => throw null;
+
+    int IComparable<long>.CompareTo(long other) => throw null;
 }

@@ -3,7 +3,7 @@ using System.Numerics;
 namespace System;
 
 /// <summary>The <c>double</c> type, a 64-bit IEEE 754 float.</summary>
-public struct Double : INumber<double>
+public struct Double : INumber<double>, IComparable<double>
 {
     /// <summary>Not a number.</summary>
     public const double NaN = 0.0 / 0.0;
@@ -51,4 +51,6 @@ public struct Double : INumber<double>
     static double INumberBase<double>.One => throw null;
 
     static double INumberBase<double>.Zero => throw null;
+
+    int IComparable<double>.CompareTo(double other) => throw null;
 }

@@ -1,0 +1,9 @@
+namespace Std;
+
+internal enum CharacterClass
+{
+    Other,
+    Letter,
+    Digit,
+    Separator,
+}

@@ -43,6 +43,13 @@ Std.IoError.TooManyOpenFiles = 12
 Std.IoError.Unexpected = 17
 Std.IoError.Unseekable = 16
 Std.MathError.Overflow = 0
+Std.NumberStyles.AllowHexSpecifier = 512
+Std.NumberStyles.AllowLeadingSign = 4
+Std.NumberStyles.AllowLeadingWhite = 1
+Std.NumberStyles.AllowTrailingWhite = 2
+Std.NumberStyles.HexNumber = Std.NumberStyles.AllowLeadingWhite | Std.NumberStyles.AllowTrailingWhite | Std.NumberStyles.AllowHexSpecifier
+Std.NumberStyles.Integer = Std.NumberStyles.AllowLeadingWhite | Std.NumberStyles.AllowTrailingWhite | Std.NumberStyles.AllowLeadingSign
+Std.NumberStyles.None = 0
 Std.SeekOrigin.Begin = 0
 Std.SeekOrigin.Current = 1
 Std.SeekOrigin.End = 2
@@ -143,14 +150,21 @@ public Std.HashSet<T>.Enumerator Std.HashSet<T>.GetEnumerator()
 public Std.HashSet<T>.HashSet(CDelta.IAllocator allocator)
 public Std.List<T>.Enumerator Std.List<T>.GetEnumerator()
 public Std.List<T>.List(CDelta.IAllocator allocator)
+public Std.Sorting.extension<T>(System.ReadOnlySpan<T>)
+public Std.Sorting.extension<T>(System.ReadOnlySpan<T>) where T : System.IComparable<T>
+public Std.Sorting.extension<T>(System.Span<T>)
+public Std.Sorting.extension<T>(System.Span<T>) where T : System.IComparable<T>
 public Std.StringBuilder.AppendInterpolatedStringHandler.AppendInterpolatedStringHandler(int literalLength, int formattedCount, in Std.StringBuilder stringBuilder)
 public Std.StringBuilder.StringBuilder(CDelta.IAllocator allocator)
 public Std.StringLineEnumerator Std.Text.extension(string).EnumerateLines()
 public Std.StringSplitEnumerator Std.Text.extension(string).Split(string separator, Std.StringSplitOptions options = Std.StringSplitOptions.None)
 public Std.TempDir.TempDir()
+public Std.Text.extension(System.Text.Rune)
 public Std.Text.extension(bool)
 public Std.Text.extension(string)
 public Std.Text.extension(string)
+public Std.Text.extension(string)
+public Std.Text.extension<T>(T) where T : System.Numerics.IBinaryInteger<T>
 public Std.Text.extension<T>(T) where T : System.Numerics.INumber<T>
 public Std.WriterHandler.WriterHandler(int literalLength, int formattedCount, Std.IWriter writer)
 public Std._FmtSink._FmtSink()
@@ -235,6 +249,7 @@ public enum Std.FileKind
 public enum Std.FileMode
 public enum Std.IoError
 public enum Std.MathError
+public enum Std.NumberStyles
 public enum Std.SeekOrigin
 public enum Std.StringSplitOptions
 public enum Std.TextError
@@ -249,6 +264,8 @@ public int Std.HashSet<T>.EnsureCapacity(int capacity)
 public int Std.List<T>.EnsureCapacity(int capacity)
 public int Std.Process.ExitCode()
 public int Std.Process.Id()
+public int Std.Sorting.extension<T>(System.ReadOnlySpan<T>).BinarySearch(T value)
+public int Std.Sorting.extension<T>(System.ReadOnlySpan<T>).BinarySearch<TComparer>(T value, TComparer comparer) where TComparer : System.Collections.Generic.IComparer<T>
 public int Std.StringBuilder.EnsureCapacity(int capacity)
 public int Std.Text.extension(string).Split(string separator, System.Span<string> parts, Std.StringSplitOptions options = Std.StringSplitOptions.None)
 public int Std._FmtSink.ByteCount
@@ -328,6 +345,7 @@ public static CDelta.Result<T, Std.MathError> Std.Checked.Multiply<T>(T left, T 
 public static CDelta.Result<T, Std.MathError> Std.Checked.Negate<T>(T value) where T : System.Numerics.IBinaryInteger<T>
 public static CDelta.Result<T, Std.MathError> Std.Checked.Subtract<T>(T left, T right) where T : System.Numerics.IBinaryInteger<T>
 public static CDelta.Result<T, Std.TextError> Std.Text.extension<T>(T).Parse(string s)
+public static CDelta.Result<T, Std.TextError> Std.Text.extension<T>(T).Parse(string s, Std.NumberStyles style)
 public static CDelta.Result<T> Std.Assert.NotNull<T>(T? value) where T : struct
 public static CDelta.Result<T> Std.Assert.Ok<T, E>(CDelta.Result<T, E> result) where E : struct, System.Enum
 public static CDelta.Result<T> Std.Assert.Ok<T>(CDelta.Result<T> result)
@@ -362,6 +380,10 @@ public static bool Std.Mem.Eql<T>(System.ReadOnlySpan<T> a, System.ReadOnlySpan<
 public static bool Std.Mem.StartsWith<T>(this System.ReadOnlySpan<T> span, System.ReadOnlySpan<T> value)
 public static bool Std.Mem.StartsWith<T>(this System.Span<T> span, System.ReadOnlySpan<T> value)
 public static bool Std.Path.IsPathRooted(string path)
+public static bool Std.Text.extension(System.Text.Rune).IsDigit(System.Text.Rune value)
+public static bool Std.Text.extension(System.Text.Rune).IsLetter(System.Text.Rune value)
+public static bool Std.Text.extension(System.Text.Rune).IsLetterOrDigit(System.Text.Rune value)
+public static bool Std.Text.extension(System.Text.Rune).IsWhiteSpace(System.Text.Rune value)
 public static class Std.Ascii
 public static class Std.Assert
 public static class Std.CInterop
@@ -374,6 +396,7 @@ public static class Std.Fmt
 public static class Std.Heap
 public static class Std.Mem
 public static class Std.Path
+public static class Std.Sorting
 public static class Std.Testing
 public static class Std.Text
 public static int Std.Mem.IndexOf<T>(this System.ReadOnlySpan<T> span, System.ReadOnlySpan<T> value)
@@ -386,6 +409,7 @@ public static int Std.Mem.LastIndexOf<T>(this System.Span<T> span, System.ReadOn
 public static int Std.Mem.LastIndexOf<T>(this System.Span<T> span, T value)
 public static int Std.Process.Run(System.Func<CDelta.Result<int>> body)
 public static int Std.Process.Run(System.Func<CDelta.Result> body)
+public static int Std.Text.extension(string).CompareOrdinal(string a, string b)
 public static ref int Std.CInterop.Errno()
 public static string Std.Fmt.extension(string).Format(CDelta.IAllocator allocator, ref Std.AllocatorHandler handler)
 public static string Std.Path.Combine(CDelta.IAllocator allocator, string path1, string path2)
@@ -490,6 +514,9 @@ public void Std.List<T>.RemoveRange(int index, int count)
 public void Std.List<T>.TrimExcess()
 public void Std.PageAllocator.Free(System.ReadOnlySpan<byte> memory)
 public void Std.Process.Dispose()
+public void Std.Sorting.extension<T>(System.Span<T>).Sort()
+public void Std.Sorting.extension<T>(System.Span<T>).Sort(System.Comparison<T> comparison)
+public void Std.Sorting.extension<T>(System.Span<T>).Sort<TComparer>(TComparer comparer) where TComparer : System.Collections.Generic.IComparer<T>
 public void Std.StringBuilder.Append(System.Text.Rune value)
 public void Std.StringBuilder.Append(ref Std.StringBuilder.AppendInterpolatedStringHandler handler)
 public void Std.StringBuilder.Append(string value)

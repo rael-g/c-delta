@@ -3,7 +3,7 @@ using System.Numerics;
 namespace System;
 
 /// <summary>The <c>sbyte</c> integer type.</summary>
-public struct SByte : IBinaryInteger<sbyte>
+public struct SByte : IBinaryInteger<sbyte>, IComparable<sbyte>
 {
     /// <summary>The smallest value of <c>sbyte</c>.</summary>
     public const sbyte MinValue = -128;
@@ -37,4 +37,6 @@ public struct SByte : IBinaryInteger<sbyte>
     static sbyte INumberBase<sbyte>.One => throw null;
 
     static sbyte INumberBase<sbyte>.Zero => throw null;
+
+    int IComparable<sbyte>.CompareTo(sbyte other) => throw null;
 }

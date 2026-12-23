@@ -8,6 +8,7 @@ internal sealed class PrimitiveImpls(CSharpFrontend frontend)
 {
     private const int AdditiveIdentity = 0;
     private const int MultiplicativeIdentity = 1;
+    private const string CompareToMethod = "CompareTo";
 
     private static readonly Dictionary<string, BinOp> _operators = new()
     {
@@ -76,6 +77,12 @@ internal sealed class PrimitiveImpls(CSharpFrontend frontend)
         }
 
         builder.SetBlock(builder.NewBlock());
+        if (synthesis.Member == CompareToMethod)
+        {
+            Compare(builder, synthesis);
+            return body;
+        }
+
         RvalueId value = _operators.TryGetValue(synthesis.Member, out BinOp op)
             ? builder.Binop(op, ArithMode.Default, arguments[0], arguments[1])
             : builder.Use(builder.Const(Constant(synthesis.Result, _constants[synthesis.Member])));
@@ -83,6 +90,69 @@ internal sealed class PrimitiveImpls(CSharpFrontend frontend)
         builder.Assign(builder.LocalPlace(result), value, SourceSpan.None);
         builder.Return(builder.Copy(builder.LocalPlace(result)), SourceSpan.None);
         return body;
+    }
+
+    private void Compare(FunctionBuilder builder, Synthesis synthesis)
+    {
+        Module module = frontend.Module;
+        TypeId self = synthesis.Parameters[1].Type;
+        TypeKind kind = module.Types[self.Index].Kind;
+        PlaceId left = builder.DerefPlace(new LocalId(0));
+        PlaceId right = builder.LocalPlace(new LocalId(1));
+        if (kind is TypeKind.I8 or TypeKind.U8 or TypeKind.I16 or TypeKind.U16)
+        {
+            OperandId wideLeft = Temporary(builder, synthesis.Result, builder.Cast(CastKind.IntInt, ArithMode.Wrap, builder.Copy(left), synthesis.Result));
+            OperandId wideRight = Temporary(builder, synthesis.Result, builder.Cast(CastKind.IntInt, ArithMode.Wrap, builder.Copy(right), synthesis.Result));
+            builder.Return(Temporary(builder, synthesis.Result, builder.Binop(BinOp.Sub, ArithMode.Wrap, wideLeft, wideRight)), SourceSpan.None);
+            return;
+        }
+
+        bool isFloat = IrTypes.IsFloat(kind);
+        TypeId boolean = frontend.Builder.Primitive(TypeKind.Bool);
+        BlockId less = builder.NewBlock();
+        BlockId notLess = builder.NewBlock();
+        BlockId greater = builder.NewBlock();
+        BlockId notGreater = builder.NewBlock();
+        builder.Branch(Temporary(builder, boolean, builder.Binop(BinOp.Lt, ArithMode.Default, builder.Copy(left), builder.Copy(right))), less, notLess, SourceSpan.None);
+        Answer(builder, less, synthesis.Result, -1);
+        builder.SetBlock(notLess);
+        builder.Branch(Temporary(builder, boolean, builder.Binop(BinOp.Gt, ArithMode.Default, builder.Copy(left), builder.Copy(right))), greater, notGreater, SourceSpan.None);
+        Answer(builder, greater, synthesis.Result, 1);
+        if (!isFloat)
+        {
+            Answer(builder, notGreater, synthesis.Result, 0);
+            return;
+        }
+
+        BlockId equal = builder.NewBlock();
+        BlockId unordered = builder.NewBlock();
+        BlockId leftNan = builder.NewBlock();
+        BlockId rightNan = builder.NewBlock();
+        BlockId both = builder.NewBlock();
+        BlockId only = builder.NewBlock();
+        builder.SetBlock(notGreater);
+        builder.Branch(Temporary(builder, boolean, builder.Binop(BinOp.Eq, ArithMode.Default, builder.Copy(left), builder.Copy(right))), equal, unordered, SourceSpan.None);
+        Answer(builder, equal, synthesis.Result, 0);
+        builder.SetBlock(unordered);
+        builder.Branch(Temporary(builder, boolean, builder.Binop(BinOp.Ne, ArithMode.Default, builder.Copy(left), builder.Copy(left))), leftNan, rightNan, SourceSpan.None);
+        Answer(builder, rightNan, synthesis.Result, 1);
+        builder.SetBlock(leftNan);
+        builder.Branch(Temporary(builder, boolean, builder.Binop(BinOp.Ne, ArithMode.Default, builder.Copy(right), builder.Copy(right))), both, only, SourceSpan.None);
+        Answer(builder, both, synthesis.Result, 0);
+        Answer(builder, only, synthesis.Result, -1);
+    }
+
+    private void Answer(FunctionBuilder builder, BlockId block, TypeId type, int value)
+    {
+        builder.SetBlock(block);
+        builder.Return(builder.Const(frontend.Builder.IntConstant(type, value)), SourceSpan.None);
+    }
+
+    private static OperandId Temporary(FunctionBuilder builder, TypeId type, RvalueId value)
+    {
+        LocalId local = builder.NewLocal(null, type, LocalKind.Temp, SourceSpan.None);
+        builder.Assign(builder.LocalPlace(local), value, SourceSpan.None);
+        return builder.Copy(builder.LocalPlace(local));
     }
 
     private ConstId Constant(TypeId type, int value)
@@ -105,7 +175,7 @@ internal sealed class PrimitiveImpls(CSharpFrontend frontend)
             var methods = new List<ImplMethod>();
             foreach (IMethodSymbol member in contract.GetMembers().OfType<IMethodSymbol>())
             {
-                if (_operators.ContainsKey(member.Name) || _constants.ContainsKey(member.Name))
+                if (_operators.ContainsKey(member.Name) || _constants.ContainsKey(member.Name) || member.Name == CompareToMethod)
                 {
                     methods.Add(new ImplMethod(module.Intern(member.Name), Function(primitive, member), TypeListId.None));
                 }
@@ -122,6 +192,11 @@ internal sealed class PrimitiveImpls(CSharpFrontend frontend)
         Module module = frontend.Module;
         string name = primitive.Name + "." + member.Name;
         var parameters = new List<(string Name, TypeId Type)>();
+        if (!member.IsStatic)
+        {
+            parameters.Add(("this", frontend.Builder.Pointer(frontend.Types.Map(primitive, Location.None), TypeFlags.Const)));
+        }
+
         foreach (IParameterSymbol parameter in member.Parameters)
         {
             parameters.Add((parameter.Name, frontend.Types.Map(parameter.Type, Location.None)));

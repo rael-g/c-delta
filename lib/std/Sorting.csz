@@ -1,0 +1,341 @@
+using System;
+using System.Collections.Generic;
+
+namespace Std;
+
+/// <summary>Sorting and binary search over spans.</summary>
+public static class Sorting
+{
+    extension<T>(Span<T> span) where T : IComparable<T>
+    {
+        /// <summary>Sorts the span in place by the order of its elements; not stable.</summary>
+        public void Sort() => Introsort.Run(span, default(NaturalOrder<T>));
+    }
+
+    extension<T>(Span<T> span)
+    {
+        /// <summary>Sorts the span in place by <c>comparison</c>; not stable.</summary>
+        public void Sort(Comparison<T> comparison) =>
+            Introsort.Run(span, new ComparisonOrder<T> { Comparison = comparison });
+
+        /// <summary>Sorts the span in place by <c>comparer</c>; not stable.</summary>
+        public void Sort<TComparer>(TComparer comparer) where TComparer : IComparer<T> =>
+            Introsort.Run(span, comparer);
+    }
+
+    extension<T>(ReadOnlySpan<T> span) where T : IComparable<T>
+    {
+        /// <summary>Returns the index of <c>value</c> in the sorted span, or the bitwise complement of the index where it would go.</summary>
+        public int BinarySearch(T value) => Introsort.Search(span, value, default(NaturalOrder<T>));
+    }
+
+    extension<T>(ReadOnlySpan<T> span)
+    {
+        /// <summary>Returns the index of <c>value</c> in the span sorted by <c>comparer</c>, or the bitwise complement of the index where it would go.</summary>
+        public int BinarySearch<TComparer>(T value, TComparer comparer)
+            where TComparer : IComparer<T> => Introsort.Search(span, value, comparer);
+    }
+}
+
+internal struct NaturalOrder<T> : IComparer<T> where T : IComparable<T>
+{
+    public int Compare(T x, T y) => x.CompareTo(y);
+}
+
+internal struct ComparisonOrder<T> : IComparer<T>
+{
+    public Comparison<T> Comparison;
+
+    public int Compare(T x, T y) => Comparison(x, y);
+}
+
+internal static class Introsort
+{
+    private const int InsertionLimit = 16;
+    private const int DepthPerHalving = 2;
+
+    public static void Run<T, TComparer>(Span<T> span, TComparer comparer) where TComparer : IComparer<T>
+    {
+        int depth = 0;
+        for (int length = span.Length; length > 1; length >>= 1)
+        {
+            depth += DepthPerHalving;
+        }
+
+        Quick(span, depth, comparer);
+    }
+
+    public static int Search<T, TComparer>(ReadOnlySpan<T> span, T value, TComparer comparer)
+        where TComparer : IComparer<T>
+    {
+        int low = 0;
+        int high = span.Length - 1;
+        while (low <= high)
+        {
+            int middle = low + ((high - low) >> 1);
+            int order = comparer.Compare(span[middle], value);
+            if (order == 0)
+            {
+                return middle;
+            }
+
+            if (order < 0)
+            {
+                low = middle + 1;
+            }
+            else
+            {
+                high = middle - 1;
+            }
+        }
+
+        return ~low;
+    }
+
+    private static void Quick<T, TComparer>(Span<T> span, int depth, TComparer comparer)
+        where TComparer : IComparer<T>
+    {
+        while (span.Length > InsertionLimit)
+        {
+            if (depth == 0)
+            {
+                Heap(span, comparer);
+                return;
+            }
+
+            depth--;
+            int split = Partition(span, comparer);
+            if (split < span.Length - split - 1)
+            {
+                Quick(span.Slice(0, split), depth, comparer);
+                span = span.Slice(split + 1);
+            }
+            else
+            {
+                Quick(span.Slice(split + 1), depth, comparer);
+                span = span.Slice(0, split);
+            }
+        }
+
+        Insertion(span, comparer);
+    }
+
+    private static int Partition<T, TComparer>(Span<T> span, TComparer comparer)
+        where TComparer : IComparer<T>
+    {
+        int last = span.Length - 1;
+        int middle = last >> 1;
+        Order(span, 0, middle, comparer);
+        Order(span, 0, last, comparer);
+        Order(span, middle, last, comparer);
+        T pivot = span[middle];
+        Mem.Swap(ref span[middle], ref span[last - 1]);
+        int left = 0;
+        int right = last - 1;
+        while (true)
+        {
+            do
+            {
+                left++;
+            }
+            while (left < last - 1 && comparer.Compare(span[left], pivot) < 0);
+
+            do
+            {
+                right--;
+            }
+            while (right > 0 && comparer.Compare(pivot, span[right]) < 0);
+
+            if (left >= right)
+            {
+                break;
+            }
+
+            Mem.Swap(ref span[left], ref span[right]);
+        }
+
+        Mem.Swap(ref span[left], ref span[last - 1]);
+        return left;
+    }
+
+    private static void Order<T, TComparer>(Span<T> span, int first, int second, TComparer comparer)
+        where TComparer : IComparer<T>
+    {
+        if (comparer.Compare(span[second], span[first]) < 0)
+        {
+            Mem.Swap(ref span[first], ref span[second]);
+        }
+    }
+
+    private static void Insertion<T, TComparer>(Span<T> span, TComparer comparer)
+        where TComparer : IComparer<T>
+    {
+        for (int i = 1; i < span.Length; i++)
+        {
+            T value = span[i];
+            int at = i;
+            while (at > 0 && comparer.Compare(value, span[at - 1]) < 0)
+            {
+                span[at] = span[at - 1];
+                at--;
+            }
+
+            span[at] = value;
+        }
+    }
+
+    private static void Heap<T, TComparer>(Span<T> span, TComparer comparer)
+        where TComparer : IComparer<T>
+    {
+        for (int root = (span.Length >> 1) - 1; root >= 0; root--)
+        {
+            Sift(span, root, comparer);
+        }
+
+        for (int end = span.Length - 1; end > 0; end--)
+        {
+            Mem.Swap(ref span[0], ref span[end]);
+            Sift(span.Slice(0, end), 0, comparer);
+        }
+    }
+
+    private static void Sift<T, TComparer>(Span<T> span, int root, TComparer comparer)
+        where TComparer : IComparer<T>
+    {
+        while (true)
+        {
+            int child = 2 * root + 1;
+            if (child >= span.Length)
+            {
+                return;
+            }
+
+            if (child + 1 < span.Length && comparer.Compare(span[child], span[child + 1]) < 0)
+            {
+                child++;
+            }
+
+            if (comparer.Compare(span[root], span[child]) >= 0)
+            {
+                return;
+            }
+
+            Mem.Swap(ref span[root], ref span[child]);
+            root = child;
+        }
+    }
+}
+
+static class SortingTests
+{
+    private const int Many = 200;
+
+    private struct Descending : IComparer<int>
+    {
+        public int Compare(int x, int y) => y - x;
+    }
+
+    private static void Scramble(Span<int> items, int modulus)
+    {
+        for (int i = 0; i < items.Length; i++)
+        {
+            items[i] = (i * 7919 + 13) % modulus;
+        }
+    }
+
+    private static bool Ascends(ReadOnlySpan<int> items)
+    {
+        for (int i = 1; i < items.Length; i++)
+        {
+            if (items[i - 1] > items[i])
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static int Sum(ReadOnlySpan<int> items)
+    {
+        int sum = 0;
+        foreach (int item in items)
+        {
+            sum += item;
+        }
+
+        return sum;
+    }
+
+    [Test]
+    static Result SortOrdersManyElementsAndKeepsThem()
+    {
+        Span<int> items = new int[Many];
+        for (int modulus = 1; modulus < Many; modulus += 17)
+        {
+            Scramble(items, modulus);
+            int sum = Sum(items);
+            items.Sort();
+            Assert.True(Ascends(items)).Try();
+            Assert.Equal(sum, Sum(items)).Try();
+        }
+
+        items.Sort();
+        return Assert.True(Ascends(items));
+    }
+
+    [Test]
+    static Result HeapSortOrdersWhenTheDepthRunsOut()
+    {
+        Span<int> items = new int[Many];
+        Scramble(items, Many);
+        Introsort.Run(items.Slice(0, 0), default(NaturalOrder<int>));
+        Introsort.Run(items, default(NaturalOrder<int>));
+        Scramble(items, 31);
+        items.Sort(default(Descending));
+        for (int i = 1; i < items.Length; i++)
+        {
+            Assert.True(items[i - 1] >= items[i]).Try();
+        }
+
+        return Assert.True(Ascends(items) == false);
+    }
+
+    [Test]
+    static Result SortByComparisonOrdersTexts()
+    {
+        Span<string> words = ["pear", "apple", "fig", "Fig"];
+        words.Sort((left, right) => string.CompareOrdinal(left, right));
+        Assert.Equal("Fig", words[0]).Try();
+        Assert.Equal("apple", words[1]).Try();
+        Assert.Equal("fig", words[2]).Try();
+        return Assert.Equal("pear", words[3]);
+    }
+
+    [Test]
+    static Result BinarySearchFindsOrComplementsTheInsertionPoint()
+    {
+        ReadOnlySpan<int> items = [1, 3, 5, 7];
+        Assert.Equal(0, items.BinarySearch(1)).Try();
+        Assert.Equal(3, items.BinarySearch(7)).Try();
+        Assert.Equal(~0, items.BinarySearch(0)).Try();
+        Assert.Equal(~2, items.BinarySearch(4)).Try();
+        Assert.Equal(~4, items.BinarySearch(9)).Try();
+        ReadOnlySpan<int> down = [7, 5, 3];
+        return Assert.Equal(1, down.BinarySearch(5, default(Descending)));
+    }
+
+    [Test]
+    static Result PrimitivesCompareAsInDotNet()
+    {
+        Span<byte> bytes = [9, 2, 5];
+        bytes.Sort();
+        Assert.Equal((byte)2, bytes[0]).Try();
+        Assert.Equal((byte)9, bytes[2]).Try();
+        Span<double> numbers = [1.0, double.NaN, -1.0];
+        numbers.Sort();
+        Assert.True(double.IsNaN(numbers[0])).Try();
+        Assert.Equal(-1.0, numbers[1]).Try();
+        return Assert.Equal(1.0, numbers[2]);
+    }
+}

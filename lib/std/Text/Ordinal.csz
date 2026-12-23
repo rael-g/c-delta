@@ -1,0 +1,66 @@
+using System.Text;
+
+namespace Std;
+
+public static partial class Text
+{
+    extension(string)
+    {
+        /// <summary>Orders two texts by their UTF-16 code units, as .NET does; negative, zero or positive.</summary>
+        public static int CompareOrdinal(string a, string b) => Ordinal.Compare(a, b);
+    }
+}
+
+internal static class Ordinal
+{
+    private const int FirstHighBmpLead = 0xEE;
+    private const int LastHighBmpLead = 0xEF;
+    private const int AboveSupplementaryLeads = 0x10;
+
+    public static int Compare(ReadOnlySpan<byte> a, ReadOnlySpan<byte> b)
+    {
+        int shared = a.Length < b.Length ? a.Length : b.Length;
+        for (int i = 0; i < shared; i++)
+        {
+            if (a[i] != b[i])
+            {
+                return Weight(a[i]) - Weight(b[i]);
+            }
+        }
+
+        return a.Length - b.Length;
+    }
+
+    private static int Weight(byte value) => value >= FirstHighBmpLead && value <= LastHighBmpLead
+        ? value + AboveSupplementaryLeads
+        : value;
+}
+
+static class OrdinalTests
+{
+    private static bool Precedes(string first, string second) =>
+        string.CompareOrdinal(first, second) < 0 && string.CompareOrdinal(second, first) > 0;
+
+    [Test]
+    static Result TextsOrderByCodeUnit()
+    {
+        Assert.Equal(0, string.CompareOrdinal("", "")).Try();
+        Assert.Equal(0, string.CompareOrdinal("abc", "abc")).Try();
+        Assert.True(Precedes("", "a")).Try();
+        Assert.True(Precedes("ab", "abc")).Try();
+        Assert.True(Precedes("Z", "a")).Try();
+        Assert.True(Precedes("a", "\u00e9")).Try();
+        return Assert.True(Precedes("\u00e9", "\u20ac"));
+    }
+
+    [Test]
+    static Result SupplementaryCodePointsPrecedeThoseFromE000()
+    {
+        Assert.True(Precedes("\U0001F600", "\ue000")).Try();
+        Assert.True(Precedes("\U00010000", "\uffff")).Try();
+        Assert.True(Precedes("a\U0010FFFF", "a\uf000")).Try();
+        Assert.True(Precedes("\ud7ff", "\U00010000")).Try();
+        Assert.True(Precedes("\ue000", "\uffff")).Try();
+        return Assert.True(Precedes("\U00010000", "\U00010001"));
+    }
+}

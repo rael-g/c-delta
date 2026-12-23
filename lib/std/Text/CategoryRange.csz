@@ -1,0 +1,8 @@
+namespace Std;
+
+internal struct CategoryRange
+{
+    public int First;
+    public int Last;
+    public CharacterClass Class;
+}

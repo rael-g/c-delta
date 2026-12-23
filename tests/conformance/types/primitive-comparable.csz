@@ -1,0 +1,21 @@
+using Std;
+
+static class Program
+{
+    private static int Order<T>(T left, T right) where T : IComparable<T> => left.CompareTo(right);
+
+    static int Main()
+    {
+        if (Order(1, 2) != -1 || Order(2, 1) != 1 || Order(7, 7) != 0) return 1;
+        if (Order(int.MinValue, int.MaxValue) != -1) return 2;
+        if (Order((byte)9, (byte)2) != 7 || Order((sbyte)-128, (sbyte)127) != -255) return 3;
+        if (Order((ushort)1, (ushort)65535) != -65534) return 4;
+        if (Order(ulong.MaxValue, 0UL) != 1 || Order((Int128)(-1), (Int128)1) != -1) return 5;
+        if (Order(double.NaN, double.NaN) != 0 || Order(double.NaN, double.NegativeInfinity) != -1) return 6;
+        if (Order(1.0f, float.NaN) != 1 || Order(1.0, 2.0) != -1 || Order(0.0, -0.0) != 0) return 7;
+        Span<long> numbers = [5, -3, 9, 0];
+        numbers.Sort();
+        if (numbers[0] != -3 || numbers[3] != 9 || ((ReadOnlySpan<long>)numbers).BinarySearch(5) != 2) return 8;
+        return 0;
+    }
+}

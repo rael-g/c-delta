@@ -3,7 +3,7 @@ using System.Numerics;
 namespace System;
 
 /// <summary>The <c>float</c> type, a 32-bit IEEE 754 float.</summary>
-public struct Single : INumber<float>
+public struct Single : INumber<float>, IComparable<float>
 {
     /// <summary>Not a number.</summary>
     public const float NaN = 0.0f / 0.0f;
@@ -51,4 +51,6 @@ public struct Single : INumber<float>
     static float INumberBase<float>.One => throw null;
 
     static float INumberBase<float>.Zero => throw null;
+
+    int IComparable<float>.CompareTo(float other) => throw null;
 }

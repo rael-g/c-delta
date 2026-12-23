@@ -1,0 +1,25 @@
+using System.Text;
+
+namespace Std;
+
+public static partial class Text
+{
+    extension(Rune)
+    {
+        /// <summary>Returns whether <c>value</c> is a decimal digit, the general category <c>Nd</c>.</summary>
+        public static bool IsDigit(Rune value) => CategoryTables.ClassOf(value.Value) == CharacterClass.Digit;
+
+        /// <summary>Returns whether <c>value</c> is a letter, a general category <c>L</c>.</summary>
+        public static bool IsLetter(Rune value) => CategoryTables.ClassOf(value.Value) == CharacterClass.Letter;
+
+        /// <summary>Returns whether <c>value</c> is a letter or a decimal digit.</summary>
+        public static bool IsLetterOrDigit(Rune value)
+        {
+            CharacterClass found = CategoryTables.ClassOf(value.Value);
+            return found == CharacterClass.Letter || found == CharacterClass.Digit;
+        }
+
+        /// <summary>Returns whether <c>value</c> is a separator or one of the white space controls.</summary>
+        public static bool IsWhiteSpace(Rune value) => CategoryTables.IsWhiteSpace(value.Value);
+    }
+}

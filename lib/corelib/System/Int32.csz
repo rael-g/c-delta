@@ -3,7 +3,7 @@ using System.Numerics;
 namespace System;
 
 /// <summary>The <c>int</c> integer type.</summary>
-public struct Int32 : IBinaryInteger<int>
+public struct Int32 : IBinaryInteger<int>, IComparable<int>
 {
     /// <summary>The smallest value of <c>int</c>.</summary>
     public const int MinValue = -2147483647 - 1;
@@ -37,4 +37,6 @@ public struct Int32 : IBinaryInteger<int>
     static int INumberBase<int>.One => throw null;
 
     static int INumberBase<int>.Zero => throw null;
+
+    int IComparable<int>.CompareTo(int other) => throw null;
 }

@@ -1,0 +1,76 @@
+using System.Text;
+
+namespace Std;
+
+internal unsafe struct CategoryTable
+{
+    public CategoryRange* Items;
+    public int Length;
+
+    public readonly CharacterClass Find(int scalar)
+    {
+        int low = 0;
+        int high = Length - 1;
+        while (low <= high)
+        {
+            int middle = (low + high) >> 1;
+            if (scalar < Items[middle].First)
+            {
+                high = middle - 1;
+            }
+            else if (scalar > Items[middle].Last)
+            {
+                low = middle + 1;
+            }
+            else
+            {
+                return Items[middle].Class;
+            }
+        }
+
+        return CharacterClass.Other;
+    }
+}
+
+static class CategoryTableTests
+{
+    private static Rune Of(string text)
+    {
+        var runes = text.EnumerateRunes();
+        _ = runes.MoveNext();
+        return runes.Current;
+    }
+
+    [Test]
+    static Result RunesClassifyByGeneralCategory()
+    {
+        Assert.True(Rune.IsLetter(Of("a"))).Try();
+        Assert.True(Rune.IsLetter(Of("\u00e9"))).Try();
+        Assert.True(Rune.IsLetter(Of("\u4e2d"))).Try();
+        Assert.True(Rune.IsLetter(Of("\u9fff"))).Try();
+        Assert.True(Rune.IsLetter(Of("\U00020000"))).Try();
+        Assert.False(Rune.IsLetter(Of("1"))).Try();
+        Assert.False(Rune.IsLetter(Of("_"))).Try();
+        Assert.True(Rune.IsDigit(Of("7"))).Try();
+        Assert.True(Rune.IsDigit(Of("\u0663"))).Try();
+        Assert.False(Rune.IsDigit(Of("\u00b2"))).Try();
+        Assert.True(Rune.IsLetterOrDigit(Of("z"))).Try();
+        Assert.True(Rune.IsLetterOrDigit(Of("0"))).Try();
+        return Assert.False(Rune.IsLetterOrDigit(Of(".")));
+    }
+
+    [Test]
+    static Result WhiteSpaceIsTheSeparatorsAndSixControls()
+    {
+        Assert.True(Rune.IsWhiteSpace(Of(" "))).Try();
+        Assert.True(Rune.IsWhiteSpace(Of("\u0009"))).Try();
+        Assert.True(Rune.IsWhiteSpace(Of("\u000d"))).Try();
+        Assert.True(Rune.IsWhiteSpace(Of("\u0085"))).Try();
+        Assert.True(Rune.IsWhiteSpace(Of("\u00a0"))).Try();
+        Assert.True(Rune.IsWhiteSpace(Of("\u2028"))).Try();
+        Assert.True(Rune.IsWhiteSpace(Of("\u3000"))).Try();
+        Assert.False(Rune.IsWhiteSpace(Of("\u200b"))).Try();
+        Assert.False(Rune.IsWhiteSpace(Of("\u001c"))).Try();
+        return Assert.False(Rune.IsWhiteSpace(Of("a")));
+    }
+}

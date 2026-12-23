@@ -1,0 +1,8 @@
+namespace System.Collections.Generic;
+
+/// <summary>Orders values of <c>T</c>.</summary>
+public interface IComparer<in T>
+{
+    /// <summary>Returns a negative number, zero or a positive number as <c>x</c> sorts before, with or after <c>y</c>.</summary>
+    int Compare(T x, T y);
+}
