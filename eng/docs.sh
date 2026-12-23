@@ -4,6 +4,8 @@ set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$root"
 
+eng/adr.sh
+
 out="artifacts/reference"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT

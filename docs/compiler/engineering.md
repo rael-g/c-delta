@@ -20,10 +20,11 @@ Everything runs in the distrobox `dev`. It provides:
 | `zlib`, `sqlite3` and Vulkan development headers | any | the `zlib`, `sqlite` and `vulkan-headers` end to end cases |
 | `kcov` | 42 or newer | measuring the coverage of CΔ code ([Coverage](#coverage)) |
 | `docir` | built from the tag pinned in `eng/setup-dev.sh` into `/usr/local`, with `zig` 0.16 or newer | the reference ([Reference](#reference)) |
+| `adr-tools` | 3.0.0 or newer | the decision records ([Decision records](#decision-records)) |
 | `git`, `bash` | any | |
 
 `dev` is Ubuntu 24.04. `eng/setup-dev.sh` installs what the base image lacks with `apt`
-(`qemu-user`, `libc6-arm64-cross`, `wine64`, `clang`, `libclang-rt-dev`, `gcc`, `zlib1g-dev`, `libsqlite3-dev`, `libvulkan-dev`) and checks every
+(`qemu-user`, `libc6-arm64-cross`, `wine64`, `clang`, `libclang-rt-dev`, `gcc`, `zlib1g-dev`, `libsqlite3-dev`, `libvulkan-dev`, `adr-tools`) and checks every
 version of the table; it is idempotent and changes nothing outside the container, so it writes no
 profile file. Ubuntu's `tcc` predates `_Thread_local`, so the script builds `tcc` from source.
 `zig` and the .NET SDK are part of the image; the script only checks their versions.
@@ -253,6 +254,18 @@ public type or member of `lib/corelib` or `lib/std` has no doc comment. The docu
 stay the specification; the reference only says what each declaration is, and `docir query <name>
 src` answers the same from the sources.
 
+## Decision records
+
+The decisions are the records of `docs/adr`, one file each, written and linked with adr-tools: `adr
+new` makes a record, `-s` supersedes an earlier one and `-l "N:Amends:Amended by"` amends it, and
+`adr generate toc` writes `docs/adr/README.md`. `eng/adr.sh`, run by `eng/docs.sh`, fails when a
+record is not in the format adr-tools writes (the heading `# N. Title`, the date, then Status,
+Context, Decision and Consequences in that order, the file named from the number and the title),
+when a link of a Status section does not name its record, when the index differs from what `adr
+generate toc` prints, and when a record that exists at the merge base with `origin/main` differs
+from it outside its Status section or is removed. Without `origin/main` the last check is skipped,
+and without adr-tools the index check, each with a note.
+
 ## Tests of CΔ code
 
 Every package of CΔ code in the repository, `lib/std` and the official packages of `packages/`, has
@@ -330,7 +343,7 @@ full CI runs once per push:
 | Level | Command | When | Runs | Budget |
 |---|---|---|---|---|
 | check | `eng/check.sh` | before every commit | `dotnet build CDelta.slnx`, every test project but conformance, and conformance in `Debug` on the host; nothing when every staged path is under `docs/` | 1 minute |
-| CI | `eng/ci.sh` | before every push, by the hook `eng/hooks/pre-push` | the build; every test project but conformance; conformance once, in `Debug` and `ReleaseFast` on the host, with strict C and sanitizers on the C of the `Debug` build on the host ([testing.md](testing.md#strict-c)); end to end cases, at the same time as conformance; the reference, `eng/docs.sh`; the design against the code, `eng/design.sh` | 3 minutes |
+| CI | `eng/ci.sh` | before every push, by the hook `eng/hooks/pre-push` | the build; every test project but conformance; conformance once, in `Debug` and `ReleaseFast` on the host, with strict C and sanitizers on the C of the `Debug` build on the host ([testing.md](testing.md#strict-c)); end to end cases, at the same time as conformance; the reference and the decision records, `eng/docs.sh`; the design against the code, `eng/design.sh` | 3 minutes |
 | hosted | `.github/workflows/ci.yml` | every push to `main` and every pull request | `eng/ci.sh --full`: the CI level with conformance in all four modes, on the host and on the foreign targets a case lists through the runners above, the end to end cases' builds for foreign targets, the toolchain differential test on the host ([testing.md](testing.md#differential-tests)), and `cdelta-roslyn` published with NativeAOT before the end to end cases, which adds the `roslyn` case | |
 
 Budgets are wall time in the distrobox `dev` on the owner's machine. A level that exceeds its budget
