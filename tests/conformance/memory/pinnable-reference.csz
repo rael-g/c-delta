@@ -1,0 +1,38 @@
+using System.Runtime.CompilerServices;
+
+static unsafe class Program
+{
+    static int First(ReadOnlySpan<int> values) => *(int*)Unsafe.AsPointer(in values.GetPinnableReference());
+
+    static int Main()
+    {
+        int* memory = stackalloc int[3];
+        Span<int> items = new Span<int>(memory, 3);
+        items[0] = 5;
+        items[1] = 2;
+        items[2] = 1;
+
+        ref int head = ref items.GetPinnableReference();
+        head += 1;
+
+        ReadOnlySpan<int> view = items;
+        if (Unsafe.AsPointer(in view.GetPinnableReference()) != memory)
+        {
+            return 1;
+        }
+
+        Span<int> empty = items.Slice(1, 0);
+        if (!Unsafe.IsNullRef(ref empty.GetPinnableReference()))
+        {
+            return 2;
+        }
+
+        if (Unsafe.AsPointer(in view.Slice(3).GetPinnableReference()) != null)
+        {
+            return 3;
+        }
+
+        ref readonly int second = ref view.Slice(1).GetPinnableReference();
+        return First(view) * 10 + second;
+    }
+}

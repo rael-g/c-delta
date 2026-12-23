@@ -52,6 +52,7 @@ public sealed partial class CSharpFrontend : IBodyProvider
     private readonly Dictionary<int, ComptimeRegion> _regions = [];
     private readonly Dictionary<IFieldSymbol, GlobalId> _globals = new(SymbolEqualityComparer.Default);
     private readonly Dictionary<IPropertySymbol, GlobalId> _importedArrays = new(SymbolEqualityComparer.Default);
+    private readonly Dictionary<IMethodSymbol, Location> _bodilessReferences = new(SymbolEqualityComparer.Default);
     private readonly Dictionary<string, SourceId> _sourceIds = [];
     private readonly TypeMapper _types;
 
@@ -270,6 +271,14 @@ public sealed partial class CSharpFrontend : IBodyProvider
 
     internal void ReserveSymbol() => _symbols.Add(null!);
 
+    internal void Referenced(IMethodSymbol method, Location location)
+    {
+        if (method.OriginalDefinition.DeclaringSyntaxReferences.IsEmpty)
+        {
+            _bodilessReferences.TryAdd(method.OriginalDefinition, location);
+        }
+    }
+
     public ImmutableArray<TypeId> Interfaces(StructId structure) =>
         _types.SymbolOf(structure) is { } type && type.Locations.Any(location => location.IsInSource)
             ? [.. type.Interfaces.Select(contract => _types.InterfaceType(contract, contract.Locations.FirstOrDefault() ?? Location.None))]
@@ -334,6 +343,13 @@ public sealed partial class CSharpFrontend : IBodyProvider
         _initializers.TryGetValue(function.Index, out IFieldSymbol? initialized);
         if ((initialized?.ContainingType.StaticConstructors.FirstOrDefault() ?? _symbols[function.Index]) is not { } method || method.IsExtern)
         {
+            return null;
+        }
+
+        if (initialized is null && method.DeclaringSyntaxReferences.IsEmpty)
+        {
+            Location at = _bodilessReferences.GetValueOrDefault(method) ?? method.Locations.FirstOrDefault() ?? Location.None;
+            Report(DiagnosticCode.CD9001, at, "the member " + method.ToDisplayString() + " has no body and is not supported yet");
             return null;
         }
 

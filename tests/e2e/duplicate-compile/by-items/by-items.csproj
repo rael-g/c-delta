@@ -1,0 +1,17 @@
+<Project>
+
+  <Import Project="../../../../sdk/CDelta.Sdk/Sdk/Sdk.props" />
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="Program.csz" />
+    <Compile Include="Program.csz" />
+  </ItemGroup>
+
+  <Import Project="../../../../sdk/CDelta.Sdk/Sdk/Sdk.targets" />
+
+</Project>

@@ -118,6 +118,17 @@ static inline int sh_sum(const sh_list* list)
     return list->on ? total : -total;
 }
 
+static inline int sh_total(const sh_box* boxes, unsigned long count)
+{
+    int total = 0;
+    for (unsigned long i = 0; i < count; i++)
+    {
+        total += sh_area(&boxes[i]);
+    }
+
+    return total;
+}
+
 typedef struct sh_ctx {
     int tick;
 } sh_ctx;

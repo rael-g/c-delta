@@ -34,8 +34,8 @@ internal sealed class ArrayFieldCopyFix : CodeFixProvider
             return;
         }
 
-        int length = FixedArrays.LengthOf(field, tree => model.Compilation.GetSemanticModel(tree));
-        if (length == FixedArrays.NotConstant || length != LengthOf(value, tree => model.Compilation.GetSemanticModel(tree)))
+        int length = FixedArrays.LengthOf(field, tree => FixedArrays.ModelOf((CSharpCompilation)model.Compilation, tree));
+        if (length == FixedArrays.NotConstant || length != LengthOf(value, tree => FixedArrays.ModelOf((CSharpCompilation)model.Compilation, tree)))
         {
             return;
         }

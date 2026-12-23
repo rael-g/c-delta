@@ -4,6 +4,13 @@ using Sh;
 [Import("shapes.h", IncludeDirs = ["."], Only = ["sh_", "SH_"], Project = "Sh")]
 static unsafe partial class Raw { }
 
+struct Cells
+{
+    public int[] Items = new int[4];
+
+    public Cells() { }
+}
+
 struct Ticker : IDesc
 {
     public int Total;
@@ -78,6 +85,14 @@ static unsafe class Program
             return 10;
         }
 
+        Cells cells = new Cells();
+        cells.Items[0] = 77;
+        Api.Poke(2, in cells);
+        if (Api.Cell<int>(2) != 77)
+        {
+            return 16;
+        }
+
         stream.Data<int>(2) = 5;
         if (stream.Data<int>(2) != 5)
         {
@@ -100,6 +115,14 @@ static unsafe class Program
         if (Api.Sum(in list) != -6)
         {
             return 13;
+        }
+
+        Box* pair = stackalloc Box[2];
+        pair[0] = box;
+        pair[1] = made.Value;
+        if (Api.Total(new ReadOnlySpan<Box>(pair, 2)) != 54 || Api.Total(default) != 0)
+        {
+            return 15;
         }
 
         Ticker ticker = default;

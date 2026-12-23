@@ -25,6 +25,8 @@ internal sealed partial class DotNetEmitter(ProjectionAnalysis analysis, Project
 
     private bool _callbacks;
 
+    protected override string TypedConstraint => " where T : unmanaged";
+
     protected override void Emit()
     {
         _callbacks = Analysis.Tables.Concat(Analysis.ContextTables).Any(table => table.Implementable)

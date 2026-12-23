@@ -1,0 +1,8 @@
+static unsafe class Program
+{
+    static int Main()
+    {
+        delegate*<double, bool> test = &double.IsNaN;
+        return test(1.0) ? 1 : 0;
+    }
+}

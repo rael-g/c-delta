@@ -19,6 +19,7 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
     private const int WideHalfBits = 64;
     private const int WideSignBit = 127;
     private const string MemoryMarshalType = "System.Runtime.InteropServices.MemoryMarshal";
+    private const string PinnableReferenceName = "GetPinnableReference";
     private const string CallerFilePathType = "System.Runtime.CompilerServices.CallerFilePathAttribute";
     private const int ArgumentTypeField = 1;
     private const int ArgumentConstantField = 2;
@@ -1032,6 +1033,7 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
             case IDefaultValueOperation:
                 return Zero(frontend.Types.Map(operation.Type!, location), SpanOf(operation));
             case IAddressOfOperation { Reference: IMethodReferenceOperation { Method: { IsStatic: true } referenced } }:
+                frontend.Referenced(referenced, location);
                 return _f.FnRef(frontend.Declare(referenced), TypeArguments(referenced));
             case IAddressOfOperation address:
                 return LowerAddressOf(address);
@@ -2086,6 +2088,11 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
             return LowerSlice(invocation, span);
         }
 
+        if (TypeMapper.IsSpanLike(target.ContainingType) && target.Name == PinnableReferenceName)
+        {
+            return LowerPinnableReference(invocation, target, span);
+        }
+
         if (TypeMapper.IsNullable(target.ContainingType))
         {
             switch (target.Name)
@@ -2129,6 +2136,7 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
             return LowerDynCall(invocation, target, span);
         }
 
+        frontend.Referenced(target, location);
         return LowerDirectCall(target, invocation.Instance, invocation.Arguments, span);
     }
 
@@ -3055,6 +3063,29 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
             ? Emit(i32, _f.Binop(BinOp.Add, ArithMode.Default, start, Snapshot(LowerValue(invocation.Arguments[1].Value), span)), span)
             : Emit(i32, _f.Len(place), span);
         return Emit(type, _f.Slice(place, start, end), span);
+    }
+
+    private OperandId LowerPinnableReference(IInvocationOperation invocation, IMethodSymbol target, SourceSpan span)
+    {
+        TypeId reference = CallReturnType(target);
+        PlaceId items = PlaceOf(invocation.Instance!);
+        TypeId i32 = _builder.Primitive(TypeKind.I32);
+        OperandId length = Emit(i32, _f.Len(items), span);
+        OperandId empty = Emit(_builder.Primitive(TypeKind.Bool), _f.Binop(BinOp.Eq, ArithMode.Default, length, _f.Const(_builder.IntConstant(i32, 0))), span);
+        LocalId result = NewTemp(reference);
+        BlockId none = _f.NewBlock();
+        BlockId first = _f.NewBlock();
+        BlockId done = _f.NewBlock();
+        _f.Branch(empty, none, first, span);
+        _f.SetBlock(none);
+        TypeId absent = _builder.Pointer(new TypeId(_module.Types[reference.Index].A), TypeFlags.Nullable);
+        _f.Assign(_f.LocalPlace(result), _f.Cast(CastKind.PtrPtr, ArithMode.Default, _f.Const(_builder.NullConstant(absent)), reference), span);
+        _f.Goto(done, span);
+        _f.SetBlock(first);
+        _f.Assign(_f.LocalPlace(result), _f.Cast(CastKind.SlicePtr, ArithMode.Default, _f.Copy(items), reference), span);
+        _f.Goto(done, span);
+        _f.SetBlock(done);
+        return _f.Copy(_f.LocalPlace(result));
     }
 
     private static bool IsRangeAccess(IOperation access) => access.ChildOperations.Last() is IRangeOperation;

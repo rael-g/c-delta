@@ -14,15 +14,12 @@ namespace Typed
             return raw;
         }
 
-        public static void Fill<T>(int id, ref T value) where T : unmanaged
+        public static void Fill<T>(int id, ref T value) where T : struct
         {
-            fixed (T* valuePin = &value)
-            {
-                Imports.C.typed_fill(id, valuePin);
-            }
+            Imports.C.typed_fill(id, Unsafe.AsPointer(in value));
         }
 
-        public static ref T Find<T>(int id) where T : unmanaged
+        public static ref T Find<T>(int id) where T : struct
         {
             void* raw = Imports.C.typed_find(id);
             if (raw == null)
@@ -33,21 +30,18 @@ namespace Typed
             return ref Unsafe.AsRef<T>(raw);
         }
 
-        public static ref T Must<T>(int id) where T : unmanaged
+        public static ref T Must<T>(int id) where T : struct
         {
             void* raw = Imports.C.typed_must(id);
             return ref Unsafe.AsRef<T>(raw);
         }
 
-        public static void Put<T>(int id, in T value) where T : unmanaged
+        public static void Put<T>(int id, in T value) where T : struct
         {
-            fixed (T* valuePin = &value)
-            {
-                Imports.C.typed_put(id, valuePin);
-            }
+            Imports.C.typed_put(id, Unsafe.AsPointer(in value));
         }
 
-        public static ref T Find<T>(this ref Reg self, int arg1) where T : unmanaged
+        public static ref T Find<T>(this ref Reg self, int arg1) where T : struct
         {
             Imports.C.typed_reg* cdStruct = (Imports.C.typed_reg*)Unsafe.AsPointer(ref self);
 
@@ -55,14 +49,11 @@ namespace Typed
             return ref Unsafe.AsRef<T>(raw);
         }
 
-        public static void Store<T>(this ref Reg self, int arg1, in T arg2) where T : unmanaged
+        public static void Store<T>(this ref Reg self, int arg1, in T arg2) where T : struct
         {
             Imports.C.typed_reg* cdStruct = (Imports.C.typed_reg*)Unsafe.AsPointer(ref self);
 
-            fixed (T* arg2Pin = &arg2)
-            {
-                cdStruct->store((Imports.C.typed_reg*)cdStruct, arg1, arg2Pin);
-            }
+            cdStruct->store((Imports.C.typed_reg*)cdStruct, arg1, Unsafe.AsPointer(in arg2));
         }
     }
 

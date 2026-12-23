@@ -42,6 +42,18 @@ public static class ProjectLoader
         }
 
         string directory = Path.GetDirectoryName(full)!;
+        string[] sources = [.. Entries(items, "Compile").Where(e => Metadata(e, "CDeltaGenerated") != "true").Select(e => Full(e, directory)).Order(StringComparer.Ordinal)];
+        string[] repeated = [.. sources.GroupBy(source => source, StringComparer.Ordinal).Where(group => group.Count() > 1).Select(group => group.Key)];
+        foreach (string source in repeated)
+        {
+            diagnostics.Add(DiagnosticCode.CD0001, new Location(projectPath, 0, 0), new Note(null, Path.GetRelativePath(directory, source).Replace('\\', '/') + " is a Compile item more than once"));
+        }
+
+        if (repeated.Length > 0)
+        {
+            return null;
+        }
+
         return new ProjectPlan(
             full,
             name,
@@ -49,7 +61,7 @@ public static class ProjectLoader
             Property(properties, "OptimizeMode"),
             Property(properties, "CToolchain"),
             string.Equals(Property(properties, "EmitC"), "true", StringComparison.OrdinalIgnoreCase),
-            [.. Entries(items, "Compile").Where(e => Metadata(e, "CDeltaGenerated") != "true").Select(e => Full(e, directory)).Order(StringComparer.Ordinal)],
+            sources,
             [.. Entries(items, "CSource").Select(e => (Full(e, directory), Metadata(e, "Flags") ?? string.Empty))],
             [.. Entries(items, "CppSource").Select(e => (Full(e, directory), Metadata(e, "Flags") ?? string.Empty))],
             [.. Entries(items, "CIncludeDir").Select(e => Full(e, directory))],
