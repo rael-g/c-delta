@@ -1,0 +1,259 @@
+using CDelta.Diagnostics;
+using Std;
+
+namespace CDelta.Ir;
+
+public static class IrVerifier
+{
+    public static DiagnosticBag Verify(ref Module module, ModuleStage stage)
+    {
+        var bag = new DiagnosticBag(module.Allocator);
+        if (module.Stage != stage)
+        {
+            Report(ref bag, ref module, SourceSpan.None, module.Name, string.Format(
+                module.Allocator,
+                $"module stage is {IrNames.Stage(module.Stage)}, expected {IrNames.Stage(stage)}"));
+        }
+
+        for (int i = 0; i < module.Structs.Count(); i++)
+        {
+            StructDecl declaration = module.Structs[i];
+            if (stage == ModuleStage.Final && declaration.Size == StructDecl.NotComputed)
+            {
+                Report(
+                    ref bag,
+                    ref module,
+                    declaration.Span,
+                    module.Text(declaration.Key),
+                    "a struct has no layout in the final stage");
+            }
+        }
+
+        for (int i = 0; i < module.Globals.Count(); i++)
+        {
+            GlobalDecl global = module.Globals[i];
+            string name = module.Text(global.Key);
+            if (global.Type.Index < 0 || global.Type.Index >= module.Types.Count())
+            {
+                Report(ref bag, ref module, global.Span, name, "the global type does not resolve");
+            }
+            else if (global.TypeParams.Count > 0 && stage != ModuleStage.Lowered)
+            {
+                Report(
+                    ref bag,
+                    ref module,
+                    global.Span,
+                    name,
+                    "a generic global is allowed in the lowered stage only");
+            }
+            else if (global.ComptimeInitializer is { } initializer)
+            {
+                if (stage != ModuleStage.Lowered)
+                {
+                    Report(
+                        ref bag,
+                        ref module,
+                        global.Span,
+                        name,
+                        "a comptime initializer is allowed in the lowered stage only");
+                }
+                else if (
+                    module.Functions[initializer.Index] is var function
+                        && (function.Params.Count != 0 || function.Return != global.Type))
+                {
+                    Report(
+                        ref bag,
+                        ref module,
+                        global.Span,
+                        name,
+                        "the comptime initializer takes no parameters and "
+                            + "returns the type of the global");
+                }
+            }
+            else if (
+                global.Linkage != LinkageKind.Extern && global.Initializer.IsNone()
+                    && stage != ModuleStage.Lowered)
+            {
+                Report(ref bag, ref module, global.Span, name, "a global has no initializer");
+            }
+            else if (
+                !global.Initializer.IsNone()
+                    && module.Constants[global.Initializer.Index].Type != global.Type)
+            {
+                Report(
+                    ref bag,
+                    ref module,
+                    global.Span,
+                    name,
+                    "the initializer has another type than the global");
+            }
+        }
+
+        for (int i = 0; i < module.Functions.Count() && stage != ModuleStage.Lowered; i++)
+        {
+            FunctionDecl function = module.Functions[i];
+            for (int j = 0; j < function.Params.Count; j++)
+            {
+                if (module.Params[function.Params.Start + j].Comptime)
+                {
+                    Report(
+                        ref bag,
+                        ref module,
+                        function.Span,
+                        module.Text(function.Key),
+                        "a comptime parameter is allowed in the lowered stage only");
+                }
+            }
+        }
+
+        var verifier = new FunctionVerifier(stage, bag);
+        for (int i = 0; i < module.Functions.Count(); i++)
+        {
+            verifier.Run(ref module, new FunctionId(i));
+        }
+
+        return verifier.Bag;
+    }
+
+    internal static void Report(
+        ref DiagnosticBag bag,
+        ref Module module,
+        SourceSpan span,
+        string function,
+        string detail)
+    {
+        Location location = span.IsNone() || span.File.Index >= module.Sources.Count()
+            ? new Location(module.Name, 0, 0)
+            : new Location(module.Sources[span.File.Index].FullPath, span.Line, span.Column);
+        var note = new Note(null, string.Format(bag.Allocator, $"{function}: {detail}"));
+        bag.Add(DiagnosticCode.CD9002, location, note);
+    }
+}
+
+static class IrVerifierTests
+{
+    private static Module Sample(IAllocator allocator, ModuleStage stage, ArithMode mode) =>
+        SampleModules.Arithmetic(allocator, stage, mode);
+
+    private static bool Rejects(ref Module module, ModuleStage stage) =>
+        IrVerifier.Verify(ref module, stage).HasError();
+
+    [Test]
+    static Result AcceptsAWellFormedLoweredModule()
+    {
+        var arena = Heap.Arena(Testing.Allocator());
+        Defer(() => arena.Dispose());
+        Module module = Sample(arena, ModuleStage.Lowered, ArithMode.Default);
+
+        return Assert.False(Rejects(ref module, ModuleStage.Lowered));
+    }
+
+    [Test]
+    static Result RejectsADefaultModeInTheFinalStage()
+    {
+        var arena = Heap.Arena(Testing.Allocator());
+        Defer(() => arena.Dispose());
+        Module module = Sample(arena, ModuleStage.Final, ArithMode.Default);
+
+        DiagnosticBag bag = IrVerifier.Verify(ref module, ModuleStage.Final);
+
+        Assert.True(bag.HasError()).Try();
+        return Assert.Equal(DiagnosticCode.CD9002, bag.Items[0].Code);
+    }
+
+    [Test]
+    static Result AcceptsAResolvedModeInTheFinalStage()
+    {
+        var arena = Heap.Arena(Testing.Allocator());
+        Defer(() => arena.Dispose());
+        Module module = Sample(arena, ModuleStage.Final, ArithMode.Trap);
+
+        return Assert.False(Rejects(ref module, ModuleStage.Final));
+    }
+
+    [Test]
+    static Result RejectsABlockWithoutATerminator()
+    {
+        var arena = Heap.Arena(Testing.Allocator());
+        Defer(() => arena.Dispose());
+        Module module = Sample(arena, ModuleStage.Lowered, ArithMode.Default);
+        Body body = module.Bodies[0].Value;
+        body.Blocks[2].Terminator = null;
+
+        return Assert.True(Rejects(ref module, ModuleStage.Lowered));
+    }
+
+    [Test]
+    static Result RejectsAnUnreachableBlock()
+    {
+        var arena = Heap.Arena(Testing.Allocator());
+        Defer(() => arena.Dispose());
+        Module module = Sample(arena, ModuleStage.Lowered, ArithMode.Default);
+        Body body = module.Bodies[0].Value;
+        body.Blocks[0].Terminator = body.Blocks[1].Terminator;
+
+        return Assert.True(Rejects(ref module, ModuleStage.Lowered));
+    }
+
+    [Test]
+    static Result RejectsAUseBeforeAssignment()
+    {
+        var arena = Heap.Arena(Testing.Allocator());
+        Defer(() => arena.Dispose());
+        Module module = Sample(arena, ModuleStage.Lowered, ArithMode.Default);
+        var f = new FunctionBuilder(module.Bodies[0].Value);
+        TypeId i32 = module.Primitive(TypeKind.I32);
+        LocalId unassigned = f.NewLocal(
+            ref module, null, i32, LocalKind.Temp, SourceSpan.None);
+        OperandId read = f.Copy(f.LocalPlace(unassigned));
+        f.Body.Blocks[2].Terminator = f.Body.Blocks[2].Terminator.Value with { Operand = read };
+        module.SetBody(new FunctionId(0), f.Body);
+
+        return Assert.True(Rejects(ref module, ModuleStage.Lowered));
+    }
+
+    [Test]
+    static Result RejectsAnAssignmentOfMismatchedTypes()
+    {
+        var arena = Heap.Arena(Testing.Allocator());
+        Defer(() => arena.Dispose());
+        Module module = Sample(arena, ModuleStage.Lowered, ArithMode.Default);
+        Body body = module.Bodies[0].Value;
+        Statement first = body.Statements[0];
+        body.Places[first.Place.Index] = new Place(PlaceBase.Local, 2, IdRange.Empty);
+
+        return Assert.True(Rejects(ref module, ModuleStage.Lowered));
+    }
+
+    [Test]
+    static Result RejectsACheckBeforeTheFinalStage()
+    {
+        var arena = Heap.Arena(Testing.Allocator());
+        Defer(() => arena.Dispose());
+        Module module = Sample(arena, ModuleStage.Lowered, ArithMode.Default);
+        var f = new FunctionBuilder(module.Bodies[0].Value);
+        f.SetBlock(new BlockId(2));
+        OperandId condition = f.Copy(f.LocalPlace(new LocalId(3)));
+        var span = new SourceSpan(new SourceId(0), 1, 1);
+        f.Check(ref module, CheckKind.DivZero, condition, "division by zero", span);
+        module.SetBody(new FunctionId(0), f.Body);
+
+        return Assert.True(Rejects(ref module, ModuleStage.Lowered));
+    }
+
+    [Test]
+    static Result AMessageNamesTheFunctionAndTheProblem()
+    {
+        var arena = Heap.Arena(Testing.Allocator());
+        Defer(() => arena.Dispose());
+        Module module = Sample(arena, ModuleStage.Lowered, ArithMode.Default);
+        Body body = module.Bodies[0].Value;
+        body.Blocks[2].Terminator = null;
+
+        DiagnosticBag bag = IrVerifier.Verify(ref module, ModuleStage.Lowered);
+
+        return Assert.Equal(
+            "Sample.Program.Max(System.Int32,System.Int32): bb2 has no terminator",
+            bag.Items[0].Notes[0].Text);
+    }
+}

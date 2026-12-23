@@ -796,3 +796,132 @@ public static class ModuleBuilder
     public static void SetBody(this ref Module module, FunctionId function, Body body) =>
         module.Bodies[function.Index] = body;
 }
+
+static class ModuleBuilderTests
+{
+    [Test]
+    static Result DeclarationsKeepTheirMembersAndKeys()
+    {
+        var arena = Heap.Arena(Testing.Allocator());
+        Defer(() => arena.Dispose());
+        var module = new Module(arena, "Sample");
+        TypeId i32 = module.Primitive(TypeKind.I32);
+        Origin origin = Origin.Synthetic;
+        Span<FieldDecl> fields =
+        [
+            new FieldDecl(
+                module.Intern("x"), i32, IdRange.Empty, 0, FieldDecl.NoOffset, -1),
+        ];
+        Span<string> markers = ["cdelta.Flags"];
+        Span<string> params1 = ["T"];
+        Span<(string Name, Int128 Value)> members = [("A", 0), ("B", 1)];
+
+        StructId pair = module.DeclareStruct(
+            "Pair", "Pair", SourceSpan.None, origin, fields, StructLayoutKind.C, 0, 0, markers);
+        StructId later = module.BeginStruct(
+            "Later", "Later", SourceSpan.None, origin, StructLayoutKind.C, 0, 0, default);
+        module.DefineFields(later, fields);
+        module.SetStructTypeParams(later, params1);
+        EnumId color = module.DeclareEnum(
+            "Color", "Color", SourceSpan.None, origin, i32, true, members);
+        OpaqueId handle = module.DeclareOpaque("Handle", "Handle", SourceSpan.None, origin);
+        InterfaceId shape = module.DeclareInterface("IShape", "IShape", SourceSpan.None, params1);
+        Span<TypeId> bases = [module.InterfaceType(shape)];
+        module.DefineInterfaceBases(shape, bases);
+        SigId sig = module.Signature(CallConv.Default, default, i32, false);
+        Span<InterfaceMethod> methods =
+            [new InterfaceMethod(module.Intern("M"), false, sig, FunctionId.None)];
+        module.DefineInterfaceMethods(shape, methods);
+        UnionId choice = module.DeclareUnion("Choice", "Choice", SourceSpan.None);
+        Span<TypeId> options = [module.StructType(pair)];
+        module.DefineUnionMembers(choice, options);
+        GlobalId global = module.DeclareGlobal(
+            "G",
+            "G",
+            SourceSpan.None,
+            origin,
+            i32,
+            true,
+            false,
+            module.IntConstant(i32, 1),
+            LinkageKind.Export,
+            "g");
+        module.SetTypeParams(global, params1);
+        module.AddDoc(global, "a global");
+        module.AddDoc(pair, "a pair");
+        module.AddDoc(color, "a color");
+        Span<ImplMethod> implemented =
+            [new ImplMethod(module.Intern("M"), FunctionId.None, TypeListId.None)];
+        module.DeclareImpl("I", module.StructType(pair), bases[0], implemented);
+        int reference = module.ConstrainedRef("T", bases[0], "M");
+        Span<string> headers = ["stdio.h"];
+        int import = module.AddCImport(new CImportDecl(headers, default, default));
+        Span<(string? Name, ConstId Value)> named = [("value", module.BoolConstant(i32, true))];
+        Span<AttributeSpec> specs =
+            [new AttributeSpec { Name = "a.b", Type = TypeId.None, Arguments = named }];
+        IdRange extended = module.ExtendAttributes(module.Structs[pair.Index].Attributes, specs);
+
+        Assert.Equal("a global", module.DocOf(module.Globals[global.Index].Attributes).Value)
+            .Try();
+        Assert.Equal("a pair", module.DocOf(module.Structs[pair.Index].Attributes).Value).Try();
+        Assert.Equal("a color", module.DocOf(module.Enums[color.Index].Attributes).Value).Try();
+        Assert.Equal(3, extended.Count).Try();
+        Assert.Equal(0, reference).Try();
+        Assert.Equal(reference, module.ConstrainedRef("T", bases[0], "M")).Try();
+        Assert.Equal(0, import).Try();
+        Assert.Equal(pair.Index, module.StructsByKey["Pair"].Index).Try();
+        Assert.Equal(handle.Index, module.OpaquesByKey["Handle"].Index).Try();
+        Assert.Equal(choice.Index, module.UnionsByKey["Choice"].Index).Try();
+        return Assert.Equal(2, module.Enums[color.Index].Members.Count);
+    }
+
+    [Test]
+    static Result ConstantsAndTypesOfEveryShapeAreInterned()
+    {
+        var arena = Heap.Arena(Testing.Allocator());
+        Defer(() => arena.Dispose());
+        var module = new Module(arena, "Sample");
+        TypeId i32 = module.Primitive(TypeKind.I32);
+        TypeId f64 = module.Primitive(TypeKind.F64);
+        ConstId one = module.IntConstant(i32, 1);
+        Span<ConstId> items = [one];
+
+        Span<ConstId> constants =
+        [
+            module.FloatConstant(f64, 1),
+            module.AggregateConstant(module.ArrayOf(i32, 1), items),
+            module.AddressConstant(module.Pointer(i32, TypeFlags.Const), new GlobalId(0), 4),
+            module.FunctionConstant(i32, new FunctionId(0)),
+            module.DynConstant(i32, 0, one),
+            module.UndefConstant(i32),
+            module.TypeConstant(i32),
+            module.NullConstant(i32),
+            module.ErrorConstant(module.AnyError(), "Boom"),
+        ];
+        Span<TypeId> types =
+        [
+            module.OptionalOf(i32),
+            module.ResultOf(i32, module.AnyError()),
+            module.ErrorSetOf(module.ParamType("E")),
+            module.Unknown("Missing"),
+            module.UnionType(new UnionId(0)),
+            module.ClosureType(module.Signature(CallConv.Default, default, i32, false)),
+            module.DynOf(i32),
+            module.OpaqueType(new OpaqueId(0)),
+            module.EnumType(new EnumId(0)),
+        ];
+        _ = module.AddSource("/a.csz", "a.csz");
+
+        for (int i = 0; i < constants.Length; i++)
+        {
+            Assert.False(constants[i].IsNone()).Try();
+        }
+
+        for (int i = 0; i < types.Length; i++)
+        {
+            Assert.False(types[i].IsNone()).Try();
+        }
+
+        return Assert.Equal(one.Index, module.IntConstant(i32, 1).Index);
+    }
+}

@@ -557,3 +557,99 @@ public struct FunctionBuilder
         Body.Blocks[Current.Index].Terminator = terminator;
     }
 }
+
+static class FunctionBuilderTests
+{
+    [Test]
+    static Result EveryEmitterAddsItsStatementOrTerminator()
+    {
+        var arena = Heap.Arena(Testing.Allocator());
+        Defer(() => arena.Dispose());
+        var module = new Module(arena, "Sample");
+        TypeId i32 = module.Primitive(TypeKind.I32);
+        TypeId f32 = module.Primitive(TypeKind.F32);
+        var f = new FunctionBuilder(new Body(arena));
+        LocalId number = f.NewLocal(ref module, "n", i32, LocalKind.User, SourceSpan.None);
+        LocalId real = f.NewLocal(ref module, "r", f32, LocalKind.User, SourceSpan.None);
+        BlockId entry = f.NewBlock();
+        f.SetBlock(entry);
+        PlaceId n = f.LocalPlace(number);
+        OperandId x = f.Copy(n);
+        OperandId y = f.Copy(f.LocalPlace(real));
+        Span<OperandId> args = [x];
+        Span<TypeId> typeArgs = [i32];
+        SourceSpan at = SourceSpan.None;
+
+        Span<RvalueId> values =
+        [
+            f.Use(x),
+            f.Binop(ref module, BinOp.Add, ArithMode.Wrap, y, y),
+            f.Unop(ref module, UnOp.Neg, ArithMode.Wrap, y),
+            f.Unop(ref module, UnOp.Not, ArithMode.Default, x),
+            f.Cast(CastKind.IntFloat, ArithMode.Default, x, f32),
+            f.CallDirect(ref module, new FunctionId(0), args, typeArgs),
+            f.Comptime(ref module, new FunctionId(0), args),
+            f.CallConstrained(ref module, 0, args),
+            f.CallDyn(x, 0, args),
+            f.CallUnion(x, 0, args),
+            f.DynMakeImpl(0, x, i32),
+            f.DynMakeConstrained(0, x, i32),
+            f.UnionMake(i32, 0, x),
+            f.Tag(n),
+            f.CallClosure(x, args),
+            f.CallNew(i32),
+            f.CallIndirect(x, args),
+            f.Addr(n, true),
+            f.Aggregate(i32, args),
+            f.Len(n),
+            f.Slice(n, x, x),
+            f.Alloca(i32, x, AllocaInit.Zero),
+            f.HasPayload(n),
+            f.OptionalSome(x),
+            f.OptionalNone(i32),
+            f.ResultOk(i32, x),
+            f.ResultErr(i32, x),
+            f.Err(n),
+            f.Errcode(x),
+            f.Intrinsic(ref module, "embed", args),
+            f.SizeOf(i32),
+            f.AlignOf(i32),
+            f.OffsetOf(i32, 0),
+        ];
+        _ = f.FnRef(ref module, new FunctionId(0), typeArgs);
+        _ = f.Undef(i32);
+        _ = f.GlobalPlace(ref module, new GlobalId(0), typeArgs);
+        _ = f.DerefPlace(number);
+        PlaceId field = f.Project(n, ProjectionKind.Field, 1);
+        PlaceId nested = f.Project(field, ProjectionKind.Payload, 0);
+        f.Assign(nested, values[0], at);
+        f.CallStatement(values[5], at);
+        f.IntrinsicStatement(values[29], at);
+        f.Check(ref module, CheckKind.Null, x, "null", at);
+        f.Live(number, at);
+        f.Dead(number, at);
+        f.TracePush(at);
+        f.TraceSave(number, at);
+        f.TraceRestore(number, at);
+        f.FillUndef(n, at);
+        var sink = new List<StatementId>(arena);
+        f.RedirectStatements(sink);
+        f.Live(number, at);
+        f.StopRedirecting();
+        Assert.False(f.IsTerminated(entry)).Try();
+        f.Goto(entry, at);
+        f.Branch(x, entry, entry, at);
+        Span<SwitchCase> cases = [new SwitchCase(module.IntConstant(i32, 1), entry)];
+        f.Switch(x, cases, entry, at);
+        f.Return(x, at);
+        f.Panic(x, at);
+        f.Unreachable(UnreachableMode.Trap, at);
+
+        Assert.True(f.IsTerminated(entry)).Try();
+        Assert.Equal(10, f.Body.Blocks[0].Statements.Count()).Try();
+        Assert.Equal(2, f.Body.Places[nested.Index].Projections.Count).Try();
+        Assert.Equal(
+            (int)BinOp.FAdd, f.Body.Rvalues[values[1].Index].Op).Try();
+        return Assert.Equal((int)UnOp.FNeg, f.Body.Rvalues[values[2].Index].Op);
+    }
+}

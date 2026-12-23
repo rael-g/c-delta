@@ -454,7 +454,8 @@ public static class IrTyper
                 if (r.Callee == CalleeKind.Union)
                 {
                     TypeId pointer = OfOperand(ref module, ref body, new OperandId(r.CalleeId));
-                    TypeId pointee = pointer.IsNone() || module.Types[pointer.Index].Kind != TypeKind.Ptr
+                    TypeId pointee = pointer.IsNone()
+                        || module.Types[pointer.Index].Kind != TypeKind.Ptr
                         ? TypeId.None
                         : new TypeId(module.Types[pointer.Index].A);
                     return pointee.IsNone() || module.Types[pointee.Index].Kind != TypeKind.Union
@@ -473,7 +474,7 @@ public static class IrTyper
         }
     }
 
-    private static ReadOnlySpan<TypeId> TypesOf(ref Module module, int list)
+    public static ReadOnlySpan<TypeId> TypesOf(ref Module module, int list)
     {
         if (list == 0)
         {
