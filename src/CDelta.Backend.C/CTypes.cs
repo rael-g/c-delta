@@ -55,8 +55,14 @@ internal static class CTypes
     public static string ArrayName(Module module, CNames names, TypeNode node) =>
         "cd_T_array_" + node.B + "_" + CNames.MangleSpelling(Spell(module, names, new TypeId(node.A)));
 
-    public static string ArrayDefinition(Module module, CNames names, TypeNode node) =>
-        "typedef struct { " + Spell(module, names, new TypeId(node.A)) + " e[" + node.B + "]; } " + ArrayName(module, names, node) + ";\n";
+    public static string ArrayDefinition(Module module, CNames names, TypeNode node, bool declared) =>
+        Aggregate(Spell(module, names, new TypeId(node.A)) + " e[" + node.B + "];", ArrayName(module, names, node), declared);
+
+    public static string ForwardDeclaration(string name) => "typedef struct " + name + " " + name + ";\n";
+
+    private static string Aggregate(string members, string name, bool declared) => declared
+        ? "struct " + name + " { " + members + " };\n"
+        : "typedef struct { " + members + " } " + name + ";\n";
 
     public static string UnionDefinition(Module module, CNames names, TypeNode node)
     {
@@ -79,14 +85,14 @@ internal static class CTypes
     public static string OptionalName(Module module, CNames names, TypeNode node) =>
         "cd_T_optional_" + CNames.MangleSpelling(Spell(module, names, new TypeId(node.A)));
 
-    public static string OptionalDefinition(Module module, CNames names, TypeNode node) =>
-        "typedef struct { " + Spell(module, names, new TypeId(node.A)) + " value; bool has; } " + OptionalName(module, names, node) + ";\n";
+    public static string OptionalDefinition(Module module, CNames names, TypeNode node, bool declared) =>
+        Aggregate(Spell(module, names, new TypeId(node.A)) + " value; bool has;", OptionalName(module, names, node), declared);
 
     public static string ResultName(Module module, CNames names, TypeNode node) =>
         "cd_T_result_" + CNames.MangleSpelling(Spell(module, names, new TypeId(node.A)));
 
-    public static string ResultDefinition(Module module, CNames names, TypeNode node) =>
-        "typedef struct { " + Spell(module, names, new TypeId(node.A)) + " value; uint16_t err; } " + ResultName(module, names, node) + ";\n";
+    public static string ResultDefinition(Module module, CNames names, TypeNode node, bool declared) =>
+        Aggregate(Spell(module, names, new TypeId(node.A)) + " value; uint16_t err;", ResultName(module, names, node), declared);
 
     public static string SliceName(Module module, CNames names, TypeNode node)
     {

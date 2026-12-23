@@ -1,0 +1,23 @@
+using Std;
+
+struct Entry
+{
+    public int Value;
+}
+
+static class Program
+{
+    static Result<int> Main()
+    {
+        var entries = new List<Entry?>(Heap.C());
+        entries.Add(null);
+        entries.Add(new Entry { Value = 40 });
+        var counts = new List<int?>(Heap.C());
+        counts.Add(2);
+        Span<Result<int>> results = [1];
+        int total = entries[1].Value.Value + counts[0].Value + results[0].Try() - 1;
+        entries.Dispose();
+        counts.Dispose();
+        return total - 42;
+    }
+}

@@ -225,11 +225,21 @@ public static class CBackend
 
         var emitted = new HashSet<string>();
         var slices = new StringBuilder();
+        var declaredElements = new HashSet<string>();
         for (int i = 0; i < module.Types.Count; i++)
         {
             TypeNode node = module.Types[i];
             if (node.Kind == TypeKind.Slice && !IrTypes.ContainsComptimeOnly(module, new TypeId(i)) && emitted.Add(CTypes.SliceName(module, names, node)))
             {
+                if (IsNamedAggregate(module, new TypeId(node.A)))
+                {
+                    string element = CTypes.Spell(module, names, new TypeId(node.A));
+                    if (declaredElements.Add(element))
+                    {
+                        slices.Append(CTypes.ForwardDeclaration(element));
+                    }
+                }
+
                 slices.Append(CTypes.SliceDefinition(module, names, node));
             }
         }
@@ -266,7 +276,7 @@ public static class CBackend
         List<(int ArrayType, int Struct)> typeOrder = structs.TypeOrder(structOrder);
         if (typeOrder.Count > 0)
         {
-            text.Append('\n').Append(structs.Definitions(typeOrder)).Append(structs.Assertions(structOrder));
+            text.Append('\n').Append(structs.Definitions(typeOrder, declared: declaredElements)).Append(structs.Assertions(structOrder));
         }
 
         var globals = new StringBuilder();
@@ -316,6 +326,13 @@ public static class CBackend
             : null;
         string? functions = options.StackTraces ? FunctionTable(module, names, order, state) : null;
         return new CBackendOutput(text.ToString(), libc, CHeaderWriter.Write(module, names, options.PackageName, options.DependencyMajors), functions, options.DebugSymbols ? new DebugFormatterWriter(module, names).Write() : null);
+    }
+
+    private static bool IsNamedAggregate(Module module, TypeId type)
+    {
+        TypeNode node = module.Types[type.Index];
+        return node.Kind is TypeKind.Array or TypeKind.Optional
+            || node.Kind == TypeKind.Result && module.Types[node.A].Kind != TypeKind.Void;
     }
 
     private static string FunctionTable(Module module, CNames names, List<FunctionId> order, CEmitState state)
