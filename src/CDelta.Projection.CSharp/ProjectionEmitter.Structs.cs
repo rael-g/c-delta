@@ -3,28 +3,29 @@ using CDelta.Ir;
 
 namespace CDelta.Projection.CSharp;
 
-internal sealed partial class ProjectionEmitter
+internal partial class ProjectionEmitter
 {
-    private const string PrivatePrefix = "_";
-    private const string SequenceView = "Span";
-    private const string SequenceReadOnlyView = "ReadOnlySpan";
-    private const string ValueParameterName = "value";
-    private const string PinLocal = "pin";
-    private const string CopyLocal = "copy";
-    private const string WithPrefix = "With";
+    protected const string PrivatePrefix = "_";
+    protected const string SequenceView = "Span";
+    protected const string SequenceReadOnlyView = "ReadOnlySpan";
+    protected const string ValueParameterName = "value";
+    protected const string PinLocal = "pin";
+    protected const string CopyLocal = "copy";
+    protected const string WithPrefix = "With";
 
-    private void EmitStructs()
+    protected void EmitStructs()
     {
-        foreach (StructShape shape in analysis.Structs)
+        foreach (StructShape shape in Analysis.Structs)
         {
             EmitStruct(shape);
         }
     }
 
-    private void EmitStruct(StructShape shape)
+    protected virtual void EmitStruct(StructShape shape)
     {
         var block = new ProjectionTypeBlock("struct", shape.Name);
         List<string> lines = block.Source;
+        lines.AddRange(DocLines(shape.Key).Select(line => Indent + line));
         lines.Add(Indent + Access + " unsafe struct " + shape.Name);
         lines.Add(Indent + "{");
         var surface = new List<(string Key, string Line)>();
@@ -70,7 +71,7 @@ internal sealed partial class ProjectionEmitter
         _blocks.Add(block);
     }
 
-    private string StructField(StructShape shape, StructFieldShape field, List<string> lines)
+    protected virtual string StructField(StructShape shape, StructFieldShape field, List<string> lines)
     {
         string member = Indent + Indent;
         string privateName = PrivatePrefix + field.Name;
@@ -107,13 +108,13 @@ internal sealed partial class ProjectionEmitter
         }
     }
 
-    private string ArrayField(TypeNode array, string name)
+    protected string ArrayField(TypeNode array, string name)
     {
         string element = Mapped(new TypeId(array.A));
         return element + "[] " + name + " = new " + element + "[" + array.B.ToString(CultureInfo.InvariantCulture) + "];";
     }
 
-    private string FieldTypeName(StructFieldShape field)
+    protected virtual string FieldTypeName(StructFieldShape field)
     {
         switch (field.Role)
         {
@@ -122,7 +123,7 @@ internal sealed partial class ProjectionEmitter
             case StructFieldRole.Owner:
                 return OwnerName(field.Owner);
             case StructFieldRole.Table:
-                return analysis.Tables[field.Table].InterfaceName;
+                return Analysis.Tables[field.Table].InterfaceName;
             case StructFieldRole.Enum when field.EnumKey.Length > 0:
                 return EnumName(field.EnumKey);
             default:
@@ -130,9 +131,9 @@ internal sealed partial class ProjectionEmitter
         }
     }
 
-    private string ContextWith(StructShape shape, List<string> lines)
+    protected virtual string ContextWith(StructShape shape, List<string> lines)
     {
-        TableShape table = analysis.ContextTables[shape.ContextTable];
+        TableShape table = Analysis.ContextTables[shape.ContextTable];
         string raw = Raw(shape.Key);
         string indent = Indent + Indent;
         string method = WithPrefix + shape.Fields.Single(field => field.Role == StructFieldRole.ContextPointer).Member;
@@ -159,7 +160,7 @@ internal sealed partial class ProjectionEmitter
         return method + "(" + table.InterfaceName + " " + ValueParameterName + ") -> " + shape.Name;
     }
 
-    private string SequenceProperty(StructShape shape, StructFieldShape field, List<string> lines)
+    protected string SequenceProperty(StructShape shape, StructFieldShape field, List<string> lines)
     {
         StructFieldShape counter = shape.Fields[field.Count];
         string pointer = PrivatePrefix + field.Name;
@@ -190,7 +191,7 @@ internal sealed partial class ProjectionEmitter
         return field.Member + "() -> " + view + "\n" + with + "(" + view + " " + ValueParameterName + ") -> " + shape.Name;
     }
 
-    private string BoolProperty(StructShape shape, StructFieldShape field, List<string> lines)
+    protected string BoolProperty(StructShape shape, StructFieldShape field, List<string> lines)
     {
         string storage = PrivatePrefix + field.Name;
         string rawType = Raw(field.Type);

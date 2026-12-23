@@ -1,0 +1,10 @@
+prefix pr_ PR_
+name pr_box Box
+name pr_shape Shape
+name pr_sink_table Sink
+name pr_source_table Source
+name pr_logger Logger
+name pr_status Status
+skip pr_hidden_call
+name pr_dup_first Dup
+name pr_dup_second Dup

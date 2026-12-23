@@ -1,0 +1,161 @@
+enum Access
+  None = 0
+  Read = 1
+  Write = 2
+  All = 3
+class Api
+  IoAgain = 1
+  IoFail = -1
+  IoOk = 0
+  Limit = 64
+  Mask = 4294967295
+  Allows(Access access, Access wanted) -> bool
+  BitsLow(in Raw.pr_bits bits) -> int
+  BoxLive() -> int
+  BoxOpen(int value) -> Result<Box, StatusError>
+  Bump(ref int value) -> void
+  Check(int value) -> Result<Void, StatusError>
+  Colors(Span<Raw.pr_color> colors) -> Result<Span<Raw.pr_color>, StatusError>
+  ColorsCount() -> Result<uint, StatusError>
+  CounterNew(int start) -> Counter
+  Default(int value, int factor) -> int
+  DescSize(in Raw.pr_desc desc) -> int
+  Divide(int value, int divisor, out int quotient, out int remainder) -> void
+  Dup() -> int
+  Each(int count, Visit visit) -> int
+  Fill(Span<byte> data) -> Span<byte>
+  Greeting() -> string
+  HolderMake(out Holder made) -> void
+  Io(int mode) -> Result<ProbeStatus, ProbeStatusError>
+  IsEven(int value) -> bool
+  ItemFill(out Item item) -> void
+  ItemLabel(in Item item) -> string?
+  ItemTotal(in Item item) -> int
+  JoinNames(ReadOnlySpan<CString> names, Span<byte> @out) -> nuint
+  List(ListSink sink) -> void
+  LoggerDrive(ILogger logger) -> int
+  LoggerNative() -> ILogger
+  LoggerNativeSum() -> int
+  Missing(bool present) -> string?
+  Mix(Color first, Color second) -> Color
+  NameFind(int id) -> Name?
+  NodeRun(in Node node, ref NodeCtx ctx) -> int
+  PrimesList(Span<int> primes) -> Span<int>
+  PrimesListCount() -> uint
+  Dispose(this Raw.pr_ref value) -> void
+  RefLive() -> int
+  RefMake(int value) -> Raw.pr_ref
+  Say(Log log) -> void
+  Scale(ReadOnlySpan<float> source, Span<float> target, float factor) -> void
+  ShapeDrive(IShape shape) -> int
+  ShapeNative() -> IShape
+  SinkNativeSum() -> int
+  SinkRun(ISink table, int count) -> int
+  Slot<T>(int id) -> ref T
+  SourceDrain(ISource reader) -> int
+  SourceOpen() -> ISource
+  Split(ReadOnlySpan<int> source, Span<int> evens) -> Span<int>
+  Square(int value) -> int
+  Step(int count, out int total) -> Result<Status, StatusError>
+  Advance(this ref Stream self, int arg1) -> int
+  StreamOpen(out Stream stream) -> void
+  TextBytes(string bytes) -> nuint
+  TextLength(CString? text) -> nuint
+  VecLength(in Vec vec) -> float
+  VisitVec(VisitVecVisit visit) -> void
+  Weigh<T>(in T value, nuint size) -> int
+struct Box
+  Close() -> Result<Void, StatusError>
+  Dispose() -> void
+  BoxSum(Box? second) -> int
+  BoxTake() -> void
+  BoxValue() -> int
+enum Color
+  Red = 0
+  Green = 1
+  Blue = 2
+struct Counter
+  Dispose() -> void
+  CounterNext() -> int
+struct Holder
+  Shape -> IShape
+  Tag -> int
+interface ILogger
+  Write(int value) -> void
+  Flush() -> int
+interface INode
+  Update(ref NodeCtx arg1, int arg2) -> int
+  Finish() -> void
+interface IShape
+  Area() -> int
+  Resize(int factor) -> Result<int, StatusError>
+  Describe(CString label) -> int
+interface ISink
+  Put(int value, bool urgent) -> void
+  Flush() -> int
+interface ISource
+  Read() -> int
+  Rewind() -> int
+struct Item
+  Access -> Access
+  Any -> Raw.pr_any
+  Color -> Color
+  Enabled() -> bool
+  WithEnabled(bool value) -> Item
+  Name -> CString
+  Note -> CString
+  Score -> delegate*<int, int>
+  Slots -> int[4]
+  Values() -> ReadOnlySpan<int>
+  WithValues(ReadOnlySpan<int> value) -> Item
+enum Kind
+  Plain = 1
+  Desc = 2
+delegate ListSink
+  Invoke(ReadOnlySpan<CString> arg2) -> void
+delegate Log
+  Invoke(string arg0) -> void
+struct Name
+  Dispose() -> void
+  NameText() -> string
+struct Node
+  WithUser(INode value) -> Node
+  Name -> CString
+struct NodeCtx
+  Tick -> int
+enum ProbeStatus
+  IoFail = -1
+  IoOk = 0
+  IoAgain = 1
+enum ProbeStatusError
+  IoFail = -1
+  Unknown = 2
+enum Status
+  Ok = 0
+  More = 1
+  Bad = 2
+  Gone = 3
+enum StatusError
+  Bad = 2
+  Gone = 3
+  Unknown = 4
+struct Stream
+  AdvanceSlot -> delegate*<Raw.pr_stream*, int, int>
+  Position -> long
+struct Vec
+  X -> float
+  Y -> float
+delegate Visit
+  Invoke(int arg0) -> bool
+delegate VisitVecVisit
+  Invoke(ref Vec arg0) -> void
+skip pr_bits: layout
+skip pr_desc: raw pointer
+skip pr_dup_second: duplicate
+skip pr_format: variadic
+skip pr_hidden_call: skip
+skip pr_keep: ann.kept
+skip pr_raw_cursor: raw pointer
+skip pr_sink_native: raw pointer
+skip pr_sink_native_context: raw pointer
+skip pr_source: raw pointer

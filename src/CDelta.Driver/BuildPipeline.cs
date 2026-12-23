@@ -45,6 +45,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
     private readonly Dictionary<string, TestLocation> _testLocations = [];
     private readonly Dictionary<string, string> _surfaces = new(StringComparer.Ordinal);
     private readonly List<ProjectedTypeUse> _typeUses = [];
+    private readonly Dictionary<string, string> _projectionFiles = new(StringComparer.Ordinal);
     private readonly StageTimes _times = new();
     private string? _symbols;
     private ZigCaches? _zigCaches;
@@ -57,6 +58,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
         _testPanics.Clear();
         _testLocations.Clear();
         _surfaces.Clear();
+        _projectionFiles.Clear();
         _typeUses.Clear();
         _symbols = null;
         _zigCaches = null;
@@ -73,7 +75,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
                 _use?.Prune();
             }
 
-            return Timed(options, finished with { GeneratedC = [.. _generated], Tests = [.. _tests], TestPanics = new Dictionary<string, string>(_testPanics), TestLocations = new Dictionary<string, TestLocation>(_testLocations), Symbols = _symbols, Surfaces = new Dictionary<string, string>(_surfaces) });
+            return Timed(options, finished with { GeneratedC = [.. _generated], Tests = [.. _tests], TestPanics = new Dictionary<string, string>(_testPanics), TestLocations = new Dictionary<string, TestLocation>(_testLocations), Symbols = _symbols, Surfaces = new Dictionary<string, string>(_surfaces), ProjectionFiles = new Dictionary<string, string>(_projectionFiles) });
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
@@ -249,7 +251,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
 
         var importedModules = new Dictionary<string, Module>(StringComparer.Ordinal);
         ProjectPlan? imported = plan is null ? null : WithInheritedC(plan, plan.Dependencies ?? []);
-        if (!_times.Measure(Stage.Imports, () => ImportC(used, sources, toolchain, target, packageName, intermediate, includeDirectories, imported, importedModules, _surfaces, _typeUses, diagnostics)))
+        if (!_times.Measure(Stage.Imports, () => ImportC(used, sources, toolchain, target, packageName, intermediate, includeDirectories, imported, importedModules, _surfaces, _typeUses, Language(options, target), diagnostics)))
         {
             return null;
         }
@@ -275,7 +277,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
             ProjectPlan visible = WithInheritedC(dependency, plan!.Dependencies!);
             List<SourceInput> own = _times.Measure(Stage.Load, () => ReadPackageSources(dependency.Sources, dependency.Directory, dependency.PackageName + "/", options.Overlays, diagnostics));
             string owned = Path.Combine(intermediate, PackagesDirectory, dependency.PackageName);
-            if (diagnostics.HasError || !_times.Measure(Stage.Imports, () => ImportC(used, own, toolchain, target, dependency.PackageName, owned, includeDirectories, visible, importedModules, new Dictionary<string, string>(), _typeUses, diagnostics)))
+            if (diagnostics.HasError || !_times.Measure(Stage.Imports, () => ImportC(used, own, toolchain, target, dependency.PackageName, owned, includeDirectories, visible, importedModules, new Dictionary<string, string>(), _typeUses, null, diagnostics)))
             {
                 return null;
             }
@@ -879,6 +881,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
         Dictionary<string, Module> modules,
         Dictionary<string, string> surfaces,
         List<ProjectedTypeUse> typeUses,
+        LanguageRequest? language,
         DiagnosticBag diagnostics)
     {
         List<ImportDeclaration> declarations = ImportScanner.Scan(sources);
@@ -920,7 +923,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
         List<string> stubNames = [.. declarations.Select(d => d.ClassName + SourceFiles.StubSuffix)];
         List<string> projectionNames = [.. ImportProjection.FileNames(declarations)];
         string key = ImportCache.Key(CacheKeyParts(declarations, requests, options, CompilerVersion).Concat(ImportProjection.KeyParts(declarations, optionFiles)));
-        if (cache.TryLoad(key, [.. stubNames, .. projectionNames], out Dictionary<string, string> cached))
+        if (language is null && cache.TryLoad(key, [.. stubNames, .. projectionNames], out Dictionary<string, string> cached))
         {
             modules[packageName] = ParseDeclarations(cache.Declarations(key));
             for (int i = 0; i < declarations.Count; i++)
@@ -959,11 +962,59 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
         }
 
         AddProjections(declarations, written, stubs, sources, surfaces);
+        if (language is not null && !LanguageProjection.Write(read, ReadOtherTargets(language, requests, options), declarations, optionFiles, plan?.Defines ?? [], language.Files, diagnostics))
+        {
+            return false;
+        }
+
         string declarationsText = IrPrinter.Print(read.Module);
         cache.Store(key, read.OpenedFiles ?? [], written, declarationsText);
         modules[packageName] = ParseDeclarations(declarationsText);
         ImportProjection.CollectTypes(declarations, optionFiles, modules[packageName], typeUses);
         return true;
+    }
+
+    private sealed record LanguageRequest(IReadOnlyList<(string Triple, IReadOnlyList<string> SystemIncludes)> Targets, Dictionary<string, string> Files);
+
+    private LanguageRequest? Language(CompilerOptions options, string target)
+    {
+        if (options.ProjectionLanguage is null)
+        {
+            return null;
+        }
+
+        var others = new List<(string, IReadOnlyList<string>)>();
+        _ = TargetTable.TryGet(target, out Target current);
+        foreach (string other in TargetTable.Triples.Where(triple => triple != target && TargetTable.TierOf(triple) == 1))
+        {
+            _ = TargetTable.TryGet(other, out Target data);
+            var ignored = new DiagnosticBag();
+            IToolchainProvider? chain = data.PointerSize != current.PointerSize ? null
+                : ToolchainSelector.Select(options.Toolchain, other, false, runner, _environment, PathSearch.Find, ignored, null, _zigCaches)
+                ?? ToolchainSelector.Select("zig", other, false, runner, _environment, PathSearch.Find, ignored, null, _zigCaches);
+            if (chain is not null)
+            {
+                others.Add((TargetTriples.ClangTriple(other) ?? other, chain.SystemIncludeDirectories(other)));
+            }
+        }
+
+        return new LanguageRequest(others, _projectionFiles);
+    }
+
+    private static List<CImportResult> ReadOtherTargets(LanguageRequest language, List<ImportRequest> requests, ReadOptions options)
+    {
+        var results = new List<CImportResult>();
+        foreach ((string triple, IReadOnlyList<string> includes) in language.Targets)
+        {
+            var ignored = new DiagnosticBag();
+            CImportResult read = CHeaderReader.Read("target", requests, options with { Target = triple, SystemIncludeDirs = includes }, ignored);
+            if (!ignored.HasError)
+            {
+                results.Add(read);
+            }
+        }
+
+        return results;
     }
 
     private static void AddProjections(List<ImportDeclaration> declarations, IReadOnlyDictionary<string, string> texts, string directory, List<SourceInput> sources, Dictionary<string, string> surfaces)

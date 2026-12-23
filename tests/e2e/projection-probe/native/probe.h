@@ -1,0 +1,229 @@
+#ifndef PROBE_H
+#define PROBE_H
+
+#include <stddef.h>
+#include <stdint.h>
+
+#define PR_LIMIT 64
+#define PR_MASK 0xFFFFFFFFu
+
+#define PR_IO_OK 0
+#define PR_IO_AGAIN 1
+#define PR_IO_FAIL (-1)
+
+enum pr_color { PR_COLOR_RED = 0, PR_COLOR_GREEN = 1, PR_COLOR_BLUE = 2 };
+
+enum pr_access {
+    PR_ACCESS_NONE = 0,
+    PR_ACCESS_READ = 1,
+    PR_ACCESS_WRITE = 2,
+    PR_ACCESS_ALL = 3
+};
+
+enum pr_kind { PR_KIND_PLAIN = 1, PR_KIND_DESC = 2 };
+
+enum pr_status { PR_OK = 0, PR_MORE = 1, PR_BAD = 2, PR_GONE = 3 };
+
+typedef struct pr_vec {
+    float x;
+    float y;
+} pr_vec;
+
+typedef union pr_any {
+    int32_t number;
+    float real;
+} pr_any;
+
+typedef struct pr_item {
+    const char* name;
+    const char* note;
+    const int32_t* values;
+    size_t value_count;
+    int enabled;
+    int secret;
+    enum pr_color color;
+    int access;
+    int32_t slots[4];
+    int32_t (*score)(int32_t value);
+    pr_any any;
+} pr_item;
+
+typedef struct pr_bits {
+    int low : 3;
+    int high : 5;
+} pr_bits;
+
+typedef struct pr_blob {
+    void* data;
+} pr_blob;
+
+typedef struct pr_box pr_box;
+
+typedef struct pr_counter pr_counter;
+
+typedef struct pr_name pr_name;
+
+typedef struct pr_ref {
+    int32_t value;
+    void (*release)(int32_t value);
+} pr_ref;
+
+enum pr_status pr_box_open(int32_t value, pr_box** out_box);
+enum pr_status pr_box_close(pr_box* box);
+int32_t pr_box_value(const pr_box* box);
+void pr_box_take(pr_box* box);
+int pr_box_live(void);
+int pr_box_sum(const pr_box* first, const pr_box* second);
+
+pr_counter* pr_counter_new(int32_t start);
+void pr_counter_free(pr_counter* counter);
+int32_t pr_counter_next(pr_counter* counter);
+pr_name* pr_name_find(int32_t id);
+void pr_name_free(pr_name* name);
+const char* pr_name_text(const pr_name* name);
+
+pr_ref pr_ref_make(int32_t value);
+int pr_ref_live(void);
+
+int32_t pr_item_total(const pr_item* item);
+void pr_item_fill(pr_item* item);
+const char* pr_item_label(const pr_item* item);
+int32_t pr_bits_low(const pr_bits* bits);
+
+const char* pr_greeting(void);
+const char* pr_missing(int present);
+size_t pr_text_length(const char* text);
+size_t pr_text_bytes(const char* bytes, size_t length);
+size_t pr_join_names(const char* const* names, size_t count, uint8_t* out, size_t capacity);
+int pr_is_even(int value);
+enum pr_color pr_mix(enum pr_color first, enum pr_color second);
+int pr_allows(int access, int wanted);
+
+void pr_scale(const float* source, float* target, size_t count, float factor);
+size_t pr_fill(uint8_t* data, size_t* length);
+void pr_split(const int32_t* source, size_t count, int32_t* evens, size_t capacity, size_t* written);
+void pr_bump(int32_t* value);
+void pr_divide(int32_t value, int32_t divisor, int32_t* quotient, int32_t* remainder);
+
+enum pr_status pr_step(int32_t count, int32_t* total);
+int pr_io(int32_t mode);
+enum pr_status pr_check(int32_t value);
+
+typedef int (*pr_visit)(int32_t value, void* user);
+typedef void (*pr_log)(const char* message, void* user);
+
+int32_t pr_each(int32_t count, pr_visit visit, void* user);
+void pr_say(pr_log log, void* user);
+void pr_list(void (*sink)(void* user, int count, const char* const* names), void* user);
+void pr_visit_vec(void (*visit)(pr_vec* vec, void* user), void* user);
+
+typedef struct pr_header {
+    enum pr_kind kind;
+    const void* next;
+} pr_header;
+
+typedef struct pr_desc {
+    enum pr_kind kind;
+    const void* next;
+    int32_t size;
+} pr_desc;
+
+int32_t pr_desc_size(const pr_desc* desc);
+float pr_vec_length(const pr_vec* vec);
+int32_t pr_weigh(const void* value, size_t size);
+void* pr_slot(int32_t id);
+int32_t pr_default(int32_t value, int32_t factor);
+
+enum pr_status pr_colors(uint32_t* count, enum pr_color* colors);
+void pr_primes_list(uint32_t* count, int32_t* primes);
+
+typedef struct pr_shape pr_shape;
+
+struct pr_shape {
+    int32_t (*area)(pr_shape* self);
+    enum pr_status (*resize)(pr_shape* self, int32_t factor, int32_t* area);
+    int32_t (*describe)(pr_shape* self, const char* label);
+    size_t size;
+};
+
+pr_shape* pr_shape_native(void);
+int32_t pr_shape_drive(pr_shape* shape);
+
+typedef struct pr_sink_table {
+    void (*put)(void* context, int32_t value, int urgent);
+    int32_t (*flush)(void* context);
+} pr_sink_table;
+
+const pr_sink_table* pr_sink_native(void);
+void* pr_sink_native_context(void);
+int32_t pr_sink_native_sum(void);
+int32_t pr_sink_run(const pr_sink_table* table, void* context, int32_t count);
+
+typedef struct pr_source_table {
+    int32_t (*read)(void* object);
+    int32_t (*rewind)(void* object);
+} pr_source_table;
+
+typedef struct pr_source {
+    const pr_source_table* table;
+} pr_source;
+
+pr_source* pr_source_open(void);
+int32_t pr_source_drain(pr_source* reader);
+
+typedef struct pr_logger {
+    void* ctx;
+    void (*write)(void* ctx, int32_t value);
+    int32_t (*flush)(void* ctx);
+} pr_logger;
+
+pr_logger* pr_logger_native(void);
+int32_t pr_logger_native_sum(void);
+int32_t pr_logger_drive(pr_logger* logger);
+
+typedef struct pr_holder {
+    pr_shape* shape;
+    int32_t tag;
+} pr_holder;
+
+void pr_holder_make(pr_holder* made);
+
+typedef struct pr_stream {
+    int64_t position;
+    int32_t (*advance)(struct pr_stream* self, int32_t count);
+} pr_stream;
+
+void pr_stream_open(pr_stream* stream);
+
+typedef struct pr_node_ctx {
+    int32_t tick;
+} pr_node_ctx;
+
+typedef struct pr_node {
+    const char* name;
+    int32_t (*update)(void* user, pr_node_ctx* ctx, int32_t dt);
+    void (*finish)(void* user);
+    void* user;
+} pr_node;
+
+int32_t pr_node_run(const pr_node* node, pr_node_ctx* ctx);
+
+int pr_format(char* buffer, size_t size, const char* format, ...);
+void pr_keep(pr_vec* vec);
+int pr_hidden_call(void);
+int32_t pr_dup_first(void);
+int32_t pr_dup_second(void);
+int32_t* pr_raw_cursor(void);
+
+extern int32_t pr_global_counter;
+#define PR_GLOBAL_COUNTER (&pr_global_counter)
+#define PR_NO_DATA ((void*)-1)
+
+static const int32_t pr_primes[4] = { 2, 3, 5, 7 };
+
+static inline int32_t pr_square(int32_t value)
+{
+    return value * value;
+}
+
+#endif

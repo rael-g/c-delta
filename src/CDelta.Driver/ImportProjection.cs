@@ -49,7 +49,7 @@ internal static class ImportProjection
         foreach (string path in plan?.Projections ?? [])
         {
             string name = Path.GetFileNameWithoutExtension(path);
-            if (!namespaces.Contains(name))
+            if (!namespaces.Contains(NamespaceOf(name)))
             {
                 diagnostics.Add(DiagnosticCode.CD6018, new Location(path, 0, 0), new Note(null, "no import projects into the namespace " + name));
                 return false;
@@ -66,6 +66,9 @@ internal static class ImportProjection
 
         return true;
     }
+
+    private static string NamespaceOf(string name) =>
+        LanguageProjection.Languages.Contains(Path.GetExtension(name)) ? Path.GetFileNameWithoutExtension(name) : name;
 
     public static bool Write(
         CImportResult read,

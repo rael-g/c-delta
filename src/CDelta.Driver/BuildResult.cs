@@ -12,6 +12,8 @@ public sealed record BuildResult(int ExitCode, string? OutputPath, IReadOnlyList
 
     public IReadOnlyDictionary<string, string> TestPanics { get; init; } = new Dictionary<string, string>();
 
+    public IReadOnlyDictionary<string, string> ProjectionFiles { get; init; } = new Dictionary<string, string>();
+
     public IReadOnlyDictionary<string, string> Surfaces { get; init; } = new Dictionary<string, string>();
 }
 

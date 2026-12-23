@@ -1,0 +1,582 @@
+#include "probe.h"
+
+#include <stdlib.h>
+#include <string.h>
+
+enum { DESC_TAIL = 10, NAME_ID = 7, NATIVE_AREA = 6, SHAPE_AREA_LIMIT = 100, SINK_STEP = 2 };
+
+struct pr_box {
+    int32_t value;
+};
+
+struct pr_counter {
+    int32_t next;
+};
+
+struct pr_name {
+    const char* text;
+};
+
+int32_t pr_global_counter = 5;
+
+static int box_live;
+static int ref_live;
+
+enum pr_status pr_box_open(int32_t value, pr_box** out_box)
+{
+    if (value < 0) {
+        *out_box = NULL;
+        return PR_BAD;
+    }
+
+    *out_box = malloc(sizeof(pr_box));
+    (*out_box)->value = value;
+    box_live++;
+    return PR_OK;
+}
+
+enum pr_status pr_box_close(pr_box* box)
+{
+    int gone = box->value == 0;
+    free(box);
+    box_live--;
+    return gone ? PR_GONE : PR_OK;
+}
+
+int32_t pr_box_value(const pr_box* box)
+{
+    return box->value;
+}
+
+void pr_box_take(pr_box* box)
+{
+    free(box);
+    box_live--;
+}
+
+int pr_box_live(void)
+{
+    return box_live;
+}
+
+int pr_box_sum(const pr_box* first, const pr_box* second)
+{
+    return first->value + (second ? second->value : 0);
+}
+
+pr_counter* pr_counter_new(int32_t start)
+{
+    pr_counter* counter = malloc(sizeof(pr_counter));
+    counter->next = start;
+    return counter;
+}
+
+void pr_counter_free(pr_counter* counter)
+{
+    free(counter);
+}
+
+int32_t pr_counter_next(pr_counter* counter)
+{
+    return counter->next++;
+}
+
+pr_name* pr_name_find(int32_t id)
+{
+    static const char* const texts = "seven";
+    if (id != NAME_ID) {
+        return NULL;
+    }
+
+    pr_name* name = malloc(sizeof(pr_name));
+    name->text = texts;
+    return name;
+}
+
+void pr_name_free(pr_name* name)
+{
+    free(name);
+}
+
+const char* pr_name_text(const pr_name* name)
+{
+    return name->text;
+}
+
+static void ref_release(int32_t value)
+{
+    ref_live -= value;
+}
+
+pr_ref pr_ref_make(int32_t value)
+{
+    pr_ref ref = { value, ref_release };
+    ref_live += value;
+    return ref;
+}
+
+int pr_ref_live(void)
+{
+    return ref_live;
+}
+
+int32_t pr_item_total(const pr_item* item)
+{
+    int32_t total = 0;
+    for (size_t i = 0; i < item->value_count; i++) {
+        total += item->values[i];
+    }
+
+    total += item->slots[0] + item->slots[3] + item->any.number;
+    total = item->score ? item->score(total) : total;
+    return item->enabled ? total + item->secret : -total;
+}
+
+static int32_t twice(int32_t value)
+{
+    return 2 * value;
+}
+
+void pr_item_fill(pr_item* item)
+{
+    static const int32_t values[] = { 10, 20 };
+    item->name = "filled";
+    item->note = NULL;
+    item->values = values;
+    item->value_count = 2;
+    item->enabled = 1;
+    item->secret = 0;
+    item->color = PR_COLOR_BLUE;
+    item->access = PR_ACCESS_ALL;
+    item->slots[0] = 1;
+    item->slots[1] = 2;
+    item->slots[2] = 3;
+    item->slots[3] = 4;
+    item->score = twice;
+    item->any.number = 5;
+}
+
+const char* pr_item_label(const pr_item* item)
+{
+    return item->note ? item->note : item->name;
+}
+
+int32_t pr_bits_low(const pr_bits* bits)
+{
+    return bits->low;
+}
+
+const char* pr_greeting(void)
+{
+    return "hi";
+}
+
+const char* pr_missing(int present)
+{
+    return present ? "here" : NULL;
+}
+
+size_t pr_text_length(const char* text)
+{
+    return text ? strlen(text) : 0;
+}
+
+size_t pr_text_bytes(const char* bytes, size_t length)
+{
+    size_t total = 0;
+    for (size_t i = 0; i < length; i++) {
+        total += (unsigned char)bytes[i];
+    }
+
+    return total;
+}
+
+size_t pr_join_names(const char* const* names, size_t count, uint8_t* out, size_t capacity)
+{
+    size_t used = 0;
+    for (size_t i = 0; i < count; i++) {
+        size_t length = strlen(names[i]);
+        if (used + length > capacity) {
+            break;
+        }
+
+        memcpy(out + used, names[i], length);
+        used += length;
+    }
+
+    return used;
+}
+
+int pr_is_even(int value)
+{
+    return value % 2 == 0;
+}
+
+enum pr_color pr_mix(enum pr_color first, enum pr_color second)
+{
+    return first == second ? first : PR_COLOR_BLUE;
+}
+
+int pr_allows(int access, int wanted)
+{
+    return (access & wanted) == wanted;
+}
+
+void pr_scale(const float* source, float* target, size_t count, float factor)
+{
+    for (size_t i = 0; i < count; i++) {
+        target[i] = source[i] * factor;
+    }
+}
+
+size_t pr_fill(uint8_t* data, size_t* length)
+{
+    size_t capacity = *length;
+    size_t produced = capacity < 3 ? capacity : 3;
+    for (size_t i = 0; i < produced; i++) {
+        data[i] = (uint8_t)(i + 1);
+    }
+
+    *length = produced;
+    return capacity;
+}
+
+void pr_split(const int32_t* source, size_t count, int32_t* evens, size_t capacity, size_t* written)
+{
+    size_t used = 0;
+    for (size_t i = 0; i < count && used < capacity; i++) {
+        if (source[i] % 2 == 0) {
+            evens[used++] = source[i];
+        }
+    }
+
+    *written = used;
+}
+
+void pr_bump(int32_t* value)
+{
+    *value += 1;
+}
+
+void pr_divide(int32_t value, int32_t divisor, int32_t* quotient, int32_t* remainder)
+{
+    *quotient = value / divisor;
+    *remainder = value % divisor;
+}
+
+enum pr_status pr_step(int32_t count, int32_t* total)
+{
+    if (count < 0) {
+        return PR_BAD;
+    }
+
+    *total = count + 1;
+    return count == 0 ? PR_MORE : PR_OK;
+}
+
+int pr_io(int32_t mode)
+{
+    return mode == 0 ? PR_IO_OK : mode == 1 ? PR_IO_AGAIN : PR_IO_FAIL;
+}
+
+enum pr_status pr_check(int32_t value)
+{
+    return value < 0 ? PR_GONE : PR_OK;
+}
+
+int32_t pr_each(int32_t count, pr_visit visit, void* user)
+{
+    int32_t visited = 0;
+    for (int32_t i = 0; i < count; i++) {
+        visited++;
+        if (visit(i, user)) {
+            break;
+        }
+    }
+
+    return visited;
+}
+
+void pr_say(pr_log log, void* user)
+{
+    log("hello", user);
+}
+
+void pr_list(void (*sink)(void* user, int count, const char* const* names), void* user)
+{
+    static const char* const names[] = { "a", "bb", "ccc" };
+    sink(user, 3, names);
+}
+
+void pr_visit_vec(void (*visit)(pr_vec* vec, void* user), void* user)
+{
+    pr_vec vec = { 3.0f, 4.0f };
+    visit(&vec, user);
+}
+
+int32_t pr_desc_size(const pr_desc* desc)
+{
+    return desc->kind == PR_KIND_DESC ? desc->size : -1;
+}
+
+float pr_vec_length(const pr_vec* vec)
+{
+    return vec->x + vec->y;
+}
+
+int32_t pr_weigh(const void* value, size_t size)
+{
+    const unsigned char* bytes = value;
+    int32_t total = 0;
+    for (size_t i = 0; i < size; i++) {
+        total += bytes[i];
+    }
+
+    return total;
+}
+
+void* pr_slot(int32_t id)
+{
+    static int32_t cells[4];
+    return id >= 0 && id < 4 ? &cells[id] : NULL;
+}
+
+int32_t pr_default(int32_t value, int32_t factor)
+{
+    return value * factor;
+}
+
+enum pr_status pr_colors(uint32_t* count, enum pr_color* colors)
+{
+    static const enum pr_color all[] = { PR_COLOR_RED, PR_COLOR_GREEN, PR_COLOR_BLUE };
+    if (colors == NULL) {
+        *count = 3;
+        return PR_OK;
+    }
+
+    uint32_t copied = *count < 3 ? *count : 3;
+    memcpy(colors, all, copied * sizeof(all[0]));
+    *count = copied;
+    return copied < 3 ? PR_MORE : PR_OK;
+}
+
+void pr_primes_list(uint32_t* count, int32_t* primes)
+{
+    if (primes == NULL) {
+        *count = 4;
+        return;
+    }
+
+    uint32_t copied = *count < 4 ? *count : 4;
+    memcpy(primes, pr_primes, copied * sizeof(pr_primes[0]));
+    *count = copied;
+}
+
+static int32_t native_side = NATIVE_AREA;
+
+static int32_t native_area(pr_shape* self)
+{
+    (void)self;
+    return native_side;
+}
+
+static enum pr_status native_resize(pr_shape* self, int32_t factor, int32_t* area)
+{
+    (void)self;
+    if (factor <= 0) {
+        return PR_BAD;
+    }
+
+    *area = native_side * factor;
+    return PR_OK;
+}
+
+static int32_t native_describe(pr_shape* self, const char* label)
+{
+    (void)self;
+    return (int32_t)strlen(label);
+}
+
+pr_shape* pr_shape_native(void)
+{
+    static pr_shape shape = { native_area, native_resize, native_describe, sizeof(pr_shape) };
+    return &shape;
+}
+
+int32_t pr_shape_drive(pr_shape* shape)
+{
+    int32_t resized = 0;
+    if (shape->resize(shape, SHAPE_AREA_LIMIT, &resized) != PR_OK) {
+        return -1;
+    }
+
+    int has = offsetof(pr_shape, describe) + sizeof(shape->describe) <= shape->size && shape->describe;
+    return resized + (has ? shape->describe(shape, "label") : 0) * 1000;
+}
+
+static int32_t sink_sum;
+
+static void sink_put(void* context, int32_t value, int urgent)
+{
+    (void)context;
+    sink_sum += urgent ? value * SINK_STEP : value;
+}
+
+static int32_t sink_flush(void* context)
+{
+    (void)context;
+    return sink_sum;
+}
+
+const pr_sink_table* pr_sink_native(void)
+{
+    static const pr_sink_table table = { sink_put, sink_flush };
+    return &table;
+}
+
+void* pr_sink_native_context(void)
+{
+    return &sink_sum;
+}
+
+int32_t pr_sink_native_sum(void)
+{
+    return sink_sum;
+}
+
+int32_t pr_sink_run(const pr_sink_table* table, void* context, int32_t count)
+{
+    for (int32_t i = 0; i < count; i++) {
+        table->put(context, i, i % 2);
+    }
+
+    return table->flush ? table->flush(context) : -1;
+}
+
+typedef struct counted_source {
+    pr_source base;
+    int32_t position;
+} counted_source;
+
+static int32_t source_read(void* object)
+{
+    return ++((counted_source*)object)->position;
+}
+
+static int32_t source_rewind(void* object)
+{
+    ((counted_source*)object)->position = 0;
+    return 1;
+}
+
+pr_source* pr_source_open(void)
+{
+    static const pr_source_table table = { source_read, source_rewind };
+    static counted_source source = { { NULL }, 0 };
+    source.base.table = &table;
+    return &source.base;
+}
+
+int32_t pr_source_drain(pr_source* reader)
+{
+    int32_t total = 0;
+    total += reader->table->read(reader);
+    total += reader->table->read(reader);
+    if (reader->table->rewind) {
+        total += reader->table->rewind(reader) * 100;
+    }
+
+    total += reader->table->read(reader) * 1000;
+    return total;
+}
+
+static int32_t logger_sum;
+
+static void logger_write(void* ctx, int32_t value)
+{
+    *(int32_t*)ctx += value;
+}
+
+static int32_t logger_flush(void* ctx)
+{
+    return *(int32_t*)ctx * 10;
+}
+
+pr_logger* pr_logger_native(void)
+{
+    static pr_logger logger = { &logger_sum, logger_write, logger_flush };
+    return &logger;
+}
+
+int32_t pr_logger_native_sum(void)
+{
+    return logger_sum;
+}
+
+int32_t pr_logger_drive(pr_logger* logger)
+{
+    logger->write(logger->ctx, 4);
+    logger->write(logger->ctx, 2);
+    return logger->flush ? logger->flush(logger->ctx) : -1;
+}
+
+void pr_holder_make(pr_holder* made)
+{
+    made->shape = pr_shape_native();
+    made->tag = NATIVE_AREA;
+}
+
+static int32_t stream_advance(pr_stream* self, int32_t count)
+{
+    self->position += count;
+    return (int32_t)self->position;
+}
+
+void pr_stream_open(pr_stream* stream)
+{
+    stream->position = DESC_TAIL;
+    stream->advance = stream_advance;
+}
+
+int32_t pr_node_run(const pr_node* node, pr_node_ctx* ctx)
+{
+    int32_t result = node->update(node->user, ctx, 3);
+    if (node->finish) {
+        node->finish(node->user);
+    }
+
+    return result;
+}
+
+int pr_format(char* buffer, size_t size, const char* format, ...)
+{
+    (void)buffer;
+    (void)size;
+    (void)format;
+    return 0;
+}
+
+void pr_keep(pr_vec* vec)
+{
+    (void)vec;
+}
+
+int pr_hidden_call(void)
+{
+    return 1;
+}
+
+int32_t pr_dup_first(void)
+{
+    return 1;
+}
+
+int32_t pr_dup_second(void)
+{
+    return 2;
+}
+
+int32_t* pr_raw_cursor(void)
+{
+    return &pr_global_counter;
+}

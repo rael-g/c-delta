@@ -14,12 +14,14 @@ public static class ProjectionAnalyzer
     public const string ReasonRawPointer = "raw pointer";
     public const string ReasonDuplicate = "duplicate";
     public const string ReasonLayout = "layout";
+    public const string ReasonForeign = "foreign";
 
     private const string AnnotationOut = "ann.out";
     private const string SuccessZero = "zero";
     private const string SuccessNonNegative = "nonnegative";
     private const string ScopeCall = "call";
     private const string SlotSuffix = "Slot";
+    private const int TextPointerDepth = 1;
 
     public static ProjectionAnalysis Analyze(Module module, IReadOnlyList<ProjectionConstant> constants, ProjectionOptions options, string projectNamespace, IReadOnlyList<string> only)
     {
@@ -424,10 +426,10 @@ public static class ProjectionAnalyzer
                     continue;
                 }
 
-                if (options.Skip.Contains(key))
+                if (options.RefusalOf(key) is { } unavailable)
                 {
-                    analysis.Refusals.Add(new Refusal(key, ReasonSkip));
-                    refused[key] = ReasonSkip;
+                    analysis.Refusals.Add(new Refusal(key, unavailable));
+                    refused[key] = unavailable == ReasonSkip ? ReasonSkip : ReasonLayout;
                 }
                 else if (!HasDefaultLayout(declaration))
                 {
@@ -671,6 +673,7 @@ public static class ProjectionAnalyzer
             if (set.Has("ann.text") && (set.Integer("ann.text", "depth") ?? 0) == 0)
             {
                 item.Role = StructFieldRole.Text;
+                item.Optional = set.Has("ann.optional");
                 return true;
             }
 
@@ -969,7 +972,7 @@ public static class ProjectionAnalyzer
                 {
                     case ParamRole.Callback or ParamRole.Context:
                         return "callback";
-                    case ParamRole.TextSequence:
+                    case ParamRole.TextSequence or ParamRole.TextArray:
                         return "text sequence";
                     case ParamRole.Sequence when item.Count < 0 || item.Written >= 0 || shape.Params[item.Count].Role != ParamRole.Count || module.Types[shape.Params[item.Count].Type.Index].Kind == TypeKind.Ptr:
                         return "sequence the caller fills";
@@ -1136,9 +1139,9 @@ public static class ProjectionAnalyzer
             };
             var attributes = new AnnotationSet(module, function.Attributes);
             shape.Release = IsRelease(key);
-            if (options.Skip.Contains(key))
+            if (options.RefusalOf(key) is { } refused)
             {
-                shape.Refusal = ReasonSkip;
+                shape.Refusal = refused;
             }
             else if (function.Variadic)
             {
@@ -1481,7 +1484,8 @@ public static class ProjectionAnalyzer
                     return ReasonRawPointer;
                 }
 
-                item.Role = set.Has("ann.text") ? ParamRole.TextSequence : ParamRole.Sequence;
+                bool textArray = set.Has("ann.text") && set.Integer("ann.text", "depth") == TextPointerDepth;
+                item.Role = textArray ? ParamRole.TextArray : set.Has("ann.text") ? ParamRole.TextSequence : ParamRole.Sequence;
                 item.Count = count;
                 item.Written = written;
                 ParamShape counter = shape.Params[count];
@@ -1494,7 +1498,7 @@ public static class ProjectionAnalyzer
                     shape.Params[written] = writtenParam;
                 }
 
-                return ElementRefusal(new TypeId(type.A), item.Role == ParamRole.TextSequence, true);
+                return textArray ? TextArrayRefusal(new TypeId(type.A)) : ElementRefusal(new TypeId(type.A), item.Role == ParamRole.TextSequence, true);
             }
 
             if (set.Has("ann.out") && type.Kind == TypeKind.Ptr)
@@ -1583,6 +1587,12 @@ public static class ProjectionAnalyzer
             }
 
             return null;
+        }
+
+        private string? TextArrayRefusal(TypeId element)
+        {
+            TypeNode node = module.Types[element.Index];
+            return node.Kind == TypeKind.Ptr && IsCharacter(module.Types[node.A].Kind) ? null : ReasonRawPointer;
         }
 
         private string? ElementRefusal(TypeId element, bool text, bool sequence = false)
@@ -1879,55 +1889,48 @@ public static class ProjectionAnalyzer
             for (int i = 0; i < analysis.Functions.Count; i++)
             {
                 FunctionShape shape = analysis.Functions[i];
-                if (!shape.IsProjected || shape.Release || !NamesSkippedType(shape))
+                if (!shape.IsProjected || shape.Release || UnavailableIn(shape) is not { } reason)
                 {
                     continue;
                 }
 
-                shape.Refusal = ReasonSkip;
+                shape.Refusal = reason;
                 analysis.Functions[i] = shape;
             }
         }
 
-        private bool NamesSkippedType(FunctionShape shape)
+        private string? UnavailableIn(FunctionShape shape)
         {
             FunctionDecl function = module.Functions[shape.Function.Index];
-            if (NamesSkippedType(function.Return) || shape.ReturnEnumKey.Length > 0 && options.Skip.Contains(shape.ReturnEnumKey))
+            string? reason = UnavailableIn(function.Return) ?? (shape.ReturnEnumKey.Length > 0 ? options.RefusalOf(shape.ReturnEnumKey) : null);
+            if (reason is null && shape.Return == ReturnRole.Status && analysis.StatusTypes[shape.Status].FromEnum)
             {
-                return true;
-            }
-
-            if (shape.Return == ReturnRole.Status && analysis.StatusTypes[shape.Status].FromEnum && options.Skip.Contains(analysis.StatusTypes[shape.Status].Key))
-            {
-                return true;
+                reason = options.RefusalOf(analysis.StatusTypes[shape.Status].Key);
             }
 
             foreach (ParamShape item in shape.Params)
             {
-                if (NamesSkippedType(item.Type) || item.EnumKey.Length > 0 && options.Skip.Contains(item.EnumKey))
-                {
-                    return true;
-                }
+                reason ??= UnavailableIn(item.Type) ?? (item.EnumKey.Length > 0 ? options.RefusalOf(item.EnumKey) : null);
             }
 
-            return false;
+            return reason;
         }
 
-        private bool NamesSkippedType(TypeId type)
+        private string? UnavailableIn(TypeId type)
         {
             TypeNode node = module.Types[type.Index];
             switch (node.Kind)
             {
                 case TypeKind.Ptr or TypeKind.Array or TypeKind.Slice or TypeKind.Optional:
-                    return NamesSkippedType(new TypeId(node.A));
+                    return UnavailableIn(new TypeId(node.A));
                 case TypeKind.Enum:
-                    return options.Skip.Contains(module.Text(module.Enums[node.A].Key));
+                    return options.RefusalOf(module.Text(module.Enums[node.A].Key));
                 case TypeKind.Struct:
-                    return options.Skip.Contains(module.Text(module.Structs[node.A].Key));
+                    return options.RefusalOf(module.Text(module.Structs[node.A].Key));
                 case TypeKind.Opaque:
-                    return options.Skip.Contains(module.Text(module.Opaques[node.A].Key));
+                    return options.RefusalOf(module.Text(module.Opaques[node.A].Key));
                 default:
-                    return false;
+                    return null;
             }
         }
 

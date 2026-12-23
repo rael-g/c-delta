@@ -5,6 +5,7 @@ namespace CDelta.Cli;
 internal static class ProjectCommand
 {
     public const string SurfaceFlag = "--surface";
+    public const string CheckFlag = "--check";
     public const string SurfaceExtension = ".surface";
 
     private const int Success = 0;

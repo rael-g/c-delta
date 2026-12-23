@@ -21,8 +21,12 @@ internal sealed record CommandLine(
     bool List = false,
     bool Json = false,
     string? JunitReport = null,
-    IReadOnlyDictionary<string, string>? Properties = null)
+    IReadOnlyDictionary<string, string>? Properties = null,
+    string? Language = null,
+    string? LanguageDirectory = null)
 {
+    public const string CSharpLanguage = "csharp";
+
     public const string Usage =
         "usage: cdc build [project.csproj or files.csz] | [solution or projects...]\n"
         + "       cdc ir [project or file] --stage lowered|instantiated|final\n"
@@ -32,6 +36,7 @@ internal sealed record CommandLine(
         + "       cdc symbolize [report] --output dir\n"
         + "       cdc generate [project]\n"
         + "       cdc project [project] --surface | --check\n"
+        + "       cdc project [project] --lang csharp --out dir [--target t] [--check]\n"
         + "       cdc fmt [paths] [--check]\n"
         + "       cdc lsp\n"
         + "       cdc dap\n"

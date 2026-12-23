@@ -1,7 +1,7 @@
 class Api
   CreateInstance(in Raw.VkInstanceCreateInfo pCreateInfo, out Instance pInstance) -> ResultCode
-  EnumerateInstanceExtensionProperties(CString? pLayerName, Span<ExtensionProperties> pProperties) -> ResultCode
-  EnumerateInstanceExtensionPropertiesCount(CString? pLayerName) -> ResultCode
+  EnumerateInstanceExtensionProperties(CString? pLayerName, Span<ExtensionProperties> pProperties) -> Span<ExtensionProperties>
+  EnumerateInstanceExtensionPropertiesCount(CString? pLayerName) -> uint
   EnumerateInstanceVersion(out uint pApiVersion) -> ResultCode
 struct ExtensionProperties
   ExtensionName -> byte[256]
