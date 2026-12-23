@@ -221,6 +221,23 @@ public static class Mem
     public static Span<T> Dupe<T>(IAllocator allocator, ReadOnlySpan<T> source);
     public static Result<Span<T>, AllocError> TryDupe<T>(IAllocator allocator, ReadOnlySpan<T> source);
 }
+
+public static class Sorting
+{
+    extension<T>(Span<T> span)
+    {
+        public void Sort() where T : IComparable<T>;
+        public void Sort(Comparison<T> comparison);
+        public void Sort<TComparer>(TComparer comparer) where TComparer : IComparer<T>;
+    }
+
+    extension<T>(ReadOnlySpan<T> span)
+    {
+        public int BinarySearch(T value) where T : IComparable<T>;
+        public int BinarySearch<TComparer>(T value, TComparer comparer)
+            where TComparer : IComparer<T>;
+    }
+}
 ```
 
 `Copy` and `Set` keep the order of .NET's `CopyTo` and `Fill`, source before destination; a
@@ -229,6 +246,11 @@ because a pointer type is not a type argument in C#, so it cannot be the value o
 `Create<T>` returns its pointer, which a `Result` cannot hold, and `TryCreate<T>`
 gives it through `out` for that reason. `Destroy` and `FreeSpan` give memory back to the allocator that made it, which is the caller's to
 pass.
+
+`Sort` and `BinarySearch` are .NET's members of `MemoryExtensions` on spans. `Sort` sorts in
+place, allocates nothing and is not stable, as .NET's is; a comparer that is a struct is called
+directly, with no interface value. `BinarySearch` returns the index of a match, or the bitwise
+complement of the index where the value would go, as .NET does.
 
 ### `Std.Heap`
 
@@ -802,6 +824,37 @@ public static class Text
     {
         public static Result<bool, TextError> Parse(string value);
     }
+
+    extension<T>(T) where T : IBinaryInteger<T>
+    {
+        [CompileErrorAtCaller] public static Result<T, TextError> Parse(
+            string s, NumberStyles style);
+    }
+
+    extension(string)
+    {
+        public static int CompareOrdinal(string a, string b);
+    }
+
+    extension(Rune)
+    {
+        public static bool IsDigit(Rune value);
+        public static bool IsLetter(Rune value);
+        public static bool IsLetterOrDigit(Rune value);
+        public static bool IsWhiteSpace(Rune value);
+    }
+}
+
+[Flags]
+public enum NumberStyles
+{
+    None = 0,
+    AllowLeadingWhite = 1,
+    AllowTrailingWhite = 2,
+    AllowLeadingSign = 4,
+    Integer = AllowLeadingWhite | AllowTrailingWhite | AllowLeadingSign,
+    AllowHexSpecifier = 512,
+    HexNumber = AllowLeadingWhite | AllowTrailingWhite | AllowHexSpecifier,
 }
 
 public enum StringSplitOptions { None = 0, RemoveEmptyEntries = 1, TrimEntries = 2 }
@@ -875,9 +928,23 @@ U+000D and U+0020) and a leading `+` or `-`; for floats also a decimal point, an
 the thousands separator, and `Infinity`, `-Infinity` and `NaN` with ASCII case ignored. They return
 `InvalidFormat` for any other text, the empty text included, and `Overflow` for an integer out of
 its range; a float out of range is an infinity, as in .NET. `bool.Parse` accepts `True` and `False`,
-ASCII case ignored, with white space around them. Hexadecimal and binary parsing, .NET's
-`NumberStyles`, waits for the BCL parity arc. So every text the formatting writes without specifier
-or with `D`, `Fn` and `En` parses back.
+ASCII case ignored, with white space around them. So every text the formatting writes without
+specifier or with `D`, `Fn` and `En` parses back.
+
+`Parse(s, style)` parses an integer type as .NET's `Parse(string, NumberStyles)` does with the
+invariant culture. `NumberStyles` holds the members of .NET's with these values; the others,
+binary, the decimal point, the exponent, the thousands separator and currency among them, wait for
+the BCL parity arc, so a program that names one does not compile. With `AllowHexSpecifier` the
+digits are hexadecimal of either case, with no `0x` prefix and no sign, and the bits fill the type
+as in .NET, so `"FF"` is `-1` as an `sbyte`.
+
+`string.CompareOrdinal` orders two texts as .NET's does, by their UTF-16 code units, computed from
+the UTF-8 without converting it: bytes compare in code point order, except that a code point from
+U+10000 sorts before one from U+E000 to U+FFFF, as its surrogates do in UTF-16. It returns a
+negative number, zero or a positive number. `Rune.IsDigit`, `IsLetter`, `IsLetterOrDigit` and
+`IsWhiteSpace` are .NET's members of `Rune`, over the general categories of `UnicodeData.txt` in
+`lib/std/Unicode/`; white space is the separators `Zs`, `Zl` and `Zp` and the controls U+0009 to
+U+000D and U+0085, as in .NET.
 
 ### `Std.Math`
 
