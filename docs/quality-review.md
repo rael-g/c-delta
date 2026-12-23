@@ -32,9 +32,9 @@ code toward a design about to change is wasted work:
 
 1. **Principles**, in [vision.md](vision.md): each still decides real questions. A principle that
    never decided one, or that the design keeps contradicting, is a finding.
-2. **Decisions**, every one of [decisions.md](decisions.md) in order: its reason is still true, its
-   premises (a measurement, a platform, a tool, what M10 taught) still hold, and no later decision
-   made it partly obsolete without saying so.
+2. **Decisions**, every one of the [decision records](adr/README.md) in order: its reason is still
+   true, its premises (a measurement, a platform, a tool, what M10 taught) still hold, and no later
+   decision made it partly obsolete without saying so.
 3. **Design**: every normative document listed in [README.md](README.md) and everything they fix
    that someone can observe: the subset and its rules, the IR and its text format, the diagnostic
    codes and messages, the corelib and the std, the commands, options and properties, the generated

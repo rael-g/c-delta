@@ -1,0 +1,24 @@
+# 4. No invisible calls to user code
+
+Date: 2026-11-24
+
+## Status
+
+Accepted
+
+## Context
+
+Not recorded.
+
+## Decision
+
+No user code can make syntax call user code invisibly. Properties, indexer setters, implicit
+conversions, events, finalizers and `Deconstruct` are removed. The corelib declares such members
+because Roslyn needs them, and the compiler implements them as intrinsics. Exceptions kept: `using`
+(the keyword announces the `Dispose` call), interpolated string handlers (the `$` announces the
+formatting calls), operators and explicit conversions on user types (D143), indexer getters (D150),
+and getter-only static abstract properties with their implementations (D153).
+
+## Consequences
+
+Not recorded.

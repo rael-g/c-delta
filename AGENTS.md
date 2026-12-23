@@ -8,8 +8,8 @@ Roslyn as its frontend, Delta IR as its core, and generates C11.
 
 When a question is not answered by `docs/`, decide by: the philosophy of explicit systems
 programming (no hidden control flow, no hidden allocation, no runtime, errors as values, comptime),
-the syntax and semantics of C#, and interoperability with C. Then record the decision in
-`docs/decisions.md`. See `docs/vision.md`.
+the syntax and semantics of C#, and interoperability with C. Then record the decision with
+`adr new` in `docs/adr`. See `docs/vision.md`.
 
 ## Invariants
 

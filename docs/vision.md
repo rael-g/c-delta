@@ -35,7 +35,7 @@ authority for their own domain:
 When two of them conflict, CΔ removes the C# feature rather than bending its meaning. A C#
 construct is either kept with its C# meaning, kept with a restriction that only rejects programs,
 or removed. The few places where a construct must mean something C# never defined (for example,
-what a `string` literal is in memory) are listed in [decisions.md](decisions.md).
+what a `string` literal is in memory) are listed in the [decision records](adr/README.md).
 
 Everything else is an implementation detail.
 

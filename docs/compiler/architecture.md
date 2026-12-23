@@ -101,7 +101,7 @@ warnings.
 
 ## Host and portable projects
 
-The projects split into two groups ([../decisions.md](../decisions.md), D116 to D118, D245).
+The projects split into two groups ([decision records](../adr/README.md), D116 to D118, D245).
 
 | Group | Projects | Language |
 |---|---|---|
