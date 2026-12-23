@@ -63,7 +63,7 @@ internal sealed partial class CStructWriter(Module module, CNames names)
         return [.. IrPrinter.OrderedStructs(module).Where(id => !attributes.Contains(id.Index) && !IrTypes.ContainsComptimeOnly(module, new ModuleBuilder(module).StructType(id)))];
     }
 
-    public string Definitions(List<(int ArrayType, int Struct)> order, Func<StructId, string?>? guardOf = null)
+    public string Definitions(List<(int ArrayType, int Struct)> order, Func<StructId, string?>? guardOf = null, IReadOnlySet<string>? declared = null)
     {
         var text = new StringBuilder();
         var defined = new HashSet<string>();
@@ -79,10 +79,10 @@ internal sealed partial class CStructWriter(Module module, CNames names)
 
                 string definition = node.Kind switch
                 {
-                    TypeKind.Optional => CTypes.OptionalDefinition(module, names, node),
-                    TypeKind.Result => CTypes.ResultDefinition(module, names, node),
+                    TypeKind.Optional => CTypes.OptionalDefinition(module, names, node, IsDeclared(node, declared)),
+                    TypeKind.Result => CTypes.ResultDefinition(module, names, node, IsDeclared(node, declared)),
                     TypeKind.Union => CTypes.UnionDefinition(module, names, node),
-                    _ => CTypes.ArrayDefinition(module, names, node),
+                    _ => CTypes.ArrayDefinition(module, names, node, IsDeclared(node, declared)),
                 };
                 if (defined.Add(definition))
                 {
@@ -99,6 +99,9 @@ internal sealed partial class CStructWriter(Module module, CNames names)
 
         return text.ToString();
     }
+
+    private bool IsDeclared(TypeNode node, IReadOnlySet<string>? declared) =>
+        declared?.Contains(CTypes.Spell(module, names, module.Type(node))) == true;
 
     public string Assertions(List<StructId> order)
     {
