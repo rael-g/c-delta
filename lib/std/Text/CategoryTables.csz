@@ -1,0 +1,118 @@
+namespace Std;
+
+internal static unsafe class CategoryTables
+{
+    private const int NameField = 1;
+    private const int CategoryField = 2;
+    private const int BuildQuota = 20_000_000;
+    private const int HexBase = 16;
+    private const int LetterDigitValue = 10;
+    private const int FirstControl = 0x09;
+    private const int LastControl = 0x0D;
+    private const int NextLine = 0x85;
+
+    public static readonly CategoryTable Ranges = Build();
+
+    public static CharacterClass ClassOf(int scalar) => Ranges.Find(scalar);
+
+    public static bool IsWhiteSpace(int scalar) => (scalar >= FirstControl && scalar <= LastControl)
+        || scalar == NextLine
+        || ClassOf(scalar) == CharacterClass.Separator;
+
+    [ComptimeQuota(BuildQuota)]
+    private static CategoryTable Build()
+    {
+        ReadOnlySpan<byte> data = Embed("../Unicode/UnicodeData.txt");
+        var found = new List<CategoryRange>(Builtin.ComptimeAllocator);
+        int field = 0;
+        int code = 0;
+        int column = 0;
+        byte major = 0;
+        byte minor = 0;
+        byte previous = 0;
+        bool closesRange = false;
+        for (int i = 0; i < data.Length; i++)
+        {
+            byte next = data[i];
+            if (next == (byte)';')
+            {
+                if (field == NameField)
+                {
+                    closesRange = previous == (byte)'>' && i >= "Last>".Bytes.Length
+                        && Mem.Eql(data.Slice(i - "Last>".Bytes.Length, "Last>".Bytes.Length), "Last>"u8);
+                }
+
+                field++;
+                column = 0;
+            }
+            else if (next == (byte)'\n')
+            {
+                Add(ref found, code, Classify(major, minor), closesRange);
+                field = 0;
+                code = 0;
+                closesRange = false;
+            }
+            else if (field == 0)
+            {
+                code = code * HexBase + Digit(next);
+            }
+            else if (field == CategoryField)
+            {
+                if (column == 0)
+                {
+                    major = next;
+                }
+                else
+                {
+                    minor = next;
+                }
+
+                column++;
+            }
+
+            previous = next;
+        }
+
+        Span<CategoryRange> exact = Mem.Dupe<CategoryRange>(Builtin.ComptimeAllocator, found.AsSpan());
+        fixed (CategoryRange* start = exact)
+        {
+            return new CategoryTable { Items = start, Length = exact.Length };
+        }
+    }
+
+    private static void Add(ref List<CategoryRange> found, int code, CharacterClass kind, bool closesRange)
+    {
+        if (kind == CharacterClass.Other)
+        {
+            return;
+        }
+
+        int last = found.Count() - 1;
+        if (last >= 0 && found[last].Class == kind && (closesRange || found[last].Last == code - 1))
+        {
+            CategoryRange extended = found[last];
+            extended.Last = code;
+            found[last] = extended;
+            return;
+        }
+
+        found.Add(new CategoryRange { First = code, Last = code, Class = kind });
+    }
+
+    private static CharacterClass Classify(byte major, byte minor)
+    {
+        if (major == (byte)'L')
+        {
+            return CharacterClass.Letter;
+        }
+
+        if (major == (byte)'N' && minor == (byte)'d')
+        {
+            return CharacterClass.Digit;
+        }
+
+        return major == (byte)'Z' ? CharacterClass.Separator : CharacterClass.Other;
+    }
+
+    private static int Digit(byte value) => value <= (byte)'9' ? value - '0' : value - 'A' + LetterDigitValue;
+}

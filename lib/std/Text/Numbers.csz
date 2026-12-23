@@ -10,6 +10,10 @@ internal static class Numbers
     private const byte FirstControl = 0x09;
     private const byte LastControl = 0x0D;
     private const byte Space = 0x20;
+    private const int BitsPerByte = 8;
+    private const int BitsPerHexDigit = 4;
+    private const int DecimalDigits = 10;
+    private const NumberStyles Members = NumberStyles.Integer | NumberStyles.AllowHexSpecifier;
 
     public static ReadOnlySpan<byte> Trimmed(ReadOnlySpan<byte> text)
     {
@@ -97,6 +101,118 @@ internal static class Numbers
         }
 
         return Narrow<T>(text, negative);
+    }
+
+    public static Result<T, TextError> Styled<T>(string s, NumberStyles style) where T : IBinaryInteger<T>
+    {
+        bool hex = (style & NumberStyles.AllowHexSpecifier) != 0;
+        if ((style & ~Members) != 0 || (hex && (style & NumberStyles.AllowLeadingSign) != 0))
+        {
+            Defect.Illegal("number styles are not an allowed combination of NumberStyles"u8);
+        }
+
+        ReadOnlySpan<byte> text = s;
+        if ((style & NumberStyles.AllowLeadingWhite) != 0)
+        {
+            while (text.Length > 0 && IsBlank(text[0]))
+            {
+                text = text.Slice(1);
+            }
+        }
+
+        if ((style & NumberStyles.AllowTrailingWhite) != 0)
+        {
+            while (text.Length > 0 && IsBlank(text[text.Length - 1]))
+            {
+                text = text.Slice(0, text.Length - 1);
+            }
+        }
+
+        if (text.Length == 0 || IsBlank(text[0]) || IsBlank(text[text.Length - 1]))
+        {
+            return TextError.InvalidFormat;
+        }
+
+        if (hex)
+        {
+            return Hexadecimal<T>(text);
+        }
+
+        if ((style & NumberStyles.AllowLeadingSign) == 0 && !IsDigit(text[0]))
+        {
+            return TextError.InvalidFormat;
+        }
+
+        return Integer<T>(Utf8.Trusted(text));
+    }
+
+    private static int HexDigit(byte value)
+    {
+        if (IsDigit(value))
+        {
+            return value - (byte)'0';
+        }
+
+        if (value >= (byte)'a' && value <= (byte)'f')
+        {
+            return value - (byte)'a' + DecimalDigits;
+        }
+
+        return value >= (byte)'A' && value <= (byte)'F' ? value - (byte)'A' + DecimalDigits : -1;
+    }
+
+    private static Result<T, TextError> Hexadecimal<T>(ReadOnlySpan<byte> digits) where T : IBinaryInteger<T>
+    {
+        for (int i = 0; i < digits.Length; i++)
+        {
+            if (HexDigit(digits[i]) < 0)
+            {
+                return TextError.InvalidFormat;
+            }
+        }
+
+        int width = Unsafe.SizeOf<T>() * BitsPerByte;
+        UInt128 bits = (UInt128)0;
+        for (int i = 0; i < digits.Length; i++)
+        {
+            if (bits >> (width - BitsPerHexDigit) != (UInt128)0)
+            {
+                return TextError.Overflow;
+            }
+
+            bits = (bits << BitsPerHexDigit) | (UInt128)(ulong)HexDigit(digits[i]);
+        }
+
+        return Filled<T>(bits);
+    }
+
+    private static T Filled<T>(UInt128 bits) where T : IBinaryInteger<T>
+    {
+        if (Unsafe.SizeOf<T>() == sizeof(byte))
+        {
+            byte narrow = unchecked((byte)bits);
+            return Unsafe.As<byte, T>(ref narrow);
+        }
+
+        if (Unsafe.SizeOf<T>() == sizeof(ushort))
+        {
+            ushort narrow = unchecked((ushort)bits);
+            return Unsafe.As<ushort, T>(ref narrow);
+        }
+
+        if (Unsafe.SizeOf<T>() == sizeof(uint))
+        {
+            uint narrow = unchecked((uint)bits);
+            return Unsafe.As<uint, T>(ref narrow);
+        }
+
+        if (Unsafe.SizeOf<T>() == sizeof(ulong))
+        {
+            ulong narrow = unchecked((ulong)bits);
+            return Unsafe.As<ulong, T>(ref narrow);
+        }
+
+        return Unsafe.As<UInt128, T>(ref bits);
     }
 
     private static bool IsBlank(byte value) => value == Space || (value >= FirstControl && value <= LastControl);

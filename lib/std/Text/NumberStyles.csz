@@ -1,0 +1,23 @@
+using System;
+
+namespace Std;
+
+/// <summary>What the text of an integer may hold, with the values of .NET's type of the name.</summary>
+[Flags]
+public enum NumberStyles
+{
+    /// <summary>Digits alone.</summary>
+    None = 0,
+    /// <summary>White space before the number.</summary>
+    AllowLeadingWhite = 1,
+    /// <summary>White space after the number.</summary>
+    AllowTrailingWhite = 2,
+    /// <summary>A leading <c>+</c> or <c>-</c>.</summary>
+    AllowLeadingSign = 4,
+    /// <summary>White space around and a leading sign.</summary>
+    Integer = AllowLeadingWhite | AllowTrailingWhite | AllowLeadingSign,
+    /// <summary>Hexadecimal digits that fill the bits of the type.</summary>
+    AllowHexSpecifier = 512,
+    /// <summary>Hexadecimal digits with white space around.</summary>
+    HexNumber = AllowLeadingWhite | AllowTrailingWhite | AllowHexSpecifier,
+}

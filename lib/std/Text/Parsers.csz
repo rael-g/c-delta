@@ -45,6 +45,13 @@ public static partial class Text
         }
     }
 
+    extension<T>(T) where T : IBinaryInteger<T>
+    {
+        /// <summary>Parses <c>s</c> as the integer type <c>T</c> with what <c>style</c> allows; <c>InvalidFormat</c> for any other text and <c>Overflow</c> out of range.</summary>
+        [CompileErrorAtCaller]
+        public static Result<T, TextError> Parse(string s, NumberStyles style) => Numbers.Styled<T>(s, style);
+    }
+
     extension(bool)
     {
         /// <summary>Parses <c>value</c> as <c>True</c> or <c>False</c>, ignoring ASCII case and surrounding white space.</summary>
@@ -116,6 +123,37 @@ static class ParserTests
         Assert.Equal((UInt128)5, Assert.Ok(UInt128.Parse("5")).Try()).Try();
         Assert.Error(TextError.Overflow, UInt128.Parse("340282366920938463463374607431768211456")).Try();
         return Assert.Error(TextError.InvalidFormat, Int128.Parse("x"));
+    }
+
+    [Test]
+    static Result HexadecimalFillsTheBitsOfTheType()
+    {
+        Assert.Equal((sbyte)-1, Assert.Ok(sbyte.Parse("FF", NumberStyles.HexNumber)).Try()).Try();
+        Assert.Equal((byte)255, Assert.Ok(byte.Parse("ff", NumberStyles.HexNumber)).Try()).Try();
+        Assert.Equal((short)-32768, Assert.Ok(short.Parse("8000", NumberStyles.HexNumber)).Try()).Try();
+        Assert.Equal(-1, Assert.Ok(int.Parse(" 00FFFFffff\n", NumberStyles.HexNumber)).Try()).Try();
+        Assert.Equal(0x1Bu, Assert.Ok(uint.Parse("1b", NumberStyles.AllowHexSpecifier)).Try()).Try();
+        Assert.Equal(ulong.MaxValue, Assert.Ok(ulong.Parse("FFFFFFFFFFFFFFFF", NumberStyles.HexNumber)).Try()).Try();
+        Assert.Equal((Int128)(-1), Assert.Ok(Int128.Parse("ffffffffffffffffffffffffffffffff", NumberStyles.HexNumber)).Try()).Try();
+        Assert.Error(TextError.Overflow, byte.Parse("100", NumberStyles.HexNumber)).Try();
+        Assert.Error(TextError.Overflow, ulong.Parse("10000000000000000", NumberStyles.HexNumber)).Try();
+        Assert.Error(TextError.InvalidFormat, int.Parse("0x1", NumberStyles.HexNumber)).Try();
+        Assert.Error(TextError.InvalidFormat, int.Parse("-1", NumberStyles.HexNumber)).Try();
+        Assert.Error(TextError.InvalidFormat, int.Parse("", NumberStyles.HexNumber)).Try();
+        return Assert.Error(TextError.InvalidFormat, int.Parse(" 1", NumberStyles.AllowHexSpecifier));
+    }
+
+    [Test]
+    static Result DecimalStylesAllowOnlyWhatTheyName()
+    {
+        Assert.Equal(-7, Assert.Ok(int.Parse(" -7 ", NumberStyles.Integer)).Try()).Try();
+        Assert.Equal(7, Assert.Ok(int.Parse("7", NumberStyles.None)).Try()).Try();
+        Assert.Error(TextError.InvalidFormat, int.Parse("-7", NumberStyles.None)).Try();
+        Assert.Error(TextError.InvalidFormat, int.Parse("+7", NumberStyles.None)).Try();
+        Assert.Error(TextError.InvalidFormat, int.Parse(" 7", NumberStyles.None)).Try();
+        Assert.Error(TextError.InvalidFormat, int.Parse("7 ", NumberStyles.AllowLeadingWhite)).Try();
+        Assert.Error(TextError.InvalidFormat, int.Parse(" 7", NumberStyles.AllowTrailingWhite)).Try();
+        return Assert.Error(TextError.Overflow, byte.Parse("-1", NumberStyles.Integer));
     }
 
     [Test]
