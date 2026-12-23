@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RuntimeIdentifier>$(NETCoreSdkPortableRuntimeIdentifier)</RuntimeIdentifier>
+    <SelfContained>false</SelfContained>
+    <PublishReadyToRun>true</PublishReadyToRun>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
+  </ItemGroup>
+
+  <Target Name="Precompile" AfterTargets="Build"
+          DependsOnTargets="ComputeResolvedFilesToPublishList;_PrepareForReadyToRunCompilation;_CreateR2RImages" />
+
+  <Target Name="GetPrecompiledAssemblies" DependsOnTargets="Build" Returns="@(_Precompiled)">
+    <ItemGroup>
+      <_Precompiled Include="$(IntermediateOutputPath)R2R/Microsoft.CodeAnalysis*.dll" />
+    </ItemGroup>
+  </Target>
+
+</Project>

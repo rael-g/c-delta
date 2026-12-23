@@ -53,6 +53,11 @@ decisions.
 | `coverlet.collector` | newest stable | tests, for [Coverage](#coverage) |
 | `dotnet-reportgenerator-globaltool`, a local tool in `.config/dotnet-tools.json` | newest stable | [Coverage](#coverage) |
 
+Outside `Release`, `cdc` carries the Roslyn assemblies with the native code of the machine that
+builds it (ReadyToRun, compiled by the .NET SDK's `crossgen2` package), because a short compiler
+process otherwise spends much of its time compiling Roslyn again. `Release` packages serve every
+host, so they carry the assemblies as published.
+
 No other package is added without a decision. In particular there is no command line library (the
 `cdc` parser is written by hand in `CDelta.Cli`), no MSBuild package (the SDK runs `cdc` through
 `Exec`), no assertion, mocking or snapshot library, and no YAML library before M8.
