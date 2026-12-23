@@ -1,0 +1,21 @@
+using static CDelta.Intrinsics;
+
+static class Program
+{
+    static int Pick(int x) => x switch
+    {
+        0 => 1,
+        _ => throw Panic("no"),
+    };
+
+    static string Name(int x) => x switch
+    {
+        0 => "a",
+        1 => "b",
+        _ => throw Unreachable(),
+    };
+
+    static int Choose(int x) => x > 0 ? x : throw Panic("negative");
+
+    static int Main() => Pick(0) + Name(0).Bytes.Length + Choose(1) - 3;
+}

@@ -742,8 +742,23 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
         }
     }
 
+    private static bool IsThrowValue(IOperation value)
+    {
+        while (value is IConversionOperation conversion)
+        {
+            value = conversion.Operand;
+        }
+
+        return value is { Kind: OperationKind.None, Syntax: ThrowExpressionSyntax };
+    }
+
     private void LowerCapture(IFlowCaptureOperation capture)
     {
+        if (IsThrowValue(capture.Value))
+        {
+            return;
+        }
+
         if (AddressCaptures().TryGetValue(capture.Id, out bool readOnly))
         {
             SourceSpan captureSpan = SpanOf(capture);
