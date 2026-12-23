@@ -35,7 +35,8 @@ jobs:
 
       - name: Install zig
         run: |
-          curl -fsSL "https://ziglang.org/download/$ZIG_VERSION/zig-x86_64-linux-$ZIG_VERSION.tar.xz" | tar -xJ -C "$RUNNER_TEMP"
+          curl -fsSL --retry 5 --retry-all-errors --connect-timeout 20 --max-time 300 -o "$RUNNER_TEMP/zig.tar.xz" "https://ziglang.org/download/$ZIG_VERSION/zig-x86_64-linux-$ZIG_VERSION.tar.xz"
+          tar -xJf "$RUNNER_TEMP/zig.tar.xz" -C "$RUNNER_TEMP"
           echo "$RUNNER_TEMP/zig-x86_64-linux-$ZIG_VERSION" >> "$GITHUB_PATH"
 
       - name: Set up the environment
@@ -84,7 +85,7 @@ jobs:
         run: |
           name="${{ matrix.zig }}-$ZIG_VERSION"
           cd "$RUNNER_TEMP"
-          curl -fsSLO "https://ziglang.org/download/$ZIG_VERSION/$name.${{ matrix.archive }}"
+          curl -fsSLO --retry 5 --retry-all-errors --connect-timeout 20 --max-time 300 "https://ziglang.org/download/$ZIG_VERSION/$name.${{ matrix.archive }}"
           if [[ "${{ matrix.archive }}" == zip ]]; then
             7z x -bd "$name.zip" > /dev/null
             cygpath -w "$PWD/$name" >> "$GITHUB_PATH"
