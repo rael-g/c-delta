@@ -133,6 +133,7 @@ c-delta/
   Directory.Packages.props     central package versions
   global.json                  pinned .NET SDK
   src/                         compiler projects
+  src/native/                  CΔ versions of the portable projects during M10 (D335)
   sdk/CDelta.Sdk/              MSBuild SDK
   lib/corelib/                 corelib declarations
   lib/std/                     standard library

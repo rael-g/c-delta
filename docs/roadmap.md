@@ -353,10 +353,12 @@ form is called from CΔ, implemented by a CΔ struct and handed back to C, an op
 
 The portable projects of
 [compiler/architecture.md](compiler/architecture.md#host-and-portable-projects) become CΔ, one at a
-time, in this order: `Backend.C`; the IR model, printer, parser and verifier; the core passes; the
-comptime interpreter, with the compilation hooks; `Diagnostics`, whose registry a hook generates;
-`Toolchain`, `Driver` and `Cli`; `Frontend.C` over `clang-c/Index.h`; `Projection` and
-`Projection.CSharp`. Then `cdc` is native (D245).
+time, in this order: the IR model, printer, parser and verifier, with the part of `Diagnostics`
+they use; `Backend.C`; the core passes; the comptime interpreter, with the compilation hooks;
+`Diagnostics`, whose registry a hook generates; `Toolchain`, `Driver` and `Cli`; `Frontend.C` over
+`clang-c/Index.h`; `Projection` and `Projection.CSharp`. Then `cdc` is native (D245). Until then a
+ported stage runs as a command of `cdelta-stages` over IR text, built from `src/native/` and
+compared with its C# version on the C it writes (D334 to D337).
 
 - The binary IR format, and `cdelta-roslyn` with the whole C API of
   [compiler/frontend-csharp.md](compiler/frontend-csharp.md), which `cdc` calls

@@ -1723,6 +1723,39 @@ geometric mean of its times is at most 1.2 times that of `Heap.C()` and the memo
 the workloads free everything is no more than that of `Heap.C()`. The results of the run that
 accepts it are recorded in the commit that says so.
 
+**D334. The IR is ported first, and a ported stage runs as a program over IR text.** The order
+of M10 put `Backend.C` first, but a backend reads IR and the C# one calls the printer for its
+orderings, so it cannot be CΔ before the IR model, printer and parser are. The IR comes first,
+with the codes, spans and severities of `Diagnostics` it uses, then `Backend.C`, then the rest in
+the order of the roadmap. While the compiler is in two languages the C# driver stays the
+pipeline, and D117's library called in process waits for the native `cdc` of D245: each ported
+stage is reached through `cdelta-stages`, an internal CΔ program of the tree with one command per
+stage, which reads the text IR of D114, already exact on a round trip, and writes what the stage
+writes. It is never distributed and goes away when `Cli` is CΔ.
+
+**D335. A CΔ component of the compiler lives in `src/native/` and is built by the `cdc` of the
+same commit.** The CΔ version of a component is the project `src/native/<Project>/<Project>.csproj`
+over `CDelta.Sdk`, with the same name as the C# project it replaces, and `src/native/CDelta.Stages`
+is `cdelta-stages`. They are not in `CDelta.slnx`: `eng/native.sh` builds them with the `cdc` and
+the SDK just built from the tree, the way samples build, and `eng/check.sh` and `eng/ci.sh` run it.
+When the port ends the C# projects are gone and the native ones move up to `src/`.
+
+**D336. Both versions of a stage are compared on what they write.** For each conformance case
+and golden file, on the targets the case already runs for, the C# pipeline dumps the IR the stage
+receives, `cdelta-stages` runs the CΔ stage over it, and its output must equal the C# stage's
+byte for byte; nothing is compiled twice. This is a phase of `eng/ci.sh`, so it runs before every
+push and on the hosted runners. A C# component passes alone when its project is deleted, the C#
+driver reaches the stage through `cdelta-stages`, and `eng/ci.sh --full` and every hosted run are
+green. Each of its xunit tests becomes a `[Test]` method in the CΔ file it tests or a golden file,
+and the commit that deletes it says which.
+
+**D337. A component is checked against the subset before it is ported.** The portable rules of
+the architecture are kept by hand, and the C# of a component still holds LINQ and .NET string
+calls the subset rejects. Before a component is ported, its C# sources are bound as a CΔ project,
+and the diagnostics of the subset checker are the list of what the port changes. A std member the
+port needs and the std lacks is a question for the design, never a helper written inside the
+compiler.
+
 ## Process
 
 **D289. The design of a milestone is reviewed before its work starts.** Before work starts on a
