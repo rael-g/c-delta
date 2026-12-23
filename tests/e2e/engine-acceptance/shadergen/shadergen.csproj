@@ -1,0 +1,7 @@
+<Project Sdk="CDelta.Sdk/0.0.0">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+
+</Project>

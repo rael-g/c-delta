@@ -1,0 +1,6 @@
+using Std;
+
+static class Program
+{
+    static void Main() => Console.WriteLine("namespace Gen;\npublic static class Shaders { public static int Count() => 5; }");
+}

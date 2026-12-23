@@ -1,0 +1,9 @@
+<Project Sdk="CDelta.Sdk/0.0.0">
+
+  <PropertyGroup>
+    <OutputType>Library</OutputType>
+    <LibraryKind>Shared</LibraryKind>
+    <CDeltaPrefix>../out</CDeltaPrefix>
+  </PropertyGroup>
+
+</Project>

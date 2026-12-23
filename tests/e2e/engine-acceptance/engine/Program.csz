@@ -1,0 +1,27 @@
+namespace Engine;
+
+[Import("math3d.h")]
+static partial class Math3D
+{
+}
+
+[Import("codec.h")]
+static partial class Codec
+{
+}
+
+[Import("physics.h")]
+static partial class Physics
+{
+}
+
+[Import("load.h")]
+static partial class Loader
+{
+}
+
+static class Program
+{
+    static int Main() =>
+        Math3D.math_value() + Codec.codec_value() + Physics.physics_value() + Gen.Shaders.Count() + Loader.plugin_loaded() + Loader.asset_read();
+}

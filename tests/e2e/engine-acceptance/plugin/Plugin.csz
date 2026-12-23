@@ -1,0 +1,5 @@
+static class Plugin
+{
+    [Export("plugin_value")]
+    public static int Value() => 4;
+}

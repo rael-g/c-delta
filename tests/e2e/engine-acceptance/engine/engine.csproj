@@ -1,0 +1,31 @@
+<Project Sdk="CDelta.Sdk/0.0.0">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <CDeltaPrefix>../out</CDeltaPrefix>
+    <CDeltaVcpkgOverlayPorts>$(MSBuildProjectDirectory)/../codec/ports</CDeltaVcpkgOverlayPorts>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="CDelta.CMake" Version="0.0.0" />
+    <PackageReference Include="CDelta.Vcpkg" Version="0.0.0" />
+    <CMakeLibrary Include="../math" Targets="math" />
+    <VcpkgPackage Include="codec" />
+    <NativeLibrary Include="codec" Linkage="Static" />
+    <PrebuiltLibrary Include="physics" Url="$(PhysicsArchives)/linux-x86_64.tar.gz" Hash="$(PhysicsHashLinuxX64)" Targets="x86_64-linux-gnu" />
+    <PrebuiltLibrary Include="physics" Url="$(PhysicsArchives)/linux-aarch64.tar.gz" Hash="$(PhysicsHashLinuxArm64)" Targets="aarch64-linux-gnu" />
+    <PrebuiltLibrary Include="physics" Url="$(PhysicsArchives)/windows-x86_64.tar.gz" Hash="$(PhysicsHashWindowsX64)" Targets="x86_64-windows-gnu" />
+    <ProjectReference Include="../shadergen/shadergen.csproj" Host="true" />
+    <CSource Include="load.c" />
+    <CIncludeDir Include="." />
+    <NativeLibrary Include="dl" Linkage="System" Condition="!$(CDeltaTarget.Contains('windows'))" />
+    <Content Include="assets/level.txt" CopyToOutputDirectory="PreserveNewest" />
+    <Compile Include="obj/shaders/*.csz" />
+  </ItemGroup>
+
+  <Target Name="GenerateShaders" BeforeTargets="CDeltaSources" Condition="'$(MSBuildRestoreSessionId)' == '' And '@(HostTool)' != ''">
+    <MakeDir Directories="$(MSBuildProjectDirectory)/obj/shaders" />
+    <Exec Command="&quot;@(HostTool->'%(Path)')&quot; &gt; &quot;$(MSBuildProjectDirectory)/obj/shaders/Shaders.csz&quot;" />
+  </Target>
+
+</Project>
