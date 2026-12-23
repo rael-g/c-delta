@@ -159,7 +159,7 @@ call returned stays reachable through the raw layer, and the error set has no me
 | `ann.owned` pointer | the owner struct; `T?` when it is also `ann.optional` | as CΔ | the owner struct; `?T` when it is also `ann.optional` |
 | `ann.text` pointer | a `string` over the bytes up to the NUL, or of the length of its sequence, not validated (`string` is UTF-8 by convention); null gives `""`, or `null` as `string?` when `ann.optional` | a `string` decoded from UTF-8, invalid sequences replaced; null gives `""`, or `null` as `string?` when `ann.optional` | `[:0]const u8` over the bytes up to the NUL, or `[]const u8` of the length of its sequence; null gives `""`, or `null` as `?[:0]const u8` when `ann.optional` |
 | `ann.bool`, `ann.enum(type)`, `ann.flags(type)` | `bool`, that enum, that enum | as CΔ | `bool`, that enum, that packed struct |
-| `ann.typed` | `ref T`, the function generic over `T : unmanaged`; with `ann.optional`, a null pointer is `Unsafe.NullRef<T>()` | as CΔ | `*T`, the function taking `comptime T: type` first; `?*T` with `ann.optional` |
+| `ann.typed` | `ref T`, the function generic over `T : struct`; with `ann.optional`, a null pointer is `Unsafe.NullRef<T>()` | as CΔ, over `T : unmanaged` | `*T`, the function taking `comptime T: type` first; `?*T` with `ann.optional` |
 | other | the raw type, or a refusal when it is a pointer | as CΔ | as CΔ |
 
 ### Parameters
@@ -180,7 +180,7 @@ call returned stays reachable through the raw layer, and the error set has no me
 | a function pointer with `ann.context(scope: call)` on another parameter | a delegate parameter; the projection passes a static trampoline as the callback and the delegate's address, on the caller's frame, as the context; the context parameter leaves the signature | a delegate parameter; the projection passes an `[UnmanagedCallersOnly]` trampoline as the callback and a `GCHandle` of the delegate, freed when the call returns, as the context; the context parameter leaves the signature | `context: anytype` in the place of the context parameter and `comptime <callback>: fn (@TypeOf(context), ...) R` in the place of the function pointer; the projection passes a `callconv(.c)` trampoline made at compile time for that function and `context` as the context |
 | a struct whose type has `ann.tag(value)`, by `const` pointer | `in T`; the projection passes a copy whose `tag` field, the one named by the struct's own `ann.chain`, holds `value`; without `ann.chain` the declaration is refused as `ann.tag` | as CΔ | `*const T`, the rest as CΔ |
 | a struct that is not an owner, a table, a text or a sequence, by `const` pointer, with no `ann.optional` and no `ann.kept` | `in T`, its address passed, never null | as CΔ | `*const T` |
-| `ann.typed` | `ref T`, or `in T` for a `const` pointer, the function generic over `T : unmanaged`, the address passed | as CΔ | `*T`, or `*const T` for a `const` pointer, the function taking `comptime T: type` first |
+| `ann.typed` | `ref T`, or `in T` for a `const` pointer, the function generic over `T : struct`, the address passed | as CΔ, over `T : unmanaged` | `*T`, or `*const T` for a `const` pointer, the function taking `comptime T: type` first |
 | `ann.default(value)` on a parameter that has no projection | none: the parameter leaves the signature and the call passes `value` | as CΔ | as CΔ |
 
 The delegate of a callback is `public delegate R <Name>(...)`, named after the callback's typedef,
