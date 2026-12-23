@@ -1,0 +1,429 @@
+using Std;
+using System.Runtime.CompilerServices;
+using Probe;
+
+[Import("probe.h", IncludeDirs = ["native"], Only = ["pr_", "PR_"], Project = "Probe")]
+public static unsafe partial class Raw { }
+
+[Import("extra.h", IncludeDirs = ["native"], Only = ["ex_"], Project = "Extra")]
+public static unsafe partial class RawExtra { }
+
+struct Square : IShape
+{
+    public int Side;
+
+    public int Area() => Side * Side;
+
+    public Result<int, StatusError> Resize(int factor)
+    {
+        if (factor <= 0)
+        {
+            return StatusError.Bad;
+        }
+
+        return Side * Side * factor;
+    }
+
+    public int Describe(CString label) => label.AsSpan().Length;
+}
+
+struct PlainSquare : IShape
+{
+    public int Side;
+
+    public int Area() => Side * Side;
+
+    public Result<int, StatusError> Resize(int factor) => Side * Side * factor;
+}
+
+struct Sum : ISink
+{
+    public int Total;
+
+    public void Put(int value, bool urgent) => Total += urgent ? 2 * value : value;
+}
+
+struct FlushingSum : ISink
+{
+    public int Total;
+
+    public void Put(int value, bool urgent) => Total += value;
+
+    public int Flush() => Total + 1;
+}
+
+struct Reader : ISource
+{
+    public int Position;
+
+    public int Read() => ++Position;
+
+    public int Rewind()
+    {
+        Position = 0;
+        return 1;
+    }
+}
+
+struct Tally : ILogger
+{
+    public int Total;
+
+    public void Write(int value) => Total += value;
+}
+
+struct Ticker : INode
+{
+    public int Total;
+    public int Finished;
+
+    public int Update(ref NodeCtx ctx, int dt)
+    {
+        ctx.Tick += dt;
+        Total += dt;
+        return Total;
+    }
+
+    public void Finish() => Finished++;
+}
+
+static unsafe class Program
+{
+    private const int Success = 42;
+
+    static int Constants() =>
+        Api.Limit == 64 && Api.Mask == 4294967295u && Api.IoFail == -1 && Api.IsEven(4) && !Api.IsEven(3)
+            && Api.Mix(Color.Red, Color.Red) == Color.Red && Api.Mix(Color.Red, Color.Green) == Color.Blue
+            && Api.Allows(Access.Read | Access.Write, Access.Write) && !Api.Allows(Access.Read, Access.Write)
+            ? 0 : 1;
+
+    static int Owners()
+    {
+        Result<Box, StatusError> opened = Api.BoxOpen(5);
+        if (opened.IsError)
+        {
+            return 2;
+        }
+
+        Box box = opened.Value;
+        Result<Box, StatusError> other = Api.BoxOpen(3);
+        if (other.IsError || box.BoxValue() != 5 || box.BoxSum(other.Value) != 8 || box.BoxSum(null) != 5 || Api.BoxLive() != 2)
+        {
+            return 3;
+        }
+
+        other.Value.BoxTake();
+        if (box.Close().IsError || Api.BoxLive() != 0 || box.Handle != null || box.Close().IsError)
+        {
+            return 4;
+        }
+
+        Result<Box, StatusError> empty = Api.BoxOpen(0);
+        Result<Void, StatusError> gone = empty.Value.Close();
+        if (empty.IsError || !gone.IsError || gone.Error != StatusError.Gone)
+        {
+            return 5;
+        }
+
+        Result<Box, StatusError> rejected = Api.BoxOpen(-1);
+        if (!rejected.IsError || rejected.Error != StatusError.Bad || Api.BoxLive() != 0)
+        {
+            return 6;
+        }
+
+        using Counter counter = Api.CounterNew(10);
+        if (counter.CounterNext() != 10 || counter.CounterNext() != 11)
+        {
+            return 7;
+        }
+
+        Name? found = Api.NameFind(7);
+        if (!found.HasValue || found.Value.NameText() != "seven" || Api.NameFind(1).HasValue)
+        {
+            return 8;
+        }
+
+        found.Value.Dispose();
+        Raw.pr_ref held = Api.RefMake(9);
+        if (Api.RefLive() != 9)
+        {
+            return 9;
+        }
+
+        held.Dispose();
+        return Api.RefLive() == 0 ? 0 : 10;
+    }
+
+    static int Texts()
+    {
+        string? present = Api.Missing(true);
+        if (Api.Greeting() != "hi" || Api.Missing(false).HasValue || !present.HasValue || present.Value != "here")
+        {
+            return 11;
+        }
+
+        if (Api.TextLength("four") != 4 || Api.TextLength(null) != 0 || Api.TextBytes("ab") != 'a' + 'b')
+        {
+            return 12;
+        }
+
+        CString* names = stackalloc CString[2];
+        names[0] = "ab";
+        names[1] = "cd";
+        byte* storage = stackalloc byte[8];
+        nuint used = Api.JoinNames(new ReadOnlySpan<CString>(names, 2), new Span<byte>(storage, 8));
+        return used == 4 && storage[0] == 'a' && storage[3] == 'd' ? 0 : 13;
+    }
+
+    static int Sequences()
+    {
+        float* from = stackalloc float[2];
+        float* to = stackalloc float[2];
+        from[0] = 1.0f;
+        from[1] = 2.0f;
+        Api.Scale(new ReadOnlySpan<float>(from, 2), new Span<float>(to, 2), 3.0f);
+        if (to[0] != 3.0f || to[1] != 6.0f)
+        {
+            return 14;
+        }
+
+        byte* bytes = stackalloc byte[8];
+        Span<byte> produced = Api.Fill(new Span<byte>(bytes, 8));
+        if (produced.Length != 3 || produced[2] != 3)
+        {
+            return 15;
+        }
+
+        int* source = stackalloc int[5];
+        int* evens = stackalloc int[5];
+        for (int i = 0; i < 5; i++)
+        {
+            source[i] = i;
+        }
+
+        Span<int> split = Api.Split(new ReadOnlySpan<int>(source, 5), new Span<int>(evens, 5));
+        int bumped = 4;
+        Api.Bump(ref bumped);
+        Api.Divide(17, 5, out int quotient, out int remainder);
+        return split.Length == 3 && split[2] == 4 && bumped == 5 && quotient == 3 && remainder == 2 ? 0 : 16;
+    }
+
+    static int Statuses()
+    {
+        Result<Status, StatusError> more = Api.Step(0, out int first);
+        Result<Status, StatusError> ok = Api.Step(1, out int second);
+        Result<Status, StatusError> bad = Api.Step(-1, out int third);
+        if (more.IsError || more.Value != Status.More || first != 1 || ok.Value != Status.Ok || second != 2 || !bad.IsError || third != 0)
+        {
+            return 17;
+        }
+
+        Result<ProbeStatus, ProbeStatusError> again = Api.Io(1);
+        Result<ProbeStatus, ProbeStatusError> failed = Api.Io(2);
+        if (again.IsError || again.Value != ProbeStatus.IoAgain || !failed.IsError || failed.Error != ProbeStatusError.IoFail)
+        {
+            return 18;
+        }
+
+        return !Api.Check(1).IsError && Api.Check(-1).Error == StatusError.Gone ? 0 : 19;
+    }
+
+    static int Callbacks()
+    {
+        int visited = 0;
+        int count = Api.Each(10, value =>
+        {
+            visited += value;
+            return value < 3;
+        });
+        if (count != 4 || visited != 6)
+        {
+            return 20;
+        }
+
+        string said = "";
+        Api.Say(message => said = message);
+        int listed = 0;
+        Api.List(names =>
+        {
+            CString last = names[2];
+            listed = names.Length + last.AsSpan().Length;
+        });
+        float length = 0.0f;
+        Api.VisitVec((ref Vec vec) => length = vec.X + vec.Y);
+        return said == "hello" && listed == 6 && length == 7.0f ? 0 : 21;
+    }
+
+    static bool Labelled(in Item item)
+    {
+        string? label = Api.ItemLabel(in item);
+        return label.HasValue && label.Value == "filled";
+    }
+
+    static int Structs()
+    {
+        Item item = default;
+        Api.ItemFill(out item);
+        if (item.Color != Color.Blue || item.Access != Access.All || !item.Enabled() || item.Values().Length != 2 || item.Values()[1] != 20 || item.Slots[3] != 4)
+        {
+            return 22;
+        }
+
+        int* values = stackalloc int[1];
+        values[0] = 100;
+        Item changed = item.WithValues(new ReadOnlySpan<int>(values, 1)).WithEnabled(false);
+        if (Api.ItemTotal(in item) != 2 * 40 || Api.ItemTotal(in changed) != -2 * 110 || !Labelled(in item))
+        {
+            return 23;
+        }
+
+        Vec vec = default;
+        vec.X = 1.0f;
+        vec.Y = 2.0f;
+        Raw.pr_desc desc = default;
+        desc.size = 12;
+        desc.kind = Raw.pr_kind.PR_KIND_DESC;
+        if (Api.VecLength(in vec) != 3.0f || Api.DescSize(in desc) != 12)
+        {
+            return 24;
+        }
+
+        int weighed = 0x01020304;
+        if (Api.Weigh(in weighed) != 10 || Api.Weigh(in weighed, 1) != 4)
+        {
+            return 25;
+        }
+
+        ref int cell = ref Api.Slot<int>(1);
+        cell = 8;
+        if (Api.Slot<int>(1) != 8 || !Unsafe.IsNullRef(ref Api.Slot<int>(9)))
+        {
+            return 26;
+        }
+
+        if (Api.Default(2) != 6 || Api.Default(2, 5) != 10 || Api.Square(5) != 25)
+        {
+            return 27;
+        }
+
+        Stream stream = default;
+        Api.StreamOpen(out stream);
+        return stream.Advance(5) == 15 && stream.Position == 15 ? 0 : 28;
+    }
+
+    static int Enumerations()
+    {
+        Result<uint, StatusError> counted = Api.ColorsCount();
+        if (counted.IsError || counted.Value != 3)
+        {
+            return 29;
+        }
+
+        Raw.pr_color* colors = stackalloc Raw.pr_color[2];
+        Result<Span<Raw.pr_color>, StatusError> some = Api.Colors(new Span<Raw.pr_color>(colors, 2));
+        if (some.IsError || some.Value.Length != 2)
+        {
+            return 30;
+        }
+
+        int* primes = stackalloc int[8];
+        Span<int> listed = Api.PrimesList(new Span<int>(primes, 8));
+        return Api.PrimesListCount() == 4 && listed.Length == 4 && listed[3] == 7 ? 0 : 31;
+    }
+
+    static int Tables()
+    {
+        IShape native = Api.ShapeNative();
+        Result<int, StatusError> resized = native.Resize(3);
+        if (native.Area() != 6 || resized.Value != 18 || !native.Resize(0).IsError || native.Describe("ab") != 2 || Api.ShapeDrive(native) != 600 + 5000)
+        {
+            return 32;
+        }
+
+        Square square = default;
+        square.Side = 2;
+        PlainSquare plain = default;
+        plain.Side = 3;
+        if (Api.ShapeDrive(Interface<IShape>.Of(ref square)) != 400 + 5000 || Api.ShapeDrive(Interface<IShape>.Of(ref plain)) != 900)
+        {
+            return 33;
+        }
+
+        Holder holder = default;
+        Api.HolderMake(out holder);
+        if (holder.Tag != 6 || holder.Shape.Area() != 6)
+        {
+            return 34;
+        }
+
+        ISink sinkNative = SinkBridge.FromRaw(Raw.pr_sink_native(), Raw.pr_sink_native_context());
+        sinkNative.Put(3, true);
+        if (Api.SinkNativeSum() != 6 || sinkNative.Flush() != 6)
+        {
+            return 35;
+        }
+
+        Sum sum = default;
+        FlushingSum flushing = default;
+        if (Api.SinkRun(Interface<ISink>.Of(ref sum), 4) != -1 || sum.Total != 10 || Api.SinkRun(Interface<ISink>.Of(ref flushing), 4) != 7)
+        {
+            return 36;
+        }
+
+        ISource sourceNative = Api.SourceOpen();
+        if (sourceNative.Read() != 1 || sourceNative.Rewind() != 1)
+        {
+            return 37;
+        }
+
+        Reader reader = default;
+        if (Api.SourceDrain(Interface<ISource>.Of(ref reader)) != 1 + 2 + 100 + 1000)
+        {
+            return 38;
+        }
+
+        ILogger logger = Api.LoggerNative();
+        logger.Write(1);
+        Tally tally = default;
+        if (Api.LoggerDrive(logger) != 70 || Api.LoggerNativeSum() != 7 || Api.LoggerDrive(Interface<ILogger>.Of(ref tally)) != -1 || tally.Total != 6)
+        {
+            return 39;
+        }
+
+        Ticker ticker = default;
+        Node node = default;
+        node = node.WithUser(Interface<INode>.Of(ref ticker));
+        NodeCtx ctx = default;
+        return Api.NodeRun(in node, ref ctx) == 3 && ctx.Tick == 3 && ticker.Finished == 1 ? 0 : 40;
+    }
+
+    static int Namespaces()
+    {
+        Extra.PrVec vec = default;
+        vec.X = 3.0f;
+        vec.Y = 4.0f;
+        return Extra.Api.Norm(in vec) == 25.0f ? 0 : 41;
+    }
+
+    static int Shim()
+    {
+        ReadOnlySpan<int> primes = Raw.pr_primes;
+        return primes.Length == 4 && primes[2] == 5 ? 0 : 43;
+    }
+
+    static int Main()
+    {
+        int failed = Constants();
+        failed = failed != 0 ? failed : Owners();
+        failed = failed != 0 ? failed : Texts();
+        failed = failed != 0 ? failed : Sequences();
+        failed = failed != 0 ? failed : Statuses();
+        failed = failed != 0 ? failed : Callbacks();
+        failed = failed != 0 ? failed : Structs();
+        failed = failed != 0 ? failed : Enumerations();
+        failed = failed != 0 ? failed : Tables();
+        failed = failed != 0 ? failed : Namespaces();
+        failed = failed != 0 ? failed : Shim();
+        return failed != 0 ? failed : Success;
+    }
+}

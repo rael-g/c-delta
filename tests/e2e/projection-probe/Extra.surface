@@ -1,0 +1,9 @@
+class Api
+  Norm(in PrVec vec) -> float
+struct Pair
+  First -> PrVec
+  Second -> PrVec
+struct PrVec
+  X -> float
+  Y -> float
+skip ex_swap: raw pointer

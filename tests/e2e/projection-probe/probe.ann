@@ -1,0 +1,76 @@
+pr_status ann.status(type: pr_status, success: PR_OK)
+pr_access ann.flags(type: pr_access)
+pr_item.name ann.text
+pr_item.note ann.text ann.optional
+pr_item.values ann.sequence(count: value_count)
+pr_item.enabled ann.bool
+pr_item.secret ann.hidden
+pr_item.access ann.flags(type: pr_access)
+pr_box_open.out_box ann.out ann.owned(release: pr_box_close)
+pr_box_take.box ann.consumes
+pr_box_sum.second ann.optional
+pr_counter_new ann.owned(release: pr_counter_free)
+pr_name_find ann.owned(release: pr_name_free) ann.optional
+pr_name_text ann.text ann.borrowed(scope: owner, param: name)
+pr_ref ann.owner(value: value, release: release)
+pr_item_label ann.text ann.optional
+pr_item_fill.item ann.out
+pr_greeting ann.text
+pr_missing ann.text ann.optional
+pr_missing.present ann.bool
+pr_text_length.text ann.text ann.optional
+pr_text_bytes.bytes ann.text ann.sequence(count: length)
+pr_join_names.names ann.text(depth: 1) ann.sequence(count: count)
+pr_join_names.out ann.sequence(count: capacity)
+pr_is_even ann.bool
+pr_allows ann.bool
+pr_allows.access ann.flags(type: pr_access)
+pr_allows.wanted ann.flags(type: pr_access)
+pr_scale.source ann.sequence(count: count)
+pr_scale.target ann.sequence(count: count)
+pr_fill.data ann.sequence(count: length)
+pr_fill.length ann.inout
+pr_split.source ann.sequence(count: count)
+pr_split.evens ann.sequence(count: capacity, written: written)
+pr_split.written ann.out
+pr_bump.value ann.inout
+pr_divide.quotient ann.out
+pr_divide.remainder ann.out
+pr_step ann.status(type: pr_status, success: PR_OK, success: PR_MORE)
+pr_step.total ann.out
+pr_io ann.status(type: "PR_IO_", success: PR_IO_OK, success: PR_IO_AGAIN)
+pr_each.visit ann.stop(when: nonzero)
+pr_each.user ann.context(callback: visit, index: 1, scope: call)
+pr_log.0 ann.text
+pr_say.user ann.context(callback: log, index: 1, scope: call)
+pr_list.sink.2 ann.text(depth: 1) ann.sequence(count: 1) ann.borrowed(scope: call)
+pr_list.user ann.context(callback: sink, index: 0, scope: call)
+pr_visit_vec.user ann.context(callback: visit, index: 1, scope: call)
+pr_desc ann.chain(tag: kind, next: next) ann.tag(value: PR_KIND_DESC)
+pr_weigh.value ann.typed
+pr_weigh.size ann.default(value: 4)
+pr_slot ann.typed ann.optional
+pr_default.factor ann.default(value: 3)
+pr_colors ann.enumerate(count: count, items: colors, incomplete: PR_MORE)
+pr_primes_list ann.enumerate(count: count, items: primes)
+pr_shape ann.table(self: self, size: size)
+pr_shape.resize.area ann.out
+pr_shape.describe.label ann.text
+pr_shape.describe ann.optional
+pr_sink_table ann.table(context: context)
+pr_sink_table.put.urgent ann.bool
+pr_sink_table.flush ann.optional
+pr_sink_run.context ann.context(callback: table, index: 0, scope: call)
+pr_source_table ann.table(object: object)
+pr_source_table.rewind ann.optional
+pr_logger ann.table(context: ctx)
+pr_logger.ctx ann.context(callback: write, index: 0, scope: owner)
+pr_logger.flush ann.optional
+pr_holder_make.made ann.out
+pr_stream_open.stream ann.out
+pr_node.name ann.text
+pr_node.user ann.context(callback: update, callback: finish, index: 0, scope: owner)
+pr_node.finish ann.optional
+pr_node.update.ctx ann.inout
+pr_node_run.ctx ann.inout
+pr_keep.vec ann.kept(release: pr_keep, key: vec)

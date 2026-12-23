@@ -9,6 +9,7 @@ public enum ParamRole
     Sequence,
     Text,
     TextSequence,
+    TextArray,
     Count,
     Written,
     Callback,

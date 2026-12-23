@@ -1,0 +1,21 @@
+<Project>
+
+  <Import Project="../../../sdk/CDelta.Sdk/Sdk/Sdk.props" />
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <CDeltaTarget>x86_64-linux-gnu</CDeltaTarget>
+    <CToolchain>clang</CToolchain>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <CSource Include="native/probe.c" />
+    <CIncludeDir Include="native" />
+    <CAnnotations Include="probe.ann" />
+    <CProjection Include="Probe.projection" />
+    <CProjection Include="Extra.projection" />
+  </ItemGroup>
+
+  <Import Project="../../../sdk/CDelta.Sdk/Sdk/Sdk.targets" />
+
+</Project>

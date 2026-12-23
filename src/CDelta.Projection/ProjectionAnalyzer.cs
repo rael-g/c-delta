@@ -20,6 +20,7 @@ public static class ProjectionAnalyzer
     private const string SuccessNonNegative = "nonnegative";
     private const string ScopeCall = "call";
     private const string SlotSuffix = "Slot";
+    private const int TextPointerDepth = 1;
 
     public static ProjectionAnalysis Analyze(Module module, IReadOnlyList<ProjectionConstant> constants, ProjectionOptions options, string projectNamespace, IReadOnlyList<string> only)
     {
@@ -969,7 +970,7 @@ public static class ProjectionAnalyzer
                 {
                     case ParamRole.Callback or ParamRole.Context:
                         return "callback";
-                    case ParamRole.TextSequence:
+                    case ParamRole.TextSequence or ParamRole.TextArray:
                         return "text sequence";
                     case ParamRole.Sequence when item.Count < 0 || item.Written >= 0 || shape.Params[item.Count].Role != ParamRole.Count || module.Types[shape.Params[item.Count].Type.Index].Kind == TypeKind.Ptr:
                         return "sequence the caller fills";
@@ -1481,7 +1482,8 @@ public static class ProjectionAnalyzer
                     return ReasonRawPointer;
                 }
 
-                item.Role = set.Has("ann.text") ? ParamRole.TextSequence : ParamRole.Sequence;
+                bool textArray = set.Has("ann.text") && set.Integer("ann.text", "depth") == TextPointerDepth;
+                item.Role = textArray ? ParamRole.TextArray : set.Has("ann.text") ? ParamRole.TextSequence : ParamRole.Sequence;
                 item.Count = count;
                 item.Written = written;
                 ParamShape counter = shape.Params[count];
@@ -1494,7 +1496,7 @@ public static class ProjectionAnalyzer
                     shape.Params[written] = writtenParam;
                 }
 
-                return ElementRefusal(new TypeId(type.A), item.Role == ParamRole.TextSequence, true);
+                return textArray ? TextArrayRefusal(new TypeId(type.A)) : ElementRefusal(new TypeId(type.A), item.Role == ParamRole.TextSequence, true);
             }
 
             if (set.Has("ann.out") && type.Kind == TypeKind.Ptr)
@@ -1583,6 +1585,12 @@ public static class ProjectionAnalyzer
             }
 
             return null;
+        }
+
+        private string? TextArrayRefusal(TypeId element)
+        {
+            TypeNode node = module.Types[element.Index];
+            return node.Kind == TypeKind.Ptr && IsCharacter(module.Types[node.A].Kind) ? null : ReasonRawPointer;
         }
 
         private string? ElementRefusal(TypeId element, bool text, bool sequence = false)

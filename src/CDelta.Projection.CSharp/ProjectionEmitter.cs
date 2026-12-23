@@ -677,6 +677,11 @@ internal sealed partial class ProjectionEmitter(ProjectionAnalysis analysis, Pro
                     fixes.Add("fixed (byte* " + local + "Pin = " + local + "Bytes)");
                     args.Add(local + "Pin");
                     break;
+                case ParamRole.TextArray:
+                    visible.Add((item.ConstPointee ? "ReadOnlySpan<" : "Span<") + "CString> " + local);
+                    fixes.Add("fixed (CString* " + local + "Pin = " + local + ")");
+                    args.Add("(" + Raw(item.Type) + ")" + local + "Pin");
+                    break;
                 case ParamRole.Sequence:
                     string element = ElementOf(item.Type);
                     bool readOnly = item.ConstPointee;
@@ -820,6 +825,21 @@ internal sealed partial class ProjectionEmitter(ProjectionAnalysis analysis, Pro
             }
 
             body.Add("return " + ApiName + ".To" + error + "(" + MaskedStatus(statusType) + ");");
+        }
+        else if (mode != EnumerateMode.None)
+        {
+            string count = Local(shape, shape.Params[shape.EnumerateCount]) + "Raw";
+            returnType = mode == EnumerateMode.Count ? countType! : "Span<" + itemType + ">";
+            body.Add(call + ";");
+            body.Add("return " + (mode == EnumerateMode.Count ? count : Local(shape, shape.Params[shape.EnumerateItems]) + ".Slice(0, " + FromCount(countType!, count) + ")") + ";");
+        }
+        else if (producedExpression is not null)
+        {
+            returnType = producedType!;
+            body.Add(call + ";");
+            body.AddRange(afterCall);
+            body.AddRange(onSuccess);
+            body.Add("return " + producedExpression + ";");
         }
         else
         {
@@ -1122,7 +1142,7 @@ internal sealed partial class ProjectionEmitter(ProjectionAnalysis analysis, Pro
         string local = Local(shape, item);
         foreach (ParamShape sequence in shape.Params)
         {
-            if (sequence.Role is ParamRole.Sequence or ParamRole.TextSequence && sequence.Index != shape.EnumerateItems && (sequence.Count == item.Index || sequence.Written == item.Index))
+            if (sequence.Role is ParamRole.Sequence or ParamRole.TextSequence or ParamRole.TextArray && sequence.Index != shape.EnumerateItems && (sequence.Count == item.Index || sequence.Written == item.Index))
             {
                 string countType = _module.Types[item.Type.Index].Kind == TypeKind.Ptr ? Raw(PointeeOf(item.Type)) : Raw(item.Type);
                 string source = Local(shape, sequence) + (sequence.Role == ParamRole.TextSequence ? "Bytes" : string.Empty) + ".Length";
