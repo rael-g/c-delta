@@ -365,6 +365,10 @@ one with a pre-release part, such as `v0.2.0-rc.1`, is a pre-release. The workfl
    `Version` in `Directory.Build.props` stays `0.0.0` for development builds: `CDelta.Cli`,
    `CDelta.Sdk` and the official packages of `packages/`; `CDelta.Cli` carries `cdelta-editor`,
    published self-contained by `eng/publish-editor.sh`, in the `editor` directory beside `cdc`;
+
+   `CDelta.Cli` and `CDelta.Sdk` carry `libclang` for the four hosts, because a `Release` build
+   references the four; any other build references only the one of the machine that builds it
+   (`CDeltaHostOnly`), so local and CI packages are smaller and serve that host alone;
 3. the end to end case `release`, which installs the tool from those packages, checks that
    `cdelta-editor` is there self-contained beside `cdc` with the corelib documentation, that
    `cdc lsp` of the installed tool answers a completion request through it, and builds and runs a

@@ -42,6 +42,13 @@ if [[ -n "${CDELTA_PACKAGES:-}" || -n "${CDELTA_FULL:-}" ]]; then
     test "$("$cdc" cmake)" = "$package_root/lib/cmake/CDelta" || { echo "cdc cmake does not name the CMake package" >&2; exit 1; }
     test -f "$package_root/lib/cmake/CDelta/CDeltaConfig.cmake" || { echo "no CMake package in the package" >&2; exit 1; }
 
+    if [[ -n "${CDELTA_PACKAGES:-}" ]]; then
+        for host in linux-x64 linux-arm64 win-x64 osx-arm64; do
+            natives=("$package_root/runtimes/$host/native/"*clang*)
+            test -e "${natives[0]}" || { echo "no libclang for $host in the release package" >&2; exit 1; }
+        done
+    fi
+
     mkdir "$work/lsp"
     mkfifo "$work/lsp/in"
     "$cdc" lsp < "$work/lsp/in" > "$work/lsp/out" &
