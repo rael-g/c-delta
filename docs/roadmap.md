@@ -548,7 +548,8 @@ it.
 
 ### Projections
 
-The remaining steps of [kabic-migration.md](kabic-migration.md) up to KernelEngine.
+The remaining steps of [kabic-migration.md](kabic-migration.md) up to KernelEngine. It runs
+beside M10 instead of after it (D338).
 
 - The C# projection mode of `CDelta.Projection.CSharp` and `CDelta.Projection.Zig`.
 - The plugin protocol of projections (D167) and the version of the declaration layer of the IR

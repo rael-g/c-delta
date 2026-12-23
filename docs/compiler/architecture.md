@@ -81,7 +81,7 @@ These are invariants, checked by project references (a forbidden reference does 
 | `src/CDelta.Backend.C` | `net10.0` | IR to C11 and the export header |
 | `src/CDelta.Projection.CSharp` | `net10.0` | IR declarations to C# source: import stubs now; the CΔ projection, then the C# projection (D170) |
 | `src/CDelta.Projection` (M8) | `net10.0` | shared analyses of IR declarations for projections ([projection.md](projection.md)) |
-| `src/CDelta.Projection.Zig` (M12) | CΔ | IR declarations to idiomatic Zig bindings |
+| `src/CDelta.Projection.Zig` (D338) | `net10.0` | IR declarations to idiomatic Zig bindings |
 | `src/CDelta.Toolchain` | `net10.0` | C toolchain discovery and invocation, target triples |
 | `src/CDelta.Roslyn` | `net10.0`, NativeAOT | the library `cdelta-roslyn`: `Frontend.CSharp` and `Frontend.CSharp.Rules` behind the C API of [frontend-csharp.md](frontend-csharp.md) |
 | `src/CDelta.Precompiled` | `net10.0`, host runtime | the Roslyn assemblies compiled ahead of time, which a `cdc` built outside `Release` loads ([engineering.md](engineering.md#packages)) |
