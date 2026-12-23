@@ -1,0 +1,117 @@
+using System.Runtime.InteropServices;
+using Std;
+
+namespace Allocators;
+
+internal static unsafe class Clock
+{
+    private const long NanosecondsPerSecond = 1_000_000_000;
+
+#if OS_WINDOWS
+    [DllImport("kernel32")]
+    private static extern int QueryPerformanceCounter(long* count);
+
+    [DllImport("kernel32")]
+    private static extern int QueryPerformanceFrequency(long* frequency);
+
+    public static long Nanoseconds()
+    {
+        long count;
+        long frequency;
+        _ = QueryPerformanceCounter(&count);
+        _ = QueryPerformanceFrequency(&frequency);
+        return count / frequency * NanosecondsPerSecond
+            + count % frequency * NanosecondsPerSecond / frequency;
+    }
+#else
+    private const int Monotonic = 1;
+
+    private struct TimeSpecification
+    {
+        public nint Seconds;
+        public nint Nanoseconds;
+    }
+
+    [DllImport("c")]
+    private static extern int clock_gettime(int clock, TimeSpecification* time);
+
+    public static long Nanoseconds()
+    {
+        TimeSpecification time;
+        _ = clock_gettime(Monotonic, &time);
+        return time.Seconds * NanosecondsPerSecond + time.Nanoseconds;
+    }
+#endif
+}
+
+internal unsafe struct Memory
+{
+    private const long Kibibyte = 1024;
+
+    public long Peak;
+    public long Current;
+
+#if OS_WINDOWS
+    private struct Counters
+    {
+        public uint Size;
+        public uint PageFaultCount;
+        public nuint PeakWorkingSetSize;
+        public nuint WorkingSetSize;
+        public nuint QuotaPeakPagedPoolUsage;
+        public nuint QuotaPagedPoolUsage;
+        public nuint QuotaPeakNonPagedPoolUsage;
+        public nuint QuotaNonPagedPoolUsage;
+        public nuint PagefileUsage;
+        public nuint PeakPagefileUsage;
+    }
+
+    [DllImport("kernel32")]
+    private static extern void* GetCurrentProcess();
+
+    [DllImport("kernel32")]
+    private static extern int K32GetProcessMemoryInfo(void* process, Counters* counters, uint size);
+
+    public static Memory OfProcess()
+    {
+        Counters counters;
+        counters.Size = (uint)sizeof(Counters);
+        _ = K32GetProcessMemoryInfo(GetCurrentProcess(), &counters, counters.Size);
+        return new Memory
+        {
+            Peak = (long)counters.PeakWorkingSetSize / Kibibyte,
+            Current = (long)counters.WorkingSetSize / Kibibyte,
+        };
+    }
+#else
+    private const int StatusRoom = 8192;
+
+    public static Memory OfProcess()
+    {
+        byte* storage = stackalloc byte[StatusRoom];
+        var room = new Span<byte>(storage, StatusRoom);
+        using File status = File.OpenRead("/proc/self/status").Value;
+        int length = status.Read(room).Value;
+        ReadOnlySpan<byte> text = room.Slice(0, length);
+        return new Memory { Peak = Field(text, "VmHWM:"u8), Current = Field(text, "VmRSS:"u8) };
+    }
+
+    private static long Field(ReadOnlySpan<byte> text, ReadOnlySpan<byte> name)
+    {
+        int at = text.IndexOf(name) + name.Length;
+        while (text[at] == (byte)' ' || text[at] == (byte)'\t')
+        {
+            at++;
+        }
+
+        long value = 0;
+        while (text[at] >= (byte)'0' && text[at] <= (byte)'9')
+        {
+            value = value * 10 + (text[at] - (byte)'0');
+            at++;
+        }
+
+        return value;
+    }
+#endif
+}

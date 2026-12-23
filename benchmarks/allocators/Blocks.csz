@@ -1,0 +1,61 @@
+using Std;
+
+namespace Allocators;
+
+internal unsafe struct Blocks : IDisposable
+{
+    public const int Capacity = 400_000;
+
+    private readonly IAllocator _backing;
+    private readonly Span<byte> _starts;
+    private readonly Span<byte> _lengths;
+
+    public Blocks(IAllocator backing)
+    {
+        _backing = backing;
+        _starts = backing.Alloc(Capacity * (nuint)sizeof(nuint), (nuint)sizeof(nuint)).Value;
+        _lengths = backing.Alloc(Capacity * (nuint)sizeof(int), (nuint)sizeof(int)).Value;
+    }
+
+    public void Set(int index, Span<byte> block)
+    {
+        fixed (byte* start = block)
+        {
+            Starts()[index] = (nuint)start;
+        }
+
+        Lengths()[index] = block.Length;
+    }
+
+    public void Clear(int index)
+    {
+        Starts()[index] = 0;
+        Lengths()[index] = 0;
+    }
+
+    public bool Holds(int index) => Lengths()[index] != 0;
+
+    public Span<byte> Get(int index) => new Span<byte>((byte*)Starts()[index], Lengths()[index]);
+
+    public void Dispose()
+    {
+        _backing.Free(_starts);
+        _backing.Free(_lengths);
+    }
+
+    private Span<nuint> Starts()
+    {
+        fixed (byte* bytes = _starts)
+        {
+            return new Span<nuint>(bytes, Capacity);
+        }
+    }
+
+    private Span<int> Lengths()
+    {
+        fixed (byte* bytes = _lengths)
+        {
+            return new Span<int>(bytes, Capacity);
+        }
+    }
+}

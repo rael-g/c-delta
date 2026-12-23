@@ -1,0 +1,1389 @@
+namespace Std;
+
+internal unsafe struct GeneralPage
+{
+    public GeneralPage* Next;
+    public GeneralPage* Previous;
+    public GeneralPage* NextRetired;
+    public byte* Free;
+    public byte* Local;
+    public byte* Remote;
+    public byte* Start;
+    public void* Heap;
+    public nuint BlockSize;
+    public nuint RetireAt;
+    public int Class;
+    public int Used;
+    public int Capacity;
+    public int Reserved;
+    public bool Queued;
+    public bool Retiring;
+    public bool Offset;
+}
+
+internal unsafe struct GeneralSegment
+{
+    public GeneralSegment* Next;
+    public GeneralSegment* Previous;
+    public GeneralSegment* NextPartial;
+    public GeneralSegment* PreviousPartial;
+    public void* Heap;
+    public byte* MapStart;
+    public nuint MapLength;
+    public nuint Size;
+    public int Kind;
+    public int PageShift;
+    public int PageCount;
+    public int UsedPages;
+    public bool Partial;
+}
+
+/// <summary>
+/// A general purpose allocator over segments of 4 MiB that it takes from the operating system or
+/// from a region the program gives; it is for one thread, and <c>Dispose</c> gives every segment
+/// back.
+/// </summary>
+public unsafe struct GeneralAllocator : IAllocator, IDisposable
+{
+    private const int SegmentShift = 22;
+    private const nuint SegmentSize = (nuint)1 << SegmentShift;
+    private const nuint SegmentMask = SegmentSize - 1;
+    private const int SmallPageShift = 16;
+    private const int MediumPageShift = 19;
+    private const int LargePageShift = SegmentShift;
+    private const nuint SmallBlockMax = 8 * 1024;
+    private const nuint MediumBlockMax = 64 * 1024;
+    private const nuint LargeBlockMax = 1024 * 1024;
+    private const nuint AlignedByPlaceMax = MediumBlockMax;
+    private const int Small = 0;
+    private const int Medium = 1;
+    private const int Large = 2;
+    private const int Huge = 3;
+    private const int PagedKinds = 3;
+    private const nuint Word = 8;
+    private const int WordStepClasses = 8;
+    private const nuint WordStepMax = 64;
+    private const int WordStepShift = 6;
+    private const int ClassesPerDoublingShift = 2;
+    private const int ClassesPerDoubling = 1 << ClassesPerDoublingShift;
+    private const int ClassCount = 64;
+    private const int OwnSegment = -1;
+    private const nuint ExtendBytes = 4096;
+    private const nuint TableMax = 1024;
+    private const int TableSize = 129;
+    private const nuint RetireDelay = 2;
+    private const int SlotWordBits = 64;
+    private const int SlotWords = 8;
+
+    private GeneralPage*[] _queues = new GeneralPage*[ClassCount];
+    private GeneralPage*[] _direct = new GeneralPage*[TableSize];
+    private GeneralSegment*[] _partial = new GeneralSegment*[PagedKinds];
+    private GeneralSegment* _segments;
+    private GeneralSegment* _spare;
+    private GeneralPage* _retired;
+    private nuint _ticks;
+    private byte* _region;
+    private nuint _slotCount;
+    private ulong[] _slots = new ulong[SlotWords];
+    private bool _fromRegion;
+
+    /// <summary>Makes an allocator that takes its segments from the operating system.</summary>
+    public GeneralAllocator()
+    {
+        _segments = null;
+        _spare = null;
+        _retired = null;
+        _ticks = 0;
+        _region = null;
+        _slotCount = 0;
+        _fromRegion = false;
+    }
+
+    /// <summary>
+    /// Makes an allocator that takes its segments from the 4 MiB aligned blocks of 4 MiB inside
+    /// <c>region</c>, and nothing from the operating system.
+    /// </summary>
+    public GeneralAllocator(Span<byte> region)
+    {
+        _segments = null;
+        _spare = null;
+        _retired = null;
+        _ticks = 0;
+        nuint start = (nuint)Raw.Start(region);
+        nuint aligned = Raw.AlignUp(start, SegmentSize);
+        nuint end = start + (nuint)region.Length;
+        _region = (byte*)aligned;
+        _slotCount = aligned < end ? (end - aligned) >> SegmentShift : 0;
+        _fromRegion = true;
+    }
+
+    /// <summary>
+    /// Allocates <c>size</c> bytes aligned to <c>alignment</c>, or returns <c>OutOfMemory</c>.
+    /// </summary>
+    public Result<Span<byte>> Alloc(nuint size, nuint alignment)
+    {
+        Raw.RequirePowerOfTwo(alignment);
+        if (size == 0)
+        {
+            return default(Span<byte>);
+        }
+
+        if (size <= TableMax)
+        {
+            GeneralPage* page = _direct[(int)((size + Word - 1) / Word)];
+            if (page != null && page->Free != null && (page->BlockSize & (alignment - 1)) == 0)
+            {
+                return Raw.Bytes(Pop(page), size);
+            }
+        }
+
+        if (size > int.MaxValue || alignment > int.MaxValue)
+        {
+            return Fail(AllocError.OutOfMemory);
+        }
+
+        byte* data = Take(size, alignment);
+        if (data == null)
+        {
+            return Fail(AllocError.OutOfMemory);
+        }
+
+        return Raw.Bytes(data, size);
+    }
+
+    /// <summary>
+    /// Returns <c>memory</c> resized to <c>size</c> bytes at <c>alignment</c>, keeping its contents
+    /// up to the smaller length and keeping the block when the new size fits it, or returns
+    /// <c>OutOfMemory</c>.
+    /// </summary>
+    public Result<Span<byte>> Resize(Span<byte> memory, nuint size, nuint alignment)
+    {
+        Raw.RequirePowerOfTwo(alignment);
+        if (memory.Length == 0)
+        {
+            return Alloc(size, alignment);
+        }
+
+        if (size == 0)
+        {
+            Free(memory);
+            return default(Span<byte>);
+        }
+
+        if (size > int.MaxValue || alignment > int.MaxValue)
+        {
+            return Fail(AllocError.OutOfMemory);
+        }
+
+        byte* data = Raw.Start(memory);
+        if (KeepsBlock(data, (nuint)memory.Length, size, alignment))
+        {
+            return Raw.Bytes(data, size);
+        }
+
+        if (!Alloc(size, alignment).TryGet(out Span<byte> grown, out Error error))
+        {
+            return error;
+        }
+
+        int kept = memory.Length < grown.Length ? memory.Length : grown.Length;
+        Mem.Copy<byte>(memory.Slice(0, kept), grown);
+        Free(memory);
+        return grown;
+    }
+
+    /// <summary>
+    /// Frees <c>memory</c>, which must be exactly the span <c>Alloc</c> or <c>Resize</c> returned;
+    /// safe builds panic on a length the block does not have.
+    /// </summary>
+    public void Free(ReadOnlySpan<byte> memory)
+    {
+        if (memory.Length == 0)
+        {
+            return;
+        }
+
+        byte* data = Raw.Start(memory);
+        nuint length = (nuint)memory.Length;
+        GeneralSegment* segment = SegmentOf(data);
+        if (length > LargeBlockMax || segment->Kind == Huge)
+        {
+            if (Builtin.SafetyChecks && (segment->Kind != Huge || segment->Size != length))
+            {
+                throw Panic("free of a different size"u8);
+            }
+
+            FreeSegment(segment);
+            return;
+        }
+
+        GeneralPage* page = PageOf(segment, data);
+        byte* block = BlockOf(page, data);
+        if (Builtin.SafetyChecks)
+        {
+            CheckLength(page, block, data, length);
+        }
+
+        *(byte**)block = page->Local;
+        page->Local = block;
+        page->Used--;
+        if (page->Used == 0)
+        {
+            Retire(page);
+        }
+        else if (!page->Queued)
+        {
+            Requeue(page);
+        }
+    }
+
+    /// <summary>
+    /// Gives every segment back to the operating system or to the region, so every block it gave is
+    /// gone; the allocator is ready for more.
+    /// </summary>
+    public void Dispose()
+    {
+        GeneralSegment* segment = _segments;
+        while (segment != null)
+        {
+            GeneralSegment* next = segment->Next;
+            if (!_fromRegion)
+            {
+                Unmap(segment->MapStart, segment->MapLength);
+            }
+
+            segment = next;
+        }
+
+        for (int i = 0; i < ClassCount; i++)
+        {
+            _queues[i] = null;
+        }
+
+        for (int i = 0; i < TableSize; i++)
+        {
+            _direct[i] = null;
+        }
+
+        for (int i = 0; i < PagedKinds; i++)
+        {
+            _partial[i] = null;
+        }
+
+        for (int i = 0; i < SlotWords; i++)
+        {
+            _slots[i] = 0;
+        }
+
+        _segments = null;
+        _spare = null;
+        _retired = null;
+        _ticks = 0;
+    }
+
+    internal int SegmentCount()
+    {
+        int count = 0;
+        for (GeneralSegment* segment = _segments; segment != null; segment = segment->Next)
+        {
+            count++;
+        }
+
+        return count;
+    }
+
+    internal static nuint BlockSizeOf(nuint size) => SizeOfClass(ClassOf(size));
+
+    private static int Log2(nuint value)
+    {
+        int log = 0;
+        for (int step = 16; step > 0; step >>= 1)
+        {
+            if (value >> step != 0)
+            {
+                value >>= step;
+                log += step;
+            }
+        }
+
+        return log;
+    }
+
+    private static int ClassOf(nuint size)
+    {
+        if (size <= WordStepMax)
+        {
+            return (int)((size + Word - 1) / Word) - 1;
+        }
+
+        nuint last = size - 1;
+        int log = Log2(last);
+        int step = (int)(last >> (log - ClassesPerDoublingShift)) & (ClassesPerDoubling - 1);
+        return WordStepClasses + (log - WordStepShift) * ClassesPerDoubling + step;
+    }
+
+    private static nuint SizeOfClass(int sizeClass)
+    {
+        if (sizeClass < WordStepClasses)
+        {
+            return (nuint)(sizeClass + 1) * Word;
+        }
+
+        int above = sizeClass - WordStepClasses;
+        int log = WordStepShift + above / ClassesPerDoubling;
+        nuint step = (nuint)(above % ClassesPerDoubling + 1);
+        return ((nuint)1 << log) + (step << (log - ClassesPerDoublingShift));
+    }
+
+    private static int ClassFor(nuint size, nuint alignment)
+    {
+        if (size > LargeBlockMax)
+        {
+            return OwnSegment;
+        }
+
+        int sizeClass = ClassOf(size);
+        nuint blockSize = SizeOfClass(sizeClass);
+        if (alignment <= Word
+            || blockSize <= AlignedByPlaceMax && (blockSize & (alignment - 1)) == 0)
+        {
+            return sizeClass;
+        }
+
+        if (alignment > LargeBlockMax || size + alignment - Word > LargeBlockMax)
+        {
+            return OwnSegment;
+        }
+
+        return ClassOf(size + alignment - Word);
+    }
+
+    private static int KindOf(nuint blockSize)
+    {
+        if (blockSize <= SmallBlockMax)
+        {
+            return Small;
+        }
+
+        return blockSize <= MediumBlockMax ? Medium : Large;
+    }
+
+    private static GeneralSegment* SegmentOf(void* address) =>
+        (GeneralSegment*)(((nuint)address - 1) & ~SegmentMask);
+
+    private static GeneralPage* PagesOf(GeneralSegment* segment) => (GeneralPage*)(segment + 1);
+
+    private static GeneralPage* PageOf(GeneralSegment* segment, byte* data) =>
+        PagesOf(segment) + (int)(((nuint)data - (nuint)segment) >> segment->PageShift);
+
+    private static byte* BlockOf(GeneralPage* page, byte* data)
+    {
+        if (!page->Offset)
+        {
+            return data;
+        }
+
+        nuint from = (nuint)data - (nuint)page->Start;
+        return page->Start + from / page->BlockSize * page->BlockSize;
+    }
+
+    private static void CheckLength(GeneralPage* page, byte* block, byte* data, nuint length)
+    {
+        if (ClassOf(length) != page->Class && !(page->Offset
+            && data + length <= block + page->BlockSize))
+        {
+            throw Panic("free of a different size"u8);
+        }
+    }
+
+    private static byte* Pop(GeneralPage* page)
+    {
+        byte* block = page->Free;
+        page->Free = *(byte**)block;
+        page->Used++;
+        return block;
+    }
+
+    private byte* Take(nuint size, nuint alignment)
+    {
+        int sizeClass = ClassFor(size, alignment);
+        if (sizeClass == OwnSegment)
+        {
+            return TakeSegment(size, alignment);
+        }
+
+        GeneralPage* page = PageWithFree(sizeClass);
+        if (page == null)
+        {
+            return null;
+        }
+
+        byte* block = Pop(page);
+        byte* data = (byte*)Raw.AlignUp((nuint)block, alignment);
+        if (data != block || sizeClass != ClassOf(size))
+        {
+            page->Offset = true;
+        }
+
+        return data;
+    }
+
+    private GeneralPage* PageWithFree(int sizeClass)
+    {
+        GeneralPage* page = _queues[sizeClass];
+        if (page != null && page->Free != null)
+        {
+            return page;
+        }
+
+        Tick();
+        page = _queues[sizeClass];
+        while (page != null)
+        {
+            if (page->Free == null)
+            {
+                Collect(page);
+            }
+
+            if (page->Free == null && page->Capacity < page->Reserved)
+            {
+                Extend(page);
+            }
+
+            if (page->Free != null)
+            {
+                return page;
+            }
+
+            Unqueue(page);
+            page = _queues[sizeClass];
+        }
+
+        page = NewPage(sizeClass);
+        if (page != null)
+        {
+            Extend(page);
+        }
+
+        return page;
+    }
+
+    private static void Collect(GeneralPage* page)
+    {
+        page->Free = page->Local;
+        page->Local = null;
+        if (page->Free == null)
+        {
+            page->Free = page->Remote;
+            page->Remote = null;
+        }
+    }
+
+    private static void Extend(GeneralPage* page)
+    {
+        nuint blockSize = page->BlockSize;
+        int count = blockSize >= ExtendBytes ? 1 : (int)(ExtendBytes / blockSize);
+        if (count > page->Reserved - page->Capacity)
+        {
+            count = page->Reserved - page->Capacity;
+        }
+
+        byte* first = page->Start + (nuint)page->Capacity * blockSize;
+        byte* last = first + (nuint)(count - 1) * blockSize;
+        for (byte* block = first; block < last; block = block + blockSize)
+        {
+            *(byte**)block = block + blockSize;
+        }
+
+        *(byte**)last = page->Free;
+        page->Free = first;
+        page->Capacity += count;
+    }
+
+    private void SetHead(int sizeClass, GeneralPage* page)
+    {
+        _queues[sizeClass] = page;
+        nuint blockSize = SizeOfClass(sizeClass);
+        if (blockSize > TableMax)
+        {
+            return;
+        }
+
+        int first = sizeClass == 0 ? 1 : (int)(SizeOfClass(sizeClass - 1) / Word) + 1;
+        int end = (int)(blockSize / Word);
+        for (int i = first; i <= end; i++)
+        {
+            _direct[i] = page;
+        }
+    }
+
+    private void Requeue(GeneralPage* page)
+    {
+        GeneralPage* head = _queues[page->Class];
+        page->Queued = true;
+        if (head == null)
+        {
+            page->Next = null;
+            page->Previous = null;
+            SetHead(page->Class, page);
+            return;
+        }
+
+        page->Previous = head;
+        page->Next = head->Next;
+        if (head->Next != null)
+        {
+            head->Next->Previous = page;
+        }
+
+        head->Next = page;
+    }
+
+    private void Unqueue(GeneralPage* page)
+    {
+        if (page->Next != null)
+        {
+            page->Next->Previous = page->Previous;
+        }
+
+        if (page->Previous != null)
+        {
+            page->Previous->Next = page->Next;
+        }
+        else
+        {
+            SetHead(page->Class, page->Next);
+        }
+
+        page->Next = null;
+        page->Previous = null;
+        page->Queued = false;
+    }
+
+    private void Retire(GeneralPage* page)
+    {
+        if (!page->Queued)
+        {
+            Requeue(page);
+        }
+
+        if (!page->Retiring)
+        {
+            page->Retiring = true;
+            page->NextRetired = _retired;
+            _retired = page;
+        }
+
+        page->RetireAt = _ticks + 1 + RetireDelay;
+        Tick();
+    }
+
+    private void Tick()
+    {
+        _ticks++;
+        GeneralPage* kept = null;
+        GeneralPage* page = _retired;
+        while (page != null)
+        {
+            GeneralPage* next = page->NextRetired;
+            if (page->Used == 0 && _ticks < page->RetireAt)
+            {
+                page->NextRetired = kept;
+                kept = page;
+            }
+            else
+            {
+                page->Retiring = false;
+                if (page->Used == 0)
+                {
+                    GiveBack(page);
+                }
+            }
+
+            page = next;
+        }
+
+        _retired = kept;
+    }
+
+    private bool Reclaim()
+    {
+        bool reclaimed = false;
+        GeneralPage* page = _retired;
+        _retired = null;
+        while (page != null)
+        {
+            GeneralPage* next = page->NextRetired;
+            page->Retiring = false;
+            if (page->Used == 0)
+            {
+                GiveBack(page);
+                reclaimed = true;
+            }
+
+            page = next;
+        }
+
+        if (_spare != null)
+        {
+            FreeSegment(_spare);
+            _spare = null;
+            reclaimed = true;
+        }
+
+        return reclaimed;
+    }
+
+    private void GiveBack(GeneralPage* page)
+    {
+        Unqueue(page);
+        GeneralSegment* segment = SegmentOf(page);
+        segment->UsedPages--;
+        if (!_fromRegion && (segment->UsedPages > 0 || _spare == null))
+        {
+            Release(segment, page);
+        }
+
+        page->BlockSize = 0;
+        if (segment->UsedPages > 0)
+        {
+            if (!segment->Partial)
+            {
+                JoinPartial(segment);
+            }
+
+            return;
+        }
+
+        if (segment->Partial)
+        {
+            LeavePartial(segment);
+        }
+
+        if (_spare == null)
+        {
+            _spare = segment;
+            return;
+        }
+
+        FreeSegment(segment);
+    }
+
+    private static void Release(GeneralSegment* segment, GeneralPage* page)
+    {
+#if !OS_FREESTANDING
+        nuint osPage = PageAllocator.PageSize();
+        nuint first = Raw.AlignUp((nuint)page->Start, osPage);
+        nuint end =
+            Raw.AlignUp((nuint)page->Start + (nuint)page->Capacity * page->BlockSize, osPage);
+        if (end > first)
+        {
+            PageAllocator.Discard((byte*)first, end - first);
+        }
+#endif
+    }
+
+    private GeneralPage* NewPage(int sizeClass)
+    {
+        nuint blockSize = SizeOfClass(sizeClass);
+        int kind = KindOf(blockSize);
+        GeneralSegment* segment = _partial[kind] != null ? _partial[kind] : NewSegment(kind);
+        if (segment == null && Reclaim())
+        {
+            segment = _partial[kind] != null ? _partial[kind] : NewSegment(kind);
+        }
+
+        if (segment == null)
+        {
+            return null;
+        }
+
+        if (!segment->Partial)
+        {
+            JoinPartial(segment);
+        }
+
+        GeneralPage* pages = PagesOf(segment);
+        int index = 0;
+        while (pages[index].BlockSize != 0)
+        {
+            index++;
+        }
+
+        segment->UsedPages++;
+        if (segment->UsedPages == segment->PageCount)
+        {
+            LeavePartial(segment);
+        }
+
+        byte* pageStart = (byte*)segment + ((nuint)index << segment->PageShift);
+        byte* end = pageStart + ((nuint)1 << segment->PageShift);
+        byte* start = index == 0 ? (byte*)(pages + segment->PageCount) : pageStart;
+        nuint alignment = blockSize <= AlignedByPlaceMax ? blockSize & (~blockSize + 1) : Word;
+        start = (byte*)Raw.AlignUp((nuint)start, alignment);
+
+        GeneralPage* page = pages + index;
+        page->Free = null;
+        page->Local = null;
+        page->Remote = null;
+        page->NextRetired = null;
+        page->Next = null;
+        page->Previous = null;
+        page->Start = start;
+        page->Heap = Unsafe.AsPointer(ref this);
+        page->BlockSize = blockSize;
+        page->RetireAt = 0;
+        page->Class = sizeClass;
+        page->Used = 0;
+        page->Capacity = 0;
+        page->Reserved = (int)(((nuint)end - (nuint)start) / blockSize);
+        page->Retiring = false;
+        page->Offset = false;
+        Requeue(page);
+        return page;
+    }
+
+    private GeneralSegment* NewSegment(int kind)
+    {
+        GeneralSegment* segment = _spare;
+        if (segment != null)
+        {
+            _spare = null;
+        }
+        else
+        {
+            byte* memory = TakeMemory(SegmentSize);
+            if (memory == null)
+            {
+                return null;
+            }
+
+            segment = (GeneralSegment*)memory;
+            segment->MapStart = memory;
+            segment->MapLength = SegmentSize;
+            Join(segment);
+        }
+
+        int shift = kind == Small ? SmallPageShift : kind == Medium
+            ? MediumPageShift : LargePageShift;
+        segment->NextPartial = null;
+        segment->PreviousPartial = null;
+        segment->Heap = Unsafe.AsPointer(ref this);
+        segment->Size = 0;
+        segment->Kind = kind;
+        segment->PageShift = shift;
+        segment->PageCount = (int)(SegmentSize >> shift);
+        segment->UsedPages = 0;
+        segment->Partial = false;
+        GeneralPage* pages = PagesOf(segment);
+        for (int i = 0; i < segment->PageCount; i++)
+        {
+            pages[i].BlockSize = 0;
+        }
+
+        return segment;
+    }
+
+    private void Join(GeneralSegment* segment)
+    {
+        segment->Previous = null;
+        segment->Next = _segments;
+        if (_segments != null)
+        {
+            _segments->Previous = segment;
+        }
+
+        _segments = segment;
+    }
+
+    private void Leave(GeneralSegment* segment)
+    {
+        if (segment->Previous != null)
+        {
+            segment->Previous->Next = segment->Next;
+        }
+        else
+        {
+            _segments = segment->Next;
+        }
+
+        if (segment->Next != null)
+        {
+            segment->Next->Previous = segment->Previous;
+        }
+    }
+
+    private void JoinPartial(GeneralSegment* segment)
+    {
+        GeneralSegment* head = _partial[segment->Kind];
+        segment->PreviousPartial = null;
+        segment->NextPartial = head;
+        if (head != null)
+        {
+            head->PreviousPartial = segment;
+        }
+
+        _partial[segment->Kind] = segment;
+        segment->Partial = true;
+    }
+
+    private void LeavePartial(GeneralSegment* segment)
+    {
+        if (segment->PreviousPartial != null)
+        {
+            segment->PreviousPartial->NextPartial = segment->NextPartial;
+        }
+        else
+        {
+            _partial[segment->Kind] = segment->NextPartial;
+        }
+
+        if (segment->NextPartial != null)
+        {
+            segment->NextPartial->PreviousPartial = segment->PreviousPartial;
+        }
+
+        segment->Partial = false;
+    }
+
+    private byte* TakeSegment(nuint size, nuint alignment)
+    {
+        nuint header = (nuint)sizeof(GeneralSegment);
+        nuint offset = alignment <= SegmentSize
+            ? Raw.AlignUp(header, alignment) : SegmentSize + alignment;
+        nuint length = RoundToSource(offset + size);
+        byte* memory = TakeMemory(length);
+        if (memory == null && Reclaim())
+        {
+            memory = TakeMemory(length);
+        }
+
+        if (memory == null)
+        {
+            return null;
+        }
+
+        byte* data = (byte*)Raw.AlignUp((nuint)memory + (alignment <= SegmentSize
+            ? offset : SegmentSize), alignment);
+        GeneralSegment* segment = SegmentOf(data);
+        segment->MapStart = memory;
+        segment->MapLength = length;
+        segment->Heap = Unsafe.AsPointer(ref this);
+        segment->Size = size;
+        segment->Kind = Huge;
+        segment->Partial = false;
+        Join(segment);
+        return data;
+    }
+
+    private void FreeSegment(GeneralSegment* segment)
+    {
+        Leave(segment);
+        if (_fromRegion)
+        {
+            MarkSlots(SlotOf(segment->MapStart), segment->MapLength >> SegmentShift, false);
+        }
+        else
+        {
+            Unmap(segment->MapStart, segment->MapLength);
+        }
+    }
+
+    private nuint RoundToSource(nuint length)
+    {
+        if (_fromRegion)
+        {
+            return Raw.AlignUp(length, SegmentSize);
+        }
+
+#if OS_FREESTANDING
+        return length;
+#else
+        return Raw.AlignUp(length, PageAllocator.PageSize());
+#endif
+    }
+
+    private byte* TakeMemory(nuint length)
+    {
+        if (!_fromRegion)
+        {
+#if OS_FREESTANDING
+            return null;
+#else
+            return PageAllocator.Map(length, SegmentSize);
+#endif
+        }
+
+        nuint count = length >> SegmentShift;
+        nuint run = 0;
+        for (nuint slot = 0; slot < _slotCount; slot++)
+        {
+            run = SlotTaken(slot) ? 0 : run + 1;
+            if (run == count)
+            {
+                nuint first = slot + 1 - count;
+                MarkSlots(first, count, true);
+                return _region + (first << SegmentShift);
+            }
+        }
+
+        return null;
+    }
+
+    private static void Unmap(byte* start, nuint length)
+    {
+#if !OS_FREESTANDING
+        PageAllocator.Unmap(start, length);
+#endif
+    }
+
+    private nuint SlotOf(byte* memory) => ((nuint)memory - (nuint)_region) >> SegmentShift;
+
+    private bool SlotTaken(nuint slot) =>
+        (_slots[(int)(slot / SlotWordBits)] & (1UL << (int)(slot % SlotWordBits))) != 0;
+
+    private void MarkSlots(nuint first, nuint count, bool taken)
+    {
+        for (nuint slot = first; slot < first + count; slot++)
+        {
+            ulong bit = 1UL << (int)(slot % SlotWordBits);
+            if (taken)
+            {
+                _slots[(int)(slot / SlotWordBits)] |= bit;
+            }
+            else
+            {
+                _slots[(int)(slot / SlotWordBits)] &= ~bit;
+            }
+        }
+    }
+
+    private bool KeepsBlock(byte* data, nuint length, nuint size, nuint alignment)
+    {
+        GeneralSegment* segment = SegmentOf(data);
+        if (segment->Kind == Huge)
+        {
+            if (Builtin.SafetyChecks && segment->Size != length)
+            {
+                throw Panic("free of a different size"u8);
+            }
+
+            return ((nuint)data & (alignment - 1)) == 0 && ClassFor(size, alignment) == OwnSegment
+                && ResizesSegment(segment, data, size);
+        }
+
+        GeneralPage* page = PageOf(segment, data);
+        byte* block = BlockOf(page, data);
+        if (Builtin.SafetyChecks)
+        {
+            CheckLength(page, block, data, length);
+        }
+
+        if (((nuint)data & (alignment - 1)) != 0 || ClassFor(size, alignment) != page->Class
+            || data + size > block + page->BlockSize)
+        {
+            return false;
+        }
+
+        if (ClassOf(size) != page->Class)
+        {
+            page->Offset = true;
+        }
+
+        return true;
+    }
+
+    private bool ResizesSegment(GeneralSegment* segment, byte* data, nuint size)
+    {
+        nuint length = RoundToSource((nuint)data - (nuint)segment->MapStart + size);
+        if (length != segment->MapLength
+            && !ResizesMemory(segment->MapStart, segment->MapLength, length))
+        {
+            return false;
+        }
+
+        segment->MapLength = length;
+        segment->Size = size;
+        return true;
+    }
+
+    private bool ResizesMemory(byte* start, nuint from, nuint to)
+    {
+        if (!_fromRegion)
+        {
+#if OS_FREESTANDING
+            return false;
+#else
+            return PageAllocator.TryResize(start, from, to);
+#endif
+        }
+
+        nuint first = SlotOf(start);
+        nuint held = from >> SegmentShift;
+        nuint wanted = to >> SegmentShift;
+        if (wanted < held)
+        {
+            MarkSlots(first + wanted, held - wanted, false);
+            return true;
+        }
+
+        if (first + wanted > _slotCount)
+        {
+            return false;
+        }
+
+        for (nuint slot = first + held; slot < first + wanted; slot++)
+        {
+            if (SlotTaken(slot))
+            {
+                return false;
+            }
+        }
+
+        MarkSlots(first + held, wanted - held, true);
+        return true;
+    }
+}
+
+static unsafe class GeneralAllocatorTests
+{
+    private const nuint RegionSize = 24 * 1024 * 1024;
+    private const nuint Segment = 4 * 1024 * 1024;
+    private const nuint Megabyte = 1024 * 1024;
+    private const int ClassSizes = 64;
+    private const int PatternStep = 7;
+
+    private static Span<byte> Region() => Testing.Allocator().Alloc(RegionSize, Segment).Value;
+
+    private static void Pattern(Span<byte> block)
+    {
+        for (int i = 0; i < block.Length; i += PatternStep)
+        {
+            block[i] = unchecked((byte)i);
+        }
+    }
+
+    private static Result Patterned(Span<byte> block, int length)
+    {
+        for (int i = 0; i < length; i += PatternStep)
+        {
+            Assert.Equal(unchecked((byte)i), block[i]).Try();
+        }
+
+        return default;
+    }
+
+    private static nuint ClassSize(int index)
+    {
+        nuint size = 0;
+        for (int i = 0; i <= index; i++)
+        {
+            size = GeneralAllocator.BlockSizeOf(size + 1);
+        }
+
+        return size;
+    }
+
+    [Test]
+    static Result GeneralAllocatorHasEightWordStepsThenFourPerPowerOfTwo()
+    {
+        for (int i = 0; i < 8; i++)
+        {
+            Assert.Equal((nuint)(i + 1) * 8, ClassSize(i)).Try();
+        }
+
+        Assert.Equal((nuint)80, ClassSize(8)).Try();
+        Assert.Equal((nuint)96, ClassSize(9)).Try();
+        Assert.Equal((nuint)112, ClassSize(10)).Try();
+        Assert.Equal((nuint)128, ClassSize(11)).Try();
+        Assert.Equal((nuint)160, ClassSize(12)).Try();
+        return Assert.Equal(Megabyte, ClassSize(ClassSizes - 1));
+    }
+
+    [Test]
+    static Result GeneralAllocatorServesBothSidesOfEveryClassBoundary()
+    {
+        var general = new GeneralAllocator();
+        IAllocator allocator = Interface<IAllocator>.Of(ref general);
+        nuint size = 0;
+        for (int i = 0; i < ClassSizes; i++)
+        {
+            size = GeneralAllocator.BlockSizeOf(size + 1);
+            for (nuint asked = size - 1; asked <= size + 1; asked++)
+            {
+                Span<byte> first = Assert.Ok(allocator.Alloc(asked, 8)).Try();
+                Span<byte> second = Assert.Ok(allocator.Alloc(asked, 8)).Try();
+                Assert.Equal((int)asked, first.Length).Try();
+                Assert.Equal(0, (int)((nuint)Raw.Start(first) % 8)).Try();
+                Assert.True(Raw.Start(second) >= Raw.Start(first) + asked
+                    || Raw.Start(first) >= Raw.Start(second) + asked).Try();
+                first[0] = 1;
+                first[first.Length - 1] = 2;
+                second[0] = 3;
+                second[second.Length - 1] = 4;
+                allocator.Free(first);
+                allocator.Free(second);
+            }
+        }
+
+        general.Dispose();
+        return default;
+    }
+
+    [Test]
+    static Result GeneralAllocatorHonorsEveryAlignment()
+    {
+        var general = new GeneralAllocator();
+        IAllocator allocator = Interface<IAllocator>.Of(ref general);
+        Span<nuint> sizes = [1, 24, 70, 100, 1100, 9000, 70000, Megabyte, Megabyte + 1];
+        for (nuint alignment = 1; alignment <= 2 * Segment; alignment *= 2)
+        {
+            for (int i = 0; i < sizes.Length; i++)
+            {
+                Span<byte> first = Assert.Ok(allocator.Alloc(sizes[i], alignment)).Try();
+                Span<byte> second = Assert.Ok(allocator.Alloc(sizes[i], alignment)).Try();
+                Assert.Equal((nuint)0, (nuint)Raw.Start(first) % alignment).Try();
+                Assert.Equal((nuint)0, (nuint)Raw.Start(second) % alignment).Try();
+                Pattern(first);
+                Pattern(second);
+                Patterned(first, first.Length).Try();
+                allocator.Free(first);
+                allocator.Free(second);
+            }
+        }
+
+        general.Dispose();
+        return default;
+    }
+
+    [Test]
+    static Result GeneralAllocatorResizeKeepsTheBlockOfTheSameClass()
+    {
+        var general = new GeneralAllocator();
+        IAllocator allocator = Interface<IAllocator>.Of(ref general);
+        Span<byte> block = Assert.Ok(allocator.Alloc(130, 8)).Try();
+        Pattern(block);
+        byte* start = Raw.Start(block);
+        Span<byte> grown = Assert.Ok(allocator.Resize(block, 160, 8)).Try();
+        Assert.True(Raw.Start(grown) == start).Try();
+        Span<byte> shrunk = Assert.Ok(allocator.Resize(grown, 129, 8)).Try();
+        Assert.True(Raw.Start(shrunk) == start).Try();
+        Span<byte> moved = Assert.Ok(allocator.Resize(shrunk, 161, 8)).Try();
+        Assert.True(Raw.Start(moved) != start).Try();
+        Patterned(moved, 129).Try();
+        Span<byte> smaller = Assert.Ok(allocator.Resize(moved, 40, 8)).Try();
+        Assert.Equal(40, smaller.Length).Try();
+        Patterned(smaller, 40).Try();
+        allocator.Free(smaller);
+        Span<byte> made = Assert.Ok(allocator.Resize(default(Span<byte>), 32, 8)).Try();
+        Span<byte> none = Assert.Ok(allocator.Resize(made, 0, 8)).Try();
+        Assert.Equal(0, none.Length).Try();
+        general.Dispose();
+        return default;
+    }
+
+    [Test]
+    static Result GeneralAllocatorResizesOverAlignedBlocks()
+    {
+        var general = new GeneralAllocator();
+        IAllocator allocator = Interface<IAllocator>.Of(ref general);
+        Span<byte> block = Assert.Ok(allocator.Alloc(100, 512)).Try();
+        Pattern(block);
+        Span<byte> grown = Assert.Ok(allocator.Resize(block, 110, 512)).Try();
+        Assert.Equal((nuint)0, (nuint)Raw.Start(grown) % 512).Try();
+        Patterned(grown, 100).Try();
+        Span<byte> realigned = Assert.Ok(allocator.Resize(grown, 3000, 4096)).Try();
+        Assert.Equal((nuint)0, (nuint)Raw.Start(realigned) % 4096).Try();
+        Patterned(realigned, 100).Try();
+        allocator.Free(realigned);
+        general.Dispose();
+        return default;
+    }
+
+    [Test]
+    static Result GeneralAllocatorGivesLargeBlocksSegmentsOfTheirOwn()
+    {
+        var general = new GeneralAllocator();
+        IAllocator allocator = Interface<IAllocator>.Of(ref general);
+        Span<byte> first = Assert.Ok(allocator.Alloc(3 * Megabyte, 8)).Try();
+        Span<byte> second = Assert.Ok(allocator.Alloc(9 * Megabyte, 64)).Try();
+        Assert.Equal(2, general.SegmentCount()).Try();
+        Pattern(first);
+        Pattern(second);
+        Span<byte> grown = Assert.Ok(allocator.Resize(first, 12 * Megabyte, 8)).Try();
+        Patterned(grown, (int)(3 * Megabyte)).Try();
+        Pattern(grown);
+        Span<byte> shrunk = Assert.Ok(allocator.Resize(grown, 2 * Megabyte, 8)).Try();
+        Patterned(shrunk, (int)(2 * Megabyte)).Try();
+        Span<byte> regrown = Assert.Ok(allocator.Resize(shrunk, 5 * Megabyte, 8)).Try();
+        Patterned(regrown, (int)(2 * Megabyte)).Try();
+        Pattern(regrown);
+        Span<byte> small = Assert.Ok(allocator.Resize(regrown, 100, 8)).Try();
+        Patterned(small, 100).Try();
+        Patterned(second, second.Length).Try();
+        allocator.Free(second);
+        Assert.Equal(1, general.SegmentCount()).Try();
+        allocator.Free(small);
+        general.Dispose();
+        return default;
+    }
+
+    [Test]
+    static Result GeneralAllocatorReportsOutOfMemory()
+    {
+        var general = new GeneralAllocator();
+        IAllocator allocator = Interface<IAllocator>.Of(ref general);
+        Assert.Error(Fail(AllocError.OutOfMemory), allocator.Alloc((nuint)int.MaxValue
+            + 1, 16)).Try();
+        Span<byte> block = Assert.Ok(allocator.Alloc(8, 8)).Try();
+        Assert.Error(Fail(AllocError.OutOfMemory), allocator.Resize(block, (nuint)int.MaxValue
+            + 1, 8)).Try();
+        allocator.Free(block);
+        general.Dispose();
+        return default;
+    }
+
+    [Test]
+    static Result GeneralAllocatorTakesItsSegmentsFromTheRegionOnly()
+    {
+        Span<byte> region = Region();
+        byte* start = Raw.Start(region);
+        var general = new GeneralAllocator(region);
+        IAllocator allocator = Interface<IAllocator>.Of(ref general);
+        Span<byte> small = Assert.Ok(allocator.Alloc(32, 8)).Try();
+        Span<byte> medium = Assert.Ok(allocator.Alloc(20000, 8)).Try();
+        Span<byte> huge = Assert.Ok(allocator.Alloc(5 * Megabyte, 8)).Try();
+        Span<nuint> addresses =
+            [(nuint)Raw.Start(small), (nuint)Raw.Start(medium), (nuint)Raw.Start(huge)];
+        for (int i = 0; i < addresses.Length; i++)
+        {
+            Assert.True(addresses[i] > (nuint)start
+                && addresses[i] < (nuint)start + RegionSize).Try();
+        }
+
+        Assert.Error(Fail(AllocError.OutOfMemory), allocator.Alloc(9 * Megabyte, 8)).Try();
+        Span<byte> grown = Assert.Ok(allocator.Resize(huge, 11 * Megabyte, 8)).Try();
+        Assert.True(Raw.Start(grown) == Raw.Start(huge)).Try();
+        Assert.Error(Fail(AllocError.OutOfMemory), allocator.Alloc(5 * Megabyte, 8)).Try();
+        Span<byte> shrunk = Assert.Ok(allocator.Resize(grown, 3 * Megabyte, 8)).Try();
+        Assert.True(Raw.Start(shrunk) == Raw.Start(huge)).Try();
+        Assert.Ok(allocator.Alloc(9 * Megabyte, 8)).Try();
+        general.Dispose();
+        Testing.Allocator().Free(region);
+        return default;
+    }
+
+    [Test]
+    static Result GeneralAllocatorGivesAnEmptySegmentToABlockThatNeedsOne()
+    {
+        Span<byte> region = Testing.Allocator().Alloc(Segment, Segment).Value;
+        var general = new GeneralAllocator(region);
+        IAllocator allocator = Interface<IAllocator>.Of(ref general);
+        Span<byte> small = Assert.Ok(allocator.Alloc(32, 8)).Try();
+        allocator.Free(small);
+        Span<byte> huge = Assert.Ok(allocator.Alloc(3 * Megabyte, 8)).Try();
+        allocator.Free(huge);
+        Span<byte> medium = Assert.Ok(allocator.Alloc(20000, 8)).Try();
+        allocator.Free(medium);
+        Assert.Ok(allocator.Alloc(100000, 8)).Try();
+        general.Dispose();
+        Testing.Allocator().Free(region);
+        return default;
+    }
+
+    [Test]
+    static Result GeneralAllocatorWithARegionTooSmallHasNoMemory()
+    {
+        byte* storage = stackalloc byte[64];
+        var general = new GeneralAllocator(new Span<byte>(storage, 64));
+        IAllocator allocator = Interface<IAllocator>.Of(ref general);
+        Assert.Error(Fail(AllocError.OutOfMemory), allocator.Alloc(8, 8)).Try();
+        general.Dispose();
+        return default;
+    }
+
+    [Test]
+    static Result GeneralAllocatorDisposeGivesEverySegmentBack()
+    {
+        Span<byte> region = Region();
+        var general = new GeneralAllocator(region);
+        IAllocator allocator = Interface<IAllocator>.Of(ref general);
+        for (int round = 0; round < 3; round++)
+        {
+            Assert.Ok(allocator.Alloc(16, 8)).Try();
+            Assert.Ok(allocator.Alloc(20000, 8)).Try();
+            Assert.Ok(allocator.Alloc(100000, 8)).Try();
+            Assert.Ok(allocator.Alloc(5 * Megabyte, 8)).Try();
+            Assert.Equal(4, general.SegmentCount()).Try();
+            general.Dispose();
+            Assert.Equal(0, general.SegmentCount()).Try();
+        }
+
+        Testing.Allocator().Free(region);
+        return default;
+    }
+
+    [Test]
+    static Result GeneralAllocatorReusesAPageAfterItIsGivenBack()
+    {
+        var general = new GeneralAllocator();
+        IAllocator allocator = Interface<IAllocator>.Of(ref general);
+        Span<byte> table = Testing.Allocator().Alloc(4000 * (nuint)sizeof(nuint), 8).Value;
+        var blocks = new Span<nuint>((nuint*)Raw.Start(table), 4000);
+        for (int round = 0; round < 3; round++)
+        {
+            for (int size = 16; size <= 4096; size *= 4)
+            {
+                for (int i = 0; i < blocks.Length; i++)
+                {
+                    Span<byte> block = Assert.Ok(allocator.Alloc((nuint)size, 8)).Try();
+                    *(int*)Raw.Start(block) = i;
+                    blocks[i] = (nuint)Raw.Start(block);
+                }
+
+                for (int i = 0; i < blocks.Length; i++)
+                {
+                    Assert.Equal(i, *(int*)blocks[i]).Try();
+                    allocator.Free(new Span<byte>((byte*)blocks[i], size));
+                }
+            }
+        }
+
+        Assert.True(general.SegmentCount() <= 3).Try();
+        Testing.Allocator().Free(table);
+        general.Dispose();
+        return default;
+    }
+
+#if MODE_DEBUG || MODE_RELEASE_SAFE
+    [Test(Panics = "free of a different size")]
+    static void GeneralAllocatorFreeOfAnotherSizePanics()
+    {
+        var general = new GeneralAllocator();
+        IAllocator allocator = Interface<IAllocator>.Of(ref general);
+        Span<byte> block = allocator.Alloc(24, 8).Value;
+        allocator.Free(new Span<byte>(Raw.Start(block), 100));
+    }
+
+    [Test(Panics = "free of a different size")]
+    static void GeneralAllocatorFreeOfAnotherSizeOfAnOwnSegmentPanics()
+    {
+        var general = new GeneralAllocator();
+        IAllocator allocator = Interface<IAllocator>.Of(ref general);
+        Span<byte> block = allocator.Alloc(3 * 1024 * 1024, 8).Value;
+        allocator.Free(block.Slice(0, block.Length - 1));
+    }
+#endif
+
+    [Test]
+    static Result HeapGeneralAllocatesResizesAndFrees()
+    {
+        IAllocator allocator = Heap.General();
+        Span<byte> block = Assert.Ok(allocator.Alloc(100, 64)).Try();
+        Pattern(block);
+        Span<byte> grown = Assert.Ok(allocator.Resize(block, 5000, 16)).Try();
+        Patterned(grown, 100).Try();
+        allocator.Free(grown);
+        return default;
+    }
+}
