@@ -24,6 +24,8 @@ internal static class CommandLineParser
         bool projecting = args[0] == "project";
         bool printingIr = args[0] == "ir";
         string? surfaceAction = null;
+        string? language = null;
+        string? languageDirectory = null;
 
         var files = new List<string>();
         var programArguments = new List<string>();
@@ -113,6 +115,22 @@ internal static class CommandLineParser
                     }
 
                     surfaceAction = argument;
+                    break;
+                case "--lang" when projecting:
+                    if (i + 1 >= args.Length || language is not null || args[i + 1] != CommandLine.CSharpLanguage)
+                    {
+                        return null;
+                    }
+
+                    language = args[++i];
+                    break;
+                case "--out" when projecting:
+                    if (i + 1 >= args.Length || languageDirectory is not null)
+                    {
+                        return null;
+                    }
+
+                    languageDirectory = args[++i];
                     break;
                 case "--stage" when printingIr:
                     if (i + 1 >= args.Length || dumpIr is not null)
@@ -215,7 +233,7 @@ internal static class CommandLineParser
             files.Add(only);
         }
 
-        if (projecting && surfaceAction is null)
+        if (projecting && !ProjectActionIsComplete(surfaceAction, language, languageDirectory))
         {
             return null;
         }
@@ -242,6 +260,11 @@ internal static class CommandLineParser
             return null;
         }
 
-        return new CommandLine(printingIr ? "build" : args[0], files, programArguments, target, mode, output, toolchain, emitC, dumpIr, verbose, time, buildOptions, filter, library, color, surfaceAction, runner, list, json, junit, properties);
+        return new CommandLine(printingIr ? "build" : args[0], files, programArguments, target, mode, output, toolchain, emitC, dumpIr, verbose, time, buildOptions, filter, library, color, surfaceAction, runner, list, json, junit, properties, language, languageDirectory);
     }
+
+    private static bool ProjectActionIsComplete(string? surfaceAction, string? language, string? directory) =>
+        language is null
+            ? surfaceAction is not null && directory is null
+            : directory is not null && surfaceAction is null or ProjectCommand.CheckFlag;
 }

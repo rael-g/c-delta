@@ -20,5 +20,13 @@ public sealed class ProjectionOptions
 
     public HashSet<string> Skip { get; } = [];
 
+    public string Library { get; set; } = string.Empty;
+
+    public Dictionary<string, string> Unavailable { get; } = [];
+
+    public Dictionary<string, string> ExternalEnums { get; } = [];
+
+    public string? RefusalOf(string key) => Skip.Contains(key) ? ProjectionAnalyzer.ReasonSkip : Unavailable.GetValueOrDefault(key);
+
     public CaseStyle StyleOf(NameKind kind) => Styles[(int)kind];
 }

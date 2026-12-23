@@ -22,4 +22,5 @@ public sealed record CompilerOptions(
     BindingSession? Session = null,
     TimeSpan LoadTime = default,
     bool EmulatedInt128 = false,
-    bool OutputInCache = false);
+    bool OutputInCache = false,
+    string? ProjectionLanguage = null);

@@ -211,7 +211,14 @@ internal static class Program
 
         if (command.Command == "project")
         {
-            return result.ExitCode != 0 ? result.ExitCode : ProjectCommand.Run(plan!, result.Surfaces, command.SurfaceAction!);
+            if (result.ExitCode != 0)
+            {
+                return result.ExitCode;
+            }
+
+            return command.Language is null
+                ? ProjectCommand.Run(plan!, result.Surfaces, command.SurfaceAction!)
+                : ProjectionDirectory.Run(command.LanguageDirectory!, result.ProjectionFiles, command.SurfaceAction is not null);
         }
 
         if (result.ExitCode != 0 || command.Command is "build" or "cimport" or "refasm" or "generate")

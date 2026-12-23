@@ -14,6 +14,8 @@
     <CAnnotations Include="probe.ann" />
     <CProjection Include="Probe.projection" />
     <CProjection Include="Extra.projection" />
+    <CProjection Include="Probe.csharp.projection" />
+    <CProjection Include="Extra.csharp.projection" />
   </ItemGroup>
 
   <Import Project="../../../sdk/CDelta.Sdk/Sdk/Sdk.targets" />

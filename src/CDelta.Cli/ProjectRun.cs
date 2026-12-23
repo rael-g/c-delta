@@ -34,7 +34,8 @@ internal static class ProjectRun
             command.Command == "refasm",
             GenerateOnly: command.Command == "generate",
             LoadTime: Stopwatch.GetElapsedTime(loadBegan),
-            OutputInCache: command.Command == "run");
+            OutputInCache: command.Command == "run",
+            ProjectionLanguage: command.Language);
 
     public static int Execute(IProcessRunner runner, CommandLine command, CompilerOptions options)
     {

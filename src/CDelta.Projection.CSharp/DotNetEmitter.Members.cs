@@ -1,0 +1,254 @@
+using System.Globalization;
+using System.Text;
+using CDelta.Ir;
+
+namespace CDelta.Projection.CSharp;
+
+internal sealed partial class DotNetEmitter
+{
+    protected override string EmitCallback(FunctionShape shape, ParamShape item)
+    {
+        string name = item.Typedef.Length > 0 ? Analysis.TypeName(item.Typedef) : CallbackOwner(shape) + Capitalize(Analysis.ParameterName(shape.Key, item.Name, item.Index));
+        if (!_helpers.Add(DelegatePrefix + name))
+        {
+            return name;
+        }
+
+        EmitCalls();
+        SigNode sig = _module.Sigs[_module.Types[item.Type.Index].A];
+        int[] encoded = _module.TypeLists[sig.Params.Index];
+        TypeId returned = sig.Return;
+        bool voidReturn = _module.Types[returned.Index].Kind is TypeKind.Void or TypeKind.NoReturn;
+        bool stops = item.Stop.Length > 0;
+        string returnType = stops ? "bool" : IsMappedValue(returned) ? Mapped(returned) : Projected(returned);
+        var visible = new List<string>();
+        var trampolineParameters = new List<string>();
+        var invoked = new List<string>();
+        var prelude = new List<string>();
+        for (int i = 0; i < encoded.Length; i++)
+        {
+            TypeId type = SigParam.Decode(encoded[i]).Type;
+            string argument = ArgumentPrefix + i.ToString(CultureInfo.InvariantCulture);
+            CallbackParamShape role = item.CallbackParams![i];
+            if (i == item.ContextIndex)
+            {
+                trampolineParameters.Add("void* " + ContextLocal);
+                continue;
+            }
+
+            trampolineParameters.Add(Raw(type) + " " + argument);
+            switch (role.Role)
+            {
+                case CallbackParamRole.Count:
+                    break;
+                case CallbackParamRole.TextSpan:
+                    string length = "checked((int)" + ArgumentPrefix + role.Count.ToString(CultureInfo.InvariantCulture) + ")";
+                    string decoded = argument + TextsSuffix;
+                    prelude.Add("string?[] " + decoded + " = new string?[" + length + "];");
+                    prelude.Add("for (int i = 0; i < " + decoded + ".Length; i++)");
+                    prelude.Add("{");
+                    prelude.Add(Indent + decoded + "[i] = " + ApiName + "." + TextHelper(true) + "((byte*)" + argument + "[i]);");
+                    prelude.Add("}");
+                    prelude.Add(string.Empty);
+                    visible.Add("string?[] " + argument);
+                    invoked.Add(decoded);
+                    break;
+                case CallbackParamRole.Text:
+                    visible.Add("string" + (role.Optional ? "?" : string.Empty) + " " + argument);
+                    invoked.Add(ApiName + "." + TextHelper(role.Optional) + "((byte*)" + argument + ")");
+                    break;
+                case CallbackParamRole.StructRef:
+                    string modifier = role.ConstPointee ? "in " : "ref ";
+                    visible.Add(modifier + Mapped(PointeeOf(type)) + " " + argument);
+                    invoked.Add(modifier + (IsProjectedStruct(PointeeOf(type)) ? "Unsafe.AsRef<" + Mapped(PointeeOf(type)) + ">(" + argument + ")" : "*" + ToMapped(type, argument)));
+                    break;
+                default:
+                    visible.Add((IsMappedValue(type) ? Mapped(type) : Projected(type)) + " " + argument);
+                    invoked.Add(IsMappedValue(type) ? ToMapped(type, argument) : IsProjectedEnum(_module.Types[type.Index]) ? "(" + Projected(type) + ")" + argument : argument);
+                    break;
+            }
+        }
+
+        var block = new ProjectionTypeBlock("delegate", name);
+        block.Source.Add(Indent + Access + " unsafe delegate " + returnType + " " + name + "(" + string.Join(", ", visible) + ");");
+        _blocks.Add(block);
+        string call = CallbackLocalName + "(" + string.Join(", ", invoked) + ")";
+        string rawReturn = Raw(returned);
+        string body;
+        string fallback;
+        if (stops)
+        {
+            body = "return " + (rawReturn == "bool" ? "!" + call : "(" + rawReturn + ")(" + call + " ? 0 : 1)") + ";";
+            fallback = "return " + (rawReturn == "bool" ? "true" : "(" + rawReturn + ")1") + ";";
+        }
+        else if (voidReturn)
+        {
+            body = call + ";";
+            fallback = string.Empty;
+        }
+        else
+        {
+            body = "return " + CallbackResult(returned, call) + ";";
+            fallback = "return default;";
+        }
+
+        var text = new StringBuilder();
+        string indent = Indent + Indent;
+        text.Append(indent).Append(Unmanaged).Append('\n');
+        text.Append(indent).Append("internal static ").Append(rawReturn).Append(' ').Append(name).Append(TrampolineSuffix).Append('(').Append(string.Join(", ", trampolineParameters)).Append(")\n");
+        text.Append(indent).Append("{\n");
+        AppendGuarded(text, indent + Indent, [name + " " + CallbackLocalName + " = (" + name + ")GCHandle.FromIntPtr((nint)" + ContextLocal + ").Target!;", .. prelude, body], fallback);
+        text.Append(indent).Append('}');
+        _apiMembers.Add((shape.Key, text.ToString(), string.Empty));
+        return name;
+    }
+
+    private string CallbackResult(TypeId type, string call)
+    {
+        if (IsMappedValue(type))
+        {
+            return _module.Types[type.Index].Kind == TypeKind.Ptr ? "(" + Raw(type) + ")" + call : ToRaw(type, call);
+        }
+
+        return (IsProjectedEnum(_module.Types[type.Index]) ? "(" + Raw(type) + ")" : string.Empty) + call;
+    }
+
+    private void AppendGuarded(StringBuilder text, string indent, IEnumerable<string> body, string fallback)
+    {
+        text.Append(indent).Append("try\n").Append(indent).Append("{\n");
+        foreach (string line in body)
+        {
+            text.Append(line.Length == 0 ? string.Empty : indent + Indent + line).Append('\n');
+        }
+
+        text.Append(indent).Append("}\n").Append(indent).Append("catch (Exception exception)\n").Append(indent).Append("{\n");
+        text.Append(indent).Append(Indent).Append(CallsName).Append(".Caught(exception);\n");
+        if (fallback.Length > 0)
+        {
+            text.Append(indent).Append(Indent).Append(fallback).Append('\n');
+        }
+
+        text.Append(indent).Append("}\n");
+    }
+
+    protected override string StructField(StructShape shape, StructFieldShape field, List<string> lines)
+    {
+        string member = Indent + Indent;
+        string privateName = PrivatePrefix + field.Name;
+        TypeNode node = _module.Types[field.Type.Index];
+        switch (field.Role)
+        {
+            case StructFieldRole.Text:
+                bool optional = field.Optional;
+                string helper = TextHelper(optional);
+                lines.Add(member + "private byte* " + privateName + ";");
+                lines.Add(string.Empty);
+                lines.Add(member + "public readonly string" + (optional ? "?" : string.Empty) + " " + field.Member + "()");
+                lines.Add(member + "{");
+                lines.Add(member + Indent + "return " + ApiName + "." + helper + "(" + privateName + ");");
+                lines.Add(member + "}");
+                return field.Member + "() -> string";
+            case StructFieldRole.Table:
+                TableShape table = Analysis.Tables[field.Table];
+                string pointer = Raw(field.Type);
+                lines.Add(member + "private " + pointer + " " + privateName + ";");
+                lines.Add(string.Empty);
+                lines.Add(member + "public readonly " + table.InterfaceName + " " + field.Member + "()");
+                lines.Add(member + "{");
+                lines.Add(member + Indent + "return " + table.BridgeName + ".FromRaw(" + privateName + ");");
+                lines.Add(member + "}");
+                lines.Add(string.Empty);
+                lines.Add(member + "public readonly " + shape.Name + " " + WithPrefix + field.Member + "(" + table.InterfaceName + " " + ValueParameterName + ")");
+                lines.Add(member + "{");
+                lines.Add(member + Indent + shape.Name + " " + CopyLocal + " = this;");
+                lines.Add(member + Indent + CopyLocal + "." + privateName + " = (" + pointer + ")" + table.BridgeName + ".RawSelf(" + ValueParameterName + ");");
+                lines.Add(member + Indent + "return " + CopyLocal + ";");
+                lines.Add(member + "}");
+                return field.Member;
+            case StructFieldRole.Array:
+                return InlineArray(node, field.Member, field.Name, "public ", lines);
+            case StructFieldRole.Hidden when node.Kind == TypeKind.Array:
+                InlineArray(node, privateName, field.Name, "private ", lines);
+                return string.Empty;
+            default:
+                return base.StructField(shape, field, lines);
+        }
+    }
+
+    private string InlineArray(TypeNode array, string member, string name, string access, List<string> lines)
+    {
+        string indent = Indent + Indent;
+        string element = Mapped(new TypeId(array.A));
+        string buffer = name + BufferSuffix;
+        lines.Add(indent + access + buffer + " " + member + ";");
+        lines.Add(string.Empty);
+        lines.Add(indent + "[InlineArray(" + array.B.ToString(CultureInfo.InvariantCulture) + ")]");
+        lines.Add(indent + "public struct " + buffer);
+        lines.Add(indent + "{");
+        lines.Add(indent + Indent + "private " + element + " _element0;");
+        lines.Add(indent + "}");
+        return member;
+    }
+
+    protected override string ContextWith(StructShape shape, List<string> lines)
+    {
+        TableShape table = Analysis.ContextTables[shape.ContextTable];
+        string raw = Raw(shape.Key);
+        string indent = Indent + Indent;
+        string method = WithPrefix + shape.Fields.Single(field => field.Role == StructFieldRole.ContextPointer).Member;
+        string tableLocal = "table";
+        lines.Add(string.Empty);
+        lines.Add(indent + "public readonly " + shape.Name + " " + method + "(" + BaseName(table) + " " + ValueParameterName + ")");
+        lines.Add(indent + "{");
+        lines.Add(indent + Indent + shape.Name + " " + CopyLocal + " = this;");
+        lines.Add(indent + Indent + raw + "* " + tableLocal + " = " + ValueParameterName + "." + TableProperty + ";");
+        foreach (StructFieldShape field in shape.Fields)
+        {
+            if (field.Role == StructFieldRole.ContextSlot)
+            {
+                lines.Add(indent + Indent + CopyLocal + "." + PrivatePrefix + field.Name + " = " + tableLocal + "->" + Identifier(field.Name) + ";");
+            }
+            else if (field.Role == StructFieldRole.ContextPointer)
+            {
+                lines.Add(indent + Indent + CopyLocal + "." + PrivatePrefix + field.Name + " = " + ValueParameterName + "." + SelfProperty + ";");
+            }
+        }
+
+        lines.Add(indent + Indent + "return " + CopyLocal + ";");
+        lines.Add(indent + "}");
+        return method;
+    }
+
+    protected override void EmitStructMethods()
+    {
+        foreach (StructMethods set in Analysis.StructMethods)
+        {
+            string raw = Raw(set.Key);
+            string receiver = StructTypeName(set.Key);
+            foreach (SlotShape slot in set.Methods)
+            {
+                string field = Identifier(slot.Field);
+                var call = new SlotCall(
+                    args => StructLocal + "->" + field + "(" + string.Join(", ", args) + ")",
+                    item => "(" + Raw(item.Type) + ")" + StructLocal);
+                ProjectionMember member = Build(slot.Shape, slot.Method, EnumerateMode.None, call);
+                string parameters = "this ref " + receiver + " " + StructParameter + (member.Parameters.Length > 0 ? ", " + member.Parameters : string.Empty);
+                var text = new StringBuilder();
+                string indent = Indent + Indent;
+                text.Append(indent).Append("public static ").Append(member.Return).Append(' ').Append(member.Name).Append('(').Append(parameters).Append(')').Append(member.Constraint).Append('\n');
+                text.Append(indent).Append("{\n");
+                text.Append(indent).Append(Indent).Append("fixed (").Append(receiver).Append("* ").Append(StructLocal).Append(PinSuffix).Append(" = &").Append(StructParameter).Append(")\n");
+                text.Append(indent).Append(Indent).Append("{\n");
+                text.Append(indent).Append(Indent).Append(Indent).Append(raw).Append("* ").Append(StructLocal).Append(" = (").Append(raw).Append("*)").Append(StructLocal).Append(PinSuffix).Append(";\n");
+                foreach (string line in member.Body)
+                {
+                    text.Append(line.Length == 0 ? string.Empty : indent + Indent + Indent + line).Append('\n');
+                }
+
+                text.Append(indent).Append(Indent).Append("}\n");
+                text.Append(indent).Append('}');
+                _apiMembers.Add((set.Key + "." + slot.Field, text.ToString(), string.Empty));
+            }
+        }
+    }
+}

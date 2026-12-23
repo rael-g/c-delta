@@ -217,6 +217,7 @@ int32_t* pr_raw_cursor(void);
 
 extern int32_t pr_global_counter;
 #define PR_GLOBAL_COUNTER (&pr_global_counter)
+#define PR_NO_DATA ((void*)-1)
 
 static const int32_t pr_primes[4] = { 2, 3, 5, 7 };
 

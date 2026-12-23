@@ -1,0 +1,469 @@
+using System;
+using System.Linq;
+using System.Runtime.CompilerServices;
+using Probe;
+
+sealed class Square(int side, bool described) : ShapeBase
+{
+    public override int Area() => side * side;
+
+    public override int Resize(int factor)
+    {
+        GC.Collect();
+        return factor > 0 ? side * side * factor : throw new StatusException(StatusError.Bad);
+    }
+
+    public override int Describe(string label) => described ? label.Length : 0;
+}
+
+sealed class PlainSquare(int side) : ShapeBase
+{
+    public override int Area() => side * side;
+
+    public override int Resize(int factor) => side * side * factor;
+}
+
+sealed class Refusing : ShapeBase
+{
+    public override int Area() => 0;
+
+    public override int Resize(int factor) => throw new StatusException(StatusError.Gone);
+}
+
+sealed class Broken : ShapeBase
+{
+    public override int Area() => 0;
+
+    public override int Resize(int factor) => throw new InvalidOperationException("broken");
+}
+
+sealed class Foreign : IShape
+{
+    public int Area() => 0;
+
+    public int Resize(int factor) => factor;
+}
+
+sealed class Sum : SinkBase
+{
+    public int Total;
+
+    public override void Put(int value, bool urgent) => Total += urgent ? 2 * value : value;
+}
+
+sealed class FlushingSum : SinkBase
+{
+    public int Total;
+
+    public override void Put(int value, bool urgent) => Total += value;
+
+    public override int Flush() => Total + 1;
+}
+
+sealed class Reader : SourceBase
+{
+    private int position;
+
+    public override int Read() => ++position;
+
+    public override int Rewind()
+    {
+        position = 0;
+        return 1;
+    }
+}
+
+sealed class Tally : LoggerBase
+{
+    public int Total;
+
+    public override void Write(int value) => Total += value;
+}
+
+sealed class Ticker : NodeBase
+{
+    public int Total;
+    public int Finished;
+
+    public override int Update(ref NodeCtx ctx, int dt)
+    {
+        ctx.Tick += dt;
+        Total += dt;
+        return Total;
+    }
+
+    public override void Finish() => Finished++;
+}
+
+static unsafe class Program
+{
+    private const int Success = 42;
+    private const int LongText = 300;
+    private const int ManyNames = 20;
+
+    static int Constants() =>
+        Api.Limit == 64 && Api.Mask == 4294967295u && Api.IoFail == -1 && Api.IsEven(4) && !Api.IsEven(3)
+            && Api.Mix(Color.Red, Color.Red) == Color.Red && Api.Mix(Color.Red, Color.Green) == Color.Blue
+            && Api.Allows(Access.Read | Access.Write, Access.Write) && !Api.Allows(Access.Read, Access.Write)
+            ? 0 : 1;
+
+    static StatusError? Failure(Action action)
+    {
+        try
+        {
+            action();
+            return null;
+        }
+        catch (StatusException exception)
+        {
+            return exception.Error;
+        }
+    }
+
+    static bool Throws<T>(Action action) where T : Exception
+    {
+        try
+        {
+            action();
+            return false;
+        }
+        catch (T)
+        {
+            return true;
+        }
+    }
+
+    static int Owners()
+    {
+        Box box = Api.BoxOpen(5);
+        Box other = Api.BoxOpen(3);
+        if (box.BoxValue() != 5 || box.BoxSum(other) != 8 || box.BoxSum(null) != 5 || Api.BoxLive() != 2)
+        {
+            return 3;
+        }
+
+        other.BoxTake();
+        box.Close();
+        bool closed = box.Handle == null;
+        box.Close();
+        if (!closed || Api.BoxLive() != 0)
+        {
+            return 4;
+        }
+
+        Box empty = Api.BoxOpen(0);
+        if (Failure(() => empty.Close()) != StatusError.Gone)
+        {
+            return 5;
+        }
+
+        if (Failure(() => Api.BoxOpen(-1)) != StatusError.Bad || Api.BoxLive() != 0)
+        {
+            return 6;
+        }
+
+        using Counter counter = Api.CounterNew(10);
+        if (counter.CounterNext() != 10 || counter.CounterNext() != 11)
+        {
+            return 7;
+        }
+
+        Name? found = Api.NameFind(7);
+        if (!found.HasValue || found.Value.NameText() != "seven" || Api.NameFind(1).HasValue)
+        {
+            return 8;
+        }
+
+        found.Value.Dispose();
+        Raw.pr_ref held = Api.RefMake(9);
+        if (Api.RefLive() != 9)
+        {
+            return 9;
+        }
+
+        held.Dispose();
+        return Api.RefLive() == 0 ? 0 : 10;
+    }
+
+    static int Texts()
+    {
+        if (Api.Greeting() != "hi" || Api.Missing(false) != null || Api.Missing(true) != "here")
+        {
+            return 11;
+        }
+
+        string longText = new('a', LongText);
+        if (Api.TextLength("four") != 4 || Api.TextLength(null) != 0 || Api.TextLength("\u00e9") != 2
+            || Api.TextLength(longText) != LongText || Api.TextBytes("ab") != 'a' + 'b'
+            || Api.TextBytes(longText) != LongText * 'a')
+        {
+            return 12;
+        }
+
+        byte[] storage = new byte[8];
+        nuint used = Api.JoinNames(["ab", "cd"], storage);
+        string[] many = Enumerable.Repeat(new string('x', ManyNames), ManyNames).ToArray();
+        byte[] room = new byte[1024];
+        nuint joined = Api.JoinNames(many, room);
+        return used == 4 && storage[0] == 'a' && storage[3] == 'd'
+            && joined == ManyNames * ManyNames && room[(int)joined - 1] == 'x' ? 0 : 13;
+    }
+
+    static int Sequences()
+    {
+        float[] from = [1.0f, 2.0f];
+        float[] to = new float[2];
+        Api.Scale(from, to, 3.0f);
+        if (to[0] != 3.0f || to[1] != 6.0f)
+        {
+            return 14;
+        }
+
+        Span<byte> produced = Api.Fill(new byte[8]);
+        if (produced.Length != 3 || produced[2] != 3)
+        {
+            return 15;
+        }
+
+        Span<int> split = Api.Split([0, 1, 2, 3, 4], new int[5]);
+        int bumped = 4;
+        Api.Bump(ref bumped);
+        Api.Divide(17, 5, out int quotient, out int remainder);
+        return split.Length == 3 && split[2] == 4 && bumped == 5 && quotient == 3 && remainder == 2
+            ? 0 : 16;
+    }
+
+    static int Statuses()
+    {
+        Status more = Api.Step(0, out int first);
+        Status ok = Api.Step(1, out int second);
+        if (more != Status.More || first != 1 || ok != Status.Ok || second != 2
+            || Failure(() => Api.Step(-1, out _)) != StatusError.Bad)
+        {
+            return 17;
+        }
+
+        try
+        {
+            Api.Io(2);
+            return 18;
+        }
+        catch (ProbeStatusException exception) when (exception.Error == ProbeStatusError.IoFail
+            && exception.Message == "IoFail")
+        {
+        }
+
+        if (Api.Io(1) != ProbeStatus.IoAgain)
+        {
+            return 18;
+        }
+
+        Api.Check(1);
+        return Failure(() => Api.Check(-1)) == StatusError.Gone ? 0 : 19;
+    }
+
+    static int Callbacks()
+    {
+        int visited = 0;
+        int count = Api.Each(10, value =>
+        {
+            visited += value;
+            GC.Collect();
+            return value < 3;
+        });
+        if (count != 4 || visited != 6)
+        {
+            return 20;
+        }
+
+        string said = "";
+        Api.Say(message => said = message);
+        int listed = 0;
+        Api.List(names => listed = names.Length + names[2]!.Length);
+        float length = 0.0f;
+        Api.VisitVec((ref Vec vec) => length = vec.X + vec.Y);
+        if (said != "hello" || listed != 6 || length != 7.0f)
+        {
+            return 21;
+        }
+
+        int calls = 0;
+        bool rethrown = Throws<InvalidOperationException>(() => Api.Each(10, _ =>
+        {
+            calls++;
+            throw new InvalidOperationException("stop");
+        }));
+        return rethrown && calls == 1 && Api.Each(1, _ => true) == 1 ? 0 : 44;
+    }
+
+    static int Structs()
+    {
+        Api.ItemFill(out Item item);
+        if (item.Color != Color.Blue || item.Access != Access.All || !item.Enabled()
+            || item.Values().Length != 2 || item.Values()[1] != 20 || item.Slots[3] != 4
+            || item.Name() != "filled" || item.Note() != null)
+        {
+            return 22;
+        }
+
+        int* values = stackalloc int[1];
+        values[0] = 100;
+        Item changed = item.WithValues(new ReadOnlySpan<int>(values, 1)).WithEnabled(false);
+        if (Api.ItemTotal(in item) != 2 * 40 || Api.ItemTotal(in changed) != -2 * 110
+            || Api.ItemLabel(in item) != "filled")
+        {
+            return 23;
+        }
+
+        Vec vec = new() { X = 1.0f, Y = 2.0f };
+        Raw.pr_desc desc = new() { size = 12 };
+        if (Api.VecLength(in vec) != 3.0f || Api.DescSize(in desc) != 12)
+        {
+            return 24;
+        }
+
+        int weighed = 0x01020304;
+        if (Api.Weigh(in weighed) != 10 || Api.Weigh(in weighed, 1) != 4)
+        {
+            return 25;
+        }
+
+        ref int cell = ref Api.Slot<int>(1);
+        cell = 8;
+        if (Api.Slot<int>(1) != 8 || !Unsafe.IsNullRef(ref Api.Slot<int>(9)))
+        {
+            return 26;
+        }
+
+        Raw.pr_bits bits = new() { low = -3, high = 5 };
+        if (Api.Default(2) != 6 || Api.Default(2, 5) != 10 || Api.Square(5) != 25
+            || bits.low != -3 || bits.high != 5 || Api.BitsLow(in bits) != -3)
+        {
+            return 27;
+        }
+
+        Api.StreamOpen(out Stream stream);
+        return stream.Advance(5) == 15 && stream.Position == 15 ? 0 : 28;
+    }
+
+    static int Enumerations()
+    {
+        if (Api.ColorsCount() != 3)
+        {
+            return 29;
+        }
+
+        if (Api.Colors(new Raw.pr_color[2]).Length != 2)
+        {
+            return 30;
+        }
+
+        Span<int> listed = Api.PrimesList(new int[8]);
+        return Api.PrimesListCount() == 4 && listed.Length == 4 && listed[3] == 7 ? 0 : 31;
+    }
+
+    static int Tables()
+    {
+        IShape native = Api.ShapeNative();
+        if (native.Area() != 6 || native.Resize(3) != 18
+            || Failure(() => native.Resize(0)) != StatusError.Bad
+            || native.Describe("ab") != 2 || Api.ShapeDrive(native) != 600 + 5000)
+        {
+            return 32;
+        }
+
+        using Square square = new(2, true);
+        using PlainSquare plain = new(3);
+        using Refusing refusing = new();
+        using Broken broken = new();
+        if (Api.ShapeDrive(square) != 400 + 5000 || Api.ShapeDrive(plain) != 900
+            || Api.ShapeDrive(refusing) != -1
+            || !Throws<InvalidOperationException>(() => Api.ShapeDrive(broken))
+            || !Throws<ArgumentException>(() => Api.ShapeDrive(new Foreign())))
+        {
+            return 33;
+        }
+
+        Api.HolderMake(out Holder holder);
+        if (holder.Tag != 6 || holder.Shape().Area() != 6
+            || holder.WithShape(square).Shape().Area() != 4)
+        {
+            return 34;
+        }
+
+        ISink sinkNative = SinkBridge.FromRaw(Raw.pr_sink_native(), Raw.pr_sink_native_context());
+        sinkNative.Put(3, true);
+        if (Api.SinkNativeSum() != 6 || sinkNative.Flush() != 6)
+        {
+            return 35;
+        }
+
+        using Sum sum = new();
+        using FlushingSum flushing = new();
+        if (Api.SinkRun(sum, 4) != -1 || sum.Total != 10 || Api.SinkRun(flushing, 4) != 7)
+        {
+            return 36;
+        }
+
+        ISource sourceNative = Api.SourceOpen();
+        if (sourceNative.Read() != 1 || sourceNative.Rewind() != 1)
+        {
+            return 37;
+        }
+
+        using Reader reader = new();
+        if (Api.SourceDrain(reader) != 1 + 2 + 100 + 1000)
+        {
+            return 38;
+        }
+
+        ILogger logger = Api.LoggerNative();
+        logger.Write(1);
+        using Tally tally = new();
+        if (Api.LoggerDrive(logger) != 70 || Api.LoggerNativeSum() != 7
+            || Api.LoggerDrive(tally) != -1 || tally.Total != 6)
+        {
+            return 39;
+        }
+
+        using Ticker ticker = new();
+        Node node = default(Node).WithUser(ticker);
+        NodeCtx ctx = default;
+        return Api.NodeRun(in node, ref ctx) == 3 && ctx.Tick == 3 && ticker.Finished == 1 ? 0 : 40;
+    }
+
+    static int Namespaces()
+    {
+        Vec vec = new() { X = 3.0f, Y = 4.0f };
+        RawExtra.ex_pair pair = new();
+        pair.first.x = 1.0f;
+        pair.second.x = 2.0f;
+        RawExtra.ex_swap(&pair);
+        return Extra.Api.Norm(in vec) == 25.0f && pair.first.x == 2.0f ? 0 : 41;
+    }
+
+    static int Shim()
+    {
+        ReadOnlySpan<int> primes = Raw.pr_primes;
+        return primes.Length == 4 && primes[2] == 5 && (nint)Raw.PR_NO_DATA == -1 ? 0 : 43;
+    }
+
+    static int Main()
+    {
+        Func<int>[] checks =
+        [
+            Constants, Owners, Texts, Sequences, Statuses, Callbacks, Structs, Enumerations, Tables,
+            Namespaces, Shim,
+        ];
+        foreach (Func<int> check in checks)
+        {
+            int failed = check();
+            if (failed != 0)
+            {
+                return failed;
+            }
+        }
+
+        return Success;
+    }
+}

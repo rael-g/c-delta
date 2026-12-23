@@ -9,6 +9,7 @@ public static class ProjectionOptionsParser
     private const int CaseWords = 3;
     private const int NameWords = 3;
     private const int KeyWords = 2;
+    private const string LibraryOption = "library";
 
     public static ProjectionOptions Parse(
         string path,
@@ -20,6 +21,46 @@ public static class ProjectionOptionsParser
     {
         var options = new ProjectionOptions();
         HashSet<string> declared = DeclaredKeys(module, constants);
+        Read(options, declared, module, path, text, false, diagnostics);
+        return Finish(options, defaultPrefixes);
+    }
+
+    public static ProjectionOptions ParseForLanguage(
+        (string Path, string Text) shared,
+        (string Path, string Text) own,
+        Module module,
+        IReadOnlyList<ProjectionConstant> constants,
+        IReadOnlyList<string> defaultPrefixes,
+        DiagnosticBag diagnostics)
+    {
+        var options = new ProjectionOptions();
+        HashSet<string> declared = DeclaredKeys(module, constants);
+        Read(options, declared, module, shared.Path, shared.Text, false, diagnostics);
+        options.Types.Clear();
+        var layer = new ProjectionOptions();
+        Read(layer, declared, module, own.Path, own.Text, true, diagnostics);
+        if (layer.HasPrefixes)
+        {
+            options.Prefixes.Clear();
+        }
+
+        Read(options, declared, module, own.Path, own.Text, true, new DiagnosticBag());
+        return Finish(options, defaultPrefixes);
+    }
+
+    private static ProjectionOptions Finish(ProjectionOptions options, IReadOnlyList<string> defaultPrefixes)
+    {
+        if (!options.HasPrefixes)
+        {
+            options.Prefixes.AddRange(defaultPrefixes);
+        }
+
+        options.Prefixes.Sort((a, b) => b.Length != a.Length ? b.Length.CompareTo(a.Length) : string.CompareOrdinal(a, b));
+        return options;
+    }
+
+    private static void Read(ProjectionOptions options, HashSet<string> declared, Module module, string path, string text, bool library, DiagnosticBag diagnostics)
+    {
         string[] lines = text.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
         for (int i = 0; i < lines.Length; i++)
         {
@@ -36,20 +77,29 @@ public static class ProjectionOptionsParser
                 continue;
             }
 
-            string? error = Apply(options, words, declared, module, path, i + 1);
+            string? error = words[0] == LibraryOption ? ApplyLibrary(options, words, library) : Apply(options, words, declared, module, path, i + 1);
             if (error is not null)
             {
                 diagnostics.Add(DiagnosticCode.CD6018, new Location(path, i + 1, 1), new Note(null, error));
             }
         }
 
-        if (!options.HasPrefixes)
+    }
+
+    private static string? ApplyLibrary(ProjectionOptions options, string[] words, bool allowed)
+    {
+        if (!allowed)
         {
-            options.Prefixes.AddRange(defaultPrefixes);
+            return "library is read only from the .csharp.projection file";
         }
 
-        options.Prefixes.Sort((a, b) => b.Length != a.Length ? b.Length.CompareTo(a.Length) : string.CompareOrdinal(a, b));
-        return options;
+        if (words.Length != KeyWords)
+        {
+            return "library takes a name";
+        }
+
+        options.Library = words[1];
+        return null;
     }
 
     private static string? Apply(ProjectionOptions options, string[] words, HashSet<string> declared, Module module, string path, int line)

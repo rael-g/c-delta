@@ -25,6 +25,7 @@ internal partial class ProjectionEmitter
     {
         var block = new ProjectionTypeBlock("struct", shape.Name);
         List<string> lines = block.Source;
+        lines.AddRange(DocLines(shape.Key).Select(line => Indent + line));
         lines.Add(Indent + Access + " unsafe struct " + shape.Name);
         lines.Add(Indent + "{");
         var surface = new List<(string Key, string Line)>();
