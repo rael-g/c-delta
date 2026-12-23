@@ -3,7 +3,7 @@ using System.Numerics;
 namespace System;
 
 /// <summary>The <c>nint</c> integer type.</summary>
-public struct IntPtr : IBinaryInteger<nint>
+public struct IntPtr : IBinaryInteger<nint>, IComparable<nint>
 {
     static nint IAdditionOperators<nint,nint,nint>.operator +(nint left, nint right) => throw null;
 
@@ -32,4 +32,6 @@ public struct IntPtr : IBinaryInteger<nint>
     static nint INumberBase<nint>.One => throw null;
 
     static nint INumberBase<nint>.Zero => throw null;
+
+    int IComparable<nint>.CompareTo(nint other) => throw null;
 }

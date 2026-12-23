@@ -3,7 +3,7 @@ using System.Numerics;
 namespace System;
 
 /// <summary>The <c>ulong</c> integer type.</summary>
-public struct UInt64 : IBinaryInteger<ulong>
+public struct UInt64 : IBinaryInteger<ulong>, IComparable<ulong>
 {
     /// <summary>The smallest value of <c>ulong</c>.</summary>
     public const ulong MinValue = 0;
@@ -37,4 +37,6 @@ public struct UInt64 : IBinaryInteger<ulong>
     static ulong INumberBase<ulong>.One => throw null;
 
     static ulong INumberBase<ulong>.Zero => throw null;
+
+    int IComparable<ulong>.CompareTo(ulong other) => throw null;
 }

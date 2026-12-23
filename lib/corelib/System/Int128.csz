@@ -3,7 +3,7 @@ using System.Numerics;
 namespace System;
 
 /// <summary>A 128-bit signed integer.</summary>
-public struct Int128 : IBinaryInteger<Int128>
+public struct Int128 : IBinaryInteger<Int128>, IComparable<Int128>
 {
     private ulong _lower;
     private ulong _upper;
@@ -243,4 +243,6 @@ public struct Int128 : IBinaryInteger<Int128>
     static Int128 INumberBase<Int128>.One => throw null;
 
     static Int128 INumberBase<Int128>.Zero => throw null;
+
+    int IComparable<Int128>.CompareTo(Int128 other) => throw null;
 }
