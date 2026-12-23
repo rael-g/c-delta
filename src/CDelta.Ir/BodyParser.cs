@@ -225,7 +225,7 @@ internal sealed class BodyParser(
         PlaceId place;
         if (cursor.TryWord("global"))
         {
-            string key = cursor.ReadReference();
+            string key = cursor.ReadPlaceKey();
             var typeArgs = new List<TypeId>();
             if (cursor.TryChar('<'))
             {
@@ -262,7 +262,7 @@ internal sealed class BodyParser(
                 place = _f.Project(place, ProjectionKind.Payload, cursor.ReadInt());
                 cursor.Expect(')');
             }
-            else if (cursor.TryChar('['))
+            else if (cursor.TryAdjacent('['))
             {
                 OperandId index = ParseOperand(cursor);
                 cursor.Expect(']');
@@ -391,7 +391,7 @@ internal sealed class BodyParser(
                 return _f.ResultErr(errType, ParseOperand(cursor));
             case "intrinsic":
                 cursor.ReadWord();
-                string intrinsic = cursor.ReadWord();
+                string intrinsic = cursor.ReadName();
                 cursor.Expect('(');
                 var intrinsicArgs = new List<OperandId>();
                 while (!cursor.TryChar(')'))
