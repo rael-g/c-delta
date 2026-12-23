@@ -38,6 +38,7 @@ if [[ -n "${CDELTA_FULL:-}" ]]; then
 fi
 phase build dotnet build CDelta.slnx "${build[@]}"
 phase native eng/native.sh
+phase ir-compare eng/ir-compare.sh
 phase docs eng/docs.sh
 phase design eng/design.sh
 if [[ -n "${CDELTA_FULL:-}" ]]; then
