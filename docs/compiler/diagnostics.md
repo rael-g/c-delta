@@ -178,7 +178,7 @@ A code is never reused for another meaning. A retired code stays in this table m
 | CD6015 | `[Weak]` applies only to an exported symbol | [../language/c-interop.md](../language/c-interop.md#exporting) |
 | CD6016 | this section is not valid on the target | [../language/c-interop.md](../language/c-interop.md#exporting) |
 | CD6017 | invalid annotation: an `@ann` doc tag or a manifest line that does not parse, or names a declaration, parameter, field or annotation that does not exist | [ir.md](ir.md#annotations) |
-| CD6018 | invalid projection option: a `CProjection` line that does not parse, or names a declaration that does not exist; a `type` whose types are not interchangeable; a `CProjection` file no import projects into; two imports projecting into one namespace | [../language/c-interop.md](../language/c-interop.md#projection) |
+| CD6018 | invalid projection option: a `CProjection` line that does not parse, or names a declaration that does not exist; a `type` whose types are not interchangeable; an option in a file that does not take it; no `library` for `cdc project --lang csharp`; a `CProjection` file no import projects into; two imports projecting into one namespace | [../language/c-interop.md](../language/c-interop.md#projection) |
 | CD6019 | a class carries more than one `[Import]` | [../language/c-interop.md](../language/c-interop.md#importing-a-header) |
 | CD6020 | a struct with explicit layout implements an interface projected from a C table of the form `self`, `object` or `context field` | [projection.md](projection.md#tables) |
 | CD6021 | an interface extends an interface projected from a C table of the form `self`, `object` or `context field` | [projection.md](projection.md#tables) |

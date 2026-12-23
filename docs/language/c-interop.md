@@ -181,19 +181,36 @@ skip sqlite3_mprintf
 | `free key` | the function stays a member of the namespace's static class | a function whose first parameter is an owner or a table becomes its method |
 | `skip key` | the declaration is not projected; its raw import stays | every declaration is projected |
 | `type key Type` | the struct or union `key` projects as the CΔ type `Type` wherever a declaration uses it, which must be interchangeable with it byte for byte: the same size and alignment, and the same fields in order with the same types and offsets; otherwise it is `CD6018` at the line | the imported struct itself |
+| `library name` | the native library the C# raw layer imports the functions from, as `LibraryImport` names it | none: `cdc project --lang csharp` of the import is `CD6018` |
 
 Words are split at `_` and at case changes, and joined in the style. A name the rules would start
 with a digit keeps the last word of the removed prefix (`KE_MOUSE_BUTTON_1` becomes `Button1`), and
 a name that is a C# keyword is written with `@`. An option that does not parse, or a key that names
 nothing, is `CD6018`.
 
+`prefix`, `name`, `skip` and `free` state no policy of one language, so the C# and Zig projections
+read them from `<Namespace>.projection` too. What one of them alone chooses goes in a `CProjection`
+item named `<Namespace>.<lang>.projection`, `<lang>` being `csharp` or `zig`, of the same format,
+which `cdc project --lang <lang>` reads after the shared file: a line of it replaces the shared
+lines of the same option and key. `case` and `type` in `<Namespace>.projection` are the CΔ
+projection's; the C# projection also takes its `case` from there, since its names follow the same
+rules. `type` in a language's file names a type of that language, which `cdc` does not check and
+which must be interchangeable as for CΔ. `library` is read only from
+`<Namespace>.csharp.projection`, and the Zig file takes no `case`
+([../compiler/projection.md](../compiler/projection.md#names)); either elsewhere is `CD6018`.
+
+```text
+library sqlite3
+name sqlite3_open_v2 OpenWithFlags
+```
+
 A package that annotates a library commits the surface of each projection, its signatures as text,
 in a `<Namespace>.surface` file beside its `<Namespace>.projection`, or in the project's directory
 without one, which `cdc project --surface` writes; `cdc project --check` fails when the surface the
 build projects differs, printing the lines of each in order, `-` for the committed one and `+` for
 the build's, as a diff of the two sequences, so a corrected fact is reviewed as a diff of that file.
-The C# and Zig projections of the same imports are written to files by `cdc project`
-([../kabic-migration.md](../kabic-migration.md#the-command)).
+The C# and Zig projections of the same imports are written to files by `cdc project --lang`
+([../compiler/projection.md](../compiler/projection.md#other-languages)).
 
 ## Declaring a C function by hand
 

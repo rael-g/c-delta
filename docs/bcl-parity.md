@@ -22,7 +22,8 @@ package takes it over later. An area this document lacks is a gap to add here, n
 | .NET | CΔ | Answer | Basis or candidates |
 |---|---|---|---|
 | `Span<T>`, `Memory<T>`, `MemoryExtensions` | `Span<T>`, `Std.Mem` | std | builtins |
-| `Array.Sort`, `BinarySearch`, `Reverse`, `Fill` on spans | | open | CΔ, generic over `IComparer<T>` |
+| `Array.Sort`, `BinarySearch` on spans | `Sort`, `BinarySearch` of `Std.Mem` | std | CΔ, generic over `IComparer<T>` |
+| `Reverse` on spans | | open | CΔ |
 | `List<T>`, `Dictionary`, `HashSet`, `Queue`, `Stack` | `Std.Collections` | std | CΔ |
 | `SortedDictionary`, `SortedSet`, `PriorityQueue`, `LinkedList`, `BitArray`, a deque | | open | CΔ |
 | `FrozenDictionary`, `FrozenSet` | | open | CΔ, a perfect hash built at comptime |

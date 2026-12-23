@@ -6,7 +6,7 @@ more specific one wins and the other is a bug to fix.
 ## Foundations
 
 1. [vision.md](vision.md): what CΔ is, the north, the principles and the non-goals.
-2. [decisions.md](decisions.md): every design decision with its reason, numbered.
+2. [adr/README.md](adr/README.md): every design decision with its reason, one numbered record each.
 
 ## The language
 

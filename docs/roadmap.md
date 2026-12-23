@@ -548,15 +548,19 @@ it.
 
 ### Projections
 
-The remaining steps of [kabic-migration.md](kabic-migration.md) up to KernelEngine.
+The remaining steps of [kabic-migration.md](kabic-migration.md) up to KernelEngine. It runs
+beside M10 instead of after it (D338).
 
 - The C# projection mode of `CDelta.Projection.CSharp` and `CDelta.Projection.Zig`.
 - The plugin protocol of projections (D167) and the version of the declaration layer of the IR
   (D168).
-- `cdc project --check`.
+- `cdc project --lang` with `--out`, `--target` and `--check`, the shim and the refusal files
+  ([compiler/projection.md](compiler/projection.md#other-languages)).
 
-Accepted when: the probe, zlib, sqlite and vulkan end to end suites pass through `cdc project` in
-CΔ, C# and Zig; a plugin outside the compiler projects them from the protocol.
+Accepted when: the probe, zlib, sqlite and vulkan end to end suites pass through `cdc project
+--lang` in C# and Zig, and in CΔ through their build-time suites and `cdc project --check`
+([compiler/testing.md](compiler/testing.md#projection-suites)); a plugin outside the compiler
+projects them from the protocol.
 
 ### KernelEngine
 

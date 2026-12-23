@@ -1,0 +1,35 @@
+# 267. Annotation vocabulary
+
+Date: 2026-12-06
+
+## Status
+
+Accepted
+
+Amends [183. Doc comments as text](0183-doc-comments-as-text.md)
+
+Amends [170. Language-neutral annotations](0170-language-neutral-annotations.md)
+
+## Context
+
+Projections of zlib, sqlite, Vulkan and KernelEngine written by hand in CΔ, without kabic's output,
+differed from the raw import in 83 places; each was asked which fact the header did not say and how
+C# would show it.
+
+## Decision
+
+The annotation vocabulary is the facts the clean room found. They reduce to the directions of a
+pointer, optional and required pointers, sequences with their count, the two-call enumeration, text,
+flags, chains of extending structs, owners and what ends them, borrowed pointers and how long they
+live, pinned structs, status conventions, closures of a callback and its context, callbacks that ask
+to stop, and tables of function pointers over a `self`. A fact a header already states, through
+`const` or an attribute, is read from it; facts written only in a specification, such as packed
+versions or threading rules, are left out. Doc tags take the `@param[out]` and `@param[in,out]` many
+headers already write, and `@ann` for the rest, which closes D183. Read against kabic's tags
+afterwards, the vocabulary gained the facts kabic had found and the clean room had missed or left
+out: an integer holding an enum member, a boolean or an identifier, a default value, a callback
+called once after its function returns, and a pointer the callee keeps until a release with a key.
+
+## Consequences
+
+Not recorded.

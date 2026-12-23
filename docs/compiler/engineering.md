@@ -20,13 +20,19 @@ Everything runs in the distrobox `dev`. It provides:
 | `zlib`, `sqlite3` and Vulkan development headers | any | the `zlib`, `sqlite` and `vulkan-headers` end to end cases |
 | `kcov` | 42 or newer | measuring the coverage of CΔ code ([Coverage](#coverage)) |
 | `docir` | built from the tag pinned in `eng/setup-dev.sh` into `/usr/local`, with `zig` 0.16 or newer | the reference ([Reference](#reference)) |
+| `adr-tools` | 3.0.0 or newer | the decision records ([Decision records](#decision-records)) |
 | `git`, `bash` | any | |
 
 `dev` is Ubuntu 24.04. `eng/setup-dev.sh` installs what the base image lacks with `apt`
-(`qemu-user`, `libc6-arm64-cross`, `wine64`, `clang`, `libclang-rt-dev`, `gcc`, `zlib1g-dev`, `libsqlite3-dev`, `libvulkan-dev`) and checks every
+(`qemu-user`, `libc6-arm64-cross`, `wine64`, `clang`, `libclang-rt-dev`, `gcc`, `zlib1g-dev`, `libsqlite3-dev`, `libvulkan-dev`, `adr-tools`) and checks every
 version of the table; it is idempotent and changes nothing outside the container, so it writes no
 profile file. Ubuntu's `tcc` predates `_Thread_local`, so the script builds `tcc` from source.
 `zig` and the .NET SDK are part of the image; the script only checks their versions.
+
+The Zig that the [Zig projection](projection.md#other-languages) writes, and its end to end suites,
+are for one pinned version of `zig`, 0.16.0, the `ZIG_VERSION` of `.github/workflows/ci.yml`; the
+two change together.
+`zig` stays in the image as a tool of those tests when it is no longer a toolchain (D274).
 
 When a document requires something the container lacks (a compiler, a runtime, an emulator, a
 sysroot), install it: add it to `eng/setup-dev.sh` and to the table above in the same commit,
@@ -248,6 +254,18 @@ public type or member of `lib/corelib` or `lib/std` has no doc comment. The docu
 stay the specification; the reference only says what each declaration is, and `docir query <name>
 src` answers the same from the sources.
 
+## Decision records
+
+The decisions are the records of `docs/adr`, one file each, written and linked with adr-tools: `adr
+new` makes a record, `-s` supersedes an earlier one and `-l "N:Amends:Amended by"` amends it, and
+`adr generate toc` writes `docs/adr/README.md`. `eng/adr.sh`, run by `eng/docs.sh`, fails when a
+record is not in the format adr-tools writes (the heading `# N. Title`, the date, then Status,
+Context, Decision and Consequences in that order, the file named from the number and the title),
+when a link of a Status section does not name its record, when the index differs from what `adr
+generate toc` prints, and when a record that exists at the merge base with `origin/main` differs
+from it outside its Status section or is removed. Without `origin/main` the last check is skipped,
+and without adr-tools the index check, each with a note.
+
 ## Tests of CΔ code
 
 Every package of CΔ code in the repository, `lib/std` and the official packages of `packages/`, has
@@ -325,7 +343,7 @@ full CI runs once per push:
 | Level | Command | When | Runs | Budget |
 |---|---|---|---|---|
 | check | `eng/check.sh` | before every commit | `dotnet build CDelta.slnx`, every test project but conformance, and conformance in `Debug` on the host; nothing when every staged path is under `docs/` | 1 minute |
-| CI | `eng/ci.sh` | before every push, by the hook `eng/hooks/pre-push` | the build; every test project but conformance; conformance once, in `Debug` and `ReleaseFast` on the host, with strict C and sanitizers on the C of the `Debug` build on the host ([testing.md](testing.md#strict-c)); end to end cases, at the same time as conformance; the reference, `eng/docs.sh`; the design against the code, `eng/design.sh` | 3 minutes |
+| CI | `eng/ci.sh` | before every push, by the hook `eng/hooks/pre-push` | the build; every test project but conformance; conformance once, in `Debug` and `ReleaseFast` on the host, with strict C and sanitizers on the C of the `Debug` build on the host ([testing.md](testing.md#strict-c)); end to end cases, at the same time as conformance; the reference and the decision records, `eng/docs.sh`; the design against the code, `eng/design.sh` | 3 minutes |
 | hosted | `.github/workflows/ci.yml` | every push to `main` and every pull request | `eng/ci.sh --full`: the CI level with conformance in all four modes, on the host and on the foreign targets a case lists through the runners above, the end to end cases' builds for foreign targets, the toolchain differential test on the host ([testing.md](testing.md#differential-tests)), and `cdelta-roslyn` published with NativeAOT before the end to end cases, which adds the `roslyn` case | |
 
 Budgets are wall time in the distrobox `dev` on the owner's machine. A level that exceeds its budget
@@ -357,6 +375,16 @@ runs the parts that exist at the current milestone. The hosted workflow runs on 
 image of `dev`: it installs the .NET SDK of `global.json` and the `zig` of `dev`, then runs
 `eng/setup-dev.sh` and `eng/ci.sh --full`.
 
+## Merging into main
+
+Work reaches `main` in batches: the commits of one front, a branch of atomic Conventional Commits,
+enter through `git merge --no-ff` with a one-line Conventional message that states the change for
+someone who uses CΔ, such as `feat(std): GeneralAllocator and Heap.General`. The type of the merge
+decides whether the release notes show it, so a batch that only touches documents, CI, builds or
+tests takes `docs`, `ci`, `build` or `test`. `git log --first-parent main` reads as the list of
+batches, and the atomic commits stay below each one. Until a batch reaches `origin`, its commits
+may still be rewritten.
+
 ## Releases
 
 A release is a tag `v<version>` pushed on a commit of `main`, `<version>` a semantic version;
@@ -381,8 +409,9 @@ one with a pre-release part, such as `v0.2.0-rc.1`, is a pre-release. The workfl
    packages, as the workflow does, and in the hosted level, where `eng/ci.sh --full` publishes the
    editor before the build and packs `CDelta.Cli` with it; the CI level, whose packages carry no
    editor, skips them;
-4. the release notes, written from the Conventional Commits since the previous tag by `git-cliff`
-   with `cliff.toml`, grouped by type;
+4. the release notes, written by `git-cliff` with `cliff.toml` from the merge commits of `main`
+   since the previous tag: `feat` under Added, `perf` and breaking changes under Changed, `fix`
+   under Fixed, and every other type left out;
 5. a GitHub release of the tag with the packages, their provenance attestation and the notes,
    marked a pre-release when the version has a pre-release part.
 

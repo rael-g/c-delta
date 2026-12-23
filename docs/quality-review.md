@@ -32,9 +32,9 @@ code toward a design about to change is wasted work:
 
 1. **Principles**, in [vision.md](vision.md): each still decides real questions. A principle that
    never decided one, or that the design keeps contradicting, is a finding.
-2. **Decisions**, every one of [decisions.md](decisions.md) in order: its reason is still true, its
-   premises (a measurement, a platform, a tool, what M10 taught) still hold, and no later decision
-   made it partly obsolete without saying so.
+2. **Decisions**, every one of the [decision records](adr/README.md) in order: its reason is still
+   true, its premises (a measurement, a platform, a tool, what M10 taught) still hold, and no later
+   decision made it partly obsolete without saying so.
 3. **Design**: every normative document listed in [README.md](README.md) and everything they fix
    that someone can observe: the subset and its rules, the IR and its text format, the diagnostic
    codes and messages, the corelib and the std, the commands, options and properties, the generated
@@ -112,9 +112,9 @@ is restructured as code is, so that it reads as if it had been written at once.
 
 - Documents are restructured freely: sections merge, split, move and are renamed, a fact stated in
   two places keeps one and the other links to it, and every link is updated in the same commit.
-- Decisions are never edited or renumbered once published. Several decisions that together state one
-  rule are refactored by a new decision that states the rule as it now is and names the ones it
-  replaces, which are marked superseded by it, so reading the log in order ends at the current rule.
+- A decision record is published when it reaches the remote, and from then on only its Status
+  section changes (ADR 340). A new record supersedes the ones it replaces or amends the ones it
+  extends, and the old ones say so in their Status, so every record leads to the current rule.
 - A diagnostic code is never reused. Codes that merge, split or change meaning get new codes, and
   the old ones stay in the registry marked retired; a message that changes keeps its code only when
   the condition it reports is the same.
