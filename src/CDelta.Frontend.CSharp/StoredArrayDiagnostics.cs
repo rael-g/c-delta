@@ -45,7 +45,7 @@ public static class StoredArrayDiagnostics
             foreach (SyntaxReference reference in field.DeclaringSyntaxReferences)
             {
                 if (reference.GetSyntax() is VariableDeclaratorSyntax { Initializer: not null }
-                    && !(FixedArrays.HoldsElements(field) && FixedArrays.LengthOf(field, syntaxTree => compilation.GetSemanticModel(syntaxTree)) != FixedArrays.NotConstant))
+                    && !(FixedArrays.HoldsElements(field) && FixedArrays.LengthOf(field, syntaxTree => FixedArrays.ModelOf(compilation, syntaxTree)) != FixedArrays.NotConstant))
                 {
                     return false;
                 }
@@ -70,7 +70,7 @@ public static class StoredArrayDiagnostics
         }
 
         return FixedArrays.HoldsElements(field)
-            && FixedArrays.LengthOf(field, syntaxTree => compilation.GetSemanticModel(syntaxTree)) != FixedArrays.NotConstant;
+            && FixedArrays.LengthOf(field, syntaxTree => FixedArrays.ModelOf(compilation, syntaxTree)) != FixedArrays.NotConstant;
     }
 
     private static bool OnlyStoredArrayTypes(CSharpCompilation compilation, SyntaxTree tree, Diagnostic diagnostic)
@@ -170,7 +170,7 @@ public static class StoredArrayDiagnostics
             bool storedField = field.Type switch
             {
                 IArrayTypeSymbol { Rank: 1 } array => FixedArrays.HoldsElements(field)
-                    && FixedArrays.LengthOf(field, syntaxTree => compilation.GetSemanticModel(syntaxTree)) != FixedArrays.NotConstant
+                    && FixedArrays.LengthOf(field, syntaxTree => FixedArrays.ModelOf(compilation, syntaxTree)) != FixedArrays.NotConstant
                     && (!unmanagedElements || array.ElementType.IsUnmanagedType || IsStoredArrayStruct(array.ElementType, compilation)),
                 INamedTypeSymbol { TypeKind: TypeKind.Struct } inner => IsStoredArrayStruct(inner, compilation, unmanagedElements),
                 _ => false,

@@ -1,0 +1,13 @@
+using Lib;
+
+public static unsafe class Program
+{
+    static int Main()
+    {
+        var box = new Box();
+        box.Items[0] = 5;
+        Box* at = &box;
+        at->Items[1] = 2;
+        return at->Items[0] + at->Items[1] + at->Items.Length;
+    }
+}

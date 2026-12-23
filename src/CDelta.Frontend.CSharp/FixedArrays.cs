@@ -1,4 +1,5 @@
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Operations;
 
@@ -23,6 +24,17 @@ internal static class FixedArrays
 
         return NotConstant;
     }
+
+    public static SemanticModel ModelOf(CSharpCompilation compilation, SyntaxTree tree) =>
+        OwnerOf(compilation, tree)?.GetSemanticModel(tree)
+            ?? throw new ArgumentException("no compilation reached holds the tree " + tree.FilePath, nameof(tree));
+
+    private static CSharpCompilation? OwnerOf(CSharpCompilation compilation, SyntaxTree tree) =>
+        compilation.ContainsSyntaxTree(tree)
+            ? compilation
+            : compilation.References.OfType<CompilationReference>()
+                .Select(reference => OwnerOf((CSharpCompilation)reference.Compilation, tree))
+                .FirstOrDefault(owner => owner is not null);
 
     public static int LengthOf(IOperation? value)
     {
