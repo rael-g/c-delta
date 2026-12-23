@@ -275,3 +275,4 @@
 * [338. Projections arc beside M10](0338-projections-arc-beside-m10.md)
 * [339. Projection files written by cdc project](0339-projection-files-written-by-cdc-project.md)
 * [340. Decision records managed by adr-tools](0340-decision-records-managed-by-adr-tools.md)
+* [341. Struct constraint of typed pointers in the CΔ projection](0341-struct-constraint-of-typed-pointers-in-the-c-projection.md)

@@ -352,7 +352,7 @@ written `_xHH`, as the C names of the backend are, so two names never give the s
 
 | Item | Metadata | Meaning |
 |---|---|---|
-| `Compile` | | CΔ sources; by default every `*.csz` under the project directory, and every `*.cs` while it is still accepted |
+| `Compile` | | CΔ sources; by default every `*.csz` under the project directory, and every `*.cs` while it is still accepted; a file included twice, by the default and by an item or by two items, is `CD0001`, as .NET reports duplicate `Compile` items |
 | `CSource` | `Flags` | C sources compiled and linked |
 | `AsmSource` | `Flags` | assembly sources (`.s`, `.S`) assembled by the toolchain and linked |
 | `CppSource` | `Flags` | C++ sources compiled by the toolchain's C++ compiler (`clang++`, `g++`, `zig c++`, `cl`) and linked with its C++ library; CΔ reaches them only through `extern "C"` declarations |
