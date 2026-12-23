@@ -1,0 +1,70 @@
+using CDelta.Diagnostics;
+using CDelta.Ir;
+using Std;
+using System.Text;
+
+namespace CDelta.Stages;
+
+static class Program
+{
+    private const string PrintIr = "print-ir";
+    private const int UsageFailure = 2;
+
+    static int Main()
+    {
+        ReadOnlySpan<string> arguments = Process.Args();
+        if (arguments.Length != 3 || arguments[1] != PrintIr)
+        {
+            Report("usage: cdelta-stages print-ir <file>");
+            return UsageFailure;
+        }
+
+        using IArena arena = Heap.Arena(Heap.Page());
+        return PrintFile(arena, arguments[2]);
+    }
+
+    private static int PrintFile(IAllocator allocator, string path)
+    {
+        if (!File.ReadAllText(allocator, path).TryGet(out string text, out _))
+        {
+            Report(string.Format(allocator, $"cdelta-stages: cannot read {path}"));
+            return 1;
+        }
+
+        IrParseResult parsed = IrParser.Parse(allocator, text);
+        if (!(parsed.Module is { } module))
+        {
+            Report(string.Format(
+                allocator, $"{path}({parsed.Line}): error: {parsed.Error}"));
+            return 1;
+        }
+
+        if (module.Stage == ModuleStage.Final && !Verifies(allocator, ref module))
+        {
+            return 1;
+        }
+
+        Console.Write(IrPrinter.Print(ref module));
+        return 0;
+    }
+
+    private static bool Verifies(IAllocator allocator, ref Module module)
+    {
+        DiagnosticBag bag = IrVerifier.Verify(ref module, ModuleStage.Final);
+        foreach (Diagnostic diagnostic in bag.Items.AsSpan())
+        {
+            var line = new StringBuilder(allocator);
+            DiagnosticFormatter.Format(diagnostic, allocator, ref line);
+            Report(line.AsString());
+        }
+
+        return !bag.HasError();
+    }
+
+    private static void Report(string message)
+    {
+        File errors = Console.OpenStandardError();
+        _ = errors.Write(message);
+        _ = errors.Write("\n"u8);
+    }
+}
