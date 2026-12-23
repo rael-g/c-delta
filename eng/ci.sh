@@ -37,6 +37,7 @@ if [[ -n "${CDELTA_FULL:-}" ]]; then
     build=(-p:PackEditor=true)
 fi
 phase build dotnet build CDelta.slnx "${build[@]}"
+phase native eng/native.sh
 phase docs eng/docs.sh
 phase design eng/design.sh
 if [[ -n "${CDELTA_FULL:-}" ]]; then

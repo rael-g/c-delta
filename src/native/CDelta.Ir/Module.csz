@@ -3,8 +3,6 @@ using System.Collections.Generic;
 
 namespace CDelta.Ir;
 
-/// <summary>A module of the IR. It owns its tables and takes their memory, and that of every
-/// text and list it keeps, from one allocator, which frees them all at once.</summary>
 public unsafe struct Module
 {
     public const string PackageSeparator = "::";

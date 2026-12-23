@@ -2,7 +2,6 @@ using Std;
 
 namespace CDelta.Ir;
 
-/// <summary>The body of a function; what it holds comes from its allocator.</summary>
 public struct Body
 {
     public IAllocator Allocator;
