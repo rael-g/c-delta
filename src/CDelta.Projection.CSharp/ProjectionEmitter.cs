@@ -19,7 +19,7 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
     protected const string CallbackLocal = "callback";
     protected const string ArgumentPrefix = "arg";
     protected const string TypeParameter = "T";
-    protected const string TypedConstraint = " where T : unmanaged";
+    protected const string TypedConstraint = " where T : struct";
 
     protected readonly ProjectionAnalysis Analysis = analysis;
     protected readonly ProjectionWriterOptions Options = options;
@@ -742,8 +742,7 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
                     break;
                 case ParamRole.Typed:
                     visible.Add((item.ConstPointee ? "in " : "ref ") + TypeParameter + " " + local);
-                    fixes.Add("fixed (" + TypeParameter + "* " + local + "Pin = &" + local + ")");
-                    args.Add(local + "Pin");
+                    args.Add("Unsafe.AsPointer(in " + local + ")");
                     break;
                 case ParamRole.ConstRef:
                     string constStruct = Mapped(PointeeOf(item.Type));
