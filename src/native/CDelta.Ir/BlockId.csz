@@ -1,0 +1,19 @@
+namespace CDelta.Ir;
+
+public readonly struct BlockId
+{
+    public readonly int Index;
+
+    public static readonly BlockId None = new BlockId(-1);
+
+    public BlockId(int index)
+    {
+        Index = index;
+    }
+
+    public bool IsNone() => Index < 0;
+
+    public static bool operator ==(BlockId left, BlockId right) => left.Index == right.Index;
+
+    public static bool operator !=(BlockId left, BlockId right) => left.Index != right.Index;
+}

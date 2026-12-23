@@ -1,0 +1,45 @@
+namespace CDelta.Ir;
+
+public struct EnumDecl
+{
+    public StringId Key;
+    public StringId Name;
+    public SourceSpan Span;
+    public Origin Origin;
+    public IdRange Attributes;
+    public TypeId Underlying;
+    public bool Exhaustive;
+    public IdRange Members;
+    public StringId ExportName;
+    public StringId? Namespace;
+    public bool Partial;
+    public TypeId? Declaring;
+
+    public EnumDecl(
+        StringId key,
+        StringId name,
+        SourceSpan span,
+        Origin origin,
+        IdRange attributes,
+        TypeId underlying,
+        bool exhaustive,
+        IdRange members,
+        StringId exportName,
+        StringId? @namespace = null,
+        bool partial = false,
+        TypeId? declaring = null)
+    {
+        Key = key;
+        Name = name;
+        Span = span;
+        Origin = origin;
+        Attributes = attributes;
+        Underlying = underlying;
+        Exhaustive = exhaustive;
+        Members = members;
+        ExportName = exportName;
+        Namespace = @namespace;
+        Partial = partial;
+        Declaring = declaring;
+    }
+}

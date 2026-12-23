@@ -1,0 +1,30 @@
+namespace CDelta.Ir;
+
+public struct Statement
+{
+    public StatementKind Kind;
+    public PlaceId Place;
+    public RvalueId Rvalue;
+    public OperandId Operand;
+    public int Aux;
+    public StringId Message;
+    public SourceSpan Span;
+
+    public Statement(
+        StatementKind kind,
+        PlaceId place,
+        RvalueId rvalue,
+        OperandId operand,
+        int aux,
+        StringId message,
+        SourceSpan span)
+    {
+        Kind = kind;
+        Place = place;
+        Rvalue = rvalue;
+        Operand = operand;
+        Aux = aux;
+        Message = message;
+        Span = span;
+    }
+}

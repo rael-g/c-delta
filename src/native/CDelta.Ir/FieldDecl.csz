@@ -1,0 +1,39 @@
+namespace CDelta.Ir;
+
+public struct FieldDecl
+{
+    public StringId Name;
+    public TypeId Type;
+    public IdRange Attributes;
+    public int BitWidth;
+    public int Offset;
+    public int BitOffset;
+    public int Align;
+    public SourceSpan? Span;
+
+    public const int NoOffset = -1;
+
+    public const int NoBits = 0;
+
+    public const int NoBitOffset = -1;
+
+    public FieldDecl(
+        StringId name,
+        TypeId type,
+        IdRange attributes,
+        int bitWidth,
+        int offset,
+        int bitOffset,
+        int align = 0,
+        SourceSpan? span = null)
+    {
+        Name = name;
+        Type = type;
+        Attributes = attributes;
+        BitWidth = bitWidth;
+        Offset = offset;
+        BitOffset = bitOffset;
+        Align = align;
+        Span = span;
+    }
+}

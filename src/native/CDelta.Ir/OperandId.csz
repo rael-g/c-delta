@@ -1,0 +1,19 @@
+namespace CDelta.Ir;
+
+public readonly struct OperandId
+{
+    public readonly int Index;
+
+    public static readonly OperandId None = new OperandId(-1);
+
+    public OperandId(int index)
+    {
+        Index = index;
+    }
+
+    public bool IsNone() => Index < 0;
+
+    public static bool operator ==(OperandId left, OperandId right) => left.Index == right.Index;
+
+    public static bool operator !=(OperandId left, OperandId right) => left.Index != right.Index;
+}

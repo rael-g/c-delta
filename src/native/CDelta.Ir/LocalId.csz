@@ -1,0 +1,19 @@
+namespace CDelta.Ir;
+
+public readonly struct LocalId
+{
+    public readonly int Index;
+
+    public static readonly LocalId None = new LocalId(-1);
+
+    public LocalId(int index)
+    {
+        Index = index;
+    }
+
+    public bool IsNone() => Index < 0;
+
+    public static bool operator ==(LocalId left, LocalId right) => left.Index == right.Index;
+
+    public static bool operator !=(LocalId left, LocalId right) => left.Index != right.Index;
+}

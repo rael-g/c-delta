@@ -1,0 +1,9 @@
+namespace CDelta.Ir;
+
+/// <summary>An attribute to add to a declaration.</summary>
+public struct AttributeSpec
+{
+    public string Name;
+    public TypeId Type;
+    public ReadOnlySpan<(string? Name, ConstId Value)> Arguments;
+}

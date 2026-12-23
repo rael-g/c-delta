@@ -1,0 +1,17 @@
+namespace CDelta.Ir;
+
+public struct ImplDecl
+{
+    public StringId Key;
+    public TypeId Type;
+    public TypeId Interface;
+    public IdRange Methods;
+
+    public ImplDecl(StringId key, TypeId type, TypeId @interface, IdRange methods)
+    {
+        Key = key;
+        Type = type;
+        Interface = @interface;
+        Methods = methods;
+    }
+}

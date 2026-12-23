@@ -1,0 +1,19 @@
+using Std;
+using System.Collections.Generic;
+
+namespace CDelta.Ir;
+
+/// <summary>Compares lists of ids by their items; the std compares spans by address.</summary>
+internal unsafe struct IntsComparer : IEqualityComparer<ReadOnlySpan<int>>
+{
+    public bool Equals(ReadOnlySpan<int> x, ReadOnlySpan<int> y) => Mem.Eql<int>(x, y);
+
+    public int GetHashCode(ReadOnlySpan<int> obj)
+    {
+        fixed (int* items = obj)
+        {
+            var bytes = new ReadOnlySpan<byte>((byte*)items, obj.Length * sizeof(int));
+            return EqualityComparer<ReadOnlySpan<byte>>.Default.GetHashCode(bytes);
+        }
+    }
+}

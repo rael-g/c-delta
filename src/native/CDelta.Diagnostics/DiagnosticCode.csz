@@ -1,0 +1,6 @@
+namespace CDelta.Diagnostics;
+
+public enum DiagnosticCode
+{
+    CD9002 = 9002,
+}

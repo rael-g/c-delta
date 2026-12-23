@@ -1,0 +1,19 @@
+namespace CDelta.Ir;
+
+public struct SourceSpan
+{
+    public SourceId File;
+    public int Line;
+    public int Column;
+
+    public static readonly SourceSpan None = new(SourceId.None, 0, 0);
+
+    public bool IsNone() => File.IsNone();
+
+    public SourceSpan(SourceId file, int line, int column)
+    {
+        File = file;
+        Line = line;
+        Column = column;
+    }
+}

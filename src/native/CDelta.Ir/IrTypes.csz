@@ -1,0 +1,355 @@
+using Std;
+
+namespace CDelta.Ir;
+
+public static class IrTypes
+{
+    public const string MacroTypeArgumentsAttribute = "cdelta.TypeArgs";
+
+    public const string InterruptAttribute = "cdelta.Interrupt";
+
+    public const string InterruptKindArgument = "kind";
+
+    public const string AllocationPanicAttribute = "cdelta.AllocationPanic";
+
+    public const string FlagsAttribute = "cdelta.Flags";
+
+    public const string FlexibleAttribute = "cdelta.CFlexible";
+
+    public const string CompileErrorAtCallerAttribute = "cdelta.CompileErrorAtCaller";
+
+    public const string StackTraceHiddenAttribute = "cdelta.StackTraceHidden";
+
+    public const string TestPanicsAttribute = "cdelta.TestPanics";
+
+    public const string TestPanicsArgument = "text";
+
+    public const string ComptimeQuotaAttribute = "cdelta.ComptimeQuota";
+
+    public const string ComptimeQuotaArgument = "branches";
+
+    public static bool PanicsOnAllocation(
+        ref Module module,
+        FunctionDecl function) => IsMarked(ref module, function, AllocationPanicAttribute);
+
+    public static bool ReportsCompileErrorsAtCaller(
+        ref Module module,
+        FunctionDecl function) => IsMarked(ref module, function, CompileErrorAtCallerAttribute);
+
+    public static bool IsHiddenFromStackTraces(
+        ref Module module,
+        FunctionDecl function) => IsMarked(ref module, function, StackTraceHiddenAttribute);
+
+    private static bool IsMarked(ref Module module, FunctionDecl function, string attribute)
+    {
+        for (int i = 0; i < function.Attributes.Count; i++)
+        {
+            if (module.Text(module.Attributes[function.Attributes.Start + i].Name) == attribute)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    public static int? InterruptKindOf(ref Module module, FunctionDecl function) =>
+        IntegerArgument(ref module, function, InterruptAttribute, InterruptKindArgument);
+
+    public static int? ComptimeQuotaOf(ref Module module, FunctionDecl function) =>
+        IntegerArgument(ref module, function, ComptimeQuotaAttribute, ComptimeQuotaArgument);
+
+    public static string? TestPanicsOf(ref Module module, FunctionDecl function)
+    {
+        for (int i = 0; i < function.Attributes.Count; i++)
+        {
+            AttributeNode attribute = module.Attributes[function.Attributes.Start + i];
+            if (module.Text(attribute.Name) == TestPanicsAttribute && attribute.Args.Count == 1)
+            {
+                return module.FirstArgumentText(attribute);
+            }
+        }
+
+        return null;
+    }
+
+    private static int? IntegerArgument(
+        ref Module module, FunctionDecl function, string name, string argumentName)
+    {
+        for (int i = 0; i < function.Attributes.Count; i++)
+        {
+            AttributeNode attribute = module.Attributes[function.Attributes.Start + i];
+            if (module.Text(attribute.Name) != name)
+            {
+                continue;
+            }
+
+            for (int j = 0; j < attribute.Args.Count; j++)
+            {
+                AttributeArg argument = module.AttributeArgs[attribute.Args.Start + j];
+                if (!argument.Name.IsNone() && module.Text(argument.Name) == argumentName)
+                {
+                    return (int)module.Constants[argument.Value.Index].Value;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    public static bool IsComptimeOnly(TypeKind kind) =>
+        kind is TypeKind.ComptimeType or TypeKind.ComptimeTypeInfo;
+
+    public static void AddressedGlobals(ref Module module, ConstId constant, ref List<int> globals)
+    {
+        ConstNode node = module.Constants[constant.Index];
+        if (node.Kind == ConstKind.Address)
+        {
+            globals.Add((int)node.Value);
+        }
+        else if (node.Kind is ConstKind.Aggregate or ConstKind.Dyn)
+        {
+            foreach (int item in module.TypeLists[node.Items.Index])
+            {
+                AddressedGlobals(ref module, new ConstId(item), ref globals);
+            }
+        }
+    }
+
+    public static bool ContainsComptimeOnly(ref Module module, TypeId type)
+    {
+        var seen = new HashSet<int>(module.Allocator);
+        return ContainsComptimeOnly(ref module, type, ref seen);
+    }
+
+    private static bool ContainsComptimeOnly(ref Module module, TypeId type, ref HashSet<int> seen)
+    {
+        if (!seen.Add(type.Index))
+        {
+            return false;
+        }
+
+        TypeNode node = module.Types[type.Index];
+        if (IsComptimeOnly(node.Kind))
+        {
+            return true;
+        }
+
+        if (node.Kind is TypeKind.Slice or TypeKind.Array or TypeKind.Optional or TypeKind.Ptr)
+        {
+            return ContainsComptimeOnly(ref module, new TypeId(node.A), ref seen);
+        }
+
+        if (node.Kind != TypeKind.Struct)
+        {
+            return false;
+        }
+
+        StructDecl declaration = module.Structs[node.A];
+        if (module.Text(declaration.Key) is IrTyper.SourceOutputKey or IrTyper.DiagnosticOutputKey)
+        {
+            return true;
+        }
+
+        for (int i = 0; i < declaration.Fields.Count; i++)
+        {
+            if (ContainsComptimeOnly(
+                    ref module, IrSubstitution.FieldType(ref module, node, i), ref seen))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    public static HashSet<int> AttributeStructs(ref Module module)
+    {
+        var structs = new HashSet<int>(module.Allocator);
+        foreach (AttributeNode attribute in module.Attributes)
+        {
+            if (!attribute.Type.IsNone())
+            {
+                structs.Add(module.Types[attribute.Type.Index].A);
+            }
+        }
+
+        return structs;
+    }
+
+    public static TypeKind ScalarKind(ref Module module, TypeId type)
+    {
+        TypeNode node = module.Types[type.Index];
+        return node.Kind == TypeKind.Enum ? ScalarKind(
+            ref module, module.Enums[node.A].Underlying) : node.Kind;
+    }
+
+    public static bool IsInteger(TypeKind kind) => kind is >= TypeKind.I8 and <= TypeKind.USize
+        or >= TypeKind.CChar and <= TypeKind.CULongLong;
+
+    public static bool IsFloat(TypeKind kind) =>
+        kind is TypeKind.F16 or TypeKind.F32 or TypeKind.F64;
+
+    public static bool IsSigned(TypeKind kind, Target? target) => kind switch
+    {
+        TypeKind.I8 or TypeKind.I16 or TypeKind.I32 or TypeKind.I64 or TypeKind.I128
+            or TypeKind.ISize => true,
+        TypeKind.CSChar or TypeKind.CShort or TypeKind.CInt or TypeKind.CLong
+            or TypeKind.CLongLong => true,
+        TypeKind.CChar => target is { } known ? known.CharIsSigned : true,
+        _ => false,
+    };
+
+    public static int BitWidth(TypeKind kind, Target target) => kind switch
+    {
+        TypeKind.I8 or TypeKind.U8 or TypeKind.CChar or TypeKind.CSChar or TypeKind.CUChar => 8,
+        TypeKind.I16 or TypeKind.U16 or TypeKind.CShort or TypeKind.CUShort => 16,
+        TypeKind.I32 or TypeKind.U32 or TypeKind.CInt or TypeKind.CUInt => 32,
+        TypeKind.I64 or TypeKind.U64 or TypeKind.CLongLong or TypeKind.CULongLong => 64,
+        TypeKind.I128 or TypeKind.U128 => 128,
+        TypeKind.ISize or TypeKind.USize => target.PointerSize * 8,
+        TypeKind.CLong or TypeKind.CULong => target.CLongSize * 8,
+        _ => throw Panic("the type kind has no such property"),
+    };
+
+    public static ReadOnlySpan<int> StructTypeArgs(ref Module module, TypeNode node) =>
+        node.B > 0 ? module.TypeLists[node.B - 1] : default;
+
+    public static List<(TypeId Owner, InterfaceMethod Method)> FlatMethods(
+        ref Module module,
+        TypeId interfaceType)
+    {
+        var result = new List<(TypeId Owner, InterfaceMethod Method)>(module.Allocator);
+        var seen = new HashSet<int>(module.Allocator);
+        Visit(ref module, interfaceType, ref seen, ref result);
+        return result;
+    }
+
+    public static List<TypeId> ExtendedInterfaces(ref Module module, TypeId interfaceType)
+    {
+        var result = new List<TypeId>(module.Allocator);
+        var seen = new HashSet<int>(module.Allocator);
+        _ = seen.Add(interfaceType.Index);
+        Walk(ref module, interfaceType, ref seen, ref result);
+        return result;
+    }
+
+    private static void Walk(
+        ref Module module,
+        TypeId type,
+        ref HashSet<int> seen,
+        ref List<TypeId> result)
+    {
+        TypeNode node = module.Types[type.Index];
+        InterfaceDecl declaration = module.Interfaces[node.A];
+        Dictionary<int, TypeId> bindings = IrSubstitution.Bind(
+            ref module, declaration.TypeParams, StructTypeArgs(ref module, node));
+        for (int i = 0; i < declaration.Bases.Count; i++)
+        {
+            TypeId extended = IrSubstitution.Apply(
+                ref module, module.InterfaceBases[declaration.Bases.Start + i], ref bindings);
+            if (seen.Add(extended.Index))
+            {
+                result.Add(extended);
+                Walk(ref module, extended, ref seen, ref result);
+            }
+        }
+    }
+
+    private static void Visit(
+        ref Module module,
+        TypeId type,
+        ref HashSet<int> seen,
+        ref List<(TypeId Owner, InterfaceMethod Method)> result)
+    {
+        if (!seen.Add(type.Index))
+        {
+            return;
+        }
+
+        TypeNode node = module.Types[type.Index];
+        InterfaceDecl declaration = module.Interfaces[node.A];
+        Dictionary<int, TypeId> bindings = IrSubstitution.Bind(
+            ref module, declaration.TypeParams, StructTypeArgs(ref module, node));
+        for (int i = 0; i < declaration.Bases.Count; i++)
+        {
+            TypeId extended = IrSubstitution.Apply(
+                ref module, module.InterfaceBases[declaration.Bases.Start + i], ref bindings);
+            Visit(ref module, extended, ref seen, ref result);
+        }
+
+        for (int i = 0; i < declaration.Methods.Count; i++)
+        {
+            result.Add((type, module.InterfaceMethods[declaration.Methods.Start + i]));
+        }
+    }
+
+    public static (List<TypeId> Parameters, TypeId Return, InterfaceMethod Method)?
+        InterfaceMethodSignature(ref Module module, TypeId interfaceType, int method)
+    {
+        List<(TypeId Owner, InterfaceMethod Method)> flat = FlatMethods(ref module, interfaceType);
+        if (method < 0 || method >= flat.Count())
+        {
+            return null;
+        }
+
+        (TypeId owner, InterfaceMethod item) = flat[method];
+        TypeNode node = module.Types[owner.Index];
+        InterfaceDecl declaration = module.Interfaces[node.A];
+        SigNode sig = module.Sigs[item.Sig.Index];
+        Dictionary<int, TypeId> bindings = IrSubstitution.Bind(
+            ref module, declaration.TypeParams, StructTypeArgs(ref module, node));
+        var parameters = new List<TypeId>(module.Allocator);
+        foreach (int encoded in module.TypeLists[sig.Params.Index])
+        {
+            parameters.Add(IrSubstitution.Apply(
+                ref module, SigParam.Decode(encoded).Type, ref bindings));
+        }
+
+        return (parameters, IrSubstitution.Apply(ref module, sig.Return, ref bindings), item);
+    }
+
+    public static bool IsThinDyn(ref Module module, TypeNode node) =>
+        node.Kind == TypeKind.Dyn && module.Interfaces[module.Types[node.A].A].Thin;
+
+    public static ReadOnlySpan<int> CallTypeArgs(ref Module module, Rvalue call) =>
+        call.Aux > 0 ? module.TypeLists[call.Aux - 1] : default;
+
+    public const string LibcWriteStdoutKey = "synthetic:libc.write_stdout";
+
+    public static string Name(TypeKind kind) => kind switch
+    {
+        TypeKind.Void => "void",
+        TypeKind.NoReturn => "noreturn",
+        TypeKind.Bool => "bool",
+        TypeKind.ComptimeType => "comptime.type",
+        TypeKind.ComptimeTypeInfo => "comptime.typeinfo",
+        TypeKind.I8 => "i8",
+        TypeKind.I16 => "i16",
+        TypeKind.I32 => "i32",
+        TypeKind.I64 => "i64",
+        TypeKind.I128 => "i128",
+        TypeKind.U8 => "u8",
+        TypeKind.U16 => "u16",
+        TypeKind.U32 => "u32",
+        TypeKind.U64 => "u64",
+        TypeKind.U128 => "u128",
+        TypeKind.ISize => "isize",
+        TypeKind.USize => "usize",
+        TypeKind.F16 => "f16",
+        TypeKind.F32 => "f32",
+        TypeKind.F64 => "f64",
+        TypeKind.CChar => "c.char",
+        TypeKind.CSChar => "c.schar",
+        TypeKind.CUChar => "c.uchar",
+        TypeKind.CShort => "c.short",
+        TypeKind.CUShort => "c.ushort",
+        TypeKind.CInt => "c.int",
+        TypeKind.CUInt => "c.uint",
+        TypeKind.CLong => "c.long",
+        TypeKind.CULong => "c.ulong",
+        TypeKind.CLongLong => "c.longlong",
+        TypeKind.CULongLong => "c.ulonglong",
+        _ => throw Panic("the type kind has no such property"),
+    };
+}

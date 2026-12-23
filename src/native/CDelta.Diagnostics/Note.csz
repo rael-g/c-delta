@@ -1,0 +1,14 @@
+namespace CDelta.Diagnostics;
+
+public readonly struct Note
+{
+    public readonly Location? Location;
+
+    public readonly string Text;
+
+    public Note(Location? location, string text)
+    {
+        Location = location;
+        Text = text;
+    }
+}

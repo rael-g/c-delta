@@ -1,0 +1,13 @@
+namespace CDelta.Ir;
+
+public struct SwitchCase
+{
+    public ConstId Value;
+    public BlockId Target;
+
+    public SwitchCase(ConstId value, BlockId target)
+    {
+        Value = value;
+        Target = target;
+    }
+}

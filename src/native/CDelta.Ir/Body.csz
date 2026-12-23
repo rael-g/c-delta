@@ -1,0 +1,41 @@
+using Std;
+
+namespace CDelta.Ir;
+
+/// <summary>The body of a function; what it holds comes from its allocator.</summary>
+public struct Body
+{
+    public IAllocator Allocator;
+
+    public List<LocalDecl> Locals;
+
+    public List<Block> Blocks;
+
+    public List<Statement> Statements;
+
+    public List<Place> Places;
+
+    public List<Projection> Projections;
+
+    public List<Operand> Operands;
+
+    public List<Rvalue> Rvalues;
+
+    public List<OperandId> Args;
+
+    public List<SwitchCase> SwitchCases;
+
+    public Body(IAllocator allocator)
+    {
+        Allocator = allocator;
+        Locals = new List<LocalDecl>(allocator);
+        Blocks = new List<Block>(allocator);
+        Statements = new List<Statement>(allocator);
+        Places = new List<Place>(allocator);
+        Projections = new List<Projection>(allocator);
+        Operands = new List<Operand>(allocator);
+        Rvalues = new List<Rvalue>(allocator);
+        Args = new List<OperandId>(allocator);
+        SwitchCases = new List<SwitchCase>(allocator);
+    }
+}

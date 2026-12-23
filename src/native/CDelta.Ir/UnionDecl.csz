@@ -1,0 +1,41 @@
+namespace CDelta.Ir;
+
+public struct UnionDecl
+{
+    public StringId Key;
+    public StringId Name;
+    public SourceSpan Span;
+    public TypeId Interface;
+    public IdRange Members;
+    public TypeId Tag;
+    public int Size;
+    public int Alignment;
+    public StringId? Namespace;
+    public TypeId? Declaring;
+
+    public const int NotComputed = -1;
+
+    public UnionDecl(
+        StringId key,
+        StringId name,
+        SourceSpan span,
+        TypeId @interface,
+        IdRange members,
+        TypeId tag,
+        int size,
+        int alignment,
+        StringId? @namespace = null,
+        TypeId? declaring = null)
+    {
+        Key = key;
+        Name = name;
+        Span = span;
+        Interface = @interface;
+        Members = members;
+        Tag = tag;
+        Size = size;
+        Alignment = alignment;
+        Namespace = @namespace;
+        Declaring = declaring;
+    }
+}

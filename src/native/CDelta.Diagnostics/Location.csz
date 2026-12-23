@@ -1,0 +1,20 @@
+namespace CDelta.Diagnostics;
+
+public readonly struct Location
+{
+    /// <summary>The path of a diagnostic with no location in a source.</summary>
+    public const string Tool = "cdc";
+
+    public readonly string Path;
+
+    public readonly int Line;
+
+    public readonly int Column;
+
+    public Location(string path, int line, int column)
+    {
+        Path = path;
+        Line = line;
+        Column = column;
+    }
+}

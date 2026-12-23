@@ -1,0 +1,13 @@
+namespace CDelta.Ir;
+
+public struct AttributeArg
+{
+    public StringId Name;
+    public ConstId Value;
+
+    public AttributeArg(StringId name, ConstId value)
+    {
+        Name = name;
+        Value = value;
+    }
+}

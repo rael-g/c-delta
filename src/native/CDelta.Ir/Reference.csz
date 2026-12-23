@@ -1,0 +1,27 @@
+namespace CDelta.Ir;
+
+public enum ReferenceRole
+{
+    Other,
+    Declaration,
+    Creation,
+    LocalType,
+    ParameterType,
+    FieldType,
+    ReturnType,
+    TypeArgument,
+}
+
+public struct Reference
+{
+    public TypeId Within;
+    public SourceSpan Span;
+    public ReferenceRole Role;
+
+    public Reference(TypeId within, SourceSpan span, ReferenceRole role = ReferenceRole.Other)
+    {
+        Within = within;
+        Span = span;
+        Role = role;
+    }
+}

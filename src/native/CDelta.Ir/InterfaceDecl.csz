@@ -1,0 +1,39 @@
+namespace CDelta.Ir;
+
+public struct InterfaceDecl
+{
+    public StringId Key;
+    public StringId Name;
+    public SourceSpan Span;
+    public IdRange TypeParams;
+    public IdRange Methods;
+    public IdRange Bases;
+    public StringId? Namespace;
+    public bool Partial;
+    public TypeId? Declaring;
+    public bool Thin;
+
+    public InterfaceDecl(
+        StringId key,
+        StringId name,
+        SourceSpan span,
+        IdRange typeParams,
+        IdRange methods,
+        IdRange bases = default,
+        StringId? @namespace = null,
+        bool partial = false,
+        TypeId? declaring = null,
+        bool thin = false)
+    {
+        Key = key;
+        Name = name;
+        Span = span;
+        TypeParams = typeParams;
+        Methods = methods;
+        Bases = bases;
+        Namespace = @namespace;
+        Partial = partial;
+        Declaring = declaring;
+        Thin = thin;
+    }
+}

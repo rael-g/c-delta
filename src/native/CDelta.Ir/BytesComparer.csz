@@ -1,0 +1,13 @@
+using Std;
+using System.Collections.Generic;
+
+namespace CDelta.Ir;
+
+/// <summary>Compares byte strings by content; the std compares spans by address.</summary>
+internal struct BytesComparer : IEqualityComparer<ReadOnlySpan<byte>>
+{
+    public bool Equals(ReadOnlySpan<byte> x, ReadOnlySpan<byte> y) => Mem.Eql<byte>(x, y);
+
+    public int GetHashCode(ReadOnlySpan<byte> obj) =>
+        EqualityComparer<ReadOnlySpan<byte>>.Default.GetHashCode(obj);
+}

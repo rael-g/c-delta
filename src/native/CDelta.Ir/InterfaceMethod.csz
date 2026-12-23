@@ -1,0 +1,17 @@
+namespace CDelta.Ir;
+
+public struct InterfaceMethod
+{
+    public StringId Name;
+    public bool IsStatic;
+    public SigId Sig;
+    public FunctionId Default;
+
+    public InterfaceMethod(StringId name, bool isStatic, SigId sig, FunctionId @default)
+    {
+        Name = name;
+        IsStatic = isStatic;
+        Sig = sig;
+        Default = @default;
+    }
+}

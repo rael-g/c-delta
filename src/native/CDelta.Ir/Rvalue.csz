@@ -1,0 +1,42 @@
+namespace CDelta.Ir;
+
+public struct Rvalue
+{
+    public RvalueKind Kind;
+    public int Op;
+    public ArithMode Mode;
+    public OperandId A;
+    public OperandId B;
+    public TypeId Type;
+    public CalleeKind Callee;
+    public int CalleeId;
+    public IdRange Args;
+    public PlaceId Place;
+    public int Aux;
+
+    public Rvalue(
+        RvalueKind kind,
+        int op,
+        ArithMode mode,
+        OperandId a,
+        OperandId b,
+        TypeId type,
+        CalleeKind callee,
+        int calleeId,
+        IdRange args,
+        PlaceId place,
+        int aux)
+    {
+        Kind = kind;
+        Op = op;
+        Mode = mode;
+        A = a;
+        B = b;
+        Type = type;
+        Callee = callee;
+        CalleeId = calleeId;
+        Args = args;
+        Place = place;
+        Aux = aux;
+    }
+}

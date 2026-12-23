@@ -1,0 +1,17 @@
+namespace CDelta.Diagnostics;
+
+public readonly struct Diagnostic
+{
+    public readonly DiagnosticCode Code;
+
+    public readonly Location Location;
+
+    public readonly ReadOnlySpan<Note> Notes;
+
+    public Diagnostic(DiagnosticCode code, Location location, ReadOnlySpan<Note> notes)
+    {
+        Code = code;
+        Location = location;
+        Notes = notes;
+    }
+}

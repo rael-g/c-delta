@@ -1,0 +1,19 @@
+namespace CDelta.Ir;
+
+public readonly struct StringId
+{
+    public readonly int Index;
+
+    public static readonly StringId None = new StringId(-1);
+
+    public StringId(int index)
+    {
+        Index = index;
+    }
+
+    public bool IsNone() => Index < 0;
+
+    public static bool operator ==(StringId left, StringId right) => left.Index == right.Index;
+
+    public static bool operator !=(StringId left, StringId right) => left.Index != right.Index;
+}

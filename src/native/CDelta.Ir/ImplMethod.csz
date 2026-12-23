@@ -1,0 +1,15 @@
+namespace CDelta.Ir;
+
+public struct ImplMethod
+{
+    public StringId Name;
+    public FunctionId Function;
+    public TypeListId TypeArgs;
+
+    public ImplMethod(StringId name, FunctionId function, TypeListId typeArgs)
+    {
+        Name = name;
+        Function = function;
+        TypeArgs = typeArgs;
+    }
+}

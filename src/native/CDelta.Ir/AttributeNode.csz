@@ -1,0 +1,15 @@
+namespace CDelta.Ir;
+
+public struct AttributeNode
+{
+    public StringId Name;
+    public TypeId Type;
+    public IdRange Args;
+
+    public AttributeNode(StringId name, TypeId type, IdRange args)
+    {
+        Name = name;
+        Type = type;
+        Args = args;
+    }
+}

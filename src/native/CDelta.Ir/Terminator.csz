@@ -1,0 +1,30 @@
+namespace CDelta.Ir;
+
+public struct Terminator
+{
+    public TermKind Kind;
+    public OperandId Operand;
+    public BlockId Then;
+    public BlockId Else;
+    public IdRange Cases;
+    public UnreachableMode Mode;
+    public SourceSpan Span;
+
+    public Terminator(
+        TermKind kind,
+        OperandId operand,
+        BlockId then,
+        BlockId @else,
+        IdRange cases,
+        UnreachableMode mode,
+        SourceSpan span)
+    {
+        Kind = kind;
+        Operand = operand;
+        Then = then;
+        Else = @else;
+        Cases = cases;
+        Mode = mode;
+        Span = span;
+    }
+}

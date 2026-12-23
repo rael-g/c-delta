@@ -1,0 +1,19 @@
+namespace CDelta.Ir;
+
+public readonly struct SigId
+{
+    public readonly int Index;
+
+    public static readonly SigId None = new SigId(-1);
+
+    public SigId(int index)
+    {
+        Index = index;
+    }
+
+    public bool IsNone() => Index < 0;
+
+    public static bool operator ==(SigId left, SigId right) => left.Index == right.Index;
+
+    public static bool operator !=(SigId left, SigId right) => left.Index != right.Index;
+}

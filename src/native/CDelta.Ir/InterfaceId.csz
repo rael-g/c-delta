@@ -1,0 +1,21 @@
+namespace CDelta.Ir;
+
+public readonly struct InterfaceId
+{
+    public readonly int Index;
+
+    public static readonly InterfaceId None = new InterfaceId(-1);
+
+    public InterfaceId(int index)
+    {
+        Index = index;
+    }
+
+    public bool IsNone() => Index < 0;
+
+    public static bool operator ==(
+        InterfaceId left, InterfaceId right) => left.Index == right.Index;
+
+    public static bool operator !=(
+        InterfaceId left, InterfaceId right) => left.Index != right.Index;
+}

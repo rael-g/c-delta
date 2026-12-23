@@ -1,0 +1,60 @@
+using Std;
+using System.Text;
+
+namespace CDelta.Diagnostics;
+
+public static class DiagnosticFormatter
+{
+    public static void Format(
+        Diagnostic diagnostic,
+        IAllocator allocator,
+        ref StringBuilder text)
+    {
+        Where(diagnostic.Location, ref text);
+        text.Append(": error ");
+        text.Append(DiagnosticRegistry.Name(diagnostic.Code));
+        text.Append(": ");
+        var message = new StringBuilder(allocator);
+        message.Append(DiagnosticRegistry.Message(diagnostic.Code));
+        message.Replace("`", "'");
+        text.Append(message.AsString());
+        message.Dispose();
+
+        foreach (Note note in diagnostic.Notes)
+        {
+            text.Append("\n");
+            Where(note.Location ?? diagnostic.Location, ref text);
+            text.Append(": note: ");
+            text.Append(note.Text);
+        }
+    }
+
+    private static void Where(Location location, ref StringBuilder text)
+    {
+        text.Append(location.Path);
+        if (location.Path != Location.Tool && location.Line != 0)
+        {
+            text.Append($"({location.Line},{location.Column})");
+        }
+    }
+
+    [Test]
+    static Result ADiagnosticShowsItsCodeItsPositionAndItsNotes()
+    {
+        var bag = new DiagnosticBag(Testing.Allocator());
+        var location = new Location("Program.csz", 3, 5);
+        bag.Add(DiagnosticCode.CD9002, location, new Note(null, "Main: detail"));
+        var text = new StringBuilder(Testing.Allocator());
+
+        Format(bag.Items[0], Testing.Allocator(), ref text);
+
+        Assert.Equal(
+            "Program.csz(3,5): error CD9002: internal IR verification failure\n"
+                + "Program.csz(3,5): note: Main: detail",
+            text.AsString()).Try();
+        text.Dispose();
+        Mem.FreeSpan(Testing.Allocator(), bag.Items[0].Notes);
+        bag.Items.Dispose();
+        return default;
+    }
+}

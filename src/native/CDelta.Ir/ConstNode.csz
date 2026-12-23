@@ -1,0 +1,27 @@
+namespace CDelta.Ir;
+
+public struct ConstNode
+{
+    public ConstKind Kind;
+    public TypeId Type;
+    public Int128 Value;
+    public BytesId Bytes;
+    public TypeListId Items;
+    public int Offset;
+
+    public ConstNode(
+        ConstKind kind,
+        TypeId type,
+        Int128 value,
+        BytesId bytes,
+        TypeListId items,
+        int offset = 0)
+    {
+        Kind = kind;
+        Type = type;
+        Value = value;
+        Bytes = bytes;
+        Items = items;
+        Offset = offset;
+    }
+}

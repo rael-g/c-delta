@@ -1,0 +1,15 @@
+using Std;
+
+namespace CDelta.Ir;
+
+public struct Block
+{
+    public List<StatementId> Statements;
+    public Terminator? Terminator;
+
+    public Block(List<StatementId> statements, Terminator? terminator = null)
+    {
+        Statements = statements;
+        Terminator = terminator;
+    }
+}

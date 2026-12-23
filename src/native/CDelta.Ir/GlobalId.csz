@@ -1,0 +1,19 @@
+namespace CDelta.Ir;
+
+public readonly struct GlobalId
+{
+    public readonly int Index;
+
+    public static readonly GlobalId None = new GlobalId(-1);
+
+    public GlobalId(int index)
+    {
+        Index = index;
+    }
+
+    public bool IsNone() => Index < 0;
+
+    public static bool operator ==(GlobalId left, GlobalId right) => left.Index == right.Index;
+
+    public static bool operator !=(GlobalId left, GlobalId right) => left.Index != right.Index;
+}
