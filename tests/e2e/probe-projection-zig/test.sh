@@ -24,7 +24,8 @@ $CDC "${arguments[@]}" --check
 
 cp "$project/Probe.csharp.projection" "$work/options"
 echo "library probe" > "$project/Probe.zig.projection"
-sed -i 's|<CProjection Include="Probe.projection" />|&<CProjection Include="Probe.zig.projection" />|' "$project/projection-probe.csproj"
+added='<CProjection Include="Probe.zig.projection" />'
+sed -i "s|<CProjection Include=\"Probe.projection\" />|&$added|" "$project/projection-probe.csproj"
 if $CDC "${arguments[@]}" > "$work/library.log" 2>&1; then
     exit 1
 fi

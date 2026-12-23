@@ -315,7 +315,10 @@ test "tables" {
     try expectEqual(6, holder.shape().area());
     try expectEqual(4, holder.withShape(square.value()).shape().area());
 
-    const sink_native = probe.Sink{ .ptr = raw.pr_sink_native_context().?, .vtable = raw.pr_sink_native() };
+    const sink_native = probe.Sink{
+        .ptr = raw.pr_sink_native_context().?,
+        .vtable = raw.pr_sink_native(),
+    };
     sink_native.put(3, true);
     try expectEqual(6, probe.sinkNativeSum());
     try expectEqual(6, sink_native.flush());
@@ -324,14 +327,19 @@ test "tables" {
     var flushing = FlushingSum{};
     try expectEqual(-1, probe.sinkRun(.{ .ptr = &sum, .vtable = probe.Sink.implement(Sum) }, 4));
     try expectEqual(10, sum.total);
-    try expectEqual(7, probe.sinkRun(.{ .ptr = &flushing, .vtable = probe.Sink.implement(FlushingSum) }, 4));
+    const flushing_sink = probe.Sink{
+        .ptr = &flushing,
+        .vtable = probe.Sink.implement(FlushingSum),
+    };
+    try expectEqual(7, probe.sinkRun(flushing_sink, 4));
 
     const source_native = probe.sourceOpen();
     try expectEqual(1, source_native.read());
     try expectEqual(1, source_native.rewind());
 
     var reader = Reader{ .table = probe.Source.implement(Reader) };
-    try expectEqual(1 + 2 + 100 + 1000, probe.sourceDrain(.{ .ptr = &reader, .vtable = reader.table }));
+    const source = probe.Source{ .ptr = &reader, .vtable = reader.table };
+    try expectEqual(1 + 2 + 100 + 1000, probe.sourceDrain(source));
 
     const logger = probe.loggerNative();
     logger.write(1);
