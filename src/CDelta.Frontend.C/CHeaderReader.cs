@@ -355,6 +355,11 @@ public static unsafe class CHeaderReader
 
         Module module = builder.Module;
         var attributes = new List<string>();
+        if (cursor.StorageClass == CX_StorageClass.CX_SC_Static)
+        {
+            attributes.Add(IrTypes.CStaticAttribute);
+        }
+
         var parameters = new List<ParamDecl>();
         TypeId result;
         string? returnedTypedef = null;
@@ -420,6 +425,12 @@ public static unsafe class CHeaderReader
 
         var origin = new Origin(OriginKind.CHeader, StringId.None, 0, StringId.None, builder.Module.Intern(name));
         GlobalId global = builder.DeclareGlobal(name, name, SourceSpan.None, origin, type, mutable, false, ConstId.None, LinkageKind.Extern, null);
+        if (cursor.StorageClass == CX_StorageClass.CX_SC_Static)
+        {
+            Module current = builder.Module;
+            current.Globals[global.Index] = current.Globals[global.Index] with { Attributes = builder.ExtendAttributes(current.Globals[global.Index].Attributes, [(IrTypes.CStaticAttribute, TypeId.None, [])]) };
+        }
+
         if (DocComment.Of(cursor) is { } doc)
         {
             builder.AddDoc(global, doc);

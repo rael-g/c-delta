@@ -4,60 +4,68 @@ using CDelta.Ir;
 
 namespace CDelta.Projection.CSharp;
 
-internal sealed partial class ProjectionEmitter(ProjectionAnalysis analysis, ProjectionWriterOptions options)
+internal partial class ProjectionEmitter(ProjectionAnalysis analysis, ProjectionWriterOptions options)
 {
-    private const string Indent = "    ";
-    private const string ApiName = "Api";
-    private const string HandleName = "Handle";
-    private const string UnknownName = "Unknown";
-    private const string StatusLocal = "status";
-    private const string RawLocal = "raw";
-    private const string DelegatePrefix = "delegate:";
-    private const string TrampolineSuffix = "Trampoline";
-    private const string ValueResultName = "ToResult";
-    private const string ContextLocal = "context";
-    private const string CallbackLocal = "callback";
-    private const string ArgumentPrefix = "arg";
-    private const string TypeParameter = "T";
-    private const string TypedConstraint = " where T : unmanaged";
+    protected const string Indent = "    ";
+    protected const string ApiName = "Api";
+    protected const string HandleName = "Handle";
+    protected const string UnknownName = "Unknown";
+    protected const string StatusLocal = "status";
+    protected const string RawLocal = "raw";
+    protected const string DelegatePrefix = "delegate:";
+    protected const string TrampolineSuffix = "Trampoline";
+    protected const string ValueResultName = "ToResult";
+    protected const string ContextLocal = "context";
+    protected const string CallbackLocal = "callback";
+    protected const string ArgumentPrefix = "arg";
+    protected const string TypeParameter = "T";
+    protected const string TypedConstraint = " where T : unmanaged";
 
-    private readonly Module _module = analysis.Module;
-    private readonly List<(string Key, string Text, string Surface)> _apiMembers = [];
-    private readonly List<ProjectionTypeBlock> _blocks = [];
-    private readonly HashSet<string> _helpers = [];
-    private readonly HashSet<string> _emitted = [];
-    private readonly StringBuilder _helperText = new();
-    private readonly HashSet<string> _flagsEnums = [];
+    protected readonly ProjectionAnalysis Analysis = analysis;
+    protected readonly ProjectionWriterOptions Options = options;
+    protected readonly Module _module = analysis.Module;
+    protected readonly List<(string Key, string Text, string Surface)> _apiMembers = [];
+    protected readonly List<ProjectionTypeBlock> _blocks = [];
+    protected readonly HashSet<string> _helpers = [];
+    protected readonly HashSet<string> _emitted = [];
+    protected readonly StringBuilder _helperText = new();
+    protected readonly HashSet<string> _flagsEnums = [];
 
     public ProjectionOutput Run()
     {
+        Emit();
+        return new ProjectionOutput(Source(), Surface());
+    }
+
+    protected virtual void Emit()
+    {
         CollectFlags();
-        foreach (ProjectionConstant constant in analysis.Constants)
+        foreach (ProjectionConstant constant in Analysis.Constants)
         {
-            if (!analysis.Options.Skip.Contains(constant.Name))
+            if (!Analysis.Options.Skip.Contains(constant.Name))
             {
-                string name = analysis.ConstantName(constant.Name);
+                string name = Analysis.ConstantName(constant.Name);
                 string text = Indent + Indent + "public const " + IntegerType(constant.CType, constant.Value) + " " + name + " = " + constant.Value.ToString(CultureInfo.InvariantCulture) + ";";
                 _apiMembers.Add((constant.Name, text, name + " = " + constant.Value.ToString(CultureInfo.InvariantCulture)));
             }
         }
 
-        foreach (string key in analysis.Enums)
+        foreach (string key in Analysis.Enums)
         {
-            if (!analysis.Options.Skip.Contains(key))
+            if (!Analysis.Options.Skip.Contains(key))
             {
                 EmitEnum(key);
             }
         }
 
-        foreach (StatusType status in analysis.StatusTypes)
+        foreach (StatusType status in Analysis.StatusTypes)
         {
             EmitStatus(status);
         }
 
-        for (int i = 0; i < analysis.Owners.Count; i++)
+        for (int i = 0; i < Analysis.Owners.Count; i++)
         {
-            if (!analysis.Options.Skip.Contains(analysis.Owners[i].Key))
+            if (!Analysis.Options.Skip.Contains(Analysis.Owners[i].Key))
             {
                 EmitOwner(i);
             }
@@ -68,12 +76,11 @@ internal sealed partial class ProjectionEmitter(ProjectionAnalysis analysis, Pro
         EmitStructMethods();
         EmitFunctions();
         RequireEveryFunctionEmitted();
-        return new ProjectionOutput(Source(), Surface());
     }
 
-    private void RequireEveryFunctionEmitted()
+    protected void RequireEveryFunctionEmitted()
     {
-        foreach (FunctionShape shape in analysis.Functions)
+        foreach (FunctionShape shape in Analysis.Functions)
         {
             if (shape.IsProjected && !shape.Release && !_emitted.Contains(shape.Key))
             {
@@ -82,9 +89,9 @@ internal sealed partial class ProjectionEmitter(ProjectionAnalysis analysis, Pro
         }
     }
 
-    private void CollectFlags()
+    protected void CollectFlags()
     {
-        foreach (FunctionShape shape in analysis.Functions)
+        foreach (FunctionShape shape in Analysis.Functions)
         {
             if (shape.ReturnEnumFlags)
             {
@@ -100,7 +107,7 @@ internal sealed partial class ProjectionEmitter(ProjectionAnalysis analysis, Pro
             }
         }
 
-        foreach (string key in analysis.Enums)
+        foreach (string key in Analysis.Enums)
         {
             EnumDecl declaration = _module.Enums[_module.EnumsByKey[key].Index];
             if (new AnnotationSet(_module, declaration.Attributes).Has("ann.flags"))
@@ -110,23 +117,23 @@ internal sealed partial class ProjectionEmitter(ProjectionAnalysis analysis, Pro
         }
     }
 
-    private string Source()
+    protected virtual string Source()
     {
         var text = new StringBuilder();
         text.Append("// <auto-generated> by cdc from C headers; changes are lost. </auto-generated>\n");
-        if (analysis.Tables.Count > 0 || analysis.ContextTables.Count > 0)
+        if (Analysis.Tables.Count > 0 || Analysis.ContextTables.Count > 0)
         {
             text.Append("#pragma warning disable CS0649\n");
         }
 
         text.Append("using CDelta;\nusing Std;\nusing System;\n");
-        if (analysis.Tables.Count > 0 || analysis.ContextTables.Count > 0 || analysis.StructMethods.Count > 0 || analysis.Structs.Count > 0 || analysis.Functions.Any(shape => shape.IsProjected && shape.IsTyped) || _helpers.Any(h => h.StartsWith(DelegatePrefix, StringComparison.Ordinal)))
+        if (Analysis.Tables.Count > 0 || Analysis.ContextTables.Count > 0 || Analysis.StructMethods.Count > 0 || Analysis.Structs.Count > 0 || Analysis.Functions.Any(shape => shape.IsProjected && shape.IsTyped) || _helpers.Any(h => h.StartsWith(DelegatePrefix, StringComparison.Ordinal)))
         {
             text.Append("using System.Runtime.CompilerServices;\n");
         }
 
         text.Append('\n');
-        text.Append("namespace ").Append(analysis.Namespace).Append("\n{\n");
+        text.Append("namespace ").Append(Analysis.Namespace).Append("\n{\n");
         var order = new List<ProjectionTypeBlock>(_blocks);
         order.Sort((a, b) => string.CompareOrdinal(a.Name, b.Name));
         text.Append(Indent).Append(Access).Append(" static unsafe class ").Append(ApiName).Append("\n").Append(Indent).Append("{\n");
@@ -162,7 +169,7 @@ internal sealed partial class ProjectionEmitter(ProjectionAnalysis analysis, Pro
         return text.ToString();
     }
 
-    private string Surface()
+    protected string Surface()
     {
         var blocks = new List<(string Name, string Kind, List<string> Lines)>();
         var apiLines = new List<(string Key, string Line)>();
@@ -201,12 +208,12 @@ internal sealed partial class ProjectionEmitter(ProjectionAnalysis analysis, Pro
             }
         }
 
-        foreach (Refusal refusal in analysis.Refusals)
+        foreach (Refusal refusal in Analysis.Refusals)
         {
             text.Append("skip ").Append(refusal.Key).Append(": ").Append(refusal.Reason).Append('\n');
         }
 
-        foreach (TableShape table in analysis.Tables.Concat(analysis.ContextTables))
+        foreach (TableShape table in Analysis.Tables.Concat(Analysis.ContextTables))
         {
             foreach (SlotShape slot in table.Slots)
             {
@@ -220,10 +227,10 @@ internal sealed partial class ProjectionEmitter(ProjectionAnalysis analysis, Pro
         return text.ToString();
     }
 
-    private void EmitEnum(string key)
+    protected virtual void EmitEnum(string key)
     {
         EnumDecl declaration = _module.Enums[_module.EnumsByKey[key].Index];
-        string name = analysis.TypeName(key);
+        string name = Analysis.TypeName(key);
         var block = new ProjectionTypeBlock("enum", name);
         if (_flagsEnums.Contains(key))
         {
@@ -235,7 +242,7 @@ internal sealed partial class ProjectionEmitter(ProjectionAnalysis analysis, Pro
         for (int i = 0; i < declaration.Members.Count; i++)
         {
             EnumMember member = _module.EnumMembers[declaration.Members.Start + i];
-            string memberName = analysis.MemberName(key, _module.Text(member.Name));
+            string memberName = Analysis.MemberName(key, _module.Text(member.Name));
             string value = member.Value.ToString(CultureInfo.InvariantCulture);
             block.Source.Add(Indent + Indent + memberName + " = " + value + ",");
             block.SurfaceLines.Add(memberName + " = " + value);
@@ -245,7 +252,7 @@ internal sealed partial class ProjectionEmitter(ProjectionAnalysis analysis, Pro
         _blocks.Add(block);
     }
 
-    private void EmitStatus(StatusType status)
+    protected virtual void EmitStatus(StatusType status)
     {
         string underlying = status.FromEnum ? Primitive(_module.Types[status.Underlying.Index].Kind) : IntegerType(status.UnderlyingCType, 0);
         if (!status.FromEnum)
@@ -309,7 +316,7 @@ internal sealed partial class ProjectionEmitter(ProjectionAnalysis analysis, Pro
         _helperText.Append(helper);
     }
 
-    private static Int128 UnknownValue(IReadOnlyList<StatusMember> members, string underlying)
+    protected static Int128 UnknownValue(IReadOnlyList<StatusMember> members, string underlying)
     {
         Int128 highest = -1;
         var used = new HashSet<Int128>();
@@ -337,7 +344,7 @@ internal sealed partial class ProjectionEmitter(ProjectionAnalysis analysis, Pro
         return candidate;
     }
 
-    private static Int128 MaximumOf(string type) => type switch
+    protected static Int128 MaximumOf(string type) => type switch
     {
         "sbyte" => sbyte.MaxValue,
         "byte" => byte.MaxValue,
@@ -349,17 +356,17 @@ internal sealed partial class ProjectionEmitter(ProjectionAnalysis analysis, Pro
         _ => ulong.MaxValue,
     };
 
-    private string OwnerName(int owner) => analysis.TypeName(analysis.Owners[owner].Key);
+    protected virtual string OwnerName(int owner) => Analysis.TypeName(Analysis.Owners[owner].Key);
 
-    private string RawOwnerPointer(int owner) => Raw(analysis.Owners[owner].Key) + "*";
+    protected string RawOwnerPointer(int owner) => Raw(Analysis.Owners[owner].Key) + "*";
 
-    private string Access => options.Accessibility == ProjectionAccessibility.Internal ? "internal" : "public";
+    protected string Access => Options.Accessibility == ProjectionAccessibility.Internal ? "internal" : "public";
 
-    private string Raw(string key) => options.RawClass + "." + Identifier(key);
+    protected string Raw(string key) => Options.RawClass + "." + Identifier(key);
 
-    private void EmitOwner(int index)
+    protected void EmitOwner(int index)
     {
-        OwnerInfo owner = analysis.Owners[index];
+        OwnerInfo owner = Analysis.Owners[index];
         if (owner.ValueOwner)
         {
             EmitValueOwner(owner);
@@ -378,25 +385,8 @@ internal sealed partial class ProjectionEmitter(ProjectionAnalysis analysis, Pro
         var members = new List<ProjectionMember>();
         if (closes)
         {
-            StatusType status = analysis.StatusTypes[release.Status];
-            var body = new List<string>
-            {
-                "if (" + HandleName + " == null)",
-                "{",
-                Indent + "return default;",
-                "}",
-                string.Empty,
-                "long " + StatusLocal + " = (long)" + options.RawClass + "." + Identifier(owner.Release) + "(" + HandleName + extra + ");",
-                HandleName + " = null;",
-                "if (" + SuccessCondition(release, status, StatusLocal) + ")",
-                "{",
-                Indent + "return default;",
-                "}",
-                string.Empty,
-                "return " + ApiName + ".To" + status.ErrorName + "(" + MaskedStatus(status) + ");",
-            };
-            members.Add(new ProjectionMember(owner.Release, "Close", string.Empty, "Result<Void, " + status.ErrorName + ">", body, true));
-            members.Add(new ProjectionMember(owner.Release, "Dispose", string.Empty, "void", ["_ = Close();"], true));
+            StatusType status = Analysis.StatusTypes[release.Status];
+            members.AddRange(CloseMembers(owner, release, status, extra));
         }
         else
         {
@@ -404,14 +394,14 @@ internal sealed partial class ProjectionEmitter(ProjectionAnalysis analysis, Pro
             {
                 "if (" + HandleName + " != null)",
                 "{",
-                Indent + options.RawClass + "." + Identifier(owner.Release) + "(" + HandleName + extra + ");",
+                Indent + Options.RawClass + "." + Identifier(owner.Release) + "(" + HandleName + extra + ");",
                 Indent + HandleName + " = null;",
                 "}",
             };
             members.Add(new ProjectionMember(owner.Release, "Dispose", string.Empty, "void", body, true));
         }
 
-        foreach (FunctionShape shape in analysis.Functions)
+        foreach (FunctionShape shape in Analysis.Functions)
         {
             if (shape.IsProjected && !shape.Release && shape.Receiver == index)
             {
@@ -444,7 +434,32 @@ internal sealed partial class ProjectionEmitter(ProjectionAnalysis analysis, Pro
         _blocks.Add(block);
     }
 
-    private void EmitValueOwner(OwnerInfo owner)
+    protected virtual IEnumerable<ProjectionMember> CloseMembers(OwnerInfo owner, FunctionShape release, StatusType status, string extra)
+    {
+        var body = new List<string>
+        {
+            "if (" + HandleName + " == null)",
+            "{",
+            Indent + "return default;",
+            "}",
+            string.Empty,
+            "long " + StatusLocal + " = (long)" + Options.RawClass + "." + Identifier(owner.Release) + "(" + HandleName + extra + ");",
+            HandleName + " = null;",
+            "if (" + SuccessCondition(release, status, StatusLocal) + ")",
+            "{",
+            Indent + "return default;",
+            "}",
+            string.Empty,
+            "return " + ApiName + ".To" + status.ErrorName + "(" + MaskedStatus(status) + ");",
+        };
+        return
+        [
+            new ProjectionMember(owner.Release, "Close", string.Empty, "Result<Void, " + status.ErrorName + ">", body, true),
+            new ProjectionMember(owner.Release, "Dispose", string.Empty, "void", ["_ = Close();"], true),
+        ];
+    }
+
+    protected void EmitValueOwner(OwnerInfo owner)
     {
         string raw = Raw(owner.Key);
         var text = new StringBuilder();
@@ -455,7 +470,7 @@ internal sealed partial class ProjectionEmitter(ProjectionAnalysis analysis, Pro
         _apiMembers.Add((owner.Key, text.ToString().TrimEnd('\n'), "Dispose(this " + raw + " value) -> void"));
     }
 
-    private string ReleaseArguments(FunctionShape release)
+    protected string ReleaseArguments(FunctionShape release)
     {
         var text = new StringBuilder();
         for (int i = 1; i < release.Params.Count; i++)
@@ -466,9 +481,9 @@ internal sealed partial class ProjectionEmitter(ProjectionAnalysis analysis, Pro
         return text.ToString();
     }
 
-    private FunctionShape ShapeOf(string key)
+    protected FunctionShape ShapeOf(string key)
     {
-        foreach (FunctionShape shape in analysis.Functions)
+        foreach (FunctionShape shape in Analysis.Functions)
         {
             if (shape.Key == key)
             {
@@ -479,9 +494,9 @@ internal sealed partial class ProjectionEmitter(ProjectionAnalysis analysis, Pro
         throw new InvalidOperationException("the release function " + key + " is not in the analysis");
     }
 
-    private void EmitFunctions()
+    protected void EmitFunctions()
     {
-        foreach (FunctionShape shape in analysis.Functions)
+        foreach (FunctionShape shape in Analysis.Functions)
         {
             if (!shape.IsProjected || shape.Release || shape.Receiver >= 0)
             {
@@ -504,7 +519,7 @@ internal sealed partial class ProjectionEmitter(ProjectionAnalysis analysis, Pro
         }
     }
 
-    private static string SurfaceParameters(string parameters)
+    protected static string SurfaceParameters(string parameters)
     {
         var text = new StringBuilder();
         int depth = 0;
@@ -543,10 +558,10 @@ internal sealed partial class ProjectionEmitter(ProjectionAnalysis analysis, Pro
         return text.ToString();
     }
 
-    private string MaskedStatus(StatusType status) =>
+    protected string MaskedStatus(StatusType status) =>
         status.HasMask ? "(" + StatusLocal + " & " + status.Mask.ToString(CultureInfo.InvariantCulture) + "L)" : StatusLocal;
 
-    private string SuccessCondition(FunctionShape shape, StatusType status, string local, Int128? extra = null)
+    protected string SuccessCondition(FunctionShape shape, StatusType status, string local, Int128? extra = null)
     {
         string value = status.HasMask ? "(" + local + " & " + status.Mask.ToString(CultureInfo.InvariantCulture) + "L)" : local;
         var tests = new List<string>();
@@ -568,14 +583,14 @@ internal sealed partial class ProjectionEmitter(ProjectionAnalysis analysis, Pro
         return tests.Count == 0 ? "false" : string.Join(" || ", tests);
     }
 
-    private string RawCall(FunctionShape shape, List<string> args) =>
-        options.RawClass + "." + Identifier(shape.Key) + "(" + string.Join(", ", args) + ")";
+    protected string RawCall(FunctionShape shape, List<string> args) =>
+        Options.RawClass + "." + Identifier(shape.Key) + "(" + string.Join(", ", args) + ")";
 
-    private List<ProjectionMember> Methods(FunctionShape shape)
+    protected virtual List<ProjectionMember> Methods(FunctionShape shape)
     {
         _emitted.Add(shape.Key);
         var result = new List<ProjectionMember>();
-        string name = analysis.FunctionName(shape.Key);
+        string name = Analysis.FunctionName(shape.Key);
         if (shape.EnumerateCount >= 0)
         {
             result.Add(Build(shape, name + "Count", EnumerateMode.Count));
@@ -589,14 +604,14 @@ internal sealed partial class ProjectionEmitter(ProjectionAnalysis analysis, Pro
         return result;
     }
 
-    private enum EnumerateMode
+    protected enum EnumerateMode
     {
         None,
         Count,
         Items,
     }
 
-    private ProjectionMember Build(FunctionShape shape, string name, EnumerateMode mode, SlotCall? slot = null)
+    protected virtual ProjectionMember Build(FunctionShape shape, string name, EnumerateMode mode, SlotCall? slot = null)
     {
         var pre = new List<string>();
         var fixes = new List<string>();
@@ -608,7 +623,7 @@ internal sealed partial class ProjectionEmitter(ProjectionAnalysis analysis, Pro
         string? producedExpression = null;
         string? producedType = null;
         int foldedOut = -1;
-        StatusType? status = shape.Return == ReturnRole.Status ? analysis.StatusTypes[shape.Status] : null;
+        StatusType? status = shape.Return == ReturnRole.Status ? Analysis.StatusTypes[shape.Status] : null;
         bool oneSuccess = status is not null && shape.Successes.Count == 1 && !shape.StatusNonNegative;
         int outCount = 0;
         int outIndex = -1;
@@ -666,21 +681,8 @@ internal sealed partial class ProjectionEmitter(ProjectionAnalysis analysis, Pro
                 case ParamRole.Plain:
                     PlainParam(shape, item, local, visible, args);
                     break;
-                case ParamRole.Text:
-                    string optionalText = item.Optional ? "?" : string.Empty;
-                    visible.Add("CString" + optionalText + " " + local);
-                    args.Add(item.Optional ? local + ".HasValue ? " + local + ".Value.Pointer : null" : local + ".Pointer");
-                    break;
-                case ParamRole.TextSequence:
-                    visible.Add("string " + local);
-                    pre.Add("ReadOnlySpan<byte> " + local + "Bytes = " + local + ";");
-                    fixes.Add("fixed (byte* " + local + "Pin = " + local + "Bytes)");
-                    args.Add(local + "Pin");
-                    break;
-                case ParamRole.TextArray:
-                    visible.Add((item.ConstPointee ? "ReadOnlySpan<" : "Span<") + "CString> " + local);
-                    fixes.Add("fixed (CString* " + local + "Pin = " + local + ")");
-                    args.Add("(" + Raw(item.Type) + ")" + local + "Pin");
+                case ParamRole.Text or ParamRole.TextSequence or ParamRole.TextArray:
+                    TextParameter(item, local, visible, pre, args, fixes);
                     break;
                 case ParamRole.Sequence:
                     string element = ElementOf(item.Type);
@@ -705,7 +707,7 @@ internal sealed partial class ProjectionEmitter(ProjectionAnalysis analysis, Pro
                     visible.Add("ref " + inoutType + " " + local);
                     if (IsProjectedStruct(PointeeOf(item.Type)))
                     {
-                        args.Add("(" + Raw(item.Type) + ")Unsafe.AsPointer(in " + local + ")");
+                        args.Add(StructAddress(item.Type, local, local, fixes));
                         break;
                     }
 
@@ -713,9 +715,7 @@ internal sealed partial class ProjectionEmitter(ProjectionAnalysis analysis, Pro
                     args.Add(ToRaw(item.Type, local + "Pin"));
                     break;
                 case ParamRole.Callback:
-                    string delegateName = EmitCallback(shape, item);
-                    visible.Add(delegateName + " " + local);
-                    args.Add("&" + ApiName + "." + delegateName + TrampolineSuffix);
+                    CallbackParameter(shape, item, local, visible, pre, args, fixes);
                     break;
                 case ParamRole.Tagged:
                     string structType = Raw(PointeeOf(item.Type));
@@ -734,7 +734,7 @@ internal sealed partial class ProjectionEmitter(ProjectionAnalysis analysis, Pro
                     visible.Add("in " + constStruct + " " + local);
                     if (IsProjectedStruct(PointeeOf(item.Type)))
                     {
-                        args.Add("(" + Raw(item.Type) + ")Unsafe.AsPointer(in " + local + ")");
+                        args.Add(StructAddress(item.Type, local, local, fixes));
                         break;
                     }
 
@@ -745,36 +745,34 @@ internal sealed partial class ProjectionEmitter(ProjectionAnalysis analysis, Pro
                     args.Add(DefaultValue(item.Default!.Value, Raw(item.Type)));
                     break;
                 case ParamRole.Context:
-                    args.Add("Unsafe.AsPointer(ref " + Local(shape, shape.Params[item.Callback]) + ")");
+                    args.Add(ContextArgument(shape, item));
                     break;
                 case ParamRole.Out:
-                    OutParam(shape, item, local, item.Index == foldedOut, visible, pre, args, onSuccess, onFailure);
+                    OutParam(shape, item, local, item.Index == foldedOut, visible, pre, args, fixes, onSuccess, onFailure);
                     break;
                 case ParamRole.Object:
                     args.Add(slot!.ObjectArgument(item));
                     break;
                 case ParamRole.Table:
-                    TableShape table = analysis.Tables[item.Table];
+                    TableShape table = Analysis.Tables[item.Table];
                     visible.Add(table.InterfaceName + " " + local);
-                    args.Add("(" + Raw(item.Type) + ")" + table.BridgeName + (table.Form == TableForm.Context ? ".RawTable(" : ".RawSelf(") + local + ")");
+                    args.Add("(" + Raw(item.Type) + ")" + TableArgument(table, local));
                     break;
                 case ParamRole.TableContext:
-                    TableShape contextTable = analysis.Tables[shape.Params[item.Callback].Table];
-                    args.Add("(" + Raw(item.Type) + ")" + contextTable.BridgeName + ".RawSelf(" + Local(shape, shape.Params[item.Callback]) + ")");
+                    TableShape contextTable = Analysis.Tables[shape.Params[item.Callback].Table];
+                    args.Add("(" + Raw(item.Type) + ")" + ContextSelf(contextTable, Local(shape, shape.Params[item.Callback])));
                     break;
             }
         }
 
-        string valueType;
-        string returnType;
         var body = new List<string>();
         string call = slot is null ? RawCall(shape, args) : slot.Call(args);
         string rawReturn = Raw(shape.RawReturn);
         bool voidReturn = _module.Types[shape.RawReturn.Index].Kind is TypeKind.Void or TypeKind.NoReturn;
-        List<string> returns = [];
+        string returnType;
         if (status is { } statusType)
         {
-            string error = statusType.ErrorName;
+            string valueType;
             if (mode == EnumerateMode.Count)
             {
                 valueType = countType!;
@@ -805,38 +803,23 @@ internal sealed partial class ProjectionEmitter(ProjectionAnalysis analysis, Pro
                 producedExpression = "default";
             }
 
-            returnType = "Result<" + valueType + ", " + error + ">";
-            body.Add(rawReturn + " " + RawLocal + " = " + call + ";");
+            string condition = SuccessCondition(shape, statusType, StatusLocal, mode == EnumerateMode.Items ? shape.EnumerateIncomplete : null);
+            CallLines(body, rawReturn + " " + RawLocal + " = ", call);
             body.Add("long " + StatusLocal + " = (long)" + RawLocal + ";");
             body.AddRange(afterCall);
-            body.Add("if (" + SuccessCondition(shape, statusType, StatusLocal, mode == EnumerateMode.Items ? shape.EnumerateIncomplete : null) + ")");
-            body.Add("{");
-            foreach (string line in onSuccess)
-            {
-                body.Add(Indent + line);
-            }
-
-            body.Add(Indent + "return " + (foldedOut >= 0 && shape.Params[foldedOut].Table >= 0 ? ValueResult(producedExpression!, valueType, error) : producedExpression) + ";");
-            body.Add("}");
-            body.Add(string.Empty);
-            foreach (string line in onFailure)
-            {
-                body.Add(line);
-            }
-
-            body.Add("return " + ApiName + ".To" + error + "(" + MaskedStatus(statusType) + ");");
+            returnType = StatusBody(body, new StatusResult(shape, statusType, condition, valueType, producedExpression!, foldedOut, onSuccess, onFailure));
         }
         else if (mode != EnumerateMode.None)
         {
             string count = Local(shape, shape.Params[shape.EnumerateCount]) + "Raw";
             returnType = mode == EnumerateMode.Count ? countType! : "Span<" + itemType + ">";
-            body.Add(call + ";");
+            CallLines(body, string.Empty, call);
             body.Add("return " + (mode == EnumerateMode.Count ? count : Local(shape, shape.Params[shape.EnumerateItems]) + ".Slice(0, " + FromCount(countType!, count) + ")") + ";");
         }
         else if (producedExpression is not null)
         {
             returnType = producedType!;
-            body.Add(call + ";");
+            CallLines(body, string.Empty, call);
             body.AddRange(afterCall);
             body.AddRange(onSuccess);
             body.Add("return " + producedExpression + ";");
@@ -844,7 +827,7 @@ internal sealed partial class ProjectionEmitter(ProjectionAnalysis analysis, Pro
         else
         {
             returnType = ReturnType(shape, voidReturn);
-            body.Add((voidReturn ? string.Empty : rawReturn + " " + RawLocal + " = ") + call + ";");
+            CallLines(body, voidReturn ? string.Empty : rawReturn + " " + RawLocal + " = ", call);
             body.AddRange(afterCall);
             body.AddRange(onSuccess);
             if (!voidReturn)
@@ -881,9 +864,67 @@ internal sealed partial class ProjectionEmitter(ProjectionAnalysis analysis, Pro
         return new ProjectionMember(shape.Key, shape.IsTyped ? name + "<" + TypeParameter + ">" : name, string.Join(", ", visible), returnType, lines, shape.Receiver >= 0, shape.IsTyped ? TypedConstraint : string.Empty);
     }
 
-    private string EmitCallback(FunctionShape shape, ParamShape item)
+    protected virtual void CallLines(List<string> body, string declaration, string call) => body.Add(declaration + call + ";");
+
+    protected virtual string StatusBody(List<string> body, StatusResult result)
     {
-        string name = item.Typedef.Length > 0 ? analysis.TypeName(item.Typedef) : CallbackOwner(shape) + Capitalize(analysis.ParameterName(shape.Key, item.Name, item.Index));
+        string error = result.Status.ErrorName;
+        body.Add("if (" + result.Condition + ")");
+        body.Add("{");
+        foreach (string line in result.OnSuccess)
+        {
+            body.Add(Indent + line);
+        }
+
+        body.Add(Indent + "return " + (result.FoldedOut >= 0 && result.Shape.Params[result.FoldedOut].Table >= 0 ? ValueResult(result.Value, result.ValueType, error) : result.Value) + ";");
+        body.Add("}");
+        body.Add(string.Empty);
+        body.AddRange(result.OnFailure);
+        body.Add("return " + ApiName + ".To" + error + "(" + MaskedStatus(result.Status) + ");");
+        return "Result<" + result.ValueType + ", " + error + ">";
+    }
+
+    protected virtual void TextParameter(ParamShape item, string local, List<string> visible, List<string> pre, List<string> args, List<string> fixes)
+    {
+        switch (item.Role)
+        {
+            case ParamRole.Text:
+                string optionalText = item.Optional ? "?" : string.Empty;
+                visible.Add("CString" + optionalText + " " + local);
+                args.Add(item.Optional ? local + ".HasValue ? " + local + ".Value.Pointer : null" : local + ".Pointer");
+                break;
+            case ParamRole.TextSequence:
+                visible.Add("string " + local);
+                pre.Add("ReadOnlySpan<byte> " + local + "Bytes = " + local + ";");
+                fixes.Add("fixed (byte* " + local + "Pin = " + local + "Bytes)");
+                args.Add(local + "Pin");
+                break;
+            default:
+                visible.Add((item.ConstPointee ? "ReadOnlySpan<" : "Span<") + "CString> " + local);
+                fixes.Add("fixed (CString* " + local + "Pin = " + local + ")");
+                args.Add("(" + Raw(item.Type) + ")" + local + "Pin");
+                break;
+        }
+    }
+
+    protected virtual void CallbackParameter(FunctionShape shape, ParamShape item, string local, List<string> visible, List<string> pre, List<string> args, List<string> fixes)
+    {
+        string delegateName = EmitCallback(shape, item);
+        visible.Add(delegateName + " " + local);
+        args.Add("&" + ApiName + "." + delegateName + TrampolineSuffix);
+    }
+
+    protected virtual string ContextArgument(FunctionShape shape, ParamShape item) => "Unsafe.AsPointer(ref " + Local(shape, shape.Params[item.Callback]) + ")";
+
+    protected virtual string TableArgument(TableShape table, string local) => table.BridgeName + (table.Form == TableForm.Context ? ".RawTable(" : ".RawSelf(") + local + ")";
+
+    protected virtual string ContextSelf(TableShape table, string local) => table.BridgeName + ".RawSelf(" + local + ")";
+
+    protected virtual string StructAddress(TypeId pointer, string expression, string local, List<string> fixes) => "(" + Raw(pointer) + ")Unsafe.AsPointer(in " + expression + ")";
+
+    protected virtual string EmitCallback(FunctionShape shape, ParamShape item)
+    {
+        string name = item.Typedef.Length > 0 ? Analysis.TypeName(item.Typedef) : CallbackOwner(shape) + Capitalize(Analysis.ParameterName(shape.Key, item.Name, item.Index));
         if (!_helpers.Add(DelegatePrefix + name))
         {
             return name;
@@ -977,7 +1018,7 @@ internal sealed partial class ProjectionEmitter(ProjectionAnalysis analysis, Pro
         return name;
     }
 
-    private string ValueResult(string value, string valueType, string error)
+    protected string ValueResult(string value, string valueType, string error)
     {
         if (_helpers.Add(ValueResultName))
         {
@@ -988,20 +1029,20 @@ internal sealed partial class ProjectionEmitter(ProjectionAnalysis analysis, Pro
         return ApiName + "." + ValueResultName + "<" + valueType + ", " + error + ">(" + value + ")";
     }
 
-    private string CallbackOwner(FunctionShape shape)
+    protected string CallbackOwner(FunctionShape shape)
     {
-        foreach (TableShape table in analysis.Tables)
+        foreach (TableShape table in Analysis.Tables)
         {
             if (shape.Key.StartsWith(table.Key + ".", StringComparison.Ordinal))
             {
-                return table.Name + Capitalize(analysis.SlotName(table.Key, shape.Key[(table.Key.Length + 1)..]));
+                return table.Name + Capitalize(Analysis.SlotName(table.Key, shape.Key[(table.Key.Length + 1)..]));
             }
         }
 
-        return Capitalize(analysis.FunctionName(shape.Key));
+        return Capitalize(Analysis.FunctionName(shape.Key));
     }
 
-    private string TagValue(TypeId structType, ParamShape item)
+    protected string TagValue(TypeId structType, ParamShape item)
     {
         StructDecl declaration = _module.Structs[_module.Types[structType.Index].A];
         for (int i = 0; i < declaration.Fields.Count; i++)
@@ -1016,9 +1057,9 @@ internal sealed partial class ProjectionEmitter(ProjectionAnalysis analysis, Pro
         throw new InvalidOperationException("the tag field " + item.TagField + " is not in the struct");
     }
 
-    private static string Capitalize(string name) => name.Length == 0 ? name : char.ToUpperInvariant(name[0]) + name[1..];
+    protected static string Capitalize(string name) => name.Length == 0 ? name : char.ToUpperInvariant(name[0]) + name[1..];
 
-    private string ReturnType(FunctionShape shape, bool voidReturn)
+    protected virtual string ReturnType(FunctionShape shape, bool voidReturn)
     {
         if (voidReturn)
         {
@@ -1036,7 +1077,7 @@ internal sealed partial class ProjectionEmitter(ProjectionAnalysis analysis, Pro
             case ReturnRole.Enum:
                 return EnumName(shape.ReturnEnumKey);
             case ReturnRole.Table:
-                return analysis.Tables[shape.ReturnTable].InterfaceName;
+                return Analysis.Tables[shape.ReturnTable].InterfaceName;
             case ReturnRole.Typed:
                 return "ref " + TypeParameter;
             default:
@@ -1044,9 +1085,9 @@ internal sealed partial class ProjectionEmitter(ProjectionAnalysis analysis, Pro
         }
     }
 
-    private bool IsMappedValue(TypeId type) => Mapped(type) != Raw(type);
+    protected bool IsMappedValue(TypeId type) => Mapped(type) != Raw(type);
 
-    private void ReturnConversion(FunctionShape shape, List<string> body)
+    protected virtual void ReturnConversion(FunctionShape shape, List<string> body)
     {
         switch (shape.Return)
         {
@@ -1073,7 +1114,7 @@ internal sealed partial class ProjectionEmitter(ProjectionAnalysis analysis, Pro
                 body.Add("return (" + EnumName(shape.ReturnEnumKey) + ")" + RawLocal + ";");
                 break;
             case ReturnRole.Table:
-                body.Add("return " + analysis.Tables[shape.ReturnTable].BridgeName + ".FromRaw(" + RawLocal + ");");
+                body.Add("return " + Analysis.Tables[shape.ReturnTable].BridgeName + ".FromRaw(" + RawLocal + ");");
                 break;
             case ReturnRole.Typed:
                 if (shape.ReturnOptional)
@@ -1101,7 +1142,7 @@ internal sealed partial class ProjectionEmitter(ProjectionAnalysis analysis, Pro
         }
     }
 
-    private string TextHelper(bool optional)
+    protected string TextHelper(bool optional)
     {
         string name = optional ? "ToOptionalText" : "ToText";
         if (!_helpers.Add(name))
@@ -1131,13 +1172,13 @@ internal sealed partial class ProjectionEmitter(ProjectionAnalysis analysis, Pro
         return name;
     }
 
-    private TypeKind StatusUnderlying(StatusType status) =>
+    protected TypeKind StatusUnderlying(StatusType status) =>
         status.FromEnum ? _module.Types[status.Underlying.Index].Kind : TypeKind.CInt;
 
-    private string Local(FunctionShape shape, ParamShape item) =>
-        NameRules.Escape(analysis.ParameterName(shape.Key, item.Name, item.Index));
+    protected string Local(FunctionShape shape, ParamShape item) =>
+        NameRules.Escape(Analysis.ParameterName(shape.Key, item.Name, item.Index));
 
-    private void SequenceCounter(FunctionShape shape, ParamShape item, List<string> pre, List<string> args)
+    protected void SequenceCounter(FunctionShape shape, ParamShape item, List<string> pre, List<string> args)
     {
         string local = Local(shape, item);
         foreach (ParamShape sequence in shape.Params)
@@ -1168,7 +1209,7 @@ internal sealed partial class ProjectionEmitter(ProjectionAnalysis analysis, Pro
         args.Add("default");
     }
 
-    private void PlainParam(FunctionShape shape, ParamShape item, string local, List<string> visible, List<string> args)
+    protected void PlainParam(FunctionShape shape, ParamShape item, string local, List<string> visible, List<string> args)
     {
         (string text, string argument) = PlainForm(item, local);
         string defaultText = item.Default is { } constant ? " = " + DefaultValue(constant, text) : string.Empty;
@@ -1176,7 +1217,7 @@ internal sealed partial class ProjectionEmitter(ProjectionAnalysis analysis, Pro
         args.Add(argument);
     }
 
-    private (string Text, string Argument) PlainForm(ParamShape item, string local)
+    protected (string Text, string Argument) PlainForm(ParamShape item, string local)
     {
         TypeNode node = _module.Types[item.Type.Index];
         if (item.Owner >= 0)
@@ -1203,7 +1244,7 @@ internal sealed partial class ProjectionEmitter(ProjectionAnalysis analysis, Pro
         return (Mapped(item.Type), ToRaw(item.Type, local));
     }
 
-    private static string DefaultValue(ConstNode constant, string type)
+    protected static string DefaultValue(ConstNode constant, string type)
     {
         if (constant.Kind == ConstKind.Null)
         {
@@ -1219,7 +1260,7 @@ internal sealed partial class ProjectionEmitter(ProjectionAnalysis analysis, Pro
         return type is "bool" or "int" or "uint" or "long" or "ulong" or "short" or "ushort" or "byte" or "sbyte" or "nint" or "nuint" ? value : "(" + type + ")" + value;
     }
 
-    private static string FloatDefault(double value, string type)
+    protected static string FloatDefault(double value, string type)
     {
         bool single = type == "float";
         string owner = single ? "float" : "double";
@@ -1238,11 +1279,11 @@ internal sealed partial class ProjectionEmitter(ProjectionAnalysis analysis, Pro
             : value.ToString("R", CultureInfo.InvariantCulture);
     }
 
-    private string OutType(ParamShape item)
+    protected string OutType(ParamShape item)
     {
         if (item.Table >= 0)
         {
-            return analysis.Tables[item.Table].InterfaceName;
+            return Analysis.Tables[item.Table].InterfaceName;
         }
 
         if (item.Owner >= 0)
@@ -1253,12 +1294,12 @@ internal sealed partial class ProjectionEmitter(ProjectionAnalysis analysis, Pro
         return IsMappedValue(PointeeOf(item.Type)) ? Mapped(PointeeOf(item.Type)) : Projected(PointeeOf(item.Type));
     }
 
-    private string OutValue(FunctionShape shape, ParamShape item)
+    protected string OutValue(FunctionShape shape, ParamShape item)
     {
         string local = Local(shape, item);
         if (item.Table >= 0)
         {
-            return analysis.Tables[item.Table].BridgeName + ".FromRaw(" + local + "Raw)";
+            return Analysis.Tables[item.Table].BridgeName + ".FromRaw(" + local + "Raw)";
         }
 
         if (item.Owner >= 0)
@@ -1270,11 +1311,11 @@ internal sealed partial class ProjectionEmitter(ProjectionAnalysis analysis, Pro
         return node.Kind == TypeKind.Enum && IsProjectedEnum(node) ? "(" + OutType(item) + ")" + local + "Raw" : local + "Raw";
     }
 
-    private void OutParam(FunctionShape shape, ParamShape item, string local, bool folded, List<string> visible, List<string> pre, List<string> args, List<string> onSuccess, List<string> onFailure)
+    protected void OutParam(FunctionShape shape, ParamShape item, string local, bool folded, List<string> visible, List<string> pre, List<string> args, List<string> fixes, List<string> onSuccess, List<string> onFailure)
     {
         string rawType = item.Owner >= 0 ? RawOwnerPointer(item.Owner) : Mapped(PointeeOf(item.Type));
         pre.Add(rawType + " " + local + "Raw = default;");
-        args.Add(item.Owner >= 0 ? "&" + local + "Raw" : IsProjectedStruct(PointeeOf(item.Type)) ? "(" + Raw(item.Type) + ")Unsafe.AsPointer(in " + local + "Raw)" : ToRaw(item.Type, "&" + local + "Raw"));
+        args.Add(item.Owner >= 0 ? "&" + local + "Raw" : IsProjectedStruct(PointeeOf(item.Type)) ? StructAddress(item.Type, local + "Raw", local, fixes) : ToRaw(item.Type, "&" + local + "Raw"));
         if (folded)
         {
             if (item.Always && item.Owner >= 0)
@@ -1298,40 +1339,40 @@ internal sealed partial class ProjectionEmitter(ProjectionAnalysis analysis, Pro
         }
     }
 
-    private static string ToCount(string type, string expression) => expression == "0" ? "0" : type switch
+    protected static string ToCount(string type, string expression) => expression == "0" ? "0" : type switch
     {
         "CLong" => "new CLong(checked((nint)" + expression + "))",
         "CULong" => "new CULong(checked((nuint)" + expression + "))",
         _ => "checked((" + type + ")" + expression + ")",
     };
 
-    private static string FromCount(string type, string expression) => type is "CLong" or "CULong" ? "(int)" + expression + ".Value" : "(int)" + expression;
+    protected static string FromCount(string type, string expression) => type is "CLong" or "CULong" ? "(int)" + expression + ".Value" : "(int)" + expression;
 
-    private TypeId PointeeOf(TypeId pointer) => new(_module.Types[pointer.Index].A);
+    protected TypeId PointeeOf(TypeId pointer) => new(_module.Types[pointer.Index].A);
 
-    private string ElementOf(TypeId pointer)
+    protected string ElementOf(TypeId pointer)
     {
         TypeId element = PointeeOf(pointer);
         return _module.Types[element.Index].Kind == TypeKind.Void ? "byte" : Mapped(element);
     }
 
-    private bool IsProjectedEnum(TypeNode node) =>
-        node.Kind == TypeKind.Enum && analysis.Enums.Contains(_module.Text(_module.Enums[node.A].Key)) && !analysis.Options.Skip.Contains(_module.Text(_module.Enums[node.A].Key));
+    protected bool IsProjectedEnum(TypeNode node) =>
+        node.Kind == TypeKind.Enum && Analysis.Enums.Contains(_module.Text(_module.Enums[node.A].Key)) && !Analysis.Options.Skip.Contains(_module.Text(_module.Enums[node.A].Key));
 
-    private string EnumName(string key) => analysis.Enums.Contains(key) && !analysis.Options.Skip.Contains(key) ? analysis.TypeName(key) : Raw(key);
+    protected virtual string EnumName(string key) => Analysis.Enums.Contains(key) && !Analysis.Options.Skip.Contains(key) ? Analysis.TypeName(key) : Raw(key);
 
-    private string Projected(TypeId type)
+    protected virtual string Projected(TypeId type)
     {
         TypeNode node = _module.Types[type.Index];
         if (node.Kind == TypeKind.Enum && IsProjectedEnum(node))
         {
-            return analysis.TypeName(_module.Text(_module.Enums[node.A].Key));
+            return Analysis.TypeName(_module.Text(_module.Enums[node.A].Key));
         }
 
         return Raw(type);
     }
 
-    private string Mapped(TypeId type)
+    protected string Mapped(TypeId type)
     {
         TypeNode node = _module.Types[type.Index];
         if (node.Kind == TypeKind.Ptr)
@@ -1347,17 +1388,17 @@ internal sealed partial class ProjectionEmitter(ProjectionAnalysis analysis, Pro
         return StructTypeName(_module.Text(_module.Structs[node.A].Key));
     }
 
-    private string StructTypeName(string key)
+    protected virtual string StructTypeName(string key)
     {
-        if (analysis.Options.Types.TryGetValue(key, out ProjectedType named))
+        if (Analysis.Options.Types.TryGetValue(key, out ProjectedType named))
         {
             return named.Type;
         }
 
-        return analysis.StructOf(key) is var projected and >= 0 ? analysis.Structs[projected].Name : Raw(key);
+        return Analysis.StructOf(key) is var projected and >= 0 ? Analysis.Structs[projected].Name : Raw(key);
     }
 
-    private string ToMapped(TypeId type, string expression)
+    protected string ToMapped(TypeId type, string expression)
     {
         string mapped = Mapped(type);
         string raw = Raw(type);
@@ -1374,10 +1415,10 @@ internal sealed partial class ProjectionEmitter(ProjectionAnalysis analysis, Pro
         return _module.Types[type.Index].Kind == TypeKind.Ptr ? "(" + mapped + ")" + expression : "*(" + mapped + "*)&" + expression;
     }
 
-    private bool IsProjectedStruct(TypeId type) =>
-        _module.Types[type.Index] is { Kind: TypeKind.Struct } node && analysis.StructOf(_module.Text(_module.Structs[node.A].Key)) >= 0 && !analysis.Options.Types.ContainsKey(_module.Text(_module.Structs[node.A].Key));
+    protected bool IsProjectedStruct(TypeId type) =>
+        _module.Types[type.Index] is { Kind: TypeKind.Struct } node && Analysis.StructOf(_module.Text(_module.Structs[node.A].Key)) >= 0 && !Analysis.Options.Types.ContainsKey(_module.Text(_module.Structs[node.A].Key));
 
-    private string PinElements(TypeId pointer, string span, string local, bool readOnly, List<string> fixes)
+    protected virtual string PinElements(TypeId pointer, string span, string local, bool readOnly, List<string> fixes)
     {
         if (IsProjectedStruct(PointeeOf(pointer)))
         {
@@ -1389,7 +1430,7 @@ internal sealed partial class ProjectionEmitter(ProjectionAnalysis analysis, Pro
         return ToRaw(pointer, local + "Pin");
     }
 
-    private string ToRaw(TypeId type, string expression)
+    protected string ToRaw(TypeId type, string expression)
     {
         string mapped = Mapped(type);
         string raw = Raw(type);
@@ -1406,7 +1447,7 @@ internal sealed partial class ProjectionEmitter(ProjectionAnalysis analysis, Pro
         return _module.Types[type.Index].Kind == TypeKind.Ptr ? "(" + raw + ")" + expression : "*(" + raw + "*)&" + expression;
     }
 
-    private string Raw(TypeId type)
+    protected virtual string Raw(TypeId type)
     {
         TypeNode node = _module.Types[type.Index];
         switch (node.Kind)
@@ -1436,9 +1477,9 @@ internal sealed partial class ProjectionEmitter(ProjectionAnalysis analysis, Pro
         }
     }
 
-    private static string Identifier(string name) => NameRules.Escape(name);
+    protected static string Identifier(string name) => NameRules.Escape(name);
 
-    private static string Primitive(TypeKind kind) => kind switch
+    protected static string Primitive(TypeKind kind) => kind switch
     {
         TypeKind.Void => "void",
         TypeKind.Bool => "bool",
@@ -1459,7 +1500,7 @@ internal sealed partial class ProjectionEmitter(ProjectionAnalysis analysis, Pro
         _ => throw new NotSupportedException("the type " + kind + " has no C# spelling"),
     };
 
-    private static string IntegerType(string cType, Int128 value) => cType switch
+    protected static string IntegerType(string cType, Int128 value) => cType switch
     {
         "unsigned int" => "uint",
         "long" or "long long" => "long",

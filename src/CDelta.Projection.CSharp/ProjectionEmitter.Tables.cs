@@ -4,23 +4,23 @@ using CDelta.Ir;
 
 namespace CDelta.Projection.CSharp;
 
-internal sealed partial class ProjectionEmitter
+internal partial class ProjectionEmitter
 {
-    private const string BitsName = "TableBits";
-    private const string BridgeSelf = "cdSelf";
-    private const string TableLocal = "cdTable";
-    private const string StructLocal = "cdStruct";
-    private const string StructParameter = "self";
-    private const string ValueParameter = "cdValue";
-    private const string ImplementedParameter = "cdImplemented";
-    private const string ThisLocal = "cdThis";
-    private const string ResultLocal = "cdResult";
-    private const string ErrorMember = "Error";
-    private const string AttributeTable = "CTable";
+    protected const string BitsName = "TableBits";
+    protected const string BridgeSelf = "cdSelf";
+    protected const string TableLocal = "cdTable";
+    protected const string StructLocal = "cdStruct";
+    protected const string StructParameter = "self";
+    protected const string ValueParameter = "cdValue";
+    protected const string ImplementedParameter = "cdImplemented";
+    protected const string ThisLocal = "cdThis";
+    protected const string ResultLocal = "cdResult";
+    protected const string ErrorMember = "Error";
+    protected const string AttributeTable = "CTable";
 
-    private sealed record SlotCall(Func<List<string>, string> Call, Func<ParamShape, string> ObjectArgument);
+    protected sealed record SlotCall(Func<List<string>, string> Call, Func<ParamShape, string> ObjectArgument);
 
-    private string TableFormName(TableShape table) => table.Form switch
+    protected string TableFormName(TableShape table) => table.Form switch
     {
         TableForm.Self => "CTableForm.Self",
         TableForm.Context => "CTableForm.Context",
@@ -28,16 +28,16 @@ internal sealed partial class ProjectionEmitter
         _ => "CTableForm.Object",
     };
 
-    private void EmitTables()
+    protected virtual void EmitTables()
     {
-        if (analysis.Tables.Count == 0 && analysis.ContextTables.Count == 0)
+        if (Analysis.Tables.Count == 0 && Analysis.ContextTables.Count == 0)
         {
             return;
         }
 
         EmitTableFields();
 
-        if (analysis.Tables.Concat(analysis.ContextTables).Any(table => table.Form == TableForm.Context))
+        if (Analysis.Tables.Concat(Analysis.ContextTables).Any(table => table.Form == TableForm.Context))
         {
             var bits = new ProjectionTypeBlock("struct", BitsName) { Surfaced = false };
             bits.Source.Add(Indent + Access + " unsafe struct " + BitsName);
@@ -48,17 +48,17 @@ internal sealed partial class ProjectionEmitter
             _blocks.Add(bits);
         }
 
-        foreach (TableShape table in analysis.Tables.Concat(analysis.ContextTables))
+        foreach (TableShape table in Analysis.Tables.Concat(Analysis.ContextTables))
         {
             EmitTable(table);
         }
     }
 
-    private void EmitTableFields()
+    protected virtual void EmitTableFields()
     {
-        foreach (IGrouping<string, TableField> group in analysis.TableFields.GroupBy(field => field.StructKey))
+        foreach (IGrouping<string, TableField> group in Analysis.TableFields.GroupBy(field => field.StructKey))
         {
-            if (analysis.StructOf(group.Key) >= 0)
+            if (Analysis.StructOf(group.Key) >= 0)
             {
                 continue;
             }
@@ -70,8 +70,8 @@ internal sealed partial class ProjectionEmitter
             bool first = true;
             foreach (TableField field in group)
             {
-                TableShape table = analysis.Tables[field.Table];
-                string name = Capitalize(analysis.SlotName(group.Key, field.Field));
+                TableShape table = Analysis.Tables[field.Table];
+                string name = Capitalize(Analysis.SlotName(group.Key, field.Field));
                 string member = Identifier(field.Field);
                 string pointer = Raw(FieldType(group.Key, field.Field));
                 if (!first)
@@ -98,7 +98,7 @@ internal sealed partial class ProjectionEmitter
         }
     }
 
-    private TypeId FieldType(string structKey, string field)
+    protected TypeId FieldType(string structKey, string field)
     {
         StructDecl declaration = _module.Structs[_module.StructsByKey[structKey].Index];
         for (int i = 0; i < declaration.Fields.Count; i++)
@@ -113,9 +113,9 @@ internal sealed partial class ProjectionEmitter
         throw new InvalidOperationException("the field " + field + " is not in the struct " + structKey);
     }
 
-    private void EmitStructMethods()
+    protected virtual void EmitStructMethods()
     {
-        foreach (StructMethods set in analysis.StructMethods)
+        foreach (StructMethods set in Analysis.StructMethods)
         {
             string raw = Raw(set.Key);
             string receiver = StructTypeName(set.Key);
@@ -142,7 +142,7 @@ internal sealed partial class ProjectionEmitter
         }
     }
 
-    private void EmitTable(TableShape table)
+    protected void EmitTable(TableShape table)
     {
         string raw = Raw(table.Key);
         var forwards = new List<ProjectionMember>();
@@ -169,16 +169,16 @@ internal sealed partial class ProjectionEmitter
         }
     }
 
-    private static string ObjectOf(TableShape table) => table.Form switch
+    protected static string ObjectOf(TableShape table) => table.Form switch
     {
         TableForm.Self => TableLocal,
         TableForm.ContextField => TableLocal + "->" + Identifier(table.ContextField),
         _ => table.BridgeName + ".RawSelf(" + BridgeSelf + ")",
     };
 
-    private static bool CarriesTable(TableShape table) => table.Form is TableForm.Self or TableForm.ContextField;
+    protected static bool CarriesTable(TableShape table) => table.Form is TableForm.Self or TableForm.ContextField;
 
-    private void EmitStaticTable(TableShape table)
+    protected void EmitStaticTable(TableShape table)
     {
         string raw = Raw(table.Key);
         var tables = new ProjectionTypeBlock("class", table.TablesName) { Surfaced = false };
@@ -198,7 +198,7 @@ internal sealed partial class ProjectionEmitter
         _blocks.Add(tables);
     }
 
-    private List<string> FillSlots(TableShape table, string indent, string target, string member, string source)
+    protected List<string> FillSlots(TableShape table, string indent, string target, string member, string source)
     {
         var lines = new List<string>();
         for (int i = 0; i < table.Slots.Count; i++)
@@ -226,7 +226,7 @@ internal sealed partial class ProjectionEmitter
         return lines;
     }
 
-    private void EmitInterface(TableShape table, List<ProjectionMember> forwards)
+    protected void EmitInterface(TableShape table, List<ProjectionMember> forwards)
     {
         var block = new ProjectionTypeBlock("interface", table.InterfaceName);
         block.Source.Add(Indent + "[" + AttributeTable + "(typeof(" + Raw(table.Key) + "), " + TableFormName(table) + ", typeof(" + table.BridgeName + "))]");
@@ -259,7 +259,7 @@ internal sealed partial class ProjectionEmitter
         _blocks.Add(block);
     }
 
-    private List<string> DefaultBody(FunctionShape shape, bool leaving)
+    protected List<string> DefaultBody(FunctionShape shape, bool leaving)
     {
         var lines = new List<string>();
         int folded = FoldedOut(shape);
@@ -287,7 +287,7 @@ internal sealed partial class ProjectionEmitter
         return lines;
     }
 
-    private static int FoldedOut(FunctionShape shape)
+    protected static int FoldedOut(FunctionShape shape)
     {
         if (shape.Return != ReturnRole.Status || shape.Successes.Count != 1 || shape.StatusNonNegative)
         {
@@ -308,7 +308,7 @@ internal sealed partial class ProjectionEmitter
         return count == 1 ? index : -1;
     }
 
-    private void EmitBridge(TableShape table, List<ProjectionMember> forwards)
+    protected void EmitBridge(TableShape table, List<ProjectionMember> forwards)
     {
         string raw = Raw(table.Key);
         string bits = BitsName;
@@ -371,7 +371,7 @@ internal sealed partial class ProjectionEmitter
         _blocks.Add(block);
     }
 
-    private List<string> ForwardMethod(TableShape table, SlotShape slot, ProjectionMember forward)
+    protected List<string> ForwardMethod(TableShape table, SlotShape slot, ProjectionMember forward)
     {
         string raw = Raw(table.Key);
         var lines = new List<string>
@@ -409,14 +409,14 @@ internal sealed partial class ProjectionEmitter
         return lines;
     }
 
-    private string SizeValue(TableShape table)
+    protected string SizeValue(TableShape table)
     {
         string type = SizeFieldType(table);
         string access = TableLocal + "->" + Identifier(table.SizeField);
         return type is "CLong" or "CULong" ? "(nuint)" + access + ".Value" : "(nuint)" + access;
     }
 
-    private string SizeFieldType(TableShape table)
+    protected string SizeFieldType(TableShape table)
     {
         StructDecl declaration = _module.Structs[_module.StructsByKey[table.Key].Index];
         for (int i = 0; i < declaration.Fields.Count; i++)
@@ -431,7 +431,7 @@ internal sealed partial class ProjectionEmitter
         throw new InvalidOperationException("the size field " + table.SizeField + " is not in the table " + table.Key);
     }
 
-    private List<string> OfMethod(TableShape table)
+    protected List<string> OfMethod(TableShape table)
     {
         string raw = Raw(table.Key);
         string slots = table.SlotsName + "<T>";
@@ -469,7 +469,7 @@ internal sealed partial class ProjectionEmitter
         return lines;
     }
 
-    private void EmitSlots(TableShape table, List<ProjectionMember> forwards)
+    protected void EmitSlots(TableShape table, List<ProjectionMember> forwards)
     {
         var block = new ProjectionTypeBlock("class", table.SlotsName) { Surfaced = false };
         List<string> lines = block.Source;
@@ -489,7 +489,7 @@ internal sealed partial class ProjectionEmitter
         _blocks.Add(block);
     }
 
-    private List<string> SlotFunction(TableShape table, SlotShape slot, ProjectionMember forward)
+    protected List<string> SlotFunction(TableShape table, SlotShape slot, ProjectionMember forward)
     {
         FunctionShape shape = slot.Shape;
         int folded = FoldedOut(shape);
@@ -532,7 +532,7 @@ internal sealed partial class ProjectionEmitter
                     arguments.Add(IsProjectedStruct(PointeeOf(item.Type)) ? "in Unsafe.AsRef<" + Mapped(PointeeOf(item.Type)) + ">(" + name + ")" : "in *" + name);
                     break;
                 case ParamRole.Table:
-                    TableShape held = analysis.Tables[item.Table];
+                    TableShape held = Analysis.Tables[item.Table];
                     arguments.Add(item.Context >= 0
                         ? held.BridgeName + ".FromRaw((" + Raw(held.Key) + "*)" + name + ", " + Identifier(shape.Params[item.Context].Name) + ")"
                         : held.BridgeName + ".FromRaw(" + name + ")");
@@ -613,11 +613,11 @@ internal sealed partial class ProjectionEmitter
         return lines;
     }
 
-    private string OutToRaw(ParamShape item, string expression)
+    protected string OutToRaw(ParamShape item, string expression)
     {
         if (item.Table >= 0)
         {
-            TableShape held = analysis.Tables[item.Table];
+            TableShape held = Analysis.Tables[item.Table];
             return "(" + Raw(PointeeOf(item.Type)) + ")" + held.BridgeName + ".RawSelf(" + expression + ")";
         }
 
@@ -629,7 +629,7 @@ internal sealed partial class ProjectionEmitter
         return VisibleToRaw(PointeeOf(item.Type), expression);
     }
 
-    private string ReturnToRaw(FunctionShape shape, string expression)
+    protected string ReturnToRaw(FunctionShape shape, string expression)
     {
         switch (shape.Return)
         {
@@ -640,13 +640,13 @@ internal sealed partial class ProjectionEmitter
             case ReturnRole.Enum:
                 return "(" + Raw(shape.RawReturn) + ")" + expression;
             case ReturnRole.Table:
-                return "(" + Raw(shape.RawReturn) + ")" + analysis.Tables[shape.ReturnTable].BridgeName + ".RawSelf(" + expression + ")";
+                return "(" + Raw(shape.RawReturn) + ")" + Analysis.Tables[shape.ReturnTable].BridgeName + ".RawSelf(" + expression + ")";
             default:
                 return VisibleToRaw(shape.RawReturn, expression);
         }
     }
 
-    private string RawToVisible(ParamShape item, string name)
+    protected string RawToVisible(ParamShape item, string name)
     {
         TypeNode node = _module.Types[item.Type.Index];
         if (item.Owner >= 0)
@@ -673,7 +673,7 @@ internal sealed partial class ProjectionEmitter
         return ToMapped(item.Type, name);
     }
 
-    private string VisibleToRaw(TypeId type, string expression)
+    protected string VisibleToRaw(TypeId type, string expression)
     {
         TypeNode node = _module.Types[type.Index];
         if (node.Kind == TypeKind.Enum && IsProjectedEnum(node))

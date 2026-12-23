@@ -57,6 +57,7 @@ fn sample_open(path: ptr<c.char> nullable const many, out: ptr<ptr<opaque sample
 #[c.typedef(return=slice<u8> const bytes "point")]
 fn sample_origin() -> struct point extern origin cheader(0, "sample_origin") @0:0:0
 
+#[c.static]
 fn sample_twice(v: c.int) -> c.int extern origin cheader(0, "sample_twice") @0:0:0
 
 fn sample_wide(w: ptr<struct wide> nullable many) -> c.int extern origin cheader(0, "sample_wide") @0:0:0
