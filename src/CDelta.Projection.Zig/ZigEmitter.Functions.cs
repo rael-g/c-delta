@@ -1,0 +1,741 @@
+using System.Globalization;
+using CDelta.Ir;
+using CDelta.Projection;
+
+namespace CDelta.Projection.Zig;
+
+internal sealed partial class ZigEmitter
+{
+    private const string TypedName = "T";
+    private const string LocalPrefix = "cd_";
+    private const string StopWhenZero = "zero";
+    private const string ContextName = "context";
+
+    private enum EnumerateMode
+    {
+        None,
+        Count,
+        Items,
+    }
+
+    private sealed record Member(List<string> Parameters, string Return, List<string> Body);
+
+    private sealed record SlotCall(Func<List<string>, string> Call, string ObjectArgument);
+
+    private sealed class Draft
+    {
+        public List<(int Order, int Rank, string Text)> Parameters { get; } = [];
+
+        public List<string> Before { get; } = [];
+
+        public List<string> Arguments { get; } = [];
+
+        public List<string> After { get; } = [];
+
+        public List<string> Success { get; } = [];
+
+        public List<string> Failure { get; } = [];
+
+        public string? Produced { get; set; }
+
+        public string? ProducedType { get; set; }
+
+        public string? CountType { get; set; }
+
+        public string? ItemType { get; set; }
+    }
+
+    private void EmitFunctions()
+    {
+        foreach (ProjectionConstant constant in _analysis.Constants)
+        {
+            if (!_analysis.Options.Skip.Contains(constant.Name) && !_refused.Contains(constant.Name))
+            {
+                string name = ZigNames.Of(_analysis.ConstantName(constant.Name));
+                _constants.Add((constant.Name, "pub const " + name + ": " + ZigLiterals.IntegerType(constant.CType, constant.Value) + " = " + Number(constant.Value) + ";"));
+            }
+        }
+
+        foreach (FunctionShape shape in _analysis.Functions)
+        {
+            if (!shape.IsProjected || shape.Release || shape.Receiver >= 0 || _refused.Contains(shape.Key))
+            {
+                continue;
+            }
+
+            foreach ((string name, EnumerateMode mode) in ModesOf(shape))
+            {
+                Member member = Build(shape, mode, [], null, string.Empty);
+                List<string> lines = DocLines(shape.Key);
+                lines.AddRange(Function("pub fn " + ZigNames.Of(name) + "(" + string.Join(", ", member.Parameters) + ") " + member.Return, member.Body));
+                _functions.Add((shape.Key + "/" + name, Block(lines, 0)));
+            }
+        }
+
+        foreach (OwnerInfo owner in _analysis.Owners)
+        {
+            if (owner.ValueOwner && !_analysis.Options.Skip.Contains(owner.Key) && !_refused.Contains(owner.Key))
+            {
+                EmitValueOwner(owner);
+            }
+        }
+    }
+
+    private List<(string Name, EnumerateMode Mode)> ModesOf(FunctionShape shape)
+    {
+        string name = ZigNames.Bare(_analysis.FunctionName(shape.Key));
+        return shape.EnumerateCount >= 0
+            ? [(name + "Count", EnumerateMode.Count), (name, EnumerateMode.Items)]
+            : [(name, EnumerateMode.None)];
+    }
+
+    private string Local(FunctionShape shape, ParamShape item)
+    {
+        string name = ZigNames.Bare(_analysis.ParameterName(shape.Key, item.Name, item.Index));
+        return name.Length == 0 ? "arg" + item.Index.ToString(CultureInfo.InvariantCulture) : name;
+    }
+
+    private Member Build(FunctionShape shape, EnumerateMode mode, HashSet<string> container, SlotCall? slot, string receiver)
+    {
+        var draft = new Draft();
+        var scope = new HashSet<string>(container, StringComparer.Ordinal);
+        var names = new Dictionary<int, string>();
+        foreach (ParamShape item in shape.Params)
+        {
+            if (item.Role is not (ParamRole.Receiver or ParamRole.Object))
+            {
+                names[item.Index] = Unique(item.Role == ParamRole.Context ? ContextName : Local(shape, item), scope);
+            }
+        }
+
+        StatusType? status = shape.Return == ReturnRole.Status ? _analysis.StatusTypes[shape.Status] : null;
+        bool oneSuccess = status is not null && shape.Successes.Count == 1 && !shape.StatusNonNegative;
+        int folded = oneSuccess && shape.EnumerateCount < 0 && shape.Params.Count(item => item.Role == ParamRole.Out) == 1
+            ? shape.Params.First(item => item.Role == ParamRole.Out).Index
+            : -1;
+        if (shape.IsTyped)
+        {
+            draft.Parameters.Add((-1, 0, "comptime " + TypedName + ": type"));
+        }
+
+        foreach (ParamShape item in shape.Params)
+        {
+            Parameter(shape, item, mode, folded, names, scope, draft, slot, receiver);
+        }
+
+        var body = new List<string>(draft.Before);
+        string call = slot is null
+            ? RawPrefix + ZigNames.Of(shape.Key) + "(" + string.Join(", ", draft.Arguments) + ")"
+            : slot.Call(draft.Arguments);
+        TypeNode returned = Node(shape.RawReturn);
+        bool voidReturn = returned.Kind is TypeKind.Void or TypeKind.NoReturn;
+        string returnType;
+        if (status is { } statusType)
+        {
+            returnType = StatusBody(shape, statusType, mode, folded, oneSuccess, names, draft, body, call);
+        }
+        else if (mode != EnumerateMode.None)
+        {
+            returnType = mode == EnumerateMode.Count ? draft.CountType! : "[]" + draft.ItemType;
+            body.Add(voidReturn ? call + ";" : "_ = " + call + ";");
+            string count = CountLocal(names[shape.EnumerateCount]);
+            body.Add("return " + (mode == EnumerateMode.Count ? count : names[shape.EnumerateItems] + "[0..@intCast(" + count + ")]") + ";");
+        }
+        else if (draft.Produced is not null)
+        {
+            returnType = draft.ProducedType!;
+            body.Add(voidReturn ? call + ";" : "_ = " + call + ";");
+            body.AddRange(draft.After);
+            body.AddRange(draft.Success);
+            body.Add("return " + draft.Produced + ";");
+        }
+        else
+        {
+            returnType = ReturnType(shape, voidReturn);
+            bool finishing = draft.After.Count > 0 || draft.Success.Count > 0;
+            if (voidReturn)
+            {
+                body.Add(call + ";");
+            }
+            else if (finishing)
+            {
+                body.Add("const " + LocalPrefix + "raw = " + call + ";");
+            }
+
+            body.AddRange(draft.After);
+            body.AddRange(draft.Success);
+            if (!voidReturn)
+            {
+                body.AddRange(ReturnConversion(shape, finishing ? LocalPrefix + "raw" : call));
+            }
+        }
+
+        List<string> parameters = [.. draft.Parameters.OrderBy(item => item.Order).ThenBy(item => item.Rank).Select(item => item.Text)];
+        return new Member(parameters, returnType, body);
+    }
+
+    private static string CountLocal(string name) => LocalPrefix + ZigNames.Bare(name) + "_raw";
+
+    private void Parameter(
+        FunctionShape shape,
+        ParamShape item,
+        EnumerateMode mode,
+        int folded,
+        Dictionary<int, string> names,
+        HashSet<string> scope,
+        Draft draft,
+        SlotCall? slot,
+        string receiver)
+    {
+        string name = names.GetValueOrDefault(item.Index, string.Empty);
+        void Visible(string type) => draft.Parameters.Add((item.Index, 1, name + ": " + type));
+        switch (item.Role)
+        {
+            case ParamRole.Receiver:
+                draft.Parameters.Add((-1, 1, SelfName + ": " + (item.Consumes ? "*" : string.Empty) + receiver));
+                draft.Arguments.Add(SelfName + "." + HandleName);
+                if (item.Consumes)
+                {
+                    draft.After.Add(SelfName + ".* = undefined;");
+                }
+
+                break;
+            case ParamRole.Count when item.Index == shape.EnumerateCount:
+                TypeId counted = PointeeOf(item.Type);
+                draft.CountType = Raw(counted);
+                string initial = mode == EnumerateMode.Items ? "@intCast(" + names[shape.EnumerateItems] + ".len)" : "0";
+                draft.Before.Add("var " + CountLocal(name) + ": " + draft.CountType + " = " + initial + ";");
+                draft.Arguments.Add("&" + CountLocal(name));
+                break;
+            case ParamRole.Sequence when item.Index == shape.EnumerateItems:
+                draft.ItemType = Projected(PointeeOf(item.Type));
+                if (mode == EnumerateMode.Items)
+                {
+                    Visible("[]" + draft.ItemType);
+                    draft.Arguments.Add("@ptrCast(" + name + ".ptr)");
+                }
+                else
+                {
+                    draft.Arguments.Add("null");
+                }
+
+                break;
+            case ParamRole.Count or ParamRole.Written:
+                Counter(shape, item, names, draft);
+                break;
+            case ParamRole.Plain:
+                (string type, string argument) = Plain(item, name);
+                Visible(type);
+                draft.Arguments.Add(argument);
+                break;
+            case ParamRole.Text:
+                Visible((item.Optional ? "?" : string.Empty) + "[:0]const u8");
+                bool constant = _raw.IsConstPointer(Node(item.Type));
+                string pointer = constant ? ".ptr" : ".ptr)";
+                string open = constant ? string.Empty : "@constCast(";
+                draft.Arguments.Add(item.Optional
+                    ? "if (" + name + ") |" + LocalPrefix + "v| " + open + LocalPrefix + "v" + pointer + " else null"
+                    : open + name + pointer);
+                break;
+            case ParamRole.TextSequence:
+                Visible((item.ConstPointee ? "[]const " : "[]") + "u8");
+                draft.Arguments.Add("@ptrCast(" + name + ".ptr)");
+                break;
+            case ParamRole.TextArray:
+                Visible((item.ConstPointee ? "[]const " : "[]") + "[*:0]const u8");
+                draft.Arguments.Add("@ptrCast(" + (item.ConstPointee ? name + ".ptr" : "@constCast(" + name + ".ptr)") + ")");
+                break;
+            case ParamRole.Sequence:
+                Sequence(shape, item, name, names, draft);
+                break;
+            case ParamRole.InOut:
+                Visible("*" + Projected(PointeeOf(item.Type)));
+                draft.Arguments.Add("@ptrCast(" + name + ")");
+                break;
+            case ParamRole.ConstRef:
+                Visible("*const " + Projected(PointeeOf(item.Type)));
+                draft.Arguments.Add("@ptrCast(" + name + ")");
+                break;
+            case ParamRole.Tagged:
+                TypeId tagged = PointeeOf(item.Type);
+                string local = LocalPrefix + ZigNames.Bare(name) + "_tagged";
+                Visible("*const " + Projected(tagged));
+                draft.Before.Add("var " + local + " = @as(*const " + Raw(tagged) + ", @ptrCast(" + name + ")).*;");
+                draft.Before.Add(local + "." + ZigNames.Of(item.TagField) + " = " + Number(item.TagValue) + ";");
+                draft.Arguments.Add("&" + local);
+                break;
+            case ParamRole.Typed:
+                Visible((item.ConstPointee ? "*const " : "*") + TypedName);
+                draft.Arguments.Add("@ptrCast(" + name + ")");
+                break;
+            case ParamRole.Dropped:
+                draft.Arguments.Add(Literal(item.Default!.Value));
+                break;
+            case ParamRole.Callback:
+                Callback(shape, item, name, names, draft);
+                break;
+            case ParamRole.Context:
+                ParamShape called = shape.Params[item.Callback];
+                draft.Parameters.Add((Math.Min(item.Index, called.Index), 0, name + ": anytype"));
+                draft.Arguments.Add("@ptrCast(&" + HeldLocal(names[called.Index]) + ")");
+                break;
+            case ParamRole.Out:
+                Out(shape, item, name, item.Index == folded, draft);
+                break;
+            case ParamRole.Object:
+                draft.Arguments.Add(slot!.ObjectArgument);
+                break;
+            case ParamRole.Table:
+                TableShape table = _analysis.Tables[item.Table];
+                Visible(ZigNames.Of(table.Name));
+                draft.Arguments.Add(table.Form == TableForm.Context
+                    ? "@ptrCast(@constCast(" + name + ".vtable))"
+                    : "@ptrCast(@alignCast(" + name + ".ptr))");
+                break;
+            case ParamRole.TableContext:
+                draft.Arguments.Add("@ptrCast(" + names[item.Callback] + ".ptr)");
+                break;
+        }
+    }
+
+    private void Counter(FunctionShape shape, ParamShape item, Dictionary<int, string> names, Draft draft)
+    {
+        foreach (ParamShape sequence in shape.Params)
+        {
+            if (sequence.Role is not (ParamRole.Sequence or ParamRole.TextSequence or ParamRole.TextArray)
+                || sequence.Index == shape.EnumerateItems || (sequence.Count != item.Index && sequence.Written != item.Index))
+            {
+                continue;
+            }
+
+            bool pointer = Node(item.Type).Kind == TypeKind.Ptr;
+            string local = CountLocal(names[item.Index]);
+            string length = "@intCast(" + names[sequence.Index] + ".len)";
+            if (sequence.Written == item.Index)
+            {
+                draft.Before.Add("var " + local + ": " + Raw(PointeeOf(item.Type)) + " = 0;");
+                draft.Arguments.Add("&" + local);
+            }
+            else if (pointer)
+            {
+                draft.Before.Add("var " + local + ": " + Raw(PointeeOf(item.Type)) + " = " + length + ";");
+                draft.Arguments.Add("&" + local);
+            }
+            else
+            {
+                draft.Arguments.Add(length);
+            }
+
+            return;
+        }
+
+        draft.Arguments.Add("0");
+    }
+
+    private void Sequence(FunctionShape shape, ParamShape item, string name, Dictionary<int, string> names, Draft draft)
+    {
+        string element = ElementOf(item.Type);
+        string slice = (item.ConstPointee ? "[]const " : "[]") + element;
+        draft.Parameters.Add((item.Index, 1, name + ": " + slice));
+        draft.Arguments.Add("@ptrCast(" + name + ".ptr)");
+        ParamShape counter = shape.Params[item.Count];
+        int produced = item.Written >= 0 ? item.Written : counter.Type.Index >= 0 && Node(counter.Type).Kind == TypeKind.Ptr ? item.Count : -1;
+        if (produced >= 0)
+        {
+            draft.Produced = name + "[0..@intCast(" + CountLocal(names[produced]) + ")]";
+            draft.ProducedType = slice;
+        }
+    }
+
+    private (string Type, string Argument) Plain(ParamShape item, string name)
+    {
+        TypeNode node = Node(item.Type);
+        if (item.Owner >= 0)
+        {
+            string owner = OwnerName(item.Owner);
+            return item.Optional
+                ? ("?" + owner, "if (" + name + ") |" + LocalPrefix + "v| " + LocalPrefix + "v." + HandleName + " else null")
+                : (owner, name + "." + HandleName);
+        }
+
+        if (item.Bool)
+        {
+            return ("bool", node.Kind == TypeKind.Bool ? name : "@intFromBool(" + name + ")");
+        }
+
+        string enumeration = item.EnumKey.Length > 0 ? item.EnumKey : ProjectedEnumOf(item.Type);
+        if (enumeration.Length > 0 && IsProjectedEnum(enumeration))
+        {
+            return (EnumName(enumeration), ToRawScalar(name, item.Type, enumeration, _flagsEnums.Contains(enumeration)));
+        }
+
+        if (IsStructType(item.Type))
+        {
+            return (Projected(item.Type), "@as(*const " + Raw(item.Type) + ", @ptrCast(&" + name + ")).*");
+        }
+
+        return (Projected(item.Type), name);
+    }
+
+    private string Literal(ConstNode constant) => constant.Kind switch
+    {
+        ConstKind.Null => "null",
+        ConstKind.Float => ZigLiterals.Float(BitConverter.UInt64BitsToDouble((ulong)constant.Value), "f64"),
+        ConstKind.Bool => constant.Value != 0 ? "true" : "false",
+        _ => Number(constant.Value),
+    };
+
+    private void Out(FunctionShape shape, ParamShape item, string name, bool folded, Draft draft)
+    {
+        string local = CountLocal(name);
+        TypeId pointee = PointeeOf(item.Type);
+        bool owned = item.Owner >= 0;
+        bool table = item.Table >= 0;
+        if (!folded)
+        {
+            string type = table ? ZigNames.Of(_analysis.Tables[item.Table].Name) : owned ? OwnerName(item.Owner) : Projected(pointee);
+            draft.Parameters.Add((item.Index, 1, name + ": *" + type));
+            if (!owned && !table)
+            {
+                draft.Arguments.Add("@ptrCast(" + name + ")");
+                return;
+            }
+        }
+
+        if (owned)
+        {
+            string handle = "?*" + RawPrefix + _raw.TypeName(_analysis.Owners[item.Owner].Key);
+            draft.Before.Add("var " + local + ": " + handle + " = null;");
+        }
+        else if (table)
+        {
+            draft.Before.Add("var " + local + ": ?*const " + RawPrefix + _raw.TypeName(_analysis.Tables[item.Table].Key) + " = null;");
+        }
+        else
+        {
+            draft.Before.Add("var " + local + ": " + Projected(pointee) + " = undefined;");
+        }
+
+        draft.Arguments.Add("@ptrCast(&" + local + ")");
+        if (folded)
+        {
+            if (item.Always && owned)
+            {
+                string released = LocalPrefix + "released";
+                draft.Failure.Add("if (" + local + ") |" + LocalPrefix + "h| {");
+                draft.Failure.Add(Indent + "var " + released + ": " + OwnerName(item.Owner) + " = .{ ." + HandleName + " = " + LocalPrefix + "h };");
+                draft.Failure.Add(Indent + released + "." + DeinitName + "();");
+                draft.Failure.Add("}");
+            }
+
+            return;
+        }
+
+        string value = owned
+            ? ".{ ." + HandleName + " = " + LocalPrefix + "h }"
+            : TableValue(_analysis.Tables[item.Table], LocalPrefix + "h", PointeeOf(pointee), string.Empty);
+        draft.After.Add("if (" + local + ") |" + LocalPrefix + "h| " + name + ".* = " + value + ";");
+    }
+
+    private string FoldedValue(ParamShape item, string name, out string type)
+    {
+        string local = CountLocal(name);
+        if (item.Table >= 0)
+        {
+            TableShape table = _analysis.Tables[item.Table];
+            type = ZigNames.Of(table.Name);
+            return TableValue(table, local + ".?", PointeeOf(PointeeOf(item.Type)), string.Empty);
+        }
+
+        if (item.Owner >= 0)
+        {
+            type = OwnerName(item.Owner);
+            return type + "{ ." + HandleName + " = " + local + ".? }";
+        }
+
+        type = Projected(PointeeOf(item.Type));
+        return local;
+    }
+
+    private string TableValue(TableShape table, string pointer, TypeId pointee, string context)
+    {
+        switch (table.Form)
+        {
+            case TableForm.Context:
+                return ".{ .ptr = " + context + ", .vtable = " + pointer + " }";
+            case TableForm.Object:
+                StructDecl held = _module.Structs[Node(pointee).A];
+                string first = ZigNames.Of(_module.Text(_module.Fields[held.Fields.Start].Name));
+                return ".{ .ptr = @ptrCast(" + pointer + "), .vtable = " + pointer + ".*." + first + " }";
+            default:
+                return ".{ .ptr = @ptrCast(@constCast(" + pointer + ")), .vtable = " + pointer + " }";
+        }
+    }
+
+    private string StatusBody(
+        FunctionShape shape,
+        StatusType status,
+        EnumerateMode mode,
+        int folded,
+        bool oneSuccess,
+        Dictionary<int, string> names,
+        Draft draft,
+        List<string> body,
+        string call)
+    {
+        string valueType;
+        string value;
+        if (mode == EnumerateMode.Count)
+        {
+            valueType = draft.CountType!;
+            value = CountLocal(names[shape.EnumerateCount]);
+        }
+        else if (mode == EnumerateMode.Items)
+        {
+            valueType = "[]" + draft.ItemType;
+            value = names[shape.EnumerateItems] + "[0..@intCast(" + CountLocal(names[shape.EnumerateCount]) + ")]";
+        }
+        else if (!oneSuccess)
+        {
+            valueType = status.FromEnum ? EnumName(status.Key) : ZigNames.Of(status.Name);
+            value = "@enumFromInt(" + Convert(LocalPrefix + "raw", KindOf(shape.RawReturn), StatusKind(status)) + ")";
+        }
+        else if (folded >= 0)
+        {
+            value = FoldedValue(shape.Params[folded], names[folded], out valueType);
+        }
+        else if (draft.Produced is not null)
+        {
+            valueType = draft.ProducedType!;
+            value = draft.Produced;
+        }
+        else
+        {
+            valueType = "void";
+            value = string.Empty;
+        }
+
+        body.Add("const " + LocalPrefix + "raw = " + call + ";");
+        body.Add("const " + LocalPrefix + "status: i64 = @intCast(" + LocalPrefix + "raw);");
+        body.AddRange(draft.After);
+        string code = status.HasMask ? "(" + LocalPrefix + "status & " + Number(status.Mask) + ")" : LocalPrefix + "status";
+        var tests = shape.Successes.Select(success => code + " == " + Number(success)).ToList();
+        if (mode == EnumerateMode.Items && shape.EnumerateIncomplete is { } incomplete)
+        {
+            tests.Add(code + " == " + Number(incomplete));
+        }
+
+        if (shape.StatusNonNegative)
+        {
+            tests.Add(code + " >= 0");
+        }
+
+        string condition = tests.Count == 0 ? "false" : string.Join(" or ", tests);
+        body.Add("if (!(" + condition + ")) {");
+        body.AddRange(draft.Failure.Select(line => Indent + line));
+        body.Add(Indent + "return " + ErrorOfPrefix + status.ErrorName + "(" + code + ");");
+        body.Add("}");
+        body.AddRange(draft.Success);
+        if (value.Length > 0)
+        {
+            body.Add("return " + value + ";");
+        }
+
+        return ZigNames.Of(status.ErrorName) + "!" + valueType;
+    }
+
+    private string ReturnType(FunctionShape shape, bool voidReturn)
+    {
+        if (voidReturn)
+        {
+            return "void";
+        }
+
+        string optional = shape.ReturnOptional ? "?" : string.Empty;
+        return shape.Return switch
+        {
+            ReturnRole.Owned => optional + OwnerName(shape.ReturnOwner),
+            ReturnRole.Text => optional + "[:0]const u8",
+            ReturnRole.Bool => "bool",
+            ReturnRole.Enum => EnumName(shape.ReturnEnumKey),
+            ReturnRole.Table => optional + ZigNames.Of(_analysis.Tables[shape.ReturnTable].Name),
+            ReturnRole.Typed => optional + "*" + TypedName,
+            _ => Projected(shape.RawReturn),
+        };
+    }
+
+    private List<string> ReturnConversion(FunctionShape shape, string raw)
+    {
+        string bound = LocalPrefix + "value";
+        switch (shape.Return)
+        {
+            case ReturnRole.Owned:
+                return shape.ReturnOptional
+                    ? ["return if (" + raw + ") |" + bound + "| .{ ." + HandleName + " = " + bound + " } else null;"]
+                    : ["return .{ ." + HandleName + " = " + raw + ".? };"];
+            case ReturnRole.Text:
+                Helper("cdText", Function("fn cdText(cd_pointer: [*c]const u8) [:0]const u8", ["return std.mem.span(@as([*:0]const u8, @ptrCast(cd_pointer)));"]));
+                return
+                [
+                    "const " + bound + " = " + raw + ";",
+                    "return if (" + bound + " == null) " + (shape.ReturnOptional ? "null" : "\"\"") + " else cdText(@ptrCast(" + bound + "));",
+                ];
+            case ReturnRole.Bool:
+                return [Node(shape.RawReturn).Kind == TypeKind.Bool ? "return " + raw + ";" : "return " + raw + " != 0;"];
+            case ReturnRole.Enum:
+                return ["return " + FromRawScalar(raw, shape.RawReturn, shape.ReturnEnumKey) + ";"];
+            case ReturnRole.Table:
+                TableShape table = _analysis.Tables[shape.ReturnTable];
+                string value = TableValue(table, bound, PointeeOf(shape.RawReturn), string.Empty);
+                return
+                [
+                    "const " + bound + " = " + raw + ";",
+                    shape.ReturnOptional ? "return if (" + bound + " == null) null else " + value + ";" : "return " + value + ";",
+                ];
+            case ReturnRole.Typed:
+                return ["return @ptrCast(@alignCast(" + raw + (shape.ReturnOptional ? string.Empty : ".?") + "));"];
+            default:
+                string enumeration = ProjectedEnumOf(shape.RawReturn);
+                if (enumeration.Length > 0)
+                {
+                    return ["return " + FromRawScalar(raw, shape.RawReturn, enumeration) + ";"];
+                }
+
+                if (IsStructType(shape.RawReturn))
+                {
+                    return
+                    [
+                        "const " + bound + " = " + raw + ";",
+                        "return @as(*const " + Projected(shape.RawReturn) + ", @ptrCast(&" + bound + ")).*;",
+                    ];
+                }
+
+                return ["return " + raw + ";"];
+        }
+    }
+
+    private static string HeldLocal(string callback) => LocalPrefix + ZigNames.Bare(callback) + "_held";
+
+    private void Callback(FunctionShape shape, ParamShape item, string name, Dictionary<int, string> names, Draft draft)
+    {
+        string bare = ZigNames.Bare(name);
+        string context = names[item.Context];
+        string stem = "Cd" + Capitalize(bare);
+        string contextType = stem + "Context";
+        string held = stem + "Held";
+        string trampoline = stem + "Trampoline";
+        SigNode sig = _module.Sigs[Node(item.Type).A];
+        int[] encoded = _module.TypeLists[sig.Params.Index];
+        TypeId returned = sig.Return;
+        bool voidReturn = Node(returned).Kind is TypeKind.Void or TypeKind.NoReturn;
+        bool stops = item.Stop.Length > 0;
+        var types = new List<string> { "@TypeOf(" + context + ")" };
+        var parameters = new List<string>();
+        var prelude = new List<string> { "const cd_box: *" + held + " = @ptrCast(@alignCast(cd_context.?));" };
+        var invoked = new List<string> { "cd_box.value" };
+        for (int i = 0; i < encoded.Length; i++)
+        {
+            TypeId type = SigParam.Decode(encoded[i]).Type;
+            string argument = "cd_arg" + i.ToString(CultureInfo.InvariantCulture);
+            CallbackParamShape role = item.CallbackParams![i];
+            if (i == item.ContextIndex)
+            {
+                parameters.Add("cd_context: " + Raw(type));
+                continue;
+            }
+
+            parameters.Add(argument + ": " + _raw.SpellParameter(type, RawPrefix));
+            switch (role.Role)
+            {
+                case CallbackParamRole.Count:
+                    break;
+                case CallbackParamRole.TextSpan:
+                    types.Add("[]const ?[*:0]const u8");
+                    string count = "cd_arg" + role.Count.ToString(CultureInfo.InvariantCulture);
+                    string decoded = argument + "_texts";
+                    prelude.Add("const " + decoded + ": []const ?[*:0]const u8 = if (" + argument + " == null) &.{} else @as([*]const ?[*:0]const u8, @ptrCast(" + argument + "))[0..@intCast(" + count + ")];");
+                    invoked.Add(decoded);
+                    break;
+                case CallbackParamRole.Text:
+                    types.Add((role.Optional ? "?" : string.Empty) + "[:0]const u8");
+                    invoked.Add(TextValue(argument, role.Optional));
+                    break;
+                case CallbackParamRole.StructRef:
+                    types.Add((role.ConstPointee ? "*const " : "*") + Projected(PointeeOf(type)));
+                    invoked.Add("@ptrCast(" + argument + ")");
+                    break;
+                default:
+                    types.Add(Projected(type));
+                    invoked.Add(VisibleOf(type, argument));
+                    break;
+            }
+        }
+
+        if (item.ContextIndex >= encoded.Length)
+        {
+            parameters.Add("cd_context: ?*anyopaque");
+        }
+
+        string returnType = stops ? "bool" : Projected(returned);
+        draft.Parameters.Add((item.Index, 1, "comptime " + name + ": fn (" + string.Join(", ", types) + ") " + returnType));
+        string call = name + "(" + string.Join(", ", invoked) + ")";
+        var lines = new List<string>(prelude);
+        if (stops)
+        {
+            bool whenZero = item.Stop == StopWhenZero;
+            lines.Add(Node(returned).Kind == TypeKind.Bool
+                ? "return " + (whenZero ? string.Empty : "!") + call + ";"
+                : "return if (" + call + ") " + (whenZero ? "1 else 0;" : "0 else 1;"));
+        }
+        else if (voidReturn)
+        {
+            lines.Add(call + ";");
+        }
+        else
+        {
+            lines.AddRange(RawResult(returned, call));
+        }
+
+        draft.Before.Add("const " + contextType + " = @TypeOf(" + context + ");");
+        draft.Before.Add("const " + held + " = struct { value: " + contextType + ", sized: u8 = 0 };");
+        draft.Before.Add("var " + HeldLocal(name) + " = " + held + "{ .value = " + context + " };");
+        draft.Before.Add("const " + trampoline + " = struct {");
+        List<string> function = Function("fn call(" + string.Join(", ", parameters) + ") callconv(.c) " + Raw(returned), lines);
+        draft.Before.AddRange(function.Select(line => Indent + line));
+        draft.Before.Add("};");
+        draft.Arguments.Add("&" + trampoline + ".call");
+    }
+
+    private string TextValue(string argument, bool optional)
+    {
+        Helper("cdText", Function("fn cdText(cd_pointer: [*c]const u8) [:0]const u8", ["return std.mem.span(@as([*:0]const u8, @ptrCast(cd_pointer)));"]));
+        return "if (" + argument + " == null) " + (optional ? "null" : "\"\"") + " else cdText(@ptrCast(" + argument + "))";
+    }
+
+    private string VisibleOf(TypeId type, string argument)
+    {
+        string enumeration = ProjectedEnumOf(type);
+        if (enumeration.Length > 0)
+        {
+            return FromRawScalar(argument, type, enumeration);
+        }
+
+        return IsStructType(type) ? "@as(*const " + Projected(type) + ", @ptrCast(&" + argument + ")).*" : argument;
+    }
+
+    private List<string> RawResult(TypeId type, string call)
+    {
+        string enumeration = ProjectedEnumOf(type);
+        if (enumeration.Length > 0)
+        {
+            return ["return " + ToRawScalar(call, type, enumeration, _flagsEnums.Contains(enumeration)) + ";"];
+        }
+
+        if (IsStructType(type))
+        {
+            return ["const cd_result = " + call + ";", "return @as(*const " + Raw(type) + ", @ptrCast(&cd_result)).*;"];
+        }
+
+        return ["return " + call + ";"];
+    }
+}

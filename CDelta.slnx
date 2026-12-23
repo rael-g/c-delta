@@ -20,6 +20,7 @@
     <Project Path="src/CDelta.Precompiled/CDelta.Precompiled.csproj" />
     <Project Path="src/CDelta.Projection/CDelta.Projection.csproj" />
     <Project Path="src/CDelta.Projection.CSharp/CDelta.Projection.CSharp.csproj" />
+    <Project Path="src/CDelta.Projection.Zig/CDelta.Projection.Zig.csproj" />
     <Project Path="src/CDelta.Cli/CDelta.Cli.csproj">
       <BuildDependency Project="src/CDelta.Editor/CDelta.Editor.csproj" />
     </Project>

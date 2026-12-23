@@ -53,6 +53,11 @@ public static class NameRules
             return original;
         }
 
+        if (style == CaseStyle.Snake)
+        {
+            return string.Join('_', words).ToLowerInvariant();
+        }
+
         var text = new StringBuilder();
         for (int i = 0; i < words.Count; i++)
         {

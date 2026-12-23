@@ -962,7 +962,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
         }
 
         AddProjections(declarations, written, stubs, sources, surfaces);
-        if (language is not null && !LanguageProjection.Write(read, ReadOtherTargets(language, requests, options), declarations, optionFiles, plan?.Defines ?? [], language.Files, diagnostics))
+        if (language is not null && !LanguageProjection.Write(language.Name, read, ReadOtherTargets(language, requests, options), declarations, optionFiles, plan?.Defines ?? [], language.Files, diagnostics))
         {
             return false;
         }
@@ -974,7 +974,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
         return true;
     }
 
-    private sealed record LanguageRequest(IReadOnlyList<(string Triple, IReadOnlyList<string> SystemIncludes)> Targets, Dictionary<string, string> Files);
+    private sealed record LanguageRequest(string Name, IReadOnlyList<(string Triple, IReadOnlyList<string> SystemIncludes)> Targets, Dictionary<string, string> Files);
 
     private LanguageRequest? Language(CompilerOptions options, string target)
     {
@@ -998,7 +998,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
             }
         }
 
-        return new LanguageRequest(others, _projectionFiles);
+        return new LanguageRequest(options.ProjectionLanguage, others, _projectionFiles);
     }
 
     private static List<CImportResult> ReadOtherTargets(LanguageRequest language, List<ImportRequest> requests, ReadOptions options)
