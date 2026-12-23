@@ -1,0 +1,14 @@
+namespace CDelta.Diagnostics;
+
+public static class DiagnosticRegistry
+{
+    public static string Message(DiagnosticCode code) => code switch
+    {
+        DiagnosticCode.CD9002 => "internal IR verification failure",
+    };
+
+    public static string Name(DiagnosticCode code) => code switch
+    {
+        DiagnosticCode.CD9002 => "CD9002",
+    };
+}

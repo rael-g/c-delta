@@ -1,0 +1,17 @@
+namespace CDelta.Ir;
+
+public struct TypeNode
+{
+    public TypeKind Kind;
+    public TypeFlags Flags;
+    public int A;
+    public int B;
+
+    public TypeNode(TypeKind kind, TypeFlags flags, int a, int b)
+    {
+        Kind = kind;
+        Flags = flags;
+        A = a;
+        B = b;
+    }
+}

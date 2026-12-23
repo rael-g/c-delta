@@ -1,0 +1,13 @@
+namespace CDelta.Ir;
+
+internal struct FunctionWords
+{
+    public CallConv Conv;
+    public LinkageKind Linkage;
+    public string? ExportName;
+    public bool Weak;
+    public string? Section;
+    public bool MacroTemplate;
+    public InlineKind Inline;
+    public SafetyOverride Safety;
+}

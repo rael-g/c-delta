@@ -1,0 +1,1514 @@
+using CDelta.Diagnostics;
+using Std;
+
+namespace CDelta.Ir;
+
+internal struct FunctionVerifier
+{
+    private ModuleStage _stage;
+    private FunctionDecl _function;
+    private string _name;
+    private SourceSpan _span;
+
+    public DiagnosticBag Bag;
+
+    public FunctionVerifier(ModuleStage stage, DiagnosticBag bag)
+    {
+        _stage = stage;
+        _function = default;
+        _name = "";
+        _span = SourceSpan.None;
+        Bag = bag;
+    }
+
+    public void Run(ref Module module, FunctionId id)
+    {
+        _function = module.Functions[id.Index];
+        _name = module.Text(_function.Key);
+        _span = _function.Span;
+        VerifyDeclaration(ref module);
+        if (!module.Bodies[id.Index].HasValue)
+        {
+            if (_function.Linkage == LinkageKind.Internal)
+            {
+                Fail(ref module, "an internal function has no body");
+            }
+
+            return;
+        }
+
+        Body body = module.Bodies[id.Index].Value;
+        VerifyBody(ref module, ref body);
+    }
+
+    private void Fail(ref Module module, string detail) =>
+        IrVerifier.Report(ref Bag, ref module, _span, _name, detail);
+
+    private bool ValidType(ref Module module, TypeId type) => type.Index >= 0
+        && type.Index < module.Types.Count();
+
+    private TypeKind KindOf(ref Module module, TypeId type) => module.Types[type.Index].Kind;
+
+    private void VerifyDeclaration(ref Module module)
+    {
+        if (!ValidType(ref module, _function.Return))
+        {
+            Fail(ref module, "return type does not resolve");
+        }
+
+        for (int i = 0; i < _function.Params.Count; i++)
+        {
+            ParamDecl parameter = module.Params[_function.Params.Start + i];
+            if (!ValidType(ref module, parameter.Type))
+            {
+                Fail(ref module, "parameter type does not resolve");
+            }
+            else if (parameter.NoAlias && KindOf(ref module, parameter.Type) != TypeKind.Ptr)
+            {
+                Fail(ref module, "a noalias parameter is not a pointer");
+            }
+        }
+
+        if (_stage != ModuleStage.Lowered && _function.TypeParams.Count > 0)
+        {
+            Fail(ref module, "a function with type parameters is left after instantiation");
+        }
+
+        if (_stage == ModuleStage.Final && _function.Linkage
+                is LinkageKind.Extern or LinkageKind.CMacro
+            && _function.Origin.Kind == OriginKind.Source)
+        {
+            Fail(ref module, "an extern declaration has no C origin");
+        }
+    }
+
+    private void VerifyBody(ref Module module, ref Body body)
+    {
+        if (body.Blocks.Count() == 0)
+        {
+            Fail(ref module, "the body has no blocks");
+            return;
+        }
+
+        var paramLocals = new List<int>(module.Allocator);
+        for (int i = 0; i < body.Locals.Count(); i++)
+        {
+            if (_stage != ModuleStage.Lowered
+                && ValidType(ref module, body.Locals[i].Type)
+                && KindOf(ref module, body.Locals[i].Type) == TypeKind.Param)
+            {
+                Fail(ref module, "a type parameter is left after instantiation");
+            }
+
+            if (!ValidType(ref module, body.Locals[i].Type))
+            {
+                Fail(
+                    ref module,
+                    string.Format(module.Allocator, $"local %{i} type does not resolve"));
+            }
+
+            if (body.Locals[i].Kind == LocalKind.Param)
+            {
+                paramLocals.Add(i);
+            }
+        }
+
+        if (paramLocals.Count() != _function.Params.Count)
+        {
+            Fail(ref module, "the number of param locals differs from the parameters");
+        }
+
+        for (int b = 0; b < body.Blocks.Count(); b++)
+        {
+            VerifyBlock(ref module, ref body, b);
+        }
+
+        VerifyReachabilityAndAssignment(ref module, ref body);
+    }
+
+    private void VerifyBlock(ref Module module, ref Body body, int blockIndex)
+    {
+        Block block = body.Blocks[blockIndex];
+        foreach (StatementId statementId in block.Statements)
+        {
+            Statement statement = body.Statements[statementId.Index];
+            _span = statement.Span;
+            CheckSpan(ref module, statement.Span);
+            VerifyStatement(ref module, ref body, statement);
+        }
+
+        if (block.Terminator is not { } terminator)
+        {
+            _span = _function.Span;
+            Fail(ref module, string.Format(module.Allocator, $"bb{blockIndex} has no terminator"));
+            return;
+        }
+
+        _span = terminator.Span;
+        CheckSpan(ref module, terminator.Span);
+        VerifyTerminator(ref module, ref body, terminator);
+    }
+
+    private void CheckSpan(ref Module module, SourceSpan span)
+    {
+        if (_function.Origin.Kind != OriginKind.Synthetic
+            && (span.IsNone() || span.File.Index >= module.Sources.Count()))
+        {
+            Fail(ref module, "a statement has no span");
+        }
+    }
+
+    private void VerifyStatement(ref Module module, ref Body body, Statement statement)
+    {
+        switch (statement.Kind)
+        {
+            case StatementKind.Assign:
+                TypeId destination = PlaceType(ref module, ref body, statement.Place);
+                TypeId value = RvalueType(ref module, ref body, statement.Rvalue);
+                if (destination.IsNone()
+                    || value.IsNone()
+                    || (
+                        destination != value
+                            && !ConstSliceOf(ref module, ref body, destination, statement.Rvalue)))
+                {
+                    Fail(ref module, "assignment of mismatched types");
+                }
+
+                break;
+            case StatementKind.Call:
+                if (body.Rvalues[statement.Rvalue.Index].Kind != RvalueKind.Call)
+                {
+                    Fail(ref module, "a call statement holds something else");
+                }
+
+                _ = RvalueType(ref module, ref body, statement.Rvalue);
+                break;
+            case StatementKind.Check:
+                if (_stage != ModuleStage.Final)
+                {
+                    Fail(ref module, "check is only allowed in the final stage");
+                }
+
+                RequireBool(ref module, ref body, statement.Operand);
+                break;
+            case StatementKind.Intrinsic:
+                if (body.Rvalues[statement.Rvalue.Index].Kind != RvalueKind.Intrinsic)
+                {
+                    Fail(ref module, "an intrinsic statement holds something else");
+                }
+
+                _ = RvalueType(ref module, ref body, statement.Rvalue);
+                break;
+            case StatementKind.TracePush:
+                break;
+            case StatementKind.FillUndef:
+                if (_stage != ModuleStage.Final)
+                {
+                    Fail(ref module, "fill.undef is only allowed in the final stage");
+                }
+
+                _ = PlaceType(ref module, ref body, statement.Place);
+                break;
+            default:
+                if (statement.Aux < 0 || statement.Aux >= body.Locals.Count())
+                {
+                    Fail(ref module, "a statement names a missing local");
+                }
+
+                break;
+        }
+    }
+
+    private void VerifyTerminator(ref Module module, ref Body body, Terminator terminator)
+    {
+        switch (terminator.Kind)
+        {
+            case TermKind.Goto:
+                RequireBlock(ref module, ref body, terminator.Then);
+                break;
+            case TermKind.Branch:
+                RequireBool(ref module, ref body, terminator.Operand);
+                RequireBlock(ref module, ref body, terminator.Then);
+                RequireBlock(ref module, ref body, terminator.Else);
+                break;
+            case TermKind.Switch:
+                TypeId selector = OperandType(ref module, ref body, terminator.Operand);
+                if (selector.IsNone()
+                    || !IrTypes.IsInteger(IrTypes.ScalarKind(ref module, selector)))
+                {
+                    Fail(ref module, "switch on a non integer");
+                }
+
+                RequireBlock(ref module, ref body, terminator.Else);
+                for (int i = 0; i < terminator.Cases.Count; i++)
+                {
+                    SwitchCase item = body.SwitchCases[terminator.Cases.Start + i];
+                    RequireBlock(ref module, ref body, item.Target);
+                    if (item.Value.Index < 0 || item.Value.Index >= module.Constants.Count()
+                        || module.Constants[item.Value.Index].Type != selector)
+                    {
+                        Fail(ref module, "switch case of another type");
+                    }
+                }
+
+                break;
+            case TermKind.Return:
+                bool isVoid = ValidType(ref module, _function.Return)
+                    && KindOf(ref module, _function.Return) == TypeKind.Void;
+                if (terminator.Operand.IsNone())
+                {
+                    if (!isVoid)
+                    {
+                        Fail(ref module, "return without a value in a function that returns one");
+                    }
+                }
+                else if (OperandType(ref module, ref body, terminator.Operand) != _function.Return)
+                {
+                    Fail(ref module, "return of the wrong type");
+                }
+
+                break;
+            case TermKind.Unreachable:
+                if (_stage == ModuleStage.Final && terminator.Mode == UnreachableMode.Default)
+                {
+                    Fail(ref module, "a default unreachable remains in the final stage");
+                }
+
+                break;
+            default:
+                _ = OperandType(ref module, ref body, terminator.Operand);
+                break;
+        }
+    }
+
+    private void RequireBlock(ref Module module, ref Body body, BlockId block)
+    {
+        if (block.Index < 0 || block.Index >= body.Blocks.Count())
+        {
+            Fail(ref module, "a branch targets a missing block");
+        }
+    }
+
+    private void RequireBool(ref Module module, ref Body body, OperandId operand)
+    {
+        TypeId type = OperandType(ref module, ref body, operand);
+        if (type.IsNone() || KindOf(ref module, type) != TypeKind.Bool)
+        {
+            Fail(ref module, "a condition is not a bool");
+        }
+    }
+
+    private TypeId PlaceType(ref Module module, ref Body body, PlaceId place)
+    {
+        if (place.Index < 0 || place.Index >= body.Places.Count())
+        {
+            Fail(ref module, "a place does not resolve");
+            return TypeId.None;
+        }
+
+        Place p = body.Places[place.Index];
+        if (p.Base == PlaceBase.Global ? p.Id < 0
+            || p.Id >= module.Globals.Count() : p.Id < 0
+            || p.Id >= body.Locals.Count())
+        {
+            Fail(ref module, "a place names a missing local or global");
+            return TypeId.None;
+        }
+
+        TypeId current;
+        switch (p.Base)
+        {
+            case PlaceBase.Local:
+                current = body.Locals[p.Id].Type;
+                break;
+            case PlaceBase.Global:
+                if (
+                    IrTyper.PlaceTypeArgs(ref module, p).Length
+                        != module.Globals[p.Id].TypeParams.Count)
+                {
+                    Fail(
+                        ref module,
+                        "a place passes the wrong number of type arguments to a global");
+                    return TypeId.None;
+                }
+
+                current = IrTyper.GlobalType(ref module, p);
+                break;
+            default:
+                current = IrTyper.Pointee(ref module, body.Locals[p.Id].Type);
+                if (current.IsNone())
+                {
+                    Fail(ref module, "a deref place names a local that is not a pointer");
+                    return TypeId.None;
+                }
+
+                break;
+        }
+
+        for (int i = 0; i < p.Projections.Count; i++)
+        {
+            Projection projection = body.Projections[p.Projections.Start + i];
+            if (projection.Kind == ProjectionKind.Index)
+            {
+                TypeId index = OperandType(ref module, ref body, new OperandId(projection.Value));
+                if (index.IsNone() || !IrTypes.IsInteger(IrTypes.ScalarKind(ref module, index)))
+                {
+                    Fail(ref module, "an index is not an integer");
+                    return TypeId.None;
+                }
+            }
+
+            current = IrTyper.Project(ref module, current, projection);
+            if (current.IsNone())
+            {
+                Fail(ref module, "a projection does not apply to its type");
+                return TypeId.None;
+            }
+        }
+
+        return current;
+    }
+
+    private TypeId OperandType(ref Module module, ref Body body, OperandId operand)
+    {
+        if (operand.Index < 0 || operand.Index >= body.Operands.Count())
+        {
+            Fail(ref module, "an operand does not resolve");
+            return TypeId.None;
+        }
+
+        Operand o = body.Operands[operand.Index];
+        switch (o.Kind)
+        {
+            case OperandKind.Copy:
+                return PlaceType(ref module, ref body, new PlaceId(o.A));
+            case OperandKind.Const:
+                if (o.A < 0 || o.A >= module.Constants.Count())
+                {
+                    Fail(ref module, "a constant does not resolve");
+                    return TypeId.None;
+                }
+
+                return module.Constants[o.A].Type;
+            case OperandKind.FnRef:
+                if (o.A < 0 || o.A >= module.Functions.Count())
+                {
+                    Fail(ref module, "a function reference does not resolve");
+                    return TypeId.None;
+                }
+
+                return module.FunctionTypeOf(new FunctionId(o.A), IrTyper.TypesOf(ref module, o.B));
+            default:
+                return ValidType(ref module, new TypeId(o.A)) ? new TypeId(o.A) : TypeId.None;
+        }
+    }
+
+    private TypeId RvalueType(ref Module module, ref Body body, RvalueId rvalue)
+    {
+        if (rvalue.Index < 0 || rvalue.Index >= body.Rvalues.Count())
+        {
+            Fail(ref module, "an rvalue does not resolve");
+            return TypeId.None;
+        }
+
+        Rvalue r = body.Rvalues[rvalue.Index];
+        switch (r.Kind)
+        {
+            case RvalueKind.Use:
+                return OperandType(ref module, ref body, r.A);
+            case RvalueKind.Binop:
+                return BinopType(ref module, ref body, r);
+            case RvalueKind.Unop:
+                return UnopType(ref module, ref body, r);
+            case RvalueKind.DynMake:
+                return DynMakeType(ref module, ref body, r);
+            case RvalueKind.UnionMake:
+                return UnionMakeType(ref module, ref body, r);
+            case RvalueKind.ClosureMake:
+                return ClosureMakeType(ref module, ref body, r);
+            case RvalueKind.Tag:
+                TypeId tagged = PlaceType(ref module, ref body, r.Place);
+                if (tagged.IsNone() || KindOf(ref module, tagged) != TypeKind.Union)
+                {
+                    Fail(ref module, "tag of something that is not a union");
+                    return TypeId.None;
+                }
+
+                return IrTyper.OfRvalue(ref module, ref body, rvalue);
+            case RvalueKind.Cast:
+                TypeId castSource = OperandType(ref module, ref body, r.A);
+                if ((CastKind)r.Op == CastKind.DynUp
+                    && (
+                        castSource.IsNone() || KindOf(ref module, castSource) != TypeKind.Dyn
+                            || !ValidType(ref module, r.Type)
+                                || KindOf(ref module, r.Type) != TypeKind.Dyn))
+                {
+                    Fail(ref module, "dyn.up of something that is not an interface value");
+                    return TypeId.None;
+                }
+
+                if (_stage == ModuleStage.Final
+                    && r.Mode == ArithMode.Default
+                    && IrNames.HasMode((CastKind)r.Op))
+                {
+                    Fail(ref module, "a default mode remains in the final stage");
+                }
+
+                return ValidType(ref module, r.Type) ? r.Type : TypeId.None;
+            case RvalueKind.Addr:
+                _ = PlaceType(ref module, ref body, r.Place);
+                return IrTyper.OfRvalue(ref module, ref body, rvalue);
+            case RvalueKind.Aggregate:
+                return AggregateType(ref module, ref body, r);
+            case RvalueKind.Len:
+                TypeId measured = PlaceType(ref module, ref body, r.Place);
+                if (measured.IsNone()
+                    || KindOf(ref module, measured) is not (TypeKind.Array or TypeKind.Slice))
+                {
+                    Fail(ref module, "len of something that is not an array or a slice");
+                }
+
+                return IrTyper.OfRvalue(ref module, ref body, rvalue);
+            case RvalueKind.HasPayload:
+                TypeId optional = PlaceType(ref module, ref body, r.Place);
+                if (optional.IsNone()
+                    || KindOf(ref module, optional) is not (TypeKind.Optional or TypeKind.Result))
+                {
+                    Fail(ref module, "haspayload of something that is not an optional or a result");
+                }
+
+                return IrTyper.OfRvalue(ref module, ref body, rvalue);
+            case RvalueKind.Slice:
+                TypeId sliced = PlaceType(ref module, ref body, r.Place);
+                if (sliced.IsNone()
+                    || KindOf(ref module, sliced) is not (TypeKind.Array or TypeKind.Slice))
+                {
+                    Fail(ref module, "slice of something that is not an array or a slice");
+                    return TypeId.None;
+                }
+
+                RequireInteger(ref module, ref body, r.A, "a slice start is not an integer");
+                RequireInteger(ref module, ref body, r.B, "a slice end is not an integer");
+                return IrTyper.OfRvalue(ref module, ref body, rvalue);
+            case RvalueKind.Alloca:
+                if (!ValidType(ref module, r.Type))
+                {
+                    return TypeId.None;
+                }
+
+                RequireInteger(ref module, ref body, r.A, "an alloca count is not an integer");
+                return IrTyper.OfRvalue(ref module, ref body, rvalue);
+            case RvalueKind.OptionalSome:
+                _ = OperandType(ref module, ref body, r.A);
+                return IrTyper.OfRvalue(ref module, ref body, rvalue);
+            case RvalueKind.OptionalNone:
+                return ValidType(ref module, r.Type)
+                    ? IrTyper.OfRvalue(ref module, ref body, rvalue)
+                    : TypeId.None;
+            case RvalueKind.ResultOk:
+                return ResultOkType(ref module, ref body, r);
+            case RvalueKind.ResultErr:
+                return ResultErrType(ref module, ref body, r);
+            case RvalueKind.Err:
+                TypeId failing = PlaceType(ref module, ref body, r.Place);
+                if (failing.IsNone() || KindOf(ref module, failing) != TypeKind.Result)
+                {
+                    Fail(ref module, "err of something that is not a result");
+                    return TypeId.None;
+                }
+
+                return IrTyper.OfRvalue(ref module, ref body, rvalue);
+            case RvalueKind.Errcode:
+                TypeId coded = OperandType(ref module, ref body, r.A);
+                if (!coded.IsNone()
+                    && KindOf(ref module, coded) is not (
+                        TypeKind.ErrorSet or TypeKind.ErrorParam or TypeKind.AnyError))
+                {
+                    Fail(ref module, "errcode of something that is not an error");
+                }
+
+                return IrTyper.OfRvalue(ref module, ref body, rvalue);
+            case RvalueKind.Comptime:
+                if (_stage != ModuleStage.Lowered)
+                {
+                    Fail(ref module, "a comptime region is allowed in the lowered stage only");
+                }
+
+                for (int arg = r.Args.Start; arg < r.Args.Start + r.Args.Count; arg++)
+                {
+                    _ = OperandType(ref module, ref body, body.Args[arg]);
+                }
+
+                return IrTyper.OfRvalue(ref module, ref body, rvalue);
+            case RvalueKind.Intrinsic:
+                for (int arg = r.Args.Start; arg < r.Args.Start + r.Args.Count; arg++)
+                {
+                    _ = OperandType(ref module, ref body, body.Args[arg]);
+                }
+
+                TypeId named = IrTyper.OfRvalue(ref module, ref body, rvalue);
+                if (named.IsNone())
+                {
+                    Fail(
+                        ref module,
+                        string.Format(
+                            module.Allocator, $"unknown intrinsic {module.Strings[r.Aux]}"));
+                }
+
+                return named;
+            case RvalueKind.SizeOf:
+            case RvalueKind.AlignOf:
+            case RvalueKind.OffsetOf:
+                return ValidType(ref module, r.Type)
+                    ? IrTyper.OfRvalue(ref module, ref body, rvalue)
+                    : TypeId.None;
+            default:
+                return CallType(ref module, ref body, r);
+        }
+    }
+
+    private TypeId ResultOkType(ref Module module, ref Body body, Rvalue r)
+    {
+        if (!ValidType(ref module, r.Type) || KindOf(ref module, r.Type) != TypeKind.Result)
+        {
+            Fail(ref module, "result.ok of a type that is not a result");
+            return TypeId.None;
+        }
+
+        var payload = new TypeId(module.Types[r.Type.Index].A);
+        bool isVoid = KindOf(ref module, payload) == TypeKind.Void;
+        if (isVoid != r.A.IsNone())
+        {
+            Fail(ref module, "result.ok needs a value exactly when the payload is not void");
+        }
+        else if (!isVoid && OperandType(ref module, ref body, r.A) != payload)
+        {
+            Fail(ref module, "result.ok of the wrong type");
+        }
+
+        return r.Type;
+    }
+
+    private TypeId ResultErrType(ref Module module, ref Body body, Rvalue r)
+    {
+        if (!ValidType(ref module, r.Type) || KindOf(ref module, r.Type) != TypeKind.Result)
+        {
+            Fail(ref module, "result.err of a type that is not a result");
+            return TypeId.None;
+        }
+
+        TypeId error = OperandType(ref module, ref body, r.A);
+        var target = new TypeId(module.Types[r.Type.Index].B);
+        if (!error.IsNone() && !ErrorFits(ref module, error, target))
+        {
+            Fail(ref module, "result.err of an error the result cannot hold");
+        }
+
+        return r.Type;
+    }
+
+    private bool AddsConst(ref Module module, TypeId source, TypeId target)
+    {
+        if (source.IsNone() || target.IsNone())
+        {
+            return false;
+        }
+
+        TypeNode from = module.Types[source.Index];
+        TypeNode to = module.Types[target.Index];
+        return from.Kind == TypeKind.Ptr && to.Kind == TypeKind.Ptr && from.A == to.A
+            && to.Flags == (from.Flags | TypeFlags.Const);
+    }
+
+    private bool ErrorFits(ref Module module, TypeId source, TypeId target)
+    {
+        if (source == target || KindOf(ref module, target) == TypeKind.AnyError)
+        {
+            return KindOf(ref module, source)
+                is TypeKind.ErrorSet or TypeKind.ErrorParam or TypeKind.AnyError;
+        }
+
+        if (KindOf(ref module, source) != TypeKind.ErrorSet
+            || KindOf(ref module, target) != TypeKind.ErrorSet)
+        {
+            return false;
+        }
+
+        var allowed = new HashSet<int>(module.Allocator);
+        foreach (int name in module.TypeLists[module.Types[target.Index].A])
+        {
+            _ = allowed.Add(name);
+        }
+
+        foreach (int name in module.TypeLists[module.Types[source.Index].A])
+        {
+            if (!allowed.Contains(name))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private bool ConstSliceOf(ref Module module, ref Body body, TypeId destination, RvalueId rvalue)
+    {
+        if (body.Rvalues[rvalue.Index].Kind != RvalueKind.Slice)
+        {
+            return false;
+        }
+
+        TypeNode wanted = module.Types[destination.Index];
+        TypeId produced = IrTyper.OfRvalue(ref module, ref body, rvalue);
+        return wanted.Kind == TypeKind.Slice && (wanted.Flags & TypeFlags.Const) != 0
+            && !produced.IsNone()
+            && module.Types[produced.Index].A == wanted.A;
+    }
+
+    private void RequireInteger(ref Module module, ref Body body, OperandId operand, string message)
+    {
+        TypeId type = OperandType(ref module, ref body, operand);
+        if (type.IsNone() || !IrTypes.IsInteger(IrTypes.ScalarKind(ref module, type)))
+        {
+            Fail(ref module, message);
+        }
+    }
+
+    private TypeId AggregateType(ref Module module, ref Body body, Rvalue r)
+    {
+        if (!ValidType(ref module, r.Type))
+        {
+            Fail(ref module, "an aggregate type does not resolve");
+            return TypeId.None;
+        }
+
+        TypeNode node = module.Types[r.Type.Index];
+        var expected = new List<TypeId>(module.Allocator);
+        switch (node.Kind)
+        {
+            case TypeKind.Struct:
+                StructDecl declaration = module.Structs[node.A];
+                for (int i = 0; i < declaration.Fields.Count; i++)
+                {
+                    expected.Add(IrSubstitution.FieldType(ref module, node, i));
+                }
+
+                break;
+            case TypeKind.Array:
+                for (int i = 0; i < node.B; i++)
+                {
+                    expected.Add(new TypeId(node.A));
+                }
+
+                break;
+            case TypeKind.Slice:
+                expected.Add(
+                    module.Type(
+                        new TypeNode(
+                            TypeKind.Ptr,
+                            TypeFlags.Nullable | TypeFlags.Many | (node.Flags & TypeFlags.Const),
+                            node.A,
+                            0)));
+                expected.Add(module.Type(new TypeNode(TypeKind.I32, TypeFlags.None, 0, 0)));
+                break;
+            default:
+                Fail(
+                    ref module, "an aggregate of a type that is not a struct, an array or a slice");
+                return TypeId.None;
+        }
+
+        if (r.Args.Count != expected.Count())
+        {
+            Fail(ref module, "an aggregate has the wrong number of elements");
+            return r.Type;
+        }
+
+        for (int i = 0; i < expected.Count(); i++)
+        {
+            if (OperandType(ref module, ref body, body.Args[r.Args.Start + i]) != expected[i])
+            {
+                Fail(ref module, "an aggregate element has the wrong type");
+            }
+        }
+
+        return r.Type;
+    }
+
+    private TypeId BinopType(ref Module module, ref Body body, Rvalue r)
+    {
+        TypeId left = OperandType(ref module, ref body, r.A);
+        TypeId right = OperandType(ref module, ref body, r.B);
+        if (left.IsNone() || right.IsNone())
+        {
+            return TypeId.None;
+        }
+
+        var op = (BinOp)r.Op;
+        if (IrTypes.IsComptimeOnly(KindOf(ref module, left)))
+        {
+            if (op is not (BinOp.Eq or BinOp.Ne) || left != right)
+            {
+                Fail(ref module, "only eq and ne compare types");
+            }
+
+            return module.Type(new TypeNode(TypeKind.Bool, TypeFlags.None, 0, 0));
+        }
+
+        if (KindOf(ref module, left) == TypeKind.Ptr)
+        {
+            return PointerBinop(ref module, op, left, right);
+        }
+
+        bool shift = op is BinOp.Shl or BinOp.Shr;
+        if (!shift && left != right)
+        {
+            Fail(ref module, "binary operation on different types");
+        }
+
+        TypeKind kind = IrTypes.ScalarKind(ref module, left);
+        bool floatOp = op is >= BinOp.FAdd and <= BinOp.FRem or >= BinOp.FEq;
+        bool boolOp = kind == TypeKind.Bool
+            && op is BinOp.And or BinOp.Or or BinOp.Xor or BinOp.Eq or BinOp.Ne;
+        bool valid = IrTypes.IsFloat(kind) ? floatOp : floatOp ? false : IrTypes.IsInteger(kind)
+            || boolOp;
+        if (!valid)
+        {
+            Fail(ref module, "binary operation on an invalid type");
+        }
+
+        if (_stage == ModuleStage.Final && r.Mode == ArithMode.Default && IrNames.HasMode(op))
+        {
+            Fail(ref module, "a default mode remains in the final stage");
+        }
+
+        return op >= BinOp.Eq
+            ? module.Type(new TypeNode(TypeKind.Bool, TypeFlags.None, 0, 0))
+            : left;
+    }
+
+    private TypeId PointerBinop(ref Module module, BinOp op, TypeId left, TypeId right)
+    {
+        TypeKind rightKind = KindOf(ref module, right);
+        TypeId boolean = module.Type(new TypeNode(TypeKind.Bool, TypeFlags.None, 0, 0));
+        if (op >= BinOp.Eq)
+        {
+            if (op is not (BinOp.Eq or BinOp.Ne) && rightKind != TypeKind.Ptr)
+            {
+                Fail(ref module, "an ordering comparison of a pointer with a non pointer");
+            }
+
+            return boolean;
+        }
+
+        if (op is BinOp.Add or BinOp.Sub && rightKind == TypeKind.ISize)
+        {
+            return left;
+        }
+
+        if (op == BinOp.Sub && rightKind == TypeKind.Ptr)
+        {
+            return module.Type(new TypeNode(TypeKind.ISize, TypeFlags.None, 0, 0));
+        }
+
+        Fail(ref module, "an invalid pointer operation");
+        return TypeId.None;
+    }
+
+    private TypeId UnopType(ref Module module, ref Body body, Rvalue r)
+    {
+        TypeId operand = OperandType(ref module, ref body, r.A);
+        if (operand.IsNone())
+        {
+            return TypeId.None;
+        }
+
+        var op = (UnOp)r.Op;
+        TypeKind kind = IrTypes.ScalarKind(ref module, operand);
+        bool valid = op switch
+        {
+            UnOp.Not => kind == TypeKind.Bool,
+            UnOp.FNeg => IrTypes.IsFloat(kind),
+            _ => IrTypes.IsInteger(kind),
+        };
+        if (!valid)
+        {
+            Fail(ref module, "unary operation on an invalid type");
+        }
+
+        if (_stage == ModuleStage.Final && r.Mode == ArithMode.Default && op == UnOp.Neg)
+        {
+            Fail(ref module, "a default mode remains in the final stage");
+        }
+
+        return operand;
+    }
+
+    private TypeId DynCallType(ref Module module, ref Body body, Rvalue r)
+    {
+        TypeId dyn = OperandType(ref module, ref body, new OperandId(r.CalleeId));
+        if (dyn.IsNone() || KindOf(ref module, dyn) != TypeKind.Dyn)
+        {
+            Fail(ref module, "a dyn call through a value that is not a dyn");
+            return TypeId.None;
+        }
+
+        (
+            List<TypeId> Parameters,
+            TypeId Return,
+            InterfaceMethod Method)? signature = IrTypes.InterfaceMethodSignature(
+                ref module, new TypeId(module.Types[dyn.Index].A), r.Aux);
+        if (signature is not { } found || found.Method.IsStatic)
+        {
+            Fail(ref module, "a dyn call names a missing or static method");
+            return TypeId.None;
+        }
+
+        CheckArguments(ref module, ref body, r, found.Parameters.AsSpan(), false);
+        return found.Return;
+    }
+
+    private TypeId ClosureCallType(ref Module module, ref Body body, Rvalue r)
+    {
+        TypeId closure = OperandType(ref module, ref body, new OperandId(r.CalleeId));
+        if (closure.IsNone() || KindOf(ref module, closure) != TypeKind.Closure)
+        {
+            Fail(ref module, "a closure call through a value that is not a closure");
+            return TypeId.None;
+        }
+
+        SigNode sig = module.Sigs[module.Types[closure.Index].A];
+        var parameters = new List<TypeId>(module.Allocator);
+        foreach (int item in module.TypeLists[sig.Params.Index])
+        {
+            parameters.Add(SigParam.Decode(item).Type);
+        }
+
+        CheckArguments(ref module, ref body, r, parameters.AsSpan(), false);
+        return sig.Return;
+    }
+
+    private static TypeId Apply(
+        ref Module module,
+        TypeId type,
+        FunctionDecl function,
+        ReadOnlySpan<int> arguments)
+    {
+        Dictionary<int, TypeId> bindings = IrSubstitution.Bind(ref module, function, arguments);
+        return IrSubstitution.Apply(ref module, type, ref bindings);
+    }
+
+    private TypeId ClosureMakeType(ref Module module, ref Body body, Rvalue r)
+    {
+        TypeId context = OperandType(ref module, ref body, r.A);
+        if (r.CalleeId < 0 || r.CalleeId >= module.Functions.Count())
+        {
+            Fail(ref module, "closure.make names a missing function");
+            return TypeId.None;
+        }
+
+        FunctionDecl function = module.Functions[r.CalleeId];
+        ReadOnlySpan<int> typeArgs = IrTypes.CallTypeArgs(ref module, r);
+        if (typeArgs.Length != function.TypeParams.Count)
+        {
+            Fail(
+                ref module,
+                string.Format(
+                    module.Allocator,
+                    $"closure.make passes {typeArgs.Length} type arguments to a function with {
+                        function.TypeParams.Count} type parameters"));
+            return TypeId.None;
+        }
+
+        if (function.Params.Count == 0 || context.IsNone()
+            || Apply(
+                ref module,
+                module.Params[function.Params.Start].Type,
+                function,
+                typeArgs) != context)
+        {
+            Fail(
+                ref module,
+                "closure.make needs a function whose first parameter has the type of the context");
+            return TypeId.None;
+        }
+
+        return r.Type;
+    }
+
+    private TypeId UnionCallType(ref Module module, ref Body body, Rvalue r)
+    {
+        TypeId pointer = OperandType(ref module, ref body, new OperandId(r.CalleeId));
+        TypeId pointee = pointer.IsNone() || KindOf(ref module, pointer) != TypeKind.Ptr
+            ? TypeId.None
+            : new TypeId(module.Types[pointer.Index].A);
+        if (_stage != ModuleStage.Lowered
+            || pointee.IsNone()
+            || KindOf(ref module, pointee) != TypeKind.Union)
+        {
+            Fail(
+                ref module,
+                "a union call outside Lowered or through something "
+                    + "that is not a pointer to a union");
+            return TypeId.None;
+        }
+
+        (
+            List<TypeId> Parameters,
+            TypeId Return,
+            InterfaceMethod Method)? signature = IrTypes.InterfaceMethodSignature(
+                ref module, module.Unions[module.Types[pointee.Index].A].Interface, r.Aux);
+        if (signature is not { } found || found.Method.IsStatic)
+        {
+            Fail(ref module, "a union call names a missing or static method");
+            return TypeId.None;
+        }
+
+        CheckArguments(ref module, ref body, r, found.Parameters.AsSpan(), false);
+        return found.Return;
+    }
+
+    private TypeId UnionMakeType(ref Module module, ref Body body, Rvalue r)
+    {
+        TypeId value = OperandType(ref module, ref body, r.A);
+        if (!ValidType(ref module, r.Type) || KindOf(ref module, r.Type) != TypeKind.Union)
+        {
+            Fail(ref module, "union.make does not produce a union");
+            return TypeId.None;
+        }
+
+        UnionDecl union = module.Unions[module.Types[r.Type.Index].A];
+        if (r.Aux < 0
+            || r.Aux >= union.Members.Count
+            || module.UnionMembers[union.Members.Start + r.Aux] != value)
+        {
+            Fail(ref module, "union.make names a missing member or passes a value of another type");
+            return TypeId.None;
+        }
+
+        return r.Type;
+    }
+
+    private TypeId DynMakeType(ref Module module, ref Body body, Rvalue r)
+    {
+        TypeId self = OperandType(ref module, ref body, r.A);
+        if (self.IsNone() || KindOf(ref module, self) != TypeKind.Ptr)
+        {
+            Fail(ref module, "dyn.make takes the address of the value");
+            return TypeId.None;
+        }
+
+        if (!ValidType(ref module, r.Type) || KindOf(ref module, r.Type) != TypeKind.Dyn)
+        {
+            Fail(ref module, "dyn.make does not produce a dyn");
+            return TypeId.None;
+        }
+
+        if (r.Callee == CalleeKind.Constrained)
+        {
+            if (_stage != ModuleStage.Lowered
+                || r.Aux < 0
+                || r.Aux >= module.ConstrainedRefs.Count())
+            {
+                Fail(
+                    ref module,
+                    "a constrained dyn.make is outside Lowered or names a missing reference");
+                return TypeId.None;
+            }
+        }
+        else if (
+            r.Aux < 0 || r.Aux >= module.Impls.Count()
+                || module.Impls[r.Aux].Interface != new TypeId(module.Types[r.Type.Index].A))
+        {
+            Fail(ref module, "dyn.make names a missing impl or one of another interface");
+            return TypeId.None;
+        }
+
+        return r.Type;
+    }
+
+    private TypeId ConstrainedCallType(ref Module module, ref Body body, Rvalue r)
+    {
+        if (_stage != ModuleStage.Lowered)
+        {
+            Fail(ref module, "a constrained call is left after instantiation");
+            return TypeId.None;
+        }
+
+        if (r.CalleeId < 0 || r.CalleeId >= module.ConstrainedRefs.Count())
+        {
+            Fail(ref module, "a constrained call names a missing reference");
+            return TypeId.None;
+        }
+
+        ConstrainedRef reference = module.ConstrainedRefs[r.CalleeId];
+        TypeNode interfaceNode = module.Types[reference.Interface.Index];
+        if (interfaceNode.Kind != TypeKind.Interface)
+        {
+            Fail(ref module, "a constrained call names a type that is not an interface");
+            return TypeId.None;
+        }
+
+        InterfaceDecl declaration = module.Interfaces[interfaceNode.A];
+        ReadOnlySpan<int> interfaceArgs = IrTypes.StructTypeArgs(ref module, interfaceNode);
+        if (interfaceArgs.Length != declaration.TypeParams.Count)
+        {
+            Fail(ref module, "an interface type passes the wrong number of type arguments");
+            return TypeId.None;
+        }
+
+        string methodName = module.Text(reference.Method);
+        for (int i = 0; i < declaration.Methods.Count; i++)
+        {
+            InterfaceMethod method = module.InterfaceMethods[declaration.Methods.Start + i];
+            if (module.Text(method.Name) != methodName)
+            {
+                continue;
+            }
+
+            SigNode sig = module.Sigs[method.Sig.Index];
+            Dictionary<int, TypeId> bindings = IrSubstitution.Bind(
+                ref module, declaration.TypeParams, interfaceArgs);
+            var parameters = new List<TypeId>(module.Allocator);
+            if (!method.IsStatic && r.Args.Count > 0)
+            {
+                parameters.Add(OperandType(ref module, ref body, body.Args[r.Args.Start]));
+            }
+
+            foreach (int item in module.TypeLists[sig.Params.Index])
+            {
+                parameters.Add(
+                    IrSubstitution.Apply(ref module, SigParam.Decode(item).Type, ref bindings));
+            }
+
+            CheckArguments(ref module, ref body, r, parameters.AsSpan(), sig.Variadic);
+            return IrSubstitution.Apply(ref module, sig.Return, ref bindings);
+        }
+
+        Fail(
+            ref module,
+            string.Format(module.Allocator, $"the interface has no method {methodName}"));
+        return TypeId.None;
+    }
+
+    private TypeId CallType(ref Module module, ref Body body, Rvalue r)
+    {
+        SigNode sig;
+        if (r.Callee == CalleeKind.Direct)
+        {
+            if (r.CalleeId < 0 || r.CalleeId >= module.Functions.Count())
+            {
+                Fail(ref module, "a call names a missing function");
+                return TypeId.None;
+            }
+
+            FunctionDecl callee = module.Functions[r.CalleeId];
+            ReadOnlySpan<int> typeArgs = IrTypes.CallTypeArgs(ref module, r);
+            if (typeArgs.Length != callee.TypeParams.Count)
+            {
+                Fail(
+                    ref module,
+                    string.Format(
+                        module.Allocator,
+                        $"a call passes {typeArgs.Length} type arguments to a function with {
+                            callee.TypeParams.Count} type parameters"));
+                return TypeId.None;
+            }
+
+            Dictionary<int, TypeId> bindings = IrSubstitution.Bind(ref module, callee, typeArgs);
+            var parameters = new List<TypeId>(module.Allocator);
+            for (int i = 0; i < callee.Params.Count; i++)
+            {
+                parameters.Add(
+                    IrSubstitution.Apply(
+                        ref module, module.Params[callee.Params.Start + i].Type, ref bindings));
+            }
+
+            CheckArguments(ref module, ref body, r, parameters.AsSpan(), callee.Variadic);
+            return IrSubstitution.Apply(ref module, callee.Return, ref bindings);
+        }
+
+        if (r.Callee == CalleeKind.Constrained)
+        {
+            return ConstrainedCallType(ref module, ref body, r);
+        }
+
+        if (r.Callee == CalleeKind.Dyn)
+        {
+            return DynCallType(ref module, ref body, r);
+        }
+
+        if (r.Callee == CalleeKind.Union)
+        {
+            return UnionCallType(ref module, ref body, r);
+        }
+
+        if (r.Callee == CalleeKind.New)
+        {
+            return NewCallType(ref module, r);
+        }
+
+        if (r.Callee == CalleeKind.Closure)
+        {
+            return ClosureCallType(ref module, ref body, r);
+        }
+
+        TypeId calleeType = OperandType(ref module, ref body, new OperandId(r.CalleeId));
+        if (calleeType.IsNone() || KindOf(ref module, calleeType) != TypeKind.Fn)
+        {
+            Fail(ref module, "an indirect call through a non function");
+            return TypeId.None;
+        }
+
+        sig = module.Sigs[module.Types[calleeType.Index].A];
+        var types = new List<TypeId>(module.Allocator);
+        foreach (int item in module.TypeLists[sig.Params.Index])
+        {
+            types.Add(SigParam.Decode(item).Type);
+        }
+
+        CheckArguments(ref module, ref body, r, types.AsSpan(), sig.Variadic);
+        return sig.Return;
+    }
+
+    private TypeId NewCallType(ref Module module, Rvalue r)
+    {
+        if (_stage != ModuleStage.Lowered
+            || r.Type.IsNone()
+            || KindOf(ref module, r.Type) != TypeKind.Param
+            || r.Args.Count != 0)
+        {
+            Fail(
+                ref module,
+                "a new call outside Lowered, of a type that is not a "
+                    + "type parameter, or with arguments");
+            return TypeId.None;
+        }
+
+        return r.Type;
+    }
+
+    private void CheckArguments(
+        ref Module module, ref Body body, Rvalue r, ReadOnlySpan<TypeId> parameters, bool variadic)
+    {
+        if (r.Args.Count < parameters.Length || (!variadic && r.Args.Count != parameters.Length))
+        {
+            Fail(ref module, "a call passes the wrong number of arguments");
+            return;
+        }
+
+        for (int i = 0; i < r.Args.Count; i++)
+        {
+            TypeId argument = OperandType(ref module, ref body, body.Args[r.Args.Start + i]);
+            if (i < parameters.Length
+                && argument != parameters[i]
+                && !(i == 0 && AddsConst(ref module, argument, parameters[i])))
+            {
+                Fail(ref module, "a call argument has the wrong type");
+            }
+        }
+    }
+
+    private void VerifyReachabilityAndAssignment(ref Module module, ref Body body)
+    {
+        int blocks = body.Blocks.Count();
+        int locals = body.Locals.Count();
+        var successors = new List<List<int>>(module.Allocator);
+        for (int b = 0; b < blocks; b++)
+        {
+            successors.Add(SuccessorsOf(ref module, ref body, b));
+        }
+
+        Span<bool> reachable = Mem.AllocSpan<bool>(module.Allocator, blocks);
+        Mem.Set(reachable, false);
+        var stack = new List<int>(module.Allocator);
+        stack.Add(0);
+        reachable[0] = true;
+        while (stack.Count() > 0)
+        {
+            int current = stack[stack.Count() - 1];
+            stack.RemoveAt(stack.Count() - 1);
+            foreach (int next in successors[current])
+            {
+                if (next >= 0 && next < blocks && !reachable[next])
+                {
+                    reachable[next] = true;
+                    stack.Add(next);
+                }
+            }
+        }
+
+        _span = _function.Span;
+        for (int b = 0; b < blocks; b++)
+        {
+            if (!reachable[b])
+            {
+                Fail(ref module, string.Format(module.Allocator, $"bb{b} is not reachable"));
+            }
+        }
+
+        Span<bool> entry = Mem.AllocSpan<bool>(module.Allocator, locals);
+        for (int i = 0; i < locals; i++)
+        {
+            entry[i] = body.Locals[i].Kind == LocalKind.Param;
+        }
+
+        Span<bool> inState = Mem.AllocSpan<bool>(module.Allocator, blocks * locals);
+        for (int b = 0; b < blocks; b++)
+        {
+            Mem.Set(inState.Slice(b * locals, locals), b != 0);
+        }
+
+        Mem.Copy<bool>(entry, inState.Slice(0, locals));
+
+        Span<bool> outState = Mem.AllocSpan<bool>(module.Allocator, locals);
+        bool changed = true;
+        while (changed)
+        {
+            changed = false;
+            for (int b = 0; b < blocks; b++)
+            {
+                if (!reachable[b])
+                {
+                    continue;
+                }
+
+                Transfer(
+                    ref module, ref body, b, inState.Slice(b * locals, locals), outState, false);
+                foreach (int next in successors[b])
+                {
+                    if (next < 0 || next >= blocks)
+                    {
+                        continue;
+                    }
+
+                    for (int l = 0; l < locals; l++)
+                    {
+                        if (inState[next * locals + l] && !outState[l])
+                        {
+                            inState[next * locals + l] = false;
+                            changed = true;
+                        }
+                    }
+                }
+            }
+        }
+
+        for (int b = 0; b < blocks; b++)
+        {
+            if (reachable[b])
+            {
+                Transfer(
+                    ref module, ref body, b, inState.Slice(b * locals, locals), outState, true);
+            }
+        }
+    }
+
+    private static List<int> SuccessorsOf(ref Module module, ref Body body, int block)
+    {
+        var result = new List<int>(module.Allocator);
+        if (body.Blocks[block].Terminator is not { } t)
+        {
+            return result;
+        }
+
+        switch (t.Kind)
+        {
+            case TermKind.Goto:
+                result.Add(t.Then.Index);
+                break;
+            case TermKind.Branch:
+                result.Add(t.Then.Index);
+                result.Add(t.Else.Index);
+                break;
+            case TermKind.Switch:
+                for (int i = 0; i < t.Cases.Count; i++)
+                {
+                    result.Add(body.SwitchCases[t.Cases.Start + i].Target.Index);
+                }
+
+                result.Add(t.Else.Index);
+                break;
+            default:
+                break;
+        }
+
+        return result;
+    }
+
+    private void Transfer(
+        ref Module module,
+        ref Body body,
+        int block,
+        ReadOnlySpan<bool> input,
+        Span<bool> state,
+        bool report)
+    {
+        Mem.Copy(input, state);
+        foreach (StatementId statementId in body.Blocks[block].Statements)
+        {
+            Statement statement = body.Statements[statementId.Index];
+            _span = statement.Span;
+            switch (statement.Kind)
+            {
+                case StatementKind.Assign:
+                    ReadRvalue(ref module, ref body, statement.Rvalue, state, report);
+                    Place destination = body.Places[statement.Place.Index];
+                    ReadPlaceOperands(ref module, ref body, destination, state, report);
+                    if (destination.Base == PlaceBase.Local && destination.Projections.Count == 0)
+                    {
+                        state[destination.Id] = true;
+                    }
+                    else if (destination.Base == PlaceBase.Local)
+                    {
+                        state[destination.Id] = true;
+                    }
+                    else if (
+                        destination.Base == PlaceBase.DerefLocal && report
+                            && !state[destination.Id])
+                    {
+                        Fail(
+                            ref module,
+                            string.Format(
+                                module.Allocator,
+                                $"local %{destination.Id} is dereferenced before it is assigned"));
+                    }
+
+                    break;
+                case StatementKind.Call:
+                case StatementKind.Intrinsic:
+                    ReadRvalue(ref module, ref body, statement.Rvalue, state, report);
+                    break;
+                case StatementKind.Check:
+                    ReadOperand(ref module, ref body, statement.Operand, state, report);
+                    break;
+                case StatementKind.TraceSave:
+                    state[statement.Aux] = true;
+                    break;
+                case StatementKind.TraceRestore:
+                    if (report && !state[statement.Aux])
+                    {
+                        Fail(
+                            ref module,
+                            string.Format(
+                                module.Allocator,
+                                $"local %{statement.Aux} is restored before it is saved"));
+                    }
+
+                    break;
+                default:
+                    break;
+            }
+        }
+
+        if (body.Blocks[block].Terminator is { } terminator)
+        {
+            _span = terminator.Span;
+            if (!terminator.Operand.IsNone())
+            {
+                ReadOperand(ref module, ref body, terminator.Operand, state, report);
+            }
+        }
+    }
+
+    private void ReadRvalue(
+        ref Module module, ref Body body, RvalueId id, Span<bool> state, bool report)
+    {
+        Rvalue r = body.Rvalues[id.Index];
+        if (!r.Place.IsNone())
+        {
+            Place addressed = body.Places[r.Place.Index];
+            if (r.Kind != RvalueKind.Addr)
+            {
+                ReadPlaceBase(ref module, ref body, addressed, state, report);
+            }
+
+            ReadPlaceOperands(ref module, ref body, addressed, state, report);
+            if (r.Kind == RvalueKind.Addr && addressed.Base == PlaceBase.Local)
+            {
+                state[addressed.Id] = true;
+            }
+        }
+
+        if (!r.A.IsNone())
+        {
+            ReadOperand(ref module, ref body, r.A, state, report);
+        }
+
+        if (!r.B.IsNone())
+        {
+            ReadOperand(ref module, ref body, r.B, state, report);
+        }
+
+        if (
+            r.Kind is RvalueKind.Call or RvalueKind.Aggregate
+                or RvalueKind.Intrinsic or RvalueKind.Comptime)
+        {
+            if (r.Kind == RvalueKind.Call
+                && r.Callee is CalleeKind.Indirect or CalleeKind.Dyn
+                    or CalleeKind.Union or CalleeKind.Closure)
+            {
+                ReadOperand(ref module, ref body, new OperandId(r.CalleeId), state, report);
+            }
+
+            for (int i = 0; i < r.Args.Count; i++)
+            {
+                ReadOperand(ref module, ref body, body.Args[r.Args.Start + i], state, report);
+            }
+        }
+    }
+
+    private void ReadPlaceBase(
+        ref Module module, ref Body body, Place place, Span<bool> state, bool report)
+    {
+        if (place.Base == PlaceBase.Global)
+        {
+            return;
+        }
+
+        if (report && !state[place.Id] && place.Base == PlaceBase.DerefLocal)
+        {
+            Fail(
+                ref module,
+                string.Format(
+                    module.Allocator, $"local %{place.Id} is used before it is assigned"));
+        }
+    }
+
+    private void ReadPlaceOperands(
+        ref Module module, ref Body body, Place place, Span<bool> state, bool report)
+    {
+        for (int i = 0; i < place.Projections.Count; i++)
+        {
+            Projection projection = body.Projections[place.Projections.Start + i];
+            if (projection.Kind == ProjectionKind.Index)
+            {
+                ReadOperand(ref module, ref body, new OperandId(projection.Value), state, report);
+            }
+        }
+    }
+
+    private void ReadOperand(
+        ref Module module, ref Body body, OperandId id, Span<bool> state, bool report)
+    {
+        Operand operand = body.Operands[id.Index];
+        if (operand.Kind != OperandKind.Copy)
+        {
+            return;
+        }
+
+        Place place = body.Places[operand.A];
+        ReadPlaceOperands(ref module, ref body, place, state, report);
+        if (place.Base == PlaceBase.Global)
+        {
+            return;
+        }
+
+        if (report && !state[place.Id])
+        {
+            Fail(
+                ref module,
+                string.Format(
+                    module.Allocator, $"local %{place.Id} is used before it is assigned"));
+        }
+    }
+}

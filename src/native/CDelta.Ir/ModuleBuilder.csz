@@ -1,0 +1,949 @@
+using Std;
+
+namespace CDelta.Ir;
+
+public static class ModuleBuilder
+{
+    public const string DocAttribute = "cdelta.Doc";
+
+    public static SourceId AddSource(this ref Module module, string fullPath, string displayPath)
+    {
+        module.Sources.Add(new SourceFile(
+            string.Concat(module.Allocator, fullPath),
+            string.Concat(module.Allocator, displayPath)));
+        return new SourceId(module.Sources.Count() - 1);
+    }
+
+    public static TypeId Primitive(this ref Module module, TypeKind kind) =>
+        module.Type(new TypeNode(kind, TypeFlags.None, 0, 0));
+
+    public static TypeId Pointer(this ref Module module, TypeId element, TypeFlags flags) =>
+        module.Type(new TypeNode(TypeKind.Ptr, flags, element.Index, 0));
+
+    public static TypeId SliceOf(
+        this ref Module module,
+        TypeId element,
+        bool isConst,
+        bool isText = false) =>
+        module.Type(new TypeNode(
+            TypeKind.Slice,
+            (isConst ? TypeFlags.Const : TypeFlags.None)
+                | (isText ? TypeFlags.Text : TypeFlags.None),
+            element.Index,
+            0));
+
+    public static TypeId OptionalOf(this ref Module module, TypeId payload) =>
+        module.Type(new TypeNode(TypeKind.Optional, TypeFlags.None, payload.Index, 0));
+
+    public static TypeId ResultOf(this ref Module module, TypeId value, TypeId error) =>
+        module.Type(new TypeNode(TypeKind.Result, TypeFlags.None, value.Index, error.Index));
+
+    public static TypeId AnyError(this ref Module module) =>
+        module.Type(new TypeNode(TypeKind.AnyError, TypeFlags.None, 0, 0));
+
+    public static TypeId ErrorSetOf(this ref Module module, TypeId parameter) =>
+        module.Type(new TypeNode(TypeKind.ErrorParam, TypeFlags.None, parameter.Index, 0));
+
+    public static TypeId ErrorSetOf(this ref Module module, ReadOnlySpan<string> names)
+    {
+        var keys = new List<Keyed>(module.Allocator);
+        foreach (string name in names)
+        {
+            keys.Add(new Keyed { Key = name, Index = 0 });
+        }
+
+        keys.AsSpan().Sort(default(OrdinalOrder));
+        var encoded = new List<int>(module.Allocator);
+        for (int i = 0; i < keys.Count(); i++)
+        {
+            if (i == 0 || string.CompareOrdinal(keys[i - 1].Key, keys[i].Key) != 0)
+            {
+                encoded.Add(module.Intern(keys[i].Key).Index);
+            }
+        }
+
+        return module.Type(new TypeNode(
+            TypeKind.ErrorSet, TypeFlags.None, module.TypeList(encoded.AsSpan()).Index, 0));
+    }
+
+    public static ConstId ErrorConstant(this ref Module module, TypeId type, string name) =>
+        module.Constant(new ConstNode(
+            ConstKind.Error, type, module.Intern(name).Index, BytesId.None, TypeListId.None));
+
+    public static TypeId ArrayOf(this ref Module module, TypeId element, int length) =>
+        module.Type(new TypeNode(TypeKind.Array, TypeFlags.None, element.Index, length));
+
+    public static SigId Signature(
+        this ref Module module,
+        CallConv conv,
+        ReadOnlySpan<SigParam> parameters,
+        TypeId result,
+        bool variadic,
+        ParamMode returnMode = ParamMode.Value)
+    {
+        Span<int> encoded = new int[parameters.Length];
+        for (int i = 0; i < encoded.Length; i++)
+        {
+            encoded[i] = parameters[i].Encode();
+        }
+
+        return module.Sig(new SigNode(
+            conv, module.TypeList(encoded), result, returnMode, variadic));
+    }
+
+    public static TypeId FunctionPointer(this ref Module module, SigId sig) =>
+        module.Type(new TypeNode(TypeKind.Fn, TypeFlags.None, sig.Index, 0));
+
+    public static ConstId IntConstant(this ref Module module, TypeId type, Int128 value) =>
+        module.Constant(new ConstNode(
+            ConstKind.Int, type, value, BytesId.None, TypeListId.None));
+
+    public static ConstId FloatConstant(this ref Module module, TypeId type, ulong bits) =>
+        module.Constant(new ConstNode(
+            ConstKind.Float, type, bits, BytesId.None, TypeListId.None));
+
+    public static ConstId BoolConstant(this ref Module module, TypeId type, bool value) =>
+        module.Constant(new ConstNode(
+            ConstKind.Bool, type, value ? 1 : 0, BytesId.None, TypeListId.None));
+
+    public static ConstId BytesConstant(
+        this ref Module module,
+        TypeId type,
+        ReadOnlySpan<byte> data) =>
+        module.Constant(new ConstNode(
+            ConstKind.Bytes, type, 0, module.InternBytes(data), TypeListId.None));
+
+    public static ConstId AggregateConstant(
+        this ref Module module,
+        TypeId type,
+        ReadOnlySpan<ConstId> items)
+    {
+        Span<int> encoded = new int[items.Length];
+        for (int i = 0; i < encoded.Length; i++)
+        {
+            encoded[i] = items[i].Index;
+        }
+
+        return module.Constant(new ConstNode(
+            ConstKind.Aggregate, type, 0, BytesId.None, module.TypeList(encoded)));
+    }
+
+    public static ConstId AddressConstant(
+        this ref Module module,
+        TypeId type,
+        GlobalId global,
+        int offset) =>
+        module.Constant(new ConstNode(
+            ConstKind.Address, type, global.Index, BytesId.None, TypeListId.None, offset));
+
+    public static ConstId FunctionConstant(
+        this ref Module module,
+        TypeId type,
+        FunctionId function) =>
+        module.Constant(new ConstNode(
+            ConstKind.Function, type, function.Index, BytesId.None, TypeListId.None));
+
+    public static ConstId DynConstant(
+        this ref Module module,
+        TypeId type,
+        int impl,
+        ConstId self)
+    {
+        Span<int> items = [self.Index];
+        return module.Constant(new ConstNode(
+            ConstKind.Dyn, type, impl, BytesId.None, module.TypeList(items)));
+    }
+
+    public static ConstId UndefConstant(this ref Module module, TypeId type) =>
+        module.Constant(new ConstNode(
+            ConstKind.Undef, type, 0, BytesId.None, TypeListId.None));
+
+    public static GlobalId DeclareGlobal(
+        this ref Module module,
+        string key,
+        string name,
+        SourceSpan span,
+        Origin origin,
+        TypeId type,
+        bool mutable,
+        bool threadLocal,
+        ConstId initializer,
+        LinkageKind linkage,
+        string? exportName)
+    {
+        var decl = new GlobalDecl(
+            module.Intern(key),
+            module.Intern(name),
+            span,
+            origin,
+            IdRange.Empty,
+            type,
+            mutable,
+            threadLocal,
+            initializer,
+            linkage,
+            exportName is { } exported ? module.Intern(exported) : StringId.None,
+            StringId.None,
+            0);
+        var id = new GlobalId(module.Globals.Count());
+        module.Globals.Add(decl);
+        _ = module.GlobalsByKey.TryAdd(module.Text(decl.Key), id);
+        return id;
+    }
+
+    public static ConstId TypeConstant(
+        this ref Module module,
+        TypeId type,
+        TypeKind handle = TypeKind.ComptimeType) =>
+        module.Constant(new ConstNode(
+            ConstKind.Type,
+            module.Primitive(handle),
+            type.Index,
+            BytesId.None,
+            TypeListId.None));
+
+    public static ConstId NullConstant(this ref Module module, TypeId type) =>
+        module.Constant(new ConstNode(
+            ConstKind.Null, type, 0, BytesId.None, TypeListId.None));
+
+    public static EnumId DeclareEnum(
+        this ref Module module,
+        string key,
+        string name,
+        SourceSpan span,
+        Origin origin,
+        TypeId underlying,
+        bool exhaustive,
+        ReadOnlySpan<(string Name, Int128 Value)> members)
+    {
+        int start = module.EnumMembers.Count();
+        foreach ((string Name, Int128 Value) member in members)
+        {
+            module.EnumMembers.Add(new EnumMember(module.Intern(member.Name), member.Value));
+        }
+
+        var id = new EnumId(module.Enums.Count());
+        module.Enums.Add(new EnumDecl(
+            module.Intern(key),
+            module.Intern(name),
+            span,
+            origin,
+            IdRange.Empty,
+            underlying,
+            exhaustive,
+            new IdRange(start, members.Length),
+            StringId.None));
+        _ = module.EnumsByKey.TryAdd(module.Text(module.Intern(key)), id);
+        return id;
+    }
+
+    public static OpaqueId DeclareOpaque(
+        this ref Module module,
+        string key,
+        string name,
+        SourceSpan span,
+        Origin origin)
+    {
+        var id = new OpaqueId(module.Opaques.Count());
+        module.Opaques.Add(new OpaqueDecl(
+            module.Intern(key), module.Intern(name), span, origin, IdRange.Empty));
+        _ = module.OpaquesByKey.TryAdd(module.Text(module.Intern(key)), id);
+        return id;
+    }
+
+    public static TypeId ParamType(this ref Module module, string name) =>
+        module.Type(new TypeNode(
+            TypeKind.Param, TypeFlags.None, module.Intern(name).Index, 0));
+
+    private static IdRange AddTypeParams(this ref Module module, ReadOnlySpan<string> names)
+    {
+        int start = module.TypeParams.Count();
+        foreach (string name in names)
+        {
+            module.TypeParams.Add(module.Intern(name));
+        }
+
+        return new IdRange(start, names.Length);
+    }
+
+    public static void SetTypeParams(
+        this ref Module module,
+        FunctionId function,
+        ReadOnlySpan<string> names)
+    {
+        IdRange range = module.AddTypeParams(names);
+        module.Functions[function.Index].TypeParams = range;
+    }
+
+    public static void SetTypeParams(
+        this ref Module module,
+        GlobalId global,
+        ReadOnlySpan<string> names)
+    {
+        IdRange range = module.AddTypeParams(names);
+        module.Globals[global.Index].TypeParams = range;
+    }
+
+    public static InterfaceId DeclareInterface(
+        this ref Module module,
+        string key,
+        string name,
+        SourceSpan span,
+        ReadOnlySpan<string> typeParams)
+    {
+        IdRange parameters = module.AddTypeParams(typeParams);
+        var id = new InterfaceId(module.Interfaces.Count());
+        module.Interfaces.Add(new InterfaceDecl(
+            module.Intern(key), module.Intern(name), span, parameters, IdRange.Empty));
+        _ = module.InterfacesByKey.TryAdd(module.Text(module.Intern(key)), id);
+        return id;
+    }
+
+    public static void DefineInterfaceBases(
+        this ref Module module,
+        InterfaceId id,
+        ReadOnlySpan<TypeId> bases)
+    {
+        int start = module.InterfaceBases.Count();
+        module.InterfaceBases.AddRange(bases);
+        module.Interfaces[id.Index].Bases = new IdRange(start, bases.Length);
+    }
+
+    public static void DefineInterfaceMethods(
+        this ref Module module,
+        InterfaceId id,
+        ReadOnlySpan<InterfaceMethod> methods)
+    {
+        int start = module.InterfaceMethods.Count();
+        module.InterfaceMethods.AddRange(methods);
+        module.Interfaces[id.Index].Methods = new IdRange(start, methods.Length);
+    }
+
+    public static UnionId DeclareUnion(
+        this ref Module module,
+        string key,
+        string name,
+        SourceSpan span,
+        TypeId contract = default)
+    {
+        var id = new UnionId(module.Unions.Count());
+        module.Unions.Add(new UnionDecl(
+            module.Intern(key),
+            module.Intern(name),
+            span,
+            contract == default(TypeId) ? TypeId.None : contract,
+            IdRange.Empty,
+            TypeId.None,
+            UnionDecl.NotComputed,
+            UnionDecl.NotComputed));
+        _ = module.UnionsByKey.TryAdd(module.Text(module.Intern(key)), id);
+        return id;
+    }
+
+    public static void DefineUnionMembers(
+        this ref Module module,
+        UnionId id,
+        ReadOnlySpan<TypeId> members)
+    {
+        int start = module.UnionMembers.Count();
+        module.UnionMembers.AddRange(members);
+        module.Unions[id.Index].Members = new IdRange(start, members.Length);
+    }
+
+    public static TypeId Unknown(this ref Module module, string name) =>
+        module.Type(new TypeNode(
+            TypeKind.Unknown, TypeFlags.None, module.Intern(name).Index, 0));
+
+    public static TypeId UnionType(this ref Module module, UnionId id) =>
+        module.Type(new TypeNode(TypeKind.Union, TypeFlags.None, id.Index, 0));
+
+    public static TypeId ClosureType(this ref Module module, SigId sig) =>
+        module.Type(new TypeNode(TypeKind.Closure, TypeFlags.None, sig.Index, 0));
+
+    public static TypeId FunctionTypeOf(
+        this ref Module module,
+        FunctionId function,
+        ReadOnlySpan<TypeId> typeArgs)
+    {
+        TypeId declared = module.FunctionTypeOf(function);
+        if (typeArgs.Length == 0)
+        {
+            return declared;
+        }
+
+        SigNode generic = module.Sigs[module.Types[declared.Index].A];
+        Span<SigParam> applied = module.ApplyToSignature(
+            function, typeArgs, generic, out TypeId result);
+        return module.FunctionPointer(module.Signature(
+            generic.Conv, applied, result, generic.Variadic, generic.ReturnMode));
+    }
+
+    private static Span<SigParam> ApplyToSignature(
+        this ref Module module,
+        FunctionId function,
+        ReadOnlySpan<TypeId> typeArgs,
+        SigNode generic,
+        out TypeId result)
+    {
+        Dictionary<int, TypeId> bindings = IrSubstitution.Bind(
+            ref module, module.Functions[function.Index], module.Indices(typeArgs));
+        ReadOnlySpan<int> encoded = module.TypeLists[generic.Params.Index];
+        Span<SigParam> applied = Mem.AllocSpan<SigParam>(module.Allocator, encoded.Length);
+        for (int i = 0; i < encoded.Length; i++)
+        {
+            SigParam parameter = SigParam.Decode(encoded[i]);
+            applied[i] = new SigParam(
+                IrSubstitution.Apply(ref module, parameter.Type, ref bindings), parameter.Mode);
+        }
+
+        result = IrSubstitution.Apply(ref module, generic.Return, ref bindings);
+        return applied;
+    }
+
+    public static TypeId FunctionTypeOf(this ref Module module, FunctionId function)
+    {
+        FunctionDecl declaration = module.Functions[function.Index];
+        Span<SigParam> parameters = new SigParam[declaration.Params.Count];
+        for (int i = 0; i < declaration.Params.Count; i++)
+        {
+            ParamDecl parameter = module.Params[declaration.Params.Start + i];
+            parameters[i] = new SigParam(parameter.Type, parameter.Mode);
+        }
+
+        return module.FunctionPointer(module.Signature(
+            declaration.Conv,
+            parameters,
+            declaration.Return,
+            declaration.Variadic,
+            declaration.ReturnMode));
+    }
+
+    public static TypeId ClosureTypeOf(
+        this ref Module module,
+        FunctionId function,
+        ReadOnlySpan<TypeId> typeArgs = default)
+    {
+        if (typeArgs.Length > 0)
+        {
+            TypeId declared = module.ClosureTypeOf(function);
+            SigNode generic = module.Sigs[module.Types[declared.Index].A];
+            Span<SigParam> applied = module.ApplyToSignature(
+                function, typeArgs, generic, out TypeId result);
+            return module.ClosureType(module.Signature(
+                CallConv.Default, applied, result, false, generic.ReturnMode));
+        }
+
+        FunctionDecl declaration = module.Functions[function.Index];
+        int count = declaration.Params.Count > 0 ? declaration.Params.Count - 1 : 0;
+        Span<SigParam> parameters = new SigParam[count];
+        for (int i = 1; i < declaration.Params.Count; i++)
+        {
+            ParamDecl parameter = module.Params[declaration.Params.Start + i];
+            parameters[i - 1] = new SigParam(parameter.Type, parameter.Mode);
+        }
+
+        return module.ClosureType(module.Signature(
+            CallConv.Default, parameters, declaration.Return, false, declaration.ReturnMode));
+    }
+
+    public static TypeId DynOf(this ref Module module, TypeId interfaceType) =>
+        module.Type(new TypeNode(TypeKind.Dyn, TypeFlags.None, interfaceType.Index, 0));
+
+    public static TypeId InterfaceType(
+        this ref Module module,
+        InterfaceId id,
+        ReadOnlySpan<TypeId> typeArgs = default) =>
+        module.Type(new TypeNode(
+            TypeKind.Interface, TypeFlags.None, id.Index, module.ArgumentList(typeArgs)));
+
+    public static void DeclareImpl(
+        this ref Module module,
+        string key,
+        TypeId type,
+        TypeId interfaceType,
+        ReadOnlySpan<ImplMethod> methods)
+    {
+        int start = module.ImplMethods.Count();
+        module.ImplMethods.AddRange(methods);
+        module.Impls.Add(new ImplDecl(
+            module.Intern(key), type, interfaceType, new IdRange(start, methods.Length)));
+    }
+
+    public static int ConstrainedRef(
+        this ref Module module,
+        string param,
+        TypeId interfaceType,
+        string method)
+    {
+        var item = new ConstrainedRef(
+            module.Intern(param), interfaceType, module.Intern(method));
+        int existing = module.ConstrainedRefs.IndexOf(item);
+        if (existing >= 0)
+        {
+            return existing;
+        }
+
+        module.ConstrainedRefs.Add(item);
+        return module.ConstrainedRefs.Count() - 1;
+    }
+
+    public static TypeId OpaqueType(this ref Module module, OpaqueId id) =>
+        module.Type(new TypeNode(TypeKind.Opaque, TypeFlags.None, id.Index, 0));
+
+    public static int AddCImport(this ref Module module, CImportDecl import)
+    {
+        module.CImports.Add(import);
+        return module.CImports.Count() - 1;
+    }
+
+    public static TypeId EnumType(this ref Module module, EnumId id) =>
+        module.Type(new TypeNode(TypeKind.Enum, TypeFlags.None, id.Index, 0));
+
+    public static StructId DeclareStruct(
+        this ref Module module,
+        string key,
+        string name,
+        SourceSpan span,
+        Origin origin,
+        ReadOnlySpan<FieldDecl> fields,
+        StructLayoutKind layout,
+        int pack,
+        int minSize,
+        ReadOnlySpan<string> attributes)
+    {
+        int fieldStart = module.Fields.Count();
+        module.Fields.AddRange(fields);
+        IdRange markers = module.AddMarkers(attributes);
+
+        var decl = new StructDecl(
+            module.Intern(key),
+            module.Intern(name),
+            span,
+            origin,
+            markers,
+            new IdRange(fieldStart, fields.Length),
+            layout,
+            pack,
+            minSize,
+            StructDecl.NotComputed,
+            StructDecl.NotComputed,
+            default,
+            0,
+            StringId.None);
+        var id = new StructId(module.Structs.Count());
+        module.Structs.Add(decl);
+        _ = module.StructsByKey.TryAdd(module.Text(decl.Key), id);
+        return id;
+    }
+
+    private static IdRange AddMarkers(this ref Module module, ReadOnlySpan<string> attributes)
+    {
+        int start = module.Attributes.Count();
+        foreach (string attribute in attributes)
+        {
+            module.Attributes.Add(new AttributeNode(
+                module.Intern(attribute), TypeId.None, IdRange.Empty));
+        }
+
+        return new IdRange(start, attributes.Length);
+    }
+
+    public static StructId BeginStruct(
+        this ref Module module,
+        string key,
+        string name,
+        SourceSpan span,
+        Origin origin,
+        StructLayoutKind layout,
+        int pack,
+        int minSize,
+        ReadOnlySpan<string> attributes) =>
+        module.DeclareStruct(
+            key, name, span, origin, default, layout, pack, minSize, attributes);
+
+    public static void DefineFields(
+        this ref Module module,
+        StructId id,
+        ReadOnlySpan<FieldDecl> fields)
+    {
+        int start = module.Fields.Count();
+        module.Fields.AddRange(fields);
+        module.Structs[id.Index].Fields = new IdRange(start, fields.Length);
+    }
+
+    public static ReadOnlySpan<int> Indices(this ref Module module, ReadOnlySpan<TypeId> types)
+    {
+        Span<int> indices = Mem.AllocSpan<int>(module.Allocator, types.Length);
+        for (int i = 0; i < types.Length; i++)
+        {
+            indices[i] = types[i].Index;
+        }
+
+        return indices;
+    }
+
+    public static int ArgumentList(this ref Module module, ReadOnlySpan<TypeId> typeArgs) =>
+        typeArgs.Length > 0 ? module.TypeList(module.Indices(typeArgs)).Index + 1 : 0;
+
+    public static TypeId StructType(
+        this ref Module module,
+        StructId id,
+        ReadOnlySpan<TypeId> typeArgs = default) =>
+        module.Type(new TypeNode(
+            TypeKind.Struct, TypeFlags.None, id.Index, module.ArgumentList(typeArgs)));
+
+    public static void SetStructTypeParams(
+        this ref Module module,
+        StructId id,
+        ReadOnlySpan<string> names)
+    {
+        IdRange range = module.AddTypeParams(names);
+        module.Structs[id.Index].TypeParams = range;
+    }
+
+    public static FunctionId DeclareFunction(
+        this ref Module module,
+        string key,
+        string name,
+        SourceSpan span,
+        Origin origin,
+        ReadOnlySpan<ParamDecl> parameters,
+        bool variadic,
+        TypeId result,
+        CallConv conv,
+        LinkageKind linkage,
+        string? exportName,
+        ReadOnlySpan<string> attributes,
+        ParamMode returnMode = ParamMode.Value)
+    {
+        int paramStart = module.Params.Count();
+        module.Params.AddRange(parameters);
+        IdRange markers = module.AddMarkers(attributes);
+
+        var decl = new FunctionDecl(
+            module.Intern(key),
+            module.Intern(name),
+            span,
+            origin,
+            markers,
+            new IdRange(paramStart, parameters.Length),
+            variadic,
+            result,
+            returnMode,
+            conv,
+            linkage,
+            exportName is { } exported ? module.Intern(exported) : StringId.None,
+            false,
+            StringId.None,
+            InlineKind.Default,
+            SafetyOverride.Default);
+        var id = new FunctionId(module.Functions.Count());
+        module.Functions.Add(decl);
+        module.Bodies.Add(null);
+        _ = module.FunctionsByKey.TryAdd(module.Text(decl.Key), id);
+        return id;
+    }
+
+    public static ConstId TextConstant(this ref Module module, string text) =>
+        module.BytesConstant(
+            module.SliceOf(module.Primitive(TypeKind.U8), true), text.Bytes);
+
+    public static IdRange AppendAttribute(
+        this ref Module module,
+        IdRange existing,
+        string name,
+        ReadOnlySpan<(string? Name, ConstId Value)> arguments)
+    {
+        int start = module.Attributes.Count();
+        for (int i = 0; i < existing.Count; i++)
+        {
+            module.Attributes.Add(module.Attributes[existing.Start + i]);
+        }
+
+        module.Attributes.Add(new AttributeNode(
+            module.Intern(name), TypeId.None, IdRange.Empty));
+        var range = new IdRange(start, existing.Count + 1);
+        module.SetAttributeArguments(range, existing.Count, arguments);
+        return range;
+    }
+
+    private static IdRange AppendDoc(this ref Module module, IdRange existing, string text)
+    {
+        Span<(string? Name, ConstId Value)> arguments = [(null, module.TextConstant(text))];
+        return module.AppendAttribute(existing, DocAttribute, arguments);
+    }
+
+    public static void AddDoc(this ref Module module, FunctionId id, string text)
+    {
+        IdRange range = module.AppendDoc(module.Functions[id.Index].Attributes, text);
+        module.Functions[id.Index].Attributes = range;
+    }
+
+    public static void AddDoc(this ref Module module, GlobalId id, string text)
+    {
+        IdRange range = module.AppendDoc(module.Globals[id.Index].Attributes, text);
+        module.Globals[id.Index].Attributes = range;
+    }
+
+    public static void AddDoc(this ref Module module, StructId id, string text)
+    {
+        IdRange range = module.AppendDoc(module.Structs[id.Index].Attributes, text);
+        module.Structs[id.Index].Attributes = range;
+    }
+
+    public static void AddDoc(this ref Module module, EnumId id, string text)
+    {
+        IdRange range = module.AppendDoc(module.Enums[id.Index].Attributes, text);
+        module.Enums[id.Index].Attributes = range;
+    }
+
+    public static void AddIntegerAttribute(
+        this ref Module module,
+        FunctionId id,
+        string name,
+        string argument,
+        int value)
+    {
+        Span<(string? Name, ConstId Value)> arguments =
+            [(argument, module.IntConstant(module.Primitive(TypeKind.I32), value))];
+        IdRange range = module.AppendAttribute(
+            module.Functions[id.Index].Attributes, name, arguments);
+        module.Functions[id.Index].Attributes = range;
+    }
+
+    public static void AddTextAttribute(
+        this ref Module module,
+        FunctionId id,
+        string name,
+        string argument,
+        string value)
+    {
+        Span<(string? Name, ConstId Value)> arguments =
+            [(argument, module.TextConstant(value))];
+        IdRange range = module.AppendAttribute(
+            module.Functions[id.Index].Attributes, name, arguments);
+        module.Functions[id.Index].Attributes = range;
+    }
+
+    public static void AddMarkerAttribute(this ref Module module, FunctionId id, string name)
+    {
+        IdRange range = module.AppendAttribute(
+            module.Functions[id.Index].Attributes, name, default);
+        module.Functions[id.Index].Attributes = range;
+    }
+
+    public static string? DocOf(this ref Module module, IdRange attributes)
+    {
+        for (int i = 0; i < attributes.Count; i++)
+        {
+            AttributeNode attribute = module.Attributes[attributes.Start + i];
+            if (module.Text(attribute.Name) == DocAttribute && attribute.Args.Count == 1)
+            {
+                return module.FirstArgumentText(attribute);
+            }
+        }
+
+        return null;
+    }
+
+    public static string FirstArgumentText(this ref Module module, AttributeNode attribute)
+    {
+        ConstId value = module.AttributeArgs[attribute.Args.Start].Value;
+        BytesId bytes = module.Constants[value.Index].Bytes;
+        return Text.FromUtf8(module.Bytes[bytes.Index]).Value;
+    }
+
+    public static void SetAttributeArguments(
+        this ref Module module,
+        IdRange attributes,
+        int index,
+        ReadOnlySpan<(string? Name, ConstId Value)> arguments)
+    {
+        int start = module.AttributeArgs.Count();
+        foreach ((string? Name, ConstId Value) argument in arguments)
+        {
+            module.AttributeArgs.Add(new AttributeArg(
+                argument.Name is { } name ? module.Intern(name) : StringId.None,
+                argument.Value));
+        }
+
+        module.Attributes[attributes.Start + index].Args = new IdRange(start, arguments.Length);
+    }
+
+    public static IdRange AddAttributes(
+        this ref Module module,
+        ReadOnlySpan<AttributeSpec> attributes)
+    {
+        int start = module.Attributes.Count();
+        foreach (AttributeSpec attribute in attributes)
+        {
+            module.Attributes.Add(new AttributeNode(
+                module.Intern(attribute.Name), attribute.Type, IdRange.Empty));
+        }
+
+        var range = new IdRange(start, attributes.Length);
+        for (int i = 0; i < attributes.Length; i++)
+        {
+            module.SetAttributeArguments(range, i, attributes[i].Arguments);
+        }
+
+        return range;
+    }
+
+    public static IdRange ExtendAttributes(
+        this ref Module module,
+        IdRange existing,
+        ReadOnlySpan<AttributeSpec> added)
+    {
+        if (added.Length == 0)
+        {
+            return existing;
+        }
+
+        IdRange tail = module.AddAttributes(added);
+        int start = module.Attributes.Count();
+        for (int i = 0; i < existing.Count; i++)
+        {
+            module.Attributes.Add(module.Attributes[existing.Start + i]);
+        }
+
+        for (int i = 0; i < tail.Count; i++)
+        {
+            module.Attributes.Add(module.Attributes[tail.Start + i]);
+        }
+
+        return new IdRange(start, existing.Count + tail.Count);
+    }
+
+    public static void SetBody(this ref Module module, FunctionId function, Body body) =>
+        module.Bodies[function.Index] = body;
+}
+
+static class ModuleBuilderTests
+{
+    [Test]
+    static Result DeclarationsKeepTheirMembersAndKeys()
+    {
+        var arena = Heap.Arena(Testing.Allocator());
+        Defer(() => arena.Dispose());
+        var module = new Module(arena, "Sample");
+        TypeId i32 = module.Primitive(TypeKind.I32);
+        Origin origin = Origin.Synthetic;
+        Span<FieldDecl> fields =
+        [
+            new FieldDecl(
+                module.Intern("x"), i32, IdRange.Empty, 0, FieldDecl.NoOffset, -1),
+        ];
+        Span<string> markers = ["cdelta.Flags"];
+        Span<string> params1 = ["T"];
+        Span<(string Name, Int128 Value)> members = [("A", 0), ("B", 1)];
+
+        StructId pair = module.DeclareStruct(
+            "Pair", "Pair", SourceSpan.None, origin, fields, StructLayoutKind.C, 0, 0, markers);
+        StructId later = module.BeginStruct(
+            "Later", "Later", SourceSpan.None, origin, StructLayoutKind.C, 0, 0, default);
+        module.DefineFields(later, fields);
+        module.SetStructTypeParams(later, params1);
+        EnumId color = module.DeclareEnum(
+            "Color", "Color", SourceSpan.None, origin, i32, true, members);
+        OpaqueId handle = module.DeclareOpaque("Handle", "Handle", SourceSpan.None, origin);
+        InterfaceId shape = module.DeclareInterface("IShape", "IShape", SourceSpan.None, params1);
+        Span<TypeId> bases = [module.InterfaceType(shape)];
+        module.DefineInterfaceBases(shape, bases);
+        SigId sig = module.Signature(CallConv.Default, default, i32, false);
+        Span<InterfaceMethod> methods =
+            [new InterfaceMethod(module.Intern("M"), false, sig, FunctionId.None)];
+        module.DefineInterfaceMethods(shape, methods);
+        UnionId choice = module.DeclareUnion("Choice", "Choice", SourceSpan.None);
+        Span<TypeId> options = [module.StructType(pair)];
+        module.DefineUnionMembers(choice, options);
+        GlobalId global = module.DeclareGlobal(
+            "G",
+            "G",
+            SourceSpan.None,
+            origin,
+            i32,
+            true,
+            false,
+            module.IntConstant(i32, 1),
+            LinkageKind.Export,
+            "g");
+        module.SetTypeParams(global, params1);
+        module.AddDoc(global, "a global");
+        module.AddDoc(pair, "a pair");
+        module.AddDoc(color, "a color");
+        Span<ImplMethod> implemented =
+            [new ImplMethod(module.Intern("M"), FunctionId.None, TypeListId.None)];
+        module.DeclareImpl("I", module.StructType(pair), bases[0], implemented);
+        int reference = module.ConstrainedRef("T", bases[0], "M");
+        Span<string> headers = ["stdio.h"];
+        int import = module.AddCImport(new CImportDecl(headers, default, default));
+        Span<(string? Name, ConstId Value)> named = [("value", module.BoolConstant(i32, true))];
+        Span<AttributeSpec> specs =
+            [new AttributeSpec { Name = "a.b", Type = TypeId.None, Arguments = named }];
+        IdRange extended = module.ExtendAttributes(module.Structs[pair.Index].Attributes, specs);
+
+        Assert.Equal("a global", module.DocOf(module.Globals[global.Index].Attributes).Value)
+            .Try();
+        Assert.Equal("a pair", module.DocOf(module.Structs[pair.Index].Attributes).Value).Try();
+        Assert.Equal("a color", module.DocOf(module.Enums[color.Index].Attributes).Value).Try();
+        Assert.Equal(3, extended.Count).Try();
+        Assert.Equal(0, reference).Try();
+        Assert.Equal(reference, module.ConstrainedRef("T", bases[0], "M")).Try();
+        Assert.Equal(0, import).Try();
+        Assert.Equal(pair.Index, module.StructsByKey["Pair"].Index).Try();
+        Assert.Equal(handle.Index, module.OpaquesByKey["Handle"].Index).Try();
+        Assert.Equal(choice.Index, module.UnionsByKey["Choice"].Index).Try();
+        return Assert.Equal(2, module.Enums[color.Index].Members.Count);
+    }
+
+    [Test]
+    static Result ConstantsAndTypesOfEveryShapeAreInterned()
+    {
+        var arena = Heap.Arena(Testing.Allocator());
+        Defer(() => arena.Dispose());
+        var module = new Module(arena, "Sample");
+        TypeId i32 = module.Primitive(TypeKind.I32);
+        TypeId f64 = module.Primitive(TypeKind.F64);
+        ConstId one = module.IntConstant(i32, 1);
+        Span<ConstId> items = [one];
+
+        Span<ConstId> constants =
+        [
+            module.FloatConstant(f64, 1),
+            module.AggregateConstant(module.ArrayOf(i32, 1), items),
+            module.AddressConstant(module.Pointer(i32, TypeFlags.Const), new GlobalId(0), 4),
+            module.FunctionConstant(i32, new FunctionId(0)),
+            module.DynConstant(i32, 0, one),
+            module.UndefConstant(i32),
+            module.TypeConstant(i32),
+            module.NullConstant(i32),
+            module.ErrorConstant(module.AnyError(), "Boom"),
+        ];
+        Span<TypeId> types =
+        [
+            module.OptionalOf(i32),
+            module.ResultOf(i32, module.AnyError()),
+            module.ErrorSetOf(module.ParamType("E")),
+            module.Unknown("Missing"),
+            module.UnionType(new UnionId(0)),
+            module.ClosureType(module.Signature(CallConv.Default, default, i32, false)),
+            module.DynOf(i32),
+            module.OpaqueType(new OpaqueId(0)),
+            module.EnumType(new EnumId(0)),
+        ];
+        _ = module.AddSource("/a.csz", "a.csz");
+
+        for (int i = 0; i < constants.Length; i++)
+        {
+            Assert.False(constants[i].IsNone()).Try();
+        }
+
+        for (int i = 0; i < types.Length; i++)
+        {
+            Assert.False(types[i].IsNone()).Try();
+        }
+
+        return Assert.Equal(one.Index, module.IntConstant(i32, 1).Index);
+    }
+}

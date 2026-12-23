@@ -1,0 +1,300 @@
+using Std;
+using System.Collections.Generic;
+
+namespace CDelta.Ir;
+
+public unsafe struct Module
+{
+    public const string PackageSeparator = "::";
+    public const string CorelibPackage = "CDelta.Corelib";
+
+    public static bool IsStructural(string head) =>
+        head is "tuple" or "enumerator" or "range.enumerator" or "string.enumerator";
+
+    public IAllocator Allocator;
+
+    private Dictionary<string, StringId> _stringIds;
+    private Dictionary<TypeNode, TypeId> _typeIds;
+    private Dictionary<SigNode, SigId> _sigIds;
+    private Dictionary<ReadOnlySpan<int>, TypeListId, IntsComparer> _typeListIds;
+    private Dictionary<ConstNode, ConstId> _constIds;
+    private Dictionary<ReadOnlySpan<byte>, BytesId, BytesComparer> _bytesIds;
+
+    public string Name;
+    public ModuleStage Stage;
+    public Target? Target;
+    public List<string> Packages;
+    public List<SourceFile> Sources;
+    public List<string> Strings;
+    public List<TypeNode> Types;
+    public List<SigNode> Sigs;
+    public List<ReadOnlySpan<int>> TypeLists;
+    public List<ConstNode> Constants;
+    public List<ReadOnlySpan<byte>> Bytes;
+    public Dictionary<string, int> ErrorNames;
+    public List<AttributeNode> Attributes;
+    public List<AttributeArg> AttributeArgs;
+    public List<ParamDecl> Params;
+    public List<StringId> TypeParams;
+    public List<FieldDecl> Fields;
+    public List<EnumMember> EnumMembers;
+    public List<EnumDecl> Enums;
+    public Dictionary<string, EnumId> EnumsByKey;
+    public List<OpaqueDecl> Opaques;
+    public Dictionary<string, OpaqueId> OpaquesByKey;
+    public List<UnionDecl> Unions;
+    public List<TypeId> UnionMembers;
+    public Dictionary<string, UnionId> UnionsByKey;
+    public List<CImportDecl> CImports;
+    public List<InterfaceDecl> Interfaces;
+    public List<InterfaceMethod> InterfaceMethods;
+    public List<TypeId> InterfaceBases;
+    public Dictionary<string, InterfaceId> InterfacesByKey;
+    public List<ImplDecl> Impls;
+    public List<ImplMethod> ImplMethods;
+    public List<ConstrainedRef> ConstrainedRefs;
+    public List<StructDecl> Structs;
+    public Dictionary<string, StructId> StructsByKey;
+    public List<GlobalDecl> Globals;
+    public Dictionary<string, GlobalId> GlobalsByKey;
+    public List<FunctionDecl> Functions;
+    public List<Body?> Bodies;
+    public Dictionary<string, FunctionId> FunctionsByKey;
+
+    public Module(IAllocator allocator, string name)
+    {
+        Allocator = allocator;
+        _stringIds = new Dictionary<string, StringId>(allocator);
+        _typeIds = new Dictionary<TypeNode, TypeId>(allocator);
+        _sigIds = new Dictionary<SigNode, SigId>(allocator);
+        _typeListIds = new Dictionary<ReadOnlySpan<int>, TypeListId, IntsComparer>(
+            allocator, default(IntsComparer));
+        _constIds = new Dictionary<ConstNode, ConstId>(allocator);
+        _bytesIds = new Dictionary<ReadOnlySpan<byte>, BytesId, BytesComparer>(
+            allocator, default(BytesComparer));
+        Name = string.Concat(allocator, name);
+        Stage = ModuleStage.Lowered;
+        Target = null;
+        Packages = new List<string>(allocator);
+        Packages.Add(Name);
+        Sources = new List<SourceFile>(allocator);
+        Strings = new List<string>(allocator);
+        Types = new List<TypeNode>(allocator);
+        Sigs = new List<SigNode>(allocator);
+        TypeLists = new List<ReadOnlySpan<int>>(allocator);
+        Constants = new List<ConstNode>(allocator);
+        Bytes = new List<ReadOnlySpan<byte>>(allocator);
+        ErrorNames = new Dictionary<string, int>(allocator);
+        Attributes = new List<AttributeNode>(allocator);
+        AttributeArgs = new List<AttributeArg>(allocator);
+        Params = new List<ParamDecl>(allocator);
+        TypeParams = new List<StringId>(allocator);
+        Fields = new List<FieldDecl>(allocator);
+        EnumMembers = new List<EnumMember>(allocator);
+        Enums = new List<EnumDecl>(allocator);
+        EnumsByKey = new Dictionary<string, EnumId>(allocator);
+        Opaques = new List<OpaqueDecl>(allocator);
+        OpaquesByKey = new Dictionary<string, OpaqueId>(allocator);
+        Unions = new List<UnionDecl>(allocator);
+        UnionMembers = new List<TypeId>(allocator);
+        UnionsByKey = new Dictionary<string, UnionId>(allocator);
+        CImports = new List<CImportDecl>(allocator);
+        Interfaces = new List<InterfaceDecl>(allocator);
+        InterfaceMethods = new List<InterfaceMethod>(allocator);
+        InterfaceBases = new List<TypeId>(allocator);
+        InterfacesByKey = new Dictionary<string, InterfaceId>(allocator);
+        Impls = new List<ImplDecl>(allocator);
+        ImplMethods = new List<ImplMethod>(allocator);
+        ConstrainedRefs = new List<ConstrainedRef>(allocator);
+        Structs = new List<StructDecl>(allocator);
+        StructsByKey = new Dictionary<string, StructId>(allocator);
+        Globals = new List<GlobalDecl>(allocator);
+        GlobalsByKey = new Dictionary<string, GlobalId>(allocator);
+        Functions = new List<FunctionDecl>(allocator);
+        Bodies = new List<Body?>(allocator);
+        FunctionsByKey = new Dictionary<string, FunctionId>(allocator);
+    }
+
+    public int PackageOf(string key)
+    {
+        for (int i = 1; i < Packages.Count(); i++)
+        {
+            ReadOnlySpan<byte> bytes = key.Bytes;
+            ReadOnlySpan<byte> package = Packages[i].Bytes;
+            if (bytes.Length >= package.Length + PackageSeparator.Bytes.Length
+                && Mem.Eql<byte>(bytes.Slice(0, package.Length), package)
+                && Mem.Eql<byte>(
+                    bytes.Slice(package.Length, PackageSeparator.Bytes.Length),
+                    PackageSeparator.Bytes))
+            {
+                return i;
+            }
+        }
+
+        return 0;
+    }
+
+    public StringId Intern(string value)
+    {
+        if (_stringIds.TryGetValue(value, out StringId existing))
+        {
+            return existing;
+        }
+
+        var id = new StringId(Strings.Count());
+        string kept = string.Concat(Allocator, value);
+        Strings.Add(kept);
+        _ = _stringIds.TryAdd(kept, id);
+        return id;
+    }
+
+    public string Text(StringId id) => Strings[id.Index];
+
+    public TypeId Type(TypeNode node)
+    {
+        if (_typeIds.TryGetValue(node, out TypeId existing))
+        {
+            return existing;
+        }
+
+        var id = new TypeId(Types.Count());
+        Types.Add(node);
+        _ = _typeIds.TryAdd(node, id);
+        return id;
+    }
+
+    public SigId Sig(SigNode node)
+    {
+        if (_sigIds.TryGetValue(node, out SigId existing))
+        {
+            return existing;
+        }
+
+        var id = new SigId(Sigs.Count());
+        Sigs.Add(node);
+        _ = _sigIds.TryAdd(node, id);
+        return id;
+    }
+
+    public TypeListId TypeList(ReadOnlySpan<int> items)
+    {
+        if (_typeListIds.TryGetValue(items, out TypeListId existing))
+        {
+            return existing;
+        }
+
+        var id = new TypeListId(TypeLists.Count());
+        ReadOnlySpan<int> kept = Mem.Dupe<int>(Allocator, items);
+        TypeLists.Add(kept);
+        _ = _typeListIds.TryAdd(kept, id);
+        return id;
+    }
+
+    public ConstId Constant(ConstNode node)
+    {
+        if (_constIds.TryGetValue(node, out ConstId existing))
+        {
+            return existing;
+        }
+
+        var id = new ConstId(Constants.Count());
+        Constants.Add(node);
+        _ = _constIds.TryAdd(node, id);
+        return id;
+    }
+
+    public BytesId InternBytes(ReadOnlySpan<byte> data)
+    {
+        if (_bytesIds.TryGetValue(data, out BytesId existing))
+        {
+            return existing;
+        }
+
+        var id = new BytesId(Bytes.Count());
+        ReadOnlySpan<byte> kept = Mem.Dupe<byte>(Allocator, data);
+        Bytes.Add(kept);
+        _ = _bytesIds.TryAdd(kept, id);
+        return id;
+    }
+}
+
+static class ModuleTests
+{
+    [Test]
+    static Result EqualValuesAreInternedToOneId()
+    {
+        var arena = Heap.Arena(Testing.Allocator());
+        Defer(() => arena.Dispose());
+        var module = new Module(arena, "Sample");
+
+        Assert.Equal(module.Intern("a").Index, module.Intern("a").Index).Try();
+        Assert.False(module.Intern("a") == module.Intern("b")).Try();
+        Span<int> items = [1, 2, 3];
+        Span<int> same = [1, 2, 3];
+        Assert.Equal(module.TypeList(items).Index, module.TypeList(same).Index).Try();
+        TypeId i32 = module.Primitive(TypeKind.I32);
+        Assert.Equal(i32.Index, module.Primitive(TypeKind.I32).Index).Try();
+        Assert.Equal(
+            module.TextConstant("abc").Index, module.TextConstant("abc").Index).Try();
+        return Assert.Equal(1, module.Bytes.Count());
+    }
+
+    [Test]
+    static Result AKeyOfAnotherPackageNamesThatPackage()
+    {
+        var arena = Heap.Arena(Testing.Allocator());
+        Defer(() => arena.Dispose());
+        var module = new Module(arena, "Sample");
+        module.Packages.Add(Module.CorelibPackage);
+
+        Assert.Equal(1, module.PackageOf("CDelta.Corelib::System.String")).Try();
+        return Assert.Equal(0, module.PackageOf("Sample.Program"));
+    }
+
+    [Test]
+    static Result ABuiltFunctionKeepsItsBlocksAndTypes()
+    {
+        var arena = Heap.Arena(Testing.Allocator());
+        Defer(() => arena.Dispose());
+        Module module = SampleModules.Arithmetic(arena, ModuleStage.Lowered, ArithMode.Default);
+
+        Body body = module.Bodies[0].Value;
+        Assert.Equal(3, body.Blocks.Count()).Try();
+        Assert.Equal(1, body.Blocks[0].Statements.Count()).Try();
+        Assert.True(body.Blocks[2].Terminator.HasValue).Try();
+        TypeId sum = IrTyper.OfRvalue(ref module, ref body, new RvalueId(1));
+        return Assert.Equal(module.Primitive(TypeKind.I32).Index, sum.Index);
+    }
+
+    [Test]
+    static Result ATypeArgumentReplacesAParameterInASignature()
+    {
+        var arena = Heap.Arena(Testing.Allocator());
+        Defer(() => arena.Dispose());
+        var module = new Module(arena, "Sample");
+        TypeId parameter = module.ParamType("T");
+        Span<ParamDecl> parameters =
+            [new ParamDecl(module.Intern("value"), parameter, ParamMode.Value)];
+        FunctionId id = module.DeclareFunction(
+            "Sample.Id",
+            "Sample.Id",
+            SourceSpan.None,
+            Origin.Synthetic,
+            parameters,
+            false,
+            parameter,
+            CallConv.Default,
+            LinkageKind.Internal,
+            null,
+            default);
+        Span<string> names = ["T"];
+        module.SetTypeParams(id, names);
+        TypeId i64 = module.Primitive(TypeKind.I64);
+        Span<TypeId> arguments = [i64];
+
+        TypeId applied = module.FunctionTypeOf(id, arguments);
+
+        SigNode sig = module.Sigs[module.Types[applied.Index].A];
+        return Assert.Equal(i64.Index, sig.Return.Index);
+    }
+}

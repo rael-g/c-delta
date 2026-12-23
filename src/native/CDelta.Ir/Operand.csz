@@ -1,0 +1,15 @@
+namespace CDelta.Ir;
+
+public struct Operand
+{
+    public OperandKind Kind;
+    public int A;
+    public int B;
+
+    public Operand(OperandKind kind, int a, int b = 0)
+    {
+        Kind = kind;
+        A = a;
+        B = b;
+    }
+}

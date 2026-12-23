@@ -1,0 +1,24 @@
+namespace CDelta.Ir;
+
+public struct SigNode
+{
+    public CallConv Conv;
+    public TypeListId Params;
+    public TypeId Return;
+    public ParamMode ReturnMode;
+    public bool Variadic;
+
+    public SigNode(
+        CallConv conv,
+        TypeListId @params,
+        TypeId @return,
+        ParamMode returnMode,
+        bool variadic)
+    {
+        Conv = conv;
+        Params = @params;
+        Return = @return;
+        ReturnMode = returnMode;
+        Variadic = variadic;
+    }
+}

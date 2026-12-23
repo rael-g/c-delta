@@ -1,0 +1,15 @@
+namespace CDelta.Ir;
+
+public struct EnumMember
+{
+    public StringId Name;
+    public Int128 Value;
+    public IdRange Attributes;
+
+    public EnumMember(StringId name, Int128 value, IdRange attributes = default)
+    {
+        Name = name;
+        Value = value;
+        Attributes = attributes;
+    }
+}

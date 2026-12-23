@@ -1,0 +1,8 @@
+namespace CDelta.Ir;
+
+public struct IrParseResult
+{
+    public Module? Module;
+    public string Error;
+    public int Line;
+}

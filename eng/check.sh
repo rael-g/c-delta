@@ -17,6 +17,7 @@ phases_begin "$(mktemp)"
 trap 'phases_report; bash eng/slowest.sh "$CDELTA_CASE_TIMES"; rm -f "$CDELTA_CASE_TIMES" "$phase_times"' EXIT
 
 phase build dotnet build CDelta.slnx
+phase native eng/native.sh
 phase "unit tests" dotnet test CDelta.slnx --no-build --filter "FullyQualifiedName!~CDelta.Conformance.Tests"
 CDELTA_MODE=Debug CDELTA_TARGET=native CDELTA_STRICT_C=off phase conformance \
     dotnet test tests/CDelta.Conformance.Tests --no-build \

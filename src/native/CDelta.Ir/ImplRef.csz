@@ -1,0 +1,7 @@
+namespace CDelta.Ir;
+
+internal struct ImplRef
+{
+    public int Index;
+    public TypeId Type;
+}

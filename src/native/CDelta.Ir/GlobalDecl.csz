@@ -1,0 +1,57 @@
+namespace CDelta.Ir;
+
+public struct GlobalDecl
+{
+    public StringId Key;
+    public StringId Name;
+    public SourceSpan Span;
+    public Origin Origin;
+    public IdRange Attributes;
+    public TypeId Type;
+    public bool Mutable;
+    public bool ThreadLocal;
+    public ConstId Initializer;
+    public LinkageKind Linkage;
+    public StringId ExportName;
+    public StringId Section;
+    public int Alignment;
+    public bool ExportWeak;
+    public FunctionId? ComptimeInitializer;
+    public IdRange TypeParams;
+
+    public GlobalDecl(
+        StringId key,
+        StringId name,
+        SourceSpan span,
+        Origin origin,
+        IdRange attributes,
+        TypeId type,
+        bool mutable,
+        bool threadLocal,
+        ConstId initializer,
+        LinkageKind linkage,
+        StringId exportName,
+        StringId section,
+        int alignment,
+        bool exportWeak = false,
+        FunctionId? comptimeInitializer = null,
+        IdRange typeParams = default)
+    {
+        Key = key;
+        Name = name;
+        Span = span;
+        Origin = origin;
+        Attributes = attributes;
+        Type = type;
+        Mutable = mutable;
+        ThreadLocal = threadLocal;
+        Initializer = initializer;
+        Linkage = linkage;
+        ExportName = exportName;
+        Section = section;
+        Alignment = alignment;
+        ExportWeak = exportWeak;
+        ComptimeInitializer = comptimeInitializer;
+        TypeParams = typeParams;
+    }
+}

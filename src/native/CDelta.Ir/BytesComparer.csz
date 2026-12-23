@@ -1,0 +1,12 @@
+using Std;
+using System.Collections.Generic;
+
+namespace CDelta.Ir;
+
+internal struct BytesComparer : IEqualityComparer<ReadOnlySpan<byte>>
+{
+    public bool Equals(ReadOnlySpan<byte> x, ReadOnlySpan<byte> y) => Mem.Eql<byte>(x, y);
+
+    public int GetHashCode(ReadOnlySpan<byte> obj) =>
+        EqualityComparer<ReadOnlySpan<byte>>.Default.GetHashCode(obj);
+}

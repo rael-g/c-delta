@@ -1,0 +1,23 @@
+module m stage lowered
+
+source 1 "m.csz" "m.csz"
+
+package 0 "m"
+
+struct Box layout c @1:1:1 {
+  value: i32
+}
+
+global Box.Shared: struct Box mutable @1:2:1
+
+fn m() -> void @1:3:1 {
+  local %0: i32 temp
+bb0:
+  %0 = copy global Box.Shared.field(0)  @1:4:1
+  intrinsic table.implemented:ICounter()  @1:5:1
+  switch copy %0 [i32 0 -> bb1] default bb2  @1:6:1
+bb1:
+  return  @1:7:1
+bb2:
+  return  @1:7:1
+}

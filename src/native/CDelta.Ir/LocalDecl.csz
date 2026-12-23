@@ -1,0 +1,17 @@
+namespace CDelta.Ir;
+
+public struct LocalDecl
+{
+    public StringId Name;
+    public TypeId Type;
+    public LocalKind Kind;
+    public SourceSpan Span;
+
+    public LocalDecl(StringId name, TypeId type, LocalKind kind, SourceSpan span)
+    {
+        Name = name;
+        Type = type;
+        Kind = kind;
+        Span = span;
+    }
+}

@@ -1,0 +1,7 @@
+namespace CDelta.Ir;
+
+internal struct ParseState
+{
+    public string Message;
+    public int Line;
+}

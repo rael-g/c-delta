@@ -1,0 +1,24 @@
+namespace CDelta.Ir;
+
+public struct OpaqueDecl
+{
+    public StringId Key;
+    public StringId Name;
+    public SourceSpan Span;
+    public Origin Origin;
+    public IdRange Attributes;
+
+    public OpaqueDecl(
+        StringId key,
+        StringId name,
+        SourceSpan span,
+        Origin origin,
+        IdRange attributes)
+    {
+        Key = key;
+        Name = name;
+        Span = span;
+        Origin = origin;
+        Attributes = attributes;
+    }
+}

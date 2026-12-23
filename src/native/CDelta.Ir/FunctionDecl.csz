@@ -1,0 +1,63 @@
+namespace CDelta.Ir;
+
+public struct FunctionDecl
+{
+    public StringId Key;
+    public StringId Name;
+    public SourceSpan Span;
+    public Origin Origin;
+    public IdRange Attributes;
+    public IdRange Params;
+    public bool Variadic;
+    public TypeId Return;
+    public ParamMode ReturnMode;
+    public CallConv Conv;
+    public LinkageKind Linkage;
+    public StringId ExportName;
+    public bool ExportWeak;
+    public StringId Section;
+    public InlineKind Inline;
+    public SafetyOverride Safety;
+    public IdRange TypeParams;
+    public bool MacroTemplate;
+
+    public FunctionDecl(
+        StringId key,
+        StringId name,
+        SourceSpan span,
+        Origin origin,
+        IdRange attributes,
+        IdRange @params,
+        bool variadic,
+        TypeId @return,
+        ParamMode returnMode,
+        CallConv conv,
+        LinkageKind linkage,
+        StringId exportName,
+        bool exportWeak,
+        StringId section,
+        InlineKind inline,
+        SafetyOverride safety,
+        IdRange typeParams = default,
+        bool macroTemplate = false)
+    {
+        Key = key;
+        Name = name;
+        Span = span;
+        Origin = origin;
+        Attributes = attributes;
+        Params = @params;
+        Variadic = variadic;
+        Return = @return;
+        ReturnMode = returnMode;
+        Conv = conv;
+        Linkage = linkage;
+        ExportName = exportName;
+        ExportWeak = exportWeak;
+        Section = section;
+        Inline = inline;
+        Safety = safety;
+        TypeParams = typeParams;
+        MacroTemplate = macroTemplate;
+    }
+}

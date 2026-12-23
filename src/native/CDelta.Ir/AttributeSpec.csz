@@ -1,0 +1,8 @@
+namespace CDelta.Ir;
+
+public struct AttributeSpec
+{
+    public string Name;
+    public TypeId Type;
+    public ReadOnlySpan<(string? Name, ConstId Value)> Arguments;
+}

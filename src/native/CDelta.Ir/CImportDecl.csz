@@ -1,0 +1,18 @@
+namespace CDelta.Ir;
+
+public struct CImportDecl
+{
+    public ReadOnlySpan<string> Headers;
+    public ReadOnlySpan<string> Defines;
+    public ReadOnlySpan<string> IncludeDirs;
+
+    public CImportDecl(
+        ReadOnlySpan<string> headers,
+        ReadOnlySpan<string> defines,
+        ReadOnlySpan<string> includeDirs)
+    {
+        Headers = headers;
+        Defines = defines;
+        IncludeDirs = includeDirs;
+    }
+}

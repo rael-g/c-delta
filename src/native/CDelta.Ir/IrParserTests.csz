@@ -1,0 +1,110 @@
+using Std;
+
+namespace CDelta.Ir;
+
+static class IrParserTests
+{
+    [Test]
+    static Result ParseOfPrintIsTheSameModule()
+    {
+        var arena = Heap.Arena(Testing.Allocator());
+        Defer(() => arena.Dispose());
+        var module = SampleModules.Arithmetic(arena, ModuleStage.Lowered, ArithMode.Default);
+        string text = IrPrinter.Print(ref module);
+
+        IrParseResult parsed = IrParser.Parse(arena, text);
+
+        Assert.True(parsed.Module.HasValue).Try();
+        var copy = parsed.Module.Value;
+        Assert.Equal(text, IrPrinter.Print(ref copy)).Try();
+        Assert.Equal(module.Functions.Count(), copy.Functions.Count()).Try();
+        return Assert.Equal(
+            module.Bodies[0].Value.Statements.Count(),
+            copy.Bodies[0].Value.Statements.Count());
+    }
+
+    [Test]
+    static Result ADeclaringTypeSurvivesTheText()
+    {
+        var arena = Heap.Arena(Testing.Allocator());
+        Defer(() => arena.Dispose());
+        var module = SampleModules.Arithmetic(arena, ModuleStage.Lowered, ArithMode.Default);
+        Origin origin = Origin.FromSource(module.Intern("csharp"));
+        StructId inner = module.BeginStruct(
+            "Outer.Inner",
+            "Outer.Inner",
+            SourceSpan.None,
+            origin,
+            StructLayoutKind.C,
+            0,
+            0,
+            default);
+        StructId outer = module.BeginStruct(
+            "Outer", "Outer", SourceSpan.None, origin, StructLayoutKind.C, 0, 0, default);
+        Span<string> parameters = ["T"];
+        module.SetStructTypeParams(outer, parameters);
+        module.SetStructTypeParams(inner, parameters);
+        Span<TypeId> arguments = [module.ParamType("T")];
+        TypeId declaring = module.StructType(outer, arguments);
+        module.Structs[inner.Index].Declaring = declaring;
+        string text = IrPrinter.Print(ref module);
+
+        IrParseResult parsed = IrParser.Parse(arena, text);
+
+        Assert.True(parsed.Module.HasValue).Try();
+        Assert.True(text.Contains(" in struct Outer<param T>")).Try();
+        var copy = parsed.Module.Value;
+        return Assert.Equal(text, IrPrinter.Print(ref copy));
+    }
+
+    [Test]
+    static Result AMalformedTextIsAnErrorValue()
+    {
+        var arena = Heap.Arena(Testing.Allocator());
+        Defer(() => arena.Dispose());
+
+        IrParseResult parsed = IrParser.Parse(arena, "module X stage lowered\n\nfn broken(\n");
+
+        Assert.False(parsed.Module.HasValue).Try();
+        return Assert.False(parsed.Error.Bytes.Length == 0);
+    }
+
+    [Test]
+    static Result ProjectionsIntrinsicNamesAndSwitchesAreReadBack()
+    {
+        var arena = Heap.Arena(Testing.Allocator());
+        Defer(() => arena.Dispose());
+        string text = """
+            module m stage lowered
+
+            source 1 "m.csz" "m.csz"
+
+            package 0 "m"
+
+            struct Box layout c @1:1:1 {
+              value: i32
+            }
+
+            global Box.Shared: struct Box mutable @1:2:1
+
+            fn m() -> void @1:3:1 {
+              local %0: i32 temp
+            bb0:
+              %0 = copy global Box.Shared.field(0)  @1:4:1
+              intrinsic table.implemented:ICounter()  @1:5:1
+              switch copy %0 [i32 0 -> bb1] default bb2  @1:6:1
+            bb1:
+              return  @1:7:1
+            bb2:
+              return  @1:7:1
+            }
+
+            """;
+
+        IrParseResult parsed = IrParser.Parse(arena, text);
+
+        Assert.True(parsed.Module.HasValue).Try();
+        var copy = parsed.Module.Value;
+        return Assert.Equal(text, IrPrinter.Print(ref copy));
+    }
+}

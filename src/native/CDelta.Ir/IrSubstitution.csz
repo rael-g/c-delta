@@ -1,0 +1,102 @@
+using Std;
+
+namespace CDelta.Ir;
+
+public static class IrSubstitution
+{
+    public static TypeId Apply(
+        ref Module module,
+        TypeId id,
+        ref Dictionary<int, TypeId> bindings)
+    {
+        if (id.IsNone() || bindings.Count() == 0)
+        {
+            return id;
+        }
+
+        TypeNode node = module.Types[id.Index];
+        switch (node.Kind)
+        {
+            case TypeKind.Param:
+                return bindings.TryGetValue(node.A, out TypeId bound) ? bound : id;
+            case TypeKind.Ptr:
+            case TypeKind.Slice:
+            case TypeKind.Optional:
+            case TypeKind.Array:
+                return module.Type(node with
+                {
+                    A = Apply(ref module, new TypeId(node.A), ref bindings).Index,
+                });
+            case TypeKind.Result:
+                return module.Type(node with
+                {
+                    A = Apply(ref module, new TypeId(node.A), ref bindings).Index,
+                    B = Apply(ref module, new TypeId(node.B), ref bindings).Index,
+                });
+            case TypeKind.Struct or TypeKind.Interface when node.B > 0:
+                ReadOnlySpan<int> arguments = module.TypeLists[node.B - 1];
+                Span<int> substituted = new int[arguments.Length];
+                for (int i = 0; i < arguments.Length; i++)
+                {
+                    substituted[i] = Apply(
+                        ref module, new TypeId(arguments[i]), ref bindings).Index;
+                }
+
+                return module.Type(node with { B = module.TypeList(substituted).Index + 1 });
+            case TypeKind.Fn:
+                SigNode sig = module.Sigs[node.A];
+                ReadOnlySpan<int> items = module.TypeLists[sig.Params.Index];
+                Span<int> mapped = new int[items.Length];
+                for (int i = 0; i < items.Length; i++)
+                {
+                    SigParam parameter = SigParam.Decode(items[i]);
+                    mapped[i] = new SigParam(
+                        Apply(ref module, parameter.Type, ref bindings), parameter.Mode).Encode();
+                }
+
+                SigId created = module.Sig(sig with
+                {
+                    Params = module.TypeList(mapped),
+                    Return = Apply(ref module, sig.Return, ref bindings),
+                });
+                return module.Type(node with { A = created.Index });
+            default:
+                return id;
+        }
+    }
+
+    public static TypeId FieldType(ref Module module, TypeNode structNode, int field)
+    {
+        StructDecl declaration = module.Structs[structNode.A];
+        TypeId type = module.Fields[declaration.Fields.Start + field].Type;
+        ReadOnlySpan<int> arguments = IrTypes.StructTypeArgs(ref module, structNode);
+        if (arguments.Length == 0)
+        {
+            return type;
+        }
+
+        Dictionary<int, TypeId> bindings = Bind(ref module, declaration.TypeParams, arguments);
+        return Apply(ref module, type, ref bindings);
+    }
+
+    public static Dictionary<int, TypeId> Bind(
+        ref Module module,
+        FunctionDecl function,
+        ReadOnlySpan<int> arguments) =>
+        Bind(ref module, function.TypeParams, arguments);
+
+    public static Dictionary<int, TypeId> Bind(
+        ref Module module,
+        IdRange typeParams,
+        ReadOnlySpan<int> arguments)
+    {
+        var bindings = new Dictionary<int, TypeId>(module.Allocator);
+        for (int i = 0; i < typeParams.Count && i < arguments.Length; i++)
+        {
+            bindings.GetValueRefOrAddDefault(
+                module.TypeParams[typeParams.Start + i].Index, out _) = new TypeId(arguments[i]);
+        }
+
+        return bindings;
+    }
+}

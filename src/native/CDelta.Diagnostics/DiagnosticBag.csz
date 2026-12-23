@@ -1,0 +1,42 @@
+using Std;
+
+namespace CDelta.Diagnostics;
+
+public struct DiagnosticBag
+{
+    public IAllocator Allocator;
+
+    public List<Diagnostic> Items;
+
+    public DiagnosticBag(IAllocator allocator)
+    {
+        Allocator = allocator;
+        Items = new List<Diagnostic>(allocator);
+    }
+
+    public readonly bool HasError() => Items.Count() > 0;
+
+    public void Add(Diagnostic diagnostic) => Items.Add(diagnostic);
+
+    public void Add(DiagnosticCode code, Location location, Note note)
+    {
+        Span<Note> notes = Mem.AllocSpan<Note>(Allocator, 1);
+        notes[0] = note;
+        Items.Add(new Diagnostic(code, location, notes));
+    }
+}
+
+static class DiagnosticBagTests
+{
+    [Test]
+    static Result BagReportsErrors()
+    {
+        var arena = Heap.Arena(Testing.Allocator());
+        Defer(() => arena.Dispose());
+        var bag = new DiagnosticBag(arena);
+
+        Assert.False(bag.HasError()).Try();
+        bag.Add(DiagnosticCode.CD9002, new Location("a.cs", 1, 1), new Note(null, "detail"));
+        return Assert.True(bag.HasError());
+    }
+}

@@ -1,0 +1,1773 @@
+using Std;
+using System.Collections.Generic;
+using System.Text;
+
+namespace CDelta.Ir;
+
+public static class IrPrinter
+{
+    private const string Indent = "  ";
+    private const byte FirstPrintable = 0x20;
+    private const byte PrintableLimit = 0x7F;
+
+    public static string Print(ref Module module)
+    {
+        var text = new StringBuilder(module.Allocator);
+        text.Append("module ");
+        AppendReference(module.Name, ref text);
+        text.Append(" stage ");
+        text.Append(IrNames.Stage(module.Stage));
+        if (module.Target is { } target)
+        {
+            text.Append(" target ");
+            text.Append(target.Triple);
+        }
+
+        text.Append("\n");
+        if (module.Sources.Count() > 0)
+        {
+            text.Append("\n");
+            for (int i = 0; i < module.Sources.Count(); i++)
+            {
+                SourceFile file = module.Sources[i];
+                text.Append($"source {i + 1} ");
+                AppendQuoted(file.FullPath, ref text);
+                text.Append(" ");
+                AppendQuoted(file.DisplayPath, ref text);
+                text.Append("\n");
+            }
+        }
+
+        text.Append("\n");
+        for (int i = 0; i < module.Packages.Count(); i++)
+        {
+            text.Append($"package {i} ");
+            AppendQuoted(module.Packages[i], ref text);
+            text.Append("\n");
+        }
+
+        for (int i = 0; i < module.CImports.Count(); i++)
+        {
+            PrintCImport(module.CImports[i], i + 1, ref text);
+        }
+
+        PrintDeclarations(ref module, ref text);
+        return text.AsString();
+    }
+
+    private static void PrintDeclarations(ref Module module, ref StringBuilder text)
+    {
+        var keys = new List<Keyed>(module.Allocator);
+        for (int i = 0; i < module.Enums.Count(); i++)
+        {
+            keys.Add(new Keyed { Key = module.Text(module.Enums[i].Key), Index = i });
+        }
+
+        keys.AsSpan().Sort(default(OrdinalOrder));
+        foreach (Keyed key in keys.AsSpan())
+        {
+            text.Append("\n");
+            PrintEnum(ref module, new EnumId(key.Index), ref text);
+        }
+
+        keys.Clear();
+        for (int i = 0; i < module.Structs.Count(); i++)
+        {
+            keys.Add(new Keyed { Key = module.Text(module.Structs[i].Key), Index = i });
+        }
+
+        keys.AsSpan().Sort(default(OrdinalOrder));
+        foreach (Keyed key in keys.AsSpan())
+        {
+            text.Append("\n");
+            PrintStruct(ref module, new StructId(key.Index), ref text);
+        }
+
+        keys.Clear();
+        for (int i = 0; i < module.Unions.Count(); i++)
+        {
+            keys.Add(new Keyed { Key = module.Text(module.Unions[i].Key), Index = i });
+        }
+
+        keys.AsSpan().Sort(default(OrdinalOrder));
+        foreach (Keyed key in keys.AsSpan())
+        {
+            text.Append("\n");
+            PrintUnion(ref module, module.Unions[key.Index], ref text);
+        }
+
+        for (int i = 0; i < module.Interfaces.Count(); i++)
+        {
+            text.Append("\n");
+            PrintInterface(ref module, module.Interfaces[i], ref text);
+        }
+
+        keys.Clear();
+        for (int i = 0; i < module.Opaques.Count(); i++)
+        {
+            keys.Add(new Keyed { Key = module.Text(module.Opaques[i].Key), Index = i });
+        }
+
+        keys.AsSpan().Sort(default(OrdinalOrder));
+        foreach (Keyed key in keys.AsSpan())
+        {
+            OpaqueDecl declaration = module.Opaques[key.Index];
+            text.Append("\nopaque ");
+            AppendReference(module.Text(declaration.Key), ref text);
+            PrintOrigin(ref module, declaration.Origin, ref text);
+            text.Append(" ");
+            AppendSpan(declaration.Span, ref text);
+            text.Append("\n");
+        }
+
+        keys.Clear();
+        for (int i = 0; i < module.Globals.Count(); i++)
+        {
+            keys.Add(new Keyed { Key = module.Text(module.Globals[i].Key), Index = i });
+        }
+
+        keys.AsSpan().Sort(default(OrdinalOrder));
+        foreach (Keyed key in keys.AsSpan())
+        {
+            text.Append("\n");
+            PrintGlobal(ref module, new GlobalId(key.Index), ref text);
+        }
+
+        PrintErrorNames(ref module, ref keys, ref text);
+        keys.Clear();
+        for (int i = 0; i < module.Functions.Count(); i++)
+        {
+            keys.Add(new Keyed { Key = module.Text(module.Functions[i].Key), Index = i });
+        }
+
+        keys.AsSpan().Sort(default(OrdinalOrder));
+        foreach (Keyed key in keys.AsSpan())
+        {
+            text.Append("\n");
+            PrintFunction(ref module, new FunctionId(key.Index), ref text);
+        }
+
+        for (int i = 0; i < module.Impls.Count(); i++)
+        {
+            text.Append("\n");
+            PrintImpl(ref module, module.Impls[i], ref text);
+        }
+    }
+
+    private static void PrintErrorNames(
+        ref Module module,
+        ref List<Keyed> keys,
+        ref StringBuilder text)
+    {
+        keys.Clear();
+        foreach (var entry in module.ErrorNames)
+        {
+            keys.Add(new Keyed { Key = entry.Key, Index = entry.Value });
+        }
+
+        if (keys.Count() == 0)
+        {
+            return;
+        }
+
+        keys.AsSpan().Sort(default(OrdinalOrder));
+        text.Append("\n");
+        foreach (Keyed key in keys.AsSpan())
+        {
+            text.Append($"error {key.Key} = {key.Index}\n");
+        }
+    }
+
+    public static string FunctionIdentity(ref Module module, FunctionId id)
+    {
+        var text = new StringBuilder(module.Allocator);
+        PrintFunction(ref module, id, ref text);
+        return Unplaced(ref module, text.AsString());
+    }
+
+    public static string StructIdentity(ref Module module, StructId id)
+    {
+        var text = new StringBuilder(module.Allocator);
+        PrintStruct(ref module, id, ref text);
+        return Unplaced(ref module, text.AsString());
+    }
+
+    public static string EnumIdentity(ref Module module, EnumId id)
+    {
+        var text = new StringBuilder(module.Allocator);
+        PrintEnum(ref module, id, ref text);
+        return Unplaced(ref module, text.AsString());
+    }
+
+    public static string InterfaceIdentity(ref Module module, InterfaceId id)
+    {
+        var text = new StringBuilder(module.Allocator);
+        PrintInterface(ref module, module.Interfaces[id.Index], ref text);
+        return Unplaced(ref module, text.AsString());
+    }
+
+    public static string ImplIdentity(ref Module module, int impl)
+    {
+        var text = new StringBuilder(module.Allocator);
+        PrintImpl(ref module, module.Impls[impl], ref text);
+        return Unplaced(ref module, text.AsString());
+    }
+
+    private static string Unplaced(ref Module module, string printed)
+    {
+        ReadOnlySpan<byte> bytes = printed;
+        var kept = new List<byte>(module.Allocator);
+        int at = 0;
+        while (at < bytes.Length)
+        {
+            int end = bytes[at] == (byte)'"' ? QuotedEnd(bytes, at) : PositionEnd(bytes, at);
+            if (end > at)
+            {
+                if (bytes[at] == (byte)'"')
+                {
+                    kept.AddRange(bytes.Slice(at, end - at));
+                }
+
+                at = end;
+                continue;
+            }
+
+            kept.Add(bytes[at]);
+            at++;
+        }
+
+        return Utf8Text(kept.AsSpan());
+    }
+
+    private static string Utf8Text(ReadOnlySpan<byte> bytes) => Text.FromUtf8(bytes).Value;
+
+    private static int QuotedEnd(ReadOnlySpan<byte> bytes, int start)
+    {
+        for (int i = start + 1; i < bytes.Length; i++)
+        {
+            if (bytes[i] == (byte)'\\')
+            {
+                i++;
+            }
+            else if (bytes[i] == (byte)'"')
+            {
+                return i + 1;
+            }
+        }
+
+        return start;
+    }
+
+    private static int PositionEnd(ReadOnlySpan<byte> bytes, int start)
+    {
+        if (bytes[start] != (byte)'@')
+        {
+            return start;
+        }
+
+        int at = start + 1;
+        for (int part = 0; part < 3; part++)
+        {
+            if (part > 0)
+            {
+                if (at >= bytes.Length || bytes[at] != (byte)':')
+                {
+                    return start;
+                }
+
+                at++;
+            }
+
+            int digits = at;
+            while (at < bytes.Length && IsDigit(bytes[at]))
+            {
+                at++;
+            }
+
+            if (at == digits)
+            {
+                return start;
+            }
+        }
+
+        return at;
+    }
+
+    private static bool IsDigit(byte value) => value >= (byte)'0' && value <= (byte)'9';
+
+    public static string TypeText(ref Module module, TypeId type)
+    {
+        var text = new StringBuilder(module.Allocator);
+        AppendType(ref module, type, ref text);
+        return text.AsString();
+    }
+
+    private static void AppendType(ref Module module, TypeId type, ref StringBuilder text)
+    {
+        TypeNode node = module.Types[type.Index];
+        switch (node.Kind)
+        {
+            case TypeKind.Ptr:
+                text.Append("ptr<");
+                AppendType(ref module, new TypeId(node.A), ref text);
+                text.Append(">");
+                AppendFlag(ref text, node.Flags, TypeFlags.Nullable, "nullable");
+                AppendFlag(ref text, node.Flags, TypeFlags.Const, "const");
+                AppendFlag(ref text, node.Flags, TypeFlags.Volatile, "volatile");
+                AppendFlag(ref text, node.Flags, TypeFlags.Many, "many");
+                break;
+            case TypeKind.Slice:
+                text.Append("slice<");
+                AppendType(ref module, new TypeId(node.A), ref text);
+                text.Append(">");
+                AppendFlag(ref text, node.Flags, TypeFlags.Const, "const");
+                AppendFlag(ref text, node.Flags, TypeFlags.Text, "text");
+                break;
+            case TypeKind.Optional:
+                text.Append("optional<");
+                AppendType(ref module, new TypeId(node.A), ref text);
+                text.Append(">");
+                break;
+            case TypeKind.Result:
+                text.Append("result<");
+                AppendType(ref module, new TypeId(node.A), ref text);
+                text.Append(", ");
+                AppendType(ref module, new TypeId(node.B), ref text);
+                text.Append(">");
+                break;
+            case TypeKind.ErrorSet:
+                text.Append("errorset{");
+                ReadOnlySpan<int> names = module.TypeLists[node.A];
+                for (int i = 0; i < names.Length; i++)
+                {
+                    text.Append(i > 0 ? ", " : "");
+                    text.Append(module.Strings[names[i]]);
+                }
+
+                text.Append("}");
+                break;
+            case TypeKind.ErrorParam:
+                text.Append("errorset(");
+                AppendType(ref module, new TypeId(node.A), ref text);
+                text.Append(")");
+                break;
+            case TypeKind.Unknown:
+                text.Append("unknown ");
+                AppendQuoted(module.Strings[node.A], ref text);
+                break;
+            case TypeKind.AnyError:
+                text.Append("anyerror");
+                break;
+            case TypeKind.Array:
+                text.Append("array<");
+                AppendType(ref module, new TypeId(node.A), ref text);
+                text.Append($", {node.B}>");
+                break;
+            case TypeKind.Fn:
+                text.Append("fn");
+                AppendSig(ref module, new SigId(node.A), ref text);
+                break;
+            case TypeKind.Closure:
+                text.Append("closure");
+                AppendSig(ref module, new SigId(node.A), ref text);
+                break;
+            case TypeKind.Struct:
+                text.Append("struct ");
+                AppendReference(module.Text(module.Structs[node.A].Key), ref text);
+                AppendTypeArguments(ref module, IrTypes.StructTypeArgs(ref module, node), ref text);
+                break;
+            case TypeKind.Interface:
+                text.Append("interface ");
+                AppendReference(module.Text(module.Interfaces[node.A].Key), ref text);
+                AppendTypeArguments(ref module, IrTypes.StructTypeArgs(ref module, node), ref text);
+                break;
+            case TypeKind.Enum:
+                text.Append("enum ");
+                AppendReference(module.Text(module.Enums[node.A].Key), ref text);
+                break;
+            case TypeKind.Opaque:
+                text.Append("opaque ");
+                AppendReference(module.Text(module.Opaques[node.A].Key), ref text);
+                break;
+            case TypeKind.Union:
+                text.Append("union ");
+                AppendReference(module.Text(module.Unions[node.A].Key), ref text);
+                break;
+            case TypeKind.Dyn:
+                text.Append("dyn<");
+                AppendType(ref module, new TypeId(node.A), ref text);
+                text.Append(">");
+                break;
+            case TypeKind.Param:
+                text.Append("param ");
+                text.Append(module.Strings[node.A]);
+                break;
+            default:
+                text.Append(IrTypes.Name(node.Kind));
+                break;
+        }
+    }
+
+    private static void AppendTypeArguments(
+        ref Module module,
+        ReadOnlySpan<int> arguments,
+        ref StringBuilder text)
+    {
+        if (arguments.Length == 0)
+        {
+            return;
+        }
+
+        text.Append("<");
+        for (int i = 0; i < arguments.Length; i++)
+        {
+            text.Append(i > 0 ? ", " : "");
+            AppendType(ref module, new TypeId(arguments[i]), ref text);
+        }
+
+        text.Append(">");
+    }
+
+    public static string SigText(ref Module module, SigId sig)
+    {
+        var text = new StringBuilder(module.Allocator);
+        AppendSig(ref module, sig, ref text);
+        return text.AsString();
+    }
+
+    private static void AppendSig(ref Module module, SigId sig, ref StringBuilder text)
+    {
+        SigNode node = module.Sigs[sig.Index];
+        text.Append("(");
+        ReadOnlySpan<int> items = module.TypeLists[node.Params.Index];
+        for (int i = 0; i < items.Length; i++)
+        {
+            var parameter = SigParam.Decode(items[i]);
+            text.Append(i > 0 ? ", " : "");
+            text.Append(IrNames.ParamMode(parameter.Mode));
+            AppendType(ref module, parameter.Type, ref text);
+        }
+
+        if (node.Variadic)
+        {
+            text.Append(items.Length > 0 ? ", ..." : "...");
+        }
+
+        text.Append(") -> ");
+        text.Append(IrNames.ParamMode(node.ReturnMode));
+        AppendType(ref module, node.Return, ref text);
+        if (node.Conv != CallConv.Default)
+        {
+            text.Append(" cc ");
+            text.Append(IrNames.Conv(node.Conv));
+        }
+    }
+
+    public static string Quote(IAllocator allocator, string value)
+    {
+        var text = new StringBuilder(allocator);
+        AppendQuoted(value, ref text);
+        return text.AsString();
+    }
+
+    private static void AppendQuoted(string value, ref StringBuilder text) =>
+        AppendQuotedBytes(value, ref text);
+
+    private static void AppendQuotedBytes(ReadOnlySpan<byte> data, ref StringBuilder text)
+    {
+        text.Append("\"");
+        foreach (byte b in data)
+        {
+            if (b == (byte)'"')
+            {
+                text.Append("\\\"");
+            }
+            else if (b == (byte)'\\')
+            {
+                text.Append("\\\\");
+            }
+            else if (b == (byte)'\n')
+            {
+                text.Append("\\n");
+            }
+            else if (b == (byte)'\t')
+            {
+                text.Append("\\t");
+            }
+            else if (b >= FirstPrintable && b < PrintableLimit)
+            {
+                Span<byte> one = [b];
+                text.Append(Utf8Text(one));
+            }
+            else
+            {
+                text.Append($"\\x{b:X2}");
+            }
+        }
+
+        text.Append("\"");
+    }
+
+    public static string Reference(IAllocator allocator, string key) =>
+        IsBare(key) ? key : Quote(allocator, key);
+
+    private static void AppendReference(string key, ref StringBuilder text)
+    {
+        if (IsBare(key))
+        {
+            text.Append(key);
+            return;
+        }
+
+        AppendQuoted(key, ref text);
+    }
+
+    private static bool IsBare(string key)
+    {
+        ReadOnlySpan<byte> bytes = key;
+        bool segmentStart = true;
+        foreach (byte b in bytes)
+        {
+            bool letter = (b >= (byte)'a' && b <= (byte)'z') || (b >= (byte)'A' && b <= (byte)'Z')
+                || b == (byte)'_';
+            if (segmentStart ? !letter : !letter && !IsDigit(b) && b != (byte)'.')
+            {
+                return false;
+            }
+
+            segmentStart = b == (byte)'.';
+        }
+
+        return !segmentStart && !IsKeyword(key);
+    }
+
+    private static bool IsKeyword(string key) => key is "module" or "stage" or "lowered"
+        or "instantiated" or "final" or "target" or "source" or "cimport" or "struct" or "enum"
+        or "union" or "interface" or "opaque" or "global" or "fn" or "impl" or "error" or "layout"
+        or "size" or "align" or "minsize" or "origin" or "copy" or "const" or "fnref" or "undef"
+        or "binop" or "unop" or "cast" or "addr" or "aggregate" or "len" or "tag"
+        or "haspayload" or "errcode" or "sizeof" or "alignof" or "offsetof" or "call"
+        or "intrinsic" or "comptime" or "direct" or "indirect" or "closure" or "dyn"
+        or "constrained" or "param" or "local" or "live" or "dead" or "check" or "goto"
+        or "branch" or "switch" or "return" or "unreachable" or "panic" or "default" or "trap"
+        or "wrap" or "assume" or "true" or "false" or "null" or "bytes" or "bits" or "nullable"
+        or "many" or "volatile" or "ref" or "out" or "internal" or "export" or "extern" or "weak"
+        or "inline" or "always" or "never" or "cc" or "safety" or "on" or "off" or "type"
+        or "user" or "temp" or "to" or "ptr" or "slice" or "array" or "namespace" or "partial"
+        or "unknown" or "optional" or "result" or "errorset" or "anyerror" or "alloca" or "zero"
+        or "fill" or "void" or "noreturn" or "bool" or "isize" or "usize";
+
+    private static void PrintEnum(ref Module module, EnumId id, ref StringBuilder text)
+    {
+        EnumDecl declaration = module.Enums[id.Index];
+        PrintAttributes(ref module, declaration.Attributes, ref text);
+        text.Append("enum ");
+        AppendReference(module.Text(declaration.Key), ref text);
+        PrintScope(
+            ref module,
+            declaration.Namespace,
+            declaration.Partial,
+            declaration.Declaring,
+            ref text);
+        text.Append(": ");
+        AppendType(ref module, declaration.Underlying, ref text);
+        if (declaration.Exhaustive)
+        {
+            text.Append(" exhaustive");
+        }
+
+        if (!declaration.ExportName.IsNone())
+        {
+            AppendExport(module.Text(declaration.ExportName), ref text);
+        }
+
+        PrintOrigin(ref module, declaration.Origin, ref text);
+        text.Append(" ");
+        AppendSpan(declaration.Span, ref text);
+        text.Append(" {\n");
+        for (int i = 0; i < declaration.Members.Count; i++)
+        {
+            EnumMember member = module.EnumMembers[declaration.Members.Start + i];
+            for (int j = 0; j < member.Attributes.Count; j++)
+            {
+                text.Append(Indent);
+                AttributeNode attribute = module.Attributes[member.Attributes.Start + j];
+                PrintAttribute(ref module, attribute, ref text);
+            }
+
+            text.Append(Indent);
+            text.Append($"{module.Text(member.Name)} = {member.Value}\n");
+        }
+
+        text.Append("}\n");
+    }
+
+    private static void AppendExport(string name, ref StringBuilder text)
+    {
+        text.Append(" export(");
+        AppendQuoted(name, ref text);
+        text.Append(")");
+    }
+
+    private static void PrintCImport(CImportDecl import, int number, ref StringBuilder text)
+    {
+        text.Append($"\ncimport {number} {{\n");
+        foreach (string header in import.Headers)
+        {
+            AppendImportLine("header ", header, ref text);
+        }
+
+        foreach (string define in import.Defines)
+        {
+            AppendImportLine("define ", define, ref text);
+        }
+
+        foreach (string include in import.IncludeDirs)
+        {
+            AppendImportLine("include ", include, ref text);
+        }
+
+        text.Append("}\n");
+    }
+
+    private static void AppendImportLine(string word, string value, ref StringBuilder text)
+    {
+        text.Append(Indent);
+        text.Append(word);
+        AppendQuoted(value, ref text);
+        text.Append("\n");
+    }
+
+    private static void PrintAttributes(ref Module module, IdRange range, ref StringBuilder text)
+    {
+        for (int i = 0; i < range.Count; i++)
+        {
+            PrintAttribute(ref module, module.Attributes[range.Start + i], ref text);
+        }
+    }
+
+    private static void PrintAttribute(
+        ref Module module,
+        AttributeNode attribute,
+        ref StringBuilder text)
+    {
+        PrintInlineAttribute(ref module, attribute, ref text);
+        text.Append("\n");
+    }
+
+    private static void PrintInlineAttribute(
+        ref Module module,
+        AttributeNode attribute,
+        ref StringBuilder text)
+    {
+        text.Append("#[");
+        AppendReference(module.Text(attribute.Name), ref text);
+        if (!attribute.Type.IsNone())
+        {
+            text.Append(" : ");
+            AppendType(ref module, attribute.Type, ref text);
+        }
+
+        if (attribute.Args.Count > 0)
+        {
+            text.Append("(");
+            for (int i = 0; i < attribute.Args.Count; i++)
+            {
+                AttributeArg argument = module.AttributeArgs[attribute.Args.Start + i];
+                text.Append(i > 0 ? ", " : "");
+                if (!argument.Name.IsNone())
+                {
+                    text.Append(module.Text(argument.Name));
+                    text.Append("=");
+                }
+
+                PrintConstant(ref module, argument.Value, ref text);
+            }
+
+            text.Append(")");
+        }
+
+        text.Append("]");
+    }
+
+    private static void AppendTypeParameters(
+        ref Module module,
+        IdRange parameters,
+        ref StringBuilder text)
+    {
+        if (parameters.Count == 0)
+        {
+            return;
+        }
+
+        text.Append("<");
+        for (int i = 0; i < parameters.Count; i++)
+        {
+            text.Append(i > 0 ? ", " : "");
+            text.Append("type ");
+            text.Append(module.Text(module.TypeParams[parameters.Start + i]));
+        }
+
+        text.Append(">");
+    }
+
+    private static void PrintGlobal(ref Module module, GlobalId id, ref StringBuilder text)
+    {
+        GlobalDecl global = module.Globals[id.Index];
+        PrintAttributes(ref module, global.Attributes, ref text);
+        text.Append("global ");
+        AppendReference(module.Text(global.Key), ref text);
+        AppendTypeParameters(ref module, global.TypeParams, ref text);
+        text.Append(": ");
+        AppendType(ref module, global.Type, ref text);
+        if (global.Mutable)
+        {
+            text.Append(" mutable");
+        }
+
+        if (global.ThreadLocal)
+        {
+            text.Append(" threadlocal");
+        }
+
+        switch (global.Linkage)
+        {
+            case LinkageKind.Export:
+                AppendExport(module.Text(global.ExportName), ref text);
+                if (global.ExportWeak)
+                {
+                    text.Append(" weak");
+                }
+
+                break;
+            case LinkageKind.Extern:
+                text.Append(" extern");
+                break;
+            default:
+                break;
+        }
+
+        if (!global.Section.IsNone())
+        {
+            text.Append(" section ");
+            AppendQuoted(module.Text(global.Section), ref text);
+        }
+
+        if (global.Alignment > 0)
+        {
+            text.Append($" align {global.Alignment}");
+        }
+
+        if (global.ComptimeInitializer is { } initializer)
+        {
+            text.Append(" = comptime ");
+            AppendReference(module.Text(module.Functions[initializer.Index].Key), ref text);
+            var arguments = new List<int>(module.Allocator);
+            for (int i = 0; i < global.TypeParams.Count; i++)
+            {
+                string name = module.Text(module.TypeParams[global.TypeParams.Start + i]);
+                arguments.Add(module.ParamType(name).Index);
+            }
+
+            AppendTypeArguments(ref module, arguments.AsSpan(), ref text);
+        }
+        else if (!global.Initializer.IsNone())
+        {
+            text.Append(" = ");
+            PrintConstant(ref module, global.Initializer, ref text);
+        }
+
+        PrintOrigin(ref module, global.Origin, ref text);
+        text.Append(" ");
+        AppendSpan(global.Span, ref text);
+        text.Append("\n");
+    }
+
+    private static void PrintStruct(ref Module module, StructId id, ref StringBuilder text)
+    {
+        StructDecl declaration = module.Structs[id.Index];
+        PrintAttributes(ref module, declaration.Attributes, ref text);
+        text.Append("struct ");
+        AppendReference(module.Text(declaration.Key), ref text);
+        AppendTypeParameters(ref module, declaration.TypeParams, ref text);
+        PrintScope(
+            ref module,
+            declaration.Namespace,
+            declaration.Partial,
+            declaration.Declaring,
+            ref text);
+        text.Append(" layout ");
+        switch (declaration.Layout)
+        {
+            case StructLayoutKind.C:
+                text.Append("c");
+                break;
+            case StructLayoutKind.Packed:
+                text.Append($"c.packed({declaration.Pack})");
+                break;
+            case StructLayoutKind.Auto:
+                text.Append("auto");
+                break;
+            default:
+                text.Append("explicit");
+                break;
+        }
+
+        if (declaration.Size != StructDecl.NotComputed)
+        {
+            text.Append($" size {declaration.Size} align {declaration.Alignment}");
+        }
+
+        if (declaration.MinSize > 0)
+        {
+            text.Append($" minsize {declaration.MinSize}");
+        }
+
+        if (declaration.MinAlign > 0)
+        {
+            text.Append($" minalign {declaration.MinAlign}");
+        }
+
+        if (!declaration.ExportName.IsNone())
+        {
+            AppendExport(module.Text(declaration.ExportName), ref text);
+        }
+
+        PrintOrigin(ref module, declaration.Origin, ref text);
+        text.Append(" ");
+        AppendSpan(declaration.Span, ref text);
+        text.Append(" {\n");
+        for (int i = 0; i < declaration.Fields.Count; i++)
+        {
+            PrintField(ref module, module.Fields[declaration.Fields.Start + i], ref text);
+        }
+
+        text.Append("}\n");
+    }
+
+    private static void PrintField(ref Module module, FieldDecl field, ref StringBuilder text)
+    {
+        for (int j = 0; j < field.Attributes.Count; j++)
+        {
+            text.Append(Indent);
+            PrintAttribute(ref module, module.Attributes[field.Attributes.Start + j], ref text);
+        }
+
+        text.Append(Indent);
+        text.Append(module.Text(field.Name));
+        text.Append(": ");
+        AppendType(ref module, field.Type, ref text);
+        if (field.Align > 0)
+        {
+            text.Append($" align {field.Align}");
+        }
+
+        if (field.BitWidth != FieldDecl.NoBits)
+        {
+            text.Append($" bits {field.BitWidth}");
+            if (field.BitOffset != FieldDecl.NoBitOffset)
+            {
+                text.Append($" at {field.BitOffset}");
+            }
+        }
+        else if (field.Offset != FieldDecl.NoOffset)
+        {
+            text.Append($" @{field.Offset}");
+        }
+
+        if (field.Span is { } placed && !placed.IsNone())
+        {
+            text.Append(" ");
+            AppendSpan(placed, ref text);
+        }
+
+        text.Append("\n");
+    }
+
+    private static void AppendFlag(
+        ref StringBuilder text,
+        TypeFlags flags,
+        TypeFlags flag,
+        string word)
+    {
+        if ((flags & flag) != 0)
+        {
+            text.Append(" ");
+            text.Append(word);
+        }
+    }
+
+    private static void PrintScope(
+        ref Module module,
+        StringId? space,
+        bool partial,
+        TypeId? declaring,
+        ref StringBuilder text)
+    {
+        if (space is { } named && !named.IsNone())
+        {
+            text.Append(" namespace ");
+            AppendQuoted(module.Text(named), ref text);
+        }
+
+        if (partial)
+        {
+            text.Append(" partial");
+        }
+
+        if (declaring is { } outer && !outer.IsNone())
+        {
+            text.Append(" in ");
+            AppendType(ref module, outer, ref text);
+        }
+    }
+
+    private static void AppendSpan(SourceSpan span, ref StringBuilder text) =>
+        text.Append($"@{span.File.Index + 1}:{span.Line}:{span.Column}");
+
+    private static void PrintUnion(ref Module module, UnionDecl union, ref StringBuilder text)
+    {
+        text.Append("union ");
+        AppendReference(module.Text(union.Key), ref text);
+        PrintScope(ref module, union.Namespace, false, union.Declaring, ref text);
+        text.Append(" of ");
+        AppendType(ref module, union.Interface, ref text);
+        if (union.Size != UnionDecl.NotComputed)
+        {
+            text.Append(" tag ");
+            AppendType(ref module, union.Tag, ref text);
+            text.Append($" size {union.Size} align {union.Alignment}");
+        }
+
+        text.Append(" ");
+        AppendSpan(union.Span, ref text);
+        text.Append(" {\n");
+        for (int i = 0; i < union.Members.Count; i++)
+        {
+            text.Append(Indent);
+            AppendType(ref module, module.UnionMembers[union.Members.Start + i], ref text);
+            if (union.Size != UnionDecl.NotComputed)
+            {
+                text.Append($" = {i}");
+            }
+
+            text.Append("\n");
+        }
+
+        text.Append("}\n");
+    }
+
+    private static void PrintInterface(
+        ref Module module,
+        InterfaceDecl declaration,
+        ref StringBuilder text)
+    {
+        text.Append("interface ");
+        AppendReference(module.Text(declaration.Key), ref text);
+        AppendTypeParameters(ref module, declaration.TypeParams, ref text);
+        PrintScope(
+            ref module,
+            declaration.Namespace,
+            declaration.Partial,
+            declaration.Declaring,
+            ref text);
+        if (declaration.Thin)
+        {
+            text.Append(" thin");
+        }
+
+        if (declaration.Bases.Count > 0)
+        {
+            text.Append(" extends ");
+            for (int i = 0; i < declaration.Bases.Count; i++)
+            {
+                text.Append(i > 0 ? ", " : "");
+                TypeId basis = module.InterfaceBases[declaration.Bases.Start + i];
+                AppendType(ref module, basis, ref text);
+            }
+        }
+
+        text.Append(" ");
+        AppendSpan(declaration.Span, ref text);
+        text.Append(" {\n");
+        for (int i = 0; i < declaration.Methods.Count; i++)
+        {
+            InterfaceMethod method = module.InterfaceMethods[declaration.Methods.Start + i];
+            text.Append(Indent);
+            text.Append(method.IsStatic ? "static " : "");
+            text.Append("fn ");
+            text.Append(module.Text(method.Name));
+            AppendSig(ref module, method.Sig, ref text);
+            if (!method.Default.IsNone())
+            {
+                text.Append(" default ");
+                AppendReference(module.Text(module.Functions[method.Default.Index].Key), ref text);
+            }
+
+            text.Append("\n");
+        }
+
+        text.Append("}\n");
+    }
+
+    private static void PrintImpl(ref Module module, ImplDecl impl, ref StringBuilder text)
+    {
+        text.Append("impl ");
+        AppendReference(module.Text(impl.Key), ref text);
+        text.Append(" = ");
+        AppendType(ref module, impl.Type, ref text);
+        text.Append(" : ");
+        AppendType(ref module, impl.Interface, ref text);
+        text.Append(" {\n");
+        for (int i = 0; i < impl.Methods.Count; i++)
+        {
+            ImplMethod method = module.ImplMethods[impl.Methods.Start + i];
+            text.Append(Indent);
+            text.Append(module.Text(method.Name));
+            text.Append(" = ");
+            AppendReference(module.Text(module.Functions[method.Function.Index].Key), ref text);
+            if (!method.TypeArgs.IsNone())
+            {
+                text.Append("<");
+                ReadOnlySpan<int> arguments = module.TypeLists[method.TypeArgs.Index];
+                for (int a = 0; a < arguments.Length; a++)
+                {
+                    text.Append(a > 0 ? ", " : "");
+                    AppendType(ref module, new TypeId(arguments[a]), ref text);
+                }
+
+                text.Append(">");
+            }
+
+            text.Append("\n");
+        }
+
+        text.Append("}\n");
+    }
+
+    private static void PrintFunction(ref Module module, FunctionId id, ref StringBuilder text)
+    {
+        FunctionDecl function = module.Functions[id.Index];
+        PrintAttributes(ref module, function.Attributes, ref text);
+        text.Append("fn ");
+        AppendReference(module.Text(function.Key), ref text);
+        AppendTypeParameters(ref module, function.TypeParams, ref text);
+        text.Append("(");
+        for (int i = 0; i < function.Params.Count; i++)
+        {
+            ParamDecl parameter = module.Params[function.Params.Start + i];
+            text.Append(i > 0 ? ", " : "");
+            for (int j = 0; j < parameter.Attributes.Count; j++)
+            {
+                PrintInlineAttribute(
+                    ref module, module.Attributes[parameter.Attributes.Start + j], ref text);
+                text.Append(" ");
+            }
+
+            text.Append(module.Text(parameter.Name));
+            text.Append(": ");
+            text.Append(parameter.Comptime ? "comptime " : "");
+            text.Append(parameter.NoAlias ? "noalias " : "");
+            text.Append(IrNames.ParamMode(parameter.Mode));
+            AppendType(ref module, parameter.Type, ref text);
+        }
+
+        if (function.Variadic)
+        {
+            text.Append(function.Params.Count > 0 ? ", ..." : "...");
+        }
+
+        text.Append(") -> ");
+        text.Append(IrNames.ParamMode(function.ReturnMode));
+        AppendType(ref module, function.Return, ref text);
+        PrintFunctionWords(ref module, function, ref text);
+        PrintOrigin(ref module, function.Origin, ref text);
+        text.Append(" ");
+        AppendSpan(function.Span, ref text);
+        if (!module.Bodies[id.Index].HasValue)
+        {
+            text.Append("\n");
+            return;
+        }
+
+        Body body = module.Bodies[id.Index].Value;
+        text.Append(" {\n");
+        PrintBody(ref module, ref body, ref text);
+        text.Append("}\n");
+    }
+
+    private static void PrintFunctionWords(
+        ref Module module,
+        FunctionDecl function,
+        ref StringBuilder text)
+    {
+        if (function.Conv != CallConv.Default)
+        {
+            text.Append(" cc ");
+            text.Append(IrNames.Conv(function.Conv));
+        }
+
+        switch (function.Linkage)
+        {
+            case LinkageKind.Export:
+                AppendExport(module.Text(function.ExportName), ref text);
+                if (function.ExportWeak)
+                {
+                    text.Append(" weak");
+                }
+
+                break;
+            case LinkageKind.Extern:
+                text.Append(" extern");
+                break;
+            case LinkageKind.CMacro:
+                text.Append(" c.macro ");
+                text.Append(function.MacroTemplate ? "template " : "");
+                AppendQuoted(module.Text(function.ExportName), ref text);
+                break;
+            default:
+                break;
+        }
+
+        if (!function.Section.IsNone())
+        {
+            text.Append(" section ");
+            AppendQuoted(module.Text(function.Section), ref text);
+        }
+
+        if (function.Inline != InlineKind.Default)
+        {
+            text.Append(function.Inline == InlineKind.Always ? " inline always" : " inline never");
+        }
+
+        if (function.Safety != SafetyOverride.Default)
+        {
+            text.Append(function.Safety == SafetyOverride.On ? " safety on" : " safety off");
+        }
+    }
+
+    private static void PrintOrigin(ref Module module, Origin origin, ref StringBuilder text)
+    {
+        switch (origin.Kind)
+        {
+            case OriginKind.Source:
+                if (!origin.Language.IsNone())
+                {
+                    text.Append($" origin source({module.Text(origin.Language)})");
+                }
+
+                break;
+            case OriginKind.CHeader:
+                text.Append($" origin cheader({origin.ImportId}, ");
+                AppendQuoted(module.Text(origin.CName), ref text);
+                text.Append(")");
+                break;
+            case OriginKind.CLibrary:
+                text.Append(" origin clibrary(");
+                AppendQuoted(module.Text(origin.Library), ref text);
+                text.Append(", ");
+                AppendQuoted(module.Text(origin.CName), ref text);
+                text.Append(")");
+                break;
+            case OriginKind.Synthetic:
+                text.Append(" origin synthetic");
+                break;
+            default:
+                break;
+        }
+    }
+
+    private static void PrintBody(ref Module module, ref Body body, ref StringBuilder text)
+    {
+        for (int i = 0; i < body.Locals.Count(); i++)
+        {
+            LocalDecl local = body.Locals[i];
+            text.Append(Indent);
+            text.Append($"local %{i}");
+            if (!local.Name.IsNone())
+            {
+                text.Append(" ");
+                text.Append(module.Text(local.Name));
+            }
+
+            text.Append(": ");
+            AppendType(ref module, local.Type, ref text);
+            switch (local.Kind)
+            {
+                case LocalKind.Param:
+                    text.Append(" param");
+                    break;
+                case LocalKind.User:
+                    text.Append(" user");
+                    break;
+                default:
+                    text.Append(" temp");
+                    break;
+            }
+
+            if (!local.Span.IsNone())
+            {
+                text.Append(" ");
+                AppendSpan(local.Span, ref text);
+            }
+
+            text.Append("\n");
+        }
+
+        for (int b = 0; b < body.Blocks.Count(); b++)
+        {
+            text.Append($"bb{b}:\n");
+            Block block = body.Blocks[b];
+            foreach (StatementId statementId in block.Statements)
+            {
+                text.Append(Indent);
+                PrintStatement(ref module, ref body, body.Statements[statementId.Index], ref text);
+                text.Append("\n");
+            }
+
+            if (block.Terminator is { } terminator)
+            {
+                text.Append(Indent);
+                PrintTerminator(ref module, ref body, terminator, ref text);
+                text.Append("\n");
+            }
+        }
+    }
+
+    private static void PrintStatement(
+        ref Module module,
+        ref Body body,
+        Statement statement,
+        ref StringBuilder text)
+    {
+        switch (statement.Kind)
+        {
+            case StatementKind.Assign:
+                PrintPlace(ref module, ref body, statement.Place, ref text);
+                text.Append(" = ");
+                PrintRvalue(ref module, ref body, statement.Rvalue, ref text);
+                break;
+            case StatementKind.Call:
+            case StatementKind.Intrinsic:
+                PrintRvalue(ref module, ref body, statement.Rvalue, ref text);
+                break;
+            case StatementKind.Check:
+                text.Append("check ");
+                text.Append(IrNames.Check((CheckKind)statement.Aux));
+                text.Append(" ");
+                PrintOperand(ref module, ref body, statement.Operand, ref text);
+                text.Append(" ");
+                AppendQuoted(module.Text(statement.Message), ref text);
+                break;
+            case StatementKind.Live:
+                text.Append($"live %{statement.Aux}");
+                break;
+            case StatementKind.TracePush:
+                text.Append("trace.push");
+                break;
+            case StatementKind.TraceSave:
+                text.Append($"trace.save %{statement.Aux}");
+                break;
+            case StatementKind.FillUndef:
+                text.Append("fill.undef ");
+                PrintPlace(ref module, ref body, statement.Place, ref text);
+                break;
+            case StatementKind.TraceRestore:
+                text.Append($"trace.restore %{statement.Aux}");
+                break;
+            default:
+                text.Append($"dead %{statement.Aux}");
+                break;
+        }
+
+        text.Append("  ");
+        AppendSpan(statement.Span, ref text);
+    }
+
+    private static void PrintTerminator(
+        ref Module module,
+        ref Body body,
+        Terminator terminator,
+        ref StringBuilder text)
+    {
+        switch (terminator.Kind)
+        {
+            case TermKind.Goto:
+                text.Append($"goto bb{terminator.Then.Index}");
+                break;
+            case TermKind.Branch:
+                text.Append("branch ");
+                PrintOperand(ref module, ref body, terminator.Operand, ref text);
+                text.Append($" ? bb{terminator.Then.Index} : bb{terminator.Else.Index}");
+                break;
+            case TermKind.Switch:
+                text.Append("switch ");
+                PrintOperand(ref module, ref body, terminator.Operand, ref text);
+                text.Append(" [");
+                for (int i = 0; i < terminator.Cases.Count; i++)
+                {
+                    SwitchCase item = body.SwitchCases[terminator.Cases.Start + i];
+                    text.Append(i > 0 ? " " : "");
+                    PrintConstant(ref module, item.Value, ref text);
+                    text.Append($" -> bb{item.Target.Index}");
+                }
+
+                text.Append($"] default bb{terminator.Else.Index}");
+                break;
+            case TermKind.Return:
+                text.Append("return");
+                if (!terminator.Operand.IsNone())
+                {
+                    text.Append(" ");
+                    PrintOperand(ref module, ref body, terminator.Operand, ref text);
+                }
+
+                break;
+            case TermKind.Unreachable:
+                switch (terminator.Mode)
+                {
+                    case UnreachableMode.Trap:
+                        text.Append("unreachable trap");
+                        break;
+                    case UnreachableMode.Assume:
+                        text.Append("unreachable assume");
+                        break;
+                    default:
+                        text.Append("unreachable default");
+                        break;
+                }
+
+                break;
+            default:
+                text.Append("panic ");
+                PrintOperand(ref module, ref body, terminator.Operand, ref text);
+                break;
+        }
+
+        text.Append("  ");
+        AppendSpan(terminator.Span, ref text);
+    }
+
+    private static void PrintPlace(
+        ref Module module,
+        ref Body body,
+        PlaceId id,
+        ref StringBuilder text)
+    {
+        Place place = body.Places[id.Index];
+        switch (place.Base)
+        {
+            case PlaceBase.Local:
+                text.Append($"%{place.Id}");
+                break;
+            case PlaceBase.Global:
+                text.Append("global ");
+                AppendReference(module.Text(module.Globals[place.Id].Key), ref text);
+                AppendTypeArguments(ref module, PlaceArguments(ref module, place), ref text);
+                break;
+            default:
+                text.Append($"(*%{place.Id})");
+                break;
+        }
+
+        for (int i = 0; i < place.Projections.Count; i++)
+        {
+            Projection projection = body.Projections[place.Projections.Start + i];
+            switch (projection.Kind)
+            {
+                case ProjectionKind.Field:
+                    text.Append($".field({projection.Value})");
+                    break;
+                case ProjectionKind.Index:
+                    text.Append("[");
+                    PrintOperand(ref module, ref body, new OperandId(projection.Value), ref text);
+                    text.Append("]");
+                    break;
+                default:
+                    text.Append($".payload({projection.Value})");
+                    break;
+            }
+        }
+    }
+
+    private static ReadOnlySpan<int> PlaceArguments(ref Module module, Place place) =>
+        IrTyper.PlaceTypeArgs(ref module, place);
+
+    private static void PrintOperand(
+        ref Module module,
+        ref Body body,
+        OperandId id,
+        ref StringBuilder text)
+    {
+        Operand operand = body.Operands[id.Index];
+        switch (operand.Kind)
+        {
+            case OperandKind.Copy:
+                text.Append("copy ");
+                PrintPlace(ref module, ref body, new PlaceId(operand.A), ref text);
+                break;
+            case OperandKind.Const:
+                text.Append("const ");
+                PrintConstant(ref module, new ConstId(operand.A), ref text);
+                break;
+            case OperandKind.FnRef:
+                text.Append("fnref ");
+                AppendReference(module.Text(module.Functions[operand.A].Key), ref text);
+                if (operand.B > 0)
+                {
+                    AppendTypeArguments(ref module, module.TypeLists[operand.B - 1], ref text);
+                }
+
+                break;
+            default:
+                text.Append("undef ");
+                AppendType(ref module, new TypeId(operand.A), ref text);
+                break;
+        }
+    }
+
+    public static string ConstantText(ref Module module, ConstId id)
+    {
+        var text = new StringBuilder(module.Allocator);
+        PrintConstant(ref module, id, ref text);
+        return text.AsString();
+    }
+
+    private static void PrintConstant(ref Module module, ConstId id, ref StringBuilder text)
+    {
+        ConstNode constant = module.Constants[id.Index];
+        AppendType(ref module, constant.Type, ref text);
+        text.Append(" ");
+        PrintValue(ref module, constant, ref text);
+    }
+
+    private static void PrintValue(ref Module module, ConstNode constant, ref StringBuilder text)
+    {
+        switch (constant.Kind)
+        {
+            case ConstKind.Int:
+                text.Append($"{constant.Value}");
+                break;
+            case ConstKind.Float:
+                ulong bits = unchecked((ulong)constant.Value);
+                text.Append($"bits {bits:x}");
+                break;
+            case ConstKind.Bool:
+                text.Append(constant.Value != (Int128)0 ? "true" : "false");
+                break;
+            case ConstKind.Null:
+                text.Append("null");
+                break;
+            case ConstKind.Type:
+                text.Append("type ");
+                AppendType(ref module, new TypeId((int)constant.Value), ref text);
+                break;
+            case ConstKind.Function:
+                text.Append("fn ");
+                AppendReference(module.Text(module.Functions[(int)constant.Value].Key), ref text);
+                break;
+            case ConstKind.Address:
+                text.Append("&");
+                AppendReference(module.Text(module.Globals[(int)constant.Value].Key), ref text);
+                if (constant.Offset > 0)
+                {
+                    text.Append($" +{constant.Offset}");
+                }
+
+                break;
+            case ConstKind.Dyn:
+                text.Append("dyn ");
+                AppendReference(module.Text(module.Impls[(int)constant.Value].Key), ref text);
+                text.Append(", ");
+                ConstId self = new ConstId(module.TypeLists[constant.Items.Index][0]);
+                PrintValue(ref module, module.Constants[self.Index], ref text);
+                break;
+            case ConstKind.Error:
+                text.Append("error ");
+                text.Append(module.Strings[(int)constant.Value]);
+                break;
+            case ConstKind.Bytes:
+                text.Append("bytes ");
+                AppendQuotedBytes(module.Bytes[constant.Bytes.Index], ref text);
+                break;
+            case ConstKind.Aggregate:
+                text.Append("{");
+                ReadOnlySpan<int> items = module.TypeLists[constant.Items.Index];
+                for (int i = 0; i < items.Length; i++)
+                {
+                    text.Append(i > 0 ? ", " : "");
+                    PrintValue(ref module, module.Constants[items[i]], ref text);
+                }
+
+                text.Append("}");
+                break;
+            default:
+                text.Append("undef");
+                break;
+        }
+    }
+
+    private static void PrintArguments(
+        ref Module module,
+        ref Body body,
+        IdRange arguments,
+        ref StringBuilder text)
+    {
+        text.Append("(");
+        for (int i = 0; i < arguments.Count; i++)
+        {
+            text.Append(i > 0 ? ", " : "");
+            PrintOperand(ref module, ref body, body.Args[arguments.Start + i], ref text);
+        }
+
+        text.Append(")");
+    }
+
+    private static void PrintRvalue(
+        ref Module module,
+        ref Body body,
+        RvalueId id,
+        ref StringBuilder text)
+    {
+        Rvalue rvalue = body.Rvalues[id.Index];
+        switch (rvalue.Kind)
+        {
+            case RvalueKind.Use:
+                PrintOperand(ref module, ref body, rvalue.A, ref text);
+                break;
+            case RvalueKind.Binop:
+                var binop = (BinOp)rvalue.Op;
+                text.Append("binop ");
+                text.Append(IrNames.BinOp(binop));
+                text.Append(" ");
+                if (IrNames.HasMode(binop))
+                {
+                    text.Append(IrNames.Mode(rvalue.Mode));
+                    text.Append(" ");
+                }
+
+                PrintOperand(ref module, ref body, rvalue.A, ref text);
+                text.Append(", ");
+                PrintOperand(ref module, ref body, rvalue.B, ref text);
+                break;
+            case RvalueKind.Unop:
+                var unop = (UnOp)rvalue.Op;
+                text.Append("unop ");
+                text.Append(IrNames.UnOp(unop));
+                text.Append(" ");
+                if (unop == UnOp.Neg)
+                {
+                    text.Append(IrNames.Mode(rvalue.Mode));
+                    text.Append(" ");
+                }
+
+                PrintOperand(ref module, ref body, rvalue.A, ref text);
+                break;
+            case RvalueKind.Cast:
+                var cast = (CastKind)rvalue.Op;
+                text.Append("cast ");
+                text.Append(IrNames.Cast(cast));
+                text.Append(" ");
+                if (IrNames.HasMode(cast))
+                {
+                    text.Append(IrNames.Mode(rvalue.Mode));
+                    text.Append(" ");
+                }
+
+                PrintOperand(ref module, ref body, rvalue.A, ref text);
+                text.Append(" to ");
+                AppendType(ref module, rvalue.Type, ref text);
+                break;
+            case RvalueKind.Addr:
+                text.Append(rvalue.Aux != 0 ? "addr.mut " : "addr ");
+                PrintPlace(ref module, ref body, rvalue.Place, ref text);
+                break;
+            case RvalueKind.Aggregate:
+                text.Append("aggregate ");
+                AppendType(ref module, rvalue.Type, ref text);
+                PrintArguments(ref module, ref body, rvalue.Args, ref text);
+                break;
+            case RvalueKind.Len:
+                text.Append("len ");
+                PrintPlace(ref module, ref body, rvalue.Place, ref text);
+                break;
+            case RvalueKind.Slice:
+                text.Append("slice ");
+                PrintPlace(ref module, ref body, rvalue.Place, ref text);
+                text.Append(", ");
+                PrintOperand(ref module, ref body, rvalue.A, ref text);
+                text.Append(", ");
+                PrintOperand(ref module, ref body, rvalue.B, ref text);
+                break;
+            case RvalueKind.Alloca:
+                text.Append("alloca ");
+                AppendType(ref module, rvalue.Type, ref text);
+                text.Append(", ");
+                PrintOperand(ref module, ref body, rvalue.A, ref text);
+                text.Append(", ");
+                text.Append(IrNames.AllocaInit((AllocaInit)rvalue.Aux));
+                break;
+            case RvalueKind.HasPayload:
+                text.Append("haspayload ");
+                PrintPlace(ref module, ref body, rvalue.Place, ref text);
+                break;
+            case RvalueKind.OptionalSome:
+                text.Append("optional.some ");
+                PrintOperand(ref module, ref body, rvalue.A, ref text);
+                break;
+            case RvalueKind.OptionalNone:
+                text.Append("optional.none ");
+                AppendType(ref module, rvalue.Type, ref text);
+                break;
+            case RvalueKind.ResultOk:
+                text.Append("result.ok ");
+                AppendType(ref module, rvalue.Type, ref text);
+                if (!rvalue.A.IsNone())
+                {
+                    text.Append(" ");
+                    PrintOperand(ref module, ref body, rvalue.A, ref text);
+                }
+
+                break;
+            case RvalueKind.ResultErr:
+                text.Append("result.err ");
+                AppendType(ref module, rvalue.Type, ref text);
+                text.Append(" ");
+                PrintOperand(ref module, ref body, rvalue.A, ref text);
+                break;
+            case RvalueKind.Err:
+                text.Append("err ");
+                PrintPlace(ref module, ref body, rvalue.Place, ref text);
+                break;
+            case RvalueKind.Errcode:
+                text.Append("errcode ");
+                PrintOperand(ref module, ref body, rvalue.A, ref text);
+                break;
+            case RvalueKind.Intrinsic:
+                text.Append("intrinsic ");
+                text.Append(module.Strings[rvalue.Aux]);
+                PrintArguments(ref module, ref body, rvalue.Args, ref text);
+                break;
+            case RvalueKind.Comptime:
+                text.Append("comptime ");
+                AppendReference(module.Text(module.Functions[rvalue.CalleeId].Key), ref text);
+                AppendTypeArguments(ref module, IrTypes.CallTypeArgs(ref module, rvalue), ref text);
+                PrintArguments(ref module, ref body, rvalue.Args, ref text);
+                break;
+            case RvalueKind.DynMake:
+                PrintDynMake(ref module, ref body, rvalue, ref text);
+                break;
+            case RvalueKind.ClosureMake:
+                text.Append("closure.make ");
+                AppendReference(module.Text(module.Functions[rvalue.CalleeId].Key), ref text);
+                AppendTypeArguments(ref module, IrTypes.CallTypeArgs(ref module, rvalue), ref text);
+                text.Append(" ");
+                PrintOperand(ref module, ref body, rvalue.A, ref text);
+                break;
+            case RvalueKind.UnionMake:
+                text.Append("union.make ");
+                AppendType(ref module, rvalue.Type, ref text);
+                text.Append($" {rvalue.Aux} ");
+                PrintOperand(ref module, ref body, rvalue.A, ref text);
+                break;
+            case RvalueKind.Tag:
+                text.Append("tag ");
+                PrintPlace(ref module, ref body, rvalue.Place, ref text);
+                break;
+            case RvalueKind.SizeOf:
+                text.Append("sizeof ");
+                AppendType(ref module, rvalue.Type, ref text);
+                break;
+            case RvalueKind.AlignOf:
+                text.Append("alignof ");
+                AppendType(ref module, rvalue.Type, ref text);
+                break;
+            case RvalueKind.OffsetOf:
+                text.Append("offsetof ");
+                AppendType(ref module, rvalue.Type, ref text);
+                text.Append($" {rvalue.Aux}");
+                break;
+            default:
+                PrintCall(ref module, ref body, rvalue, ref text);
+                break;
+        }
+    }
+
+    private static void PrintDynMake(
+        ref Module module,
+        ref Body body,
+        Rvalue rvalue,
+        ref StringBuilder text)
+    {
+        text.Append("dyn.make ");
+        if (rvalue.Callee == CalleeKind.Constrained)
+        {
+            ConstrainedRef made = module.ConstrainedRefs[rvalue.Aux];
+            text.Append("param ");
+            text.Append(module.Text(made.Param));
+            text.Append(" ");
+            AppendType(ref module, made.Interface, ref text);
+        }
+        else
+        {
+            text.Append("impl ");
+            AppendReference(module.Text(module.Impls[rvalue.Aux].Key), ref text);
+        }
+
+        text.Append(" ");
+        PrintOperand(ref module, ref body, rvalue.A, ref text);
+    }
+
+    private static void PrintCall(
+        ref Module module,
+        ref Body body,
+        Rvalue rvalue,
+        ref StringBuilder text)
+    {
+        text.Append("call ");
+        switch (rvalue.Callee)
+        {
+            case CalleeKind.Direct:
+                text.Append("direct ");
+                AppendReference(module.Text(module.Functions[rvalue.CalleeId].Key), ref text);
+                AppendTypeArguments(ref module, IrTypes.CallTypeArgs(ref module, rvalue), ref text);
+                break;
+            case CalleeKind.Constrained:
+                ConstrainedRef reference = module.ConstrainedRefs[rvalue.CalleeId];
+                text.Append("constrained param ");
+                text.Append(module.Text(reference.Param));
+                text.Append(" ");
+                AppendType(ref module, reference.Interface, ref text);
+                text.Append(" ");
+                text.Append(module.Text(reference.Method));
+                if (IrNames.IsOperatorMethod(module.Text(reference.Method)))
+                {
+                    text.Append(" ");
+                    text.Append(IrNames.Mode(rvalue.Mode));
+                }
+
+                AppendTypeArguments(ref module, IrTypes.CallTypeArgs(ref module, rvalue), ref text);
+                break;
+            case CalleeKind.New:
+                text.Append("new ");
+                AppendType(ref module, rvalue.Type, ref text);
+                break;
+            case CalleeKind.Closure:
+                text.Append("closure ");
+                PrintOperand(ref module, ref body, new OperandId(rvalue.CalleeId), ref text);
+                break;
+            case CalleeKind.Dyn:
+            case CalleeKind.Union:
+                text.Append(rvalue.Callee == CalleeKind.Dyn ? "dyn " : "union ");
+                PrintOperand(ref module, ref body, new OperandId(rvalue.CalleeId), ref text);
+                text.Append($" {rvalue.Aux}");
+                break;
+            default:
+                text.Append("indirect ");
+                PrintOperand(ref module, ref body, new OperandId(rvalue.CalleeId), ref text);
+                break;
+        }
+
+        PrintArguments(ref module, ref body, rvalue.Args, ref text);
+    }
+}

@@ -1,0 +1,62 @@
+namespace CDelta.Ir;
+
+public struct StructDecl
+{
+    public StringId Key;
+    public StringId Name;
+    public SourceSpan Span;
+    public Origin Origin;
+    public IdRange Attributes;
+    public IdRange Fields;
+    public StructLayoutKind Layout;
+    public int Pack;
+    public int MinSize;
+    public int Size;
+    public int Alignment;
+    public IdRange TypeParams;
+    public int MinAlign;
+    public StringId ExportName;
+    public StringId? Namespace;
+    public bool Partial;
+    public TypeId? Declaring;
+
+    public const int NotComputed = -1;
+
+    public StructDecl(
+        StringId key,
+        StringId name,
+        SourceSpan span,
+        Origin origin,
+        IdRange attributes,
+        IdRange fields,
+        StructLayoutKind layout,
+        int pack,
+        int minSize,
+        int size,
+        int alignment,
+        IdRange typeParams = default,
+        int minAlign = 0,
+        StringId exportName = default,
+        StringId? @namespace = null,
+        bool partial = false,
+        TypeId? declaring = null)
+    {
+        Key = key;
+        Name = name;
+        Span = span;
+        Origin = origin;
+        Attributes = attributes;
+        Fields = fields;
+        Layout = layout;
+        Pack = pack;
+        MinSize = minSize;
+        Size = size;
+        Alignment = alignment;
+        TypeParams = typeParams;
+        MinAlign = minAlign;
+        ExportName = exportName;
+        Namespace = @namespace;
+        Partial = partial;
+        Declaring = declaring;
+    }
+}

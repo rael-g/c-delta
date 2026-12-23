@@ -1,0 +1,15 @@
+namespace CDelta.Ir;
+
+public struct ConstrainedRef
+{
+    public StringId Param;
+    public TypeId Interface;
+    public StringId Method;
+
+    public ConstrainedRef(StringId param, TypeId @interface, StringId method)
+    {
+        Param = param;
+        Interface = @interface;
+        Method = method;
+    }
+}

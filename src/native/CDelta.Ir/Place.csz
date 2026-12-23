@@ -1,0 +1,17 @@
+namespace CDelta.Ir;
+
+public struct Place
+{
+    public PlaceBase Base;
+    public int Id;
+    public IdRange Projections;
+    public int Args;
+
+    public Place(PlaceBase @base, int id, IdRange projections, int args = 0)
+    {
+        Base = @base;
+        Id = id;
+        Projections = projections;
+        Args = args;
+    }
+}

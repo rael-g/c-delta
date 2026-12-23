@@ -1,0 +1,21 @@
+namespace CDelta.Ir;
+
+public struct SigParam
+{
+    public TypeId Type;
+    public ParamMode Mode;
+
+    private const int ModeBits = 2;
+    private const int ModeMask = (1 << ModeBits) - 1;
+
+    public readonly int Encode() => (Type.Index << ModeBits) | (int)Mode;
+
+    public static SigParam Decode(int value) => new(
+        new TypeId(value >> ModeBits), (ParamMode)(value & ModeMask));
+
+    public SigParam(TypeId type, ParamMode mode)
+    {
+        Type = type;
+        Mode = mode;
+    }
+}

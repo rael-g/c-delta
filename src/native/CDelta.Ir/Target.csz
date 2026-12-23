@@ -1,0 +1,13 @@
+namespace CDelta.Ir;
+
+public struct Target
+{
+    public string Triple;
+    public int PointerSize;
+    public int CLongSize;
+    public TypeKind WCharType;
+    public bool CharIsSigned;
+    public bool NativeInt128;
+    public bool NativeF16;
+    public BitFieldRules BitFields;
+}

@@ -1,0 +1,19 @@
+namespace CDelta.Ir;
+
+public readonly struct TypeListId
+{
+    public readonly int Index;
+
+    public static readonly TypeListId None = new TypeListId(-1);
+
+    public TypeListId(int index)
+    {
+        Index = index;
+    }
+
+    public bool IsNone() => Index < 0;
+
+    public static bool operator ==(TypeListId left, TypeListId right) => left.Index == right.Index;
+
+    public static bool operator !=(TypeListId left, TypeListId right) => left.Index != right.Index;
+}

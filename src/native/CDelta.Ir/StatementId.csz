@@ -1,0 +1,21 @@
+namespace CDelta.Ir;
+
+public readonly struct StatementId
+{
+    public readonly int Index;
+
+    public static readonly StatementId None = new StatementId(-1);
+
+    public StatementId(int index)
+    {
+        Index = index;
+    }
+
+    public bool IsNone() => Index < 0;
+
+    public static bool operator ==(
+        StatementId left, StatementId right) => left.Index == right.Index;
+
+    public static bool operator !=(
+        StatementId left, StatementId right) => left.Index != right.Index;
+}

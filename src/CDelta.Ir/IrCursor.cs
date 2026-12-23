@@ -142,6 +142,57 @@ internal sealed class IrCursor(string text, int line)
         return word;
     }
 
+    public bool TryAdjacent(char c)
+    {
+        if (_position > 0 && _position < text.Length && text[_position] == c && text[_position - 1] != ' ')
+        {
+            _position++;
+            return true;
+        }
+
+        return false;
+    }
+
+    public string ReadPlaceKey()
+    {
+        SkipSpaces();
+        if (_position < text.Length && text[_position] == '"')
+        {
+            return ReadString();
+        }
+
+        int start = _position;
+        while (_position < text.Length && (char.IsLetterOrDigit(text[_position]) || text[_position] == '_' || (text[_position] == '.' && !StartsProjection())))
+        {
+            _position++;
+        }
+
+        if (start == _position)
+        {
+            throw Error("expected a reference");
+        }
+
+        return text[start.._position];
+    }
+
+    public string ReadName()
+    {
+        SkipSpaces();
+        int start = _position;
+        while (_position < text.Length && text[_position] != '(')
+        {
+            _position++;
+        }
+
+        return text[start.._position];
+    }
+
+    private bool StartsProjection()
+    {
+        ReadOnlySpan<char> rest = text.AsSpan(_position);
+        return rest.StartsWith(".field(", StringComparison.Ordinal) || rest.StartsWith(".payload(", StringComparison.Ordinal);
+    }
+
     public string ReadToken()
     {
         SkipSpaces();

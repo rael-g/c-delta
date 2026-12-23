@@ -1,0 +1,15 @@
+namespace CDelta.Ir;
+
+public struct IdRange
+{
+    public int Start;
+    public int Count;
+
+    public static readonly IdRange Empty = new(0, 0);
+
+    public IdRange(int start, int count)
+    {
+        Start = start;
+        Count = count;
+    }
+}

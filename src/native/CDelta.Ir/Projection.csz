@@ -1,0 +1,13 @@
+namespace CDelta.Ir;
+
+public struct Projection
+{
+    public ProjectionKind Kind;
+    public int Value;
+
+    public Projection(ProjectionKind kind, int value)
+    {
+        Kind = kind;
+        Value = value;
+    }
+}

@@ -1,0 +1,13 @@
+namespace CDelta.Ir;
+
+public struct SourceFile
+{
+    public string FullPath;
+    public string DisplayPath;
+
+    public SourceFile(string fullPath, string displayPath)
+    {
+        FullPath = fullPath;
+        DisplayPath = displayPath;
+    }
+}
