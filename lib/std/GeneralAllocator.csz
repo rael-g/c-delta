@@ -71,7 +71,7 @@ public unsafe struct GeneralAllocator : IAllocator, IDisposable
     private const nuint ExtendBytes = 4096;
     private const nuint TableMax = 1024;
     private const int TableSize = 129;
-    private const nuint RetireDelay = 8;
+    private const nuint RetireDelay = 2;
     private const int SlotWordBits = 64;
     private const int SlotWords = 8;
 
