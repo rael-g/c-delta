@@ -6,6 +6,8 @@ Date: 2026-12-18
 
 Accepted
 
+Amended by [327. No lowering of CΔ errors by options](0327-no-lowering-of-c-errors-by-options.md)
+
 ## Context
 
 A `.csz` file took only the sections whose pattern matched `.csz`, so the `.editorconfig` that

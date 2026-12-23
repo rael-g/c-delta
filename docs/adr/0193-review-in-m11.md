@@ -8,6 +8,8 @@ Accepted
 
 Amends [187. Scope of M6 to M10](0187-scope-of-m6-to-m10.md)
 
+Amended by [338. Projections arc beside M10](0338-projections-arc-beside-m10.md)
+
 ## Context
 
 Not recorded.

@@ -6,6 +6,10 @@ Date: 2026-12-16
 
 Accepted
 
+Amended by [322. The csz extension](0322-the-csz-extension.md)
+
+Amended by [315. Roslyn editor services](0315-roslyn-editor-services.md)
+
 ## Context
 
 A CΔ source named `.cs` was opened by the C# tooling as C# of .NET: it bound a file with no project

@@ -6,6 +6,8 @@ Date: 2026-12-16
 
 Accepted
 
+Amends [208. Std surface absent from .NET](0208-std-surface-absent-from-net.md)
+
 ## Context
 
 Most `Try()` of a CΔ program were on `Console.WriteLine`, whose failures are a closed pipe or a full

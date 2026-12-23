@@ -6,6 +6,8 @@ Date: 2026-11-24
 
 Accepted
 
+Amended by [245. Native cdc and compilation hooks](0245-native-cdc-and-compilation-hooks.md)
+
 ## Context
 
 MSBuild carries its own Roslyn.

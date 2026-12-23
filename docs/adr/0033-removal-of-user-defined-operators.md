@@ -4,7 +4,7 @@ Date: 2026-11-24
 
 ## Status
 
-Accepted
+Superseded by [143. Operators and explicit conversions on user types](0143-operators-and-explicit-conversions-on-user-types.md)
 
 ## Context
 

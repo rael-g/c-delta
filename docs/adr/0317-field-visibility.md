@@ -6,6 +6,16 @@ Date: 2026-12-17
 
 Accepted
 
+Supersedes [6. Public fields](0006-public-fields.md)
+
+Amends [136. Visibility of const declarations](0136-visibility-of-const-declarations.md)
+
+Amends [204. Namespace and non-contract fields of the std](0204-namespace-and-non-contract-fields-of-the-std.md)
+
+Amends [224. Non-contract public std types](0224-non-contract-public-std-types.md)
+
+Amended by [321. Field visibilities without file](0321-field-visibilities-without-file.md)
+
 ## Context
 
 D136 made every field public, so the state of a type could not be hidden: a program could read

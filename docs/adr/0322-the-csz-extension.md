@@ -6,6 +6,8 @@ Date: 2026-12-17
 
 Accepted
 
+Amends [311. The cdl extension and the language server](0311-the-cdl-extension-and-the-language-server.md)
+
 ## Context
 
 D311 named CΔ sources `.cdl`, an extension already taken by the text form of netCDF and by languages

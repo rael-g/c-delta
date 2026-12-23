@@ -6,6 +6,8 @@ Date: 2026-12-16
 
 Accepted
 
+Amends [26. No allocation by the language](0026-no-allocation-by-the-language.md)
+
 ## Context
 
 D026 made memory that runs out a `Result` where allocating is the purpose, and code that only

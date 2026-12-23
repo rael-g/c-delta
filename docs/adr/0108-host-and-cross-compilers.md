@@ -6,6 +6,10 @@ Date: 2026-11-24
 
 Accepted
 
+Amended by [274. Zig as a provider](0274-zig-as-a-provider.md)
+
+Amended by [273. Cross targets of the gcc provider](0273-cross-targets-of-the-gcc-provider.md)
+
 ## Context
 
 Not recorded.

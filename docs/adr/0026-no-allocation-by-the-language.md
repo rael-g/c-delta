@@ -6,6 +6,8 @@ Date: 2026-11-24
 
 Accepted
 
+Amended by [308. Panics on running out of memory](0308-panics-on-running-out-of-memory.md)
+
 ## Context
 
 Memory rarely runs out where most code runs, so making every growth fallible is noise; code that

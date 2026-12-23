@@ -6,6 +6,8 @@ Date: 2026-11-25
 
 Accepted
 
+Supersedes [11. UTF-8 text](0011-utf-8-text.md)
+
 ## Context
 
 Text is too common for `ReadOnlySpan<byte>` and free functions; Roslyn accepts a struct

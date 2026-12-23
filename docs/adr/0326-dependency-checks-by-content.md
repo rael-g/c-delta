@@ -6,6 +6,8 @@ Date: 2026-12-18
 
 Accepted
 
+Amends [323. Cost of the pre-push check](0323-cost-of-the-pre-push-check.md)
+
 ## Context
 
 D323 expected the object cache to compile the C of the std once, but the std is not a unit of its

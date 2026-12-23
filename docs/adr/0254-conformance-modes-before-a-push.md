@@ -6,6 +6,10 @@ Date: 2026-12-05
 
 Accepted
 
+Amends [227. Commit and push checks](0227-commit-and-push-checks.md)
+
+Amended by [323. Cost of the pre-push check](0323-cost-of-the-pre-push-check.md)
+
 ## Context
 
 The level took 404 s against 3 minutes: one case recomputed the Unicode tables in each of its 13

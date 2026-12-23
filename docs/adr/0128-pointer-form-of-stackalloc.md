@@ -6,6 +6,8 @@ Date: 2026-11-25
 
 Accepted
 
+Amended by [307. Arrays converted to spans as stack memory](0307-arrays-converted-to-spans-as-stack-memory.md)
+
 ## Context
 
 Roslyn converts `stackalloc` to a span only when the span is a ref struct, and spans as fields of

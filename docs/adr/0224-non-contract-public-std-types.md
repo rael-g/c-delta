@@ -6,6 +6,8 @@ Date: 2026-12-04
 
 Accepted
 
+Amended by [317. Field visibility](0317-field-visibility.md)
+
 ## Context
 
 A field that is not contract is still public, and a public field needs a public type, so state

@@ -4,7 +4,7 @@ Date: 2026-11-24
 
 ## Status
 
-Accepted
+Superseded by [317. Field visibility](0317-field-visibility.md)
 
 ## Context
 

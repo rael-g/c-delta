@@ -6,6 +6,8 @@ Date: 2026-12-04
 
 Accepted
 
+Amended by [309. Console writes without errors](0309-console-writes-without-errors.md)
+
 ## Context
 
 One set per module, mapped from `errno` and Win32 by a table, lets a caller match errors without

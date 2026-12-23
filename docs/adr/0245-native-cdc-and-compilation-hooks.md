@@ -14,6 +14,12 @@ Amends [158. Build speed](0158-build-speed.md)
 
 Amended by [251. NativeAOT publication of cdelta-roslyn](0251-nativeaot-publication-of-cdelta-roslyn.md)
 
+Supersedes [111. One analyzer for the IDE and cdc](0111-one-analyzer-for-the-ide-and-cdc.md)
+
+Supersedes [117. IR as the host boundary](0117-ir-as-the-host-boundary.md)
+
+Amends [112. cdc out of process](0112-cdc-out-of-process.md)
+
 ## Context
 
 CΔ is C with the face of C#, so its compiler is a CΔ program and every extension of the compiler is

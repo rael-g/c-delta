@@ -6,6 +6,8 @@ Date: 2026-12-09
 
 Accepted
 
+Amended by [333. Allocator benchmark](0333-allocator-benchmark.md)
+
 ## Context
 
 `Heap.C()` is a different allocator on each OS: glibc's fragments under threads and keeps memory it

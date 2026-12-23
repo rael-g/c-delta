@@ -6,6 +6,8 @@ Date: 2026-12-04
 
 Accepted
 
+Amended by [254. Conformance modes before a push](0254-conformance-modes-before-a-push.md)
+
 ## Context
 
 The full CI took ten minutes, and run on every commit it slowed the work more than any defect it

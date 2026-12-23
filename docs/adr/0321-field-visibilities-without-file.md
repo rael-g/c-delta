@@ -6,6 +6,8 @@ Date: 2026-12-17
 
 Accepted
 
+Amends [317. Field visibility](0317-field-visibility.md)
+
 ## Context
 
 D317 listed `file` among the visibilities of a field, but `file` applies only to a type, and Roslyn

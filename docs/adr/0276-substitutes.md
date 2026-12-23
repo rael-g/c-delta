@@ -6,6 +6,10 @@ Date: 2026-12-06
 
 Accepted
 
+Amends [187. Scope of M6 to M10](0187-scope-of-m6-to-m10.md)
+
+Amends [189. Tests and assertions](0189-tests-and-assertions.md)
+
 ## Context
 
 Code that tests against interfaces and C tables needs stand-ins that answer and record, and C# gives

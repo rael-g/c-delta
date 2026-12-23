@@ -6,6 +6,12 @@ Date: 2026-11-27
 
 Accepted
 
+Amended by [276. Substitutes](0276-substitutes.md)
+
+Amended by [279. Reflection for substitutes](0279-reflection-for-substitutes.md)
+
+Amended by [283. Testing.TempDir in the first version](0283-testing-tempdir-in-the-first-version.md)
+
 ## Context
 
 Not recorded.

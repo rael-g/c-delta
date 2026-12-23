@@ -8,6 +8,8 @@ Accepted
 
 Amended by [245. Native cdc and compilation hooks](0245-native-cdc-and-compilation-hooks.md)
 
+Amended by [318. Performance arc](0318-performance-arc.md)
+
 ## Context
 
 Not recorded.

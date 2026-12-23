@@ -6,6 +6,8 @@ Date: 2026-11-25
 
 Accepted
 
+Supersedes [33. Removal of user-defined operators](0033-removal-of-user-defined-operators.md)
+
 ## Context
 
 An operator on a user type is visibly an operation on that type, receives nothing but its operands,

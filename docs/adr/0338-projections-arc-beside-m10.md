@@ -6,6 +6,10 @@ Date: 2026-12-23
 
 Accepted
 
+Amends [187. Scope of M6 to M10](0187-scope-of-m6-to-m10.md)
+
+Amends [193. Review in M11](0193-review-in-m11.md)
+
 ## Context
 
 The C# and Zig projections waited for the end of M10, but the engine's C# and Zig code needs them

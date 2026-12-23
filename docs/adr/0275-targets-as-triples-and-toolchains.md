@@ -6,6 +6,8 @@ Date: 2026-12-06
 
 Accepted
 
+Supersedes [124. Target data table](0124-target-data-table.md)
+
 ## Context
 
 The table of targets in the compiler held, per triple, the sizes and rules its layouts need, so a

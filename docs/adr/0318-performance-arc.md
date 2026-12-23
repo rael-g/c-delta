@@ -6,6 +6,12 @@ Date: 2026-12-17
 
 Accepted
 
+Amended by [323. Cost of the pre-push check](0323-cost-of-the-pre-push-check.md)
+
+Amends [158. Build speed](0158-build-speed.md)
+
+Amends [187. Scope of M6 to M10](0187-scope-of-m6-to-m10.md)
+
 ## Context
 
 The arc of build speed covered only how fast `cdc` compiles, while users and contributors also wait

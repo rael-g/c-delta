@@ -6,6 +6,10 @@ Date: 2026-12-22
 
 Accepted
 
+Amends [313. Engine adoption before self-hosting](0313-engine-adoption-before-self-hosting.md)
+
+Amends [330. Private definitions of CMake libraries](0330-private-definitions-of-cmake-libraries.md)
+
 ## Context
 
 D313 has each provider fetch its own tool by hash, and `CDelta.Vcpkg` (vcpkg pinned, its registry by

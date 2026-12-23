@@ -6,6 +6,8 @@ Date: 2026-12-23
 
 Accepted
 
+Amends [295. General allocator](0295-general-allocator.md)
+
 ## Context
 
 D295 accepts `GeneralAllocator` against `Heap.C()` by a benchmark kept in the repository, without

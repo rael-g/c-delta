@@ -6,6 +6,8 @@ Date: 2026-12-16
 
 Accepted
 
+Amends [259. VS Code extension](0259-vs-code-extension.md)
+
 ## Context
 
 The editor support of CΔ was a VS Code extension that only showed diagnostics; running, testing and

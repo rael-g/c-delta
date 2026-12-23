@@ -4,7 +4,7 @@ Date: 2026-11-25
 
 ## Status
 
-Accepted
+Superseded by [275. Targets as triples and toolchains](0275-targets-as-triples-and-toolchains.md)
 
 ## Context
 

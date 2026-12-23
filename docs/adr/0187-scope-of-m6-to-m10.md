@@ -12,6 +12,18 @@ Amends [160. Hot reload and the DOM](0160-hot-reload-and-the-dom.md)
 
 Amended by [193. Review in M11](0193-review-in-m11.md)
 
+Amended by [318. Performance arc](0318-performance-arc.md)
+
+Amended by [338. Projections arc beside M10](0338-projections-arc-beside-m10.md)
+
+Amended by [276. Substitutes](0276-substitutes.md)
+
+Amended by [279. Reflection for substitutes](0279-reflection-for-substitutes.md)
+
+Amended by [283. Testing.TempDir in the first version](0283-testing-tempdir-in-the-first-version.md)
+
+Amended by [313. Engine adoption before self-hosting](0313-engine-adoption-before-self-hosting.md)
+
 ## Context
 
 Not recorded.

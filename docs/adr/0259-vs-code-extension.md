@@ -6,6 +6,8 @@ Date: 2026-12-05
 
 Accepted
 
+Amended by [312. Editor protocols for running, testing and debugging](0312-editor-protocols-for-running-testing-and-debugging.md)
+
 ## Context
 
 VS Code runs extensions only as JavaScript, but `cdc lsp` publishes nothing but diagnostics, so

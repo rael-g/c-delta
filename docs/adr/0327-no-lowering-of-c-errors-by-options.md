@@ -6,6 +6,8 @@ Date: 2026-12-18
 
 Accepted
 
+Amends [324. C# editorconfig sections for csz files](0324-c-editorconfig-sections-for-csz-files.md)
+
 ## Context
 
 D324 has builds read the options of `.editorconfig`, and with them

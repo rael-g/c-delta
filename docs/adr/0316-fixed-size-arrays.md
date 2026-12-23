@@ -6,6 +6,8 @@ Date: 2026-12-17
 
 Accepted
 
+Amends [34. Fixed-size data](0034-fixed-size-data.md)
+
 ## Context
 
 An array inside a struct needed a type of its own per length, `[InlineArray(N)] struct Buf { T _e;

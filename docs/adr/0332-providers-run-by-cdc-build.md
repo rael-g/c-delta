@@ -6,6 +6,8 @@ Date: 2026-12-22
 
 Accepted
 
+Amends [313. Engine adoption before self-hosting](0313-engine-adoption-before-self-hosting.md)
+
 ## Context
 
 D313 is done when an engine builds through `cdc` with no file written by hand, but a provider is a

@@ -6,6 +6,8 @@ Date: 2026-12-16
 
 Accepted
 
+Amends [128. Pointer form of stackalloc](0128-pointer-form-of-stackalloc.md)
+
 ## Context
 
 A scratch buffer, `char buf[32]` in C, took a declared `[InlineArray]` struct, a local of it and a

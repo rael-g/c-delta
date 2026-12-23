@@ -6,6 +6,8 @@ Date: 2026-11-25
 
 Accepted
 
+Amended by [317. Field visibility](0317-field-visibility.md)
+
 ## Context
 
 Not recorded.

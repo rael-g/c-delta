@@ -6,6 +6,12 @@ Date: 2026-12-16
 
 Accepted
 
+Amended by [331. Tool pins of providers](0331-tool-pins-of-providers.md)
+
+Amended by [332. Providers run by cdc build](0332-providers-run-by-cdc-build.md)
+
+Amends [187. Scope of M6 to M10](0187-scope-of-m6-to-m10.md)
+
 ## Context
 
 KernelEngine already uses CΔ, but its build orchestrates the rest outside it: for each target it

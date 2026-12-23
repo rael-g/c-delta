@@ -6,6 +6,8 @@ Date: 2026-12-04
 
 Accepted
 
+Amends [4. No invisible calls to user code](0004-no-invisible-calls-to-user-code.md)
+
 ## Context
 
 Restricting `foreach` to spans turned every walk over a dictionary, a set, a directory or the runes

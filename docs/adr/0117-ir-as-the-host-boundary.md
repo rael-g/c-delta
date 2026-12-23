@@ -4,7 +4,9 @@ Date: 2026-11-25
 
 ## Status
 
-Accepted
+Superseded by [245. Native cdc and compilation hooks](0245-native-cdc-and-compilation-hooks.md)
+
+Amended by [334. Port order starting with the IR](0334-port-order-starting-with-the-ir.md)
 
 ## Context
 

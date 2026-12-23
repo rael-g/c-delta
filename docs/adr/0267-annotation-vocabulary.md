@@ -6,6 +6,10 @@ Date: 2026-12-06
 
 Accepted
 
+Amends [183. Doc comments as text](0183-doc-comments-as-text.md)
+
+Amends [170. Language-neutral annotations](0170-language-neutral-annotations.md)
+
 ## Context
 
 Projections of zlib, sqlite, Vulkan and KernelEngine written by hand in CΔ, without kabic's output,

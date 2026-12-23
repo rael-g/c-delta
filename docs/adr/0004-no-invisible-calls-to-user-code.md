@@ -6,6 +6,8 @@ Date: 2026-11-24
 
 Accepted
 
+Amended by [209. foreach over enumerators](0209-foreach-over-enumerators.md)
+
 ## Context
 
 Not recorded.

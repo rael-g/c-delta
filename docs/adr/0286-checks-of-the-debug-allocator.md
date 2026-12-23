@@ -6,6 +6,8 @@ Date: 2026-12-07
 
 Accepted
 
+Amended by [294. Page mode of the debug allocator](0294-page-mode-of-the-debug-allocator.md)
+
 ## Context
 
 `DebugAllocator` only counted its blocks, while the language promised that it finds double frees and

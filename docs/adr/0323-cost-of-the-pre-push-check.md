@@ -6,6 +6,12 @@ Date: 2026-12-18
 
 Accepted
 
+Amends [318. Performance arc](0318-performance-arc.md)
+
+Amended by [326. Dependency checks by content](0326-dependency-checks-by-content.md)
+
+Amends [254. Conformance modes before a push](0254-conformance-modes-before-a-push.md)
+
 ## Context
 
 The CI level had a budget of three minutes and took eleven: about four hundred conformance cases

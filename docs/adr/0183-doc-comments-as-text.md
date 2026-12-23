@@ -6,6 +6,8 @@ Date: 2026-11-26
 
 Accepted
 
+Amended by [267. Annotation vocabulary](0267-annotation-vocabulary.md)
+
 ## Context
 
 No doc tag is read before the clean room records the vocabulary, since a tag read early would fix a

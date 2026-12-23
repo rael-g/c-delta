@@ -6,6 +6,8 @@ Date: 2026-12-09
 
 Accepted
 
+Amends [286. Checks of the debug allocator](0286-checks-of-the-debug-allocator.md)
+
 ## Context
 
 D286 checked at `Free` and at `Dispose`, so a write after free was found late and a read after free

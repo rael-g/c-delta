@@ -6,6 +6,8 @@ Date: 2026-12-04
 
 Accepted
 
+Amended by [317. Field visibility](0317-field-visibility.md)
+
 ## Context
 
 Fields are public in CΔ (D136), so the state of a type cannot be hidden; the leading `_`, which

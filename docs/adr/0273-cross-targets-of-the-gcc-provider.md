@@ -6,6 +6,8 @@ Date: 2026-12-06
 
 Accepted
 
+Amends [108. Host and cross compilers](0108-host-and-cross-compilers.md)
+
 ## Context
 
 Not recorded.
