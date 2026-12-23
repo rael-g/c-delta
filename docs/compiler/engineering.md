@@ -28,6 +28,11 @@ version of the table; it is idempotent and changes nothing outside the container
 profile file. Ubuntu's `tcc` predates `_Thread_local`, so the script builds `tcc` from source.
 `zig` and the .NET SDK are part of the image; the script only checks their versions.
 
+The Zig that the [Zig projection](projection.md#other-languages) writes, and its end to end suites,
+are for one pinned version of `zig`, 0.16.0, the `ZIG_VERSION` of `.github/workflows/ci.yml`; the
+two change together.
+`zig` stays in the image as a tool of those tests when it is no longer a toolchain (D274).
+
 When a document requires something the container lacks (a compiler, a runtime, an emulator, a
 sysroot), install it: add it to `eng/setup-dev.sh` and to the table above in the same commit,
 never work around its absence by weakening a test or a check. This covers the development

@@ -2,9 +2,14 @@
 
 `CDelta.Projection` analyses the declaration layer of the IR for every projection, and
 `CDelta.Projection.CSharp` writes the CΔ projection of an import with `Project`
-([../language/c-interop.md](../language/c-interop.md#projection)) from those analyses (D268, D269).
-A projection reads declarations, their types and their annotations
-([ir.md](ir.md#annotations)); it never reads a header or a body.
+([../language/c-interop.md](../language/c-interop.md#projection)) from those analyses (D268, D269)
+in every build. `cdc project --lang` writes the C# projection, also from `CDelta.Projection.CSharp`,
+and the Zig projection, from `CDelta.Projection.Zig`, of the same imports to files
+([Other languages](#other-languages)). A projection reads declarations, their types and their
+annotations ([ir.md](ir.md#annotations)); it never reads a header or a body.
+
+Each form below gives its CΔ projection, then its C# and Zig projections. A form whose C# or Zig
+column says "as CΔ" is the CΔ form with the names and types of that language.
 
 ## Analyses
 
@@ -18,15 +23,18 @@ A projection reads declarations, their types and their annotations
 | status types | for each `ann.status`, the members that are successes and those that are errors |
 | names | the projected name of every declaration, member, parameter and field, from the options |
 | refusals | the declarations that are not projected, each with its reason |
+| shim | the declarations a projection for another language reaches only through a C function: `static inline` functions, `static const` arrays (D299) and object-like macros that evaluate to a constant address ([Shim](#shim)) |
 
 A declaration is refused, and its raw import stays, when its projected signature would expose a raw
 pointer other than an owner's `Handle`, when it uses a form this document does not define yet
 (`ann.kept`, `ann.context` with a scope other than `call`, a variadic function), or
 when the options `skip` it or a type its projection names. A refusal is not a diagnostic: it is a
 line of the surface, so a package sees it as a diff. Its reason is one of `variadic`, `skip`,
-`raw pointer`, `duplicate`, `layout`, or the name of the annotation whose form is not defined, such as
-`ann.kept`. Only the declarations the import's `Only` prefixes keep are projected, as for the
-stubs. Annotations that contradict each other are `CD6017` where they are
+`raw pointer`, `duplicate`, `layout`, `foreign` ([Other languages](#other-languages)), or the name
+of the annotation whose form is not defined, such as `ann.kept`. The C# and Zig projections refuse
+what the CΔ projection refuses, and the language column of a form may refuse more; their refusals
+are lines of their [refusal files](#files). Only the declarations the import's `Only` prefixes keep
+are projected, as for the stubs. Annotations that contradict each other are `CD6017` where they are
 read.
 
 ## Output
@@ -41,36 +49,43 @@ Its bodies call the raw import through the full name of the class that carries `
 the generic helpers of `Std.C` where one fits. The projected file is CΔ like any other source:
 it is bound, checked and lowered with the package.
 
+The C# projection declares the same in the namespace `Project` names: `Api` and the types of the
+forms, with bodies over its [raw layer](#the-c-raw-layer) and over helpers it writes in its own
+output, so it needs no package beyond the base class library. The Zig projection is one file whose
+top-level declarations are the constants, the functions with no receiver and the types of the forms,
+over its [raw layer](#the-zig-raw-layer). Both write the `cdelta.Doc` text of a declaration as `///`
+lines; in C# the text is escaped as XML and held in `<summary>`.
+
 ## Forms
 
 ### Types
 
-| Declaration | Projection |
-|---|---|
-| integer constant | `public const` of `Api` with the C value and type |
-| enum | an enum with the same underlying type; a member drops the prefixes, then the words that repeat the enum's C name at its start (`VK_FORMAT_R8_UNORM` of `VkFormat` is `R8Unorm`) |
-| enum with `ann.flags` | the same, with `[Flags]` |
-| owner | `public struct <Name> : IDisposable { public <raw>* Handle; public void Dispose(); }`, so `using` ends it; `Dispose` calls `release` with `Handle`, and `default` for its other parameters, when it is not null and sets it to null; when `release` has a status, the struct also has `Close()`, which returns its `Result`, and `Dispose` discards it; `release` itself is not projected as a method |
-| struct with `ann.owner(value, release)` | the raw struct is used, and the projection adds an extension `Dispose()` that calls the function in `release` with `value` |
-| other struct | `public struct <Name>` of the same layout ([Structs](#structs)), or the CΔ type its `type` option names, read and written in place since the two share their layout |
-| union | the raw declaration is used as it is, or the CΔ type its `type` option names |
+| Declaration | CΔ | C# | Zig |
+|---|---|---|---|
+| integer constant | `public const` of `Api` with the C value and type | as CΔ | `pub const` of the file, of the Zig type of the C type |
+| enum | an enum with the same underlying type; a member drops the prefixes, then the words that repeat the enum's C name at its start (`VK_FORMAT_R8_UNORM` of `VkFormat` is `R8Unorm`) | as CΔ | a non-exhaustive `enum(c_int)`, or of the Zig integer of another underlying type, ending in `_`, so a value no member names is still a value of the enum; members by the same rule (`r8_unorm`) |
+| enum with `ann.flags` | the same, with `[Flags]` | as CΔ | `packed struct(uN)`, `N` the bits of the underlying type: a `bool` field per member of one bit, at that bit, and a padding field `_` of the bits no member names, zero by default; a member of no bit or of several bits is a `pub const` of the struct |
+| owner | `public struct <Name> : IDisposable { public <raw>* Handle; public void Dispose(); }`, so `using` ends it; `Dispose` calls `release` with `Handle`, and `default` for its other parameters, when it is not null and sets it to null; when `release` has a status, the struct also has `Close()`, which returns its `Result`, and `Dispose` discards it; `release` itself is not projected as a method | the same struct; `Close()` throws as [Status](#status) says and returns nothing | `extern struct { handle: *raw.<Raw> }` with `deinit(self: *<Name>)`, which calls `release` with `handle`, and the zero value for its other parameters, then sets `self.*` to `undefined`; when `release` has a status, also `close(self: *<Name>)`, which returns its `<Name>Error!void` as [Status](#status) says, and `deinit` discards it |
+| struct with `ann.owner(value, release)` | the raw struct is used, and the projection adds an extension `Dispose()` that calls the function in `release` with `value` | as CΔ | the raw struct is used, and the projection adds `deinit(value: *raw.<Raw>)` to the file, which calls the function in `release` with `value` |
+| other struct | `public struct <Name>` of the same layout ([Structs](#structs)), or the CΔ type its `type` option names, read and written in place since the two share their layout | as CΔ, or the C# type the `type` option names | `extern struct` of the same layout ([Structs](#structs)), or the Zig type the `type` option names |
+| union | the raw declaration is used as it is, or the CΔ type its `type` option names | as CΔ, with the C# type | as CΔ, with the Zig type |
 
-An owner struct is the only place a raw pointer is public, as `Handle`, so code can still reach the
-raw import with it.
+An owner struct is the only place a raw pointer is public, as `Handle` in CΔ and C# and `handle` in
+Zig, so code can still reach the raw import with it.
 
 ### Structs
 
 A struct that is not an owner or a table is projected as a struct of its layout, whose name follows
 [Names](#names) and whose fields take the members' style:
 
-| Field | Projection |
-|---|---|
-| one whose projected type has the C field's layout: an enum, `ann.enum`, `ann.flags`, `ann.text` (a `CString`), an owner, a table's interface value, a projected struct, a fixed array of these | a public field of that type |
-| `ann.sequence(count)` and its count | private, read with a method named after the pointer field that returns `Span<T>`, or `ReadOnlySpan<T>` for a `const` pointee, and written with `With<Field>(span)`, which returns a copy with both set, the length through a checked conversion |
-| `ann.bool` | private, read with a method named after the field that returns `bool`, and written with `With<Field>(bool)`, which returns a copy |
-| `ann.hidden` | private |
-| a function pointer | a public field of its function pointer type, named `<Name>Slot` when the struct also has a method of that name, or as [Structs with function pointers](#structs-with-function-pointers) says |
-| a pointer with no other form | none: the struct is refused as `raw pointer`, and its raw declaration is used where it appears |
+| Field | CΔ | C# | Zig |
+|---|---|---|---|
+| one whose projected type has the C field's layout: an enum, `ann.enum`, `ann.flags`, `ann.text` (a `CString`), an owner, a table's interface value, a projected struct, a fixed array of these | a public field of that type | as CΔ; an `ann.text` field is private, read with a method named after the field that returns `string`, or `string?` when `ann.optional`, and is written only through the raw struct | as CΔ; an `ann.text` field is `[*:0]const u8`, or `?[*:0]const u8` when `ann.optional`, and a table's value is its [Zig value](#tables) |
+| `ann.sequence(count)` and its count | private, read with a method named after the pointer field that returns `Span<T>`, or `ReadOnlySpan<T>` for a `const` pointee, and written with `With<Field>(span)`, which returns a copy with both set, the length through a checked conversion | as CΔ | the fields of their raw types, read with a method named after the pointer field that returns `[]T`, or `[]const T` for a `const` pointee, and written with `with<Field>(slice)`, which returns a copy with both set, the length through a checked conversion |
+| `ann.bool` | private, read with a method named after the field that returns `bool`, and written with `With<Field>(bool)`, which returns a copy | as CΔ | the field of its raw type, read with a method named after the field that returns `bool`, and written with `with<Field>(bool)`, which returns a copy |
+| `ann.hidden` | private | as CΔ | the field of its raw type, which Zig cannot hide |
+| a function pointer | a public field of its function pointer type, named `<Name>Slot` when the struct also has a method of that name, or as [Structs with function pointers](#structs-with-function-pointers) says | as CΔ, of its `delegate* unmanaged[Cdecl]` type | as CΔ, of its `*const fn (...) callconv(.c) R` type, optional unless `ann.required` |
+| a pointer with no other form | none: the struct is refused as `raw pointer`, and its raw declaration is used where it appears | as CΔ | as CΔ |
 
 A struct with a bit-field, a flexible array member or a layout other than the target's default is
 refused as `layout`, and so is one with a field of a struct refused for any reason; its raw
@@ -112,6 +127,12 @@ var desc = new NodeTypeDesc { Name = "paddle" }
 public static Result<long, StreamError> Seek(this ref Stream stream, long offset, Whence whence);
 ```
 
+In C#, the extension methods are the same, and `With<Context>` takes a `<Name>Base`, the class of
+[Tables](#tables) for the interface, whose `GCHandle` is the context. In Zig, they are methods of
+the struct taking `self: *<Name>`, and `with<Context>(comptime T: type, value: *T)` returns a copy
+with every slot set to a trampoline of the method of `T` of the slot's name, a slot `T` has no
+method for null, and the context field set to `value`.
+
 ### Status
 
 A status type is the enum named by `type`, or, when `type` is a string, the integer constants that
@@ -125,37 +146,42 @@ when that does not fit, the smallest non-negative value no member of the status 
 is matched, so a member with bits outside `mask` is not a member of the status type, of its enum or
 of its error enum; it stays a constant of `Api`.
 
-| Return | Projection |
-|---|---|
-| a status with one success and no `ann.out` parameter | `Result<Void, <Name>Error>` |
-| a status with one success and one `ann.out` parameter | `Result<T, <Name>Error>`, `T` the parameter's projected type; the parameter leaves the signature; an owned value the call wrote though it failed, as `ann.out(when: always)` allows, is released before the error returns |
-| a status with several successes | `Result<<Status>, <Name>Error>`, the success that was returned |
-| `ann.owned` pointer | the owner struct; `T?` when it is also `ann.optional` |
-| `ann.text` pointer | a `string` over the bytes up to the NUL, or of the length of its sequence, not validated (`string` is UTF-8 by convention); null gives `""`, or `null` as `string?` when `ann.optional` |
-| `ann.bool`, `ann.enum(type)`, `ann.flags(type)` | `bool`, that enum, that enum |
-| `ann.typed` | `ref T`, the function generic over `T : unmanaged`; with `ann.optional`, a null pointer is `Unsafe.NullRef<T>()` |
-| other | the raw type, or a refusal when it is a pointer |
+In C#, a call that fails throws `<Name>Exception`, a `public sealed class` deriving from `Exception`
+whose `Error` property holds the `<Name>Error` and whose message is the name of that member. In
+Zig, the errors are the error set `<Name>Error`, of the same members and `Unknown`; the integer the
+call returned stays reachable through the raw layer, and the error set has no member for it.
+
+| Return | CΔ | C# | Zig |
+|---|---|---|---|
+| a status with one success and no `ann.out` parameter | `Result<Void, <Name>Error>` | `void` | `<Name>Error!void` |
+| a status with one success and one `ann.out` parameter | `Result<T, <Name>Error>`, `T` the parameter's projected type; the parameter leaves the signature; an owned value the call wrote though it failed, as `ann.out(when: always)` allows, is released before the error returns | `T`, the rest as CΔ, released before the exception is thrown | `<Name>Error!T`, the rest as CΔ |
+| a status with several successes | `Result<<Status>, <Name>Error>`, the success that was returned | `<Status>` | `<Name>Error!<Status>` |
+| `ann.owned` pointer | the owner struct; `T?` when it is also `ann.optional` | as CΔ | the owner struct; `?T` when it is also `ann.optional` |
+| `ann.text` pointer | a `string` over the bytes up to the NUL, or of the length of its sequence, not validated (`string` is UTF-8 by convention); null gives `""`, or `null` as `string?` when `ann.optional` | a `string` decoded from UTF-8, invalid sequences replaced; null gives `""`, or `null` as `string?` when `ann.optional` | `[:0]const u8` over the bytes up to the NUL, or `[]const u8` of the length of its sequence; null gives `""`, or `null` as `?[:0]const u8` when `ann.optional` |
+| `ann.bool`, `ann.enum(type)`, `ann.flags(type)` | `bool`, that enum, that enum | as CΔ | `bool`, that enum, that packed struct |
+| `ann.typed` | `ref T`, the function generic over `T : unmanaged`; with `ann.optional`, a null pointer is `Unsafe.NullRef<T>()` | as CΔ | `*T`, the function taking `comptime T: type` first; `?*T` with `ann.optional` |
+| other | the raw type, or a refusal when it is a pointer | as CΔ | as CΔ |
 
 ### Parameters
 
-| Parameter | Projection |
-|---|---|
-| the receiver | `this` of the owner struct's method; with `ann.consumes`, the method also sets `Handle` to null |
-| `ann.out` | `out T`, assigned `default` when the call fails; an owned one is the owner struct |
-| `ann.inout` | `ref T` |
-| `ann.sequence(count)` | one `Span<T>`, or `ReadOnlySpan<T>` for a `const` pointee, and `count` leaves the signature; the length passes through a checked conversion |
-| `ann.sequence(count, written)` or a `count` that is `ann.inout` | the span, and the method returns the part produced, in its `Result` when it has a status |
-| `ann.text` with a sequence | `string`, its bytes and length passed |
-| `ann.text(depth: 1)` with a sequence | `Span<CString>`, or `ReadOnlySpan<CString>` for a `const` pointee, since a `CString` has the layout of a `char` pointer |
-| `ann.text` alone | `CString`; a constant `string` converts to it, a run-time one through `ToCString` ([../std.md](../std.md#stdc)) |
-| `ann.optional` owner or text | `T?`, null passed when absent |
-| `ann.bool`, `ann.enum(type)`, `ann.flags(type)` | `bool`, that enum, that enum |
-| `ann.default(value)` | the same type with the default argument `value`; followed by a projected parameter without one, `CD6022` on the annotation |
-| a function pointer with `ann.context(scope: call)` on another parameter | a delegate parameter; the projection passes a static trampoline as the callback and the delegate's address, on the caller's frame, as the context; the context parameter leaves the signature |
-| a struct whose type has `ann.tag(value)`, by `const` pointer | `in T`; the projection passes a copy whose `tag` field, the one named by the struct's own `ann.chain`, holds `value`; without `ann.chain` the declaration is refused as `ann.tag` |
-| a struct that is not an owner, a table, a text or a sequence, by `const` pointer, with no `ann.optional` and no `ann.kept` | `in T`, its address passed, never null |
-| `ann.typed` | `ref T`, or `in T` for a `const` pointer, the function generic over `T : unmanaged`, the address passed |
-| `ann.default(value)` on a parameter that has no projection | none: the parameter leaves the signature and the call passes `value` |
+| Parameter | CΔ | C# | Zig |
+|---|---|---|---|
+| the receiver | `this` of the owner struct's method; with `ann.consumes`, the method also sets `Handle` to null | as CΔ | `self: <Name>` of the owner struct's method; with `ann.consumes`, `self: *<Name>`, and the method sets `self.*` to `undefined` |
+| `ann.out` | `out T`, assigned `default` when the call fails; an owned one is the owner struct | as CΔ | `*T`, the C pointer to it passed; an owned one is the owner struct |
+| `ann.inout` | `ref T` | as CΔ | `*T` |
+| `ann.sequence(count)` | one `Span<T>`, or `ReadOnlySpan<T>` for a `const` pointee, and `count` leaves the signature; the length passes through a checked conversion | as CΔ | one `[]T`, or `[]const T` for a `const` pointee, the rest as CΔ |
+| `ann.sequence(count, written)` or a `count` that is `ann.inout` | the span, and the method returns the part produced, in its `Result` when it has a status | the span, and the method returns the part produced | the slice, and the function returns the part produced, in its error union when it has a status |
+| `ann.text` with a sequence | `string`, its bytes and length passed | `string`, encoded to UTF-8 without a NUL, its bytes and length passed | `[]const u8`, its bytes and length passed |
+| `ann.text(depth: 1)` with a sequence | `Span<CString>`, or `ReadOnlySpan<CString>` for a `const` pointee, since a `CString` has the layout of a `char` pointer | `ReadOnlySpan<string>` for a `const` pointee, each encoded as `ann.text` alone and their pointers passed in a buffer of the same kind; refused as `ann.text` otherwise | `[][*:0]const u8`, or `[]const [*:0]const u8` for a `const` pointee |
+| `ann.text` alone | `CString`; a constant `string` converts to it, a run-time one through `ToCString` ([../std.md](../std.md#stdc)) | `string`, encoded to UTF-8 with a NUL on the stack when it is short, else in a buffer of `ArrayPool<byte>.Shared` returned after the call | `[:0]const u8` |
+| `ann.optional` owner or text | `T?`, null passed when absent | as CΔ | `?T`, null passed when absent |
+| `ann.bool`, `ann.enum(type)`, `ann.flags(type)` | `bool`, that enum, that enum | as CΔ | `bool`, that enum, that packed struct |
+| `ann.default(value)` | the same type with the default argument `value`; followed by a projected parameter without one, `CD6022` on the annotation | as CΔ | the same type; Zig has no default argument, so the parameter stays |
+| a function pointer with `ann.context(scope: call)` on another parameter | a delegate parameter; the projection passes a static trampoline as the callback and the delegate's address, on the caller's frame, as the context; the context parameter leaves the signature | a delegate parameter; the projection passes an `[UnmanagedCallersOnly]` trampoline as the callback and a `GCHandle` of the delegate, freed when the call returns, as the context; the context parameter leaves the signature | `context: anytype` in the place of the context parameter and `comptime <callback>: fn (@TypeOf(context), ...) R` in the place of the function pointer; the projection passes a `callconv(.c)` trampoline made at compile time for that function and `context` as the context |
+| a struct whose type has `ann.tag(value)`, by `const` pointer | `in T`; the projection passes a copy whose `tag` field, the one named by the struct's own `ann.chain`, holds `value`; without `ann.chain` the declaration is refused as `ann.tag` | as CΔ | `*const T`, the rest as CΔ |
+| a struct that is not an owner, a table, a text or a sequence, by `const` pointer, with no `ann.optional` and no `ann.kept` | `in T`, its address passed, never null | as CΔ | `*const T` |
+| `ann.typed` | `ref T`, or `in T` for a `const` pointer, the function generic over `T : unmanaged`, the address passed | as CΔ | `*T`, or `*const T` for a `const` pointer, the function taking `comptime T: type` first |
+| `ann.default(value)` on a parameter that has no projection | none: the parameter leaves the signature and the call passes `value` | as CΔ | as CΔ |
 
 The delegate of a callback is `public delegate R <Name>(...)`, named after the callback's typedef,
 or `<Function><Parameter>` when it has none, with its parameters projected by the same table and
@@ -167,6 +193,15 @@ call. A parameter of a callback with `ann.text` and no sequence is a `string` ov
 the NUL, valid during the call, or `string?` when `ann.optional`. A function pointer with no
 `ann.context`, or a callback with a parameter or return that would
 project to a raw pointer, is refused as `raw pointer`.
+
+In C#, the delegate is the same, a text parameter of a callback is a `string` decoded for the call,
+and `ann.text(depth: 1)` with a sequence is a `string?[]` decoded for the call. An exception thrown
+by the delegate is caught by the trampoline, which returns what `ann.stop` asks for to stop, or the
+zero value of the return, and the projection rethrows it, with its stack trace, after the C call
+returns. In Zig, the callback is the comptime function of the Parameters table, whose parameters
+follow the same rules: a text parameter is `[:0]const u8`, or `?[:0]const u8` when `ann.optional`,
+`ann.text(depth: 1)` with a sequence `[]const ?[*:0]const u8`, and a struct pointer `*T` or
+`*const T`; with `ann.stop(when)` it returns `bool`, `true` to continue.
 
 ### Tables
 
@@ -244,6 +279,34 @@ A slot with `ann.optional` is a method with a default body, which returns `defau
 with `size`, when the slot ends past the size the table holds. An optional slot an implementing
 struct does not implement is null.
 
+A table the CΔ projection refuses, or projects with no `Of`, is refused in C# and Zig, or projected
+there with no implementation, alike.
+
+In C#, the interface is the same, without `[CTable]`, and two classes implement it.
+`public sealed class <Name>Table` wraps a value C filled, holding what the form holds, and its
+methods call the slots. `public abstract class <Name>Base : I<Name>, IDisposable`, whose methods are
+abstract, or virtual with the default body for an `ann.optional` slot, is the class a C#
+implementation derives from: its constructor allocates with `NativeMemory` what C sees of the form,
+a copy of the table with a slot per method that the type overrides or that is not optional, and
+takes a `GCHandle` of the object, placed where the form finds its object: after the table for
+`self` and `context field`, as the context for `context`, and after the pointer to the table for
+`object`; `Dispose` frees both, and the value must not be used by C after it. Wherever C holds a
+value of the table the projection holds `I<Name>`: a `<Name>Table` passes the value it wraps and a
+`<Name>Base` its own, another implementation is an `ArgumentException`, and a value C returns is a
+`<Name>Table`. An exception thrown by a method that C calls is handled as for a callback, rethrown
+when the projected call in progress on the thread returns; with no such call, the process ends with
+`Environment.FailFast`.
+
+In Zig, a table is `pub const <Name> = struct { ptr: *anyopaque, vtable: *const raw.<Table> }`, with
+a method per slot that calls it, `ptr` being what the slot receives to find its object: the table
+itself for `self` and `context field`, the context for `context`, and the object for `object`.
+`implement(comptime T: type) *const raw.<Table>` gives a table built at compile time of trampolines
+of the methods of `T` named as the slots, a slot `T` has no method for null, with `size` written.
+For `context`, `.{ .ptr = value, .vtable = <Name>.implement(T) }` is the value of a `*T`; for
+`self` and `context field`, `T` is an `extern struct` whose first field holds a copy of that table,
+the context field set to its address; for `object`, `T` is an `extern struct` whose first field
+points to it. Calling a method whose optional slot is null returns the zero value of its return.
+
 ### Enumerations
 
 A function with `ann.enumerate(count, items, incomplete)` gives two members: `<Name>Count(...)`,
@@ -252,12 +315,23 @@ calls it with room and returns the part filled, in its `Result` when it has a st
 counts as a success there only, so the status lists the other successes. Nothing is allocated: the
 caller owns the span.
 
+In C#, the pair is the same, and the second returns the `Span<T>` filled or throws. In Zig, it is
+`<name>Count(...)` and `<name>(..., items: []T)`, which returns the `[]T` filled, in its error union
+when it has a status.
+
 ### Names
 
 Methods and functions take the C name without the prefixes in the `functions` style; members of a
 receiver keep it as it is, so `sqlite3_close` on `Database` is `Close`, and the name is not
 shortened by the owner's. Two members that would have
 one name and one signature are a refusal of the second, in key order.
+
+C# names follow the same rules, with the `case` options of
+[../language/c-interop.md](../language/c-interop.md#projection). Zig names do not take `case`:
+types and the members of an error set are in the `pascal` style, functions and methods in `camel`,
+and fields, parameters, constants and enum members in `snake`, words joined by `_` in lower case.
+A Zig name that is a keyword or a primitive type is written as `@"name"`. Two members that would
+have one name in Zig are refused there as `duplicate`, since Zig has no overloads.
 
 ## Surface
 
@@ -279,3 +353,94 @@ struct Database
 skip sqlite3_mprintf: variadic
 skip sqlite3_prepare_v2: raw pointer
 ```
+
+## Other languages
+
+```bash
+cdc project [project] --lang csharp --out bindings/csharp [--target x86_64-windows-gnu]
+cdc project [project] --lang zig --out bindings/zig
+cdc project [project] --lang zig --out bindings/zig --check
+```
+
+`cdc project --lang` projects every import of the project that has `Project` set into the language
+`csharp` or `zig`, and writes the files of each into the directory `--out` names. It reads the same
+annotations and options as the build, and the options of
+`<Namespace>.<lang>.projection` beside them
+([../language/c-interop.md](../language/c-interop.md#projection)). It writes no project file, no
+package and no build script: building the files is the consumer's. The CΔ projection is not
+written by `cdc project`, since the build makes it (D268); it is checked by its surface.
+
+### Files
+
+| Language | Files of an import |
+|---|---|
+| C# | `<Namespace>.cs`, the projection; `<Namespace>.Raw.cs`, its raw layer; `<Namespace>.csharp.refusals` |
+| Zig | `<namespace>.zig`, the projection; `<namespace>.raw.zig`, its raw layer; `<Namespace>.zig.refusals` |
+| both | `<Namespace>.shim.c`, when the [shim](#shim) of the import has a declaration |
+
+`<namespace>` is the namespace in the `snake` style. A refusal file has a line
+`skip <key>: <reason>` per refusal of that language, sorted by key, and is written when it is empty.
+
+The directory also holds `.cdelta-project`, the index of what `cdc project` wrote there: one line
+per file, its path relative to the directory, sorted. A file of the previous index that the run does
+not write is removed, and a file the index does not list is never touched, so the directory may hold
+other files.
+
+`--check` writes nothing. It fails, printing each reason, when a file the run would write differs
+from the one in the directory, when a file of the directory's index is one the run would not write,
+or when a declaration of an import is neither projected nor on a line of its refusal file. The bare
+`cdc project --check` compares surfaces, as [Surface](#surface) says.
+
+### Targets
+
+The files are written for `--target`, a triple of
+[../language/modules-build.md](../language/modules-build.md#targets) or `native`, the default. A
+declaration whose projection is spelled differently for another tier 1 target of the same pointer
+size is refused as `layout`, so the files for one of them serve all of them.
+
+### References
+
+A reference to a type of another namespace that the same run projects is written with that type's
+full name. Any other reference to a declaration outside the import, such as a type of an import
+the project does not project, is refused as `foreign`.
+
+The C# files declare their types with the accessibility of the class that carries `[Import]`. The
+declarations of a Zig raw layer are `pub`, so the projection reaches them, and the projection
+declares `pub const raw = @import("<namespace>.raw.zig")` when that class is public, and the same
+without `pub` otherwise.
+
+### Shim
+
+The shim analysis of `CDelta.Projection` lists the declarations that a language calling C through
+symbols cannot reach: `static inline` functions, `static const` arrays and object-like macros that
+evaluate to a constant address. When it lists any, the Driver has `Backend.C` write
+`<Namespace>.shim.c`: the `#include` lines and defines of the import, then for each of them a
+function with external linkage named `cdelta_shim_<name>`, which calls the `static inline` function
+with its parameters, or returns the address of the array or the value of the macro. The C# and Zig
+raw layers call these functions in their place. A `[CMacro]` declared by hand is not projected.
+Building the shim, and linking it, is the consumer's.
+
+### The C# raw layer
+
+`<Namespace>.Raw.cs` holds the import as the stubs do, written from the IR: the class that carries
+`[Import]`, with its name and namespace, holding the declarations with their C names. The file
+starts with `[assembly: DisableRuntimeMarshalling]`, and every signature is blittable:
+
+| C | Raw C# |
+|---|---|
+| a function | `[LibraryImport(library)]` of a `static partial` method, `library` the `library` option of `<Namespace>.csharp.projection`; a function of the shim from `<Namespace>.shim`, with `EntryPoint` its name in the shim |
+| `long`, `unsigned long` | `CLong`, `CULong` |
+| `intptr_t`, `uintptr_t`, `ptrdiff_t`, `size_t` | `nint`, `nuint`, `nint`, `nuint` |
+| a fixed array field | a field of a struct with `[InlineArray(n)]` of the element, named `<Field>Buffer` and nested in the struct |
+| a function pointer | `delegate* unmanaged[Cdecl]<...>` |
+| a bit-field | a property that reads and writes its bits of the storage unit, which is a private field |
+| a `static const` array | a `ReadOnlySpan<T>` property over the address the shim returns, of the array's length |
+
+### The Zig raw layer
+
+`<namespace>.raw.zig` holds the import written from the IR, never through `@cImport`: a
+`pub extern fn` per function, with C names and the Zig types of the C types (`c_int`, `c_long`,
+`usize` for `size_t`), an `extern struct` or `extern union` per struct or union, a `pub const`
+per constant, and the functions of the shim as `pub extern fn` under their shim names, with a
+`pub const` of the C name for each.
+A struct with a bit-field is refused as `layout`, and so is every declaration that uses it.

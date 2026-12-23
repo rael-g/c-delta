@@ -769,6 +769,10 @@ already says a pointer is read only, and an attribute the source language has, s
 | `ann.typed` | `void` pointer return or parameter | the pointee is one value of a type the caller chose, not the declaration | a generic method over the value's type |
 | `ann.hidden` | field | state of the implementation that the caller never reads | a private field |
 
+The column "In C#" is the check of D170 that admitted each fact to the vocabulary, a meaning the
+fact has in C#; it is not the C# projection, whose forms are those of
+[projection.md](projection.md#forms).
+
 An annotation on a C typedef, from a tag in its doc comment or a manifest line keyed by it, holds
 for every parameter, field and return of that typedef where the annotation applies, and is skipped
 where it does not; the typedef name is kept as `c.typedef`. One line gives `VkBool32` `ann.bool`,

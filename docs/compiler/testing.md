@@ -88,6 +88,8 @@ check on every real build.
 | `export-lib` | a CΔ static and shared library used by a C program through the generated header |
 | `zlib`, `sqlite` | importing real headers, linking real libraries, round trips of data |
 | `vulkan-headers` | importing a large header (types, enums, function pointers) without running it |
+| `projection-probe`, `zlib-projection`, `sqlite-projection`, `vulkan-headers-projection` | the CΔ projection of each library, by its program and its committed surface ([Projection suites](#projection-suites)) |
+| `<suite>-projection-csharp`, `<suite>-projection-zig` | the C# and Zig projections of the same library, `<suite>` being `probe`, `zlib`, `sqlite` or `vulkan` ([Projection suites](#projection-suites)) |
 | `cross` | building `hello` for every tier 1 and 2 target from one host |
 | `sdk` | `dotnet build`, `dotnet run`, `dotnet test`, a Release build, a rejected source and a design-time build on a sample project |
 | `sdk-tool` | the .NET tool `CDelta.Cli` installed from the local feed builds a file |
@@ -106,6 +108,25 @@ the cases lasts as long as its longest case.
 
 The C libraries come from the system or from the cases' own `native/` directories, as in kabic's
 end to end tests.
+
+### Projection suites
+
+`tests/e2e/projection-probe` is a small C library, built by the test from its `native/` directory,
+whose header holds a case of every form of [projection.md](projection.md#forms), with its `.ann`,
+its `.projection` files and a CΔ program over its projection, as the CΔ suites of zlib, sqlite and
+Vulkan have. A CΔ suite passes when its program builds and passes its checks and
+`cdc project --check` passes.
+
+Each library also has a C# suite, `<suite>-projection-csharp`, and a Zig suite,
+`<suite>-projection-zig`, over the same annotations and options: they run `cdc project --lang` on
+the project of the CΔ suite, whose directory also holds the `<Namespace>.csharp.projection` and
+`<Namespace>.zig.projection` files, into a directory of the test, then build the shim when there is
+one. The C# suite is a program that `dotnet run` builds with the files and that asserts the results
+of its calls; the Zig suite is a file of tests that `zig test` runs with them. Each suite also runs
+`cdc project --lang` with `--check` and `--target x86_64-windows-gnu` over the files it wrote for
+`x86_64-linux-gnu`, so the files of Linux and Windows are the same. The Vulkan suites run nothing
+that needs a device: their checks call the loader alone, for the instance version and the
+enumeration of instance extensions.
 
 ## Commands
 
