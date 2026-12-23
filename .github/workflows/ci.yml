@@ -3,7 +3,9 @@ name: ci
 on:
   push:
     branches: ["**"]
+    paths-ignore: ["docs/**"]
   pull_request:
+    paths-ignore: ["docs/**"]
   workflow_dispatch:
   workflow_call:
     inputs:
@@ -13,6 +15,10 @@ on:
 
 permissions:
   contents: read
+
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
 
 env:
   ZIG_VERSION: 0.16.0
