@@ -1,0 +1,715 @@
+using Std;
+
+namespace CDelta.Ir;
+
+internal unsafe struct BodyParser
+{
+    private const string BlockPrefix = "bb";
+
+    private ParseState* _state;
+    private FunctionBuilder _f;
+
+    public BodyParser(IAllocator allocator, ParseState* state)
+    {
+        _state = state;
+        _f = new FunctionBuilder(new Body(allocator));
+    }
+
+    public Result<Body, IrError> Run(
+        ref Module module,
+        ref TypeParser types,
+        ReadOnlySpan<string> lines,
+        int start,
+        int end)
+    {
+        int blockCount = 0;
+        for (int i = start; i < end; i++)
+        {
+            if (IsBlockLabel(lines[i]))
+            {
+                blockCount++;
+            }
+        }
+
+        for (int i = start; i < end; i++)
+        {
+            if (lines[i].TrimStart().StartsWith("local "))
+            {
+                ParseLocal(ref module, ref types, lines[i], i).Try();
+            }
+        }
+
+        for (int i = 0; i < blockCount; i++)
+        {
+            _ = _f.NewBlock();
+        }
+
+        int block = -1;
+        for (int i = start; i < end; i++)
+        {
+            string line = lines[i];
+            if (line.TrimStart().StartsWith("local ") || line.Trim().Bytes.Length == 0)
+            {
+                continue;
+            }
+
+            if (IsBlockLabel(line))
+            {
+                block++;
+                _f.SetBlock(new BlockId(block));
+                continue;
+            }
+
+            var cursor = new IrCursor(module.Allocator, _state, line, i + 1);
+            if (block < 0)
+            {
+                return cursor.Fail("an instruction before the first block");
+            }
+
+            ParseInstruction(ref module, ref types, ref cursor).Try();
+        }
+
+        return _f.Body;
+    }
+
+    private static bool IsBlockLabel(string line) =>
+        line.StartsWith(BlockPrefix) && line.TrimEnd().EndsWith(":");
+
+    private Result<Void, IrError> ParseLocal(
+        ref Module module,
+        ref TypeParser types,
+        string line,
+        int index)
+    {
+        var cursor = new IrCursor(module.Allocator, _state, line, index + 1);
+        cursor.ExpectWord("local").Try();
+        cursor.ExpectText("%").Try();
+        cursor.ReadInt().Try();
+        string? name = null;
+        if (cursor.Peek() != (byte)':')
+        {
+            name = cursor.ReadWord().Try();
+        }
+
+        cursor.ExpectText(":").Try();
+        TypeId type = types.ParseType(ref module, ref cursor).Try();
+        string word = cursor.ReadWord().Try();
+        SourceSpan span = SourceSpan.None;
+        if (cursor.Peek() == (byte)'@')
+        {
+            span = SpanParser.Parse(ref cursor).Try();
+        }
+
+        LocalKind kind = word == "param"
+            ? LocalKind.Param
+            : word == "user" ? LocalKind.User : LocalKind.Temp;
+        _ = _f.NewLocal(ref module, name, type, kind, span);
+        return default;
+    }
+
+    private Result<Void, IrError> ParseInstruction(
+        ref Module module,
+        ref TypeParser types,
+        ref IrCursor cursor)
+    {
+        string word = cursor.PeekWord();
+        byte first = cursor.Peek();
+        if (first == (byte)'%' || first == (byte)'(' || word == "global")
+        {
+            PlaceId place = ParsePlace(ref module, ref types, ref cursor).Try();
+            cursor.ExpectText("=").Try();
+            RvalueId value = ParseRvalue(ref module, ref types, ref cursor).Try();
+            _f.Assign(place, value, SpanParser.Parse(ref cursor).Try());
+            return default;
+        }
+
+        switch (word)
+        {
+            case "call":
+                cursor.ExpectWord("call").Try();
+                RvalueId call = ParseCall(ref module, ref types, ref cursor).Try();
+                _f.CallStatement(call, SpanParser.Parse(ref cursor).Try());
+                return default;
+            case "intrinsic":
+                RvalueId intrinsic = ParseRvalue(ref module, ref types, ref cursor).Try();
+                _f.IntrinsicStatement(intrinsic, SpanParser.Parse(ref cursor).Try());
+                return default;
+            case "check":
+                return ParseCheck(ref module, ref types, ref cursor);
+            case "fill.undef":
+                _ = cursor.ReadWord().Try();
+                PlaceId filled = ParsePlace(ref module, ref types, ref cursor).Try();
+                _f.FillUndef(filled, SpanParser.Parse(ref cursor).Try());
+                return default;
+            case "trace.push":
+                _ = cursor.ReadWord().Try();
+                _f.TracePush(SpanParser.Parse(ref cursor).Try());
+                return default;
+            case "trace.save":
+            case "trace.restore":
+            case "live":
+            case "dead":
+                return ParseLocalStatement(ref cursor, word);
+            default:
+                return ParseTerminator(ref module, ref types, ref cursor, word);
+        }
+    }
+
+    private Result<Void, IrError> ParseCheck(
+        ref Module module,
+        ref TypeParser types,
+        ref IrCursor cursor)
+    {
+        cursor.ExpectWord("check").Try();
+        string word = cursor.ReadWord().Try();
+        if (!(IrNames.ParseCheck(word) is { } kind))
+        {
+            return cursor.Fail("unknown check");
+        }
+
+        OperandId condition = ParseOperand(ref module, ref types, ref cursor).Try();
+        string message = cursor.ReadString().Try();
+        _f.Check(ref module, kind, condition, message, SpanParser.Parse(ref cursor).Try());
+        return default;
+    }
+
+    private Result<Void, IrError> ParseLocalStatement(ref IrCursor cursor, string word)
+    {
+        _ = cursor.ReadWord().Try();
+        cursor.ExpectText("%").Try();
+        var local = new LocalId(cursor.ReadInt().Try());
+        SourceSpan span = SpanParser.Parse(ref cursor).Try();
+        switch (word)
+        {
+            case "trace.save":
+                _f.TraceSave(local, span);
+                break;
+            case "trace.restore":
+                _f.TraceRestore(local, span);
+                break;
+            case "live":
+                _f.Live(local, span);
+                break;
+            default:
+                _f.Dead(local, span);
+                break;
+        }
+
+        return default;
+    }
+
+    private Result<Void, IrError> ParseTerminator(
+        ref Module module,
+        ref TypeParser types,
+        ref IrCursor cursor,
+        string word)
+    {
+        _ = cursor.ReadWord().Try();
+        switch (word)
+        {
+            case "goto":
+                BlockId target = ParseBlock(ref cursor).Try();
+                _f.Goto(target, SpanParser.Parse(ref cursor).Try());
+                return default;
+            case "branch":
+                OperandId condition = ParseOperand(ref module, ref types, ref cursor).Try();
+                cursor.ExpectText("?").Try();
+                BlockId then = ParseBlock(ref cursor).Try();
+                cursor.ExpectText(":").Try();
+                BlockId otherwise = ParseBlock(ref cursor).Try();
+                _f.Branch(condition, then, otherwise, SpanParser.Parse(ref cursor).Try());
+                return default;
+            case "switch":
+                return ParseSwitch(ref module, ref types, ref cursor);
+            case "return":
+                OperandId result = OperandId.None;
+                if (cursor.Peek() != (byte)'@')
+                {
+                    result = ParseOperand(ref module, ref types, ref cursor).Try();
+                }
+
+                _f.Return(result, SpanParser.Parse(ref cursor).Try());
+                return default;
+            case "unreachable":
+                string mode = cursor.ReadWord().Try();
+                UnreachableMode parsed = mode == "trap"
+                    ? UnreachableMode.Trap
+                    : mode == "assume" ? UnreachableMode.Assume : UnreachableMode.Default;
+                _f.Unreachable(parsed, SpanParser.Parse(ref cursor).Try());
+                return default;
+            case "panic":
+                OperandId message = ParseOperand(ref module, ref types, ref cursor).Try();
+                _f.Panic(message, SpanParser.Parse(ref cursor).Try());
+                return default;
+            default:
+                return cursor.Fail("unknown instruction");
+        }
+    }
+
+    private Result<Void, IrError> ParseSwitch(
+        ref Module module,
+        ref TypeParser types,
+        ref IrCursor cursor)
+    {
+        OperandId value = ParseOperand(ref module, ref types, ref cursor).Try();
+        cursor.ExpectText("[").Try();
+        var cases = new List<SwitchCase>(module.Allocator);
+        while (!cursor.TryText("]"))
+        {
+            ConstId constant = types.ParseConstant(ref module, ref cursor).Try();
+            cursor.ExpectText("->").Try();
+            cases.Add(new SwitchCase(constant, ParseBlock(ref cursor).Try()));
+        }
+
+        cursor.ExpectWord("default").Try();
+        BlockId fallback = ParseBlock(ref cursor).Try();
+        _f.Switch(value, cases.AsSpan(), fallback, SpanParser.Parse(ref cursor).Try());
+        return default;
+    }
+
+    private Result<BlockId, IrError> ParseBlock(ref IrCursor cursor)
+    {
+        cursor.ExpectText(BlockPrefix).Try();
+        int index = cursor.ReadInt().Try();
+        return new BlockId(index);
+    }
+
+    private Result<PlaceId, IrError> ParsePlace(
+        ref Module module,
+        ref TypeParser types,
+        ref IrCursor cursor)
+    {
+        PlaceId place;
+        if (cursor.TryWord("global"))
+        {
+            string key = cursor.ReadPlaceKey().Try();
+            var typeArgs = new List<TypeId>(module.Allocator);
+            types.ParseTypeList(ref module, ref cursor, ref typeArgs).Try();
+            if (!module.GlobalsByKey.TryGetValue(key, out GlobalId global))
+            {
+                return cursor.Fail("unknown global");
+            }
+
+            place = _f.GlobalPlace(ref module, global, typeArgs.AsSpan());
+        }
+        else if (cursor.TryText("(*%"))
+        {
+            place = _f.DerefPlace(new LocalId(cursor.ReadInt().Try()));
+            cursor.ExpectText(")").Try();
+        }
+        else
+        {
+            cursor.ExpectText("%").Try();
+            place = _f.LocalPlace(new LocalId(cursor.ReadInt().Try()));
+        }
+
+        while (true)
+        {
+            if (cursor.TryText(".field("))
+            {
+                place = _f.Project(place, ProjectionKind.Field, cursor.ReadInt().Try());
+                cursor.ExpectText(")").Try();
+            }
+            else if (cursor.TryText(".payload("))
+            {
+                place = _f.Project(place, ProjectionKind.Payload, cursor.ReadInt().Try());
+                cursor.ExpectText(")").Try();
+            }
+            else if (cursor.TryAdjacent((byte)'['))
+            {
+                OperandId index = ParseOperand(ref module, ref types, ref cursor).Try();
+                cursor.ExpectText("]").Try();
+                place = _f.Project(place, ProjectionKind.Index, index.Index);
+            }
+            else
+            {
+                return place;
+            }
+        }
+    }
+
+    private Result<FunctionId, IrError> ParseFunction(ref Module module, ref IrCursor cursor)
+    {
+        string key = cursor.ReadReference().Try();
+        if (!module.FunctionsByKey.TryGetValue(key, out FunctionId function))
+        {
+            return cursor.Fail("unknown function");
+        }
+
+        return function;
+    }
+
+    private Result<OperandId, IrError> ParseOperand(
+        ref Module module,
+        ref TypeParser types,
+        ref IrCursor cursor)
+    {
+        string word = cursor.ReadWord().Try();
+        switch (word)
+        {
+            case "copy":
+                return _f.Copy(ParsePlace(ref module, ref types, ref cursor).Try());
+            case "const":
+                return _f.Const(types.ParseConstant(ref module, ref cursor).Try());
+            case "fnref":
+                FunctionId target = ParseFunction(ref module, ref cursor).Try();
+                var typeArgs = new List<TypeId>(module.Allocator);
+                types.ParseTypeList(ref module, ref cursor, ref typeArgs).Try();
+                return _f.FnRef(ref module, target, typeArgs.AsSpan());
+            case "undef":
+                return _f.Undef(types.ParseType(ref module, ref cursor).Try());
+            default:
+                return cursor.Fail("unknown operand");
+        }
+    }
+
+    private Result<ReadOnlySpan<OperandId>, IrError> ParseArguments(
+        ref Module module,
+        ref TypeParser types,
+        ref IrCursor cursor)
+    {
+        cursor.ExpectText("(").Try();
+        var arguments = new List<OperandId>(module.Allocator);
+        while (!cursor.TryText(")"))
+        {
+            if (arguments.Count() > 0)
+            {
+                cursor.ExpectText(",").Try();
+            }
+
+            arguments.Add(ParseOperand(ref module, ref types, ref cursor).Try());
+        }
+
+        return (ReadOnlySpan<OperandId>)arguments.AsSpan();
+    }
+
+    private Result<RvalueId, IrError> ParseRvalue(
+        ref Module module,
+        ref TypeParser types,
+        ref IrCursor cursor)
+    {
+        string word = cursor.PeekWord();
+        switch (word)
+        {
+            case "binop":
+            case "unop":
+            case "cast":
+                _ = cursor.ReadWord().Try();
+                return ParseArithmetic(ref module, ref types, ref cursor, word);
+            case "addr":
+            case "addr.mut":
+                _ = cursor.ReadWord().Try();
+                return _f.Addr(
+                    ParsePlace(ref module, ref types, ref cursor).Try(), word == "addr.mut");
+            case "len":
+            case "haspayload":
+            case "err":
+            case "tag":
+            case "slice":
+                _ = cursor.ReadWord().Try();
+                return ParsePlaceRvalue(ref module, ref types, ref cursor, word);
+            case "aggregate":
+            case "alloca":
+            case "result.ok":
+            case "result.err":
+            case "optional.none":
+            case "sizeof":
+            case "alignof":
+            case "offsetof":
+            case "union.make":
+                _ = cursor.ReadWord().Try();
+                return ParseTypedRvalue(ref module, ref types, ref cursor, word);
+            case "errcode":
+                _ = cursor.ReadWord().Try();
+                return _f.Errcode(ParseOperand(ref module, ref types, ref cursor).Try());
+            case "optional.some":
+                _ = cursor.ReadWord().Try();
+                return _f.OptionalSome(ParseOperand(ref module, ref types, ref cursor).Try());
+            case "intrinsic":
+                _ = cursor.ReadWord().Try();
+                string name = cursor.ReadName();
+                ReadOnlySpan<OperandId> args =
+                    ParseArguments(ref module, ref types, ref cursor).Try();
+                return _f.Intrinsic(ref module, name, args);
+            case "call":
+                _ = cursor.ReadWord().Try();
+                return ParseCall(ref module, ref types, ref cursor);
+            case "comptime":
+                _ = cursor.ReadWord().Try();
+                return ParseComptime(ref module, ref types, ref cursor);
+            case "closure.make":
+                _ = cursor.ReadWord().Try();
+                return ParseClosureMake(ref module, ref types, ref cursor);
+            case "dyn.make":
+                _ = cursor.ReadWord().Try();
+                return ParseDynMake(ref module, ref types, ref cursor);
+            default:
+                return _f.Use(ParseOperand(ref module, ref types, ref cursor).Try());
+        }
+    }
+
+    private Result<RvalueId, IrError> ParseArithmetic(
+        ref Module module,
+        ref TypeParser types,
+        ref IrCursor cursor,
+        string word)
+    {
+        string opWord = cursor.ReadWord().Try();
+        ArithMode mode = ArithMode.Default;
+        if (word == "binop")
+        {
+            if (!(IrNames.ParseBinOp(opWord) is { } op))
+            {
+                return cursor.Fail("unknown binop");
+            }
+
+            if (IrNames.HasMode(op))
+            {
+                mode = IrNames.ParseMode(cursor.ReadWord().Try());
+            }
+
+            OperandId left = ParseOperand(ref module, ref types, ref cursor).Try();
+            cursor.ExpectText(",").Try();
+            OperandId right = ParseOperand(ref module, ref types, ref cursor).Try();
+            return _f.Binop(ref module, op, mode, left, right);
+        }
+
+        if (word == "unop")
+        {
+            if (!(IrNames.ParseUnOp(opWord) is { } unary))
+            {
+                return cursor.Fail("unknown unop");
+            }
+
+            if (unary == UnOp.Neg)
+            {
+                mode = IrNames.ParseMode(cursor.ReadWord().Try());
+            }
+
+            OperandId value = ParseOperand(ref module, ref types, ref cursor).Try();
+            return _f.Unop(ref module, unary, mode, value);
+        }
+
+        if (!(IrNames.ParseCast(opWord) is { } cast))
+        {
+            return cursor.Fail("unknown cast");
+        }
+
+        if (IrNames.HasMode(cast))
+        {
+            mode = IrNames.ParseMode(cursor.ReadWord().Try());
+        }
+
+        OperandId operand = ParseOperand(ref module, ref types, ref cursor).Try();
+        cursor.ExpectWord("to").Try();
+        return _f.Cast(cast, mode, operand, types.ParseType(ref module, ref cursor).Try());
+    }
+
+    private Result<RvalueId, IrError> ParsePlaceRvalue(
+        ref Module module,
+        ref TypeParser types,
+        ref IrCursor cursor,
+        string word)
+    {
+        PlaceId place = ParsePlace(ref module, ref types, ref cursor).Try();
+        switch (word)
+        {
+            case "len":
+                return _f.Len(place);
+            case "haspayload":
+                return _f.HasPayload(place);
+            case "err":
+                return _f.Err(place);
+            case "tag":
+                return _f.Tag(place);
+            default:
+                cursor.ExpectText(",").Try();
+                OperandId start = ParseOperand(ref module, ref types, ref cursor).Try();
+                cursor.ExpectText(",").Try();
+                OperandId end = ParseOperand(ref module, ref types, ref cursor).Try();
+                return _f.Slice(place, start, end);
+        }
+    }
+
+    private Result<RvalueId, IrError> ParseTypedRvalue(
+        ref Module module,
+        ref TypeParser types,
+        ref IrCursor cursor,
+        string word)
+    {
+        TypeId type = types.ParseType(ref module, ref cursor).Try();
+        switch (word)
+        {
+            case "aggregate":
+                ReadOnlySpan<OperandId> elements =
+                    ParseArguments(ref module, ref types, ref cursor).Try();
+                return _f.Aggregate(type, elements);
+            case "alloca":
+                cursor.ExpectText(",").Try();
+                OperandId count = ParseOperand(ref module, ref types, ref cursor).Try();
+                cursor.ExpectText(",").Try();
+                string initWord = cursor.ReadWord().Try();
+                if (!(IrNames.ParseAllocaInit(initWord) is { } init))
+                {
+                    return cursor.Fail("unknown alloca init");
+                }
+
+                return _f.Alloca(type, count, init);
+            case "result.ok":
+                OperandId value = OperandId.None;
+                if (OperandStartsHere(ref cursor))
+                {
+                    value = ParseOperand(ref module, ref types, ref cursor).Try();
+                }
+
+                return _f.ResultOk(type, value);
+            case "result.err":
+                return _f.ResultErr(
+                    type, ParseOperand(ref module, ref types, ref cursor).Try());
+            case "optional.none":
+                return _f.OptionalNone(type);
+            case "sizeof":
+                return _f.SizeOf(type);
+            case "alignof":
+                return _f.AlignOf(type);
+            case "offsetof":
+                return _f.OffsetOf(type, cursor.ReadInt().Try());
+            default:
+                int member = cursor.ReadInt().Try();
+                return _f.UnionMake(
+                    type, member, ParseOperand(ref module, ref types, ref cursor).Try());
+        }
+    }
+
+    private static bool OperandStartsHere(ref IrCursor cursor)
+    {
+        string word = cursor.PeekWord();
+        return word == "copy" || word == "const" || word == "fnref" || word == "undef";
+    }
+
+    private Result<RvalueId, IrError> ParseClosureMake(
+        ref Module module,
+        ref TypeParser types,
+        ref IrCursor cursor)
+    {
+        FunctionId function = ParseFunction(ref module, ref cursor).Try();
+        var typeArgs = new List<TypeId>(module.Allocator);
+        types.ParseTypeList(ref module, ref cursor, ref typeArgs).Try();
+        OperandId context = ParseOperand(ref module, ref types, ref cursor).Try();
+        return _f.ClosureMake(ref module, function, context, typeArgs.AsSpan());
+    }
+
+    private Result<RvalueId, IrError> ParseDynMake(
+        ref Module module,
+        ref TypeParser types,
+        ref IrCursor cursor)
+    {
+        if (cursor.ReadWord().Try() == "impl")
+        {
+            string key = cursor.ReadReference().Try();
+            for (int index = 0; index < module.Impls.Count(); index++)
+            {
+                if (string.CompareOrdinal(module.Text(module.Impls[index].Key), key) == 0)
+                {
+                    OperandId self = ParseOperand(ref module, ref types, ref cursor).Try();
+                    TypeId dyn = module.DynOf(module.Impls[index].Interface);
+                    return _f.DynMakeImpl(index, self, dyn);
+                }
+            }
+
+            return cursor.Fail("unknown impl");
+        }
+
+        string param = cursor.ReadWord().Try();
+        TypeId contract = types.ParseType(ref module, ref cursor).Try();
+        int reference = module.ConstrainedRef(param, contract, "");
+        OperandId value = ParseOperand(ref module, ref types, ref cursor).Try();
+        return _f.DynMakeConstrained(reference, value, module.DynOf(contract));
+    }
+
+    private Result<RvalueId, IrError> ParseComptime(
+        ref Module module,
+        ref TypeParser types,
+        ref IrCursor cursor)
+    {
+        FunctionId region = ParseFunction(ref module, ref cursor).Try();
+        var typeArgs = new List<TypeId>(module.Allocator);
+        types.ParseTypeList(ref module, ref cursor, ref typeArgs).Try();
+        ReadOnlySpan<OperandId> args = ParseArguments(ref module, ref types, ref cursor).Try();
+        return _f.Comptime(ref module, region, args, typeArgs.AsSpan());
+    }
+
+    private Result<RvalueId, IrError> ParseCall(
+        ref Module module,
+        ref TypeParser types,
+        ref IrCursor cursor)
+    {
+        string kind = cursor.ReadWord().Try();
+        FunctionId callee = FunctionId.None;
+        OperandId indirect = OperandId.None;
+        TypeId created = TypeId.None;
+        var typeArgs = new List<TypeId>(module.Allocator);
+        int reference = -1;
+        ArithMode constrainedMode = ArithMode.Default;
+        if (kind == "direct")
+        {
+            callee = ParseFunction(ref module, ref cursor).Try();
+            types.ParseTypeList(ref module, ref cursor, ref typeArgs).Try();
+        }
+        else if (kind == "dyn" || kind == "union" || kind == "closure")
+        {
+            indirect = ParseOperand(ref module, ref types, ref cursor).Try();
+            reference = 0;
+            if (kind != "closure")
+            {
+                reference = cursor.ReadInt().Try();
+            }
+        }
+        else if (kind == "new")
+        {
+            cursor.ExpectWord("param").Try();
+            created = module.ParamType(cursor.ReadWord().Try());
+        }
+        else if (kind == "constrained")
+        {
+            cursor.ExpectWord("param").Try();
+            string param = cursor.ReadWord().Try();
+            TypeId contract = types.ParseType(ref module, ref cursor).Try();
+            string method = cursor.ReadWord().Try();
+            reference = module.ConstrainedRef(param, contract, method);
+            string next = cursor.PeekWord();
+            if (IrNames.IsOperatorMethod(method)
+                && (next == "default" || next == "trap" || next == "wrap" || next == "assume"))
+            {
+                constrainedMode = IrNames.ParseMode(cursor.ReadWord().Try());
+            }
+
+            types.ParseTypeList(ref module, ref cursor, ref typeArgs).Try();
+        }
+        else
+        {
+            indirect = ParseOperand(ref module, ref types, ref cursor).Try();
+        }
+
+        ReadOnlySpan<OperandId> arguments =
+            ParseArguments(ref module, ref types, ref cursor).Try();
+        switch (kind)
+        {
+            case "constrained":
+                return _f.CallConstrained(
+                    ref module, reference, arguments, typeArgs.AsSpan(), constrainedMode);
+            case "dyn":
+                return _f.CallDyn(indirect, reference, arguments);
+            case "union":
+                return _f.CallUnion(indirect, reference, arguments);
+            case "new":
+                return _f.CallNew(created);
+            case "closure":
+                return _f.CallClosure(indirect, arguments);
+            case "direct":
+                return _f.CallDirect(ref module, callee, arguments, typeArgs.AsSpan());
+            default:
+                return _f.CallIndirect(indirect, arguments);
+        }
+    }
+}

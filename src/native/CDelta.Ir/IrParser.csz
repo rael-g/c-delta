@@ -1,0 +1,30 @@
+using Std;
+
+namespace CDelta.Ir;
+
+public static unsafe class IrParser
+{
+    public static IrParseResult Parse(IAllocator allocator, string text) =>
+        Run(allocator, text, default, false);
+
+    public static IrParseResult Parse(
+        IAllocator allocator,
+        string text,
+        Func<string, Target?> targets) => Run(allocator, text, targets, true);
+
+    private static IrParseResult Run(
+        IAllocator allocator,
+        string text,
+        Func<string, Target?> targets,
+        bool hasTargets)
+    {
+        ParseState state = default;
+        var parser = new ModuleParser(allocator, &state, text, targets, hasTargets);
+        if (parser.Run().TryGet(out Module module, out _))
+        {
+            return new IrParseResult { Module = module, Error = "", Line = 0 };
+        }
+
+        return new IrParseResult { Module = null, Error = state.Message, Line = state.Line };
+    }
+}

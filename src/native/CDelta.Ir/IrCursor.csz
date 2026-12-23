@@ -1,0 +1,426 @@
+using Std;
+using System.Text;
+
+namespace CDelta.Ir;
+
+internal unsafe struct IrCursor
+{
+    private const int TwoByteLead = 0xC0;
+    private const int ThreeByteLead = 0xE0;
+    private const int FourByteLead = 0xF0;
+    private const int FirstSupplementary = 0x10000;
+    private const int HexEscapeDigits = 2;
+
+    private string _text;
+    private int _position;
+    private IAllocator _allocator;
+    private ParseState* _state;
+
+    public int Line;
+
+    public IrCursor(IAllocator allocator, ParseState* state, string text, int line)
+    {
+        _allocator = allocator;
+        _state = state;
+        _text = text;
+        _position = 0;
+        Line = line;
+    }
+
+    private readonly ReadOnlySpan<byte> Bytes() => _text;
+
+    private readonly byte At(int index) => Bytes()[index];
+
+    private readonly int Length() => Bytes().Length;
+
+    private readonly string Between(int start, int end) => _text.Slice(start, end - start);
+
+    public IrError Fail(string message)
+    {
+        var text = new StringBuilder(_allocator);
+        text.Append($"{message} in '{_text.Trim()}'");
+        return Fail(text.AsString(), Line);
+    }
+
+    private readonly IrError Fail(string message, int line)
+    {
+        _state->Message = message;
+        _state->Line = line;
+        return IrError.Malformed;
+    }
+
+    private IrError Expected(string literal)
+    {
+        var text = new StringBuilder(_allocator);
+        text.Append($"expected '{literal}'");
+        return Fail(text.AsString());
+    }
+
+    public Result<Void, IrError> SkipTypeArguments()
+    {
+        if (!TryText("<"))
+        {
+            return default;
+        }
+
+        for (int depth = 1; depth > 0; _position++)
+        {
+            if (_position >= Length())
+            {
+                return Expected(">");
+            }
+
+            depth += At(_position) == (byte)'<' ? 1 : At(_position) == (byte)'>' ? -1 : 0;
+        }
+
+        return default;
+    }
+
+    public byte Peek()
+    {
+        SkipSpaces();
+        return _position < Length() ? At(_position) : (byte)0;
+    }
+
+    public bool TryText(string literal)
+    {
+        SkipSpaces();
+        ReadOnlySpan<byte> wanted = literal;
+        if (Length() - _position >= wanted.Length
+            && Mem.Eql<byte>(Bytes().Slice(_position, wanted.Length), wanted))
+        {
+            _position += wanted.Length;
+            return true;
+        }
+
+        return false;
+    }
+
+    public Result<Void, IrError> ExpectText(string literal)
+    {
+        if (TryText(literal))
+        {
+            return default;
+        }
+
+        return Expected(literal);
+    }
+
+    public string PeekWord()
+    {
+        int saved = _position;
+        string word = ReadWordOrEmpty();
+        _position = saved;
+        return word;
+    }
+
+    public bool TryWord(string word)
+    {
+        int saved = _position;
+        if (string.CompareOrdinal(ReadWordOrEmpty(), word) == 0)
+        {
+            return true;
+        }
+
+        _position = saved;
+        return false;
+    }
+
+    public string? TryNamedArgument()
+    {
+        int saved = _position;
+        string word = ReadWordOrEmpty();
+        if (word.Bytes.Length > 0 && TryText("="))
+        {
+            return word;
+        }
+
+        _position = saved;
+        return null;
+    }
+
+    public Result<Void, IrError> ExpectWord(string word)
+    {
+        if (TryWord(word))
+        {
+            return default;
+        }
+
+        return Expected(word);
+    }
+
+    public Result<string, IrError> ReadWord()
+    {
+        string word = ReadWordOrEmpty();
+        if (word.Bytes.Length == 0)
+        {
+            return Fail("expected a word");
+        }
+
+        return word;
+    }
+
+    public bool TryAdjacent(byte expected)
+    {
+        if (_position > 0 && _position < Length() && At(_position) == expected
+            && At(_position - 1) != (byte)' ')
+        {
+            _position++;
+            return true;
+        }
+
+        return false;
+    }
+
+    public Result<string, IrError> ReadPlaceKey()
+    {
+        SkipSpaces();
+        if (_position < Length() && At(_position) == (byte)'"')
+        {
+            return ReadString();
+        }
+
+        int start = _position;
+        while (_position < Length() && !StartsProjection())
+        {
+            int width = WordWidth();
+            if (width == 0)
+            {
+                break;
+            }
+
+            _position += width;
+        }
+
+        if (start == _position)
+        {
+            return Fail("expected a reference");
+        }
+
+        return Between(start, _position);
+    }
+
+    public string ReadName()
+    {
+        SkipSpaces();
+        int start = _position;
+        while (_position < Length() && At(_position) != (byte)'(')
+        {
+            _position++;
+        }
+
+        return Between(start, _position);
+    }
+
+    private readonly bool StartsProjection()
+    {
+        ReadOnlySpan<byte> rest = Bytes().Slice(_position);
+        return rest.StartsWith(".field("u8) || rest.StartsWith(".payload("u8);
+    }
+
+    public string ReadToken()
+    {
+        SkipSpaces();
+        int start = _position;
+        while (_position < Length())
+        {
+            int width = Width(At(_position));
+            if (Rune.IsWhiteSpace(RuneAt(_position, width)))
+            {
+                break;
+            }
+
+            _position += width;
+        }
+
+        return Between(start, _position);
+    }
+
+    public Result<int, IrError> ReadInt()
+    {
+        Int128 value = ReadInt128().Try();
+        return unchecked((int)value);
+    }
+
+    public Result<Int128, IrError> ReadInt128()
+    {
+        SkipSpaces();
+        int start = _position;
+        if (_position < Length() && At(_position) == (byte)'-')
+        {
+            _position++;
+        }
+
+        while (_position < Length() && IsDigit(At(_position)))
+        {
+            _position++;
+        }
+
+        if (!Int128.Parse(Between(start, _position)).TryGet(out Int128 value, out _))
+        {
+            return Fail("expected an integer");
+        }
+
+        return value;
+    }
+
+    public Result<ulong, IrError> ReadHex()
+    {
+        SkipSpaces();
+        int start = _position;
+        while (_position < Length() && IsHexDigit(At(_position)))
+        {
+            _position++;
+        }
+
+        return Hex(Between(start, _position));
+    }
+
+    private Result<ulong, IrError> Hex(string digits)
+    {
+        if (!ulong.Parse(digits, NumberStyles.HexNumber).TryGet(out ulong value, out _))
+        {
+            return Fail("expected a hexadecimal integer");
+        }
+
+        return value;
+    }
+
+    public Result<ReadOnlySpan<byte>, IrError> ReadStringBytes()
+    {
+        SkipSpaces();
+        if (_position >= Length() || At(_position) != (byte)'"')
+        {
+            return Fail("expected a string");
+        }
+
+        _position++;
+        var bytes = new List<byte>(_allocator);
+        while (_position < Length() && At(_position) != (byte)'"')
+        {
+            byte c = At(_position++);
+            if (c != (byte)'\\')
+            {
+                bytes.Add(c);
+                continue;
+            }
+
+            if (_position >= Length())
+            {
+                return Fail("expected an escape");
+            }
+
+            byte escape = At(_position++);
+            if (escape == (byte)'n')
+            {
+                bytes.Add((byte)'\n');
+            }
+            else if (escape == (byte)'t')
+            {
+                bytes.Add((byte)'\t');
+            }
+            else if (escape == (byte)'x')
+            {
+                if (Length() - _position < HexEscapeDigits)
+                {
+                    return Fail("expected an escape");
+                }
+
+                ulong decoded = Hex(Between(_position, _position + HexEscapeDigits)).Try();
+                bytes.Add(unchecked((byte)decoded));
+                _position += HexEscapeDigits;
+            }
+            else
+            {
+                bytes.Add(escape);
+            }
+        }
+
+        _position++;
+        return (ReadOnlySpan<byte>)bytes.AsSpan();
+    }
+
+    public Result<string, IrError> ReadString()
+    {
+        ReadOnlySpan<byte> bytes = ReadStringBytes().Try();
+        if (!Text.FromUtf8(bytes).TryGet(out string value, out _))
+        {
+            return Fail("expected a string");
+        }
+
+        return value;
+    }
+
+    public Result<string, IrError> ReadReference()
+    {
+        SkipSpaces();
+        if (_position < Length() && At(_position) == (byte)'"')
+        {
+            return ReadString();
+        }
+
+        string word = ReadWordOrEmpty();
+        if (word.Bytes.Length == 0)
+        {
+            return Fail("expected a reference");
+        }
+
+        return word;
+    }
+
+    private string ReadWordOrEmpty()
+    {
+        SkipSpaces();
+        int start = _position;
+        while (_position < Length())
+        {
+            int width = WordWidth();
+            if (width == 0)
+            {
+                break;
+            }
+
+            _position += width;
+        }
+
+        return Between(start, _position);
+    }
+
+    private readonly int WordWidth()
+    {
+        byte next = At(_position);
+        if (next == (byte)'_' || next == (byte)'.')
+        {
+            return 1;
+        }
+
+        int width = Width(next);
+        Rune rune = RuneAt(_position, width);
+        return rune.Value < FirstSupplementary && Rune.IsLetterOrDigit(rune) ? width : 0;
+    }
+
+    private static int Width(byte lead) => lead >= FourByteLead
+        ? 4
+        : lead >= ThreeByteLead ? 3 : lead >= TwoByteLead ? 2 : 1;
+
+    private readonly Rune RuneAt(int start, int width)
+    {
+        var runes = _text.Slice(start, width).EnumerateRunes();
+        _ = runes.MoveNext();
+        return runes.Current;
+    }
+
+    private static bool IsDigit(byte value) => value >= (byte)'0' && value <= (byte)'9';
+
+    private static bool IsHexDigit(byte value) => IsDigit(value)
+        || (value >= (byte)'a' && value <= (byte)'f')
+        || (value >= (byte)'A' && value <= (byte)'F');
+
+    private void SkipSpaces()
+    {
+        while (_position < Length() && (At(_position) == (byte)' ' || At(_position) == (byte)'\t'))
+        {
+            _position++;
+        }
+    }
+}

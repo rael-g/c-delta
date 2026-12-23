@@ -1,0 +1,15 @@
+using Std;
+using System.Collections.Generic;
+
+namespace CDelta.Ir;
+
+internal struct Keyed
+{
+    public string Key;
+    public int Index;
+}
+
+internal struct OrdinalOrder : IComparer<Keyed>
+{
+    public int Compare(Keyed x, Keyed y) => string.CompareOrdinal(x.Key, y.Key);
+}

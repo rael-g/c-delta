@@ -1,0 +1,50 @@
+namespace CDelta.Ir;
+
+internal struct ParsedItem
+{
+    public int Start;
+    public int End;
+    public IdRange Attributes;
+}
+
+internal struct PendingAttribute
+{
+    public string Name;
+    public IrCursor Rest;
+}
+
+internal struct PendingRange
+{
+    public IdRange Declared;
+    public IdRange Pending;
+}
+
+internal enum DeclaringOwner { Enum, Struct, Union, Interface }
+
+internal struct PendingDeclaring
+{
+    public IrCursor Cursor;
+    public DeclaringOwner Owner;
+    public int Index;
+}
+
+internal struct PendingFunction
+{
+    public int Index;
+    public string Key;
+    public int Line;
+}
+
+internal struct ParsedScope
+{
+    public StringId? Space;
+    public bool Partial;
+    public IrCursor? Declaring;
+}
+
+internal struct ParsedBody
+{
+    public FunctionId Function;
+    public int Start;
+    public int End;
+}

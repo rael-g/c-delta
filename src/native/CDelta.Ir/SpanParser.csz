@@ -1,0 +1,15 @@
+namespace CDelta.Ir;
+
+internal static class SpanParser
+{
+    public static Result<SourceSpan, IrError> Parse(ref IrCursor cursor)
+    {
+        cursor.ExpectText("@").Try();
+        int file = cursor.ReadInt().Try();
+        cursor.ExpectText(":").Try();
+        int line = cursor.ReadInt().Try();
+        cursor.ExpectText(":").Try();
+        int column = cursor.ReadInt().Try();
+        return new SourceSpan(new SourceId(file - 1), line, column);
+    }
+}

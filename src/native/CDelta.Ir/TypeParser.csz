@@ -1,0 +1,446 @@
+using Std;
+
+namespace CDelta.Ir;
+
+internal struct TypeParser
+{
+    private List<string> _unresolved;
+    private List<string> _unresolvedFunctions;
+
+    public Dictionary<string, ImplRef> Impls;
+
+    public TypeParser(IAllocator allocator)
+    {
+        _unresolved = new List<string>(allocator);
+        _unresolvedFunctions = new List<string>(allocator);
+        Impls = new Dictionary<string, ImplRef>(allocator);
+    }
+
+    public Result<Void, IrError> ResolveAddresses(ref Module module, ref IrCursor at)
+    {
+        for (int i = 0; i < module.Constants.Count(); i++)
+        {
+            ConstNode node = module.Constants[i];
+            if (node.Kind != ConstKind.Function || node.Value >= (Int128)0)
+            {
+                continue;
+            }
+
+            string key = _unresolvedFunctions[-(int)node.Value - 1];
+            if (!module.FunctionsByKey.TryGetValue(key, out FunctionId function))
+            {
+                return at.Fail("unknown function");
+            }
+
+            node.Value = (Int128)function.Index;
+            module.Constants[i] = node;
+        }
+
+        for (int i = 0; i < module.Constants.Count(); i++)
+        {
+            ConstNode node = module.Constants[i];
+            if (node.Kind != ConstKind.Address || node.Value >= (Int128)0)
+            {
+                continue;
+            }
+
+            string key = _unresolved[-(int)node.Value - 1];
+            if (!module.GlobalsByKey.TryGetValue(key, out GlobalId global))
+            {
+                return at.Fail("unknown global");
+            }
+
+            node.Value = (Int128)global.Index;
+            module.Constants[i] = node;
+        }
+
+        return default;
+    }
+
+    public ParamMode ParseMode(ref IrCursor cursor)
+    {
+        if (cursor.TryWord("ref.readonly"))
+        {
+            return ParamMode.RefReadonly;
+        }
+
+        if (cursor.TryWord("ref"))
+        {
+            return ParamMode.Ref;
+        }
+
+        return cursor.TryWord("out") ? ParamMode.Out : ParamMode.Value;
+    }
+
+    public Result<TypeId, IrError> ParseType(ref Module module, ref IrCursor cursor)
+    {
+        string word = cursor.ReadWord().Try();
+        for (int i = 0; i <= (int)TypeKind.CULongLong; i++)
+        {
+            var kind = (TypeKind)i;
+            if (IsPrimitive(kind) && string.CompareOrdinal(IrTypes.Name(kind), word) == 0)
+            {
+                return module.Primitive(kind);
+            }
+        }
+
+        switch (word)
+        {
+            case "ptr":
+                return ParsePointer(ref module, ref cursor);
+            case "slice":
+                TypeId sliced = ParseArgument(ref module, ref cursor).Try();
+                bool sliceConst = cursor.TryWord("const");
+                return module.SliceOf(sliced, sliceConst, cursor.TryWord("text"));
+            case "optional":
+                return module.OptionalOf(ParseArgument(ref module, ref cursor).Try());
+            case "result":
+                cursor.ExpectText("<").Try();
+                TypeId valueType = ParseType(ref module, ref cursor).Try();
+                cursor.ExpectText(",").Try();
+                TypeId errorType = ParseType(ref module, ref cursor).Try();
+                cursor.ExpectText(">").Try();
+                return module.ResultOf(valueType, errorType);
+            case "anyerror":
+                return module.AnyError();
+            case "unknown":
+                return module.Unknown(cursor.ReadString().Try());
+            case "errorset":
+                return ParseErrorSet(ref module, ref cursor);
+            case "array":
+                cursor.ExpectText("<").Try();
+                TypeId item = ParseType(ref module, ref cursor).Try();
+                cursor.ExpectText(",").Try();
+                int length = cursor.ReadInt().Try();
+                cursor.ExpectText(">").Try();
+                return module.ArrayOf(item, length);
+            case "fn":
+                return module.FunctionPointer(ParseSig(ref module, ref cursor).Try());
+            case "closure":
+                return module.ClosureType(ParseSig(ref module, ref cursor).Try());
+            case "dyn":
+                return module.DynOf(ParseArgument(ref module, ref cursor).Try());
+            case "param":
+                return module.ParamType(cursor.ReadWord().Try());
+            case "comptime.type":
+                return module.Primitive(TypeKind.ComptimeType);
+            case "comptime.typeinfo":
+                return module.Primitive(TypeKind.ComptimeTypeInfo);
+            default:
+                return ParseNamed(ref module, ref cursor, word);
+        }
+    }
+
+    private static bool IsPrimitive(TypeKind kind) => kind is TypeKind.Void or TypeKind.NoReturn
+        or TypeKind.Bool or TypeKind.I8 or TypeKind.I16 or TypeKind.I32 or TypeKind.I64
+        or TypeKind.I128 or TypeKind.U8 or TypeKind.U16 or TypeKind.U32 or TypeKind.U64
+        or TypeKind.U128 or TypeKind.ISize or TypeKind.USize or TypeKind.F16 or TypeKind.F32
+        or TypeKind.F64 or TypeKind.CChar or TypeKind.CSChar or TypeKind.CUChar
+        or TypeKind.CShort or TypeKind.CUShort or TypeKind.CInt or TypeKind.CUInt
+        or TypeKind.CLong or TypeKind.CULong or TypeKind.CLongLong or TypeKind.CULongLong;
+
+    private Result<TypeId, IrError> ParseArgument(ref Module module, ref IrCursor cursor)
+    {
+        cursor.ExpectText("<").Try();
+        TypeId inner = ParseType(ref module, ref cursor).Try();
+        cursor.ExpectText(">").Try();
+        return inner;
+    }
+
+    private Result<TypeId, IrError> ParsePointer(ref Module module, ref IrCursor cursor)
+    {
+        TypeId element = ParseArgument(ref module, ref cursor).Try();
+        TypeFlags flags = TypeFlags.None;
+        while (true)
+        {
+            if (cursor.TryWord("nullable"))
+            {
+                flags |= TypeFlags.Nullable;
+            }
+            else if (cursor.TryWord("const"))
+            {
+                flags |= TypeFlags.Const;
+            }
+            else if (cursor.TryWord("volatile"))
+            {
+                flags |= TypeFlags.Volatile;
+            }
+            else if (cursor.TryWord("many"))
+            {
+                flags |= TypeFlags.Many;
+            }
+            else
+            {
+                break;
+            }
+        }
+
+        return module.Pointer(element, flags);
+    }
+
+    private Result<TypeId, IrError> ParseErrorSet(ref Module module, ref IrCursor cursor)
+    {
+        if (cursor.TryText("("))
+        {
+            TypeId parameter = ParseType(ref module, ref cursor).Try();
+            cursor.ExpectText(")").Try();
+            return module.ErrorSetOf(parameter);
+        }
+
+        cursor.ExpectText("{").Try();
+        var names = new List<string>(module.Allocator);
+        do
+        {
+            names.Add(cursor.ReadWord().Try());
+        }
+        while (cursor.TryText(","));
+        cursor.ExpectText("}").Try();
+        return module.ErrorSetOf(names.AsSpan());
+    }
+
+    public Result<Void, IrError> ParseTypeList(
+        ref Module module,
+        ref IrCursor cursor,
+        ref List<TypeId> into)
+    {
+        if (!cursor.TryText("<"))
+        {
+            return default;
+        }
+
+        do
+        {
+            into.Add(ParseType(ref module, ref cursor).Try());
+        }
+        while (cursor.TryText(","));
+        return cursor.ExpectText(">");
+    }
+
+    private Result<TypeId, IrError> ParseNamed(
+        ref Module module,
+        ref IrCursor cursor,
+        string word)
+    {
+        if (word != "struct" && word != "interface" && word != "union" && word != "opaque"
+            && word != "enum")
+        {
+            return cursor.Fail("unknown type");
+        }
+
+        string key = cursor.ReadReference().Try();
+        var arguments = new List<TypeId>(module.Allocator);
+        if (word == "struct")
+        {
+            if (!module.StructsByKey.TryGetValue(key, out StructId structId))
+            {
+                return cursor.Fail("unknown struct");
+            }
+
+            ParseTypeList(ref module, ref cursor, ref arguments).Try();
+            return module.StructType(structId, arguments.AsSpan());
+        }
+
+        if (word == "interface")
+        {
+            if (!module.InterfacesByKey.TryGetValue(key, out InterfaceId interfaceId))
+            {
+                return cursor.Fail("unknown interface");
+            }
+
+            ParseTypeList(ref module, ref cursor, ref arguments).Try();
+            return module.InterfaceType(interfaceId, arguments.AsSpan());
+        }
+
+        if (word == "union")
+        {
+            if (!module.UnionsByKey.TryGetValue(key, out UnionId unionId))
+            {
+                return cursor.Fail("unknown union");
+            }
+
+            return module.UnionType(unionId);
+        }
+
+        if (word == "opaque")
+        {
+            if (!module.OpaquesByKey.TryGetValue(key, out OpaqueId opaqueId))
+            {
+                return cursor.Fail("unknown opaque");
+            }
+
+            return module.OpaqueType(opaqueId);
+        }
+
+        if (!module.EnumsByKey.TryGetValue(key, out EnumId enumId))
+        {
+            return cursor.Fail("unknown enum");
+        }
+
+        return module.EnumType(enumId);
+    }
+
+    public Result<SigId, IrError> ParseSig(ref Module module, ref IrCursor cursor)
+    {
+        cursor.ExpectText("(").Try();
+        var parameters = new List<SigParam>(module.Allocator);
+        bool variadic = false;
+        while (!cursor.TryText(")"))
+        {
+            if (parameters.Count() > 0 || variadic)
+            {
+                cursor.ExpectText(",").Try();
+            }
+
+            if (cursor.TryText("..."))
+            {
+                variadic = true;
+                continue;
+            }
+
+            ParamMode mode = ParseMode(ref cursor);
+            parameters.Add(new SigParam(ParseType(ref module, ref cursor).Try(), mode));
+        }
+
+        cursor.ExpectText("->").Try();
+        ParamMode returnMode = ParseMode(ref cursor);
+        TypeId result = ParseType(ref module, ref cursor).Try();
+        CallConv conv = cursor.TryWord("cc")
+            ? IrNames.ParseConv(cursor.ReadWord().Try())
+            : CallConv.Default;
+        return module.Signature(conv, parameters.AsSpan(), result, variadic, returnMode);
+    }
+
+    public Result<ConstId, IrError> ParseConstant(ref Module module, ref IrCursor cursor)
+    {
+        TypeId type = ParseType(ref module, ref cursor).Try();
+        return ParseValue(ref module, ref cursor, type);
+    }
+
+    public Result<ConstId, IrError> ParseValue(
+        ref Module module,
+        ref IrCursor cursor,
+        TypeId type)
+    {
+        if (cursor.TryText("{"))
+        {
+            var items = new List<ConstId>(module.Allocator);
+            TypeNode node = module.Types[type.Index];
+            int index = 0;
+            while (!cursor.TryText("}"))
+            {
+                if (index > 0)
+                {
+                    cursor.ExpectText(",").Try();
+                }
+
+                TypeId element = ElementType(ref module, node, index);
+                items.Add(ParseValue(ref module, ref cursor, element).Try());
+                index++;
+            }
+
+            return module.AggregateConstant(type, items.AsSpan());
+        }
+
+        if (cursor.TryWord("dyn"))
+        {
+            string impl = cursor.ReadReference().Try();
+            if (!Impls.TryGetValue(impl, out ImplRef declared))
+            {
+                return cursor.Fail("unknown impl");
+            }
+
+            cursor.ExpectText(",").Try();
+            TypeId pointer = module.Pointer(declared.Type, TypeFlags.None);
+            ConstId self = ParseValue(ref module, ref cursor, pointer).Try();
+            return module.DynConstant(type, declared.Index, self);
+        }
+
+        if (cursor.TryWord("fn"))
+        {
+            string name = cursor.ReadReference().Try();
+            if (module.FunctionsByKey.TryGetValue(name, out FunctionId named))
+            {
+                return module.FunctionConstant(type, named);
+            }
+
+            _unresolvedFunctions.Add(name);
+            return module.FunctionConstant(type, new FunctionId(-_unresolvedFunctions.Count()));
+        }
+
+        if (cursor.TryText("&"))
+        {
+            string key = cursor.ReadReference().Try();
+            int offset = 0;
+            if (cursor.TryText("+"))
+            {
+                offset = cursor.ReadInt().Try();
+            }
+
+            if (module.GlobalsByKey.TryGetValue(key, out GlobalId global))
+            {
+                return module.AddressConstant(type, global, offset);
+            }
+
+            _unresolved.Add(key);
+            return module.AddressConstant(type, new GlobalId(-_unresolved.Count()), offset);
+        }
+
+        byte first = cursor.Peek();
+        if (first == (byte)'-' || (first >= (byte)'0' && first <= (byte)'9'))
+        {
+            return module.IntConstant(type, cursor.ReadInt128().Try());
+        }
+
+        return ParseKeywordValue(ref module, ref cursor, type);
+    }
+
+    private Result<ConstId, IrError> ParseKeywordValue(
+        ref Module module,
+        ref IrCursor cursor,
+        TypeId type)
+    {
+        string word = cursor.ReadWord().Try();
+        switch (word)
+        {
+            case "true":
+                return module.BoolConstant(type, true);
+            case "false":
+                return module.BoolConstant(type, false);
+            case "null":
+                return module.NullConstant(type);
+            case "undef":
+                return module.UndefConstant(type);
+            case "bits":
+                return module.FloatConstant(type, cursor.ReadHex().Try());
+            case "bytes":
+                return module.BytesConstant(type, cursor.ReadStringBytes().Try());
+            case "error":
+                return module.ErrorConstant(type, cursor.ReadWord().Try());
+            case "type":
+                TypeId named = ParseType(ref module, ref cursor).Try();
+                return module.TypeConstant(named, module.Types[type.Index].Kind);
+            default:
+                return cursor.Fail("expected a constant");
+        }
+    }
+
+    private TypeId ElementType(ref Module module, TypeNode node, int index)
+    {
+        switch (node.Kind)
+        {
+            case TypeKind.Array:
+                return new TypeId(node.A);
+            case TypeKind.Struct:
+                StructDecl declaration = module.Structs[node.A];
+                return module.Fields[declaration.Fields.Start + index].Type;
+            default:
+                if (index > 0)
+                {
+                    return module.Primitive(TypeKind.I32);
+                }
+
+                TypeId none = module.Primitive(TypeKind.Void);
+                return module.Pointer(none, TypeFlags.Nullable | TypeFlags.Many);
+        }
+    }
+}

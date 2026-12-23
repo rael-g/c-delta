@@ -44,6 +44,28 @@ public static class ModuleBuilder
     public static TypeId ErrorSetOf(this ref Module module, TypeId parameter) =>
         module.Type(new TypeNode(TypeKind.ErrorParam, TypeFlags.None, parameter.Index, 0));
 
+    public static TypeId ErrorSetOf(this ref Module module, ReadOnlySpan<string> names)
+    {
+        var keys = new List<Keyed>(module.Allocator);
+        foreach (string name in names)
+        {
+            keys.Add(new Keyed { Key = name, Index = 0 });
+        }
+
+        keys.AsSpan().Sort(default(OrdinalOrder));
+        var encoded = new List<int>(module.Allocator);
+        for (int i = 0; i < keys.Count(); i++)
+        {
+            if (i == 0 || string.CompareOrdinal(keys[i - 1].Key, keys[i].Key) != 0)
+            {
+                encoded.Add(module.Intern(keys[i].Key).Index);
+            }
+        }
+
+        return module.Type(new TypeNode(
+            TypeKind.ErrorSet, TypeFlags.None, module.TypeList(encoded.AsSpan()).Index, 0));
+    }
+
     public static ConstId ErrorConstant(this ref Module module, TypeId type, string name) =>
         module.Constant(new ConstNode(
             ConstKind.Error, type, module.Intern(name).Index, BytesId.None, TypeListId.None));

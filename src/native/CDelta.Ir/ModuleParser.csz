@@ -1,0 +1,1260 @@
+using Std;
+
+namespace CDelta.Ir;
+
+internal unsafe struct ModuleParser
+{
+    private const int BitsPerByte = 8;
+    private const int UnknownSize = 0;
+
+    private IAllocator _allocator;
+    private ParseState* _state;
+    private Func<string, Target?> _targets;
+    private bool _hasTargets;
+    private List<string> _lines;
+    private List<PendingAttribute> _attributes;
+    private List<PendingRange> _pendingAttributes;
+    private List<PendingFunction> _pendingDefaults;
+    private List<PendingDeclaring> _pendingDeclaring;
+    private List<PendingFunction> _pendingInitializers;
+    private Module _module;
+    private TypeParser _types;
+
+    public ModuleParser(
+        IAllocator allocator,
+        ParseState* state,
+        string text,
+        Func<string, Target?> targets,
+        bool hasTargets)
+    {
+        _allocator = allocator;
+        _state = state;
+        _targets = targets;
+        _hasTargets = hasTargets;
+        _lines = new List<string>(allocator);
+        _attributes = new List<PendingAttribute>(allocator);
+        _pendingAttributes = new List<PendingRange>(allocator);
+        _pendingDefaults = new List<PendingFunction>(allocator);
+        _pendingDeclaring = new List<PendingDeclaring>(allocator);
+        _pendingInitializers = new List<PendingFunction>(allocator);
+        _module = default;
+        _types = new TypeParser(allocator);
+        SplitLines(text);
+    }
+
+    private void SplitLines(string text)
+    {
+        ReadOnlySpan<byte> bytes = text;
+        int start = 0;
+        for (int i = 0; i < bytes.Length; i++)
+        {
+            if (bytes[i] == (byte)'\n')
+            {
+                _lines.Add(text.Slice(start, i - start));
+                start = i + 1;
+            }
+        }
+
+        _lines.Add(text.Slice(start, bytes.Length - start));
+    }
+
+    private IrCursor Cursor(int index) =>
+        new IrCursor(_allocator, _state, _lines[index], index + 1);
+
+    public Result<Module, IrError> Run()
+    {
+        ParseHeader().Try();
+        var items = new List<ParsedItem>(_allocator);
+        CollectItems(ref items).Try();
+        DeclareShells(items.AsSpan()).Try();
+        foreach (ParsedItem item in items.AsSpan())
+        {
+            switch (FirstWord(_lines[item.Start]))
+            {
+                case "struct":
+                    DefineStruct(item).Try();
+                    break;
+                case "interface":
+                    DefineInterface(item).Try();
+                    break;
+                case "union":
+                    DefineUnion(item).Try();
+                    break;
+                default:
+                    break;
+            }
+        }
+
+        ResolveDeclaring().Try();
+        foreach (ParsedItem item in items.AsSpan())
+        {
+            if (FirstWord(_lines[item.Start]) == "impl")
+            {
+                IrCursor header = Cursor(item.Start);
+                header.ExpectWord("impl").Try();
+                string key = header.ReadReference().Try();
+                header.ExpectText("=").Try();
+                var declared = new ImplRef
+                {
+                    Index = _types.Impls.Count(),
+                    Type = _types.ParseType(ref _module, ref header).Try(),
+                };
+                if (!_types.Impls.TryAdd(key, declared))
+                {
+                    return header.Fail("duplicate impl");
+                }
+            }
+        }
+
+        foreach (ParsedItem item in items.AsSpan())
+        {
+            if (FirstWord(_lines[item.Start]) == "global")
+            {
+                DeclareGlobal(item).Try();
+            }
+        }
+
+        var bodies = new List<ParsedBody>(_allocator);
+        foreach (ParsedItem item in items.AsSpan())
+        {
+            if (FirstWord(_lines[item.Start]) == "fn")
+            {
+                FunctionId id = DeclareFunction(item).Try();
+                bodies.Add(new ParsedBody { Function = id, Start = item.Start, End = item.End });
+            }
+        }
+
+        CompleteAttributes().Try();
+        IrCursor top = Cursor(0);
+        _types.ResolveAddresses(ref _module, ref top).Try();
+        ResolvePending().Try();
+        foreach (ParsedItem item in items.AsSpan())
+        {
+            if (FirstWord(_lines[item.Start]) == "impl")
+            {
+                DeclareImpl(item).Try();
+            }
+        }
+
+        foreach (ParsedBody found in bodies.AsSpan())
+        {
+            if (found.End > found.Start)
+            {
+                var parser = new BodyParser(_allocator, _state);
+                Body body = parser.Run(
+                    ref _module,
+                    ref _types,
+                    _lines.AsSpan(),
+                    found.Start + 1,
+                    found.End).Try();
+                _module.SetBody(found.Function, body);
+            }
+        }
+
+        return _module;
+    }
+
+    private Result<Void, IrError> CollectItems(ref List<ParsedItem> items)
+    {
+        int pending = 0;
+        int i = 1;
+        while (i < _lines.Count())
+        {
+            string line = _lines[i];
+            if (line.Bytes.Length == 0)
+            {
+                i++;
+                continue;
+            }
+
+            if (line.StartsWith("source "))
+            {
+                ParseSource(i).Try();
+                i++;
+                continue;
+            }
+
+            if (line.StartsWith("package "))
+            {
+                ParsePackage(i).Try();
+                i++;
+                continue;
+            }
+
+            if (line.StartsWith("error "))
+            {
+                ParseError(i).Try();
+                i++;
+                continue;
+            }
+
+            if (line.StartsWith("#["))
+            {
+                _attributes.Add(ReadAttribute(i).Try());
+                i++;
+                continue;
+            }
+
+            int end = i;
+            if (line.TrimEnd().EndsWith("{"))
+            {
+                while (end < _lines.Count() && _lines[end] != "}")
+                {
+                    end++;
+                }
+            }
+
+            var attributes = new IdRange(pending, _attributes.Count() - pending);
+            items.Add(new ParsedItem { Start = i, End = end, Attributes = attributes });
+            pending = _attributes.Count();
+            i = end + 1;
+        }
+
+        return default;
+    }
+
+    private static string FirstWord(string line)
+    {
+        ReadOnlySpan<byte> bytes = line;
+        int space = bytes.IndexOf((byte)' ');
+        return space < 0 ? line : line.Slice(0, space);
+    }
+
+    private Result<Void, IrError> ParseHeader()
+    {
+        IrCursor cursor = Cursor(0);
+        cursor.ExpectWord("module").Try();
+        string name = cursor.ReadReference().Try();
+        cursor.ExpectWord("stage").Try();
+        string stage = cursor.ReadWord().Try();
+        _module = new Module(_allocator, name);
+        switch (stage)
+        {
+            case "lowered":
+                _module.Stage = ModuleStage.Lowered;
+                break;
+            case "instantiated":
+                _module.Stage = ModuleStage.Instantiated;
+                break;
+            case "final":
+                _module.Stage = ModuleStage.Final;
+                break;
+            default:
+                return cursor.Fail("unknown stage");
+        }
+
+        if (cursor.TryWord("target"))
+        {
+            string triple = cursor.ReadToken();
+            Target? found = null;
+            if (_hasTargets)
+            {
+                found = _targets(triple);
+            }
+
+            _module.Target = found ?? TargetFor(triple);
+        }
+
+        return default;
+    }
+
+    private static Target TargetFor(string triple) => new Target
+    {
+        Triple = triple,
+        PointerSize = UnknownSize,
+        CLongSize = UnknownSize,
+        WCharType = TypeKind.I32,
+        CharIsSigned = true,
+        NativeInt128 = true,
+        NativeF16 = true,
+        BitFields = BitFieldRules.SysV,
+    };
+
+    private Result<Void, IrError> ParseSource(int index)
+    {
+        IrCursor cursor = Cursor(index);
+        cursor.ExpectWord("source").Try();
+        cursor.ReadInt().Try();
+        string full = cursor.ReadString().Try();
+        string display = cursor.ReadString().Try();
+        _ = _module.AddSource(full, display);
+        return default;
+    }
+
+    private Result<Void, IrError> ParseError(int index)
+    {
+        IrCursor cursor = Cursor(index);
+        cursor.ExpectWord("error").Try();
+        string name = cursor.ReadWord().Try();
+        cursor.ExpectText("=").Try();
+        int code = cursor.ReadInt().Try();
+        ref int slot = ref _module.ErrorNames.GetValueRefOrAddDefault(name, out _);
+        slot = code;
+
+        return default;
+    }
+
+    private Result<PendingAttribute, IrError> ReadAttribute(int index)
+    {
+        var cursor = new IrCursor(_allocator, _state, _lines[index].TrimStart(), index + 1);
+        cursor.ExpectText("#[").Try();
+        string name = cursor.ReadReference().Try();
+        return new PendingAttribute { Name = name, Rest = cursor };
+    }
+
+    private Result<Void, IrError> CompleteAttributes()
+    {
+        foreach (PendingRange range in _pendingAttributes.AsSpan())
+        {
+            for (int i = 0; i < range.Pending.Count; i++)
+            {
+                IrCursor rest = _attributes[range.Pending.Start + i].Rest;
+                AttributeSpec tail = ReadAttributeTail(ref rest).Try();
+                _module.Attributes[range.Declared.Start + i].Type = tail.Type;
+                if (tail.Arguments.Length > 0)
+                {
+                    _module.SetAttributeArguments(range.Declared, i, tail.Arguments);
+                }
+            }
+        }
+
+        return default;
+    }
+
+    private Result<AttributeSpec, IrError> ReadAttributeTail(ref IrCursor cursor)
+    {
+        TypeId type = TypeId.None;
+        if (cursor.TryText(":"))
+        {
+            type = _types.ParseType(ref _module, ref cursor).Try();
+        }
+
+        var arguments = new List<(string? Name, ConstId Value)>(_allocator);
+        if (cursor.TryText("(") && !cursor.TryText(")"))
+        {
+            do
+            {
+                string? argument = cursor.TryNamedArgument();
+                ConstId value = _types.ParseConstant(ref _module, ref cursor).Try();
+                arguments.Add((argument, value));
+            }
+            while (cursor.TryText(","));
+            cursor.ExpectText(")").Try();
+        }
+
+        cursor.ExpectText("]").Try();
+        return new AttributeSpec { Name = "", Type = type, Arguments = arguments.AsSpan() };
+    }
+
+    private Result<IdRange, IrError> ReadInlineAttributes(ref IrCursor cursor)
+    {
+        var attributes = new List<AttributeSpec>(_allocator);
+        while (cursor.TryText("#["))
+        {
+            string name = cursor.ReadReference().Try();
+            AttributeSpec tail = ReadAttributeTail(ref cursor).Try();
+            tail.Name = name;
+            attributes.Add(tail);
+        }
+
+        if (attributes.Count() == 0)
+        {
+            return IdRange.Empty;
+        }
+
+        return _module.AddAttributes(attributes.AsSpan());
+    }
+
+    private IdRange Defer(IdRange declared, IdRange pending)
+    {
+        _pendingAttributes.Add(new PendingRange { Declared = declared, Pending = pending });
+        return declared;
+    }
+
+    private IdRange Named(IdRange pending)
+    {
+        var attributes = new List<AttributeSpec>(_allocator);
+        for (int i = 0; i < pending.Count; i++)
+        {
+            attributes.Add(new AttributeSpec
+            {
+                Name = _attributes[pending.Start + i].Name,
+                Type = TypeId.None,
+                Arguments = default,
+            });
+        }
+
+        return Defer(_module.AddAttributes(attributes.AsSpan()), pending);
+    }
+
+    private ReadOnlySpan<string> Names(IdRange pending)
+    {
+        var names = new List<string>(_allocator);
+        for (int i = 0; i < pending.Count; i++)
+        {
+            names.Add(_attributes[pending.Start + i].Name);
+        }
+
+        return names.AsSpan();
+    }
+
+    private Result<Void, IrError> DeclareShells(ReadOnlySpan<ParsedItem> items)
+    {
+        foreach (ParsedItem item in items)
+        {
+            switch (FirstWord(_lines[item.Start]))
+            {
+                case "enum":
+                    DeclareEnum(item).Try();
+                    break;
+                case "struct":
+                    DeclareStructShell(item).Try();
+                    break;
+                case "opaque":
+                    DeclareOpaque(item).Try();
+                    break;
+                case "interface":
+                    DeclareInterfaceShell(item).Try();
+                    break;
+                case "union":
+                    DeclareUnionShell(item).Try();
+                    break;
+                case "cimport":
+                    DeclareCImport(item).Try();
+                    break;
+                default:
+                    break;
+            }
+        }
+
+        return default;
+    }
+
+    private Result<ParsedScope, IrError> ParseScope(ref IrCursor cursor)
+    {
+        ParsedScope scope = default;
+        if (cursor.TryWord("namespace"))
+        {
+            scope.Space = _module.Intern(cursor.ReadString().Try());
+        }
+
+        scope.Partial = cursor.TryWord("partial");
+        if (!cursor.TryWord("in"))
+        {
+            return scope;
+        }
+
+        scope.Declaring = cursor;
+        _ = cursor.ReadWord().Try();
+        _ = cursor.ReadReference().Try();
+        cursor.SkipTypeArguments().Try();
+        return scope;
+    }
+
+    private void DeferDeclaring(IrCursor? declaring, DeclaringOwner owner, int index)
+    {
+        if (declaring is { } cursor)
+        {
+            _pendingDeclaring.Add(
+                new PendingDeclaring { Cursor = cursor, Owner = owner, Index = index });
+        }
+    }
+
+    private Result<Void, IrError> ResolveDeclaring()
+    {
+        foreach (PendingDeclaring pending in _pendingDeclaring.AsSpan())
+        {
+            IrCursor cursor = pending.Cursor;
+            TypeId type = _types.ParseType(ref _module, ref cursor).Try();
+            switch (pending.Owner)
+            {
+                case DeclaringOwner.Enum:
+                    _module.Enums[pending.Index].Declaring = type;
+                    break;
+                case DeclaringOwner.Struct:
+                    _module.Structs[pending.Index].Declaring = type;
+                    break;
+                case DeclaringOwner.Union:
+                    _module.Unions[pending.Index].Declaring = type;
+                    break;
+                default:
+                    _module.Interfaces[pending.Index].Declaring = type;
+                    break;
+            }
+        }
+
+        return default;
+    }
+
+    private Result<Void, IrError> ResolvePending()
+    {
+        foreach (PendingFunction pending in _pendingInitializers.AsSpan())
+        {
+            FunctionId function = Resolve(pending).Try();
+            _module.Globals[pending.Index].ComptimeInitializer = function;
+        }
+
+        foreach (PendingFunction pending in _pendingDefaults.AsSpan())
+        {
+            FunctionId function = Resolve(pending).Try();
+            _module.InterfaceMethods[pending.Index].Default = function;
+        }
+
+        return default;
+    }
+
+    private Result<FunctionId, IrError> Resolve(PendingFunction pending)
+    {
+        if (!_module.FunctionsByKey.TryGetValue(pending.Key, out FunctionId function))
+        {
+            IrCursor cursor = Cursor(pending.Line);
+            return cursor.Fail("unknown function");
+        }
+
+        return function;
+    }
+
+    private Result<Void, IrError> ParseTypeParams(
+        ref IrCursor cursor,
+        ref List<string> typeParams)
+    {
+        if (!cursor.TryText("<"))
+        {
+            return default;
+        }
+
+        do
+        {
+            cursor.ExpectWord("type").Try();
+            typeParams.Add(cursor.ReadWord().Try());
+        }
+        while (cursor.TryText(","));
+        return cursor.ExpectText(">");
+    }
+
+    private Result<Void, IrError> DeclareUnionShell(ParsedItem item)
+    {
+        IrCursor cursor = Cursor(item.Start);
+        cursor.ExpectWord("union").Try();
+        string key = cursor.ReadReference().Try();
+        _ = _module.DeclareUnion(key, key, SourceSpan.None);
+        return default;
+    }
+
+    private Result<Void, IrError> DefineUnion(ParsedItem item)
+    {
+        IrCursor header = Cursor(item.Start);
+        header.ExpectWord("union").Try();
+        string key = header.ReadReference().Try();
+        if (!_module.UnionsByKey.TryGetValue(key, out UnionId id))
+        {
+            return header.Fail("unknown union");
+        }
+
+        ParsedScope scope = ParseScope(ref header).Try();
+        DeferDeclaring(scope.Declaring, DeclaringOwner.Union, id.Index);
+        header.ExpectWord("of").Try();
+        TypeId contract = _types.ParseType(ref _module, ref header).Try();
+        TypeId tag = TypeId.None;
+        int size = UnionDecl.NotComputed;
+        int alignment = UnionDecl.NotComputed;
+        if (header.TryWord("tag"))
+        {
+            tag = _types.ParseType(ref _module, ref header).Try();
+            header.ExpectWord("size").Try();
+            size = header.ReadInt().Try();
+            header.ExpectWord("align").Try();
+            alignment = header.ReadInt().Try();
+        }
+
+        var members = new List<TypeId>(_allocator);
+        for (int i = item.Start + 1; i < item.End; i++)
+        {
+            IrCursor line = Cursor(i);
+            members.Add(_types.ParseType(ref _module, ref line).Try());
+            if (line.TryText("="))
+            {
+                line.ReadInt().Try();
+            }
+        }
+
+        _module.DefineUnionMembers(id, members.AsSpan());
+        SourceSpan span = SpanParser.Parse(ref header).Try();
+        UnionDecl declaration = _module.Unions[id.Index];
+        declaration.Interface = contract;
+        declaration.Namespace = scope.Space;
+        declaration.Span = span;
+        declaration.Tag = tag;
+        declaration.Size = size;
+        declaration.Alignment = alignment;
+        _module.Unions[id.Index] = declaration;
+        return default;
+    }
+
+    private Result<Void, IrError> DeclareInterfaceShell(ParsedItem item)
+    {
+        IrCursor cursor = Cursor(item.Start);
+        cursor.ExpectWord("interface").Try();
+        string key = cursor.ReadReference().Try();
+        var typeParams = new List<string>(_allocator);
+        ParseTypeParams(ref cursor, ref typeParams).Try();
+        ParsedScope scope = ParseScope(ref cursor).Try();
+        bool thin = cursor.TryWord("thin");
+        if (cursor.TryWord("extends"))
+        {
+            while (cursor.Peek() != (byte)'@' && cursor.Peek() != (byte)0)
+            {
+                _ = cursor.ReadToken();
+            }
+        }
+
+        SourceSpan span = SpanParser.Parse(ref cursor).Try();
+        InterfaceId id = _module.DeclareInterface(key, key, span, typeParams.AsSpan());
+        InterfaceDecl declaration = _module.Interfaces[id.Index];
+        declaration.Namespace = scope.Space;
+        declaration.Partial = scope.Partial;
+        declaration.Thin = thin;
+        _module.Interfaces[id.Index] = declaration;
+        DeferDeclaring(scope.Declaring, DeclaringOwner.Interface, id.Index);
+        return default;
+    }
+
+    private Result<Void, IrError> DefineInterface(ParsedItem item)
+    {
+        IrCursor header = Cursor(item.Start);
+        header.ExpectWord("interface").Try();
+        string key = header.ReadReference().Try();
+        if (!_module.InterfacesByKey.TryGetValue(key, out InterfaceId id))
+        {
+            return header.Fail("unknown interface");
+        }
+
+        var typeParams = new List<string>(_allocator);
+        ParseTypeParams(ref header, ref typeParams).Try();
+        _ = ParseScope(ref header).Try();
+        _ = header.TryWord("thin");
+        if (header.TryWord("extends"))
+        {
+            var bases = new List<TypeId>(_allocator);
+            do
+            {
+                bases.Add(_types.ParseType(ref _module, ref header).Try());
+            }
+            while (header.TryText(","));
+            _module.DefineInterfaceBases(id, bases.AsSpan());
+        }
+
+        var methods = new List<InterfaceMethod>(_allocator);
+        for (int i = item.Start + 1; i < item.End; i++)
+        {
+            IrCursor cursor = Cursor(i);
+            bool isStatic = cursor.TryWord("static");
+            cursor.ExpectWord("fn").Try();
+            string name = cursor.ReadWord().Try();
+            SigId sig = _types.ParseSig(ref _module, ref cursor).Try();
+            if (cursor.TryWord("default"))
+            {
+                _pendingDefaults.Add(new PendingFunction
+                {
+                    Index = methods.Count() + _module.InterfaceMethods.Count(),
+                    Key = cursor.ReadReference().Try(),
+                    Line = i,
+                });
+            }
+
+            methods.Add(
+                new InterfaceMethod(_module.Intern(name), isStatic, sig, FunctionId.None));
+        }
+
+        _module.DefineInterfaceMethods(id, methods.AsSpan());
+        return default;
+    }
+
+    private Result<Void, IrError> DeclareImpl(ParsedItem item)
+    {
+        IrCursor cursor = Cursor(item.Start);
+        cursor.ExpectWord("impl").Try();
+        string key = cursor.ReadReference().Try();
+        cursor.ExpectText("=").Try();
+        TypeId type = _types.ParseType(ref _module, ref cursor).Try();
+        cursor.ExpectText(":").Try();
+        TypeId contract = _types.ParseType(ref _module, ref cursor).Try();
+        var methods = new List<ImplMethod>(_allocator);
+        for (int i = item.Start + 1; i < item.End; i++)
+        {
+            IrCursor line = Cursor(i);
+            string name = line.ReadWord().Try();
+            line.ExpectText("=").Try();
+            string functionKey = line.ReadReference().Try();
+            if (!_module.FunctionsByKey.TryGetValue(functionKey, out FunctionId function))
+            {
+                return line.Fail("unknown function");
+            }
+
+            var arguments = new List<TypeId>(_allocator);
+            _types.ParseTypeList(ref _module, ref line, ref arguments).Try();
+            TypeListId typeArgs = TypeListId.None;
+            if (arguments.Count() > 0)
+            {
+                typeArgs = _module.TypeList(_module.Indices(arguments.AsSpan()));
+            }
+
+            methods.Add(new ImplMethod(_module.Intern(name), function, typeArgs));
+        }
+
+        _module.DeclareImpl(key, type, contract, methods.AsSpan());
+        return default;
+    }
+
+    private Result<Void, IrError> DeclareOpaque(ParsedItem item)
+    {
+        IrCursor cursor = Cursor(item.Start);
+        cursor.ExpectWord("opaque").Try();
+        string key = cursor.ReadReference().Try();
+        Origin origin = ParseOrigin(ref cursor).Try();
+        SourceSpan span = SpanParser.Parse(ref cursor).Try();
+        _ = _module.DeclareOpaque(key, key, span, origin);
+        return default;
+    }
+
+    private Result<Void, IrError> DeclareCImport(ParsedItem item)
+    {
+        var headers = new List<string>(_allocator);
+        var defines = new List<string>(_allocator);
+        var includes = new List<string>(_allocator);
+        for (int i = item.Start + 1; i < item.End; i++)
+        {
+            IrCursor cursor = Cursor(i);
+            string word = cursor.ReadWord().Try();
+            string value = cursor.ReadString().Try();
+            if (word == "header")
+            {
+                headers.Add(value);
+            }
+            else if (word == "define")
+            {
+                defines.Add(value);
+            }
+            else
+            {
+                includes.Add(value);
+            }
+        }
+
+        _ = _module.AddCImport(
+            new CImportDecl(headers.AsSpan(), defines.AsSpan(), includes.AsSpan()));
+        return default;
+    }
+
+    private Result<string, IrError> ReadExport(ref IrCursor cursor)
+    {
+        cursor.ExpectText("(").Try();
+        string name = cursor.ReadString().Try();
+        cursor.ExpectText(")").Try();
+        return name;
+    }
+
+    private Result<Void, IrError> DeclareEnum(ParsedItem item)
+    {
+        IrCursor cursor = Cursor(item.Start);
+        cursor.ExpectWord("enum").Try();
+        string key = cursor.ReadReference().Try();
+        ParsedScope scope = ParseScope(ref cursor).Try();
+        cursor.ExpectText(":").Try();
+        TypeId underlying = _types.ParseType(ref _module, ref cursor).Try();
+        bool exhaustive = cursor.TryWord("exhaustive");
+        string? export = null;
+        if (cursor.TryWord("export"))
+        {
+            export = ReadExport(ref cursor).Try();
+        }
+
+        Origin origin = ParseOrigin(ref cursor).Try();
+        SourceSpan span = SpanParser.Parse(ref cursor).Try();
+        var members = new List<(string Name, Int128 Value)>(_allocator);
+        var memberAttributes = new List<IdRange>(_allocator);
+        int pending = _attributes.Count();
+        for (int i = item.Start + 1; i < item.End; i++)
+        {
+            if (_lines[i].TrimStart().StartsWith("#["))
+            {
+                _attributes.Add(ReadAttribute(i).Try());
+                continue;
+            }
+
+            memberAttributes.Add(new IdRange(pending, _attributes.Count() - pending));
+            pending = _attributes.Count();
+            IrCursor member = Cursor(i);
+            string name = member.ReadWord().Try();
+            member.ExpectText("=").Try();
+            members.Add((name, member.ReadInt128().Try()));
+        }
+
+        EnumId id = _module.DeclareEnum(
+            key, key, span, origin, underlying, exhaustive, members.AsSpan());
+        IdRange declared = _module.Enums[id.Index].Members;
+        for (int i = 0; i < declared.Count; i++)
+        {
+            IdRange attributes = Named(memberAttributes[i]);
+            _module.EnumMembers[declared.Start + i].Attributes = attributes;
+        }
+
+        StringId exportName = StringId.None;
+        if (export is { } given)
+        {
+            exportName = _module.Intern(given);
+        }
+
+        IdRange range = Named(item.Attributes);
+        EnumDecl declaration = _module.Enums[id.Index];
+        declaration.ExportName = exportName;
+        declaration.Attributes = range;
+        declaration.Namespace = scope.Space;
+        declaration.Partial = scope.Partial;
+        _module.Enums[id.Index] = declaration;
+        DeferDeclaring(scope.Declaring, DeclaringOwner.Enum, id.Index);
+        return default;
+    }
+
+    private Result<Void, IrError> DeclareStructShell(ParsedItem item)
+    {
+        IrCursor cursor = Cursor(item.Start);
+        cursor.ExpectWord("struct").Try();
+        string key = cursor.ReadReference().Try();
+        var typeParams = new List<string>(_allocator);
+        ParseTypeParams(ref cursor, ref typeParams).Try();
+        ParsedScope scope = ParseScope(ref cursor).Try();
+        cursor.ExpectWord("layout").Try();
+        string word = cursor.ReadWord().Try();
+        int pack = 0;
+        StructLayoutKind layout = StructLayoutKind.Explicit;
+        if (word == "c")
+        {
+            layout = StructLayoutKind.C;
+        }
+        else if (word == "c.packed")
+        {
+            layout = StructLayoutKind.Packed;
+            cursor.ExpectText("(").Try();
+            pack = cursor.ReadInt().Try();
+            cursor.ExpectText(")").Try();
+        }
+        else if (word == "auto")
+        {
+            layout = StructLayoutKind.Auto;
+        }
+
+        int size = StructDecl.NotComputed;
+        int align = StructDecl.NotComputed;
+        if (cursor.TryWord("size"))
+        {
+            size = cursor.ReadInt().Try();
+            cursor.ExpectWord("align").Try();
+            align = cursor.ReadInt().Try();
+        }
+
+        int minSize = 0;
+        if (cursor.TryWord("minsize"))
+        {
+            minSize = cursor.ReadInt().Try();
+        }
+
+        int minAlign = 0;
+        if (cursor.TryWord("minalign"))
+        {
+            minAlign = cursor.ReadInt().Try();
+        }
+
+        string? export = null;
+        if (cursor.TryWord("export"))
+        {
+            export = ReadExport(ref cursor).Try();
+        }
+
+        Origin origin = ParseOrigin(ref cursor).Try();
+        SourceSpan span = SpanParser.Parse(ref cursor).Try();
+        StructId id = _module.BeginStruct(
+            key, key, span, origin, layout, pack, minSize, Names(item.Attributes));
+        _ = Defer(_module.Structs[id.Index].Attributes, item.Attributes);
+        StringId exportName = StringId.None;
+        if (export is { } given)
+        {
+            exportName = _module.Intern(given);
+        }
+
+        StructDecl declaration = _module.Structs[id.Index];
+        declaration.Size = size;
+        declaration.Alignment = align;
+        declaration.Namespace = scope.Space;
+        declaration.Partial = scope.Partial;
+        declaration.MinAlign = minAlign;
+        declaration.ExportName = exportName;
+        _module.Structs[id.Index] = declaration;
+        _module.SetStructTypeParams(id, typeParams.AsSpan());
+        DeferDeclaring(scope.Declaring, DeclaringOwner.Struct, id.Index);
+        return default;
+    }
+
+    private Result<Void, IrError> DefineStruct(ParsedItem item)
+    {
+        IrCursor header = Cursor(item.Start);
+        header.ExpectWord("struct").Try();
+        string key = header.ReadReference().Try();
+        if (!_module.StructsByKey.TryGetValue(key, out StructId id))
+        {
+            return header.Fail("unknown struct");
+        }
+
+        var fields = new List<FieldDecl>(_allocator);
+        int pending = _attributes.Count();
+        for (int i = item.Start + 1; i < item.End; i++)
+        {
+            if (_lines[i].TrimStart().StartsWith("#["))
+            {
+                _attributes.Add(ReadAttribute(i).Try());
+                continue;
+            }
+
+            var attributes = new IdRange(pending, _attributes.Count() - pending);
+            pending = _attributes.Count();
+            fields.Add(ParseField(i, attributes).Try());
+        }
+
+        _module.DefineFields(id, fields.AsSpan());
+        return default;
+    }
+
+    private Result<FieldDecl, IrError> ParseField(int index, IdRange attributes)
+    {
+        IrCursor cursor = Cursor(index);
+        string name = cursor.ReadWord().Try();
+        cursor.ExpectText(":").Try();
+        TypeId type = _types.ParseType(ref _module, ref cursor).Try();
+        int align = 0;
+        if (cursor.TryWord("align"))
+        {
+            align = cursor.ReadInt().Try();
+        }
+
+        int bits = FieldDecl.NoBits;
+        int bitOffset = FieldDecl.NoBitOffset;
+        int offset = FieldDecl.NoOffset;
+        if (cursor.TryWord("bits"))
+        {
+            bits = cursor.ReadInt().Try();
+            if (cursor.TryWord("at"))
+            {
+                bitOffset = cursor.ReadInt().Try();
+                offset = bitOffset / BitsPerByte;
+            }
+        }
+
+        SourceSpan? placed = null;
+        while (cursor.TryText("@"))
+        {
+            int first = cursor.ReadInt().Try();
+            if (!cursor.TryText(":"))
+            {
+                offset = first;
+                continue;
+            }
+
+            int line = cursor.ReadInt().Try();
+            cursor.ExpectText(":").Try();
+            int column = cursor.ReadInt().Try();
+            placed = new SourceSpan(new SourceId(first - 1), line, column);
+        }
+
+        StringId interned = _module.Intern(name);
+        IdRange declared = Named(attributes);
+        return new FieldDecl(
+            interned, type, declared, bits, offset, bitOffset, align, placed);
+    }
+
+    private Result<Void, IrError> DeclareGlobal(ParsedItem item)
+    {
+        IrCursor cursor = Cursor(item.Start);
+        cursor.ExpectWord("global").Try();
+        string key = cursor.ReadReference().Try();
+        var typeParams = new List<string>(_allocator);
+        ParseTypeParams(ref cursor, ref typeParams).Try();
+        cursor.ExpectText(":").Try();
+        TypeId type = _types.ParseType(ref _module, ref cursor).Try();
+        bool mutable = false;
+        bool threadLocal = false;
+        LinkageKind linkage = LinkageKind.Internal;
+        string? exportName = null;
+        string? section = null;
+        int alignment = 0;
+        bool weak = false;
+        while (true)
+        {
+            if (cursor.TryWord("mutable"))
+            {
+                mutable = true;
+            }
+            else if (cursor.TryWord("threadlocal"))
+            {
+                threadLocal = true;
+            }
+            else if (cursor.TryWord("extern"))
+            {
+                linkage = LinkageKind.Extern;
+            }
+            else if (cursor.TryWord("export"))
+            {
+                linkage = LinkageKind.Export;
+                exportName = ReadExport(ref cursor).Try();
+                weak = cursor.TryWord("weak");
+            }
+            else if (cursor.TryWord("section"))
+            {
+                section = cursor.ReadString().Try();
+            }
+            else if (cursor.TryWord("align"))
+            {
+                alignment = cursor.ReadInt().Try();
+            }
+            else
+            {
+                break;
+            }
+        }
+
+        ConstId initializer = ConstId.None;
+        string? comptime = null;
+        if (cursor.TryText("="))
+        {
+            if (cursor.TryWord("comptime"))
+            {
+                comptime = cursor.ReadReference().Try();
+                var ignored = new List<TypeId>(_allocator);
+                _types.ParseTypeList(ref _module, ref cursor, ref ignored).Try();
+            }
+            else
+            {
+                initializer = _types.ParseConstant(ref _module, ref cursor).Try();
+            }
+        }
+
+        Origin origin = ParseOrigin(ref cursor).Try();
+        SourceSpan span = SpanParser.Parse(ref cursor).Try();
+        GlobalId id = _module.DeclareGlobal(
+            key,
+            key,
+            span,
+            origin,
+            type,
+            mutable,
+            threadLocal,
+            initializer,
+            linkage,
+            exportName);
+        _module.SetTypeParams(id, typeParams.AsSpan());
+        IdRange attributes = Named(item.Attributes);
+        StringId sectionName = StringId.None;
+        if (section is { } given)
+        {
+            sectionName = _module.Intern(given);
+        }
+
+        GlobalDecl declaration = _module.Globals[id.Index];
+        declaration.Attributes = attributes;
+        declaration.Section = sectionName;
+        declaration.Alignment = alignment;
+        declaration.ExportWeak = weak;
+        _module.Globals[id.Index] = declaration;
+        if (comptime is { } function)
+        {
+            _pendingInitializers.Add(
+                new PendingFunction { Index = id.Index, Key = function, Line = item.Start });
+        }
+
+        return default;
+    }
+
+    private Result<FunctionId, IrError> DeclareFunction(ParsedItem item)
+    {
+        IrCursor cursor = Cursor(item.Start);
+        cursor.ExpectWord("fn").Try();
+        string key = cursor.ReadReference().Try();
+        var typeParams = new List<string>(_allocator);
+        ParseTypeParams(ref cursor, ref typeParams).Try();
+        cursor.ExpectText("(").Try();
+        var parameters = new List<ParamDecl>(_allocator);
+        bool variadic = false;
+        while (!cursor.TryText(")"))
+        {
+            if (parameters.Count() > 0 || variadic)
+            {
+                cursor.ExpectText(",").Try();
+            }
+
+            if (cursor.TryText("..."))
+            {
+                variadic = true;
+                continue;
+            }
+
+            parameters.Add(ParseParameter(ref cursor).Try());
+        }
+
+        cursor.ExpectText("->").Try();
+        ParamMode returnMode = _types.ParseMode(ref cursor);
+        TypeId result = _types.ParseType(ref _module, ref cursor).Try();
+        var words = ParseFunctionWords(ref cursor).Try();
+        Origin origin = ParseOrigin(ref cursor).Try();
+        SourceSpan span = SpanParser.Parse(ref cursor).Try();
+        FunctionId id = _module.DeclareFunction(
+            key,
+            key,
+            span,
+            origin,
+            parameters.AsSpan(),
+            variadic,
+            result,
+            words.Conv,
+            words.Linkage,
+            words.ExportName,
+            Names(item.Attributes),
+            returnMode);
+        _ = Defer(_module.Functions[id.Index].Attributes, item.Attributes);
+        StringId section = StringId.None;
+        if (words.Section is { } given)
+        {
+            section = _module.Intern(given);
+        }
+
+        FunctionDecl declaration = _module.Functions[id.Index];
+        declaration.Inline = words.Inline;
+        declaration.Safety = words.Safety;
+        declaration.ExportWeak = words.Weak;
+        declaration.MacroTemplate = words.MacroTemplate;
+        declaration.Section = section;
+        _module.Functions[id.Index] = declaration;
+        _module.SetTypeParams(id, typeParams.AsSpan());
+        return id;
+    }
+
+    private Result<ParamDecl, IrError> ParseParameter(ref IrCursor cursor)
+    {
+        IdRange attributes = ReadInlineAttributes(ref cursor).Try();
+        string name = cursor.ReadWord().Try();
+        cursor.ExpectText(":").Try();
+        bool comptime = cursor.TryWord("comptime");
+        bool noAlias = cursor.TryWord("noalias");
+        ParamMode mode = _types.ParseMode(ref cursor);
+        StringId interned = _module.Intern(name);
+        TypeId type = _types.ParseType(ref _module, ref cursor).Try();
+        return new ParamDecl(interned, type, mode, noAlias, comptime, attributes);
+    }
+
+    private Result<FunctionWords, IrError> ParseFunctionWords(ref IrCursor cursor)
+    {
+        FunctionWords words = default;
+        while (true)
+        {
+            if (cursor.TryWord("cc"))
+            {
+                words.Conv = IrNames.ParseConv(cursor.ReadWord().Try());
+            }
+            else if (cursor.TryWord("export"))
+            {
+                words.Linkage = LinkageKind.Export;
+                words.ExportName = ReadExport(ref cursor).Try();
+                words.Weak = cursor.TryWord("weak");
+            }
+            else if (cursor.TryWord("extern"))
+            {
+                words.Linkage = LinkageKind.Extern;
+            }
+            else if (cursor.TryWord("c.macro"))
+            {
+                words.Linkage = LinkageKind.CMacro;
+                words.MacroTemplate = cursor.TryWord("template");
+                words.ExportName = cursor.ReadString().Try();
+            }
+            else if (cursor.TryWord("section"))
+            {
+                words.Section = cursor.ReadString().Try();
+            }
+            else if (cursor.TryWord("inline"))
+            {
+                words.Inline = cursor.ReadWord().Try() == "always"
+                    ? InlineKind.Always
+                    : InlineKind.Never;
+            }
+            else if (cursor.TryWord("safety"))
+            {
+                words.Safety = cursor.ReadWord().Try() == "on"
+                    ? SafetyOverride.On
+                    : SafetyOverride.Off;
+            }
+            else
+            {
+                return words;
+            }
+        }
+    }
+
+    private Result<Origin, IrError> ParseOrigin(ref IrCursor cursor)
+    {
+        if (!cursor.TryWord("origin"))
+        {
+            return Origin.FromSource(StringId.None);
+        }
+
+        string kind = cursor.ReadWord().Try();
+        switch (kind)
+        {
+            case "synthetic":
+                return Origin.Synthetic;
+            case "source":
+                cursor.ExpectText("(").Try();
+                string language = cursor.ReadWord().Try();
+                cursor.ExpectText(")").Try();
+                return Origin.FromSource(_module.Intern(language));
+            case "clibrary":
+                cursor.ExpectText("(").Try();
+                string library = cursor.ReadString().Try();
+                cursor.ExpectText(",").Try();
+                string cName = cursor.ReadString().Try();
+                cursor.ExpectText(")").Try();
+                StringId libraryName = _module.Intern(library);
+                return Origin.FromLibrary(libraryName, _module.Intern(cName));
+            default:
+                cursor.ExpectText("(").Try();
+                int import = cursor.ReadInt().Try();
+                cursor.ExpectText(",").Try();
+                string header = cursor.ReadString().Try();
+                cursor.ExpectText(")").Try();
+                Origin origin = default;
+                origin.Kind = OriginKind.CHeader;
+                origin.ImportId = import;
+                origin.Language = StringId.None;
+                origin.Library = StringId.None;
+                origin.CName = _module.Intern(header);
+                return origin;
+        }
+    }
+
+    private Result<Void, IrError> ParsePackage(int index)
+    {
+        IrCursor cursor = Cursor(index);
+        cursor.ExpectWord("package").Try();
+        int id = cursor.ReadInt().Try();
+        string name = cursor.ReadString().Try();
+        if (id == 0 && name == _module.Name)
+        {
+            return default;
+        }
+
+        if (id != _module.Packages.Count())
+        {
+            return cursor.Fail("package is out of order");
+        }
+
+        _module.Packages.Add(name);
+        return default;
+    }
+}
