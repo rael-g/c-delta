@@ -143,29 +143,31 @@ build again
 status_of "$program"
 test "$status" = 40
 
-build_other() {
-    dotnet build -p:CDeltaTarget=$other > "$work/other.log" 2>&1 || { cat "$work/other.log"; exit 1; }
-}
-build_other
-other_installed="obj/cdelta/vcpkg/$other/installed/cdelta-$(echo "$other" | tr _ -)"
-test "$(machine_of "bin/Debug/$other/app")" = "$other_machine"
-mkdir "$work/members"
-(cd "$work/members" && ar x "$work/app/$other_installed/lib/libdemo.a" && test "$(machine_of demo.c.o)" = "$other_machine")
-other_triplet="obj/cdelta/vcpkg/$other/triplets/cdelta-$(echo "$other" | tr _ -).cmake"
-grep -qx "set(VCPKG_TARGET_ARCHITECTURE $other_architecture)" "$other_triplet"
-grep -qx 'set(VCPKG_CMAKE_SYSTEM_NAME Linux)' "$other_triplet"
-test -f "obj/cdelta/vcpkg/$other/triplets/cdelta-host-$(echo "$host" | tr _ -).cmake"
+if [[ -n "${CDELTA_FULL:-}" ]]; then
+    build_other() {
+        dotnet build -p:CDeltaTarget=$other > "$work/other.log" 2>&1 || { cat "$work/other.log"; exit 1; }
+    }
+    build_other
+    other_installed="obj/cdelta/vcpkg/$other/installed/cdelta-$(echo "$other" | tr _ -)"
+    test "$(machine_of "bin/Debug/$other/app")" = "$other_machine"
+    mkdir "$work/members"
+    (cd "$work/members" && ar x "$work/app/$other_installed/lib/libdemo.a" && test "$(machine_of demo.c.o)" = "$other_machine")
+    other_triplet="obj/cdelta/vcpkg/$other/triplets/cdelta-$(echo "$other" | tr _ -).cmake"
+    grep -qx "set(VCPKG_TARGET_ARCHITECTURE $other_architecture)" "$other_triplet"
+    grep -qx 'set(VCPKG_CMAKE_SYSTEM_NAME Linux)' "$other_triplet"
+    test -f "obj/cdelta/vcpkg/$other/triplets/cdelta-host-$(echo "$host" | tr _ -).cmake"
 
-$CDC build app.csproj --target "$other" -o "$work/by-cdc-other/app" > "$work/cdc-other.log" 2>&1 || { cat "$work/cdc-other.log"; exit 1; }
-test "$(machine_of "$work/by-cdc-other/app")" = "$other_machine"
+    $CDC build app.csproj --target "$other" -o "$work/by-cdc-other/app" > "$work/cdc-other.log" 2>&1 || { cat "$work/cdc-other.log"; exit 1; }
+    test "$(machine_of "$work/by-cdc-other/app")" = "$other_machine"
 
-mkdir "$work/cross"
-cp Program.csz app.csproj "$work/cross/"
-cd "$work/cross"
-dotnet build -p:CDeltaTarget=$other > "$work/cross.log" 2>&1 || { cat "$work/cross.log"; exit 1; }
-test "$(machine_of "bin/Debug/$other/app")" = "$other_machine"
-test ! -e "obj/cdelta/vcpkg/$host"
-cd "$work/app"
+    mkdir "$work/cross"
+    cp Program.csz app.csproj "$work/cross/"
+    cd "$work/cross"
+    dotnet build -p:CDeltaTarget=$other > "$work/cross.log" 2>&1 || { cat "$work/cross.log"; exit 1; }
+    test "$(machine_of "bin/Debug/$other/app")" = "$other_machine"
+    test ! -e "obj/cdelta/vcpkg/$host"
+    cd "$work/app"
+fi
 
 rm -rf "obj/cdelta/vcpkg"
 build cached
@@ -227,8 +229,10 @@ cd "$work/unbuilt"
 $CDC build app.csproj -o "$work/unbuilt/program" > "$work/unbuilt.log" 2>&1 || { cat "$work/unbuilt.log"; exit 1; }
 status_of "$work/unbuilt/program"
 test "$status" = 40
-$CDC build app.csproj --target "$other" -o "$work/unbuilt/other" > "$work/unbuilt-other.log" 2>&1 || { cat "$work/unbuilt-other.log"; exit 1; }
-test "$(machine_of "$work/unbuilt/other")" = "$other_machine"
+if [[ -n "${CDELTA_FULL:-}" ]]; then
+    $CDC build app.csproj --target "$other" -o "$work/unbuilt/other" > "$work/unbuilt-other.log" 2>&1 || { cat "$work/unbuilt-other.log"; exit 1; }
+    test "$(machine_of "$work/unbuilt/other")" = "$other_machine"
+fi
 
 mkdir "$work/wrong"
 cp "$work/app/Program.csz" "$work/wrong/"

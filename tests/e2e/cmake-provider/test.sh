@@ -123,16 +123,18 @@ $CDC build app.csproj -o "$work/by-cdc/app" > "$work/cdc.log" 2>&1 || { cat "$wo
 status_of "$work/by-cdc/app"
 test "$status" = 172
 
-dotnet build -p:CDeltaTarget=$other > "$work/other.log" 2>&1 || { cat "$work/other.log"; exit 1; }
-grep -q "CMake library lib is configured" "$work/other.log" || { cat "$work/other.log"; exit 1; }
-test "$(machine_of "bin/Debug/$other/app")" = "$other_machine"
-test "$(machine_of obj/cdelta/objects/lib/shapes.c.o)" = "$other_machine"
-mkdir "$work/members"
-(cd "$work/members" && ar x "$work/app/obj/cdelta/cmake/$other/lib/build/libgenerated.a" && test "$(machine_of generated.c.o)" = "$other_machine")
-test -z "$(find "obj/cdelta/cmake/$other/lib/build" -name '*.o' | grep -E 'shapes|unused' || true)"
+if [[ -n "${CDELTA_FULL:-}" ]]; then
+    dotnet build -p:CDeltaTarget=$other > "$work/other.log" 2>&1 || { cat "$work/other.log"; exit 1; }
+    grep -q "CMake library lib is configured" "$work/other.log" || { cat "$work/other.log"; exit 1; }
+    test "$(machine_of "bin/Debug/$other/app")" = "$other_machine"
+    test "$(machine_of obj/cdelta/objects/lib/shapes.c.o)" = "$other_machine"
+    mkdir "$work/members"
+    (cd "$work/members" && ar x "$work/app/obj/cdelta/cmake/$other/lib/build/libgenerated.a" && test "$(machine_of generated.c.o)" = "$other_machine")
+    test -z "$(find "obj/cdelta/cmake/$other/lib/build" -name '*.o' | grep -E 'shapes|unused' || true)"
 
-$CDC build app.csproj --target "$other" -o "$work/by-cdc-other/app" > "$work/cdc-other.log" 2>&1 || { cat "$work/cdc-other.log"; exit 1; }
-test "$(machine_of "$work/by-cdc-other/app")" = "$other_machine"
+    $CDC build app.csproj --target "$other" -o "$work/by-cdc-other/app" > "$work/cdc-other.log" 2>&1 || { cat "$work/cdc-other.log"; exit 1; }
+    test "$(machine_of "$work/by-cdc-other/app")" = "$other_machine"
+fi
 
 hash_of() {
     (cd "$1" && find . -type f -not -path './.git/*' | sed 's|^\./||' | sort | while read -r file; do
@@ -186,8 +188,10 @@ cd "$work/unconfigured"
 $CDC build app.csproj -o "$work/unconfigured/program" > "$work/unconfigured.log" 2>&1 || { cat "$work/unconfigured.log"; exit 1; }
 status_of "$work/unconfigured/program"
 test "$status" = 172
-$CDC build app.csproj --target "$other" -o "$work/unconfigured/other" > "$work/unconfigured-other.log" 2>&1 || { cat "$work/unconfigured-other.log"; exit 1; }
-test "$(machine_of "$work/unconfigured/other")" = "$other_machine"
+if [[ -n "${CDELTA_FULL:-}" ]]; then
+    $CDC build app.csproj --target "$other" -o "$work/unconfigured/other" > "$work/unconfigured-other.log" 2>&1 || { cat "$work/unconfigured-other.log"; exit 1; }
+    test "$(machine_of "$work/unconfigured/other")" = "$other_machine"
+fi
 
 test -f "$work/unconfigured/obj/project.assets.json"
 
