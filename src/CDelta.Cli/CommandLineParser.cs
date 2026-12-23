@@ -117,7 +117,7 @@ internal static class CommandLineParser
                     surfaceAction = argument;
                     break;
                 case "--lang" when projecting:
-                    if (i + 1 >= args.Length || language is not null || args[i + 1] != CommandLine.CSharpLanguage)
+                    if (i + 1 >= args.Length || language is not null || args[i + 1] is not (CommandLine.CSharpLanguage or CommandLine.ZigLanguage))
                     {
                         return null;
                     }

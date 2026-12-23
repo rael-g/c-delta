@@ -27,6 +27,8 @@ internal sealed record CommandLine(
 {
     public const string CSharpLanguage = "csharp";
 
+    public const string ZigLanguage = "zig";
+
     public const string Usage =
         "usage: cdc build [project.csproj or files.csz] | [solution or projects...]\n"
         + "       cdc ir [project or file] --stage lowered|instantiated|final\n"
@@ -36,7 +38,7 @@ internal sealed record CommandLine(
         + "       cdc symbolize [report] --output dir\n"
         + "       cdc generate [project]\n"
         + "       cdc project [project] --surface | --check\n"
-        + "       cdc project [project] --lang csharp --out dir [--target t] [--check]\n"
+        + "       cdc project [project] --lang csharp|zig --out dir [--target t] [--check]\n"
         + "       cdc fmt [paths] [--check]\n"
         + "       cdc lsp\n"
         + "       cdc dap\n"

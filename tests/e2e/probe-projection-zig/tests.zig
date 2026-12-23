@@ -1,0 +1,362 @@
+const std = @import("std");
+const probe = @import("probe.zig");
+const extra = @import("extra.zig");
+const raw = probe.raw;
+
+const expect = std.testing.expect;
+const expectEqual = std.testing.expectEqual;
+const expectError = std.testing.expectError;
+const expectEqualStrings = std.testing.expectEqualStrings;
+
+const long_text = 300;
+
+test "every declaration compiles" {
+    std.testing.refAllDecls(probe);
+    std.testing.refAllDecls(extra);
+    std.testing.refAllDecls(probe.Box);
+    std.testing.refAllDecls(probe.Item);
+    std.testing.refAllDecls(probe.Shape);
+    std.testing.refAllDecls(probe.Sink);
+    std.testing.refAllDecls(probe.Source);
+    std.testing.refAllDecls(probe.Logger);
+    std.testing.refAllDecls(probe.Node);
+    std.testing.refAllDecls(probe.Stream);
+    std.testing.refAllDecls(probe.Holder);
+}
+
+test "constants and enumerations" {
+    try expect(probe.limit == 64 and probe.mask == 4294967295 and probe.io_fail == -1);
+    try expect(probe.isEven(4) and !probe.isEven(3));
+    try expect(probe.mix(.red, .red) == .red and probe.mix(.red, .green) == .blue);
+    try expect(probe.allows(.{ .read = true, .write = true }, .{ .write = true }));
+    try expect(!probe.allows(.{ .read = true }, .{ .write = true }));
+    try expect(@as(u32, @bitCast(probe.Access.all)) == 3);
+}
+
+test "owners" {
+    var box = try probe.boxOpen(5);
+    var other = try probe.boxOpen(3);
+    try expectEqual(5, box.boxValue());
+    try expectEqual(8, box.boxSum(other));
+    try expectEqual(5, box.boxSum(null));
+    try expectEqual(2, probe.boxLive());
+    other.boxTake();
+    try box.close();
+    try expectEqual(0, probe.boxLive());
+
+    var empty = try probe.boxOpen(0);
+    try expectError(error.Gone, empty.close());
+    try expectError(error.Bad, probe.boxOpen(-1));
+    try expectEqual(0, probe.boxLive());
+
+    var counter = probe.counterNew(10);
+    defer counter.deinit();
+    try expectEqual(10, counter.counterNext());
+    try expectEqual(11, counter.counterNext());
+
+    var found = probe.nameFind(7).?;
+    try expectEqualStrings("seven", found.nameText());
+    try expect(probe.nameFind(1) == null);
+    found.deinit();
+
+    var held = probe.refMake(9);
+    try expectEqual(9, probe.refLive());
+    probe.deinit(&held);
+    try expectEqual(0, probe.refLive());
+}
+
+test "texts" {
+    try expectEqualStrings("hi", probe.greeting());
+    try expect(probe.missing(false) == null);
+    try expectEqualStrings("here", probe.missing(true).?);
+    const long: [:0]const u8 = "a" ** long_text;
+    try expectEqual(4, probe.textLength("four"));
+    try expectEqual(0, probe.textLength(null));
+    try expectEqual(long_text, probe.textLength(long));
+    try expectEqual('a' + 'b', probe.textBytes("ab"));
+    try expectEqual(long_text * 'a', probe.textBytes(long));
+    var storage: [8]u8 = undefined;
+    try expectEqual(4, probe.joinNames(&.{ "ab", "cd" }, &storage));
+    try expectEqualStrings("abcd", storage[0..4]);
+}
+
+test "sequences" {
+    const from = [_]f32{ 1, 2 };
+    var to: [2]f32 = undefined;
+    probe.scale(&from, &to, 3);
+    try expect(to[0] == 3 and to[1] == 6);
+    var bytes: [8]u8 = undefined;
+    const produced = probe.fill(&bytes);
+    try expect(produced.len == 3 and produced[2] == 3);
+    var evens: [5]i32 = undefined;
+    const split = probe.split(&.{ 0, 1, 2, 3, 4 }, &evens);
+    try expect(split.len == 3 and split[2] == 4);
+    var bumped: i32 = 4;
+    probe.bump(&bumped);
+    var quotient: i32 = undefined;
+    var remainder: i32 = undefined;
+    probe.divide(17, 5, &quotient, &remainder);
+    try expect(bumped == 5 and quotient == 3 and remainder == 2);
+}
+
+test "statuses" {
+    var first: i32 = undefined;
+    var second: i32 = undefined;
+    try expectEqual(probe.Status.more, try probe.step(0, &first));
+    try expectEqual(probe.Status.ok, try probe.step(1, &second));
+    try expect(first == 1 and second == 2);
+    try expectError(error.Bad, probe.step(-1, &first));
+    try expectError(error.IoFail, probe.io(2));
+    try expectEqual(probe.ProbeStatus.io_again, try probe.io(1));
+    try probe.check(1);
+    try expectError(error.Gone, probe.check(-1));
+}
+
+const Visits = struct {
+    total: i32 = 0,
+    calls: i32 = 0,
+};
+
+fn visitBelowThree(visits: *Visits, value: i32) bool {
+    visits.total += value;
+    visits.calls += 1;
+    return value < 3;
+}
+
+fn keepText(said: *[16]u8, message: [:0]const u8) void {
+    @memcpy(said[0..message.len], message);
+}
+
+fn keepNames(count: *usize, names: []const ?[*:0]const u8) void {
+    count.* = names.len * 10 + std.mem.span(names[2].?).len;
+}
+
+fn keepLength(length: *f32, vec: *probe.Vec) void {
+    length.* = vec.x + vec.y;
+}
+
+fn acceptAll(_: void, _: i32) bool {
+    return true;
+}
+
+test "callbacks" {
+    var visits = Visits{};
+    try expectEqual(4, probe.each(10, &visits, visitBelowThree));
+    try expect(visits.total == 6 and visits.calls == 4);
+    try expectEqual(1, probe.each(1, {}, acceptAll));
+    var said: [16]u8 = @splat(0);
+    probe.say(&said, keepText);
+    try expectEqualStrings("hello", said[0..5]);
+    var listed: usize = 0;
+    probe.list(&listed, keepNames);
+    try expect(listed > 30);
+    var length: f32 = 0;
+    probe.visitVec(&length, keepLength);
+    try expect(length == 7);
+}
+
+test "structs" {
+    var item: probe.Item = undefined;
+    probe.itemFill(&item);
+    try expect(item.color == .blue and item.access == probe.Access.all and item.enabled());
+    try expect(item.values().len == 2 and item.values()[1] == 20 and item.slots[3] == 4);
+    try expectEqualStrings("filled", std.mem.span(item.name));
+    try expect(item.note == null);
+
+    const values = [_]i32{100};
+    const changed = item.withValues(&values).withEnabled(false);
+    try expectEqual(2 * 40, probe.itemTotal(&item));
+    try expectEqual(-2 * 110, probe.itemTotal(&changed));
+    try expectEqualStrings("filled", probe.itemLabel(&item).?);
+
+    const vec = probe.Vec{ .x = 1, .y = 2 };
+    const desc = raw.pr_desc{ .kind = 0, .next = null, .size = 12 };
+    try expect(probe.vecLength(&vec) == 3);
+    try expectEqual(12, probe.descSize(&desc));
+
+    const weighed: i32 = 0x01020304;
+    try expectEqual(10, probe.weigh(i32, &weighed, 4));
+    try expectEqual(4, probe.weigh(i32, &weighed, 1));
+
+    probe.slot(i32, 1).?.* = 8;
+    try expectEqual(8, probe.slot(i32, 1).?.*);
+    try expect(probe.slot(i32, 9) == null);
+    try expect(probe.default(2, 3) == 6 and probe.default(2, 5) == 10 and probe.square(5) == 25);
+
+    var stream: probe.Stream = undefined;
+    probe.streamOpen(&stream);
+    try expect(stream.advance(5) == 15 and stream.position == 15);
+}
+
+test "enumerations" {
+    try expectEqual(3, try probe.colorsCount());
+    var colors: [2]probe.Color = undefined;
+    try expectEqual(2, (try probe.colors(&colors)).len);
+    var primes: [8]i32 = undefined;
+    const listed = probe.primesList(&primes);
+    try expect(probe.primesListCount() == 4 and listed.len == 4 and listed[3] == 7);
+}
+
+const Square = extern struct {
+    table: raw.pr_shape,
+    side: i32,
+    described: bool,
+
+    fn init(side: i32, described: bool) Square {
+        return .{ .table = probe.Shape.implement(Square).*, .side = side, .described = described };
+    }
+
+    pub fn area(self: *Square) i32 {
+        return self.side * self.side;
+    }
+
+    pub fn resize(self: *Square, factor: i32) probe.StatusError!i32 {
+        return if (factor > 0) self.side * self.side * factor else error.Bad;
+    }
+
+    pub fn describe(self: *Square, label: [:0]const u8) i32 {
+        return if (self.described) @intCast(label.len) else 0;
+    }
+
+    fn value(self: *Square) probe.Shape {
+        return .{ .ptr = self, .vtable = &self.table };
+    }
+};
+
+const PlainSquare = extern struct {
+    table: raw.pr_shape,
+    side: i32,
+
+    pub fn area(self: *PlainSquare) i32 {
+        return self.side * self.side;
+    }
+
+    pub fn resize(self: *PlainSquare, factor: i32) probe.StatusError!i32 {
+        return self.side * self.side * factor;
+    }
+};
+
+const Sum = struct {
+    total: i32 = 0,
+
+    pub fn put(self: *Sum, value: i32, urgent: bool) void {
+        self.total += if (urgent) 2 * value else value;
+    }
+};
+
+const FlushingSum = struct {
+    total: i32 = 0,
+
+    pub fn put(self: *FlushingSum, value: i32, urgent: bool) void {
+        _ = urgent;
+        self.total += value;
+    }
+
+    pub fn flush(self: *FlushingSum) i32 {
+        return self.total + 1;
+    }
+};
+
+const Reader = extern struct {
+    table: *const raw.pr_source_table,
+    position: i32 = 0,
+
+    pub fn read(self: *Reader) i32 {
+        self.position += 1;
+        return self.position;
+    }
+
+    pub fn rewind(self: *Reader) i32 {
+        self.position = 0;
+        return 1;
+    }
+};
+
+const Tally = extern struct {
+    table: raw.pr_logger,
+    total: i32 = 0,
+
+    pub fn write(self: *Tally, value: i32) void {
+        self.total += value;
+    }
+};
+
+const Ticker = struct {
+    total: i32 = 0,
+    finished: i32 = 0,
+
+    pub fn update(self: *Ticker, ctx: *probe.NodeCtx, dt: i32) i32 {
+        ctx.tick += dt;
+        self.total += dt;
+        return self.total;
+    }
+
+    pub fn finish(self: *Ticker) void {
+        self.finished += 1;
+    }
+};
+
+test "tables" {
+    const native = probe.shapeNative();
+    try expectEqual(6, native.area());
+    try expectEqual(18, try native.resize(3));
+    try expectError(error.Bad, native.resize(0));
+    try expectEqual(2, native.describe("ab"));
+    try expectEqual(600 + 5000, probe.shapeDrive(native));
+
+    var square = Square.init(2, true);
+    var plain = PlainSquare{ .table = probe.Shape.implement(PlainSquare).*, .side = 3 };
+    try expectEqual(400 + 5000, probe.shapeDrive(square.value()));
+    try expectEqual(900, probe.shapeDrive(.{ .ptr = &plain, .vtable = &plain.table }));
+
+    var holder: probe.Holder = undefined;
+    probe.holderMake(&holder);
+    try expectEqual(6, holder.tag);
+    try expectEqual(6, holder.shape().area());
+    try expectEqual(4, holder.withShape(square.value()).shape().area());
+
+    const sink_native = probe.Sink{ .ptr = raw.pr_sink_native_context().?, .vtable = raw.pr_sink_native() };
+    sink_native.put(3, true);
+    try expectEqual(6, probe.sinkNativeSum());
+    try expectEqual(6, sink_native.flush());
+
+    var sum = Sum{};
+    var flushing = FlushingSum{};
+    try expectEqual(-1, probe.sinkRun(.{ .ptr = &sum, .vtable = probe.Sink.implement(Sum) }, 4));
+    try expectEqual(10, sum.total);
+    try expectEqual(7, probe.sinkRun(.{ .ptr = &flushing, .vtable = probe.Sink.implement(FlushingSum) }, 4));
+
+    const source_native = probe.sourceOpen();
+    try expectEqual(1, source_native.read());
+    try expectEqual(1, source_native.rewind());
+
+    var reader = Reader{ .table = probe.Source.implement(Reader) };
+    try expectEqual(1 + 2 + 100 + 1000, probe.sourceDrain(.{ .ptr = &reader, .vtable = reader.table }));
+
+    const logger = probe.loggerNative();
+    logger.write(1);
+    var tally = Tally{ .table = probe.Logger.implement(Tally).* };
+    tally.table.ctx = &tally;
+    try expectEqual(70, probe.loggerDrive(logger));
+    try expectEqual(7, probe.loggerNativeSum());
+    try expectEqual(-1, probe.loggerDrive(.{ .ptr = &tally, .vtable = &tally.table }));
+    try expectEqual(6, tally.total);
+
+    var ticker = Ticker{};
+    const node = std.mem.zeroInit(probe.Node, .{ .name = "ticker" }).withUser(Ticker, &ticker);
+    var ctx = probe.NodeCtx{ .tick = 0 };
+    try expectEqual(3, probe.nodeRun(&node, &ctx));
+    try expect(ctx.tick == 3 and ticker.finished == 1);
+}
+
+test "namespaces and shim" {
+    const vec = probe.Vec{ .x = 3, .y = 4 };
+    try expect(extra.norm(&vec) == 25);
+    var pair: extra.raw.ex_pair = undefined;
+    pair.first.x = 1;
+    pair.second.x = 2;
+    extra.raw.ex_swap(&pair);
+    try expect(pair.first.x == 2);
+    try expect(raw.pr_primes()[2] == 5);
+    try expectEqual(-1, @as(isize, @bitCast(@intFromPtr(raw.PR_NO_DATA()))));
+}

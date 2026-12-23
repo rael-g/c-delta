@@ -10,6 +10,7 @@ public static class ProjectionOptionsParser
     private const int NameWords = 3;
     private const int KeyWords = 2;
     private const string LibraryOption = "library";
+    private const string CaseOption = "case";
 
     public static ProjectionOptions Parse(
         string path,
@@ -31,20 +32,21 @@ public static class ProjectionOptionsParser
         Module module,
         IReadOnlyList<ProjectionConstant> constants,
         IReadOnlyList<string> defaultPrefixes,
-        DiagnosticBag diagnostics)
+        DiagnosticBag diagnostics,
+        bool zig = false)
     {
         var options = new ProjectionOptions();
         HashSet<string> declared = DeclaredKeys(module, constants);
         Read(options, declared, module, shared.Path, shared.Text, false, diagnostics);
         options.Types.Clear();
         var layer = new ProjectionOptions();
-        Read(layer, declared, module, own.Path, own.Text, true, diagnostics);
+        Read(layer, declared, module, own.Path, own.Text, !zig, diagnostics, !zig);
         if (layer.HasPrefixes)
         {
             options.Prefixes.Clear();
         }
 
-        Read(options, declared, module, own.Path, own.Text, true, new DiagnosticBag());
+        Read(options, declared, module, own.Path, own.Text, !zig, new DiagnosticBag(), !zig);
         return Finish(options, defaultPrefixes);
     }
 
@@ -59,7 +61,7 @@ public static class ProjectionOptionsParser
         return options;
     }
 
-    private static void Read(ProjectionOptions options, HashSet<string> declared, Module module, string path, string text, bool library, DiagnosticBag diagnostics)
+    private static void Read(ProjectionOptions options, HashSet<string> declared, Module module, string path, string text, bool library, DiagnosticBag diagnostics, bool cases = true)
     {
         string[] lines = text.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
         for (int i = 0; i < lines.Length; i++)
@@ -77,7 +79,9 @@ public static class ProjectionOptionsParser
                 continue;
             }
 
-            string? error = words[0] == LibraryOption ? ApplyLibrary(options, words, library) : Apply(options, words, declared, module, path, i + 1);
+            string? error = words[0] == LibraryOption ? ApplyLibrary(options, words, library)
+                : words[0] == CaseOption && !cases ? "case is not read from the .zig.projection file"
+                : Apply(options, words, declared, module, path, i + 1);
             if (error is not null)
             {
                 diagnostics.Add(DiagnosticCode.CD6018, new Location(path, i + 1, 1), new Note(null, error));
