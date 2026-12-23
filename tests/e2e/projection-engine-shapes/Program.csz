@@ -102,6 +102,14 @@ static unsafe class Program
             return 13;
         }
 
+        Box* pair = stackalloc Box[2];
+        pair[0] = box;
+        pair[1] = made.Value;
+        if (Api.Total(new ReadOnlySpan<Box>(pair, 2)) != 54 || Api.Total(default) != 0)
+        {
+            return 15;
+        }
+
         Ticker ticker = default;
         Desc desc = default;
         desc = desc.WithUser(Interface<IDesc>.Of(ref ticker));

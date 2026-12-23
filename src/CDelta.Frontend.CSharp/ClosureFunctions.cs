@@ -60,6 +60,7 @@ internal sealed class ClosureFunctions(CSharpFrontend frontend)
 
     public FunctionId Thunk(IMethodSymbol target, Location location)
     {
+        frontend.Referenced(target, location);
         target = target.OriginalDefinition;
         if (_thunks.TryGetValue(target, out FunctionId existing))
         {
