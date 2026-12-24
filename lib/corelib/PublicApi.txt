@@ -313,6 +313,7 @@ public bool CDelta.TypeInfo.Implements(System.Type interfaceType)
 public bool System.AttributeUsageAttribute.AllowMultiple { get; set; }
 public bool System.AttributeUsageAttribute.Inherited { get; set; }
 public bool System.Collections.Generic.EqualityComparer<T>.Equals(T x, T y)
+public bool System.Half.Equals(System.Half other)
 public bool System.Index.IsFromEnd { get; }
 public bool System.Nullable<T>.HasValue { get; }
 public bool System.RangeEnumerator.MoveNext()
@@ -424,6 +425,7 @@ public float : interface System.Numerics.INumber<float>, interface System.Numeri
 public int : interface System.Numerics.IBinaryInteger<int>, interface System.Numerics.INumber<int>, interface System.Numerics.INumberBase<int>, interface System.Numerics.IAdditionOperators<int, int, int>, interface System.Numerics.ISubtractionOperators<int, int, int>, interface System.Numerics.IMultiplyOperators<int, int, int>, interface System.Numerics.IDivisionOperators<int, int, int>, interface System.Numerics.IEqualityOperators<int, int, bool>, interface System.Numerics.IAdditiveIdentity<int, int>, interface System.Numerics.IMultiplicativeIdentity<int, int>, interface System.Numerics.IComparisonOperators<int, int, bool>, interface System.IComparable<int>
 public int System.Array.Length { get; }
 public int System.Collections.Generic.EqualityComparer<T>.GetHashCode(T obj)
+public int System.Half.CompareTo(System.Half other)
 public int System.Index.GetOffset(int length)
 public int System.Index.Value { get; }
 public int System.RangeEnumerator.Current { get; }
@@ -602,6 +604,66 @@ public static I CDelta.Interface<I>.Of<T>(ref T value) where T : I
 public static System.Collections.Generic.EqualityComparer<T> System.Collections.Generic.EqualityComparer<T>.Default { get; }
 public static System.Exception CDelta.Intrinsics.Panic(System.ReadOnlySpan<byte> message)
 public static System.Exception CDelta.Intrinsics.Unreachable()
+public static System.Half System.Half.Epsilon { get; }
+public static System.Half System.Half.MaxValue { get; }
+public static System.Half System.Half.MinValue { get; }
+public static System.Half System.Half.NaN { get; }
+public static System.Half System.Half.NegativeInfinity { get; }
+public static System.Half System.Half.NegativeOne { get; }
+public static System.Half System.Half.NegativeZero { get; }
+public static System.Half System.Half.One { get; }
+public static System.Half System.Half.PositiveInfinity { get; }
+public static System.Half System.Half.Zero { get; }
+public static System.Half System.Half.operator %(System.Half left, System.Half right)
+public static System.Half System.Half.operator *(System.Half left, System.Half right)
+public static System.Half System.Half.operator +(System.Half left, System.Half right)
+public static System.Half System.Half.operator +(System.Half value)
+public static System.Half System.Half.operator ++(System.Half value)
+public static System.Half System.Half.operator -(System.Half left, System.Half right)
+public static System.Half System.Half.operator -(System.Half value)
+public static System.Half System.Half.operator --(System.Half value)
+public static System.Half System.Half.operator /(System.Half left, System.Half right)
+public static System.Half.explicit operator System.Half(char value)
+public static System.Half.explicit operator System.Half(double value)
+public static System.Half.explicit operator System.Half(float value)
+public static System.Half.explicit operator System.Half(int value)
+public static System.Half.explicit operator System.Half(long value)
+public static System.Half.explicit operator System.Half(nint value)
+public static System.Half.explicit operator System.Half(nuint value)
+public static System.Half.explicit operator System.Half(short value)
+public static System.Half.explicit operator System.Half(uint value)
+public static System.Half.explicit operator System.Half(ulong value)
+public static System.Half.explicit operator System.Half(ushort value)
+public static System.Half.explicit operator System.Int128(System.Half value)
+public static System.Half.explicit operator System.UInt128(System.Half value)
+public static System.Half.explicit operator byte(System.Half value)
+public static System.Half.explicit operator char(System.Half value)
+public static System.Half.explicit operator checked System.Int128(System.Half value)
+public static System.Half.explicit operator checked System.UInt128(System.Half value)
+public static System.Half.explicit operator checked byte(System.Half value)
+public static System.Half.explicit operator checked char(System.Half value)
+public static System.Half.explicit operator checked int(System.Half value)
+public static System.Half.explicit operator checked long(System.Half value)
+public static System.Half.explicit operator checked nint(System.Half value)
+public static System.Half.explicit operator checked nuint(System.Half value)
+public static System.Half.explicit operator checked sbyte(System.Half value)
+public static System.Half.explicit operator checked short(System.Half value)
+public static System.Half.explicit operator checked uint(System.Half value)
+public static System.Half.explicit operator checked ulong(System.Half value)
+public static System.Half.explicit operator checked ushort(System.Half value)
+public static System.Half.explicit operator double(System.Half value)
+public static System.Half.explicit operator float(System.Half value)
+public static System.Half.explicit operator int(System.Half value)
+public static System.Half.explicit operator long(System.Half value)
+public static System.Half.explicit operator nint(System.Half value)
+public static System.Half.explicit operator nuint(System.Half value)
+public static System.Half.explicit operator sbyte(System.Half value)
+public static System.Half.explicit operator short(System.Half value)
+public static System.Half.explicit operator uint(System.Half value)
+public static System.Half.explicit operator ulong(System.Half value)
+public static System.Half.explicit operator ushort(System.Half value)
+public static System.Half.implicit operator System.Half(byte value)
+public static System.Half.implicit operator System.Half(sbyte value)
 public static System.Index.implicit operator System.Index(int value)
 public static System.Int128 System.Int128.MaxValue { get; }
 public static System.Int128 System.Int128.MinValue { get; }
@@ -631,6 +693,7 @@ public static System.Int128 System.Int128.operator checked --(System.Int128 valu
 public static System.Int128 System.Int128.operator checked /(System.Int128 left, System.Int128 right)
 public static System.Int128 System.Int128.operator |(System.Int128 left, System.Int128 right)
 public static System.Int128 System.Int128.operator ~(System.Int128 value)
+public static System.Int128.explicit operator System.Half(System.Int128 value)
 public static System.Int128.explicit operator System.Int128(double value)
 public static System.Int128.explicit operator System.Int128(float value)
 public static System.Int128.explicit operator System.UInt128(System.Int128 value)
@@ -710,6 +773,7 @@ public static System.UInt128 System.UInt128.operator checked --(System.UInt128 v
 public static System.UInt128 System.UInt128.operator checked /(System.UInt128 left, System.UInt128 right)
 public static System.UInt128 System.UInt128.operator |(System.UInt128 left, System.UInt128 right)
 public static System.UInt128 System.UInt128.operator ~(System.UInt128 value)
+public static System.UInt128.explicit operator System.Half(System.UInt128 value)
 public static System.UInt128.explicit operator System.Int128(System.UInt128 value)
 public static System.UInt128.explicit operator System.UInt128(double value)
 public static System.UInt128.explicit operator System.UInt128(float value)
@@ -769,6 +833,16 @@ public static bool CDelta.Builtin.SafetyChecks { get; }
 public static bool CDelta.Intrinsics.Overlaps<T>(System.ReadOnlySpan<T> a, System.ReadOnlySpan<T> b)
 public static bool CDelta.TypeInfo.operator !=(CDelta.TypeInfo left, CDelta.TypeInfo right)
 public static bool CDelta.TypeInfo.operator ==(CDelta.TypeInfo left, CDelta.TypeInfo right)
+public static bool System.Half.IsFinite(System.Half value)
+public static bool System.Half.IsInfinity(System.Half value)
+public static bool System.Half.IsNaN(System.Half value)
+public static bool System.Half.IsNegative(System.Half value)
+public static bool System.Half.operator !=(System.Half left, System.Half right)
+public static bool System.Half.operator <(System.Half left, System.Half right)
+public static bool System.Half.operator <=(System.Half left, System.Half right)
+public static bool System.Half.operator ==(System.Half left, System.Half right)
+public static bool System.Half.operator >(System.Half left, System.Half right)
+public static bool System.Half.operator >=(System.Half left, System.Half right)
 public static bool System.Int128.operator !=(System.Int128 left, System.Int128 right)
 public static bool System.Int128.operator <(System.Int128 left, System.Int128 right)
 public static bool System.Int128.operator <=(System.Int128 left, System.Int128 right)
@@ -959,6 +1033,7 @@ public struct CDelta.Result<T>
 public struct CDelta.SourceOutput
 public struct CDelta.Void
 public struct System.Collections.Generic.EqualityComparer<T> : interface System.Collections.Generic.IEqualityComparer<T>
+public struct System.Half : interface System.Numerics.INumber<System.Half>, interface System.Numerics.INumberBase<System.Half>, interface System.Numerics.IAdditionOperators<System.Half, System.Half, System.Half>, interface System.Numerics.ISubtractionOperators<System.Half, System.Half, System.Half>, interface System.Numerics.IMultiplyOperators<System.Half, System.Half, System.Half>, interface System.Numerics.IDivisionOperators<System.Half, System.Half, System.Half>, interface System.Numerics.IEqualityOperators<System.Half, System.Half, bool>, interface System.Numerics.IAdditiveIdentity<System.Half, System.Half>, interface System.Numerics.IMultiplicativeIdentity<System.Half, System.Half>, interface System.Numerics.IComparisonOperators<System.Half, System.Half, bool>, interface System.IComparable<System.Half>, interface System.IEquatable<System.Half>
 public struct System.Int128 : interface System.Numerics.IBinaryInteger<System.Int128>, interface System.Numerics.INumber<System.Int128>, interface System.Numerics.INumberBase<System.Int128>, interface System.Numerics.IAdditionOperators<System.Int128, System.Int128, System.Int128>, interface System.Numerics.ISubtractionOperators<System.Int128, System.Int128, System.Int128>, interface System.Numerics.IMultiplyOperators<System.Int128, System.Int128, System.Int128>, interface System.Numerics.IDivisionOperators<System.Int128, System.Int128, System.Int128>, interface System.Numerics.IEqualityOperators<System.Int128, System.Int128, bool>, interface System.Numerics.IAdditiveIdentity<System.Int128, System.Int128>, interface System.Numerics.IMultiplicativeIdentity<System.Int128, System.Int128>, interface System.Numerics.IComparisonOperators<System.Int128, System.Int128, bool>, interface System.IComparable<System.Int128>
 public struct System.IntPtr : interface System.Numerics.IBinaryInteger<nint>, interface System.Numerics.INumber<nint>, interface System.Numerics.INumberBase<nint>, interface System.Numerics.IAdditionOperators<nint, nint, nint>, interface System.Numerics.ISubtractionOperators<nint, nint, nint>, interface System.Numerics.IMultiplyOperators<nint, nint, nint>, interface System.Numerics.IDivisionOperators<nint, nint, nint>, interface System.Numerics.IEqualityOperators<nint, nint, bool>, interface System.Numerics.IAdditiveIdentity<nint, nint>, interface System.Numerics.IMultiplicativeIdentity<nint, nint>, interface System.Numerics.IComparisonOperators<nint, nint, bool>, interface System.IComparable<nint>
 public struct System.Nullable<T> where T : struct

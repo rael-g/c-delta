@@ -9,6 +9,8 @@ internal sealed class PrimitiveImpls(CSharpFrontend frontend)
     private const int AdditiveIdentity = 0;
     private const int MultiplicativeIdentity = 1;
     private const string CompareToMethod = "CompareTo";
+    private const string EqualsMethod = "Equals";
+    private const ulong HalfOneBits = 0x3C00;
 
     private static readonly Dictionary<string, BinOp> _operators = new()
     {
@@ -54,7 +56,8 @@ internal sealed class PrimitiveImpls(CSharpFrontend frontend)
         }
 
         if (type is not INamedTypeSymbol { TypeKind: Microsoft.CodeAnalysis.TypeKind.Struct } primitive
-            || primitive.SpecialType == SpecialType.None && TypeMapper.WideKind(primitive) is null
+            || primitive.SpecialType == SpecialType.None
+                && TypeMapper.CorelibNumberKind(primitive) is null
             || primitive.AllInterfaces.IsEmpty
             || !_declared.Add(primitive.Name))
         {
@@ -80,6 +83,12 @@ internal sealed class PrimitiveImpls(CSharpFrontend frontend)
         if (synthesis.Member == CompareToMethod)
         {
             Compare(builder, synthesis);
+            return body;
+        }
+
+        if (synthesis.Member == EqualsMethod)
+        {
+            Equate(builder, synthesis);
             return body;
         }
 
@@ -142,6 +151,33 @@ internal sealed class PrimitiveImpls(CSharpFrontend frontend)
         Answer(builder, only, synthesis.Result, -1);
     }
 
+    private void Equate(FunctionBuilder builder, Synthesis synthesis)
+    {
+        PlaceId left = builder.DerefPlace(new LocalId(0));
+        PlaceId right = builder.LocalPlace(new LocalId(1));
+        TypeId boolean = synthesis.Result;
+        BlockId equal = builder.NewBlock();
+        BlockId unequal = builder.NewBlock();
+        BlockId leftNan = builder.NewBlock();
+        BlockId different = builder.NewBlock();
+        OperandId Test(BinOp op, PlaceId a, PlaceId b) => Temporary(
+            builder,
+            boolean,
+            builder.Binop(op, ArithMode.Default, builder.Copy(a), builder.Copy(b)));
+        OperandId Truth(bool value) =>
+            builder.Const(frontend.Builder.BoolConstant(boolean, value));
+
+        builder.Branch(Test(BinOp.Eq, left, right), equal, unequal, SourceSpan.None);
+        builder.SetBlock(equal);
+        builder.Return(Truth(true), SourceSpan.None);
+        builder.SetBlock(unequal);
+        builder.Branch(Test(BinOp.Ne, left, left), leftNan, different, SourceSpan.None);
+        builder.SetBlock(leftNan);
+        builder.Return(Test(BinOp.Ne, right, right), SourceSpan.None);
+        builder.SetBlock(different);
+        builder.Return(Truth(false), SourceSpan.None);
+    }
+
     private void Answer(FunctionBuilder builder, BlockId block, TypeId type, int value)
     {
         builder.SetBlock(block);
@@ -160,6 +196,9 @@ internal sealed class PrimitiveImpls(CSharpFrontend frontend)
         TypeKind kind = frontend.Module.Types[type.Index].Kind;
         return kind switch
         {
+            TypeKind.F16 => frontend.Builder.FloatConstant(
+                type,
+                value == MultiplicativeIdentity ? HalfOneBits : 0),
             TypeKind.F32 => frontend.Builder.FloatConstant(type, BitConverter.SingleToUInt32Bits(value)),
             TypeKind.F64 => frontend.Builder.FloatConstant(type, BitConverter.DoubleToUInt64Bits(value)),
             _ => frontend.Builder.IntConstant(type, value),
@@ -175,7 +214,9 @@ internal sealed class PrimitiveImpls(CSharpFrontend frontend)
             var methods = new List<ImplMethod>();
             foreach (IMethodSymbol member in contract.GetMembers().OfType<IMethodSymbol>())
             {
-                if (_operators.ContainsKey(member.Name) || _constants.ContainsKey(member.Name) || member.Name == CompareToMethod)
+                if (_operators.ContainsKey(member.Name) || _constants.ContainsKey(member.Name) || member.Name == CompareToMethod
+                    || member.Name == EqualsMethod
+                        && self == frontend.Builder.Primitive(TypeKind.F16))
                 {
                     methods.Add(new ImplMethod(module.Intern(member.Name), Function(primitive, member), TypeListId.None));
                 }

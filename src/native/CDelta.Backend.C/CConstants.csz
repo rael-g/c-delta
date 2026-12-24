@@ -27,6 +27,8 @@ internal static unsafe class CConstants
         {
             case ConstKind.Int:
                 return Integer(ref module, constant, type);
+            case ConstKind.Float when module.Types[constant.Type.Index].Kind == TypeKind.F16:
+                return HalfLiteral(ref module, constant, "CD_F16");
             case ConstKind.Float:
                 return FloatLiteral(ref module, constant, type);
             case ConstKind.Bool:
@@ -184,6 +186,8 @@ internal static unsafe class CConstants
                     $"{{ (const {element}*){StringLiteral(allocator, data)}, {data.Length} }}");
             case ConstKind.Aggregate:
                 return Aggregate(ref module, ref names, ref state, constant, node);
+            case ConstKind.Float when node.Kind == TypeKind.F16:
+                return HalfLiteral(ref module, constant, "CD_F16_INIT");
             case ConstKind.Int when IsEmulatedWide(ref module, constant):
                 return string.Format(
                     allocator,
@@ -393,6 +397,29 @@ internal static unsafe class CConstants
         }
 
         return string.Concat(allocator, "((", type, ")(", text, suffix, "))");
+    }
+
+    private static string HalfLiteral(ref Module module, ConstNode constant, string macro)
+    {
+        IAllocator allocator = module.Allocator;
+        ushort bits = (ushort)constant.Value;
+        float value = (float)*(Half*)&bits;
+        string text;
+        if (float.IsNaN(value) || float.IsInfinity(value))
+        {
+            text = string.Concat(
+                allocator,
+                float.IsNegative(value) ? "-" : "",
+                float.IsNaN(value) ? "__builtin_nanf(\"\")" : "__builtin_inff()");
+        }
+        else
+        {
+            text = string.Format(allocator, $"{value}");
+            string suffix = text.Contains(".") || text.Contains("E") ? "f" : ".0f";
+            text = string.Concat(allocator, text, suffix);
+        }
+
+        return string.Format(allocator, $"{macro}({text}, {bits}u)");
     }
 
     public static string EnumLiteral(

@@ -41,6 +41,14 @@ public static class CBackend
             text.Append('\n').Append(module.Target is { NativeInt128: false } ? CPrelude.EmulatedInt128 + "\n" + CInt128.Helpers : CPrelude.NativeInt128);
         }
 
+        if (UsesF16(module))
+        {
+            string halves = module.Target is { NativeF16: false }
+                ? CPrelude.EmulatedF16
+                : CPrelude.NativeF16;
+            text.Append('\n').Append(halves).Append('\n').Append(CPrelude.F16Helpers);
+        }
+
         if (options.SharedLibrary)
         {
             text.Append('\n').Append(CPrelude.ExportMarker);
@@ -711,6 +719,19 @@ public static class CBackend
         foreach (TypeNode node in module.Types)
         {
             if (node.Kind is TypeKind.I128 or TypeKind.U128)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool UsesF16(Module module)
+    {
+        foreach (TypeNode node in module.Types)
+        {
+            if (node.Kind == TypeKind.F16)
             {
                 return true;
             }

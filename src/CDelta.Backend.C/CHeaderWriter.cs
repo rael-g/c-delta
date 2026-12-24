@@ -93,6 +93,14 @@ internal static partial class CHeaderWriter
 
         text.Append("\n#ifdef __cplusplus\n}\n#endif\n\n#endif\n");
         string written = text.ToString();
+        if (written.Contains("cd_f16", StringComparison.Ordinal))
+        {
+            string halves = module.Target is { NativeF16: false }
+                ? CPrelude.EmulatedF16
+                : CPrelude.NativeF16;
+            text.Insert(preamble, halves + "\n");
+        }
+
         if (written.Contains("cd_i128", StringComparison.Ordinal) || written.Contains("cd_u128", StringComparison.Ordinal))
         {
             text.Insert(preamble, (module.Target is { NativeInt128: false } ? CPrelude.EmulatedInt128 : CPrelude.NativeInt128) + "\n");

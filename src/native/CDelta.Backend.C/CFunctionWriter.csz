@@ -1372,6 +1372,12 @@ internal struct CFunctionWriter
         string a = OperandText(ref module, rvalue.A);
         string b = OperandText(ref module, rvalue.B);
         TypeKind operandKind = KindOfOperand(ref module, rvalue.A);
+        if (operandKind == TypeKind.F16)
+        {
+            WriteHalfBinop(op, destination, HalfToFloat(a), HalfToFloat(b));
+            return;
+        }
+
         if (operandKind == TypeKind.Ptr && op < BinOp.Eq)
         {
             string sign = op == BinOp.Add ? "+" : "-";
@@ -1472,6 +1478,33 @@ internal struct CFunctionWriter
         }
     }
 
+    private string HalfToFloat(string value) =>
+        string.Format(_allocator, $"cd_f16_to_f32({value})");
+
+    private string FloatToHalf(string value) =>
+        string.Format(_allocator, $"cd_f16_from_f64((double){value})");
+
+    private void WriteHalfBinop(BinOp op, string destination, string a, string b)
+    {
+        if (op >= BinOp.Eq)
+        {
+            Set(destination, string.Format(
+                _allocator, $"({a} {CompareOperator(op)} {b})"));
+            return;
+        }
+
+        string expression = op switch
+        {
+            BinOp.Rem or BinOp.FRem => string.Format(_allocator, $"cd_f16_rem({a}, {b})"),
+            BinOp.Add or BinOp.FAdd => string.Format(_allocator, $"{a} + {b}"),
+            BinOp.Sub or BinOp.FSub => string.Format(_allocator, $"{a} - {b}"),
+            BinOp.Mul or BinOp.FMul => string.Format(_allocator, $"{a} * {b}"),
+            _ => string.Format(_allocator, $"{a} / {b}"),
+        };
+        string rounded = string.Format(_allocator, $"(float)({expression})");
+        Set(destination, FloatToHalf(rounded));
+    }
+
     private string ShiftCount(string count, int width) =>
         string.Format(_allocator, $"((uint32_t)({count}) & {width - 1}u)");
 
@@ -1548,6 +1581,12 @@ internal struct CFunctionWriter
     {
         string a = OperandText(ref module, rvalue.A);
         var op = (UnOp)rvalue.Op;
+        if (kind == TypeKind.F16)
+        {
+            Set(destination, string.Format(_allocator, $"cd_f16_neg({a})"));
+            return;
+        }
+
         if (Emulated(ref module, kind) && op is not (UnOp.Not or UnOp.FNeg))
         {
             string type = WideName(kind);
@@ -1681,6 +1720,24 @@ internal struct CFunctionWriter
                 }
 
                 return;
+            case CastKind.IntFloat or CastKind.FloatFloat
+                when KindOf(ref module, rvalue.Type) == TypeKind.F16:
+                TypeKind source = KindOfOperand(ref module, rvalue.A);
+                if (source == TypeKind.F16)
+                {
+                    Set(destination, a);
+                    return;
+                }
+
+                string widened = Emulated(ref module, source)
+                    ? string.Format(_allocator, $"{WideName(source)}_to_double({a})")
+                    : a;
+                Set(destination, FloatToHalf(widened));
+                return;
+            case CastKind.FloatFloat
+                when KindOfOperand(ref module, rvalue.A) == TypeKind.F16:
+                Set(destination, string.Format(_allocator, $"({cType}){HalfToFloat(a)}"));
+                return;
             case CastKind.IntFloat
                 when Emulated(ref module, KindOfOperand(ref module, rvalue.A)):
                 TypeKind wide = KindOfOperand(ref module, rvalue.A);
@@ -1755,7 +1812,14 @@ internal struct CFunctionWriter
     {
         TypeId sourceType = IrTyper.OfOperand(ref module, ref _body, rvalue.A);
         bool trap = rvalue.Mode == ArithMode.Trap;
-        string from = IrTypes.Name(KindOf(ref module, sourceType));
+        TypeKind source = KindOf(ref module, sourceType);
+        if (source == TypeKind.F16)
+        {
+            a = HalfToFloat(a);
+            source = TypeKind.F32;
+        }
+
+        string from = IrTypes.Name(source);
         string to = IrTypes.Name(KindOf(ref module, rvalue.Type));
         State.AddFloatCast(from, to, trap);
         string name = string.Format(

@@ -988,6 +988,12 @@ internal sealed partial class CFunctionWriter(
         string a = OperandText(rvalue.A);
         string b = OperandText(rvalue.B);
         TypeKind operandKind = KindOf(IrTyper.OfOperand(module, _body, rvalue.A));
+        if (operandKind == TypeKind.F16)
+        {
+            WriteHalfBinop(op, destination, HalfToFloat(a), HalfToFloat(b));
+            return;
+        }
+
         if (operandKind == TypeKind.Ptr && op < BinOp.Eq)
         {
             Statement(destination + " = (" + cType + ")(" + a + " " + (op == BinOp.Add ? "+" : "-") + " " + b + ");");
@@ -1052,6 +1058,29 @@ internal sealed partial class CFunctionWriter(
         }
     }
 
+    private static string HalfToFloat(string value) => "cd_f16_to_f32(" + value + ")";
+
+    private static string FloatToHalf(string value) => "cd_f16_from_f64((double)" + value + ")";
+
+    private void WriteHalfBinop(BinOp op, string destination, string a, string b)
+    {
+        if (op >= BinOp.Eq)
+        {
+            Statement(destination + " = (" + a + " " + CompareOperator(op) + " " + b + ");");
+            return;
+        }
+
+        string expression = op switch
+        {
+            BinOp.Rem or BinOp.FRem => "cd_f16_rem(" + a + ", " + b + ")",
+            BinOp.Add or BinOp.FAdd => a + " + " + b,
+            BinOp.Sub or BinOp.FSub => a + " - " + b,
+            BinOp.Mul or BinOp.FMul => a + " * " + b,
+            _ => a + " / " + b,
+        };
+        Statement(destination + " = " + FloatToHalf("(float)(" + expression + ")") + ";");
+    }
+
     private static string ShiftCount(string count, int width) => "((uint32_t)(" + count + ") & " + (width - 1) + "u)";
 
     private static string CompareOperator(BinOp op) => op switch
@@ -1105,6 +1134,12 @@ internal sealed partial class CFunctionWriter(
     private void WriteUnop(Rvalue rvalue, string destination, string cType, TypeKind kind, SourceSpan span)
     {
         string a = OperandText(rvalue.A);
+        if (kind == TypeKind.F16)
+        {
+            Statement(destination + " = cd_f16_neg(" + a + ");");
+            return;
+        }
+
         if (Emulated(kind) && (UnOp)rvalue.Op is not (UnOp.Not or UnOp.FNeg))
         {
             string type = WideName(kind);
@@ -1195,6 +1230,16 @@ internal sealed partial class CFunctionWriter(
                 }
 
                 return;
+            case CastKind.IntFloat or CastKind.FloatFloat when KindOf(rvalue.Type) == TypeKind.F16:
+                TypeKind source = KindOf(IrTyper.OfOperand(module, _body, rvalue.A));
+                string widened = Emulated(source) ? WideName(source) + "_to_double(" + a + ")" : a;
+                string narrowed = source == TypeKind.F16 ? a : FloatToHalf(widened);
+                Statement(destination + " = " + narrowed + ";");
+                return;
+            case CastKind.FloatFloat
+                when KindOf(IrTyper.OfOperand(module, _body, rvalue.A)) == TypeKind.F16:
+                Statement(destination + " = (" + cType + ")" + HalfToFloat(a) + ";");
+                return;
             case CastKind.IntFloat when Emulated(KindOf(IrTyper.OfOperand(module, _body, rvalue.A))):
                 TypeKind wide = KindOf(IrTyper.OfOperand(module, _body, rvalue.A));
                 Statement(destination + " = (" + cType + ")" + WideName(wide) + (KindOf(rvalue.Type) == TypeKind.F32 ? "_to_float(" : "_to_double(") + a + ");");
@@ -1245,7 +1290,14 @@ internal sealed partial class CFunctionWriter(
     {
         TypeId sourceType = IrTyper.OfOperand(module, _body, rvalue.A);
         bool trap = rvalue.Mode == ArithMode.Trap;
-        string from = IrTypes.Name(KindOf(sourceType));
+        TypeKind source = KindOf(sourceType);
+        if (source == TypeKind.F16)
+        {
+            a = HalfToFloat(a);
+            source = TypeKind.F32;
+        }
+
+        string from = IrTypes.Name(source);
         string to = IrTypes.Name(KindOf(rvalue.Type));
         state.FloatCasts.Add((from, to, trap));
         string name = "cd_f2i_" + (trap ? "trap" : "wrap") + "_" + from + "_" + to;

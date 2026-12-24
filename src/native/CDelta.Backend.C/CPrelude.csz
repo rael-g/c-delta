@@ -36,6 +36,150 @@ internal static class CPrelude
 
         """;
 
+    public const string NativeF16 = """
+        #ifndef CD_F16_TYPES
+        #define CD_F16_TYPES
+        #if defined(__FLT16_MANT_DIG__)
+        #define CD_F16_SCALAR
+        __extension__ typedef _Float16 cd_f16;
+        #else
+        typedef struct { uint16_t bits; } cd_f16;
+        #endif
+        #endif
+
+        """;
+
+    public const string EmulatedF16 = """
+        #ifndef CD_F16_TYPES
+        #define CD_F16_TYPES
+        typedef struct { uint16_t bits; } cd_f16;
+        #endif
+
+        """;
+
+    public const string F16Helpers = """
+        static inline uint16_t cd_f16_bits(cd_f16 v)
+        {
+            uint16_t bits;
+            __builtin_memcpy(&bits, &v, sizeof(bits));
+            return bits;
+        }
+
+        static inline cd_f16 cd_f16_from_bits(uint16_t bits)
+        {
+            cd_f16 v;
+            __builtin_memcpy(&v, &bits, sizeof(v));
+            return v;
+        }
+
+        static inline cd_f16 cd_f16_neg(cd_f16 v)
+        {
+            return cd_f16_from_bits((uint16_t)(cd_f16_bits(v) ^ 0x8000u));
+        }
+
+        static inline float cd_f16_rem(float a, float b)
+        {
+            if (a - a != 0.0f || b != b || b == 0.0f)
+            {
+                return 0.0f / 0.0f;
+            }
+
+            if (b - b != 0.0f)
+            {
+                return a;
+            }
+
+            int64_t units = (int64_t)(a * 16777216.0f) % (int64_t)(b * 16777216.0f);
+            return units == 0 ? a * 0.0f : (float)units / 16777216.0f;
+        }
+
+        #if defined(CD_F16_SCALAR)
+        #define CD_F16(value, bits) ((cd_f16)(value))
+        #define CD_F16_INIT(value, bits) ((cd_f16)(value))
+
+        static inline float cd_f16_to_f32(cd_f16 v)
+        {
+            return (float)v;
+        }
+
+        static inline cd_f16 cd_f16_from_f64(double v)
+        {
+            return (cd_f16)v;
+        }
+        #else
+        #define CD_F16(value, bits) ((cd_f16){ bits })
+        #define CD_F16_INIT(value, bits) { bits }
+
+        static inline float cd_f16_to_f32(cd_f16 v)
+        {
+            uint32_t sign = (uint32_t)(v.bits & 0x8000u) << 16;
+            uint32_t exponent = (uint32_t)(v.bits >> 10) & 0x1Fu;
+            uint32_t mantissa = v.bits & 0x3FFu;
+            uint32_t bits = sign;
+            float result;
+            if (exponent == 0x1Fu)
+            {
+                bits |= 0x7F800000u | (mantissa << 13);
+            }
+            else if (exponent != 0u)
+            {
+                bits |= ((exponent + 112u) << 23) | (mantissa << 13);
+            }
+            else if (mantissa != 0u)
+            {
+                exponent = 113u;
+                while ((mantissa & 0x400u) == 0u)
+                {
+                    mantissa <<= 1;
+                    exponent--;
+                }
+
+                bits |= (exponent << 23) | ((mantissa & 0x3FFu) << 13);
+            }
+
+            __builtin_memcpy(&result, &bits, sizeof(result));
+            return result;
+        }
+
+        static inline cd_f16 cd_f16_from_f64(double v)
+        {
+            uint64_t bits;
+            __builtin_memcpy(&bits, &v, sizeof(bits));
+            uint16_t sign = (uint16_t)((bits >> 48) & 0x8000u);
+            int32_t exponent = (int32_t)((bits >> 52) & 0x7FFu) - 1023;
+            uint64_t mantissa = bits & 0xFFFFFFFFFFFFFULL;
+            if (exponent == 1024 && mantissa != 0u)
+            {
+                return cd_f16_from_bits((uint16_t)(sign | 0x7E00u | (uint16_t)(mantissa >> 42)));
+            }
+
+            if (exponent > 15)
+            {
+                return cd_f16_from_bits((uint16_t)(sign | 0x7C00u));
+            }
+
+            if (exponent < -25)
+            {
+                return cd_f16_from_bits(sign);
+            }
+
+            mantissa |= 1ULL << 52;
+            int32_t shift = 42 + (exponent < -14 ? -14 - exponent : 0);
+            uint32_t magnitude = (uint32_t)(mantissa >> shift);
+            uint64_t rest = mantissa & ((1ULL << shift) - 1u);
+            uint64_t half = 1ULL << (shift - 1);
+            if (rest > half || (rest == half && (magnitude & 1u) != 0u))
+            {
+                magnitude++;
+            }
+
+            uint32_t biased = exponent < -14 ? 0u : (uint32_t)(exponent + 14);
+            return cd_f16_from_bits((uint16_t)(sign | ((biased << 10) + magnitude)));
+        }
+        #endif
+
+        """;
+
     public const string UnusedMarker = """
         #if defined(__GNUC__) || defined(__clang__)
         #define CD_UNUSED __attribute__((unused))

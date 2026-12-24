@@ -81,6 +81,16 @@ public static class CBackend
             }
         }
 
+        if (HasType(ref module, TypeKind.F16))
+        {
+            text.Append("\n");
+            text.Append(module.Target is { NativeF16: false }
+                ? CPrelude.EmulatedF16
+                : CPrelude.NativeF16);
+            text.Append("\n");
+            text.Append(CPrelude.F16Helpers);
+        }
+
         if (options.SharedLibrary)
         {
             AppendBlock(ref text, CPrelude.ExportMarker);
