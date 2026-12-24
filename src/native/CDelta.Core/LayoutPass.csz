@@ -1,6 +1,7 @@
 using CDelta.Diagnostics;
 using CDelta.Ir;
 using Std;
+using System.Collections.Generic;
 
 namespace CDelta.Core;
 
@@ -110,5 +111,147 @@ public static class LayoutPass
         }
 
         return false;
+    }
+}
+
+static class LayoutPassTests
+{
+    private const int Unplaced = -1;
+
+    private static StructDecl Arrange(
+        ref Module module,
+        StructLayoutKind kind,
+        int minSize,
+        ReadOnlySpan<TypeKind> types,
+        ReadOnlySpan<int> offsets)
+    {
+        var fields = new List<FieldDecl>(module.Allocator);
+        for (int i = 0; i < types.Length; i++)
+        {
+            fields.Add(new FieldDecl(
+                module.Intern(string.Format(module.Allocator, $"f{i}")),
+                module.Primitive(types[i]),
+                IdRange.Empty,
+                FieldDecl.NoBits,
+                offsets[i],
+                FieldDecl.NoBitOffset));
+        }
+
+        StructId id = module.DeclareStruct(
+            "S",
+            "S",
+            SourceSpan.None,
+            Origin.Synthetic,
+            fields.AsSpan(),
+            kind,
+            0,
+            minSize,
+            default);
+        var diagnostics = new DiagnosticBag(module.Allocator);
+        LayoutPass.Run(
+            ref module, TargetTable.Find("x86_64-linux-gnu").Value, ref diagnostics);
+        return module.Structs[id.Index];
+    }
+
+    private static int OffsetOf(ref Module module, StructDecl declaration, int field) =>
+        module.Fields[declaration.Fields.Start + field].Offset;
+
+    [Test]
+    static Result AutoSortsByDecreasingAlignmentKeepingTheOrderOfEquals()
+    {
+        var arena = Heap.Arena(Testing.Allocator());
+        Defer(() => arena.Dispose());
+        var module = new Module(arena, "Layouts");
+        Span<TypeKind> types = [TypeKind.I8, TypeKind.I64, TypeKind.I8, TypeKind.I32];
+        Span<int> given = [Unplaced, Unplaced, Unplaced, Unplaced];
+
+        StructDecl declaration = Arrange(
+            ref module, StructLayoutKind.Auto, 0, types, given);
+
+        Assert.Equal(12, OffsetOf(ref module, declaration, 0)).Try();
+        Assert.Equal(0, OffsetOf(ref module, declaration, 1)).Try();
+        Assert.Equal(13, OffsetOf(ref module, declaration, 2)).Try();
+        Assert.Equal(8, OffsetOf(ref module, declaration, 3)).Try();
+        Assert.Equal(16, declaration.Size).Try();
+        return Assert.Equal(8, declaration.Alignment);
+    }
+
+    [Test]
+    static Result ExplicitOffsetsMakeAUnion()
+    {
+        var arena = Heap.Arena(Testing.Allocator());
+        Defer(() => arena.Dispose());
+        var module = new Module(arena, "Layouts");
+        Span<TypeKind> types = [TypeKind.I32, TypeKind.F64, TypeKind.I8];
+        Span<int> given = [0, 0, 0];
+
+        StructDecl declaration = Arrange(
+            ref module, StructLayoutKind.Explicit, 0, types, given);
+
+        for (int i = 0; i < types.Length; i++)
+        {
+            Assert.Equal(0, OffsetOf(ref module, declaration, i)).Try();
+        }
+
+        Assert.Equal(8, declaration.Size).Try();
+        return Assert.Equal(8, declaration.Alignment);
+    }
+
+    [Test]
+    static Result ExplicitSizeIsTheMaximumEndRoundedToTheAlignment()
+    {
+        var arena = Heap.Arena(Testing.Allocator());
+        Defer(() => arena.Dispose());
+        var module = new Module(arena, "Layouts");
+        Span<TypeKind> types = [TypeKind.I32, TypeKind.I32];
+        Span<int> given = [0, 6];
+
+        StructDecl declaration = Arrange(
+            ref module, StructLayoutKind.Explicit, 0, types, given);
+
+        return Assert.Equal(12, declaration.Size);
+    }
+
+    [Test]
+    static Result MinimumSizeGrowsTheStruct()
+    {
+        var arena = Heap.Arena(Testing.Allocator());
+        Defer(() => arena.Dispose());
+        var module = new Module(arena, "Layouts");
+        Span<TypeKind> types = [TypeKind.I32];
+        Span<int> given = [Unplaced];
+
+        StructDecl declaration = Arrange(ref module, StructLayoutKind.C, 20, types, given);
+
+        Assert.Equal(20, declaration.Size).Try();
+        return Assert.Equal(4, declaration.Alignment);
+    }
+
+    [Test]
+    static Result MinimumSizeIsRoundedToTheAlignment()
+    {
+        var arena = Heap.Arena(Testing.Allocator());
+        Defer(() => arena.Dispose());
+        var module = new Module(arena, "Layouts");
+        Span<TypeKind> types = [TypeKind.I64];
+        Span<int> given = [Unplaced];
+
+        StructDecl declaration = Arrange(ref module, StructLayoutKind.C, 10, types, given);
+
+        return Assert.Equal(16, declaration.Size);
+    }
+
+    [Test]
+    static Result AnEmptyStructHasSizeOneAndAlignmentOne()
+    {
+        var arena = Heap.Arena(Testing.Allocator());
+        Defer(() => arena.Dispose());
+        var module = new Module(arena, "Layouts");
+
+        StructDecl declaration = Arrange(
+            ref module, StructLayoutKind.C, 0, default, default);
+
+        Assert.Equal(1, declaration.Size).Try();
+        return Assert.Equal(1, declaration.Alignment);
     }
 }

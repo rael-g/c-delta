@@ -205,10 +205,43 @@ public static class TargetTable
         };
 
     [Test]
-    static Result AKnownTripleIsDescribed()
+    static Result DescribesEveryKindOfTarget()
     {
-        Target target = Find("x86_64-windows-msvc").Value;
-        Assert.Equal(HalfSize, target.CLongSize).Try();
-        return Assert.False(target.NativeInt128);
+        ReadOnlySpan<string> triples =
+        [
+            "x86_64-linux-gnu",
+            "aarch64-linux-gnu",
+            "x86_64-windows-gnu",
+            "wasm32-wasi-musl",
+            "thumbv6m-none-eabi",
+            "thumbv7em-none-eabihf",
+            "riscv32imac-none-elf",
+        ];
+        ReadOnlySpan<int> pointers =
+            [WordSize, WordSize, WordSize, HalfSize, HalfSize, HalfSize, HalfSize];
+        ReadOnlySpan<int> longs =
+            [WordSize, WordSize, HalfSize, HalfSize, HalfSize, HalfSize, HalfSize];
+        for (int i = 0; i < triples.Length; i++)
+        {
+            Target target = Find(triples[i]).Value;
+            Assert.Equal(pointers[i], PrimitiveLayout.Size(TypeKind.USize, target)).Try();
+            Assert.Equal(longs[i], PrimitiveLayout.Size(TypeKind.CLong, target)).Try();
+        }
+
+        return default;
+    }
+
+    [Test]
+    static Result UnknownTargetsAreRejected() =>
+        Assert.False(Find("riscv64-linux-gnu").HasValue);
+
+    [Test]
+    static Result Int128AlignmentFollowsTheTarget()
+    {
+        Target native = Find("x86_64-linux-gnu").Value;
+        Target emulated = Find("x86_64-windows-msvc").Value;
+
+        Assert.Equal(16, PrimitiveLayout.Alignment(TypeKind.I128, native)).Try();
+        return Assert.Equal(8, PrimitiveLayout.Alignment(TypeKind.I128, emulated));
     }
 }
