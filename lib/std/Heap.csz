@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
+using System.Threading;
 
 namespace Std;
 
@@ -418,14 +419,23 @@ public unsafe struct FixedBufferAllocator : IAllocator
             return default(Span<byte>);
         }
 
-        nuint offset = Raw.AlignUp((nuint)_start + _used, alignment) - (nuint)_start;
-        if (offset > _capacity || size > _capacity - offset)
+        nuint used = Volatile.Read(ref _used);
+        while (true)
         {
-            return Fail(AllocError.OutOfMemory);
-        }
+            nuint offset = Raw.AlignUp((nuint)_start + used, alignment) - (nuint)_start;
+            if (offset > _capacity || size > _capacity - offset)
+            {
+                return Fail(AllocError.OutOfMemory);
+            }
 
-        _used = offset + size;
-        return Raw.Bytes(_start + offset, size);
+            nuint seen = Interlocked.CompareExchange(ref _used, offset + size, used);
+            if (seen == used)
+            {
+                return Raw.Bytes(_start + offset, size);
+            }
+
+            used = seen;
+        }
     }
 
     /// <summary>Returns <c>memory</c> resized to <c>size</c> bytes at <c>alignment</c>, keeping its contents up to the smaller length, or returns <c>OutOfMemory</c>.</summary>
@@ -465,13 +475,15 @@ public unsafe struct ArenaAllocator : IAllocator, IDisposable
     internal const int BlockAlignment = 16;
 
     internal IAllocator _backing;
-    internal void* _newest;
+    internal nuint _newest;
+    private int _growing;
 
     /// <summary>Makes an arena that takes memory from <c>backing</c>.</summary>
     public ArenaAllocator(IAllocator backing)
     {
         _backing = backing;
-        _newest = null;
+        _newest = 0;
+        _growing = 0;
     }
 
     /// <summary>Allocates <c>size</c> bytes aligned to <c>alignment</c>, or returns <c>OutOfMemory</c>.</summary>
@@ -483,25 +495,67 @@ public unsafe struct ArenaAllocator : IAllocator, IDisposable
             return default(Span<byte>);
         }
 
-        ArenaBlock* block = (ArenaBlock*)_newest;
-        if (block == null || Offset(block, alignment) + size > block->Length)
+        while (true)
         {
-            nuint needed = (nuint)sizeof(ArenaBlock) + alignment + size;
-            nuint length = needed < MinimumBlock ? MinimumBlock : needed;
-            if (!_backing.Alloc(length, BlockAlignment).TryGet(out Span<byte> bytes, out Error error))
+            ArenaBlock* block = (ArenaBlock*)Volatile.Read(ref _newest);
+            if (block != null)
             {
-                return error;
+                byte* data = Bump(block, size, alignment);
+                if (data != null)
+                {
+                    return Raw.Bytes(data, size);
+                }
             }
 
-            block = (ArenaBlock*)Raw.Start(bytes);
-            block->Previous = (ArenaBlock*)_newest;
-            block->Length = length;
-            block->Used = (nuint)sizeof(ArenaBlock);
-            _newest = block;
+            SpinLock.Enter(ref _growing);
+            if ((ArenaBlock*)Volatile.Read(ref _newest) != block)
+            {
+                SpinLock.Exit(ref _growing);
+                continue;
+            }
+
+            Result<Span<byte>> first = Grow(block, size, alignment);
+            SpinLock.Exit(ref _growing);
+            return first;
+        }
+    }
+
+    private static byte* Bump(ArenaBlock* block, nuint size, nuint alignment)
+    {
+        nuint used = Volatile.Read(ref block->Used);
+        while (true)
+        {
+            nuint offset = Offset(block, used, alignment);
+            if (offset + size > block->Length)
+            {
+                return null;
+            }
+
+            nuint seen = Interlocked.CompareExchange(ref block->Used, offset + size, used);
+            if (seen == used)
+            {
+                return (byte*)block + offset;
+            }
+
+            used = seen;
+        }
+    }
+
+    private Result<Span<byte>> Grow(ArenaBlock* previous, nuint size, nuint alignment)
+    {
+        nuint needed = (nuint)sizeof(ArenaBlock) + alignment + size;
+        nuint length = needed < MinimumBlock ? MinimumBlock : needed;
+        if (!_backing.Alloc(length, BlockAlignment).TryGet(out Span<byte> bytes, out Error error))
+        {
+            return error;
         }
 
-        nuint offset = Offset(block, alignment);
+        ArenaBlock* block = (ArenaBlock*)Raw.Start(bytes);
+        block->Previous = previous;
+        block->Length = length;
+        nuint offset = Offset(block, (nuint)sizeof(ArenaBlock), alignment);
         block->Used = offset + size;
+        Volatile.Write(ref _newest, (nuint)block);
         return Raw.Bytes((byte*)block + offset, size);
     }
 
@@ -535,13 +589,13 @@ public unsafe struct ArenaAllocator : IAllocator, IDisposable
             block = previous;
         }
 
-        _newest = null;
+        _newest = 0;
     }
 
     /// <summary>Frees everything allocated and gives the memory back to the backing allocator.</summary>
     public void Dispose() => Reset();
 
-    private static nuint Offset(ArenaBlock* block, nuint alignment) => Raw.AlignUp((nuint)block + block->Used, alignment) - (nuint)block;
+    private static nuint Offset(ArenaBlock* block, nuint used, nuint alignment) => Raw.AlignUp((nuint)block + used, alignment) - (nuint)block;
 }
 
 /// <summary>An allocator that frees everything allocated at once, by <c>Reset</c> or <c>Dispose</c>.</summary>
@@ -575,7 +629,7 @@ internal unsafe struct HeapArena : IArena
             block = previous;
         }
 
-        _arena._newest = _first;
+        _arena._newest = (nuint)_first;
         ((ArenaBlock*)_first)->Used = _used;
     }
 
@@ -628,7 +682,7 @@ public static unsafe class Heap
         block->Length = FirstBlock;
         block->Used = stateOffset + (nuint)Unsafe.SizeOf<HeapArena>();
         state._arena = new ArenaAllocator(backing);
-        state._arena._newest = block;
+        state._arena._newest = (nuint)block;
         state._first = block;
         state._used = block->Used;
         return Interface<IArena>.Of(ref state);

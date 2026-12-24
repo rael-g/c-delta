@@ -1,0 +1,195 @@
+using System.Runtime.InteropServices;
+using System.Threading;
+using Std;
+
+struct Job
+{
+    public int Thread;
+    public nuint Start;
+    public nuint End;
+    public int Failure;
+}
+
+static unsafe class Program
+{
+    private const int Threads = 8;
+    private const int Blocks = 20_000;
+    private const nuint Size = 16;
+    private const int ResizeEvery = 64;
+    private const int Resizes = (Blocks + ResizeEvery - 1) / ResizeEvery;
+    private const nuint FixedRoom = Threads * (Blocks + Resizes) * Size;
+
+    private static IAllocator s_allocator;
+    private static int s_ready;
+    private static Job* s_jobs;
+    private static nuint* s_blocks;
+
+#if OS_WINDOWS
+    [DllImport("kernel32")]
+    private static extern void* CreateThread(void* attributes, nuint stack, delegate*<void*, uint> start, void* context, uint flags, uint* id);
+
+    [DllImport("kernel32")]
+    private static extern uint WaitForSingleObject(void* handle, uint milliseconds);
+
+    private static uint Entry(void* context)
+    {
+        Work((Job*)context);
+        return 0;
+    }
+
+    private static bool RunAll()
+    {
+        void** handles = stackalloc void*[Threads];
+        for (int i = 0; i < Threads; i++)
+        {
+            handles[i] = CreateThread(null, 0, &Entry, &s_jobs[i], 0, null);
+            if (handles[i] == null) return false;
+        }
+
+        for (int i = 0; i < Threads; i++)
+        {
+            if (WaitForSingleObject(handles[i], uint.MaxValue) != 0) return false;
+        }
+
+        return true;
+    }
+#else
+    [DllImport("c")]
+    private static extern int pthread_create(nuint* thread, void* attributes, delegate*<void*, void*> start, void* context);
+
+    [DllImport("c")]
+    private static extern int pthread_join(nuint thread, void** result);
+
+    private static void* Entry(void* context)
+    {
+        Work((Job*)context);
+        return null;
+    }
+
+    private static bool RunAll()
+    {
+        nuint* handles = stackalloc nuint[Threads];
+        for (int i = 0; i < Threads; i++)
+        {
+            if (pthread_create(&handles[i], null, &Entry, &s_jobs[i]) != 0) return false;
+        }
+
+        for (int i = 0; i < Threads; i++)
+        {
+            if (pthread_join(handles[i], null) != 0) return false;
+        }
+
+        return true;
+    }
+#endif
+
+    private static void Work(Job* job)
+    {
+        Interlocked.Increment(ref s_ready);
+        while (Volatile.Read(ref s_ready) < Threads)
+        {
+        }
+
+        for (int i = 0; i < Blocks; i++)
+        {
+            if (!s_allocator.Alloc(Size, Size).TryGet(out Span<byte> block, out _))
+            {
+                job->Failure = 1;
+                return;
+            }
+
+            if (i % ResizeEvery == 0)
+            {
+                if (!s_allocator.Resize(block, Size, Size).TryGet(out Span<byte> moved, out _))
+                {
+                    job->Failure = 2;
+                    return;
+                }
+
+                s_allocator.Free(block);
+                block = moved;
+            }
+
+            fixed (byte* start = block)
+            {
+                nuint* words = (nuint*)start;
+                words[0] = (nuint)job->Thread;
+                words[1] = (nuint)i;
+                s_blocks[job->Thread * Blocks + i] = (nuint)start;
+                if ((nuint)start % Size != 0 || job->End != 0 && ((nuint)start < job->Start || (nuint)start + Size > job->End))
+                {
+                    job->Failure = 3;
+                }
+            }
+        }
+    }
+
+    private static int Fill(IAllocator allocator, nuint start, nuint end)
+    {
+        s_ready = 0;
+        s_allocator = allocator;
+        for (int i = 0; i < Threads; i++)
+        {
+            s_jobs[i] = new Job { Thread = i, Start = start, End = end, Failure = 0 };
+        }
+
+        if (!RunAll()) return 1;
+        for (int i = 0; i < Threads; i++)
+        {
+            if (s_jobs[i].Failure != 0) return 2;
+        }
+
+        for (int thread = 0; thread < Threads; thread++)
+        {
+            for (int i = 0; i < Blocks; i++)
+            {
+                nuint* words = (nuint*)s_blocks[thread * Blocks + i];
+                if (words[0] != (nuint)thread || words[1] != (nuint)i) return 3;
+            }
+        }
+
+        return 0;
+    }
+
+    static int Main()
+    {
+        IAllocator system = Heap.C();
+        s_jobs = (Job*)Start(system.Alloc((nuint)(Threads * sizeof(Job)), 16).Value);
+        s_blocks = (nuint*)Start(system.Alloc((nuint)(Threads * Blocks * sizeof(nuint)), 16).Value);
+
+        var arena = new ArenaAllocator(system);
+        int result = Fill(Interface<IAllocator>.Of(ref arena), 0, 0);
+        arena.Dispose();
+        if (result != 0) return result;
+
+        using IArena anchored = Heap.Arena(system);
+        for (int round = 0; round < 3; round++)
+        {
+            result = Fill(anchored, 0, 0);
+            if (result != 0) return 10 + result;
+            anchored.Reset();
+        }
+
+        Span<byte> room = system.Alloc(FixedRoom, Size).Value;
+        var fixedBuffer = new FixedBufferAllocator(room);
+        IAllocator bounded = Interface<IAllocator>.Of(ref fixedBuffer);
+        for (int round = 0; round < 3; round++)
+        {
+            result = Fill(bounded, Start(room), Start(room) + FixedRoom);
+            if (result != 0) return 20 + result;
+            if (!bounded.Alloc(1, 1).IsError) return 24;
+            fixedBuffer.Reset();
+        }
+
+        system.Free(room);
+        return 0;
+    }
+
+    private static nuint Start(Span<byte> block)
+    {
+        fixed (byte* start = block)
+        {
+            return (nuint)start;
+        }
+    }
+}
