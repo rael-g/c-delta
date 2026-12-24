@@ -1095,8 +1095,8 @@ its formatter receives the empty span.
 
 A float without specifier is written as .NET's invariant culture writes it: the shortest digits that
 parse back to the same value, in positional notation when the decimal exponent of its first digit is
-at least `-5` and below `15` for `double`, `7` for `float` and `5` for `Half`, and otherwise in
-scientific notation as `1.5E+15` or `1E-05`, with a sign and at least two exponent digits; zero is
+at least `-4` and below `17` for `double`, `9` for `float` and `5` for `Half`, the most digits each
+round trip needs, and otherwise in scientific notation as `1.5E+17` or `1E-05`, with a sign and at least two exponent digits; zero is
 `0`, negative zero `-0`, and the others are `Infinity`, `-Infinity` and `NaN`.
 
 An alignment `{value,n}` pads with spaces to `n` characters, on the left when `n` is positive and on
