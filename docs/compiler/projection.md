@@ -177,7 +177,7 @@ call returned stays reachable through the raw layer, and the error set has no me
 | `ann.optional` owner or text | `T?`, null passed when absent | as CΔ | `?T`, null passed when absent |
 | `ann.bool`, `ann.enum(type)`, `ann.flags(type)` | `bool`, that enum, that enum | as CΔ | `bool`, that enum, that packed struct |
 | `ann.default(value)` | the same type with the default argument `value`; followed by a projected parameter without one, `CD6022` on the annotation | as CΔ | the same type; Zig has no default argument, so the parameter stays |
-| a function pointer with `ann.context(scope: call)` on another parameter | a delegate parameter; the projection passes a static trampoline as the callback and the delegate's address, on the caller's frame, as the context; the context parameter leaves the signature | a delegate parameter; the projection passes an `[UnmanagedCallersOnly]` trampoline as the callback and a `GCHandle` of the delegate, freed when the call returns, as the context; the context parameter leaves the signature | `context: anytype` in the place of the context parameter and `comptime <callback>: fn (@TypeOf(context), ...) R` in the place of the function pointer; the projection passes a `callconv(.c)` trampoline made at compile time for that function and `context` as the context |
+| a function pointer with `ann.context(scope: call)` on another parameter | a delegate parameter; the projection passes a static trampoline as the callback and the delegate's address, on the caller's frame, as the context; the context parameter leaves the signature | a delegate parameter; the projection passes an `[UnmanagedCallersOnly]` trampoline as the callback and a `GCHandle` of the delegate, freed when the call returns, as the context; the context parameter leaves the signature `context: anytype` and then `comptime <callback>: fn (@TypeOf(context), ...) R`, in the place of whichever of the context parameter and the function pointer comes first, since the callback's type names the context's; the projection passes a `callconv(.c)` trampoline made at compile time for that function and `context` as the context |
 | a struct whose type has `ann.tag(value)`, by `const` pointer | `in T`; the projection passes a copy whose `tag` field, the one named by the struct's own `ann.chain`, holds `value`; without `ann.chain` the declaration is refused as `ann.tag` | as CΔ | `*const T`, the rest as CΔ |
 | a struct that is not an owner, a table, a text or a sequence, by `const` pointer, with no `ann.optional` and no `ann.kept` | `in T`, its address passed, never null | as CΔ | `*const T` |
 | `ann.typed` | `ref T`, or `in T` for a `const` pointer, the function generic over `T : struct`, the address passed | as CΔ, over `T : unmanaged` | `*T`, or `*const T` for a `const` pointer, the function taking `comptime T: type` first |
@@ -196,8 +196,9 @@ project to a raw pointer, is refused as `raw pointer`.
 
 In C#, the delegate is the same, a text parameter of a callback is a `string` decoded for the call,
 and `ann.text(depth: 1)` with a sequence is a `string?[]` decoded for the call. An exception thrown
-by the delegate is caught by the trampoline, which returns what `ann.stop` asks for to stop, or the
-zero value of the return, and the projection rethrows it, with its stack trace, after the C call
+by the delegate is caught by the trampoline, which returns what `ann.stop` asks for to stop, or, for a
+status return, the first error member of its status type, which is `-1` for `nonnegative` and `1`
+for `zero` when the type has no members, or else the zero value of the return, and the projection rethrows it, with its stack trace, after the C call
 returns. In Zig, the callback is the comptime function of the Parameters table, whose parameters
 follow the same rules: a text parameter is `[:0]const u8`, or `?[:0]const u8` when `ann.optional`,
 `ann.text(depth: 1)` with a sequence `[]const ?[*:0]const u8`, and a struct pointer `*T` or
@@ -331,7 +332,9 @@ C# names follow the same rules, with the `case` options of
 types and the members of an error set are in the `pascal` style, functions and methods in `camel`,
 and fields, parameters, constants and enum members in `snake`, words joined by `_` in lower case.
 A Zig name that is a keyword or a primitive type is written as `@"name"`. Two members that would
-have one name in Zig are refused there as `duplicate`, since Zig has no overloads.
+have one name in Zig are refused there as `duplicate`, since Zig has no overloads. A field that
+would have the name of a method of its struct is written `<name>_raw`, or `<name>_slot` for a
+function pointer, since Zig has one namespace for both.
 
 ## Surface
 
@@ -396,7 +399,9 @@ or when a declaration of an import is neither projected nor on a line of its ref
 The files are written for `--target`, a triple of
 [../language/modules-build.md](../language/modules-build.md#targets) or `native`, the default. A
 declaration whose projection is spelled differently for another tier 1 target of the same pointer
-size is refused as `layout`, so the files for one of them serve all of them.
+size is refused as `layout`, so the files for one of them serve all of them. The headers of an
+import are found once, for `--target`, and the same files are read for every compared target with
+that target's C library, so the comparison does not depend on the headers installed on the machine.
 
 ### References
 
@@ -424,7 +429,8 @@ Building the shim, and linking it, is the consumer's.
 
 `<Namespace>.Raw.cs` holds the import as the stubs do, written from the IR: the class that carries
 `[Import]`, with its name and namespace, holding the declarations with their C names. The file
-starts with `[assembly: DisableRuntimeMarshalling]`, and every signature is blittable:
+of the first namespace in ordinal order starts with `[assembly: DisableRuntimeMarshalling]`, once
+for the assembly, and every signature is blittable:
 
 | C | Raw C# |
 |---|---|
