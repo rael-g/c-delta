@@ -384,6 +384,16 @@ static unsafe class Program
             return 33;
         }
 
+        Raw.pr_shape* table = ShapeBridge.RawTable(broken);
+        int area = 0;
+        CdCalls.Enter();
+        Raw.pr_status status = table->resize(table, 1, &area);
+        CdCalls.Leave();
+        if (status != Raw.pr_status.PR_BAD || !Throws<InvalidOperationException>(CdCalls.Rethrow))
+        {
+            return 45;
+        }
+
         Api.HolderMake(out Holder holder);
         if (holder.Tag != 6 || holder.Shape().Area() != 6
             || holder.WithShape(square).Shape().Area() != 4)

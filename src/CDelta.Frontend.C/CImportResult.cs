@@ -7,4 +7,5 @@ public sealed record CImportResult(
     IReadOnlyList<ImportedMacro> Macros,
     IReadOnlyDictionary<string, string> Unsupported,
     IReadOnlyList<string>? OpenedFiles = null,
-    IReadOnlyList<AnnotationSite>? Sites = null);
+    IReadOnlyList<AnnotationSite>? Sites = null,
+    IReadOnlyList<CInclusion>? Inclusions = null);

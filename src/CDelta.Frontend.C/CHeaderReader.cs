@@ -76,7 +76,7 @@ public static unsafe class CHeaderReader
                 unsupported["struct:" + key] = reason;
             }
 
-            return new CImportResult(module, macros, unsupported, OpenedFiles(unit, source), annotator.Sites);
+            return new CImportResult(module, macros, unsupported, OpenedFiles(unit, source), annotator.Sites, Inclusions(unit));
         }
         finally
         {
@@ -185,6 +185,24 @@ public static unsafe class CHeaderReader
         };
         unit.GetInclusions(visitor, default);
         return [.. files];
+    }
+
+    private static List<CInclusion> Inclusions(CXTranslationUnit unit)
+    {
+        var inclusions = new List<CInclusion>();
+        CXCursorVisitor visitor = (cursor, _, _) =>
+        {
+            if (cursor.kind == CXCursorKind.CXCursor_InclusionDirective && cursor.IncludedFile.Handle != IntPtr.Zero)
+            {
+                cursor.Location.GetFileLocation(out CXFile includer, out _, out _, out _);
+                string? from = IsFromSynthetic(cursor) ? null : includer.Name.ToString();
+                inclusions.Add(new CInclusion(from, cursor.Spelling.ToString(), cursor.IncludedFile.Name.ToString()));
+            }
+
+            return CXChildVisitResult.CXChildVisit_Continue;
+        };
+        unit.Cursor.VisitChildren(visitor, default);
+        return inclusions;
     }
 
     private static List<CXCursor> TopLevel(CXTranslationUnit unit)

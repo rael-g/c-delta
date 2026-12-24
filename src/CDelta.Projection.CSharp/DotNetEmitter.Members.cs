@@ -89,7 +89,7 @@ internal sealed partial class DotNetEmitter
         else
         {
             body = "return " + CallbackResult(returned, call) + ";";
-            fallback = "return default;";
+            fallback = item.StatusError is { } error ? StatusReturn(rawReturn, error) : "return default;";
         }
 
         var text = new StringBuilder();
@@ -101,6 +101,12 @@ internal sealed partial class DotNetEmitter
         text.Append(indent).Append('}');
         _apiMembers.Add((shape.Key, text.ToString(), string.Empty));
         return name;
+    }
+
+    private static string StatusReturn(string rawType, Int128 value)
+    {
+        string cast = "(" + rawType + ")(" + value.ToString(CultureInfo.InvariantCulture) + "L)";
+        return "return " + (value < 0 ? "unchecked(" + cast + ")" : cast) + ";";
     }
 
     private string CallbackResult(TypeId type, string call)
