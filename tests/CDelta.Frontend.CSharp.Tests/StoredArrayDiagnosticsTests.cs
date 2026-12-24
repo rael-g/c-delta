@@ -115,6 +115,43 @@ public sealed class StoredArrayDiagnosticsTests
     }
 
     [Fact]
+    public void PointersInFunctionPointerTypesFollowTheSameRule()
+    {
+        Assert.Empty(Reported("""
+            struct Frame
+            {
+                public byte[] Data = new byte[8];
+            }
+
+            unsafe struct Table
+            {
+                public delegate*<delegate*<Frame*, void>, Frame*> Pick;
+            }
+            """, "CS8500"));
+    }
+
+    [Fact]
+    public void PointersToAReferenceInFunctionPointerTypesStayManaged()
+    {
+        Assert.NotEmpty(Reported("""
+            class Node
+            {
+            }
+
+            struct Holder
+            {
+                public Node Next;
+                public byte[] Data = new byte[2];
+            }
+
+            unsafe struct Table
+            {
+                public delegate*<Holder*, void> Visit;
+            }
+            """, "CS8500"));
+    }
+
+    [Fact]
     public void AddressesOfAStructThatHoldsAReferenceStayManaged()
     {
         Assert.NotEmpty(Reported("""

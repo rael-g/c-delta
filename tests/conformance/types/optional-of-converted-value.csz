@@ -1,0 +1,12 @@
+static class Program
+{
+    static int Main()
+    {
+        int number = 3;
+        byte small = 4;
+        long? wide = number;
+        uint? constant = 2;
+        double? real = small;
+        return wide == 3 && constant == 2 && real == 4 ? 0 : 1;
+    }
+}

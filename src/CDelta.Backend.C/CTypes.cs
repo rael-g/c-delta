@@ -13,7 +13,9 @@ internal static class CTypes
                 string element = Spell(module, names, new TypeId(node.A));
                 string qualifiers = (node.Flags.HasFlag(TypeFlags.Const) ? "const " : string.Empty)
                     + (node.Flags.HasFlag(TypeFlags.Volatile) ? "volatile " : string.Empty);
-                return qualifiers + element + "*";
+                return module.Types[node.A].Kind == TypeKind.Ptr && qualifiers.Length > 0
+                    ? element + " " + qualifiers.TrimEnd() + "*"
+                    : qualifiers + element + "*";
             case TypeKind.Slice:
                 return SliceName(module, names, node);
             case TypeKind.Array:

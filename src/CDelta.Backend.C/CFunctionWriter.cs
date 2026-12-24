@@ -411,6 +411,22 @@ internal sealed partial class CFunctionWriter(
         return text;
     }
 
+    private string ImportedArgument(FunctionId callee, int index, OperandId argument)
+    {
+        FunctionDecl function = module.Functions[callee.Index];
+        if (index < function.Params.Count && module.Types[module.Params[function.Params.Start + index].Type.Index].Kind == TypeKind.Fn)
+        {
+            return "(" + CTypes.Spell(module, names, module.Params[function.Params.Start + index].Type) + ")(" + OperandText(argument) + ")";
+        }
+
+        return module.Types[IrTyper.OfOperand(module, _body, argument).Index].Kind switch
+        {
+            TypeKind.Ptr => "(void*)(" + OperandText(argument) + ")",
+            TypeKind.Fn => "(void*)(uintptr_t)(" + OperandText(argument) + ")",
+            _ => OperandText(argument),
+        };
+    }
+
     private bool IsElementPlace(PlaceId id)
     {
         Place place = _body.Places[id.Index];
@@ -615,9 +631,7 @@ internal sealed partial class CFunctionWriter(
             }
 
             OperandId argument = _body.Args[rvalue.Args.Start + i];
-            TypeKind argumentKind = module.Types[IrTyper.OfOperand(module, _body, argument).Index].Kind;
-            bool castToVoid = imported && argumentKind is TypeKind.Ptr or TypeKind.Fn;
-            text.Append(castToVoid ? "(void*)" + (argumentKind == TypeKind.Fn ? "(uintptr_t)" : string.Empty) + "(" + OperandText(argument) + ")" : OperandText(argument));
+            text.Append(imported ? ImportedArgument(new FunctionId(rvalue.CalleeId), i, argument) : OperandText(argument));
         }
 
         if (!macro)

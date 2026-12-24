@@ -16,12 +16,18 @@ internal static class CTypes
         {
             case TypeKind.Ptr:
                 string element = Spell(ref module, ref names, new TypeId(node.A));
-                return string.Concat(
-                    allocator,
-                    (node.Flags & TypeFlags.Const) != 0 ? "const " : "",
-                    (node.Flags & TypeFlags.Volatile) != 0 ? "volatile " : "",
-                    element,
-                    "*");
+                string constant = (node.Flags & TypeFlags.Const) != 0 ? "const " : "";
+                string volatility = (node.Flags & TypeFlags.Volatile) != 0 ? "volatile " : "";
+                bool trailing = module.Types[node.A].Kind == TypeKind.Ptr
+                    && (node.Flags & (TypeFlags.Const | TypeFlags.Volatile)) != 0;
+                return trailing
+                    ? string.Concat(
+                        allocator,
+                        element,
+                        constant.Bytes.Length > 0 ? " const" : "",
+                        volatility.Bytes.Length > 0 ? " volatile" : "",
+                        "*")
+                    : string.Concat(allocator, constant, volatility, element, "*");
             case TypeKind.Slice:
                 return SliceName(ref module, ref names, node);
             case TypeKind.Array:

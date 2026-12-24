@@ -1295,7 +1295,33 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
         }
 
         TypeId result = frontend.Types.Map(binary.Type!, location);
-        return Emit(result, _f.Binop(op, ModeOf(binary), left, right), span);
+        return IsEnumArithmetic(op, left, right)
+            ? EnumArithmetic(ModeOf(binary), op, left, right, result, span)
+            : Emit(result, _f.Binop(op, ModeOf(binary), left, right), span);
+    }
+
+    private bool IsEnum(TypeId type) => !type.IsNone && _module.Types[type.Index].Kind == TypeKind.Enum;
+
+    private bool IsEnumArithmetic(BinOp op, OperandId left, OperandId right) =>
+        op is BinOp.Add or BinOp.Sub && (IsEnum(OperandType(left)) || IsEnum(OperandType(right)));
+
+    private OperandId EnumArithmetic(ArithMode mode, BinOp op, OperandId left, OperandId right, TypeId result, SourceSpan span)
+    {
+        TypeId enumeration = IsEnum(OperandType(left)) ? OperandType(left) : OperandType(right);
+        TypeId underlying = _module.Enums[_module.Types[enumeration.Index].A].Underlying;
+        OperandId first = EnumOperand(left, underlying, span);
+        OperandId value = Emit(underlying, _f.Binop(op, mode, first, EnumOperand(right, underlying, span)), span);
+        return IsEnum(result) ? Emit(result, _f.Cast(CastKind.IntEnum, ArithMode.Wrap, value, result), span) : value;
+    }
+
+    private OperandId EnumOperand(OperandId operand, TypeId underlying, SourceSpan span)
+    {
+        if (IsEnum(OperandType(operand)))
+        {
+            return Emit(underlying, _f.Cast(CastKind.EnumInt, ArithMode.Wrap, operand, underlying), span);
+        }
+
+        return OperandType(operand) == underlying ? operand : Converted(operand, underlying, ArithMode.Wrap, span);
     }
 
     private static IMethodSymbol? UserOperator(IMethodSymbol? method) =>
@@ -1382,7 +1408,9 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
         OperandId b = _f.Copy(_f.Project(right, ProjectionKind.Payload, 0));
         OperandId value = method is not null
             ? CallOperator(method, [a, b], ModeOf(binary), span)!.Value
-            : Emit(optionalResult ? new TypeId(_module.Types[resultType.Index].A) : boolean, _f.Binop(op, ModeOf(binary), a, b), span);
+            : IsEnumArithmetic(op, a, b)
+                ? EnumArithmetic(ModeOf(binary), op, a, b, new TypeId(_module.Types[resultType.Index].A), span)
+                : Emit(optionalResult ? new TypeId(_module.Types[resultType.Index].A) : boolean, _f.Binop(op, ModeOf(binary), a, b), span);
         OperandId stored = optionalResult ? Emit(resultType, _f.OptionalSome(value), span) : value;
         _f.Assign(_f.LocalPlace(result), _f.Use(stored), span);
         _f.Goto(join, span);
@@ -1560,9 +1588,17 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
 
         if (TypeMapper.IsNullable(target) && !TypeMapper.IsNullable(source))
         {
-            return Emit(frontend.Types.Map(target, location), _f.OptionalSome(operand), SpanOf(conversion));
+            ITypeSymbol payload = ((INamedTypeSymbol)target).TypeArguments[0];
+            OperandId value = ConvertValue(operand, source, payload, conversion);
+            return Emit(frontend.Types.Map(target, location), _f.OptionalSome(value), SpanOf(conversion));
         }
 
+        return ConvertValue(operand, source, target, conversion);
+    }
+
+    private OperandId ConvertValue(OperandId operand, ITypeSymbol source, ITypeSymbol target, IConversionOperation conversion)
+    {
+        Location location = conversion.Syntax.GetLocation();
         TypeId targetType = frontend.Types.Map(target, location);
         TypeId sourceType = frontend.Types.Map(source, location);
         if (sourceType == targetType)
@@ -1886,9 +1922,11 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
         }
 
         ArithMode mode = ModeOf(compound);
-        OperandId result = IsPromoted(type)
-            ? Converted(PromotedOperation(unsignedShift, mode, op, Converted(current, _builder.Primitive(TypeKind.I32), mode, span), right, span), type, op is BinOp.Shl or BinOp.Shr ? ArithMode.Wrap : mode, span)
-            : unsignedShift ? UnsignedShiftRight(current, right, span) : Emit(type, _f.Binop(op, mode, current, right), span);
+        OperandId result = IsEnumArithmetic(op, current, right)
+            ? EnumArithmetic(mode, op, current, right, type, span)
+            : IsPromoted(type)
+                ? Converted(PromotedOperation(unsignedShift, mode, op, Converted(current, _builder.Primitive(TypeKind.I32), mode, span), right, span), type, op is BinOp.Shl or BinOp.Shr ? ArithMode.Wrap : mode, span)
+                : unsignedShift ? UnsignedShiftRight(current, right, span) : Emit(type, _f.Binop(op, mode, current, right), span);
         _f.Assign(place, _f.Use(Reconciled(result, stored, span)), span);
         return Reconciled(_f.Copy(place), type, span);
     }
@@ -1941,15 +1979,18 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
         }
 
         TypeKind incrementKind = _module.Types[type.Index].Kind;
+        TypeId step = incrementKind == TypeKind.Enum ? _module.Enums[_module.Types[type.Index].A].Underlying : type;
         OperandId one = _f.Const(incrementKind switch
         {
             TypeKind.F16 => _builder.FloatConstant(type, HalfOneBits),
             TypeKind.F32 => _builder.FloatConstant(type, BitConverter.SingleToUInt32Bits(1f)),
             TypeKind.F64 => _builder.FloatConstant(type, BitConverter.DoubleToUInt64Bits(1d)),
-            _ => _builder.IntConstant(type, 1),
+            _ => _builder.IntConstant(step, 1),
         });
         BinOp op = increment.Kind == OperationKind.Increment ? BinOp.Add : BinOp.Sub;
-        OperandId updated = Emit(type, _f.Binop(op, ModeOf(increment), before, one), span);
+        OperandId updated = IsEnum(type)
+            ? EnumArithmetic(ModeOf(increment), op, before, one, type, span)
+            : Emit(type, _f.Binop(op, ModeOf(increment), before, one), span);
         _f.Assign(place, _f.Use(Reconciled(updated, stored, span)), span);
         return increment.IsPostfix ? before : Reconciled(_f.Copy(place), type, span);
     }

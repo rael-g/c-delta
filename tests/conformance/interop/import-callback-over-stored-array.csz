@@ -1,0 +1,28 @@
+[Import("callbacks.h", IncludeDirs = ["headers"], Only = ["ke_"])]
+static unsafe partial class Ke { }
+
+static unsafe class Program
+{
+    static int Filter(void* user, Ke.ke_event* e)
+    {
+        e->data[2]++;
+        return e->data[1];
+    }
+
+    static int Names(byte** names) => names == null ? 1 : 0;
+
+    static int Handle(Ke.ke_event* e) => e->data[1];
+
+    static Ke.ke_event* Pick(Ke.ke_event* e) => e;
+
+    static int Main()
+    {
+        Ke.ke_event e = default;
+        e.data[1] = 3;
+        Ke.ke_api api = default;
+        api.handle = &Handle;
+        api.pick = &Pick;
+        int filtered = Ke.ke_run(&Filter, &e);
+        return filtered == 3 && e.data[2] == 1 && Ke.ke_names(&Names) == 1 && Ke.ke_handle(&api, &e) == 3 ? 0 : 1;
+    }
+}

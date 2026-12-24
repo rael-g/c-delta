@@ -17,6 +17,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
     private const int InternalError = 3;
     private const string DynamicLinkage = "Dynamic";
     private const string NativeTarget = "native";
+    private const string MathLibrary = "m";
     private const string TestSymbol = "TEST";
     private const string PackagesDirectory = BuildPaths.PackagesDirectory;
     private const string WindowsMarker = "-windows-";
@@ -618,18 +619,18 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
             ]);
         if (shared && !windows && !target.Contains(MacosMarker, StringComparison.Ordinal) && !target.StartsWith(WasmPrefix, StringComparison.Ordinal))
         {
-            linkerArguments.AddRange(HidingArguments(intermediate, packageName, final, natives, owners));
+            linkerArguments.AddRange(HidingArguments(intermediate, packageName, final, target, natives, owners));
         }
 
         if (!library || shared)
         {
-            _read.UnionWith(LinkedArchives(final, natives, owners));
+            _read.UnionWith(LinkedArchives(final, target, natives, owners));
         }
 
         linkerArguments.AddRange(SharedLibraries.LinkerArguments(target, [.. copied, .. shipped], prefixed && !library ? PrefixOriginToLib : string.Empty, prefixed && !(library && !shared)));
         ToolResult linked = _times.Measure(Stage.Link, () => library && !shared
             ? toolchain.Archive(new ArchiveRequest(objectPaths, output, target))
-            : toolchain.Link(new LinkRequest(objectPaths, output, target, optimize, LibrariesOf(final), natives, [.. owners.SelectMany(o => o.LibraryDirectories).Distinct(StringComparer.Ordinal)], usesCpp, plan?.EntrySymbol, plan?.LinkerScript, linkerArguments, shared, options.Stripped, !linksLibC && !BuildSymbols.IsFreestanding(target))));
+            : toolchain.Link(new LinkRequest(objectPaths, output, target, optimize, LibrariesOf(final, target), natives, [.. owners.SelectMany(o => o.LibraryDirectories).Distinct(StringComparer.Ordinal)], usesCpp, plan?.EntrySymbol, plan?.LinkerScript, linkerArguments, shared, options.Stripped, !linksLibC && !BuildSymbols.IsFreestanding(target))));
         Trace(options, linked, messages);
         if (linked.ExitCode != 0)
         {
@@ -718,15 +719,15 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
         return output;
     }
 
-    private static List<string> LinkedArchives(Module final, List<NativeLibrary> natives, List<ProjectPlan> owners)
+    private static List<string> LinkedArchives(Module final, string target, List<NativeLibrary> natives, List<ProjectPlan> owners)
     {
-        List<NativeLibrary> linked = [.. natives, .. LibrariesOf(final).Select(name => new NativeLibrary(name, false))];
+        List<NativeLibrary> linked = [.. natives, .. LibrariesOf(final, target).Select(name => new NativeLibrary(name, false))];
         return [.. StaticArchives.Linked(linked, [.. owners.SelectMany(owner => owner.LibraryDirectories)])];
     }
 
-    private static List<string> HidingArguments(string intermediate, string packageName, Module final, List<NativeLibrary> natives, List<ProjectPlan> owners)
+    private static List<string> HidingArguments(string intermediate, string packageName, Module final, string target, List<NativeLibrary> natives, List<ProjectPlan> owners)
     {
-        List<string> archives = LinkedArchives(final, natives, owners);
+        List<string> archives = LinkedArchives(final, target, natives, owners);
         HashSet<string> exported = [.. final.Functions.Where(function => function.Linkage == LinkageKind.Export && !function.ExportName.IsNone).Select(function => final.Text(function.ExportName)),
             .. final.Globals.Where(global => global.Linkage == LinkageKind.Export && !global.ExportName.IsNone).Select(global => final.Text(global.ExportName))];
         if (StaticArchives.HidingScript(archives, exported) is not { } script)
@@ -864,7 +865,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
     private static string DefaultOutput(string directory, string packageName, string target) =>
         Path.Combine(directory, packageName + (target.Contains(WindowsMarker, StringComparison.Ordinal) ? ".exe" : string.Empty));
 
-    private static List<string> LibrariesOf(Module module)
+    private static List<string> LibrariesOf(Module module, string target)
     {
         var libraries = new SortedSet<string>(StringComparer.Ordinal);
         foreach (FunctionDecl function in module.Functions)
@@ -875,8 +876,16 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
             }
         }
 
+        if (!BuildSymbols.IsFreestanding(target) && UsesFloatRemainder(module))
+        {
+            libraries.Add(MathLibrary);
+        }
+
         return [.. libraries];
     }
+
+    private static bool UsesFloatRemainder(Module module) =>
+        module.Bodies.Any(body => body?.Rvalues.Any(rvalue => rvalue.Kind == RvalueKind.Binop && (BinOp)rvalue.Op == BinOp.FRem) == true);
 
     private const string LoweredStage = "lowered";
     private const string InstantiatedStage = "instantiated";

@@ -1,0 +1,12 @@
+enum Unsigned : uint
+{
+    Zero,
+    One,
+}
+
+static class Program
+{
+    static Unsigned First() => Unsigned.Zero;
+
+    static int Main() => (int)(First() - Unsigned.One);
+}

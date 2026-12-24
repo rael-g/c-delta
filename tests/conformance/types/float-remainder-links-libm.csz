@@ -1,0 +1,19 @@
+static unsafe class Program
+{
+    static int Zero()
+    {
+        int zero = 0;
+        int* pointer = &zero;
+        return *pointer;
+    }
+
+    static int Main()
+    {
+        float single = Zero() + 7;
+        float singleDivisor = Zero() + 2;
+        double wide = Zero() + 7.5;
+        double wideDivisor = Zero() + 2;
+        single %= singleDivisor;
+        return single == 1f && wide % wideDivisor == 1.5 ? 0 : 1;
+    }
+}

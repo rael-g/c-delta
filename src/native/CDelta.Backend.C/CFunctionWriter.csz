@@ -772,18 +772,9 @@ internal struct CFunctionWriter
             }
 
             OperandId argument = _body.Args[rvalue.Args.Start + i];
-            TypeId argumentType = IrTyper.OfOperand(ref module, ref _body, argument);
-            TypeKind argumentKind = module.Types[argumentType.Index].Kind;
-            bool castToVoid = imported && argumentKind is TypeKind.Ptr or TypeKind.Fn;
-            if (castToVoid)
-            {
-                string through = argumentKind == TypeKind.Fn ? "(uintptr_t)" : "";
-                text.Append($"(void*){through}({OperandText(ref module, argument)})");
-            }
-            else
-            {
-                text.Append(OperandText(ref module, argument));
-            }
+            text.Append(imported
+                ? ImportedArgument(ref module, new FunctionId(rvalue.CalleeId), i, argument)
+                : OperandText(ref module, argument));
         }
 
         if (!macro)
@@ -806,6 +797,30 @@ internal struct CFunctionWriter
         }
 
         return text.AsString();
+    }
+
+    private string ImportedArgument(
+        ref Module module, FunctionId callee, int index, OperandId argument)
+    {
+        FunctionDecl function = module.Functions[callee.Index];
+        string value = OperandText(ref module, argument);
+        if (index < function.Params.Count)
+        {
+            TypeId parameter = module.Params[function.Params.Start + index].Type;
+            if (module.Types[parameter.Index].Kind == TypeKind.Fn)
+            {
+                string spelled = CTypes.Spell(ref module, ref _names, parameter);
+                return string.Format(_allocator, $"({spelled})({value})");
+            }
+        }
+
+        TypeKind kind = module.Types[IrTyper.OfOperand(ref module, ref _body, argument).Index].Kind;
+        return kind switch
+        {
+            TypeKind.Ptr => string.Format(_allocator, $"(void*)({value})"),
+            TypeKind.Fn => string.Format(_allocator, $"(void*)(uintptr_t)({value})"),
+            _ => value,
+        };
     }
 
     private string MacroCallText(ref Module module, Rvalue rvalue)
