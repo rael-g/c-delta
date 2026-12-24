@@ -4,11 +4,19 @@ namespace CDelta.Diagnostics;
 
 public static class DiagnosticFormatter
 {
+    private const string ConstructPlaceholder = "<construct>";
+
     public static string Format(Diagnostic diagnostic)
     {
         var text = new StringBuilder();
+        string message = DiagnosticRegistry.Messages[diagnostic.Code].Replace('`', '\'');
+        if (diagnostic.Construct.Length > 0)
+        {
+            message = message.Replace(ConstructPlaceholder, diagnostic.Construct);
+        }
+
         text.Append(Where(diagnostic.Location)).Append(": error ").Append(diagnostic.Code).Append(": ")
-            .Append(DiagnosticRegistry.Messages[diagnostic.Code].Replace('`', '\''));
+            .Append(message);
         foreach (Note note in diagnostic.Notes)
         {
             text.Append('\n').Append(Where(note.Location ?? diagnostic.Location)).Append(": note: ").Append(note.Text);

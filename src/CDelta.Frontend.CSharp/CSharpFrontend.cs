@@ -349,7 +349,7 @@ public sealed partial class CSharpFrontend : IBodyProvider
         if (initialized is null && method.DeclaringSyntaxReferences.IsEmpty)
         {
             Location at = _bodilessReferences.GetValueOrDefault(method) ?? method.Locations.FirstOrDefault() ?? Location.None;
-            Report(DiagnosticCode.CD9001, at, "the member " + method.ToDisplayString() + " has no body and is not supported yet");
+            ReportConstruct(at, "the member " + method.ToDisplayString());
             return null;
         }
 
@@ -825,11 +825,16 @@ public sealed partial class CSharpFrontend : IBodyProvider
         return new SourceSpan(file, start.Line + 1, start.Character + 1);
     }
 
-    internal void Report(DiagnosticCode code, Location location, string note)
+    internal void Report(DiagnosticCode code, Location location, string note) =>
+        _diagnostics.Add(code, Position(location), new Note(null, note));
+
+    private void ReportConstruct(Location location, string construct) =>
+        _diagnostics.Add(new CDelta.Diagnostics.Diagnostic(DiagnosticCode.CD1000, Position(location), [], construct));
+
+    private static CDelta.Diagnostics.Location Position(Location location)
     {
         FileLinePositionSpan span = location.GetLineSpan();
-        var at = new CDelta.Diagnostics.Location(span.Path, span.StartLinePosition.Line + 1, span.StartLinePosition.Character + 1);
-        _diagnostics.Add(code, at, new Note(null, note));
+        return new CDelta.Diagnostics.Location(span.Path, span.StartLinePosition.Line + 1, span.StartLinePosition.Character + 1);
     }
 
     private static bool IsMainReturn(ITypeSymbol type) =>

@@ -43,6 +43,16 @@ public sealed partial class DiagnosticRegistryTests
         Assert.True(bag.HasError);
     }
 
+    [Fact]
+    public void AConstructFillsItsPlaceholder()
+    {
+        var diagnostic = new Diagnostic(DiagnosticCode.CD1000, new Location("a.cs", 1, 2), [], "the member double.IsNaN(double)");
+
+        Assert.Equal(
+            "a.cs(1,2): error CD1000: the C# construct 'the member double.IsNaN(double)' is not part of CΔ",
+            DiagnosticFormatter.Format(diagnostic));
+    }
+
     private static Dictionary<string, string> ReadDocumentedRegistry()
     {
         string path = Path.Combine(RepositoryRoot(), "docs", "compiler", "diagnostics.md");
