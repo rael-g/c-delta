@@ -15,7 +15,7 @@ class Api
   BoxOpen(int value) -> Result<Box, StatusError>
   Bump(ref int value) -> void
   Check(int value) -> Result<Void, StatusError>
-  Colors(Span<Raw.pr_color> colors) -> Result<Span<Raw.pr_color>, StatusError>
+  Colors(Span<Color> colors) -> Result<Span<Color>, StatusError>
   ColorsCount() -> Result<uint, StatusError>
   CounterNew(int start) -> Counter
   Default(int value, int factor) -> int
@@ -41,6 +41,8 @@ class Api
   Mix(Color first, Color second) -> Color
   NameFind(int id) -> Name?
   NodeRun(in Node node, ref NodeCtx ctx) -> int
+  Paint(ReadOnlySpan<Color> source, Span<Color> target) -> void
+  PaletteSum(in Palette palette) -> int
   PrimesList(Span<int> primes) -> Span<int>
   PrimesListCount() -> uint
   Dispose(this Raw.pr_ref value) -> void
@@ -65,6 +67,7 @@ class Api
   StreamOpen(out Stream stream) -> void
   TextBytes(string bytes) -> nuint
   TextLength(CString? text) -> nuint
+  TintDrive(ITinter tinter) -> int
   VecLength(in Vec vec) -> float
   VisitVec(VisitVecVisit visit) -> void
   WatchClear(int slot) -> void
@@ -109,6 +112,8 @@ interface ISink
 interface ISource
   Read() -> int
   Rewind() -> int
+interface ITinter
+  Tint(ReadOnlySpan<Color> colors) -> int
 interface IWatch
   Invoke(int arg0) -> int
 struct Item
@@ -138,6 +143,9 @@ struct Node
   Name -> CString
 struct NodeCtx
   Tick -> int
+struct Palette
+  Colors() -> ReadOnlySpan<Color>
+  WithColors(ReadOnlySpan<Color> value) -> Palette
 enum ProbeStatus
   IoFail = -1
   IoOk = 0

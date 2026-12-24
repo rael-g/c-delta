@@ -36,6 +36,11 @@ struct PlainSquare : IShape
     public Result<int, StatusError> Resize(int factor) => Side * Side * factor;
 }
 
+struct Tinter : ITinter
+{
+    public int Tint(ReadOnlySpan<Color> colors) => colors.Length == 2 && colors[0] == Color.Green && colors[1] == Color.Blue ? 1 : 0;
+}
+
 struct Sum : ISink
 {
     public int Total;
@@ -333,11 +338,22 @@ static unsafe class Program
             return 29;
         }
 
-        Raw.pr_color* colors = stackalloc Raw.pr_color[2];
-        Result<Span<Raw.pr_color>, StatusError> some = Api.Colors(new Span<Raw.pr_color>(colors, 2));
-        if (some.IsError || some.Value.Length != 2)
+        Color* colors = stackalloc Color[2];
+        Result<Span<Color>, StatusError> some = Api.Colors(new Span<Color>(colors, 2));
+        if (some.IsError || some.Value.Length != 2 || some.Value[1] != Color.Green)
         {
             return 30;
+        }
+
+        Color* painted = stackalloc Color[2];
+        Api.Paint(new ReadOnlySpan<Color>(colors, 2), new Span<Color>(painted, 2));
+        Palette palette = default;
+        palette = palette.WithColors(new ReadOnlySpan<Color>(painted, 2));
+        Tinter tinter = default;
+        if (painted[0] != Color.Green || painted[1] != Color.Blue || palette.Colors()[1] != Color.Blue
+            || Api.PaletteSum(in palette) != 3 || Api.TintDrive(Interface<ITinter>.Of(ref tinter)) != 1)
+        {
+            return 39;
         }
 
         int* primes = stackalloc int[8];

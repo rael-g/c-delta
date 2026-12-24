@@ -224,6 +224,21 @@ void pr_watch_set(int32_t slot, pr_watch watch, void* user);
 void pr_watch_clear(int32_t slot);
 int32_t pr_watch_fire(int32_t slot, int32_t value);
 
+typedef struct pr_palette {
+    const enum pr_color* colors;
+    size_t count;
+} pr_palette;
+
+typedef struct pr_tinter pr_tinter;
+
+struct pr_tinter {
+    int32_t (*tint)(pr_tinter* self, const enum pr_color* colors, size_t count);
+};
+
+void pr_paint(const enum pr_color* source, enum pr_color* target, size_t count);
+int32_t pr_palette_sum(const pr_palette* palette);
+int32_t pr_tint_drive(pr_tinter* tinter);
+
 int pr_format(char* buffer, size_t size, const char* format, ...);
 void pr_keep(pr_vec* vec);
 int pr_hidden_call(void);

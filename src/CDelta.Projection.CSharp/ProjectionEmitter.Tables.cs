@@ -551,7 +551,7 @@ internal partial class ProjectionEmitter
                     break;
                 case ParamRole.Sequence when item.Count >= 0 && item.Written < 0 && _module.Types[shape.Params[item.Count].Type.Index].Kind != TypeKind.Ptr:
                     string element = ElementOf(item.Type);
-                    arguments.Add("new " + (item.ConstPointee ? "ReadOnlySpan<" : "Span<") + element + ">(" + name + ", checked((int)" + Identifier(shape.Params[item.Count].Name) + "))");
+                    arguments.Add("new " + (item.ConstPointee ? "ReadOnlySpan<" : "Span<") + element + ">(" + ElementPointer(item.Type, name) + ", checked((int)" + Identifier(shape.Params[item.Count].Name) + "))");
                     break;
                 case ParamRole.Count when item.Index != shape.EnumerateCount:
                     break;
@@ -622,6 +622,9 @@ internal partial class ProjectionEmitter
         lines.Add(Indent + Indent + "}");
         return lines;
     }
+
+    protected string ElementPointer(TypeId pointer, string name) =>
+        IsProjectedEnum(_module.Types[PointeeOf(pointer).Index]) ? "(" + ElementOf(pointer) + "*)" + name : name;
 
     protected string OutToRaw(ParamShape item, string expression)
     {

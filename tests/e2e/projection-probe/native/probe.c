@@ -3,7 +3,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-enum { DESC_TAIL = 10, NAME_ID = 7, NATIVE_AREA = 6, SHAPE_AREA_LIMIT = 100, SINK_STEP = 2 };
+enum { DESC_TAIL = 10, NAME_ID = 7, NATIVE_AREA = 6, SHAPE_AREA_LIMIT = 100, SINK_STEP = 2, COLOR_COUNT = 3 };
 
 struct pr_box {
     int32_t value;
@@ -668,4 +668,27 @@ int32_t pr_dup_second(void)
 int32_t* pr_raw_cursor(void)
 {
     return &pr_global_counter;
+}
+
+void pr_paint(const enum pr_color* source, enum pr_color* target, size_t count)
+{
+    for (size_t i = 0; i < count; i++) {
+        target[i] = (enum pr_color)((source[i] + 1) % COLOR_COUNT);
+    }
+}
+
+int32_t pr_palette_sum(const pr_palette* palette)
+{
+    int32_t sum = 0;
+    for (size_t i = 0; i < palette->count; i++) {
+        sum += palette->colors[i];
+    }
+
+    return sum;
+}
+
+int32_t pr_tint_drive(pr_tinter* tinter)
+{
+    static const enum pr_color colors[] = { PR_COLOR_GREEN, PR_COLOR_BLUE };
+    return tinter->tint(tinter, colors, 2);
 }

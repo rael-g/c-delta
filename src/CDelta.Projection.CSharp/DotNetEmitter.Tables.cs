@@ -453,7 +453,7 @@ internal sealed partial class DotNetEmitter
                         : held.BridgeName + ".FromRaw(" + name + ")");
                     break;
                 case ParamRole.Sequence:
-                    arguments.Add("new " + (item.ConstPointee ? "ReadOnlySpan<" : "Span<") + ElementOf(item.Type) + ">(" + name + ", checked((int)" + Identifier(shape.Params[item.Count].Name) + "))");
+                    arguments.Add("new " + (item.ConstPointee ? "ReadOnlySpan<" : "Span<") + ElementOf(item.Type) + ">(" + ElementPointer(item.Type, name) + ", checked((int)" + Identifier(shape.Params[item.Count].Name) + "))");
                     break;
                 case ParamRole.Plain:
                     arguments.Add(RawToVisible(item, name));
