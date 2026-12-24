@@ -21,10 +21,10 @@ internal static unsafe class Values
     private const int LongestRune = 4;
     private const int DoubleMantissa = 52;
     private const int DoubleExponent = 11;
-    private const int DoublePositional = 15;
+    private const int DoublePositional = 17;
     private const int SingleMantissa = 23;
     private const int SingleExponent = 8;
-    private const int SinglePositional = 7;
+    private const int SinglePositional = 9;
     private const int HalfMantissa = 10;
     private const int HalfExponent = 5;
     private const int HalfPositional = 5;
