@@ -115,6 +115,15 @@ internal static class CHeaderWriter
             WriteEnum(ref module, ref names, id, ref text);
         }
 
+        foreach (OpaqueId id in IrPrinter.OrderedOpaques(ref module).AsSpan())
+        {
+            if (needed.Opaques.Contains(id.Index))
+            {
+                text.Append(CTypes.ForwardDeclaration(module.Allocator, names.Opaque(id)));
+                text.Append("\n");
+            }
+        }
+
         WriteStructs(
             ref module,
             ref names,
@@ -378,6 +387,13 @@ internal static class CHeaderWriter
             case TypeKind.Enum:
                 _ = needed.Enums.Add(node.A);
                 break;
+            case TypeKind.Opaque:
+                if (!CNames.IsImported(ref module, module.Opaques[node.A].Origin))
+                {
+                    _ = needed.Opaques.Add(node.A);
+                }
+
+                break;
             case TypeKind.Ptr:
                 Reach(ref module, new TypeId(node.A), ref needed);
                 break;
@@ -487,12 +503,14 @@ internal static class CHeaderWriter
         public HashSet<int> Structs;
         public HashSet<int> Types;
         public HashSet<int> Enums;
+        public HashSet<int> Opaques;
 
         public Reached(IAllocator allocator)
         {
             Structs = new HashSet<int>(allocator);
             Types = new HashSet<int>(allocator);
             Enums = new HashSet<int>(allocator);
+            Opaques = new HashSet<int>(allocator);
         }
     }
 }

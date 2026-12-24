@@ -145,6 +145,24 @@ public static class IrPrinter
         return ids;
     }
 
+    public static List<OpaqueId> OrderedOpaques(ref Module module)
+    {
+        var keys = new List<Keyed>(module.Allocator);
+        for (int i = 0; i < module.Opaques.Count(); i++)
+        {
+            keys.Add(new Keyed { Key = module.Text(module.Opaques[i].Key), Index = i });
+        }
+
+        keys.AsSpan().Sort(default(OrdinalOrder));
+        var ids = new List<OpaqueId>(module.Allocator);
+        foreach (Keyed key in keys.AsSpan())
+        {
+            ids.Add(new OpaqueId(key.Index));
+        }
+
+        return ids;
+    }
+
     public static List<EnumId> OrderedEnums(ref Module module)
     {
         var keys = new List<Keyed>(module.Allocator);

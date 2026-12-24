@@ -1,0 +1,26 @@
+[Opaque]
+struct Handle { }
+
+static unsafe class Screens
+{
+    [Opaque]
+    public struct Screen { }
+}
+
+unsafe struct Holder
+{
+    public Handle* Handle;
+    public delegate*<Screens.Screen*, Screens.Screen*> Pass;
+}
+
+static unsafe class Program
+{
+    static Screens.Screen* Same(Screens.Screen* screen) => screen;
+
+    static int Main()
+    {
+        var holder = new Holder { Handle = (Handle*)16, Pass = &Same };
+        var screen = (Screens.Screen*)32;
+        return holder.Handle == (Handle*)16 && holder.Pass(screen) == screen ? 0 : 1;
+    }
+}

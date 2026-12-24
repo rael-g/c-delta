@@ -86,6 +86,11 @@ internal static partial class CHeaderWriter
             WriteEnum(module, names, id, text);
         }
 
+        foreach (OpaqueId id in IrPrinter.OrderedOpaques(module).Where(id => needed.Opaques.Contains(id.Index)))
+        {
+            text.Append(CTypes.ForwardDeclaration(names.Opaque(id))).Append('\n');
+        }
+
         WriteStructs(
             module,
             names,
@@ -282,7 +287,11 @@ internal static partial class CHeaderWriter
                 needed.Import(module, module.Enums[node.A].Origin);
                 break;
             case TypeKind.Opaque:
-                needed.Import(module, module.Opaques[node.A].Origin);
+                if (!needed.Import(module, module.Opaques[node.A].Origin))
+                {
+                    needed.Opaques.Add(node.A);
+                }
+
                 break;
             case TypeKind.Ptr:
                 Reach(module, new TypeId(node.A), needed);
@@ -360,6 +369,8 @@ internal static partial class CHeaderWriter
         public HashSet<int> Enums { get; } = [];
 
         public HashSet<int> Imports { get; } = [];
+
+        public HashSet<int> Opaques { get; } = [];
 
         public bool Import(Module module, Origin origin)
         {

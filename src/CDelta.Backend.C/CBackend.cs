@@ -179,6 +179,20 @@ public static class CBackend
             text.Append('\n').Append(structs.ForwardDeclarations(structOrder));
         }
 
+        var opaques = new StringBuilder();
+        foreach (OpaqueId id in IrPrinter.OrderedOpaques(module))
+        {
+            if (!CNames.IsImported(module, module.Opaques[id.Index].Origin))
+            {
+                opaques.Append(CTypes.ForwardDeclaration(names.Opaque(id)));
+            }
+        }
+
+        if (opaques.Length > 0)
+        {
+            text.Append('\n').Append(opaques);
+        }
+
         var enums = new StringBuilder();
         foreach (EnumId id in IrPrinter.OrderedEnums(module))
         {

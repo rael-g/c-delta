@@ -108,8 +108,14 @@ public unsafe struct Callbacks
     public delegate*<Span2?*, void> Store;
 }
 
+[Opaque]
+public struct Token { }
+
 static class Signatures
 {
+    [Export("geo_token")]
+    public static unsafe Token* Pass(Token* token) => token;
+
     [Export("geo_low")]
     public static unsafe int Low(Callbacks* callbacks) => callbacks == null ? 0 : 1;
 }

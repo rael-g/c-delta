@@ -23,6 +23,7 @@ internal struct CNames
     private List<string> _globalNames;
     private List<string> _enumNames;
     private List<string> _unionNames;
+    private List<string> _opaqueNames;
     private HashSet<string> _taken;
     private HashSet<int> _contextFunctions;
 
@@ -145,6 +146,32 @@ internal struct CNames
             _ = _taken.Add(cName);
         }
 
+        _opaqueNames = new List<string>(allocator);
+        for (int i = 0; i < module.Opaques.Count(); i++)
+        {
+            OpaqueDecl declaration = module.Opaques[i];
+            string cName;
+            if (IsImported(ref module, declaration.Origin))
+            {
+                cName = module.Text(declaration.Origin.CName);
+            }
+            else
+            {
+                cName = string.Concat(
+                    allocator, TypePrefix, Mangle(allocator, module.Text(declaration.Name)));
+                if (_taken.Contains(cName))
+                {
+                    string qualified =
+                        Qualified(ref module, declaration.Key, declaration.Origin);
+                    cName = string.Concat(
+                        allocator, cName, "__", CHash.Hash8(allocator, qualified));
+                }
+            }
+
+            _opaqueNames.Add(cName);
+            _ = _taken.Add(cName);
+        }
+
         _functionNames = new List<string>(allocator);
         var byName = new Dictionary<string, int>(allocator);
         for (int i = 0; i < module.Functions.Count(); i++)
@@ -177,6 +204,8 @@ internal struct CNames
     public string Enum(EnumId id) => _enumNames[id.Index];
 
     public string Union(UnionId id) => _unionNames[id.Index];
+
+    public string Opaque(OpaqueId id) => _opaqueNames[id.Index];
 
     public string Global(GlobalId id) => _globalNames[id.Index];
 

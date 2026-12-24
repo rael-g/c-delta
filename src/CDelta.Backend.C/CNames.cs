@@ -19,6 +19,7 @@ internal sealed partial class CNames
     private readonly string[] _globalNames;
     private readonly string[] _enumNames;
     private readonly string[] _unionNames;
+    private readonly string[] _opaqueNames;
     private readonly HashSet<string> _taken = [];
     private readonly HashSet<int> _contextFunctions;
     private readonly HashSet<int> _implementations = [];
@@ -88,6 +89,17 @@ internal sealed partial class CNames
             _taken.Add(_structNames[i]);
         }
 
+        _opaqueNames = new string[module.Opaques.Count];
+        for (int i = 0; i < module.Opaques.Count; i++)
+        {
+            OpaqueDecl declaration = module.Opaques[i];
+            string mangled = TypePrefix + Mangle(module.Text(declaration.Name));
+            _opaqueNames[i] = IsImported(module, declaration.Origin) ? module.Text(declaration.Origin.CName)
+                : _taken.Contains(mangled) ? mangled + "__" + CHash.Hash8(Qualified(module, declaration.Key, declaration.Origin))
+                : mangled;
+            _taken.Add(_opaqueNames[i]);
+        }
+
         _functionNames = new string[module.Functions.Count];
         var byName = new Dictionary<string, int>();
         for (int i = 0; i < module.Functions.Count; i++)
@@ -125,6 +137,8 @@ internal sealed partial class CNames
     public string Enum(EnumId id) => _enumNames[id.Index];
 
     public string Union(UnionId id) => _unionNames[id.Index];
+
+    public string Opaque(OpaqueId id) => _opaqueNames[id.Index];
 
     public string Global(GlobalId id) => _globalNames[id.Index];
 

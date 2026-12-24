@@ -40,8 +40,7 @@ internal static class CTypes
             case TypeKind.Enum:
                 return names.Enum(new EnumId(node.A));
             case TypeKind.Opaque:
-                OpaqueDecl opaque = module.Opaques[node.A];
-                return module.Text(opaque.Origin.CName);
+                return names.Opaque(new OpaqueId(node.A));
             default:
                 return Primitive(node.Kind);
         }

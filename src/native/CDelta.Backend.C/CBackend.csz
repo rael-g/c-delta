@@ -239,6 +239,20 @@ public static class CBackend
                 ref module, ref names, structOrder.AsSpan()));
         }
 
+        var opaques = new StringBuilder(allocator);
+        foreach (OpaqueId id in IrPrinter.OrderedOpaques(ref module).AsSpan())
+        {
+            if (!CNames.IsImported(ref module, module.Opaques[id.Index].Origin))
+            {
+                opaques.Append(CTypes.ForwardDeclaration(allocator, names.Opaque(id)));
+            }
+        }
+
+        if (opaques.Length() > 0)
+        {
+            AppendBlock(ref text, opaques.AsString());
+        }
+
         var enums = new StringBuilder(allocator);
         foreach (EnumId id in IrPrinter.OrderedEnums(ref module).AsSpan())
         {
