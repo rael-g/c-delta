@@ -13,12 +13,17 @@ static class SubstituteHook
     [ComptimeQuota(HookQuota)]
     static void Generate(Compilation compilation, SourceOutput sources, DiagnosticOutput diagnostics)
     {
-        if (!Builtin.IsTest) return;
         foreach (var type in compilation.Types)
         {
             foreach (var attribute in type.Attributes)
             {
                 if (!attribute.Is(typeof(SubstituteAttribute<>))) continue;
+                if (!Builtin.IsTest)
+                {
+                    diagnostics.Report("SUB0002"u8, Severity.Error, type.Location, "a substitute exists only in test builds"u8);
+                    continue;
+                }
+
                 var target = attribute.Type.TypeArguments[0];
                 if (!IsSupported(target))
                 {
