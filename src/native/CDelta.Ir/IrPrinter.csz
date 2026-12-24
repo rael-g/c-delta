@@ -57,33 +57,19 @@ public static class IrPrinter
 
     private static void PrintDeclarations(ref Module module, ref StringBuilder text)
     {
+        foreach (EnumId id in OrderedEnums(ref module).AsSpan())
+        {
+            text.Append("\n");
+            PrintEnum(ref module, id, ref text);
+        }
+
+        foreach (StructId id in OrderedStructs(ref module).AsSpan())
+        {
+            text.Append("\n");
+            PrintStruct(ref module, id, ref text);
+        }
+
         var keys = new List<Keyed>(module.Allocator);
-        for (int i = 0; i < module.Enums.Count(); i++)
-        {
-            keys.Add(new Keyed { Key = module.Text(module.Enums[i].Key), Index = i });
-        }
-
-        keys.AsSpan().Sort(default(OrdinalOrder));
-        foreach (Keyed key in keys.AsSpan())
-        {
-            text.Append("\n");
-            PrintEnum(ref module, new EnumId(key.Index), ref text);
-        }
-
-        keys.Clear();
-        for (int i = 0; i < module.Structs.Count(); i++)
-        {
-            keys.Add(new Keyed { Key = module.Text(module.Structs[i].Key), Index = i });
-        }
-
-        keys.AsSpan().Sort(default(OrdinalOrder));
-        foreach (Keyed key in keys.AsSpan())
-        {
-            text.Append("\n");
-            PrintStruct(ref module, new StructId(key.Index), ref text);
-        }
-
-        keys.Clear();
         for (int i = 0; i < module.Unions.Count(); i++)
         {
             keys.Add(new Keyed { Key = module.Text(module.Unions[i].Key), Index = i });
@@ -114,37 +100,24 @@ public static class IrPrinter
             OpaqueDecl declaration = module.Opaques[key.Index];
             text.Append("\nopaque ");
             AppendReference(module.Text(declaration.Key), ref text);
+            AppendName(ref module, declaration.Key, declaration.Name, ref text);
             PrintOrigin(ref module, declaration.Origin, ref text);
             text.Append(" ");
             AppendSpan(declaration.Span, ref text);
             text.Append("\n");
         }
 
-        keys.Clear();
-        for (int i = 0; i < module.Globals.Count(); i++)
-        {
-            keys.Add(new Keyed { Key = module.Text(module.Globals[i].Key), Index = i });
-        }
-
-        keys.AsSpan().Sort(default(OrdinalOrder));
-        foreach (Keyed key in keys.AsSpan())
+        foreach (GlobalId id in OrderedGlobals(ref module).AsSpan())
         {
             text.Append("\n");
-            PrintGlobal(ref module, new GlobalId(key.Index), ref text);
+            PrintGlobal(ref module, id, ref text);
         }
 
         PrintErrorNames(ref module, ref keys, ref text);
-        keys.Clear();
-        for (int i = 0; i < module.Functions.Count(); i++)
-        {
-            keys.Add(new Keyed { Key = module.Text(module.Functions[i].Key), Index = i });
-        }
-
-        keys.AsSpan().Sort(default(OrdinalOrder));
-        foreach (Keyed key in keys.AsSpan())
+        foreach (FunctionId id in OrderedFunctions(ref module).AsSpan())
         {
             text.Append("\n");
-            PrintFunction(ref module, new FunctionId(key.Index), ref text);
+            PrintFunction(ref module, id, ref text);
         }
 
         for (int i = 0; i < module.Impls.Count(); i++)
@@ -152,6 +125,78 @@ public static class IrPrinter
             text.Append("\n");
             PrintImpl(ref module, module.Impls[i], ref text);
         }
+    }
+
+    public static List<FunctionId> OrderedFunctions(ref Module module)
+    {
+        var keys = new List<Keyed>(module.Allocator);
+        for (int i = 0; i < module.Functions.Count(); i++)
+        {
+            keys.Add(new Keyed { Key = module.Text(module.Functions[i].Key), Index = i });
+        }
+
+        keys.AsSpan().Sort(default(OrdinalOrder));
+        var ids = new List<FunctionId>(module.Allocator);
+        foreach (Keyed key in keys.AsSpan())
+        {
+            ids.Add(new FunctionId(key.Index));
+        }
+
+        return ids;
+    }
+
+    public static List<EnumId> OrderedEnums(ref Module module)
+    {
+        var keys = new List<Keyed>(module.Allocator);
+        for (int i = 0; i < module.Enums.Count(); i++)
+        {
+            keys.Add(new Keyed { Key = module.Text(module.Enums[i].Key), Index = i });
+        }
+
+        keys.AsSpan().Sort(default(OrdinalOrder));
+        var ids = new List<EnumId>(module.Allocator);
+        foreach (Keyed key in keys.AsSpan())
+        {
+            ids.Add(new EnumId(key.Index));
+        }
+
+        return ids;
+    }
+
+    public static List<StructId> OrderedStructs(ref Module module)
+    {
+        var keys = new List<Keyed>(module.Allocator);
+        for (int i = 0; i < module.Structs.Count(); i++)
+        {
+            keys.Add(new Keyed { Key = module.Text(module.Structs[i].Key), Index = i });
+        }
+
+        keys.AsSpan().Sort(default(OrdinalOrder));
+        var ids = new List<StructId>(module.Allocator);
+        foreach (Keyed key in keys.AsSpan())
+        {
+            ids.Add(new StructId(key.Index));
+        }
+
+        return ids;
+    }
+
+    public static List<GlobalId> OrderedGlobals(ref Module module)
+    {
+        var keys = new List<Keyed>(module.Allocator);
+        for (int i = 0; i < module.Globals.Count(); i++)
+        {
+            keys.Add(new Keyed { Key = module.Text(module.Globals[i].Key), Index = i });
+        }
+
+        keys.AsSpan().Sort(default(OrdinalOrder));
+        var ids = new List<GlobalId>(module.Allocator);
+        foreach (Keyed key in keys.AsSpan())
+        {
+            ids.Add(new GlobalId(key.Index));
+        }
+
+        return ids;
     }
 
     private static void PrintErrorNames(
@@ -511,6 +556,16 @@ public static class IrPrinter
     public static string Reference(IAllocator allocator, string key) =>
         IsBare(key) ? key : Quote(allocator, key);
 
+    private static void AppendName(
+        ref Module module, StringId key, StringId name, ref StringBuilder text)
+    {
+        if (module.Text(name) != module.Text(key))
+        {
+            text.Append(" name ");
+            AppendQuoted(module.Text(name), ref text);
+        }
+    }
+
     private static void AppendReference(string key, ref StringBuilder text)
     {
         if (IsBare(key))
@@ -563,6 +618,7 @@ public static class IrPrinter
         PrintAttributes(ref module, declaration.Attributes, ref text);
         text.Append("enum ");
         AppendReference(module.Text(declaration.Key), ref text);
+        AppendName(ref module, declaration.Key, declaration.Name, ref text);
         PrintScope(
             ref module,
             declaration.Namespace,
@@ -717,6 +773,7 @@ public static class IrPrinter
         PrintAttributes(ref module, global.Attributes, ref text);
         text.Append("global ");
         AppendReference(module.Text(global.Key), ref text);
+        AppendName(ref module, global.Key, global.Name, ref text);
         AppendTypeParameters(ref module, global.TypeParams, ref text);
         text.Append(": ");
         AppendType(ref module, global.Type, ref text);
@@ -789,6 +846,7 @@ public static class IrPrinter
         PrintAttributes(ref module, declaration.Attributes, ref text);
         text.Append("struct ");
         AppendReference(module.Text(declaration.Key), ref text);
+        AppendName(ref module, declaration.Key, declaration.Name, ref text);
         AppendTypeParameters(ref module, declaration.TypeParams, ref text);
         PrintScope(
             ref module,
@@ -929,6 +987,7 @@ public static class IrPrinter
     {
         text.Append("union ");
         AppendReference(module.Text(union.Key), ref text);
+        AppendName(ref module, union.Key, union.Name, ref text);
         PrintScope(ref module, union.Namespace, false, union.Declaring, ref text);
         text.Append(" of ");
         AppendType(ref module, union.Interface, ref text);
@@ -964,6 +1023,7 @@ public static class IrPrinter
     {
         text.Append("interface ");
         AppendReference(module.Text(declaration.Key), ref text);
+        AppendName(ref module, declaration.Key, declaration.Name, ref text);
         AppendTypeParameters(ref module, declaration.TypeParams, ref text);
         PrintScope(
             ref module,
@@ -1051,6 +1111,7 @@ public static class IrPrinter
         PrintAttributes(ref module, function.Attributes, ref text);
         text.Append("fn ");
         AppendReference(module.Text(function.Key), ref text);
+        AppendName(ref module, function.Key, function.Name, ref text);
         AppendTypeParameters(ref module, function.TypeParams, ref text);
         text.Append("(");
         for (int i = 0; i < function.Params.Count; i++)

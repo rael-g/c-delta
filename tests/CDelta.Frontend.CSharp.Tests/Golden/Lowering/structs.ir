@@ -80,7 +80,7 @@ bb3:
   goto bb2  @1:31:16
 }
 
-fn "Vec2.#ctor(System.Int32,System.Int32)"(this: ref ptr<struct Vec2>, x: i32, y: i32) -> void origin source(csharp) @1:6:12 {
+fn "Vec2.#ctor(System.Int32,System.Int32)" name "Vec2..ctor"(this: ref ptr<struct Vec2>, x: i32, y: i32) -> void origin source(csharp) @1:6:12 {
   local %0 this: ptr<struct Vec2> param @1:6:12
   local %1 x: i32 param @1:6:12
   local %2 y: i32 param @1:6:12
@@ -90,7 +90,7 @@ bb0:
   return  @1:6:12
 }
 
-fn "Vec2.Add(Vec2,Vec2)"(a: struct Vec2, b: struct Vec2) -> struct Vec2 origin source(csharp) @1:23:24 {
+fn "Vec2.Add(Vec2,Vec2)" name "Vec2.Add"(a: struct Vec2, b: struct Vec2) -> struct Vec2 origin source(csharp) @1:23:24 {
   local %0 a: struct Vec2 param @1:23:24
   local %1 b: struct Vec2 param @1:23:24
   local %2: struct Vec2 temp
@@ -114,7 +114,7 @@ bb0:
   return copy %2  @1:25:16
 }
 
-fn "Vec2.Dot(Vec2)"(this: ref.readonly ptr<struct Vec2> const, other: struct Vec2) -> i32 origin source(csharp) @1:12:25 {
+fn "Vec2.Dot(Vec2)" name "Vec2.Dot"(this: ref.readonly ptr<struct Vec2> const, other: struct Vec2) -> i32 origin source(csharp) @1:12:25 {
   local %0 this: ptr<struct Vec2> const param @1:12:25
   local %1 other: struct Vec2 param @1:12:25
   local %2: i32 temp
@@ -133,7 +133,7 @@ bb0:
   return copy %7  @1:14:16
 }
 
-fn "Vec2.Scale(System.Int32)"(this: ref ptr<struct Vec2>, k: i32) -> void origin source(csharp) @1:17:17 {
+fn "Vec2.Scale(System.Int32)" name "Vec2.Scale"(this: ref ptr<struct Vec2>, k: i32) -> void origin source(csharp) @1:17:17 {
   local %0 this: ptr<struct Vec2> param @1:17:17
   local %1 k: i32 param @1:17:17
   local %2: i32 temp

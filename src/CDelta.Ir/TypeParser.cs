@@ -375,10 +375,16 @@ internal sealed class TypeParser(Module module, ModuleBuilder builder)
             case TypeKind.Struct:
                 StructDecl declaration = module.Structs[node.A];
                 return module.Fields[declaration.Fields.Start + index].Type;
-            default:
+            case TypeKind.Slice:
                 return index == 0
-                    ? builder.Pointer(builder.Primitive(TypeKind.Void), TypeFlags.Nullable | TypeFlags.Many)
+                    ? builder.Pointer(new TypeId(node.A), TypeFlags.Nullable | TypeFlags.Many | (node.Flags & TypeFlags.Const))
                     : builder.Primitive(TypeKind.I32);
+            case TypeKind.Optional:
+                return index == 0 ? new TypeId(node.A) : builder.Primitive(TypeKind.Bool);
+            case TypeKind.Result:
+                return index == 0 && module.Types[node.A].Kind != TypeKind.Void ? new TypeId(node.A) : new TypeId(node.B);
+            default:
+                return builder.Pointer(builder.Primitive(TypeKind.Void), TypeFlags.Nullable | TypeFlags.Many);
         }
     }
 }

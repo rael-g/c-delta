@@ -11,7 +11,7 @@ static class IrPrinterTests
 
         package 0 "Sample"
 
-        fn "Sample.Program.Max(System.Int32,System.Int32)"(a: i32, b: i32) -> i32 origin source(csharp) @1:3:5 {
+        fn "Sample.Program.Max(System.Int32,System.Int32)" name "Sample.Program.Max"(a: i32, b: i32) -> i32 origin source(csharp) @1:3:5 {
           local %0 a: i32 param @1:3:5
           local %1 b: i32 param @1:3:5
           local %2: i32 temp @1:3:5
@@ -76,7 +76,7 @@ static class IrPrinterTests
             0,
             default);
         return Assert.Equal(
-            "struct \"A@1:2:3\" layout c origin synthetic  {\n}\n",
+            "struct \"A@1:2:3\" name \"A\" layout c origin synthetic  {\n}\n",
             IrPrinter.StructIdentity(ref module, id));
     }
 }

@@ -360,14 +360,17 @@ internal sealed class ModuleParser
         var cursor = new IrCursor(_lines[start], start + 1);
         cursor.ExpectWord("union");
         string key = cursor.ReadReference();
-        _builder.DeclareUnion(key, key, SourceSpan.None);
+        string declaredName = cursor.ReadName(key);
+        _builder.DeclareUnion(key, declaredName, SourceSpan.None);
     }
 
     private void DefineUnion(int start, int end)
     {
         var header = new IrCursor(_lines[start], start + 1);
         header.ExpectWord("union");
-        UnionId id = _module.UnionsByKey[header.ReadReference()];
+        string key = header.ReadReference();
+        _ = header.ReadName(key);
+        UnionId id = _module.UnionsByKey[key];
         (StringId? space, _, IrCursor? declaring) = ParseScope(header);
         DeferDeclaring(declaring, type => _module.Unions[id.Index] = _module.Unions[id.Index] with { Declaring = type });
         header.ExpectWord("of");
@@ -404,6 +407,7 @@ internal sealed class ModuleParser
         var cursor = new IrCursor(_lines[start], start + 1);
         cursor.ExpectWord("interface");
         string key = cursor.ReadReference();
+        string declaredName = cursor.ReadName(key);
         List<string> typeParams = ParseTypeParams(cursor);
         (StringId? space, bool partial, IrCursor? declaring) = ParseScope(cursor);
         bool thin = cursor.TryWord("thin");
@@ -415,7 +419,7 @@ internal sealed class ModuleParser
             }
         }
 
-        InterfaceId id = _builder.DeclareInterface(key, key, ParseSpan(cursor), typeParams);
+        InterfaceId id = _builder.DeclareInterface(key, declaredName, ParseSpan(cursor), typeParams);
         _module.Interfaces[id.Index] = _module.Interfaces[id.Index] with { Namespace = space, Partial = partial, Thin = thin };
         DeferDeclaring(declaring, type => _module.Interfaces[id.Index] = _module.Interfaces[id.Index] with { Declaring = type });
     }
@@ -424,7 +428,9 @@ internal sealed class ModuleParser
     {
         var header = new IrCursor(_lines[start], start + 1);
         header.ExpectWord("interface");
-        InterfaceId id = _module.InterfacesByKey[header.ReadReference()];
+        string key = header.ReadReference();
+        _ = header.ReadName(key);
+        InterfaceId id = _module.InterfacesByKey[key];
         ParseTypeParams(header);
         ParseScope(header);
         header.TryWord("thin");
@@ -503,8 +509,9 @@ internal sealed class ModuleParser
         var cursor = new IrCursor(_lines[start], start + 1);
         cursor.ExpectWord("opaque");
         string key = cursor.ReadReference();
+        string declaredName = cursor.ReadName(key);
         Origin origin = ParseOrigin(cursor);
-        _builder.DeclareOpaque(key, key, ParseSpan(cursor), origin);
+        _builder.DeclareOpaque(key, declaredName, ParseSpan(cursor), origin);
     }
 
     private void DeclareCImport(int start, int end)
@@ -528,6 +535,7 @@ internal sealed class ModuleParser
         var cursor = new IrCursor(_lines[start], start + 1);
         cursor.ExpectWord("enum");
         string key = cursor.ReadReference();
+        string declaredName = cursor.ReadName(key);
         (StringId? space, bool partial, IrCursor? declaring) = ParseScope(cursor);
         cursor.Expect(':');
         TypeId underlying = _types.ParseType(cursor);
@@ -561,7 +569,7 @@ internal sealed class ModuleParser
             members.Add((name, member.ReadInt128()));
         }
 
-        EnumId enumId = _builder.DeclareEnum(key, key, span, origin, underlying, exhaustive, members);
+        EnumId enumId = _builder.DeclareEnum(key, declaredName, span, origin, underlying, exhaustive, members);
         IdRange declared = _module.Enums[enumId.Index].Members;
         for (int i = 0; i < declared.Count; i++)
         {
@@ -583,6 +591,7 @@ internal sealed class ModuleParser
         var cursor = new IrCursor(_lines[start], start + 1);
         cursor.ExpectWord("struct");
         string key = cursor.ReadReference();
+        string declaredName = cursor.ReadName(key);
         var typeParams = new List<string>();
         if (cursor.TryChar('<'))
         {
@@ -640,7 +649,7 @@ internal sealed class ModuleParser
 
         Origin origin = ParseOrigin(cursor);
         SourceSpan span = ParseSpan(cursor);
-        StructId id = _builder.BeginStruct(key, key, span, origin, layout, pack, minSize, [.. attributes.Select(a => a.Name)]);
+        StructId id = _builder.BeginStruct(key, declaredName, span, origin, layout, pack, minSize, [.. attributes.Select(a => a.Name)]);
         Defer(_module.Structs[id.Index].Attributes, attributes);
         _module.Structs[id.Index] = _module.Structs[id.Index] with
         {
@@ -715,6 +724,7 @@ internal sealed class ModuleParser
         var cursor = new IrCursor(_lines[start], start + 1);
         cursor.ExpectWord("global");
         string key = cursor.ReadReference();
+        string declaredName = cursor.ReadName(key);
         List<string> typeParams = ParseTypeParams(cursor);
         cursor.Expect(':');
         TypeId type = _types.ParseType(cursor);
@@ -786,7 +796,7 @@ internal sealed class ModuleParser
 
         Origin origin = ParseOrigin(cursor);
         SourceSpan span = ParseSpan(cursor);
-        GlobalId id = _builder.DeclareGlobal(key, key, span, origin, type, mutable, threadLocal, initializer, linkage, exportName);
+        GlobalId id = _builder.DeclareGlobal(key, declaredName, span, origin, type, mutable, threadLocal, initializer, linkage, exportName);
         _builder.SetTypeParams(id, typeParams);
         _module.Globals[id.Index] = _module.Globals[id.Index] with
         {
@@ -806,6 +816,7 @@ internal sealed class ModuleParser
         var cursor = new IrCursor(_lines[start], start + 1);
         cursor.ExpectWord("fn");
         string key = cursor.ReadReference();
+        string declaredName = cursor.ReadName(key);
         var typeParams = new List<string>();
         if (cursor.TryChar('<'))
         {
@@ -898,7 +909,7 @@ internal sealed class ModuleParser
 
         Origin origin = ParseOrigin(cursor);
         SourceSpan span = ParseSpan(cursor);
-        FunctionId id = _builder.DeclareFunction(key, key, span, origin, parameters, variadic, result, conv, linkage, exportName, [.. attributes.Select(a => a.Name)], returnMode);
+        FunctionId id = _builder.DeclareFunction(key, declaredName, span, origin, parameters, variadic, result, conv, linkage, exportName, [.. attributes.Select(a => a.Name)], returnMode);
         Defer(_module.Functions[id.Index].Attributes, attributes);
         _module.Functions[id.Index] = _module.Functions[id.Index] with { Inline = inline, Safety = safety, ExportWeak = weak, MacroTemplate = macroTemplate, Section = functionSection is null ? StringId.None : _module.Intern(functionSection) };
         _builder.SetTypeParams(id, typeParams);
