@@ -31,7 +31,8 @@ internal sealed partial class CFunctionWriter(
     {
         FunctionDecl function = module.Functions[id.Index];
         var text = new StringBuilder();
-        if (exportMarker && function.Linkage == LinkageKind.Export)
+        bool exported = function.Linkage == LinkageKind.Export && !names.Implements(id);
+        if (exportMarker && exported)
         {
             text.Append("CD_EXPORT ");
         }
@@ -41,18 +42,18 @@ internal sealed partial class CFunctionWriter(
             text.Append(interrupt).Append(' ');
         }
 
-        bool weak = function.Linkage == LinkageKind.Export && function.ExportWeak;
+        bool weak = exported && function.ExportWeak;
         if (weak)
         {
             text.Append("CD_WEAK ");
         }
 
-        if (!function.Section.IsNone)
+        if (!function.Section.IsNone && !names.Implements(id))
         {
             text.Append("CD_SECTION_FN(").Append(CConstants.Quote(module.Text(function.Section))).Append(") ");
         }
 
-        if (function.Linkage == LinkageKind.Internal)
+        if (function.Linkage == LinkageKind.Internal || names.Implements(id))
         {
             text.Append("static ");
         }
@@ -173,7 +174,7 @@ internal sealed partial class CFunctionWriter(
         }
 
         _text.Append("}\n");
-        if (_function.Linkage == LinkageKind.Export && _function.ExportWeak)
+        if (_function.Linkage == LinkageKind.Export && _function.ExportWeak && !names.Implements(id))
         {
             _text.Append("CD_WEAK_ALIAS(").Append(names.Function(id)).Append(")\n");
         }

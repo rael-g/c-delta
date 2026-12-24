@@ -316,6 +316,7 @@ has `cdc` run the SDK's `CDeltaPrepare` target through MSBuild before it builds 
 | `Sanitize` | `None`, `Thread`, `Address`, `Undefined`: a sanitizer of the toolchain, in `Debug` only, where the toolchain has it | `None` |
 | `PackageName` | the C-visible name of the package (header name, library name), [below](#package-names) | the project name |
 | `Version` | the version of a library, `major.minor.patch`: its soname, and the version of its CMake and `pkg-config` files | `1.0.0` |
+| `Soname` | the soname of a Linux shared library; set, the library is written under that name alone, with no links, as a plugin loaded by name needs | `lib<PackageName>.so.<Major>` |
 | `ErrorReturnTrace` | `true`, `false` | `true` in safe modes |
 | `DebugSymbols` | `true`, `false`: the debugger formatters written next to the output ([backend-c.md](../compiler/backend-c.md#debug-information)) | `true` in Debug and ReleaseSafe |
 | `StackTraces` | `true`, `false`: frame pointers kept and frames captured on a panic ([errors.md](errors.md#stack-traces)) | `true` in Debug and ReleaseSafe |

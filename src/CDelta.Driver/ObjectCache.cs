@@ -4,7 +4,7 @@ using CDelta.Toolchain;
 
 namespace CDelta.Driver;
 
-internal sealed class ObjectCache(string root, IToolchainProvider toolchain, string toolchainVersion, string compilerVersion)
+internal sealed class ObjectCache(string root, IToolchainProvider toolchain, string toolchainVersion, string compilerVersion, ISet<string>? read = null)
 {
     private const string ObjectName = "object";
     private const string ManifestName = "manifest";
@@ -27,6 +27,7 @@ internal sealed class ObjectCache(string root, IToolchainProvider toolchain, str
         ToolResult result = toolchain.Compile(request with { Dependencies = dependencies });
         if (result.ExitCode == 0)
         {
+            read?.UnionWith(Included(dependencies));
             Store(key, request, dependencies);
         }
 
@@ -48,7 +49,10 @@ internal sealed class ObjectCache(string root, IToolchainProvider toolchain, str
         ImportCache.Hash(File.ReadAllBytes(request.Source)),
     ]);
 
-    private static bool TryLoad(string entry, string output)
+    private static IEnumerable<string> Included(string dependencies) =>
+        File.Exists(dependencies) ? Prerequisites(File.ReadAllText(dependencies)).Select(Path.GetFullPath) : [];
+
+    private bool TryLoad(string entry, string output)
     {
         try
         {
@@ -75,6 +79,7 @@ internal sealed class ObjectCache(string root, IToolchainProvider toolchain, str
             }
 
             File.WriteAllBytes(output, built);
+            read?.UnionWith(lines.Skip(1).Select(line => line.Split(FieldSeparator, 2)[1]));
             CacheEviction.Touch(entry);
             return true;
         }

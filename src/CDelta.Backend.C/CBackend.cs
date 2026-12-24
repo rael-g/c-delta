@@ -8,7 +8,7 @@ public static class CBackend
     public static CBackendOutput Generate(Module source, BackendOptions options)
     {
         Module module = AsWritten(source);
-        var names = new CNames(module, options.PackageName);
+        var names = new CNames(module, options.PackageName, options.Implemented);
         var state = new CEmitState();
         List<FunctionId> order = IrPrinter.OrderedFunctions(module);
 
@@ -34,7 +34,8 @@ public static class CBackend
             state.UsesPanic = true;
         }
 
-        var text = new StringBuilder(ImportLines(module));
+        IEnumerable<CImportDecl> implemented = options.Implemented?.Values.Select(declaration => declaration.Import) ?? [];
+        var text = new StringBuilder(ImportLines(module.CImports.Concat(implemented)));
         text.Append(CPrelude.Includes);
         if (UsesInt128(module))
         {
@@ -330,11 +331,16 @@ public static class CBackend
             .Replace("    " + CFunctionWriter.EntryMarker + "\n", entry ? "    " + Packaged(CPrelude.EntryCall, options) + "\n" + (faults ? "    " + Packaged(CPrelude.FaultCall, options) + "\n" : string.Empty) : string.Empty)
             .Replace(CFunctionWriter.TraceSaveMarker, state.UsesTrace ? "uint32_t cd_trace_saved = cd_trace_len;" : string.Empty)
             .Replace(CFunctionWriter.TraceRestoreMarker, state.UsesTrace ? "cd_trace_len = cd_trace_saved;" : string.Empty));
+        foreach (FunctionId id in order.Where(names.Implements))
+        {
+            text.Append('\n').Append(Implementation(module, names, id, options));
+        }
+
         string? libc = (defaultPanic || report || tracePrinted || entry || writesStdout) && options.LinkLibC
             ? Packaged(CPrelude.LibcUnit + (entry ? CPrelude.EntryUnit : string.Empty) + (faults ? CPrelude.FaultUnit : string.Empty) + (writesStdout ? CPrelude.StdoutUnit : string.Empty), options)
             : null;
         string? functions = options.StackTraces ? FunctionTable(module, names, order, state) : null;
-        return new CBackendOutput(text.ToString(), libc, CHeaderWriter.Write(module, names, options.PackageName, options.DependencyMajors), functions, options.DebugSymbols ? new DebugFormatterWriter(module, names).Write() : null);
+        return new CBackendOutput(text.ToString(), libc, CHeaderWriter.Write(module, names, options.PackageName, options.DependencyMajors, [.. implemented]), functions, options.DebugSymbols ? new DebugFormatterWriter(module, names).Write() : null);
     }
 
     private static Module AsWritten(Module module)
@@ -604,10 +610,11 @@ public static class CBackend
     private static TypeKind IrTypesByName(string name) =>
         Enum.GetValues<TypeKind>().First(kind => kind <= TypeKind.CULongLong && IrTypes.Name(kind) == name);
 
-    private static string ImportLines(Module module)
+    internal static string ImportLines(IEnumerable<CImportDecl> imports)
     {
+        CImportDecl[] distinct = [.. imports.DistinctBy(import => string.Join('\n', import.Headers) + "\0" + string.Join('\n', import.Defines))];
         var text = new StringBuilder();
-        foreach (CImportDecl import in module.CImports)
+        foreach (CImportDecl import in distinct)
         {
             foreach (string define in import.Defines)
             {
@@ -616,7 +623,7 @@ public static class CBackend
             }
         }
 
-        foreach (CImportDecl import in module.CImports)
+        foreach (CImportDecl import in distinct)
         {
             foreach (string header in import.Headers)
             {
@@ -626,6 +633,61 @@ public static class CBackend
 
         return text.ToString();
     }
+
+    /// <summary>What an export needs to implement a function of the module of an import.</summary>
+    public static ImplementedDeclaration Declaration(Module declaring, FunctionId id)
+    {
+        (string prototype, string result) = CHeaderWriter.Declared(declaring, new CNames(declaring, string.Empty), id);
+        return new ImplementedDeclaration(prototype, result, declaring.CImports[declaring.Functions[id.Index].Origin.ImportId]);
+    }
+
+    private static string Implementation(Module module, CNames names, FunctionId id, BackendOptions options)
+    {
+        FunctionDecl function = module.Functions[id.Index];
+        string name = module.Text(function.ExportName);
+        ImplementedDeclaration declared = options.Implemented![name];
+        var text = new StringBuilder();
+        if (options.SharedLibrary)
+        {
+            text.Append("CD_EXPORT ");
+        }
+
+        if (function.ExportWeak)
+        {
+            text.Append("CD_WEAK ");
+        }
+
+        if (!function.Section.IsNone)
+        {
+            text.Append("CD_SECTION_FN(").Append(CConstants.Quote(module.Text(function.Section))).Append(") ");
+        }
+
+        text.Append(declared.Prototype.Replace(CHeaderWriter.NameMarker, function.ExportWeak ? "CD_WEAK_NAME(" + name + ")" : name, StringComparison.Ordinal))
+            .Append("\n{\n    ");
+        List<string> arguments = [];
+        for (int i = 0; i < function.Params.Count; i++)
+        {
+            TypeId type = module.Params[function.Params.Start + i].Type;
+            string argument = CHeaderWriter.Argument(i);
+            arguments.Add(IsAggregate(module, type) ? argument : "(" + CTypes.Spell(module, names, type) + ")" + argument);
+        }
+
+        if (module.Types[function.Return.Index].Kind != TypeKind.Void)
+        {
+            text.Append("return ").Append(IsAggregate(module, function.Return) ? string.Empty : "(" + declared.ReturnCast + ")");
+        }
+
+        text.Append(names.Function(id)).Append('(').Append(string.Join(", ", arguments)).Append(");\n}\n");
+        if (function.ExportWeak)
+        {
+            text.Append("CD_WEAK_ALIAS(").Append(name).Append(")\n");
+        }
+
+        return text.ToString();
+    }
+
+    private static bool IsAggregate(Module module, TypeId type) =>
+        module.Types[type.Index].Kind is TypeKind.Struct or TypeKind.Union or TypeKind.Array;
 
     public const string BuildIdPlaceholder = "@@CD_BUILD_ID@@";
 

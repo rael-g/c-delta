@@ -1,0 +1,13 @@
+using System.Runtime.InteropServices;
+
+static class Plugin
+{
+    [DllImport("dependency")]
+    private static extern int hidden_add(int value);
+
+    [DllImport("dependency")]
+    private static extern int hidden_marked();
+
+    [Export("plugin_run")]
+    public static int Run(int value) => hidden_add(value) + hidden_marked();
+}

@@ -1,0 +1,38 @@
+using System.Runtime.InteropServices;
+
+[Import("contract.h", IncludeDirs = ["."])]
+static unsafe partial class Contract { }
+
+static unsafe class Plugin
+{
+    [Export("plugin_combine")]
+    public static int Combine(Contract.plugin_point* point, Contract.plugin_mode mode) =>
+        mode == Contract.plugin_mode.PLUGIN_SUM ? point->x + point->y : point->x * point->y;
+
+    [Export("plugin_swap")]
+    public static Contract.plugin_point Swap(Contract.plugin_point point) =>
+        new Contract.plugin_point { x = point.y, y = point.x };
+
+    [Export("plugin_length")]
+    public static CULong Length(byte* name)
+    {
+        nuint length = 0;
+        while (name[(int)length] != 0)
+        {
+            length++;
+        }
+
+        return new CULong(length);
+    }
+
+    [Export("plugin_table_init")]
+    public static void Init(Contract.plugin_table* table) => table->scale = &Scale;
+
+    static int Scale(Contract.plugin_point* point, int factor) => (point->x + point->y) * factor;
+
+    [Export("plugin_host_id"), Weak]
+    public static int HostId(Contract.plugin_host* host) => host == null ? 0 : 1;
+
+    [Export("plugin_first")]
+    public static Contract.plugin_point First(Contract.plugin_point* points) => points[0];
+}

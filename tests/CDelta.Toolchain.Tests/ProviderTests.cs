@@ -120,6 +120,36 @@ public sealed class ProviderTests
     }
 
     [Theory]
+    [InlineData("zig")]
+    [InlineData("clang")]
+    [InlineData("gcc")]
+    public void AStaticNativeLibraryFoundInALibraryDirectoryIsLinkedByPath(string provider)
+    {
+        string directory = Directory.CreateTempSubdirectory().FullName;
+        try
+        {
+            string archive = Path.Combine(directory, "libanswer.a");
+            File.WriteAllText(archive, string.Empty);
+            var runner = new FakeProcessRunner((_, _) => Ok(string.Empty));
+            IToolchainProvider toolchain = provider switch
+            {
+                "zig" => new ZigProvider(runner, provider),
+                "clang" => new ClangProvider(runner, provider),
+                _ => new GccProvider(runner, provider),
+            };
+
+            toolchain.Link(new LinkRequest(["a.o"], "a", "x86_64-linux-gnu", OptimizeMode.Debug, [], [new NativeLibrary("answer", true)], [directory]));
+
+            IReadOnlyList<string> arguments = runner.Calls[0].Arguments;
+            Assert.Equal(["-L" + directory, archive], arguments.Skip(arguments.ToList().IndexOf("-L" + directory)));
+        }
+        finally
+        {
+            Directory.Delete(directory, true);
+        }
+    }
+
+    [Theory]
     [InlineData("clang", "clang++")]
     [InlineData("/usr/bin/clang", "/usr/bin/clang++")]
     [InlineData("/usr/bin/clang-18", "/usr/bin/clang++-18")]

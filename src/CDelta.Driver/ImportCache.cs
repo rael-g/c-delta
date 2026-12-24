@@ -25,6 +25,9 @@ public sealed class ImportCache(string root, Action<string>? used = null)
 
     public string Declarations(string key) => File.ReadAllText(Path.Combine(root, key, DeclarationsName));
 
+    public IEnumerable<string> Files(string key) =>
+        File.ReadAllLines(Path.Combine(root, key, ManifestName)).Select(line => line.Split(FieldSeparator, 2)[1]);
+
     public bool TryLoad(string key, IReadOnlyList<string> stubNames, out Dictionary<string, string> stubs)
     {
         stubs = [];

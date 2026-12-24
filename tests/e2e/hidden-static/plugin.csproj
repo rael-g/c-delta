@@ -1,0 +1,18 @@
+<Project>
+
+  <Import Project="../../../sdk/CDelta.Sdk/Sdk/Sdk.props" />
+
+  <PropertyGroup>
+    <OutputType>Library</OutputType>
+    <LibraryKind>Shared</LibraryKind>
+    <PackageName>plugin</PackageName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <NativeLibrary Include="dependency" />
+    <NativeLibraryDir Include="$(DependencyDirectory)" />
+  </ItemGroup>
+
+  <Import Project="../../../sdk/CDelta.Sdk/Sdk/Sdk.targets" />
+
+</Project>

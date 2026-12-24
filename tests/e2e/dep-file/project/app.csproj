@@ -1,0 +1,17 @@
+<Project>
+
+  <Import Project="../../../../sdk/CDelta.Sdk/Sdk/Sdk.props" />
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <CSource Include="unit.c" />
+    <NativeLibrary Include="extra" Linkage="Static" />
+    <NativeLibraryDir Include="lib" />
+  </ItemGroup>
+
+  <Import Project="../../../../sdk/CDelta.Sdk/Sdk/Sdk.targets" />
+
+</Project>

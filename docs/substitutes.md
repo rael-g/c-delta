@@ -10,7 +10,9 @@ until the test configures it, and records each call so the test can check it. It
 
 A test declares the substitute as a `partial struct` with the attribute `Substitute<T>`; a
 [compilation hook](language/comptime.md#compilation-hooks) of the package writes the rest of it,
-in test builds only (`Builtin.IsTest`).
+in test builds only (`Builtin.IsTest`). In any other build the hook reports an error at each such
+attribute saying that a substitute exists only in test builds, so a declaration outside tests is
+named as the cause rather than its uses.
 
 ```csharp
 [Substitute<IDevice>]

@@ -1,0 +1,8 @@
+[Import("contract.h", IncludeDirs = [".."])]
+static unsafe partial class Contract { }
+
+static unsafe class Plugin
+{
+    [Export("plugin_combine")]
+    public static long Combine(Contract.plugin_point* point, Contract.plugin_mode mode) => 0;
+}

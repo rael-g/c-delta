@@ -21,8 +21,10 @@ internal sealed partial class CNames
     private readonly string[] _unionNames;
     private readonly HashSet<string> _taken = [];
     private readonly HashSet<int> _contextFunctions;
+    private readonly HashSet<int> _implementations = [];
+    private const string ImplementationPrefix = "cd_impl_";
 
-    public CNames(Module module, string packageName)
+    public CNames(Module module, string packageName, IReadOnlyDictionary<string, ImplementedDeclaration>? implemented = null)
     {
         _contextFunctions = ContextFunctions(module);
         _enumNames = new string[module.Enums.Count];
@@ -100,10 +102,18 @@ internal sealed partial class CNames
             string name = module.Text(function.Key) == IrTypes.LibcWriteStdoutKey
                 ? CPrelude.LibcWriteStdout.Replace(CPrelude.PackageMarker, EscapePackage(packageName))
                 : NameOf(module, function, byName[module.Text(function.Name)] > 1);
+            if (function.Linkage == LinkageKind.Export && implemented?.ContainsKey(name) == true)
+            {
+                _implementations.Add(i);
+                name = ImplementationPrefix + name;
+            }
+
             _functionNames[i] = name;
             _taken.Add(name);
         }
     }
+
+    public bool Implements(FunctionId id) => _implementations.Contains(id.Index);
 
     public static bool IsImported(Module module, Origin origin) =>
         origin.Kind == OriginKind.CHeader && module.Text(origin.CName).Length > 0;

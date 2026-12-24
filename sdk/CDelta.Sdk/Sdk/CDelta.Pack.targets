@@ -27,6 +27,7 @@
       <Destination Required="true" />
       <References ParameterType="Microsoft.Build.Framework.ITaskItem[]" />
       <Identities ParameterType="Microsoft.Build.Framework.ITaskItem[]" />
+      <SdkVersion Required="true" />
     </ParameterGroup>
     <Task>
       <Using Namespace="System" />
@@ -37,6 +38,14 @@
         var document = XDocument.Load(Source, LoadOptions.PreserveWhitespace);
         var directory = Path.GetDirectoryName(Path.GetFullPath(Source));
         Func<string, string> full = path => Path.GetFullPath(Path.Combine(directory, path.Replace('\\', '/')));
+        var pathImports = document.Root.Elements().Where(element => element.Name.LocalName == "Import" && element.Attribute("Project") != null
+            && new[] { "CDelta.Sdk/Sdk/Sdk.props", "CDelta.Sdk/Sdk/Sdk.targets" }.Any(end => element.Attribute("Project").Value.Replace('\\', '/').EndsWith(end, StringComparison.OrdinalIgnoreCase))).ToList();
+        if (pathImports.Count > 0)
+        {
+            pathImports.ForEach(element => element.Remove());
+            document.Root.SetAttributeValue("Sdk", "CDelta.Sdk/" + SdkVersion);
+        }
+
         var testNames = new[] { "ProjectReference", "PackageReference", "SourceReference", "NativeLibrary" };
         foreach (var element in document.Descendants().Where(element => testNames.Contains(element.Name.LocalName) && string.Equals((string)element.Attribute("Test"), "true", StringComparison.OrdinalIgnoreCase)).ToList())
         {
@@ -144,7 +153,7 @@
     <MSBuild Projects="@(ProjectReference->'%(FullPath)')" Targets="CDeltaPackIdentity" SkipNonexistentTargets="true" Condition="'@(ProjectReference)' != ''">
       <Output TaskParameter="TargetOutputs" ItemName="_CDeltaReferencedIdentity" />
     </MSBuild>
-    <CDeltaPackProjectFile Source="$(MSBuildProjectFullPath)" Destination="$(_CDeltaPackDirectory)$(_CDeltaPackName).csproj" References="@(ProjectReference)" Identities="@(_CDeltaReferencedIdentity)" />
+    <CDeltaPackProjectFile Source="$(MSBuildProjectFullPath)" Destination="$(_CDeltaPackDirectory)$(_CDeltaPackName).csproj" References="@(ProjectReference)" Identities="@(_CDeltaReferencedIdentity)" SdkVersion="$(Version)" />
     <WriteLinesToFile File="$(_CDeltaPackDirectory)$(PackageId).props" Overwrite="true"
                       Lines="&lt;Project&gt;&lt;ItemGroup&gt;&lt;CDeltaPackage Include=&quot;%24(MSBuildThisFileDirectory)../cdelta/$(_CDeltaPackName).csproj&quot; /&gt;&lt;/ItemGroup&gt;&lt;/Project&gt;" />
 

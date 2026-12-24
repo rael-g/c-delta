@@ -167,3 +167,31 @@ status=$?
 set -e
 test "$status" = 1 || { cat "$work/reserved.out"; exit 1; }
 grep -q 'SUB0001.*collides' "$work/reserved.out" || { cat "$work/reserved.out"; exit 1; }
+
+project outside <<'SOURCE'
+using CDelta.Testing.Substitutes;
+
+interface IClock
+{
+    int Now();
+}
+
+[Substitute<IClock>]
+partial struct FakeClock;
+
+static class Program
+{
+    static void Main()
+    {
+        var clock = new FakeClock();
+        clock.When.Now.Returns(1);
+    }
+}
+SOURCE
+set +e
+$CDC build "$work/outside/outside.csproj" > "$work/outside.out" 2>&1
+status=$?
+set -e
+test "$status" = 1 || { cat "$work/outside.out"; exit 1; }
+grep -q 'Program.csz(9,16): error SUB0002: a substitute exists only in test builds$' "$work/outside.out" || { cat "$work/outside.out"; exit 1; }
+test "$(grep -c ' error ' "$work/outside.out")" = 1 || { cat "$work/outside.out"; exit 1; }

@@ -7,7 +7,7 @@ namespace CDelta.Driver;
 
 public static class ProjectLoader
 {
-    private const string Properties = "OutputType,OptimizeMode,PackageName,CToolchain,EmitC,CDeltaTarget,EntrySymbol,LinkerScript,LinkerArgs,LibraryKind,Version,IsTestProject,AllocationPanics,TestRunner,StackTraces,DebugSymbols,PkgConfig,ProjectAssetsFile,NoWarn,WarningsAsErrors,LinkLibC,UseArtifactsOutput,ArtifactsPath,CDeltaCacheDir,CDeltaPrefix";
+    private const string Properties = "OutputType,OptimizeMode,PackageName,CToolchain,EmitC,CDeltaTarget,EntrySymbol,LinkerScript,LinkerArgs,LibraryKind,Soname,Version,IsTestProject,AllocationPanics,TestRunner,StackTraces,DebugSymbols,PkgConfig,ProjectAssetsFile,NoWarn,WarningsAsErrors,LinkLibC,UseArtifactsOutput,ArtifactsPath,CDeltaCacheDir,CDeltaPrefix";
     public const string SourceKey = "source:";
     public const string PackageKey = "package:";
     public const string NativeKey = "native:";
@@ -102,6 +102,7 @@ public static class ProjectLoader
             PkgConfigPaths: [.. Entries(items, "PkgConfigPath").Select(e => Full(e, directory))],
             ConfigHeaders: [.. Entries(items, "CConfigHeader").Select(e => new ConfigHeader(Full(e, directory), Set(e, "Style"), Set(e, "Header"), Set(e, "Values")))],
             PkgConfig: Property(properties, "PkgConfig"),
+            Soname: Property(properties, "Soname"),
             PackageReferences: [.. Own(items, "PackageReference").Select(e => (Identity(e), Metadata(e, "Linkage") ?? string.Empty))],
             CarriedPackages: [.. Entries(items, "CDeltaPackage").Select(e => Full(e, directory))],
             AssetsFile: Property(properties, "ProjectAssetsFile") is { } assets ? Path.GetFullPath(assets, directory) : null,
