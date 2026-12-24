@@ -93,6 +93,9 @@ internal static class CommonFlags
         }
     }
 
+    private static string? Archive(string name, IReadOnlyList<string> directories) =>
+        directories.Select(directory => Path.Combine(directory, "lib" + name + ".a")).FirstOrDefault(File.Exists);
+
     public static void AddLibraries(
         List<string> arguments,
         IReadOnlyList<string> libraries,
@@ -107,6 +110,12 @@ internal static class CommonFlags
 
         foreach (NativeLibrary native in nativeLibraries)
         {
+            if (native.Static && Archive(native.Name, directories) is { } archive)
+            {
+                arguments.Add(archive);
+                continue;
+            }
+
             if (native.Static && !colonForm)
             {
                 arguments.AddRange(["-Wl,-Bstatic", "-l" + native.Name, "-Wl,-Bdynamic", "-Wl,-search_paths_first"]);

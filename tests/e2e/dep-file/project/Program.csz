@@ -5,9 +5,12 @@ static unsafe partial class Values { }
 
 static class Program
 {
+    [System.Runtime.InteropServices.DllImport("extra")]
+    static extern int extra();
+
     static int Main()
     {
         ReadOnlySpan<byte> data = CDelta.Intrinsics.Embed("extra data#1.txt");
-        return Values.value() + Values.unit() + data.Length - 42;
+        return Values.value() + Values.unit() + data.Length + extra() - 42;
     }
 }

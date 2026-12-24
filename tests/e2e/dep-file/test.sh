@@ -7,9 +7,13 @@ cp -r project "$work/with space"
 sdk="$(cd ../../../sdk/CDelta.Sdk/Sdk && pwd)"
 sed -i "s#\.\./\.\./\.\./\.\./sdk/CDelta.Sdk/Sdk#$sdk#" "$work/with space/app.csproj"
 cd "$work/with space"
+mkdir lib
+printf 'int extra(void) { return 0; }\n' > "$work/extra.c"
+cc -c "$work/extra.c" -o "$work/extra.o"
+ar rcs lib/libextra.a "$work/extra.o"
 
 $CDC build app.csproj -o "$work/program" --dep-file "$work/program.d"
-for file in app.csproj Program.csz "extra data#1.txt" 'cost$.h' value.h unit.c unit.h unit_value.h; do
+for file in app.csproj Program.csz "extra data#1.txt" 'cost$.h' value.h unit.c unit.h unit_value.h lib/libextra.a; do
     escaped="$(sed -e 's/ /\\ /g' -e 's/#/\\#/g' -e 's/\$/$$/g' <<< "$PWD/$file")"
     grep -qF "$escaped" "$work/program.d" || { echo "missing $file"; cat "$work/program.d"; exit 1; }
 done
@@ -21,6 +25,10 @@ fi
 cp "$work/program.d" "$work/first.d"
 $CDC build app.csproj -o "$work/program" --dep-file "$work/program.d"
 diff "$work/first.d" "$work/program.d"
+
+$CDC build app.csproj --toolchain zig -o "$work/zig-program" --dep-file "$work/zig.d"
+"$work/zig-program"
+grep -qF 'lib/libextra.a' "$work/zig.d"
 
 cat > "$work/Makefile" <<MAKE
 $work/program:

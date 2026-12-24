@@ -8,6 +8,8 @@
 
   <ItemGroup>
     <CSource Include="unit.c" />
+    <NativeLibrary Include="extra" Linkage="Static" />
+    <NativeLibraryDir Include="lib" />
   </ItemGroup>
 
   <Import Project="../../../../sdk/CDelta.Sdk/Sdk/Sdk.targets" />
