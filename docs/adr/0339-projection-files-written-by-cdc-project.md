@@ -6,6 +6,8 @@ Date: 2026-12-23
 
 Accepted
 
+Amended by [342. Edges of the C# and Zig projections](0342-edges-of-the-c-and-zig-projections.md)
+
 ## Context
 
 kabic grouped its imports in a manifest of domains, and the plan kept one, with a `--lang cdelta`

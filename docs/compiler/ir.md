@@ -775,7 +775,8 @@ fact has in C#; it is not the C# projection, whose forms are those of
 
 An annotation on a C typedef, from a tag in its doc comment or a manifest line keyed by it, holds
 for every parameter, field and return of that typedef where the annotation applies, and is skipped
-where it does not; the typedef name is kept as `c.typedef`. One line gives `VkBool32` `ann.bool`,
+where it does not; the typedef name is kept as `c.typedef`. A C function or constant global declared `static` carries
+`c.static`: it has no symbol to link, and a projection reaches it through its shim. One line gives `VkBool32` `ann.bool`,
 and one `VkInstanceCreateFlags` `ann.flags(type: VkInstanceCreateFlagBits)`.
 
 An annotation written on a declaration, from either source, replaces one of the same name derived
