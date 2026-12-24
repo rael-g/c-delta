@@ -42,7 +42,12 @@
 `{target, toolchain, executable, version, includeDirectories}`.
 
 Common options: `--target`, `--mode`, `-o`, `--emit-c`, `--dump-ir <stage>`, `--toolchain`,
-`--option name=value`, `-p:name=value`, `--verbose`, `--time`, `--color`.
+`--option name=value`, `-p:name=value`, `--verbose`, `--time`, `--color`, `--dep-file <path>`.
+
+`--dep-file` writes, after a build that succeeds, a dependency file in the format of make: the
+outputs, a `:`, and every file the build read, the project files, sources, embedded files,
+`CDeltaInput` files, headers and C sources of every package, escaped as make escapes them, so a
+build system that runs `cdc` as a step reruns it when one of them changes.
 
 `--time` writes to standard error, after the build, one line per stage, `time: <stage> <n> ms`,
 then `time: total <n> ms`, in this order: `load`, `toolchain`, `imports` (scanning, reading C and
@@ -216,7 +221,7 @@ project named twice is acted on once.
   | `include/<PackageName>.h` | the export header |
   | `include/**` | the `CHeader` items |
   | `lib/lib<PackageName>.a` | a static library; `lib/<PackageName>.lib` on `msvc` |
-  | `lib/lib<PackageName>.so.<Version>` | a shared library on Linux, with soname `lib<PackageName>.so.<Major>` and the links `lib<PackageName>.so.<Major>` and `lib<PackageName>.so` |
+  | `lib/lib<PackageName>.so.<Version>` | a shared library on Linux, with soname `lib<PackageName>.so.<Major>` and the links `lib<PackageName>.so.<Major>` and `lib<PackageName>.so`; with `Soname` set, a file of that name and no links |
   | `lib/lib<PackageName>.<Major>.dylib` | a shared library on macOS, with install name `@rpath/lib<PackageName>.<Major>.dylib` and the link `lib<PackageName>.dylib` |
   | `bin/<PackageName>.dll` | a shared library on Windows, with its import library `lib/<PackageName>.lib` (`lib/lib<PackageName>.dll.a` on `gnu`) |
   | `lib/cmake/<PackageName>/<PackageName>Config.cmake`, `<PackageName>ConfigVersion.cmake` | the CMake package |

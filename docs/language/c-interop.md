@@ -262,8 +262,12 @@ static class Geometry
 - Exportable: `public static` non-generic methods, structs with sequential or explicit layout,
   enums, `public static` fields.
 - Exported signatures use only C types: primitives except `char`, `Int128`, `UInt128` and `Half`,
-  pointers, function pointers, `CLong`, `CULong`, exported structs and enums, and `void`
-  (`CD6004`). Spans, `Result`, optionals, delegates and interface values must be lowered to C
+  pointers, function pointers, `CLong`, `CULong`, exported structs and enums, the raw types of an
+  [import](#importing-a-header) by value or by pointer, and `void` (`CD6004`). The generated
+  header includes the imported header for those types instead of declaring them again.
+- An export whose C name is a function an import of the package declares implements that
+  declaration: its signature must be the declared one, compared as the IR types of the two, or it
+  is `CD6023`, with both signatures in the note. Spans, `Result`, optionals, delegates and interface values must be lowered to C
   types by the exporter: a `Span<T>` becomes a pointer and a length.
 - Generic and variadic methods cannot be exported (`CD6006`). Two exports with one name are
   `CD6005`, unless one is `[Weak]`.
@@ -306,7 +310,7 @@ ABI, and two different major versions are a C redefinition error instead of a si
 |---|---|
 | executable | starts at `Main`, or without one at the `main` of its C sources (`CD0007` when it has neither) |
 | static library | `.a` or `.lib` with the exports and the header, plus `<PackageName>Config.cmake` and `<PackageName>.pc` so CMake's `find_package` and `pkg-config` find it, laid out as an installed prefix |
-| shared library | `.so`, `.dll` or `.dylib`, versioned by `Version` with the major version in its soname; only exports are visible, everything else has hidden visibility; with the same CMake and `pkg-config` files |
+| shared library | `.so`, `.dll` or `.dylib`, versioned by `Version` with the major version in its soname; only exports are visible, everything else has hidden visibility, the symbols of the static libraries it links included; with the same CMake and `pkg-config` files |
 | object | one `.o` or `.obj` |
 | C source | the generated `.c` files, the header and a `CMakeLists.txt` defining the library target, to vendor into a C project or reach with CMake's `FetchContent`; building it needs a C compiler and nothing of CΔ; see [../compiler/backend-c.md](../compiler/backend-c.md) |
 

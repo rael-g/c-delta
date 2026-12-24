@@ -183,6 +183,7 @@ A code is never reused for another meaning. A retired code stays in this table m
 | CD6020 | a struct with explicit layout implements an interface projected from a C table of the form `self`, `object` or `context field` | [projection.md](projection.md#tables) |
 | CD6021 | an interface extends an interface projected from a C table of the form `self`, `object` or `context field` | [projection.md](projection.md#tables) |
 | CD6022 | `ann.default` on a parameter followed by a projected parameter without one | [projection.md](projection.md#parameters) |
+| CD6023 | an export implements a function an import declares with a different signature | [../language/c-interop.md](../language/c-interop.md#exporting) |
 | CD9001 | internal compiler error | [architecture.md](architecture.md#internal-errors) |
 | CD9002 | internal IR verification failure | [ir.md](ir.md#verifier) |
 
