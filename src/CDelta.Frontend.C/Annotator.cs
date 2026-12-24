@@ -447,8 +447,15 @@ internal sealed class Annotator(ModuleBuilder builder, DiagnosticBag diagnostics
     {
         ParsedAnnotation parsed = pending.Annotation;
         var values = new List<(string Name, string Value)>();
+        var words = new List<(string? Name, ConstId Value)>();
         foreach ((string? name, string value) in parsed.Arguments)
         {
+            if (name is null && spec.Words is { } accepted && Array.IndexOf(accepted, value) >= 0 && words.Count == 0)
+            {
+                words.Add((null, builder.TextConstant(value)));
+                continue;
+            }
+
             if (name is null)
             {
                 Report(pending, "the arguments of " + parsed.Name + " are named");
@@ -471,7 +478,7 @@ internal sealed class Annotator(ModuleBuilder builder, DiagnosticBag diagnostics
             values.Add((name, value));
         }
 
-        var result = new List<(string? Name, ConstId Value)>();
+        List<(string? Name, ConstId Value)> result = words;
         foreach (ArgumentSpec argument in spec.Arguments)
         {
             bool given = false;

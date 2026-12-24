@@ -442,6 +442,47 @@ static unsafe class Program
         return Api.NodeRun(in node, ref ctx) == 3 && ctx.Tick == 3 && ticker.Finished == 1 ? 0 : 40;
     }
 
+    static int Registry()
+    {
+        IShape shape = Api.RegistryGet<IShape>("shape")!;
+        ISource source = Api.RegistryGet<ISource>("source")!;
+        if (shape.Area() != 6 || source.Read() != 1 || Api.RegistryGet<IShape>("none") != null)
+        {
+            return 44;
+        }
+
+        using Square square = new(4, true);
+        Api.RegistryPut<IShape>("mine", square);
+        if (Api.RegistryGet<IShape>("mine")!.Area() != 16)
+        {
+            return 45;
+        }
+
+        if (Api.RegistryFind<IShape>("shape").Area() != 6)
+        {
+            return 46;
+        }
+
+        try
+        {
+            Api.RegistryFind<IShape>("none");
+            return 47;
+        }
+        catch (StatusException error) when (error.Error == StatusError.Gone)
+        {
+        }
+
+        try
+        {
+            Api.RegistryGet<string>("shape");
+            return 48;
+        }
+        catch (ArgumentException)
+        {
+            return 0;
+        }
+    }
+
     static int Namespaces()
     {
         Vec vec = new() { X = 3.0f, Y = 4.0f };
@@ -462,7 +503,7 @@ static unsafe class Program
     {
         Func<int>[] checks =
         [
-            Constants, Owners, Texts, Sequences, Statuses, Callbacks, Structs, Enumerations, Tables,
+            Constants, Owners, Texts, Sequences, Statuses, Callbacks, Structs, Enumerations, Tables, Registry,
             Namespaces, Shim,
         ];
         foreach (Func<int> check in checks)

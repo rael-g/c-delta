@@ -104,7 +104,7 @@ internal sealed partial class DotNetEmitter
         return lines;
     }
 
-    private static string Signature(ProjectionMember forward) => forward.Return + " " + forward.Name + "(" + forward.Parameters + ")";
+    private string Signature(ProjectionMember forward) => forward.Return + " " + Declared(forward) + "(" + forward.Parameters + ")";
 
     private void EmitDotNetInterface(TableShape table, List<ProjectionMember> forwards)
     {

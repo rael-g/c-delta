@@ -208,6 +208,10 @@ typedef struct pr_node {
 
 int32_t pr_node_run(const pr_node* node, pr_node_ctx* ctx);
 
+void* pr_registry_get(const char* name);
+void pr_registry_put(const char* name, void* table);
+enum pr_status pr_registry_find(const char* name, void** out);
+
 int pr_format(char* buffer, size_t size, const char* format, ...);
 void pr_keep(pr_vec* vec);
 int pr_hidden_call(void);

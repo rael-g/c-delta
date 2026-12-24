@@ -1,0 +1,17 @@
+class Api
+  Find<T>(CString name) -> Result<T, StatusError>
+  Get<T>(CString name) -> T
+  Load<T>(CString name, out T @out) -> void
+  Must<T>(CString name) -> T
+  Put<T>(CString name, T table) -> void
+interface IShape
+  Area() -> int
+interface ISourceTable
+  Read() -> int
+enum Status
+  RegistryOk = 0
+  RegistryMissing = 1
+enum StatusError
+  RegistryMissing = 1
+  Unknown = 2
+skip registry_mixed: ann.typed

@@ -20,6 +20,8 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
     protected const string ArgumentPrefix = "arg";
     protected const string TypeParameter = "T";
     protected virtual string TypedConstraint => " where T : struct";
+    protected virtual string TypedTableConstraint => string.Empty;
+    protected virtual string TypedTableMark => "[CTableValue] ";
 
     protected readonly ProjectionAnalysis Analysis = analysis;
     protected readonly ProjectionWriterOptions Options = options;
@@ -126,7 +128,7 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
         }
 
         text.Append("using CDelta;\nusing Std;\nusing System;\n");
-        if (Analysis.Tables.Count > 0 || Analysis.ContextTables.Count > 0 || Analysis.StructMethods.Count > 0 || Analysis.Structs.Count > 0 || Analysis.Functions.Any(shape => shape.IsProjected && shape.IsTyped) || _helpers.Any(h => h.StartsWith(DelegatePrefix, StringComparison.Ordinal)))
+        if (Analysis.Tables.Count > 0 || Analysis.ContextTables.Count > 0 || Analysis.StructMethods.Count > 0 || Analysis.Structs.Count > 0 || Analysis.Functions.Any(shape => shape.IsProjected && (shape.IsTyped || shape.IsTypedTable)) || _helpers.Any(h => h.StartsWith(DelegatePrefix, StringComparison.Ordinal)))
         {
             text.Append("using System.Runtime.CompilerServices;\n");
         }
@@ -424,7 +426,7 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
         {
             lines.Add(string.Empty);
             lines.AddRange(DocLines(member.Key).Select(line => Indent + Indent + line));
-            lines.Add(Indent + Indent + "public " + member.Return + " " + member.Name + "(" + member.Parameters + ")" + member.Constraint);
+            lines.Add(Indent + Indent + "public " + member.Return + " " + Declared(member) + "(" + member.Parameters + ")" + member.Constraint);
             lines.Add(Indent + Indent + "{");
             foreach (string bodyLine in member.Body)
             {
@@ -522,7 +524,7 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
                     text.Append(Indent).Append(Indent).Append(line).Append('\n');
                 }
 
-                text.Append(Indent).Append(Indent).Append("public static ").Append(member.Return).Append(' ').Append(member.Name).Append('(').Append(member.Parameters).Append(')').Append(member.Constraint).Append('\n');
+                text.Append(Indent).Append(Indent).Append("public static ").Append(member.Return).Append(' ').Append(Declared(member)).Append('(').Append(member.Parameters).Append(')').Append(member.Constraint).Append('\n');
                 text.Append(Indent).Append(Indent).Append("{\n");
                 foreach (string line in member.Body)
                 {
@@ -534,6 +536,11 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
             }
         }
     }
+
+    protected string Declared(ProjectionMember member) =>
+        member.Name.EndsWith("<" + TypeParameter + ">", StringComparison.Ordinal) && member.Constraint == TypedTableConstraint
+            ? member.Name[..^(TypeParameter.Length + 1)] + TypedTableMark + TypeParameter + ">"
+            : member.Name;
 
     protected static string SurfaceParameters(string parameters)
     {
@@ -744,6 +751,10 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
                     visible.Add((item.ConstPointee ? "in " : "ref ") + TypeParameter + " " + local);
                     args.Add("Unsafe.AsPointer(in " + local + ")");
                     break;
+                case ParamRole.TypedTable:
+                    visible.Add(TypeParameter + " " + local);
+                    args.Add(TypedTablePointer(local));
+                    break;
                 case ParamRole.ConstRef:
                     string constStruct = Mapped(PointeeOf(item.Type));
                     visible.Add("in " + constStruct + " " + local);
@@ -876,7 +887,7 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
             lines.Add(new string(' ', depth * Indent.Length) + "}");
         }
 
-        return new ProjectionMember(shape.Key, shape.IsTyped ? name + "<" + TypeParameter + ">" : name, string.Join(", ", visible), returnType, lines, shape.Receiver >= 0, shape.IsTyped ? TypedConstraint : string.Empty);
+        return new ProjectionMember(shape.Key, shape.IsTyped || shape.IsTypedTable ? name + "<" + TypeParameter + ">" : name, string.Join(", ", visible), returnType, lines, shape.Receiver >= 0, shape.IsTyped ? TypedConstraint : shape.IsTypedTable ? TypedTableConstraint : string.Empty);
     }
 
     protected virtual void CallLines(List<string> body, string declaration, string call) => body.Add(declaration + call + ";");
@@ -891,13 +902,19 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
             body.Add(Indent + line);
         }
 
-        body.Add(Indent + "return " + (result.FoldedOut >= 0 && result.Shape.Params[result.FoldedOut].Table >= 0 ? ValueResult(result.Value, result.ValueType, error) : result.Value) + ";");
+        body.Add(Indent + "return " + (result.FoldedOut >= 0 && IsTableValue(result.Shape.Params[result.FoldedOut]) ? ValueResult(result.Value, result.ValueType, error) : result.Value) + ";");
         body.Add("}");
         body.Add(string.Empty);
         body.AddRange(result.OnFailure);
         body.Add("return " + ApiName + ".To" + error + "(" + MaskedStatus(result.Status) + ");");
         return "Result<" + result.ValueType + ", " + error + ">";
     }
+
+    private static bool IsTableValue(ParamShape item) => item.Table >= 0 || item.TypedTable;
+
+    protected virtual string TypedTablePointer(string expression) => "(void*)Unsafe.BitCast<" + TypeParameter + ", nint>(" + expression + ")";
+
+    protected virtual string TypedTableValue(string pointer) => "Unsafe.BitCast<nint, " + TypeParameter + ">((nint)" + pointer + ")";
 
     protected virtual void TextParameter(ParamShape item, string local, List<string> visible, List<string> pre, List<string> args, List<string> fixes)
     {
@@ -1095,6 +1112,8 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
                 return Analysis.Tables[shape.ReturnTable].InterfaceName;
             case ReturnRole.Typed:
                 return "ref " + TypeParameter;
+            case ReturnRole.TypedTable:
+                return TypeParameter;
             default:
                 return IsMappedValue(shape.RawReturn) ? Mapped(shape.RawReturn) : Projected(shape.RawReturn);
         }
@@ -1130,6 +1149,9 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
                 break;
             case ReturnRole.Table:
                 body.Add("return " + Analysis.Tables[shape.ReturnTable].BridgeName + ".FromRaw(" + RawLocal + ");");
+                break;
+            case ReturnRole.TypedTable:
+                body.Add("return " + TypedTableValue(RawLocal) + ";");
                 break;
             case ReturnRole.Typed:
                 if (shape.ReturnOptional)
@@ -1296,6 +1318,11 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
 
     protected string OutType(ParamShape item)
     {
+        if (item.TypedTable)
+        {
+            return TypeParameter;
+        }
+
         if (item.Table >= 0)
         {
             return Analysis.Tables[item.Table].InterfaceName;
@@ -1312,6 +1339,11 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
     protected string OutValue(FunctionShape shape, ParamShape item)
     {
         string local = Local(shape, item);
+        if (item.TypedTable)
+        {
+            return TypedTableValue(local + "Raw");
+        }
+
         if (item.Table >= 0)
         {
             return Analysis.Tables[item.Table].BridgeName + ".FromRaw(" + local + "Raw)";
@@ -1328,9 +1360,9 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
 
     protected void OutParam(FunctionShape shape, ParamShape item, string local, bool folded, List<string> visible, List<string> pre, List<string> args, List<string> fixes, List<string> onSuccess, List<string> onFailure)
     {
-        string rawType = item.Owner >= 0 ? RawOwnerPointer(item.Owner) : Mapped(PointeeOf(item.Type));
+        string rawType = item.TypedTable ? "void*" : item.Owner >= 0 ? RawOwnerPointer(item.Owner) : Mapped(PointeeOf(item.Type));
         pre.Add(rawType + " " + local + "Raw = default;");
-        args.Add(item.Owner >= 0 ? "&" + local + "Raw" : IsProjectedStruct(PointeeOf(item.Type)) ? StructAddress(item.Type, local + "Raw", local, fixes) : ToRaw(item.Type, "&" + local + "Raw"));
+        args.Add(item.TypedTable ? "(" + Raw(item.Type) + ")&" + local + "Raw" : item.Owner >= 0 ? "&" + local + "Raw" : IsProjectedStruct(PointeeOf(item.Type)) ? StructAddress(item.Type, local + "Raw", local, fixes) : ToRaw(item.Type, "&" + local + "Raw"));
         if (folded)
         {
             if (item.Always && item.Owner >= 0)

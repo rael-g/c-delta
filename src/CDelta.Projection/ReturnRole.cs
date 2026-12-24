@@ -11,4 +11,5 @@ public enum ReturnRole
     Enum,
     Table,
     Typed,
+    TypedTable,
 }

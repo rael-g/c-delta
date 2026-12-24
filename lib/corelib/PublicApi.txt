@@ -136,6 +136,7 @@ public CDelta.CMacroAttribute.CMacroAttribute()
 public CDelta.CMacroAttribute.CMacroAttribute(string template)
 public CDelta.CNameAttribute.CNameAttribute(string name)
 public CDelta.CTableAttribute.CTableAttribute(System.Type table, CDelta.CTableForm form, System.Type bridge)
+public CDelta.CTableValueAttribute.CTableValueAttribute()
 public CDelta.CompilationHookAttribute.CompilationHookAttribute()
 public CDelta.CompileErrorAtCallerAttribute.CompileErrorAtCallerAttribute()
 public CDelta.ComptimeAttribute.ComptimeAttribute()
@@ -545,6 +546,7 @@ public sealed class CDelta.CFlexibleAttribute
 public sealed class CDelta.CMacroAttribute
 public sealed class CDelta.CNameAttribute
 public sealed class CDelta.CTableAttribute
+public sealed class CDelta.CTableValueAttribute
 public sealed class CDelta.CompilationHookAttribute
 public sealed class CDelta.CompileErrorAtCallerAttribute
 public sealed class CDelta.ComptimeAttribute

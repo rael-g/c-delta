@@ -113,7 +113,7 @@ internal sealed partial class ZigEmitter
         int folded = oneSuccess && shape.EnumerateCount < 0 && shape.Params.Count(item => item.Role == ParamRole.Out) == 1
             ? shape.Params.First(item => item.Role == ParamRole.Out).Index
             : -1;
-        if (shape.IsTyped)
+        if (shape.IsTyped || shape.IsTypedTable)
         {
             draft.Parameters.Add((-1, 0, "comptime " + TypedName + ": type"));
         }
@@ -268,6 +268,10 @@ internal sealed partial class ZigEmitter
                 Visible((item.ConstPointee ? "*const " : "*") + TypedName);
                 draft.Arguments.Add("@ptrCast(" + name + ")");
                 break;
+            case ParamRole.TypedTable:
+                Visible(TypedName);
+                draft.Arguments.Add("@ptrCast(@alignCast(" + name + "." + PointerName + "))");
+                break;
             case ParamRole.Dropped:
                 draft.Arguments.Add(Literal(item.Default!.Value));
                 break;
@@ -393,16 +397,20 @@ internal sealed partial class ZigEmitter
         bool table = item.Table >= 0;
         if (!folded)
         {
-            string type = table ? ZigNames.Of(_analysis.Tables[item.Table].Name) : owned ? OwnerName(item.Owner) : Projected(pointee);
+            string type = item.TypedTable ? TypedName : table ? ZigNames.Of(_analysis.Tables[item.Table].Name) : owned ? OwnerName(item.Owner) : Projected(pointee);
             draft.Parameters.Add((item.Index, 1, name + ": *" + type));
-            if (!owned && !table)
+            if (!owned && !table && !item.TypedTable)
             {
                 draft.Arguments.Add("@ptrCast(" + name + ")");
                 return;
             }
         }
 
-        if (owned)
+        if (item.TypedTable)
+        {
+            draft.Before.Add("var " + local + ": ?*anyopaque = null;");
+        }
+        else if (owned)
         {
             string handle = "?*" + RawPrefix + _raw.TypeName(_analysis.Owners[item.Owner].Key);
             draft.Before.Add("var " + local + ": " + handle + " = null;");
@@ -431,7 +439,9 @@ internal sealed partial class ZigEmitter
             return;
         }
 
-        string value = owned
+        string value = item.TypedTable
+            ? FromPointer(LocalPrefix + "h")
+            : owned
             ? ".{ ." + HandleName + " = " + LocalPrefix + "h }"
             : TableValue(_analysis.Tables[item.Table], LocalPrefix + "h", PointeeOf(pointee), string.Empty);
         draft.After.Add("if (" + local + ") |" + LocalPrefix + "h| " + name + ".* = " + value + ";");
@@ -440,6 +450,12 @@ internal sealed partial class ZigEmitter
     private string FoldedValue(ParamShape item, string name, out string type)
     {
         string local = CountLocal(name);
+        if (item.TypedTable)
+        {
+            type = TypedName;
+            return FromPointer(local + ".?");
+        }
+
         if (item.Table >= 0)
         {
             TableShape table = _analysis.Tables[item.Table];
@@ -560,6 +576,7 @@ internal sealed partial class ZigEmitter
             ReturnRole.Enum => EnumName(shape.ReturnEnumKey),
             ReturnRole.Table => optional + ZigNames.Of(_analysis.Tables[shape.ReturnTable].Name),
             ReturnRole.Typed => optional + "*" + TypedName,
+            ReturnRole.TypedTable => optional + TypedName,
             _ => Projected(shape.RawReturn),
         };
     }
@@ -594,6 +611,10 @@ internal sealed partial class ZigEmitter
                 ];
             case ReturnRole.Typed:
                 return ["return @ptrCast(@alignCast(" + raw + (shape.ReturnOptional ? string.Empty : ".?") + "));"];
+            case ReturnRole.TypedTable:
+                return shape.ReturnOptional
+                    ? ["return if (" + raw + ") |" + bound + "| " + FromPointer(bound) + " else null;"]
+                    : ["return " + FromPointer(raw + ".?") + ";"];
             default:
                 string enumeration = ProjectedEnumOf(shape.RawReturn);
                 if (enumeration.Length > 0)
@@ -612,6 +633,25 @@ internal sealed partial class ZigEmitter
 
                 return ["return " + raw + ";"];
         }
+    }
+
+    private string FromPointer(string pointer)
+    {
+        const string helper = "cdFromPointer";
+        var lines = new List<string>();
+        foreach (TableShape table in _analysis.Tables.Where(table => table.Form is TableForm.Self or TableForm.Object))
+        {
+            string name = ZigNames.Of(table.Name);
+            string raw = RawPrefix + _raw.TypeName(table.Key);
+            string vtable = table.Form == TableForm.Self
+                ? "@ptrCast(@alignCast(cd_pointer))"
+                : "@as(*const *const " + raw + ", @ptrCast(@alignCast(cd_pointer))).*";
+            lines.Add("if (" + TypedName + " == " + name + ") return .{ ." + PointerName + " = cd_pointer, ." + VtableName + " = " + vtable + " };");
+        }
+
+        lines.Add("@compileError(" + ZigLiterals.Text("not a table of the self or object form") + ");");
+        Helper(helper, Function("fn " + helper + "(comptime " + TypedName + ": type, cd_pointer: *anyopaque) " + TypedName, lines));
+        return helper + "(" + TypedName + ", @ptrCast(" + pointer + "))";
     }
 
     private static string HeldLocal(string callback) => LocalPrefix + ZigNames.Bare(callback) + "_held";

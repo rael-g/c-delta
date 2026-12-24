@@ -20,6 +20,8 @@ public static class ProjectionAnalyzer
     private const string SuccessZero = "zero";
     private const string SuccessNonNegative = "nonnegative";
     private const string ScopeCall = "call";
+    private const string TypedTableWord = "table";
+    private const string ReasonTyped = "ann.typed";
     private const string SlotSuffix = "Slot";
     private const int TextPointerDepth = 1;
 
@@ -962,7 +964,7 @@ public static class ProjectionAnalyzer
                 return "text return";
             }
 
-            if (shape.IsTyped)
+            if (shape.IsTyped || shape.IsTypedTable)
             {
                 return "typed pointer";
             }
@@ -1152,6 +1154,11 @@ public static class ProjectionAnalyzer
             Sig sig = SigOf(function);
             ShapeParams(sig, key, ref shape);
             ShapeReturn(sig, ref shape);
+            if (shape.IsTyped && shape.IsTypedTable)
+            {
+                Refuse(ref shape, ReasonTyped);
+            }
+
             return shape;
         }
 
@@ -1462,9 +1469,9 @@ public static class ProjectionAnalyzer
                 return ReasonRawPointer;
             }
 
-            if (set.Has("ann.typed") && type.Kind == TypeKind.Ptr && module.Types[type.A].Kind == TypeKind.Void)
+            if (set.Has("ann.typed") && !set.Has(AnnotationOut) && type.Kind == TypeKind.Ptr && module.Types[type.A].Kind == TypeKind.Void)
             {
-                item.Role = ParamRole.Typed;
+                item.Role = IsTypedTable(set) ? ParamRole.TypedTable : ParamRole.Typed;
                 return null;
             }
 
@@ -1506,6 +1513,11 @@ public static class ProjectionAnalyzer
             {
                 item.Role = ParamRole.Out;
                 item.Always = set.Word("ann.out", "when") == "always";
+                if (IsTypedTable(set) && module.Types[type.A] is { Kind: TypeKind.Ptr } written && module.Types[written.A].Kind == TypeKind.Void)
+                {
+                    item.TypedTable = true;
+                    return null;
+                }
                 if (TableOfPointer(new TypeId(type.A)) is var outTable and >= 0 && analysis.Tables[outTable].Form != TableForm.Context)
                 {
                     item.Table = outTable;
@@ -1589,6 +1601,8 @@ public static class ProjectionAnalyzer
 
             return null;
         }
+
+        private static bool IsTypedTable(AnnotationSet set) => set.FirstUnnamedText("ann.typed") == TypedTableWord;
 
         private string? TextArrayRefusal(TypeId element)
         {
@@ -1691,7 +1705,7 @@ public static class ProjectionAnalyzer
 
                 if (attributes.Has("ann.typed") && module.Types[type.A].Kind == TypeKind.Void)
                 {
-                    shape.Return = ReturnRole.Typed;
+                    shape.Return = IsTypedTable(attributes) ? ReturnRole.TypedTable : ReturnRole.Typed;
                     return;
                 }
 

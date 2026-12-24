@@ -548,6 +548,41 @@ int32_t pr_node_run(const pr_node* node, pr_node_ctx* ctx)
     return result;
 }
 
+static void* registry_mine;
+
+static pr_source* registry_source(void)
+{
+    static const pr_source_table table = { source_read, source_rewind };
+    static counted_source source = { { NULL }, 0 };
+    source.base.table = &table;
+    return &source.base;
+}
+
+void* pr_registry_get(const char* name)
+{
+    if (strcmp(name, "shape") == 0) {
+        return pr_shape_native();
+    }
+
+    if (strcmp(name, "source") == 0) {
+        return registry_source();
+    }
+
+    return strcmp(name, "mine") == 0 ? registry_mine : NULL;
+}
+
+void pr_registry_put(const char* name, void* table)
+{
+    (void)name;
+    registry_mine = table;
+}
+
+enum pr_status pr_registry_find(const char* name, void** out)
+{
+    *out = pr_registry_get(name);
+    return *out ? PR_OK : PR_GONE;
+}
+
 int pr_format(char* buffer, size_t size, const char* format, ...)
 {
     (void)buffer;

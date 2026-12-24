@@ -45,6 +45,9 @@ class Api
   Dispose(this Raw.pr_ref value) -> void
   RefLive() -> int
   RefMake(int value) -> Raw.pr_ref
+  RegistryFind<T>(CString name) -> Result<T, StatusError>
+  RegistryGet<T>(CString name) -> T
+  RegistryPut<T>(CString name, T table) -> void
   Say(Log log) -> void
   Scale(ReadOnlySpan<float> source, Span<float> target, float factor) -> void
   ShapeDrive(IShape shape) -> int

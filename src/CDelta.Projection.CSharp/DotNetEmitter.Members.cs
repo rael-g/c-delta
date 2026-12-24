@@ -241,7 +241,7 @@ internal sealed partial class DotNetEmitter
                 string parameters = "this ref " + receiver + " " + StructParameter + (member.Parameters.Length > 0 ? ", " + member.Parameters : string.Empty);
                 var text = new StringBuilder();
                 string indent = Indent + Indent;
-                text.Append(indent).Append("public static ").Append(member.Return).Append(' ').Append(member.Name).Append('(').Append(parameters).Append(')').Append(member.Constraint).Append('\n');
+                text.Append(indent).Append("public static ").Append(member.Return).Append(' ').Append(Declared(member)).Append('(').Append(parameters).Append(')').Append(member.Constraint).Append('\n');
                 text.Append(indent).Append("{\n");
                 text.Append(indent).Append(Indent).Append("fixed (").Append(receiver).Append("* ").Append(StructLocal).Append(PinSuffix).Append(" = &").Append(StructParameter).Append(")\n");
                 text.Append(indent).Append(Indent).Append("{\n");

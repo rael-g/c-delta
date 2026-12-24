@@ -21,4 +21,5 @@ public enum ParamRole
     TableContext,
     ConstRef,
     Typed,
+    TypedTable,
 }

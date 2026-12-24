@@ -31,4 +31,5 @@ public struct ParamShape
     public string TagField;
     public Int128 TagValue;
     public int Table;
+    public bool TypedTable;
 }

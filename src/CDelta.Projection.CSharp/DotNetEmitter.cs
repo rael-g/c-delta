@@ -8,6 +8,7 @@ internal sealed partial class DotNetEmitter(ProjectionAnalysis analysis, Project
 {
     private const string CallsName = "CdCalls";
     private const string TextName = "CdText";
+    private const string TableValuesName = "CdTableValues";
     private const string TextsName = "CdTexts";
     private const string HandleTypeName = "CdHandle";
     private const string StackSuffix = "Stack";
@@ -26,6 +27,22 @@ internal sealed partial class DotNetEmitter(ProjectionAnalysis analysis, Project
     private bool _callbacks;
 
     protected override string TypedConstraint => " where T : unmanaged";
+
+    protected override string TypedTableConstraint => " where T : class";
+
+    protected override string TypedTableMark => string.Empty;
+
+    protected override string TypedTablePointer(string expression)
+    {
+        EmitTableValues();
+        return TableValuesName + ".To(" + expression + ")";
+    }
+
+    protected override string TypedTableValue(string pointer)
+    {
+        EmitTableValues();
+        return TableValuesName + ".From<" + TypeParameter + ">(" + pointer + ")";
+    }
 
     protected override void Emit()
     {
@@ -302,6 +319,28 @@ internal sealed partial class DotNetEmitter(ProjectionAnalysis analysis, Project
             }
         }
         """);
+
+    private void EmitTableValues()
+    {
+        List<TableShape> chosen = [.. Analysis.Tables.Where(table => table.Form is TableForm.Self or TableForm.Object)];
+        var source = new StringBuilder("internal static unsafe class " + TableValuesName + "\n{\n");
+        const string refusal = "throw new ArgumentException(typeof(T).Name + \" is not a table of the self or object form\");";
+        source.Append("    public static T From<T>(void* pointer) where T : class\n    {\n");
+        foreach (TableShape table in chosen)
+        {
+            source.Append("        if (typeof(T) == typeof(" + table.InterfaceName + "))\n        {\n            return (T)(object)" + table.BridgeName + ".FromRaw(pointer);\n        }\n\n");
+        }
+
+        source.Append("        " + refusal + "\n    }\n\n");
+        source.Append("    public static void* To<T>(T value) where T : class\n    {\n");
+        foreach (TableShape table in chosen)
+        {
+            source.Append("        if (typeof(T) == typeof(" + table.InterfaceName + "))\n        {\n            return " + table.BridgeName + ".RawSelf((" + table.InterfaceName + ")(object)value!);\n        }\n\n");
+        }
+
+        source.Append("        " + refusal + "\n    }\n}");
+        Helper(TableValuesName, source.ToString());
+    }
 
     private void EmitText() => Helper(TextName, """
         internal ref struct CdText

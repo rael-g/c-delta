@@ -380,6 +380,33 @@ internal static class Fixtures
         "prefix typed_",
         [Path.Combine(GoldenFile.RepositoryRoot(), "tests", "CDelta.Projection.Tests", "Headers")]);
 
+    public static readonly Fixture Registry = new(
+        "registry",
+        "Registry",
+        ["registry.h"],
+        [],
+        """
+        registry_status ann.status(type: registry_status, success: REGISTRY_OK)
+        registry_shape ann.table(self: self)
+        registry_source_table ann.table(object: object)
+        registry_get ann.typed(table) ann.optional
+        registry_get.name ann.text
+        registry_must ann.typed(table)
+        registry_must.name ann.text
+        registry_put.name ann.text
+        registry_put.table ann.typed(table)
+        registry_load.name ann.text
+        registry_load.out ann.out ann.typed(table)
+        registry_find.name ann.text
+        registry_find.out ann.out ann.typed(table)
+        registry_box.find ann.typed(table) ann.optional
+        registry_box.find.name ann.text
+        registry_mixed.value ann.typed
+        registry_mixed.table ann.typed(table)
+        """,
+        "prefix registry_",
+        [Path.Combine(GoldenFile.RepositoryRoot(), "tests", "CDelta.Projection.Tests", "Headers")]);
+
     public static readonly Fixture Structs = new(
         "structs",
         "Structs",
@@ -409,5 +436,5 @@ internal static class Fixtures
         "prefix node_",
         [Path.Combine(GoldenFile.RepositoryRoot(), "tests", "CDelta.Projection.Tests", "Headers")]);
 
-    public static readonly Fixture[] All = [Zlib, Sqlite, Vulkan, Forms, Mapped, Tables, Slots, KernelEngine, Stores, Scopes, Blends, Regions, Streams, Texts, Typed, Structs, Contexts];
+    public static readonly Fixture[] All = [Zlib, Sqlite, Vulkan, Forms, Mapped, Tables, Slots, KernelEngine, Stores, Scopes, Blends, Regions, Streams, Texts, Typed, Registry, Structs, Contexts];
 }

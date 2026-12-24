@@ -397,6 +397,28 @@ static unsafe class Program
         return Api.NodeRun(in node, ref ctx) == 3 && ctx.Tick == 3 && ticker.Finished == 1 ? 0 : 40;
     }
 
+    static int Registry()
+    {
+        IShape shape = Api.RegistryGet<IShape>("shape");
+        ISource source = Api.RegistryGet<ISource>("source");
+        if (shape.Area() != 6 || source.Read() != 1 || Unsafe.BitCast<IShape, nint>(Api.RegistryGet<IShape>("none")) != 0)
+        {
+            return 44;
+        }
+
+        Square square = default;
+        square.Side = 4;
+        Api.RegistryPut<IShape>("mine", Interface<IShape>.Of(ref square));
+        if (Api.RegistryGet<IShape>("mine").Area() != 16 || Api.ShapeDrive(Api.RegistryGet<IShape>("mine")) != 1600 + 5000)
+        {
+            return 45;
+        }
+
+        Result<IShape, StatusError> found = Api.RegistryFind<IShape>("shape");
+        Result<IShape, StatusError> missing = Api.RegistryFind<IShape>("none");
+        return !found.IsError && found.Value.Area() == 6 && missing.IsError && missing.Error == StatusError.Gone ? 0 : 46;
+    }
+
     static int Namespaces()
     {
         Extra.PrVec vec = default;
@@ -422,6 +444,7 @@ static unsafe class Program
         failed = failed != 0 ? failed : Structs();
         failed = failed != 0 ? failed : Enumerations();
         failed = failed != 0 ? failed : Tables();
+        failed = failed != 0 ? failed : Registry();
         failed = failed != 0 ? failed : Namespaces();
         failed = failed != 0 ? failed : Shim();
         return failed != 0 ? failed : Success;

@@ -1,0 +1,9 @@
+using System;
+
+namespace CDelta;
+
+/// <summary>Marks a type parameter that takes only an interface projected from a C table of the form <c>self</c> or <c>object</c>.</summary>
+[AttributeUsage(AttributeTargets.GenericParameter)]
+public sealed class CTableValueAttribute : Attribute
+{
+}

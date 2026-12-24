@@ -357,6 +357,22 @@ test "tables" {
     try expect(ctx.tick == 3 and ticker.finished == 1);
 }
 
+test "tables chosen by the caller" {
+    const shape = probe.registryGet(probe.Shape, "shape").?;
+    const source = probe.registryGet(probe.Source, "source").?;
+    try expectEqual(6, shape.area());
+    try expectEqual(1, source.read());
+    try expect(probe.registryGet(probe.Shape, "none") == null);
+
+    var square = Square.init(4, true);
+    probe.registryPut(probe.Shape, "mine", square.value());
+    try expectEqual(16, probe.registryGet(probe.Shape, "mine").?.area());
+    try expectEqual(1600 + 5000, probe.shapeDrive(probe.registryGet(probe.Shape, "mine").?));
+
+    try expectEqual(6, (try probe.registryFind(probe.Shape, "shape")).area());
+    try expectError(error.Gone, probe.registryFind(probe.Shape, "none"));
+}
+
 test "namespaces and shim" {
     const vec = probe.Vec{ .x = 3, .y = 4 };
     try expect(extra.norm(&vec) == 25);

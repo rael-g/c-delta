@@ -151,6 +151,16 @@ public sealed class AnalysisTests
     }
 
     [Fact]
+    public void ATableTypedVoidPointerIsGenericOverItsInterface()
+    {
+        ProjectionAnalysis analysis = Fixtures.Registry.Analyze(Fixtures.Registry.Import());
+        Assert.Equal(ReturnRole.TypedTable, Shape(analysis, "registry_get").Return);
+        Assert.Equal(ParamRole.TypedTable, Shape(analysis, "registry_put").Params[1].Role);
+        Assert.True(Shape(analysis, "registry_find").Params[1].TypedTable);
+        Assert.Contains(new Refusal("registry_mixed", "ann.typed"), analysis.Refusals);
+    }
+
+    [Fact]
     public void ATypedVoidPointerIsGenericOverItsValue()
     {
         ProjectionAnalysis analysis = Fixtures.Typed.Analyze(Fixtures.Typed.Import());
