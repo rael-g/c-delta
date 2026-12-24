@@ -1,0 +1,36 @@
+using CDelta.Ir;
+using Std;
+using System.Collections.Generic;
+
+namespace CDelta.Core;
+
+public static class Folding
+{
+    public static List<BlockId> Targets(
+        IAllocator allocator, ref Body body, Terminator terminator)
+    {
+        var targets = new List<BlockId>(allocator);
+        switch (terminator.Kind)
+        {
+            case TermKind.Goto:
+                targets.Add(terminator.Then);
+                break;
+            case TermKind.Branch:
+                targets.Add(terminator.Then);
+                targets.Add(terminator.Else);
+                break;
+            case TermKind.Switch:
+                for (int i = 0; i < terminator.Cases.Count; i++)
+                {
+                    targets.Add(body.SwitchCases[terminator.Cases.Start + i].Target);
+                }
+
+                targets.Add(terminator.Else);
+                break;
+            default:
+                break;
+        }
+
+        return targets;
+    }
+}

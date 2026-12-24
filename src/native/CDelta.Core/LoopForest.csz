@@ -1,0 +1,244 @@
+using CDelta.Ir;
+using Std;
+using System.Collections.Generic;
+
+namespace CDelta.Core;
+
+public struct Loop
+{
+    public int Header;
+    public HashSet<int> Blocks;
+}
+
+public static class LoopForest
+{
+    public static List<Loop> Find(IAllocator allocator, ref Body body)
+    {
+        List<int> order = ReversePostorder(allocator, ref body);
+        int count = body.Blocks.Count();
+        var predecessors = new List<List<int>>(allocator);
+        for (int i = 0; i < count; i++)
+        {
+            predecessors.Add(new List<int>(allocator));
+        }
+
+        foreach (int block in order.AsSpan())
+        {
+            foreach (BlockId target in Successors(allocator, ref body, block).AsSpan())
+            {
+                predecessors[target.Index].Add(block);
+            }
+        }
+
+        Span<bool> dominators = Dominators(allocator, order.AsSpan(), ref predecessors, count);
+        var loops = new List<Loop>(allocator);
+        var indices = new Dictionary<int, int>(allocator);
+        foreach (int block in order.AsSpan())
+        {
+            foreach (BlockId target in Successors(allocator, ref body, block).AsSpan())
+            {
+                if (!dominators[block * count + target.Index])
+                {
+                    continue;
+                }
+
+                if (!indices.TryGetValue(target.Index, out int index))
+                {
+                    index = loops.Count();
+                    var members = new HashSet<int>(allocator);
+                    _ = members.Add(target.Index);
+                    loops.Add(new Loop { Header = target.Index, Blocks = members });
+                    _ = indices.TryAdd(target.Index, index);
+                }
+
+                var pending = new List<int>(allocator);
+                pending.Add(block);
+                while (pending.Count() > 0)
+                {
+                    int next = pending[pending.Count() - 1];
+                    pending.RemoveAt(pending.Count() - 1);
+                    if (loops[index].Blocks.Add(next))
+                    {
+                        pending.AddRange(predecessors[next].AsSpan());
+                    }
+                }
+            }
+        }
+
+        loops.AsSpan().Sort(default(OuterFirst));
+        return loops;
+    }
+
+    private static List<BlockId> Successors(IAllocator allocator, ref Body body, int block)
+    {
+        if (body.Blocks[block].Terminator is { } terminator)
+        {
+            return Folding.Targets(allocator, ref body, terminator);
+        }
+
+        return new List<BlockId>(allocator);
+    }
+
+    private static List<int> ReversePostorder(IAllocator allocator, ref Body body)
+    {
+        var seen = new HashSet<int>(allocator);
+        _ = seen.Add(0);
+        var order = new List<int>(allocator);
+        var pending = new List<Visit>(allocator);
+        pending.Add(new Visit { Block = 0, Next = Successors(allocator, ref body, 0) });
+        while (pending.Count() > 0)
+        {
+            int top = pending.Count() - 1;
+            Visit visit = pending[top];
+            if (visit.Taken == visit.Next.Count())
+            {
+                pending.RemoveAt(top);
+                order.Add(visit.Block);
+                continue;
+            }
+
+            int target = visit.Next[visit.Taken].Index;
+            pending[top].Taken = visit.Taken + 1;
+            if (seen.Add(target))
+            {
+                pending.Add(new Visit
+                {
+                    Block = target,
+                    Next = Successors(allocator, ref body, target),
+                });
+            }
+        }
+
+        var reversed = new List<int>(allocator);
+        for (int i = order.Count() - 1; i >= 0; i--)
+        {
+            reversed.Add(order[i]);
+        }
+
+        return reversed;
+    }
+
+    private static Span<bool> Dominators(
+        IAllocator allocator,
+        ReadOnlySpan<int> order,
+        ref List<List<int>> predecessors,
+        int count)
+    {
+        Span<bool> reached = Mem.AllocSpan<bool>(allocator, count);
+        Fill(reached, false);
+        foreach (int block in order)
+        {
+            reached[block] = true;
+        }
+
+        Span<bool> dominators = Mem.AllocSpan<bool>(allocator, count * count);
+        Fill(dominators, false);
+        foreach (int block in order)
+        {
+            if (block == 0)
+            {
+                dominators[0] = true;
+            }
+            else
+            {
+                Mem.Copy<bool>(reached, dominators.Slice(block * count, count));
+            }
+        }
+
+        Span<bool> meet = Mem.AllocSpan<bool>(allocator, count);
+        bool changed = true;
+        while (changed)
+        {
+            changed = false;
+            for (int o = 1; o < order.Length; o++)
+            {
+                int block = order[o];
+                Mem.Copy<bool>(reached, meet);
+                foreach (int previous in predecessors[block].AsSpan())
+                {
+                    for (int i = 0; i < count; i++)
+                    {
+                        meet[i] = meet[i] && dominators[previous * count + i];
+                    }
+                }
+
+                meet[block] = true;
+                Span<bool> held = dominators.Slice(block * count, count);
+                if (!Mem.Eql<bool>(meet, held))
+                {
+                    Mem.Copy<bool>(meet, held);
+                    changed = true;
+                }
+            }
+        }
+
+        return dominators;
+    }
+
+    private static void Fill(Span<bool> flags, bool value)
+    {
+        for (int i = 0; i < flags.Length; i++)
+        {
+            flags[i] = value;
+        }
+    }
+}
+
+internal struct Visit
+{
+    public int Block;
+    public int Taken;
+    public List<BlockId> Next;
+}
+
+internal struct OuterFirst : IComparer<Loop>
+{
+    public int Compare(Loop x, Loop y)
+    {
+        int bySize = y.Blocks.Count() - x.Blocks.Count();
+        return bySize != 0 ? bySize : x.Header - y.Header;
+    }
+}
+
+static class LoopForestTests
+{
+    private const string Source = """
+        module Sample stage instantiated
+
+        source 1 "$ROOT/Program.cs" "Program.cs"
+
+        package 0 "Sample"
+
+        fn Sample.Spin(a: bool) -> void origin source(csharp) @1:3:5 {
+          local %0 a: bool param @1:3:5
+        bb0:
+          goto bb1  @1:3:5
+        bb1:
+          branch copy %0 ? bb2 : bb4  @1:3:5
+        bb2:
+          branch copy %0 ? bb2 : bb3  @1:3:5
+        bb3:
+          goto bb1  @1:3:5
+        bb4:
+          return  @1:3:5
+        }
+
+        """;
+
+    [Test]
+    static Result AnOuterLoopComesBeforeTheLoopInside()
+    {
+        var arena = Heap.Arena(Testing.Allocator());
+        Defer(() => arena.Dispose());
+        Module module = Parsed.Module(arena, Source);
+        Body body = module.Bodies[0].Value;
+
+        List<Loop> loops = LoopForest.Find(arena, ref body);
+
+        Assert.Equal(2, loops.Count()).Try();
+        Assert.Equal(1, loops[0].Header).Try();
+        Assert.Equal(3, loops[0].Blocks.Count()).Try();
+        Assert.Equal(2, loops[1].Header).Try();
+        return Assert.Equal(1, loops[1].Blocks.Count());
+    }
+}

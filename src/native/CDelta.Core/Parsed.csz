@@ -1,0 +1,20 @@
+using CDelta.Ir;
+using Std;
+
+namespace CDelta.Core;
+
+static class Parsed
+{
+    public static Module Module(IAllocator allocator, string text)
+    {
+        IrParseResult parsed = IrParser.Parse(allocator, text, TargetTable.Find);
+        if (parsed.Module is { } module)
+        {
+            return module;
+        }
+
+        File errors = Console.OpenStandardError();
+        _ = errors.Write(parsed.Error);
+        throw Panic("the sample IR does not parse");
+    }
+}

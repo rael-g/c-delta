@@ -1,0 +1,134 @@
+using CDelta.Ir;
+using Std;
+using System.Collections.Generic;
+
+namespace CDelta.Core;
+
+using TypeKind = CDelta.Ir.TypeKind;
+
+public static class Zeros
+{
+    public static ConstId Of(ref Module module, TypeId type)
+    {
+        TypeNode node = module.Types[type.Index];
+        switch (node.Kind)
+        {
+            case TypeKind.Bool:
+                return module.BoolConstant(type, false);
+            case TypeKind.F16 or TypeKind.F32 or TypeKind.F64:
+                return module.FloatConstant(type, 0);
+            case TypeKind.Ptr:
+                return module.NullConstant(type);
+            case TypeKind.Slice:
+            {
+                TypeId elementPointer = module.Pointer(
+                    new TypeId(node.A),
+                    TypeFlags.Nullable | TypeFlags.Many | (node.Flags & TypeFlags.Const));
+                ConstId pointer = module.NullConstant(elementPointer);
+                ConstId length = module.IntConstant(module.Primitive(TypeKind.I32), 0);
+                return Aggregate(ref module, type, pointer, length);
+            }
+            case TypeKind.Array:
+            {
+                var elements = new List<ConstId>(module.Allocator);
+                for (int i = 0; i < node.B; i++)
+                {
+                    elements.Add(Of(ref module, new TypeId(node.A)));
+                }
+
+                return module.AggregateConstant(type, elements.AsSpan());
+            }
+            case TypeKind.Struct:
+            {
+                StructDecl declaration = module.Structs[node.A];
+                var fields = new List<ConstId>(module.Allocator);
+                for (int i = 0; i < declaration.Fields.Count; i++)
+                {
+                    fields.Add(Of(ref module, IrSubstitution.FieldType(ref module, node, i)));
+                }
+
+                return module.AggregateConstant(type, fields.AsSpan());
+            }
+            case TypeKind.Optional:
+            {
+                ConstId payload = Of(ref module, new TypeId(node.A));
+                ConstId present = module.BoolConstant(module.Primitive(TypeKind.Bool), false);
+                return Aggregate(ref module, type, payload, present);
+            }
+            case TypeKind.Result:
+            {
+                if (module.Types[node.A].Kind == TypeKind.Void)
+                {
+                    Span<ConstId> only = [module.IntConstant(new TypeId(node.B), 0)];
+                    return module.AggregateConstant(type, only);
+                }
+
+                ConstId success = Of(ref module, new TypeId(node.A));
+                ConstId error = module.IntConstant(new TypeId(node.B), 0);
+                return Aggregate(ref module, type, success, error);
+            }
+            case TypeKind.Dyn when IrTypes.IsThinDyn(ref module, node):
+                return module.NullConstant(type);
+            case TypeKind.Closure or TypeKind.Dyn:
+            {
+                TypeId word = module.Pointer(
+                    module.Primitive(TypeKind.Void), TypeFlags.Nullable | TypeFlags.Many);
+                ConstId code = module.NullConstant(word);
+                return Aggregate(ref module, type, code, module.NullConstant(word));
+            }
+            case TypeKind.Union:
+                return module.AggregateConstant(type, default);
+            case TypeKind.Void or TypeKind.NoReturn:
+                return module.UndefConstant(type);
+            default:
+                return module.IntConstant(type, 0);
+        }
+    }
+
+    private static ConstId Aggregate(ref Module module, TypeId type, ConstId first, ConstId second)
+    {
+        Span<ConstId> items = [first, second];
+        return module.AggregateConstant(type, items);
+    }
+}
+
+static class ZerosTests
+{
+    private static FieldDecl Field(ref Module module, string name, TypeId type) => new(
+        module.Intern(name),
+        type,
+        IdRange.Empty,
+        FieldDecl.NoBits,
+        FieldDecl.NoOffset,
+        FieldDecl.NoBitOffset);
+
+    [Test]
+    static Result TheZeroOfAStructHoldsTheZeroOfEachField()
+    {
+        var arena = Heap.Arena(Testing.Allocator());
+        Defer(() => arena.Dispose());
+        var module = new Module(arena, "Sample");
+        TypeId i32 = module.Primitive(TypeKind.I32);
+        Span<FieldDecl> fields =
+        [
+            Field(ref module, "Text", module.SliceOf(i32, true)),
+            Field(ref module, "Maybe", module.OptionalOf(i32)),
+        ];
+        StructId id = module.DeclareStruct(
+            "Sample.Pair",
+            "Sample.Pair",
+            SourceSpan.None,
+            Origin.Synthetic,
+            fields,
+            StructLayoutKind.Auto,
+            0,
+            0,
+            default);
+
+        ConstId zero = Zeros.Of(ref module, module.StructType(id));
+
+        return Assert.Equal(
+            "struct Sample.Pair {{null, 0}, {0, false}}",
+            IrPrinter.ConstantText(ref module, zero));
+    }
+}
