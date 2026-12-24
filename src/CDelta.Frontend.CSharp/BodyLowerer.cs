@@ -1510,6 +1510,11 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
             return LowerStringToCString(constantText, conversion, location);
         }
 
+        if (IsLiftedConversion(conversion))
+        {
+            return LowerLiftedConversion(conversion);
+        }
+
         if (UserOperator(conversion.OperatorMethod) is { } converter)
         {
             return CallOperator(converter, [Snapshot(LowerValue(conversion.Operand), SpanOf(conversion))], ModeOf(conversion), SpanOf(conversion))!.Value;
@@ -1594,6 +1599,38 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
         }
 
         return ConvertValue(operand, source, target, conversion);
+    }
+
+    private static bool IsLiftedConversion(IConversionOperation conversion) =>
+        conversion.Operand.Type is INamedTypeSymbol source && conversion.Type is INamedTypeSymbol target
+        && TypeMapper.IsNullable(source) && TypeMapper.IsNullable(target)
+        && !SymbolEqualityComparer.Default.Equals(source.TypeArguments[0], target.TypeArguments[0])
+        && conversion.OperatorMethod?.Parameters[0].Type is not INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T };
+
+    private OperandId LowerLiftedConversion(IConversionOperation conversion)
+    {
+        Location location = conversion.Syntax.GetLocation();
+        SourceSpan span = SpanOf(conversion);
+        ITypeSymbol source = ((INamedTypeSymbol)conversion.Operand.Type!).TypeArguments[0];
+        ITypeSymbol target = ((INamedTypeSymbol)conversion.Type!).TypeArguments[0];
+        TypeId resultType = frontend.Types.Map(conversion.Type!, location);
+        TypeId payloadType = new(_module.Types[resultType.Index].A);
+        PlaceId operand = SpillToPlace(LowerValue(conversion.Operand), span);
+        OperandId present = Emit(_builder.Primitive(TypeKind.Bool), _f.HasPayload(operand), span);
+        LocalId result = NewTemp(resultType);
+        _f.Assign(_f.LocalPlace(result), _f.Use(Emit(resultType, _f.OptionalNone(payloadType), span)), span);
+        BlockId compute = _f.NewBlock();
+        BlockId join = _f.NewBlock();
+        _f.Branch(present, compute, join, span);
+        _f.SetBlock(compute);
+        OperandId held = _f.Copy(_f.Project(operand, ProjectionKind.Payload, 0));
+        OperandId value = UserOperator(conversion.OperatorMethod) is { } converter
+            ? CallOperator(converter, [Snapshot(held, span)], ModeOf(conversion), span)!.Value
+            : ConvertValue(held, source, target, conversion);
+        _f.Assign(_f.LocalPlace(result), _f.Use(Emit(resultType, _f.OptionalSome(value), span)), span);
+        _f.Goto(join, span);
+        _f.SetBlock(join);
+        return _f.Copy(_f.LocalPlace(result));
     }
 
     private OperandId ConvertValue(OperandId operand, ITypeSymbol source, ITypeSymbol target, IConversionOperation conversion)
