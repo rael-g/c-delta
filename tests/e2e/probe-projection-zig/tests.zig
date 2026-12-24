@@ -373,6 +373,32 @@ test "tables chosen by the caller" {
     try expectError(error.Gone, probe.registryFind(probe.Shape, "none"));
 }
 
+const Hooks = struct {
+    fn record(total: *i32, value: i32) void {
+        total.* += value;
+    }
+
+    fn times(factor: *const i32, value: i32) i32 {
+        return value * factor.*;
+    }
+};
+
+test "contexts kept past the call" {
+    var total: i32 = 0;
+    var hub = probe.hubNew();
+    defer hub.deinit();
+    hub.hubOn(&total, Hooks.record);
+    hub.hubEmit(3);
+    hub.hubEmit(4);
+    try expectEqual(7, total);
+
+    const factor: i32 = 6;
+    probe.watchSet(1, &factor, Hooks.times);
+    try expectEqual(42, probe.watchFire(1, 7));
+    probe.watchClear(1);
+    try expectEqual(-1, probe.watchFire(1, 7));
+}
+
 test "namespaces and shim" {
     const vec = probe.Vec{ .x = 3, .y = 4 };
     try expect(extra.norm(&vec) == 25);

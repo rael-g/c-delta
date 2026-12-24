@@ -483,6 +483,61 @@ static unsafe class Program
         }
     }
 
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static WeakReference Subscribe(Hub hub, int[] total)
+    {
+        Hook hook = value => total[0] += value;
+        hub.HubOn(hook);
+        return new WeakReference(hook);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static WeakReference Watch(int factor)
+    {
+        Watch watch = value => value * factor;
+        Api.WatchSet(1, watch);
+        return new WeakReference(watch);
+    }
+
+    static void Collect()
+    {
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+    }
+
+    static int Kept()
+    {
+        int[] total = new int[1];
+        Hub hub = Api.HubNew();
+        WeakReference hook = Subscribe(hub, total);
+        Collect();
+        hub.HubEmit(3);
+        hub.HubEmit(4);
+        if (total[0] != 7 || !hook.IsAlive)
+        {
+            return 49;
+        }
+
+        hub.Dispose();
+        Collect();
+        if (hook.IsAlive)
+        {
+            return 50;
+        }
+
+        WeakReference watch = Watch(6);
+        Collect();
+        if (Api.WatchFire(1, 7) != 42 || !watch.IsAlive)
+        {
+            return 51;
+        }
+
+        Api.WatchClear(1);
+        Collect();
+        return Api.WatchFire(1, 7) == -1 && !watch.IsAlive ? 0 : 52;
+    }
+
     static int Namespaces()
     {
         Vec vec = new() { X = 3.0f, Y = 4.0f };
@@ -503,7 +558,7 @@ static unsafe class Program
     {
         Func<int>[] checks =
         [
-            Constants, Owners, Texts, Sequences, Statuses, Callbacks, Structs, Enumerations, Tables, Registry,
+            Constants, Owners, Texts, Sequences, Statuses, Callbacks, Structs, Enumerations, Tables, Registry, Kept,
             Namespaces, Shim,
         ];
         foreach (Func<int> check in checks)

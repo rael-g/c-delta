@@ -20,6 +20,8 @@ public static class ProjectionAnalyzer
     private const string SuccessZero = "zero";
     private const string SuccessNonNegative = "nonnegative";
     private const string ScopeCall = "call";
+    private const string ScopeOwner = "owner";
+    private const string ScopeKept = "kept";
     private const string TypedTableWord = "table";
     private const string ReasonTyped = "ann.typed";
     private const string SlotSuffix = "Slot";
@@ -1304,7 +1306,8 @@ public static class ProjectionAnalyzer
                     continue;
                 }
 
-                if (set.Word("ann.context", "scope") != ScopeCall)
+                string? scope = set.Word("ann.context", "scope");
+                if (scope != ScopeCall && scope != ScopeOwner && !(scope == ScopeKept && set.Has("ann.kept")))
                 {
                     Refuse(ref shape, ReasonContext);
                     continue;
@@ -1327,6 +1330,20 @@ public static class ProjectionAnalyzer
                 item.ContextIndex = (int)index;
                 item.Stop = callbackSet.Word("ann.stop", "when") ?? string.Empty;
                 item.Typedef = callbackSet.FirstUnnamedText(AnnotationSet.TypedefName) ?? string.Empty;
+                item.Held = scope != ScopeCall;
+                if (scope == ScopeKept)
+                {
+                    int key = Sibling(sig, set.Argument("ann.kept", "key"));
+                    if (key < 0 || set.FunctionArgument("ann.kept", "release") is not { } release)
+                    {
+                        Refuse(ref shape, ReasonKept);
+                        continue;
+                    }
+
+                    item.KeptRelease = module.Text(module.Functions[release.Index].Key);
+                    item.KeptKey = key;
+                }
+
                 shape.Params[callback] = item;
             }
         }
@@ -1444,12 +1461,12 @@ public static class ProjectionAnalyzer
             }
 
             item.ConstPointee = type.Kind == TypeKind.Ptr && module.Types[type.A].Flags.HasFlag(TypeFlags.Const) || type.Kind == TypeKind.Ptr && type.Flags.HasFlag(TypeFlags.Const);
-            if (set.Has("ann.kept"))
+            if (set.Has("ann.kept") && !(item.Role == ParamRole.Context && set.Word("ann.context", "scope") == ScopeKept))
             {
                 return ReasonKept;
             }
 
-            if (set.Has("ann.context") && set.Word("ann.context", "scope") != ScopeCall)
+            if (set.Has("ann.context") && item.Role != ParamRole.Context && set.Word("ann.context", "scope") != ScopeCall)
             {
                 return ReasonContext;
             }

@@ -583,6 +583,60 @@ enum pr_status pr_registry_find(const char* name, void** out)
     return *out ? PR_OK : PR_GONE;
 }
 
+enum { HUB_HOOKS = 4, WATCH_SLOTS = 4 };
+
+struct pr_hub {
+    pr_hook hooks[HUB_HOOKS];
+    void* users[HUB_HOOKS];
+    int count;
+};
+
+pr_hub* pr_hub_new(void)
+{
+    return calloc(1, sizeof(pr_hub));
+}
+
+void pr_hub_free(pr_hub* hub)
+{
+    free(hub);
+}
+
+void pr_hub_on(pr_hub* hub, pr_hook hook, void* user)
+{
+    if (hub->count < HUB_HOOKS) {
+        hub->hooks[hub->count] = hook;
+        hub->users[hub->count] = user;
+        hub->count++;
+    }
+}
+
+void pr_hub_emit(pr_hub* hub, int32_t value)
+{
+    for (int i = 0; i < hub->count; i++) {
+        hub->hooks[i](value, hub->users[i]);
+    }
+}
+
+static pr_watch watches[WATCH_SLOTS];
+static void* watch_users[WATCH_SLOTS];
+
+void pr_watch_set(int32_t slot, pr_watch watch, void* user)
+{
+    watches[slot] = watch;
+    watch_users[slot] = user;
+}
+
+void pr_watch_clear(int32_t slot)
+{
+    watches[slot] = NULL;
+    watch_users[slot] = NULL;
+}
+
+int32_t pr_watch_fire(int32_t slot, int32_t value)
+{
+    return watches[slot] ? watches[slot](value, watch_users[slot]) : -1;
+}
+
 int pr_format(char* buffer, size_t size, const char* format, ...)
 {
     (void)buffer;

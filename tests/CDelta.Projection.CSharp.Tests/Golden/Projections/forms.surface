@@ -5,10 +5,13 @@ class Api
   EachValue(int first, int last, EachValueEach each) -> void
   MakeBuffer(int size) -> Imports.C.buffer
   OpenWith(int mode) -> int
+  ScanLater(IScanLaterCb cb) -> void
   VisitAll(int first, int last, VisitFn visit) -> int
   VisitNames(VisitNamesCb cb) -> int
 delegate EachValueEach
   Invoke(int arg0) -> void
+interface IScanLaterCb
+  Invoke() -> void
 delegate NamesFn
   Invoke(Span<CString> arg0) -> void
 enum TagKind
@@ -20,5 +23,4 @@ delegate VisitNamesCb
   Invoke(ReadOnlySpan<CString> arg0) -> bool
 skip config: raw pointer
 skip reconfigure: raw pointer
-skip scan_later: ann.context
 skip visit_text: raw pointer

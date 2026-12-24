@@ -26,6 +26,7 @@ class Api
   Fill(Span<byte> data) -> Span<byte>
   Greeting() -> string
   HolderMake(out Holder made) -> void
+  HubNew() -> Hub
   Io(int mode) -> Result<ProbeStatus, ProbeStatusError>
   IsEven(int value) -> bool
   ItemFill(out Item item) -> void
@@ -66,6 +67,9 @@ class Api
   TextLength(CString? text) -> nuint
   VecLength(in Vec vec) -> float
   VisitVec(VisitVecVisit visit) -> void
+  WatchClear(int slot) -> void
+  WatchFire(int slot, int value) -> int
+  WatchSet(int slot, IWatch watch) -> void
   Weigh<T>(in T value, nuint size) -> int
 struct Box
   Close() -> Result<Void, StatusError>
@@ -83,6 +87,12 @@ struct Counter
 struct Holder
   Shape -> IShape
   Tag -> int
+struct Hub
+  HubEmit(int value) -> void
+  Dispose() -> void
+  HubOn(IHook hook) -> void
+interface IHook
+  Invoke(int arg0) -> void
 interface ILogger
   Write(int value) -> void
   Flush() -> int
@@ -99,6 +109,8 @@ interface ISink
 interface ISource
   Read() -> int
   Rewind() -> int
+interface IWatch
+  Invoke(int arg0) -> int
 struct Item
   Access -> Access
   Any -> Raw.pr_any

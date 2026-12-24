@@ -87,6 +87,20 @@ struct Ticker : INode
     public void Finish() => Finished++;
 }
 
+struct Recorder : IHook
+{
+    public int Total;
+
+    public void Invoke(int arg0) => Total += arg0;
+}
+
+struct Factor : IWatch
+{
+    public int By;
+
+    public int Invoke(int arg0) => arg0 * By;
+}
+
 static unsafe class Program
 {
     private const int Success = 42;
@@ -419,6 +433,34 @@ static unsafe class Program
         return !found.IsError && found.Value.Area() == 6 && missing.IsError && missing.Error == StatusError.Gone ? 0 : 46;
     }
 
+    static void Subscribe(Hub hub, ref Recorder recorder) => hub.HubOn(Interface<IHook>.Of(ref recorder));
+
+    static void Watch(ref Factor factor) => Api.WatchSet(1, Interface<IWatch>.Of(ref factor));
+
+    static int Kept()
+    {
+        using Hub hub = Api.HubNew();
+        Recorder first = default;
+        Recorder second = default;
+        Subscribe(hub, ref first);
+        Subscribe(hub, ref second);
+        hub.HubEmit(3);
+        hub.HubEmit(4);
+        IHook hook = Interface<IHook>.Of(ref first);
+        hook.Invoke(10);
+        if (first.Total != 17 || second.Total != 7)
+        {
+            return 47;
+        }
+
+        Factor factor = default;
+        factor.By = 6;
+        Watch(ref factor);
+        int fired = Api.WatchFire(1, 7);
+        Api.WatchClear(1);
+        return fired == 42 && Api.WatchFire(1, 7) == -1 ? 0 : 48;
+    }
+
     static int Namespaces()
     {
         Extra.PrVec vec = default;
@@ -445,6 +487,7 @@ static unsafe class Program
         failed = failed != 0 ? failed : Enumerations();
         failed = failed != 0 ? failed : Tables();
         failed = failed != 0 ? failed : Registry();
+        failed = failed != 0 ? failed : Kept();
         failed = failed != 0 ? failed : Namespaces();
         failed = failed != 0 ? failed : Shim();
         return failed != 0 ? failed : Success;

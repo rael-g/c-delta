@@ -212,6 +212,18 @@ void* pr_registry_get(const char* name);
 void pr_registry_put(const char* name, void* table);
 enum pr_status pr_registry_find(const char* name, void** out);
 
+typedef struct pr_hub pr_hub;
+typedef void (*pr_hook)(int32_t value, void* user);
+typedef int32_t (*pr_watch)(int32_t value, void* user);
+
+pr_hub* pr_hub_new(void);
+void pr_hub_free(pr_hub* hub);
+void pr_hub_on(pr_hub* hub, pr_hook hook, void* user);
+void pr_hub_emit(pr_hub* hub, int32_t value);
+void pr_watch_set(int32_t slot, pr_watch watch, void* user);
+void pr_watch_clear(int32_t slot);
+int32_t pr_watch_fire(int32_t slot, int32_t value);
+
 int pr_format(char* buffer, size_t size, const char* format, ...);
 void pr_keep(pr_vec* vec);
 int pr_hidden_call(void);

@@ -24,6 +24,9 @@ internal sealed partial class DotNetEmitter(ProjectionAnalysis analysis, Project
     private const int TextStackPointers = 16;
     private const string Unmanaged = "[UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]";
 
+    private const string KeptName = "CdKept";
+    private const string KeySuffix = "Key";
+
     private bool _callbacks;
 
     protected override string TypedConstraint => " where T : unmanaged";
@@ -51,6 +54,201 @@ internal sealed partial class DotNetEmitter(ProjectionAnalysis analysis, Project
             || Analysis.StructMethods.Any(set => set.Methods.Exists(slot => slot.Shape.Params.Exists(item => item.Role == ParamRole.Callback)));
         base.Emit();
     }
+
+    protected override IReadOnlyList<string> AfterRelease(OwnerInfo owner)
+    {
+        if (!Holds(owner))
+        {
+            return [];
+        }
+
+        EmitKept();
+        return
+        [
+            KeptName + ".Release(\"\", cdReleased);",
+            KeptName + ".Release(\"" + owner.Release + "\", cdReleased);",
+        ];
+    }
+
+    private bool Holds(OwnerInfo owner)
+    {
+        foreach (FunctionShape shape in Analysis.Functions.Where(shape => shape.IsProjected))
+        {
+            foreach (ParamShape item in HeldCallbacks.Of(shape))
+            {
+                ParamShape? holder = item.KeptRelease is null ? HeldCallbacks.OwnerOf(shape) : item.KeptRelease == owner.Release ? shape.Params[item.KeptKey] : null;
+                if (holder is { } held && (held.Role == ParamRole.Receiver ? shape.Receiver : held.Owner) is var index && index >= 0 && Analysis.Owners[index].Key == owner.Key)
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    protected override void KeepCallbacks(FunctionShape shape, List<string> pre, List<string> onSuccess, List<string> onFailure)
+    {
+        foreach (ParamShape item in HeldCallbacks.Of(shape))
+        {
+            EmitKept();
+            string handle = Local(shape, item) + HandleSuffix;
+            if (item.KeptRelease is { } release)
+            {
+                KeepUntilReleased(shape, release, shape.Params[item.KeptKey], handle, pre, onSuccess, onFailure);
+            }
+            else
+            {
+                KeepForOwner(shape, HeldCallbacks.OwnerOf(shape)!.Value, handle, pre, onSuccess, onFailure);
+            }
+        }
+
+        ReleaseKept(shape, pre, onSuccess);
+    }
+
+    private void KeepForOwner(FunctionShape shape, ParamShape owner, string handle, List<string> pre, List<string> onSuccess, List<string> onFailure)
+    {
+        if (owner.Role == ParamRole.Receiver)
+        {
+            pre.Add(Keep(string.Empty, KeyOf(shape, owner), handle, false));
+            return;
+        }
+
+        string pointer = owner.Index == ParamShape.None ? RawLocal : Local(shape, owner) + "Raw";
+        onSuccess.Add("if (" + pointer + " != null)");
+        onSuccess.Add("{");
+        onSuccess.Add(Indent + Keep(string.Empty, "(long)(nint)" + pointer, handle, false));
+        onSuccess.Add("}");
+        onSuccess.Add("else");
+        onSuccess.Add("{");
+        onSuccess.Add(Indent + KeptName + ".Free(" + handle + ");");
+        onSuccess.Add("}");
+        onFailure.Add(KeptName + ".Free(" + handle + ");");
+    }
+
+    private void KeepUntilReleased(FunctionShape shape, string release, ParamShape key, string handle, List<string> pre, List<string> onSuccess, List<string> onFailure)
+    {
+        bool replaces = release == shape.Key;
+        if (!replaces && key.Role != ParamRole.Out)
+        {
+            pre.Add(Keep(release, KeyOf(shape, key), handle, false));
+            return;
+        }
+
+        string local = handle + KeySuffix;
+        if (key.Role == ParamRole.Out)
+        {
+            onSuccess.Add(Keep(release, KeyOf(shape, key), handle, replaces));
+        }
+        else
+        {
+            pre.Add("long " + local + " = " + KeyOf(shape, key) + ";");
+            onSuccess.Add(Keep(release, local, handle, true));
+        }
+
+        onFailure.Add(KeptName + ".Free(" + handle + ");");
+    }
+
+    private void ReleaseKept(FunctionShape shape, List<string> pre, List<string> onSuccess)
+    {
+        var released = new HashSet<string>(StringComparer.Ordinal);
+        foreach (FunctionShape holder in Analysis.Functions.Where(holder => holder.IsProjected && holder.Key != shape.Key))
+        {
+            foreach (ParamShape item in HeldCallbacks.Of(holder).Where(item => item.KeptRelease == shape.Key))
+            {
+                ParamShape kept = holder.Params[item.KeptKey];
+                ParamShape? match = shape.Params.Where(param => HeldCallbacks.IsKey(_module, param) && param.Name == kept.Name)
+                    .Concat(shape.Params.Where(param => HeldCallbacks.IsKey(_module, param) && param.Type == kept.Type))
+                    .Select(param => (ParamShape?)param)
+                    .FirstOrDefault();
+                if (match is not { } key || !released.Add(key.Name))
+                {
+                    continue;
+                }
+
+                EmitKept();
+                string local = Local(shape, key) + KeySuffix;
+                pre.Add("long " + local + " = " + KeyOf(shape, key) + ";");
+                onSuccess.Add(KeptName + ".Release(\"" + shape.Key + "\", " + local + ");");
+            }
+        }
+    }
+
+    private static string Keep(string release, string key, string handle, bool replace) =>
+        KeptName + ".Keep(\"" + release + "\", " + key + ", " + handle + ", " + (replace ? "true" : "false") + ");";
+
+    private string KeyOf(FunctionShape shape, ParamShape item)
+    {
+        if (item.Role == ParamRole.Receiver)
+        {
+            return "(long)(nint)" + HandleName;
+        }
+
+        string local = Local(shape, item);
+        if (item.Role == ParamRole.Out)
+        {
+            local += "Raw";
+        }
+        else if (item.Owner >= 0)
+        {
+            local += "." + HandleName;
+        }
+
+        TypeId type = item.Role == ParamRole.Out ? PointeeOf(item.Type) : item.Type;
+        if (item.Owner >= 0 || _module.Types[type.Index].Kind == TypeKind.Ptr)
+        {
+            return "(long)(nint)" + local;
+        }
+
+        return _module.Types[type.Index].Kind is TypeKind.CLong or TypeKind.CULong ? "(long)" + local + ".Value" : "(long)" + local;
+    }
+
+    private void EmitKept() => Helper(KeptName, """
+        internal static class CdKept
+        {
+            private static readonly System.Collections.Generic.Dictionary<(string, long), System.Collections.Generic.List<GCHandle>> Held = new();
+
+            public static nint Hold(object callback) => GCHandle.ToIntPtr(GCHandle.Alloc(callback));
+
+            public static void Free(nint handle)
+            {
+                GCHandle.FromIntPtr(handle).Free();
+            }
+
+            public static void Keep(string release, long key, nint handle, bool replace)
+            {
+                lock (Held)
+                {
+                    if (replace)
+                    {
+                        Release(release, key);
+                    }
+
+                    if (!Held.TryGetValue((release, key), out System.Collections.Generic.List<GCHandle>? list))
+                    {
+                        list = new();
+                        Held.Add((release, key), list);
+                    }
+
+                    list.Add(GCHandle.FromIntPtr(handle));
+                }
+            }
+
+            public static void Release(string release, long key)
+            {
+                lock (Held)
+                {
+                    if (Held.Remove((release, key), out System.Collections.Generic.List<GCHandle>? list))
+                    {
+                        foreach (GCHandle handle in list)
+                        {
+                            handle.Free();
+                        }
+                    }
+                }
+            }
+        }
+        """);
 
     protected override string Header() =>
         "// <auto-generated> by cdc from C headers; changes are lost. </auto-generated>\n"
@@ -125,12 +323,24 @@ internal sealed partial class DotNetEmitter(ProjectionAnalysis analysis, Project
             "}",
             string.Empty,
         };
+        IReadOnlyList<string> released = AfterRelease(owner);
+        if (released.Count > 0)
+        {
+            body.Add("long cdReleased = (long)(nint)" + HandleName + ";");
+        }
+
         CallLines(body, "long " + StatusLocal + " = (long)", Options.RawClass + "." + Identifier(owner.Release) + "(" + HandleName + extra + ")");
         body.Add(HandleName + " = null;");
         body.Add("if (!(" + SuccessCondition(release, status, StatusLocal) + "))");
         body.Add("{");
         body.Add(Indent + Throw(status));
         body.Add("}");
+        if (released.Count > 0)
+        {
+            body.Add(string.Empty);
+            body.AddRange(released);
+        }
+
         var dispose = new List<string>
         {
             "try",
@@ -246,13 +456,26 @@ internal sealed partial class DotNetEmitter(ProjectionAnalysis analysis, Project
     protected override void CallbackParameter(FunctionShape shape, ParamShape item, string local, List<string> visible, List<string> pre, List<string> args, List<string> fixes)
     {
         string delegateName = EmitCallback(shape, item);
-        EmitHandle();
         visible.Add(delegateName + " " + local);
-        pre.Add("using " + HandleTypeName + " " + local + HandleSuffix + " = new(" + local + ");");
+        if (item.Held)
+        {
+            EmitKept();
+            pre.Add("nint " + local + HandleSuffix + " = " + KeptName + ".Hold(" + local + ");");
+        }
+        else
+        {
+            EmitHandle();
+            pre.Add("using " + HandleTypeName + " " + local + HandleSuffix + " = new(" + local + ");");
+        }
+
         args.Add("&" + ApiName + "." + delegateName + TrampolineSuffix);
     }
 
-    protected override string ContextArgument(FunctionShape shape, ParamShape item) => Local(shape, shape.Params[item.Callback]) + HandleSuffix + ".Context";
+    protected override string ContextArgument(FunctionShape shape, ParamShape item)
+    {
+        ParamShape called = shape.Params[item.Callback];
+        return called.Held ? "(void*)" + Local(shape, called) + HandleSuffix : Local(shape, called) + HandleSuffix + ".Context";
+    }
 
     protected override string StructAddress(TypeId pointer, string expression, string local, List<string> fixes)
     {

@@ -281,7 +281,7 @@ internal sealed partial class ZigEmitter
             case ParamRole.Context:
                 ParamShape called = shape.Params[item.Callback];
                 draft.Parameters.Add((Math.Min(item.Index, called.Index), 0, name + ": anytype"));
-                draft.Arguments.Add("@ptrCast(&" + HeldLocal(names[called.Index]) + ")");
+                draft.Arguments.Add(called.Held ? "@ptrCast(@constCast(" + name + "))" : "@ptrCast(&" + HeldLocal(names[called.Index]) + ")");
                 break;
             case ParamRole.Out:
                 Out(shape, item, name, item.Index == folded, draft);
@@ -671,8 +671,13 @@ internal sealed partial class ZigEmitter
         bool stops = item.Stop.Length > 0;
         var types = new List<string> { "@TypeOf(" + context + ")" };
         var parameters = new List<string>();
-        var prelude = new List<string> { "const cd_box: *" + held + " = @ptrCast(@alignCast(cd_context.?));" };
-        var invoked = new List<string> { "cd_box.value" };
+        var prelude = new List<string>
+        {
+            item.Held
+                ? "const cd_box: " + contextType + " = @ptrCast(@alignCast(cd_context.?));"
+                : "const cd_box: *" + held + " = @ptrCast(@alignCast(cd_context.?));",
+        };
+        var invoked = new List<string> { item.Held ? "cd_box" : "cd_box.value" };
         for (int i = 0; i < encoded.Length; i++)
         {
             TypeId type = SigParam.Decode(encoded[i]).Type;
@@ -737,8 +742,12 @@ internal sealed partial class ZigEmitter
         }
 
         draft.Before.Add("const " + contextType + " = @TypeOf(" + context + ");");
-        draft.Before.Add("const " + held + " = struct { value: " + contextType + ", sized: u8 = 0 };");
-        draft.Before.Add("var " + HeldLocal(name) + " = " + held + "{ .value = " + context + " };");
+        if (!item.Held)
+        {
+            draft.Before.Add("const " + held + " = struct { value: " + contextType + ", sized: u8 = 0 };");
+            draft.Before.Add("var " + HeldLocal(name) + " = " + held + "{ .value = " + context + " };");
+        }
+
         draft.Before.Add("const " + trampoline + " = struct {");
         List<string> function = Function("fn call(" + string.Join(", ", parameters) + ") callconv(.c) " + Raw(returned), lines);
         draft.Before.AddRange(function.Select(line => Indent + line));

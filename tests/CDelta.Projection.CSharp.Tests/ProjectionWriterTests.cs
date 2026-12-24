@@ -131,6 +131,16 @@ public sealed class ProjectionWriterTests
         Assert.Contains("skip registry_mixed: ann.typed\n", output.Surface);
     }
 
+    [Fact]
+    public void ACallbackKeptPastTheCallIsAnInterfaceValue()
+    {
+        (ProjectionOutput output, _) = Generate(Fixtures.Kept);
+        Assert.Contains("public void HubOn(IHook hook)", output.Source);
+        Assert.Contains("public static void WatchSet(int slot, IWatch watch)", output.Source);
+        Assert.Contains("HookBridge.RawTable(hook)->invoke", output.Source);
+        Assert.Contains("interface IHook\n  Invoke(int arg0) -> void", output.Surface);
+    }
+
     private static string InterfaceBody(string source, string name)
     {
         int start = source.IndexOf("interface " + name, StringComparison.Ordinal);

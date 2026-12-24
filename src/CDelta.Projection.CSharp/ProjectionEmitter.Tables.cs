@@ -39,19 +39,29 @@ internal partial class ProjectionEmitter
 
         if (Analysis.Tables.Concat(Analysis.ContextTables).Any(table => table.Form == TableForm.Context))
         {
-            var bits = new ProjectionTypeBlock("struct", BitsName) { Surfaced = false };
-            bits.Source.Add(Indent + Access + " unsafe struct " + BitsName);
-            bits.Source.Add(Indent + "{");
-            bits.Source.Add(Indent + Indent + "public void* Self;");
-            bits.Source.Add(Indent + Indent + "public void* Table;");
-            bits.Source.Add(Indent + "}");
-            _blocks.Add(bits);
+            EmitBits();
         }
 
         foreach (TableShape table in Analysis.Tables.Concat(Analysis.ContextTables))
         {
             EmitTable(table);
         }
+    }
+
+    private void EmitBits()
+    {
+        if (!_helpers.Add(BitsName))
+        {
+            return;
+        }
+
+        var bits = new ProjectionTypeBlock("struct", BitsName) { Surfaced = false };
+        bits.Source.Add(Indent + Access + " unsafe struct " + BitsName);
+        bits.Source.Add(Indent + "{");
+        bits.Source.Add(Indent + Indent + "public void* Self;");
+        bits.Source.Add(Indent + Indent + "public void* Table;");
+        bits.Source.Add(Indent + "}");
+        _blocks.Add(bits);
     }
 
     protected virtual void EmitTableFields()

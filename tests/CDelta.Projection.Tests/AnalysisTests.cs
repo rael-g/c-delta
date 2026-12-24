@@ -161,6 +161,19 @@ public sealed class AnalysisTests
     }
 
     [Fact]
+    public void AContextKeptPastTheCallIsHeldWithItsCallback()
+    {
+        ProjectionAnalysis analysis = Fixtures.Kept.Analyze(Fixtures.Kept.Import());
+        Assert.True(Shape(analysis, "kept_hub_on").Params[1].Held);
+        Assert.True(Shape(analysis, "kept_loose").Params[0].Held);
+        ParamShape watch = Shape(analysis, "kept_watch_set").Params[1];
+        Assert.Equal("kept_watch_clear", watch.KeptRelease);
+        Assert.Equal(0, watch.KeptKey);
+        Assert.Contains(new Refusal("kept_unnamed", ProjectionAnalyzer.ReasonContext), analysis.Refusals);
+        Assert.Contains(new Refusal("kept_once", ProjectionAnalyzer.ReasonContext), analysis.Refusals);
+    }
+
+    [Fact]
     public void ATypedVoidPointerIsGenericOverItsValue()
     {
         ProjectionAnalysis analysis = Fixtures.Typed.Analyze(Fixtures.Typed.Import());
@@ -242,7 +255,7 @@ public sealed class AnalysisTests
         Assert.Equal(string.Empty, each.Params[2].Stop);
         Assert.Equal(string.Empty, each.Params[2].Typedef);
         Assert.Contains(new Refusal("visit_text", ProjectionAnalyzer.ReasonRawPointer), analysis.Refusals);
-        Assert.Contains(new Refusal("scan_later", ProjectionAnalyzer.ReasonContext), analysis.Refusals);
+        Assert.True(Shape(analysis, "scan_later").Params.Single(item => item.Role == ParamRole.Callback).Held);
     }
 
     [Fact]

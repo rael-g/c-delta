@@ -32,4 +32,7 @@ public struct ParamShape
     public Int128 TagValue;
     public int Table;
     public bool TypedTable;
+    public bool Held;
+    public string? KeptRelease;
+    public int KeptKey;
 }
