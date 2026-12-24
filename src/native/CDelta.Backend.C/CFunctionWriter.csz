@@ -597,6 +597,11 @@ internal struct CFunctionWriter
                 }
 
                 break;
+            case StatementKind.Intrinsic
+                when module.Strings[_body.Rvalues[statement.Rvalue.Index].Aux]
+                    is IrTyper.AtomicStoreIntrinsic or IrTyper.AtomicFenceIntrinsic:
+                WriteIntrinsic(ref module, _body.Rvalues[statement.Rvalue.Index], "");
+                break;
             case StatementKind.Intrinsic:
                 if (_options.LinkLibC)
                 {
@@ -892,6 +897,34 @@ internal struct CFunctionWriter
         return found;
     }
 
+    private void Atomic(
+        ref Module module,
+        string macro,
+        Rvalue rvalue,
+        ReadOnlySpan<string> arguments,
+        string destination)
+    {
+        State.UsesAtomics = true;
+        TypeId target = IrTyper.OfOperand(
+            ref module, ref _body, _body.Args[rvalue.Args.Start]);
+        var held = new TypeId(module.Types[target.Index].A);
+        var text = new StringBuilder(_allocator);
+        string type = CTypes.Spell(ref module, ref _names, held);
+        text.Append($"{macro}({type}");
+        foreach (string argument in arguments)
+        {
+            text.Append($", {argument}");
+        }
+
+        if (destination.Bytes.Length > 0)
+        {
+            text.Append($", &({destination})");
+        }
+
+        text.Append(");");
+        Emit(text.AsString());
+    }
+
     private void Set(string destination, string value) =>
         Emit(string.Concat(_allocator, destination, " = ", value, ";"));
 
@@ -1096,6 +1129,34 @@ internal struct CFunctionWriter
                     Set(destination, string.Format(_allocator, $"{arguments[0]} == 0"));
                 }
 
+                break;
+            case IrTyper.AtomicLoadIntrinsic:
+                Atomic(ref module, "CD_ATOMIC_LOAD", rvalue, arguments, destination);
+                break;
+            case IrTyper.AtomicExchangeIntrinsic:
+                Atomic(ref module, "CD_ATOMIC_EXCHANGE", rvalue, arguments, destination);
+                break;
+            case IrTyper.AtomicCompareExchangeIntrinsic:
+                Atomic(ref module, "CD_ATOMIC_CAS", rvalue, arguments, destination);
+                break;
+            case IrTyper.AtomicAddIntrinsic:
+                Atomic(ref module, "CD_ATOMIC_ADD", rvalue, arguments, destination);
+                break;
+            case IrTyper.AtomicSubtractIntrinsic:
+                Atomic(ref module, "CD_ATOMIC_SUB", rvalue, arguments, destination);
+                break;
+            case IrTyper.AtomicAndIntrinsic:
+                Atomic(ref module, "CD_ATOMIC_AND", rvalue, arguments, destination);
+                break;
+            case IrTyper.AtomicOrIntrinsic:
+                Atomic(ref module, "CD_ATOMIC_OR", rvalue, arguments, destination);
+                break;
+            case IrTyper.AtomicStoreIntrinsic:
+                Atomic(ref module, "CD_ATOMIC_STORE", rvalue, arguments, "");
+                break;
+            case IrTyper.AtomicFenceIntrinsic:
+                State.UsesAtomics = true;
+                Emit("CD_ATOMIC_FENCE();");
                 break;
             case IrTyper.Utf8NextIntrinsic:
                 State.UsesUtf8Next = true;

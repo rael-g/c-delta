@@ -86,6 +86,11 @@ internal static partial class CHeaderWriter
             WriteEnum(module, names, id, text);
         }
 
+        foreach (OpaqueId id in IrPrinter.OrderedOpaques(module).Where(id => needed.Opaques.Contains(id.Index)))
+        {
+            text.Append(CTypes.ForwardDeclaration(names.Opaque(id))).Append('\n');
+        }
+
         WriteStructs(
             module,
             names,
@@ -201,10 +206,24 @@ internal static partial class CHeaderWriter
             text.Append("typedef struct ").Append(names.Struct(id)).Append(' ').Append(names.Struct(id)).Append(";\n");
         }
 
+        var declared = new HashSet<string>();
+        foreach (StructId id in order)
+        {
+            StructDecl declaration = module.Structs[id.Index];
+            for (int i = 0; i < declaration.Fields.Count; i++)
+            {
+                TypeId field = module.Fields[declaration.Fields.Start + i].Type;
+                if (IsFunctionPointer(module, field))
+                {
+                    CTypes.DeclareSignatureAggregates(module, names, field, declared, text);
+                }
+            }
+        }
+
         text.Append('\n');
         List<(int ArrayType, int Struct)> typeOrder = [.. writer.TypeOrder(order)
             .Where(entry => entry.ArrayType >= 0 ? needed.Types.Contains(entry.ArrayType) : needed.Structs.Contains(entry.Struct))];
-        text.Append(writer.Definitions(typeOrder, guardOf));
+        text.Append(writer.Definitions(typeOrder, guardOf, declared));
         foreach (StructId id in exported)
         {
             text.Append("_Static_assert(sizeof(").Append(names.Struct(id)).Append(") == ").Append(module.Structs[id.Index].Size)
@@ -212,6 +231,12 @@ internal static partial class CHeaderWriter
         }
 
         text.Append('\n');
+    }
+
+    private static bool IsFunctionPointer(Module module, TypeId type)
+    {
+        TypeNode node = module.Types[type.Index];
+        return node.Kind == TypeKind.Fn || node.Kind == TypeKind.Ptr && IsFunctionPointer(module, new TypeId(node.A));
     }
 
     public static string Guarded(string guard, string declarations) =>
@@ -262,7 +287,11 @@ internal static partial class CHeaderWriter
                 needed.Import(module, module.Enums[node.A].Origin);
                 break;
             case TypeKind.Opaque:
-                needed.Import(module, module.Opaques[node.A].Origin);
+                if (!needed.Import(module, module.Opaques[node.A].Origin))
+                {
+                    needed.Opaques.Add(node.A);
+                }
+
                 break;
             case TypeKind.Ptr:
                 Reach(module, new TypeId(node.A), needed);
@@ -306,14 +335,15 @@ internal static partial class CHeaderWriter
         return Declare(module, names, function.Return, names.Function(id) + "(" + list + ")");
     }
 
-    private static string Declare(Module module, CNames names, TypeId type, string inner)
+    public static string Declare(Module module, CNames names, TypeId type, string inner)
     {
         TypeNode node = module.Types[type.Index];
         switch (node.Kind)
         {
-            case TypeKind.Ptr when module.Types[node.A].Kind == TypeKind.Fn:
+            case TypeKind.Ptr when IsFunctionPointer(module, type):
                 string qualifiers = (node.Flags.HasFlag(TypeFlags.Const) ? " const" : string.Empty) + (node.Flags.HasFlag(TypeFlags.Volatile) ? " volatile" : string.Empty);
-                return Declare(module, names, new TypeId(node.A), "*" + qualifiers.TrimStart() + inner);
+                string separator = qualifiers.Length > 0 && inner.Length > 0 ? " " : string.Empty;
+                return Declare(module, names, new TypeId(node.A), "*" + qualifiers.TrimStart() + separator + inner);
             case TypeKind.Fn:
                 SigNode sig = module.Sigs[node.A];
                 var parameters = new List<string>();
@@ -339,6 +369,8 @@ internal static partial class CHeaderWriter
         public HashSet<int> Enums { get; } = [];
 
         public HashSet<int> Imports { get; } = [];
+
+        public HashSet<int> Opaques { get; } = [];
 
         public bool Import(Module module, Origin origin)
         {

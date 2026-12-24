@@ -43,6 +43,8 @@ ok DeviceTests.ReturnsAndMatchers
 ok DeviceTests.SequenceRepeatsItsLastValue
 ok ImportedTableTests.ImportedTableIsSubstituted
 ok NestedTests.NestedSubstituteWorks
+ok OpaqueTests.OpaquePointersPassThroughATable
+ok OpaqueTests.OpaquePointersPassThroughAnInterface
 ok TableTests.ApiWithoutInitPanics
 ok TableTests.ContextIsTheSubstitute
 ok TableTests.ExhaustedPoolPanics
@@ -50,7 +52,7 @@ ok TableTests.SlotsWithAWayBackNeedNoInit
 ok TableTests.SlotsWithoutAWayBackUseThePool
 ok TableTests.TwoLiveSubstitutesShareThePool
 ok TableTests.WayBackSlotsOfAMixedTableWork
-19 passed, 0 failed
+21 passed, 0 failed
 END
 
 project times <<'SOURCE'

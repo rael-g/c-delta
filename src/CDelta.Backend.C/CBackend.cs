@@ -179,6 +179,20 @@ public static class CBackend
             text.Append('\n').Append(structs.ForwardDeclarations(structOrder));
         }
 
+        var opaques = new StringBuilder();
+        foreach (OpaqueId id in IrPrinter.OrderedOpaques(module))
+        {
+            if (!CNames.IsImported(module, module.Opaques[id.Index].Origin))
+            {
+                opaques.Append(CTypes.ForwardDeclaration(names.Opaque(id)));
+            }
+        }
+
+        if (opaques.Length > 0)
+        {
+            text.Append('\n').Append(opaques);
+        }
+
         var enums = new StringBuilder();
         foreach (EnumId id in IrPrinter.OrderedEnums(module))
         {
@@ -241,7 +255,7 @@ public static class CBackend
             TypeNode node = module.Types[i];
             if (node.Kind == TypeKind.Slice && !IrTypes.ContainsComptimeOnly(module, new TypeId(i)) && emitted.Add(CTypes.SliceName(module, names, node)))
             {
-                if (IsNamedAggregate(module, new TypeId(node.A)))
+                if (CTypes.IsNamedAggregate(module, new TypeId(node.A)))
                 {
                     string element = CTypes.Spell(module, names, new TypeId(node.A));
                     if (declaredElements.Add(element))
@@ -259,13 +273,24 @@ public static class CBackend
             text.Append('\n').Append(slices);
         }
 
+        var signatureElements = new StringBuilder();
         var functionPointers = new StringBuilder();
         for (int i = 0; i < module.Types.Count; i++)
         {
+            if (module.Types[i].Kind == TypeKind.Fn && !IrTypes.ContainsComptimeOnly(module, new TypeId(i)))
+            {
+                CTypes.DeclareSignatureAggregates(module, names, new TypeId(i), declaredElements, signatureElements);
+            }
+
             if (module.Types[i].Kind == TypeKind.Fn)
             {
                 functionPointers.Append(CTypes.FunctionPointerDefinition(module, names, new TypeId(i)));
             }
+        }
+
+        if (signatureElements.Length > 0)
+        {
+            text.Append('\n').Append(signatureElements);
         }
 
         if (functionPointers.Length > 0)
@@ -276,6 +301,11 @@ public static class CBackend
         if (state.UsesTextEql)
         {
             text.Append('\n').Append(CPrelude.TextEql);
+        }
+
+        if (state.UsesAtomics)
+        {
+            text.Append('\n').Append(CPrelude.Atomics);
         }
 
         if (state.UsesUtf8Next)
@@ -348,13 +378,6 @@ public static class CBackend
         IrParseResult parsed = IrParser.Parse(IrPrinter.Print(module), _ => module.Target);
         return parsed.Module
             ?? throw new InvalidOperationException("the IR does not read back, line " + parsed.Line + ": " + parsed.Error);
-    }
-
-    private static bool IsNamedAggregate(Module module, TypeId type)
-    {
-        TypeNode node = module.Types[type.Index];
-        return node.Kind is TypeKind.Array or TypeKind.Optional
-            || node.Kind == TypeKind.Result && module.Types[node.A].Kind != TypeKind.Void;
     }
 
     private static string FunctionTable(Module module, CNames names, List<FunctionId> order, CEmitState state)

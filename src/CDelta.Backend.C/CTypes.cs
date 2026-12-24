@@ -40,8 +40,7 @@ internal static class CTypes
             case TypeKind.Enum:
                 return names.Enum(new EnumId(node.A));
             case TypeKind.Opaque:
-                OpaqueDecl opaque = module.Opaques[node.A];
-                return module.Text(opaque.Origin.CName);
+                return names.Opaque(new OpaqueId(node.A));
             default:
                 return Primitive(node.Kind);
         }
@@ -59,6 +58,39 @@ internal static class CTypes
 
     public static string ArrayDefinition(Module module, CNames names, TypeNode node, bool declared) =>
         Aggregate(Spell(module, names, new TypeId(node.A)) + " e[" + node.B + "];", ArrayName(module, names, node), declared);
+
+    public static bool IsNamedAggregate(Module module, TypeId type)
+    {
+        TypeNode node = module.Types[type.Index];
+        return node.Kind is TypeKind.Array or TypeKind.Optional
+            || node.Kind == TypeKind.Result && module.Types[node.A].Kind != TypeKind.Void;
+    }
+
+    public static void DeclareSignatureAggregates(Module module, CNames names, TypeId type, HashSet<string> declared, System.Text.StringBuilder text)
+    {
+        TypeNode node = module.Types[type.Index];
+        if (node.Kind == TypeKind.Ptr)
+        {
+            DeclareSignatureAggregates(module, names, new TypeId(node.A), declared, text);
+        }
+        else if (node.Kind == TypeKind.Fn)
+        {
+            SigNode sig = module.Sigs[node.A];
+            DeclareSignatureAggregates(module, names, sig.Return, declared, text);
+            foreach (int item in module.TypeLists[sig.Params.Index])
+            {
+                DeclareSignatureAggregates(module, names, SigParam.Decode(item).Type, declared, text);
+            }
+        }
+        else if (IsNamedAggregate(module, type))
+        {
+            string name = Spell(module, names, type);
+            if (declared.Add(name))
+            {
+                text.Append(ForwardDeclaration(name));
+            }
+        }
+    }
 
     public static string ForwardDeclaration(string name) => "typedef struct " + name + " " + name + ";\n";
 

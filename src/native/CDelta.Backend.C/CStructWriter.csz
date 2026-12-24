@@ -151,7 +151,9 @@ internal static class CStructWriter
             {
                 var id = new StructId(entry.Struct);
                 string definition = string.Concat(
-                    module.Allocator, Definition(ref module, ref names, id), "\n");
+                    module.Allocator,
+                    Definition(ref module, ref names, id, guarded),
+                    "\n");
                 string? guard = guarded
                     ? CHeaderWriter.DependencyGuard(
                         ref module,
@@ -362,7 +364,11 @@ internal static class CStructWriter
     }
 
     private static string FieldText(
-        ref Module module, ref CNames names, FieldDecl field, string name)
+        ref Module module,
+        ref CNames names,
+        FieldDecl field,
+        string name,
+        bool spelledInFull)
     {
         IAllocator allocator = module.Allocator;
         var text = new StringBuilder(allocator);
@@ -372,8 +378,15 @@ internal static class CStructWriter
             text.Append($"_Alignas({field.Align}) ");
         }
 
-        string type = CTypes.Spell(ref module, ref names, field.Type);
-        text.Append($"{type} {name}");
+        if (spelledInFull)
+        {
+            text.Append(CHeaderWriter.Declare(ref module, ref names, field.Type, name));
+        }
+        else
+        {
+            string type = CTypes.Spell(ref module, ref names, field.Type);
+            text.Append($"{type} {name}");
+        }
         if (field.BitWidth != FieldDecl.NoBits)
         {
             text.Append($" : {field.BitWidth}");
@@ -382,7 +395,8 @@ internal static class CStructWriter
         return text.AsString();
     }
 
-    private static string Definition(ref Module module, ref CNames names, StructId id)
+    private static string Definition(
+        ref Module module, ref CNames names, StructId id, bool spelledInFull)
     {
         IAllocator allocator = module.Allocator;
         StructDecl declaration = module.Structs[id.Index];
@@ -423,7 +437,8 @@ internal static class CStructWriter
                     body.Append($"uint8_t {PaddingPrefix}{i}[{field.Offset}]; ");
                 }
 
-                body.Append(FieldText(ref module, ref names, field, fieldNames[i]));
+                body.Append(FieldText(
+                    ref module, ref names, field, fieldNames[i], spelledInFull));
                 body.Append("; };\n");
             }
 
@@ -437,8 +452,8 @@ internal static class CStructWriter
             {
                 FieldDecl field = module.Fields[declaration.Fields.Start + position.Index];
                 body.Append(inner);
-                body.Append(
-                    FieldText(ref module, ref names, field, fieldNames[position.Index]));
+                body.Append(FieldText(
+                    ref module, ref names, field, fieldNames[position.Index], spelledInFull));
                 body.Append(";\n");
             }
         }

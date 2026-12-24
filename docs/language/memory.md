@@ -173,6 +173,7 @@ Threads come from the std (`Std.Threading`, over the OS API), and tasks, channel
 model from [concurrency.md](concurrency.md). Shared memory follows the C11 memory model.
 
 - `volatile` fields keep their C# meaning and map to C `volatile`.
-- `Interlocked` and `Volatile` (corelib, the C# names) map to C11 `<stdatomic.h>` operations with
-  sequentially consistent ordering. `Std.Atomic<T>` adds explicit orderings.
+- `Interlocked` and `Volatile` (corelib, the C# names) are sequentially consistent operations of
+  the C11 memory model, written with the compiler's atomic builtins
+  ([../compiler/backend-c.md](../compiler/backend-c.md)), never `<stdatomic.h>`. `Std.Atomic<T>` adds explicit orderings.
 - `[ThreadStatic]` maps to `_Thread_local`.

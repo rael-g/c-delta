@@ -1,0 +1,60 @@
+struct Meters
+{
+    public int Value;
+
+    public static explicit operator long(Meters meters) => meters.Value;
+}
+
+enum Color : byte
+{
+    Red = 1,
+    Blue = 2,
+}
+
+static class Program
+{
+    private static int s_reads;
+
+    static int? Read(int? value)
+    {
+        s_reads++;
+        return value;
+    }
+
+    static int Main()
+    {
+        int? a = 3;
+        long? b = a;
+        if (b != 3L) return 1;
+        a = null;
+        b = a;
+        if (b.HasValue) return 2;
+
+        long? big = 0x1_0000_0005L;
+        int? cut = unchecked((int?)big);
+        if (cut != 5) return 3;
+        big = null;
+        if (((int?)big).HasValue) return 4;
+
+        float? f = Read(7);
+        double? d = f;
+        if (s_reads != 1 || d != 7.0) return 5;
+
+        Color? color = Color.Blue;
+        int? code = (int?)color;
+        if (code != 2 || (Color?)code != Color.Blue) return 6;
+
+        int? small = 4;
+        long? wide = 10L;
+        if (small + wide != 14L) return 7;
+
+        Meters? meters = new Meters { Value = 9 };
+        long? length = (long?)meters;
+        if (length != 9L) return 8;
+        meters = null;
+        length = (long?)meters;
+        if (length.HasValue) return 9;
+
+        return 0;
+    }
+}

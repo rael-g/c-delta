@@ -514,6 +514,9 @@ internal sealed partial class CFunctionWriter(
                 }
 
                 break;
+            case StatementKind.Intrinsic when module.Strings[_body.Rvalues[statement.Rvalue.Index].Aux] is IrTyper.AtomicStoreIntrinsic or IrTyper.AtomicFenceIntrinsic:
+                WriteIntrinsic(_body.Rvalues[statement.Rvalue.Index], string.Empty);
+                break;
             case StatementKind.Intrinsic:
                 if (options.LinkLibC)
                 {
@@ -826,6 +829,34 @@ internal sealed partial class CFunctionWriter(
                     _ => arguments[0] + " == 0;",
                 }));
                 break;
+            case IrTyper.AtomicLoadIntrinsic:
+                Atomic("CD_ATOMIC_LOAD", rvalue, arguments[0] + ", &(" + destination + ")");
+                break;
+            case IrTyper.AtomicStoreIntrinsic:
+                Atomic("CD_ATOMIC_STORE", rvalue, string.Join(", ", arguments));
+                break;
+            case IrTyper.AtomicExchangeIntrinsic:
+                Atomic("CD_ATOMIC_EXCHANGE", rvalue, string.Join(", ", arguments) + ", &(" + destination + ")");
+                break;
+            case IrTyper.AtomicCompareExchangeIntrinsic:
+                Atomic("CD_ATOMIC_CAS", rvalue, string.Join(", ", arguments) + ", &(" + destination + ")");
+                break;
+            case IrTyper.AtomicAddIntrinsic:
+                Atomic("CD_ATOMIC_ADD", rvalue, string.Join(", ", arguments) + ", &(" + destination + ")");
+                break;
+            case IrTyper.AtomicSubtractIntrinsic:
+                Atomic("CD_ATOMIC_SUB", rvalue, string.Join(", ", arguments) + ", &(" + destination + ")");
+                break;
+            case IrTyper.AtomicAndIntrinsic:
+                Atomic("CD_ATOMIC_AND", rvalue, string.Join(", ", arguments) + ", &(" + destination + ")");
+                break;
+            case IrTyper.AtomicOrIntrinsic:
+                Atomic("CD_ATOMIC_OR", rvalue, string.Join(", ", arguments) + ", &(" + destination + ")");
+                break;
+            case IrTyper.AtomicFenceIntrinsic:
+                state.UsesAtomics = true;
+                Statement("CD_ATOMIC_FENCE();");
+                break;
             case IrTyper.Utf8NextIntrinsic:
                 state.UsesUtf8Next = true;
                 Statement(destination + " = cd_utf8_next(" + arguments[0] + ", " + arguments[1] + ");");
@@ -833,6 +864,14 @@ internal sealed partial class CFunctionWriter(
             default:
                 throw new NotSupportedException("the intrinsic " + module.Strings[rvalue.Aux] + " is not supported at this stage");
         }
+    }
+
+    private void Atomic(string macro, Rvalue rvalue, string arguments)
+    {
+        state.UsesAtomics = true;
+        TypeId target = IrTyper.OfOperand(module, _body, _body.Args[rvalue.Args.Start]);
+        var held = new TypeId(module.Types[target.Index].A);
+        Statement(macro + "(" + CTypes.Spell(module, names, held) + ", " + arguments + ");");
     }
 
     private bool IsVoidResult(TypeId result) => module.Types[module.Types[result.Index].A].Kind == TypeKind.Void;

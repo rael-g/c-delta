@@ -239,6 +239,20 @@ public static class CBackend
                 ref module, ref names, structOrder.AsSpan()));
         }
 
+        var opaques = new StringBuilder(allocator);
+        foreach (OpaqueId id in IrPrinter.OrderedOpaques(ref module).AsSpan())
+        {
+            if (!CNames.IsImported(ref module, module.Opaques[id.Index].Origin))
+            {
+                opaques.Append(CTypes.ForwardDeclaration(allocator, names.Opaque(id)));
+            }
+        }
+
+        if (opaques.Length() > 0)
+        {
+            AppendBlock(ref text, opaques.AsString());
+        }
+
         var enums = new StringBuilder(allocator);
         foreach (EnumId id in IrPrinter.OrderedEnums(ref module).AsSpan())
         {
@@ -305,7 +319,7 @@ public static class CBackend
                 && !IrTypes.ContainsComptimeOnly(ref module, new TypeId(i))
                 && emitted.Add(CTypes.SliceName(ref module, ref names, node)))
             {
-                if (IsNamedAggregate(ref module, new TypeId(node.A)))
+                if (CTypes.IsNamedAggregate(ref module, new TypeId(node.A)))
                 {
                     string element =
                         CTypes.Spell(ref module, ref names, new TypeId(node.A));
@@ -324,14 +338,31 @@ public static class CBackend
             AppendBlock(ref text, slices.AsString());
         }
 
+        var signatureElements = new StringBuilder(allocator);
         var functionPointers = new StringBuilder(allocator);
         for (int i = 0; i < module.Types.Count(); i++)
         {
+            if (module.Types[i].Kind == TypeKind.Fn
+                && !IrTypes.ContainsComptimeOnly(ref module, new TypeId(i)))
+            {
+                CTypes.DeclareSignatureAggregates(
+                    ref module,
+                    ref names,
+                    new TypeId(i),
+                    ref declaredElements,
+                    ref signatureElements);
+            }
+
             if (module.Types[i].Kind == TypeKind.Fn)
             {
                 functionPointers.Append(CTypes.FunctionPointerDefinition(
                     ref module, ref names, new TypeId(i)));
             }
+        }
+
+        if (signatureElements.Length() > 0)
+        {
+            AppendBlock(ref text, signatureElements.AsString());
         }
 
         if (functionPointers.Length() > 0)
@@ -342,6 +373,11 @@ public static class CBackend
         if (state.UsesTextEql)
         {
             AppendBlock(ref text, CPrelude.TextEql);
+        }
+
+        if (state.UsesAtomics)
+        {
+            AppendBlock(ref text, CPrelude.Atomics);
         }
 
         if (state.UsesUtf8Next)
@@ -506,14 +542,6 @@ public static class CBackend
         }
 
         return false;
-    }
-
-    private static bool IsNamedAggregate(ref Module module, TypeId type)
-    {
-        TypeNode node = module.Types[type.Index];
-        return node.Kind is TypeKind.Array or TypeKind.Optional
-            || (node.Kind == TypeKind.Result
-                && module.Types[node.A].Kind != TypeKind.Void);
     }
 
     private static string FunctionTable(

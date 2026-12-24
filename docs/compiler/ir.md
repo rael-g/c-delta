@@ -427,6 +427,12 @@ bodies, and a `return`. Each backend and the interpreter therefore never deal wi
 | `embed(path)` | `slice<u8> const` over an internal global holding the file's bytes |
 | `compile.error(message)`, `compile.error(message, location)` | `void`, a statement; `location` is a `struct SourceLocation` |
 
+- `Interlocked` and `Volatile` lower to intrinsics over the address of the value, all sequentially
+  consistent: `atomic.load(p)`, `atomic.store(p, v)`, `atomic.exchange(p, v)`,
+  `atomic.cas(p, comparand, v)`, `atomic.add(p, v)`, `atomic.sub(p, v)`, `atomic.and(p, v)`,
+  `atomic.or(p, v)` and `atomic.fence()`. `add` and `sub` give the new value, `exchange`, `cas`,
+  `and` and `or` the value before, as `Interlocked` gives them; the interpreter refuses them
+  (`CD4010`).
 - A type is comptime-only when it is `comptime.type` or `comptime.typeinfo`, or contains one.
 - The `Location` of a declaration, a field or a method is its `Span`, as a `SourceLocation` whose
   `Path` is the display path of its source file, and is empty for a declaration with no span.

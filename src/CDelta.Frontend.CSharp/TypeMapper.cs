@@ -72,16 +72,27 @@ internal sealed partial class TypeMapper(ModuleBuilder builder, Func<Location, S
                 ?? throw new UnsupportedConstructException("the type " + CSharpFrontend.CNameOf(type) + " is not in the declarations read from its headers", location);
             TypeId copiedType = builder.OpaqueType(copied);
             _opaques[type] = copiedType;
+            Scope(copied, type);
             return copiedType;
         }
 
-        TypeId id = builder.OpaqueType(builder.DeclareOpaque(
+        OpaqueId declared = builder.DeclareOpaque(
             KeyFor(type),
             type.ToDisplayString(_nameFormat),
             spanOf(location),
-            OriginOf(type)));
+            OriginOf(type));
+        TypeId id = builder.OpaqueType(declared);
         _opaques[type] = id;
+        Scope(declared, type);
         return id;
+    }
+
+    private void Scope(OpaqueId id, INamedTypeSymbol type)
+    {
+        Module module = builder.Module;
+        module.Opaques[id.Index] = module.Opaques[id.Index] with { Namespace = NamespaceOf(type) };
+        TypeId? declaring = DeclaringOf(type, false);
+        module.Opaques[id.Index] = module.Opaques[id.Index] with { Declaring = declaring };
     }
 
     private static bool IsReflectionStruct(INamedTypeSymbol type) =>

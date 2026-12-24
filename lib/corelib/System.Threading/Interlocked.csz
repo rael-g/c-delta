@@ -1,0 +1,146 @@
+namespace System.Threading;
+
+/// <summary>Atomic read and write operations, sequentially consistent.</summary>
+public static class Interlocked
+{
+    /// <summary>Adds <c>value</c> to <c>location1</c> and returns the sum, wrapping on overflow.</summary>
+    public static int Add(ref int location1, int value) => throw null;
+
+    /// <summary>Adds <c>value</c> to <c>location1</c> and returns the sum, wrapping on overflow.</summary>
+    public static uint Add(ref uint location1, uint value) => throw null;
+
+    /// <summary>Adds <c>value</c> to <c>location1</c> and returns the sum, wrapping on overflow.</summary>
+    public static long Add(ref long location1, long value) => throw null;
+
+    /// <summary>Adds <c>value</c> to <c>location1</c> and returns the sum, wrapping on overflow.</summary>
+    public static ulong Add(ref ulong location1, ulong value) => throw null;
+
+    /// <summary>Adds one to <c>location</c> and returns the result, wrapping on overflow.</summary>
+    public static int Increment(ref int location) => throw null;
+
+    /// <summary>Adds one to <c>location</c> and returns the result, wrapping on overflow.</summary>
+    public static uint Increment(ref uint location) => throw null;
+
+    /// <summary>Adds one to <c>location</c> and returns the result, wrapping on overflow.</summary>
+    public static long Increment(ref long location) => throw null;
+
+    /// <summary>Adds one to <c>location</c> and returns the result, wrapping on overflow.</summary>
+    public static ulong Increment(ref ulong location) => throw null;
+
+    /// <summary>Subtracts one from <c>location</c> and returns the result, wrapping on overflow.</summary>
+    public static int Decrement(ref int location) => throw null;
+
+    /// <summary>Subtracts one from <c>location</c> and returns the result, wrapping on overflow.</summary>
+    public static uint Decrement(ref uint location) => throw null;
+
+    /// <summary>Subtracts one from <c>location</c> and returns the result, wrapping on overflow.</summary>
+    public static long Decrement(ref long location) => throw null;
+
+    /// <summary>Subtracts one from <c>location</c> and returns the result, wrapping on overflow.</summary>
+    public static ulong Decrement(ref ulong location) => throw null;
+
+    /// <summary>Stores the bitwise and of <c>location1</c> and <c>value</c> and returns the previous value.</summary>
+    public static int And(ref int location1, int value) => throw null;
+
+    /// <summary>Stores the bitwise and of <c>location1</c> and <c>value</c> and returns the previous value.</summary>
+    public static uint And(ref uint location1, uint value) => throw null;
+
+    /// <summary>Stores the bitwise and of <c>location1</c> and <c>value</c> and returns the previous value.</summary>
+    public static long And(ref long location1, long value) => throw null;
+
+    /// <summary>Stores the bitwise and of <c>location1</c> and <c>value</c> and returns the previous value.</summary>
+    public static ulong And(ref ulong location1, ulong value) => throw null;
+
+    /// <summary>Stores the bitwise or of <c>location1</c> and <c>value</c> and returns the previous value.</summary>
+    public static int Or(ref int location1, int value) => throw null;
+
+    /// <summary>Stores the bitwise or of <c>location1</c> and <c>value</c> and returns the previous value.</summary>
+    public static uint Or(ref uint location1, uint value) => throw null;
+
+    /// <summary>Stores the bitwise or of <c>location1</c> and <c>value</c> and returns the previous value.</summary>
+    public static long Or(ref long location1, long value) => throw null;
+
+    /// <summary>Stores the bitwise or of <c>location1</c> and <c>value</c> and returns the previous value.</summary>
+    public static ulong Or(ref ulong location1, ulong value) => throw null;
+
+    /// <summary>Stores <c>value</c> in <c>location1</c> and returns the previous value.</summary>
+    public static sbyte Exchange(ref sbyte location1, sbyte value) => throw null;
+
+    /// <summary>Stores <c>value</c> in <c>location1</c> and returns the previous value.</summary>
+    public static byte Exchange(ref byte location1, byte value) => throw null;
+
+    /// <summary>Stores <c>value</c> in <c>location1</c> and returns the previous value.</summary>
+    public static short Exchange(ref short location1, short value) => throw null;
+
+    /// <summary>Stores <c>value</c> in <c>location1</c> and returns the previous value.</summary>
+    public static ushort Exchange(ref ushort location1, ushort value) => throw null;
+
+    /// <summary>Stores <c>value</c> in <c>location1</c> and returns the previous value.</summary>
+    public static int Exchange(ref int location1, int value) => throw null;
+
+    /// <summary>Stores <c>value</c> in <c>location1</c> and returns the previous value.</summary>
+    public static uint Exchange(ref uint location1, uint value) => throw null;
+
+    /// <summary>Stores <c>value</c> in <c>location1</c> and returns the previous value.</summary>
+    public static long Exchange(ref long location1, long value) => throw null;
+
+    /// <summary>Stores <c>value</c> in <c>location1</c> and returns the previous value.</summary>
+    public static ulong Exchange(ref ulong location1, ulong value) => throw null;
+
+    /// <summary>Stores <c>value</c> in <c>location1</c> and returns the previous value.</summary>
+    public static nint Exchange(ref nint location1, nint value) => throw null;
+
+    /// <summary>Stores <c>value</c> in <c>location1</c> and returns the previous value.</summary>
+    public static nuint Exchange(ref nuint location1, nuint value) => throw null;
+
+    /// <summary>Stores <c>value</c> in <c>location1</c> and returns the previous value.</summary>
+    public static float Exchange(ref float location1, float value) => throw null;
+
+    /// <summary>Stores <c>value</c> in <c>location1</c> and returns the previous value.</summary>
+    public static double Exchange(ref double location1, double value) => throw null;
+
+    /// <summary>Stores <c>value</c> in <c>location1</c> when it holds the bits of <c>comparand</c>, and returns the previous value.</summary>
+    public static sbyte CompareExchange(ref sbyte location1, sbyte value, sbyte comparand) => throw null;
+
+    /// <summary>Stores <c>value</c> in <c>location1</c> when it holds the bits of <c>comparand</c>, and returns the previous value.</summary>
+    public static byte CompareExchange(ref byte location1, byte value, byte comparand) => throw null;
+
+    /// <summary>Stores <c>value</c> in <c>location1</c> when it holds the bits of <c>comparand</c>, and returns the previous value.</summary>
+    public static short CompareExchange(ref short location1, short value, short comparand) => throw null;
+
+    /// <summary>Stores <c>value</c> in <c>location1</c> when it holds the bits of <c>comparand</c>, and returns the previous value.</summary>
+    public static ushort CompareExchange(ref ushort location1, ushort value, ushort comparand) => throw null;
+
+    /// <summary>Stores <c>value</c> in <c>location1</c> when it holds the bits of <c>comparand</c>, and returns the previous value.</summary>
+    public static int CompareExchange(ref int location1, int value, int comparand) => throw null;
+
+    /// <summary>Stores <c>value</c> in <c>location1</c> when it holds the bits of <c>comparand</c>, and returns the previous value.</summary>
+    public static uint CompareExchange(ref uint location1, uint value, uint comparand) => throw null;
+
+    /// <summary>Stores <c>value</c> in <c>location1</c> when it holds the bits of <c>comparand</c>, and returns the previous value.</summary>
+    public static long CompareExchange(ref long location1, long value, long comparand) => throw null;
+
+    /// <summary>Stores <c>value</c> in <c>location1</c> when it holds the bits of <c>comparand</c>, and returns the previous value.</summary>
+    public static ulong CompareExchange(ref ulong location1, ulong value, ulong comparand) => throw null;
+
+    /// <summary>Stores <c>value</c> in <c>location1</c> when it holds the bits of <c>comparand</c>, and returns the previous value.</summary>
+    public static nint CompareExchange(ref nint location1, nint value, nint comparand) => throw null;
+
+    /// <summary>Stores <c>value</c> in <c>location1</c> when it holds the bits of <c>comparand</c>, and returns the previous value.</summary>
+    public static nuint CompareExchange(ref nuint location1, nuint value, nuint comparand) => throw null;
+
+    /// <summary>Stores <c>value</c> in <c>location1</c> when it holds the bits of <c>comparand</c>, and returns the previous value.</summary>
+    public static float CompareExchange(ref float location1, float value, float comparand) => throw null;
+
+    /// <summary>Stores <c>value</c> in <c>location1</c> when it holds the bits of <c>comparand</c>, and returns the previous value.</summary>
+    public static double CompareExchange(ref double location1, double value, double comparand) => throw null;
+
+    /// <summary>Reads <c>location</c>.</summary>
+    public static long Read(ref readonly long location) => throw null;
+
+    /// <summary>Reads <c>location</c>.</summary>
+    public static ulong Read(ref readonly ulong location) => throw null;
+
+    /// <summary>Orders every memory access before this call before every one after it.</summary>
+    public static void MemoryBarrier() => throw null;
+}

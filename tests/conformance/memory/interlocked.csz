@@ -1,0 +1,71 @@
+using System.Threading;
+
+static class Program
+{
+    private static int s_counter;
+    private static long s_wide;
+
+    static int Main()
+    {
+        int i = 10;
+        if (Interlocked.Increment(ref i) != 11 || i != 11) return 1;
+        if (Interlocked.Decrement(ref i) != 10 || i != 10) return 2;
+        if (Interlocked.Add(ref i, -3) != 7 || i != 7) return 3;
+        if (Interlocked.Exchange(ref i, 20) != 7 || i != 20) return 4;
+        if (Interlocked.CompareExchange(ref i, 30, 19) != 20 || i != 20) return 5;
+        if (Interlocked.CompareExchange(ref i, 30, 20) != 20 || i != 30) return 6;
+        if (Interlocked.And(ref i, 6) != 30 || i != 6) return 7;
+        if (Interlocked.Or(ref i, 9) != 6 || i != 15) return 8;
+
+        int top = int.MaxValue;
+        if (Interlocked.Increment(ref top) != int.MinValue) return 9;
+        if (Interlocked.Decrement(ref top) != int.MaxValue) return 10;
+
+        uint u = 0;
+        if (Interlocked.Decrement(ref u) != uint.MaxValue) return 11;
+        if (Interlocked.Increment(ref u) != 0 || Interlocked.Add(ref u, 5) != 5) return 12;
+
+        long l = 1L << 40;
+        if (Interlocked.Increment(ref l) != (1L << 40) + 1) return 13;
+        if (Interlocked.Read(in l) != (1L << 40) + 1) return 14;
+        if (Interlocked.Exchange(ref l, -1) != (1L << 40) + 1 || l != -1) return 15;
+        if (Interlocked.CompareExchange(ref l, 2, -1) != -1 || l != 2) return 16;
+
+        ulong w = ulong.MaxValue;
+        if (Interlocked.Add(ref w, 2) != 1 || Interlocked.Or(ref w, 4) != 1 || Interlocked.And(ref w, 4) != 5) return 17;
+        if (Interlocked.Read(in w) != 4) return 18;
+
+        nint n = 3;
+        if (Interlocked.Exchange(ref n, 4) != 3 || Interlocked.CompareExchange(ref n, 5, 4) != 4 || n != 5) return 19;
+        nuint m = 3;
+        if (Interlocked.Exchange(ref m, 4) != 3 || Interlocked.CompareExchange(ref m, 5, 4) != 4 || m != 5) return 20;
+
+        byte b = 200;
+        if (Interlocked.Exchange(ref b, 250) != 200 || Interlocked.CompareExchange(ref b, 1, 250) != 250 || b != 1) return 21;
+        sbyte sb = -5;
+        if (Interlocked.Exchange(ref sb, -6) != -5 || Interlocked.CompareExchange(ref sb, 7, -6) != -6 || sb != 7) return 22;
+        short s = -500;
+        if (Interlocked.Exchange(ref s, 600) != -500 || Interlocked.CompareExchange(ref s, 1, 600) != 600 || s != 1) return 23;
+        ushort us = 60000;
+        if (Interlocked.Exchange(ref us, 7) != 60000 || Interlocked.CompareExchange(ref us, 8, 7) != 7 || us != 8) return 24;
+
+        float f = 1.5f;
+        if (Interlocked.Exchange(ref f, 2.5f) != 1.5f || Interlocked.CompareExchange(ref f, 3.5f, 2.5f) != 2.5f || f != 3.5f) return 25;
+        double d = 0.0;
+        if (Interlocked.CompareExchange(ref d, 1.0, -0.0) != 0.0 || d != 0.0) return 26;
+        if (Interlocked.Exchange(ref d, 4.5) != 0.0 || d != 4.5) return 27;
+
+        Interlocked.Increment(ref s_counter);
+        Interlocked.Increment(ref s_counter);
+        Interlocked.Add(ref s_wide, 9);
+        Interlocked.MemoryBarrier();
+        if (s_counter != 2 || s_wide != 9) return 28;
+
+        Span<int> items = new int[2];
+        Interlocked.Exchange(ref items[1], 5);
+        if (items[1] != 5) return 29;
+        int order = 0;
+        if (Interlocked.CompareExchange(comparand: order, value: 2, location1: ref order) != 0 || order != 2) return 30;
+        return 0;
+    }
+}

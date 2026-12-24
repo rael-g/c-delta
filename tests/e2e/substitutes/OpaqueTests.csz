@@ -1,0 +1,66 @@
+using CDelta.Testing.Substitutes;
+using Std;
+
+namespace Rendering
+{
+    [Opaque]
+    public struct Surface { }
+
+    static unsafe class Screens
+    {
+        [Opaque]
+        public struct Screen { }
+    }
+
+    unsafe struct SurfaceTable
+    {
+        public delegate*<SurfaceTable*, Surface*> acquire;
+        public delegate*<Surface*, Screens.Screen*, void> present;
+        public delegate*<Native.CHandle*, Native.CHandle*> duplicate;
+    }
+
+    unsafe interface ISurfaces
+    {
+        Surface* Acquire(Screens.Screen* screen);
+    }
+}
+
+[Substitute<Rendering.SurfaceTable>]
+partial struct FakeSurfaces;
+
+[Substitute<Rendering.ISurfaces>]
+partial struct FakeSurfaceSource;
+
+static unsafe class OpaqueTests
+{
+    [Test]
+    static Result OpaquePointersPassThroughATable()
+    {
+        var fake = new FakeSurfaces();
+        fake.Init();
+        var surface = (Rendering.Surface*)16;
+        var screen = (Rendering.Screens.Screen*)32;
+        var handle = (Native.CHandle*)48;
+        fake.When.acquire.Returns(surface);
+        fake.When.duplicate.Returns(handle);
+        Rendering.SurfaceTable* api = fake.Api();
+        Assert.True(api->acquire(api) == surface).Try();
+        api->present(surface, screen);
+        Assert.True(api->duplicate(handle) == handle).Try();
+        Assert.True(fake.Received.present.Last().arg0 == surface).Try();
+        Assert.True(fake.Received.present.Last().arg1 == screen).Try();
+        fake.Dispose();
+        return default;
+    }
+
+    [Test]
+    static Result OpaquePointersPassThroughAnInterface()
+    {
+        var fake = new FakeSurfaceSource();
+        var surface = (Rendering.Surface*)16;
+        fake.When.Acquire.Returns(surface);
+        Assert.True(fake.Acquire(null) == surface).Try();
+        Assert.True(fake.Received.Acquire.Last().screen == null).Try();
+        return default;
+    }
+}
