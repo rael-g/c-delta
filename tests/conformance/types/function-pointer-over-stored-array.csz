@@ -1,0 +1,43 @@
+struct Event
+{
+    public int[] Data = new int[4];
+}
+
+unsafe struct Table
+{
+    public delegate*<Event*, int> Handle;
+    public delegate*<void*, delegate*<Event*, void>, Event*> Pick;
+}
+
+static unsafe class Program
+{
+    static int Read(Event* e) => e->Data[1];
+
+    static Event* Same(void* user, delegate*<Event*, void> visit)
+    {
+        visit((Event*)user);
+        return (Event*)user;
+    }
+
+    static void Touch(Event* e) => e->Data[1]++;
+
+    static int Apply(delegate*<Event*, int> f, Event* e) => f(e);
+
+    static delegate*<Event*, int> Chosen() => &Read;
+
+    static int Main()
+    {
+        Event e = default;
+        e.Data[1] = 3;
+        Table table = default;
+        table.Handle = &Read;
+        table.Pick = &Same;
+        table.Pick((void*)&e, &Touch)->Data[1]++;
+        var f = Chosen();
+        delegate*<Event*, int>* indirect = &f;
+        void* erased = (void*)f;
+        var back = (delegate*<Event*, int>)erased;
+        int size = sizeof(delegate*<Event*, int>);
+        return Apply(table.Handle, &e) == 5 && (*indirect)(&e) == 5 && back(&e) == 5 && size > 0 ? 0 : 1;
+    }
+}

@@ -141,7 +141,17 @@ public static class StoredArrayDiagnostics
             type = pointer.PointedAtType;
         }
 
-        if (type is not null)
+        if (type is IFunctionPointerTypeSymbol function)
+        {
+            foreach (ITypeSymbol parameter in function.Signature.Parameters.Select(p => p.Type).Append(function.Signature.ReturnType))
+            {
+                foreach (ITypeSymbol reached in Reached(parameter))
+                {
+                    yield return reached;
+                }
+            }
+        }
+        else if (type is not null)
         {
             yield return type;
         }
