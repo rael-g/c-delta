@@ -477,6 +477,7 @@ internal sealed partial class DotNetEmitter
         if (shape.Return == ReturnRole.Status)
         {
             StatusType status = Analysis.StatusTypes[shape.Status];
+            fallback = StatusReturn(rawReturn, status.FirstError(shape.StatusNonNegative));
             Int128 success = shape.Successes.Count > 0 ? shape.Successes[0] : 0;
             bool hasValue = forward.Return != "void";
             body.Add((hasValue ? forward.Return + " " + ResultLocal + " = " : string.Empty) + call + ";");

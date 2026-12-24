@@ -48,6 +48,31 @@ HEADER
 $CDC "${arguments[@]}"
 grep -qx "skip ex_system_value: layout" "$generated/Extra.csharp.refusals"
 
+cat >> "$project/native/extra.h" <<'HEADER'
+enum ex_verdict { EX_YES, EX_NO, EX_NEVER };
+#define EX_DONE_OK 0
+enum ex_count { EX_COUNT_FIRST };
+enum ex_poke { EX_POKE_FIRST };
+int ex_ask(enum ex_verdict (*judge)(void* user), void* user);
+typedef struct ex_ops {
+    enum ex_count (*count)(void* context);
+    enum ex_poke (*poke)(void* context);
+} ex_ops;
+void ex_ops_use(const ex_ops* table, void* context);
+HEADER
+cat >> "$project/probe.ann" <<'ANNOTATIONS'
+ex_verdict ann.status(type: ex_verdict, success: EX_YES)
+ex_ask.user ann.context(callback: judge, index: 0, scope: call)
+ex_ops ann.table(context: context)
+ex_ops_use.context ann.context(callback: table, index: 0, scope: call)
+ex_count ann.status(type: "EX_DONE_", success: nonnegative)
+ex_poke ann.status(type: "EX_DONE_", success: zero)
+ANNOTATIONS
+$CDC "${arguments[@]}"
+grep -q "return (RawExtra.ex_verdict)(1L);" "$generated/Extra.cs"
+grep -q "return unchecked((RawExtra.ex_count)(-1L));" "$generated/Extra.cs"
+grep -q "return (RawExtra.ex_poke)(1L);" "$generated/Extra.cs"
+
 sed -i 's|, Project = "Probe"||' "$project/Program.csz"
 sed -i '/Include="Probe\./d' "$project/projection-probe.csproj"
 $CDC "${arguments[@]}"

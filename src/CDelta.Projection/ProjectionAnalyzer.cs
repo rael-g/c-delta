@@ -60,6 +60,7 @@ public static class ProjectionAnalyzer
             }
 
             FinishStatusTypes();
+            FindCallbackStatusErrors();
             RefuseSkippedTypes();
             RefuseDuplicates();
             analysis.Constants.AddRange(_constants);
@@ -1736,28 +1737,27 @@ public static class ProjectionAnalyzer
             }
         }
 
-        private int StatusOf(TypeId returnType, AnnotationSet attributes, ref FunctionShape shape)
+        private bool TryStatusSource(TypeId returnType, AnnotationSet attributes, out AnnotationSet source, out string key, out bool fromEnum, out TypeId underlying)
         {
-            AnnotationSet source = attributes;
+            source = attributes;
+            key = string.Empty;
+            fromEnum = false;
+            underlying = default;
             if (!attributes.Has("ann.status"))
             {
                 TypeNode returned = module.Types[returnType.Index];
                 if (returned.Kind != TypeKind.Enum)
                 {
-                    return FunctionShape.None;
+                    return false;
                 }
 
                 source = new AnnotationSet(module, module.Enums[returned.A].Attributes);
                 if (!source.Has("ann.status"))
                 {
-                    return FunctionShape.None;
+                    return false;
                 }
             }
 
-            string key;
-            bool fromEnum;
-            TypeId underlying = default;
-            string underlyingC = "int";
             if (source.TypeArgument("ann.status", "type") is { } enumType && module.Types[enumType.Index].Kind == TypeKind.Enum)
             {
                 EnumDecl declaration = module.Enums[module.Types[enumType.Index].A];
@@ -1768,13 +1768,23 @@ public static class ProjectionAnalyzer
             else if (source.Word("ann.status", "type") is { } prefix)
             {
                 key = prefix;
-                fromEnum = false;
             }
             else
+            {
+                return false;
+            }
+
+            return true;
+        }
+
+        private int StatusOf(TypeId returnType, AnnotationSet attributes, ref FunctionShape shape)
+        {
+            if (!TryStatusSource(returnType, attributes, out AnnotationSet source, out string key, out bool fromEnum, out TypeId underlying))
             {
                 return FunctionShape.None;
             }
 
+            string underlyingC = "int";
             int index = -1;
             for (int i = 0; i < analysis.StatusTypes.Count; i++)
             {
@@ -1839,28 +1849,16 @@ public static class ProjectionAnalyzer
             for (int index = 0; index < analysis.StatusTypes.Count; index++)
             {
                 StatusType status = analysis.StatusTypes[index];
-                var members = new List<(string CName, Int128 Value, string Name)>();
+                List<(string CName, Int128 Value, string Name)> members = StatusValues(status.Key, status.FromEnum);
                 if (status.FromEnum)
                 {
-                    EnumDecl declaration = module.Enums[module.EnumsByKey[status.Key].Index];
-                    for (int i = 0; i < declaration.Members.Count; i++)
-                    {
-                        EnumMember member = module.EnumMembers[declaration.Members.Start + i];
-                        string cName = module.Text(member.Name);
-                        members.Add((cName, member.Value, analysis.MemberName(status.Key, cName)));
-                    }
-
                     status.Name = analysis.TypeName(status.Key);
                 }
                 else
                 {
-                    foreach (ProjectionConstant constant in _constants)
+                    foreach ((string cName, _, _) in members)
                     {
-                        if (constant.Name.StartsWith(status.Key, StringComparison.Ordinal))
-                        {
-                            members.Add((constant.Name, constant.Value, analysis.ConstantName(constant.Name)));
-                            status.UnderlyingCType = constant.CType;
-                        }
+                        status.UnderlyingCType = _constants.First(constant => constant.Name == cName).CType;
                     }
 
                     status.Name = analysis.Namespace + "Status";
@@ -1883,6 +1881,94 @@ public static class ProjectionAnalyzer
                 analysis.StatusTypes[index] = status;
             }
         }
+
+        private List<(string CName, Int128 Value, string Name)> StatusValues(string key, bool fromEnum)
+        {
+            var members = new List<(string CName, Int128 Value, string Name)>();
+            if (fromEnum)
+            {
+                EnumDecl declaration = module.Enums[module.EnumsByKey[key].Index];
+                for (int i = 0; i < declaration.Members.Count; i++)
+                {
+                    EnumMember member = module.EnumMembers[declaration.Members.Start + i];
+                    string cName = module.Text(member.Name);
+                    members.Add((cName, member.Value, analysis.MemberName(key, cName)));
+                }
+            }
+            else
+            {
+                foreach (ProjectionConstant constant in _constants)
+                {
+                    if (constant.Name.StartsWith(key, StringComparison.Ordinal))
+                    {
+                        members.Add((constant.Name, constant.Value, analysis.ConstantName(constant.Name)));
+                    }
+                }
+            }
+
+            return members;
+        }
+
+        private void FindCallbackStatusErrors()
+        {
+            foreach (FunctionShape shape in analysis.Functions)
+            {
+                for (int i = 0; i < (shape.Params?.Count ?? 0); i++)
+                {
+                    ParamShape item = shape.Params![i];
+                    if (item.Role != ParamRole.Callback)
+                    {
+                        continue;
+                    }
+
+                    SigNode sig = module.Sigs[module.Types[item.Type.Index].A];
+                    var none = new AnnotationSet(module, IdRange.Empty);
+                    if (TryStatusSource(sig.Return, none, out AnnotationSet source, out string key, out bool fromEnum, out _))
+                    {
+                        item.StatusError = CallbackStatusError(source, key, fromEnum);
+                        shape.Params[i] = item;
+                    }
+                }
+            }
+        }
+
+        private Int128 CallbackStatusError(AnnotationSet source, string key, bool fromEnum)
+        {
+            foreach (StatusType status in analysis.StatusTypes)
+            {
+                if (status.Key == key && status.FromEnum == fromEnum)
+                {
+                    return status.FirstError(status.Members.Count == 0 && NonNegative(source));
+                }
+            }
+
+            var successes = new List<Int128>();
+            foreach (ConstNode success in source.Arguments("ann.status", "success"))
+            {
+                if (success.Kind == ConstKind.Int)
+                {
+                    successes.Add(success.Value);
+                }
+                else if (success.Kind == ConstKind.Bytes && System.Text.Encoding.UTF8.GetString(module.Bytes[success.Bytes.Index]) == SuccessZero)
+                {
+                    successes.Add(0);
+                }
+            }
+
+            bool nonNegative = NonNegative(source);
+            Int128? mask = source.Integer("ann.status", "mask");
+            var declared = new StatusType
+            {
+                Members = [.. StatusValues(key, fromEnum)
+                    .Where(member => mask is not { } bits || (member.Value & bits) == member.Value)
+                    .OrderBy(member => member.Value).ThenBy(member => member.CName, StringComparer.Ordinal)
+                    .Select(member => new StatusMember(member.CName, member.Name, member.Value, successes.Contains(member.Value) || (nonNegative && member.Value >= 0)))],
+            };
+            return declared.FirstError(nonNegative);
+        }
+
+        private bool NonNegative(AnnotationSet source) =>
+            source.Arguments("ann.status", "success").Any(success => success.Kind == ConstKind.Bytes && System.Text.Encoding.UTF8.GetString(module.Bytes[success.Bytes.Index]) == SuccessNonNegative);
 
         private void RefuseSkippedTypes()
         {
