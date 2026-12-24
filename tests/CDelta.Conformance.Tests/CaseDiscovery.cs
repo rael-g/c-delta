@@ -29,21 +29,31 @@ internal static class CaseDiscovery
             Environment.GetEnvironmentVariable("CDELTA_FILTER"),
             Environment.GetEnvironmentVariable(FullVariable) is { Length: > 0 });
 
+    public static IEnumerable<ConformanceCase> ComparedOnly() =>
+        Compared(Root(), Host()).Except(Cases());
+
+    public static IEnumerable<ConformanceCase> Compared(string root, string host)
+    {
+        foreach ((string relative, string stem) in Sources(root, null))
+        {
+            string[] modes = ReadList(stem + ".modes") ?? _pushModes;
+            foreach (string mode in modes.Intersect(_pushModes, StringComparer.Ordinal))
+            {
+                foreach (string target in Targets(stem, host))
+                {
+                    yield return new ConformanceCase(relative, mode, target);
+                }
+            }
+        }
+    }
+
     public static IEnumerable<ConformanceCase> Discover(string root, string host, string? modeFilter, string? targetFilter, string? textFilter, bool full)
     {
         bool everyMode = modeFilter is not null || full;
-        foreach (string path in Directory.GetFiles(root, "*" + SourceFiles.Extension, SearchOption.AllDirectories).Order(StringComparer.Ordinal))
+        foreach ((string relative, string stem) in Sources(root, textFilter))
         {
-            string relative = Path.GetRelativePath(root, path).Replace('\\', '/');
-            if (textFilter is not null && !relative.Contains(textFilter, StringComparison.Ordinal))
-            {
-                continue;
-            }
-
-            string stem = path[..^SourceFiles.Extension.Length];
             string[] modes = ReadList(stem + ".modes") ?? (File.Exists(stem + ".panic") ? _safeModes : _allModes);
-            string[] targets = ReadList(stem + ".targets") ?? [host];
-            targets = [.. targets.Select(t => t == NativeTarget ? host : t).Distinct(StringComparer.Ordinal)];
+            string[] targets = Targets(stem, host);
             foreach (string mode in everyMode ? modes : [.. modes.Intersect(_pushModes, StringComparer.Ordinal)])
             {
                 foreach (string target in targets)
@@ -56,6 +66,15 @@ internal static class CaseDiscovery
             }
         }
     }
+
+    private static IEnumerable<(string Relative, string Stem)> Sources(string root, string? textFilter) =>
+        Directory.GetFiles(root, "*" + SourceFiles.Extension, SearchOption.AllDirectories)
+            .Order(StringComparer.Ordinal)
+            .Select(path => (Path.GetRelativePath(root, path).Replace('\\', '/'), path[..^SourceFiles.Extension.Length]))
+            .Where(source => textFilter is null || source.Item1.Contains(textFilter, StringComparison.Ordinal));
+
+    private static string[] Targets(string stem, string host) =>
+        [.. (ReadList(stem + ".targets") ?? [host]).Select(t => t == NativeTarget ? host : t).Distinct(StringComparer.Ordinal)];
 
     private static bool Selected(string target, string? filter, string host, bool full) => filter switch
     {

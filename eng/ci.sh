@@ -4,7 +4,8 @@ set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$root"
 source eng/dotnet-env.sh
-unset CDELTA_MODE CDELTA_TARGET CDELTA_FILTER CDELTA_FULL CDELTA_STRICT_C CDELTA_TOOLCHAIN CDELTA_TOOLCHAIN_DIFFERENTIAL
+unset CDELTA_MODE CDELTA_TARGET CDELTA_FILTER CDELTA_FULL CDELTA_STRICT_C CDELTA_TOOLCHAIN CDELTA_TOOLCHAIN_DIFFERENTIAL \
+    CDELTA_STAGE_DUMPS
 
 case "${1:-}" in
     "") ;;
@@ -38,8 +39,6 @@ if [[ -n "${CDELTA_FULL:-}" ]]; then
 fi
 phase build dotnet build CDelta.slnx "${build[@]}"
 phase native eng/native.sh
-phase ir-compare eng/ir-compare.sh
-phase backend-compare eng/backend-compare.sh
 phase docs eng/docs.sh
 phase design eng/design.sh
 if [[ -n "${CDELTA_FULL:-}" ]]; then
@@ -51,8 +50,13 @@ cases=$!
 status=0
 phase "unit tests" dotnet test CDelta.slnx --no-build --filter "FullyQualifiedName!~CDelta.Conformance.Tests" || status=1
 phase "std and package tests" std_and_package_tests || status=1
-phase conformance dotnet test tests/CDelta.Conformance.Tests --no-build \
-    --filter "FullyQualifiedName!~ToolchainDifferentialTests" || status=1
+dumps="$logs/stage-dumps" stages="$logs/cdelta-stages"
+phase conformance env CDELTA_STAGE_DUMPS="$dumps" dotnet test tests/CDelta.Conformance.Tests \
+    --no-build --filter "FullyQualifiedName!~ToolchainDifferentialTests" || status=1
+phase "stages tool" dotnet artifacts/bin/CDelta.Cli/debug/cdc.dll build \
+    src/native/CDelta.Stages/CDelta.Stages.csproj -o "$stages" || status=1
+phase ir-compare eng/ir-compare.sh "$dumps" "$stages" || status=1
+phase backend-compare eng/backend-compare.sh "$dumps" "$stages" || status=1
 if [[ -n "${CDELTA_FULL:-}" ]]; then
     phase "toolchain differential" tests/conformance/run.sh --toolchain-differential || status=1
 fi

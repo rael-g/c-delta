@@ -29,6 +29,20 @@ public sealed class CaseDiscoveryTests : IDisposable
             Targets(null, full: true).Order(StringComparer.Ordinal));
 
     [Fact]
+    public void TheComparisonsCoverEveryTargetACaseLists() =>
+        Assert.Equal(
+            new[] { Host, Foreign, "x86_64-windows-gnu" }.Order(StringComparer.Ordinal),
+            CaseDiscovery.Compared(_root, Host).Select(c => c.Target).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal));
+
+    [Fact]
+    public void TheComparisonsCoverReleaseFastOfAPanicCase()
+    {
+        File.WriteAllText(Path.Combine(_root, "plain.panic"), "");
+
+        Assert.Contains(new ConformanceCase("plain.csz", "ReleaseFast", Host), CaseDiscovery.Compared(_root, Host));
+    }
+
+    [Fact]
     public void AskingForATargetRunsItAtTheCiLevel() =>
         Assert.Equal([Foreign], Targets(Foreign, full: false));
 }

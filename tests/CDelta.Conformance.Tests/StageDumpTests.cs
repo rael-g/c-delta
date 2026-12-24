@@ -1,0 +1,35 @@
+namespace CDelta.Conformance.Tests;
+
+public sealed class StageDumpTests
+{
+    public static IEnumerable<TheoryDataRow<string, string, string>> Cases()
+    {
+        var rows = (StageDumps.Wanted ? CaseDiscovery.ComparedOnly() : [])
+            .Select(c => new TheoryDataRow<string, string, string>(c.RelativePath, c.Mode, c.Target))
+            .ToList();
+        return rows.Count > 0 ? rows : [new TheoryDataRow<string, string, string>(string.Empty, string.Empty, string.Empty)];
+    }
+
+    [Theory]
+    [MemberData(nameof(Cases))]
+    public void DumpsTheStagesOfACaseThatIsNotRun(string relativePath, string mode, string target)
+    {
+        if (relativePath.Length == 0)
+        {
+            return;
+        }
+
+        string directory = Directory.CreateTempSubdirectory("cdelta-dumps").FullName;
+        var elapsed = System.Diagnostics.Stopwatch.StartNew();
+        try
+        {
+            StageDumps.Build(Path.Combine(CaseDiscovery.Root(), relativePath), mode, target, directory, true);
+            StageDumps.Copy(relativePath, mode, target, directory);
+        }
+        finally
+        {
+            Directory.Delete(directory, true);
+            CaseTimes.Record(elapsed.Elapsed, $"stage dumps {relativePath} {mode} {target}");
+        }
+    }
+}

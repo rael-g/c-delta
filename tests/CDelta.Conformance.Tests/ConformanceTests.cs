@@ -2,7 +2,6 @@ using CDelta.Frontend.CSharp;
 using System.Diagnostics;
 using System.Text.RegularExpressions;
 using CDelta.Driver;
-using CDelta.Toolchain;
 
 namespace CDelta.Conformance.Tests;
 
@@ -28,9 +27,9 @@ public sealed partial class ConformanceTests
         try
         {
             bool strict = StrictC.Covers(mode, target);
-            string output = Path.Combine(directory, "program" + (target.Contains("-windows-", StringComparison.Ordinal) ? ".exe" : string.Empty));
-            var options = new CompilerOptions([source], target, mode, output, CaseDiscovery.Toolchain(), strict, null, false, false);
-            BuildResult result = new BuildPipeline(new ProcessRunner(), IsolatedBuild.Environment(directory)).Build(options);
+            string output = StageDumps.Output(directory, target);
+            BuildResult result = StageDumps.Build(source, mode, target, directory, strict);
+            StageDumps.Copy(relativePath, mode, target, directory);
 
             if (File.Exists(stem + ".diagnostics"))
             {

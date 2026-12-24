@@ -1,48 +1,40 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+if [[ $# -ne 2 ]]; then
+    echo "usage: ir-compare.sh <stage dumps> <cdelta-stages>" >&2
+    exit 2
+fi
+
+dumps="$(cd "$1" && pwd)"
+stages="$(cd "$(dirname "$2")" && pwd)/$(basename "$2")"
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$root"
-source eng/dotnet-env.sh
 
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
-export CDC="$root/artifacts/bin/CDelta.Cli/debug/cdc.dll" WORK="$work"
-export STAGES="$work/cdelta-stages"
+export WORK="$work" STAGES="$stages"
+dumps_per_shell=64
 
-dotnet "$CDC" build src/native/CDelta.Stages/CDelta.Stages.csproj -o "$STAGES"
-
-roundtrip() {
-    local dump="$1" name="$2"
-    if "$STAGES" print-ir "$dump" > "$dump.out" && cmp -s "$dump" "$dump.out"; then
-        echo same >> "$WORK/results"
-    else
-        echo "differs: $name" >> "$WORK/results"
-    fi
-}
-
-compare_case() {
-    local source="$1" stage slot
-    slot="$(mktemp -d "$WORK/case.XXXXXX")"
-    cd "$slot"
-    for stage in lowered instantiated final; do
-        if dotnet "$CDC" ir "$source" --stage "$stage" > "$stage.ir" 2> /dev/null; then
-            roundtrip "$slot/$stage.ir" "$source ($stage)"
+roundtrips() {
+    local dump out
+    out="$(mktemp "$WORK/out.XXXXXX")"
+    for dump in "$@"; do
+        if "$STAGES" print-ir "$dump" > "$out" && cmp -s "$dump" "$out"; then
+            echo same >> "$WORK/results"
+        else
+            echo "differs: $dump" >> "$WORK/results"
         fi
     done
-    cd /
-    rm -rf "$slot"
+    rm -f "$out"
 }
 
-export -f roundtrip compare_case
+export -f roundtrips
 
-for golden in tests/*/Golden/*/*.ir; do
-    cp "$golden" "$work/golden.ir"
-    roundtrip "$work/golden.ir" "$golden"
-done
-
-find "$root/tests/conformance" -name '*.csz' -print0 |
-    xargs -0 -P "$(nproc)" -I{} bash -c 'compare_case "$1"' _ {}
+{
+    printf '%s\0' tests/*/Golden/*/*.ir
+    find "$dumps" -name '*.ir' -print0
+} | xargs -0 -P "$(nproc)" -n "$dumps_per_shell" bash -c 'roundtrips "$@"' _
 
 compared="$(grep -c '^same$' "$work/results" || true)"
 differing="$(grep -v '^same$' "$work/results" || true)"

@@ -1,0 +1,67 @@
+using CDelta.Driver;
+using CDelta.Frontend.CSharp;
+using CDelta.Toolchain;
+
+namespace CDelta.Conformance.Tests;
+
+internal static class StageDumps
+{
+    private const string Variable = "CDELTA_STAGE_DUMPS";
+    private const string CompilerCache = "cdelta";
+    private const string Intermediates = "files";
+    private const string DumpDirectory = "ir";
+    private const string DumpPattern = "*.ir";
+    private static readonly string[] _intermediateExtensions = [".c", ".libc.c", ".h"];
+    private static readonly string[] _outputExtensions =
+        [StackSymbols.Extension, BuildPipeline.GdbFormatterExtension, BuildPipeline.LldbFormatterExtension, BuildPipeline.NatvisExtension];
+
+    public static bool Wanted => Root is not null;
+
+    private static string? Root => Environment.GetEnvironmentVariable(Variable) is { Length: > 0 } root ? root : null;
+
+    public static BuildResult Build(string source, string mode, string target, string directory, bool emitC)
+    {
+        string output = Output(directory, target);
+        var options = new CompilerOptions([source], target, mode, output, CaseDiscovery.Toolchain(), emitC || Wanted, null, false, false, DumpEveryStage: Wanted);
+        return new BuildPipeline(new ProcessRunner(), IsolatedBuild.Environment(directory)).Build(options);
+    }
+
+    public static string Output(string directory, string target) =>
+        Path.Combine(directory, "program" + (target.Contains("-windows-", StringComparison.Ordinal) ? ".exe" : string.Empty));
+
+    public static void Copy(string relativePath, string mode, string target, string directory)
+    {
+        string files = Path.Combine(directory, CompilerCache, Intermediates);
+        string stem = relativePath[..^SourceFiles.Extension.Length];
+        if (Root is not { } root || !Directory.Exists(files)
+            || PackageNames.Derive(Path.GetFileName(stem)) is not { } package)
+        {
+            return;
+        }
+
+        string destination = Path.Combine(root, stem, $"{mode}-{target}");
+        foreach (string dumps in Directory.GetDirectories(files, DumpDirectory, SearchOption.AllDirectories))
+        {
+            Directory.CreateDirectory(destination);
+            foreach (string dump in Directory.GetFiles(dumps, DumpPattern))
+            {
+                File.Copy(dump, Path.Combine(destination, Path.GetFileName(dump)));
+            }
+
+            CopyExisting(Path.GetDirectoryName(dumps)!, destination, package, _intermediateExtensions);
+            CopyExisting(directory, destination, package, _outputExtensions);
+        }
+    }
+
+    private static void CopyExisting(string from, string to, string package, string[] extensions)
+    {
+        foreach (string name in extensions.Select(extension => package + extension))
+        {
+            string path = Path.Combine(from, name);
+            if (File.Exists(path))
+            {
+                File.Copy(path, Path.Combine(to, name));
+            }
+        }
+    }
+}
