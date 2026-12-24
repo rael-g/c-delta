@@ -93,6 +93,23 @@ internal static class ReachabilityCleanup
             }
         }
 
+        void Annotations(IdRange attributes)
+        {
+            for (int i = 0; i < attributes.Count; i++)
+            {
+                IdRange arguments = module.Attributes[attributes.Start + i].Args;
+                for (int j = 0; j < arguments.Count; j++)
+                {
+                    Constant(module.AttributeArgs[arguments.Start + j].Value.Index);
+                }
+            }
+        }
+
+        foreach (IdRange attributes in DeclarationAttributes(module))
+        {
+            Annotations(attributes);
+        }
+
         for (int i = 0; i < module.Globals.Count; i++)
         {
             if (module.Globals[i].Linkage == LinkageKind.Export)
@@ -114,7 +131,15 @@ internal static class ReachabilityCleanup
                 continue;
             }
 
-            if (module.Bodies[pending.Pop()] is not { } body)
+            int reached = pending.Pop();
+            FunctionDecl declaration = module.Functions[reached];
+            Annotations(declaration.Attributes);
+            for (int i = 0; i < declaration.Params.Count; i++)
+            {
+                Annotations(module.Params[declaration.Params.Start + i].Attributes);
+            }
+
+            if (module.Bodies[reached] is not { } body)
             {
                 continue;
             }
@@ -172,6 +197,13 @@ internal static class ReachabilityCleanup
             module.Constants[index] = node with { Value = moved[(int)node.Value] };
         }
     }
+
+    private static IEnumerable<IdRange> DeclarationAttributes(Module module) =>
+        module.Fields.Select(field => field.Attributes)
+            .Concat(module.EnumMembers.Select(member => member.Attributes))
+            .Concat(module.Structs.Select(declaration => declaration.Attributes))
+            .Concat(module.Enums.Select(declaration => declaration.Attributes))
+            .Concat(module.Opaques.Select(declaration => declaration.Attributes));
 
     private static Dictionary<int, int> Renumber(int count, HashSet<int> kept)
     {
