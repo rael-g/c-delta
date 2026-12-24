@@ -12,6 +12,8 @@ Amends [158. Build speed](0158-build-speed.md)
 
 Amends [187. Scope of M6 to M10](0187-scope-of-m6-to-m10.md)
 
+Amended by [343. The std against its references](0343-the-std-against-its-references.md)
+
 ## Context
 
 The arc of build speed covered only how fast `cdc` compiles, while users and contributors also wait
