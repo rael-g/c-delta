@@ -404,8 +404,16 @@ by its own use, and before 1.0 because until then the rules of edition `1` may s
   ([compiler/engineering.md](compiler/engineering.md#coverage)) (D285).
 - The review, layer by layer, each finding ended as a refactoring, a design change, an accepted
   decision or a removal.
+- The std against its references (D343): every component of the std that a mature C library also
+  provides (the general allocator, the hash collections, sorting and searching, the formatting
+  and parsing of numbers, UTF-8 and case mapping, paths, processes) is tested against that
+  library: the same random inputs give the same results, the parsers are fuzzed, the conformance
+  data published for a standard (the test files of Unicode) pass, and the std's tests run under
+  the address and undefined behavior sanitizers of the C compiler. Each component ends kept,
+  fixed, or replaced by a std type over the C library.
 
 Accepted when: every layer has been reviewed and every finding has ended in a commit or a decision;
+every component of the std has been tested against its reference and ended in a decision;
 the thresholds run in CI and pass; coverage meets its targets; `eng/design.sh` lists nothing of M0
 to M11; the conformance suite, the golden files and the C of the self-built compiler are unchanged
 except where a decision of the review changed them, each change with its tests.
@@ -484,7 +492,10 @@ regression beyond its budget fails the build.
 - The output: the size of executables and libraries in every mode, by section and by origin (the
   program, the std, generic instances, panic messages, formatting); the time and memory of the
   programs of the corpus against the same programs written in C, and the std's collections,
-  allocators, text and formatting under their own benchmarks.
+  allocators, text and formatting under their own benchmarks and against the C library that serves
+  as their reference in M11 (D343), on every target, each with a budget as a multiple of its
+  reference, as D333 sets one for the allocator; a component over its budget ends fixed or
+  replaced by a std type over that library.
 - The editor: the latency of diagnostics, completion and hover after an edit, and the memory of
   `cdc lsp` and `cdelta-editor` on the largest stress program.
 - The repository: the time of `eng/check.sh`, of `eng/ci.sh` and of the hosted CI, and of each test
