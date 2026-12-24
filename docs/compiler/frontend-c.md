@@ -7,7 +7,9 @@ layouts, constants and doc tags. It is the same component kabic's reader becomes
 ## libclang
 
 - Access through ClangSharp's managed API over libclang, with the libclang runtime packages pinned
-  to one version for every host platform.
+  to one version for every host platform. The native `Frontend.C` of M10 imports `clang-c/Index.h`
+  as any CΔ program imports a header and links that same libclang as a shared library, which the
+  archive of `cdc` carries beside it (D344).
 - libclang parses; it never compiles. Code generation of C always goes through the C toolchain.
 - Clang is asked for everything it knows: types, record sizes, alignments, field offsets,
   bit-field widths, enum underlying types, calling conventions, evaluated constants and comments.

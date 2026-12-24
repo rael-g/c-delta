@@ -8,6 +8,8 @@ Accepted
 
 Amends [117. IR as the host boundary](0117-ir-as-the-host-boundary.md)
 
+Amended by [344. Std modules, registry and libclang of the port](0344-std-modules-registry-and-libclang-of-the-port.md)
+
 ## Context
 
 The order of M10 put `Backend.C` first, but a backend reads IR and the C# one calls the printer for

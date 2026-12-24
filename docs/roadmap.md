@@ -360,6 +360,9 @@ they use; `Backend.C`; the core passes; the comptime interpreter, with the compi
 ported stage runs as a command of `cdelta-stages` over IR text, built from `src/native/` and
 compared with its C# version on the C it writes (D334 to D337).
 
+- The std modules the ported `Toolchain`, `Driver` and `Cli` use, before them: `Std.Json`,
+  `Std.Compress` with zip archives, the SHA-2 of `Std.Crypto`, `Std.Net` with TLS, `Std.Net.Http`
+  and `Std.Xml` ([std.md](std.md#later)) (D344).
 - The binary IR format, and `cdelta-roslyn` with the whole C API of
   [compiler/frontend-csharp.md](compiler/frontend-csharp.md), which `cdc` calls
   for the binding and the IR of each package and `cdc lsp` for its sessions, published on a CI
