@@ -537,7 +537,8 @@ internal unsafe struct ModuleParser
         IrCursor cursor = Cursor(item.Start);
         cursor.ExpectWord("union").Try();
         string key = cursor.ReadReference().Try();
-        _ = _module.DeclareUnion(key, key, SourceSpan.None);
+        string declaredName = cursor.ReadName(key).Try();
+        _ = _module.DeclareUnion(key, declaredName, SourceSpan.None);
         return default;
     }
 
@@ -546,6 +547,7 @@ internal unsafe struct ModuleParser
         IrCursor header = Cursor(item.Start);
         header.ExpectWord("union").Try();
         string key = header.ReadReference().Try();
+        _ = header.ReadName(key).Try();
         if (!_module.UnionsByKey.TryGetValue(key, out UnionId id))
         {
             return header.Fail("unknown union");
@@ -596,6 +598,7 @@ internal unsafe struct ModuleParser
         IrCursor cursor = Cursor(item.Start);
         cursor.ExpectWord("interface").Try();
         string key = cursor.ReadReference().Try();
+        string declaredName = cursor.ReadName(key).Try();
         var typeParams = new List<string>(_allocator);
         ParseTypeParams(ref cursor, ref typeParams).Try();
         ParsedScope scope = ParseScope(ref cursor).Try();
@@ -609,7 +612,7 @@ internal unsafe struct ModuleParser
         }
 
         SourceSpan span = SpanParser.Parse(ref cursor).Try();
-        InterfaceId id = _module.DeclareInterface(key, key, span, typeParams.AsSpan());
+        InterfaceId id = _module.DeclareInterface(key, declaredName, span, typeParams.AsSpan());
         InterfaceDecl declaration = _module.Interfaces[id.Index];
         declaration.Namespace = scope.Space;
         declaration.Partial = scope.Partial;
@@ -624,6 +627,7 @@ internal unsafe struct ModuleParser
         IrCursor header = Cursor(item.Start);
         header.ExpectWord("interface").Try();
         string key = header.ReadReference().Try();
+        _ = header.ReadName(key).Try();
         if (!_module.InterfacesByKey.TryGetValue(key, out InterfaceId id))
         {
             return header.Fail("unknown interface");
@@ -711,9 +715,10 @@ internal unsafe struct ModuleParser
         IrCursor cursor = Cursor(item.Start);
         cursor.ExpectWord("opaque").Try();
         string key = cursor.ReadReference().Try();
+        string declaredName = cursor.ReadName(key).Try();
         Origin origin = ParseOrigin(ref cursor).Try();
         SourceSpan span = SpanParser.Parse(ref cursor).Try();
-        _ = _module.DeclareOpaque(key, key, span, origin);
+        _ = _module.DeclareOpaque(key, declaredName, span, origin);
         return default;
     }
 
@@ -759,6 +764,7 @@ internal unsafe struct ModuleParser
         IrCursor cursor = Cursor(item.Start);
         cursor.ExpectWord("enum").Try();
         string key = cursor.ReadReference().Try();
+        string declaredName = cursor.ReadName(key).Try();
         ParsedScope scope = ParseScope(ref cursor).Try();
         cursor.ExpectText(":").Try();
         TypeId underlying = _types.ParseType(ref _module, ref cursor).Try();
@@ -791,7 +797,7 @@ internal unsafe struct ModuleParser
         }
 
         EnumId id = _module.DeclareEnum(
-            key, key, span, origin, underlying, exhaustive, members.AsSpan());
+            key, declaredName, span, origin, underlying, exhaustive, members.AsSpan());
         IdRange declared = _module.Enums[id.Index].Members;
         for (int i = 0; i < declared.Count; i++)
         {
@@ -821,6 +827,7 @@ internal unsafe struct ModuleParser
         IrCursor cursor = Cursor(item.Start);
         cursor.ExpectWord("struct").Try();
         string key = cursor.ReadReference().Try();
+        string declaredName = cursor.ReadName(key).Try();
         var typeParams = new List<string>(_allocator);
         ParseTypeParams(ref cursor, ref typeParams).Try();
         ParsedScope scope = ParseScope(ref cursor).Try();
@@ -874,7 +881,7 @@ internal unsafe struct ModuleParser
         Origin origin = ParseOrigin(ref cursor).Try();
         SourceSpan span = SpanParser.Parse(ref cursor).Try();
         StructId id = _module.BeginStruct(
-            key, key, span, origin, layout, pack, minSize, Names(item.Attributes));
+            key, declaredName, span, origin, layout, pack, minSize, Names(item.Attributes));
         _ = Defer(_module.Structs[id.Index].Attributes, item.Attributes);
         StringId exportName = StringId.None;
         if (export is { } given)
@@ -976,6 +983,7 @@ internal unsafe struct ModuleParser
         IrCursor cursor = Cursor(item.Start);
         cursor.ExpectWord("global").Try();
         string key = cursor.ReadReference().Try();
+        string declaredName = cursor.ReadName(key).Try();
         var typeParams = new List<string>(_allocator);
         ParseTypeParams(ref cursor, ref typeParams).Try();
         cursor.ExpectText(":").Try();
@@ -1041,7 +1049,7 @@ internal unsafe struct ModuleParser
         SourceSpan span = SpanParser.Parse(ref cursor).Try();
         GlobalId id = _module.DeclareGlobal(
             key,
-            key,
+            declaredName,
             span,
             origin,
             type,
@@ -1078,6 +1086,7 @@ internal unsafe struct ModuleParser
         IrCursor cursor = Cursor(item.Start);
         cursor.ExpectWord("fn").Try();
         string key = cursor.ReadReference().Try();
+        string declaredName = cursor.ReadName(key).Try();
         var typeParams = new List<string>(_allocator);
         ParseTypeParams(ref cursor, ref typeParams).Try();
         cursor.ExpectText("(").Try();
@@ -1107,7 +1116,7 @@ internal unsafe struct ModuleParser
         SourceSpan span = SpanParser.Parse(ref cursor).Try();
         FunctionId id = _module.DeclareFunction(
             key,
-            key,
+            declaredName,
             span,
             origin,
             parameters.AsSpan(),

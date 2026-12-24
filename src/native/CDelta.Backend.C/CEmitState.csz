@@ -1,0 +1,90 @@
+using Std;
+using System.Collections.Generic;
+
+namespace CDelta.Backend.C;
+
+internal struct FloatCast
+{
+    public string From;
+    public string To;
+    public bool Trap;
+}
+
+internal struct FloatCastOrder : IComparer<FloatCast>
+{
+    public int Compare(FloatCast x, FloatCast y)
+    {
+        int order = string.CompareOrdinal(x.From, y.From);
+        if (order == 0)
+        {
+            order = string.CompareOrdinal(x.To, y.To);
+        }
+
+        return order != 0 ? order : (x.Trap ? 1 : 0) - (y.Trap ? 1 : 0);
+    }
+}
+
+internal struct CEmitState
+{
+    public bool UsesPanic;
+    public bool UsesUnusedMarker;
+    public bool UsesBuildId;
+    public bool UsesStackCapture;
+    public List<string> DispatchThunks;
+    public bool UsesAlloca;
+    public bool UsesTrace;
+    public bool UsesReport;
+    public bool UsesTracePrint;
+    public bool UsesTextEql;
+    public bool UsesUtf8Next;
+    public bool UsesTracePush;
+    public List<FloatCast> FloatCasts;
+    public List<int> ErrorFromEnums;
+    public List<int> ErrorToEnums;
+    public Dictionary<string, string> Adapters;
+    public List<string> AdapterNames;
+    public bool HasEntry;
+
+    public CEmitState(IAllocator allocator)
+    {
+        this = default;
+        DispatchThunks = new List<string>(allocator);
+        FloatCasts = new List<FloatCast>(allocator);
+        ErrorFromEnums = new List<int>(allocator);
+        ErrorToEnums = new List<int>(allocator);
+        Adapters = new Dictionary<string, string>(allocator);
+        AdapterNames = new List<string>(allocator);
+    }
+
+    public static void AddUnique(ref List<int> values, int value)
+    {
+        foreach (int existing in values.AsSpan())
+        {
+            if (existing == value)
+            {
+                return;
+            }
+        }
+
+        values.Add(value);
+    }
+
+    public void AddFloatCast(string from, string to, bool trap)
+    {
+        foreach (FloatCast existing in FloatCasts.AsSpan())
+        {
+            if (existing.From == from && existing.To == to && existing.Trap == trap)
+            {
+                return;
+            }
+        }
+
+        FloatCasts.Add(new FloatCast { From = from, To = to, Trap = trap });
+    }
+
+    public ReadOnlySpan<string> SortedAdapterNames()
+    {
+        AdapterNames.AsSpan().Sort(default(OrdinalStrings));
+        return AdapterNames.AsSpan();
+    }
+}

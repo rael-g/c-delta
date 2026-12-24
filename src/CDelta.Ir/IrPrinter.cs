@@ -84,6 +84,7 @@ public static partial class IrPrinter
             text.Append('\n');
             OpaqueDecl declaration = module.Opaques[opaque.Index];
             text.Append("opaque ").Append(Reference(module.Text(declaration.Key)));
+            PrintName(module, declaration.Key, declaration.Name, text);
             PrintOrigin(module, declaration.Origin, text);
             text.Append(' ').Append(Span(declaration.Span)).Append('\n');
         }
@@ -230,6 +231,14 @@ public static partial class IrPrinter
         return text.ToString();
     }
 
+    private static void PrintName(Module module, StringId key, StringId name, StringBuilder text)
+    {
+        if (module.Text(name) != module.Text(key))
+        {
+            text.Append(" name ").Append(Quote(module.Text(name)));
+        }
+    }
+
     public static string Quote(string value) => QuoteBytes(Encoding.UTF8.GetBytes(value));
 
     public static string QuoteBytes(byte[] data)
@@ -303,6 +312,7 @@ public static partial class IrPrinter
         }
 
         text.Append("enum ").Append(Reference(module.Text(declaration.Key)));
+        PrintName(module, declaration.Key, declaration.Name, text);
         PrintScope(module, declaration.Namespace, declaration.Partial, declaration.Declaring, text);
         text.Append(": ").Append(TypeText(module, declaration.Underlying));
         if (declaration.Exhaustive)
@@ -430,6 +440,7 @@ public static partial class IrPrinter
         }
 
         text.Append("global ").Append(Reference(module.Text(global.Key)));
+        PrintName(module, global.Key, global.Name, text);
         if (global.TypeParams.Count > 0)
         {
             text.Append('<').Append(string.Join(
@@ -514,6 +525,7 @@ public static partial class IrPrinter
         }
 
         text.Append("struct ").Append(Reference(module.Text(declaration.Key)));
+        PrintName(module, declaration.Key, declaration.Name, text);
         if (declaration.TypeParams.Count > 0)
         {
             text.Append('<').Append(string.Join(
@@ -622,6 +634,7 @@ public static partial class IrPrinter
     private static void PrintUnion(Module module, UnionDecl union, StringBuilder text)
     {
         text.Append("union ").Append(Reference(module.Text(union.Key)));
+        PrintName(module, union.Key, union.Name, text);
         PrintScope(module, union.Namespace, false, union.Declaring, text);
         text.Append(" of ").Append(TypeText(module, union.Interface));
         if (union.Size != UnionDecl.NotComputed)
@@ -647,6 +660,7 @@ public static partial class IrPrinter
     private static void PrintInterface(Module module, InterfaceDecl declaration, StringBuilder text)
     {
         text.Append("interface ").Append(Reference(module.Text(declaration.Key)));
+        PrintName(module, declaration.Key, declaration.Name, text);
         if (declaration.TypeParams.Count > 0)
         {
             text.Append('<').Append(string.Join(
@@ -715,6 +729,7 @@ public static partial class IrPrinter
         }
 
         text.Append("fn ").Append(Reference(module.Text(function.Key)));
+        PrintName(module, function.Key, function.Name, text);
         if (function.TypeParams.Count > 0)
         {
             text.Append('<').Append(string.Join(

@@ -285,6 +285,8 @@ internal sealed class IrCursor(string text, int line)
 
     public string ReadString() => Encoding.UTF8.GetString(ReadStringBytes());
 
+    public string ReadName(string key) => TryWord("name") ? ReadString() : key;
+
     public string ReadReference()
     {
         SkipSpaces();

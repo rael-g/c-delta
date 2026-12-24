@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime.CompilerServices;
 using CDelta.Backend.C;
 using CDelta.Core;
 using CDelta.Core.Tests;
@@ -24,15 +25,17 @@ internal static class CompiledProgram
         return final!;
     }
 
-    public static string Generate(Module final, bool lineDirectives) =>
-        CBackend.Generate(final, new BackendOptions(lineDirectives, true, PackageName: PackageName)).Program.Replace(GoldenFile.RepositoryRoot(), "$ROOT");
+    public static string Generate(Module final, bool lineDirectives, [CallerMemberName] string member = "", [CallerFilePath] string file = "") =>
+        StageGolden.Generate(final, new BackendOptions(lineDirectives, true, PackageName: PackageName), Named(member, file)).Program.Replace(GoldenFile.RepositoryRoot(), "$ROOT");
 
-    public static (int ExitCode, string Error) Run(Module final, OptimizeMode mode)
+    public static string Named(string member, string file) => Path.GetFileNameWithoutExtension(file) + "." + member;
+
+    public static (int ExitCode, string Error) Run(Module final, OptimizeMode mode, [CallerMemberName] string member = "", [CallerFilePath] string file = "")
     {
         string directory = Directory.CreateTempSubdirectory("cdelta-backend").FullName;
         try
         {
-            CBackendOutput generated = CBackend.Generate(final, new BackendOptions(false, true, PackageName: PackageName));
+            CBackendOutput generated = StageGolden.Generate(final, new BackendOptions(false, true, PackageName: PackageName), Named(member, file));
             var sources = new List<string>();
             File.WriteAllText(Path.Combine(directory, "program.c"), generated.Program);
             sources.Add(Path.Combine(directory, "program.c"));

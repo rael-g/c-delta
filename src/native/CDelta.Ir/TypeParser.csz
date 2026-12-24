@@ -433,12 +433,20 @@ internal struct TypeParser
             case TypeKind.Struct:
                 StructDecl declaration = module.Structs[node.A];
                 return module.Fields[declaration.Fields.Start + index].Type;
-            default:
+            case TypeKind.Slice:
                 if (index > 0)
                 {
                     return module.Primitive(TypeKind.I32);
                 }
 
+                TypeFlags pointed = TypeFlags.Nullable | TypeFlags.Many;
+                return module.Pointer(new TypeId(node.A), pointed | (node.Flags & TypeFlags.Const));
+            case TypeKind.Optional:
+                return index == 0 ? new TypeId(node.A) : module.Primitive(TypeKind.Bool);
+            case TypeKind.Result:
+                bool valued = index == 0 && module.Types[node.A].Kind != TypeKind.Void;
+                return new TypeId(valued ? node.A : node.B);
+            default:
                 TypeId none = module.Primitive(TypeKind.Void);
                 return module.Pointer(none, TypeFlags.Nullable | TypeFlags.Many);
         }

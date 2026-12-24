@@ -1,0 +1,15 @@
+using Std;
+
+namespace CDelta.Backend.C;
+
+public struct BackendOptions
+{
+    public bool LineDirectives;
+    public bool LinkLibC;
+    public bool SharedLibrary;
+    public string PackageName;
+    public Dictionary<string, int>? DependencyMajors;
+    public bool StackTraces;
+    public bool FrameCapture;
+    public bool DebugSymbols;
+}

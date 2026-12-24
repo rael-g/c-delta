@@ -69,7 +69,7 @@ public sealed class HeaderTests
         Assert.True(parsed.Module is not null, parsed.Error + " (line " + parsed.Line + ")");
         Module final = CompiledProgram.Final(parsed.Module!, BuildMode.Debug);
 
-        CBackendOutput generated = CBackend.Generate(final, new BackendOptions(false, true, false, "geometry"));
+        CBackendOutput generated = StageGolden.Generate(final, new BackendOptions(false, true, false, "geometry"), "HeaderTests.Geometry");
 
         GoldenFile.AssertMatches(Path.Combine(GoldenFile.AreaPath("CDelta.Backend.C.Tests", "Output"), "geometry.h"), generated.Header!);
     }
@@ -79,6 +79,6 @@ public sealed class HeaderTests
     {
         Module final = CompiledProgram.Final(LoweredPrograms.DivideAndMain(), BuildMode.Debug);
 
-        Assert.Null(CBackend.Generate(final, new BackendOptions(false, true, false, "divide")).Header);
+        Assert.Null(StageGolden.Generate(final, new BackendOptions(false, true, false, "divide"), "HeaderTests.NothingExported").Header);
     }
 }

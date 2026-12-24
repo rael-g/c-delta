@@ -1,0 +1,32 @@
+module ThinZero stage final target x86_64-linux-gnu
+
+source 1 "$ROOT/ThinZero.cs" "ThinZero.cs"
+
+package 0 "ThinZero"
+
+struct Gen.Holder layout c size 16 align 8 origin synthetic @1:1:1 {
+  Table: dyn<interface Gen.ITable> @0
+  Tag: i32 @8
+}
+
+interface Gen.ITable thin @1:1:1 {
+}
+
+global Gen.Zero: struct Gen.Holder mutable = struct Gen.Holder {{null, null}, 7} origin synthetic @1:1:1
+
+#[cdelta.EntryPoint]
+fn Gen.Main() -> i32 origin source(csharp) @1:1:1 {
+bb0:
+  return copy global Gen.Zero.field(1)  @1:1:1
+}
+
+fn "synthetic:main" name "main"(argc: c.int, argv: ptr<ptr<c.char> nullable many> nullable many) -> c.int export("main") origin synthetic @0:0:0 {
+  local %0 argc: c.int param
+  local %1 argv: ptr<ptr<c.char> nullable many> nullable many param
+  local %2: i32 temp
+  local %3: c.int temp
+bb0:
+  %2 = call direct Gen.Main()  @0:0:0
+  %3 = cast int.int wrap copy %2 to c.int  @0:0:0
+  return copy %3  @0:0:0
+}

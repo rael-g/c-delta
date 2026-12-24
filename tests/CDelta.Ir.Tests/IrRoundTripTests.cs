@@ -73,4 +73,39 @@ public sealed class IrRoundTripTests
         Assert.Null(parsed.Module);
         Assert.NotNull(parsed.Error);
     }
+
+    [Fact]
+    public void ANameThatDiffersFromTheKeySurvivesTheText()
+    {
+        Module module = SampleModules.Arithmetic(ModuleStage.Lowered, ArithMode.Default);
+        var builder = new ModuleBuilder(module);
+        StructId id = builder.BeginStruct("Dep::Outer`1<i32>", "Outer", SourceSpan.None, Origin.FromSource(module.Intern("csharp")), StructLayoutKind.C, 0, 0, []);
+
+        Module parsed = IrParser.Parse(IrPrinter.Print(module)).Module!;
+
+        Assert.Equal("Outer", parsed.Text(parsed.Structs[id.Index].Name));
+    }
+
+    [Fact]
+    public void TheItemsOfAnOptionalConstantKeepTheirTypes()
+    {
+        const string Text = """
+            module Sample stage lowered
+
+            struct Pair layout c origin source(csharp) @0:0:0 {
+              left: i32
+            }
+
+            global Held: optional<struct Pair> = optional<struct Pair> {{1}, true} @0:0:0
+
+            """;
+
+        IrParseResult parsed = IrParser.Parse(Text);
+
+        Assert.True(parsed.Module is not null, parsed.Error + " (line " + parsed.Line + ")");
+        Module module = parsed.Module!;
+        ConstNode held = module.Constants[module.Globals[0].Initializer.Index];
+        ConstNode payload = module.Constants[module.TypeLists[held.Items.Index][0]];
+        Assert.Equal(TypeKind.Struct, module.Types[payload.Type.Index].Kind);
+    }
 }

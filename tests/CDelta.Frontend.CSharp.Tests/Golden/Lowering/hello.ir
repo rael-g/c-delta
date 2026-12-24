@@ -17,4 +17,4 @@ bb0:
   return const i32 0  @1:9:16
 }
 
-fn "Program.puts(System.Byte*)"(text: ptr<u8> nullable many) -> i32 extern origin clibrary("c", "puts") @1:4:23
+fn "Program.puts(System.Byte*)" name "Program.puts"(text: ptr<u8> nullable many) -> i32 extern origin clibrary("c", "puts") @1:4:23

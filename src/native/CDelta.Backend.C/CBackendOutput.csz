@@ -1,0 +1,10 @@
+namespace CDelta.Backend.C;
+
+public struct CBackendOutput
+{
+    public string Program;
+    public string? Libc;
+    public string? Header;
+    public string? Functions;
+    public DebugFormatters? Formatters;
+}

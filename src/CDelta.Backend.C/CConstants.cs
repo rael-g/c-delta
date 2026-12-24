@@ -5,6 +5,7 @@ namespace CDelta.Backend.C;
 
 internal static class CConstants
 {
+    private const string EscapedAt = "\\100";
     private const int HalfBits = 64;
 
     public static string Spell(Module module, CNames names, CEmitState state, ConstId id)
@@ -179,10 +180,14 @@ internal static class CConstants
     public static string StringLiteral(byte[] data)
     {
         var text = new StringBuilder("\"");
-        foreach (byte b in data)
+        for (int i = 0; i < data.Length; i++)
         {
+            byte b = data[i];
             switch (b)
             {
+                case (byte)'@' when i + 1 < data.Length && data[i + 1] == (byte)'@':
+                    text.Append(EscapedAt);
+                    break;
                 case (byte)'"':
                     text.Append("\\\"");
                     break;

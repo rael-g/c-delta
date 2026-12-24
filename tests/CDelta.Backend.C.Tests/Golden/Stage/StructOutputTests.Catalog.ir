@@ -1,0 +1,141 @@
+module Catalog stage final target x86_64-linux-gnu
+
+package 0 "Catalog"
+
+struct Arrays layout c size 32 align 8 origin synthetic @0:0:0 {
+  f0: i8 @0
+  f1: array<i16, 3> @2
+  f2: u8 @8
+  f3: array<i64, 2> @16
+}
+
+struct BitsFull layout c size 8 align 4 origin synthetic @0:0:0 {
+  f0: u32 bits 32 at 0
+  f1: u32 bits 1 at 32
+}
+
+struct BitsMixedTypes layout c size 4 align 4 origin synthetic @0:0:0 {
+  f0: u8 bits 3 at 0
+  f1: u32 bits 5 at 3
+  f2: u8 bits 2 at 8
+}
+
+struct BitsPacked layout c.packed(1) size 7 align 1 origin synthetic @0:0:0 {
+  f0: u8 @0
+  f1: u32 bits 5 at 8
+  f2: u32 bits 28 at 13
+  f3: u8 @6
+}
+
+struct BitsSigned layout c size 8 align 8 origin synthetic @0:0:0 {
+  f0: i32 bits 7 at 0
+  f1: i8 bits 3 at 8
+  f2: i16 bits 12 at 16
+  f3: i64 bits 1 at 28
+}
+
+struct BitsSmall layout c size 2 align 1 origin synthetic @0:0:0 {
+  f0: u8 bits 3 at 0
+  f1: u8 bits 5 at 3
+  f2: u8 bits 1 at 8
+}
+
+struct BitsStraddle layout c size 12 align 4 origin synthetic @0:0:0 {
+  f0: u32 bits 3 at 0
+  f1: u32 bits 30 at 32
+  f2: u32 bits 3 at 64
+}
+
+struct BitsWide layout c size 16 align 8 origin synthetic @0:0:0 {
+  f0: u64 bits 40 at 0
+  f1: u64 bits 30 at 64
+  f2: u8 bits 2 at 94
+}
+
+struct BitsWithFields layout c size 12 align 4 origin synthetic @0:0:0 {
+  f0: i8 @0
+  f1: u16 bits 4 at 8
+  f2: u16 bits 9 at 16
+  f3: i32 @4
+  f4: u8 bits 7 at 64
+}
+
+struct CTypes layout c size 40 align 8 origin synthetic @0:0:0 {
+  f0: c.char @0
+  f1: c.long @8
+  f2: c.short @16
+  f3: c.longlong @24
+  f4: c.int @32
+}
+
+struct Floats layout c size 24 align 8 origin synthetic @0:0:0 {
+  f0: f32 @0
+  f1: f64 @8
+  f2: u8 @16
+  f3: f32 @20
+}
+
+struct Nested layout c size 40 align 8 origin synthetic @0:0:0 {
+  f0: i8 @0
+  f1: struct Scalars @8
+  f2: i16 @32
+}
+
+struct NestedTwice layout c size 56 align 8 origin synthetic @0:0:0 {
+  f0: u8 @0
+  f1: struct Nested @8
+  f2: u8 @48
+}
+
+struct Packed1 layout c.packed(1) size 14 align 1 origin synthetic @0:0:0 {
+  f0: i8 @0
+  f1: i32 @1
+  f2: i8 @5
+  f3: i64 @6
+}
+
+struct Packed2 layout c.packed(2) size 16 align 2 origin synthetic @0:0:0 {
+  f0: i8 @0
+  f1: i32 @2
+  f2: i8 @6
+  f3: i64 @8
+}
+
+struct Packed4 layout c.packed(4) size 16 align 4 origin synthetic @0:0:0 {
+  f0: u8 @0
+  f1: f64 @4
+  f2: u16 @12
+}
+
+struct PointerAndBool layout c size 24 align 8 origin synthetic @0:0:0 {
+  f0: bool @0
+  f1: i16 @2
+  f2: ptr<void> nullable many @8
+  f3: bool @16
+}
+
+struct PointerSized layout c size 32 align 8 origin synthetic @0:0:0 {
+  f0: u8 @0
+  f1: isize @8
+  f2: u8 @16
+  f3: usize @24
+}
+
+struct Scalars layout c size 24 align 8 origin synthetic @0:0:0 {
+  f0: i8 @0
+  f1: i32 @4
+  f2: i8 @8
+  f3: i64 @16
+}
+
+struct Slices layout c size 32 align 8 origin synthetic @0:0:0 {
+  f0: u8 @0
+  f1: slice<i32> @8
+  f2: u8 @24
+}
+
+struct Wide layout c size 48 align 16 origin synthetic @0:0:0 {
+  f0: i8 @0
+  f1: i128 @16
+  f2: i8 @32
+}

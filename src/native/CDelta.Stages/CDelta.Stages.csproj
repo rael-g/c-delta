@@ -8,6 +8,8 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <ProjectReference Include="../CDelta.Backend.C/CDelta.Backend.C.csproj" />
+    <ProjectReference Include="../CDelta.Core/CDelta.Core.csproj" />
     <ProjectReference Include="../CDelta.Ir/CDelta.Ir.csproj" />
   </ItemGroup>
 

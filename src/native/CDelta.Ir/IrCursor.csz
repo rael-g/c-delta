@@ -351,6 +351,16 @@ internal unsafe struct IrCursor
         return value;
     }
 
+    public Result<string, IrError> ReadName(string key)
+    {
+        if (TryWord("name"))
+        {
+            return ReadString();
+        }
+
+        return key;
+    }
+
     public Result<string, IrError> ReadReference()
     {
         SkipSpaces();

@@ -1,0 +1,75 @@
+module Slices stage final target x86_64-linux-gnu
+
+source 1 "$ROOT/Slices.cs" "Slices.cs"
+
+package 0 "Slices"
+
+#[cdelta.EntryPoint]
+fn Slices.Main() -> i32 origin source(csharp) @1:1:1 {
+  local %0 buf: array<i32, 4> user
+  local %1 view: slice<i32> user
+  local %2 n: i32 temp
+  local %3 picked: i32 temp
+  local %4 opt: optional<i32> user
+  local %5 present: bool temp
+  local %6 payload: i32 temp
+  local %7 stack: ptr<i32> nullable many temp
+  local %8 next: ptr<i32> nullable many temp
+  local %9 zero: i32 temp
+  local %10 sum: i32 temp
+  local %11 view_len: i32 temp
+  local %12 total: i32 temp
+  local %13: usize temp
+  local %14: usize temp
+  local %15: usize temp
+  local %16: bool temp
+  local %17: bool temp
+  local %18: bool temp
+  local %19: usize temp
+  local %20: i32 temp
+  local %21: usize temp
+  local %22: bool temp
+  local %23: bool temp
+  local %24: bool temp
+bb0:
+  %0 = aggregate array<i32, 4>(const i32 10, const i32 20, const i32 30, const i32 40)  @1:2:3
+  %13 = cast int.int wrap const i32 1 to usize  @1:2:3
+  %14 = cast int.int wrap const i32 9 to usize  @1:2:3
+  %15 = cast int.int wrap const i32 4 to usize  @1:2:3
+  %16 = binop le copy %13, copy %14  @1:2:3
+  %17 = binop le copy %14, copy %15  @1:2:3
+  %18 = binop and copy %16, copy %17  @1:2:3
+  check bounds copy %18 "slice out of bounds"  @1:2:3
+  %1 = slice %0, const i32 1, const i32 9  @1:2:3
+  %2 = len %1  @1:2:3
+  %19 = cast int.int wrap const i32 1 to usize  @1:2:3
+  %20 = len %1  @1:2:3
+  %21 = cast int.int wrap copy %20 to usize  @1:2:3
+  %22 = binop lt copy %19, copy %21  @1:2:3
+  check bounds copy %22 "index out of bounds"  @1:2:3
+  %3 = copy %1[const i32 1]  @1:2:3
+  %4 = optional.some copy %2  @1:2:3
+  %5 = haspayload %4  @1:2:3
+  %23 = haspayload %4  @1:2:3
+  check optional copy %23 "attempt to use null value"  @1:2:3
+  %6 = copy %4.payload(0)  @1:2:3
+  %7 = alloca i32, const usize 3, zero  @1:2:3
+  %8 = binop add wrap copy %7, const isize 1  @1:2:3
+  %24 = binop ne copy %8, const ptr<i32> nullable many null  @1:2:3
+  check null copy %24 "null pointer dereference"  @1:2:3
+  %9 = copy (*%8)  @1:2:3
+  %10 = binop add trap copy %3, copy %6  @1:2:3
+  %12 = binop add trap copy %10, copy %9  @1:2:3
+  return copy %12  @1:2:3
+}
+
+fn "synthetic:main" name "main"(argc: c.int, argv: ptr<ptr<c.char> nullable many> nullable many) -> c.int export("main") origin synthetic @0:0:0 {
+  local %0 argc: c.int param
+  local %1 argv: ptr<ptr<c.char> nullable many> nullable many param
+  local %2: i32 temp
+  local %3: c.int temp
+bb0:
+  %2 = call direct Slices.Main()  @0:0:0
+  %3 = cast int.int wrap copy %2 to c.int  @0:0:0
+  return copy %3  @0:0:0
+}

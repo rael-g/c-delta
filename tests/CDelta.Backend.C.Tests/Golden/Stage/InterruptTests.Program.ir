@@ -1,0 +1,12 @@
+module Interrupts stage final target thumbv7em-none-eabi
+
+source 1 "$ROOT/Interrupts.cs" "Interrupts.cs"
+
+package 0 "Interrupts"
+
+#[cdelta.Export]
+#[cdelta.Interrupt(kind=i32 0)]
+fn Gen.Tick() -> void export("tick") origin source(csharp) @1:1:1 {
+bb0:
+  return  @1:1:3
+}

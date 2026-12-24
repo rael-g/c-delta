@@ -1,0 +1,54 @@
+module Boxes stage final target x86_64-linux-gnu
+
+source 1 "$ROOT/Boxes.cs" "Boxes.cs"
+
+package 0 "Boxes"
+
+struct "Boxes.Box<i32>" layout c size 4 align 4 origin source(csharp) @1:1:1 {
+  value: i32 @0
+}
+
+struct "Boxes.Box<i64>" layout c size 8 align 8 origin source(csharp) @1:1:1 {
+  value: i64 @0
+}
+
+#[cdelta.EntryPoint]
+fn Boxes.Main() -> i32 origin source(csharp) @1:3:1 {
+  local %0 small: struct "Boxes.Box<i32>" temp
+  local %1 wide: struct "Boxes.Box<i64>" temp
+  local %2 narrowed: i32 temp
+  local %3 sum: i32 temp
+bb0:
+  %0 = call direct "Boxes.Make<i32>"(const i32 30)  @1:3:3
+  %1 = call direct "Boxes.Make<i64>"(const i64 12)  @1:3:3
+  %2 = cast int.int wrap copy %1.field(0) to i32  @1:3:3
+  %3 = binop add trap copy %0.field(0), copy %2  @1:3:3
+  return copy %3  @1:3:3
+}
+
+fn "Boxes.Make<i32>"(v: i32) -> struct "Boxes.Box<i32>" origin source(csharp) @1:2:1 {
+  local %0 v: i32 param
+  local %1 b: struct "Boxes.Box<i32>" temp
+bb0:
+  %1 = aggregate struct "Boxes.Box<i32>"(copy %0)  @1:2:3
+  return copy %1  @1:2:3
+}
+
+fn "Boxes.Make<i64>"(v: i64) -> struct "Boxes.Box<i64>" origin source(csharp) @1:2:1 {
+  local %0 v: i64 param
+  local %1 b: struct "Boxes.Box<i64>" temp
+bb0:
+  %1 = aggregate struct "Boxes.Box<i64>"(copy %0)  @1:2:3
+  return copy %1  @1:2:3
+}
+
+fn "synthetic:main" name "main"(argc: c.int, argv: ptr<ptr<c.char> nullable many> nullable many) -> c.int export("main") origin synthetic @0:0:0 {
+  local %0 argc: c.int param
+  local %1 argv: ptr<ptr<c.char> nullable many> nullable many param
+  local %2: i32 temp
+  local %3: c.int temp
+bb0:
+  %2 = call direct Boxes.Main()  @0:0:0
+  %3 = cast int.int wrap copy %2 to c.int  @0:0:0
+  return copy %3  @0:0:0
+}

@@ -61,6 +61,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
         _projectionFiles.Clear();
         _typeUses.Clear();
         _symbols = null;
+        _instantiated = null;
         _zigCaches = null;
         _use = null;
         _times.Restart(options.LoadTime);
@@ -362,7 +363,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
         }
 
         var bodies = new CachingBodyProvider(frontend, frontend.Builder);
-        Module? final = _times.Measure(Stage.Core, () => CorePipeline.Run(frontend.Module, bodies, new CoreOptions(mode, targetData, BuildOptions: Merged(plan?.BuildOptions, options.BuildOptions), PackageRoot: plan?.Directory ?? Path.GetDirectoryName(sources[0].FullPath)!, IsTest: test, TestPackageDirectories: TestDirectories(plan, test), OnInstantiated: options.DumpIrStage == InstantiatedStage ? module => DumpedIr = IrPrinter.Print(module) : null, DeniesAllocationPanics: deniesAllocationPanics, DependencyRoots: EmbedRoots(plan), ComptimeCache: BuildPaths.ComptimeResults(_environment), LinkLibC: linksLibC), diagnostics));
+        Module? final = _times.Measure(Stage.Core, () => CorePipeline.Run(frontend.Module, bodies, new CoreOptions(mode, targetData, BuildOptions: Merged(plan?.BuildOptions, options.BuildOptions), PackageRoot: plan?.Directory ?? Path.GetDirectoryName(sources[0].FullPath)!, IsTest: test, TestPackageDirectories: TestDirectories(plan, test), OnInstantiated: DumpedStages(options).Contains(InstantiatedStage) ? module => _instantiated = IrPrinter.Print(module) : null, DeniesAllocationPanics: deniesAllocationPanics, DependencyRoots: EmbedRoots(plan), ComptimeCache: BuildPaths.ComptimeResults(_environment), LinkLibC: linksLibC), diagnostics));
         DumpIr(options, intermediate, frontend.Module, final);
         if (final is null)
         {
@@ -797,33 +798,41 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
         return [.. libraries];
     }
 
+    private const string LoweredStage = "lowered";
     private const string InstantiatedStage = "instantiated";
+    private const string FinalStage = "final";
+    private static readonly string[] _everyStage = [LoweredStage, InstantiatedStage, FinalStage];
+
+    private string? _instantiated;
 
     public string? DumpedIr { get; private set; }
 
+    private static string[] DumpedStages(CompilerOptions options) =>
+        options.DumpEveryStage ? _everyStage : options.DumpIrStage is { } stage ? [stage] : [];
+
     private void DumpIr(CompilerOptions options, string intermediate, Module lowered, Module? final)
     {
-        if (options.DumpIrStage is null)
+        foreach (string stage in DumpedStages(options))
         {
-            return;
-        }
+            string? printed = stage switch
+            {
+                LoweredStage => IrPrinter.Print(lowered),
+                InstantiatedStage => _instantiated,
+                FinalStage when final is not null => IrPrinter.Print(final),
+                _ => null,
+            };
+            if (printed is null)
+            {
+                continue;
+            }
 
-        string directory = Path.Combine(intermediate, "ir");
-        Directory.CreateDirectory(directory);
-        Module? chosen = options.DumpIrStage switch
-        {
-            "lowered" => lowered,
-            "final" => final,
-            _ => null,
-        };
-        if (chosen is not null)
-        {
-            DumpedIr = IrPrinter.Print(chosen);
-        }
-
-        if (DumpedIr is not null)
-        {
-            File.WriteAllText(Path.Combine(directory, options.DumpIrStage + ".ir"), DumpedIr);
+            string directory = Path.Combine(intermediate, "ir");
+            Directory.CreateDirectory(directory);
+            File.WriteAllText(Path.Combine(directory, stage + ".ir"), printed);
+            if (stage == options.DumpIrStage)
+            {
+                DumpedIr = printed;
+            }
         }
     }
 

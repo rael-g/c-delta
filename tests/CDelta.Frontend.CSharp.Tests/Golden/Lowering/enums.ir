@@ -101,7 +101,7 @@ bb9:
   goto bb5  @1:34:16
 }
 
-fn "Program.Weight(Color)"(color: enum Color) -> i32 origin source(csharp) @1:19:16 {
+fn "Program.Weight(Color)" name "Program.Weight"(color: enum Color) -> i32 origin source(csharp) @1:19:16 {
   local %0 color: enum Color param @1:19:16
   local %1: enum Color temp
   local %2: bool temp

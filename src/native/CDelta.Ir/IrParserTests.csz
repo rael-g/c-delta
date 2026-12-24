@@ -58,6 +58,56 @@ static class IrParserTests
     }
 
     [Test]
+    static Result ANameThatDiffersFromTheKeySurvivesTheText()
+    {
+        var arena = Heap.Arena(Testing.Allocator());
+        Defer(() => arena.Dispose());
+        var module = SampleModules.Arithmetic(arena, ModuleStage.Lowered, ArithMode.Default);
+        Origin origin = Origin.FromSource(module.Intern("csharp"));
+        StructId id = module.BeginStruct(
+            "Dep::Outer`1<i32>",
+            "Outer",
+            SourceSpan.None,
+            origin,
+            StructLayoutKind.C,
+            0,
+            0,
+            default);
+        string text = IrPrinter.Print(ref module);
+
+        IrParseResult parsed = IrParser.Parse(arena, text);
+
+        Assert.True(parsed.Module.HasValue).Try();
+        var copy = parsed.Module.Value;
+        return Assert.Equal("Outer", copy.Text(copy.Structs[id.Index].Name));
+    }
+
+    [Test]
+    static Result TheItemsOfAnOptionalConstantKeepTheirTypes()
+    {
+        var arena = Heap.Arena(Testing.Allocator());
+        Defer(() => arena.Dispose());
+        string text = """
+            module Sample stage lowered
+
+            struct Pair layout c origin source(csharp) @0:0:0 {
+              left: i32
+            }
+
+            global Held: optional<struct Pair> = optional<struct Pair> {{1}, true} @0:0:0
+
+            """;
+
+        IrParseResult parsed = IrParser.Parse(arena, text);
+
+        Assert.True(parsed.Module.HasValue).Try();
+        var module = parsed.Module.Value;
+        ConstNode held = module.Constants[module.Globals[0].Initializer.Index];
+        ConstNode payload = module.Constants[module.TypeLists[held.Items.Index][0]];
+        return Assert.Equal((int)TypeKind.Struct, (int)module.Types[payload.Type.Index].Kind);
+    }
+
+    [Test]
     static Result AMalformedTextIsAnErrorValue()
     {
         var arena = Heap.Arena(Testing.Allocator());

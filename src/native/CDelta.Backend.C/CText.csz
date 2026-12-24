@@ -1,0 +1,76 @@
+using Std;
+using System.Collections.Generic;
+using System.Text;
+
+namespace CDelta.Backend.C;
+
+internal struct OrdinalStrings : IComparer<string>
+{
+    public int Compare(string x, string y) => string.CompareOrdinal(x, y);
+}
+
+internal static class CText
+{
+    public static string Slice(string text, int start, int length) =>
+        Text.FromUtf8(text.Bytes.Slice(start, length)).Value;
+
+    public static string Replaced(
+        IAllocator allocator, string text, string oldValue, string newValue)
+    {
+        var replaced = new StringBuilder(allocator);
+        replaced.Append(text);
+        replaced.Replace(oldValue, newValue);
+        return replaced.AsString();
+    }
+
+    public static string Join(
+        IAllocator allocator, string separator, ReadOnlySpan<string> items)
+    {
+        var joined = new StringBuilder(allocator);
+        for (int i = 0; i < items.Length; i++)
+        {
+            joined.Append(i > 0 ? separator : "");
+            joined.Append(items[i]);
+        }
+
+        return joined.AsString();
+    }
+
+    public static int IndexOf(string text, byte value)
+    {
+        ReadOnlySpan<byte> bytes = text.Bytes;
+        for (int i = 0; i < bytes.Length; i++)
+        {
+            if (bytes[i] == value)
+            {
+                return i;
+            }
+        }
+
+        return -1;
+    }
+
+    public static bool IsLetter(byte value) =>
+        (value >= (byte)'a' && value <= (byte)'z') || (value >= (byte)'A' && value <= (byte)'Z');
+
+    public static bool IsDigit(byte value) => value >= (byte)'0' && value <= (byte)'9';
+
+    public static bool IsIdentifier(string text)
+    {
+        ReadOnlySpan<byte> bytes = text.Bytes;
+        if (bytes.Length == 0 || IsDigit(bytes[0]))
+        {
+            return false;
+        }
+
+        foreach (byte b in bytes)
+        {
+            if (!IsLetter(b) && !IsDigit(b) && b != (byte)'_')
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+}

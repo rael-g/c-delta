@@ -1,0 +1,159 @@
+using CDelta.Ir;
+using Std;
+using System.Collections.Generic;
+using System.Text;
+
+namespace CDelta.Backend.C;
+
+using TypeKind = CDelta.Ir.TypeKind;
+
+internal static class CAdapters
+{
+    private const string Prefix = "cd_adapt_";
+
+    public static string? Reach(
+        ref Module module,
+        ref CNames names,
+        ref CEmitState state,
+        FunctionId function,
+        TypeId target)
+    {
+        IAllocator allocator = module.Allocator;
+        FunctionDecl declaration = module.Functions[function.Index];
+        SigNode signature = module.Sigs[module.Types[target.Index].A];
+        ReadOnlySpan<int> encoded = module.TypeLists[signature.Params.Index];
+        if (declaration.Variadic || signature.Variadic
+            || declaration.Linkage == LinkageKind.CMacro || names.TakesContext(function)
+            || encoded.Length != declaration.Params.Count)
+        {
+            return null;
+        }
+
+        var targetSpelling = new List<string>(allocator);
+        var ownSpelling = new List<string>(allocator);
+        bool differs = false;
+        for (int i = 0; i < encoded.Length; i++)
+        {
+            TypeId targetType = SigParam.Decode(encoded[i]).Type;
+            TypeId ownType = module.Params[declaration.Params.Start + i].Type;
+            targetSpelling.Add(CTypes.Spell(ref module, ref names, targetType));
+            ownSpelling.Add(CTypes.Spell(ref module, ref names, ownType));
+            if (targetSpelling[i] != ownSpelling[i])
+            {
+                if (!Converts(ref module, targetType, ownType))
+                {
+                    return null;
+                }
+
+                differs = true;
+            }
+        }
+
+        string targetReturn = CTypes.Spell(ref module, ref names, signature.Return);
+        string ownReturn = CTypes.Spell(ref module, ref names, declaration.Return);
+        if (targetReturn != ownReturn)
+        {
+            if (!Converts(ref module, declaration.Return, signature.Return))
+            {
+                return null;
+            }
+
+            differs = true;
+        }
+
+        if (!differs)
+        {
+            return null;
+        }
+
+        string spelled = string.Concat(
+            allocator,
+            targetReturn,
+            "(",
+            CText.Join(allocator, ",", targetSpelling.AsSpan()),
+            ")");
+        string name = string.Concat(
+            allocator,
+            Prefix,
+            names.Function(function),
+            "_",
+            CHash.Hash8(allocator, spelled));
+        if (!state.Adapters.ContainsKey(name))
+        {
+            string definition = Definition(
+                allocator,
+                name,
+                names.Function(function),
+                targetReturn,
+                ownReturn,
+                targetSpelling.AsSpan(),
+                ownSpelling.AsSpan(),
+                module.Types[signature.Return.Index].Kind == TypeKind.Void);
+            _ = state.Adapters.TryAdd(name, definition);
+            state.AdapterNames.Add(name);
+        }
+
+        return name;
+    }
+
+    private static string Definition(
+        IAllocator allocator,
+        string name,
+        string callee,
+        string targetReturn,
+        string ownReturn,
+        ReadOnlySpan<string> targetSpelling,
+        ReadOnlySpan<string> ownSpelling,
+        bool returnsVoid)
+    {
+        var parameters = new StringBuilder(allocator);
+        var arguments = new StringBuilder(allocator);
+        for (int i = 0; i < targetSpelling.Length; i++)
+        {
+            string separator = i > 0 ? ", " : "";
+            parameters.Append($"{separator}{targetSpelling[i]} a{i}");
+            arguments.Append(separator);
+            if (targetSpelling[i] != ownSpelling[i])
+            {
+                arguments.Append($"({ownSpelling[i]})");
+            }
+
+            arguments.Append($"a{i}");
+        }
+
+        var body = new StringBuilder(allocator);
+        if (!returnsVoid)
+        {
+            body.Append("return ");
+            if (targetReturn != ownReturn)
+            {
+                body.Append($"({targetReturn})");
+            }
+        }
+
+        body.Append($"{callee}({arguments.AsString()});");
+        return string.Concat(
+            allocator,
+            "static ",
+            targetReturn,
+            " ",
+            name,
+            "(",
+            targetSpelling.Length == 0 ? "void" : parameters.AsString(),
+            ")\n{\n    ",
+            body.AsString(),
+            "\n}\n");
+    }
+
+    private static bool Converts(ref Module module, TypeId from, TypeId to)
+    {
+        TypeKind source = module.Types[from.Index].Kind;
+        TypeKind target = module.Types[to.Index].Kind;
+        return (source == TypeKind.Ptr && target == TypeKind.Ptr)
+            || (Scalar(source) && Scalar(target)
+                && IrTypes.IsFloat(source) == IrTypes.IsFloat(target));
+    }
+
+    private static bool Scalar(TypeKind kind) => IrTypes.IsInteger(kind) || IrTypes.IsFloat(kind)
+        || kind is TypeKind.Bool or TypeKind.Enum;
+}

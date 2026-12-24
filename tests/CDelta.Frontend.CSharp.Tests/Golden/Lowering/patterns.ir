@@ -10,7 +10,7 @@ struct Point layout c origin source(csharp) @1:1:8 {
   Y: i32 @1:4:16
 }
 
-fn "Program.Describe(System.Int32)"(value: i32) -> i32 origin source(csharp) @1:9:16 {
+fn "Program.Describe(System.Int32)" name "Program.Describe"(value: i32) -> i32 origin source(csharp) @1:9:16 {
   local %0 value: i32 param @1:9:16
   local %1 other: i32 user @1:9:16
   local %2: bool temp
@@ -65,7 +65,7 @@ bb7:
   return copy %15  @1:14:16
 }
 
-fn "Program.Grade(System.Int32)"(score: i32) -> i32 origin source(csharp) @1:17:16 {
+fn "Program.Grade(System.Int32)" name "Program.Grade"(score: i32) -> i32 origin source(csharp) @1:17:16 {
   local %0 score: i32 param @1:17:16
   local %1: i32 temp
   local %2: bool temp
@@ -172,7 +172,7 @@ bb0:
   return copy %22  @1:40:16
 }
 
-fn "Program.Where(Point)"(p: struct Point) -> i32 origin source(csharp) @1:25:16 {
+fn "Program.Where(Point)" name "Program.Where"(p: struct Point) -> i32 origin source(csharp) @1:25:16 {
   local %0 p: struct Point param @1:25:16
   local %1: bool temp
   local %2: bool temp

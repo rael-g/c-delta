@@ -1,0 +1,1865 @@
+using CDelta.Ir;
+using Std;
+using System.Collections.Generic;
+using System.Text;
+
+namespace CDelta.Backend.C;
+
+using TypeKind = CDelta.Ir.TypeKind;
+
+internal struct CFunctionWriter
+{
+    private const string Indent = "    ";
+    private const string ContextParameter = "cd_context";
+    private const string UnknownFile = "<unknown>";
+    private const string IntegerOverflow = "integer overflow";
+    private const string AllocaFill = "0xAA";
+    private const string CastTruncated = "integer cast truncated bits";
+    private const string Unreachable = "reached unreachable code";
+    private const string ReservedPrefix = "cd_";
+    private const string EntryName = "main";
+
+    public const string TraceSaveMarker = "@@TRACE_SAVE@@";
+    public const string EntryMarker = "@@ENTRY@@";
+    public const string TraceRestoreMarker = "@@TRACE_RESTORE@@";
+
+    public CEmitState State;
+
+    private IAllocator _allocator;
+    private FunctionId _id;
+    private CNames _names;
+    private BackendOptions _options;
+    private FunctionDecl _function;
+    private Body _body;
+    private StringBuilder _text;
+    private List<string> _locals;
+
+    public CFunctionWriter(
+        ref Module module,
+        FunctionId id,
+        CNames names,
+        BackendOptions options,
+        CEmitState state)
+    {
+        _allocator = module.Allocator;
+        _id = id;
+        _names = names;
+        _options = options;
+        State = state;
+        _function = module.Functions[id.Index];
+        _body = module.Bodies[id.Index].Value;
+        _text = new StringBuilder(_allocator);
+        _locals = new List<string>(_allocator);
+    }
+
+    public static string Signature(
+        ref Module module,
+        FunctionId id,
+        ref CNames names,
+        bool withNames,
+        ReadOnlySpan<string> localNames,
+        ReadOnlySpan<bool> unread,
+        bool exportMarker)
+    {
+        IAllocator allocator = module.Allocator;
+        FunctionDecl function = module.Functions[id.Index];
+        var text = new StringBuilder(allocator);
+        if (exportMarker && function.Linkage == LinkageKind.Export)
+        {
+            text.Append("CD_EXPORT ");
+        }
+
+        if (InterruptAttributeText(ref module, function) is { } interrupt)
+        {
+            text.Append($"{interrupt} ");
+        }
+
+        bool weak = function.Linkage == LinkageKind.Export && function.ExportWeak;
+        if (weak)
+        {
+            text.Append("CD_WEAK ");
+        }
+
+        if (!function.Section.IsNone())
+        {
+            string section = CConstants.Quote(allocator, module.Text(function.Section));
+            text.Append($"CD_SECTION_FN({section}) ");
+        }
+
+        if (function.Linkage == LinkageKind.Internal)
+        {
+            text.Append("static ");
+        }
+
+        string functionName = weak && withNames
+            ? string.Concat(allocator, "CD_WEAK_NAME(", names.Function(id), ")")
+            : names.Function(id);
+        string returned = CTypes.Spell(ref module, ref names, function.Return);
+        text.Append($"{returned} {functionName}(");
+        if (function.Params.Count == 0 && !function.Variadic)
+        {
+            text.Append("void");
+        }
+
+        for (int i = 0; i < function.Params.Count; i++)
+        {
+            if (i > 0)
+            {
+                text.Append(", ");
+            }
+
+            ParamDecl parameter = module.Params[function.Params.Start + i];
+            bool context = i == 0 && names.TakesContext(id);
+            text.Append(context ? "void*" : CTypes.Spell(ref module, ref names, parameter.Type));
+            if (parameter.NoAlias)
+            {
+                text.Append(" restrict");
+            }
+
+            if (withNames)
+            {
+                text.Append(" ");
+                text.Append(context ? ContextParameter : localNames[i]);
+                if (unread.Length > 0 && unread[i])
+                {
+                    text.Append(" CD_UNUSED");
+                }
+            }
+        }
+
+        if (function.Variadic)
+        {
+            text.Append(function.Params.Count > 0 ? ", ..." : "...");
+        }
+
+        text.Append(")");
+        return text.AsString();
+    }
+
+    private bool IsProcessEntry(ref Module module) =>
+        _function.Linkage == LinkageKind.Export
+        && _function.Origin.Kind == OriginKind.Synthetic
+        && module.Text(_function.ExportName) == EntryName;
+
+    private static string? InterruptAttributeText(ref Module module, FunctionDecl function)
+    {
+        if (IrTypes.InterruptKindOf(ref module, function) is not { } kind)
+        {
+            return null;
+        }
+
+        return kind switch
+        {
+            0 => "__attribute__((interrupt(\"IRQ\")))",
+            1 => "__attribute__((interrupt(\"machine\")))",
+            2 => "__attribute__((interrupt(\"supervisor\")))",
+            _ => null,
+        };
+    }
+
+    public string Write(ref Module module)
+    {
+        NameLocals(ref module);
+        List<bool> unread = UnreadLocals();
+        foreach (bool flag in unread.AsSpan())
+        {
+            State.UsesUnusedMarker |= flag;
+        }
+
+        Line(ref module, _function.Span);
+        _text.Append(Signature(
+            ref module,
+            _id,
+            ref _names,
+            true,
+            _locals.AsSpan(),
+            unread.AsSpan(),
+            _options.SharedLibrary));
+        _text.Append("\n{\n");
+        if (_names.TakesContext(_id) && !unread[0])
+        {
+            string context = CTypes.Spell(
+                ref module, ref _names, module.Params[_function.Params.Start].Type);
+            _text.Append(
+                $"{Indent}{context} {_locals[0]} = ({context}){ContextParameter};\n");
+        }
+
+        for (int i = _function.Params.Count; i < _body.Locals.Count(); i++)
+        {
+            TypeId type = _body.Locals[i].Type;
+            if (module.Types[type.Index].Kind != TypeKind.Void)
+            {
+                string spelled = CTypes.Spell(ref module, ref _names, type);
+                string marker = unread[i] ? " CD_UNUSED" : "";
+                _text.Append($"{Indent}{spelled} {_locals[i]}{marker};\n");
+            }
+        }
+
+        if (IsProcessEntry(ref module))
+        {
+            State.HasEntry = true;
+            _text.Append($"{Indent}{EntryMarker}\n");
+        }
+
+        if (IrTypes.InterruptKindOf(ref module, _function) is { } _)
+        {
+            _text.Append($"{Indent}{TraceSaveMarker}\n");
+        }
+
+        HashSet<int> targets = BranchTargets();
+        for (int b = 0; b < _body.Blocks.Count(); b++)
+        {
+            if (targets.Contains(b))
+            {
+                _text.Append($"bb{b}:\n");
+            }
+
+            Block block = _body.Blocks[b];
+            foreach (StatementId statementId in block.Statements.AsSpan())
+            {
+                WriteStatement(ref module, _body.Statements[statementId.Index]);
+            }
+
+            WriteTerminator(ref module, block.Terminator.Value);
+        }
+
+        _text.Append("}\n");
+        if (_function.Linkage == LinkageKind.Export && _function.ExportWeak)
+        {
+            _text.Append($"CD_WEAK_ALIAS({_names.Function(_id)})\n");
+        }
+
+        return _text.AsString();
+    }
+
+    private List<bool> UnreadLocals()
+    {
+        var read = new List<bool>(_allocator);
+        for (int i = 0; i < _body.Locals.Count(); i++)
+        {
+            read.Add(false);
+        }
+
+        Span<bool> flags = read.AsSpan();
+        foreach (Block block in _body.Blocks.AsSpan())
+        {
+            foreach (StatementId statementId in block.Statements.AsSpan())
+            {
+                Statement statement = _body.Statements[statementId.Index];
+                if (!statement.Place.IsNone())
+                {
+                    Place destination = _body.Places[statement.Place.Index];
+                    if (destination.Base == PlaceBase.DerefLocal)
+                    {
+                        flags[destination.Id] = true;
+                    }
+
+                    MarkIndexReads(destination, flags);
+                }
+
+                if (!statement.Rvalue.IsNone())
+                {
+                    MarkRvalueReads(_body.Rvalues[statement.Rvalue.Index], flags);
+                }
+
+                if (!statement.Operand.IsNone())
+                {
+                    MarkOperandReads(statement.Operand, flags);
+                }
+            }
+
+            if (block.Terminator is { } terminator && !terminator.Operand.IsNone())
+            {
+                MarkOperandReads(terminator.Operand, flags);
+            }
+        }
+
+        for (int i = 0; i < flags.Length; i++)
+        {
+            flags[i] = !flags[i];
+        }
+
+        return read;
+    }
+
+    private void MarkRvalueReads(Rvalue rvalue, Span<bool> read)
+    {
+        if (!rvalue.A.IsNone())
+        {
+            MarkOperandReads(rvalue.A, read);
+        }
+
+        if (!rvalue.B.IsNone())
+        {
+            MarkOperandReads(rvalue.B, read);
+        }
+
+        if (!rvalue.Place.IsNone())
+        {
+            MarkPlaceRead(_body.Places[rvalue.Place.Index], read);
+        }
+
+        if (rvalue.Kind == RvalueKind.Call
+            && rvalue.Callee is CalleeKind.Indirect or CalleeKind.Dyn or CalleeKind.Closure)
+        {
+            MarkOperandReads(new OperandId(rvalue.CalleeId), read);
+        }
+
+        for (int i = 0;
+            i < rvalue.Args.Count && rvalue.Kind is RvalueKind.Call or RvalueKind.Aggregate;
+            i++)
+        {
+            MarkOperandReads(_body.Args[rvalue.Args.Start + i], read);
+        }
+    }
+
+    private void MarkOperandReads(OperandId id, Span<bool> read)
+    {
+        Operand operand = _body.Operands[id.Index];
+        if (operand.Kind == OperandKind.Copy)
+        {
+            MarkPlaceRead(_body.Places[operand.A], read);
+        }
+    }
+
+    private void MarkPlaceRead(Place place, Span<bool> read)
+    {
+        if (place.Base != PlaceBase.Global)
+        {
+            read[place.Id] = true;
+        }
+
+        MarkIndexReads(place, read);
+    }
+
+    private void MarkIndexReads(Place place, Span<bool> read)
+    {
+        for (int i = 0; i < place.Projections.Count; i++)
+        {
+            Projection projection = _body.Projections[place.Projections.Start + i];
+            if (projection.Kind == ProjectionKind.Index)
+            {
+                MarkOperandReads(new OperandId(projection.Value), read);
+            }
+        }
+    }
+
+    private void NameLocals(ref Module module)
+    {
+        var used = new HashSet<string>(_allocator);
+        for (int i = 0; i < _body.Locals.Count(); i++)
+        {
+            LocalDecl local = _body.Locals[i];
+            string candidate = local.Name.IsNone() ? "" : module.Text(local.Name);
+            bool valid = CText.IsIdentifier(candidate)
+                && !candidate.StartsWith(ReservedPrefix)
+                && !_names.IsTaken(candidate)
+                && !used.Contains(candidate);
+            string name = valid
+                ? candidate
+                : string.Format(_allocator, $"{(local.Kind == LocalKind.Temp ? "t" : "l")}{i}");
+            _ = used.Add(name);
+            _locals.Add(name);
+        }
+    }
+
+    private HashSet<int> BranchTargets()
+    {
+        var targets = new HashSet<int>(_allocator);
+        foreach (Block block in _body.Blocks.AsSpan())
+        {
+            if (block.Terminator is not { } t)
+            {
+                continue;
+            }
+
+            if (t.Kind == TermKind.Goto)
+            {
+                _ = targets.Add(t.Then.Index);
+            }
+            else if (t.Kind == TermKind.Branch)
+            {
+                _ = targets.Add(t.Then.Index);
+                _ = targets.Add(t.Else.Index);
+            }
+            else if (t.Kind == TermKind.Switch)
+            {
+                _ = targets.Add(t.Else.Index);
+                for (int i = 0; i < t.Cases.Count; i++)
+                {
+                    _ = targets.Add(_body.SwitchCases[t.Cases.Start + i].Target.Index);
+                }
+            }
+        }
+
+        return targets;
+    }
+
+    private void Line(ref Module module, SourceSpan span)
+    {
+        if (_options.LineDirectives && !span.IsNone())
+        {
+            string path = CText.Replaced(
+                _allocator, module.Sources[span.File.Index].FullPath, "\\", "\\\\");
+            _text.Append($"#line {span.Line} \"{path}\"\n");
+        }
+    }
+
+    private string DisplayPath(ref Module module, SourceSpan span) =>
+        span.IsNone() ? UnknownFile : module.Sources[span.File.Index].DisplayPath;
+
+    private string Literal(string value) => CConstants.Quote(_allocator, value);
+
+    private string PanicCall(ref Module module, string message, SourceSpan span)
+    {
+        State.UsesPanic = true;
+        string text = Literal(message);
+        string path = Literal(DisplayPath(ref module, span));
+        return string.Format(
+            _allocator,
+            $"cd_panic((const uint8_t*){text}, {message.Bytes.Length}, {path}, {span.Line});");
+    }
+
+    private string Place(ref Module module, PlaceId id)
+    {
+        Place place = _body.Places[id.Index];
+        string text;
+        TypeId current;
+        bool importedArray = false;
+        if (place.Base == PlaceBase.Local)
+        {
+            text = _locals[place.Id];
+            current = _body.Locals[place.Id].Type;
+        }
+        else if (place.Base == PlaceBase.Global)
+        {
+            text = _names.Global(new GlobalId(place.Id));
+            current = module.Globals[place.Id].Type;
+            importedArray = IsImportedArrayGlobal(ref module, place.Id);
+        }
+        else
+        {
+            text = string.Concat(_allocator, "(*", _locals[place.Id], ")");
+            current = IrTyper.Pointee(ref module, _body.Locals[place.Id].Type);
+        }
+
+        for (int i = 0; i < place.Projections.Count; i++)
+        {
+            Projection projection = _body.Projections[place.Projections.Start + i];
+            if (projection.Kind == ProjectionKind.Field)
+            {
+                StructDecl declaration = module.Structs[module.Types[current.Index].A];
+                List<string> fields = CStructWriter.FieldNames(ref module, declaration);
+                text = string.Concat(_allocator, text, ".", fields[projection.Value]);
+                TypeId projected = IrTyper.Project(ref module, current, projection);
+                importedArray = declaration.Origin.Kind == OriginKind.CHeader
+                    && module.Types[projected.Index].Kind == TypeKind.Array;
+            }
+            else if (projection.Kind == ProjectionKind.Payload)
+            {
+                text = module.Types[current.Index].Kind == TypeKind.Union
+                    ? string.Format(_allocator, $"{text}.payload.m{projection.Value}")
+                    : string.Concat(_allocator, text, ".value");
+                importedArray = false;
+            }
+            else
+            {
+                string index = OperandText(ref module, new OperandId(projection.Value));
+                string opening = ".ptr[";
+                if (module.Types[current.Index].Kind == TypeKind.Array)
+                {
+                    opening = importedArray ? "[" : ".e[";
+                }
+
+                text = string.Concat(_allocator, text, opening, index, "]");
+                importedArray = false;
+            }
+
+            current = IrTyper.Project(ref module, current, projection);
+        }
+
+        return text;
+    }
+
+    private bool IsElementPlace(PlaceId id)
+    {
+        Place place = _body.Places[id.Index];
+        return place.Projections.Count > 1
+            && _body.Projections[place.Projections.Start + place.Projections.Count - 1].Kind
+                == ProjectionKind.Index;
+    }
+
+    private string? AdapterOf(ref Module module, Rvalue rvalue)
+    {
+        Operand operand = _body.Operands[rvalue.A.Index];
+        return operand.Kind == OperandKind.FnRef
+            && module.Types[rvalue.Type.Index].Kind == TypeKind.Fn
+            ? CAdapters.Reach(
+                ref module, ref _names, ref State, new FunctionId(operand.A), rvalue.Type)
+            : null;
+    }
+
+    private bool CrossesFunctionAndObject(
+        ref Module module, OperandId source, TypeId target)
+    {
+        TypeId from = IrTyper.OfOperand(ref module, ref _body, source);
+        return (module.Types[from.Index].Kind == TypeKind.Fn)
+            != (module.Types[target.Index].Kind == TypeKind.Fn);
+    }
+
+    private static bool IsImportedArrayGlobal(ref Module module, int global) =>
+        module.Globals[global].Origin.Kind == OriginKind.CHeader
+        && module.Types[module.Globals[global].Type.Index].Kind == TypeKind.Array;
+
+    private bool EndsInImportedArray(ref Module module, PlaceId id)
+    {
+        Place place = _body.Places[id.Index];
+        if (place.Projections.Count == 0)
+        {
+            return place.Base == PlaceBase.Global && IsImportedArrayGlobal(ref module, place.Id);
+        }
+
+        TypeId current;
+        if (place.Base == PlaceBase.Local)
+        {
+            current = _body.Locals[place.Id].Type;
+        }
+        else if (place.Base == PlaceBase.Global)
+        {
+            current = module.Globals[place.Id].Type;
+        }
+        else
+        {
+            current = IrTyper.Pointee(ref module, _body.Locals[place.Id].Type);
+        }
+
+        for (int i = 0; i < place.Projections.Count - 1; i++)
+        {
+            current = IrTyper.Project(
+                ref module, current, _body.Projections[place.Projections.Start + i]);
+        }
+
+        Projection last =
+            _body.Projections[place.Projections.Start + place.Projections.Count - 1];
+        return last.Kind == ProjectionKind.Field
+            && module.Types[current.Index].Kind == TypeKind.Struct
+            && module.Structs[module.Types[current.Index].A].Origin.Kind == OriginKind.CHeader;
+    }
+
+    private string OperandText(ref Module module, OperandId id)
+    {
+        Operand operand = _body.Operands[id.Index];
+        return operand.Kind switch
+        {
+            OperandKind.Copy => Place(ref module, new PlaceId(operand.A)),
+            OperandKind.Const => CConstants.Spell(
+                ref module, ref _names, ref State, new ConstId(operand.A)),
+            OperandKind.FnRef => _names.Function(new FunctionId(operand.A)),
+            _ => throw Panic("the operand kind is not supported at this stage"),
+        };
+    }
+
+    private static TypeKind KindOf(ref Module module, TypeId type) =>
+        IrTypes.ScalarKind(ref module, type);
+
+    private TypeKind KindOfOperand(ref Module module, OperandId operand) =>
+        KindOf(ref module, IrTyper.OfOperand(ref module, ref _body, operand));
+
+    private bool IsUndefined(RvalueId id)
+    {
+        Rvalue value = _body.Rvalues[id.Index];
+        return value.Kind == RvalueKind.Use
+            && _body.Operands[value.A.Index].Kind == OperandKind.Undef;
+    }
+
+    private void WriteStatement(ref Module module, Statement statement)
+    {
+        Line(ref module, statement.Span);
+        switch (statement.Kind)
+        {
+            case StatementKind.Assign when IsUndefined(statement.Rvalue):
+                break;
+            case StatementKind.Assign:
+                WriteAssign(ref module, statement);
+                break;
+            case StatementKind.Call:
+                string call = CallText(ref module, _body.Rvalues[statement.Rvalue.Index]);
+                _text.Append($"{Indent}{call};\n");
+                break;
+            case StatementKind.Intrinsic
+                when module.Strings[_body.Rvalues[statement.Rvalue.Index].Aux]
+                    == IrTyper.TracePrintIntrinsic:
+                if (_options.LinkLibC)
+                {
+                    State.UsesTrace = true;
+                    State.UsesTracePrint = true;
+                    Emit("cd_trace_print();");
+                }
+
+                break;
+            case StatementKind.Intrinsic:
+                if (_options.LinkLibC)
+                {
+                    State.UsesReport = true;
+                    OperandId argument =
+                        _body.Args[_body.Rvalues[statement.Rvalue.Index].Args.Start];
+                    string reported = OperandText(ref module, argument);
+                    Emit("{");
+                    TypeId type = IrTyper.OfOperand(ref module, ref _body, argument);
+                    string spelled = CTypes.Spell(ref module, ref _names, type);
+                    Emit(string.Concat(_allocator, spelled, " name = ", reported, ";"));
+                    Emit("cd_report_error(name.ptr, name.len);");
+                    Emit("}");
+                }
+
+                break;
+            case StatementKind.FillUndef:
+                string filled = Place(ref module, statement.Place);
+                Emit(string.Format(
+                    _allocator,
+                    $"__builtin_memset(&({filled}), {AllocaFill}, sizeof({filled}));"));
+                break;
+            case StatementKind.TracePush:
+                State.UsesTrace = true;
+                State.UsesTracePush = true;
+                string path = Literal(DisplayPath(ref module, statement.Span));
+                Emit(string.Format(
+                    _allocator, $"cd_trace_push({path}, {statement.Span.Line});"));
+                break;
+            case StatementKind.TraceSave:
+                State.UsesTrace = true;
+                Emit(string.Concat(
+                    _allocator, _locals[statement.Aux], " = cd_trace_len;"));
+                break;
+            case StatementKind.TraceRestore:
+                State.UsesTrace = true;
+                Emit(string.Concat(
+                    _allocator, "cd_trace_len = ", _locals[statement.Aux], ";"));
+                break;
+            case StatementKind.Check:
+                string condition = OperandText(ref module, statement.Operand);
+                string panic = PanicCall(
+                    ref module, module.Text(statement.Message), statement.Span);
+                _text.Append($"{Indent}if (__builtin_expect(!({condition}), 0)) {panic}\n");
+                break;
+            default:
+                break;
+        }
+    }
+
+    private string ErrorHelper(ref Module module, string direction, TypeId enumType)
+    {
+        int index = module.Types[enumType.Index].A;
+        if (direction == "from")
+        {
+            CEmitState.AddUnique(ref State.ErrorFromEnums, index);
+        }
+        else
+        {
+            CEmitState.AddUnique(ref State.ErrorToEnums, index);
+        }
+
+        return string.Concat(
+            _allocator,
+            "cd_err_",
+            direction,
+            "_",
+            CNames.MangleSpelling(_allocator, _names.Enum(new EnumId(index))));
+    }
+
+    private string DynCallText(ref Module module, Rvalue rvalue)
+    {
+        var dyn = new OperandId(rvalue.CalleeId);
+        TypeId dynType = IrTyper.OfOperand(ref module, ref _body, dyn);
+        var contract = new TypeId(module.Types[dynType.Index].A);
+        (List<TypeId> parameters, TypeId result, _) =
+            IrTypes.InterfaceMethodSignature(ref module, contract, rvalue.Aux).Value;
+        var pointerType = new StringBuilder(_allocator);
+        pointerType.Append(CTypes.Spell(ref module, ref _names, result));
+        pointerType.Append(" (*)(void*");
+        foreach (TypeId parameter in parameters.AsSpan())
+        {
+            pointerType.Append(", ");
+            pointerType.Append(CTypes.Spell(ref module, ref _names, parameter));
+        }
+
+        pointerType.Append(")");
+        string value = OperandText(ref module, dyn);
+        var text = new StringBuilder(_allocator);
+        text.Append(
+            $"(({pointerType.AsString()}){value}.table[{rvalue.Aux}].fn)({value}.self");
+        for (int i = 0; i < rvalue.Args.Count; i++)
+        {
+            text.Append(", ");
+            text.Append(OperandText(ref module, _body.Args[rvalue.Args.Start + i]));
+        }
+
+        text.Append(")");
+        return text.AsString();
+    }
+
+    private string ClosureCallText(ref Module module, Rvalue rvalue)
+    {
+        var closure = new OperandId(rvalue.CalleeId);
+        TypeId closureType = IrTyper.OfOperand(ref module, ref _body, closure);
+        SigNode sig = module.Sigs[module.Types[closureType.Index].A];
+        var pointerType = new StringBuilder(_allocator);
+        pointerType.Append(CTypes.Spell(ref module, ref _names, sig.Return));
+        pointerType.Append(" (*)(void*");
+        ReadOnlySpan<int> encoded = module.TypeLists[sig.Params.Index];
+        foreach (int item in encoded)
+        {
+            pointerType.Append(", ");
+            pointerType.Append(
+                CTypes.Spell(ref module, ref _names, SigParam.Decode(item).Type));
+        }
+
+        pointerType.Append(")");
+        string value = OperandText(ref module, closure);
+        var text = new StringBuilder(_allocator);
+        text.Append($"(({pointerType.AsString()}){value}.fn)({value}.ctx");
+        for (int i = 0; i < rvalue.Args.Count; i++)
+        {
+            text.Append(", ");
+            text.Append(OperandText(ref module, _body.Args[rvalue.Args.Start + i]));
+        }
+
+        text.Append(")");
+        return text.AsString();
+    }
+
+    private string CallText(ref Module module, Rvalue rvalue)
+    {
+        if (rvalue.Callee == CalleeKind.Closure)
+        {
+            return ClosureCallText(ref module, rvalue);
+        }
+
+        if (rvalue.Callee == CalleeKind.Dyn)
+        {
+            return DynCallText(ref module, rvalue);
+        }
+
+        var text = new StringBuilder(_allocator);
+        bool imported = rvalue.Callee == CalleeKind.Direct
+            && module.Functions[rvalue.CalleeId].Origin.Kind == OriginKind.CHeader;
+        bool macro = rvalue.Callee == CalleeKind.Direct
+            && module.Functions[rvalue.CalleeId].Linkage == LinkageKind.CMacro;
+        if (macro)
+        {
+            text.Append(MacroCallText(ref module, rvalue));
+        }
+        else if (rvalue.Callee == CalleeKind.Direct)
+        {
+            text.Append(_names.Function(new FunctionId(rvalue.CalleeId)));
+        }
+        else
+        {
+            string callee = OperandText(ref module, new OperandId(rvalue.CalleeId));
+            text.Append($"(*{callee})");
+        }
+
+        if (!macro)
+        {
+            text.Append("(");
+        }
+
+        for (int i = 0; i < rvalue.Args.Count && !macro; i++)
+        {
+            if (i > 0)
+            {
+                text.Append(", ");
+            }
+
+            OperandId argument = _body.Args[rvalue.Args.Start + i];
+            TypeId argumentType = IrTyper.OfOperand(ref module, ref _body, argument);
+            TypeKind argumentKind = module.Types[argumentType.Index].Kind;
+            bool castToVoid = imported && argumentKind is TypeKind.Ptr or TypeKind.Fn;
+            if (castToVoid)
+            {
+                string through = argumentKind == TypeKind.Fn ? "(uintptr_t)" : "";
+                text.Append($"(void*){through}({OperandText(ref module, argument)})");
+            }
+            else
+            {
+                text.Append(OperandText(ref module, argument));
+            }
+        }
+
+        if (!macro)
+        {
+            text.Append(")");
+        }
+
+        if (imported)
+        {
+            TypeId returned = module.Functions[rvalue.CalleeId].Return;
+            if (module.Types[returned.Index].Kind == TypeKind.Ptr)
+            {
+                return string.Concat(
+                    _allocator,
+                    "(",
+                    CTypes.Spell(ref module, ref _names, returned),
+                    ")",
+                    text.AsString());
+            }
+        }
+
+        return text.AsString();
+    }
+
+    private string MacroCallText(ref Module module, Rvalue rvalue)
+    {
+        FunctionDecl function = module.Functions[rvalue.CalleeId];
+        string macro = module.Text(function.ExportName);
+        var arguments = new List<string>(_allocator);
+        for (int i = 0; i < rvalue.Args.Count; i++)
+        {
+            string argument = OperandText(ref module, _body.Args[rvalue.Args.Start + i]);
+            bool byReference = i < function.Params.Count
+                && module.Params[function.Params.Start + i].Mode != ParamMode.Value;
+            arguments.Add(
+                byReference ? string.Concat(_allocator, "(*", argument, ")") : argument);
+        }
+
+        if (!function.MacroTemplate)
+        {
+            return string.Concat(
+                _allocator,
+                macro,
+                "(",
+                CText.Join(_allocator, ", ", arguments.AsSpan()),
+                ")");
+        }
+
+        List<TypeArgument> typeArguments = MacroTypeArguments(ref module, function);
+        string expansion = MacroTemplate.Expand(
+            _allocator, macro, arguments.AsSpan(), typeArguments.AsSpan());
+        return arguments.Count() == 0
+            ? string.Concat(_allocator, "(", expansion, ")")
+            : expansion;
+    }
+
+    private List<TypeArgument> MacroTypeArguments(ref Module module, FunctionDecl function)
+    {
+        var found = new List<TypeArgument>(_allocator);
+        List<string> placeholders =
+            MacroTemplate.Placeholders(_allocator, module.Text(function.ExportName));
+        for (int i = 0; i < function.Attributes.Count; i++)
+        {
+            AttributeNode attribute = module.Attributes[function.Attributes.Start + i];
+            if (module.Text(attribute.Name) != IrTypes.MacroTypeArgumentsAttribute)
+            {
+                continue;
+            }
+
+            for (int j = 0; j < attribute.Args.Count; j++)
+            {
+                AttributeArg argument = module.AttributeArgs[attribute.Args.Start + j];
+                string name = module.Text(argument.Name);
+                foreach (string placeholder in placeholders.AsSpan())
+                {
+                    if (placeholder == name)
+                    {
+                        var type = new TypeId(
+                            (int)module.Constants[argument.Value.Index].Value);
+                        found.Add(new TypeArgument
+                        {
+                            Name = name,
+                            Spelling = CTypes.Spell(ref module, ref _names, type),
+                        });
+                        break;
+                    }
+                }
+            }
+        }
+
+        return found;
+    }
+
+    private void Set(string destination, string value) =>
+        Emit(string.Concat(_allocator, destination, " = ", value, ";"));
+
+    private void WriteAssign(ref Module module, Statement statement)
+    {
+        Rvalue rvalue = _body.Rvalues[statement.Rvalue.Index];
+        TypeId destinationType = IrTyper.OfPlace(ref module, ref _body, statement.Place);
+        if (module.Types[destinationType.Index].Kind == TypeKind.Void)
+        {
+            if (rvalue.Kind == RvalueKind.Call)
+            {
+                Emit(string.Concat(_allocator, CallText(ref module, rvalue), ";"));
+            }
+
+            return;
+        }
+
+        string destination = Place(ref module, statement.Place);
+        string cType = CTypes.Spell(ref module, ref _names, destinationType);
+        TypeKind kind = KindOf(ref module, destinationType);
+        switch (rvalue.Kind)
+        {
+            case RvalueKind.Use:
+                Set(destination, OperandText(ref module, rvalue.A));
+                break;
+            case RvalueKind.Call:
+                Set(destination, CallText(ref module, rvalue));
+                break;
+            case RvalueKind.Addr:
+                string cast = IsElementPlace(rvalue.Place)
+                    ? string.Concat(_allocator, "(", cType, ")")
+                    : "";
+                Set(destination, string.Concat(
+                    _allocator, cast, "&", Place(ref module, rvalue.Place)));
+                break;
+            case RvalueKind.Aggregate:
+                Set(destination, AggregateText(ref module, rvalue, cType));
+                break;
+            case RvalueKind.Len:
+                Set(destination, LenText(ref module, rvalue));
+                break;
+            case RvalueKind.Slice:
+                WriteSlice(ref module, rvalue, destination, cType);
+                break;
+            case RvalueKind.Alloca:
+                WriteAlloca(ref module, rvalue, destination);
+                break;
+            case RvalueKind.HasPayload:
+                Set(destination, HasPayloadText(ref module, rvalue.Place));
+                break;
+            case RvalueKind.ResultOk:
+                if (IsVoidResult(ref module, rvalue.Type))
+                {
+                    Set(destination, "0");
+                }
+                else
+                {
+                    string value = OperandText(ref module, rvalue.A);
+                    Set(destination, string.Format(
+                        _allocator, $"({cType}){{ .value = {value}, .err = 0 }}"));
+                }
+
+                break;
+            case RvalueKind.ResultErr:
+                string error = OperandText(ref module, rvalue.A);
+                Set(destination, IsVoidResult(ref module, rvalue.Type)
+                    ? error
+                    : string.Format(_allocator, $"({cType}){{ .err = {error} }}"));
+                break;
+            case RvalueKind.Err:
+                string result = Place(ref module, rvalue.Place);
+                TypeId resultType = IrTyper.OfPlace(ref module, ref _body, rvalue.Place);
+                Set(destination, IsVoidResult(ref module, resultType)
+                    ? result
+                    : string.Concat(_allocator, result, ".err"));
+                break;
+            case RvalueKind.Errcode:
+                Set(destination, OperandText(ref module, rvalue.A));
+                break;
+            case RvalueKind.Intrinsic:
+                WriteIntrinsic(ref module, rvalue, destination);
+                break;
+            case RvalueKind.ClosureMake:
+                string closure = _names.Function(new FunctionId(rvalue.CalleeId));
+                string context = OperandText(ref module, rvalue.A);
+                Set(destination, string.Format(
+                    _allocator, $"(cd_closure){{ (cd_fn){closure}, (void*){context} }}"));
+                break;
+            case RvalueKind.UnionMake:
+                string member = OperandText(ref module, rvalue.A);
+                var line = new StringBuilder(_allocator);
+                line.Append($"({cType}){{ .tag = {rvalue.Aux}, ");
+                line.Append($".payload = {{ .m{rvalue.Aux} = {member} }} }}");
+                Set(destination, line.AsString());
+                break;
+            case RvalueKind.Tag:
+                Set(destination, string.Format(
+                    _allocator, $"(uint32_t){Place(ref module, rvalue.Place)}.tag"));
+                break;
+            case RvalueKind.DynMake:
+                string self = OperandText(ref module, rvalue.A);
+                Set(destination, string.Format(
+                    _allocator,
+                    $"(cd_dyn){{ (void*){self}, {CBackend.TableName(_allocator, rvalue.Aux)} }}"));
+                break;
+            case RvalueKind.OptionalSome:
+                string some = OperandText(ref module, rvalue.A);
+                Set(destination, string.Format(
+                    _allocator, $"({cType}){{ {some}, true }}"));
+                break;
+            case RvalueKind.OptionalNone:
+                Set(destination, string.Format(
+                    _allocator, $"({cType}){{ .has = false }}"));
+                break;
+            case RvalueKind.SizeOf:
+                string sized = CTypes.Spell(ref module, ref _names, rvalue.Type);
+                Set(destination, string.Format(_allocator, $"((int32_t)sizeof({sized}))"));
+                break;
+            case RvalueKind.AlignOf:
+                string aligned = CTypes.Spell(ref module, ref _names, rvalue.Type);
+                Set(destination, string.Format(
+                    _allocator, $"((int32_t)_Alignof({aligned}))"));
+                break;
+            case RvalueKind.OffsetOf:
+                StructDecl owner = module.Structs[module.Types[rvalue.Type.Index].A];
+                string owning = CTypes.Spell(ref module, ref _names, rvalue.Type);
+                List<string> fields = CStructWriter.FieldNames(ref module, owner);
+                Set(destination, string.Format(
+                    _allocator, $"((int32_t)offsetof({owning}, {fields[rvalue.Aux]}))"));
+                break;
+            case RvalueKind.Binop:
+                WriteBinop(ref module, rvalue, destination, cType, statement.Span);
+                break;
+            case RvalueKind.Unop:
+                WriteUnop(ref module, rvalue, destination, cType, kind, statement.Span);
+                break;
+            default:
+                WriteCast(ref module, rvalue, destination, cType, statement.Span);
+                break;
+        }
+    }
+
+    private void WriteIntrinsic(ref Module module, Rvalue rvalue, string destination)
+    {
+        var texts = new List<string>(_allocator);
+        for (int i = 0; i < rvalue.Args.Count; i++)
+        {
+            texts.Add(OperandText(ref module, _body.Args[rvalue.Args.Start + i]));
+        }
+
+        ReadOnlySpan<string> arguments = texts.AsSpan();
+        switch (module.Strings[rvalue.Aux])
+        {
+            case IrTyper.TextEqlIntrinsic:
+                State.UsesTextEql = true;
+                Set(destination, string.Format(
+                    _allocator, $"cd_text_eql({arguments[0]}, {arguments[1]})"));
+                break;
+            case IrTyper.StackBuildIdIntrinsic:
+                State.UsesBuildId = true;
+                Set(destination, "cd_build_id");
+                break;
+            case IrTyper.StackCaptureIntrinsic:
+                State.UsesStackCapture = true;
+                Set(destination, _options.StackTraces && _options.FrameCapture
+                    ? string.Format(
+                        _allocator,
+                        $"cd_stack_here((uintptr_t*)({arguments[0]}).ptr, ({arguments[0]}).len)")
+                    : string.Format(_allocator, $"((void)({arguments[0]}), 0)"));
+                break;
+            case IrTyper.SpansOverlapIntrinsic:
+                string left = arguments[0];
+                string right = arguments[1];
+                var overlap = new StringBuilder(_allocator);
+                overlap.Append($"({left}).len > 0 && ({right}).len > 0");
+                overlap.Append($" && (uintptr_t)({left}).ptr < (uintptr_t)({right}).ptr");
+                overlap.Append($" + (uintptr_t)({right}).len * sizeof(*({right}).ptr)");
+                overlap.Append($" && (uintptr_t)({right}).ptr < (uintptr_t)({left}).ptr");
+                overlap.Append($" + (uintptr_t)({left}).len * sizeof(*({left}).ptr)");
+                Set(destination, overlap.AsString());
+                break;
+            case IrTyper.PtrAlignedIntrinsic:
+                Set(destination, string.Format(
+                    _allocator,
+                    $"(((uintptr_t)({arguments[0]}) & ({arguments[1]} - 1)) == 0)"));
+                break;
+            case IrTyper.DynIsNullIntrinsic:
+                TypeId testedType = IrTyper.OfOperand(
+                    ref module, ref _body, _body.Args[rvalue.Args.Start]);
+                TypeNode tested = module.Types[testedType.Index];
+                if (tested.Kind == TypeKind.Closure)
+                {
+                    Set(destination, string.Format(_allocator, $"({arguments[0]}).fn == 0"));
+                }
+                else if (tested.Kind == TypeKind.Dyn && !IrTypes.IsThinDyn(ref module, tested))
+                {
+                    Set(destination, string.Format(
+                        _allocator, $"({arguments[0]}).table == 0"));
+                }
+                else
+                {
+                    Set(destination, string.Format(_allocator, $"{arguments[0]} == 0"));
+                }
+
+                break;
+            case IrTyper.Utf8NextIntrinsic:
+                State.UsesUtf8Next = true;
+                Set(destination, string.Format(
+                    _allocator, $"cd_utf8_next({arguments[0]}, {arguments[1]})"));
+                break;
+            default:
+                throw Panic("the intrinsic is not supported at this stage");
+        }
+    }
+
+    private static bool IsVoidResult(ref Module module, TypeId result) =>
+        module.Types[module.Types[result.Index].A].Kind == TypeKind.Void;
+
+    private string HasPayloadText(ref Module module, PlaceId place)
+    {
+        TypeId type = IrTyper.OfPlace(ref module, ref _body, place);
+        if (module.Types[type.Index].Kind != TypeKind.Result)
+        {
+            return string.Concat(_allocator, Place(ref module, place), ".has");
+        }
+
+        string text = Place(ref module, place);
+        return string.Concat(
+            _allocator,
+            "(",
+            text,
+            IsVoidResult(ref module, type) ? "" : ".err",
+            " == 0)");
+    }
+
+    private void WriteSlice(
+        ref Module module, Rvalue rvalue, string destination, string cType)
+    {
+        TypeId container = IrTyper.OfPlace(ref module, ref _body, rvalue.Place);
+        string text = Place(ref module, rvalue.Place);
+        string suffix = ".ptr";
+        if (module.Types[container.Index].Kind == TypeKind.Array)
+        {
+            suffix = EndsInImportedArray(ref module, rvalue.Place) ? "" : ".e";
+        }
+
+        string baseText = string.Concat(_allocator, text, suffix);
+        string start = OperandText(ref module, rvalue.A);
+        string end = OperandText(ref module, rvalue.B);
+        var line = new StringBuilder(_allocator);
+        line.Append($"({cType}){{ {start} == 0 ? {baseText} : ");
+        line.Append($"{baseText} + {start}, (int32_t)({end} - {start}) }}");
+        Set(destination, line.AsString());
+    }
+
+    private void WriteAlloca(ref Module module, Rvalue rvalue, string destination)
+    {
+        State.UsesAlloca = true;
+        string element = CTypes.Spell(ref module, ref _names, rvalue.Type);
+        string bytes = string.Format(
+            _allocator,
+            $"(size_t)({OperandText(ref module, rvalue.A)}) * sizeof({element})");
+        Set(destination, string.Format(
+            _allocator, $"({element}*)cd_alloca({bytes}, _Alignof({element}))"));
+        var init = (AllocaInit)rvalue.Aux;
+        if (init != AllocaInit.Undef)
+        {
+            string fill = init == AllocaInit.Zero ? "0" : AllocaFill;
+            Emit(string.Format(
+                _allocator, $"__builtin_memset({destination}, {fill}, {bytes});"));
+        }
+    }
+
+    private string AggregateText(ref Module module, Rvalue rvalue, string cType)
+    {
+        TypeNode node = module.Types[rvalue.Type.Index];
+        var text = new StringBuilder(_allocator);
+        text.Append($"({cType}){{ ");
+        if (node.Kind == TypeKind.Slice)
+        {
+            text.Append(".ptr = ");
+            text.Append(OperandText(ref module, _body.Args[rvalue.Args.Start]));
+            text.Append(", .len = ");
+            text.Append(OperandText(ref module, _body.Args[rvalue.Args.Start + 1]));
+            text.Append(" }");
+            return text.AsString();
+        }
+
+        if (node.Kind == TypeKind.Array)
+        {
+            text.Append("{ ");
+            for (int i = 0; i < rvalue.Args.Count; i++)
+            {
+                text.Append(i > 0 ? ", " : "");
+                text.Append(OperandText(ref module, _body.Args[rvalue.Args.Start + i]));
+            }
+
+            text.Append(" } }");
+            return text.AsString();
+        }
+
+        StructDecl declaration = module.Structs[node.A];
+        List<string> fieldNames = CStructWriter.FieldNames(ref module, declaration);
+        bool first = true;
+        for (int i = 0; i < rvalue.Args.Count; i++)
+        {
+            TypeId field = module.Fields[declaration.Fields.Start + i].Type;
+            if (module.Types[field.Index].Kind == TypeKind.Void)
+            {
+                continue;
+            }
+
+            text.Append(first ? "" : ", ");
+            text.Append($".{fieldNames[i]} = ");
+            text.Append(OperandText(ref module, _body.Args[rvalue.Args.Start + i]));
+            first = false;
+        }
+
+        text.Append(first ? "0 }" : " }");
+        return text.AsString();
+    }
+
+    private string LenText(ref Module module, Rvalue rvalue)
+    {
+        TypeId measured = IrTyper.OfPlace(ref module, ref _body, rvalue.Place);
+        TypeNode node = module.Types[measured.Index];
+        return node.Kind == TypeKind.Array
+            ? string.Format(_allocator, $"((int32_t){node.B})")
+            : string.Concat(_allocator, Place(ref module, rvalue.Place), ".len");
+    }
+
+    private void Emit(string text) => _text.Append($"{Indent}{text}\n");
+
+    private static bool Emulated(ref Module module, TypeKind kind) =>
+        module.Target is { NativeInt128: false } && kind is TypeKind.I128 or TypeKind.U128;
+
+    private static string WideName(TypeKind kind) =>
+        kind == TypeKind.I128 ? "cd_i128" : "cd_u128";
+
+    private void WriteWideBinop(
+        ref Module module,
+        BinOp op,
+        ArithMode mode,
+        TypeKind kind,
+        string destination,
+        string a,
+        string b,
+        TypeKind countKind,
+        SourceSpan span)
+    {
+        string type = WideName(kind);
+        if (op >= BinOp.Eq)
+        {
+            Set(destination, string.Format(
+                _allocator, $"({type}_cmp({a}, {b}) {CompareOperator(op)} 0)"));
+            return;
+        }
+
+        if (op is BinOp.Add or BinOp.Sub or BinOp.Mul && mode == ArithMode.Trap)
+        {
+            string panic = PanicCall(ref module, IntegerOverflow, span);
+            var line = new StringBuilder(_allocator);
+            line.Append($"if (__builtin_expect({type}_{WideOperation(op)}_overflow");
+            line.Append($"({a}, {b}, &{destination}), 0)) {panic}");
+            Emit(line.AsString());
+            return;
+        }
+
+        if (op is BinOp.Shl or BinOp.Shr)
+        {
+            string count = Emulated(ref module, countKind)
+                ? string.Concat(_allocator, "(", b, ").lo")
+                : b;
+            string shift = ShiftCount(
+                count, IrTypes.BitWidth(kind, module.Target.Value));
+            Set(destination, string.Format(
+                _allocator, $"{type}_{WideOperation(op)}({a}, {shift})"));
+            return;
+        }
+
+        Set(destination, string.Format(
+            _allocator, $"{type}_{WideOperation(op)}({a}, {b})"));
+    }
+
+    private static string WideOperation(BinOp op) => op switch
+    {
+        BinOp.Add => "add",
+        BinOp.Sub => "sub",
+        BinOp.Mul => "mul",
+        BinOp.Div => "div",
+        BinOp.Rem => "rem",
+        BinOp.Shl => "shl",
+        BinOp.Shr => "shr",
+        BinOp.And => "and",
+        BinOp.Or => "or",
+        _ => "xor",
+    };
+
+    private string WideConversion(
+        ref Module module, string value, TypeKind from, TypeKind to, string targetType)
+    {
+        if (!Emulated(ref module, to))
+        {
+            return string.Format(_allocator, $"({targetType})({value}).lo");
+        }
+
+        if (Emulated(ref module, from))
+        {
+            if (from == to)
+            {
+                return value;
+            }
+
+            return string.Format(
+                _allocator,
+                $"{(to == TypeKind.I128 ? "cd_i128_of" : "cd_i128_bits")}({value})");
+        }
+
+        string conversion = IrTypes.IsSigned(from, module.Target)
+            ? "_from_i64((int64_t)"
+            : "_from_u64((uint64_t)";
+        return string.Concat(_allocator, WideName(to), conversion, value, ")");
+    }
+
+    private string Negative(ref Module module, string value, TypeKind kind)
+    {
+        if (!Emulated(ref module, kind))
+        {
+            return string.Format(_allocator, $"({value} < 0)");
+        }
+
+        return kind == TypeKind.I128
+            ? string.Format(_allocator, $"cd_i128_negative({value})")
+            : "false";
+    }
+
+    private void WriteWideCast(
+        ref Module module,
+        Rvalue rvalue,
+        string destination,
+        string cType,
+        string a,
+        TypeId sourceType,
+        TypeKind from,
+        TypeKind to,
+        SourceSpan span)
+    {
+        Set(destination, WideConversion(ref module, a, from, to, cType));
+        if (rvalue.Mode != ArithMode.Trap || Fits(ref module, from, to))
+        {
+            return;
+        }
+
+        string back;
+        if (Emulated(ref module, from))
+        {
+            string source = CTypes.Spell(ref module, ref _names, sourceType);
+            back = WideConversion(ref module, destination, to, from, source);
+        }
+        else
+        {
+            string source = CTypes.Spell(ref module, ref _names, sourceType);
+            back = string.Format(_allocator, $"({source})({destination}).lo");
+        }
+
+        string changed = Emulated(ref module, from)
+            ? string.Format(_allocator, $"({WideName(from)}_cmp({back}, {a}) != 0)")
+            : string.Format(_allocator, $"({back} != {a})");
+        bool fromSigned = IrTypes.IsSigned(from, module.Target);
+        bool toSigned = IrTypes.IsSigned(to, module.Target);
+        string signCheck = "";
+        if (fromSigned != toSigned)
+        {
+            string negative = fromSigned
+                ? Negative(ref module, a, from)
+                : Negative(ref module, destination, to);
+            signCheck = string.Concat(_allocator, " || ", negative);
+        }
+
+        string panic = PanicCall(ref module, CastTruncated, span);
+        Emit(string.Format(
+            _allocator, $"if (__builtin_expect(({changed}{signCheck}), 0)) {panic}"));
+    }
+
+    private void WriteBinop(
+        ref Module module,
+        Rvalue rvalue,
+        string destination,
+        string cType,
+        SourceSpan span)
+    {
+        var op = (BinOp)rvalue.Op;
+        string a = OperandText(ref module, rvalue.A);
+        string b = OperandText(ref module, rvalue.B);
+        TypeKind operandKind = KindOfOperand(ref module, rvalue.A);
+        if (operandKind == TypeKind.Ptr && op < BinOp.Eq)
+        {
+            string sign = op == BinOp.Add ? "+" : "-";
+            Set(destination, string.Format(_allocator, $"({cType})({a} {sign} {b})"));
+            return;
+        }
+
+        if (Emulated(ref module, operandKind))
+        {
+            WriteWideBinop(
+                ref module,
+                op,
+                rvalue.Mode,
+                operandKind,
+                destination,
+                a,
+                b,
+                KindOfOperand(ref module, rvalue.B),
+                span);
+            return;
+        }
+
+        if (op >= BinOp.Eq)
+        {
+            Set(destination, string.Format(
+                _allocator, $"({a} {CompareOperator(op)} {b})"));
+            return;
+        }
+
+        if (op is >= BinOp.FAdd and <= BinOp.FRem)
+        {
+            string expression;
+            if (op == BinOp.FRem)
+            {
+                string builtin = operandKind == TypeKind.F32
+                    ? "__builtin_fmodf("
+                    : "__builtin_fmod(";
+                expression = string.Concat(_allocator, builtin, a, ", ", b, ")");
+            }
+            else
+            {
+                string symbol = op switch
+                {
+                    BinOp.FAdd => "+",
+                    BinOp.FSub => "-",
+                    BinOp.FMul => "*",
+                    _ => "/",
+                };
+                expression = string.Format(_allocator, $"{a} {symbol} {b}");
+            }
+
+            Set(destination, string.Format(_allocator, $"({cType})({expression})"));
+            return;
+        }
+
+        if (operandKind == TypeKind.Bool)
+        {
+            Set(destination, string.Format(
+                _allocator, $"({cType})({a} {BitwiseOperator(op)} {b})"));
+            return;
+        }
+
+        string unsignedType = CTypes.Unsigned(operandKind);
+        int width = IrTypes.BitWidth(operandKind, module.Target.Value);
+        TypeKind countKind = KindOfOperand(ref module, rvalue.B);
+        if (op is BinOp.Shl or BinOp.Shr && Emulated(ref module, countKind))
+        {
+            b = string.Concat(_allocator, "(", b, ").lo");
+        }
+
+        switch (op)
+        {
+            case BinOp.Add:
+            case BinOp.Sub:
+            case BinOp.Mul:
+                WriteArithmetic(
+                    ref module, op, rvalue.Mode, destination, cType, unsignedType, a, b, span);
+                break;
+            case BinOp.Div:
+                Set(destination, string.Format(_allocator, $"({cType})({a} / {b})"));
+                break;
+            case BinOp.Rem:
+                Set(destination, string.Format(_allocator, $"({cType})({a} % {b})"));
+                break;
+            case BinOp.Shl:
+                Set(destination, string.Format(
+                    _allocator,
+                    $"({cType})(({unsignedType}){a} << {ShiftCount(b, width)})"));
+                break;
+            case BinOp.Shr:
+                Set(destination, string.Format(
+                    _allocator, $"({cType})({a} >> {ShiftCount(b, width)})"));
+                break;
+            default:
+                Set(destination, string.Format(
+                    _allocator, $"({cType})({a} {BitwiseOperator(op)} {b})"));
+                break;
+        }
+    }
+
+    private string ShiftCount(string count, int width) =>
+        string.Format(_allocator, $"((uint32_t)({count}) & {width - 1}u)");
+
+    private static string CompareOperator(BinOp op) => op switch
+    {
+        BinOp.Eq or BinOp.FEq => "==",
+        BinOp.Ne or BinOp.FNe => "!=",
+        BinOp.Lt or BinOp.FLt => "<",
+        BinOp.Le or BinOp.FLe => "<=",
+        BinOp.Gt or BinOp.FGt => ">",
+        _ => ">=",
+    };
+
+    private static string BitwiseOperator(BinOp op) => op switch
+    {
+        BinOp.And => "&",
+        BinOp.Or => "|",
+        _ => "^",
+    };
+
+    private static string ArithmeticOperator(BinOp op) => op switch
+    {
+        BinOp.Add => "+",
+        BinOp.Sub => "-",
+        _ => "*",
+    };
+
+    private static string OverflowBuiltin(BinOp op) => op switch
+    {
+        BinOp.Add => "__builtin_add_overflow",
+        BinOp.Sub => "__builtin_sub_overflow",
+        _ => "__builtin_mul_overflow",
+    };
+
+    private void WriteArithmetic(
+        ref Module module,
+        BinOp op,
+        ArithMode mode,
+        string destination,
+        string cType,
+        string unsignedType,
+        string a,
+        string b,
+        SourceSpan span)
+    {
+        string symbol = ArithmeticOperator(op);
+        if (mode == ArithMode.Trap)
+        {
+            string panic = PanicCall(ref module, IntegerOverflow, span);
+            var line = new StringBuilder(_allocator);
+            line.Append($"if (__builtin_expect({OverflowBuiltin(op)}");
+            line.Append($"({a}, {b}, &{destination}), 0)) {panic}");
+            Emit(line.AsString());
+        }
+        else if (mode == ArithMode.Wrap)
+        {
+            Set(destination, string.Format(
+                _allocator,
+                $"({cType})({unsignedType})(({unsignedType}){a} {symbol} ({unsignedType}){b})"));
+        }
+        else
+        {
+            Set(destination, string.Format(_allocator, $"({cType})({a} {symbol} {b})"));
+        }
+    }
+
+    private void WriteUnop(
+        ref Module module,
+        Rvalue rvalue,
+        string destination,
+        string cType,
+        TypeKind kind,
+        SourceSpan span)
+    {
+        string a = OperandText(ref module, rvalue.A);
+        var op = (UnOp)rvalue.Op;
+        if (Emulated(ref module, kind) && op is not (UnOp.Not or UnOp.FNeg))
+        {
+            string type = WideName(kind);
+            string zero = string.Concat(_allocator, type, "_from_u64(0)");
+            if (op == UnOp.BitNot)
+            {
+                Set(destination, string.Format(_allocator, $"{type}_not({a})"));
+            }
+            else if (rvalue.Mode == ArithMode.Trap)
+            {
+                string panic = PanicCall(ref module, IntegerOverflow, span);
+                var line = new StringBuilder(_allocator);
+                line.Append($"if (__builtin_expect({type}_sub_overflow");
+                line.Append($"({zero}, {a}, &{destination}), 0)) {panic}");
+                Emit(line.AsString());
+            }
+            else
+            {
+                Set(destination, string.Format(_allocator, $"{type}_sub({zero}, {a})"));
+            }
+
+            return;
+        }
+
+        if (op == UnOp.Not)
+        {
+            Set(destination, string.Concat(_allocator, "!", a));
+        }
+        else if (op == UnOp.BitNot)
+        {
+            Set(destination, string.Format(_allocator, $"({cType})(~{a})"));
+        }
+        else if (op == UnOp.FNeg)
+        {
+            Set(destination, string.Format(_allocator, $"({cType})(-{a})"));
+        }
+        else
+        {
+            string unsignedType = CTypes.Unsigned(kind);
+            if (rvalue.Mode == ArithMode.Trap)
+            {
+                string panic = PanicCall(ref module, IntegerOverflow, span);
+                var line = new StringBuilder(_allocator);
+                line.Append($"if (__builtin_expect(__builtin_sub_overflow");
+                line.Append($"(({cType})0, {a}, &{destination}), 0)) {panic}");
+                Emit(line.AsString());
+            }
+            else if (rvalue.Mode == ArithMode.Wrap)
+            {
+                Set(destination, string.Format(
+                    _allocator, $"({cType})({unsignedType})(0u - ({unsignedType}){a})"));
+            }
+            else
+            {
+                Set(destination, string.Format(_allocator, $"({cType})(-{a})"));
+            }
+        }
+    }
+
+    private void WriteCast(
+        ref Module module,
+        Rvalue rvalue,
+        string destination,
+        string cType,
+        SourceSpan span)
+    {
+        var kind = (CastKind)rvalue.Op;
+        string a = OperandText(ref module, rvalue.A);
+        switch (kind)
+        {
+            case CastKind.PtrPtr:
+                if (AdapterOf(ref module, rvalue) is { } adapter)
+                {
+                    Set(destination, adapter);
+                }
+                else if (CrossesFunctionAndObject(ref module, rvalue.A, rvalue.Type))
+                {
+                    Set(destination, string.Format(_allocator, $"({cType})(uintptr_t){a}"));
+                }
+                else
+                {
+                    Set(destination, string.Format(_allocator, $"({cType}){a}"));
+                }
+
+                return;
+            case CastKind.PtrInt:
+            case CastKind.IntPtr:
+            case CastKind.IntEnum:
+            case CastKind.EnumInt:
+                Set(destination, string.Format(_allocator, $"({cType}){a}"));
+                return;
+            case CastKind.SlicePtr:
+                Set(destination, string.Concat(_allocator, a, ".ptr"));
+                return;
+            case CastKind.DynUp:
+                TypeId sourceDyn = IrTyper.OfOperand(ref module, ref _body, rvalue.A);
+                var sourceContract = new TypeId(module.Types[sourceDyn.Index].A);
+                var targetContract = new TypeId(module.Types[rvalue.Type.Index].A);
+                int extendedSlot = IrTypes.FlatMethods(ref module, sourceContract).Count();
+                List<TypeId> extended =
+                    IrTypes.ExtendedInterfaces(ref module, sourceContract);
+                int position = -1;
+                for (int i = 0; i < extended.Count() && position < 0; i++)
+                {
+                    if (extended[i] == targetContract)
+                    {
+                        position = i;
+                    }
+                }
+
+                extendedSlot += position;
+                Set(destination, string.Format(
+                    _allocator,
+                    $"(cd_dyn){{ {a}.self, (const cd_slot*){a}.table[{extendedSlot}].up }}"));
+                return;
+            case CastKind.Bitcast:
+                TypeId reinterpretedType = IrTyper.OfOperand(ref module, ref _body, rvalue.A);
+                string reinterpreted =
+                    CTypes.Spell(ref module, ref _names, reinterpretedType);
+                if (reinterpreted == cType)
+                {
+                    Set(destination, a);
+                }
+                else
+                {
+                    var line = new StringBuilder(_allocator);
+                    line.Append($"{{ {reinterpreted} cd_from = {a}; ");
+                    line.Append(
+                        $"__builtin_memcpy(&({destination}), &cd_from, sizeof({destination})); }}");
+                    Emit(line.AsString());
+                }
+
+                return;
+            case CastKind.IntFloat
+                when Emulated(ref module, KindOfOperand(ref module, rvalue.A)):
+                TypeKind wide = KindOfOperand(ref module, rvalue.A);
+                string conversion = KindOf(ref module, rvalue.Type) == TypeKind.F32
+                    ? "_to_float("
+                    : "_to_double(";
+                Set(destination, string.Format(
+                    _allocator, $"({cType}){WideName(wide)}{conversion}{a})"));
+                return;
+            case CastKind.IntFloat:
+            case CastKind.FloatFloat:
+                Set(destination, string.Format(_allocator, $"({cType}){a}"));
+                return;
+            case CastKind.FloatInt:
+                WriteFloatToInt(ref module, rvalue, destination, a, span);
+                return;
+            case CastKind.ErrorError:
+                Set(destination, a);
+                return;
+            case CastKind.EnumError:
+                TypeId converted = IrTyper.OfOperand(ref module, ref _body, rvalue.A);
+                Set(destination, string.Format(
+                    _allocator, $"{ErrorHelper(ref module, "from", converted)}({a})"));
+                return;
+            case CastKind.ErrorEnum:
+                Set(destination, string.Format(
+                    _allocator, $"{ErrorHelper(ref module, "to", rvalue.Type)}({a})"));
+                return;
+            case CastKind.IntInt:
+                break;
+            default:
+                throw Panic("the cast is not supported at this stage");
+        }
+
+        TypeId sourceType = IrTyper.OfOperand(ref module, ref _body, rvalue.A);
+        TypeKind from = KindOf(ref module, sourceType);
+        TypeKind to = KindOf(ref module, rvalue.Type);
+        if (Emulated(ref module, from) || Emulated(ref module, to))
+        {
+            WriteWideCast(
+                ref module, rvalue, destination, cType, a, sourceType, from, to, span);
+            return;
+        }
+
+        Set(destination, string.Format(_allocator, $"({cType}){a}"));
+        if (rvalue.Mode == ArithMode.Trap && !Fits(ref module, from, to))
+        {
+            string source = CTypes.Spell(ref module, ref _names, sourceType);
+            bool fromSigned = IrTypes.IsSigned(from, module.Target);
+            bool toSigned = IrTypes.IsSigned(to, module.Target);
+            string signCheck = "";
+            if (fromSigned != toSigned)
+            {
+                string negative = fromSigned ? a : destination;
+                signCheck = string.Format(_allocator, $" || ({negative} < 0)");
+            }
+
+            string panic = PanicCall(ref module, CastTruncated, span);
+            var line = new StringBuilder(_allocator);
+            line.Append($"if (__builtin_expect(((({source}){destination} != {a})");
+            line.Append($"{signCheck}), 0)) {panic}");
+            Emit(line.AsString());
+        }
+    }
+
+    private void WriteFloatToInt(
+        ref Module module,
+        Rvalue rvalue,
+        string destination,
+        string a,
+        SourceSpan span)
+    {
+        TypeId sourceType = IrTyper.OfOperand(ref module, ref _body, rvalue.A);
+        bool trap = rvalue.Mode == ArithMode.Trap;
+        string from = IrTypes.Name(KindOf(ref module, sourceType));
+        string to = IrTypes.Name(KindOf(ref module, rvalue.Type));
+        State.AddFloatCast(from, to, trap);
+        string name = string.Format(
+            _allocator, $"cd_f2i_{(trap ? "trap" : "wrap")}_{from}_{to}");
+        if (trap)
+        {
+            State.UsesPanic = true;
+            string path = Literal(DisplayPath(ref module, span));
+            Set(destination, string.Format(
+                _allocator, $"{name}({a}, {path}, {span.Line})"));
+        }
+        else
+        {
+            Set(destination, string.Format(_allocator, $"{name}({a})"));
+        }
+    }
+
+    private static bool Fits(ref Module module, TypeKind from, TypeKind to)
+    {
+        Target target = module.Target.Value;
+        bool fromSigned = IrTypes.IsSigned(from, target);
+        bool toSigned = IrTypes.IsSigned(to, target);
+        int fromBits = IrTypes.BitWidth(from, target);
+        int toBits = IrTypes.BitWidth(to, target);
+        if (fromSigned == toSigned)
+        {
+            return toBits >= fromBits;
+        }
+
+        return !fromSigned && toBits > fromBits;
+    }
+
+    private void WriteTerminator(ref Module module, Terminator terminator)
+    {
+        Line(ref module, terminator.Span);
+        switch (terminator.Kind)
+        {
+            case TermKind.Goto:
+                Emit(string.Format(_allocator, $"goto bb{terminator.Then.Index};"));
+                break;
+            case TermKind.Branch:
+                string condition = OperandText(ref module, terminator.Operand);
+                var line = new StringBuilder(_allocator);
+                line.Append($"if ({condition}) goto bb{terminator.Then.Index}; ");
+                line.Append($"else goto bb{terminator.Else.Index};");
+                Emit(line.AsString());
+                break;
+            case TermKind.Switch:
+                var cases = new StringBuilder(_allocator);
+                string subject = OperandText(ref module, terminator.Operand);
+                cases.Append($"switch ({subject}) {{ ");
+                for (int i = 0; i < terminator.Cases.Count; i++)
+                {
+                    SwitchCase item = _body.SwitchCases[terminator.Cases.Start + i];
+                    string label = CConstants.Initializer(
+                        ref module, ref _names, ref State, item.Value);
+                    cases.Append($"case {label}: goto bb{item.Target.Index}; ");
+                }
+
+                cases.Append($"default: goto bb{terminator.Else.Index}; }}");
+                Emit(cases.AsString());
+                break;
+            case TermKind.Return:
+                if (IrTypes.InterruptKindOf(ref module, _function) is { } _)
+                {
+                    Emit(TraceRestoreMarker);
+                }
+
+                if (terminator.Operand.IsNone())
+                {
+                    Emit("return;");
+                }
+                else
+                {
+                    Emit(string.Concat(
+                        _allocator,
+                        "return ",
+                        OperandText(ref module, terminator.Operand),
+                        ";"));
+                }
+
+                break;
+            case TermKind.Unreachable:
+                Emit(terminator.Mode == UnreachableMode.Assume
+                    ? "__builtin_unreachable();"
+                    : PanicCall(ref module, Unreachable, terminator.Span));
+                break;
+            case TermKind.Panic:
+                State.UsesPanic = true;
+                Emit("{");
+                TypeId messageType =
+                    IrTyper.OfOperand(ref module, ref _body, terminator.Operand);
+                string spelled = CTypes.Spell(ref module, ref _names, messageType);
+                string message = OperandText(ref module, terminator.Operand);
+                Emit(string.Concat(_allocator, spelled, " message = ", message, ";"));
+                Line(ref module, terminator.Span);
+                string path = Literal(DisplayPath(ref module, terminator.Span));
+                Emit(string.Format(
+                    _allocator,
+                    $"cd_panic(message.ptr, message.len, {path}, {terminator.Span.Line});"));
+                Emit("}");
+                break;
+            default:
+                throw Panic("the terminator is not supported at this stage");
+        }
+    }
+}

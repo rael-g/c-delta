@@ -1,0 +1,128 @@
+using CDelta.Backend.C;
+using CDelta.Ir;
+using Std;
+using System.Collections.Generic;
+
+namespace CDelta.Stages;
+
+static class EmitC
+{
+    public const string Name = "emit-c";
+    public const int Operands = 4;
+
+    public static int Run(IAllocator allocator, ReadOnlySpan<string> arguments)
+    {
+        var majors = new Dictionary<string, int>(allocator);
+        var options = new BackendOptions { PackageName = "" };
+        for (int i = Operands; i < arguments.Length; i++)
+        {
+            string argument = arguments[i];
+            bool valued = i + 1 < arguments.Length;
+            if (argument == "--line-directives")
+            {
+                options.LineDirectives = true;
+            }
+            else if (argument == "--link-libc")
+            {
+                options.LinkLibC = true;
+            }
+            else if (argument == "--shared")
+            {
+                options.SharedLibrary = true;
+            }
+            else if (argument == "--stack-traces")
+            {
+                options.StackTraces = true;
+            }
+            else if (argument == "--frame-capture")
+            {
+                options.FrameCapture = true;
+            }
+            else if (argument == "--debug-symbols")
+            {
+                options.DebugSymbols = true;
+            }
+            else if (argument == "--package" && valued)
+            {
+                options.PackageName = arguments[++i];
+            }
+            else if (argument == "--dependency" && valued && Major(arguments[i + 1], ref majors))
+            {
+                i++;
+                options.DependencyMajors = majors;
+            }
+            else
+            {
+                Program.Report(string.Format(
+                    allocator, $"cdelta-stages: unknown option {argument}"));
+                return 2;
+            }
+        }
+
+        if (!Program.TryReadModule(allocator, arguments[2], out Module module))
+        {
+            return 1;
+        }
+
+        CBackendOutput output = CBackend.Generate(ref module, options);
+        string stem = arguments[3];
+        bool written = Write(allocator, stem, ".c", output.Program);
+        if (output.Libc is { } libc)
+        {
+            written &= Write(allocator, stem, ".libc.c", libc);
+        }
+
+        if (output.Header is { } header)
+        {
+            written &= Write(allocator, stem, ".h", header);
+        }
+
+        if (output.Functions is { } functions)
+        {
+            written &= Write(allocator, stem, ".functions", functions);
+        }
+
+        if (output.Formatters is { } formatters)
+        {
+            written &= Write(allocator, stem, ".gdb.py", formatters.Gdb);
+            written &= Write(allocator, stem, ".lldb.py", formatters.Lldb);
+            written &= Write(allocator, stem, ".natvis", formatters.Natvis);
+        }
+
+        return written ? 0 : 1;
+    }
+
+    private static bool Major(string assignment, ref Dictionary<string, int> majors)
+    {
+        ReadOnlySpan<byte> bytes = assignment.Bytes;
+        for (int i = 0; i < bytes.Length; i++)
+        {
+            if (bytes[i] == (byte)'=')
+            {
+                string name = Text.FromUtf8(bytes.Slice(0, i)).Value;
+                string major = Text.FromUtf8(bytes.Slice(i + 1)).Value;
+                if (!int.Parse(major).TryGet(out int value, out _))
+                {
+                    return false;
+                }
+
+                majors.GetValueRefOrAddDefault(name, out _) = value;
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool Write(IAllocator allocator, string stem, string extension, string text)
+    {
+        string path = string.Concat(allocator, stem, extension);
+        if (File.WriteAllText(path, text).TryGet(out _, out _))
+        {
+            return true;
+        }
+
+        Program.Report(string.Format(allocator, $"cdelta-stages: cannot write {path}"));
+        return false;
+    }
+}

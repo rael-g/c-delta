@@ -60,7 +60,7 @@ public sealed class DebugFormatterTests
         IrParseResult parsed = IrParser.Parse(Program);
         Assert.True(parsed.Module is not null, parsed.Error + " (line " + parsed.Line + ")");
         Module final = CompiledProgram.Final(parsed.Module!, BuildMode.Debug);
-        return CBackend.Generate(final, new BackendOptions(true, true, PackageName: "shapes", DebugSymbols: true)).Formatters!.Value;
+        return StageGolden.Generate(final, new BackendOptions(true, true, PackageName: "shapes", DebugSymbols: true), "DebugFormatterTests.Shapes").Formatters!.Value;
     }
 
     private static void AssertGolden(string name, string text) =>

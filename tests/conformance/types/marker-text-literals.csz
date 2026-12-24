@@ -1,0 +1,10 @@
+using Std;
+
+static class Program
+{
+    static void Main()
+    {
+        Console.WriteLine("@@CD_BUILD_ID@@ @@CD_BUILD_HIGH@@ @@CD_BUILD_LOW@@ @@");
+        Console.WriteLine("@@TRACE_SAVE@@ @@ENTRY@@ @@TRACE_RESTORE@@ a@b @@@");
+    }
+}

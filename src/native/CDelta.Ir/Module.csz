@@ -11,6 +11,9 @@ public unsafe struct Module
     public static bool IsStructural(string head) =>
         head is "tuple" or "enumerator" or "range.enumerator" or "string.enumerator";
 
+    public static string Qualify(IAllocator allocator, string package, string key) =>
+        string.Concat(allocator, package, PackageSeparator, key);
+
     public IAllocator Allocator;
 
     private Dictionary<string, StringId> _stringIds;
