@@ -100,7 +100,8 @@ jobs:
 
       - name: Zig version
         id: zig
-        run: echo "version=$(sed -n 's/^  ZIG_VERSION: //p' .github/workflows/ci.yml)" >> "$GITHUB_OUTPUT"
+        run: |
+          echo "version=$(sed -n 's/^  ZIG_VERSION: //p' .github/workflows/ci.yml)" >> "$GITHUB_OUTPUT"
 
       - uses: actions/cache@v4
         with:
