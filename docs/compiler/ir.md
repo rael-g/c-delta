@@ -558,6 +558,8 @@ The invariant `Parse(Print(m))` equals `m` is tested on every golden file, and
   outside printable ASCII is written `\xHH`. Strings hold UTF-8 bytes.
 - Integers are decimal with an optional `-`; float constants are bit patterns in hexadecimal.
 - A **span** is `@file:line:column` and ends the line it belongs to.
+- A declaration whose name differs from its key carries ` name "<name>"` after its key, so the
+  text keeps both.
 - Locals are `%n`, blocks `bbn`, both numbered from `0` by their index.
 
 ### Grammar
