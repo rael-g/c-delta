@@ -1,0 +1,11 @@
+enum Small : byte
+{
+    High = 255,
+}
+
+static class Program
+{
+    static byte Nudge() => 1;
+
+    static int Main() => (int)(Small.High + Nudge());
+}

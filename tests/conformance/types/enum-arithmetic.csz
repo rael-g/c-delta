@@ -1,0 +1,113 @@
+enum Signed
+{
+    A = 1,
+    B = 5,
+    Low = int.MinValue,
+    High = int.MaxValue,
+}
+
+enum Unsigned : uint
+{
+    Zero,
+    A = 65,
+    High = uint.MaxValue,
+}
+
+enum Small : byte
+{
+    Zero,
+    A = 10,
+    High = 255,
+}
+
+enum Wide : long
+{
+    A = 1L << 40,
+}
+
+static class Program
+{
+    private const int Step = 2;
+
+    static uint Letter() => 2;
+
+    static int Offset() => 3;
+
+    static byte Nudge() => 4;
+
+    static int Ints()
+    {
+        Signed a = Signed.A;
+        Signed sum = a + Offset();
+        Signed reversed = Offset() + a;
+        Signed constant = Signed.B - Step;
+        Signed literal = a + 1;
+        Signed wrapped = unchecked(Signed.High + Offset());
+        int distance = Signed.B - a;
+        sum += Offset();
+        sum -= 1;
+        sum++;
+        --sum;
+        return (int)sum == 6 && (int)reversed == 4 && (int)constant == 3 && (int)literal == 2
+            && (int)wrapped == int.MinValue + 2 && distance == 4 ? 0 : 1;
+    }
+
+    static int Uints()
+    {
+        Unsigned key = Unsigned.A + Letter();
+        Unsigned reversed = Letter() + Unsigned.A;
+        Unsigned small = Unsigned.A + Nudge();
+        Unsigned literal = Unsigned.A - 1;
+        Unsigned constant = Unsigned.A + Step;
+        Unsigned wrapped = unchecked(Unsigned.High + Letter());
+        uint distance = key - Unsigned.A;
+        uint fromZero = Unsigned.A - 0;
+        key += Letter();
+        key -= 1;
+        key++;
+        key -= Unsigned.A;
+        return (uint)key == 4 && (uint)reversed == 67 && (uint)small == 69 && (uint)literal == 64
+            && (uint)constant == 67 && (uint)wrapped == 1 && distance == 2 && fromZero == 65 ? 0 : 1;
+    }
+
+    static int Bytes()
+    {
+        Small value = Small.A + Nudge();
+        Small literal = Small.A - 1;
+        Small wrapped = unchecked(Small.High + Nudge());
+        Small decremented = Small.Zero;
+        unchecked
+        {
+            decremented--;
+        }
+
+        byte distance = value - Small.A;
+        byte below = unchecked(Small.Zero - Small.A);
+        value += 1;
+        value++;
+        value -= Small.A;
+        return (byte)value == 6 && (byte)literal == 9 && (byte)wrapped == 3
+            && (byte)decremented == 255 && distance == 4 && below == 246 ? 0 : 1;
+    }
+
+    static int Longs()
+    {
+        Wide value = Wide.A + Offset();
+        long distance = value - Wide.A;
+        value += 2L;
+        value++;
+        return (long)value == (1L << 40) + 6 && distance == 3 ? 0 : 1;
+    }
+
+    static int Lifted()
+    {
+        Unsigned? key = Unsigned.A;
+        Unsigned? next = key + Letter();
+        Unsigned? none = null;
+        Unsigned? still = none + 1;
+        uint? distance = next - key;
+        return next == (Unsigned)67 && still == null && distance == 2 ? 0 : 1;
+    }
+
+    static int Main() => Ints() + Uints() * 2 + Bytes() * 4 + Longs() * 8 + Lifted() * 16;
+}
