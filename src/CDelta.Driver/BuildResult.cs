@@ -6,6 +6,8 @@ public sealed record BuildResult(int ExitCode, string? OutputPath, IReadOnlyList
 
     public string? Symbols { get; init; }
 
+    public bool CarriesStdC { get; init; }
+
     public IReadOnlyList<string> Tests { get; init; } = [];
 
     public IReadOnlyDictionary<string, TestLocation> TestLocations { get; init; } = new Dictionary<string, TestLocation>();

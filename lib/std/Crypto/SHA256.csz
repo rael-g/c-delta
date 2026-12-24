@@ -1,0 +1,95 @@
+namespace Std;
+
+/// <summary>The SHA-256 hash.</summary>
+public static unsafe class SHA256
+{
+    /// <summary>The length of a digest, in bytes.</summary>
+    public const int HashSizeInBytes = 32;
+
+    [DllImport("CDelta.Std")]
+    private static extern void cdelta_std_sha256(byte* source, nuint length, byte* destination);
+
+    /// <summary>Writes the digest of <c>source</c> to the start of <c>destination</c> and returns <c>HashSizeInBytes</c>; a destination shorter than that is illegal behavior.</summary>
+    public static int HashData(ReadOnlySpan<byte> source, Span<byte> destination)
+    {
+        fixed (byte* input = source)
+        fixed (byte* last = &destination[HashSizeInBytes - 1])
+        {
+            byte* output = last - (HashSizeInBytes - 1);
+            cdelta_std_sha256(input, (nuint)source.Length, output);
+        }
+
+        return HashSizeInBytes;
+    }
+}
+
+static unsafe class SHA256Tests
+{
+    private const int MillionLength = 1_000_000;
+    private const int LongLength = 112;
+    private const int HeadLength = 64;
+    private const int GuardedSize = SHA256.HashSizeInBytes + 1;
+    private const byte Guard = 0x5A;
+
+    [Test]
+    static Result HashesTheExampleMessages()
+    {
+        byte* digest = stackalloc byte[SHA256.HashSizeInBytes];
+        var output = new Span<byte>(digest, SHA256.HashSizeInBytes);
+        SHA256.HashData(""u8, output);
+        DigestText.Matches(
+            output,
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"u8).Try();
+        SHA256.HashData("abc"u8, output);
+        DigestText.Matches(
+            output,
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"u8).Try();
+        SHA256.HashData("abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq"u8, output);
+        DigestText.Matches(
+            output,
+            "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1"u8).Try();
+        byte* storage = stackalloc byte[LongLength];
+        var message896 = new Span<byte>(storage, LongLength);
+        Mem.Copy("abcdefghbcdefghicdefghijdefghijkefghijklfghijklmghijklmnhijklmno"u8, message896);
+        Mem.Copy(
+            "ijklmnopjklmnopqklmnopqrlmnopqrsmnopqrstnopqrstu"u8,
+            message896.Slice(HeadLength));
+        SHA256.HashData(message896, output);
+        DigestText.Matches(
+            output,
+            "cf5b16a778af8380036ce59e7b0492370b249b11e8f07a51afac45037afee9d1"u8).Try();
+        return default;
+    }
+
+    [Test]
+    static Result HashesAMillionLetters()
+    {
+        IAllocator allocator = Testing.Allocator();
+        Span<byte> message = Mem.AllocSpan<byte>(allocator, MillionLength);
+        Defer(() => Mem.FreeSpan<byte>(allocator, message));
+        Mem.Set(message, (byte)'a');
+        byte* digest = stackalloc byte[SHA256.HashSizeInBytes];
+        var output = new Span<byte>(digest, SHA256.HashSizeInBytes);
+        SHA256.HashData(message, output);
+        return DigestText.Matches(
+            output,
+            "cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0"u8);
+    }
+
+    [Test]
+    static Result WritesOnlyTheDigestAndReturnsItsSize()
+    {
+        byte* storage = stackalloc byte[GuardedSize];
+        var output = new Span<byte>(storage, GuardedSize);
+        output[SHA256.HashSizeInBytes] = Guard;
+        Assert.Equal(SHA256.HashSizeInBytes, SHA256.HashData("abc"u8, output)).Try();
+        return Assert.Equal(Guard, output[SHA256.HashSizeInBytes]);
+    }
+
+    [Test(Panics = "index out of bounds")]
+    static void ShortDestinationPanics()
+    {
+        byte* storage = stackalloc byte[SHA256.HashSizeInBytes];
+        SHA256.HashData("abc"u8, new Span<byte>(storage, SHA256.HashSizeInBytes - 1));
+    }
+}

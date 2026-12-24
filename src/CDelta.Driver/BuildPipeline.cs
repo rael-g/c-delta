@@ -50,6 +50,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
     private readonly Dictionary<string, string> _projectionFiles = new(StringComparer.Ordinal);
     private readonly StageTimes _times = new();
     private string? _symbols;
+    private bool _carriesStdC;
     private readonly SortedSet<string> _read = new(StringComparer.Ordinal);
     private readonly List<string> _outputs = [];
     private string _intermediate = string.Empty;
@@ -68,6 +69,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
         _read.Clear();
         _outputs.Clear();
         _symbols = null;
+        _carriesStdC = false;
         _instantiated = null;
         _zigCaches = null;
         _use = null;
@@ -84,7 +86,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
                 WriteDependencyFile(options, finished.OutputPath!);
             }
 
-            return Timed(options, finished with { GeneratedC = [.. _generated], Tests = [.. _tests], TestPanics = new Dictionary<string, string>(_testPanics), TestLocations = new Dictionary<string, TestLocation>(_testLocations), Symbols = _symbols, Surfaces = new Dictionary<string, string>(_surfaces), ProjectionFiles = new Dictionary<string, string>(_projectionFiles) });
+            return Timed(options, finished with { GeneratedC = [.. _generated], Tests = [.. _tests], TestPanics = new Dictionary<string, string>(_testPanics), TestLocations = new Dictionary<string, TestLocation>(_testLocations), Symbols = _symbols, CarriesStdC = _carriesStdC, Surfaces = new Dictionary<string, string>(_surfaces), ProjectionFiles = new Dictionary<string, string>(_projectionFiles) });
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
@@ -592,6 +594,28 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
             }
         }
 
+        bool isStd = plan is not null && LibraryLocator.IsStdProject(plan.ProjectPath, _environment);
+        _carriesStdC = !isStd && UsesStdC(final);
+        if (_carriesStdC)
+        {
+            string root = LibraryLocator.StdRoot(_environment);
+            string directory = Path.Combine(objects, LibraryLocator.StdPackage);
+            Directory.CreateDirectory(directory);
+            foreach (string unit in LibraryLocator.StdCSources(root))
+            {
+                string objectPath = Path.Combine(directory, Path.GetFileNameWithoutExtension(unit) + ".c.o");
+                ToolResult built = _times.Measure(Stage.Compile, () => compiler.Compile(new CompileRequest(unit, objectPath, target, optimize, LibraryLocator.StdCIncludeDirectories(root), [], null, false, false, shared, frames, Stripped: options.Stripped)));
+                Trace(options, built, messages);
+                if (built.ExitCode != 0)
+                {
+                    diagnostics.Add(DiagnosticCode.CD0004, new Location(unit, 0, 0), ToolMessages.Notes(built.StandardError));
+                    return null;
+                }
+
+                objectPaths.Add(objectPath);
+            }
+        }
+
         objectPaths.AddRange(shipped);
         foreach (string source in sources)
         {
@@ -865,12 +889,18 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
     private static string DefaultOutput(string directory, string packageName, string target) =>
         Path.Combine(directory, packageName + (target.Contains(WindowsMarker, StringComparison.Ordinal) ? ".exe" : string.Empty));
 
+    private static bool UsesStdC(Module module) =>
+        module.Functions.Any(function => function.Origin.Kind == OriginKind.CLibrary && IsStdC(module, function));
+
+    private static bool IsStdC(Module module, FunctionDecl function) =>
+        module.Text(function.Origin.Library) == LibraryLocator.StdPackage;
+
     private static List<string> LibrariesOf(Module module, string target)
     {
         var libraries = new SortedSet<string>(StringComparer.Ordinal);
         foreach (FunctionDecl function in module.Functions)
         {
-            if (function.Origin.Kind == OriginKind.CLibrary)
+            if (function.Origin.Kind == OriginKind.CLibrary && !IsStdC(module, function))
             {
                 libraries.Add(module.Text(function.Origin.Library));
             }

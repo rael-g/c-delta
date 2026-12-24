@@ -1,0 +1,42 @@
+using Std;
+
+static unsafe class Program
+{
+    private const int LongestMessage = 1025;
+    private const int DigitsPerByte = 2;
+    private const int NibbleBits = 4;
+    private const int NibbleMask = 0xF;
+
+    static Result Main()
+    {
+        byte* storage = stackalloc byte[LongestMessage];
+        var data = new Span<byte>(storage, LongestMessage);
+        File input = Console.OpenStandardInput();
+        input.ReadExactly(data).Try();
+        byte* digest = stackalloc byte[SHA512.HashSizeInBytes];
+        var output = new Span<byte>(digest, SHA512.HashSizeInBytes);
+        for (int length = 0; length <= LongestMessage; length++)
+        {
+            ReadOnlySpan<byte> message = data.Slice(0, length);
+            Print(output.Slice(0, SHA256.HashData(message, output)));
+            Print(output.Slice(0, SHA384.HashData(message, output)));
+            Print(output.Slice(0, SHA512.HashData(message, output)));
+        }
+
+        return default;
+    }
+
+    private static void Print(ReadOnlySpan<byte> digest)
+    {
+        ReadOnlySpan<byte> digits = "0123456789abcdef"u8;
+        byte* storage = stackalloc byte[SHA512.HashSizeInBytes * DigitsPerByte];
+        var line = new Span<byte>(storage, digest.Length * DigitsPerByte);
+        for (int i = 0; i < digest.Length; i++)
+        {
+            line[i * DigitsPerByte] = digits[digest[i] >> NibbleBits];
+            line[i * DigitsPerByte + 1] = digits[digest[i] & NibbleMask];
+        }
+
+        Console.WriteLine(line);
+    }
+}

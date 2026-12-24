@@ -59,6 +59,11 @@ internal static class PublishCommand
         }
 
         CopyLicenses(plan, staging);
+        if (built.CarriesStdC)
+        {
+            CopyStdLicense(staging);
+        }
+
         Archive(staging, Path.Combine(directory, name), options.Target);
         return Success;
     }
@@ -87,6 +92,14 @@ internal static class PublishCommand
                 File.Copy(file, Path.Combine(folder, Path.GetFileName(file)), true);
             }
         }
+    }
+
+    private static void CopyStdLicense(string staging)
+    {
+        string license = LibraryLocator.StdCLicense(LibraryLocator.StdRoot(Environment.GetEnvironmentVariable));
+        string folder = Path.Combine(staging, LicensesDirectory, LibraryLocator.StdPackage);
+        Directory.CreateDirectory(folder);
+        File.Copy(license, Path.Combine(folder, Path.GetFileName(license)), true);
     }
 
     private static void Archive(string staging, string stem, string target)

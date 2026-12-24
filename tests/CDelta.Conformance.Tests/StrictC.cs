@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using CDelta.Driver;
 using CDelta.Toolchain;
 
 namespace CDelta.Conformance.Tests;
@@ -13,17 +14,49 @@ internal static class StrictC
     public static bool Covers(string mode, string target) =>
         mode == Mode && target == CaseDiscovery.Host() && Environment.GetEnvironmentVariable(Variable) != Disabled;
 
-    public static void Check(string stem, IReadOnlyList<string> generated, string directory)
+    private static readonly string[] _sanitizers = ["-fsanitize=address,undefined,function", "-fno-sanitize-recover=all"];
+
+    public static void Check(string stem, BuildResult built, string directory)
     {
         string headers = Path.Combine(Path.GetDirectoryName(stem)!, "headers");
-        List<string> sources = [.. generated.Where(file => !file.EndsWith(HeaderExtension, StringComparison.Ordinal))];
+        List<string> sources = [.. built.GeneratedC.Where(file => !file.EndsWith(HeaderExtension, StringComparison.Ordinal))];
         Compile("gcc", ["-fsyntax-only"], headers, sources);
         string program = Path.Combine(directory, "sanitized");
-        Compile("clang", ["-fsanitize=address,undefined,function", "-fno-sanitize-recover=all", "-o", program], headers, sources);
+        List<string> objects = built.CarriesStdC ? StdObjects(directory) : [];
+        Compile("clang", [.. _sanitizers, "-o", program], headers, [.. sources, .. objects]);
         if (!File.Exists(stem + ".panic"))
         {
             Run(stem, program);
         }
+    }
+
+    private static List<string> StdObjects(string directory)
+    {
+        string root = LibraryLocator.StdRoot(Environment.GetEnvironmentVariable);
+        List<string> objects = [];
+        foreach (string source in LibraryLocator.StdCSources(root))
+        {
+            string compiled = Path.Combine(directory, Path.GetFileNameWithoutExtension(source) + ".std.o");
+            List<string> arguments =
+            [
+                .. _sanitizers,
+                "-c",
+                "-o",
+                compiled,
+                .. LibraryLocator.StdCIncludeDirectories(root).Select(include => "-I" + include),
+                source,
+            ];
+            Run("clang", arguments);
+            objects.Add(compiled);
+        }
+
+        return objects;
+    }
+
+    private static void Run(string compiler, IReadOnlyList<string> arguments)
+    {
+        ToolResult compiled = new ProcessRunner().Run(compiler, arguments);
+        Assert.True(compiled.ExitCode == 0, compiled.CommandLine + "\n" + compiled.StandardError);
     }
 
     private static void Compile(string compiler, IReadOnlyList<string> action, string headers, IReadOnlyList<string> sources)
@@ -36,8 +69,7 @@ internal static class StrictC
         }
 
         arguments.AddRange(sources);
-        ToolResult compiled = new ProcessRunner().Run(compiler, arguments);
-        Assert.True(compiled.ExitCode == 0, compiled.CommandLine + "\n" + compiled.StandardError);
+        Run(compiler, arguments);
     }
 
     private static void Run(string stem, string program)

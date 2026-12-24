@@ -1,0 +1,24 @@
+namespace Std;
+
+internal static class DigestText
+{
+    private const int DigitsPerByte = 2;
+    private const int NibbleBits = 4;
+    private const int NibbleMask = 0xF;
+
+    public static Result Matches(
+        ReadOnlySpan<byte> digest, ReadOnlySpan<byte> head, ReadOnlySpan<byte> tail = default)
+    {
+        ReadOnlySpan<byte> digits = "0123456789abcdef"u8;
+        Assert.Equal(digest.Length * DigitsPerByte, head.Length + tail.Length).Try();
+        for (int i = 0; i < digest.Length * DigitsPerByte; i++)
+        {
+            byte value = digest[i / DigitsPerByte];
+            int nibble = i % DigitsPerByte == 0 ? value >> NibbleBits : value & NibbleMask;
+            byte expected = i < head.Length ? head[i] : tail[i - head.Length];
+            Assert.Equal(expected, digits[nibble]).Try();
+        }
+
+        return default;
+    }
+}

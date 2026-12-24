@@ -1,0 +1,100 @@
+namespace Std;
+
+/// <summary>The SHA-384 hash.</summary>
+public static unsafe class SHA384
+{
+    /// <summary>The length of a digest, in bytes.</summary>
+    public const int HashSizeInBytes = 48;
+
+    [DllImport("CDelta.Std")]
+    private static extern void cdelta_std_sha384(byte* source, nuint length, byte* destination);
+
+    /// <summary>Writes the digest of <c>source</c> to the start of <c>destination</c> and returns <c>HashSizeInBytes</c>; a destination shorter than that is illegal behavior.</summary>
+    public static int HashData(ReadOnlySpan<byte> source, Span<byte> destination)
+    {
+        fixed (byte* input = source)
+        fixed (byte* last = &destination[HashSizeInBytes - 1])
+        {
+            byte* output = last - (HashSizeInBytes - 1);
+            cdelta_std_sha384(input, (nuint)source.Length, output);
+        }
+
+        return HashSizeInBytes;
+    }
+}
+
+static unsafe class SHA384Tests
+{
+    private const int MillionLength = 1_000_000;
+    private const int LongLength = 112;
+    private const int HeadLength = 64;
+    private const int GuardedSize = SHA384.HashSizeInBytes + 1;
+    private const byte Guard = 0x5A;
+
+    [Test]
+    static Result HashesTheExampleMessages()
+    {
+        byte* digest = stackalloc byte[SHA384.HashSizeInBytes];
+        var output = new Span<byte>(digest, SHA384.HashSizeInBytes);
+        SHA384.HashData(""u8, output);
+        DigestText.Matches(
+            output,
+            "38b060a751ac96384cd9327eb1b1e36a21fdb71114be07434c0cc7bf63f6e1da"u8,
+            "274edebfe76f65fbd51ad2f14898b95b"u8).Try();
+        SHA384.HashData("abc"u8, output);
+        DigestText.Matches(
+            output,
+            "cb00753f45a35e8bb5a03d699ac65007272c32ab0eded1631a8b605a43ff5bed"u8,
+            "8086072ba1e7cc2358baeca134c825a7"u8).Try();
+        SHA384.HashData("abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq"u8, output);
+        DigestText.Matches(
+            output,
+            "3391fdddfc8dc7393707a65b1b4709397cf8b1d162af05abfe8f450de5f36bc6"u8,
+            "b0455a8520bc4e6f5fe95b1fe3c8452b"u8).Try();
+        byte* storage = stackalloc byte[LongLength];
+        var message896 = new Span<byte>(storage, LongLength);
+        Mem.Copy("abcdefghbcdefghicdefghijdefghijkefghijklfghijklmghijklmnhijklmno"u8, message896);
+        Mem.Copy(
+            "ijklmnopjklmnopqklmnopqrlmnopqrsmnopqrstnopqrstu"u8,
+            message896.Slice(HeadLength));
+        SHA384.HashData(message896, output);
+        DigestText.Matches(
+            output,
+            "09330c33f71147e83d192fc782cd1b4753111b173b3b05d22fa08086e3b0f712"u8,
+            "fcc7c71a557e2db966c3e9fa91746039"u8).Try();
+        return default;
+    }
+
+    [Test]
+    static Result HashesAMillionLetters()
+    {
+        IAllocator allocator = Testing.Allocator();
+        Span<byte> message = Mem.AllocSpan<byte>(allocator, MillionLength);
+        Defer(() => Mem.FreeSpan<byte>(allocator, message));
+        Mem.Set(message, (byte)'a');
+        byte* digest = stackalloc byte[SHA384.HashSizeInBytes];
+        var output = new Span<byte>(digest, SHA384.HashSizeInBytes);
+        SHA384.HashData(message, output);
+        return DigestText.Matches(
+            output,
+            "9d0e1809716474cb086e834e310a4a1ced149e9c00f248527972cec5704c2a5b"u8,
+            "07b8b3dc38ecc4ebae97ddd87f3d8985"u8);
+    }
+
+    [Test]
+    static Result WritesOnlyTheDigestAndReturnsItsSize()
+    {
+        byte* storage = stackalloc byte[GuardedSize];
+        var output = new Span<byte>(storage, GuardedSize);
+        output[SHA384.HashSizeInBytes] = Guard;
+        Assert.Equal(SHA384.HashSizeInBytes, SHA384.HashData("abc"u8, output)).Try();
+        return Assert.Equal(Guard, output[SHA384.HashSizeInBytes]);
+    }
+
+    [Test(Panics = "index out of bounds")]
+    static void ShortDestinationPanics()
+    {
+        byte* storage = stackalloc byte[SHA384.HashSizeInBytes];
+        SHA384.HashData("abc"u8, new Span<byte>(storage, SHA384.HashSizeInBytes - 1));
+    }
+}

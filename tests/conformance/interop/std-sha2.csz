@@ -1,0 +1,36 @@
+using Std;
+
+static unsafe class Program
+{
+    private const int Sha256Failed = 1;
+    private const int Sha384Failed = 2;
+    private const int Sha512Failed = 3;
+    private const byte Sha256First = 0xba;
+    private const byte Sha256Last = 0xad;
+    private const byte Sha384First = 0xcb;
+    private const byte Sha384Last = 0xa7;
+    private const byte Sha512First = 0xdd;
+    private const byte Sha512Last = 0x9f;
+
+    static int Main()
+    {
+        byte* storage = stackalloc byte[SHA512.HashSizeInBytes];
+        var digest = new Span<byte>(storage, SHA512.HashSizeInBytes);
+        int written = SHA256.HashData("abc"u8, digest);
+        if (written != SHA256.HashSizeInBytes
+            || digest[0] != Sha256First
+            || digest[written - 1] != Sha256Last)
+            return Sha256Failed;
+        written = SHA384.HashData("abc"u8, digest);
+        if (written != SHA384.HashSizeInBytes
+            || digest[0] != Sha384First
+            || digest[written - 1] != Sha384Last)
+            return Sha384Failed;
+        written = SHA512.HashData("abc"u8, digest);
+        if (written != SHA512.HashSizeInBytes
+            || digest[0] != Sha512First
+            || digest[written - 1] != Sha512Last)
+            return Sha512Failed;
+        return 0;
+    }
+}
