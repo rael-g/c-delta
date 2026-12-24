@@ -1,0 +1,13 @@
+using System;
+
+[Import("value.h", "unit.h", IncludeDirs = ["."])]
+static unsafe partial class Values { }
+
+static class Program
+{
+    static int Main()
+    {
+        ReadOnlySpan<byte> data = CDelta.Intrinsics.Embed("extra data#1.txt");
+        return Values.value() + Values.unit() + data.Length - 42;
+    }
+}

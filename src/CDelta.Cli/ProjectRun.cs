@@ -35,7 +35,8 @@ internal static class ProjectRun
             GenerateOnly: command.Command == "generate",
             LoadTime: Stopwatch.GetElapsedTime(loadBegan),
             OutputInCache: command.Command == "run",
-            ProjectionLanguage: command.Language);
+            ProjectionLanguage: command.Language,
+            DependencyFilePath: command.DependencyFile);
 
     public static int Execute(IProcessRunner runner, CommandLine command, CompilerOptions options)
     {

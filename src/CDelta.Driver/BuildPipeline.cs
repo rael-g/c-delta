@@ -48,6 +48,9 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
     private readonly Dictionary<string, string> _projectionFiles = new(StringComparer.Ordinal);
     private readonly StageTimes _times = new();
     private string? _symbols;
+    private readonly SortedSet<string> _read = new(StringComparer.Ordinal);
+    private readonly List<string> _outputs = [];
+    private string _intermediate = string.Empty;
     private ZigCaches? _zigCaches;
     private CacheUse? _use;
 
@@ -60,6 +63,8 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
         _surfaces.Clear();
         _projectionFiles.Clear();
         _typeUses.Clear();
+        _read.Clear();
+        _outputs.Clear();
         _symbols = null;
         _instantiated = null;
         _zigCaches = null;
@@ -74,6 +79,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
             if (finished.ExitCode == Success)
             {
                 _use?.Prune();
+                WriteDependencyFile(options, finished.OutputPath!);
             }
 
             return Timed(options, finished with { GeneratedC = [.. _generated], Tests = [.. _tests], TestPanics = new Dictionary<string, string>(_testPanics), TestLocations = new Dictionary<string, TestLocation>(_testLocations), Symbols = _symbols, Surfaces = new Dictionary<string, string>(_surfaces), ProjectionFiles = new Dictionary<string, string>(_projectionFiles) });
@@ -88,6 +94,21 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
         {
             _zigCaches?.EmptyLocal();
         }
+    }
+
+    private void WriteDependencyFile(CompilerOptions options, string output)
+    {
+        if (options.DependencyFilePath is null)
+        {
+            return;
+        }
+
+        IEnumerable<string> read = DependencyFile.Declared(options).Concat(_read)
+            .Select(Path.GetFullPath)
+            .Where(file => File.Exists(file) && !file.StartsWith(_intermediate + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+            .Distinct(StringComparer.Ordinal)
+            .Order(StringComparer.Ordinal);
+        DependencyFile.Write(options.DependencyFilePath, _outputs.Count > 0 ? _outputs : [output], read);
     }
 
     private static IReadOnlyList<string> TestDirectories(ProjectPlan? plan, bool test) =>
@@ -225,6 +246,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
             ? BuildPaths.IntermediateForFiles(_environment, sources.ConvertAll(s => s.FullPath))
             : BuildPaths.ProjectIntermediate(plan);
         Directory.CreateDirectory(intermediate);
+        _intermediate = Path.GetFullPath(intermediate);
         if (plan is null)
         {
             CacheEviction.Touch(intermediate);
@@ -250,10 +272,11 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
 
         List<string> includeDirectories = [.. plan?.IncludeDirectories ?? []];
         List<SourceInput> std = [.. LibraryLocator.StdSources(_environment).Select(file => new SourceInput(file, LibraryLocator.StdPackage + "/" + Path.GetFileName(file), File.ReadAllText(file)))];
+        _read.UnionWith(std.Select(source => source.FullPath));
 
         var importedModules = new Dictionary<string, Module>(StringComparer.Ordinal);
         ProjectPlan? imported = plan is null ? null : WithInheritedC(plan, plan.Dependencies ?? []);
-        if (!_times.Measure(Stage.Imports, () => ImportC(used, sources, toolchain, target, packageName, intermediate, includeDirectories, imported, importedModules, _surfaces, _typeUses, Language(options, target), diagnostics)))
+        if (!_times.Measure(Stage.Imports, () => ImportC(used, sources, toolchain, target, packageName, intermediate, includeDirectories, imported, importedModules, _surfaces, _typeUses, Language(options, target), _read, diagnostics)))
         {
             return null;
         }
@@ -273,13 +296,13 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
             return null;
         }
 
-        var hooked = new CoreOptions(mode, targetData, BuildOptions: Merged(plan?.BuildOptions, options.BuildOptions), IsTest: test, DependencyRoots: EmbedRoots(plan), ComptimeCache: BuildPaths.ComptimeResults(_environment), LinkLibC: linksLibC);
+        var hooked = new CoreOptions(mode, targetData, BuildOptions: Merged(plan?.BuildOptions, options.BuildOptions), IsTest: test, DependencyRoots: EmbedRoots(plan), ComptimeCache: BuildPaths.ComptimeResults(_environment), LinkLibC: linksLibC, FilesRead: _read);
         foreach (ProjectPlan dependency in plan?.Dependencies ?? [])
         {
             ProjectPlan visible = WithInheritedC(dependency, plan!.Dependencies!);
             List<SourceInput> own = _times.Measure(Stage.Load, () => ReadPackageSources(dependency.Sources, dependency.Directory, dependency.PackageName + "/", options.Overlays, diagnostics));
             string owned = Path.Combine(intermediate, PackagesDirectory, dependency.PackageName);
-            if (diagnostics.HasError || !_times.Measure(Stage.Imports, () => ImportC(used, own, toolchain, target, dependency.PackageName, owned, includeDirectories, visible, importedModules, new Dictionary<string, string>(), _typeUses, null, diagnostics)))
+            if (diagnostics.HasError || !_times.Measure(Stage.Imports, () => ImportC(used, own, toolchain, target, dependency.PackageName, owned, includeDirectories, visible, importedModules, new Dictionary<string, string>(), _typeUses, null, _read, diagnostics)))
             {
                 return null;
             }
@@ -307,6 +330,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
             return Path.Combine(intermediate, GeneratedDirectory);
         }
 
+        _read.Add(corelib);
         CSharpFrontend frontend = _times.Measure(Stage.Bind, () => (options.Session ?? new BindingSession()).Bind(CheckedRole, sources, corelib, packageName, symbols, SubsetAnalyzers.Create(), packages, diagnostics, Verdicts()));
         frontend.ImportedDeclarations = importedModules;
         (IReadOnlyList<string> reported, bool rejected) = frontend.Report(plan?.NoWarn ?? [], plan?.WarningsAsErrors ?? []);
@@ -370,7 +394,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
         }
 
         var bodies = new CachingBodyProvider(frontend, frontend.Builder);
-        Module? final = _times.Measure(Stage.Core, () => CorePipeline.Run(frontend.Module, bodies, new CoreOptions(mode, targetData, BuildOptions: Merged(plan?.BuildOptions, options.BuildOptions), PackageRoot: plan?.Directory ?? Path.GetDirectoryName(sources[0].FullPath)!, IsTest: test, TestPackageDirectories: TestDirectories(plan, test), OnInstantiated: DumpedStages(options).Contains(InstantiatedStage) ? module => _instantiated = IrPrinter.Print(module) : null, DeniesAllocationPanics: deniesAllocationPanics, DependencyRoots: EmbedRoots(plan), ComptimeCache: BuildPaths.ComptimeResults(_environment), LinkLibC: linksLibC), diagnostics));
+        Module? final = _times.Measure(Stage.Core, () => CorePipeline.Run(frontend.Module, bodies, new CoreOptions(mode, targetData, BuildOptions: Merged(plan?.BuildOptions, options.BuildOptions), PackageRoot: plan?.Directory ?? Path.GetDirectoryName(sources[0].FullPath)!, IsTest: test, TestPackageDirectories: TestDirectories(plan, test), OnInstantiated: DumpedStages(options).Contains(InstantiatedStage) ? module => _instantiated = IrPrinter.Print(module) : null, DeniesAllocationPanics: deniesAllocationPanics, DependencyRoots: EmbedRoots(plan), ComptimeCache: BuildPaths.ComptimeResults(_environment), LinkLibC: linksLibC, FilesRead: _read), diagnostics));
         DumpIr(options, intermediate, frontend.Module, final);
         if (final is null)
         {
@@ -505,7 +529,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
         toolchain.MeetsMinimumVersion(out string toolchainVersion);
         string objectCache = BuildPaths.CompiledObjects(_environment);
         Directory.CreateDirectory(objectCache);
-        var compiler = new ObjectCache(objectCache, toolchain, toolchainVersion, CompilerVersion);
+        var compiler = new ObjectCache(objectCache, toolchain, toolchainVersion, CompilerVersion, _read);
         OptimizeMode optimize = Enum.Parse<OptimizeMode>(mode.ToString());
         var objectPaths = new List<string>();
         var shipped = new List<string>();
@@ -643,6 +667,16 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
         }
 
         claimed?.Save();
+        _outputs.Add(output);
+        if (headerPath is not null)
+        {
+            _outputs.Add(layout?.Header ?? Path.Combine(Path.GetDirectoryName(Path.GetFullPath(output))!, packageName + ".h"));
+        }
+
+        if (layout?.ImportLibrary is { } importLibrary)
+        {
+            _outputs.Add(importLibrary);
+        }
 
         if (options.EmitC && library)
         {
@@ -905,6 +939,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
         Dictionary<string, string> surfaces,
         List<ProjectedTypeUse> typeUses,
         LanguageRequest? language,
+        ISet<string> opened,
         DiagnosticBag diagnostics)
     {
         List<ImportDeclaration> declarations = ImportScanner.Scan(sources);
@@ -948,6 +983,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
         string key = ImportCache.Key(CacheKeyParts(declarations, requests, options, CompilerVersion).Concat(ImportProjection.KeyParts(declarations, optionFiles)));
         if (language is null && cache.TryLoad(key, [.. stubNames, .. projectionNames], out Dictionary<string, string> cached))
         {
+            opened.UnionWith(cache.Files(key));
             modules[packageName] = ParseDeclarations(cache.Declarations(key));
             for (int i = 0; i < declarations.Count; i++)
             {
@@ -995,6 +1031,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
         }
 
         string declarationsText = IrPrinter.Print(read.Module);
+        opened.UnionWith(read.OpenedFiles ?? []);
         cache.Store(key, read.OpenedFiles ?? [], written, declarationsText);
         modules[packageName] = ParseDeclarations(declarationsText);
         ImportProjection.CollectTypes(declarations, optionFiles, modules[packageName], typeUses);

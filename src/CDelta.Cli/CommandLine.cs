@@ -23,7 +23,8 @@ internal sealed record CommandLine(
     string? JunitReport = null,
     IReadOnlyDictionary<string, string>? Properties = null,
     string? Language = null,
-    string? LanguageDirectory = null)
+    string? LanguageDirectory = null,
+    string? DependencyFile = null)
 {
     public const string CSharpLanguage = "csharp";
 
@@ -58,5 +59,6 @@ internal sealed record CommandLine(
         + "       cdc new <template> [-n name] [-o dir] [--project p]\n"
         + "       cdc recipe <name>\n"
         + "       cdc publish [project or solution] --target t [-o dir]\n"
-        + "options: --target t --mode m -o path --emit-c --dump-ir stage --toolchain name --option name=value -p:name=value --verbose --time --color mode";
+        + "options: --target t --mode m -o path --emit-c --dump-ir stage --toolchain name --option name=value -p:name=value --verbose --time --color mode\n"
+        + "         --dep-file path (build)";
 }

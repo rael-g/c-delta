@@ -37,6 +37,7 @@ internal static class CommandLineParser
         bool emitC = false;
         bool verbose = false;
         bool time = false;
+        string? dependencyFile = null;
         bool library = false;
         string? filter = null;
         string? runner = null;
@@ -159,6 +160,14 @@ internal static class CommandLineParser
                 case "--time":
                     time = true;
                     break;
+                case "--dep-file" when args[0] == "build":
+                    if (i + 1 >= args.Length || dependencyFile is not null)
+                    {
+                        return null;
+                    }
+
+                    dependencyFile = args[++i];
+                    break;
                 case "--target" or "--mode" or "-o" or "--dump-ir" or "--toolchain" or "--option" or "--color":
                     if (i + 1 >= args.Length)
                     {
@@ -260,7 +269,12 @@ internal static class CommandLineParser
             return null;
         }
 
-        return new CommandLine(printingIr ? "build" : args[0], files, programArguments, target, mode, output, toolchain, emitC, dumpIr, verbose, time, buildOptions, filter, library, color, surfaceAction, runner, list, json, junit, properties, language, languageDirectory);
+        if (dependencyFile is not null && ProjectSetCommand.Applies(files))
+        {
+            return null;
+        }
+
+        return new CommandLine(printingIr ? "build" : args[0], files, programArguments, target, mode, output, toolchain, emitC, dumpIr, verbose, time, buildOptions, filter, library, color, surfaceAction, runner, list, json, junit, properties, language, languageDirectory, dependencyFile);
     }
 
     private static bool ProjectActionIsComplete(string? surfaceAction, string? language, string? directory) =>

@@ -86,6 +86,7 @@ public sealed partial class Instantiator : IComptimeHost
             return existing;
         }
 
+        _facts.FilesRead?.Add(full);
         byte[] data = File.ReadAllBytes(full);
         GlobalId created = data.Length == 0 ? GlobalId.None : DeclareEmbedded(packagePrefix + relative, data);
         _embedded.Add(full, created);

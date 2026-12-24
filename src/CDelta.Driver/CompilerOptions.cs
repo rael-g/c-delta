@@ -25,4 +25,5 @@ public sealed record CompilerOptions(
     bool EmulatedF16 = false,
     bool OutputInCache = false,
     string? ProjectionLanguage = null,
-    bool DumpEveryStage = false);
+    bool DumpEveryStage = false,
+    string? DependencyFilePath = null);
