@@ -39,19 +39,29 @@ internal partial class ProjectionEmitter
 
         if (Analysis.Tables.Concat(Analysis.ContextTables).Any(table => table.Form == TableForm.Context))
         {
-            var bits = new ProjectionTypeBlock("struct", BitsName) { Surfaced = false };
-            bits.Source.Add(Indent + Access + " unsafe struct " + BitsName);
-            bits.Source.Add(Indent + "{");
-            bits.Source.Add(Indent + Indent + "public void* Self;");
-            bits.Source.Add(Indent + Indent + "public void* Table;");
-            bits.Source.Add(Indent + "}");
-            _blocks.Add(bits);
+            EmitBits();
         }
 
         foreach (TableShape table in Analysis.Tables.Concat(Analysis.ContextTables))
         {
             EmitTable(table);
         }
+    }
+
+    private void EmitBits()
+    {
+        if (!_helpers.Add(BitsName))
+        {
+            return;
+        }
+
+        var bits = new ProjectionTypeBlock("struct", BitsName) { Surfaced = false };
+        bits.Source.Add(Indent + Access + " unsafe struct " + BitsName);
+        bits.Source.Add(Indent + "{");
+        bits.Source.Add(Indent + Indent + "public void* Self;");
+        bits.Source.Add(Indent + Indent + "public void* Table;");
+        bits.Source.Add(Indent + "}");
+        _blocks.Add(bits);
     }
 
     protected virtual void EmitTableFields()
@@ -128,7 +138,7 @@ internal partial class ProjectionEmitter
                 ProjectionMember member = Build(slot.Shape, slot.Method, EnumerateMode.None, call);
                 string parameters = "this ref " + receiver + " " + StructParameter + (member.Parameters.Length > 0 ? ", " + member.Parameters : string.Empty);
                 var text = new StringBuilder();
-                text.Append(Indent).Append(Indent).Append("public static ").Append(member.Return).Append(' ').Append(member.Name).Append('(').Append(parameters).Append(')').Append(member.Constraint).Append('\n');
+                text.Append(Indent).Append(Indent).Append("public static ").Append(member.Return).Append(' ').Append(Declared(member)).Append('(').Append(parameters).Append(')').Append(member.Constraint).Append('\n');
                 text.Append(Indent).Append(Indent).Append("{\n");
                 text.Append(Indent).Append(Indent).Append(Indent).Append(raw).Append("* ").Append(StructLocal).Append(" = (").Append(raw).Append("*)Unsafe.AsPointer(ref ").Append(StructParameter).Append(");\n\n");
                 foreach (string line in member.Body)
@@ -235,7 +245,7 @@ internal partial class ProjectionEmitter
         for (int i = 0; i < table.Slots.Count; i++)
         {
             ProjectionMember forward = forwards[i];
-            string signature = Indent + Indent + forward.Return + " " + forward.Name + "(" + forward.Parameters + ")" + forward.Constraint;
+            string signature = Indent + Indent + forward.Return + " " + Declared(forward) + "(" + forward.Parameters + ")" + forward.Constraint;
             if (!table.Slots[i].Optional)
             {
                 block.Source.Add(signature + ";");
@@ -376,7 +386,7 @@ internal partial class ProjectionEmitter
         string raw = Raw(table.Key);
         var lines = new List<string>
         {
-            Indent + Indent + "public static " + forward.Return + " " + forward.Name + "(" + table.InterfaceName + " " + BridgeSelf + (forward.Parameters.Length > 0 ? ", " + forward.Parameters : string.Empty) + ")" + forward.Constraint,
+            Indent + Indent + "public static " + forward.Return + " " + Declared(forward) + "(" + table.InterfaceName + " " + BridgeSelf + (forward.Parameters.Length > 0 ? ", " + forward.Parameters : string.Empty) + ")" + forward.Constraint,
             Indent + Indent + "{",
             Indent + Indent + Indent + raw + "* " + TableLocal + " = RawTable(" + BridgeSelf + ");",
         };

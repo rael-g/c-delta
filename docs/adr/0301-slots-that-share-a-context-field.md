@@ -6,6 +6,8 @@ Date: 2026-12-11
 
 Accepted
 
+Amended by [347. Tables chosen at run time and contexts kept past the call](0347-tables-chosen-at-run-time-and-contexts-kept-past-the-call.md)
+
 ## Context
 
 A struct may carry function pointers that C calls back with one `void` pointer field the caller set,

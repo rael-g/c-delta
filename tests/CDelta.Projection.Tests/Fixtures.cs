@@ -380,6 +380,51 @@ internal static class Fixtures
         "prefix typed_",
         [Path.Combine(GoldenFile.RepositoryRoot(), "tests", "CDelta.Projection.Tests", "Headers")]);
 
+    public static readonly Fixture Registry = new(
+        "registry",
+        "Registry",
+        ["registry.h"],
+        [],
+        """
+        registry_status ann.status(type: registry_status, success: REGISTRY_OK)
+        registry_shape ann.table(self: self)
+        registry_source_table ann.table(object: object)
+        registry_get ann.typed(table) ann.optional
+        registry_get.name ann.text
+        registry_must ann.typed(table)
+        registry_must.name ann.text
+        registry_put.name ann.text
+        registry_put.table ann.typed(table)
+        registry_load.name ann.text
+        registry_load.out ann.out ann.typed(table)
+        registry_find.name ann.text
+        registry_find.out ann.out ann.typed(table)
+        registry_box.find ann.typed(table) ann.optional
+        registry_box.find.name ann.text
+        registry_mixed.value ann.typed
+        registry_mixed.table ann.typed(table)
+        """,
+        "prefix registry_",
+        [Path.Combine(GoldenFile.RepositoryRoot(), "tests", "CDelta.Projection.Tests", "Headers")]);
+
+    public static readonly Fixture Kept = new(
+        "kept",
+        "Kept",
+        ["kept.h"],
+        [],
+        """
+        kept_hub_new ann.owned(release: kept_hub_free)
+        kept_hub_on.user ann.context(callback: hook, index: 1, scope: owner)
+        kept_hub_open ann.owned(release: kept_hub_free)
+        kept_hub_open.user ann.context(callback: hook, index: 1, scope: owner)
+        kept_loose.user ann.context(callback: hook, index: 1, scope: owner)
+        kept_watch_set.user ann.context(callback: watch, index: 1, scope: kept) ann.kept(release: kept_watch_clear, key: slot)
+        kept_unnamed.user ann.context(callback: watch, index: 1, scope: kept)
+        kept_once.user ann.context(callback: watch, index: 1, scope: once)
+        """,
+        "prefix kept_",
+        [Path.Combine(GoldenFile.RepositoryRoot(), "tests", "CDelta.Projection.Tests", "Headers")]);
+
     public static readonly Fixture Structs = new(
         "structs",
         "Structs",
@@ -409,5 +454,5 @@ internal static class Fixtures
         "prefix node_",
         [Path.Combine(GoldenFile.RepositoryRoot(), "tests", "CDelta.Projection.Tests", "Headers")]);
 
-    public static readonly Fixture[] All = [Zlib, Sqlite, Vulkan, Forms, Mapped, Tables, Slots, KernelEngine, Stores, Scopes, Blends, Regions, Streams, Texts, Typed, Structs, Contexts];
+    public static readonly Fixture[] All = [Zlib, Sqlite, Vulkan, Forms, Mapped, Tables, Slots, KernelEngine, Stores, Scopes, Blends, Regions, Streams, Texts, Typed, Registry, Kept, Structs, Contexts];
 }

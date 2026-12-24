@@ -281,3 +281,4 @@
 * [344. Std modules, registry and libclang of the port](0344-std-modules-registry-and-libclang-of-the-port.md)
 * [345. The C API, evaluation, fetch, archives and bootstrap of M10](0345-the-c-api-evaluation-fetch-archives-and-bootstrap-of-m10.md)
 * [346. What a plugin library over C needs](0346-what-a-plugin-library-over-c-needs.md)
+* [347. Tables chosen at run time and contexts kept past the call](0347-tables-chosen-at-run-time-and-contexts-kept-past-the-call.md)

@@ -74,3 +74,12 @@ pr_node.finish ann.optional
 pr_node.update.ctx ann.inout
 pr_node_run.ctx ann.inout
 pr_keep.vec ann.kept(release: pr_keep, key: vec)
+pr_registry_get ann.typed(table) ann.optional
+pr_registry_get.name ann.text
+pr_registry_put.name ann.text
+pr_registry_put.table ann.typed(table)
+pr_registry_find.name ann.text
+pr_registry_find.out ann.out ann.typed(table)
+pr_hub_new ann.owned(release: pr_hub_free)
+pr_hub_on.user ann.context(callback: hook, index: 1, scope: owner)
+pr_watch_set.user ann.context(callback: watch, index: 1, scope: kept) ann.kept(release: pr_watch_clear, key: slot)

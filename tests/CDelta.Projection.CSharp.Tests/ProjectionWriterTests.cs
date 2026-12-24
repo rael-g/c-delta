@@ -120,6 +120,27 @@ public sealed class ProjectionWriterTests
         Assert.Contains("return (Imports.C.slot_status)0L;", output.Source);
     }
 
+    [Fact]
+    public void ATableChosenByTheCallerIsGenericOverItsInterface()
+    {
+        (ProjectionOutput output, _) = Generate(Fixtures.Registry);
+        Assert.Contains("public static T Get<[CTableValue] T>(CString name)", output.Source);
+        Assert.Contains("Unsafe.BitCast<nint, T>((nint)raw)", output.Source);
+        Assert.Contains("public static void Put<[CTableValue] T>(CString name, T table)", output.Source);
+        Assert.Contains("public static Result<T, StatusError> Find<[CTableValue] T>(CString name)", output.Source);
+        Assert.Contains("skip registry_mixed: ann.typed\n", output.Surface);
+    }
+
+    [Fact]
+    public void ACallbackKeptPastTheCallIsAnInterfaceValue()
+    {
+        (ProjectionOutput output, _) = Generate(Fixtures.Kept);
+        Assert.Contains("public void HubOn(IHook hook)", output.Source);
+        Assert.Contains("public static void WatchSet(int slot, IWatch watch)", output.Source);
+        Assert.Contains("HookBridge.RawTable(hook)->invoke", output.Source);
+        Assert.Contains("interface IHook\n  Invoke(int arg0) -> void", output.Surface);
+    }
+
     private static string InterfaceBody(string source, string name)
     {
         int start = source.IndexOf("interface " + name, StringComparison.Ordinal);

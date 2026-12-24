@@ -442,6 +442,102 @@ static unsafe class Program
         return Api.NodeRun(in node, ref ctx) == 3 && ctx.Tick == 3 && ticker.Finished == 1 ? 0 : 40;
     }
 
+    static int Registry()
+    {
+        IShape shape = Api.RegistryGet<IShape>("shape")!;
+        ISource source = Api.RegistryGet<ISource>("source")!;
+        if (shape.Area() != 6 || source.Read() != 1 || Api.RegistryGet<IShape>("none") != null)
+        {
+            return 44;
+        }
+
+        using Square square = new(4, true);
+        Api.RegistryPut<IShape>("mine", square);
+        if (Api.RegistryGet<IShape>("mine")!.Area() != 16)
+        {
+            return 45;
+        }
+
+        if (Api.RegistryFind<IShape>("shape").Area() != 6)
+        {
+            return 46;
+        }
+
+        try
+        {
+            Api.RegistryFind<IShape>("none");
+            return 47;
+        }
+        catch (StatusException error) when (error.Error == StatusError.Gone)
+        {
+        }
+
+        try
+        {
+            Api.RegistryGet<string>("shape");
+            return 48;
+        }
+        catch (ArgumentException)
+        {
+            return 0;
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static WeakReference Subscribe(Hub hub, int[] total)
+    {
+        Hook hook = value => total[0] += value;
+        hub.HubOn(hook);
+        return new WeakReference(hook);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static WeakReference Watch(int factor)
+    {
+        Watch watch = value => value * factor;
+        Api.WatchSet(1, watch);
+        return new WeakReference(watch);
+    }
+
+    static void Collect()
+    {
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+    }
+
+    static int Kept()
+    {
+        int[] total = new int[1];
+        Hub hub = Api.HubNew();
+        WeakReference hook = Subscribe(hub, total);
+        Collect();
+        hub.HubEmit(3);
+        hub.HubEmit(4);
+        if (total[0] != 7 || !hook.IsAlive)
+        {
+            return 49;
+        }
+
+        hub.Dispose();
+        Collect();
+        if (hook.IsAlive)
+        {
+            return 50;
+        }
+
+        WeakReference watch = Watch(6);
+        Collect();
+        if (Api.WatchFire(1, 7) != 42 || !watch.IsAlive)
+        {
+            return 51;
+        }
+
+        Api.WatchClear(1);
+        Collect();
+        return Api.WatchFire(1, 7) == -1 && !watch.IsAlive ? 0 : 52;
+    }
+
     static int Namespaces()
     {
         Vec vec = new() { X = 3.0f, Y = 4.0f };
@@ -462,7 +558,7 @@ static unsafe class Program
     {
         Func<int>[] checks =
         [
-            Constants, Owners, Texts, Sequences, Statuses, Callbacks, Structs, Enumerations, Tables,
+            Constants, Owners, Texts, Sequences, Statuses, Callbacks, Structs, Enumerations, Tables, Registry, Kept,
             Namespaces, Shim,
         ];
         foreach (Func<int> check in checks)

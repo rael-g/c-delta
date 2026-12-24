@@ -8,6 +8,8 @@ Accepted
 
 Amended by [341. Struct constraint of typed pointers in the CΔ projection](0341-struct-constraint-of-typed-pointers-in-the-c-projection.md)
 
+Amended by [347. Tables chosen at run time and contexts kept past the call](0347-tables-chosen-at-run-time-and-contexts-kept-past-the-call.md)
+
 ## Context
 
 A library may hand back a `void` pointer to one value whose type the caller chose when it stored it:

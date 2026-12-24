@@ -59,6 +59,7 @@ public sealed class SubsetAnalyzer : DiagnosticAnalyzer
         new CapturingEscapeRule(),
         new CTableLayoutRule(),
         new CTableBaseRule(),
+        new CTableValueRule(),
         new ErrorRule(),
         new CInteropRule(),
         new AlignRule(),

@@ -26,7 +26,7 @@ internal enum ArgumentKind
 
 internal sealed record ArgumentSpec(string Name, ArgumentKind Kind, bool Optional = false, string[]? Words = null);
 
-internal sealed record AnnotationSpec(string Name, AnnotationTargets Targets, ArgumentSpec[] Arguments);
+internal sealed record AnnotationSpec(string Name, AnnotationTargets Targets, ArgumentSpec[] Arguments, string[]? Words = null);
 
 internal static class AnnotationVocabulary
 {
@@ -39,6 +39,7 @@ internal static class AnnotationVocabulary
     private static readonly string[] _closureScopes = ["call", "once", "owner", "kept"];
     private static readonly string[] _stopWhen = ["nonzero", "true"];
     private static readonly string[] _statusSuccess = ["zero", "nonnegative"];
+    private static readonly string[] _typedWords = ["table"];
 
     private static readonly AnnotationSpec[] _specs =
     [
@@ -67,7 +68,7 @@ internal static class AnnotationVocabulary
         new("context", AnnotationTargets.Parameter | AnnotationTargets.Field, [new("callback", ArgumentKind.Sibling), new("index", ArgumentKind.Integer), new("scope", ArgumentKind.Word, false, _closureScopes)]),
         new("stop", AnnotationTargets.Parameter | AnnotationTargets.Field, [new("when", ArgumentKind.Word, false, _stopWhen)]),
         new("table", AnnotationTargets.Struct, [new("self", ArgumentKind.Plain, true), new("context", ArgumentKind.Plain, true), new("object", ArgumentKind.Plain, true), new("size", ArgumentKind.Sibling, true)]),
-        new("typed", Pointer, []),
+        new("typed", Pointer, [], _typedWords),
         new("hidden", AnnotationTargets.Field, []),
     ];
 

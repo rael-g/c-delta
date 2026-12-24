@@ -6,6 +6,7 @@ namespace CDelta.Projection.CSharp;
 internal static class DotNetRefusals
 {
     private const string ReasonText = "ann.text";
+    private const string ReasonContext = "ann.context";
 
     public static void Apply(ProjectionAnalysis analysis)
     {
@@ -17,6 +18,12 @@ internal static class DotNetRefusals
                 shape.Refusal = ReasonText;
                 analysis.Functions[i] = shape;
                 analysis.Refusals.Add(new Refusal(shape.Key, ReasonText));
+            }
+            else if (shape.IsProjected && !shape.Release && !HeldCallbacks.CanFree(analysis.Module, shape))
+            {
+                shape.Refusal = ReasonContext;
+                analysis.Functions[i] = shape;
+                analysis.Refusals.Add(new Refusal(shape.Key, ReasonContext));
             }
         }
 
@@ -35,13 +42,15 @@ internal static class DotNetRefusals
 
     private static bool WritesText(FunctionShape shape) => shape.Params.Exists(item => item.Role == ParamRole.TextArray && !item.ConstPointee);
 
+    private static bool HoldsCallback(FunctionShape shape) => HeldCallbacks.Of(shape).Any();
+
     private static List<Refusal> Remove(ProjectionAnalysis analysis, string owner, List<SlotShape> slots)
     {
         var removed = new List<Refusal>();
-        foreach (SlotShape slot in slots.Where(slot => WritesText(slot.Shape)).ToList())
+        foreach (SlotShape slot in slots.Where(slot => WritesText(slot.Shape) || HoldsCallback(slot.Shape)).ToList())
         {
             slots.Remove(slot);
-            removed.Add(new Refusal(owner + "." + slot.Field, ReasonText));
+            removed.Add(new Refusal(owner + "." + slot.Field, WritesText(slot.Shape) ? ReasonText : ReasonContext));
         }
 
         analysis.Refusals.AddRange(removed);

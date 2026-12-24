@@ -134,5 +134,5 @@ skip ke_assembly.add_external: raw pointer
 skip ke_assembly.add_part: raw pointer
 skip ke_assembly.get: raw pointer
 skip ke_assembly.resolve: raw pointer
-skip ke_assembly.route_log: ann.context
+skip ke_assembly.route_log: raw pointer
 skip ke_part: ann.table
