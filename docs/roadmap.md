@@ -358,7 +358,9 @@ they use; `Backend.C`; the core passes; the comptime interpreter, with the compi
 `Diagnostics`, whose registry a hook generates; `Toolchain`, `Driver` and `Cli`; `Frontend.C` over
 `clang-c/Index.h`; `Projection` and `Projection.CSharp`. Then `cdc` is native (D245). Until then a
 ported stage runs as a command of `cdelta-stages` over IR text, built from `src/native/` and
-compared with its C# version on the C it writes (D334 to D337).
+compared with its C# version on the C it writes (D334 to D337). The binary IR format with the
+messages of the body provider, and the SHA-2 of `Std.Crypto`, come before the comptime interpreter,
+whose stage answers its provider from the exchange the C# pipeline recorded (D348).
 
 - The std modules the ported `Toolchain`, `Driver` and `Cli` use, before them: `Std.Json`,
   `Std.Compress` with zip archives, the SHA-2 of `Std.Crypto`, `Std.Net` with TLS, `Std.Net.Http`
