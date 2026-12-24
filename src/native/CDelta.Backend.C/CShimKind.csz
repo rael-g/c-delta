@@ -1,0 +1,8 @@
+namespace CDelta.Backend.C;
+
+public enum CShimKind
+{
+    Function,
+    Array,
+    Address,
+}

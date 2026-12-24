@@ -1,0 +1,257 @@
+using CDelta.Ir;
+using Std;
+using System.Text;
+
+namespace CDelta.Backend.C;
+
+using TypeKind = CDelta.Ir.TypeKind;
+
+internal static class CTypes
+{
+    public static string Spell(ref Module module, ref CNames names, TypeId type)
+    {
+        IAllocator allocator = module.Allocator;
+        TypeNode node = module.Types[type.Index];
+        switch (node.Kind)
+        {
+            case TypeKind.Ptr:
+                string element = Spell(ref module, ref names, new TypeId(node.A));
+                return string.Concat(
+                    allocator,
+                    (node.Flags & TypeFlags.Const) != 0 ? "const " : "",
+                    (node.Flags & TypeFlags.Volatile) != 0 ? "volatile " : "",
+                    element,
+                    "*");
+            case TypeKind.Slice:
+                return SliceName(ref module, ref names, node);
+            case TypeKind.Array:
+                return ArrayName(ref module, ref names, node);
+            case TypeKind.Optional:
+                return OptionalName(ref module, ref names, node);
+            case TypeKind.Result:
+                return module.Types[node.A].Kind == TypeKind.Void
+                    ? "uint16_t"
+                    : ResultName(ref module, ref names, node);
+            case TypeKind.ErrorSet:
+            case TypeKind.AnyError:
+                return "uint16_t";
+            case TypeKind.Dyn:
+                return IrTypes.IsThinDyn(ref module, node) ? "void*" : "cd_dyn";
+            case TypeKind.Closure:
+                return "cd_closure";
+            case TypeKind.Fn:
+                return string.Format(allocator, $"cd_T_fn_{type.Index}");
+            case TypeKind.Union:
+                return names.Union(new UnionId(node.A));
+            case TypeKind.Struct:
+                return names.Struct(new StructId(node.A));
+            case TypeKind.Enum:
+                return names.Enum(new EnumId(node.A));
+            case TypeKind.Opaque:
+                OpaqueDecl opaque = module.Opaques[node.A];
+                return module.Text(opaque.Origin.CName);
+            default:
+                return Primitive(node.Kind);
+        }
+    }
+
+    public static bool HasSpelling(ref Module module, TypeNode node) => node.Kind switch
+    {
+        TypeKind.Ptr or TypeKind.Slice or TypeKind.Array or TypeKind.Optional =>
+            HasSpelling(ref module, module.Types[node.A]),
+        TypeKind.Result => module.Types[node.A].Kind == TypeKind.Void
+            || HasSpelling(ref module, module.Types[node.A]),
+        TypeKind.F16 or TypeKind.Param or TypeKind.Interface or TypeKind.ComptimeType
+            or TypeKind.ComptimeTypeInfo or TypeKind.ErrorParam or TypeKind.Unknown => false,
+        _ => true,
+    };
+
+    public static string FunctionPointerDefinition(
+        ref Module module, ref CNames names, TypeId type)
+    {
+        IAllocator allocator = module.Allocator;
+        SigNode sig = module.Sigs[module.Types[type.Index].A];
+        var parameters = new StringBuilder(allocator);
+        ReadOnlySpan<int> encoded = module.TypeLists[sig.Params.Index];
+        for (int i = 0; i < encoded.Length; i++)
+        {
+            parameters.Append(i > 0 ? ", " : "");
+            parameters.Append(Spell(ref module, ref names, SigParam.Decode(encoded[i]).Type));
+        }
+
+        string returned = Spell(ref module, ref names, sig.Return);
+        string name = Spell(ref module, ref names, type);
+        return string.Concat(
+            allocator,
+            "typedef ",
+            returned,
+            " (*",
+            name,
+            ")(",
+            parameters.Length() == 0 ? "void" : parameters.AsString(),
+            ");\n");
+    }
+
+    public static string ArrayName(ref Module module, ref CNames names, TypeNode node)
+    {
+        string element = Spell(ref module, ref names, new TypeId(node.A));
+        return string.Format(
+            module.Allocator,
+            $"cd_T_array_{node.B}_{CNames.MangleSpelling(module.Allocator, element)}");
+    }
+
+    public static string ArrayDefinition(
+        ref Module module, ref CNames names, TypeNode node, bool declared)
+    {
+        string element = Spell(ref module, ref names, new TypeId(node.A));
+        string members = string.Format(module.Allocator, $"{element} e[{node.B}];");
+        return Aggregate(
+            module.Allocator, members, ArrayName(ref module, ref names, node), declared);
+    }
+
+    public static string ForwardDeclaration(IAllocator allocator, string name) =>
+        string.Concat(allocator, "typedef struct ", name, " ", name, ";\n");
+
+    private static string Aggregate(
+        IAllocator allocator, string members, string name, bool declared) => declared
+        ? string.Concat(allocator, "struct ", name, " { ", members, " };\n")
+        : string.Concat(allocator, "typedef struct { ", members, " } ", name, ";\n");
+
+    public static string UnionDefinition(ref Module module, ref CNames names, TypeNode node)
+    {
+        IAllocator allocator = module.Allocator;
+        UnionDecl declaration = module.Unions[node.A];
+        var members = new StringBuilder(allocator);
+        for (int i = 0; i < declaration.Members.Count; i++)
+        {
+            string member = Spell(
+                ref module, ref names, module.UnionMembers[declaration.Members.Start + i]);
+            members.Append($"{member} m{i}; ");
+        }
+
+        string name = names.Union(new UnionId(node.A));
+        string tag = Primitive(module.Types[declaration.Tag.Index].Kind);
+        return string.Concat(
+            allocator,
+            "struct ",
+            name,
+            " { ",
+            tag,
+            " tag; union { ",
+            members.AsString(),
+            "} payload; };\n");
+    }
+
+    public static string UnionForwardDeclaration(
+        IAllocator allocator, ref CNames names, TypeNode node) =>
+        ForwardDeclaration(allocator, names.Union(new UnionId(node.A)));
+
+    public static string OptionalName(ref Module module, ref CNames names, TypeNode node)
+    {
+        string element = Spell(ref module, ref names, new TypeId(node.A));
+        return string.Concat(
+            module.Allocator,
+            "cd_T_optional_",
+            CNames.MangleSpelling(module.Allocator, element));
+    }
+
+    public static string OptionalDefinition(
+        ref Module module, ref CNames names, TypeNode node, bool declared)
+    {
+        string element = Spell(ref module, ref names, new TypeId(node.A));
+        string members = string.Concat(module.Allocator, element, " value; bool has;");
+        return Aggregate(
+            module.Allocator, members, OptionalName(ref module, ref names, node), declared);
+    }
+
+    public static string ResultName(ref Module module, ref CNames names, TypeNode node)
+    {
+        string element = Spell(ref module, ref names, new TypeId(node.A));
+        return string.Concat(
+            module.Allocator,
+            "cd_T_result_",
+            CNames.MangleSpelling(module.Allocator, element));
+    }
+
+    public static string ResultDefinition(
+        ref Module module, ref CNames names, TypeNode node, bool declared)
+    {
+        string element = Spell(ref module, ref names, new TypeId(node.A));
+        string members = string.Concat(module.Allocator, element, " value; uint16_t err;");
+        return Aggregate(
+            module.Allocator, members, ResultName(ref module, ref names, node), declared);
+    }
+
+    public static string SliceName(ref Module module, ref CNames names, TypeNode node)
+    {
+        string element = Spell(ref module, ref names, new TypeId(node.A));
+        return string.Concat(
+            module.Allocator,
+            "cd_T_slice_",
+            (node.Flags & TypeFlags.Const) != 0 ? "const_" : "",
+            CNames.MangleSpelling(module.Allocator, element));
+    }
+
+    public static string SliceDefinition(ref Module module, ref CNames names, TypeNode node)
+    {
+        string element = Spell(ref module, ref names, new TypeId(node.A));
+        string qualifier = (node.Flags & TypeFlags.Const) != 0 ? "const " : "";
+        string name = SliceName(ref module, ref names, node);
+        return string.Concat(
+            module.Allocator,
+            "typedef struct { ",
+            qualifier,
+            element,
+            "* ptr; int32_t len; } ",
+            name,
+            ";\n");
+    }
+
+    public static string Primitive(TypeKind kind) => kind switch
+    {
+        TypeKind.Void or TypeKind.NoReturn => "void",
+        TypeKind.Bool => "bool",
+        TypeKind.I8 => "int8_t",
+        TypeKind.I16 => "int16_t",
+        TypeKind.I32 => "int32_t",
+        TypeKind.I64 => "int64_t",
+        TypeKind.I128 => "cd_i128",
+        TypeKind.U8 => "uint8_t",
+        TypeKind.U16 => "uint16_t",
+        TypeKind.U32 => "uint32_t",
+        TypeKind.U64 => "uint64_t",
+        TypeKind.U128 => "cd_u128",
+        TypeKind.ISize => "intptr_t",
+        TypeKind.USize => "uintptr_t",
+        TypeKind.F32 => "float",
+        TypeKind.F64 => "double",
+        TypeKind.CChar => "char",
+        TypeKind.CSChar => "signed char",
+        TypeKind.CUChar => "unsigned char",
+        TypeKind.CShort => "short",
+        TypeKind.CUShort => "unsigned short",
+        TypeKind.CInt => "int",
+        TypeKind.CUInt => "unsigned int",
+        TypeKind.CLong => "long",
+        TypeKind.CULong => "unsigned long",
+        TypeKind.CLongLong => "long long",
+        TypeKind.CULongLong => "unsigned long long",
+        _ => throw Panic("the type has no C spelling at this stage"),
+    };
+
+    public static string Unsigned(TypeKind kind) => kind switch
+    {
+        TypeKind.I8 or TypeKind.U8 => "uint8_t",
+        TypeKind.I16 or TypeKind.U16 => "uint16_t",
+        TypeKind.I32 or TypeKind.U32 => "uint32_t",
+        TypeKind.I64 or TypeKind.U64 => "uint64_t",
+        TypeKind.I128 or TypeKind.U128 => "cd_u128",
+        TypeKind.ISize or TypeKind.USize => "uintptr_t",
+        TypeKind.CChar or TypeKind.CSChar or TypeKind.CUChar => "unsigned char",
+        TypeKind.CShort or TypeKind.CUShort => "unsigned short",
+        TypeKind.CInt or TypeKind.CUInt => "unsigned int",
+        TypeKind.CLong or TypeKind.CULong => "unsigned long",
+        TypeKind.CLongLong or TypeKind.CULongLong => "unsigned long long",
+        _ => throw Panic("the type has no unsigned counterpart"),
+    };
+}

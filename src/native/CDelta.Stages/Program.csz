@@ -1,3 +1,4 @@
+using CDelta.Core;
 using CDelta.Diagnostics;
 using CDelta.Ir;
 using Std;
@@ -8,44 +9,61 @@ namespace CDelta.Stages;
 static class Program
 {
     private const string PrintIr = "print-ir";
+    private const string Usage = "usage: cdelta-stages print-ir <file>\n"
+        + "       cdelta-stages emit-c <file> <output-stem> [options]";
     private const int UsageFailure = 2;
 
     static int Main()
     {
         ReadOnlySpan<string> arguments = Process.Args();
-        if (arguments.Length != 3 || arguments[1] != PrintIr)
+        bool printing = arguments.Length == 3 && arguments[1] == PrintIr;
+        bool emitting = arguments.Length >= EmitC.Operands && arguments[1] == EmitC.Name;
+        if (!printing && !emitting)
         {
-            Report("usage: cdelta-stages print-ir <file>");
+            Report(Usage);
             return UsageFailure;
         }
 
         using IArena arena = Heap.Arena(Heap.Page());
-        return PrintFile(arena, arguments[2]);
+        if (printing)
+        {
+            return PrintFile(arena, arguments[2]);
+        }
+
+        return EmitC.Run(arena, arguments);
     }
 
     private static int PrintFile(IAllocator allocator, string path)
     {
-        if (!File.ReadAllText(allocator, path).TryGet(out string text, out _))
-        {
-            Report(string.Format(allocator, $"cdelta-stages: cannot read {path}"));
-            return 1;
-        }
-
-        IrParseResult parsed = IrParser.Parse(allocator, text);
-        if (!(parsed.Module is { } module))
-        {
-            Report(string.Format(
-                allocator, $"{path}({parsed.Line}): error: {parsed.Error}"));
-            return 1;
-        }
-
-        if (module.Stage == ModuleStage.Final && !Verifies(allocator, ref module))
+        if (!TryReadModule(allocator, path, out Module module)
+            || (module.Stage == ModuleStage.Final && !Verifies(allocator, ref module)))
         {
             return 1;
         }
 
         Console.Write(IrPrinter.Print(ref module));
         return 0;
+    }
+
+    public static bool TryReadModule(IAllocator allocator, string path, out Module module)
+    {
+        module = default;
+        if (!File.ReadAllText(allocator, path).TryGet(out string text, out _))
+        {
+            Report(string.Format(allocator, $"cdelta-stages: cannot read {path}"));
+            return false;
+        }
+
+        IrParseResult parsed = IrParser.Parse(allocator, text, TargetTable.Find);
+        if (!(parsed.Module is { } found))
+        {
+            Report(string.Format(
+                allocator, $"{path}({parsed.Line}): error: {parsed.Error}"));
+            return false;
+        }
+
+        module = found;
+        return true;
     }
 
     private static bool Verifies(IAllocator allocator, ref Module module)
@@ -61,7 +79,7 @@ static class Program
         return !bag.HasError();
     }
 
-    private static void Report(string message)
+    public static void Report(string message)
     {
         File errors = Console.OpenStandardError();
         _ = errors.Write(message);

@@ -5,8 +5,9 @@ namespace CDelta.Backend.C;
 
 public static class CBackend
 {
-    public static CBackendOutput Generate(Module module, BackendOptions options)
+    public static CBackendOutput Generate(Module source, BackendOptions options)
     {
+        Module module = AsWritten(source);
         var names = new CNames(module, options.PackageName);
         var state = new CEmitState();
         List<FunctionId> order = IrPrinter.OrderedFunctions(module);
@@ -326,6 +327,13 @@ public static class CBackend
             : null;
         string? functions = options.StackTraces ? FunctionTable(module, names, order, state) : null;
         return new CBackendOutput(text.ToString(), libc, CHeaderWriter.Write(module, names, options.PackageName, options.DependencyMajors), functions, options.DebugSymbols ? new DebugFormatterWriter(module, names).Write() : null);
+    }
+
+    private static Module AsWritten(Module module)
+    {
+        IrParseResult parsed = IrParser.Parse(IrPrinter.Print(module), _ => module.Target);
+        return parsed.Module
+            ?? throw new InvalidOperationException("the IR does not read back, line " + parsed.Line + ": " + parsed.Error);
     }
 
     private static bool IsNamedAggregate(Module module, TypeId type)

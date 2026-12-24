@@ -1,0 +1,24 @@
+module Overflow stage final target x86_64-linux-gnu
+
+source 1 "$ROOT/Overflow.cs" "Overflow.cs"
+
+package 0 "Overflow"
+
+#[cdelta.EntryPoint]
+fn Overflow.Program.Main() -> i32 origin source(csharp) @1:5:9 {
+  local %0: i32 temp @1:5:9
+bb0:
+  %0 = binop add trap const i32 2147483647, const i32 1  @1:5:9
+  return copy %0  @1:5:9
+}
+
+fn "synthetic:main" name "main"(argc: c.int, argv: ptr<ptr<c.char> nullable many> nullable many) -> c.int export("main") origin synthetic @0:0:0 {
+  local %0 argc: c.int param
+  local %1 argv: ptr<ptr<c.char> nullable many> nullable many param
+  local %2: i32 temp
+  local %3: c.int temp
+bb0:
+  %2 = call direct Overflow.Program.Main()  @0:0:0
+  %3 = cast int.int wrap copy %2 to c.int  @0:0:0
+  return copy %3  @0:0:0
+}

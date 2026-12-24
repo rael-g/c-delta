@@ -1,0 +1,8 @@
+namespace CDelta.Backend.C;
+
+public struct DebugFormatters
+{
+    public string Gdb;
+    public string Lldb;
+    public string Natvis;
+}

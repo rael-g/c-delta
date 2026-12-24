@@ -1,0 +1,104 @@
+using Std;
+using System.Collections.Generic;
+using System.Text;
+
+namespace CDelta.Backend.C;
+
+internal struct TypeArgument
+{
+    public string Name;
+    public string Spelling;
+}
+
+internal static class MacroTemplate
+{
+    public static string Expand(
+        IAllocator allocator,
+        string template,
+        ReadOnlySpan<string> arguments,
+        ReadOnlySpan<TypeArgument> typeArguments)
+    {
+        var text = new StringBuilder(allocator);
+        int i = 0;
+        int copied = 0;
+        while (i < template.Bytes.Length)
+        {
+            int close = Close(template, i);
+            if (close < 0)
+            {
+                i++;
+                continue;
+            }
+
+            string name = CText.Slice(template, i + 1, close - i - 1);
+            string? replacement = null;
+            if (int.Parse(name).TryGet(out int index, out _) && index >= 0
+                && index < arguments.Length)
+            {
+                replacement = arguments[index];
+            }
+            else
+            {
+                foreach (TypeArgument argument in typeArguments)
+                {
+                    if (argument.Name == name)
+                    {
+                        replacement = argument.Spelling;
+                        break;
+                    }
+                }
+            }
+
+            if (replacement is { } found)
+            {
+                text.Append(CText.Slice(template, copied, i - copied));
+                text.Append(found);
+                copied = close + 1;
+            }
+
+            i = close + 1;
+        }
+
+        text.Append(CText.Slice(template, copied, template.Bytes.Length - copied));
+        return text.AsString();
+    }
+
+    public static List<string> Placeholders(IAllocator allocator, string template)
+    {
+        var names = new List<string>(allocator);
+        int i = 0;
+        while (i < template.Bytes.Length)
+        {
+            int close = Close(template, i);
+            if (close < 0)
+            {
+                i++;
+                continue;
+            }
+
+            names.Add(CText.Slice(template, i + 1, close - i - 1));
+            i = close + 1;
+        }
+
+        return names;
+    }
+
+    private static int Close(string template, int open)
+    {
+        ReadOnlySpan<byte> bytes = template.Bytes;
+        if (bytes[open] != (byte)'{')
+        {
+            return -1;
+        }
+
+        for (int i = open; i < bytes.Length; i++)
+        {
+            if (bytes[i] == (byte)'}')
+            {
+                return i;
+            }
+        }
+
+        return -1;
+    }
+}

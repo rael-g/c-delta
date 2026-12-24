@@ -1,0 +1,214 @@
+using CDelta.Ir;
+using Std;
+
+namespace CDelta.Core;
+
+using TypeKind = CDelta.Ir.TypeKind;
+
+public static class TargetTable
+{
+    private const int WordSize = 8;
+    private const int HalfSize = 4;
+
+    public static Target? Find(string triple)
+    {
+        if (triple == "x86_64-linux-gnu")
+        {
+            return Describe(
+                triple,
+                WordSize,
+                WordSize,
+                TypeKind.I32,
+                true,
+                true,
+                true,
+                BitFieldRules.SysV);
+        }
+
+        if (triple == "x86_64-linux-musl")
+        {
+            return Describe(
+                triple,
+                WordSize,
+                WordSize,
+                TypeKind.I32,
+                true,
+                true,
+                true,
+                BitFieldRules.SysV);
+        }
+
+        if (triple == "x86_64-freestanding-none")
+        {
+            return Describe(
+                triple,
+                WordSize,
+                WordSize,
+                TypeKind.I32,
+                true,
+                true,
+                true,
+                BitFieldRules.SysV);
+        }
+
+        if (triple == "aarch64-linux-gnu")
+        {
+            return Describe(
+                triple,
+                WordSize,
+                WordSize,
+                TypeKind.U32,
+                false,
+                true,
+                true,
+                BitFieldRules.SysV);
+        }
+
+        if (triple == "aarch64-freestanding-none")
+        {
+            return Describe(
+                triple,
+                WordSize,
+                WordSize,
+                TypeKind.U32,
+                false,
+                true,
+                true,
+                BitFieldRules.SysV);
+        }
+
+        if (triple == "aarch64-macos-none")
+        {
+            return Describe(
+                triple,
+                WordSize,
+                WordSize,
+                TypeKind.I32,
+                true,
+                true,
+                true,
+                BitFieldRules.SysV);
+        }
+
+        if (triple == "x86_64-windows-gnu")
+        {
+            return Describe(
+                triple,
+                WordSize,
+                HalfSize,
+                TypeKind.U16,
+                true,
+                true,
+                true,
+                BitFieldRules.Microsoft);
+        }
+
+        if (triple == "x86_64-windows-msvc")
+        {
+            return Describe(
+                triple,
+                WordSize,
+                HalfSize,
+                TypeKind.U16,
+                true,
+                false,
+                false,
+                BitFieldRules.Microsoft);
+        }
+
+        if (triple == "wasm32-wasi-musl")
+        {
+            return Describe(
+                triple,
+                HalfSize,
+                HalfSize,
+                TypeKind.I32,
+                true,
+                false,
+                false,
+                BitFieldRules.SysV);
+        }
+
+        if (triple == "thumbv6m-none-eabi")
+        {
+            return Describe(
+                triple,
+                HalfSize,
+                HalfSize,
+                TypeKind.U32,
+                false,
+                false,
+                false,
+                BitFieldRules.SysV);
+        }
+
+        if (triple == "thumbv7em-none-eabi")
+        {
+            return Describe(
+                triple,
+                HalfSize,
+                HalfSize,
+                TypeKind.U32,
+                false,
+                false,
+                false,
+                BitFieldRules.SysV);
+        }
+
+        if (triple == "thumbv7em-none-eabihf")
+        {
+            return Describe(
+                triple,
+                HalfSize,
+                HalfSize,
+                TypeKind.U32,
+                false,
+                false,
+                false,
+                BitFieldRules.SysV);
+        }
+
+        if (triple == "riscv32imac-none-elf")
+        {
+            return Describe(
+                triple,
+                HalfSize,
+                HalfSize,
+                TypeKind.I32,
+                false,
+                false,
+                false,
+                BitFieldRules.SysV);
+        }
+
+        return null;
+    }
+
+    private static Target Describe(
+        string triple,
+        int pointerSize,
+        int longSize,
+        TypeKind wcharType,
+        bool charIsSigned,
+        bool nativeInt128,
+        bool nativeF16,
+        BitFieldRules bitFields) => new Target
+        {
+            Triple = triple,
+            PointerSize = pointerSize,
+            CLongSize = longSize,
+            WCharType = wcharType,
+            CharIsSigned = charIsSigned,
+            NativeInt128 = nativeInt128,
+            NativeF16 = nativeF16,
+            BitFields = bitFields,
+        };
+
+    [Test]
+    static Result AKnownTripleIsDescribed()
+    {
+        Target target = Find("x86_64-windows-msvc").Value;
+        Assert.Equal(HalfSize, target.CLongSize).Try();
+        return Assert.False(target.NativeInt128);
+    }
+}

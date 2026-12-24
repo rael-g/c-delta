@@ -1,0 +1,467 @@
+using CDelta.Ir;
+using Std;
+using System.Collections.Generic;
+using System.Text;
+
+namespace CDelta.Backend.C;
+
+using TypeKind = CDelta.Ir.TypeKind;
+
+internal struct CNames
+{
+    private const byte InstanceOpening = (byte)'<';
+    private const int HighSurrogate = 0xD800;
+    private const int LowSurrogate = 0xDC00;
+    private const int SurrogateBits = 10;
+    private const int SurrogateMask = 0x3FF;
+    private const int SupplementaryStart = 0x10000;
+    private const string FunctionPrefix = "cd_";
+    private const string TypePrefix = "cd_T_";
+
+    private List<string> _functionNames;
+    private List<string> _structNames;
+    private List<string> _globalNames;
+    private List<string> _enumNames;
+    private List<string> _unionNames;
+    private HashSet<string> _taken;
+    private HashSet<int> _contextFunctions;
+
+    public CNames(ref Module module, string packageName)
+    {
+        IAllocator allocator = module.Allocator;
+        _taken = new HashSet<string>(allocator);
+        _contextFunctions = ContextFunctions(ref module);
+        _enumNames = new List<string>(allocator);
+        for (int i = 0; i < module.Enums.Count(); i++)
+        {
+            EnumDecl declaration = module.Enums[i];
+            string name = string.Concat(
+                allocator, TypePrefix, Mangle(allocator, module.Text(declaration.Name)));
+            string cName;
+            if (IsImported(ref module, declaration.Origin))
+            {
+                cName = module.Text(declaration.Origin.CName);
+            }
+            else if (!declaration.ExportName.IsNone())
+            {
+                cName = module.Text(declaration.ExportName);
+            }
+            else
+            {
+                string qualified = Qualified(ref module, declaration.Key, declaration.Origin);
+                cName = string.Concat(allocator, name, "__", CHash.Hash8(allocator, qualified));
+            }
+
+            _enumNames.Add(cName);
+            _ = _taken.Add(cName);
+        }
+
+        _unionNames = new List<string>(allocator);
+        for (int i = 0; i < module.Unions.Count(); i++)
+        {
+            UnionDecl declaration = module.Unions[i];
+            string mangled = Mangle(allocator, module.Text(declaration.Name));
+            string qualified = Qualified(
+                ref module, declaration.Key, Origin.FromSource(StringId.None));
+            string cName = string.Concat(
+                allocator,
+                TypePrefix,
+                "union_",
+                mangled,
+                "__",
+                CHash.Hash8(allocator, qualified));
+            _unionNames.Add(cName);
+            _ = _taken.Add(cName);
+        }
+
+        _globalNames = new List<string>(allocator);
+        var globalsByName = new Dictionary<string, int>(allocator);
+        for (int i = 0; i < module.Globals.Count(); i++)
+        {
+            globalsByName.GetValueRefOrAddDefault(module.Text(module.Globals[i].Name), out _)++;
+        }
+
+        for (int i = 0; i < module.Globals.Count(); i++)
+        {
+            GlobalDecl global = module.Globals[i];
+            string name = module.Text(global.Name);
+            string cName;
+            if (global.Linkage == LinkageKind.Export)
+            {
+                cName = module.Text(global.ExportName);
+            }
+            else if (global.Linkage == LinkageKind.Extern)
+            {
+                cName = module.Text(global.Origin.CName);
+            }
+            else
+            {
+                cName = string.Concat(allocator, FunctionPrefix, Mangle(allocator, name));
+                if (globalsByName[name] > 1)
+                {
+                    string qualified = Qualified(ref module, global.Key, global.Origin);
+                    cName = string.Concat(
+                        allocator, cName, "__", CHash.Hash8(allocator, qualified));
+                }
+            }
+
+            _globalNames.Add(cName);
+            _ = _taken.Add(cName);
+        }
+
+        _structNames = new List<string>(allocator);
+        var structsByName = new Dictionary<string, int>(allocator);
+        for (int i = 0; i < module.Structs.Count(); i++)
+        {
+            structsByName.GetValueRefOrAddDefault(module.Text(module.Structs[i].Name), out _)++;
+        }
+
+        for (int i = 0; i < module.Structs.Count(); i++)
+        {
+            StructDecl declaration = module.Structs[i];
+            string name = module.Text(declaration.Name);
+            string mangled = string.Concat(allocator, TypePrefix, Mangle(allocator, name));
+            string cName;
+            if (IsImported(ref module, declaration.Origin))
+            {
+                cName = module.Text(declaration.Origin.CName);
+            }
+            else if (!declaration.ExportName.IsNone())
+            {
+                cName = module.Text(declaration.ExportName);
+            }
+            else if (structsByName[name] > 1)
+            {
+                string qualified = Qualified(ref module, declaration.Key, declaration.Origin);
+                cName = string.Concat(
+                    allocator, mangled, "__", CHash.Hash8(allocator, qualified));
+            }
+            else
+            {
+                cName = mangled;
+            }
+
+            _structNames.Add(cName);
+            _ = _taken.Add(cName);
+        }
+
+        _functionNames = new List<string>(allocator);
+        var byName = new Dictionary<string, int>(allocator);
+        for (int i = 0; i < module.Functions.Count(); i++)
+        {
+            byName.GetValueRefOrAddDefault(module.Text(module.Functions[i].Name), out _)++;
+        }
+
+        for (int i = 0; i < module.Functions.Count(); i++)
+        {
+            FunctionDecl function = module.Functions[i];
+            string cName = module.Text(function.Key) == IrTypes.LibcWriteStdoutKey
+                ? CText.Replaced(
+                    allocator,
+                    CPrelude.LibcWriteStdout,
+                    CPrelude.PackageMarker,
+                    EscapePackage(allocator, packageName))
+                : NameOf(ref module, function, byName[module.Text(function.Name)] > 1);
+            _functionNames.Add(cName);
+            _ = _taken.Add(cName);
+        }
+    }
+
+    public static bool IsImported(ref Module module, Origin origin) =>
+        origin.Kind == OriginKind.CHeader && module.Text(origin.CName).Bytes.Length > 0;
+
+    public string Function(FunctionId id) => _functionNames[id.Index];
+
+    public string Struct(StructId id) => _structNames[id.Index];
+
+    public string Enum(EnumId id) => _enumNames[id.Index];
+
+    public string Union(UnionId id) => _unionNames[id.Index];
+
+    public string Global(GlobalId id) => _globalNames[id.Index];
+
+    public bool TakesContext(FunctionId id) => _contextFunctions.Contains(id.Index);
+
+    private static HashSet<int> ContextFunctions(ref Module module)
+    {
+        var found = new HashSet<int>(module.Allocator);
+        for (int b = 0; b < module.Bodies.Count(); b++)
+        {
+            if (module.Bodies[b] is { } body)
+            {
+                foreach (Rvalue rvalue in body.Rvalues.AsSpan())
+                {
+                    if (rvalue.Kind == RvalueKind.ClosureMake)
+                    {
+                        _ = found.Add(rvalue.CalleeId);
+                    }
+                }
+            }
+        }
+
+        foreach (ConstNode constant in module.Constants.AsSpan())
+        {
+            if (constant.Kind == ConstKind.Function
+                && module.Types[constant.Type.Index].Kind == TypeKind.Closure)
+            {
+                _ = found.Add((int)constant.Value);
+            }
+        }
+
+        return found;
+    }
+
+    public bool IsTaken(string name) => _taken.Contains(name) || CKeywords.IsReserved(name);
+
+    private static string NameOf(ref Module module, FunctionDecl function, bool shared)
+    {
+        IAllocator allocator = module.Allocator;
+        if (function.Linkage == LinkageKind.Export)
+        {
+            return module.Text(function.ExportName);
+        }
+
+        if (function.Linkage is LinkageKind.Extern or LinkageKind.CMacro)
+        {
+            return module.Text(function.Origin.CName);
+        }
+
+        string name = string.Concat(
+            allocator, FunctionPrefix, Mangle(allocator, module.Text(function.Name)));
+        if (shared)
+        {
+            string qualified = Qualified(ref module, function.Key, function.Origin);
+            name = string.Concat(allocator, name, "__", CHash.Hash8(allocator, qualified));
+        }
+
+        return name;
+    }
+
+    private static string Qualified(ref Module module, StringId id, Origin origin)
+    {
+        IAllocator allocator = module.Allocator;
+        string key = module.Text(id);
+        int arguments = CText.IndexOf(key, InstanceOpening);
+        string head = arguments < 0 ? key : CText.Slice(key, 0, arguments);
+        if (origin.Kind == OriginKind.Source && module.PackageOf(head) == 0
+            && !Module.IsStructural(head))
+        {
+            head = Module.Qualify(allocator, module.Name, head);
+        }
+
+        if (arguments < 0)
+        {
+            return head;
+        }
+
+        string rest = CText.Slice(key, arguments, key.Bytes.Length - arguments);
+        return string.Concat(allocator, head, QualifyReferences(ref module, rest));
+    }
+
+    private static string QualifyReferences(ref Module module, string arguments)
+    {
+        IAllocator allocator = module.Allocator;
+        ReadOnlySpan<byte> bytes = arguments.Bytes;
+        var text = new StringBuilder(allocator);
+        int copied = 0;
+        int i = 0;
+        while (i < bytes.Length)
+        {
+            int end = TokenEnd(bytes, i);
+            if (end == i)
+            {
+                i++;
+                continue;
+            }
+
+            int first = i;
+            int last = end;
+            while (first < last && bytes[first] == (byte)'"')
+            {
+                first++;
+            }
+
+            while (last > first && bytes[last - 1] == (byte)'"')
+            {
+                last--;
+            }
+
+            string key = CText.Slice(arguments, first, last - first);
+            if (IsRootDeclaration(ref module, key))
+            {
+                text.Append(CText.Slice(arguments, copied, i - copied));
+                text.Append(IrPrinter.Reference(
+                    allocator, Module.Qualify(allocator, module.Name, key)));
+                copied = end;
+            }
+
+            i = end;
+        }
+
+        text.Append(CText.Slice(arguments, copied, bytes.Length - copied));
+        return text.AsString();
+    }
+
+    private static int TokenEnd(ReadOnlySpan<byte> bytes, int start)
+    {
+        if (bytes[start] == (byte)'"')
+        {
+            int at = start + 1;
+            while (at < bytes.Length)
+            {
+                if (bytes[at] == (byte)'"')
+                {
+                    return at + 1;
+                }
+
+                if (bytes[at] == (byte)'\\')
+                {
+                    if (at + 1 >= bytes.Length || bytes[at + 1] == (byte)'\n')
+                    {
+                        return start;
+                    }
+
+                    at += 2;
+                    continue;
+                }
+
+                at++;
+            }
+
+            return start;
+        }
+
+        if (!CText.IsLetter(bytes[start]) && bytes[start] != (byte)'_')
+        {
+            return start;
+        }
+
+        int end = start + 1;
+        while (end < bytes.Length && (CText.IsLetter(bytes[end]) || CText.IsDigit(bytes[end])
+            || bytes[end] is (byte)'_' or (byte)'.' or (byte)'`'))
+        {
+            end++;
+        }
+
+        return end;
+    }
+
+    private static bool IsRootDeclaration(ref Module module, string key)
+    {
+        if (module.PackageOf(key) != 0 || Module.IsStructural(key))
+        {
+            return false;
+        }
+
+        if (module.StructsByKey.TryGetValue(key, out StructId structure)
+            && module.Structs[structure.Index].Origin.Kind == OriginKind.Source)
+        {
+            return true;
+        }
+
+        if (module.EnumsByKey.TryGetValue(key, out EnumId enumeration)
+            && module.Enums[enumeration.Index].Origin.Kind == OriginKind.Source)
+        {
+            return true;
+        }
+
+        if (module.InterfacesByKey.ContainsKey(key) || module.UnionsByKey.ContainsKey(key))
+        {
+            return true;
+        }
+
+        if (module.FunctionsByKey.TryGetValue(key, out FunctionId function)
+            && module.Functions[function.Index].Origin.Kind == OriginKind.Source)
+        {
+            return true;
+        }
+
+        return module.GlobalsByKey.TryGetValue(key, out GlobalId global)
+            && module.Globals[global.Index].Origin.Kind == OriginKind.Source;
+    }
+
+    public static string MangleSpelling(IAllocator allocator, string spelling)
+    {
+        var text = new StringBuilder(allocator);
+        foreach (Rune c in spelling.EnumerateRunes())
+        {
+            int value = c.Value;
+            if (IsAsciiLetterOrDigit(value) || value == '_')
+            {
+                text.Append(c);
+            }
+            else if (value == '*')
+            {
+                text.Append("_p");
+            }
+            else if (value == ' ')
+            {
+                text.Append("_");
+            }
+            else
+            {
+                AppendCode(ref text, value);
+            }
+        }
+
+        return text.AsString();
+    }
+
+    public static string EscapePackage(IAllocator allocator, string packageName)
+    {
+        var text = new StringBuilder(allocator);
+        foreach (Rune c in packageName.EnumerateRunes())
+        {
+            AppendEscaped(ref text, c);
+        }
+
+        return text.AsString();
+    }
+
+    private static string Mangle(IAllocator allocator, string path)
+    {
+        var text = new StringBuilder(allocator);
+        foreach (Rune c in path.EnumerateRunes())
+        {
+            if (c.Value == '.')
+            {
+                text.Append("_");
+            }
+            else
+            {
+                AppendEscaped(ref text, c);
+            }
+        }
+
+        return text.AsString();
+    }
+
+    private static void AppendEscaped(ref StringBuilder text, Rune c)
+    {
+        if (IsAsciiLetterOrDigit(c.Value))
+        {
+            text.Append(c);
+        }
+        else
+        {
+            AppendCode(ref text, c.Value);
+        }
+    }
+
+    private static bool IsAsciiLetterOrDigit(int value) =>
+        (value >= 'a' && value <= 'z') || (value >= 'A' && value <= 'Z')
+        || (value >= '0' && value <= '9');
+
+    private static void AppendCode(ref StringBuilder text, int scalar)
+    {
+        if (scalar < SupplementaryStart)
+        {
+            text.Append($"_x{scalar:X2}");
+            return;
+        }
+
+        int offset = scalar - SupplementaryStart;
+        text.Append($"_x{HighSurrogate + (offset >> SurrogateBits):X2}");
+        text.Append($"_x{LowSurrogate + (offset & SurrogateMask):X2}");
+    }
+}

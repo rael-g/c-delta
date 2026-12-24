@@ -1,0 +1,488 @@
+using CDelta.Ir;
+using Std;
+using System.Collections.Generic;
+using System.Text;
+
+namespace CDelta.Backend.C;
+
+using TypeKind = CDelta.Ir.TypeKind;
+
+internal struct TypeEntry
+{
+    public int ArrayType;
+    public int Struct;
+}
+
+internal struct FieldPosition
+{
+    public int Offset;
+    public int Index;
+}
+
+internal struct FieldPositionOrder : IComparer<FieldPosition>
+{
+    public int Compare(FieldPosition x, FieldPosition y) =>
+        x.Offset != y.Offset ? (x.Offset < y.Offset ? -1 : 1) : x.Index - y.Index;
+}
+
+internal static class CStructWriter
+{
+    private const string Indent = "    ";
+    private const string PaddingPrefix = "cd_pad";
+    private const string MinimumSizeField = "cd_min";
+    private const string AlignmentField = "cd_align";
+    private const string EmptyField = "uint8_t cd_empty";
+
+    public static List<TypeEntry> TypeOrder(ref Module module, ReadOnlySpan<StructId> structs)
+    {
+        var order = new List<TypeEntry>(module.Allocator);
+        var visitedStructs = new HashSet<int>(module.Allocator);
+        var visitedTypes = new HashSet<int>(module.Allocator);
+        HashSet<int> attributes = IrTypes.AttributeStructs(ref module);
+        foreach (StructId id in structs)
+        {
+            VisitStruct(ref module, id, ref visitedStructs, ref visitedTypes, ref order);
+        }
+
+        for (int i = 0; i < module.Types.Count(); i++)
+        {
+            if (IsAggregateType(module.Types[i])
+                && !IsAttributeStruct(module.Types[i], ref attributes)
+                && !IrTypes.ContainsComptimeOnly(ref module, new TypeId(i)))
+            {
+                VisitType(
+                    ref module,
+                    new TypeId(i),
+                    ref visitedStructs,
+                    ref visitedTypes,
+                    ref order);
+            }
+        }
+
+        return order;
+    }
+
+    private static bool IsAttributeStruct(TypeNode node, ref HashSet<int> attributes) =>
+        node.Kind == TypeKind.Struct && attributes.Contains(node.A);
+
+    public static string ForwardDeclarations(
+        ref Module module, ref CNames names, ReadOnlySpan<StructId> order)
+    {
+        var text = new StringBuilder(module.Allocator);
+        foreach (StructId id in order)
+        {
+            if (CNames.IsImported(ref module, module.Structs[id.Index].Origin))
+            {
+                continue;
+            }
+
+            text.Append(CTypes.ForwardDeclaration(module.Allocator, names.Struct(id)));
+        }
+
+        return text.AsString();
+    }
+
+    public static List<StructId> DependencyOrder(ref Module module)
+    {
+        HashSet<int> attributes = IrTypes.AttributeStructs(ref module);
+        var order = new List<StructId>(module.Allocator);
+        foreach (StructId id in IrPrinter.OrderedStructs(ref module).AsSpan())
+        {
+            if (!attributes.Contains(id.Index)
+                && !IrTypes.ContainsComptimeOnly(ref module, module.StructType(id)))
+            {
+                order.Add(id);
+            }
+        }
+
+        return order;
+    }
+
+    public static string Definitions(
+        ref Module module,
+        ref CNames names,
+        ReadOnlySpan<TypeEntry> order,
+        bool guarded,
+        Dictionary<string, int>? majors,
+        ref HashSet<string> declared)
+    {
+        var text = new StringBuilder(module.Allocator);
+        var defined = new HashSet<string>(module.Allocator);
+        foreach (TypeEntry entry in order)
+        {
+            if (entry.ArrayType >= 0)
+            {
+                TypeNode node = module.Types[entry.ArrayType];
+                if (node.Kind == TypeKind.Result && IsVoid(ref module, new TypeId(node.A)))
+                {
+                    continue;
+                }
+
+                string definition;
+                if (node.Kind == TypeKind.Optional)
+                {
+                    bool isDeclared = IsDeclared(ref module, ref names, node, ref declared);
+                    definition = CTypes.OptionalDefinition(
+                        ref module, ref names, node, isDeclared);
+                }
+                else if (node.Kind == TypeKind.Result)
+                {
+                    bool isDeclared = IsDeclared(ref module, ref names, node, ref declared);
+                    definition = CTypes.ResultDefinition(
+                        ref module, ref names, node, isDeclared);
+                }
+                else if (node.Kind == TypeKind.Union)
+                {
+                    definition = CTypes.UnionDefinition(ref module, ref names, node);
+                }
+                else
+                {
+                    bool isDeclared = IsDeclared(ref module, ref names, node, ref declared);
+                    definition = CTypes.ArrayDefinition(
+                        ref module, ref names, node, isDeclared);
+                }
+
+                if (defined.Add(definition))
+                {
+                    text.Append(definition);
+                }
+            }
+            else if (!CNames.IsImported(ref module, module.Structs[entry.Struct].Origin))
+            {
+                var id = new StructId(entry.Struct);
+                string definition = string.Concat(
+                    module.Allocator, Definition(ref module, ref names, id), "\n");
+                string? guard = guarded
+                    ? CHeaderWriter.DependencyGuard(
+                        ref module,
+                        module.Structs[id.Index].Key,
+                        module.Structs[id.Index].ExportName,
+                        majors)
+                    : null;
+                if (guard is { } wanted)
+                {
+                    ReadOnlySpan<StructId> one = [id];
+                    definition = CHeaderWriter.Guarded(
+                        module.Allocator,
+                        wanted,
+                        string.Concat(
+                            module.Allocator,
+                            definition,
+                            Assertions(ref module, ref names, one)));
+                }
+
+                text.Append(definition);
+            }
+        }
+
+        return text.AsString();
+    }
+
+    private static bool IsDeclared(
+        ref Module module, ref CNames names, TypeNode node, ref HashSet<string> declared) =>
+        declared.Contains(CTypes.Spell(ref module, ref names, module.Type(node)));
+
+    public static string Assertions(
+        ref Module module, ref CNames names, ReadOnlySpan<StructId> order)
+    {
+        IAllocator allocator = module.Allocator;
+        var text = new StringBuilder(allocator);
+        foreach (StructId id in order)
+        {
+            StructDecl declaration = module.Structs[id.Index];
+            if (declaration.Origin.Kind == OriginKind.CHeader
+                && !CNames.IsImported(ref module, declaration.Origin))
+            {
+                continue;
+            }
+
+            string name = names.Struct(id);
+            string display = CText.Replaced(
+                allocator,
+                CText.Replaced(allocator, module.Text(declaration.Name), "\\", "\\\\"),
+                "\"",
+                "\\\"");
+            text.Append($"_Static_assert(sizeof({name}) == {declaration.Size}, ");
+            text.Append($"\"layout of {display}\");\n");
+            text.Append($"_Static_assert(_Alignof({name}) == {declaration.Alignment}, ");
+            text.Append($"\"layout of {display}\");\n");
+            List<string> fieldNames = FieldNames(ref module, declaration);
+            for (int i = 0; i < declaration.Fields.Count; i++)
+            {
+                FieldDecl field = module.Fields[declaration.Fields.Start + i];
+                if (field.BitWidth != FieldDecl.NoBits || IsVoid(ref module, field.Type))
+                {
+                    continue;
+                }
+
+                string member = module.Text(field.Name);
+                text.Append(
+                    $"_Static_assert(offsetof({name}, {fieldNames[i]}) == {field.Offset}, ");
+                text.Append($"\"layout of {display}.{member}\");\n");
+            }
+        }
+
+        return text.AsString();
+    }
+
+    private static void VisitStruct(
+        ref Module module,
+        StructId id,
+        ref HashSet<int> visitedStructs,
+        ref HashSet<int> visitedTypes,
+        ref List<TypeEntry> order)
+    {
+        if (!visitedStructs.Add(id.Index))
+        {
+            return;
+        }
+
+        StructDecl declaration = module.Structs[id.Index];
+        for (int i = 0; i < declaration.Fields.Count; i++)
+        {
+            VisitType(
+                ref module,
+                module.Fields[declaration.Fields.Start + i].Type,
+                ref visitedStructs,
+                ref visitedTypes,
+                ref order);
+        }
+
+        order.Add(new TypeEntry { ArrayType = -1, Struct = id.Index });
+    }
+
+    private static void VisitType(
+        ref Module module,
+        TypeId type,
+        ref HashSet<int> visitedStructs,
+        ref HashSet<int> visitedTypes,
+        ref List<TypeEntry> order)
+    {
+        TypeNode node = module.Types[type.Index];
+        switch (node.Kind)
+        {
+            case TypeKind.Struct:
+                VisitStruct(
+                    ref module,
+                    new StructId(node.A),
+                    ref visitedStructs,
+                    ref visitedTypes,
+                    ref order);
+                break;
+            case TypeKind.Array when node.B == 0:
+                break;
+            case TypeKind.Array:
+            case TypeKind.Optional:
+            case TypeKind.Result:
+                if (visitedTypes.Add(type.Index))
+                {
+                    VisitType(
+                        ref module,
+                        new TypeId(node.A),
+                        ref visitedStructs,
+                        ref visitedTypes,
+                        ref order);
+                    order.Add(new TypeEntry { ArrayType = type.Index, Struct = -1 });
+                }
+
+                break;
+            case TypeKind.Union:
+                if (visitedTypes.Add(type.Index))
+                {
+                    UnionDecl union = module.Unions[node.A];
+                    for (int i = 0; i < union.Members.Count; i++)
+                    {
+                        VisitType(
+                            ref module,
+                            module.UnionMembers[union.Members.Start + i],
+                            ref visitedStructs,
+                            ref visitedTypes,
+                            ref order);
+                    }
+
+                    order.Add(new TypeEntry { ArrayType = type.Index, Struct = -1 });
+                }
+
+                break;
+            default:
+                break;
+        }
+    }
+
+    private static bool IsAggregateType(TypeNode node) =>
+        node.Kind is TypeKind.Array or TypeKind.Optional or TypeKind.Result or TypeKind.Union;
+
+    private static int NaturalAlignment(ref Module module, StructDecl declaration)
+    {
+        int alignment = 1;
+        for (int i = 0; i < declaration.Fields.Count; i++)
+        {
+            FieldDecl field = module.Fields[declaration.Fields.Start + i];
+            if (IsVoid(ref module, field.Type))
+            {
+                continue;
+            }
+
+            int natural = CLayout.AlignmentOf(ref module, field.Type);
+            if (declaration.Layout == StructLayoutKind.Packed)
+            {
+                natural = Math.Min(natural, declaration.Pack);
+            }
+
+            alignment = Math.Max(
+                alignment,
+                Math.Max(natural, field.BitWidth == FieldDecl.NoBits ? field.Align : 0));
+        }
+
+        return alignment;
+    }
+
+    private static bool IsVoid(ref Module module, TypeId type) =>
+        module.Types[type.Index].Kind == TypeKind.Void;
+
+    public static List<string> FieldNames(ref Module module, StructDecl declaration)
+    {
+        var result = new List<string>(module.Allocator);
+        var used = new HashSet<string>(module.Allocator);
+        for (int i = 0; i < declaration.Fields.Count; i++)
+        {
+            string candidate =
+                module.Text(module.Fields[declaration.Fields.Start + i].Name);
+            bool valid = CText.IsIdentifier(candidate) && !CKeywords.IsReserved(candidate)
+                && !candidate.StartsWith(PaddingPrefix)
+                && !candidate.StartsWith(MinimumSizeField)
+                && !candidate.StartsWith(AlignmentField)
+                && !used.Contains(candidate);
+            string name = valid ? candidate : string.Format(module.Allocator, $"f{i}");
+            result.Add(name);
+            _ = used.Add(name);
+        }
+
+        return result;
+    }
+
+    private static string FieldText(
+        ref Module module, ref CNames names, FieldDecl field, string name)
+    {
+        IAllocator allocator = module.Allocator;
+        var text = new StringBuilder(allocator);
+        if (field.BitWidth == FieldDecl.NoBits && field.Align > 0
+            && field.Align > CLayout.AlignmentOf(ref module, field.Type))
+        {
+            text.Append($"_Alignas({field.Align}) ");
+        }
+
+        string type = CTypes.Spell(ref module, ref names, field.Type);
+        text.Append($"{type} {name}");
+        if (field.BitWidth != FieldDecl.NoBits)
+        {
+            text.Append($" : {field.BitWidth}");
+        }
+
+        return text.AsString();
+    }
+
+    private static string Definition(ref Module module, ref CNames names, StructId id)
+    {
+        IAllocator allocator = module.Allocator;
+        StructDecl declaration = module.Structs[id.Index];
+        List<string> fieldNames = FieldNames(ref module, declaration);
+        var order = new List<FieldPosition>(allocator);
+        for (int i = 0; i < declaration.Fields.Count; i++)
+        {
+            FieldDecl field = module.Fields[declaration.Fields.Start + i];
+            if (!IsVoid(ref module, field.Type))
+            {
+                order.Add(new FieldPosition { Offset = field.Offset, Index = i });
+            }
+        }
+
+        order.AsSpan().Sort(default(FieldPositionOrder));
+
+        var body = new StringBuilder(allocator);
+        bool alignMarker = declaration.MinAlign > 0
+            && declaration.MinAlign > NaturalAlignment(ref module, declaration);
+        string inner = declaration.MinSize > 0 || alignMarker ? "        " : Indent;
+        if (order.Count() == 0)
+        {
+            body.Append($"{inner}{EmptyField};\n");
+        }
+        else if (declaration.Layout == StructLayoutKind.Explicit)
+        {
+            body.Append($"{inner}union\n{inner}{{\n");
+            foreach (FieldPosition position in order.AsSpan())
+            {
+                int i = position.Index;
+                FieldDecl field = module.Fields[declaration.Fields.Start + i];
+                bool misaligned =
+                    field.Offset % CLayout.AlignmentOf(ref module, field.Type) != 0;
+                body.Append($"{inner}{Indent}");
+                body.Append(misaligned ? "struct __attribute__((packed)) { " : "struct { ");
+                if (field.Offset > 0)
+                {
+                    body.Append($"uint8_t {PaddingPrefix}{i}[{field.Offset}]; ");
+                }
+
+                body.Append(FieldText(ref module, ref names, field, fieldNames[i]));
+                body.Append("; };\n");
+            }
+
+            body.Append(
+                $"{inner}{Indent}_Alignas({declaration.Alignment}) uint8_t {AlignmentField};\n");
+            body.Append($"{inner}}};\n");
+        }
+        else
+        {
+            foreach (FieldPosition position in order.AsSpan())
+            {
+                FieldDecl field = module.Fields[declaration.Fields.Start + position.Index];
+                body.Append(inner);
+                body.Append(
+                    FieldText(ref module, ref names, field, fieldNames[position.Index]));
+                body.Append(";\n");
+            }
+        }
+
+        string name = names.Struct(id);
+        var text = new StringBuilder(allocator);
+        bool packed = declaration.Layout == StructLayoutKind.Packed;
+        if (packed)
+        {
+            text.Append($"#pragma pack(push, {declaration.Pack})\n");
+        }
+
+        text.Append($"struct {name}\n{{\n");
+        if (declaration.MinSize > 0 || alignMarker)
+        {
+            text.Append($"{Indent}union\n{Indent}{{\n{Indent}{Indent}struct\n");
+            text.Append($"{Indent}{Indent}{{\n{Indent}");
+            text.Append(body.AsString());
+            text.Append($"{Indent}{Indent}}};\n");
+            if (declaration.MinSize > 0)
+            {
+                text.Append(
+                    $"{Indent}{Indent}uint8_t {MinimumSizeField}[{declaration.MinSize}];\n");
+            }
+
+            if (alignMarker)
+            {
+                text.Append($"{Indent}{Indent}_Alignas({declaration.MinAlign}) ");
+                text.Append($"uint8_t {AlignmentField};\n");
+            }
+
+            text.Append($"{Indent}}};\n");
+        }
+        else
+        {
+            text.Append(body.AsString());
+        }
+
+        text.Append("};\n");
+        if (packed)
+        {
+            text.Append("#pragma pack(pop)\n");
+        }
+
+        return text.AsString();
+    }
+}

@@ -1,0 +1,697 @@
+using CDelta.Ir;
+using Std;
+using System.Collections.Generic;
+using System.Text;
+
+namespace CDelta.Backend.C;
+
+using TypeKind = CDelta.Ir.TypeKind;
+
+internal struct SliceEntry
+{
+    public string Name;
+    public bool IsString;
+}
+
+internal struct SliceEntryOrder : IComparer<SliceEntry>
+{
+    public int Compare(SliceEntry x, SliceEntry y) => string.CompareOrdinal(x.Name, y.Name);
+}
+
+internal struct UnionEntry
+{
+    public string Name;
+    public List<string> Members;
+}
+
+internal struct UnionEntryOrder : IComparer<UnionEntry>
+{
+    public int Compare(UnionEntry x, UnionEntry y) => string.CompareOrdinal(x.Name, y.Name);
+}
+
+internal struct EnumCase
+{
+    public Int128 Value;
+    public string Member;
+}
+
+internal struct EnumEntry
+{
+    public string Key;
+    public string Name;
+    public List<EnumCase> Members;
+}
+
+internal struct EnumEntryOrder : IComparer<EnumEntry>
+{
+    public int Compare(EnumEntry x, EnumEntry y) => string.CompareOrdinal(x.Key, y.Key);
+}
+
+internal struct ErrorEntry
+{
+    public int Code;
+    public string Name;
+}
+
+internal struct ErrorEntryOrder : IComparer<ErrorEntry>
+{
+    public int Compare(ErrorEntry x, ErrorEntry y) => x.Code - y.Code;
+}
+
+internal struct DebugFormatterWriter
+{
+    private const string StructPrefix = "struct ";
+    private const string DataMarker = "@@DATA@@";
+    private const string NatvisNamespace =
+        "http://schemas.microsoft.com/vstudio/debugger/natvis/2010";
+    private const byte FirstPrintable = 0x20;
+
+    private IAllocator _allocator;
+    private Dictionary<string, bool> _slices;
+    private HashSet<string> _optionals;
+    private HashSet<string> _results;
+    private Dictionary<string, List<string>> _unions;
+    private Dictionary<string, EnumEntry> _enums;
+    private Dictionary<int, string> _errors;
+
+    public DebugFormatterWriter(ref Module module, ref CNames names)
+    {
+        _allocator = module.Allocator;
+        _slices = new Dictionary<string, bool>(_allocator);
+        _optionals = new HashSet<string>(_allocator);
+        _results = new HashSet<string>(_allocator);
+        _unions = new Dictionary<string, List<string>>(_allocator);
+        _enums = new Dictionary<string, EnumEntry>(_allocator);
+        _errors = new Dictionary<int, string>(_allocator);
+        foreach (var error in module.ErrorNames)
+        {
+            _errors.GetValueRefOrAddDefault(error.Value, out _) = error.Key;
+        }
+
+        for (int i = 0; i < module.Types.Count(); i++)
+        {
+            TypeNode node = module.Types[i];
+            if (CTypes.HasSpelling(ref module, node))
+            {
+                Collect(ref module, ref names, node);
+            }
+        }
+    }
+
+    private void Collect(ref Module module, ref CNames names, TypeNode node)
+    {
+        switch (node.Kind)
+        {
+            case TypeKind.Slice:
+                _slices.GetValueRefOrAddDefault(
+                    CTypes.SliceName(ref module, ref names, node), out _) =
+                    (node.Flags & TypeFlags.Const) != 0
+                    && module.Types[node.A].Kind == TypeKind.U8;
+                break;
+            case TypeKind.Optional:
+                _ = _optionals.Add(CTypes.OptionalName(ref module, ref names, node));
+                break;
+            case TypeKind.Result when module.Types[node.A].Kind != TypeKind.Void:
+                _ = _results.Add(CTypes.ResultName(ref module, ref names, node));
+                break;
+            case TypeKind.Union:
+                UnionDecl union = module.Unions[node.A];
+                var members = new List<string>(_allocator);
+                for (int i = 0; i < union.Members.Count; i++)
+                {
+                    members.Add(MemberName(IrPrinter.TypeText(
+                        ref module, module.UnionMembers[union.Members.Start + i])));
+                }
+
+                _unions.GetValueRefOrAddDefault(names.Union(new UnionId(node.A)), out _) = members;
+                break;
+            case TypeKind.Enum
+                when !CNames.IsImported(ref module, module.Enums[node.A].Origin):
+                EnumDecl declaration = module.Enums[node.A];
+                var cases = new List<EnumCase>(_allocator);
+                for (int i = 0; i < declaration.Members.Count; i++)
+                {
+                    EnumMember member = module.EnumMembers[declaration.Members.Start + i];
+                    cases.Add(new EnumCase
+                    {
+                        Value = member.Value,
+                        Member = module.Text(member.Name),
+                    });
+                }
+
+                string key = names.Enum(new EnumId(node.A));
+                _enums.GetValueRefOrAddDefault(key, out _) = new EnumEntry
+                {
+                    Key = key,
+                    Name = module.Text(declaration.Name),
+                    Members = cases,
+                };
+                break;
+            default:
+                break;
+        }
+    }
+
+    public DebugFormatters Write()
+    {
+        string data = PythonData();
+        return new DebugFormatters
+        {
+            Gdb = CText.Replaced(_allocator, Gdb, DataMarker, data),
+            Lldb = CText.Replaced(_allocator, Lldb, DataMarker, data),
+            Natvis = Natvis(),
+        };
+    }
+
+    private static string MemberName(string typeText) =>
+        typeText.StartsWith(StructPrefix)
+            ? CText.Slice(
+                typeText,
+                StructPrefix.Bytes.Length,
+                typeText.Bytes.Length - StructPrefix.Bytes.Length)
+            : typeText;
+
+    private ReadOnlySpan<SliceEntry> SortedSlices()
+    {
+        var entries = new List<SliceEntry>(_allocator);
+        foreach (var slice in _slices)
+        {
+            entries.Add(new SliceEntry { Name = slice.Key, IsString = slice.Value });
+        }
+
+        entries.AsSpan().Sort(default(SliceEntryOrder));
+        return entries.AsSpan();
+    }
+
+    private ReadOnlySpan<string> Sorted(ref HashSet<string> values)
+    {
+        var entries = new List<string>(_allocator);
+        foreach (string value in values)
+        {
+            entries.Add(value);
+        }
+
+        entries.AsSpan().Sort(default(OrdinalStrings));
+        return entries.AsSpan();
+    }
+
+    private ReadOnlySpan<UnionEntry> SortedUnions()
+    {
+        var entries = new List<UnionEntry>(_allocator);
+        foreach (var union in _unions)
+        {
+            entries.Add(new UnionEntry { Name = union.Key, Members = union.Value });
+        }
+
+        entries.AsSpan().Sort(default(UnionEntryOrder));
+        return entries.AsSpan();
+    }
+
+    private ReadOnlySpan<EnumEntry> SortedEnums()
+    {
+        var entries = new List<EnumEntry>(_allocator);
+        foreach (var item in _enums)
+        {
+            entries.Add(item.Value);
+        }
+
+        entries.AsSpan().Sort(default(EnumEntryOrder));
+        return entries.AsSpan();
+    }
+
+    private ReadOnlySpan<ErrorEntry> SortedErrors()
+    {
+        var entries = new List<ErrorEntry>(_allocator);
+        foreach (var error in _errors)
+        {
+            entries.Add(new ErrorEntry { Code = error.Key, Name = error.Value });
+        }
+
+        entries.AsSpan().Sort(default(ErrorEntryOrder));
+        return entries.AsSpan();
+    }
+
+    private string PythonData()
+    {
+        var text = new StringBuilder(_allocator);
+        text.Append("ERRORS = {");
+        ReadOnlySpan<ErrorEntry> errors = SortedErrors();
+        for (int i = 0; i < errors.Length; i++)
+        {
+            text.Append(i > 0 ? ", " : "");
+            text.Append($"{errors[i].Code}: {Quote(errors[i].Name)}");
+        }
+
+        text.Append("}\n");
+        AppendSlices(ref text, "STRINGS = {", true);
+        AppendSlices(ref text, "SLICES = {", false);
+        AppendNames(ref text, "OPTIONALS = {", Sorted(ref _optionals));
+        AppendNames(ref text, "RESULTS = {", Sorted(ref _results));
+        text.Append("UNIONS = {");
+        ReadOnlySpan<UnionEntry> unions = SortedUnions();
+        for (int i = 0; i < unions.Length; i++)
+        {
+            text.Append(i > 0 ? ", " : "");
+            text.Append($"{Quote(unions[i].Name)}: [");
+            ReadOnlySpan<string> members = unions[i].Members.AsSpan();
+            for (int j = 0; j < members.Length; j++)
+            {
+                text.Append(j > 0 ? ", " : "");
+                text.Append(Quote(members[j]));
+            }
+
+            text.Append("]");
+        }
+
+        text.Append("}\nENUMS = {");
+        ReadOnlySpan<EnumEntry> enums = SortedEnums();
+        for (int i = 0; i < enums.Length; i++)
+        {
+            text.Append(i > 0 ? ", " : "");
+            text.Append($"{Quote(enums[i].Key)}: ({Quote(enums[i].Name)}, {{");
+            ReadOnlySpan<EnumCase> cases = enums[i].Members.AsSpan();
+            for (int j = 0; j < cases.Length; j++)
+            {
+                text.Append(j > 0 ? ", " : "");
+                text.Append($"{cases[j].Value}: {Quote(cases[j].Member)}");
+            }
+
+            text.Append("})");
+        }
+
+        text.Append("}\n");
+        return text.AsString();
+    }
+
+    private void AppendSlices(ref StringBuilder text, string opening, bool strings)
+    {
+        text.Append(opening);
+        bool first = true;
+        foreach (SliceEntry slice in SortedSlices())
+        {
+            if (slice.IsString != strings)
+            {
+                continue;
+            }
+
+            text.Append(first ? "" : ", ");
+            text.Append(Quote(slice.Name));
+            first = false;
+        }
+
+        text.Append("}\n");
+    }
+
+    private void AppendNames(
+        ref StringBuilder text, string opening, ReadOnlySpan<string> names)
+    {
+        text.Append(opening);
+        for (int i = 0; i < names.Length; i++)
+        {
+            text.Append(i > 0 ? ", " : "");
+            text.Append(Quote(names[i]));
+        }
+
+        text.Append("}\n");
+    }
+
+    private string Quote(string value)
+    {
+        var text = new StringBuilder(_allocator);
+        text.Append("\"");
+        foreach (Rune c in value.EnumerateRunes())
+        {
+            if (c.Value == '\\')
+            {
+                text.Append("\\\\");
+            }
+            else if (c.Value == '"')
+            {
+                text.Append("\\\"");
+            }
+            else if (c.Value == '\n')
+            {
+                text.Append("\\n");
+            }
+            else if (c.Value == '\r')
+            {
+                text.Append("\\r");
+            }
+            else if (c.Value < FirstPrintable)
+            {
+                text.Append($"\\x{c.Value:x2}");
+            }
+            else
+            {
+                text.Append(c);
+            }
+        }
+
+        text.Append("\"");
+        return text.AsString();
+    }
+
+    private string Natvis()
+    {
+        var text = new StringBuilder(_allocator);
+        text.Append("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n");
+        text.Append($"<AutoVisualizer xmlns=\"{NatvisNamespace}\"");
+        if (_slices.Count() + _optionals.Count() + _results.Count() + _unions.Count() == 0)
+        {
+            text.Append(" />");
+            return text.AsString();
+        }
+
+        text.Append(">\n");
+        foreach (SliceEntry slice in SortedSlices())
+        {
+            OpenType(ref text, slice.Name);
+            if (slice.IsString)
+            {
+                Element(ref text, "    ", "DisplayString", "{ptr,[len]s8}");
+                Element(ref text, "    ", "StringView", "ptr,[len]s8");
+            }
+            else
+            {
+                Element(ref text, "    ", "DisplayString", "len = {len}");
+                text.Append("    <Expand>\n      <ArrayItems>\n");
+                Element(ref text, "        ", "Size", "len");
+                Element(ref text, "        ", "ValuePointer", "ptr");
+                text.Append("      </ArrayItems>\n    </Expand>\n");
+            }
+
+            CloseType(ref text);
+        }
+
+        foreach (string name in Sorted(ref _optionals))
+        {
+            OpenType(ref text, name);
+            DisplayString(ref text, "!has", "None");
+            DisplayString(ref text, null, "{value}");
+            CloseType(ref text);
+        }
+
+        ReadOnlySpan<ErrorEntry> errors = SortedErrors();
+        foreach (string name in Sorted(ref _results))
+        {
+            OpenType(ref text, name);
+            DisplayString(ref text, "err == 0", "Ok({value})");
+            foreach (ErrorEntry error in errors)
+            {
+                DisplayString(
+                    ref text,
+                    string.Format(_allocator, $"err == {error.Code}"),
+                    string.Concat(_allocator, "Err(", error.Name, ")"));
+            }
+
+            DisplayString(ref text, null, "Err({err})");
+            CloseType(ref text);
+        }
+
+        foreach (UnionEntry union in SortedUnions())
+        {
+            OpenType(ref text, union.Name);
+            ReadOnlySpan<string> members = union.Members.AsSpan();
+            for (int i = 0; i < members.Length; i++)
+            {
+                DisplayString(
+                    ref text,
+                    string.Format(_allocator, $"tag == {i}"),
+                    string.Format(_allocator, $"{members[i]}({{payload.m{i}}})"));
+            }
+
+            CloseType(ref text);
+        }
+
+        text.Append("</AutoVisualizer>");
+        return text.AsString();
+    }
+
+    private void OpenType(ref StringBuilder text, string name) =>
+        text.Append($"  <Type Name=\"{Escaped(name, true)}\">\n");
+
+    private static void CloseType(ref StringBuilder text) => text.Append("  </Type>\n");
+
+    private void Element(ref StringBuilder text, string indent, string name, string value) =>
+        text.Append($"{indent}<{name}>{Escaped(value, false)}</{name}>\n");
+
+    private void DisplayString(ref StringBuilder text, string? condition, string value)
+    {
+        text.Append("    <DisplayString");
+        if (condition is { } wanted)
+        {
+            text.Append($" Condition=\"{Escaped(wanted, true)}\"");
+        }
+
+        text.Append($">{Escaped(value, false)}</DisplayString>\n");
+    }
+
+    private string Escaped(string value, bool attribute)
+    {
+        string text = CText.Replaced(_allocator, value, "&", "&amp;");
+        text = CText.Replaced(_allocator, text, "<", "&lt;");
+        text = CText.Replaced(_allocator, text, ">", "&gt;");
+        return attribute ? CText.Replaced(_allocator, text, "\"", "&quot;") : text;
+    }
+
+    private const string Gdb = """
+        import gdb
+
+        MAX_ELEMENTS = 1000
+        MAX_TEXT = 4096
+        @@DATA@@
+
+        def _text(value):
+            length = int(value['len'])
+            if length <= 0:
+                return ''
+            shown = min(length, MAX_TEXT)
+            raw = bytes(gdb.selected_inferior().read_memory(int(value['ptr']), shown))
+            text = raw.decode('utf-8', errors='replace')
+            return text + '...' if length > shown else text
+
+
+        class Printer:
+            def __init__(self, value):
+                self.value = value
+
+            def to_string(self):
+                try:
+                    return self.render()
+                except gdb.error:
+                    return '<unreadable>'
+
+
+        class StringPrinter(Printer):
+            def render(self):
+                return _text(self.value)
+
+            def display_hint(self):
+                return 'string'
+
+
+        class SlicePrinter(Printer):
+            def render(self):
+                return 'len %d' % int(self.value['len'])
+
+            def children(self):
+                try:
+                    count = min(int(self.value['len']), MAX_ELEMENTS)
+                    pointer = self.value['ptr']
+                    if count > 0:
+                        gdb.selected_inferior().read_memory(int(pointer), count * pointer.type.target().sizeof)
+                except gdb.error:
+                    return
+                for index in range(count):
+                    yield '[%d]' % index, pointer[index]
+
+            def display_hint(self):
+                return 'array'
+
+
+        class OptionalPrinter(Printer):
+            def render(self):
+                if not self.value['has']:
+                    return 'None'
+                return str(self.value['value'])
+
+
+        class ResultPrinter(Printer):
+            def render(self):
+                code = int(self.value['err'])
+                if code == 0:
+                    return 'Ok(%s)' % self.value['value']
+                return 'Err(%s)' % ERRORS.get(code, code)
+
+
+        class UnionPrinter(Printer):
+            def render(self):
+                tag = int(self.value['tag'])
+                members = UNIONS[self.value.type.unqualified().name]
+                if tag >= len(members):
+                    return 'tag %d' % tag
+                return '%s(%s)' % (members[tag], self.value['payload']['m%d' % tag])
+
+
+        class EnumPrinter(Printer):
+            def render(self):
+                name, cases = ENUMS[self.value.type.unqualified().name]
+                number = int(self.value)
+                return cases.get(number, '%s(%d)' % (name, number))
+
+
+        def _printers():
+            table = {}
+            for name in STRINGS:
+                table[name] = StringPrinter
+            for name in SLICES:
+                table[name] = SlicePrinter
+            for name in OPTIONALS:
+                table[name] = OptionalPrinter
+            for name in RESULTS:
+                table[name] = ResultPrinter
+            for name in UNIONS:
+                table[name] = UnionPrinter
+            for name in ENUMS:
+                table[name] = EnumPrinter
+            return table
+
+
+        _PRINTERS = _printers()
+
+
+        def cdelta_lookup(value):
+            printer = _PRINTERS.get(value.type.unqualified().name)
+            return printer(value) if printer else None
+
+
+        gdb.pretty_printers.append(cdelta_lookup)
+        """;
+
+    private const string Lldb = """
+        import json
+        import sys
+        import lldb
+
+        MAX_ELEMENTS = 1000
+        MAX_TEXT = 4096
+        @@DATA@@
+
+        def _text(valobj):
+            valobj = valobj.GetNonSyntheticValue()
+            address = valobj.GetChildMemberWithName('ptr').GetValueAsUnsigned(0)
+            length = valobj.GetChildMemberWithName('len').GetValueAsSigned(0)
+            if length <= 0 or address == 0:
+                return ''
+            shown = min(length, MAX_TEXT)
+            error = lldb.SBError()
+            raw = valobj.GetProcess().ReadMemory(address, shown, error)
+            if not error.Success():
+                return '<unreadable>'
+            text = raw.decode('utf-8', errors='replace')
+            return text + '...' if length > shown else text
+
+
+        def _show(valobj):
+            summary = valobj.GetSummary()
+            if summary is not None:
+                return summary
+            value = valobj.GetValue()
+            if value is not None:
+                return value
+            fields = ['%s = %s' % (child.GetName(), _show(child)) for child in valobj]
+            return '{' + ', '.join(fields) + '}'
+
+
+        def string_summary(valobj, internal_dict):
+            return json.dumps(_text(valobj), ensure_ascii=False)
+
+
+        def slice_summary(valobj, internal_dict):
+            return 'len = %d' % valobj.GetNonSyntheticValue().GetChildMemberWithName('len').GetValueAsSigned(0)
+
+
+        class SliceChildren:
+            def __init__(self, valobj, internal_dict):
+                self.valobj = valobj
+
+            def update(self):
+                raw = self.valobj.GetNonSyntheticValue()
+                self.address = raw.GetChildMemberWithName('ptr').GetValueAsUnsigned(0)
+                self.length = min(raw.GetChildMemberWithName('len').GetValueAsSigned(0), MAX_ELEMENTS)
+                self.element = raw.GetChildMemberWithName('ptr').GetType().GetPointeeType()
+                self.size = self.element.GetByteSize()
+                return False
+
+            def num_children(self):
+                return max(self.length, 0)
+
+            def has_children(self):
+                return self.length > 0
+
+            def get_child_index(self, name):
+                return int(name.strip('[]'))
+
+            def get_child_at_index(self, index):
+                if index < 0 or index >= self.length:
+                    return None
+                return self.valobj.CreateValueFromAddress('[%d]' % index, self.address + index * self.size, self.element)
+
+
+        def optional_summary(valobj, internal_dict):
+            raw = valobj.GetNonSyntheticValue()
+            if raw.GetChildMemberWithName('has').GetValueAsUnsigned(0) == 0:
+                return 'None'
+            return _show(raw.GetChildMemberWithName('value'))
+
+
+        def result_summary(valobj, internal_dict):
+            raw = valobj.GetNonSyntheticValue()
+            code = raw.GetChildMemberWithName('err').GetValueAsUnsigned(0)
+            if code == 0:
+                return 'Ok(%s)' % _show(raw.GetChildMemberWithName('value'))
+            return 'Err(%s)' % ERRORS.get(code, code)
+
+
+        def union_summary(valobj, internal_dict):
+            raw = valobj.GetNonSyntheticValue()
+            tag = raw.GetChildMemberWithName('tag').GetValueAsUnsigned(0)
+            members = UNIONS[raw.GetType().GetName()]
+            if tag >= len(members):
+                return 'tag %d' % tag
+            payload = raw.GetChildMemberWithName('payload').GetChildMemberWithName('m%d' % tag)
+            return '%s(%s)' % (members[tag], _show(payload))
+
+
+        def enum_summary(valobj, internal_dict):
+            raw = valobj.GetNonSyntheticValue()
+            name, cases = ENUMS[raw.GetType().GetName()]
+            number = raw.GetValueAsSigned(0)
+            if number in cases:
+                return cases[number]
+            number = raw.GetValueAsUnsigned(0)
+            return cases.get(number, '%s(%d)' % (name, number))
+
+
+        def _summary(debugger, function, name, options=''):
+            debugger.HandleCommand('type summary add -w cdelta %s -F %s.%s %s' % (options, __name__, function, name))
+
+
+        def __lldb_init_module(debugger, internal_dict):
+            internal_dict[__name__] = sys.modules[__name__]
+            for name in STRINGS:
+                _summary(debugger, 'string_summary', name)
+            for name in SLICES:
+                _summary(debugger, 'slice_summary', name, '-e')
+                debugger.HandleCommand('type synthetic add -w cdelta -l %s.SliceChildren %s' % (__name__, name))
+            for name in OPTIONALS:
+                _summary(debugger, 'optional_summary', name)
+            for name in RESULTS:
+                _summary(debugger, 'result_summary', name)
+            for name in UNIONS:
+                _summary(debugger, 'union_summary', name)
+            for name in ENUMS:
+                _summary(debugger, 'enum_summary', name)
+            debugger.HandleCommand('type category enable cdelta')
+        """;
+}

@@ -1,0 +1,60 @@
+module Constrained stage final target x86_64-linux-gnu
+
+source 1 "$ROOT/Constrained.cs" "Constrained.cs"
+
+package 0 "Constrained"
+
+struct Gen.A layout c size 4 align 4 origin source(csharp) @1:1:1 {
+  x: i32 @0
+}
+
+struct Gen.B layout c size 4 align 4 origin source(csharp) @1:2:1 {
+  x: i32 @0
+}
+
+fn Gen.AValue() -> i32 origin source(csharp) @1:4:1 {
+bb0:
+  return const i32 40  @1:4:3
+}
+
+fn Gen.BValue() -> i32 origin source(csharp) @1:5:1 {
+bb0:
+  return const i32 2  @1:5:3
+}
+
+#[cdelta.EntryPoint]
+fn Gen.Main() -> i32 origin source(csharp) @1:7:1 {
+  local %0 a: i32 temp
+  local %1 b: i32 temp
+  local %2 sum: i32 temp
+bb0:
+  %0 = call direct "Gen.Read<struct Gen.A>"()  @1:7:3
+  %1 = call direct "Gen.Read<struct Gen.B>"()  @1:7:3
+  %2 = binop add trap copy %0, copy %1  @1:7:3
+  return copy %2  @1:7:3
+}
+
+fn "Gen.Read<struct Gen.A>"() -> i32 origin source(csharp) @1:6:1 {
+  local %0 r: i32 temp
+bb0:
+  %0 = call direct Gen.AValue()  @1:6:3
+  return copy %0  @1:6:3
+}
+
+fn "Gen.Read<struct Gen.B>"() -> i32 origin source(csharp) @1:6:1 {
+  local %0 r: i32 temp
+bb0:
+  %0 = call direct Gen.BValue()  @1:6:3
+  return copy %0  @1:6:3
+}
+
+fn "synthetic:main" name "main"(argc: c.int, argv: ptr<ptr<c.char> nullable many> nullable many) -> c.int export("main") origin synthetic @0:0:0 {
+  local %0 argc: c.int param
+  local %1 argv: ptr<ptr<c.char> nullable many> nullable many param
+  local %2: i32 temp
+  local %3: c.int temp
+bb0:
+  %2 = call direct Gen.Main()  @0:0:0
+  %3 = cast int.int wrap copy %2 to c.int  @0:0:0
+  return copy %3  @0:0:0
+}

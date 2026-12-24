@@ -1,0 +1,28 @@
+using CDelta.Ir;
+using Std;
+
+namespace CDelta.Backend.C;
+
+using TypeKind = CDelta.Ir.TypeKind;
+
+internal static class CLayout
+{
+    private const int ErrorCodeAlignment = 2;
+
+    public static int AlignmentOf(ref Module module, TypeId type)
+    {
+        TypeNode node = module.Types[type.Index];
+        Target target = module.Target.Value;
+        return node.Kind switch
+        {
+            TypeKind.Ptr or TypeKind.Fn or TypeKind.Slice => target.PointerSize,
+            TypeKind.Array or TypeKind.Optional =>
+                AlignmentOf(ref module, new TypeId(node.A)),
+            TypeKind.Result => Math.Max(
+                AlignmentOf(ref module, new TypeId(node.A)), ErrorCodeAlignment),
+            TypeKind.ErrorSet or TypeKind.AnyError => ErrorCodeAlignment,
+            TypeKind.Struct => module.Structs[node.A].Alignment,
+            _ => PrimitiveLayout.Alignment(node.Kind, target),
+        };
+    }
+}

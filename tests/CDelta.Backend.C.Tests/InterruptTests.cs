@@ -37,7 +37,7 @@ public sealed class InterruptTests
         (Module? final, DiagnosticBag bag) = Compile("thumbv7em-none-eabi");
 
         Assert.False(bag.HasError);
-        string program = CBackend.Generate(final!, new BackendOptions(false, false)).Program;
+        string program = StageGolden.Generate(final!, new BackendOptions(false, false), "InterruptTests.Program").Program;
         Assert.Contains("__attribute__((interrupt(\"IRQ\"))) void tick(void)", program, StringComparison.Ordinal);
         Assert.DoesNotContain("@@", program, StringComparison.Ordinal);
     }

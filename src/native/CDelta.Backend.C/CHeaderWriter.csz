@@ -1,0 +1,463 @@
+using CDelta.Ir;
+using Std;
+using System.Collections.Generic;
+using System.Text;
+
+namespace CDelta.Backend.C;
+
+using TypeKind = CDelta.Ir.TypeKind;
+
+internal static class CHeaderWriter
+{
+    private const string GuardSuffix = "_H";
+    private const int DefaultMajor = 1;
+
+    public static string? Write(
+        ref Module module,
+        ref CNames names,
+        string packageName,
+        Dictionary<string, int>? dependencyMajors)
+    {
+        IAllocator allocator = module.Allocator;
+        List<EnumId> allEnums = IrPrinter.OrderedEnums(ref module);
+        var enums = new List<EnumId>(allocator);
+        foreach (EnumId id in allEnums.AsSpan())
+        {
+            if (!module.Enums[id.Index].ExportName.IsNone()
+                && IsRoot(ref module, module.Enums[id.Index].Key))
+            {
+                enums.Add(id);
+            }
+        }
+
+        var structs = new List<StructId>(allocator);
+        foreach (StructId id in IrPrinter.OrderedStructs(ref module).AsSpan())
+        {
+            if (!module.Structs[id.Index].ExportName.IsNone()
+                && IsRoot(ref module, module.Structs[id.Index].Key))
+            {
+                structs.Add(id);
+            }
+        }
+
+        var fields = new List<GlobalId>(allocator);
+        foreach (GlobalId id in IrPrinter.OrderedGlobals(ref module).AsSpan())
+        {
+            if (module.Globals[id.Index].Linkage == LinkageKind.Export
+                && IsRoot(ref module, module.Globals[id.Index].Key))
+            {
+                fields.Add(id);
+            }
+        }
+
+        var functions = new List<FunctionId>(allocator);
+        foreach (FunctionId id in IrPrinter.OrderedFunctions(ref module).AsSpan())
+        {
+            if (IsExport(module.Functions[id.Index])
+                && IsRoot(ref module, module.Functions[id.Index].Key))
+            {
+                functions.Add(id);
+            }
+        }
+
+        if (enums.Count() + structs.Count() + fields.Count() + functions.Count() == 0)
+        {
+            return null;
+        }
+
+        var needed = new Reached(allocator);
+        foreach (StructId id in structs.AsSpan())
+        {
+            ReachStruct(ref module, id.Index, ref needed);
+        }
+
+        foreach (GlobalId id in fields.AsSpan())
+        {
+            Reach(ref module, module.Globals[id.Index].Type, ref needed);
+        }
+
+        foreach (FunctionId id in functions.AsSpan())
+        {
+            FunctionDecl function = module.Functions[id.Index];
+            Reach(ref module, function.Return, ref needed);
+            for (int i = 0; i < function.Params.Count; i++)
+            {
+                Reach(ref module, module.Params[function.Params.Start + i].Type, ref needed);
+            }
+        }
+
+        string guard = Guard(allocator, packageName);
+        var text = new StringBuilder(allocator);
+        text.Append($"#ifndef {guard}\n#define {guard}\n\n");
+        text.Append("#include <stdint.h>\n#include <stddef.h>\n#include <stdbool.h>\n\n");
+        int preamble = text.Length();
+        text.Append("#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n");
+        foreach (EnumId id in allEnums.AsSpan())
+        {
+            if (!needed.Enums.Contains(id.Index))
+            {
+                continue;
+            }
+
+            EnumDecl declaration = module.Enums[id.Index];
+            if (DependencyGuard(
+                ref module, declaration.Key, declaration.ExportName, dependencyMajors)
+                is { } own)
+            {
+                var block = new StringBuilder(allocator);
+                WriteEnum(ref module, ref names, id, ref block);
+                text.Append(Guarded(allocator, own, block.AsString()));
+            }
+        }
+
+        foreach (EnumId id in enums.AsSpan())
+        {
+            WriteEnum(ref module, ref names, id, ref text);
+        }
+
+        WriteStructs(
+            ref module,
+            ref names,
+            structs.AsSpan(),
+            ref needed,
+            dependencyMajors,
+            ref text);
+        foreach (GlobalId id in fields.AsSpan())
+        {
+            GlobalDecl global = module.Globals[id.Index];
+            WriteDoc(ref module, global.Attributes, ref text);
+            string declared = Declare(
+                ref module, ref names, global.Type, module.Text(global.ExportName));
+            text.Append($"extern {declared};\n");
+        }
+
+        if (fields.Count() > 0)
+        {
+            text.Append("\n");
+        }
+
+        foreach (FunctionId id in functions.AsSpan())
+        {
+            WriteDoc(ref module, module.Functions[id.Index].Attributes, ref text);
+            string prototype = Prototype(ref module, ref names, id);
+            text.Append($"{prototype};\n");
+        }
+
+        text.Append("\n#ifdef __cplusplus\n}\n#endif\n\n#endif\n");
+        string written = text.AsString();
+        if (written.Contains("cd_i128") || written.Contains("cd_u128"))
+        {
+            string types = module.Target is { NativeInt128: false }
+                ? CPrelude.EmulatedInt128
+                : CPrelude.NativeInt128;
+            text.Insert(preamble, string.Concat(allocator, types, "\n"));
+        }
+
+        return text.AsString();
+    }
+
+    private static bool IsExport(FunctionDecl function) =>
+        function.Linkage == LinkageKind.Export
+        && function.Origin.Kind != OriginKind.Synthetic;
+
+    private static bool IsRoot(ref Module module, StringId key) =>
+        module.PackageOf(module.Text(key)) == 0;
+
+    private static void WriteDoc(
+        ref Module module, IdRange attributes, ref StringBuilder text)
+    {
+        if (module.DocOf(attributes) is not { } doc)
+        {
+            return;
+        }
+
+        var lines = new List<string>(module.Allocator);
+        ReadOnlySpan<byte> bytes = doc.Bytes;
+        int start = 0;
+        for (int i = 0; i <= bytes.Length; i++)
+        {
+            if (i == bytes.Length || bytes[i] == (byte)'\n')
+            {
+                string line = CText.Slice(doc, start, i - start);
+                lines.Add(CText.Replaced(module.Allocator, line, "*/", "* /"));
+                start = i + 1;
+            }
+        }
+
+        if (lines.Count() == 1)
+        {
+            text.Append($"/* {lines[0]} */\n");
+            return;
+        }
+
+        text.Append("/*\n");
+        foreach (string line in lines.AsSpan())
+        {
+            text.Append(line.Bytes.Length == 0 ? " *" : " * ");
+            text.Append(line);
+            text.Append("\n");
+        }
+
+        text.Append(" */\n");
+    }
+
+    private static string Guard(IAllocator allocator, string packageName) =>
+        string.Concat(allocator, CNames.EscapePackage(allocator, packageName), GuardSuffix);
+
+    private static void WriteEnum(
+        ref Module module, ref CNames names, EnumId id, ref StringBuilder text)
+    {
+        EnumDecl declaration = module.Enums[id.Index];
+        WriteDoc(ref module, declaration.Attributes, ref text);
+        string underlying = CTypes.Spell(ref module, ref names, declaration.Underlying);
+        text.Append($"typedef {underlying} {names.Enum(id)};\n");
+        if (declaration.Members.Count > 0)
+        {
+            text.Append("enum { ");
+            for (int i = 0; i < declaration.Members.Count; i++)
+            {
+                EnumMember member = module.EnumMembers[declaration.Members.Start + i];
+                text.Append(i > 0 ? ", " : "");
+                text.Append($"{module.Text(member.Name)} = {member.Value}");
+            }
+
+            text.Append(" };\n");
+        }
+
+        text.Append("\n");
+    }
+
+    private static void WriteStructs(
+        ref Module module,
+        ref CNames names,
+        ReadOnlySpan<StructId> exported,
+        ref Reached needed,
+        Dictionary<string, int>? majors,
+        ref StringBuilder text)
+    {
+        if (needed.Structs.Count() == 0)
+        {
+            return;
+        }
+
+        var order = new List<StructId>(module.Allocator);
+        foreach (StructId id in CStructWriter.DependencyOrder(ref module).AsSpan())
+        {
+            if (needed.Structs.Contains(id.Index))
+            {
+                order.Add(id);
+            }
+        }
+
+        foreach (StructId id in order.AsSpan())
+        {
+            if (CNames.IsImported(ref module, module.Structs[id.Index].Origin))
+            {
+                continue;
+            }
+
+            WriteDoc(ref module, module.Structs[id.Index].Attributes, ref text);
+            text.Append(CTypes.ForwardDeclaration(module.Allocator, names.Struct(id)));
+        }
+
+        text.Append("\n");
+        var typeOrder = new List<TypeEntry>(module.Allocator);
+        foreach (TypeEntry entry in
+            CStructWriter.TypeOrder(ref module, order.AsSpan()).AsSpan())
+        {
+            bool wanted = entry.ArrayType >= 0
+                ? needed.Types.Contains(entry.ArrayType)
+                : needed.Structs.Contains(entry.Struct);
+            if (wanted)
+            {
+                typeOrder.Add(entry);
+            }
+        }
+
+        var declared = new HashSet<string>(module.Allocator);
+        text.Append(CStructWriter.Definitions(
+            ref module, ref names, typeOrder.AsSpan(), true, majors, ref declared));
+        foreach (StructId id in exported)
+        {
+            string name = names.Struct(id);
+            text.Append($"_Static_assert(sizeof({name}) == {module.Structs[id.Index].Size}, ");
+            text.Append($"\"layout of {name}\");\n");
+        }
+
+        text.Append("\n");
+    }
+
+    public static string Guarded(IAllocator allocator, string guard, string declarations) =>
+        string.Concat(
+            allocator,
+            "#ifndef ",
+            guard,
+            "\n#define ",
+            guard,
+            "\n",
+            declarations,
+            "#endif\n\n");
+
+    public static string? DependencyGuard(
+        ref Module module,
+        StringId key,
+        StringId exportName,
+        Dictionary<string, int>? majors)
+    {
+        int package = module.PackageOf(module.Text(key));
+        if (package == 0 || exportName.IsNone())
+        {
+            return null;
+        }
+
+        IAllocator allocator = module.Allocator;
+        string name = module.Packages[package];
+        int major = DefaultMajor;
+        if (majors is { } known && known.TryGetValue(name, out int declared))
+        {
+            major = declared;
+        }
+
+        string owner = CNames.EscapePackage(allocator, name);
+        string exported = CNames.EscapePackage(allocator, module.Text(exportName));
+        return string.Format(allocator, $"{owner}_{exported}_V{major}{GuardSuffix}");
+    }
+
+    private static void ReachStruct(ref Module module, int index, ref Reached needed)
+    {
+        if (!needed.Structs.Add(index))
+        {
+            return;
+        }
+
+        StructDecl declaration = module.Structs[index];
+        for (int i = 0; i < declaration.Fields.Count; i++)
+        {
+            Reach(ref module, module.Fields[declaration.Fields.Start + i].Type, ref needed);
+        }
+    }
+
+    private static void Reach(ref Module module, TypeId type, ref Reached needed)
+    {
+        TypeNode node = module.Types[type.Index];
+        switch (node.Kind)
+        {
+            case TypeKind.Struct:
+                ReachStruct(ref module, node.A, ref needed);
+                break;
+            case TypeKind.Enum:
+                _ = needed.Enums.Add(node.A);
+                break;
+            case TypeKind.Ptr:
+                Reach(ref module, new TypeId(node.A), ref needed);
+                break;
+            case TypeKind.Array:
+            case TypeKind.Optional:
+            case TypeKind.Result:
+                if (needed.Types.Add(type.Index))
+                {
+                    Reach(ref module, new TypeId(node.A), ref needed);
+                }
+
+                break;
+            case TypeKind.Fn:
+                SigNode sig = module.Sigs[node.A];
+                Reach(ref module, sig.Return, ref needed);
+                foreach (int item in module.TypeLists[sig.Params.Index])
+                {
+                    Reach(ref module, SigParam.Decode(item).Type, ref needed);
+                }
+
+                break;
+            default:
+                break;
+        }
+    }
+
+    private static string Prototype(ref Module module, ref CNames names, FunctionId id)
+    {
+        IAllocator allocator = module.Allocator;
+        FunctionDecl function = module.Functions[id.Index];
+        var parameters = new List<string>(allocator);
+        for (int i = 0; i < function.Params.Count; i++)
+        {
+            ParamDecl parameter = module.Params[function.Params.Start + i];
+            string name = module.Text(parameter.Name);
+            bool usable = CText.IsIdentifier(name) && !CKeywords.IsReserved(name);
+            parameters.Add(
+                Declare(ref module, ref names, parameter.Type, usable ? name : ""));
+        }
+
+        if (function.Variadic)
+        {
+            parameters.Add("...");
+        }
+
+        string list = parameters.Count() == 0
+            ? "void"
+            : CText.Join(allocator, ", ", parameters.AsSpan());
+        return Declare(
+            ref module,
+            ref names,
+            function.Return,
+            string.Concat(allocator, names.Function(id), "(", list, ")"));
+    }
+
+    private static string Declare(
+        ref Module module, ref CNames names, TypeId type, string inner)
+    {
+        IAllocator allocator = module.Allocator;
+        TypeNode node = module.Types[type.Index];
+        if (node.Kind == TypeKind.Ptr && module.Types[node.A].Kind == TypeKind.Fn)
+        {
+            string qualifiers = string.Concat(
+                allocator,
+                (node.Flags & TypeFlags.Const) != 0 ? " const" : "",
+                (node.Flags & TypeFlags.Volatile) != 0 ? " volatile" : "");
+            return Declare(
+                ref module,
+                ref names,
+                new TypeId(node.A),
+                string.Concat(allocator, "*", qualifiers.TrimStart(), inner));
+        }
+
+        if (node.Kind == TypeKind.Fn)
+        {
+            SigNode sig = module.Sigs[node.A];
+            var parameters = new List<string>(allocator);
+            foreach (int item in module.TypeLists[sig.Params.Index])
+            {
+                parameters.Add(
+                    Declare(ref module, ref names, SigParam.Decode(item).Type, ""));
+            }
+
+            string list = parameters.Count() == 0
+                ? "void"
+                : CText.Join(allocator, ", ", parameters.AsSpan());
+            return Declare(
+                ref module,
+                ref names,
+                sig.Return,
+                string.Concat(allocator, "(*", inner, ")(", list, ")"));
+        }
+
+        string spelled = CTypes.Spell(ref module, ref names, type);
+        return inner.Bytes.Length == 0
+            ? spelled
+            : string.Concat(allocator, spelled, " ", inner);
+    }
+
+    private struct Reached
+    {
+        public HashSet<int> Structs;
+        public HashSet<int> Types;
+        public HashSet<int> Enums;
+
+        public Reached(IAllocator allocator)
+        {
+            Structs = new HashSet<int>(allocator);
+            Types = new HashSet<int>(allocator);
+            Enums = new HashSet<int>(allocator);
+        }
+    }
+}

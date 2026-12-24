@@ -1,0 +1,575 @@
+using CDelta.Ir;
+using Std;
+using System.Collections.Generic;
+using System.Text;
+
+namespace CDelta.Backend.C;
+
+using TypeKind = CDelta.Ir.TypeKind;
+
+internal static unsafe class CConstants
+{
+    private const int HalfBits = 64;
+    private const string EscapedAt = "\\100";
+    private const byte FirstPrintable = 0x20;
+    private const byte PrintableLimit = 0x7F;
+    private const int OctalHigh = 6;
+    private const int OctalMiddle = 3;
+    private const int OctalMask = 7;
+    private const int DoubleFixedLimit = 17;
+    private const int SingleFixedLimit = 9;
+    private const int LowestFixedPower = -4;
+    private const int DecimalBase = 10;
+
+    public static string Spell(
+        ref Module module, ref CNames names, ref CEmitState state, ConstId id)
+    {
+        IAllocator allocator = module.Allocator;
+        ConstNode constant = module.Constants[id.Index];
+        string type = CTypes.Spell(ref module, ref names, constant.Type);
+        switch (constant.Kind)
+        {
+            case ConstKind.Int:
+                return Integer(ref module, constant, type);
+            case ConstKind.Float:
+                return FloatLiteral(ref module, constant, type);
+            case ConstKind.Bool:
+                return constant.Value != 0 ? "true" : "false";
+            case ConstKind.Error:
+                int code = module.ErrorNames[module.Strings[(int)constant.Value]];
+                return string.Format(allocator, $"((uint16_t){code})");
+            case ConstKind.Null:
+                TypeNode node = module.Types[constant.Type.Index];
+                return node.Kind is TypeKind.Closure or TypeKind.Dyn
+                    && !IrTypes.IsThinDyn(ref module, node)
+                    ? string.Concat(allocator, "((", type, "){ 0 })")
+                    : string.Concat(allocator, "((", type, ")0)");
+            case ConstKind.Bytes:
+                if (module.Types[constant.Type.Index].Kind is TypeKind.Slice or TypeKind.Array)
+                {
+                    string initializer = Initializer(ref module, ref names, ref state, id);
+                    return string.Concat(allocator, "(", type, ")", initializer);
+                }
+
+                return string.Concat(
+                    allocator,
+                    "((",
+                    type,
+                    ")",
+                    StringLiteral(allocator, module.Bytes[constant.Bytes.Index]),
+                    ")");
+            case ConstKind.Aggregate:
+            case ConstKind.Dyn:
+                string aggregate = Initializer(ref module, ref names, ref state, id);
+                return string.Concat(allocator, "(", type, ")", aggregate);
+            case ConstKind.Function:
+                if (module.Types[constant.Type.Index].Kind == TypeKind.Closure)
+                {
+                    string closure = Initializer(ref module, ref names, ref state, id);
+                    return string.Concat(allocator, "((", type, ")", closure, ")");
+                }
+
+                string function = FunctionText(
+                    ref module,
+                    ref names,
+                    ref state,
+                    new FunctionId((int)constant.Value),
+                    constant.Type);
+                return string.Concat(allocator, "((", type, ")", function, ")");
+            case ConstKind.Address:
+                string global = names.Global(new GlobalId((int)constant.Value));
+                return string.Format(
+                    allocator, $"(({type})((const char*)&{global} + {constant.Offset}))");
+            default:
+                throw Panic("the constant kind is not supported at this stage");
+        }
+    }
+
+    private static string FunctionText(
+        ref Module module,
+        ref CNames names,
+        ref CEmitState state,
+        FunctionId function,
+        TypeId target)
+    {
+        if (module.Types[target.Index].Kind == TypeKind.Fn
+            && CAdapters.Reach(ref module, ref names, ref state, function, target)
+                is { } adapter)
+        {
+            return adapter;
+        }
+
+        return names.Function(function);
+    }
+
+    public static string Slot(
+        ref Module module,
+        ref CNames names,
+        ref CEmitState state,
+        ConstId id,
+        TypeId target)
+    {
+        ConstNode constant = module.Constants[id.Index];
+        if (constant.Kind == ConstKind.Function
+            && module.Types[constant.Type.Index].Kind == TypeKind.Fn
+            && module.Types[target.Index].Kind == TypeKind.Fn
+            && CAdapters.Reach(
+                ref module,
+                ref names,
+                ref state,
+                new FunctionId((int)constant.Value),
+                target) is { } adapter)
+        {
+            return adapter;
+        }
+
+        return Initializer(ref module, ref names, ref state, id);
+    }
+
+    private static bool ImportedArrayField(
+        ref Module module, StructDecl declaration, int field) =>
+        declaration.Origin.Kind == OriginKind.CHeader
+        && module.Types[module.Fields[declaration.Fields.Start + field].Type.Index].Kind
+            == TypeKind.Array;
+
+    private static string FlatArray(
+        ref Module module, ref CNames names, ref CEmitState state, ConstId id)
+    {
+        IAllocator allocator = module.Allocator;
+        ConstNode constant = module.Constants[id.Index];
+        var text = new StringBuilder(allocator);
+        text.Append("{ ");
+        if (constant.Kind == ConstKind.Bytes)
+        {
+            AppendBytes(ref text, module.Bytes[constant.Bytes.Index]);
+        }
+        else
+        {
+            ReadOnlySpan<int> items = module.TypeLists[constant.Items.Index];
+            for (int i = 0; i < items.Length; i++)
+            {
+                text.Append(i > 0 ? ", " : "");
+                text.Append(Initializer(ref module, ref names, ref state, new ConstId(items[i])));
+            }
+        }
+
+        text.Append(" }");
+        return text.AsString();
+    }
+
+    private static void AppendBytes(ref StringBuilder text, ReadOnlySpan<byte> data)
+    {
+        for (int i = 0; i < data.Length; i++)
+        {
+            text.Append(i > 0 ? ", " : "");
+            text.Append($"{data[i]}");
+        }
+    }
+
+    public static string Initializer(
+        ref Module module, ref CNames names, ref CEmitState state, ConstId id)
+    {
+        IAllocator allocator = module.Allocator;
+        ConstNode constant = module.Constants[id.Index];
+        TypeNode node = module.Types[constant.Type.Index];
+        switch (constant.Kind)
+        {
+            case ConstKind.Bytes when node.Kind == TypeKind.Array:
+                var values = new StringBuilder(allocator);
+                values.Append("{ { ");
+                AppendBytes(ref values, module.Bytes[constant.Bytes.Index]);
+                values.Append(" } }");
+                return values.AsString();
+            case ConstKind.Bytes when node.Kind == TypeKind.Slice:
+                ReadOnlySpan<byte> data = module.Bytes[constant.Bytes.Index];
+                string element = CTypes.Spell(ref module, ref names, new TypeId(node.A));
+                return string.Format(
+                    allocator,
+                    $"{{ (const {element}*){StringLiteral(allocator, data)}, {data.Length} }}");
+            case ConstKind.Aggregate:
+                return Aggregate(ref module, ref names, ref state, constant, node);
+            case ConstKind.Int when IsEmulatedWide(ref module, constant):
+                return string.Format(
+                    allocator,
+                    $"{{ {Low(constant.Value)}ULL, {High(constant.Value)}ULL }}");
+            case ConstKind.Dyn:
+                var self = new ConstId(module.TypeLists[constant.Items.Index][0]);
+                string spelled = Spell(ref module, ref names, ref state, self);
+                string table = CBackend.TableName(allocator, (int)constant.Value);
+                return string.Concat(
+                    allocator, "{ .self = (void*)", spelled, ", .table = ", table, " }");
+            case ConstKind.Function when node.Kind == TypeKind.Closure:
+                return string.Concat(
+                    allocator,
+                    "{ .fn = (cd_fn)",
+                    names.Function(new FunctionId((int)constant.Value)),
+                    ", .ctx = 0 }");
+            case ConstKind.Null:
+                return node.Kind is TypeKind.Slice or TypeKind.Closure or TypeKind.Dyn
+                    && !IrTypes.IsThinDyn(ref module, node) ? "{ 0 }" : "0";
+            default:
+                return Spell(ref module, ref names, ref state, id);
+        }
+    }
+
+    private static string Aggregate(
+        ref Module module,
+        ref CNames names,
+        ref CEmitState state,
+        ConstNode constant,
+        TypeNode node)
+    {
+        IAllocator allocator = module.Allocator;
+        ReadOnlySpan<int> items = module.TypeLists[constant.Items.Index];
+        var text = new StringBuilder(allocator);
+        text.Append("{ ");
+        if (node.Kind == TypeKind.Slice)
+        {
+            string pointer = Initializer(ref module, ref names, ref state, new ConstId(items[0]));
+            string length = Initializer(ref module, ref names, ref state, new ConstId(items[1]));
+            return string.Concat(
+                allocator, "{ .ptr = ", pointer, ", .len = ", length, " }");
+        }
+
+        if (node.Kind == TypeKind.Dyn)
+        {
+            return IrTypes.IsThinDyn(ref module, node) ? "0" : "{ .self = 0, .table = 0 }";
+        }
+
+        if (node.Kind == TypeKind.Closure)
+        {
+            return "{ .fn = 0, .ctx = 0 }";
+        }
+
+        if (node.Kind == TypeKind.Union)
+        {
+            return "{ 0 }";
+        }
+
+        if (node.Kind == TypeKind.Result)
+        {
+            if (items.Length == 1)
+            {
+                return "0";
+            }
+
+            string value = Initializer(ref module, ref names, ref state, new ConstId(items[0]));
+            string error = Initializer(ref module, ref names, ref state, new ConstId(items[1]));
+            return string.Concat(allocator, "{ .value = ", value, ", .err = ", error, " }");
+        }
+
+        if (node.Kind == TypeKind.Optional)
+        {
+            string value = Initializer(ref module, ref names, ref state, new ConstId(items[0]));
+            string has = Initializer(ref module, ref names, ref state, new ConstId(items[1]));
+            return string.Concat(allocator, "{ .value = ", value, ", .has = ", has, " }");
+        }
+
+        if (node.Kind == TypeKind.Array)
+        {
+            text.Append("{ ");
+            for (int i = 0; i < items.Length; i++)
+            {
+                text.Append(i > 0 ? ", " : "");
+                text.Append(Slot(
+                    ref module, ref names, ref state, new ConstId(items[i]), new TypeId(node.A)));
+            }
+
+            text.Append(" }");
+        }
+        else
+        {
+            StructDecl declaration = module.Structs[node.A];
+            List<string> fieldNames = CStructWriter.FieldNames(ref module, declaration);
+            bool first = true;
+            for (int i = 0; i < items.Length; i++)
+            {
+                TypeId field = module.Fields[declaration.Fields.Start + i].Type;
+                if (module.Types[field.Index].Kind == TypeKind.Void)
+                {
+                    continue;
+                }
+
+                string value = ImportedArrayField(ref module, declaration, i)
+                    ? FlatArray(ref module, ref names, ref state, new ConstId(items[i]))
+                    : Slot(ref module, ref names, ref state, new ConstId(items[i]), field);
+                text.Append(first ? "" : ", ");
+                text.Append($".{fieldNames[i]} = ");
+                text.Append(value);
+                first = false;
+            }
+
+            if (first)
+            {
+                text.Append("0");
+            }
+        }
+
+        text.Append(" }");
+        return text.AsString();
+    }
+
+    public static string Quote(IAllocator allocator, string text) =>
+        StringLiteral(allocator, text.Bytes);
+
+    public static string StringLiteral(IAllocator allocator, ReadOnlySpan<byte> data)
+    {
+        var text = new StringBuilder(allocator);
+        text.Append("\"");
+        for (int i = 0; i < data.Length; i++)
+        {
+            byte b = data[i];
+            if (b == (byte)'"')
+            {
+                text.Append("\\\"");
+            }
+            else if (b == (byte)'\\')
+            {
+                text.Append("\\\\");
+            }
+            else if (b == (byte)'?')
+            {
+                text.Append("\\?");
+            }
+            else if (b == (byte)'@' && i + 1 < data.Length && data[i + 1] == (byte)'@')
+            {
+                text.Append(EscapedAt);
+            }
+            else if (b >= FirstPrintable && b < PrintableLimit)
+            {
+                text.Append(Text.FromUtf8(data.Slice(i, 1)).Value);
+            }
+            else
+            {
+                text.Append(
+                    $"\\{b >> OctalHigh}{(b >> OctalMiddle) & OctalMask}{b & OctalMask}");
+            }
+        }
+
+        text.Append("\"");
+        return text.AsString();
+    }
+
+    private static string FloatLiteral(ref Module module, ConstNode constant, string type)
+    {
+        IAllocator allocator = module.Allocator;
+        bool single = module.Types[constant.Type.Index].Kind == TypeKind.F32;
+        float narrow = 0;
+        double value;
+        if (single)
+        {
+            uint bits = (uint)constant.Value;
+            narrow = *(float*)&bits;
+            value = narrow;
+        }
+        else
+        {
+            ulong bits = (ulong)constant.Value;
+            value = *(double*)&bits;
+        }
+
+        string suffix = single ? "f" : "";
+        if (double.IsNaN(value))
+        {
+            return string.Concat(
+                allocator, "((", type, ")__builtin_nan", suffix, "(\"\"))");
+        }
+
+        if (value == double.PositiveInfinity || value == double.NegativeInfinity)
+        {
+            return string.Concat(
+                allocator,
+                "((",
+                type,
+                ")",
+                value < 0 ? "-" : "",
+                "__builtin_inf",
+                suffix,
+                "())");
+        }
+
+        string shortest = single
+            ? string.Format(allocator, $"{narrow}")
+            : string.Format(allocator, $"{value}");
+        string text = RoundTrip(
+            allocator, shortest, single ? SingleFixedLimit : DoubleFixedLimit);
+        if (!text.Contains(".") && !text.Contains("E") && !text.Contains("e"))
+        {
+            text = string.Concat(allocator, text, ".0");
+        }
+
+        return string.Concat(allocator, "((", type, ")(", text, suffix, "))");
+    }
+
+    private static string RoundTrip(IAllocator allocator, string shortest, int fixedLimit)
+    {
+        ReadOnlySpan<byte> bytes = shortest.Bytes;
+        var digits = new List<byte>(allocator);
+        bool negative = bytes[0] == (byte)'-';
+        int point = -1;
+        int exponent = 0;
+        int at = negative ? 1 : 0;
+        while (at < bytes.Length && bytes[at] != (byte)'E')
+        {
+            if (bytes[at] == (byte)'.')
+            {
+                point = digits.Count();
+            }
+            else
+            {
+                digits.Add(bytes[at]);
+            }
+
+            at++;
+        }
+
+        if (point < 0)
+        {
+            point = digits.Count();
+        }
+
+        if (at < bytes.Length)
+        {
+            bool below = bytes[at + 1] == (byte)'-';
+            for (int i = at + 2; i < bytes.Length; i++)
+            {
+                exponent = exponent * DecimalBase + (bytes[i] - (byte)'0');
+            }
+
+            exponent = below ? -exponent : exponent;
+        }
+
+        int first = 0;
+        while (first < digits.Count() && digits[first] == (byte)'0')
+        {
+            first++;
+        }
+
+        if (first == digits.Count())
+        {
+            return shortest;
+        }
+
+        int last = digits.Count();
+        while (digits[last - 1] == (byte)'0')
+        {
+            last--;
+        }
+
+        ReadOnlySpan<byte> significant = digits.AsSpan().Slice(first, last - first);
+        int power = point - 1 - first + exponent;
+        var text = new StringBuilder(allocator);
+        text.Append(negative ? "-" : "");
+        if (power < LowestFixedPower || power >= fixedLimit)
+        {
+            text.Append(Text.FromUtf8(significant.Slice(0, 1)).Value);
+            if (significant.Length > 1)
+            {
+                text.Append(".");
+                text.Append(Text.FromUtf8(significant.Slice(1)).Value);
+            }
+
+            text.Append(power < 0 ? "E-" : "E+");
+            text.Append($"{(power < 0 ? -power : power):D2}");
+        }
+        else if (power < 0)
+        {
+            text.Append("0.");
+            AppendZeros(ref text, -power - 1);
+            text.Append(Text.FromUtf8(significant).Value);
+        }
+        else if (significant.Length <= power + 1)
+        {
+            text.Append(Text.FromUtf8(significant).Value);
+            AppendZeros(ref text, power + 1 - significant.Length);
+        }
+        else
+        {
+            text.Append(Text.FromUtf8(significant.Slice(0, power + 1)).Value);
+            text.Append(".");
+            text.Append(Text.FromUtf8(significant.Slice(power + 1)).Value);
+        }
+
+        return text.AsString();
+    }
+
+    private static void AppendZeros(ref StringBuilder text, int count)
+    {
+        for (int i = 0; i < count; i++)
+        {
+            text.Append("0");
+        }
+    }
+
+    public static string EnumLiteral(
+        ref Module module, EnumDecl declaration, Int128 value, string type) =>
+        Integer(
+            ref module,
+            new ConstNode(
+                ConstKind.Int, declaration.Underlying, value, BytesId.None, TypeListId.None),
+            type);
+
+    private static bool IsEmulatedWide(ref Module module, ConstNode constant) =>
+        module.Target is { NativeInt128: false }
+        && IrTypes.ScalarKind(ref module, constant.Type) is TypeKind.I128 or TypeKind.U128;
+
+    private static ulong Low(Int128 value) => unchecked((ulong)(value & ulong.MaxValue));
+
+    private static ulong High(Int128 value) =>
+        unchecked((ulong)((value >> HalfBits) & ulong.MaxValue));
+
+    private static string Integer(ref Module module, ConstNode constant, string type)
+    {
+        IAllocator allocator = module.Allocator;
+        TypeKind kind = IrTypes.ScalarKind(ref module, constant.Type);
+        Int128 value = constant.Value;
+        if (kind is TypeKind.I128 or TypeKind.U128)
+        {
+            if (IsEmulatedWide(ref module, constant))
+            {
+                return string.Format(
+                    allocator, $"(({type}){{ {Low(value)}ULL, {High(value)}ULL }})");
+            }
+
+            string unsignedType = CTypes.Unsigned(kind);
+            return string.Format(
+                allocator,
+                $"(({type})((({unsignedType}){High(value)}ULL << {HalfBits}) | {Low(value)}ULL))");
+        }
+
+        bool signed = IrTypes.IsSigned(kind, null);
+        if (signed && value < 0)
+        {
+            Int128 magnitude = -value;
+            if (magnitude <= int.MaxValue)
+            {
+                return string.Format(
+                    allocator, $"(({type})(-{Literal(allocator, magnitude, true)}))");
+            }
+
+            return string.Format(
+                allocator, $"(({type})(-{Literal(allocator, magnitude - 1, true)} - 1))");
+        }
+
+        return string.Format(allocator, $"(({type}){Literal(allocator, value, signed)})");
+    }
+
+    private static string Literal(IAllocator allocator, Int128 value, bool signed)
+    {
+        if (signed)
+        {
+            return string.Format(allocator, $"{value}{(value > int.MaxValue ? "LL" : "")}");
+        }
+
+        return string.Format(allocator, $"{value}{(value > uint.MaxValue ? "ULL" : "u")}");
+    }
+
+    [Test]
+    static Result ALiteralCannotSpellAMarker()
+    {
+        var arena = Heap.Arena(Testing.Allocator());
+        Defer(() => arena.Dispose());
+        return Assert.Equal(
+            "\"\\100@ENTRY\\100@ a@b\"", StringLiteral(arena, "@@ENTRY@@ a@b"u8));
+    }
+}

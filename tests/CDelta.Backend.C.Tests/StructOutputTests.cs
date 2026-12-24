@@ -26,7 +26,7 @@ public sealed class StructOutputTests
     {
         Module module = Catalog("x86_64-linux-gnu");
 
-        string text = CBackend.Generate(module, new BackendOptions(false, true)).Program;
+        string text = StageGolden.Generate(module, new BackendOptions(false, true), "StructOutputTests.Catalog").Program;
 
         GoldenFile.AssertMatches(
             Path.Combine(GoldenFile.AreaPath("CDelta.Backend.C.Tests", "Output"), "catalog.c"),
@@ -82,7 +82,7 @@ public sealed class StructOutputTests
         try
         {
             string source = Path.Combine(directory, "special.c");
-            File.WriteAllText(source, CBackend.Generate(module, new BackendOptions(false, true)).Program);
+            File.WriteAllText(source, StageGolden.Generate(module, new BackendOptions(false, true), "StructOutputTests.Special." + target).Program);
             var bag = new CDelta.Diagnostics.DiagnosticBag();
             IToolchainProvider? toolchain = ToolchainSelector.Select("auto", target, target == "x86_64-linux-gnu", new ProcessRunner(), Environment.GetEnvironmentVariable, PathSearch.Find, bag);
 

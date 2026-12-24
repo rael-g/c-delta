@@ -1,0 +1,60 @@
+module Data stage final target x86_64-linux-gnu
+
+source 1 "$ROOT/Data.cs" "Data.cs"
+
+package 0 "Data"
+
+struct Data.Vec2 layout c size 8 align 4 origin synthetic @1:7:3 {
+  X: i32 @0
+  Y: i32 @4
+}
+
+global Data.Counter: i32 mutable = i32 5 origin synthetic @1:7:3
+
+global Data.Table: array<i32, 4> mutable = array<i32, 4> {1, 2, 3, 4} origin synthetic @1:7:3
+
+#[cdelta.EntryPoint]
+fn Data.Main() -> i32 origin source(csharp) @1:7:3 {
+  local %0 v: struct Data.Vec2 user @1:7:3
+  local %1 p: ptr<struct Data.Vec2> user @1:7:3
+  local %2: i32 temp @1:7:3
+  local %3: i32 temp @1:7:3
+  local %4: i32 temp @1:7:3
+  local %5: i32 temp @1:7:3
+  local %6: isize temp @1:7:3
+  local %7: i32 temp @1:7:3
+  local %8: ptr<struct Data.Vec2> temp @1:7:3
+  local %9: usize temp
+  local %10: bool temp
+bb0:
+  %0 = aggregate struct Data.Vec2(const i32 3, const i32 4)  @1:7:3
+  %1 = addr.mut %0  @1:7:3
+  %2 = copy (*%1).field(0)  @1:7:3
+  %2 = binop add trap copy %2, const i32 1  @1:7:3
+  (*%1).field(0) = copy %2  @1:7:3
+  %9 = cast int.int wrap const i32 2 to usize  @1:7:3
+  %10 = binop lt copy %9, const usize 4  @1:7:3
+  check bounds copy %10 "index out of bounds"  @1:7:3
+  %4 = copy global Data.Table[const i32 2]  @1:7:3
+  %5 = len global Data.Table  @1:7:3
+  %8 = addr.mut %0  @1:7:3
+  %6 = const isize 0  @1:7:3
+  %8 = binop add trap copy %8, const isize 0  @1:7:3
+  %7 = copy %0.field(1)  @1:7:3
+  %3 = binop add trap copy %2, copy %7  @1:7:3
+  %3 = binop add trap copy %3, copy %4  @1:7:3
+  %3 = binop add trap copy %3, copy global Data.Counter  @1:7:3
+  %3 = binop add trap copy %3, copy %5  @1:7:3
+  return copy %3  @1:7:3
+}
+
+fn "synthetic:main" name "main"(argc: c.int, argv: ptr<ptr<c.char> nullable many> nullable many) -> c.int export("main") origin synthetic @0:0:0 {
+  local %0 argc: c.int param
+  local %1 argv: ptr<ptr<c.char> nullable many> nullable many param
+  local %2: i32 temp
+  local %3: c.int temp
+bb0:
+  %2 = call direct Data.Main()  @0:0:0
+  %3 = cast int.int wrap copy %2 to c.int  @0:0:0
+  return copy %3  @0:0:0
+}

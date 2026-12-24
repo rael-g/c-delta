@@ -1,0 +1,25 @@
+module Special stage final target aarch64-linux-gnu
+
+package 0 "Special"
+
+struct Holes layout explicit size 12 align 4 origin synthetic @0:0:0 {
+  A: i32 @0
+  B: i32 @8
+}
+
+struct Padded layout c size 20 align 4 minsize 20 origin synthetic @0:0:0 {
+  A: i32 @0
+}
+
+struct Reordered layout auto size 16 align 8 origin synthetic @0:0:0 {
+  A: i8 @12
+  B: f64 @0
+  C: i8 @13
+  D: i32 @8
+}
+
+struct Union layout explicit size 8 align 8 origin synthetic @0:0:0 {
+  Int: i32 @0
+  Real: f64 @0
+  Byte: i8 @0
+}

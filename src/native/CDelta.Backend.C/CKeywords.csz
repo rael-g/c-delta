@@ -1,0 +1,16 @@
+namespace CDelta.Backend.C;
+
+internal static class CKeywords
+{
+    public static bool IsReserved(string name) => name is "auto" or "break" or "case"
+        or "char" or "const" or "continue" or "default" or "do" or "double" or "else" or "enum"
+        or "extern" or "float" or "for" or "goto" or "if" or "inline" or "int" or "long"
+        or "register" or "restrict" or "return" or "short" or "signed" or "sizeof" or "static"
+        or "struct" or "switch" or "typedef" or "union" or "unsigned" or "void" or "volatile"
+        or "while" or "_Alignas" or "_Alignof" or "_Atomic" or "_Bool" or "_Complex"
+        or "_Generic" or "_Imaginary" or "_Noreturn" or "_Static_assert" or "_Thread_local"
+        or "bool" or "true" or "false" or "NULL" or "main" or "noreturn" or "alignas"
+        or "alignof" or "int8_t" or "int16_t" or "int32_t" or "int64_t" or "uint8_t"
+        or "uint16_t" or "uint32_t" or "uint64_t" or "intptr_t" or "uintptr_t" or "size_t"
+        or "asm" or "typeof";
+}

@@ -1,0 +1,11 @@
+using CDelta.Ir;
+
+namespace CDelta.Backend.C;
+
+public struct CShimEntry
+{
+    public string Name;
+    public string Symbol;
+    public CShimKind Kind;
+    public TypeId Type;
+}

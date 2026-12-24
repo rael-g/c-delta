@@ -1,0 +1,1174 @@
+using CDelta.Ir;
+using Std;
+using System.Collections.Generic;
+using System.Text;
+
+namespace CDelta.Backend.C;
+
+using TypeKind = CDelta.Ir.TypeKind;
+
+public static class CBackend
+{
+    public const string BuildIdPlaceholder = "@@CD_BUILD_ID@@";
+    public const string BuildIdHighPlaceholder = "@@CD_BUILD_HIGH@@";
+    public const string BuildIdLowPlaceholder = "@@CD_BUILD_LOW@@";
+
+    private const string PanicHandlerAttribute = "cdelta.PanicHandler";
+    private const string AccessFaultProbeKeySuffix = "Std.AccessFaults._probe";
+    private const int MessageAndPosition = 3;
+    private const int LongWidth = 64;
+    private const string TwoToThe128 = "340282366920938463463374607431768211456";
+
+    public static CBackendOutput Generate(ref Module module, BackendOptions options)
+    {
+        IAllocator allocator = module.Allocator;
+        var names = new CNames(ref module, options.PackageName);
+        var state = new CEmitState(allocator);
+        List<FunctionId> order = IrPrinter.OrderedFunctions(ref module);
+
+        var prototypes = new StringBuilder(allocator);
+        var definitions = new StringBuilder(allocator);
+        foreach (FunctionId function in order.AsSpan())
+        {
+            if (module.Functions[function.Index].Origin.Kind != OriginKind.CHeader
+                && module.Text(module.Functions[function.Index].Key)
+                    != IrTypes.LibcWriteStdoutKey)
+            {
+                prototypes.Append(CFunctionWriter.Signature(
+                    ref module,
+                    function,
+                    ref names,
+                    false,
+                    default,
+                    default,
+                    options.SharedLibrary));
+                prototypes.Append(";\n");
+            }
+
+            if (module.Bodies[function.Index].HasValue)
+            {
+                var writer = new CFunctionWriter(ref module, function, names, options, state);
+                string written = writer.Write(ref module);
+                state = writer.State;
+                definitions.Append("\n");
+                definitions.Append(written);
+            }
+        }
+
+        FunctionId? handler = PanicHandler(ref module);
+        bool faults = options.StackTraces && options.FrameCapture && options.LinkLibC
+            && state.HasEntry;
+        if (faults)
+        {
+            state.UsesPanic = true;
+        }
+
+        var text = new StringBuilder(allocator);
+        text.Append(ImportLines(ref module));
+        text.Append(CPrelude.Includes);
+        if (UsesInt128(ref module))
+        {
+            text.Append("\n");
+            if (module.Target is { NativeInt128: false })
+            {
+                text.Append(CPrelude.EmulatedInt128);
+                text.Append("\n");
+                text.Append(CInt128.Helpers);
+            }
+            else
+            {
+                text.Append(CPrelude.NativeInt128);
+            }
+        }
+
+        if (options.SharedLibrary)
+        {
+            AppendBlock(ref text, CPrelude.ExportMarker);
+        }
+
+        if (UsesLinkageMarkers(ref module))
+        {
+            AppendBlock(ref text, CPrelude.LinkageMarkers);
+        }
+
+        if (state.UsesUnusedMarker)
+        {
+            AppendBlock(ref text, CPrelude.UnusedMarker);
+        }
+
+        if (state.UsesAlloca)
+        {
+            AppendBlock(ref text, CPrelude.Alloca);
+        }
+
+        if (state.UsesReport && options.LinkLibC)
+        {
+            state.UsesTrace = true;
+        }
+
+        if (state.UsesTrace)
+        {
+            bool printed = options.LinkLibC
+                && ((state.UsesPanic && !handler.HasValue) || state.UsesReport
+                    || state.UsesTracePrint);
+            AppendBlock(
+                ref text, ThreadLocalFor(allocator, CPrelude.TraceCounter, options));
+            if (state.UsesTracePush || printed)
+            {
+                text.Append(ThreadLocalFor(allocator, CPrelude.TraceRing, options));
+            }
+
+            if (state.UsesTracePush)
+            {
+                text.Append(CPrelude.TracePush);
+            }
+        }
+
+        bool entry = state.HasEntry && options.LinkLibC;
+        if (entry)
+        {
+            AppendBlock(ref text, Packaged(allocator, CPrelude.EntryProtocol, options));
+        }
+
+        if (faults)
+        {
+            text.Append(Packaged(allocator, CPrelude.FaultProtocol, options));
+        }
+
+        bool writesStdout = module.FunctionsByKey.ContainsKey(IrTypes.LibcWriteStdoutKey)
+            && options.LinkLibC;
+        if (writesStdout)
+        {
+            AppendBlock(ref text, Packaged(allocator, CPrelude.StdoutProtocol, options));
+        }
+
+        bool defaultPanic = state.UsesPanic && !handler.HasValue;
+        bool report = state.UsesReport && options.LinkLibC;
+        bool tracePrinted = state.UsesTracePrint && options.LinkLibC;
+        if (options.LinkLibC && (defaultPanic || report || tracePrinted))
+        {
+            AppendBlock(ref text, Packaged(allocator, CPrelude.LibcProtocol, options));
+            AppendBlock(ref text, Packaged(allocator, CPrelude.LibcWriters, options));
+            if (state.UsesTrace)
+            {
+                text.Append(Packaged(allocator, CPrelude.TracePrint, options));
+            }
+        }
+
+        if (report)
+        {
+            AppendBlock(ref text, Packaged(allocator, CPrelude.ReportError, options));
+        }
+
+        bool captured = options.StackTraces && options.FrameCapture;
+        bool stacks = captured && options.LinkLibC && defaultPanic;
+        bool handled = false;
+        if (captured && state.UsesPanic && handler is { } taking)
+        {
+            handled = TakesFrames(ref module, taking);
+        }
+
+        if (stacks || handled || (captured && state.UsesStackCapture))
+        {
+            AppendBlock(ref text, options.LinkLibC ? "" : CPrelude.AbsoluteFrames);
+            text.Append(CPrelude.StackTraces);
+        }
+
+        if (captured && state.UsesStackCapture)
+        {
+            text.Append(CPrelude.StackHere);
+        }
+
+        if (stacks)
+        {
+            text.Append(Packaged(allocator, CPrelude.StackPrint, options));
+        }
+
+        if (defaultPanic)
+        {
+            if (options.LinkLibC)
+            {
+                string printed = string.Concat(
+                    allocator,
+                    state.UsesTrace ? "    cd_trace_print();\n" : "",
+                    stacks ? "    cd_stack_print();\n" : "");
+                string withLibc = CText.Replaced(
+                    allocator,
+                    Packaged(allocator, CPrelude.PanicWithLibc, options),
+                    "    @@TRACE_CALL@@\n",
+                    printed);
+                AppendBlock(ref text, withLibc);
+            }
+            else
+            {
+                AppendBlock(ref text, CPrelude.PanicWithoutLibc);
+            }
+
+            AppendBlock(
+                ref text, stacks ? CPrelude.PanicRecordingSite : CPrelude.PanicDirect);
+        }
+        else if (state.UsesPanic)
+        {
+            AppendBlock(ref text, CPrelude.PanicPrototype);
+        }
+
+        if (state.FloatCasts.Count() > 0)
+        {
+            AppendBlock(ref text, FloatCastHelpers(ref module, ref state));
+        }
+
+        if (state.UsesBuildId)
+        {
+            AppendBlock(ref text, BuildIdConstant(ref module, captured));
+        }
+
+        List<StructId> structOrder = CStructWriter.DependencyOrder(ref module);
+        if (structOrder.Count() > 0)
+        {
+            AppendBlock(ref text, CStructWriter.ForwardDeclarations(
+                ref module, ref names, structOrder.AsSpan()));
+        }
+
+        var enums = new StringBuilder(allocator);
+        foreach (EnumId id in IrPrinter.OrderedEnums(ref module).AsSpan())
+        {
+            EnumDecl declaration = module.Enums[id.Index];
+            if (CNames.IsImported(ref module, declaration.Origin))
+            {
+                continue;
+            }
+
+            string underlying = CTypes.Spell(ref module, ref names, declaration.Underlying);
+            enums.Append($"typedef {underlying} {names.Enum(id)};\n");
+        }
+
+        if (enums.Length() > 0)
+        {
+            AppendBlock(ref text, enums.AsString());
+        }
+
+        if (state.ErrorFromEnums.Count() + state.ErrorToEnums.Count() > 0)
+        {
+            AppendBlock(ref text, ErrorHelpers(ref module, ref names, ref state));
+        }
+
+        bool usesDyn = HasType(ref module, TypeKind.Dyn);
+        bool usesClosure = HasType(ref module, TypeKind.Closure);
+        if (usesDyn || usesClosure)
+        {
+            AppendBlock(ref text, CPrelude.FnType);
+        }
+
+        if (usesDyn)
+        {
+            text.Append(CPrelude.DynType);
+        }
+
+        if (usesClosure)
+        {
+            text.Append(CPrelude.ClosureType);
+        }
+
+        var unions = new StringBuilder(allocator);
+        var declaredUnions = new HashSet<int>(allocator);
+        for (int i = 0; i < module.Types.Count(); i++)
+        {
+            TypeNode node = module.Types[i];
+            if (node.Kind == TypeKind.Union && declaredUnions.Add(node.A))
+            {
+                unions.Append(CTypes.UnionForwardDeclaration(allocator, ref names, node));
+            }
+        }
+
+        if (unions.Length() > 0)
+        {
+            AppendBlock(ref text, unions.AsString());
+        }
+
+        var emitted = new HashSet<string>(allocator);
+        var slices = new StringBuilder(allocator);
+        var declaredElements = new HashSet<string>(allocator);
+        for (int i = 0; i < module.Types.Count(); i++)
+        {
+            TypeNode node = module.Types[i];
+            if (node.Kind == TypeKind.Slice
+                && !IrTypes.ContainsComptimeOnly(ref module, new TypeId(i))
+                && emitted.Add(CTypes.SliceName(ref module, ref names, node)))
+            {
+                if (IsNamedAggregate(ref module, new TypeId(node.A)))
+                {
+                    string element =
+                        CTypes.Spell(ref module, ref names, new TypeId(node.A));
+                    if (declaredElements.Add(element))
+                    {
+                        slices.Append(CTypes.ForwardDeclaration(allocator, element));
+                    }
+                }
+
+                slices.Append(CTypes.SliceDefinition(ref module, ref names, node));
+            }
+        }
+
+        if (slices.Length() > 0)
+        {
+            AppendBlock(ref text, slices.AsString());
+        }
+
+        var functionPointers = new StringBuilder(allocator);
+        for (int i = 0; i < module.Types.Count(); i++)
+        {
+            if (module.Types[i].Kind == TypeKind.Fn)
+            {
+                functionPointers.Append(CTypes.FunctionPointerDefinition(
+                    ref module, ref names, new TypeId(i)));
+            }
+        }
+
+        if (functionPointers.Length() > 0)
+        {
+            AppendBlock(ref text, functionPointers.AsString());
+        }
+
+        if (state.UsesTextEql)
+        {
+            AppendBlock(ref text, CPrelude.TextEql);
+        }
+
+        if (state.UsesUtf8Next)
+        {
+            AppendBlock(ref text, CPrelude.Utf8Next);
+        }
+
+        List<TypeEntry> typeOrder =
+            CStructWriter.TypeOrder(ref module, structOrder.AsSpan());
+        if (typeOrder.Count() > 0)
+        {
+            AppendBlock(ref text, CStructWriter.Definitions(
+                ref module,
+                ref names,
+                typeOrder.AsSpan(),
+                false,
+                null,
+                ref declaredElements));
+            text.Append(CStructWriter.Assertions(ref module, ref names, structOrder.AsSpan()));
+        }
+
+        var globals = new StringBuilder(allocator);
+        foreach (GlobalId id in ReferencedFirst(ref module).AsSpan())
+        {
+            globals.Append(GlobalText(
+                ref module, ref names, ref state, id, options.SharedLibrary));
+        }
+
+        if (HasLibraryFunction(ref module))
+        {
+            AppendBlock(ref text, CPrelude.DeclaredBuiltins);
+        }
+
+        AppendBlock(ref text, prototypes.AsString());
+        if (state.AdapterNames.Count() > 0)
+        {
+            var adapters = new List<string>(allocator);
+            foreach (string name in state.SortedAdapterNames())
+            {
+                adapters.Add(state.Adapters[name]);
+            }
+
+            AppendBlock(ref text, CText.Join(allocator, "\n", adapters.AsSpan()));
+        }
+
+        if (module.Impls.Count() > 0)
+        {
+            AppendBlock(ref text, DispatchTables(ref module, ref names, ref state));
+        }
+
+        if (state.UsesPanic && handler is { } panicHandler)
+        {
+            AppendBlock(ref text, PanicDispatch(ref module, ref names, panicHandler, handled));
+        }
+
+        if (globals.Length() > 0)
+        {
+            AppendBlock(ref text, globals.AsString());
+        }
+
+        if (faults)
+        {
+            bool framed = stacks || handled || (captured && state.UsesStackCapture);
+            AppendBlock(ref text, FaultPanic(ref module, ref names, framed));
+        }
+
+        var entryLines = new StringBuilder(allocator);
+        if (entry)
+        {
+            entryLines.Append($"    {Packaged(allocator, CPrelude.EntryCall, options)}\n");
+            if (faults)
+            {
+                entryLines.Append(
+                    $"    {Packaged(allocator, CPrelude.FaultCall, options)}\n");
+            }
+        }
+
+        string body = CText.Replaced(
+            allocator,
+            definitions.AsString(),
+            string.Concat(allocator, "    ", CFunctionWriter.EntryMarker, "\n"),
+            entryLines.AsString());
+        body = CText.Replaced(
+            allocator,
+            body,
+            CFunctionWriter.TraceSaveMarker,
+            state.UsesTrace ? "uint32_t cd_trace_saved = cd_trace_len;" : "");
+        body = CText.Replaced(
+            allocator,
+            body,
+            CFunctionWriter.TraceRestoreMarker,
+            state.UsesTrace ? "cd_trace_len = cd_trace_saved;" : "");
+        text.Append(body);
+
+        string? libc = null;
+        if ((defaultPanic || report || tracePrinted || entry || writesStdout)
+            && options.LinkLibC)
+        {
+            libc = Packaged(
+                allocator,
+                string.Concat(
+                    allocator,
+                    CPrelude.LibcUnit,
+                    entry ? CPrelude.EntryUnit : "",
+                    faults ? CPrelude.FaultUnit : "",
+                    writesStdout ? CPrelude.StdoutUnit : ""),
+                options);
+        }
+
+        string? functions = null;
+        if (options.StackTraces)
+        {
+            functions = FunctionTable(ref module, ref names, order.AsSpan(), ref state);
+        }
+
+        string? header = CHeaderWriter.Write(
+            ref module, ref names, options.PackageName, options.DependencyMajors);
+        DebugFormatters? formatters = null;
+        if (options.DebugSymbols)
+        {
+            var formatterWriter = new DebugFormatterWriter(ref module, ref names);
+            formatters = formatterWriter.Write();
+        }
+
+        return new CBackendOutput
+        {
+            Program = text.AsString(),
+            Libc = libc,
+            Header = header,
+            Functions = functions,
+            Formatters = formatters,
+        };
+    }
+
+    private static void AppendBlock(ref StringBuilder text, string block)
+    {
+        text.Append("\n");
+        text.Append(block);
+    }
+
+    private static bool HasType(ref Module module, TypeKind kind)
+    {
+        foreach (TypeNode node in module.Types.AsSpan())
+        {
+            if (node.Kind == kind)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool HasLibraryFunction(ref Module module)
+    {
+        foreach (FunctionDecl function in module.Functions.AsSpan())
+        {
+            if (function.Origin.Kind == OriginKind.CLibrary)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool IsNamedAggregate(ref Module module, TypeId type)
+    {
+        TypeNode node = module.Types[type.Index];
+        return node.Kind is TypeKind.Array or TypeKind.Optional
+            || (node.Kind == TypeKind.Result
+                && module.Types[node.A].Kind != TypeKind.Void);
+    }
+
+    private static string FunctionTable(
+        ref Module module,
+        ref CNames names,
+        ReadOnlySpan<FunctionId> order,
+        ref CEmitState state)
+    {
+        var table = new StringBuilder(module.Allocator);
+        foreach (FunctionId id in order)
+        {
+            FunctionDecl function = module.Functions[id.Index];
+            if (!module.Bodies[id.Index].HasValue
+                || (function.Linkage == LinkageKind.Export
+                    && function.Origin.Kind == OriginKind.Synthetic))
+            {
+                continue;
+            }
+
+            string visibility = IrTypes.IsHiddenFromStackTraces(ref module, function)
+                ? "hidden"
+                : "-";
+            table.Append(
+                $"{names.Function(id)}\t{visibility}\t{module.Text(function.Name)}\n");
+        }
+
+        foreach (string thunk in state.DispatchThunks.AsSpan())
+        {
+            table.Append($"{thunk}\thidden\t{thunk}\n");
+        }
+
+        foreach (string thunk in state.SortedAdapterNames())
+        {
+            table.Append($"{thunk}\thidden\t{thunk}\n");
+        }
+
+        return table.AsString();
+    }
+
+    private static string Packaged(
+        IAllocator allocator, string template, BackendOptions options) =>
+        CText.Replaced(
+            allocator,
+            template,
+            CPrelude.PackageMarker,
+            CNames.EscapePackage(allocator, options.PackageName));
+
+    private static List<GlobalId> ReferencedFirst(ref Module module)
+    {
+        var ordered = new List<GlobalId>(module.Allocator);
+        var seen = new HashSet<int>(module.Allocator);
+        foreach (GlobalId id in IrPrinter.OrderedGlobals(ref module).AsSpan())
+        {
+            AddReferencedFirst(ref module, id, ref seen, ref ordered);
+        }
+
+        return ordered;
+    }
+
+    private static void AddReferencedFirst(
+        ref Module module,
+        GlobalId id,
+        ref HashSet<int> seen,
+        ref List<GlobalId> ordered)
+    {
+        if (!seen.Add(id.Index))
+        {
+            return;
+        }
+
+        ConstId initializer = module.Globals[id.Index].Initializer;
+        if (!initializer.IsNone())
+        {
+            var addressed = new List<int>(module.Allocator);
+            IrTypes.AddressedGlobals(ref module, initializer, ref addressed);
+            foreach (int global in addressed.AsSpan())
+            {
+                AddReferencedFirst(ref module, new GlobalId(global), ref seen, ref ordered);
+            }
+        }
+
+        ordered.Add(id);
+    }
+
+    private static string ThreadLocalFor(
+        IAllocator allocator, string text, BackendOptions options) =>
+        options.LinkLibC ? text : CText.Replaced(allocator, text, "_Thread_local ", "");
+
+    public static string TableName(IAllocator allocator, int impl) =>
+        string.Format(allocator, $"cd_vtable_{impl}");
+
+    public static int ImplOf(ref Module module, TypeId type, TypeId contract)
+    {
+        for (int index = 0; index < module.Impls.Count(); index++)
+        {
+            if (module.Impls[index].Type == type && module.Impls[index].Interface == contract)
+            {
+                return index;
+            }
+        }
+
+        throw Panic("no implementation of an extended interface was kept");
+    }
+
+    private static string DispatchTables(
+        ref Module module, ref CNames names, ref CEmitState state)
+    {
+        IAllocator allocator = module.Allocator;
+        var text = new StringBuilder(allocator);
+        for (int index = 0; index < module.Impls.Count(); index++)
+        {
+            ImplDecl declared = module.Impls[index];
+            int size = IrTypes.FlatMethods(ref module, declared.Interface).Count()
+                + IrTypes.ExtendedInterfaces(ref module, declared.Interface).Count();
+            string table = TableName(allocator, index);
+            text.Append($"static const cd_slot {table}[{size}];\n");
+        }
+
+        for (int index = 0; index < module.Impls.Count(); index++)
+        {
+            ImplDecl impl = module.Impls[index];
+            var entries = new List<string>(allocator);
+            List<(TypeId Owner, InterfaceMethod Method)> flat =
+                IrTypes.FlatMethods(ref module, impl.Interface);
+            for (int slot = 0; slot < flat.Count(); slot++)
+            {
+                (_, InterfaceMethod method) = flat[slot];
+                string entry = "{ .fn = 0 }";
+                (List<TypeId> expected, _, _) = IrTypes.InterfaceMethodSignature(
+                    ref module, impl.Interface, slot).Value;
+                for (int i = 0; i < impl.Methods.Count && !method.IsStatic; i++)
+                {
+                    ImplMethod candidate = module.ImplMethods[impl.Methods.Start + i];
+                    if (candidate.Name == method.Name
+                        && TakesParameters(
+                            ref module, candidate.Function, expected.AsSpan()))
+                    {
+                        string thunk =
+                            string.Format(allocator, $"cd_dyn_{index}_{slot}");
+                        state.DispatchThunks.Add(thunk);
+                        text.Append(DispatchThunk(
+                            ref module,
+                            ref names,
+                            thunk,
+                            impl,
+                            slot,
+                            candidate.Function));
+                        entry = string.Concat(allocator, "{ .fn = (cd_fn)", thunk, " }");
+                    }
+                }
+
+                entries.Add(entry);
+            }
+
+            foreach (TypeId extended in
+                IrTypes.ExtendedInterfaces(ref module, impl.Interface).AsSpan())
+            {
+                string table = TableName(allocator, ImplOf(ref module, impl.Type, extended));
+                entries.Add(string.Concat(allocator, "{ .up = ", table, " }"));
+            }
+
+            string name = TableName(allocator, index);
+            string listed = CText.Join(allocator, ", ", entries.AsSpan());
+            text.Append($"static const cd_slot {name}[] = {{ {listed} }};\n");
+        }
+
+        return text.AsString();
+    }
+
+    private static bool TakesParameters(
+        ref Module module, FunctionId function, ReadOnlySpan<TypeId> expected)
+    {
+        IdRange parameters = module.Functions[function.Index].Params;
+        if (parameters.Count != expected.Length + 1)
+        {
+            return false;
+        }
+
+        for (int i = 0; i < expected.Length; i++)
+        {
+            if (module.Params[parameters.Start + 1 + i].Type != expected[i])
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static string DispatchThunk(
+        ref Module module,
+        ref CNames names,
+        string thunk,
+        ImplDecl impl,
+        int slot,
+        FunctionId target)
+    {
+        IAllocator allocator = module.Allocator;
+        (List<TypeId> parameters, TypeId result, _) =
+            IrTypes.InterfaceMethodSignature(ref module, impl.Interface, slot).Value;
+        string returned = CTypes.Spell(ref module, ref names, result);
+        string self = CTypes.Spell(
+            ref module,
+            ref names,
+            module.Params[module.Functions[target.Index].Params.Start].Type);
+        var declared = new StringBuilder(allocator);
+        declared.Append("void* self");
+        var passed = new StringBuilder(allocator);
+        passed.Append($"({self})self");
+        for (int i = 0; i < parameters.Count(); i++)
+        {
+            string type = CTypes.Spell(ref module, ref names, parameters[i]);
+            declared.Append($", {type} a{i}");
+            passed.Append($", a{i}");
+        }
+
+        string call = string.Concat(
+            allocator, names.Function(target), "(", passed.AsString(), ");");
+        return string.Concat(
+            allocator,
+            "static ",
+            returned,
+            " ",
+            thunk,
+            "(",
+            declared.AsString(),
+            ")\n{\n    ",
+            returned == "void" ? "" : "return ",
+            call,
+            "\n}\n");
+    }
+
+    private static string ErrorHelpers(
+        ref Module module, ref CNames names, ref CEmitState state)
+    {
+        IAllocator allocator = module.Allocator;
+        var text = new StringBuilder(allocator);
+        var used = new List<int>(allocator);
+        state.ErrorFromEnums.AsSpan().Sort();
+        state.ErrorToEnums.AsSpan().Sort();
+        foreach (int index in state.ErrorFromEnums.AsSpan())
+        {
+            CEmitState.AddUnique(ref used, index);
+        }
+
+        foreach (int index in state.ErrorToEnums.AsSpan())
+        {
+            CEmitState.AddUnique(ref used, index);
+        }
+
+        foreach (int index in used.AsSpan())
+        {
+            EnumDecl declaration = module.Enums[index];
+            string type = names.Enum(new EnumId(index));
+            string suffix = CNames.MangleSpelling(allocator, type);
+            var forward = new StringBuilder(allocator);
+            var reverse = new StringBuilder(allocator);
+            for (int i = 0; i < declaration.Members.Count; i++)
+            {
+                EnumMember member = module.EnumMembers[declaration.Members.Start + i];
+                int code = module.ErrorNames[module.Text(member.Name)];
+                string literal = CConstants.EnumLiteral(
+                    ref module, declaration, member.Value, type);
+                forward.Append($"    case {literal}: return {code};\n");
+                reverse.Append($"    case {code}: return {literal};\n");
+            }
+
+            if (Contains(state.ErrorFromEnums.AsSpan(), index))
+            {
+                text.Append($"static uint16_t cd_err_from_{suffix}({type} value)\n");
+                text.Append("{\n    switch (value)\n    {\n");
+                text.Append(forward.AsString());
+                text.Append("    default: return 0;\n    }\n}\n\n");
+            }
+
+            if (Contains(state.ErrorToEnums.AsSpan(), index))
+            {
+                text.Append($"static {type} cd_err_to_{suffix}(uint16_t code)\n");
+                text.Append("{\n    switch (code)\n    {\n");
+                text.Append(reverse.AsString());
+                text.Append($"    default: return ({type})0;\n    }}\n}}\n\n");
+            }
+        }
+
+        return text.AsString();
+    }
+
+    private static bool Contains(ReadOnlySpan<int> values, int value)
+    {
+        foreach (int item in values)
+        {
+            if (item == value)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static string FloatCastHelpers(ref Module module, ref CEmitState state)
+    {
+        IAllocator allocator = module.Allocator;
+        Target target = module.Target.Value;
+        var text = new StringBuilder(allocator);
+        state.FloatCasts.AsSpan().Sort(default(FloatCastOrder));
+        foreach (FloatCast cast in state.FloatCasts.AsSpan())
+        {
+            TypeKind toKind = IrTypesByName(cast.To);
+            int bits = IrTypes.BitWidth(toKind, target);
+            bool signed = IrTypes.IsSigned(toKind, target);
+            string sourceC = CTypes.Primitive(IrTypesByName(cast.From));
+            string targetC = CTypes.Primitive(toKind);
+            string high = string.Concat(
+                allocator, PowerOfTwo(allocator, signed ? bits - 1 : bits), ".0");
+            bool wide = toKind is TypeKind.I128 or TypeKind.U128;
+            bool emulated = wide && !target.NativeInt128;
+            string zero = emulated
+                ? string.Concat(allocator, targetC, "_from_u64(0)")
+                : "0";
+            string least;
+            if (!signed)
+            {
+                least = zero;
+            }
+            else
+            {
+                least = wide
+                    ? WideLimit(allocator, targetC, emulated, true, true)
+                    : MinLiteral(allocator, bits);
+            }
+
+            string greatest = wide
+                ? WideLimit(allocator, targetC, emulated, signed, false)
+                : MaxLiteral(allocator, bits, signed, targetC);
+            string converted = emulated
+                ? string.Concat(allocator, targetC, "_from_double((double)v)")
+                : string.Concat(allocator, "(", targetC, ")v");
+            string low = signed ? string.Concat(allocator, "-", high) : "0.0";
+            if (cast.Trap)
+            {
+                string lowerBound = "v > -1.0";
+                if (signed)
+                {
+                    lowerBound = bits < LongWidth
+                        ? string.Format(allocator, $"v > ({low} - 1.0)")
+                        : string.Format(allocator, $"v >= {low}");
+                }
+
+                text.Append($"static inline {targetC} cd_f2i_trap_{cast.From}_{cast.To}");
+                text.Append($"({sourceC} v, const char* file, int32_t line)\n{{\n");
+                text.Append($"    if (!({lowerBound} && v < {high}))\n    {{\n");
+                text.Append("        cd_panic((const uint8_t*)\"float cast out of range\", ");
+                text.Append("23, file, line);\n    }\n");
+                text.Append($"    return {converted};\n}}\n\n");
+            }
+            else
+            {
+                text.Append($"static inline {targetC} cd_f2i_wrap_{cast.From}_{cast.To}");
+                text.Append($"({sourceC} v)\n{{\n");
+                text.Append($"    if (v != v)\n    {{\n        return {zero};\n    }}\n");
+                text.Append($"    if (v <= {low})\n    {{\n        return {least};\n    }}\n");
+                text.Append(
+                    $"    if (v >= {high})\n    {{\n        return {greatest};\n    }}\n");
+                text.Append($"    return {converted};\n}}\n\n");
+            }
+        }
+
+        return text.AsString();
+    }
+
+    private static string PowerOfTwo(IAllocator allocator, int exponent) =>
+        exponent >= LongWidth * 2
+            ? TwoToThe128
+            : string.Format(allocator, $"{(UInt128)1 << exponent}");
+
+    private static string WideLimit(
+        IAllocator allocator, string type, bool emulated, bool signed, bool lowest)
+    {
+        string low = lowest ? "0" : "UINT64_MAX";
+        string high = "UINT64_MAX";
+        if (signed)
+        {
+            high = lowest ? "((uint64_t)1 << 63)" : "(uint64_t)INT64_MAX";
+        }
+
+        string bits = emulated
+            ? string.Concat(allocator, "cd_u128_make(", low, ", ", high, ")")
+            : string.Concat(
+                allocator, "(((cd_u128)", high, " << 64) | (cd_u128)", low, ")");
+        if (!signed)
+        {
+            return bits;
+        }
+
+        return emulated
+            ? string.Concat(allocator, type, "_of(", bits, ")")
+            : string.Concat(allocator, "(", type, ")", bits);
+    }
+
+    private static string MinLiteral(IAllocator allocator, int bits) =>
+        bits == LongWidth
+            ? "(-9223372036854775807LL - 1)"
+            : string.Format(allocator, $"({-((Int128)1 << (bits - 1))})");
+
+    private static string MaxLiteral(
+        IAllocator allocator, int bits, bool signed, string targetC)
+    {
+        Int128 max = ((Int128)1 << (signed ? bits - 1 : bits)) - 1;
+        string suffix = "u";
+        if (bits == LongWidth)
+        {
+            suffix = signed ? "LL" : "ULL";
+        }
+
+        return string.Format(allocator, $"(({targetC}){max}{suffix})");
+    }
+
+    private static TypeKind IrTypesByName(string name)
+    {
+        for (int i = 0; i <= (int)TypeKind.CULongLong; i++)
+        {
+            var kind = (TypeKind)i;
+            if (IrTypes.Name(kind) == name)
+            {
+                return kind;
+            }
+        }
+
+        throw Panic("no type kind has the name");
+    }
+
+    private static string ImportLines(ref Module module)
+    {
+        var text = new StringBuilder(module.Allocator);
+        foreach (CImportDecl import in module.CImports.AsSpan())
+        {
+            foreach (string define in import.Defines)
+            {
+                int equals = CText.IndexOf(define, (byte)'=');
+                if (equals < 0)
+                {
+                    text.Append($"#define {define} 1\n");
+                }
+                else
+                {
+                    string name = CText.Slice(define, 0, equals);
+                    string value = CText.Slice(
+                        define, equals + 1, define.Bytes.Length - equals - 1);
+                    text.Append($"#define {name} {value}\n");
+                }
+            }
+        }
+
+        foreach (CImportDecl import in module.CImports.AsSpan())
+        {
+            foreach (string header in import.Headers)
+            {
+                text.Append($"#include \"{header}\"\n");
+            }
+        }
+
+        return text.AsString();
+    }
+
+    private static FunctionId? PanicHandler(ref Module module)
+    {
+        for (int i = 0; i < module.Functions.Count(); i++)
+        {
+            FunctionDecl function = module.Functions[i];
+            for (int a = 0; a < function.Attributes.Count; a++)
+            {
+                if (module.Text(module.Attributes[function.Attributes.Start + a].Name)
+                    == PanicHandlerAttribute)
+                {
+                    return new FunctionId(i);
+                }
+            }
+        }
+
+        return null;
+    }
+
+    private static string FaultPanic(ref Module module, ref CNames names, bool framed)
+    {
+        IAllocator allocator = module.Allocator;
+        string text = CText.Replaced(
+            allocator,
+            CPrelude.FaultPanic,
+            string.Concat(allocator, "    ", CPrelude.FaultFramesMarker, "\n"),
+            framed ? string.Concat(allocator, CPrelude.FaultFramesSet, "\n") : "");
+        string probed = "";
+        for (int i = 0; i < module.Globals.Count(); i++)
+        {
+            if (module.Text(module.Globals[i].Key).EndsWith(AccessFaultProbeKeySuffix))
+            {
+                probed = CText.Replaced(
+                    allocator,
+                    CPrelude.FaultProbe,
+                    CPrelude.FaultProbeMarker,
+                    names.Global(new GlobalId(i)));
+                break;
+            }
+        }
+
+        return CText.Replaced(
+            allocator,
+            text,
+            string.Concat(allocator, "    ", CPrelude.FaultProbeCallMarker, "\n"),
+            probed);
+    }
+
+    private static bool TakesFrames(ref Module module, FunctionId handler) =>
+        module.Functions[handler.Index].Params.Count > MessageAndPosition;
+
+    private static string PanicDispatch(
+        ref Module module, ref CNames names, FunctionId handler, bool captures)
+    {
+        IAllocator allocator = module.Allocator;
+        FunctionDecl function = module.Functions[handler.Index];
+        string slice = CTypes.Spell(
+            ref module, ref names, module.Params[function.Params.Start].Type);
+        var text = new StringBuilder(allocator);
+        text.Append("static ");
+        text.Append(captures ? "CD_NOINLINE " : "");
+        text.Append("noreturn void cd_panic(const uint8_t* msg, int32_t msg_len, ");
+        text.Append("const char* file, int32_t line)\n{\n");
+        text.Append($"    {slice} message = {{ msg, msg_len }};\n");
+        text.Append(
+            $"    {slice} path = {{ (const uint8_t*)file, (int32_t)__builtin_strlen(file) }};\n");
+        string arguments = "message, path, line";
+        if (TakesFrames(ref module, handler))
+        {
+            string frames = CTypes.Spell(
+                ref module,
+                ref names,
+                module.Params[function.Params.Start + MessageAndPosition].Type);
+            if (captures)
+            {
+                text.Append(
+                    "    cd_panic_site = (uintptr_t)__builtin_return_address(0);\n");
+                text.Append("    uintptr_t captured[CD_STACK_CAPACITY];\n");
+                text.Append("    int32_t count = cd_stack_offsets(captured);\n");
+                text.Append($"    {frames} returned = {{ captured, count }};\n");
+            }
+            else
+            {
+                text.Append($"    {frames} returned = {{ 0, 0 }};\n");
+            }
+
+            arguments = "message, path, line, returned";
+        }
+
+        text.Append(
+            $"    {names.Function(handler)}({arguments});\n    __builtin_trap();\n}}\n");
+        return text.AsString();
+    }
+
+    private static string BuildIdConstant(ref Module module, bool captured)
+    {
+        IAllocator allocator = module.Allocator;
+        string high = captured
+            ? string.Concat(allocator, "0x", BuildIdHighPlaceholder, "ULL")
+            : "0";
+        string low = captured
+            ? string.Concat(allocator, "0x", BuildIdLowPlaceholder, "ULL")
+            : "0";
+        return module.Target is { NativeInt128: false }
+            ? string.Format(
+                allocator, $"static const cd_u128 cd_build_id = {{ {low}, {high} }};\n")
+            : string.Format(
+                allocator,
+                $"static const cd_u128 cd_build_id = ((cd_u128){high} << 64) | {low};\n");
+    }
+
+    private static bool UsesInt128(ref Module module) =>
+        HasType(ref module, TypeKind.I128) || HasType(ref module, TypeKind.U128);
+
+    private static bool UsesLinkageMarkers(ref Module module)
+    {
+        foreach (FunctionDecl f in module.Functions.AsSpan())
+        {
+            if (!f.Section.IsNone() || (f.Linkage == LinkageKind.Export && f.ExportWeak))
+            {
+                return true;
+            }
+        }
+
+        foreach (GlobalDecl g in module.Globals.AsSpan())
+        {
+            if (!g.Section.IsNone() || (g.Linkage == LinkageKind.Export && g.ExportWeak))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static string GlobalText(
+        ref Module module,
+        ref CNames names,
+        ref CEmitState state,
+        GlobalId id,
+        bool exportMarker)
+    {
+        IAllocator allocator = module.Allocator;
+        GlobalDecl global = module.Globals[id.Index];
+        string type = CTypes.Spell(ref module, ref names, global.Type);
+        string name = names.Global(id);
+        if (global.Linkage == LinkageKind.Extern && !global.Mutable
+            && global.Origin.Kind == OriginKind.CHeader)
+        {
+            return "";
+        }
+
+        if (global.Linkage == LinkageKind.Extern)
+        {
+            return string.Format(allocator, $"extern {type} {name};\n");
+        }
+
+        var text = new StringBuilder(allocator);
+        if (exportMarker && global.Linkage == LinkageKind.Export)
+        {
+            text.Append("CD_EXPORT ");
+        }
+
+        if (global.Linkage == LinkageKind.Export && global.ExportWeak)
+        {
+            text.Append("CD_WEAK ");
+        }
+
+        if (!global.Section.IsNone())
+        {
+            string macro = global.Mutable ? "CD_SECTION_DATA(" : "CD_SECTION_RODATA(";
+            string section = CConstants.Quote(allocator, module.Text(global.Section));
+            text.Append($"{macro}{section}) ");
+        }
+
+        if (global.Linkage == LinkageKind.Internal)
+        {
+            text.Append("static ");
+        }
+
+        if (global.ThreadLocal)
+        {
+            text.Append("_Thread_local ");
+        }
+
+        if (global.Alignment > 0
+            && global.Alignment > CLayout.AlignmentOf(ref module, global.Type))
+        {
+            text.Append($"_Alignas({global.Alignment}) ");
+        }
+
+        text.Append($"{type} {name}");
+        if (!global.Initializer.IsNone())
+        {
+            string initializer = CConstants.Slot(
+                ref module, ref names, ref state, global.Initializer, global.Type);
+            text.Append(" = ");
+            text.Append(initializer);
+        }
+
+        text.Append(";\n");
+        return text.AsString();
+    }
+}

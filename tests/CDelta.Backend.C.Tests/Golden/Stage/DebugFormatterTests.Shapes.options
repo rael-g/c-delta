@@ -1,0 +1,6 @@
+--line-directives
+--link-libc
+--frame-capture
+--debug-symbols
+--package
+shapes
