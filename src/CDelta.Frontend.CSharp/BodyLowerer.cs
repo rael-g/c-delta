@@ -1560,9 +1560,17 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
 
         if (TypeMapper.IsNullable(target) && !TypeMapper.IsNullable(source))
         {
-            return Emit(frontend.Types.Map(target, location), _f.OptionalSome(operand), SpanOf(conversion));
+            ITypeSymbol payload = ((INamedTypeSymbol)target).TypeArguments[0];
+            OperandId value = ConvertValue(operand, source, payload, conversion);
+            return Emit(frontend.Types.Map(target, location), _f.OptionalSome(value), SpanOf(conversion));
         }
 
+        return ConvertValue(operand, source, target, conversion);
+    }
+
+    private OperandId ConvertValue(OperandId operand, ITypeSymbol source, ITypeSymbol target, IConversionOperation conversion)
+    {
+        Location location = conversion.Syntax.GetLocation();
         TypeId targetType = frontend.Types.Map(target, location);
         TypeId sourceType = frontend.Types.Map(source, location);
         if (sourceType == targetType)
