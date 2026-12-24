@@ -4,6 +4,7 @@ const childProcess = require("child_process");
 const fs = require("fs");
 const vscode = require("vscode");
 const { frame, reader } = require("./channel");
+const { exitMessage } = require("./failure");
 
 const sdkName = "CDelta.Sdk";
 const projectPattern = "**/*.csproj";
@@ -26,6 +27,7 @@ const typingMoreTriggers = [";", "\n"];
 const quickFixKind = "quickfix";
 const logMessageMethod = "window/logMessage";
 const devkitId = "cdelta.cdelta-devkit";
+const showOutput = "Show output";
 const startDebuggingCommand = "cdelta.startDebugging";
 const lensCommands = ["cdelta.run", "cdelta.test"];
 const debugLensCommands = ["cdelta.debug", "cdelta.debugTest"];
@@ -100,16 +102,28 @@ function start(context) {
       diagnostics.set(vscode.Uri.parse(message.params.uri), message.params.diagnostics.map(translated));
     }
   }));
-  started.stderr.on("data", (chunk) => output.append(chunk.toString()));
+  let errors = "";
+  started.stderr.on("data", (chunk) => {
+    errors += chunk.toString();
+    output.append(chunk.toString());
+  });
   started.on("error", (error) => {
     running = false;
     settleAll();
     vscode.window.showErrorMessage(`cdc lsp did not start: ${error.message}. Set cdelta.cdcPath.`);
   });
-  started.on("exit", (code) => {
+  started.on("exit", (code, signal) => {
+    const unexpected = running;
     running = false;
     settleAll();
     output.appendLine(`cdc lsp exited with code ${code}`);
+    if (unexpected) {
+      vscode.window.showErrorMessage(exitMessage(code, signal, errors), showOutput).then((chosen) => {
+        if (chosen === showOutput) {
+          output.show();
+        }
+      });
+    }
   });
 
   context.subscriptions.push(
