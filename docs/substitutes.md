@@ -64,7 +64,7 @@ calls and counts all of them, and takes a number from one counter shared by ever
 | Member | Answer |
 |---|---|
 | `Returns(R value)` | `value` on every call |
-| `ReturnsSequence(ReadOnlySpan<R> values)` | the values in order, then the last again; the span must outlive the substitute's use |
+| `ReturnsSequence(ReadOnlySpan<R> values)` | the values in order, then the last again; the span must outlive the substitute's use; absent when `R` is a pointer or a function pointer, which no span holds in C#, and `Does` gives such values in turn |
 | `Does(<Slot>Handler handler)` | what `handler` returns; `delegate R <Slot>Handler(ref <Slot>Call call)` may set the `ref` and `out` fields |
 | `With(<Slot>Matcher matcher)` | the same three members, for the calls `delegate bool <Slot>Matcher(in <Slot>Call call)` accepts |
 
