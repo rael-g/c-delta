@@ -380,7 +380,10 @@ whose stage answers its provider from the exchange the C# pipeline recorded (D34
   C.
 - `GeneralAllocator` and `Heap.General()`, single-threaded, used by the compiler ported to CΔ
   ([std.md](std.md#general-allocator)) (D295), with a benchmark in the repository that compares it
-  to `Heap.C()` on glibc, musl and Windows, in time and in memory held.
+  to `Heap.C()` on glibc, musl and Windows, in time and in memory held. Then the allocators shared
+  between threads: `Heap.General()` with a heap per thread, `DebugAllocator`, the arenas and
+  `FixedBufferAllocator`, after `Interlocked` and `Volatile`, with the benchmark run on several
+  threads (D350).
 - Every defect or friction of the language, the std or the design met while porting is recorded as a
   finding of [quality-review.md](quality-review.md#findings-while-working), for M11.
 - While a component exists in both languages, both run in CI and must give identical output on
@@ -646,8 +649,7 @@ Not scheduled; each starts when a real program needs it, with its gaps reviewed 
   `async` and `await` as the iterator transform, where an async frame is a struct of known size
   that never moves once started, so recursive async is an error and starting a task takes an
   allocator. `CD2010`, a `Task` held by a `using`, comes with the structured `Task<T>`.
-  The first step also gives `GeneralAllocator` a heap per thread and the free from another thread
-  (D295).
+  `Heap.General()` already has its heap per thread (D350).
 - **The projection monorepo** (D164, D190): a community repository of the projections
   `CDelta.Native.<library>` of [projections-parity.md](projections-parity.md), each a
   `SourceReference` recipe and an annotation manifest, or a manifest alone for a library of the

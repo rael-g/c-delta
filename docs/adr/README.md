@@ -284,3 +284,4 @@
 * [347. Tables chosen at run time and contexts kept past the call](0347-tables-chosen-at-run-time-and-contexts-kept-past-the-call.md)
 * [348. What the comptime port reads](0348-what-the-comptime-port-reads.md)
 * [349. The SHA-2 of Std.Crypto](0349-the-sha-2-of-std-crypto.md)
+* [350. Allocators shared between threads](0350-allocators-shared-between-threads.md)

@@ -8,6 +8,8 @@ Accepted
 
 Amended by [333. Allocator benchmark](0333-allocator-benchmark.md)
 
+Amended by [350. Allocators shared between threads](0350-allocators-shared-between-threads.md)
+
 ## Context
 
 `Heap.C()` is a different allocator on each OS: glibc's fragments under threads and keeps memory it

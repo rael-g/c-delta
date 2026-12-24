@@ -296,7 +296,18 @@ public struct DebugAllocator : IAllocator, IDisposable
 
 `PageAllocator` and `CAllocator` hold no state, so each value of them is the same allocator, and
 `Heap.C()` and `Heap.Page()` are interface values over one static instance of each, valid for the
-whole program. `Heap.Arena(backing)` is an arena whose state lives at the start of the first block
+whole program and safe to share between threads, as C's allocator and the OS are.
+
+An arena (`ArenaAllocator`, `Heap.Arena`, `VirtualArenaAllocator`) and a `FixedBufferAllocator`
+may be shared between threads for `Alloc`, `Resize` and `Free`: the top of the current block moves
+by an atomic compare and swap, so a `Resize` or `Free` of the last block succeeds only while no
+other thread has allocated after it, and taking a new block or committing more pages happens under
+a lock of the allocator's own. `Reset` and `Dispose` while another thread uses the allocator are
+illegal behavior. Threads that share one contend on its top, so work that allocates on many
+threads at once, as the jobs of a frame do, keeps one per thread or per worker and resets each
+when the work ends (D350).
+
+`Heap.Arena(backing)` is an arena whose state lives at the start of the first block
 it takes from `backing`, so the `IArena` it returns points to memory that never moves and needs no
 variable to anchor it: `using IArena memory = Heap.Arena(Heap.C());` is a whole arena, and `memory`
 is passed wherever an `IAllocator` is asked for. Its `Dispose` gives every block, the first
@@ -1209,10 +1220,15 @@ is how it runs on a freestanding target.
 - All state is in the `GeneralAllocator` value, its heap: one queue of pages per class and a table
   from small sizes to a page with free blocks. Each page and segment names the heap that owns it.
 
-It is single-threaded until [Concurrency](roadmap.md#later): sharing one between threads is illegal
-behavior. With Concurrency each thread gets a heap of its own, `remote` becomes the list another
-thread pushes onto atomically, and a segment whose thread ended is taken over by the next heap
-that needs one; the layout above does not change. `Dispose` returns every segment to its source.
+A `GeneralAllocator` value is one heap, and sharing it between threads is illegal behavior.
+`Heap.General()` is shared by every thread, also by threads the program did not start, such as
+those of a host that calls a CΔ library: a thread gets a heap of its own at its first `Alloc`,
+held in a `[ThreadStatic]` slot; a `Free` from another thread pushes the block onto the page's
+`remote` list by an atomic operation, which the owning heap moves to `free` on its slow path; and
+when a thread ends, through the OS's callback at thread exit, its heap's segments are abandoned and
+taken over by the next heap that needs one, their `remote` lists included. Without libc there is
+no thread-local storage and `Heap.General()` is one heap. The layout above does not change (D350).
+`Dispose` returns every segment to its source.
 
 ### Debug allocator
 
@@ -1275,7 +1291,9 @@ the format of a panic's stack ([compiler/backend-c.md](compiler/backend-c.md#out
 | `access past the end of a block`, `write before the start of a block`, `write past the end of a block` | `allocated at`, then the panic's own |
 | `leak: <size> bytes` | `allocated at` |
 
-The allocator holds no state outside its fields, and is not safe to share between threads.
+The allocator holds no state outside its fields. Each of its operations holds a lock of its own, so
+one `DebugAllocator`, `Testing.Allocator()` included, may be shared between threads, and its counts
+and leak check cover every thread that used it (D350).
 
 ### Virtual arena
 
