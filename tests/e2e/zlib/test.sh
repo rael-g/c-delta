@@ -2,6 +2,7 @@ set -euo pipefail
 
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
+rm -rf obj bin
 
 $CDC build zlib.csproj -o "$work/zlib"
 set +e
