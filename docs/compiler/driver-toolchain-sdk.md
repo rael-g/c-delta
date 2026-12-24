@@ -563,6 +563,17 @@ evaluation of the properties and items of
 `obj/cdelta/evaluation.json` and passes it as `--evaluation`, so `cdc` reads that instead of the
 project file and the command line carries only it, the project file and the options the target sets.
 
+#### The evaluation
+
+`evaluation.json` is an object with `format`, `1`; `project`, the full path of the project file;
+`properties`, an object from each property of
+[../language/modules-build.md](../language/modules-build.md#the-project-file) that has a value to
+that value as a string; and `items`, an object from each item type of that document to an array of
+its items in order, each an object with `include`, the full path or the value, and `metadata`, an
+object of the metadata it documents. Nothing else is written, so the file changes only when what
+`cdc` reads changes. `cdc` builds the same value when it reads a project file itself, and passes it
+to `cdelta-roslyn`.
+
 ### Package format
 
 A CΔ NuGet package has the NuGet package type `CDelta`, so feeds can filter CΔ packages and a
@@ -592,8 +603,19 @@ project file stays the one description of its references. Through MSBuild, the c
 reads the `CDeltaPackage` items of MSBuild's evaluation, matches each to its `PackageReference` by
 package id through `project.assets.json`, which gives its `Linkage`, and evaluates the project file
 as for a `ProjectReference`. Building alone, `cdc fetch` resolves the `PackageReference` items
-itself, from the feeds of `nuget.config` by NuGet's version rules, downloads each package into its
-cache and reads its `cdelta/` directory directly, with no `.props` and no `project.assets.json`. In
+itself and reads each package's `cdelta/` directory directly, with no `.props` and no
+`project.assets.json`, over a subset of NuGet:
+
+- The feeds are the `packageSources` of the `nuget.config` files NuGet finds, with `clear`; a feed
+  is a v3 service index whose package base address it downloads from. Credentials, package source
+  mapping and v2 feeds are not read; a project that needs them builds through MSBuild.
+- A version is exact, `[1.2.3]`, or a minimum, `1.2.3`, which takes the lowest version the feeds
+  have at or above it, as NuGet does; any other range and floating versions are `CD0001`.
+- Dependencies resolve transitively; a package reached twice takes the version of the reference
+  nearest the project, and between references at one depth the highest minimum, as NuGet does. The
+  result depends only on the feeds' contents, so there is no lock file.
+- Packages go to NuGet's global packages folder, `NUGET_PACKAGES` or `~/.nuget/packages`, in its
+  layout, so `cdc` and `dotnet restore` share one cache. In
 both cases the IDE binds against the reference assembly, and `cdc` compiles the sources, so
 whole-program compilation holds across packages.
 
@@ -631,15 +653,24 @@ chooses.
 
 ## Distribution
 
-- An archive of `cdc` per host OS and architecture, with an install script: the native `cdc`, the
-  library `cdelta-roslyn` ([frontend-csharp.md](frontend-csharp.md)), the corelib, and the std
-  sources and reference assembly. It runs without .NET installed (D245).
-- `CDelta.Sdk` on NuGet contains the same files, for `dotnet build` and the IDE.
+- An archive of `cdc` per host, `cdc-<version>-<host triple>.tar.xz`, or `.zip` on Windows: `bin/`
+  holds the native `cdc` and the self-contained `cdelta-editor`; `lib/` holds the library
+  `cdelta-roslyn` ([frontend-csharp.md](frontend-csharp.md)), the pinned libclang, the corelib, and
+  the std sources and reference assembly. It is unpacked anywhere and `bin/` put on `PATH`; there
+  is no install script. It runs without .NET installed (D245).
+- `CDelta.Sdk` on NuGet contains the same files for each host, under `tools/<host triple>/`, for
+  `dotnet build` and the IDE.
+- A project with targets of its own builds through MSBuild, which reads it and passes
+  `--evaluation`; `cdc` reading a project alone takes the properties and items of
+  [../language/modules-build.md](../language/modules-build.md#the-project-file), and a project
+  that imports a target or a property file is `CD0001` with a note that it builds through
+  `dotnet build`.
 - None contains a C toolchain; `cdc toolchain` explains what is missing and `cdc toolchain
   install` adds a toolchain pack.
 
 Until M10 `cdc` is a .NET program, framework-dependent on the .NET that runs MSBuild, and the .NET
-tool `CDelta.Cli` installs it for command-line use.
+tool `CDelta.Cli` installs it for command-line use. The release that ends M10 deprecates that tool
+on NuGet in favor of the archives, and no later release publishes it.
 
 ### Bootstrap
 
@@ -658,8 +689,15 @@ is why building from source needs it while running `cdc` does not.
   generates.
 - From a checkout, `eng/bootstrap.sh` fetches the bootstrap C of the previous release, which the
   source compiles with ([../roadmap.md](../roadmap.md#m10-self-hosting)), builds `cdelta-roslyn`
-  with the .NET SDK and `cdc` with the C compiler of the host, and then builds the checkout with it.
-  It installs nothing: a missing .NET SDK or C compiler is reported with the package to install.
+  with the .NET SDK, takes libclang from the pinned runtime package of NuGet, and builds `cdc` with
+  the C compiler of the host, and then builds the checkout with it. It installs nothing: a missing
+  .NET SDK or C compiler is reported with the package to install.
+- The first native release has no previous bootstrap C: its `cdc` is built by the C# `cdc` of the
+  same commit, which is the reference the acceptance of M10 compares against once.
+- The release workflow runs on Linux x86_64, Windows x86_64 and macOS aarch64, each building and
+  testing the archive of its host, since NativeAOT publishes only for the OS it runs on; the
+  bootstrap C is generated on Linux for every tier 1 target. The CI job `bootstrap` builds `cdc`
+  from that C with `gcc` and compares the C it regenerates.
 
 ## IDE
 

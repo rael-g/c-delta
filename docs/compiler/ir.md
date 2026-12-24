@@ -825,6 +825,16 @@ The external formats are the plugin protocol of [../kabic-migration.md](../kabic
 and the binary format of M10. The text format of this document gains a `format <n>`
 line in its header when it becomes one of them.
 
+### Binary format
+
+A message starts with the four bytes `CDIR` and a format version, then holds the tables of the
+[in-memory representation](#in-memory-representation) in their order, each a count followed by its
+records. Integers are little-endian of the width of the field, a count or a length is 32 bits, and
+a string or a byte array is its length followed by its bytes. A message of the C API of
+[frontend-csharp.md](frontend-csharp.md) adds its kind and arguments after the version, and the
+tables it carries are only those its kind needs: a lowered body is its function id followed by the
+tables of a `Body`. The version changes with any change of a record, and `cdc` reads only its own.
+
 ## In-memory representation
 
 The IR is a portable project (D118), so the model is tables of structs and integer ids, never a

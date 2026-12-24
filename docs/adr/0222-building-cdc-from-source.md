@@ -6,6 +6,8 @@ Date: 2026-12-04
 
 Accepted
 
+Amended by [345. The C API, evaluation, fetch, archives and bootstrap of M10](0345-the-c-api-evaluation-fetch-archives-and-bootstrap-of-m10.md)
+
 ## Context
 
 Self-hosting makes `cdelta-core` need a compiler of CΔ to build, and someone who rebuilds their

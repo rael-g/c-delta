@@ -389,8 +389,9 @@ compared with its C# version on the C it writes (D334 to D337).
 
 Accepted when: every portable project is CΔ; the compiler built by itself produces C identical to
 the compiler built by the previous release on the whole conformance suite; a compiler built from the
-bootstrap C with `gcc` regenerates that C byte for byte; the only C# left is `Frontend.CSharp` and
-`Frontend.CSharp.Rules`, inside `cdelta-roslyn`; on a machine with no .NET installed, the archive of
+bootstrap C with `gcc` regenerates that C byte for byte; the only C# left is inside the two
+NativeAOT programs: `Frontend.CSharp`, `Frontend.CSharp.Rules`, the corelib's reference build and
+their Roslyn glue in `cdelta-roslyn`, and `CDelta.Editor` with its protocol in `cdelta-editor`; on a machine with no .NET installed, the archive of
 `cdc` builds, tests and runs a sample project with a package reference, and `cdc lsp` serves it.
 
 ## M11: Consolidation

@@ -279,3 +279,4 @@
 * [342. Edges of the C# and Zig projections](0342-edges-of-the-c-and-zig-projections.md)
 * [343. The std against its references](0343-the-std-against-its-references.md)
 * [344. Std modules, registry and libclang of the port](0344-std-modules-registry-and-libclang-of-the-port.md)
+* [345. The C API, evaluation, fetch, archives and bootstrap of M10](0345-the-c-api-evaluation-fetch-archives-and-bootstrap-of-m10.md)
