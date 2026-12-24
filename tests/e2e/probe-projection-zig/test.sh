@@ -50,6 +50,11 @@ HEADER
 $CDC "${arguments[@]}"
 grep -qx "skip ex_system_value: layout" "$generated/Extra.zig.refusals"
 
+echo 'void ex_poll(void* user, void (*ready)(void* user));' >> "$project/native/extra.h"
+echo 'ex_poll.user ann.context(callback: ready, index: 0, scope: call)' >> "$project/probe.ann"
+$CDC "${arguments[@]}"
+grep -q 'pub fn poll(context: anytype, comptime ready: fn (@TypeOf(context)) void) void' "$generated/extra.zig"
+
 sed -i 's|, Project = "Probe"||' "$project/Program.csz"
 sed -i '/Include="Probe\./d' "$project/projection-probe.csproj"
 $CDC "${arguments[@]}"
