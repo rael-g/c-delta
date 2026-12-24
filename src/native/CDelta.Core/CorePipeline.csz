@@ -1,0 +1,46 @@
+using CDelta.Diagnostics;
+using CDelta.Ir;
+using Std;
+
+namespace CDelta.Core;
+
+public static class CorePipeline
+{
+    public static bool Run(
+        ref Module instantiated, CoreOptions options, ref DiagnosticBag diagnostics)
+    {
+        TestReferencePass.Run(
+            ref instantiated, options.TestPackageDirectories, ref diagnostics);
+        DllImportPass.Run(ref instantiated, ref diagnostics);
+        InterruptPass.Run(ref instantiated, options.Target.Triple, ref diagnostics);
+        SectionPass.Run(ref instantiated, options.Target.Triple, ref diagnostics);
+        if (options.DeniesAllocationPanics)
+        {
+            AllocationPanicPass.Run(ref instantiated, ref diagnostics);
+        }
+
+        if (diagnostics.HasError())
+        {
+            return false;
+        }
+
+        ErrorCodesPass.Run(ref instantiated, ref diagnostics);
+        if (options.IsTest)
+        {
+            TestEntryPointPass.Run(ref instantiated);
+        }
+        else
+        {
+            EntryPointPass.Run(ref instantiated);
+        }
+
+        SafetyPass.Run(ref instantiated, options, ref diagnostics);
+        DiagnosticBag verification = IrVerifier.Verify(ref instantiated, ModuleStage.Final);
+        foreach (Diagnostic item in verification.Items.AsSpan())
+        {
+            diagnostics.Add(item);
+        }
+
+        return !diagnostics.HasError();
+    }
+}

@@ -4,11 +4,29 @@ public static class DiagnosticRegistry
 {
     public static string Message(DiagnosticCode code) => code switch
     {
+        DiagnosticCode.CD0014 => "a `Test` reference is used by code outside tests",
+        DiagnosticCode.CD2008 => "a reference or pointer cannot be taken to a field that is not aligned",
+        DiagnosticCode.CD2011 => "this reaches a method that panics when memory runs out, and `AllocationPanics` "
+            + "is `Deny`; call its `Try` twin, or reserve with `TryEnsureCapacity` and use "
+            + "`AddWithinCapacity`",
+        DiagnosticCode.CD2012 => "`Unsafe.BitCast` needs two types of the same size",
+        DiagnosticCode.CD3010 => "the program has more than 65535 error names",
+        DiagnosticCode.CD6010 => "two `[DllImport]` declarations of one C function have different signatures",
+        DiagnosticCode.CD6013 => "this interrupt handler is not supported on the target",
+        DiagnosticCode.CD6016 => "this section is not valid on the target",
         DiagnosticCode.CD9002 => "internal IR verification failure",
     };
 
     public static string Name(DiagnosticCode code) => code switch
     {
+        DiagnosticCode.CD0014 => "CD0014",
+        DiagnosticCode.CD2008 => "CD2008",
+        DiagnosticCode.CD2011 => "CD2011",
+        DiagnosticCode.CD2012 => "CD2012",
+        DiagnosticCode.CD3010 => "CD3010",
+        DiagnosticCode.CD6010 => "CD6010",
+        DiagnosticCode.CD6013 => "CD6013",
+        DiagnosticCode.CD6016 => "CD6016",
         DiagnosticCode.CD9002 => "CD9002",
     };
 }

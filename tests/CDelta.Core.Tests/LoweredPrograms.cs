@@ -113,4 +113,60 @@ internal static class LoweredPrograms
         builder.SetBody(main, body);
         return module;
     }
+
+    public static Module Tests()
+    {
+        const int PlainTests = 11;
+        var module = new Module("Suite");
+        var builder = new ModuleBuilder(module);
+        SourceId source = builder.AddSource("$ROOT/Suite.cs", "Suite.cs");
+        var span = new SourceSpan(source, 7, 5);
+        var origin = Origin.FromSource(module.Intern("csharp"));
+        TypeId nothing = builder.Primitive(TypeKind.Void);
+        TypeId i32 = builder.Primitive(TypeKind.I32);
+        TypeId errors = builder.ErrorSetOf(["Zeta", "Alpha"]);
+        TypeId result = builder.ResultOf(nothing, errors);
+
+        void Declare(string name, TypeId returns, string attribute, Action<FunctionBuilder> body)
+        {
+            FunctionId id = builder.DeclareFunction(
+                "Suite." + name,
+                "Suite." + name,
+                span,
+                origin,
+                [],
+                false,
+                returns,
+                CallConv.Default,
+                LinkageKind.Internal,
+                null,
+                [attribute]);
+            var declared = new Body();
+            var f = new FunctionBuilder(module, declared);
+            f.SetBlock(f.NewBlock());
+            body(f);
+            builder.SetBody(id, declared);
+        }
+
+        Declare("Begin", nothing, "cdelta.TestSetUp", f => f.Return(OperandId.None, span));
+        Declare("End", i32, "cdelta.TestTearDown", f => f.Return(f.Const(builder.IntConstant(i32, 0)), span));
+        for (int i = PlainTests; i > 0; i--)
+        {
+            Declare("Plain" + i, nothing, "cdelta.Test", f => f.Return(OperandId.None, span));
+        }
+
+        Declare("Fails", result, "cdelta.Test", f =>
+        {
+            LocalId value = f.NewLocal(null, result, LocalKind.Temp, span);
+            f.Assign(f.LocalPlace(value), f.ResultErr(result, f.Const(builder.ErrorConstant(errors, "Zeta"))), span);
+            f.Return(f.Copy(f.LocalPlace(value)), span);
+        });
+        Declare("Panics", nothing, "cdelta.Test", f => f.Return(OperandId.None, span));
+        FunctionId panics = module.FunctionsByKey["Suite.Panics"];
+        module.Functions[panics.Index] = module.Functions[panics.Index] with
+        {
+            Attributes = builder.AppendAttribute(module.Functions[panics.Index].Attributes, "cdelta.TestPanics", [("text", builder.TextConstant("boom"))]),
+        };
+        return module;
+    }
 }

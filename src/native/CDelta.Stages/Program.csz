@@ -10,7 +10,8 @@ static class Program
 {
     private const string PrintIr = "print-ir";
     private const string Usage = "usage: cdelta-stages print-ir <file>\n"
-        + "       cdelta-stages emit-c <file> <output-stem> [options]";
+        + "       cdelta-stages emit-c <file> <output-stem> [options]\n"
+        + "       cdelta-stages finalize-ir <file> --target <triple> [options]";
     private const int UsageFailure = 2;
 
     static int Main()
@@ -18,7 +19,9 @@ static class Program
         ReadOnlySpan<string> arguments = Process.Args();
         bool printing = arguments.Length == 3 && arguments[1] == PrintIr;
         bool emitting = arguments.Length >= EmitC.Operands && arguments[1] == EmitC.Name;
-        if (!printing && !emitting)
+        bool finalizing = arguments.Length >= FinalizeIr.Operands
+            && arguments[1] == FinalizeIr.Name;
+        if (!printing && !emitting && !finalizing)
         {
             Report(Usage);
             return UsageFailure;
@@ -30,7 +33,7 @@ static class Program
             return PrintFile(arena, arguments[2]);
         }
 
-        return EmitC.Run(arena, arguments);
+        return emitting ? EmitC.Run(arena, arguments) : FinalizeIr.Run(arena, arguments);
     }
 
     private static int PrintFile(IAllocator allocator, string path)
@@ -69,14 +72,18 @@ static class Program
     private static bool Verifies(IAllocator allocator, ref Module module)
     {
         DiagnosticBag bag = IrVerifier.Verify(ref module, ModuleStage.Final);
+        Report(allocator, bag);
+        return !bag.HasError();
+    }
+
+    public static void Report(IAllocator allocator, DiagnosticBag bag)
+    {
         foreach (Diagnostic diagnostic in bag.Items.AsSpan())
         {
             var line = new StringBuilder(allocator);
             DiagnosticFormatter.Format(diagnostic, allocator, ref line);
             Report(line.AsString());
         }
-
-        return !bag.HasError();
     }
 
     public static void Report(string message)

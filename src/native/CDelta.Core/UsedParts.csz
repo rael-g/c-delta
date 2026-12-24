@@ -1,0 +1,90 @@
+using CDelta.Ir;
+using Std;
+using System.Collections.Generic;
+
+namespace CDelta.Core;
+
+internal struct UsedParts
+{
+    public Dictionary<int, SourceSpan> Rvalues;
+    public HashSet<int> Operands;
+    public HashSet<int> Places;
+
+    public UsedParts(IAllocator allocator, ref Body body)
+    {
+        Rvalues = new Dictionary<int, SourceSpan>(allocator);
+        Operands = new HashSet<int>(allocator);
+        Places = new HashSet<int>(allocator);
+        for (int b = 0; b < body.Blocks.Count(); b++)
+        {
+            Block block = body.Blocks[b];
+            foreach (StatementId id in block.Statements.AsSpan())
+            {
+                Statement statement = body.Statements[id.Index];
+                Place(ref body, statement.Place);
+                Operand(ref body, statement.Operand);
+                if (!statement.Rvalue.IsNone())
+                {
+                    Rvalue(ref body, statement.Rvalue, statement.Span);
+                }
+            }
+
+            if (block.Terminator is { } terminator)
+            {
+                Operand(ref body, terminator.Operand);
+            }
+        }
+    }
+
+    private void Rvalue(ref Body body, RvalueId id, SourceSpan span)
+    {
+        Rvalues.GetValueRefOrAddDefault(id.Index, out _) = span;
+        Rvalue rvalue = body.Rvalues[id.Index];
+        Operand(ref body, rvalue.A);
+        Operand(ref body, rvalue.B);
+        Place(ref body, rvalue.Place);
+        for (int i = 0; i < rvalue.Args.Count; i++)
+        {
+            Operand(ref body, body.Args[rvalue.Args.Start + i]);
+        }
+
+        if (rvalue.Kind == RvalueKind.Call && rvalue.Callee is CalleeKind.Indirect
+            or CalleeKind.Closure or CalleeKind.Dyn or CalleeKind.Union)
+        {
+            Operand(ref body, new OperandId(rvalue.CalleeId));
+        }
+    }
+
+    private void Operand(ref Body body, OperandId id)
+    {
+        if (id.IsNone() || !Operands.Add(id.Index))
+        {
+            return;
+        }
+
+        Operand operand = body.Operands[id.Index];
+        if (operand.Kind == OperandKind.Copy)
+        {
+            Place(ref body, new PlaceId(operand.A));
+        }
+    }
+
+    private void Place(ref Body body, PlaceId id)
+    {
+        if (id.IsNone())
+        {
+            return;
+        }
+
+        _ = Places.Add(id.Index);
+        Place place = body.Places[id.Index];
+        for (int i = 0; i < place.Projections.Count; i++)
+        {
+            Projection projection = body.Projections[place.Projections.Start + i];
+            if (projection.Kind == ProjectionKind.Index)
+            {
+                Operand(ref body, new OperandId(projection.Value));
+            }
+        }
+    }
+}

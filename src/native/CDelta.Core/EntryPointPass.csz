@@ -1,0 +1,333 @@
+using CDelta.Ir;
+using Std;
+
+namespace CDelta.Core;
+
+using TypeKind = CDelta.Ir.TypeKind;
+
+public static class EntryPointPass
+{
+    internal const string MainKey = "synthetic:main";
+    internal const string MainName = "main";
+    private const string ArgumentCountKey = "synthetic:argc";
+    private const string ArgumentValuesKey = "synthetic:argv";
+    private const string ArgumentStringsKey = "synthetic:args";
+    private const int FailureExitCode = 1;
+
+    public static void Run(ref Module module)
+    {
+        if (!(Entry(ref module) is { } entry))
+        {
+            return;
+        }
+
+        TypeId cInt = module.Primitive(TypeKind.CInt);
+        TypeId cChar = module.Primitive(TypeKind.CChar);
+        TypeId argvType = module.Pointer(
+            module.Pointer(cChar, TypeFlags.Nullable | TypeFlags.Many),
+            TypeFlags.Nullable | TypeFlags.Many);
+        Span<ParamDecl> parameters =
+        [
+            new ParamDecl(module.Intern("argc"), cInt, ParamMode.Value),
+            new ParamDecl(module.Intern("argv"), argvType, ParamMode.Value),
+        ];
+        FunctionId main = module.DeclareFunction(
+            MainKey,
+            MainName,
+            SourceSpan.None,
+            Origin.Synthetic,
+            parameters,
+            false,
+            cInt,
+            CallConv.Default,
+            LinkageKind.Export,
+            MainName,
+            default);
+
+        var f = new FunctionBuilder(new Body(module.Allocator));
+        _ = f.NewLocal(ref module, "argc", cInt, LocalKind.Param, SourceSpan.None);
+        _ = f.NewLocal(ref module, "argv", argvType, LocalKind.Param, SourceSpan.None);
+        f.SetBlock(f.NewBlock());
+
+        StoreArguments(ref module, ref f);
+        StoreArgumentStrings(ref module, ref f, argvType);
+        TypeId result = module.Functions[entry.Index].Return;
+        RvalueId call = f.CallDirect(ref module, entry, default);
+        OperandId exitCode;
+        if (module.Types[result.Index].Kind == TypeKind.Void)
+        {
+            f.CallStatement(call, SourceSpan.None);
+            exitCode = f.Const(module.IntConstant(cInt, 0));
+        }
+        else
+        {
+            LocalId value = Temp(ref module, ref f, result);
+            f.Assign(f.LocalPlace(value), call, SourceSpan.None);
+            LocalId converted = Temp(ref module, ref f, cInt);
+            if (module.Types[result.Index].Kind == TypeKind.Result)
+            {
+                EmitResultExit(ref module, ref f, value, converted, cInt);
+            }
+            else
+            {
+                OperandId returned = f.Copy(f.LocalPlace(value));
+                f.Assign(
+                    f.LocalPlace(converted),
+                    f.Cast(CastKind.IntInt, ArithMode.Wrap, returned, cInt),
+                    SourceSpan.None);
+            }
+
+            exitCode = f.Copy(f.LocalPlace(converted));
+        }
+
+        f.Return(exitCode, SourceSpan.None);
+        module.SetBody(main, f.Body);
+    }
+
+    private static FunctionId? Entry(ref Module module)
+    {
+        for (int i = 0; i < module.Functions.Count(); i++)
+        {
+            if (RootsPass.HasAttribute(
+                ref module, module.Functions[i], RootsPass.EntryPointAttribute))
+            {
+                return new FunctionId(i);
+            }
+        }
+
+        return null;
+    }
+
+    private static LocalId Temp(ref Module module, ref FunctionBuilder f, TypeId type) =>
+        f.NewLocal(ref module, null, type, LocalKind.Temp, SourceSpan.None);
+
+    private static void EmitResultExit(
+        ref Module module,
+        ref FunctionBuilder f,
+        LocalId value,
+        LocalId exitCode,
+        TypeId cInt)
+    {
+        TypeId resultType = f.Body.Locals[value.Index].Type;
+        var payload = new TypeId(module.Types[resultType.Index].A);
+        TypeId boolean = module.Primitive(TypeKind.Bool);
+        LocalId succeeded = Temp(ref module, ref f, boolean);
+        f.Assign(
+            f.LocalPlace(succeeded), f.HasPayload(f.LocalPlace(value)), SourceSpan.None);
+        BlockId ok = f.NewBlock();
+        BlockId failed = f.NewBlock();
+        BlockId done = f.NewBlock();
+        f.Branch(f.Copy(f.LocalPlace(succeeded)), ok, failed, SourceSpan.None);
+        f.SetBlock(ok);
+        if (module.Types[payload.Index].Kind == TypeKind.Void)
+        {
+            f.Assign(
+                f.LocalPlace(exitCode),
+                f.Use(f.Const(module.IntConstant(cInt, 0))),
+                SourceSpan.None);
+        }
+        else
+        {
+            OperandId payloadValue =
+                f.Copy(f.Project(f.LocalPlace(value), ProjectionKind.Payload, 0));
+            f.Assign(
+                f.LocalPlace(exitCode),
+                f.Cast(CastKind.IntInt, ArithMode.Wrap, payloadValue, cInt),
+                SourceSpan.None);
+        }
+
+        f.Goto(done, SourceSpan.None);
+        f.SetBlock(failed);
+        EmitReport(ref module, ref f, value, resultType);
+        f.Assign(
+            f.LocalPlace(exitCode),
+            f.Use(f.Const(module.IntConstant(cInt, FailureExitCode))),
+            SourceSpan.None);
+        f.Goto(done, SourceSpan.None);
+        f.SetBlock(done);
+    }
+
+    internal static void EmitReport(
+        ref Module module, ref FunctionBuilder f, LocalId value, TypeId resultType)
+    {
+        TypeId u16 = module.Primitive(TypeKind.U16);
+        TypeId text = module.SliceOf(module.Primitive(TypeKind.U8), true);
+        LocalId error = Temp(ref module, ref f, new TypeId(module.Types[resultType.Index].B));
+        f.Assign(f.LocalPlace(error), f.Err(f.LocalPlace(value)), SourceSpan.None);
+        LocalId code = Temp(ref module, ref f, u16);
+        f.Assign(
+            f.LocalPlace(code), f.Errcode(f.Copy(f.LocalPlace(error))), SourceSpan.None);
+        LocalId name = Temp(ref module, ref f, text);
+        PlaceId table = f.GlobalPlace(
+            ref module, module.GlobalsByKey[ErrorCodesPass.NameTableKey]);
+        PlaceId entry = f.Project(
+            table, ProjectionKind.Index, f.Copy(f.LocalPlace(code)).Index);
+        f.Assign(f.LocalPlace(name), f.Use(f.Copy(entry)), SourceSpan.None);
+        Span<OperandId> arguments = [f.Copy(f.LocalPlace(name))];
+        f.IntrinsicStatement(
+            f.Intrinsic(ref module, IrTyper.ErrorReportIntrinsic, arguments),
+            SourceSpan.None);
+    }
+
+    private static OperandId Number(
+        ref Module module, ref FunctionBuilder f, TypeId type, int value) =>
+        f.Const(module.IntConstant(type, value));
+
+    private static OperandId Compute(
+        ref Module module, ref FunctionBuilder f, TypeId type, RvalueId rvalue)
+    {
+        LocalId local = Temp(ref module, ref f, type);
+        f.Assign(f.LocalPlace(local), rvalue, SourceSpan.None);
+        return f.Copy(f.LocalPlace(local));
+    }
+
+    private static void StoreArgumentStrings(
+        ref Module module, ref FunctionBuilder f, TypeId argvType)
+    {
+        if (!module.GlobalsByKey.TryGetValue(ArgumentStringsKey, out GlobalId strings))
+        {
+            return;
+        }
+
+        TypeId i32 = module.Primitive(TypeKind.I32);
+        TypeId usize = module.Primitive(TypeKind.USize);
+        TypeId isize = module.Primitive(TypeKind.ISize);
+        TypeId u8 = module.Primitive(TypeKind.U8);
+        TypeId boolean = module.Primitive(TypeKind.Bool);
+        TypeId text = module.SliceOf(u8, true, true);
+        TypeId textItems = module.Pointer(text, TypeFlags.Nullable | TypeFlags.Many);
+        TypeId bytesPointer = module.Pointer(
+            u8, TypeFlags.Nullable | TypeFlags.Many | TypeFlags.Const);
+        var argPointerType = new TypeId(module.Types[argvType.Index].A);
+        SourceSpan none = SourceSpan.None;
+
+        OperandId argc = f.Copy(f.LocalPlace(new LocalId(0)));
+        OperandId count = Compute(
+            ref module, ref f, i32, f.Cast(CastKind.IntInt, ArithMode.Wrap, argc, i32));
+        OperandId size = Compute(
+            ref module, ref f, usize, f.Cast(CastKind.IntInt, ArithMode.Wrap, count, usize));
+        LocalId items = Temp(ref module, ref f, textItems);
+        f.Assign(f.LocalPlace(items), f.Alloca(text, size, AllocaInit.Zero), none);
+        LocalId index = Temp(ref module, ref f, i32);
+        f.Assign(f.LocalPlace(index), f.Use(Number(ref module, ref f, i32, 0)), none);
+        LocalId length = Temp(ref module, ref f, i32);
+        BlockId head = f.NewBlock();
+        BlockId body = f.NewBlock();
+        BlockId scan = f.NewBlock();
+        BlockId advance = f.NewBlock();
+        BlockId store = f.NewBlock();
+        BlockId done = f.NewBlock();
+        f.Goto(head, none);
+
+        f.SetBlock(head);
+        OperandId current = f.Copy(f.LocalPlace(index));
+        OperandId more = Compute(
+            ref module,
+            ref f,
+            boolean,
+            f.Binop(ref module, BinOp.Lt, ArithMode.Default, current, count));
+        f.Branch(more, body, done, none);
+
+        f.SetBlock(body);
+        OperandId at = f.Copy(f.LocalPlace(index));
+        OperandId position = Compute(
+            ref module, ref f, isize, f.Cast(CastKind.IntInt, ArithMode.Wrap, at, isize));
+        OperandId argv = f.Copy(f.LocalPlace(new LocalId(1)));
+        OperandId slot = Compute(
+            ref module,
+            ref f,
+            argvType,
+            f.Binop(ref module, BinOp.Add, ArithMode.Wrap, argv, position));
+        LocalId slotLocal = Temp(ref module, ref f, argvType);
+        f.Assign(f.LocalPlace(slotLocal), f.Use(slot), none);
+        OperandId argument = Compute(
+            ref module, ref f, argPointerType, f.Use(f.Copy(f.DerefPlace(slotLocal))));
+        OperandId raw = Compute(
+            ref module,
+            ref f,
+            bytesPointer,
+            f.Cast(CastKind.PtrPtr, ArithMode.Default, argument, bytesPointer));
+        f.Assign(f.LocalPlace(length), f.Use(Number(ref module, ref f, i32, 0)), none);
+        f.Goto(scan, none);
+
+        f.SetBlock(scan);
+        OperandId scanned = f.Copy(f.LocalPlace(length));
+        OperandId offset = Compute(
+            ref module, ref f, isize, f.Cast(CastKind.IntInt, ArithMode.Wrap, scanned, isize));
+        OperandId here = Compute(
+            ref module,
+            ref f,
+            bytesPointer,
+            f.Binop(ref module, BinOp.Add, ArithMode.Wrap, raw, offset));
+        LocalId atLocal = Temp(ref module, ref f, bytesPointer);
+        f.Assign(f.LocalPlace(atLocal), f.Use(here), none);
+        OperandId read = f.Copy(f.DerefPlace(atLocal));
+        OperandId zero = Number(ref module, ref f, u8, 0);
+        OperandId atEnd = Compute(
+            ref module,
+            ref f,
+            boolean,
+            f.Binop(ref module, BinOp.Eq, ArithMode.Default, read, zero));
+        f.Branch(atEnd, store, advance, none);
+
+        f.SetBlock(advance);
+        OperandId measured = f.Copy(f.LocalPlace(length));
+        OperandId one = Number(ref module, ref f, i32, 1);
+        f.Assign(
+            f.LocalPlace(length),
+            f.Binop(ref module, BinOp.Add, ArithMode.Wrap, measured, one),
+            none);
+        f.Goto(scan, none);
+
+        f.SetBlock(store);
+        OperandId first = f.Copy(f.LocalPlace(items));
+        OperandId target = Compute(
+            ref module,
+            ref f,
+            textItems,
+            f.Binop(ref module, BinOp.Add, ArithMode.Wrap, first, position));
+        LocalId targetLocal = Temp(ref module, ref f, textItems);
+        f.Assign(f.LocalPlace(targetLocal), f.Use(target), none);
+        PlaceId written = f.DerefPlace(targetLocal);
+        Span<OperandId> parts = [raw, f.Copy(f.LocalPlace(length))];
+        f.Assign(written, f.Aggregate(text, parts), none);
+        OperandId previous = f.Copy(f.LocalPlace(index));
+        OperandId step = Number(ref module, ref f, i32, 1);
+        f.Assign(
+            f.LocalPlace(index),
+            f.Binop(ref module, BinOp.Add, ArithMode.Wrap, previous, step),
+            none);
+        f.Goto(head, none);
+
+        f.SetBlock(done);
+        TypeId all = module.SliceOf(text, true);
+        TypeId constItems = module.Pointer(
+            text, TypeFlags.Nullable | TypeFlags.Many | TypeFlags.Const);
+        OperandId mutableItems = f.Copy(f.LocalPlace(items));
+        OperandId frozen = Compute(
+            ref module,
+            ref f,
+            constItems,
+            f.Cast(CastKind.PtrPtr, ArithMode.Default, mutableItems, constItems));
+        PlaceId destination = f.GlobalPlace(ref module, strings);
+        Span<OperandId> whole = [frozen, count];
+        f.Assign(destination, f.Aggregate(all, whole), none);
+    }
+
+    private static void StoreArguments(ref Module module, ref FunctionBuilder f)
+    {
+        if (module.GlobalsByKey.TryGetValue(ArgumentCountKey, out GlobalId count))
+        {
+            PlaceId destination = f.GlobalPlace(ref module, count);
+            f.Assign(
+                destination, f.Use(f.Copy(f.LocalPlace(new LocalId(0)))), SourceSpan.None);
+        }
+
+        if (module.GlobalsByKey.TryGetValue(ArgumentValuesKey, out GlobalId values))
+        {
+            PlaceId destination = f.GlobalPlace(ref module, values);
+            f.Assign(
+                destination, f.Use(f.Copy(f.LocalPlace(new LocalId(1)))), SourceSpan.None);
+        }
+    }
+}

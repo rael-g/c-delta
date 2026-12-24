@@ -1,0 +1,179 @@
+using CDelta.Diagnostics;
+using CDelta.Ir;
+using Std;
+using System.Collections.Generic;
+
+namespace CDelta.Core;
+
+using TypeKind = CDelta.Ir.TypeKind;
+
+public static class ErrorCodesPass
+{
+    private const int MaxErrorNames = 65535;
+    public const string NameTableKey = "synthetic:error_names";
+
+    public static void Run(ref Module module, ref DiagnosticBag diagnostics)
+    {
+        var walk = new ErrorNameWalk(module.Allocator);
+        List<string> names = walk.Run(ref module);
+        if (names.Count() > MaxErrorNames)
+        {
+            diagnostics.Add(
+                DiagnosticCode.CD3010,
+                new Location(module.Name, 1, 1),
+                new Note(null, string.Format(
+                    module.Allocator, $"the program has {names.Count()} error names")));
+            return;
+        }
+
+        int code = 1;
+        foreach (string name in names.AsSpan())
+        {
+            module.ErrorNames.GetValueRefOrAddDefault(name, out _) = code++;
+        }
+
+        GlobalId? table = null;
+        if (EntryReturnsResult(ref module))
+        {
+            table = DeclareTable(ref module, names.AsSpan());
+        }
+
+        for (int i = 0; i < module.Bodies.Count(); i++)
+        {
+            if (module.Bodies[i].HasValue)
+            {
+                Body body = module.Bodies[i].Value;
+                table = ReplaceNames(ref module, ref body, table, names.AsSpan());
+                module.Bodies[i] = body;
+            }
+        }
+    }
+
+    private static bool EntryReturnsResult(ref Module module)
+    {
+        for (int i = 0; i < module.Functions.Count(); i++)
+        {
+            FunctionDecl function = module.Functions[i];
+            if ((RootsPass.HasAttribute(ref module, function, RootsPass.EntryPointAttribute)
+                    || RootsPass.HasAttribute(ref module, function, RootsPass.TestAttribute))
+                && module.Types[function.Return.Index].Kind == TypeKind.Result)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static GlobalId? ReplaceNames(
+        ref Module module, ref Body body, GlobalId? table, ReadOnlySpan<string> names)
+    {
+        var f = new FunctionBuilder(body);
+        TypeId u16 = module.Primitive(TypeKind.U16);
+        for (int b = 0; b < f.Body.Blocks.Count(); b++)
+        {
+            Block block = f.Body.Blocks[b];
+            var rewritten = new List<StatementId>(module.Allocator);
+            foreach (StatementId id in block.Statements.AsSpan())
+            {
+                Statement statement = f.Body.Statements[id.Index];
+                if (statement.Kind != StatementKind.Assign
+                    || !IsNameLookup(ref module, ref f.Body, statement))
+                {
+                    rewritten.Add(id);
+                    continue;
+                }
+
+                if (!table.HasValue)
+                {
+                    table = DeclareTable(ref module, names);
+                }
+
+                Rvalue lookup = f.Body.Rvalues[statement.Rvalue.Index];
+                f.RedirectStatements(rewritten);
+                LocalId code = f.NewLocal(
+                    ref module, null, u16, LocalKind.Temp, SourceSpan.None);
+                f.Assign(
+                    f.LocalPlace(code),
+                    f.Errcode(f.Body.Args[lookup.Args.Start]),
+                    statement.Span);
+                OperandId index = f.Copy(f.LocalPlace(code));
+                PlaceId entry = f.Project(
+                    f.GlobalPlace(ref module, table.Value),
+                    ProjectionKind.Index,
+                    index.Index);
+                f.Assign(statement.Place, f.Use(f.Copy(entry)), statement.Span);
+                rewritten = f.StopRedirecting();
+            }
+
+            block.Statements = rewritten;
+            f.Body.Blocks[b] = block;
+        }
+
+        body = f.Body;
+        return table;
+    }
+
+    private static bool IsNameLookup(ref Module module, ref Body body, Statement statement)
+    {
+        Rvalue rvalue = body.Rvalues[statement.Rvalue.Index];
+        return rvalue.Kind == RvalueKind.Intrinsic
+            && module.Strings[rvalue.Aux] == IrTyper.ErrorNameIntrinsic;
+    }
+
+    private static GlobalId DeclareTable(ref Module module, ReadOnlySpan<string> names)
+    {
+        TypeId bytes = module.SliceOf(module.Primitive(TypeKind.U8), true);
+        var items = new List<ConstId>(module.Allocator);
+        items.Add(module.BytesConstant(bytes, default));
+        foreach (string name in names)
+        {
+            items.Add(module.BytesConstant(bytes, name.Bytes));
+        }
+
+        TypeId type = module.ArrayOf(bytes, items.Count());
+        return module.DeclareGlobal(
+            NameTableKey,
+            NameTableKey,
+            SourceSpan.None,
+            Origin.Synthetic,
+            type,
+            false,
+            false,
+            module.AggregateConstant(type, items.AsSpan()),
+            LinkageKind.Internal,
+            null);
+    }
+}
+
+static class ErrorCodesPassTests
+{
+    [Test]
+    static Result OnlyTheNamesTheModuleRefersToAreNumbered()
+    {
+        var arena = Heap.Arena(Testing.Allocator());
+        Defer(() => arena.Dispose());
+        var module = new Module(arena, "Sample");
+        Span<string> unused = ["Unreferenced"];
+        Span<string> used = ["Zeta", "Alpha"];
+        _ = module.ErrorSetOf(unused);
+        _ = module.DeclareGlobal(
+            "Sample.Failure",
+            "Sample.Failure",
+            SourceSpan.None,
+            Origin.Synthetic,
+            module.ErrorSetOf(used),
+            false,
+            false,
+            ConstId.None,
+            LinkageKind.Internal,
+            null);
+        var diagnostics = new DiagnosticBag(arena);
+
+        ErrorCodesPass.Run(ref module, ref diagnostics);
+
+        Assert.Equal(2, module.ErrorNames.Count()).Try();
+        Assert.Equal(1, module.ErrorNames["Alpha"]).Try();
+        return Assert.Equal(2, module.ErrorNames["Zeta"]);
+    }
+}

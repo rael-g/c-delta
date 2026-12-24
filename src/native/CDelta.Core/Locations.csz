@@ -1,0 +1,12 @@
+using CDelta.Diagnostics;
+using CDelta.Ir;
+
+namespace CDelta.Core;
+
+internal static class Locations
+{
+    public static Location At(ref Module module, SourceSpan span) => new(
+        span.IsNone() ? module.Name : module.Sources[span.File.Index].FullPath,
+        span.Line,
+        span.Column);
+}

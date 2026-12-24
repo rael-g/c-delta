@@ -1,0 +1,577 @@
+using CDelta.Ir;
+using Std;
+using System.Collections.Generic;
+
+namespace CDelta.Core;
+
+using TypeKind = CDelta.Ir.TypeKind;
+
+internal static class TestEntryPointPass
+{
+    public static void Run(ref Module module)
+    {
+        var tests = new List<NamedTest>(module.Allocator);
+        for (int i = 0; i < module.Functions.Count(); i++)
+        {
+            FunctionDecl function = module.Functions[i];
+            if (RootsPass.HasAttribute(ref module, function, RootsPass.TestAttribute))
+            {
+                tests.Add(new NamedTest
+                {
+                    Name = module.Text(function.Name),
+                    Function = new FunctionId(i),
+                });
+            }
+        }
+
+        tests.AsSpan().Sort(default(OrdinalTests));
+        var emitter = new TestEmitter(ref module);
+        emitter.Emit(ref module, tests.AsSpan());
+    }
+}
+
+internal struct NamedTest
+{
+    public string Name;
+    public FunctionId Function;
+}
+
+internal struct OrdinalTests : IComparer<NamedTest>
+{
+    public int Compare(NamedTest x, NamedTest y) => string.CompareOrdinal(x.Name, y.Name);
+}
+
+internal struct TestOutcome
+{
+    public LocalId Failed;
+    public LocalId? Result;
+    public LocalId? Errored;
+}
+
+internal struct TestEmitter
+{
+    private const string WriteName = "cd_libc_write_stdout";
+    private const string ListOption = "--list";
+    private const string RunOption = "--run";
+    private const string PassedPrefix = "ok ";
+    private const string FailedPrefix = "fail ";
+    private const string PassedSuffix = " passed, ";
+    private const string FailedSuffix = " failed";
+    private const string SkippedPrefix = "skip ";
+    private const string Digits = "0123456789";
+    private const string LineEnd = "\n";
+    private const int Radix = 10;
+    private const int ListArguments = 2;
+    private const int RunArguments = 3;
+    private const int OptionPosition = 1;
+    private const int NamePosition = 2;
+    private const int Passed = 0;
+    private const int Failed = 1;
+    private const int Invalid = 2;
+
+    private FunctionBuilder _f;
+    private TypeId _int;
+    private TypeId _bool;
+    private TypeId _text;
+    private TypeId _arguments;
+    private TypeId _slice;
+
+    public TestEmitter(ref Module module)
+    {
+        _f = new FunctionBuilder(new Body(module.Allocator));
+        _int = module.Primitive(TypeKind.CInt);
+        _bool = module.Primitive(TypeKind.Bool);
+        TypeId u8 = module.Primitive(TypeKind.U8);
+        _text = module.Pointer(u8, TypeFlags.Nullable | TypeFlags.Many | TypeFlags.Const);
+        _slice = module.SliceOf(u8, true);
+        _arguments = module.Pointer(
+            module.Pointer(
+                module.Primitive(TypeKind.CChar), TypeFlags.Nullable | TypeFlags.Many),
+            TypeFlags.Nullable | TypeFlags.Many);
+    }
+
+    public void Emit(ref Module module, ReadOnlySpan<NamedTest> tests)
+    {
+        Span<ParamDecl> parameters =
+        [
+            new ParamDecl(module.Intern("argc"), _int, ParamMode.Value),
+            new ParamDecl(module.Intern("argv"), _arguments, ParamMode.Value),
+        ];
+        FunctionId main = module.DeclareFunction(
+            EntryPointPass.MainKey,
+            EntryPointPass.MainName,
+            SourceSpan.None,
+            Origin.Synthetic,
+            parameters,
+            false,
+            _int,
+            CallConv.Default,
+            LinkageKind.Export,
+            EntryPointPass.MainName,
+            default);
+        LocalId count = _f.NewLocal(
+            ref module, "argc", _int, LocalKind.Param, SourceSpan.None);
+        LocalId values = _f.NewLocal(
+            ref module, "argv", _arguments, LocalKind.Param, SourceSpan.None);
+        _f.SetBlock(_f.NewBlock());
+
+        BlockId all = _f.NewBlock();
+        BlockId chosen = _f.NewBlock();
+        Branch(
+            Compare(ref module, BinOp.Lt, Copy(count), Number(ref module, ListArguments)),
+            all,
+            chosen);
+
+        _f.SetBlock(chosen);
+        BlockId list = _f.NewBlock();
+        BlockId notList = _f.NewBlock();
+        Branch(
+            Compare(ref module, BinOp.Eq, Copy(count), Number(ref module, ListArguments)),
+            list,
+            notList);
+
+        _f.SetBlock(list);
+        BlockId listed = _f.NewBlock();
+        BlockId invalid = _f.NewBlock();
+        LocalId option = Argument(ref module, values, OptionPosition);
+        Branch(Matches(ref module, option, ListOption), listed, invalid);
+        _f.SetBlock(listed);
+        foreach (NamedTest test in tests)
+        {
+            Write(ref module, string.Concat(module.Allocator, test.Name, LineEnd));
+        }
+
+        Exit(ref module, Passed);
+
+        _f.SetBlock(notList);
+        BlockId three = _f.NewBlock();
+        Branch(
+            Compare(ref module, BinOp.Eq, Copy(count), Number(ref module, RunArguments)),
+            three,
+            invalid);
+        _f.SetBlock(three);
+        BlockId run = _f.NewBlock();
+        LocalId verb = Argument(ref module, values, OptionPosition);
+        Branch(Matches(ref module, verb, RunOption), run, invalid);
+        _f.SetBlock(run);
+        LocalId wanted = Argument(ref module, values, NamePosition);
+        foreach (NamedTest test in tests)
+        {
+            BlockId selected = _f.NewBlock();
+            BlockId next = _f.NewBlock();
+            Branch(Matches(ref module, wanted, test.Name), selected, next);
+            _f.SetBlock(selected);
+            RunOne(ref module, test.Function);
+            _f.SetBlock(next);
+        }
+
+        Exit(ref module, Invalid);
+        _f.SetBlock(invalid);
+        Exit(ref module, Invalid);
+
+        _f.SetBlock(all);
+        RunAll(ref module, tests);
+        module.SetBody(main, _f.Body);
+    }
+
+    private void RunOne(ref Module module, FunctionId test)
+    {
+        TestOutcome outcome = Execute(ref module, test);
+        LocalId status = Temp(ref module, _int);
+        _f.Assign(
+            _f.LocalPlace(status), _f.Use(Number(ref module, Passed)), SourceSpan.None);
+        BlockId after = BeginWhen(Copy(outcome.Failed));
+        _f.Assign(
+            _f.LocalPlace(status), _f.Use(Number(ref module, Failed)), SourceSpan.None);
+        Explain(ref module, outcome);
+        EndWhen(after);
+        _f.Return(Copy(status), SourceSpan.None);
+    }
+
+    private void RunAll(ref Module module, ReadOnlySpan<NamedTest> tests)
+    {
+        LocalId passed = Temp(ref module, _int);
+        LocalId failed = Temp(ref module, _int);
+        _f.Assign(_f.LocalPlace(passed), _f.Use(Number(ref module, 0)), SourceSpan.None);
+        _f.Assign(_f.LocalPlace(failed), _f.Use(Number(ref module, 0)), SourceSpan.None);
+        int skipped = 0;
+        foreach (NamedTest test in tests)
+        {
+            if (IrTypes.TestPanicsOf(ref module, module.Functions[test.Function.Index])
+                is { } expected)
+            {
+                Write(
+                    ref module,
+                    string.Format(module.Allocator, $"{SkippedPrefix}{test.Name}\n"));
+                skipped++;
+                continue;
+            }
+
+            TestOutcome outcome = Execute(ref module, test.Function);
+            OperandId succeeded = Compare(
+                ref module,
+                BinOp.Eq,
+                Copy(outcome.Failed),
+                _f.Const(module.BoolConstant(_bool, false)));
+            BlockId after = BeginWhen(succeeded);
+            Write(
+                ref module,
+                string.Format(module.Allocator, $"{PassedPrefix}{test.Name}\n"));
+            Increment(ref module, passed);
+            EndWhen(after);
+            after = BeginWhen(Copy(outcome.Failed));
+            Write(
+                ref module,
+                string.Format(module.Allocator, $"{FailedPrefix}{test.Name}\n"));
+            Explain(ref module, outcome);
+            Increment(ref module, failed);
+            EndWhen(after);
+        }
+
+        WriteCount(ref module, passed, tests.Length);
+        Write(ref module, PassedSuffix);
+        WriteCount(ref module, failed, tests.Length);
+        Write(ref module, FailedSuffix);
+        if (skipped > 0)
+        {
+            Write(ref module, string.Format(module.Allocator, $", {skipped} skipped"));
+        }
+
+        Write(ref module, LineEnd);
+        BlockId none = _f.NewBlock();
+        BlockId some = _f.NewBlock();
+        Branch(
+            Compare(ref module, BinOp.Eq, Copy(failed), Number(ref module, 0)), none, some);
+        _f.SetBlock(none);
+        Exit(ref module, Passed);
+        _f.SetBlock(some);
+        Exit(ref module, Failed);
+    }
+
+    private TestOutcome Execute(ref Module module, FunctionId test)
+    {
+        SetUp(ref module);
+        LocalId? result = Call(ref module, test);
+        LocalId? blocks = TearDown(ref module);
+        LocalId failed = Temp(ref module, _bool);
+        _f.Assign(
+            _f.LocalPlace(failed),
+            _f.Use(_f.Const(module.BoolConstant(_bool, false))),
+            SourceSpan.None);
+        LocalId? errored = null;
+        if (result is { } value)
+        {
+            LocalId flag = Temp(ref module, _bool);
+            errored = flag;
+            OperandId succeeded = Succeeded(ref module, value);
+            OperandId nothing = _f.Const(module.BoolConstant(_bool, false));
+            _f.Assign(
+                _f.LocalPlace(flag),
+                _f.Binop(ref module, BinOp.Eq, ArithMode.Default, succeeded, nothing),
+                SourceSpan.None);
+            _f.Assign(_f.LocalPlace(failed), _f.Use(Copy(flag)), SourceSpan.None);
+        }
+
+        if (blocks is { } count)
+        {
+            LocalId leaked = Temp(ref module, _bool);
+            OperandId none = _f.Const(
+                module.IntConstant(_f.Body.Locals[count.Index].Type, 0));
+            OperandId live = Copy(count);
+            _f.Assign(
+                _f.LocalPlace(leaked),
+                _f.Binop(ref module, BinOp.Ne, ArithMode.Default, live, none),
+                SourceSpan.None);
+            BlockId after = BeginWhen(Copy(leaked));
+            _f.Assign(
+                _f.LocalPlace(failed),
+                _f.Use(_f.Const(module.BoolConstant(_bool, true))),
+                SourceSpan.None);
+            EndWhen(after);
+        }
+
+        return new TestOutcome { Failed = failed, Result = result, Errored = errored };
+    }
+
+    private void Explain(ref Module module, TestOutcome outcome)
+    {
+        if (outcome.Result is { } value && outcome.Errored is { } errored)
+        {
+            BlockId after = BeginWhen(Copy(errored));
+            Report(ref module, value);
+            EndWhen(after);
+        }
+    }
+
+    private BlockId BeginWhen(OperandId condition)
+    {
+        BlockId taken = _f.NewBlock();
+        BlockId after = _f.NewBlock();
+        Branch(condition, taken, after);
+        _f.SetBlock(taken);
+        return after;
+    }
+
+    private void EndWhen(BlockId after)
+    {
+        _f.Goto(after, SourceSpan.None);
+        _f.SetBlock(after);
+    }
+
+    private void SetUp(ref Module module)
+    {
+        if (Role(ref module, RootsPass.TestSetUpAttribute) is { } begin)
+        {
+            _f.CallStatement(_f.CallDirect(ref module, begin, default), SourceSpan.None);
+        }
+    }
+
+    private LocalId? TearDown(ref Module module)
+    {
+        if (!(Role(ref module, RootsPass.TestTearDownAttribute) is { } end))
+        {
+            return null;
+        }
+
+        LocalId blocks = Temp(ref module, module.Functions[end.Index].Return);
+        _f.Assign(
+            _f.LocalPlace(blocks),
+            _f.CallDirect(ref module, end, default),
+            SourceSpan.None);
+        return blocks;
+    }
+
+    private static FunctionId? Role(ref Module module, string attribute)
+    {
+        for (int i = 0; i < module.Functions.Count(); i++)
+        {
+            if (RootsPass.HasAttribute(ref module, module.Functions[i], attribute))
+            {
+                return new FunctionId(i);
+            }
+        }
+
+        return null;
+    }
+
+    private LocalId? Call(ref Module module, FunctionId test)
+    {
+        TypeId result = module.Functions[test.Index].Return;
+        RvalueId call = _f.CallDirect(ref module, test, default);
+        if (module.Types[result.Index].Kind != TypeKind.Result)
+        {
+            _f.CallStatement(call, SourceSpan.None);
+            return null;
+        }
+
+        LocalId value = Temp(ref module, result);
+        _f.Assign(_f.LocalPlace(value), call, SourceSpan.None);
+        return value;
+    }
+
+    private OperandId Succeeded(ref Module module, LocalId result) =>
+        Compute(ref module, _bool, _f.HasPayload(_f.LocalPlace(result)));
+
+    private void Report(ref Module module, LocalId result) => EntryPointPass.EmitReport(
+        ref module, ref _f, result, _f.Body.Locals[result.Index].Type);
+
+    private void Write(ref Module module, string text) =>
+        Write(ref module, Literal(ref module, text), text.Bytes.Length);
+
+    private void Write(ref Module module, OperandId bytes, int length)
+    {
+        TypeId size = module.Primitive(TypeKind.USize);
+        FunctionId writer = Writer(ref module, size);
+        OperandId count = _f.Const(module.IntConstant(size, length));
+        Span<OperandId> arguments = [bytes, count];
+        _f.CallStatement(_f.CallDirect(ref module, writer, arguments), SourceSpan.None);
+    }
+
+    private void WriteCount(ref Module module, LocalId count, int greatest)
+    {
+        int place = 1;
+        while (greatest / place >= Radix)
+        {
+            place *= Radix;
+        }
+
+        for (; place > 1; place /= Radix)
+        {
+            BlockId shown = _f.NewBlock();
+            BlockId after = _f.NewBlock();
+            Branch(
+                Compare(ref module, BinOp.Ge, Copy(count), Number(ref module, place)),
+                shown,
+                after);
+            _f.SetBlock(shown);
+            WriteDigit(ref module, count, place);
+            _f.Goto(after, SourceSpan.None);
+            _f.SetBlock(after);
+        }
+
+        WriteDigit(ref module, count, 1);
+    }
+
+    private void WriteDigit(ref Module module, LocalId count, int place)
+    {
+        OperandId dividend = Copy(count);
+        OperandId divisor = Number(ref module, place);
+        OperandId shifted = Compute(
+            ref module,
+            _int,
+            _f.Binop(ref module, BinOp.Div, ArithMode.Wrap, dividend, divisor));
+        OperandId radix = Number(ref module, Radix);
+        OperandId digit = Compute(
+            ref module,
+            _int,
+            _f.Binop(ref module, BinOp.Rem, ArithMode.Wrap, shifted, radix));
+        TypeId offset = module.Primitive(TypeKind.ISize);
+        OperandId position = Compute(
+            ref module, offset, _f.Cast(CastKind.IntInt, ArithMode.Wrap, digit, offset));
+        OperandId digits = Literal(ref module, Digits);
+        OperandId at = Compute(
+            ref module,
+            _text,
+            _f.Binop(ref module, BinOp.Add, ArithMode.Wrap, digits, position));
+        Write(ref module, at, 1);
+    }
+
+    private FunctionId Writer(ref Module module, TypeId size)
+    {
+        if (module.FunctionsByKey.TryGetValue(
+            IrTypes.LibcWriteStdoutKey, out FunctionId declared))
+        {
+            return declared;
+        }
+
+        Span<ParamDecl> parameters =
+        [
+            new ParamDecl(module.Intern("bytes"), _text, ParamMode.Value),
+            new ParamDecl(module.Intern("length"), size, ParamMode.Value),
+        ];
+        Origin origin = Origin.Synthetic with { CName = module.Intern(WriteName) };
+        return module.DeclareFunction(
+            IrTypes.LibcWriteStdoutKey,
+            WriteName,
+            SourceSpan.None,
+            origin,
+            parameters,
+            false,
+            module.Primitive(TypeKind.Void),
+            CallConv.Default,
+            LinkageKind.Extern,
+            WriteName,
+            default);
+    }
+
+    private LocalId Argument(ref Module module, LocalId values, int position)
+    {
+        TypeId offsetType = module.Primitive(TypeKind.ISize);
+        TypeId u8 = module.Primitive(TypeKind.U8);
+        LocalId slot = Temp(ref module, _arguments);
+        OperandId first = Copy(values);
+        OperandId shift = _f.Const(module.IntConstant(offsetType, position));
+        _f.Assign(
+            _f.LocalPlace(slot),
+            _f.Binop(ref module, BinOp.Add, ArithMode.Wrap, first, shift),
+            SourceSpan.None);
+        var element = new TypeId(module.Types[_arguments.Index].A);
+        OperandId pointer = Compute(
+            ref module, element, _f.Use(_f.Copy(_f.DerefPlace(slot))));
+        OperandId start = Compute(
+            ref module,
+            _text,
+            _f.Cast(CastKind.PtrPtr, ArithMode.Default, pointer, _text));
+        LocalId length = Temp(ref module, _int);
+        _f.Assign(_f.LocalPlace(length), _f.Use(Number(ref module, 0)), SourceSpan.None);
+        BlockId scan = _f.NewBlock();
+        BlockId advance = _f.NewBlock();
+        BlockId done = _f.NewBlock();
+        _f.Goto(scan, SourceSpan.None);
+        _f.SetBlock(scan);
+        OperandId scanned = Copy(length);
+        OperandId reached = Compute(
+            ref module,
+            offsetType,
+            _f.Cast(CastKind.IntInt, ArithMode.Wrap, scanned, offsetType));
+        LocalId at = Temp(ref module, _text);
+        _f.Assign(
+            _f.LocalPlace(at),
+            _f.Binop(ref module, BinOp.Add, ArithMode.Wrap, start, reached),
+            SourceSpan.None);
+        OperandId read = _f.Copy(_f.DerefPlace(at));
+        OperandId zero = _f.Const(module.IntConstant(u8, 0));
+        Branch(Compare(ref module, BinOp.Eq, read, zero), done, advance);
+        _f.SetBlock(advance);
+        Increment(ref module, length);
+        _f.Goto(scan, SourceSpan.None);
+        _f.SetBlock(done);
+        LocalId measured = Temp(ref module, _slice);
+        TypeId count = module.Primitive(TypeKind.I32);
+        OperandId total = Copy(length);
+        OperandId items = Compute(
+            ref module, count, _f.Cast(CastKind.IntInt, ArithMode.Wrap, total, count));
+        PlaceId destination = _f.LocalPlace(measured);
+        Span<OperandId> parts = [start, items];
+        _f.Assign(destination, _f.Aggregate(_slice, parts), SourceSpan.None);
+        return measured;
+    }
+
+    private OperandId Matches(ref Module module, LocalId argument, string expected)
+    {
+        TypeId count = module.Primitive(TypeKind.I32);
+        LocalId wanted = Temp(ref module, _slice);
+        PlaceId destination = _f.LocalPlace(wanted);
+        OperandId bytes = Literal(ref module, expected);
+        OperandId length = _f.Const(module.IntConstant(count, expected.Bytes.Length));
+        Span<OperandId> parts = [bytes, length];
+        _f.Assign(destination, _f.Aggregate(_slice, parts), SourceSpan.None);
+        OperandId given = Copy(argument);
+        Span<OperandId> compared = [given, Copy(wanted)];
+        return Compute(
+            ref module,
+            _bool,
+            _f.Intrinsic(ref module, IrTyper.TextEqlIntrinsic, compared));
+    }
+
+    private OperandId Literal(ref Module module, string text) =>
+        _f.Const(module.BytesConstant(_text, text.Bytes));
+
+    private OperandId Number(ref Module module, int value) =>
+        _f.Const(module.IntConstant(_int, value));
+
+    private OperandId Copy(LocalId local) => _f.Copy(_f.LocalPlace(local));
+
+    private LocalId Temp(ref Module module, TypeId type) =>
+        _f.NewLocal(ref module, null, type, LocalKind.Temp, SourceSpan.None);
+
+    private OperandId Compute(ref Module module, TypeId type, RvalueId rvalue)
+    {
+        LocalId local = Temp(ref module, type);
+        _f.Assign(_f.LocalPlace(local), rvalue, SourceSpan.None);
+        return Copy(local);
+    }
+
+    private OperandId Compare(
+        ref Module module, BinOp op, OperandId left, OperandId right) => Compute(
+        ref module,
+        _bool,
+        _f.Binop(ref module, op, ArithMode.Default, left, right));
+
+    private void Increment(ref Module module, LocalId counter)
+    {
+        PlaceId destination = _f.LocalPlace(counter);
+        OperandId previous = Copy(counter);
+        OperandId one = Number(ref module, 1);
+        _f.Assign(
+            destination,
+            _f.Binop(ref module, BinOp.Add, ArithMode.Wrap, previous, one),
+            SourceSpan.None);
+    }
+
+    private void Branch(OperandId condition, BlockId then, BlockId otherwise) =>
+        _f.Branch(condition, then, otherwise, SourceSpan.None);
+
+    private void Exit(ref Module module, int status) =>
+        _f.Return(Number(ref module, status), SourceSpan.None);
+}

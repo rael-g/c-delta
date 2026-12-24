@@ -1,0 +1,157 @@
+using CDelta.Diagnostics;
+using CDelta.Ir;
+using Std;
+using System.Collections.Generic;
+
+namespace CDelta.Core;
+
+public static class TestReferencePass
+{
+    public static void Run(
+        ref Module module, ReadOnlySpan<string> directories, ref DiagnosticBag diagnostics)
+    {
+        if (directories.Length == 0)
+        {
+            return;
+        }
+
+        var reported = new HashSet<Location>(module.Allocator);
+        for (int i = 0; i < module.Functions.Count(); i++)
+        {
+            SourceSpan span = module.Functions[i].Span;
+            if (module.Bodies[i].HasValue && !Declared(ref module, directories, span))
+            {
+                Body body = module.Bodies[i].Value;
+                WalkBody(ref module, ref body, directories, span, ref reported, ref diagnostics);
+            }
+        }
+    }
+
+    private static bool Declared(
+        ref Module module, ReadOnlySpan<string> directories, SourceSpan span)
+    {
+        if (span.IsNone())
+        {
+            return false;
+        }
+
+        string path = module.Sources[span.File.Index].FullPath;
+        foreach (string directory in directories)
+        {
+            if (path.Bytes.StartsWith<byte>(directory.Bytes))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static void WalkBody(
+        ref Module module,
+        ref Body body,
+        ReadOnlySpan<string> directories,
+        SourceSpan fallback,
+        ref HashSet<Location> reported,
+        ref DiagnosticBag diagnostics)
+    {
+        for (int b = 0; b < body.Blocks.Count(); b++)
+        {
+            Block block = body.Blocks[b];
+            foreach (StatementId id in block.Statements.AsSpan())
+            {
+                Statement statement = body.Statements[id.Index];
+                SourceSpan span = statement.Span.IsNone() ? fallback : statement.Span;
+                if (statement.Rvalue.IsNone())
+                {
+                    WalkOperand(
+                        ref module,
+                        ref body,
+                        statement.Operand,
+                        directories,
+                        span,
+                        ref reported,
+                        ref diagnostics);
+                    continue;
+                }
+
+                Rvalue rvalue = body.Rvalues[statement.Rvalue.Index];
+                if (rvalue.Kind == RvalueKind.ClosureMake
+                    || (rvalue.Kind == RvalueKind.Call && rvalue.Callee == CalleeKind.Direct))
+                {
+                    Reference(
+                        ref module,
+                        rvalue.CalleeId,
+                        directories,
+                        span,
+                        ref reported,
+                        ref diagnostics);
+                }
+
+                WalkOperand(
+                    ref module, ref body, rvalue.A, directories, span, ref reported,
+                    ref diagnostics);
+                WalkOperand(
+                    ref module, ref body, rvalue.B, directories, span, ref reported,
+                    ref diagnostics);
+                for (int i = 0;
+                    i < rvalue.Args.Count && rvalue.Kind is RvalueKind.Call
+                        or RvalueKind.Aggregate or RvalueKind.Intrinsic;
+                    i++)
+                {
+                    WalkOperand(
+                        ref module,
+                        ref body,
+                        body.Args[rvalue.Args.Start + i],
+                        directories,
+                        span,
+                        ref reported,
+                        ref diagnostics);
+                }
+            }
+        }
+    }
+
+    private static void WalkOperand(
+        ref Module module,
+        ref Body body,
+        OperandId id,
+        ReadOnlySpan<string> directories,
+        SourceSpan span,
+        ref HashSet<Location> reported,
+        ref DiagnosticBag diagnostics)
+    {
+        if (id.IsNone() || body.Operands[id.Index].Kind != OperandKind.FnRef)
+        {
+            return;
+        }
+
+        Reference(
+            ref module,
+            body.Operands[id.Index].A,
+            directories,
+            span,
+            ref reported,
+            ref diagnostics);
+    }
+
+    private static void Reference(
+        ref Module module,
+        int function,
+        ReadOnlySpan<string> directories,
+        SourceSpan span,
+        ref HashSet<Location> reported,
+        ref DiagnosticBag diagnostics)
+    {
+        if (!Declared(ref module, directories, module.Functions[function].Span))
+        {
+            return;
+        }
+
+        Location location = Locations.At(ref module, span);
+        if (reported.Add(location))
+        {
+            diagnostics.Add(DiagnosticCode.CD0014, location);
+        }
+    }
+}

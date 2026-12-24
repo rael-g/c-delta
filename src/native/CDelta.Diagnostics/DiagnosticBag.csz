@@ -18,6 +18,9 @@ public struct DiagnosticBag
 
     public void Add(Diagnostic diagnostic) => Items.Add(diagnostic);
 
+    public void Add(DiagnosticCode code, Location location) =>
+        Items.Add(new Diagnostic(code, location, default));
+
     public void Add(DiagnosticCode code, Location location, Note note)
     {
         Span<Note> notes = Mem.AllocSpan<Note>(Allocator, 1);

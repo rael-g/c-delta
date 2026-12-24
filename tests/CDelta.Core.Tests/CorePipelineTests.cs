@@ -6,6 +6,8 @@ namespace CDelta.Core.Tests;
 
 public sealed class CorePipelineTests
 {
+    private const string Triple = "x86_64-linux-gnu";
+
     private static Module Run(BuildMode mode, SafetyOverride safety = SafetyOverride.Default)
     {
         Module lowered = LoweredPrograms.DivideAndMain(safety);
@@ -96,6 +98,29 @@ public sealed class CorePipelineTests
 
         Assert.False(bag.HasError);
         Assert.Contains("type T", IrPrinter.Print(final!));
+    }
+
+    [Theory]
+    [InlineData("debug", BuildMode.Debug, SafetyOverride.Default, false)]
+    [InlineData("release-fast", BuildMode.ReleaseFast, SafetyOverride.Default, false)]
+    [InlineData("safety-off", BuildMode.Debug, SafetyOverride.Off, false)]
+    [InlineData("test-build", BuildMode.Debug, SafetyOverride.Default, true)]
+    public void RecordsTheStageTheNativeCoreIsComparedOn(string name, BuildMode mode, SafetyOverride safety, bool isTest)
+    {
+        Module lowered = isTest ? LoweredPrograms.Tests() : LoweredPrograms.DivideAndMain(safety);
+        TargetTable.TryGet(Triple, out Target target);
+        var bag = new DiagnosticBag();
+        string instantiated = string.Empty;
+        var options = new CoreOptions(mode, target, IsTest: isTest, OnInstantiated: module => instantiated = IrPrinter.Print(module));
+
+        Module? final = CorePipeline.Run(lowered, new DictionaryBodyProvider(lowered), options, bag);
+
+        Assert.False(bag.HasError, string.Join("\n", bag.Items.Select(i => i.Code + " " + string.Join(",", i.Notes.Select(n => n.Text)))));
+        string stem = Path.Combine(GoldenFile.AreaPath("CDelta.Core.Tests", "Stage"), name);
+        string[] arguments = ["--target", Triple, "--mode", mode.ToString(), .. isTest ? ["--test"] : Array.Empty<string>()];
+        GoldenFile.AssertMatches(stem + ".ir", instantiated);
+        GoldenFile.AssertMatches(stem + ".options", string.Join('\n', arguments) + "\n");
+        GoldenFile.AssertMatches(stem + ".final.ir", IrPrinter.Print(final!));
     }
 
     [Fact]

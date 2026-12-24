@@ -1,0 +1,98 @@
+module Suite stage instantiated
+
+source 1 "$ROOT/Suite.cs" "Suite.cs"
+
+package 0 "Suite"
+
+#[cdelta.TestSetUp]
+fn Suite.Begin() -> void origin source(csharp) @1:7:5 {
+bb0:
+  return  @1:7:5
+}
+
+#[cdelta.TestTearDown]
+fn Suite.End() -> i32 origin source(csharp) @1:7:5 {
+bb0:
+  return const i32 0  @1:7:5
+}
+
+#[cdelta.Test]
+fn Suite.Fails() -> result<void, errorset{Alpha, Zeta}> origin source(csharp) @1:7:5 {
+  local %0: result<void, errorset{Alpha, Zeta}> temp @1:7:5
+bb0:
+  %0 = result.err result<void, errorset{Alpha, Zeta}> const errorset{Alpha, Zeta} error Zeta  @1:7:5
+  return copy %0  @1:7:5
+}
+
+#[cdelta.Test]
+#[cdelta.TestPanics(text=slice<u8> const bytes "boom")]
+fn Suite.Panics() -> void origin source(csharp) @1:7:5 {
+bb0:
+  return  @1:7:5
+}
+
+#[cdelta.Test]
+fn Suite.Plain1() -> void origin source(csharp) @1:7:5 {
+bb0:
+  return  @1:7:5
+}
+
+#[cdelta.Test]
+fn Suite.Plain10() -> void origin source(csharp) @1:7:5 {
+bb0:
+  return  @1:7:5
+}
+
+#[cdelta.Test]
+fn Suite.Plain11() -> void origin source(csharp) @1:7:5 {
+bb0:
+  return  @1:7:5
+}
+
+#[cdelta.Test]
+fn Suite.Plain2() -> void origin source(csharp) @1:7:5 {
+bb0:
+  return  @1:7:5
+}
+
+#[cdelta.Test]
+fn Suite.Plain3() -> void origin source(csharp) @1:7:5 {
+bb0:
+  return  @1:7:5
+}
+
+#[cdelta.Test]
+fn Suite.Plain4() -> void origin source(csharp) @1:7:5 {
+bb0:
+  return  @1:7:5
+}
+
+#[cdelta.Test]
+fn Suite.Plain5() -> void origin source(csharp) @1:7:5 {
+bb0:
+  return  @1:7:5
+}
+
+#[cdelta.Test]
+fn Suite.Plain6() -> void origin source(csharp) @1:7:5 {
+bb0:
+  return  @1:7:5
+}
+
+#[cdelta.Test]
+fn Suite.Plain7() -> void origin source(csharp) @1:7:5 {
+bb0:
+  return  @1:7:5
+}
+
+#[cdelta.Test]
+fn Suite.Plain8() -> void origin source(csharp) @1:7:5 {
+bb0:
+  return  @1:7:5
+}
+
+#[cdelta.Test]
+fn Suite.Plain9() -> void origin source(csharp) @1:7:5 {
+bb0:
+  return  @1:7:5
+}
