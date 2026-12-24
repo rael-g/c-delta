@@ -23,4 +23,5 @@ public sealed record CompilerOptions(
     TimeSpan LoadTime = default,
     bool EmulatedInt128 = false,
     bool OutputInCache = false,
-    string? ProjectionLanguage = null);
+    string? ProjectionLanguage = null,
+    bool DumpEveryStage = false);
