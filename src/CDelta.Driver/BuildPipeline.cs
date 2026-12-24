@@ -17,6 +17,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
     private const int InternalError = 3;
     private const string DynamicLinkage = "Dynamic";
     private const string NativeTarget = "native";
+    private const string MathLibrary = "m";
     private const string TestSymbol = "TEST";
     private const string PackagesDirectory = BuildPaths.PackagesDirectory;
     private const string WindowsMarker = "-windows-";
@@ -629,7 +630,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
         linkerArguments.AddRange(SharedLibraries.LinkerArguments(target, [.. copied, .. shipped], prefixed && !library ? PrefixOriginToLib : string.Empty, prefixed && !(library && !shared)));
         ToolResult linked = _times.Measure(Stage.Link, () => library && !shared
             ? toolchain.Archive(new ArchiveRequest(objectPaths, output, target))
-            : toolchain.Link(new LinkRequest(objectPaths, output, target, optimize, LibrariesOf(final), natives, [.. owners.SelectMany(o => o.LibraryDirectories).Distinct(StringComparer.Ordinal)], usesCpp, plan?.EntrySymbol, plan?.LinkerScript, linkerArguments, shared, options.Stripped, !linksLibC && !BuildSymbols.IsFreestanding(target))));
+            : toolchain.Link(new LinkRequest(objectPaths, output, target, optimize, LibrariesOf(final, target), natives, [.. owners.SelectMany(o => o.LibraryDirectories).Distinct(StringComparer.Ordinal)], usesCpp, plan?.EntrySymbol, plan?.LinkerScript, linkerArguments, shared, options.Stripped, !linksLibC && !BuildSymbols.IsFreestanding(target))));
         Trace(options, linked, messages);
         if (linked.ExitCode != 0)
         {
@@ -864,7 +865,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
     private static string DefaultOutput(string directory, string packageName, string target) =>
         Path.Combine(directory, packageName + (target.Contains(WindowsMarker, StringComparison.Ordinal) ? ".exe" : string.Empty));
 
-    private static List<string> LibrariesOf(Module module)
+    private static List<string> LibrariesOf(Module module, string target)
     {
         var libraries = new SortedSet<string>(StringComparer.Ordinal);
         foreach (FunctionDecl function in module.Functions)
@@ -875,8 +876,16 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
             }
         }
 
+        if (!BuildSymbols.IsFreestanding(target) && UsesFloatRemainder(module))
+        {
+            libraries.Add(MathLibrary);
+        }
+
         return [.. libraries];
     }
+
+    private static bool UsesFloatRemainder(Module module) =>
+        module.Bodies.Any(body => body?.Rvalues.Any(rvalue => rvalue.Kind == RvalueKind.Binop && (BinOp)rvalue.Op == BinOp.FRem) == true);
 
     private const string LoweredStage = "lowered";
     private const string InstantiatedStage = "instantiated";
