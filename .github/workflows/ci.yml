@@ -33,11 +33,15 @@ jobs:
         with:
           global-json-file: global.json
 
+      - uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/zig
+          key: zig-x86_64-linux-${{ env.ZIG_VERSION }}
+
       - name: Install zig
         run: |
-          curl -fsSL --retry 5 --retry-all-errors --connect-timeout 20 --max-time 300 -o "$RUNNER_TEMP/zig.tar.xz" "https://ziglang.org/download/$ZIG_VERSION/zig-x86_64-linux-$ZIG_VERSION.tar.xz"
-          tar -xJf "$RUNNER_TEMP/zig.tar.xz" -C "$RUNNER_TEMP"
-          echo "$RUNNER_TEMP/zig-x86_64-linux-$ZIG_VERSION" >> "$GITHUB_PATH"
+          bash eng/fetch-zig.sh "zig-x86_64-linux-$ZIG_VERSION" tar.xz "$RUNNER_TEMP/zig"
+          echo "$RUNNER_TEMP/zig/zig-x86_64-linux-$ZIG_VERSION" >> "$GITHUB_PATH"
 
       - name: Set up the environment
         run: bash eng/setup-dev.sh
@@ -81,17 +85,19 @@ jobs:
         with:
           global-json-file: global.json
 
+      - uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/zig
+          key: ${{ matrix.zig }}-${{ env.ZIG_VERSION }}
+
       - name: Install zig
         run: |
           name="${{ matrix.zig }}-$ZIG_VERSION"
-          cd "$RUNNER_TEMP"
-          curl -fsSLO --retry 5 --retry-all-errors --connect-timeout 20 --max-time 300 "https://ziglang.org/download/$ZIG_VERSION/$name.${{ matrix.archive }}"
+          bash eng/fetch-zig.sh "$name" "${{ matrix.archive }}" "$RUNNER_TEMP/zig"
           if [[ "${{ matrix.archive }}" == zip ]]; then
-            7z x -bd "$name.zip" > /dev/null
-            cygpath -w "$PWD/$name" >> "$GITHUB_PATH"
+            cygpath -w "$RUNNER_TEMP/zig/$name" >> "$GITHUB_PATH"
           else
-            tar -xJf "$name.tar.xz"
-            echo "$PWD/$name" >> "$GITHUB_PATH"
+            echo "$RUNNER_TEMP/zig/$name" >> "$GITHUB_PATH"
           fi
 
       - name: Install the symbolizer
