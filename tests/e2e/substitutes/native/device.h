@@ -10,4 +10,6 @@ typedef struct CDevice
     int version;
 } CDevice;
 
+typedef struct CHandle CHandle;
+
 #endif

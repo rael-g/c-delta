@@ -111,6 +111,8 @@ internal sealed partial class Interpreter
                 return Scalars.Encode(IsFlags(node) ? 1 : 0, 1);
             case IrTyper.TypeInfoLengthIntrinsic:
                 return Scalars.Encode(TryArray(type, out _, out int length) ? length : 0, SliceLengthSize);
+            case IrTyper.TypeInfoSizeIntrinsic or IrTyper.TypeInfoAlignmentIntrinsic when node.Kind == TypeKind.Opaque:
+                throw new ComptimeError(DiagnosticCode.CD4010, NoSuchMember, span);
             case IrTyper.TypeInfoSizeIntrinsic:
                 return Scalars.Encode(SizeOf(held), SliceLengthSize);
             case IrTyper.TypeInfoAlignmentIntrinsic:
@@ -395,6 +397,7 @@ internal sealed partial class Interpreter
             TypeKind.Enum => _module.Enums[node.A].Namespace,
             TypeKind.Union => _module.Unions[node.A].Namespace,
             TypeKind.Interface => _module.Interfaces[node.A].Namespace,
+            TypeKind.Opaque => _module.Opaques[node.A].Namespace,
             _ => null,
         };
         return space is { IsNone: false } named ? _module.Text(named) : string.Empty;
@@ -408,6 +411,7 @@ internal sealed partial class Interpreter
             TypeKind.Enum => _module.Enums[node.A].Declaring,
             TypeKind.Union => _module.Unions[node.A].Declaring,
             TypeKind.Interface => _module.Interfaces[node.A].Declaring,
+            TypeKind.Opaque => _module.Opaques[node.A].Declaring,
             _ => null,
         };
         var held = Value.Zero(SizeOf(result));
@@ -434,6 +438,7 @@ internal sealed partial class Interpreter
         TypeKind.Enum => _module.Enums[node.A].Span,
         TypeKind.Union => _module.Unions[node.A].Span,
         TypeKind.Interface => _module.Interfaces[node.A].Span,
+        TypeKind.Opaque => _module.Opaques[node.A].Span,
         _ => null,
     };
 
@@ -441,6 +446,7 @@ internal sealed partial class Interpreter
     {
         TypeKind.Struct => _module.Structs[node.A].Attributes,
         TypeKind.Enum => _module.Enums[node.A].Attributes,
+        TypeKind.Opaque => _module.Opaques[node.A].Attributes,
         _ => IdRange.Empty,
     };
 
@@ -605,7 +611,7 @@ internal sealed partial class Interpreter
         TypeKind.F16 or TypeKind.F32 or TypeKind.F64 => ReflectedKind.Float,
         TypeKind.Ptr => ReflectedKind.Pointer,
         TypeKind.Slice => ReflectedKind.Span,
-        TypeKind.Struct => ReflectedKind.Struct,
+        TypeKind.Struct or TypeKind.Opaque => ReflectedKind.Struct,
         TypeKind.Enum => ReflectedKind.Enum,
         TypeKind.Union => ReflectedKind.Union,
         TypeKind.Optional => ReflectedKind.Optional,
@@ -631,6 +637,8 @@ internal sealed partial class Interpreter
                 return SimpleName(_module.Text(_module.Unions[node.A].Name));
             case TypeKind.Interface:
                 return SimpleName(_module.Text(_module.Interfaces[node.A].Name));
+            case TypeKind.Opaque:
+                return SimpleName(_module.Text(_module.Opaques[node.A].Name));
             case TypeKind.Unknown:
                 return _module.Strings[node.A];
             case TypeKind.Array:

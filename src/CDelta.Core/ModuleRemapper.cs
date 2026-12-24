@@ -157,7 +157,10 @@ internal sealed class ModuleRemapper(Module source, Module destination)
             return existing;
         }
 
-        return new ModuleBuilder(destination).DeclareOpaque(key, source.Text(declaration.Name), declaration.Span, Origin(declaration.Origin));
+        OpaqueId created = new ModuleBuilder(destination).DeclareOpaque(key, source.Text(declaration.Name), declaration.Span, Origin(declaration.Origin));
+        destination.Opaques[created.Index] = destination.Opaques[created.Index] with { Namespace = Scope(declaration.Namespace) };
+        destination.Opaques[created.Index] = destination.Opaques[created.Index] with { Declaring = Declaring(declaration.Declaring) };
+        return created;
     }
 
     private bool DependsOnParams(StructId id)
