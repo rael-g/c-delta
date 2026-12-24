@@ -115,6 +115,53 @@ internal static class CTypes
             module.Allocator, members, ArrayName(ref module, ref names, node), declared);
     }
 
+    public static bool IsNamedAggregate(ref Module module, TypeId type)
+    {
+        TypeNode node = module.Types[type.Index];
+        return node.Kind is TypeKind.Array or TypeKind.Optional
+            || (node.Kind == TypeKind.Result
+                && module.Types[node.A].Kind != TypeKind.Void);
+    }
+
+    public static void DeclareSignatureAggregates(
+        ref Module module,
+        ref CNames names,
+        TypeId type,
+        ref HashSet<string> declared,
+        ref StringBuilder text)
+    {
+        TypeNode node = module.Types[type.Index];
+        if (node.Kind == TypeKind.Ptr)
+        {
+            DeclareSignatureAggregates(
+                ref module, ref names, new TypeId(node.A), ref declared, ref text);
+        }
+        else if (node.Kind == TypeKind.Fn)
+        {
+            SigNode sig = module.Sigs[node.A];
+            DeclareSignatureAggregates(
+                ref module, ref names, sig.Return, ref declared, ref text);
+            ReadOnlySpan<int> encoded = module.TypeLists[sig.Params.Index];
+            for (int i = 0; i < encoded.Length; i++)
+            {
+                DeclareSignatureAggregates(
+                    ref module,
+                    ref names,
+                    SigParam.Decode(encoded[i]).Type,
+                    ref declared,
+                    ref text);
+            }
+        }
+        else if (IsNamedAggregate(ref module, type))
+        {
+            string name = Spell(ref module, ref names, type);
+            if (declared.Add(name))
+            {
+                text.Append(ForwardDeclaration(module.Allocator, name));
+            }
+        }
+    }
+
     public static string ForwardDeclaration(IAllocator allocator, string name) =>
         string.Concat(allocator, "typedef struct ", name, " ", name, ";\n");
 

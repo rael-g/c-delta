@@ -1,0 +1,53 @@
+struct Point
+{
+    public int X;
+    public int Y;
+}
+
+unsafe struct Lookup
+{
+    public delegate*<int, Point?> Find;
+    public delegate*<Point?, int> Sum;
+    public delegate*<delegate*<int, Point?>, int, Point?> Apply;
+    public delegate*<Result<Point>> Fetch;
+}
+
+struct Holder
+{
+    public Node? Next;
+    public int Value;
+}
+
+struct Node
+{
+    public unsafe delegate*<Holder?> Make;
+}
+
+static unsafe class Program
+{
+    static Point? Find(int x) => x > 0 ? new Point { X = x, Y = x + 1 } : null;
+
+    static int Sum(Point? point) => point is { } p ? p.X + p.Y : 0;
+
+    static Point? Apply(delegate*<int, Point?> find, int x) => find(x);
+
+    static Result<Point> Fetch() => new Point { X = 2, Y = 3 };
+
+    static Holder? Make() => new Holder { Value = 4 };
+
+    static Point? Optionals(Point?* slot) => *slot;
+
+    static int Main()
+    {
+        var lookup = new Lookup { Find = &Find, Sum = &Sum, Apply = &Apply, Fetch = &Fetch };
+        int total = lookup.Sum(lookup.Apply(lookup.Find, 1));
+        total += lookup.Sum(lookup.Find(0));
+        if (!lookup.Fetch().IsError) total += 10;
+        var node = new Node { Make = &Make };
+        if (node.Make() is { } made) total += made.Value;
+        Point? stored = lookup.Find(5);
+        delegate*<Point?*, Point?> read = &Optionals;
+        total += lookup.Sum(read(&stored));
+        return total == 3 + 10 + 4 + 11 ? 0 : total;
+    }
+}
