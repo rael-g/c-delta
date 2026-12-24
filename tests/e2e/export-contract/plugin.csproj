@@ -1,0 +1,20 @@
+<Project>
+
+  <Import Project="../../../sdk/CDelta.Sdk/Sdk/Sdk.props" />
+
+  <PropertyGroup>
+    <OutputType>Library</OutputType>
+    <LibraryKind>Shared</LibraryKind>
+    <PackageName>plugin</PackageName>
+    <CDeltaTarget>x86_64-linux-gnu</CDeltaTarget>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <CHeader Include="contract.h" />
+    <Compile Include="Plugin.csz" />
+  </ItemGroup>
+
+  <Import Project="../../../sdk/CDelta.Sdk/Sdk/Sdk.targets" />
+
+</Project>

@@ -12,7 +12,21 @@ internal static partial class CHeaderWriter
     [GeneratedRegex(@"^[A-Za-z_][A-Za-z0-9_]*$")]
     private static partial Regex Identifier();
 
-    public static string? Write(Module module, CNames names, string packageName, IReadOnlyDictionary<string, int>? dependencyMajors = null)
+    public const string NameMarker = "@@CD_NAME@@";
+    private const string ArgumentPrefix = "cd_a";
+
+    public static (string Prototype, string Return) Declared(Module module, CNames names, FunctionId id)
+    {
+        FunctionDecl function = module.Functions[id.Index];
+        List<string> parameters = [.. Enumerable.Range(0, function.Params.Count)
+            .Select(i => Declare(module, names, module.Params[function.Params.Start + i].Type, ArgumentPrefix + i))];
+        string list = parameters.Count == 0 ? "void" : string.Join(", ", parameters);
+        return (Declare(module, names, function.Return, NameMarker + "(" + list + ")"), Declare(module, names, function.Return, string.Empty));
+    }
+
+    public static string Argument(int index) => ArgumentPrefix + index;
+
+    public static string? Write(Module module, CNames names, string packageName, IReadOnlyDictionary<string, int>? dependencyMajors = null, IReadOnlyCollection<CImportDecl>? implementedImports = null)
     {
         List<EnumId> enums = [.. IrPrinter.OrderedEnums(module).Where(id => !module.Enums[id.Index].ExportName.IsNone && IsRoot(module, module.Enums[id.Index].Key))];
         List<StructId> structs = [.. IrPrinter.OrderedStructs(module).Where(id => !module.Structs[id.Index].ExportName.IsNone && IsRoot(module, module.Structs[id.Index].Key))];
@@ -49,6 +63,12 @@ internal static partial class CHeaderWriter
         text.Append("#ifndef ").Append(guard).Append("\n#define ").Append(guard).Append("\n\n");
         text.Append("#include <stdint.h>\n#include <stddef.h>\n#include <stdbool.h>\n\n");
         int preamble = text.Length;
+        IEnumerable<CImportDecl> imports = needed.Imports.Order().Select(index => module.CImports[index]).Concat(implementedImports ?? []);
+        if (CBackend.ImportLines(imports) is { Length: > 0 } included)
+        {
+            text.Append(included).Append('\n');
+        }
+
         text.Append("#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n");
         foreach (EnumId id in IrPrinter.OrderedEnums(module).Where(id => needed.Enums.Contains(id.Index)))
         {
@@ -85,7 +105,7 @@ internal static partial class CHeaderWriter
             text.Append('\n');
         }
 
-        foreach (FunctionId id in functions)
+        foreach (FunctionId id in functions.Where(id => !names.Implements(id)))
         {
             WriteDoc(module, module.Functions[id.Index].Attributes, text);
             text.Append(Prototype(module, names, id)).Append(";\n");
@@ -218,6 +238,11 @@ internal static partial class CHeaderWriter
         }
 
         StructDecl declaration = module.Structs[index];
+        if (needed.Import(module, declaration.Origin))
+        {
+            return;
+        }
+
         for (int i = 0; i < declaration.Fields.Count; i++)
         {
             Reach(module, module.Fields[declaration.Fields.Start + i].Type, needed);
@@ -234,6 +259,10 @@ internal static partial class CHeaderWriter
                 break;
             case TypeKind.Enum:
                 needed.Enums.Add(node.A);
+                needed.Import(module, module.Enums[node.A].Origin);
+                break;
+            case TypeKind.Opaque:
+                needed.Import(module, module.Opaques[node.A].Origin);
                 break;
             case TypeKind.Ptr:
                 Reach(module, new TypeId(node.A), needed);
@@ -308,5 +337,18 @@ internal static partial class CHeaderWriter
         public HashSet<int> Types { get; } = [];
 
         public HashSet<int> Enums { get; } = [];
+
+        public HashSet<int> Imports { get; } = [];
+
+        public bool Import(Module module, Origin origin)
+        {
+            if (!CNames.IsImported(module, origin) || origin.ImportId < 0)
+            {
+                return false;
+            }
+
+            Imports.Add(origin.ImportId);
+            return true;
+        }
     }
 }

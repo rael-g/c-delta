@@ -358,6 +358,12 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
             return null;
         }
 
+        Dictionary<string, ImplementedDeclaration> implemented = ImportImplementations.Check(frontend.Module, importedModules, diagnostics);
+        if (diagnostics.HasError)
+        {
+            return null;
+        }
+
         if (!produces)
         {
             return intermediate;
@@ -397,7 +403,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
             return intermediate;
         }
 
-        return Native(options, linksLibC, diagnostics, toolchain, final, target, mode, intermediate, packageName, includeDirectories, messages, plan, packaged);
+        return Native(options, linksLibC, diagnostics, toolchain, final, target, mode, intermediate, packageName, includeDirectories, messages, plan, packaged, implemented);
     }
 
     private static List<SourcePackage> Reachable(List<SourcePackage> built, IReadOnlyList<string> references)
@@ -447,7 +453,8 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
         List<string> includeDirectories,
         List<string> messages,
         ProjectPlan? plan,
-        PkgConfig packaged)
+        PkgConfig packaged,
+        Dictionary<string, ImplementedDeclaration> implemented)
     {
         bool debugInfo = mode is BuildMode.Debug or BuildMode.ReleaseSafe;
         bool library = plan is { OutputType: LibraryOutputType, IsTestProject: false } && !options.IsTest;
@@ -455,7 +462,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
         bool stackTraces = plan?.StackTraces is { } wanted ? string.Equals(wanted, "true", StringComparison.OrdinalIgnoreCase) : debugInfo;
         bool debugSymbols = plan?.DebugSymbols is { } symbols ? string.Equals(symbols, "true", StringComparison.OrdinalIgnoreCase) : debugInfo;
         bool frames = stackTraces && !target.StartsWith(WasmPrefix, StringComparison.Ordinal);
-        CBackendOutput generated = _times.Measure(Stage.Generate, () => CBackend.Generate(final, new BackendOptions(debugInfo, linksLibC, library, packageName, plan?.Dependencies?.ToDictionary(d => d.PackageName, d => MajorOf(d.Version)), stackTraces, frames, debugSymbols)));
+        CBackendOutput generated = _times.Measure(Stage.Generate, () => CBackend.Generate(final, new BackendOptions(debugInfo, linksLibC, library, packageName, plan?.Dependencies?.ToDictionary(d => d.PackageName, d => MajorOf(d.Version)), stackTraces, frames, debugSymbols, implemented)));
         string cPath = Path.Combine(intermediate, packageName + ".c");
         string identifier = BuildIdentifier.Of(generated, target, mode.ToString(), toolchain.GetType().Name, plan?.Defines ?? []);
         File.WriteAllText(cPath, BuildIdentifier.Stamp(generated, identifier));

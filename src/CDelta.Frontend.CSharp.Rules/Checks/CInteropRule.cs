@@ -13,6 +13,8 @@ internal sealed class CInteropRule : SubsetRule
     private const string ExportAttributeName = "CDelta.ExportAttribute";
     private const string WeakAttributeName = "CDelta.WeakAttribute";
     private const string SectionAttributeName = "CDelta.SectionAttribute";
+    private const string ImportAttributeName = "CDelta.ImportAttribute";
+    private const string OpaqueAttributeName = "CDelta.OpaqueAttribute";
     private const string ThreadStaticAttributeName = "System.ThreadStaticAttribute";
 
     private static readonly string[] _rejectedDllImportOptions = ["CharSet", "SetLastError", "BestFitMapping", "ThrowOnUnmappableChar"];
@@ -270,9 +272,27 @@ internal sealed class CInteropRule : SubsetRule
             or SpecialType.System_Int64 or SpecialType.System_UInt64 or SpecialType.System_Single or SpecialType.System_Double
             or SpecialType.System_IntPtr or SpecialType.System_UIntPtr } => true,
         INamedTypeSymbol { Name: "CLong" or "CULong", ContainingNamespace: { Name: "InteropServices" } } => true,
-        INamedTypeSymbol { TypeKind: Microsoft.CodeAnalysis.TypeKind.Struct or Microsoft.CodeAnalysis.TypeKind.Enum } named => ExportOf(named) is not null,
+        INamedTypeSymbol { TypeKind: Microsoft.CodeAnalysis.TypeKind.Struct or Microsoft.CodeAnalysis.TypeKind.Enum } named => ExportOf(named) is not null || IsImportedRaw(named),
         _ => false,
     };
+
+    private static bool IsImportedRaw(INamedTypeSymbol type)
+    {
+        if (HasAttribute(type, OpaqueAttributeName))
+        {
+            return false;
+        }
+
+        for (INamedTypeSymbol? owner = type.ContainingType; owner is not null; owner = owner.ContainingType)
+        {
+            if (HasAttribute(owner, ImportAttributeName))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     private static Microsoft.CodeAnalysis.Diagnostic Create(DiagnosticCode code, Location location) =>
         Microsoft.CodeAnalysis.Diagnostic.Create(Descriptors.For(code), location);
