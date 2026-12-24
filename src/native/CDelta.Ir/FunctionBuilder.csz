@@ -39,7 +39,11 @@ public struct FunctionBuilder
         _redirected = true;
     }
 
-    public void StopRedirecting() => _redirected = false;
+    public List<StatementId> StopRedirecting()
+    {
+        _redirected = false;
+        return _sink;
+    }
 
     public bool IsTerminated(BlockId block) => Body.Blocks[block.Index].Terminator.HasValue;
 
@@ -635,7 +639,7 @@ static class FunctionBuilderTests
         var sink = new List<StatementId>(arena);
         f.RedirectStatements(sink);
         f.Live(number, at);
-        f.StopRedirecting();
+        Assert.Equal(1, f.StopRedirecting().Count()).Try();
         Assert.False(f.IsTerminated(entry)).Try();
         f.Goto(entry, at);
         f.Branch(x, entry, entry, at);
