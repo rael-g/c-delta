@@ -97,4 +97,18 @@ public sealed class CorePipelineTests
         Assert.False(bag.HasError);
         Assert.Contains("type T", IrPrinter.Print(final!));
     }
+
+    [Fact]
+    public void OnlyTheErrorNamesTheModuleRefersToAreNumbered()
+    {
+        var module = new Module("Sample");
+        var builder = new ModuleBuilder(module);
+        builder.ErrorSetOf(["Unreferenced"]);
+        TypeId used = builder.ErrorSetOf(["Zeta", "Alpha"]);
+        builder.DeclareGlobal("Sample.Failure", "Sample.Failure", SourceSpan.None, Origin.Synthetic, used, false, false, ConstId.None, LinkageKind.Internal, null);
+
+        ErrorCodesPass.Run(module, new DiagnosticBag());
+
+        Assert.Equal(["Alpha", "Zeta"], module.ErrorNames.Keys);
+    }
 }

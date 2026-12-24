@@ -11,22 +11,7 @@ public static class ErrorCodesPass
 
     public static void Run(Module module, DiagnosticBag diagnostics)
     {
-        var names = new SortedSet<string>(StringComparer.Ordinal);
-        foreach (TypeNode node in module.Types)
-        {
-            if (node.Kind == TypeKind.ErrorSet)
-            {
-                names.UnionWith(module.TypeLists[node.A].Select(index => module.Strings[index]));
-            }
-        }
-
-        foreach (ConstNode constant in module.Constants)
-        {
-            if (constant.Kind == ConstKind.Error)
-            {
-                names.Add(module.Strings[(int)constant.Value]);
-            }
-        }
+        SortedSet<string> names = new NameWalk(module).Run();
 
         if (names.Count > MaxErrorNames)
         {
@@ -141,5 +126,251 @@ public static class ErrorCodesPass
             builder.AggregateConstant(type, items),
             LinkageKind.Internal,
             null);
+    }
+
+    private sealed class NameWalk(Module module)
+    {
+        private readonly SortedSet<string> _names = new(StringComparer.Ordinal);
+        private readonly HashSet<int> _types = [];
+        private readonly HashSet<int> _constants = [];
+
+        public SortedSet<string> Run()
+        {
+            for (int i = 0; i < module.Functions.Count; i++)
+            {
+                FunctionDecl function = module.Functions[i];
+                Type(function.Return);
+                Parameters(function.Params);
+                Attributes(function.Attributes);
+                if (module.Bodies[i] is { } body)
+                {
+                    Body(body);
+                }
+            }
+
+            foreach (StructDecl declaration in module.Structs)
+            {
+                Attributes(declaration.Attributes);
+                for (int i = 0; i < declaration.Fields.Count; i++)
+                {
+                    FieldDecl field = module.Fields[declaration.Fields.Start + i];
+                    Type(field.Type);
+                    Attributes(field.Attributes);
+                }
+            }
+
+            foreach (EnumDecl declaration in module.Enums)
+            {
+                Attributes(declaration.Attributes);
+            }
+
+            foreach (UnionDecl declaration in module.Unions)
+            {
+                Type(declaration.Interface);
+                for (int i = 0; i < declaration.Members.Count; i++)
+                {
+                    Type(module.UnionMembers[declaration.Members.Start + i]);
+                }
+            }
+
+            foreach (InterfaceDecl declaration in module.Interfaces)
+            {
+                for (int i = 0; i < declaration.Methods.Count; i++)
+                {
+                    Signature(module.InterfaceMethods[declaration.Methods.Start + i].Sig);
+                }
+
+                for (int i = 0; i < declaration.Bases.Count; i++)
+                {
+                    Type(module.InterfaceBases[declaration.Bases.Start + i]);
+                }
+            }
+
+            foreach (ImplDecl impl in module.Impls)
+            {
+                Type(impl.Type);
+                Type(impl.Interface);
+                for (int i = 0; i < impl.Methods.Count; i++)
+                {
+                    TypeList(module.ImplMethods[impl.Methods.Start + i].TypeArgs);
+                }
+            }
+
+            foreach (GlobalDecl global in module.Globals)
+            {
+                Type(global.Type);
+                Attributes(global.Attributes);
+                Constant(global.Initializer);
+            }
+
+            return _names;
+        }
+
+        private void Body(Body body)
+        {
+            foreach (LocalDecl local in body.Locals)
+            {
+                Type(local.Type);
+            }
+
+            var used = new UsedParts(body);
+            foreach (int index in used.Operands)
+            {
+                Operand operand = body.Operands[index];
+                if (operand.Kind == OperandKind.Const)
+                {
+                    Constant(new ConstId(operand.A));
+                }
+                else if (operand.Kind == OperandKind.Undef)
+                {
+                    Type(new TypeId(operand.A));
+                }
+                else if (operand.Kind == OperandKind.FnRef && operand.B > 0)
+                {
+                    TypeList(new TypeListId(operand.B - 1));
+                }
+            }
+
+            foreach (int index in used.Rvalues.Keys)
+            {
+                Rvalue rvalue = body.Rvalues[index];
+                Type(rvalue.Type);
+                if (rvalue.Kind is RvalueKind.ClosureMake or RvalueKind.Comptime
+                    || rvalue is { Kind: RvalueKind.Call, Callee: CalleeKind.Direct or CalleeKind.Constrained })
+                {
+                    foreach (int argument in IrTypes.CallTypeArgs(module, rvalue))
+                    {
+                        Type(new TypeId(argument));
+                    }
+                }
+            }
+
+            foreach (int index in used.Places)
+            {
+                Place place = body.Places[index];
+                if (place.Base == PlaceBase.Global)
+                {
+                    foreach (int argument in IrTyper.PlaceTypeArgs(module, place))
+                    {
+                        Type(new TypeId(argument));
+                    }
+                }
+            }
+
+            foreach (Block block in body.Blocks)
+            {
+                if (block.Terminator is { Kind: TermKind.Switch } terminator)
+                {
+                    for (int i = 0; i < terminator.Cases.Count; i++)
+                    {
+                        Constant(body.SwitchCases[terminator.Cases.Start + i].Value);
+                    }
+                }
+            }
+        }
+
+        private void Parameters(IdRange parameters)
+        {
+            for (int i = 0; i < parameters.Count; i++)
+            {
+                Type(module.Params[parameters.Start + i].Type);
+            }
+        }
+
+        private void Attributes(IdRange attributes)
+        {
+            for (int i = 0; i < attributes.Count; i++)
+            {
+                AttributeNode attribute = module.Attributes[attributes.Start + i];
+                Type(attribute.Type);
+                for (int a = 0; a < attribute.Args.Count; a++)
+                {
+                    Constant(module.AttributeArgs[attribute.Args.Start + a].Value);
+                }
+            }
+        }
+
+        private void TypeList(TypeListId list)
+        {
+            if (list.IsNone)
+            {
+                return;
+            }
+
+            foreach (int item in module.TypeLists[list.Index])
+            {
+                Type(new TypeId(item));
+            }
+        }
+
+        private void Signature(SigId id)
+        {
+            SigNode sig = module.Sigs[id.Index];
+            foreach (int item in module.TypeLists[sig.Params.Index])
+            {
+                Type(SigParam.Decode(item).Type);
+            }
+
+            Type(sig.Return);
+        }
+
+        private void Type(TypeId id)
+        {
+            if (id.IsNone || !_types.Add(id.Index))
+            {
+                return;
+            }
+
+            TypeNode node = module.Types[id.Index];
+            switch (node.Kind)
+            {
+                case TypeKind.ErrorSet:
+                    _names.UnionWith(module.TypeLists[node.A].Select(index => module.Strings[index]));
+                    break;
+                case TypeKind.Ptr or TypeKind.Slice or TypeKind.Optional or TypeKind.Array or TypeKind.ErrorParam or TypeKind.Dyn:
+                    Type(new TypeId(node.A));
+                    break;
+                case TypeKind.Result:
+                    Type(new TypeId(node.A));
+                    Type(new TypeId(node.B));
+                    break;
+                case TypeKind.Fn or TypeKind.Closure:
+                    Signature(new SigId(node.A));
+                    break;
+                case TypeKind.Struct or TypeKind.Interface:
+                    foreach (int argument in IrTypes.StructTypeArgs(module, node))
+                    {
+                        Type(new TypeId(argument));
+                    }
+
+                    break;
+            }
+        }
+
+        private void Constant(ConstId id)
+        {
+            if (id.IsNone || !_constants.Add(id.Index))
+            {
+                return;
+            }
+
+            ConstNode node = module.Constants[id.Index];
+            Type(node.Type);
+            if (node.Kind == ConstKind.Error)
+            {
+                _names.Add(module.Strings[(int)node.Value]);
+            }
+            else if (node.Kind == ConstKind.Type)
+            {
+                Type(new TypeId((int)node.Value));
+            }
+            else if (node.Kind is ConstKind.Aggregate or ConstKind.Dyn)
+            {
+                foreach (int item in module.TypeLists[node.Items.Index])
+                {
+                    Constant(new ConstId(item));
+                }
+            }
+        }
     }
 }
