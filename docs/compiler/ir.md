@@ -769,6 +769,7 @@ already says a pointer is read only, and an attribute the source language has, s
 | `ann.table(self, context, object, size)` | struct of function pointers | the struct is a table, and each slot finds its object by one of `self`, the parameter that takes a pointer to the table itself; `context`, the parameter that takes a context pointer given beside the table, by the parameter or field with `ann.context` naming the table, or in a field of the table with `ann.context`; `object`, the parameter that takes a pointer to a struct whose first field points to the table; `size`, optional, names the field holding the table's size in bytes, and a slot that ends past it is absent | an interface |
 | `ann.slot(self, context, object)` | function pointer field of an `ann.table` struct | written by the reader, never by hand: the zero-based position of the slot's parameter that the table names, `-1` when the slot has none | a method of the interface |
 | `ann.typed` | `void` pointer return or parameter | the pointee is one value of a type the caller chose, not the declaration | a generic method over the value's type |
+| `ann.typed(table)` | `void` pointer return, parameter or `ann.out` parameter | the pointer is a value of a table of the `self` or `object` form that the caller chose, as a run-time name may decide | a generic method over the table's interface |
 | `ann.hidden` | field | state of the implementation that the caller never reads | a private field |
 
 The column "In C#" is the check of D170 that admitted each fact to the vocabulary, a meaning the
