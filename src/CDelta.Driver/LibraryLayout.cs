@@ -5,7 +5,8 @@ public sealed record LibraryLayout(
     string PackageName,
     string Version,
     bool Shared,
-    string Target)
+    string Target,
+    string? Soname = null)
 {
     private const string WindowsMarker = "-windows-";
     private const string MacosMarker = "-macos-";
@@ -16,6 +17,8 @@ public sealed record LibraryLayout(
     public bool Windows => Target.Contains(WindowsMarker, StringComparison.Ordinal);
 
     public bool Macos => Target.Contains(MacosMarker, StringComparison.Ordinal);
+
+    public string? NamedSoname => Shared && !Windows && !Macos ? Soname : null;
 
     public bool Msvc => Target.EndsWith(MsvcMarker, StringComparison.Ordinal);
 
@@ -35,6 +38,7 @@ public sealed record LibraryLayout(
         !Shared ? Path.Combine(LibraryDirectory, Msvc ? PackageName + ".lib" : "lib" + PackageName + ".a")
         : Windows ? Path.Combine(Prefix, "bin", PackageName + ".dll")
         : Macos ? Path.Combine(LibraryDirectory, "lib" + PackageName + "." + Major + ".dylib")
+        : NamedSoname is { } named ? Path.Combine(LibraryDirectory, named)
         : Path.Combine(LibraryDirectory, "lib" + PackageName + ".so." + Version);
 
     public string? ImportLibrary =>
@@ -48,11 +52,13 @@ public sealed record LibraryLayout(
         !Shared ? []
         : Windows ? ["--out-implib," + ImportLibrary]
         : Macos ? ["-install_name", "@rpath/lib" + PackageName + "." + Major + ".dylib"]
-        : ["-soname", "lib" + PackageName + ".so." + Major];
+        : ["-soname", LoadedName];
+
+    public string LoadedName => NamedSoname ?? "lib" + PackageName + ".so." + Major;
 
     public void CreateLinks()
     {
-        if (!Shared || Windows)
+        if (!Shared || Windows || NamedSoname is not null)
         {
             return;
         }

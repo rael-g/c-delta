@@ -76,4 +76,15 @@ cmake -S consumer -B "$work/cmake-shared" -DCMAKE_PREFIX_PATH="$shared" -DCMAKE_
 cmake --build "$work/cmake-shared" > /dev/null
 check_run "$work/cmake-shared/consumer"
 
-rm -rf static/obj static/bin shared/obj shared/bin
+$CDC build soname/export-soname.csproj
+soname="$PWD/soname/bin/Debug/$triple"
+test -f "$soname/lib/geometry-plugin.so"
+test "$(cd "$soname/lib" && ls *.so* | tr '\n' ' ')" = "geometry-plugin.so "
+readelf -d "$soname/lib/geometry-plugin.so" | grep -q "Library soname: \[geometry-plugin.so\]"
+$cc consumer.c $(PKG_CONFIG_PATH="$soname/lib/pkgconfig" pkg-config --cflags --libs geometry) -Wl,-rpath,"$soname/lib" -o "$work/with-soname"
+check_run "$work/with-soname"
+cmake -S consumer -B "$work/cmake-soname" -DCMAKE_PREFIX_PATH="$soname" -DCMAKE_C_COMPILER="$cc" > /dev/null
+cmake --build "$work/cmake-soname" > /dev/null
+check_run "$work/cmake-soname/consumer"
+
+rm -rf static/obj static/bin shared/obj shared/bin soname/obj soname/bin

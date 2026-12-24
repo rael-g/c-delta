@@ -20,7 +20,7 @@ public static class LibraryPackage
 
         if (layout.Shared && !layout.Windows)
         {
-            text.Append("    IMPORTED_SONAME \"").Append(layout.Macos ? "@rpath/lib" + name + "." + layout.Major + ".dylib" : "lib" + name + ".so." + layout.Major).Append("\"\n");
+            text.Append("    IMPORTED_SONAME \"").Append(layout.Macos ? "@rpath/lib" + name + "." + layout.Major + ".dylib" : layout.LoadedName).Append("\"\n");
         }
 
         text.Append("    INTERFACE_INCLUDE_DIRECTORIES \"${cdelta_prefix}/include\")\n");
@@ -74,7 +74,7 @@ public static class LibraryPackage
         text.Append("Description: ").Append(layout.PackageName).Append('\n');
         text.Append("Version: ").Append(layout.Version).Append('\n');
         text.Append("Cflags: -I${includedir}\n");
-        text.Append("Libs: -L${libdir} -l").Append(layout.PackageName).Append('\n');
+        text.Append("Libs: -L${libdir} -l").Append(layout.NamedSoname is { } named ? ":" + named : layout.PackageName).Append('\n');
         string[] required = [.. libraries.Where(library => library.PkgConfig is not null).Select(library => library.PkgConfig!)];
         if (required.Length > 0)
         {

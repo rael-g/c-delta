@@ -482,7 +482,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
         }
 
         LibraryLayout? layout = library
-            ? new LibraryLayout(Path.GetFullPath(options.OutputPath ?? plan!.Prefix ?? ProjectPrefix(plan!, target, mode)), packageName, plan!.Version, shared, target)
+            ? new LibraryLayout(Path.GetFullPath(options.OutputPath ?? plan!.Prefix ?? ProjectPrefix(plan!, target, mode)), packageName, plan!.Version, shared, target, plan.Soname)
             : null;
         bool prefixed = plan?.Prefix is not null && options.OutputPath is null;
         bool windows = target.Contains(WindowsMarker, StringComparison.Ordinal);
@@ -785,7 +785,13 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
             return plan.PackageName + (shared ? ".dll" : ".lib");
         }
 
-        string extension = !shared ? ".a" : target.Contains(MacosMarker, StringComparison.Ordinal) ? ".dylib" : ".so";
+        bool macos = target.Contains(MacosMarker, StringComparison.Ordinal);
+        if (shared && !macos && plan.Soname is { } soname)
+        {
+            return soname;
+        }
+
+        string extension = !shared ? ".a" : macos ? ".dylib" : ".so";
         return "lib" + plan.PackageName + extension;
     }
 
