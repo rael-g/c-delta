@@ -92,7 +92,7 @@ internal sealed partial class CStructWriter(Module module, CNames names)
             else if (!CNames.IsImported(module, module.Structs[structIndex].Origin))
             {
                 var id = new StructId(structIndex);
-                string definition = Definition(id) + "\n";
+                string definition = Definition(id, guardOf is not null) + "\n";
                 text.Append(guardOf?.Invoke(id) is { } guard ? CHeaderWriter.Guarded(guard, definition + Assertions([id])) : definition);
             }
         }
@@ -237,16 +237,18 @@ internal sealed partial class CStructWriter(Module module, CNames names)
         return result;
     }
 
-    private string FieldText(FieldDecl field, string name)
+    private string FieldText(FieldDecl field, string name, bool spelledInFull)
     {
         string aligned = field.BitWidth == FieldDecl.NoBits && field.Align > 0 && field.Align > CLayout.AlignmentOf(module, field.Type)
             ? "_Alignas(" + field.Align + ") "
             : string.Empty;
-        string declaration = aligned + CTypes.Spell(module, names, field.Type) + " " + name;
+        string declaration = aligned + (spelledInFull
+            ? CHeaderWriter.Declare(module, names, field.Type, name)
+            : CTypes.Spell(module, names, field.Type) + " " + name);
         return field.BitWidth != FieldDecl.NoBits ? declaration + " : " + field.BitWidth : declaration;
     }
 
-    private string Definition(StructId id)
+    private string Definition(StructId id, bool spelledInFull)
     {
         StructDecl declaration = module.Structs[id.Index];
         string[] fieldNames = FieldNames(module, declaration);
@@ -285,7 +287,7 @@ internal sealed partial class CStructWriter(Module module, CNames names)
                     body.Append("uint8_t ").Append(PaddingPrefix).Append(i).Append('[').Append(field.Offset).Append("]; ");
                 }
 
-                body.Append(FieldText(field, fieldNames[i])).Append("; };\n");
+                body.Append(FieldText(field, fieldNames[i], spelledInFull)).Append("; };\n");
             }
 
             body.Append(inner).Append(Indent).Append("_Alignas(").Append(declaration.Alignment).Append(") uint8_t ").Append(AlignmentField).Append(";\n");
@@ -295,7 +297,7 @@ internal sealed partial class CStructWriter(Module module, CNames names)
         {
             foreach (int i in order)
             {
-                body.Append(inner).Append(FieldText(module.Fields[declaration.Fields.Start + i], fieldNames[i])).Append(";\n");
+                body.Append(inner).Append(FieldText(module.Fields[declaration.Fields.Start + i], fieldNames[i], spelledInFull)).Append(";\n");
             }
         }
 

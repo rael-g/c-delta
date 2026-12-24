@@ -268,6 +268,21 @@ internal static class CHeaderWriter
             text.Append(CTypes.ForwardDeclaration(module.Allocator, names.Struct(id)));
         }
 
+        var declared = new HashSet<string>(module.Allocator);
+        foreach (StructId id in order.AsSpan())
+        {
+            StructDecl declaration = module.Structs[id.Index];
+            for (int i = 0; i < declaration.Fields.Count; i++)
+            {
+                TypeId field = module.Fields[declaration.Fields.Start + i].Type;
+                if (IsFunctionPointer(ref module, field))
+                {
+                    CTypes.DeclareSignatureAggregates(
+                        ref module, ref names, field, ref declared, ref text);
+                }
+            }
+        }
+
         text.Append("\n");
         var typeOrder = new List<TypeEntry>(module.Allocator);
         foreach (TypeEntry entry in
@@ -282,7 +297,6 @@ internal static class CHeaderWriter
             }
         }
 
-        var declared = new HashSet<string>(module.Allocator);
         text.Append(CStructWriter.Definitions(
             ref module, ref names, typeOrder.AsSpan(), true, majors, ref declared));
         foreach (StructId id in exported)
@@ -293,6 +307,14 @@ internal static class CHeaderWriter
         }
 
         text.Append("\n");
+    }
+
+    private static bool IsFunctionPointer(ref Module module, TypeId type)
+    {
+        TypeNode node = module.Types[type.Index];
+        return node.Kind == TypeKind.Fn
+            || (node.Kind == TypeKind.Ptr
+                && IsFunctionPointer(ref module, new TypeId(node.A)));
     }
 
     public static string Guarded(IAllocator allocator, string guard, string declarations) =>
@@ -411,12 +433,12 @@ internal static class CHeaderWriter
             string.Concat(allocator, names.Function(id), "(", list, ")"));
     }
 
-    private static string Declare(
+    public static string Declare(
         ref Module module, ref CNames names, TypeId type, string inner)
     {
         IAllocator allocator = module.Allocator;
         TypeNode node = module.Types[type.Index];
-        if (node.Kind == TypeKind.Ptr && module.Types[node.A].Kind == TypeKind.Fn)
+        if (node.Kind == TypeKind.Ptr && IsFunctionPointer(ref module, type))
         {
             string qualifiers = string.Concat(
                 allocator,
@@ -426,7 +448,12 @@ internal static class CHeaderWriter
                 ref module,
                 ref names,
                 new TypeId(node.A),
-                string.Concat(allocator, "*", qualifiers.TrimStart(), inner));
+                string.Concat(
+                    allocator,
+                    "*",
+                    qualifiers.TrimStart(),
+                    qualifiers.Bytes.Length > 0 && inner.Bytes.Length > 0 ? " " : "",
+                    inner));
         }
 
         if (node.Kind == TypeKind.Fn)

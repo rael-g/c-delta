@@ -87,4 +87,35 @@ cmake -S consumer -B "$work/cmake-soname" -DCMAKE_PREFIX_PATH="$soname" -DCMAKE_
 cmake --build "$work/cmake-soname" > /dev/null
 check_run "$work/cmake-soname/consumer"
 
+mkdir -p "$work/signatures/static"
+cp plain.h "$work/signatures/"
+cp -r public "$work/signatures/"
+sed -e "s#\.\./\.\./\.\./\.\./#$PWD/../../../#g" -e 's#<Compile Include="../Geometry.csz" />#<Compile Include="../Geometry.csz" /><Compile Include="../Signatures.csz" />#' \
+    static/export-static.csproj > "$work/signatures/static/export-static.csproj"
+cp Geometry.csz "$work/signatures/"
+cat > "$work/signatures/Signatures.csz" <<'SOURCE'
+[Export]
+public struct Span2
+{
+    public int Low;
+}
+
+[Export]
+public unsafe struct Callbacks
+{
+    public delegate*<int, Span2?> Find;
+    public delegate*<Result<Span2>> Fetch;
+    public delegate*<Span2?*, void> Store;
+}
+
+static class Signatures
+{
+    [Export("geo_low")]
+    public static unsafe int Low(Callbacks* callbacks) => callbacks == null ? 0 : 1;
+}
+SOURCE
+$CDC build "$work/signatures/static/export-static.csproj"
+echo '#include <geometry.h>' | $cc -std=c11 -Werror -fsyntax-only -x c \
+    -I "$work/signatures/static/bin/Debug/$triple/include" -
+
 rm -rf static/obj static/bin shared/obj shared/bin soname/obj soname/bin
