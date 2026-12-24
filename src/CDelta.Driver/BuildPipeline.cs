@@ -26,6 +26,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
     private const string LibraryOutputType = "Library";
     public const string NoOutputType = "None";
     private const string SharedKind = "Shared";
+    private const string HidingScriptExtension = ".hidden.map";
     private const string ReferenceDirectory = "ref";
     private const string EmbeddedListExtension = ".embeds";
     private const string TestSuffix = "-test";
@@ -615,6 +616,11 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
                 .. from owner in Declared(options.Plan) from directory in owner.LibraryDirectories from native in natives where !native.Static select (directory, native.Name),
                 .. packaged.Found,
             ]);
+        if (shared && !windows && !target.Contains(MacosMarker, StringComparison.Ordinal) && !target.StartsWith(WasmPrefix, StringComparison.Ordinal))
+        {
+            linkerArguments.AddRange(HidingArguments(intermediate, packageName, final, natives, owners));
+        }
+
         linkerArguments.AddRange(SharedLibraries.LinkerArguments(target, [.. copied, .. shipped], prefixed && !library ? PrefixOriginToLib : string.Empty, prefixed && !(library && !shared)));
         ToolResult linked = _times.Measure(Stage.Link, () => library && !shared
             ? toolchain.Archive(new ArchiveRequest(objectPaths, output, target))
@@ -705,6 +711,23 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
         }
 
         return output;
+    }
+
+    private List<string> HidingArguments(string intermediate, string packageName, Module final, List<NativeLibrary> natives, List<ProjectPlan> owners)
+    {
+        List<NativeLibrary> linked = [.. natives, .. LibrariesOf(final).Select(name => new NativeLibrary(name, false))];
+        List<string> archives = [.. StaticArchives.Linked(linked, [.. owners.SelectMany(owner => owner.LibraryDirectories)])];
+        _read.UnionWith(archives);
+        HashSet<string> exported = [.. final.Functions.Where(function => function.Linkage == LinkageKind.Export && !function.ExportName.IsNone).Select(function => final.Text(function.ExportName)),
+            .. final.Globals.Where(global => global.Linkage == LinkageKind.Export && !global.ExportName.IsNone).Select(global => final.Text(global.ExportName))];
+        if (StaticArchives.HidingScript(archives, exported) is not { } script)
+        {
+            return [];
+        }
+
+        string path = Path.Combine(intermediate, packageName + HidingScriptExtension);
+        File.WriteAllText(path, script);
+        return ["--version-script," + path];
     }
 
     private static void WriteFormatters(DebugFormatters? formatters, string directory, string packageName)
