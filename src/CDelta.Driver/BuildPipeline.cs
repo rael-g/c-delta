@@ -1118,8 +1118,15 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
         }
     }
 
-    private static List<SourceInput> ReadSources(CompilerOptions options, DiagnosticBag diagnostics) =>
-        ReadPackageSources(options.Files, options.Plan?.Directory ?? Path.GetDirectoryName(Path.GetFullPath(options.Files[0]))!, string.Empty, options.Overlays, diagnostics);
+    private static List<SourceInput> ReadSources(CompilerOptions options, DiagnosticBag diagnostics)
+    {
+        foreach (IGrouping<string, string> file in options.Files.GroupBy(Path.GetFullPath, StringComparer.Ordinal).Where(group => group.Count() > 1))
+        {
+            diagnostics.Add(DiagnosticCode.CD0001, new Location(file.First(), 0, 0), new Note(null, "the file is given more than once"));
+        }
+
+        return diagnostics.HasError ? [] : ReadPackageSources(options.Files, options.Plan?.Directory ?? Path.GetDirectoryName(Path.GetFullPath(options.Files[0]))!, string.Empty, options.Overlays, diagnostics);
+    }
 
     private static List<SourceInput> ReadPackageSources(IReadOnlyList<string> files, string root, string prefix, IReadOnlyDictionary<string, string>? overlays, DiagnosticBag diagnostics)
     {

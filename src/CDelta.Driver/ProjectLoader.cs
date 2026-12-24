@@ -49,7 +49,13 @@ public static class ProjectLoader
             diagnostics.Add(DiagnosticCode.CD0001, new Location(projectPath, 0, 0), new Note(null, Path.GetRelativePath(directory, source).Replace('\\', '/') + " is a Compile item more than once"));
         }
 
-        if (repeated.Length > 0)
+        string[] options = [.. Entries(items, "BuildOption").GroupBy(Identity, StringComparer.Ordinal).Where(group => group.Count() > 1).Select(group => group.Key)];
+        foreach (string option in options)
+        {
+            diagnostics.Add(DiagnosticCode.CD0001, new Location(projectPath, 0, 0), new Note(null, option + " is a BuildOption item more than once"));
+        }
+
+        if (repeated.Length > 0 || options.Length > 0)
         {
             return null;
         }
