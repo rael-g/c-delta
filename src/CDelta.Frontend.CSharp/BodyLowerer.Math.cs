@@ -11,6 +11,12 @@ internal sealed partial class BodyLowerer
     private const ulong DoubleSignBit = 0x8000000000000000UL;
     private const ulong SingleInfinityBits = 0x7F800000UL;
     private const ulong SingleSignBit = 0x80000000UL;
+    private const ulong HalfInfinityBits = 0x7C00UL;
+    private const ulong HalfSignBit = 0x8000UL;
+    private const ulong HalfOneBits = 0x3C00UL;
+    private const ulong HalfLargestBits = 0x7BFFUL;
+    private const ulong HalfSmallestPositiveBits = 0x0001UL;
+    private const ulong HalfDefaultNaNBits = 0xFE00UL;
     private const string ClampBoundsMessage = "Clamp: min is greater than max";
     private const string SignOfNaNMessage = "Sign: the value is not a number";
 
@@ -21,7 +27,11 @@ internal sealed partial class BodyLowerer
 
     private static bool IsClassifier(IMethodSymbol target) =>
         !target.IsExtern
-        && target.ContainingType is { Name: "Double" or "Single", ContainingNamespace: { Name: "System", ContainingNamespace.IsGlobalNamespace: true } }
+        && target.ContainingType is
+        {
+            Name: "Double" or "Single" or "Half",
+            ContainingNamespace: { Name: "System", ContainingNamespace.IsGlobalNamespace: true },
+        }
         && target.Name is "IsNaN" or "IsInfinity" or "IsFinite" or "IsNegative";
 
     private OperandId LowerClassifier(IInvocationOperation invocation, IMethodSymbol target, SourceSpan span)
@@ -38,12 +48,74 @@ internal sealed partial class BodyLowerer
                 OperandId difference = Emit(type, _f.Binop(BinOp.Sub, ArithMode.Default, value, value), span);
                 return Compare(BinOp.Eq, difference, ZeroOf(type), span);
             default:
-                bool single = _module.Types[type.Index].Kind == TypeKind.F32;
-                ulong infinity = single ? SingleInfinityBits : DoubleInfinityBits;
+                (ulong infinity, ulong sign) = _module.Types[type.Index].Kind switch
+                {
+                    TypeKind.F16 => (HalfInfinityBits, HalfSignBit),
+                    TypeKind.F32 => (SingleInfinityBits, SingleSignBit),
+                    _ => (DoubleInfinityBits, DoubleSignBit),
+                };
                 OperandId positive = Compare(BinOp.Eq, value, _f.Const(_builder.FloatConstant(type, infinity)), span);
-                OperandId negative = Compare(BinOp.Eq, value, _f.Const(_builder.FloatConstant(type, infinity | (single ? SingleSignBit : DoubleSignBit))), span);
+                OperandId negativeInfinity =
+                    _f.Const(_builder.FloatConstant(type, infinity | sign));
+                OperandId negative = Compare(BinOp.Eq, value, negativeInfinity, span);
                 return Choose(BoolType(), positive, positive, negative, span);
         }
+    }
+
+    private static bool IsHalfComparison(IMethodSymbol target) =>
+        target is
+        {
+            IsStatic: false,
+            Name: "Equals" or "CompareTo",
+            Parameters: [{ Type: var other }],
+        }
+        && TypeMapper.CorelibNumberKind(target.ContainingType) == TypeKind.F16
+        && SymbolEqualityComparer.Default.Equals(other, target.ContainingType);
+
+    private OperandId LowerHalfComparison(
+        IInvocationOperation invocation,
+        IMethodSymbol target,
+        SourceSpan span)
+    {
+        OperandId left = Snapshot(LowerValue(invocation.Instance!), span);
+        OperandId right = Snapshot(LowerValue(invocation.Arguments[0].Value), span);
+        OperandId equal = Compare(BinOp.Eq, left, right, span);
+        if (target.Name == "Equals")
+        {
+            OperandId leftNaN = Compare(BinOp.Ne, left, left, span);
+            OperandId rightNaN = Compare(BinOp.Ne, right, right, span);
+            OperandId bothNaN = Choose(BoolType(), leftNaN, rightNaN, equal, span);
+            return Choose(BoolType(), equal, equal, bothNaN, span);
+        }
+
+        TypeId result = _builder.Primitive(TypeKind.I32);
+        OperandId Answer(int value) => _f.Const(_builder.IntConstant(result, value));
+        OperandId rightIsNaN = Compare(BinOp.Ne, right, right, span);
+        OperandId leftOnly = Choose(result, rightIsNaN, Answer(0), Answer(-1), span);
+        OperandId leftIsNaN = Compare(BinOp.Ne, left, left, span);
+        OperandId unordered = Choose(result, leftIsNaN, leftOnly, Answer(1), span);
+        OperandId same = Choose(result, equal, Answer(0), unordered, span);
+        OperandId above = Compare(BinOp.Gt, left, right, span);
+        OperandId greater = Choose(result, above, Answer(1), same, span);
+        return Choose(result, Compare(BinOp.Lt, left, right, span), Answer(-1), greater, span);
+    }
+
+    private OperandId LowerHalfBound(string name, TypeId type)
+    {
+        ulong bits = name switch
+        {
+            "Epsilon" => HalfSmallestPositiveBits,
+            "MaxValue" => HalfLargestBits,
+            "MinValue" => HalfSignBit | HalfLargestBits,
+            "NaN" => HalfDefaultNaNBits,
+            "PositiveInfinity" => HalfInfinityBits,
+            "NegativeInfinity" => HalfSignBit | HalfInfinityBits,
+            "NegativeZero" => HalfSignBit,
+            "NegativeOne" => HalfSignBit | HalfOneBits,
+            "One" => HalfOneBits,
+            _ => 0,
+        };
+        return _f.Const(_builder.FloatConstant(type, bits));
     }
 
     private OperandId LowerMath(IInvocationOperation invocation, IMethodSymbol target, SourceSpan span)
@@ -103,7 +175,12 @@ internal sealed partial class BodyLowerer
     private OperandId IsNegative(OperandId value, SourceSpan span)
     {
         TypeId type = OperandType(value);
-        TypeKind bits = _module.Types[type.Index].Kind == TypeKind.F32 ? TypeKind.I32 : TypeKind.I64;
+        TypeKind bits = _module.Types[type.Index].Kind switch
+        {
+            TypeKind.F16 => TypeKind.I16,
+            TypeKind.F32 => TypeKind.I32,
+            _ => TypeKind.I64,
+        };
         TypeId integer = _builder.Primitive(bits);
         OperandId raw = Emit(integer, _f.Cast(CastKind.Bitcast, ArithMode.Default, value, integer), span);
         return Compare(BinOp.Lt, raw, _f.Const(_builder.IntConstant(integer, 0)), span);

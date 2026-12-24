@@ -50,6 +50,8 @@ internal static class Numbers
         return TextError.InvalidFormat;
     }
 
+    private const int HalfMantissaBits = 10;
+    private const int HalfExponentBits = 5;
     private const int SingleMantissaBits = 23;
     private const int SingleExponentBits = 8;
     private const int DoubleMantissaBits = 52;
@@ -59,6 +61,12 @@ internal static class Numbers
     {
         Result<TInteger, TextError> parsed = Integer<TInteger>(s);
         return Unsafe.As<Result<TInteger, TextError>, Result<T, TextError>>(ref parsed);
+    }
+
+    public static Result<T, TextError> Half<T>(string s)
+    {
+        ushort bits = (ushort)FloatParser.Bits(s, HalfMantissaBits, HalfExponentBits).Try();
+        return Unsafe.As<ushort, T>(ref bits);
     }
 
     public static Result<T, TextError> Single<T>(string s)

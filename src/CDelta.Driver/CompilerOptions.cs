@@ -22,6 +22,7 @@ public sealed record CompilerOptions(
     BindingSession? Session = null,
     TimeSpan LoadTime = default,
     bool EmulatedInt128 = false,
+    bool EmulatedF16 = false,
     bool OutputInCache = false,
     string? ProjectionLanguage = null,
     bool DumpEveryStage = false);

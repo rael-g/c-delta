@@ -16,6 +16,8 @@ internal static class CConstants
         {
             case ConstKind.Int:
                 return Integer(module, constant, type);
+            case ConstKind.Float when module.Types[constant.Type.Index].Kind == TypeKind.F16:
+                return HalfLiteral(constant, "CD_F16");
             case ConstKind.Float:
                 return FloatLiteral(module, constant, type);
             case ConstKind.Bool:
@@ -161,6 +163,8 @@ internal static class CConstants
                 }
 
                 return text.Append(" }").ToString();
+            case ConstKind.Float when node.Kind == TypeKind.F16:
+                return HalfLiteral(constant, "CD_F16_INIT");
             case ConstKind.Int when IsEmulatedWide(module, constant):
                 return "{ " + Low(constant.Value) + "ULL, " + High(constant.Value) + "ULL }";
             case ConstKind.Dyn:
@@ -233,6 +237,25 @@ internal static class CConstants
         }
 
         return "((" + type + ")(" + text + suffix + "))";
+    }
+
+    private static string HalfLiteral(ConstNode constant, string macro)
+    {
+        ushort bits = (ushort)constant.Value;
+        float value = (float)BitConverter.UInt16BitsToHalf(bits);
+        string text;
+        if (float.IsNaN(value) || float.IsInfinity(value))
+        {
+            string sign = float.IsNegative(value) ? "-" : string.Empty;
+            text = sign + (float.IsNaN(value) ? "__builtin_nanf(\"\")" : "__builtin_inff()");
+        }
+        else
+        {
+            text = value.ToString("R", System.Globalization.CultureInfo.InvariantCulture);
+            text += text.Contains('.') || text.Contains('E') ? "f" : ".0f";
+        }
+
+        return macro + "(" + text + ", " + bits + "u)";
     }
 
     public static string EnumLiteral(Module module, EnumDecl declaration, Int128 value, string type) =>

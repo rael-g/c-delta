@@ -61,7 +61,7 @@ internal static class CTypes
             HasSpelling(ref module, module.Types[node.A]),
         TypeKind.Result => module.Types[node.A].Kind == TypeKind.Void
             || HasSpelling(ref module, module.Types[node.A]),
-        TypeKind.F16 or TypeKind.Param or TypeKind.Interface or TypeKind.ComptimeType
+        TypeKind.Param or TypeKind.Interface or TypeKind.ComptimeType
             or TypeKind.ComptimeTypeInfo or TypeKind.ErrorParam or TypeKind.Unknown => false,
         _ => true,
     };
@@ -223,6 +223,7 @@ internal static class CTypes
         TypeKind.U128 => "cd_u128",
         TypeKind.ISize => "intptr_t",
         TypeKind.USize => "uintptr_t",
+        TypeKind.F16 => "cd_f16",
         TypeKind.F32 => "float",
         TypeKind.F64 => "double",
         TypeKind.CChar => "char",

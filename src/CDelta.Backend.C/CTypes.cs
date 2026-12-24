@@ -124,6 +124,7 @@ internal static class CTypes
         TypeKind.U128 => "cd_u128",
         TypeKind.ISize => "intptr_t",
         TypeKind.USize => "uintptr_t",
+        TypeKind.F16 => "cd_f16",
         TypeKind.F32 => "float",
         TypeKind.F64 => "double",
         TypeKind.CChar => "char",

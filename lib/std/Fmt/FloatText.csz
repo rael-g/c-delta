@@ -428,6 +428,24 @@ static unsafe class FloatTextTests
     }
 
     [Test]
+    static Result HalvesWriteWhatDotNetWrites()
+    {
+        byte* storage = stackalloc byte[Room];
+        var buffer = new Span<byte>(storage, Room);
+        Assert.Equal("10000", Assert.Ok(string.Format(buffer, $"{(Half)10000}")).Try()).Try();
+        Assert.Equal("65500", Assert.Ok(string.Format(buffer, $"{(Half)65504f}")).Try()).Try();
+        Assert.Equal("0.0001", Assert.Ok(string.Format(buffer, $"{(Half)0.0001f}")).Try()).Try();
+        Assert.Equal("1E-05", Assert.Ok(string.Format(buffer, $"{(Half)1e-5f}")).Try()).Try();
+        Assert.Equal("NaN", Assert.Ok(string.Format(buffer, $"{Half.NaN}")).Try()).Try();
+        Assert.Equal("-Infinity",
+            Assert.Ok(string.Format(buffer, $"{Half.NegativeInfinity}")).Try()).Try();
+        Assert.Equal("65504.00",
+            Assert.Ok(string.Format(buffer, $"{Half.MaxValue:F2}")).Try()).Try();
+        return Assert.Equal("1.00E-001",
+            Assert.Ok(string.Format(buffer, $"{(Half)0.1f:E2}")).Try());
+    }
+
+    [Test]
     static Result FixedPointRoundsTiesAwayFromZero()
     {
         byte* storage = stackalloc byte[Room];

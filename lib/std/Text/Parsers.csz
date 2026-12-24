@@ -29,6 +29,10 @@ public static partial class Text
                 if (TypeInfo.Of<T>().Size == 8) return Numbers.IntegerAs<ulong, T>(s);
                 return Numbers.IntegerAs<UInt128, T>(s);
             }
+            else if (TypeInfo.Of<T>() == TypeInfo.Of<Half>())
+            {
+                return Numbers.Half<T>(s);
+            }
             else if (TypeInfo.Of<T>() == TypeInfo.Of<float>())
             {
                 return Numbers.Single<T>(s);
@@ -181,6 +185,19 @@ static class ParserTests
         Assert.Equal(3.4028235e38f, Assert.Ok(float.Parse("3.4028235e38")).Try()).Try();
         Assert.Equal(float.PositiveInfinity, Assert.Ok(float.Parse("1e39")).Try()).Try();
         return Assert.Equal(-2.0f, Assert.Ok(float.Parse("-2")).Try());
+    }
+
+    [Test]
+    static Result HalvesParseAtHalfPrecision()
+    {
+        Assert.Equal((Half)1000.5f, Assert.Ok(Half.Parse(" 1,000.5 ")).Try()).Try();
+        Assert.Equal(Half.MaxValue, Assert.Ok(Half.Parse("65500")).Try()).Try();
+        Assert.Equal(Half.MaxValue, Assert.Ok(Half.Parse("65519.999")).Try()).Try();
+        Assert.Equal(Half.PositiveInfinity, Assert.Ok(Half.Parse("65520")).Try()).Try();
+        Assert.Equal(Half.NegativeInfinity, Assert.Ok(Half.Parse("-infinity")).Try()).Try();
+        Assert.True(Half.IsNaN(Assert.Ok(Half.Parse("NaN")).Try())).Try();
+        Assert.Equal(Half.Epsilon, Assert.Ok(Half.Parse("6E-08")).Try()).Try();
+        return Assert.Error(TextError.InvalidFormat, Half.Parse("half"));
     }
 
     [Test]

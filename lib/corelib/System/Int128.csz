@@ -224,6 +224,9 @@ public struct Int128 : IBinaryInteger<Int128>, IComparable<Int128>
     /// <summary>Converts the 128-bit integer to <c>nuint</c>, panicking when it does not fit.</summary>
     public static explicit operator checked nuint(Int128 value) => throw null;
 
+    /// <summary>Converts the 128-bit integer to <c>Half</c>, rounding to the nearest value.</summary>
+    public static explicit operator Half(Int128 value) => throw null;
+
     /// <summary>Converts the 128-bit integer to <c>float</c>, without an overflow check.</summary>
     public static explicit operator float(Int128 value) => throw null;
 

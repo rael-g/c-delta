@@ -1,0 +1,229 @@
+using System.Numerics;
+
+namespace System;
+
+/// <summary>A 16-bit IEEE 754 float.</summary>
+public struct Half : INumber<Half>, IComparable<Half>, IEquatable<Half>
+{
+    private ushort _value;
+
+    /// <summary>The smallest positive value.</summary>
+    public static Half Epsilon => throw null;
+
+    /// <summary>The largest finite value.</summary>
+    public static Half MaxValue => throw null;
+
+    /// <summary>The smallest finite value.</summary>
+    public static Half MinValue => throw null;
+
+    /// <summary>Not a number.</summary>
+    public static Half NaN => throw null;
+
+    /// <summary>Positive infinity.</summary>
+    public static Half PositiveInfinity => throw null;
+
+    /// <summary>Negative infinity.</summary>
+    public static Half NegativeInfinity => throw null;
+
+    /// <summary>The value negative zero.</summary>
+    public static Half NegativeZero => throw null;
+
+    /// <summary>The value negative one.</summary>
+    public static Half NegativeOne => throw null;
+
+    /// <summary>The value one.</summary>
+    public static Half One => throw null;
+
+    /// <summary>The value zero.</summary>
+    public static Half Zero => throw null;
+
+    /// <summary>Returns whether <c>value</c> is not a number.</summary>
+    public static bool IsNaN(Half value) => throw null;
+
+    /// <summary>Returns whether <c>value</c> is positive or negative infinity.</summary>
+    public static bool IsInfinity(Half value) => throw null;
+
+    /// <summary>Returns whether <c>value</c> is neither infinite nor not a number.</summary>
+    public static bool IsFinite(Half value) => throw null;
+
+    /// <summary>Returns whether the sign bit of <c>value</c> is set, which is true for <c>-0</c>.</summary>
+    public static bool IsNegative(Half value) => throw null;
+
+    /// <summary>Returns the sum of the operands.</summary>
+    public static Half operator +(Half left, Half right) => throw null;
+
+    /// <summary>Returns the difference of the operands.</summary>
+    public static Half operator -(Half left, Half right) => throw null;
+
+    /// <summary>Returns the product of the operands.</summary>
+    public static Half operator *(Half left, Half right) => throw null;
+
+    /// <summary>Returns the quotient of the operands.</summary>
+    public static Half operator /(Half left, Half right) => throw null;
+
+    /// <summary>Returns the remainder of the division of the operands.</summary>
+    public static Half operator %(Half left, Half right) => throw null;
+
+    /// <summary>Returns the value.</summary>
+    public static Half operator +(Half value) => throw null;
+
+    /// <summary>Returns the negation of the value.</summary>
+    public static Half operator -(Half value) => throw null;
+
+    /// <summary>Returns the value plus one.</summary>
+    public static Half operator ++(Half value) => throw null;
+
+    /// <summary>Returns the value minus one.</summary>
+    public static Half operator --(Half value) => throw null;
+
+    /// <summary>Returns whether <c>left</c> equals <c>right</c>.</summary>
+    public static bool operator ==(Half left, Half right) => throw null;
+
+    /// <summary>Returns whether <c>left</c> differs from <c>right</c>.</summary>
+    public static bool operator !=(Half left, Half right) => throw null;
+
+    /// <summary>Returns whether <c>left</c> is less than <c>right</c>.</summary>
+    public static bool operator <(Half left, Half right) => throw null;
+
+    /// <summary>Returns whether <c>left</c> is greater than <c>right</c>.</summary>
+    public static bool operator >(Half left, Half right) => throw null;
+
+    /// <summary>Returns whether <c>left</c> is less than or equal to <c>right</c>.</summary>
+    public static bool operator <=(Half left, Half right) => throw null;
+
+    /// <summary>Returns whether <c>left</c> is greater than or equal to <c>right</c>.</summary>
+    public static bool operator >=(Half left, Half right) => throw null;
+
+    /// <summary>Converts a <c>byte</c> to <c>Half</c>.</summary>
+    public static implicit operator Half(byte value) => throw null;
+
+    /// <summary>Converts a <c>sbyte</c> to <c>Half</c>.</summary>
+    public static implicit operator Half(sbyte value) => throw null;
+
+    /// <summary>Converts a <c>char</c> to <c>Half</c>, rounding to the nearest value.</summary>
+    public static explicit operator Half(char value) => throw null;
+
+    /// <summary>Converts a <c>short</c> to <c>Half</c>, rounding to the nearest value.</summary>
+    public static explicit operator Half(short value) => throw null;
+
+    /// <summary>Converts a <c>ushort</c> to <c>Half</c>, rounding to the nearest value.</summary>
+    public static explicit operator Half(ushort value) => throw null;
+
+    /// <summary>Converts a <c>int</c> to <c>Half</c>, rounding to the nearest value.</summary>
+    public static explicit operator Half(int value) => throw null;
+
+    /// <summary>Converts a <c>uint</c> to <c>Half</c>, rounding to the nearest value.</summary>
+    public static explicit operator Half(uint value) => throw null;
+
+    /// <summary>Converts a <c>long</c> to <c>Half</c>, rounding to the nearest value.</summary>
+    public static explicit operator Half(long value) => throw null;
+
+    /// <summary>Converts a <c>ulong</c> to <c>Half</c>, rounding to the nearest value.</summary>
+    public static explicit operator Half(ulong value) => throw null;
+
+    /// <summary>Converts a <c>nint</c> to <c>Half</c>, rounding to the nearest value.</summary>
+    public static explicit operator Half(nint value) => throw null;
+
+    /// <summary>Converts a <c>nuint</c> to <c>Half</c>, rounding to the nearest value.</summary>
+    public static explicit operator Half(nuint value) => throw null;
+
+    /// <summary>Converts a <c>float</c> to <c>Half</c>, rounding to the nearest value.</summary>
+    public static explicit operator Half(float value) => throw null;
+
+    /// <summary>Converts a <c>double</c> to <c>Half</c>, rounding to the nearest value.</summary>
+    public static explicit operator Half(double value) => throw null;
+
+    /// <summary>Converts the value to <c>sbyte</c>, without an overflow check.</summary>
+    public static explicit operator sbyte(Half value) => throw null;
+
+    /// <summary>Converts the value to <c>sbyte</c>, panicking when it does not fit.</summary>
+    public static explicit operator checked sbyte(Half value) => throw null;
+
+    /// <summary>Converts the value to <c>short</c>, without an overflow check.</summary>
+    public static explicit operator short(Half value) => throw null;
+
+    /// <summary>Converts the value to <c>short</c>, panicking when it does not fit.</summary>
+    public static explicit operator checked short(Half value) => throw null;
+
+    /// <summary>Converts the value to <c>int</c>, without an overflow check.</summary>
+    public static explicit operator int(Half value) => throw null;
+
+    /// <summary>Converts the value to <c>int</c>, panicking when it does not fit.</summary>
+    public static explicit operator checked int(Half value) => throw null;
+
+    /// <summary>Converts the value to <c>long</c>, without an overflow check.</summary>
+    public static explicit operator long(Half value) => throw null;
+
+    /// <summary>Converts the value to <c>long</c>, panicking when it does not fit.</summary>
+    public static explicit operator checked long(Half value) => throw null;
+
+    /// <summary>Converts the value to <c>nint</c>, without an overflow check.</summary>
+    public static explicit operator nint(Half value) => throw null;
+
+    /// <summary>Converts the value to <c>nint</c>, panicking when it does not fit.</summary>
+    public static explicit operator checked nint(Half value) => throw null;
+
+    /// <summary>Converts the value to <c>byte</c>, without an overflow check.</summary>
+    public static explicit operator byte(Half value) => throw null;
+
+    /// <summary>Converts the value to <c>byte</c>, panicking when it does not fit.</summary>
+    public static explicit operator checked byte(Half value) => throw null;
+
+    /// <summary>Converts the value to <c>ushort</c>, without an overflow check.</summary>
+    public static explicit operator ushort(Half value) => throw null;
+
+    /// <summary>Converts the value to <c>ushort</c>, panicking when it does not fit.</summary>
+    public static explicit operator checked ushort(Half value) => throw null;
+
+    /// <summary>Converts the value to <c>char</c>, without an overflow check.</summary>
+    public static explicit operator char(Half value) => throw null;
+
+    /// <summary>Converts the value to <c>char</c>, panicking when it does not fit.</summary>
+    public static explicit operator checked char(Half value) => throw null;
+
+    /// <summary>Converts the value to <c>uint</c>, without an overflow check.</summary>
+    public static explicit operator uint(Half value) => throw null;
+
+    /// <summary>Converts the value to <c>uint</c>, panicking when it does not fit.</summary>
+    public static explicit operator checked uint(Half value) => throw null;
+
+    /// <summary>Converts the value to <c>ulong</c>, without an overflow check.</summary>
+    public static explicit operator ulong(Half value) => throw null;
+
+    /// <summary>Converts the value to <c>ulong</c>, panicking when it does not fit.</summary>
+    public static explicit operator checked ulong(Half value) => throw null;
+
+    /// <summary>Converts the value to <c>nuint</c>, without an overflow check.</summary>
+    public static explicit operator nuint(Half value) => throw null;
+
+    /// <summary>Converts the value to <c>nuint</c>, panicking when it does not fit.</summary>
+    public static explicit operator checked nuint(Half value) => throw null;
+
+    /// <summary>Converts the value to <c>Int128</c>, without an overflow check.</summary>
+    public static explicit operator Int128(Half value) => throw null;
+
+    /// <summary>Converts the value to <c>Int128</c>, panicking when it does not fit.</summary>
+    public static explicit operator checked Int128(Half value) => throw null;
+
+    /// <summary>Converts the value to <c>UInt128</c>, without an overflow check.</summary>
+    public static explicit operator UInt128(Half value) => throw null;
+
+    /// <summary>Converts the value to <c>UInt128</c>, panicking when it does not fit.</summary>
+    public static explicit operator checked UInt128(Half value) => throw null;
+
+    /// <summary>Converts the value to <c>float</c>, exactly.</summary>
+    public static explicit operator float(Half value) => throw null;
+
+    /// <summary>Converts the value to <c>double</c>, exactly.</summary>
+    public static explicit operator double(Half value) => throw null;
+
+    /// <summary>Returns whether this value equals <c>other</c>; a <c>NaN</c> equals a <c>NaN</c> and <c>-0</c> equals <c>0</c>.</summary>
+    public bool Equals(Half other) => throw null;
+
+    /// <summary>Orders this value against <c>other</c>, with <c>NaN</c> before every other value.</summary>
+    public int CompareTo(Half other) => throw null;
+
+    static Half IAdditiveIdentity<Half, Half>.AdditiveIdentity => throw null;
+
+    static Half IMultiplicativeIdentity<Half, Half>.MultiplicativeIdentity => throw null;
+}

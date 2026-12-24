@@ -920,6 +920,12 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
             return LowerWideBound(bound.Name, frontend.Types.Map(bound.Type, location), boundKind == TypeKind.I128, SpanOf(operation));
         }
 
+        if (operation is IPropertyReferenceOperation { Property: { IsStatic: true } halved }
+            && TypeMapper.CorelibNumberKind(halved.ContainingType) == TypeKind.F16)
+        {
+            return LowerHalfBound(halved.Name, frontend.Types.Map(halved.Type, location));
+        }
+
         if (operation is IPropertyReferenceOperation { Property: { IsStatic: true } importedArray } && frontend.ImportedArrayOf(importedArray) is { } arrayGlobal)
         {
             PlaceId imported = _f.GlobalPlace(arrayGlobal, null);
@@ -1935,7 +1941,13 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
         }
 
         TypeKind incrementKind = _module.Types[type.Index].Kind;
-        OperandId one = _f.Const(incrementKind == TypeKind.F32 ? _builder.FloatConstant(type, BitConverter.SingleToUInt32Bits(1f)) : incrementKind == TypeKind.F64 ? _builder.FloatConstant(type, BitConverter.DoubleToUInt64Bits(1d)) : _builder.IntConstant(type, 1));
+        OperandId one = _f.Const(incrementKind switch
+        {
+            TypeKind.F16 => _builder.FloatConstant(type, HalfOneBits),
+            TypeKind.F32 => _builder.FloatConstant(type, BitConverter.SingleToUInt32Bits(1f)),
+            TypeKind.F64 => _builder.FloatConstant(type, BitConverter.DoubleToUInt64Bits(1d)),
+            _ => _builder.IntConstant(type, 1),
+        });
         BinOp op = increment.Kind == OperationKind.Increment ? BinOp.Add : BinOp.Sub;
         OperandId updated = Emit(type, _f.Binop(op, ModeOf(increment), before, one), span);
         _f.Assign(place, _f.Use(Reconciled(updated, stored, span)), span);
@@ -1993,6 +2005,11 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
             PlaceId skipped = PlaceOf(invocation.Arguments[0].Value);
             _f.Assign(skipped, _f.Use(_f.Undef(IrTyper.OfPlace(_module, _body, skipped))), span);
             return null;
+        }
+
+        if (IsHalfComparison(target))
+        {
+            return LowerHalfComparison(invocation, target, span);
         }
 
         if (IsClassifier(target))
