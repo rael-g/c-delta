@@ -730,7 +730,9 @@ The extension lives in `editors/vscode/`. It is JavaScript, which VS Code requir
 with no package dependency and no build step: since `cdc lsp` only publishes diagnostics, the
 extension speaks the protocol itself over the standard input and output of `cdc lsp`, sending the
 opened, changed, saved and closed documents and showing the diagnostics it receives. It runs `cdc`
-from the setting `cdelta.cdcPath`, or from `PATH`. It contributes the language `cdelta` (alias `CΔ`)
+from the setting `cdelta.cdcPath`, or from `PATH`. When `cdc lsp` cannot start, or stops without
+being asked, the extension shows an error with its exit code or signal and the first line it wrote
+to its standard error, and a button that opens the output channel `CΔ`. It contributes the language `cdelta` (alias `CΔ`)
 for the `.csz` files, with a language configuration for comments, brackets and auto-closing as in C#
 and a TextMate grammar of its own, so highlighting needs no other extension, and it serves only the
 documents of that language: a `.cs` file is left to the C# tooling. Until it is published, it runs from its directory
