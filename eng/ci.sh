@@ -57,6 +57,7 @@ phase "stages tool" dotnet artifacts/bin/CDelta.Cli/debug/cdc.dll build \
     src/native/CDelta.Stages/CDelta.Stages.csproj -o "$stages" || status=1
 phase ir-compare eng/ir-compare.sh "$dumps" "$stages" || status=1
 phase backend-compare eng/backend-compare.sh "$dumps" "$stages" || status=1
+phase core-compare eng/core-compare.sh "$dumps" "$stages" || status=1
 if [[ -n "${CDELTA_FULL:-}" ]]; then
     phase "toolchain differential" tests/conformance/run.sh --toolchain-differential || status=1
 fi
