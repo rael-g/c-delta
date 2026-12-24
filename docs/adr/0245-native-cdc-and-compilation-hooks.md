@@ -20,6 +20,8 @@ Supersedes [117. IR as the host boundary](0117-ir-as-the-host-boundary.md)
 
 Amends [112. cdc out of process](0112-cdc-out-of-process.md)
 
+Amended by [345. The C API, evaluation, fetch, archives and bootstrap of M10](0345-the-c-api-evaluation-fetch-archives-and-bootstrap-of-m10.md)
+
 ## Context
 
 CΔ is C with the face of C#, so its compiler is a CΔ program and every extension of the compiler is

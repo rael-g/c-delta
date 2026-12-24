@@ -6,22 +6,27 @@ lowering. The frontend adds the subset rules and the translation to IR.
 
 It is the one part of the compiler written in C#, and from M10 it is `cdelta-roslyn`: a library
 published with NativeAOT, with Roslyn inside, that `cdc` calls through a C API (D245). The API keeps
-a session per project: open the project with its references, add, change or remove a document, and
-ask for the diagnostics of a document or for the IR of the package. The session keeps Roslyn's
-compilation and replaces only the syntax tree of a changed document, so a change rebinds only what
-it touches. The library loads no assembly at run time.
+a session per package: `cdc` reads the project and passes its evaluation, and asks for what the
+core needs when it needs it, so a body is lowered only when the core asks for it. The session keeps
+Roslyn's compilation and replaces only the syntax tree of a changed document, so a change rebinds
+only what it touches. The library loads no assembly at run time and never reads a project file.
 
 | Function | Meaning |
 |---|---|
-| `void* cdr_open(const char* lib, const char* project)` | a session over the project, with the corelib and std of `lib` |
-| `void cdr_change(void* session, const char* path, const char* text)` | adds the document or replaces its text |
-| `void cdr_remove(void* session, const char* path)` | removes the document |
-| `char* cdr_diagnostics(void* session, const char* path)` | the diagnostics of the document, or of the whole package when `path` is null, one per line in `cdc`'s format |
-| `char* cdr_ir(void* session)` | the IR of the package |
-| `void cdr_free(char* text)` | frees a text the library returned |
+| `void* cdr_open(const uint8_t* plan, size_t length)` | a session over one package: the evaluation of [driver-toolchain-sdk.md](driver-toolchain-sdk.md#the-evaluation) for it, the target, the mode and the paths of its references, the corelib and the std, as JSON |
+| `int cdr_request(void* session, const uint8_t* request, size_t length, uint8_t** response, size_t* response_length)` | answers one request, below; returns `0`, or `1` with a response that is the message of an internal error |
+| `void cdr_free(uint8_t* response)` | frees a response |
 | `void cdr_close(void* session)` | ends the session |
 
-Texts are UTF-8 and NUL-terminated. The trimming warnings NativeAOT reports
+A request and its response are messages of the [binary IR format](ir.md#binary-format): a request
+kind, then its arguments. The kinds are one per member of the core's body provider, which asks for
+the methods, constructors, interfaces, generic methods, references and lowered body of a
+declaration, and one for each of: the declarations of the package, its diagnostics or a document's,
+adding, changing or removing a document, the hook view, the reference assembly, the code fixes of
+a diagnostic, and the cache verdict of a body. A response that holds diagnostics carries them as
+records of code, severity, span and message.
+
+Paths are UTF-8. The trimming warnings NativeAOT reports
 inside Roslyn are accepted: CI compares the library's diagnostics and IR with the managed frontend's
 over the conformance sources (D251).
 

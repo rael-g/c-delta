@@ -72,7 +72,7 @@ These are invariants, checked by project references (a forbidden reference does 
 | Project | Target framework | Role |
 |---|---|---|
 | `src/CDelta.Diagnostics` | `netstandard2.0` | diagnostic codes, severities, source spans, the registry |
-| `src/CDelta.Diagnostics.Generator` | `netstandard2.0` | source generator of the codes and the registry from [diagnostics.md](diagnostics.md#registry), until `Diagnostics` is CΔ and a compilation hook replaces it (D245) |
+| `src/CDelta.Diagnostics.Generator` | `netstandard2.0` | source generator of the codes and the registry from [diagnostics.md](diagnostics.md#registry), until `Diagnostics` is CΔ and a compilation hook replaces it (D245), reading `diagnostics.md` where it is as the `CDeltaInput` of `src/native/CDelta.Diagnostics` (D344) |
 | `src/CDelta.Ir` | `net10.0` | Delta IR model, builder, verifier, printer, parser |
 | `src/CDelta.Core` | `net10.0` | passes over IR, comptime interpreter, target descriptions |
 | `src/CDelta.Frontend.CSharp.Rules` | `netstandard2.0` | subset checker, a Roslyn analyzer run by the frontend |

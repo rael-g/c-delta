@@ -6,6 +6,8 @@ Date: 2026-12-17
 
 Accepted
 
+Amended by [345. The C API, evaluation, fetch, archives and bootstrap of M10](0345-the-c-api-evaluation-fetch-archives-and-bootstrap-of-m10.md)
+
 ## Context
 
 Outputs and intermediate files go under each project, and caches under the user's cache directory,

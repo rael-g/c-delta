@@ -1095,8 +1095,8 @@ its formatter receives the empty span.
 
 A float without specifier is written as .NET's invariant culture writes it: the shortest digits that
 parse back to the same value, in positional notation when the decimal exponent of its first digit is
-at least `-5` and below `15` for `double`, `7` for `float` and `5` for `Half`, and otherwise in
-scientific notation as `1.5E+15` or `1E-05`, with a sign and at least two exponent digits; zero is
+at least `-4` and below `17` for `double`, `9` for `float` and `5` for `Half`, the most digits each
+round trip needs, and otherwise in scientific notation as `1.5E+17` or `1E-05`, with a sign and at least two exponent digits; zero is
 `0`, negative zero `-0`, and the others are `Infinity`, `-Infinity` and `NaN`.
 
 An alignment `{value,n}` pads with spaces to `n` characters, on the left when `n` is positive and on
@@ -1326,10 +1326,16 @@ above:
 | `Std.Crypto` | SHA-2, BLAKE2b, HMAC, ChaCha20-Poly1305, X25519, Ed25519, secure random from the OS | BearSSL and Monocypher, neither of which allocates |
 | `Std.Net` | sockets, addresses, name resolution; TLS client and server | POSIX sockets and Winsock; BearSSL |
 | `Std.Regex` | compiled patterns, matching and captures | PCRE2, with a general context per pattern carrying its allocator |
+| `Std.Xml` | a reader of elements, attributes, text and comments, with the predefined entities and no DTD | Expat, with a memory suite per parser |
+| `Std.Net.Http` | an HTTP/1.1 client: `GET` with redirects, chunked and gzip bodies, over TLS | itself, over `Std.Net` and `Std.Compress`, with the trust anchors of the system |
 
 `Std.Build` for build steps in CΔ and SIMD vectors are CΔ. A module enters the std when a real
 program needs it, in the order of the table unless a program asks otherwise; a library is
-replaced only by a decision.
+replaced only by a decision. The compiler ported in M10 is the first such program: its
+`Toolchain`, `Driver` and `Cli` read JSON, hash with SHA-256, download packages over HTTPS, open
+their zip archives and read project files, so `Std.Json`, `Std.Compress` with the reading of zip
+archives, the SHA-2 of `Std.Crypto`, `Std.Net` with its TLS client, `Std.Net.Http` and `Std.Xml`
+enter the std in M10, before those projects are ported (D344).
 
 Asset files as declarations: a [compilation hook](language/comptime.md#compilation-hooks) of the std
 that turns the files a project marks as assets into a static class with a member per file, its path

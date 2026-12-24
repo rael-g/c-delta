@@ -368,7 +368,7 @@ written `_xHH`, as the C names of the backend are, so two names never give the s
 | `PkgConfigPath` | | directories `pkg-config` searches before `PKG_CONFIG_PATH` |
 | `CConfigHeader` | `Style` (`CMake`, `Autoconf`), `Header`, `Values` | a header generated from a template, [below](#generated-c-headers) |
 | `BuildOption` | `Value`, `Type` | a value read by `Builtin.Option<T>(name)`, and a field of `BuildOptions` |
-| `CDeltaInput` | | a file the [compilation hooks](comptime.md#compilation-hooks) of the package read |
+| `CDeltaInput` | | a file the [compilation hooks](comptime.md#compilation-hooks) of the package read; one outside the project directory is read where it is, and refuses `Pack` as any item outside it does |
 | `CAnnotations` | | an annotation manifest of the package ([../compiler/ir.md](../compiler/ir.md#annotations)), applied to the declarations of every C import of the package and of its consumers |
 | `CProjection` | | the options of the projections of the package's imports ([c-interop.md](c-interop.md#projection)) |
 
