@@ -16,10 +16,6 @@ internal static unsafe class CConstants
     private const int OctalHigh = 6;
     private const int OctalMiddle = 3;
     private const int OctalMask = 7;
-    private const int DoubleFixedLimit = 17;
-    private const int SingleFixedLimit = 9;
-    private const int LowestFixedPower = -4;
-    private const int DecimalBase = 10;
 
     public static string Spell(
         ref Module module, ref CNames names, ref CEmitState state, ConstId id)
@@ -388,117 +384,15 @@ internal static unsafe class CConstants
                 "())");
         }
 
-        string shortest = single
+        string text = single
             ? string.Format(allocator, $"{narrow}")
             : string.Format(allocator, $"{value}");
-        string text = RoundTrip(
-            allocator, shortest, single ? SingleFixedLimit : DoubleFixedLimit);
         if (!text.Contains(".") && !text.Contains("E") && !text.Contains("e"))
         {
             text = string.Concat(allocator, text, ".0");
         }
 
         return string.Concat(allocator, "((", type, ")(", text, suffix, "))");
-    }
-
-    private static string RoundTrip(IAllocator allocator, string shortest, int fixedLimit)
-    {
-        ReadOnlySpan<byte> bytes = shortest.Bytes;
-        var digits = new List<byte>(allocator);
-        bool negative = bytes[0] == (byte)'-';
-        int point = -1;
-        int exponent = 0;
-        int at = negative ? 1 : 0;
-        while (at < bytes.Length && bytes[at] != (byte)'E')
-        {
-            if (bytes[at] == (byte)'.')
-            {
-                point = digits.Count();
-            }
-            else
-            {
-                digits.Add(bytes[at]);
-            }
-
-            at++;
-        }
-
-        if (point < 0)
-        {
-            point = digits.Count();
-        }
-
-        if (at < bytes.Length)
-        {
-            bool below = bytes[at + 1] == (byte)'-';
-            for (int i = at + 2; i < bytes.Length; i++)
-            {
-                exponent = exponent * DecimalBase + (bytes[i] - (byte)'0');
-            }
-
-            exponent = below ? -exponent : exponent;
-        }
-
-        int first = 0;
-        while (first < digits.Count() && digits[first] == (byte)'0')
-        {
-            first++;
-        }
-
-        if (first == digits.Count())
-        {
-            return shortest;
-        }
-
-        int last = digits.Count();
-        while (digits[last - 1] == (byte)'0')
-        {
-            last--;
-        }
-
-        ReadOnlySpan<byte> significant = digits.AsSpan().Slice(first, last - first);
-        int power = point - 1 - first + exponent;
-        var text = new StringBuilder(allocator);
-        text.Append(negative ? "-" : "");
-        if (power < LowestFixedPower || power >= fixedLimit)
-        {
-            text.Append(Text.FromUtf8(significant.Slice(0, 1)).Value);
-            if (significant.Length > 1)
-            {
-                text.Append(".");
-                text.Append(Text.FromUtf8(significant.Slice(1)).Value);
-            }
-
-            text.Append(power < 0 ? "E-" : "E+");
-            text.Append($"{(power < 0 ? -power : power):D2}");
-        }
-        else if (power < 0)
-        {
-            text.Append("0.");
-            AppendZeros(ref text, -power - 1);
-            text.Append(Text.FromUtf8(significant).Value);
-        }
-        else if (significant.Length <= power + 1)
-        {
-            text.Append(Text.FromUtf8(significant).Value);
-            AppendZeros(ref text, power + 1 - significant.Length);
-        }
-        else
-        {
-            text.Append(Text.FromUtf8(significant.Slice(0, power + 1)).Value);
-            text.Append(".");
-            text.Append(Text.FromUtf8(significant.Slice(power + 1)).Value);
-        }
-
-        return text.AsString();
-    }
-
-    private static void AppendZeros(ref StringBuilder text, int count)
-    {
-        for (int i = 0; i < count; i++)
-        {
-            text.Append("0");
-        }
     }
 
     public static string EnumLiteral(
