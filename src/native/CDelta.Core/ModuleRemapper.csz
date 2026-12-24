@@ -1,0 +1,784 @@
+using CDelta.Ir;
+using Std;
+using System.Collections.Generic;
+using System.Text;
+
+namespace CDelta.Core;
+
+using TypeKind = CDelta.Ir.TypeKind;
+
+public interface IImplMap
+{
+    int ImplOf(int source);
+}
+
+public struct StructOrigin
+{
+    public StructId Source;
+    public List<TypeId> Arguments;
+}
+
+public struct InterfaceOrigin
+{
+    public InterfaceId Source;
+    public List<TypeId> Arguments;
+}
+
+public struct ModuleRemapper<TImpls> where TImpls : struct, IImplMap
+{
+    private IAllocator _allocator;
+    private Dictionary<int, StructId> _structs;
+    private Dictionary<int, EnumId> _enums;
+    private Dictionary<string, StructId> _structInstances;
+    private Dictionary<int, bool> _dependsOnParams;
+
+    public Dictionary<int, StructOrigin> Instances;
+    public Dictionary<int, InterfaceOrigin> InterfaceInstances;
+    public Dictionary<int, TypeId> Bindings;
+    public bool Bound;
+    public TImpls Impls;
+
+    public ModuleRemapper(IAllocator allocator, TImpls impls)
+    {
+        _allocator = allocator;
+        _structs = new Dictionary<int, StructId>(allocator);
+        _enums = new Dictionary<int, EnumId>(allocator);
+        _structInstances = new Dictionary<string, StructId>(allocator);
+        _dependsOnParams = new Dictionary<int, bool>(allocator);
+        Instances = new Dictionary<int, StructOrigin>(allocator);
+        InterfaceInstances = new Dictionary<int, InterfaceOrigin>(allocator);
+        Bindings = new Dictionary<int, TypeId>(allocator);
+        Bound = false;
+        Impls = impls;
+    }
+
+    public StringId String(ref Module from, ref Module to, StringId id) =>
+        id.IsNone() ? id : to.Intern(from.Text(id));
+
+    private StringId? Scope(ref Module from, ref Module to, StringId? space) =>
+        space is { } named ? String(ref from, ref to, named) : null;
+
+    public TypeId Type(ref Module from, ref Module to, TypeId id)
+    {
+        if (id.IsNone())
+        {
+            return id;
+        }
+
+        TypeNode node = from.Types[id.Index];
+        switch (node.Kind)
+        {
+            case TypeKind.Ptr or TypeKind.Slice or TypeKind.Optional or TypeKind.Array:
+                node.A = Type(ref from, ref to, new TypeId(node.A)).Index;
+                return to.Type(node);
+            case TypeKind.Result:
+                node.A = Type(ref from, ref to, new TypeId(node.A)).Index;
+                node.B = Type(ref from, ref to, new TypeId(node.B)).Index;
+                return to.Type(node);
+            case TypeKind.ErrorSet:
+            {
+                var names = new List<int>(_allocator);
+                foreach (int index in from.TypeLists[node.A])
+                {
+                    names.Add(to.Intern(from.Strings[index]).Index);
+                }
+
+                node.A = to.TypeList(names.AsSpan()).Index;
+                return to.Type(node);
+            }
+            case TypeKind.ErrorParam:
+            {
+                TypeId argument = Type(ref from, ref to, new TypeId(node.A));
+                TypeNode argumentNode = to.Types[argument.Index];
+                return argumentNode.Kind == TypeKind.Enum
+                    ? to.ErrorSetOf(MemberNames(ref to, argumentNode.A))
+                    : to.ErrorSetOf(argument);
+            }
+            case TypeKind.Fn or TypeKind.Closure:
+                node.A = Sig(ref from, ref to, new SigId(node.A)).Index;
+                return to.Type(node);
+            case TypeKind.Struct:
+                return StructReference(ref from, ref to, node);
+            case TypeKind.Enum:
+                node.A = Enum(ref from, ref to, new EnumId(node.A)).Index;
+                return to.Type(node);
+            case TypeKind.Opaque:
+                node.A = Opaque(ref from, ref to, new OpaqueId(node.A)).Index;
+                return to.Type(node);
+            case TypeKind.Union:
+                node.A = Union(ref from, ref to, new UnionId(node.A)).Index;
+                return to.Type(node);
+            case TypeKind.Interface:
+            {
+                var arguments = TypeArguments(ref from, ref to, node);
+                InterfaceId instance = InterfaceInstance(ref from, ref to, id, arguments);
+                return to.InterfaceType(instance, arguments.AsSpan());
+            }
+            case TypeKind.Dyn:
+                return to.DynOf(Type(ref from, ref to, new TypeId(node.A)));
+            case TypeKind.Param:
+                if (Bound && Bindings.TryGetValue(node.A, out TypeId bound))
+                {
+                    return bound;
+                }
+
+                throw Panic("a type parameter is not bound");
+            case TypeKind.Unknown:
+                node.A = String(ref from, ref to, new StringId(node.A)).Index;
+                return to.Type(node);
+            default:
+                return to.Type(node);
+        }
+    }
+
+    private TypeId StructReference(ref Module from, ref Module to, TypeNode node)
+    {
+        if (IrTypes.StructTypeArgs(ref from, node).Length == 0)
+        {
+            if (Bound && DependsOnParams(ref from, new StructId(node.A)))
+            {
+                return to.StructType(BoundStruct(ref from, ref to, new StructId(node.A)));
+            }
+
+            node.A = Struct(ref from, ref to, new StructId(node.A)).Index;
+            return to.Type(node);
+        }
+
+        var arguments = TypeArguments(ref from, ref to, node);
+        StructId instance = StructInstance(ref from, ref to, new StructId(node.A), arguments);
+        return to.StructType(instance);
+    }
+
+    private List<TypeId> TypeArguments(ref Module from, ref Module to, TypeNode node)
+    {
+        var mapped = new List<TypeId>(_allocator);
+        foreach (int argument in IrTypes.StructTypeArgs(ref from, node))
+        {
+            mapped.Add(Type(ref from, ref to, new TypeId(argument)));
+        }
+
+        return mapped;
+    }
+
+    private ReadOnlySpan<string> MemberNames(ref Module to, int declaration)
+    {
+        IdRange members = to.Enums[declaration].Members;
+        var names = new List<string>(_allocator);
+        for (int i = members.Start; i < members.Start + members.Count; i++)
+        {
+            names.Add(to.Strings[to.EnumMembers[i].Name.Index]);
+        }
+
+        return names.AsSpan();
+    }
+
+    public EnumId Enum(ref Module from, ref Module to, EnumId id)
+    {
+        if (_enums.TryGetValue(id.Index, out EnumId existing))
+        {
+            return existing;
+        }
+
+        EnumDecl declaration = from.Enums[id.Index];
+        var members = new List<(string Name, Int128 Value)>(_allocator);
+        for (int i = 0; i < declaration.Members.Count; i++)
+        {
+            EnumMember member = from.EnumMembers[declaration.Members.Start + i];
+            members.Add((from.Text(member.Name), member.Value));
+        }
+
+        Origin origin = Origin(ref from, ref to, declaration.Origin);
+        TypeId underlying = Type(ref from, ref to, declaration.Underlying);
+        EnumId created = to.DeclareEnum(
+            from.Text(declaration.Key),
+            from.Text(declaration.Name),
+            declaration.Span,
+            origin,
+            underlying,
+            declaration.Exhaustive,
+            members.AsSpan());
+        _ = _enums.TryAdd(id.Index, created);
+        IdRange copies = to.Enums[created.Index].Members;
+        for (int i = 0; i < copies.Count; i++)
+        {
+            IdRange attributes = CopyAttributes(
+                ref from, ref to, from.EnumMembers[declaration.Members.Start + i].Attributes);
+            EnumMember copy = to.EnumMembers[copies.Start + i];
+            copy.Attributes = attributes;
+            to.EnumMembers[copies.Start + i] = copy;
+        }
+
+        EnumDecl result = to.Enums[created.Index];
+        result.Namespace = Scope(ref from, ref to, declaration.Namespace);
+        result.Partial = declaration.Partial;
+        result.ExportName = String(ref from, ref to, declaration.ExportName);
+        result.Attributes = CopyAttributes(ref from, ref to, declaration.Attributes);
+        result.Declaring = Declaring(ref from, ref to, declaration.Declaring);
+        to.Enums[created.Index] = result;
+        return created;
+    }
+
+    public UnionId Union(ref Module from, ref Module to, UnionId id)
+    {
+        UnionDecl declaration = from.Unions[id.Index];
+        string key = from.Text(declaration.Key);
+        if (to.UnionsByKey.TryGetValue(key, out UnionId existing))
+        {
+            return existing;
+        }
+
+        TypeId contract = Type(ref from, ref to, declaration.Interface);
+        UnionId created = to.DeclareUnion(
+            key, from.Text(declaration.Name), declaration.Span, contract);
+        var members = new List<TypeId>(_allocator);
+        for (int i = 0; i < declaration.Members.Count; i++)
+        {
+            members.Add(Type(
+                ref from, ref to, from.UnionMembers[declaration.Members.Start + i]));
+        }
+
+        to.DefineUnionMembers(created, members.AsSpan());
+        UnionDecl result = to.Unions[created.Index];
+        result.Namespace = Scope(ref from, ref to, declaration.Namespace);
+        result.Declaring = Declaring(ref from, ref to, declaration.Declaring);
+        to.Unions[created.Index] = result;
+        return created;
+    }
+
+    public OpaqueId Opaque(ref Module from, ref Module to, OpaqueId id)
+    {
+        OpaqueDecl declaration = from.Opaques[id.Index];
+        string key = from.Text(declaration.Key);
+        if (to.OpaquesByKey.TryGetValue(key, out OpaqueId existing))
+        {
+            return existing;
+        }
+
+        Origin origin = Origin(ref from, ref to, declaration.Origin);
+        return to.DeclareOpaque(key, from.Text(declaration.Name), declaration.Span, origin);
+    }
+
+    private bool DependsOnParams(ref Module from, StructId id)
+    {
+        if (_dependsOnParams.TryGetValue(id.Index, out bool known))
+        {
+            return known;
+        }
+
+        _ = _dependsOnParams.TryAdd(id.Index, false);
+        StructDecl declaration = from.Structs[id.Index];
+        bool depends = false;
+        if (declaration.TypeParams.Count == 0)
+        {
+            for (int i = 0; i < declaration.Fields.Count && !depends; i++)
+            {
+                depends = MentionsParam(
+                    ref from, from.Fields[declaration.Fields.Start + i].Type);
+            }
+        }
+
+        _dependsOnParams.GetValueRefOrAddDefault(id.Index, out _) = depends;
+        return depends;
+    }
+
+    private bool MentionsParam(ref Module from, TypeId type)
+    {
+        TypeNode node = from.Types[type.Index];
+        switch (node.Kind)
+        {
+            case TypeKind.Param or TypeKind.ErrorParam:
+                return true;
+            case TypeKind.Ptr or TypeKind.Slice or TypeKind.Optional or TypeKind.Array
+                or TypeKind.Dyn:
+                return MentionsParam(ref from, new TypeId(node.A));
+            case TypeKind.Result:
+                return MentionsParam(ref from, new TypeId(node.A))
+                    || MentionsParam(ref from, new TypeId(node.B));
+            case TypeKind.Struct:
+                if (IrTypes.StructTypeArgs(ref from, node).Length == 0)
+                {
+                    return DependsOnParams(ref from, new StructId(node.A));
+                }
+
+                foreach (int argument in IrTypes.StructTypeArgs(ref from, node))
+                {
+                    if (MentionsParam(ref from, new TypeId(argument)))
+                    {
+                        return true;
+                    }
+                }
+
+                return false;
+            default:
+                return false;
+        }
+    }
+
+    private StructId BoundStruct(ref Module from, ref Module to, StructId id)
+    {
+        StructDecl declaration = from.Structs[id.Index];
+        List<FieldDecl> fields = Fields(ref from, ref to, declaration);
+        var texts = new List<TypeId>(_allocator);
+        foreach (FieldDecl field in fields.AsSpan())
+        {
+            texts.Add(field.Type);
+        }
+
+        string name = InstanceName(ref to, from.Text(declaration.Key), texts.AsSpan());
+        if (to.StructsByKey.TryGetValue(name, out StructId existing))
+        {
+            return existing;
+        }
+
+        StructId created = Reserve(ref to, declaration, name);
+        IdRange range = AddFields(ref to, fields.AsSpan());
+        StructDecl result = declaration;
+        result.Key = to.Intern(name);
+        result.Name = to.Intern(name);
+        result.Origin = Origin(ref from, ref to, declaration.Origin);
+        result.Fields = range;
+        result.Attributes = CopyAttributes(ref from, ref to, declaration.Attributes);
+        result.Namespace = Scope(ref from, ref to, declaration.Namespace);
+        result.ExportName = StringId.None;
+        result.Declaring = Declaring(ref from, ref to, declaration.Declaring);
+        to.Structs[created.Index] = result;
+        return created;
+    }
+
+    private StructId StructInstance(
+        ref Module from, ref Module to, StructId id, List<TypeId> arguments)
+    {
+        var lookup = new StringBuilder(_allocator);
+        lookup.Append($"{id.Index}");
+        foreach (TypeId argument in arguments.AsSpan())
+        {
+            lookup.Append($",{argument.Index}");
+        }
+
+        string instanceKey = lookup.AsString();
+        if (_structInstances.TryGetValue(instanceKey, out StructId existing))
+        {
+            return existing;
+        }
+
+        StructDecl declaration = from.Structs[id.Index];
+        string name = InstanceName(ref to, from.Text(declaration.Key), arguments.AsSpan());
+        StructId created = Reserve(ref to, declaration, name);
+        _ = _structInstances.TryAdd(instanceKey, created);
+        _ = Instances.TryAdd(created.Index, new StructOrigin { Source = id, Arguments = arguments });
+
+        var bindings = new Dictionary<int, TypeId>(_allocator);
+        for (int i = 0; i < declaration.TypeParams.Count; i++)
+        {
+            int parameter = from.TypeParams[declaration.TypeParams.Start + i].Index;
+            bindings.GetValueRefOrAddDefault(parameter, out _) = arguments[i];
+        }
+
+        Dictionary<int, TypeId> saved = Bindings;
+        bool wasBound = Bound;
+        Bindings = bindings;
+        Bound = true;
+        List<FieldDecl> fields = Fields(ref from, ref to, declaration);
+        TypeId? declaring = Declaring(ref from, ref to, declaration.Declaring);
+        Bindings = saved;
+        Bound = wasBound;
+        IdRange range = AddFields(ref to, fields.AsSpan());
+        IdRange attributes = CopyAttributes(ref from, ref to, declaration.Attributes);
+
+        StructDecl result = declaration;
+        result.Key = to.Intern(name);
+        result.Name = to.Intern(name);
+        result.Origin = Origin(ref from, ref to, declaration.Origin);
+        result.Fields = range;
+        result.Attributes = attributes;
+        result.Namespace = Scope(ref from, ref to, declaration.Namespace);
+        result.TypeParams = IdRange.Empty;
+        result.ExportName = StringId.None;
+        result.Declaring = declaring;
+        to.Structs[created.Index] = result;
+        return created;
+    }
+
+    private string InstanceName(ref Module to, string key, ReadOnlySpan<TypeId> arguments)
+    {
+        var name = new StringBuilder(_allocator);
+        name.Append(key);
+        name.Append("<");
+        for (int i = 0; i < arguments.Length; i++)
+        {
+            if (i > 0)
+            {
+                name.Append(", ");
+            }
+
+            name.Append(IrPrinter.TypeText(ref to, arguments[i]));
+        }
+
+        name.Append(">");
+        return name.AsString();
+    }
+
+    private static StructId Reserve(ref Module to, StructDecl declaration, string name)
+    {
+        var created = new StructId(to.Structs.Count());
+        to.Structs.Add(declaration);
+        _ = to.StructsByKey.TryAdd(to.Text(to.Intern(name)), created);
+        return created;
+    }
+
+    private static IdRange AddFields(ref Module to, ReadOnlySpan<FieldDecl> fields)
+    {
+        int start = to.Fields.Count();
+        to.Fields.AddRange(fields);
+        return new IdRange(start, fields.Length);
+    }
+
+    private List<FieldDecl> Fields(ref Module from, ref Module to, StructDecl declaration)
+    {
+        var fields = new List<FieldDecl>(_allocator);
+        for (int i = 0; i < declaration.Fields.Count; i++)
+        {
+            FieldDecl field = from.Fields[declaration.Fields.Start + i];
+            field.Name = String(ref from, ref to, field.Name);
+            field.Type = Type(ref from, ref to, field.Type);
+            field.Attributes = CopyAttributes(ref from, ref to, field.Attributes);
+            fields.Add(field);
+        }
+
+        return fields;
+    }
+
+    private TypeId? Declaring(ref Module from, ref Module to, TypeId? declaring)
+    {
+        if (declaring is { } outer && !outer.IsNone())
+        {
+            return Type(ref from, ref to, outer);
+        }
+
+        return null;
+    }
+
+    public StructId? OriginOf(StructId mapped)
+    {
+        if (Instances.TryGetValue(mapped.Index, out StructOrigin instance))
+        {
+            return instance.Source;
+        }
+
+        foreach (var entry in _structs)
+        {
+            if (entry.Value == mapped)
+            {
+                return new StructId(entry.Key);
+            }
+        }
+
+        return null;
+    }
+
+    public IdRange CopyAttributes(ref Module from, ref Module to, IdRange attributes)
+    {
+        var copied = new List<AttributeSpec>(_allocator);
+        for (int i = 0; i < attributes.Count; i++)
+        {
+            AttributeNode attribute = from.Attributes[attributes.Start + i];
+            var arguments = new List<(string? Name, ConstId Value)>(_allocator);
+            for (int j = 0; j < attribute.Args.Count; j++)
+            {
+                AttributeArg argument = from.AttributeArgs[attribute.Args.Start + j];
+                string? name = null;
+                if (!argument.Name.IsNone())
+                {
+                    name = from.Text(argument.Name);
+                }
+
+                arguments.Add((name, Constant(ref from, ref to, argument.Value)));
+            }
+
+            copied.Add(new AttributeSpec
+            {
+                Name = from.Text(attribute.Name),
+                Type = Type(ref from, ref to, attribute.Type),
+                Arguments = arguments.AsSpan(),
+            });
+        }
+
+        return to.AddAttributes(copied.AsSpan());
+    }
+
+    public StructId Struct(ref Module from, ref Module to, StructId id)
+    {
+        if (_structs.TryGetValue(id.Index, out StructId existing))
+        {
+            return existing;
+        }
+
+        StructDecl declaration = from.Structs[id.Index];
+        StructId created = Reserve(ref to, declaration, from.Text(declaration.Key));
+        _ = _structs.TryAdd(id.Index, created);
+
+        List<FieldDecl> fields = Fields(ref from, ref to, declaration);
+        IdRange range = AddFields(ref to, fields.AsSpan());
+        IdRange attributes = CopyAttributes(ref from, ref to, declaration.Attributes);
+
+        StructDecl result = declaration;
+        result.Key = String(ref from, ref to, declaration.Key);
+        result.Name = String(ref from, ref to, declaration.Name);
+        result.Origin = Origin(ref from, ref to, declaration.Origin);
+        result.Fields = range;
+        result.Attributes = attributes;
+        result.Namespace = Scope(ref from, ref to, declaration.Namespace);
+        result.ExportName = String(ref from, ref to, declaration.ExportName);
+        result.TypeParams = CopyTypeParams(ref from, ref to, declaration.TypeParams);
+        to.Structs[created.Index] = result;
+        TypeId? declaring = Declaring(ref from, ref to, declaration.Declaring);
+        result = to.Structs[created.Index];
+        result.Declaring = declaring;
+        to.Structs[created.Index] = result;
+        return created;
+    }
+
+    private IdRange CopyTypeParams(ref Module from, ref Module to, IdRange parameters)
+    {
+        int start = to.TypeParams.Count();
+        for (int i = 0; i < parameters.Count; i++)
+        {
+            to.TypeParams.Add(
+                String(ref from, ref to, from.TypeParams[parameters.Start + i]));
+        }
+
+        return new IdRange(start, parameters.Count);
+    }
+
+    private InterfaceId InterfaceInstance(
+        ref Module from, ref Module to, TypeId sourceType, List<TypeId> arguments)
+    {
+        int source = from.Types[sourceType.Index].A;
+        InterfaceDecl declaration = from.Interfaces[source];
+        string name = arguments.Count() == 0
+            ? from.Text(declaration.Key)
+            : InstanceName(ref to, from.Text(declaration.Key), arguments.AsSpan());
+        if (to.InterfacesByKey.TryGetValue(name, out InterfaceId existing))
+        {
+            return existing;
+        }
+
+        InterfaceId created = to.DeclareInterface(name, name, declaration.Span, default);
+        _ = InterfaceInstances.TryAdd(created.Index, new InterfaceOrigin
+        {
+            Source = new InterfaceId(source),
+            Arguments = arguments,
+        });
+        var declared = new Dictionary<int, TypeId>(_allocator);
+        for (int i = 0; i < declaration.TypeParams.Count; i++)
+        {
+            int parameter = from.TypeParams[declaration.TypeParams.Start + i].Index;
+            declared.GetValueRefOrAddDefault(parameter, out _) = arguments[i];
+        }
+
+        Dictionary<int, TypeId> before = Bindings;
+        bool wasBound = Bound;
+        Bindings = declared;
+        Bound = true;
+        var bases = new List<TypeId>(_allocator);
+        for (int i = 0; i < declaration.Bases.Count; i++)
+        {
+            bases.Add(Type(
+                ref from, ref to, from.InterfaceBases[declaration.Bases.Start + i]));
+        }
+
+        to.DefineInterfaceBases(created, bases.AsSpan());
+        var methods = new List<InterfaceMethod>(_allocator);
+        for (int i = 0; i < declaration.Methods.Count; i++)
+        {
+            InterfaceMethod method = from.InterfaceMethods[declaration.Methods.Start + i];
+            method.Name = String(ref from, ref to, method.Name);
+            method.Sig = Sig(ref from, ref to, method.Sig);
+            method.Default = FunctionId.None;
+            methods.Add(method);
+        }
+
+        Bindings = before;
+        Bound = wasBound;
+        to.DefineInterfaceMethods(created, methods.AsSpan());
+        InterfaceDecl result = to.Interfaces[created.Index];
+        result.Namespace = Scope(ref from, ref to, declaration.Namespace);
+        result.Partial = declaration.Partial;
+        result.Thin = declaration.Thin;
+        result.Declaring = Declaring(ref from, ref to, declaration.Declaring);
+        to.Interfaces[created.Index] = result;
+        return created;
+    }
+
+    public SigId Sig(ref Module from, ref Module to, SigId id)
+    {
+        SigNode node = from.Sigs[id.Index];
+        var mapped = new List<int>(_allocator);
+        foreach (int item in from.TypeLists[node.Params.Index])
+        {
+            SigParam parameter = SigParam.Decode(item);
+            mapped.Add(new SigParam(
+                Type(ref from, ref to, parameter.Type), parameter.Mode).Encode());
+        }
+
+        TypeListId parameters = to.TypeList(mapped.AsSpan());
+        TypeId result = Type(ref from, ref to, node.Return);
+        return to.Sig(new SigNode(
+            node.Conv, parameters, result, node.ReturnMode, node.Variadic));
+    }
+
+    public ConstId Constant(ref Module from, ref Module to, ConstId id)
+    {
+        ConstNode node = from.Constants[id.Index];
+        if (node.Kind == ConstKind.Int && from.Types[node.Type.Index].Kind == TypeKind.Param)
+        {
+            return Zeros.Of(ref to, Type(ref from, ref to, node.Type));
+        }
+
+        BytesId bytes = node.Bytes.IsNone()
+            ? node.Bytes
+            : to.InternBytes(from.Bytes[node.Bytes.Index]);
+        TypeListId items = node.Items;
+        if (!items.IsNone())
+        {
+            var mapped = new List<int>(_allocator);
+            foreach (int item in from.TypeLists[items.Index])
+            {
+                mapped.Add(Constant(ref from, ref to, new ConstId(item)).Index);
+            }
+
+            items = to.TypeList(mapped.AsSpan());
+        }
+
+        Int128 value = node.Value;
+        if (node.Kind == ConstKind.Error)
+        {
+            value = to.Intern(from.Strings[(int)node.Value]).Index;
+        }
+        else if (node.Kind == ConstKind.Type)
+        {
+            value = Type(ref from, ref to, new TypeId((int)node.Value)).Index;
+        }
+        else if (node.Kind == ConstKind.Dyn)
+        {
+            value = Impls.ImplOf((int)node.Value);
+        }
+
+        node.Type = Type(ref from, ref to, node.Type);
+        node.Value = value;
+        node.Bytes = bytes;
+        node.Items = items;
+        return to.Constant(node);
+    }
+
+    public Origin Origin(ref Module from, ref Module to, Origin origin)
+    {
+        origin.Language = String(ref from, ref to, origin.Language);
+        origin.Library = String(ref from, ref to, origin.Library);
+        origin.CName = String(ref from, ref to, origin.CName);
+        return origin;
+    }
+}
+
+internal struct NoImpls : IImplMap
+{
+    public int ImplOf(int source) => source;
+}
+
+static class ModuleRemapperTests
+{
+    [Test]
+    static Result AGenericStructIsCopiedOncePerArgumentList()
+    {
+        var arena = Heap.Arena(Testing.Allocator());
+        Defer(() => arena.Dispose());
+        var from = new Module(arena, "Sample");
+        var to = new Module(arena, "Sample");
+        var remapper = new ModuleRemapper<NoImpls>(arena, default);
+        FieldDecl value = new(
+            from.Intern("Value"),
+            from.ParamType("T"),
+            IdRange.Empty,
+            FieldDecl.NoBits,
+            FieldDecl.NoOffset,
+            FieldDecl.NoBitOffset);
+        Span<FieldDecl> fields = [value];
+        StructId box = from.DeclareStruct(
+            "Sample.Box",
+            "Sample.Box",
+            SourceSpan.None,
+            Origin.Synthetic,
+            fields,
+            StructLayoutKind.Auto,
+            0,
+            0,
+            default);
+        Span<string> names = ["T"];
+        from.SetStructTypeParams(box, names);
+        Span<TypeId> arguments = [from.Primitive(TypeKind.I32)];
+        TypeId applied = from.StructType(box, arguments);
+
+        TypeId mapped = remapper.Type(ref from, ref to, applied);
+        TypeId again = remapper.Type(ref from, ref to, applied);
+
+        Assert.Equal(mapped.Index, again.Index).Try();
+        Assert.Equal("Sample.Box<i32>", to.Text(to.Structs[0].Key)).Try();
+        TypeId field = to.Fields[to.Structs[0].Fields.Start].Type;
+        Assert.Equal("i32", IrPrinter.TypeText(ref to, field)).Try();
+        return Assert.Equal(1, to.Structs.Count());
+    }
+
+    [Test]
+    static Result DeclarationsAndConstantsAreCopiedByName()
+    {
+        var arena = Heap.Arena(Testing.Allocator());
+        Defer(() => arena.Dispose());
+        var from = new Module(arena, "Sample");
+        var to = new Module(arena, "Sample");
+        var remapper = new ModuleRemapper<NoImpls>(arena, default);
+        TypeId i32 = from.Primitive(TypeKind.I32);
+        Span<(string Name, Int128 Value)> members = [("Red", 1), ("Blue", 2)];
+        EnumId color = from.DeclareEnum(
+            "Sample.Color",
+            "Sample.Color",
+            SourceSpan.None,
+            Origin.Synthetic,
+            i32,
+            true,
+            members);
+        OpaqueId handle = from.DeclareOpaque(
+            "Sample.Handle", "Sample.Handle", SourceSpan.None, Origin.Synthetic);
+        Span<SigParam> parameters = [new SigParam(from.EnumType(color), ParamMode.Value)];
+        SigId sig = from.Signature(CallConv.Default, parameters, i32, false);
+        InterfaceId contract = from.DeclareInterface(
+            "Sample.IShape", "Sample.IShape", SourceSpan.None, default);
+        Span<InterfaceMethod> methods =
+            [new InterfaceMethod(from.Intern("Area"), false, sig, FunctionId.None)];
+        from.DefineInterfaceMethods(contract, methods);
+        TypeId shape = from.InterfaceType(contract);
+        UnionId shapes = from.DeclareUnion(
+            "Sample.Shapes", "Sample.Shapes", SourceSpan.None, shape);
+        Span<TypeId> alternatives = [from.OpaqueType(handle)];
+        from.DefineUnionMembers(shapes, alternatives);
+        Span<string> errors = ["NotFound"];
+        TypeId failure = from.ResultOf(i32, from.ErrorSetOf(errors));
+        ConstId name = from.TextConstant("sample");
+        ConstId pair = from.AggregateConstant(failure, [name]);
+
+        TypeId union = remapper.Type(ref from, ref to, from.UnionType(shapes));
+        TypeId function = remapper.Type(ref from, ref to, from.FunctionPointer(sig));
+        TypeId dynamic = remapper.Type(ref from, ref to, from.DynOf(shape));
+        TypeId result = remapper.Type(ref from, ref to, failure);
+        ConstId copied = remapper.Constant(ref from, ref to, pair);
+
+        Assert.Equal("union Sample.Shapes", IrPrinter.TypeText(ref to, union)).Try();
+        Assert.Equal(1, to.Opaques.Count()).Try();
+        Assert.Equal(1, to.Enums.Count()).Try();
+        Assert.Equal(2, to.Enums[0].Members.Count).Try();
+        Assert.Equal(1, to.Interfaces.Count()).Try();
+        Assert.Equal((int)TypeKind.Fn, (int)to.Types[function.Index].Kind).Try();
+        Assert.Equal((int)TypeKind.Dyn, (int)to.Types[dynamic.Index].Kind).Try();
+        Assert.Equal((int)TypeKind.Result, (int)to.Types[result.Index].Kind).Try();
+        return Assert.Equal((int)ConstKind.Aggregate, (int)to.Constants[copied.Index].Kind);
+    }
+}
