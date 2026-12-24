@@ -98,12 +98,20 @@ jobs:
           done
           ls -l artifacts/packages
 
+      - name: Zig version
+        id: zig
+        run: echo "version=$(sed -n 's/^  ZIG_VERSION: //p' .github/workflows/ci.yml)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/zig
+          key: zig-x86_64-linux-${{ steps.zig.outputs.version }}
+
       - name: Install zig
         run: |
-          zig_version="$(sed -n 's/^  ZIG_VERSION: //p' .github/workflows/ci.yml)"
-          curl -fsSL --retry 5 --retry-all-errors --connect-timeout 20 --max-time 300 -o "$RUNNER_TEMP/zig.tar.xz" "https://ziglang.org/download/$zig_version/zig-x86_64-linux-$zig_version.tar.xz"
-          tar -xJf "$RUNNER_TEMP/zig.tar.xz" -C "$RUNNER_TEMP"
-          echo "$RUNNER_TEMP/zig-x86_64-linux-$zig_version" >> "$GITHUB_PATH"
+          name="zig-x86_64-linux-${{ steps.zig.outputs.version }}"
+          bash eng/fetch-zig.sh "$name" tar.xz "$RUNNER_TEMP/zig"
+          echo "$RUNNER_TEMP/zig/$name" >> "$GITHUB_PATH"
 
       - name: Test the packages
         run: bash tests/e2e/run.sh release
