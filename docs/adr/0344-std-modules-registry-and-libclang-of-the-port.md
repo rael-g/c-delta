@@ -8,6 +8,8 @@ Accepted
 
 Amends [334. Port order starting with the IR](0334-port-order-starting-with-the-ir.md)
 
+Amended by [349. The SHA-2 of Std.Crypto](0349-the-sha-2-of-std-crypto.md)
+
 ## Context
 
 The order of ADR 334 ports `Diagnostics`, then `Toolchain`, `Driver` and `Cli`, then `Frontend.C`.

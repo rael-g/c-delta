@@ -1016,6 +1016,24 @@ as C places them. It is CΔ over `TypeInfo`, which describes that member as the 
 ([language/comptime.md](language/comptime.md#comptime-only-values)); a `TStruct` without one, or
 with another element type, is `CompileError`.
 
+### `Std.Crypto`
+
+The SHA-2 of the table of [Later](#later), as .NET's `System.Security.Cryptography` names them, over
+the BearSSL sources the std carries and compiles with its own C (D349):
+
+```csharp
+public static class SHA256
+{
+    public const int HashSizeInBytes = 32;
+    public static int HashData(ReadOnlySpan<byte> source, Span<byte> destination);
+}
+```
+
+`SHA384` and `SHA512` have the same members with `HashSizeInBytes` of `48` and `64`. `HashData`
+writes the digest to the start of `destination` and returns `HashSizeInBytes`; a `destination`
+shorter than that is illegal behavior, as an index out of range is. Nothing allocates. An
+incremental hash enters when a program needs one.
+
 ### The baseline
 
 The public surface of the std and of the corelib is listed in `lib/std/PublicApi.txt` and
