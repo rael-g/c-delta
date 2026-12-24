@@ -14,19 +14,11 @@ copy_project() {
     sed -i "s|\.\./\.\./\.\./sdk|$repository/sdk|g" "$project"/*.csproj
 }
 
-system_headers() {
-    mkdir "$work/headers"
-    local header
-    for header in "$@"; do
-        cp -r "/usr/include/$header" "$work/headers/"
-    done
-}
-
 project_zig() {
     local arguments=(project "$project"/*.csproj --lang zig --out "$generated" "$@")
     $CDC "${arguments[@]}"
     $CDC "${arguments[@]}" --check
-    $CDC "${arguments[@]}" --check --target x86_64-windows-gnu --toolchain zig
+    $CDC "${arguments[@]}" --check --target aarch64-linux-gnu --toolchain zig
 }
 
 run_suite() {

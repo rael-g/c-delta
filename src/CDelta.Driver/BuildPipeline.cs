@@ -971,9 +971,13 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
         }
 
         AddProjections(declarations, written, stubs, sources, surfaces);
-        if (language is not null && !LanguageProjection.Write(language.Name, read, ReadOtherTargets(language, requests, options), declarations, optionFiles, plan?.Defines ?? [], language.Files, diagnostics))
+        if (language is not null)
         {
-            return false;
+            List<CImportResult> others = ReadOtherTargets(language, read, requests, options, diagnostics);
+            if (diagnostics.HasError || !LanguageProjection.Write(language.Name, read, others, declarations, optionFiles, plan?.Defines ?? [], language.Files, diagnostics))
+            {
+                return false;
+            }
         }
 
         string declarationsText = IrPrinter.Print(read.Module);
@@ -982,6 +986,9 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
         ImportProjection.CollectTypes(declarations, optionFiles, modules[packageName], typeUses);
         return true;
     }
+
+    private const string FallbackToolchain = "zig";
+    private const string CLibraryHeader = "stdio.h";
 
     private sealed record LanguageRequest(string Name, IReadOnlyList<(string Triple, IReadOnlyList<string> SystemIncludes)> Targets, Dictionary<string, string> Files);
 
@@ -998,28 +1005,45 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
         {
             _ = TargetTable.TryGet(other, out Target data);
             var ignored = new DiagnosticBag();
-            IToolchainProvider? chain = data.PointerSize != current.PointerSize ? null
-                : ToolchainSelector.Select(options.Toolchain, other, false, runner, _environment, PathSearch.Find, ignored, null, _zigCaches)
-                ?? ToolchainSelector.Select("zig", other, false, runner, _environment, PathSearch.Find, ignored, null, _zigCaches);
-            if (chain is not null)
+            if (data.PointerSize != current.PointerSize)
             {
-                others.Add((TargetTriples.ClangTriple(other) ?? other, chain.SystemIncludeDirectories(other)));
+                continue;
+            }
+
+            string[] toolchains = [options.Toolchain, FallbackToolchain];
+            IReadOnlyList<string>? includes = toolchains
+                .Select(name => ToolchainSelector.Select(name, other, false, runner, _environment, PathSearch.Find, ignored, null, _zigCaches)?.SystemIncludeDirectories(other))
+                .FirstOrDefault(directories => directories is not null && directories.Any(directory => File.Exists(Path.Combine(directory, CLibraryHeader))));
+            if (includes is not null)
+            {
+                others.Add((TargetTriples.ClangTriple(other) ?? other, includes));
             }
         }
 
         return new LanguageRequest(options.ProjectionLanguage, others, _projectionFiles);
     }
 
-    private static List<CImportResult> ReadOtherTargets(LanguageRequest language, List<ImportRequest> requests, ReadOptions options)
+    private static List<CImportResult> ReadOtherTargets(LanguageRequest language, CImportResult read, List<ImportRequest> requests, ReadOptions options, DiagnosticBag diagnostics)
     {
         var results = new List<CImportResult>();
         foreach ((string triple, IReadOnlyList<string> includes) in language.Targets)
         {
-            var ignored = new DiagnosticBag();
-            CImportResult read = CHeaderReader.Read("target", requests, options with { Target = triple, SystemIncludeDirs = includes }, ignored);
-            if (!ignored.HasError)
+            string view = Path.Combine(Path.GetTempPath(), "cdelta-headers-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(view);
+            try
             {
-                results.Add(read);
+                Dictionary<string, string> copies = HeaderView.Write(view, read.Inclusions ?? [], includes);
+                var found = new DiagnosticBag();
+                results.Add(CHeaderReader.Read("target", requests, options with { Target = triple, SystemIncludeDirs = [.. includes, view] }, found));
+                foreach (Diagnostic diagnostic in found.Items.Where(item => item.Code == DiagnosticCode.CD6001))
+                {
+                    Location at = diagnostic.Location;
+                    diagnostics.Add(new Diagnostic(diagnostic.Code, new Location(copies.GetValueOrDefault(Path.GetFullPath(at.Path), at.Path), at.Line, at.Column), diagnostic.Notes));
+                }
+            }
+            finally
+            {
+                Directory.Delete(view, true);
             }
         }
 

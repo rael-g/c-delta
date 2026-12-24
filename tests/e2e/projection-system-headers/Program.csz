@@ -1,0 +1,7 @@
+[Import("probe.h", IncludeDirs = ["."], Only = ["probe_"], Project = "Probe")]
+static unsafe partial class Raw { }
+
+static class Program
+{
+    static int Main() => 0;
+}
