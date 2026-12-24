@@ -1,0 +1,67 @@
+using CDelta.Diagnostics;
+using CDelta.Ir;
+using Std;
+
+namespace CDelta.Core;
+
+public static class SectionPass
+{
+    private const string MachOMarker = "apple";
+    private const byte SegmentSeparator = (byte)',';
+
+    public static void Run(ref Module module, string triple, ref DiagnosticBag diagnostics)
+    {
+        if (triple.Bytes.IndexOf<byte>(MachOMarker.Bytes) < 0)
+        {
+            return;
+        }
+
+        for (int i = 0; i < module.Functions.Count(); i++)
+        {
+            FunctionDecl function = module.Functions[i];
+            if (!function.Section.IsNone())
+            {
+                Check(
+                    ref module,
+                    module.Text(function.Section),
+                    function.Span,
+                    module.Text(function.Name),
+                    ref diagnostics);
+            }
+        }
+
+        for (int i = 0; i < module.Globals.Count(); i++)
+        {
+            GlobalDecl global = module.Globals[i];
+            if (!global.Section.IsNone())
+            {
+                Check(
+                    ref module,
+                    module.Text(global.Section),
+                    global.Span,
+                    module.Text(global.Name),
+                    ref diagnostics);
+            }
+        }
+    }
+
+    private static void Check(
+        ref Module module,
+        string section,
+        SourceSpan span,
+        string name,
+        ref DiagnosticBag diagnostics)
+    {
+        if (section.Bytes.IndexOf<byte>(SegmentSeparator) >= 0)
+        {
+            return;
+        }
+
+        diagnostics.Add(
+            DiagnosticCode.CD6016,
+            Locations.At(ref module, span),
+            new Note(null, string.Format(
+                module.Allocator,
+                $"the section of {name} needs the form segment,section on Mach-O")));
+    }
+}

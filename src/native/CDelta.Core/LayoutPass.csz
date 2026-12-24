@@ -1,0 +1,257 @@
+using CDelta.Diagnostics;
+using CDelta.Ir;
+using Std;
+using System.Collections.Generic;
+
+namespace CDelta.Core;
+
+using TypeKind = CDelta.Ir.TypeKind;
+
+public static class LayoutPass
+{
+    public static void Run(ref Module module, Target target, ref DiagnosticBag diagnostics)
+    {
+        var layouts = new TypeLayouts(ref module, target);
+        for (int i = 0; i < module.Structs.Count(); i++)
+        {
+            _ = layouts.OfStruct(ref module, new StructId(i));
+        }
+
+        for (int i = 0; i < module.Unions.Count(); i++)
+        {
+            _ = layouts.OfUnion(ref module, new UnionId(i));
+        }
+
+        for (int f = 0; f < module.Functions.Count(); f++)
+        {
+            if (module.Bodies[f].HasValue)
+            {
+                Body body = module.Bodies[f].Value;
+                CheckAddresses(ref module, ref layouts, ref body, ref diagnostics);
+            }
+        }
+    }
+
+    private static void CheckAddresses(
+        ref Module module,
+        ref TypeLayouts layouts,
+        ref Body body,
+        ref DiagnosticBag diagnostics)
+    {
+        for (int b = 0; b < body.Blocks.Count(); b++)
+        {
+            Block block = body.Blocks[b];
+            foreach (StatementId id in block.Statements.AsSpan())
+            {
+                Statement statement = body.Statements[id.Index];
+                if (!statement.Rvalue.IsNone() && Resizes(
+                    ref module, ref layouts, ref body, body.Rvalues[statement.Rvalue.Index]))
+                {
+                    diagnostics.Add(
+                        DiagnosticCode.CD2012, Locations.At(ref module, statement.Span));
+                }
+
+                if (statement.Rvalue.IsNone()
+                    || body.Rvalues[statement.Rvalue.Index].Kind != RvalueKind.Addr)
+                {
+                    continue;
+                }
+
+                if (TakesMisalignedField(
+                    ref module,
+                    ref layouts,
+                    ref body,
+                    body.Rvalues[statement.Rvalue.Index].Place))
+                {
+                    diagnostics.Add(
+                        DiagnosticCode.CD2008, Locations.At(ref module, statement.Span));
+                }
+            }
+        }
+    }
+
+    private static bool Resizes(
+        ref Module module, ref TypeLayouts layouts, ref Body body, Rvalue value)
+    {
+        if (value.Kind != RvalueKind.Cast || (CastKind)value.Op != CastKind.Bitcast)
+        {
+            return false;
+        }
+
+        TypeId source = IrTyper.OfOperand(ref module, ref body, value.A);
+        return layouts.Of(ref module, source).Size != layouts.Of(ref module, value.Type).Size;
+    }
+
+    private static bool TakesMisalignedField(
+        ref Module module, ref TypeLayouts layouts, ref Body body, PlaceId id)
+    {
+        Place place = body.Places[id.Index];
+        TypeId current = place.Base switch
+        {
+            PlaceBase.Local => body.Locals[place.Id].Type,
+            PlaceBase.Global => module.Globals[place.Id].Type,
+            _ => IrTyper.Pointee(ref module, body.Locals[place.Id].Type),
+        };
+        for (int i = 0; i < place.Projections.Count; i++)
+        {
+            Projection projection = body.Projections[place.Projections.Start + i];
+            if (projection.Kind == ProjectionKind.Field
+                && module.Types[current.Index].Kind == TypeKind.Struct)
+            {
+                StructDecl declaration = module.Structs[module.Types[current.Index].A];
+                FieldDecl field = module.Fields[declaration.Fields.Start + projection.Value];
+                if (declaration.Layout == StructLayoutKind.Explicit
+                    && field.Offset % layouts.Of(ref module, field.Type).Alignment != 0)
+                {
+                    return true;
+                }
+            }
+
+            current = IrTyper.Project(ref module, current, projection);
+        }
+
+        return false;
+    }
+}
+
+static class LayoutPassTests
+{
+    private const int Unplaced = -1;
+
+    private static StructDecl Arrange(
+        ref Module module,
+        StructLayoutKind kind,
+        int minSize,
+        ReadOnlySpan<TypeKind> types,
+        ReadOnlySpan<int> offsets)
+    {
+        var fields = new List<FieldDecl>(module.Allocator);
+        for (int i = 0; i < types.Length; i++)
+        {
+            fields.Add(new FieldDecl(
+                module.Intern(string.Format(module.Allocator, $"f{i}")),
+                module.Primitive(types[i]),
+                IdRange.Empty,
+                FieldDecl.NoBits,
+                offsets[i],
+                FieldDecl.NoBitOffset));
+        }
+
+        StructId id = module.DeclareStruct(
+            "S",
+            "S",
+            SourceSpan.None,
+            Origin.Synthetic,
+            fields.AsSpan(),
+            kind,
+            0,
+            minSize,
+            default);
+        var diagnostics = new DiagnosticBag(module.Allocator);
+        LayoutPass.Run(
+            ref module, TargetTable.Find("x86_64-linux-gnu").Value, ref diagnostics);
+        return module.Structs[id.Index];
+    }
+
+    private static int OffsetOf(ref Module module, StructDecl declaration, int field) =>
+        module.Fields[declaration.Fields.Start + field].Offset;
+
+    [Test]
+    static Result AutoSortsByDecreasingAlignmentKeepingTheOrderOfEquals()
+    {
+        var arena = Heap.Arena(Testing.Allocator());
+        Defer(() => arena.Dispose());
+        var module = new Module(arena, "Layouts");
+        Span<TypeKind> types = [TypeKind.I8, TypeKind.I64, TypeKind.I8, TypeKind.I32];
+        Span<int> given = [Unplaced, Unplaced, Unplaced, Unplaced];
+
+        StructDecl declaration = Arrange(
+            ref module, StructLayoutKind.Auto, 0, types, given);
+
+        Assert.Equal(12, OffsetOf(ref module, declaration, 0)).Try();
+        Assert.Equal(0, OffsetOf(ref module, declaration, 1)).Try();
+        Assert.Equal(13, OffsetOf(ref module, declaration, 2)).Try();
+        Assert.Equal(8, OffsetOf(ref module, declaration, 3)).Try();
+        Assert.Equal(16, declaration.Size).Try();
+        return Assert.Equal(8, declaration.Alignment);
+    }
+
+    [Test]
+    static Result ExplicitOffsetsMakeAUnion()
+    {
+        var arena = Heap.Arena(Testing.Allocator());
+        Defer(() => arena.Dispose());
+        var module = new Module(arena, "Layouts");
+        Span<TypeKind> types = [TypeKind.I32, TypeKind.F64, TypeKind.I8];
+        Span<int> given = [0, 0, 0];
+
+        StructDecl declaration = Arrange(
+            ref module, StructLayoutKind.Explicit, 0, types, given);
+
+        for (int i = 0; i < types.Length; i++)
+        {
+            Assert.Equal(0, OffsetOf(ref module, declaration, i)).Try();
+        }
+
+        Assert.Equal(8, declaration.Size).Try();
+        return Assert.Equal(8, declaration.Alignment);
+    }
+
+    [Test]
+    static Result ExplicitSizeIsTheMaximumEndRoundedToTheAlignment()
+    {
+        var arena = Heap.Arena(Testing.Allocator());
+        Defer(() => arena.Dispose());
+        var module = new Module(arena, "Layouts");
+        Span<TypeKind> types = [TypeKind.I32, TypeKind.I32];
+        Span<int> given = [0, 6];
+
+        StructDecl declaration = Arrange(
+            ref module, StructLayoutKind.Explicit, 0, types, given);
+
+        return Assert.Equal(12, declaration.Size);
+    }
+
+    [Test]
+    static Result MinimumSizeGrowsTheStruct()
+    {
+        var arena = Heap.Arena(Testing.Allocator());
+        Defer(() => arena.Dispose());
+        var module = new Module(arena, "Layouts");
+        Span<TypeKind> types = [TypeKind.I32];
+        Span<int> given = [Unplaced];
+
+        StructDecl declaration = Arrange(ref module, StructLayoutKind.C, 20, types, given);
+
+        Assert.Equal(20, declaration.Size).Try();
+        return Assert.Equal(4, declaration.Alignment);
+    }
+
+    [Test]
+    static Result MinimumSizeIsRoundedToTheAlignment()
+    {
+        var arena = Heap.Arena(Testing.Allocator());
+        Defer(() => arena.Dispose());
+        var module = new Module(arena, "Layouts");
+        Span<TypeKind> types = [TypeKind.I64];
+        Span<int> given = [Unplaced];
+
+        StructDecl declaration = Arrange(ref module, StructLayoutKind.C, 10, types, given);
+
+        return Assert.Equal(16, declaration.Size);
+    }
+
+    [Test]
+    static Result AnEmptyStructHasSizeOneAndAlignmentOne()
+    {
+        var arena = Heap.Arena(Testing.Allocator());
+        Defer(() => arena.Dispose());
+        var module = new Module(arena, "Layouts");
+
+        StructDecl declaration = Arrange(
+            ref module, StructLayoutKind.C, 0, default, default);
+
+        Assert.Equal(1, declaration.Size).Try();
+        return Assert.Equal(1, declaration.Alignment);
+    }
+}

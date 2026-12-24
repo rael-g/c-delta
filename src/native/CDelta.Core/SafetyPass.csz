@@ -1,0 +1,71 @@
+using CDelta.Diagnostics;
+using CDelta.Ir;
+using Std;
+using System.Collections.Generic;
+
+namespace CDelta.Core;
+
+public static class SafetyPass
+{
+    public static void Run(
+        ref Module module, CoreOptions options, ref DiagnosticBag diagnostics)
+    {
+        for (int i = 0; i < module.Functions.Count(); i++)
+        {
+            if (!module.Bodies[i].HasValue)
+            {
+                continue;
+            }
+
+            bool checksOn = module.Functions[i].Safety switch
+            {
+                SafetyOverride.On => true,
+                SafetyOverride.Off => false,
+                _ => options.Mode is BuildMode.Debug or BuildMode.ReleaseSafe,
+            };
+            var safety = new FunctionSafety(
+                ref module, module.Bodies[i].Value, options.Target, checksOn);
+            safety.Run(ref module);
+            Body body = safety.Body();
+            if (!options.TracesErrors())
+            {
+                RemoveTraces(ref module, ref body);
+            }
+
+            module.Bodies[i] = body;
+        }
+
+        LayoutPass.Run(ref module, options.Target, ref diagnostics);
+        module.Stage = ModuleStage.Final;
+        module.Target = options.Target;
+    }
+
+    private static bool IsTracePrint(ref Module module, ref Body body, Statement statement) =>
+        statement.Kind == StatementKind.Intrinsic
+            && module.Strings[body.Rvalues[statement.Rvalue.Index].Aux]
+                == IrTyper.TracePrintIntrinsic;
+
+    private static void RemoveTraces(ref Module module, ref Body body)
+    {
+        for (int b = 0; b < body.Blocks.Count(); b++)
+        {
+            Block block = body.Blocks[b];
+            var kept = new List<StatementId>(module.Allocator);
+            foreach (StatementId id in block.Statements.AsSpan())
+            {
+                Statement statement = body.Statements[id.Index];
+                if (statement.Kind is StatementKind.TracePush or StatementKind.TraceSave
+                    or StatementKind.TraceRestore
+                    || IsTracePrint(ref module, ref body, statement))
+                {
+                    continue;
+                }
+
+                kept.Add(id);
+            }
+
+            block.Statements = kept;
+            body.Blocks[b] = block;
+        }
+    }
+}

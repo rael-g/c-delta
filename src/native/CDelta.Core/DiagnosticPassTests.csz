@@ -1,0 +1,39 @@
+using CDelta.Diagnostics;
+using CDelta.Ir;
+using Std;
+
+namespace CDelta.Core;
+
+using TypeKind = CDelta.Ir.TypeKind;
+
+static class DiagnosticPassTests
+{
+    [Test]
+    static Result AMachOSectionWithoutASegmentIsRejected()
+    {
+        var arena = Heap.Arena(Testing.Allocator());
+        Defer(() => arena.Dispose());
+        var module = new Module(arena, "Sample");
+        GlobalId id = module.DeclareGlobal(
+            "Sample.Table",
+            "Sample.Table",
+            SourceSpan.None,
+            Origin.Synthetic,
+            module.Primitive(TypeKind.I32),
+            false,
+            false,
+            ConstId.None,
+            LinkageKind.Internal,
+            null);
+        GlobalDecl global = module.Globals[id.Index];
+        global.Section = module.Intern("tables");
+        module.Globals[id.Index] = global;
+        var diagnostics = new DiagnosticBag(arena);
+
+        SectionPass.Run(ref module, "x86_64-linux-gnu", ref diagnostics);
+        Assert.False(diagnostics.HasError()).Try();
+        SectionPass.Run(ref module, "aarch64-apple-macos", ref diagnostics);
+
+        return Assert.Equal((int)DiagnosticCode.CD6016, (int)diagnostics.Items[0].Code);
+    }
+}

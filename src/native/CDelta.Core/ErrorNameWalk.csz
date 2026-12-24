@@ -1,0 +1,295 @@
+using CDelta.Ir;
+using Std;
+using System.Collections.Generic;
+
+namespace CDelta.Core;
+
+using TypeKind = CDelta.Ir.TypeKind;
+
+internal struct ErrorNameWalk
+{
+    private HashSet<string> _seen;
+    private List<string> _names;
+    private HashSet<int> _types;
+    private HashSet<int> _constants;
+
+    public ErrorNameWalk(IAllocator allocator)
+    {
+        _seen = new HashSet<string>(allocator);
+        _names = new List<string>(allocator);
+        _types = new HashSet<int>(allocator);
+        _constants = new HashSet<int>(allocator);
+    }
+
+    public List<string> Run(ref Module module)
+    {
+        for (int i = 0; i < module.Functions.Count(); i++)
+        {
+            FunctionDecl function = module.Functions[i];
+            Type(ref module, function.Return);
+            Parameters(ref module, function.Params);
+            Attributes(ref module, function.Attributes);
+            if (module.Bodies[i].HasValue)
+            {
+                Body body = module.Bodies[i].Value;
+                WalkBody(ref module, ref body);
+            }
+        }
+
+        Declarations(ref module);
+        _names.AsSpan().Sort(default(OrdinalNames));
+        return _names;
+    }
+
+    private void Declarations(ref Module module)
+    {
+        for (int d = 0; d < module.Structs.Count(); d++)
+        {
+            StructDecl declaration = module.Structs[d];
+            Attributes(ref module, declaration.Attributes);
+            for (int i = 0; i < declaration.Fields.Count; i++)
+            {
+                FieldDecl field = module.Fields[declaration.Fields.Start + i];
+                Type(ref module, field.Type);
+                Attributes(ref module, field.Attributes);
+            }
+        }
+
+        for (int d = 0; d < module.Enums.Count(); d++)
+        {
+            Attributes(ref module, module.Enums[d].Attributes);
+        }
+
+        for (int d = 0; d < module.Unions.Count(); d++)
+        {
+            UnionDecl declaration = module.Unions[d];
+            Type(ref module, declaration.Interface);
+            for (int i = 0; i < declaration.Members.Count; i++)
+            {
+                Type(ref module, module.UnionMembers[declaration.Members.Start + i]);
+            }
+        }
+
+        for (int d = 0; d < module.Interfaces.Count(); d++)
+        {
+            InterfaceDecl declaration = module.Interfaces[d];
+            for (int i = 0; i < declaration.Methods.Count; i++)
+            {
+                Signature(
+                    ref module, module.InterfaceMethods[declaration.Methods.Start + i].Sig);
+            }
+
+            for (int i = 0; i < declaration.Bases.Count; i++)
+            {
+                Type(ref module, module.InterfaceBases[declaration.Bases.Start + i]);
+            }
+        }
+
+        for (int d = 0; d < module.Impls.Count(); d++)
+        {
+            ImplDecl impl = module.Impls[d];
+            Type(ref module, impl.Type);
+            Type(ref module, impl.Interface);
+            for (int i = 0; i < impl.Methods.Count; i++)
+            {
+                TypeList(ref module, module.ImplMethods[impl.Methods.Start + i].TypeArgs);
+            }
+        }
+
+        for (int d = 0; d < module.Globals.Count(); d++)
+        {
+            GlobalDecl global = module.Globals[d];
+            Type(ref module, global.Type);
+            Attributes(ref module, global.Attributes);
+            Constant(ref module, global.Initializer);
+        }
+    }
+
+    private void WalkBody(ref Module module, ref Body body)
+    {
+        for (int i = 0; i < body.Locals.Count(); i++)
+        {
+            Type(ref module, body.Locals[i].Type);
+        }
+
+        var used = new UsedParts(module.Allocator, ref body);
+        foreach (int index in used.Operands)
+        {
+            Operand operand = body.Operands[index];
+            if (operand.Kind == OperandKind.Const)
+            {
+                Constant(ref module, new ConstId(operand.A));
+            }
+            else if (operand.Kind == OperandKind.Undef)
+            {
+                Type(ref module, new TypeId(operand.A));
+            }
+            else if (operand.Kind == OperandKind.FnRef && operand.B > 0)
+            {
+                TypeList(ref module, new TypeListId(operand.B - 1));
+            }
+        }
+
+        foreach (var entry in used.Rvalues)
+        {
+            Rvalue rvalue = body.Rvalues[entry.Key];
+            Type(ref module, rvalue.Type);
+            if (rvalue.Kind is RvalueKind.ClosureMake or RvalueKind.Comptime
+                || (rvalue.Kind == RvalueKind.Call
+                    && rvalue.Callee is CalleeKind.Direct or CalleeKind.Constrained))
+            {
+                foreach (int argument in IrTypes.CallTypeArgs(ref module, rvalue))
+                {
+                    Type(ref module, new TypeId(argument));
+                }
+            }
+        }
+
+        foreach (int index in used.Places)
+        {
+            Place place = body.Places[index];
+            if (place.Base == PlaceBase.Global)
+            {
+                foreach (int argument in IrTyper.PlaceTypeArgs(ref module, place))
+                {
+                    Type(ref module, new TypeId(argument));
+                }
+            }
+        }
+
+        for (int b = 0; b < body.Blocks.Count(); b++)
+        {
+            if (body.Blocks[b].Terminator is { } terminator && terminator.Kind == TermKind.Switch)
+            {
+                for (int i = 0; i < terminator.Cases.Count; i++)
+                {
+                    Constant(ref module, body.SwitchCases[terminator.Cases.Start + i].Value);
+                }
+            }
+        }
+    }
+
+    private void Parameters(ref Module module, IdRange parameters)
+    {
+        for (int i = 0; i < parameters.Count; i++)
+        {
+            Type(ref module, module.Params[parameters.Start + i].Type);
+        }
+    }
+
+    private void Attributes(ref Module module, IdRange attributes)
+    {
+        for (int i = 0; i < attributes.Count; i++)
+        {
+            AttributeNode attribute = module.Attributes[attributes.Start + i];
+            Type(ref module, attribute.Type);
+            for (int a = 0; a < attribute.Args.Count; a++)
+            {
+                Constant(ref module, module.AttributeArgs[attribute.Args.Start + a].Value);
+            }
+        }
+    }
+
+    private void TypeList(ref Module module, TypeListId list)
+    {
+        if (list.IsNone())
+        {
+            return;
+        }
+
+        foreach (int item in module.TypeLists[list.Index])
+        {
+            Type(ref module, new TypeId(item));
+        }
+    }
+
+    private void Signature(ref Module module, SigId id)
+    {
+        SigNode sig = module.Sigs[id.Index];
+        foreach (int item in module.TypeLists[sig.Params.Index])
+        {
+            Type(ref module, SigParam.Decode(item).Type);
+        }
+
+        Type(ref module, sig.Return);
+    }
+
+    private void Name(string name)
+    {
+        if (_seen.Add(name))
+        {
+            _names.Add(name);
+        }
+    }
+
+    private void Type(ref Module module, TypeId id)
+    {
+        if (id.IsNone() || !_types.Add(id.Index))
+        {
+            return;
+        }
+
+        TypeNode node = module.Types[id.Index];
+        switch (node.Kind)
+        {
+            case TypeKind.ErrorSet:
+                foreach (int index in module.TypeLists[node.A])
+                {
+                    Name(module.Strings[index]);
+                }
+
+                break;
+            case TypeKind.Ptr or TypeKind.Slice or TypeKind.Optional or TypeKind.Array
+                or TypeKind.ErrorParam or TypeKind.Dyn:
+                Type(ref module, new TypeId(node.A));
+                break;
+            case TypeKind.Result:
+                Type(ref module, new TypeId(node.A));
+                Type(ref module, new TypeId(node.B));
+                break;
+            case TypeKind.Fn or TypeKind.Closure:
+                Signature(ref module, new SigId(node.A));
+                break;
+            case TypeKind.Struct or TypeKind.Interface:
+                foreach (int argument in IrTypes.StructTypeArgs(ref module, node))
+                {
+                    Type(ref module, new TypeId(argument));
+                }
+
+                break;
+            default:
+                break;
+        }
+    }
+
+    private void Constant(ref Module module, ConstId id)
+    {
+        if (id.IsNone() || !_constants.Add(id.Index))
+        {
+            return;
+        }
+
+        ConstNode node = module.Constants[id.Index];
+        Type(ref module, node.Type);
+        if (node.Kind == ConstKind.Error)
+        {
+            Name(module.Strings[(int)node.Value]);
+        }
+        else if (node.Kind == ConstKind.Type)
+        {
+            Type(ref module, new TypeId((int)node.Value));
+        }
+        else if (node.Kind is ConstKind.Aggregate or ConstKind.Dyn)
+        {
+            foreach (int item in module.TypeLists[node.Items.Index])
+            {
+                Constant(ref module, new ConstId(item));
+            }
+        }
+    }
+}
+
+internal struct OrdinalNames : IComparer<string>
+{
+    public int Compare(string x, string y) => string.CompareOrdinal(x, y);
+}

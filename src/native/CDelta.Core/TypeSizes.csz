@@ -1,0 +1,13 @@
+namespace CDelta.Core;
+
+public struct TypeSizes
+{
+    public int Size;
+    public int Alignment;
+
+    public TypeSizes(int size, int alignment)
+    {
+        Size = size;
+        Alignment = alignment;
+    }
+}

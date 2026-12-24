@@ -2,5 +2,13 @@ namespace CDelta.Diagnostics;
 
 public enum DiagnosticCode
 {
+    CD0014 = 14,
+    CD2008 = 2008,
+    CD2011 = 2011,
+    CD2012 = 2012,
+    CD3010 = 3010,
+    CD6010 = 6010,
+    CD6013 = 6013,
+    CD6016 = 6016,
     CD9002 = 9002,
 }

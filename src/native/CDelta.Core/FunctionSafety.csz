@@ -1,0 +1,581 @@
+using CDelta.Ir;
+using Std;
+using System.Collections.Generic;
+
+namespace CDelta.Core;
+
+using TypeKind = CDelta.Ir.TypeKind;
+
+internal struct FunctionSafety
+{
+    private const string DivisionByZero = "division by zero";
+    private const string IntegerOverflow = "integer overflow";
+    private const string UnwrapError = "attempt to unwrap error";
+    private const string UnwrapNull = "attempt to use null value";
+    private const string NullCall = "null call";
+    private const string ReadErrorOfSuccess = "attempt to read error of success";
+    private const string InvalidEnum = "invalid enum value";
+    private const string NullDereference = "null pointer dereference";
+    private const string SliceOutOfBounds = "slice out of bounds";
+    private const string NegativeSliceLength = "negative slice length";
+    private const string IncorrectAlignment = "incorrect alignment";
+    private const string IndexOutOfBounds = "index out of bounds";
+
+    private FunctionBuilder _f;
+    private Target _target;
+    private bool _checksOn;
+    private TypeLayouts _layouts;
+
+    public FunctionSafety(ref Module module, Body body, Target target, bool checksOn)
+    {
+        _f = new FunctionBuilder(body);
+        _target = target;
+        _checksOn = checksOn;
+        _layouts = new TypeLayouts(ref module, target);
+    }
+
+    public readonly Body Body() => _f.Body;
+
+    public void Run(ref Module module)
+    {
+        ArithMode resolved = _checksOn ? ArithMode.Trap : ArithMode.Wrap;
+        for (int i = 0; i < _f.Body.Rvalues.Count(); i++)
+        {
+            Rvalue rvalue = _f.Body.Rvalues[i];
+            if (rvalue.Mode != ArithMode.Default)
+            {
+                continue;
+            }
+
+            _f.Body.Rvalues[i] = rvalue with { Mode = resolved };
+        }
+
+        if (_checksOn)
+        {
+            for (int i = 0; i < _f.Body.Rvalues.Count(); i++)
+            {
+                Rvalue rvalue = _f.Body.Rvalues[i];
+                if (rvalue.Kind == RvalueKind.Alloca
+                    && (AllocaInit)rvalue.Aux == AllocaInit.Undef)
+                {
+                    _f.Body.Rvalues[i] = rvalue with { Aux = (int)AllocaInit.Fill };
+                }
+            }
+        }
+
+        for (int b = 0; b < _f.Body.Blocks.Count(); b++)
+        {
+            RewriteBlock(ref module, b);
+        }
+    }
+
+    private void RewriteBlock(ref Module module, int b)
+    {
+        Block block = _f.Body.Blocks[b];
+        var rewritten = new List<StatementId>(module.Allocator);
+        foreach (StatementId id in block.Statements.AsSpan())
+        {
+            Statement statement = _f.Body.Statements[id.Index];
+            if (statement.Kind == StatementKind.Assign)
+            {
+                InsertDivisionChecks(ref module, statement, ref rewritten);
+                InsertEnumCheck(ref module, statement, ref rewritten);
+            }
+
+            if (_checksOn)
+            {
+                InsertPlaceChecks(ref module, statement, ref rewritten);
+            }
+
+            rewritten.Add(id);
+            if (_checksOn && IsUndefined(statement))
+            {
+                var fill = new Statement(
+                    StatementKind.FillUndef,
+                    statement.Place,
+                    RvalueId.None,
+                    OperandId.None,
+                    0,
+                    StringId.None,
+                    statement.Span);
+                _f.Body.Statements.Add(fill);
+                rewritten.Add(new StatementId(_f.Body.Statements.Count() - 1));
+            }
+        }
+
+        if (_checksOn && block.Terminator is { } ending && !ending.Operand.IsNone())
+        {
+            InsertPlaceChecks(
+                ref module,
+                new Statement(
+                    StatementKind.Check,
+                    PlaceId.None,
+                    RvalueId.None,
+                    ending.Operand,
+                    0,
+                    StringId.None,
+                    ending.Span),
+                ref rewritten);
+        }
+
+        block.Statements = rewritten;
+        if (block.Terminator is { } terminator && terminator.Kind == TermKind.Unreachable
+            && terminator.Mode == UnreachableMode.Default)
+        {
+            block.Terminator = terminator with
+            {
+                Mode = _checksOn ? UnreachableMode.Trap : UnreachableMode.Assume,
+            };
+        }
+
+        _f.Body.Blocks[b] = block;
+    }
+
+    private bool IsUndefined(Statement statement)
+    {
+        if (statement.Kind != StatementKind.Assign)
+        {
+            return false;
+        }
+
+        Rvalue value = _f.Body.Rvalues[statement.Rvalue.Index];
+        return value.Kind == RvalueKind.Use
+            && _f.Body.Operands[value.A.Index].Kind == OperandKind.Undef;
+    }
+
+    private void InsertEnumCheck(
+        ref Module module, Statement statement, ref List<StatementId> sink)
+    {
+        Rvalue rvalue = _f.Body.Rvalues[statement.Rvalue.Index];
+        if (!_checksOn || rvalue.Kind != RvalueKind.Cast
+            || (CastKind)rvalue.Op != CastKind.EnumError)
+        {
+            return;
+        }
+
+        TypeId operandType = IrTyper.OfOperand(ref module, ref _f.Body, rvalue.A);
+        EnumDecl declaration = module.Enums[module.Types[operandType.Index].A];
+        if (declaration.Exhaustive)
+        {
+            return;
+        }
+
+        TypeId boolean = module.Primitive(TypeKind.Bool);
+        _f.RedirectStatements(sink);
+        OperandId value = Emit(
+            ref module,
+            declaration.Underlying,
+            _f.Cast(CastKind.EnumInt, ArithMode.Wrap, rvalue.A, declaration.Underlying),
+            statement.Span);
+        OperandId valid = _f.Const(module.BoolConstant(boolean, false));
+        for (int i = 0; i < declaration.Members.Count; i++)
+        {
+            EnumMember member = module.EnumMembers[declaration.Members.Start + i];
+            OperandId constant =
+                _f.Const(module.IntConstant(declaration.Underlying, member.Value));
+            OperandId matches = Emit(
+                ref module,
+                boolean,
+                _f.Binop(ref module, BinOp.Eq, ArithMode.Default, value, constant),
+                statement.Span);
+            valid = Emit(
+                ref module,
+                boolean,
+                _f.Binop(ref module, BinOp.Or, ArithMode.Default, valid, matches),
+                statement.Span);
+        }
+
+        _f.Check(ref module, CheckKind.Enum, valid, InvalidEnum, statement.Span);
+        sink = _f.StopRedirecting();
+    }
+
+    private void InsertPlaceChecks(
+        ref Module module, Statement statement, ref List<StatementId> sink)
+    {
+        var places = new List<PlaceId>(module.Allocator);
+        var addressed = new List<PlaceId>(module.Allocator);
+        PlaceId destination = statement.Place;
+        if (!statement.Place.IsNone())
+        {
+            places.Add(statement.Place);
+        }
+
+        if (!statement.Rvalue.IsNone())
+        {
+            Rvalue rvalue = _f.Body.Rvalues[statement.Rvalue.Index];
+            CollectRvaluePlaces(rvalue, ref places);
+            if (rvalue.Kind == RvalueKind.Addr)
+            {
+                addressed.Add(rvalue.Place);
+            }
+        }
+
+        if (!statement.Operand.IsNone())
+        {
+            CollectOperandPlace(statement.Operand, ref places);
+        }
+
+        _f.RedirectStatements(sink);
+        foreach (PlaceId place in places.AsSpan())
+        {
+            CheckPlace(ref module, place, statement.Span, true, place != destination);
+        }
+
+        if (!statement.Rvalue.IsNone())
+        {
+            CheckRvalue(ref module, _f.Body.Rvalues[statement.Rvalue.Index], statement.Span);
+        }
+
+        foreach (PlaceId place in addressed.AsSpan())
+        {
+            CheckPlace(ref module, place, statement.Span, false, false);
+        }
+
+        sink = _f.StopRedirecting();
+    }
+
+    private void CollectOperandPlace(OperandId operand, ref List<PlaceId> places)
+    {
+        Operand o = _f.Body.Operands[operand.Index];
+        if (o.Kind == OperandKind.Copy)
+        {
+            places.Add(new PlaceId(o.A));
+        }
+    }
+
+    private void CollectRvaluePlaces(Rvalue rvalue, ref List<PlaceId> places)
+    {
+        if (!rvalue.A.IsNone())
+        {
+            CollectOperandPlace(rvalue.A, ref places);
+        }
+
+        if (!rvalue.B.IsNone())
+        {
+            CollectOperandPlace(rvalue.B, ref places);
+        }
+
+        for (int i = 0;
+            i < rvalue.Args.Count && rvalue.Kind is RvalueKind.Call or RvalueKind.Aggregate;
+            i++)
+        {
+            CollectOperandPlace(_f.Body.Args[rvalue.Args.Start + i], ref places);
+        }
+
+        if (!rvalue.Place.IsNone() && rvalue.Kind != RvalueKind.Addr)
+        {
+            places.Add(rvalue.Place);
+        }
+    }
+
+    private void CheckPlace(
+        ref Module module, PlaceId id, SourceSpan span, bool checkNull, bool isRead)
+    {
+        Place place = _f.Body.Places[id.Index];
+        TypeId boolean = module.Primitive(TypeKind.Bool);
+        TypeId current;
+        if (place.Base == PlaceBase.DerefLocal)
+        {
+            TypeId pointer = _f.Body.Locals[place.Id].Type;
+            TypeNode node = module.Types[pointer.Index];
+            if (checkNull && (node.Flags & TypeFlags.Nullable) != 0)
+            {
+                OperandId pointerValue = _f.Copy(_f.LocalPlace(new LocalId(place.Id)));
+                OperandId nothing = _f.Const(module.NullConstant(pointer));
+                OperandId isSet = Emit(
+                    ref module,
+                    boolean,
+                    _f.Binop(ref module, BinOp.Ne, ArithMode.Default, pointerValue, nothing),
+                    span);
+                _f.Check(ref module, CheckKind.Null, isSet, NullDereference, span);
+            }
+
+            current = IrTyper.Pointee(ref module, pointer);
+        }
+        else
+        {
+            current = place.Base == PlaceBase.Local
+                ? _f.Body.Locals[place.Id].Type
+                : module.Globals[place.Id].Type;
+        }
+
+        for (int i = 0; i < place.Projections.Count; i++)
+        {
+            Projection projection = _f.Body.Projections[place.Projections.Start + i];
+            if (projection.Kind == ProjectionKind.Index)
+            {
+                CheckIndex(ref module, place, i, current, projection, span);
+            }
+
+            if (projection.Kind == ProjectionKind.Payload && isRead
+                && module.Types[current.Index].Kind != TypeKind.Union)
+            {
+                OperandId present = Emit(
+                    ref module, boolean, _f.HasPayload(PrefixPlace(place, i)), span);
+                if (module.Types[current.Index].Kind == TypeKind.Result)
+                {
+                    _f.Check(ref module, CheckKind.ResultValue, present, UnwrapError, span);
+                }
+                else
+                {
+                    _f.Check(ref module, CheckKind.Optional, present, UnwrapNull, span);
+                }
+            }
+
+            current = IrTyper.Project(ref module, current, projection);
+        }
+    }
+
+    private PlaceId PrefixPlace(Place place, int depth)
+    {
+        _f.Body.Places.Add(
+            place with { Projections = new IdRange(place.Projections.Start, depth) });
+        return new PlaceId(_f.Body.Places.Count() - 1);
+    }
+
+    private void CheckRvalue(ref Module module, Rvalue rvalue, SourceSpan span)
+    {
+        TypeId boolean = module.Primitive(TypeKind.Bool);
+        TypeId usize = module.Primitive(TypeKind.USize);
+        TypeId i32 = module.Primitive(TypeKind.I32);
+        if (rvalue.Kind == RvalueKind.Slice)
+        {
+            CheckSlice(ref module, rvalue, span);
+        }
+        else if (rvalue.Kind == RvalueKind.Call
+            && rvalue.Callee is CalleeKind.Dyn or CalleeKind.Indirect or CalleeKind.Closure)
+        {
+            var callee = new OperandId(rvalue.CalleeId);
+            Span<OperandId> arguments = [callee];
+            OperandId absent = Emit(
+                ref module,
+                boolean,
+                _f.Intrinsic(ref module, IrTyper.DynIsNullIntrinsic, arguments),
+                span);
+            OperandId present = Emit(
+                ref module,
+                boolean,
+                _f.Unop(ref module, UnOp.Not, ArithMode.Default, absent),
+                span);
+            _f.Check(ref module, CheckKind.Null, present, NullCall, span);
+        }
+        else if (rvalue.Kind == RvalueKind.Cast && (CastKind)rvalue.Op == CastKind.PtrPtr)
+        {
+            CheckAlignment(ref module, rvalue, span);
+        }
+        else if (rvalue.Kind == RvalueKind.Err)
+        {
+            OperandId succeeded = Emit(ref module, boolean, _f.HasPayload(rvalue.Place), span);
+            OperandId failed = Emit(
+                ref module,
+                boolean,
+                _f.Unop(ref module, UnOp.Not, ArithMode.Default, succeeded),
+                span);
+            _f.Check(ref module, CheckKind.ResultError, failed, ReadErrorOfSuccess, span);
+        }
+        else if (rvalue.Kind == RvalueKind.Aggregate
+            && module.Types[rvalue.Type.Index].Kind == TypeKind.Slice)
+        {
+            OperandId count = _f.Body.Args[rvalue.Args.Start + 1];
+            OperandId zero = _f.Const(module.IntConstant(i32, 0));
+            OperandId nonNegative = Emit(
+                ref module,
+                boolean,
+                _f.Binop(ref module, BinOp.Ge, ArithMode.Default, count, zero),
+                span);
+            _f.Check(ref module, CheckKind.Bounds, nonNegative, NegativeSliceLength, span);
+        }
+    }
+
+    private void CheckSlice(ref Module module, Rvalue rvalue, SourceSpan span)
+    {
+        TypeId boolean = module.Primitive(TypeKind.Bool);
+        TypeId usize = module.Primitive(TypeKind.USize);
+        TypeId i32 = module.Primitive(TypeKind.I32);
+        TypeId container = IrTyper.OfPlace(ref module, ref _f.Body, rvalue.Place);
+        TypeNode node = module.Types[container.Index];
+        OperandId length = node.Kind == TypeKind.Array
+            ? _f.Const(module.IntConstant(i32, node.B))
+            : Emit(ref module, i32, _f.Len(rvalue.Place), span);
+        OperandId start = Widen(ref module, usize, rvalue.A, span);
+        OperandId end = Widen(ref module, usize, rvalue.B, span);
+        OperandId limit = Widen(ref module, usize, length, span);
+        OperandId ordered = Emit(
+            ref module,
+            boolean,
+            _f.Binop(ref module, BinOp.Le, ArithMode.Default, start, end),
+            span);
+        OperandId inside = Emit(
+            ref module,
+            boolean,
+            _f.Binop(ref module, BinOp.Le, ArithMode.Default, end, limit),
+            span);
+        OperandId valid = Emit(
+            ref module,
+            boolean,
+            _f.Binop(ref module, BinOp.And, ArithMode.Default, ordered, inside),
+            span);
+        _f.Check(ref module, CheckKind.Bounds, valid, SliceOutOfBounds, span);
+    }
+
+    private OperandId Widen(
+        ref Module module, TypeId usize, OperandId operand, SourceSpan span) => Emit(
+        ref module, usize, _f.Cast(CastKind.IntInt, ArithMode.Wrap, operand, usize), span);
+
+    private void CheckAlignment(ref Module module, Rvalue rvalue, SourceSpan span)
+    {
+        TypeId sourceType = IrTyper.OfOperand(ref module, ref _f.Body, rvalue.A);
+        if (module.Types[sourceType.Index].Kind != TypeKind.Ptr
+            || module.Types[rvalue.Type.Index].Kind != TypeKind.Ptr)
+        {
+            return;
+        }
+
+        int required = AlignmentOfPointee(ref module, rvalue.Type);
+        if (required <= AlignmentOfPointee(ref module, sourceType))
+        {
+            return;
+        }
+
+        TypeId boolean = module.Primitive(TypeKind.Bool);
+        TypeId usize = module.Primitive(TypeKind.USize);
+        OperandId alignment = _f.Const(module.IntConstant(usize, required));
+        Span<OperandId> arguments = [rvalue.A, alignment];
+        OperandId aligned = Emit(
+            ref module,
+            boolean,
+            _f.Intrinsic(ref module, IrTyper.PtrAlignedIntrinsic, arguments),
+            span);
+        _f.Check(ref module, CheckKind.Null, aligned, IncorrectAlignment, span);
+    }
+
+    private int AlignmentOfPointee(ref Module module, TypeId pointer)
+    {
+        TypeId pointee = IrTyper.Pointee(ref module, pointer);
+        TypeKind kind = module.Types[pointee.Index].Kind;
+        if (kind is TypeKind.Void or TypeKind.Unknown or TypeKind.Opaque or TypeKind.NoReturn
+            or TypeKind.Fn)
+        {
+            return 1;
+        }
+
+        return _layouts.Of(ref module, pointee).Alignment;
+    }
+
+    private void CheckIndex(
+        ref Module module,
+        Place place,
+        int depth,
+        TypeId container,
+        Projection projection,
+        SourceSpan span)
+    {
+        TypeNode node = module.Types[container.Index];
+        TypeId boolean = module.Primitive(TypeKind.Bool);
+        TypeId usize = module.Primitive(TypeKind.USize);
+        var index = new OperandId(projection.Value);
+        OperandId asUnsigned = Widen(ref module, usize, index, span);
+        OperandId limit;
+        if (node.Kind == TypeKind.Array)
+        {
+            limit = _f.Const(module.IntConstant(usize, node.B));
+        }
+        else
+        {
+            TypeId i32 = module.Primitive(TypeKind.I32);
+            OperandId length = Emit(ref module, i32, _f.Len(PrefixPlace(place, depth)), span);
+            limit = Widen(ref module, usize, length, span);
+        }
+
+        OperandId inRange = Emit(
+            ref module,
+            boolean,
+            _f.Binop(ref module, BinOp.Lt, ArithMode.Default, asUnsigned, limit),
+            span);
+        _f.Check(ref module, CheckKind.Bounds, inRange, IndexOutOfBounds, span);
+    }
+
+    private void InsertDivisionChecks(
+        ref Module module, Statement statement, ref List<StatementId> sink)
+    {
+        Rvalue rvalue = _f.Body.Rvalues[statement.Rvalue.Index];
+        if (rvalue.Kind != RvalueKind.Binop || (BinOp)rvalue.Op is not (BinOp.Div or BinOp.Rem))
+        {
+            return;
+        }
+
+        TypeId type = IrTyper.OfOperand(ref module, ref _f.Body, rvalue.A);
+        TypeKind kind = module.Types[type.Index].Kind;
+        TypeId boolean = module.Primitive(TypeKind.Bool);
+        _f.RedirectStatements(sink);
+        OperandId zero = _f.Const(module.IntConstant(type, 0));
+        if (!IsNonZeroConstant(ref module, rvalue.B))
+        {
+            OperandId nonZero = Emit(
+                ref module,
+                boolean,
+                _f.Binop(ref module, BinOp.Ne, ArithMode.Default, rvalue.B, zero),
+                statement.Span);
+            _f.Check(ref module, CheckKind.DivZero, nonZero, DivisionByZero, statement.Span);
+        }
+
+        if (IrTypes.IsSigned(kind, _target)
+            && !IsConstantOtherThanMinusOne(ref module, rvalue.B))
+        {
+            CheckOverflow(ref module, rvalue, type, IrTypes.BitWidth(kind, _target), statement);
+        }
+
+        sink = _f.StopRedirecting();
+    }
+
+    private void CheckOverflow(
+        ref Module module, Rvalue rvalue, TypeId type, int width, Statement statement)
+    {
+        TypeId boolean = module.Primitive(TypeKind.Bool);
+        Int128 min = (Int128)(-1) << (width - 1);
+        OperandId least = _f.Const(module.IntConstant(type, min));
+        OperandId isMin = Emit(
+            ref module,
+            boolean,
+            _f.Binop(ref module, BinOp.Eq, ArithMode.Default, rvalue.A, least),
+            statement.Span);
+        OperandId minusOne = _f.Const(module.IntConstant(type, -1));
+        OperandId isMinusOne = Emit(
+            ref module,
+            boolean,
+            _f.Binop(ref module, BinOp.Eq, ArithMode.Default, rvalue.B, minusOne),
+            statement.Span);
+        OperandId both = Emit(
+            ref module,
+            boolean,
+            _f.Binop(ref module, BinOp.And, ArithMode.Default, isMin, isMinusOne),
+            statement.Span);
+        OperandId safe = Emit(
+            ref module,
+            boolean,
+            _f.Unop(ref module, UnOp.Not, ArithMode.Default, both),
+            statement.Span);
+        _f.Check(ref module, CheckKind.DivZero, safe, IntegerOverflow, statement.Span);
+    }
+
+    private OperandId Emit(ref Module module, TypeId type, RvalueId rvalue, SourceSpan span)
+    {
+        LocalId temp = _f.NewLocal(ref module, null, type, LocalKind.Temp, SourceSpan.None);
+        _f.Assign(_f.LocalPlace(temp), rvalue, span);
+        return _f.Copy(_f.LocalPlace(temp));
+    }
+
+    private bool IsNonZeroConstant(ref Module module, OperandId operand)
+    {
+        Operand o = _f.Body.Operands[operand.Index];
+        return o.Kind == OperandKind.Const && module.Constants[o.A].Kind == ConstKind.Int
+            && module.Constants[o.A].Value != (Int128)0;
+    }
+
+    private bool IsConstantOtherThanMinusOne(ref Module module, OperandId operand)
+    {
+        Operand o = _f.Body.Operands[operand.Index];
+        return o.Kind == OperandKind.Const && module.Constants[o.A].Kind == ConstKind.Int
+            && module.Constants[o.A].Value != (Int128)(-1);
+    }
+}

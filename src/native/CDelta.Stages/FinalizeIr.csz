@@ -1,0 +1,127 @@
+using CDelta.Core;
+using CDelta.Diagnostics;
+using CDelta.Ir;
+using Std;
+using System.Collections.Generic;
+using System.Text;
+
+namespace CDelta.Stages;
+
+using BuildMode = CDelta.Core.BuildMode;
+
+static class FinalizeIr
+{
+    public const string Name = "finalize-ir";
+    public const int Operands = 3;
+
+    private const int InvalidOption = 2;
+
+    public static int Run(IAllocator allocator, ReadOnlySpan<string> arguments)
+    {
+        var options = new CoreOptions();
+        var testDirectories = new List<string>(allocator);
+        string triple = "";
+        for (int i = Operands; i < arguments.Length; i++)
+        {
+            string argument = arguments[i];
+            bool valued = i + 1 < arguments.Length;
+            if (argument == "--test")
+            {
+                options.IsTest = true;
+            }
+            else if (argument == "--deny-allocation-panics")
+            {
+                options.DeniesAllocationPanics = true;
+            }
+            else if (argument == "--target" && valued)
+            {
+                triple = arguments[++i];
+            }
+            else if (argument == "--mode" && valued && Mode(arguments[i + 1]) is { } mode)
+            {
+                i++;
+                options.Mode = mode;
+            }
+            else if (argument == "--error-return-trace" && valued
+                && Switch(arguments[i + 1]) is { } traced)
+            {
+                i++;
+                options.ErrorReturnTrace = traced;
+            }
+            else if (argument == "--test-package" && valued)
+            {
+                testDirectories.Add(arguments[++i]);
+            }
+            else
+            {
+                Program.Report(string.Format(
+                    allocator, $"cdelta-stages: unknown option {argument}"));
+                return InvalidOption;
+            }
+        }
+
+        if (!(TargetTable.Find(triple) is { } target))
+        {
+            Program.Report(string.Format(
+                allocator, $"cdelta-stages: unknown target {triple}"));
+            return InvalidOption;
+        }
+
+        options.Target = target;
+        options.TestPackageDirectories = testDirectories.AsSpan();
+        if (!Program.TryReadModule(allocator, arguments[2], out Module module))
+        {
+            return 1;
+        }
+
+        var diagnostics = new DiagnosticBag(allocator);
+        if (!CorePipeline.Run(ref module, options, ref diagnostics))
+        {
+            Program.Report(allocator, diagnostics);
+            return 1;
+        }
+
+        Console.Write(IrPrinter.Print(ref module));
+        return 0;
+    }
+
+    private static BuildMode? Mode(string name)
+    {
+        if (name == "Debug")
+        {
+            return BuildMode.Debug;
+        }
+
+        if (name == "ReleaseSafe")
+        {
+            return BuildMode.ReleaseSafe;
+        }
+
+        if (name == "ReleaseFast")
+        {
+            return BuildMode.ReleaseFast;
+        }
+
+        if (name == "ReleaseSmall")
+        {
+            return BuildMode.ReleaseSmall;
+        }
+
+        return null;
+    }
+
+    private static bool? Switch(string value)
+    {
+        if (value == "on")
+        {
+            return true;
+        }
+
+        if (value == "off")
+        {
+            return false;
+        }
+
+        return null;
+    }
+}

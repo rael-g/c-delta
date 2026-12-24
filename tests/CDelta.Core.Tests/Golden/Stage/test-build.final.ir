@@ -1,0 +1,1107 @@
+module Suite stage final target x86_64-linux-gnu
+
+source 1 "$ROOT/Suite.cs" "Suite.cs"
+
+package 0 "Suite"
+
+global "synthetic:error_names": array<slice<u8> const, 3> = array<slice<u8> const, 3> {bytes "", bytes "Alpha", bytes "Zeta"} origin synthetic @0:0:0
+
+error Alpha = 1
+error Zeta = 2
+
+#[cdelta.TestSetUp]
+fn Suite.Begin() -> void origin source(csharp) @1:7:5 {
+bb0:
+  return  @1:7:5
+}
+
+#[cdelta.TestTearDown]
+fn Suite.End() -> i32 origin source(csharp) @1:7:5 {
+bb0:
+  return const i32 0  @1:7:5
+}
+
+#[cdelta.Test]
+fn Suite.Fails() -> result<void, errorset{Alpha, Zeta}> origin source(csharp) @1:7:5 {
+  local %0: result<void, errorset{Alpha, Zeta}> temp @1:7:5
+bb0:
+  %0 = result.err result<void, errorset{Alpha, Zeta}> const errorset{Alpha, Zeta} error Zeta  @1:7:5
+  return copy %0  @1:7:5
+}
+
+#[cdelta.Test]
+#[cdelta.TestPanics(text=slice<u8> const bytes "boom")]
+fn Suite.Panics() -> void origin source(csharp) @1:7:5 {
+bb0:
+  return  @1:7:5
+}
+
+#[cdelta.Test]
+fn Suite.Plain1() -> void origin source(csharp) @1:7:5 {
+bb0:
+  return  @1:7:5
+}
+
+#[cdelta.Test]
+fn Suite.Plain10() -> void origin source(csharp) @1:7:5 {
+bb0:
+  return  @1:7:5
+}
+
+#[cdelta.Test]
+fn Suite.Plain11() -> void origin source(csharp) @1:7:5 {
+bb0:
+  return  @1:7:5
+}
+
+#[cdelta.Test]
+fn Suite.Plain2() -> void origin source(csharp) @1:7:5 {
+bb0:
+  return  @1:7:5
+}
+
+#[cdelta.Test]
+fn Suite.Plain3() -> void origin source(csharp) @1:7:5 {
+bb0:
+  return  @1:7:5
+}
+
+#[cdelta.Test]
+fn Suite.Plain4() -> void origin source(csharp) @1:7:5 {
+bb0:
+  return  @1:7:5
+}
+
+#[cdelta.Test]
+fn Suite.Plain5() -> void origin source(csharp) @1:7:5 {
+bb0:
+  return  @1:7:5
+}
+
+#[cdelta.Test]
+fn Suite.Plain6() -> void origin source(csharp) @1:7:5 {
+bb0:
+  return  @1:7:5
+}
+
+#[cdelta.Test]
+fn Suite.Plain7() -> void origin source(csharp) @1:7:5 {
+bb0:
+  return  @1:7:5
+}
+
+#[cdelta.Test]
+fn Suite.Plain8() -> void origin source(csharp) @1:7:5 {
+bb0:
+  return  @1:7:5
+}
+
+#[cdelta.Test]
+fn Suite.Plain9() -> void origin source(csharp) @1:7:5 {
+bb0:
+  return  @1:7:5
+}
+
+fn "synthetic:libc.write_stdout" name "cd_libc_write_stdout"(bytes: ptr<u8> nullable const many, length: usize) -> void extern origin synthetic @0:0:0
+
+fn "synthetic:main" name "main"(argc: c.int, argv: ptr<ptr<c.char> nullable many> nullable many) -> c.int export("main") origin synthetic @0:0:0 {
+  local %0 argc: c.int param
+  local %1 argv: ptr<ptr<c.char> nullable many> nullable many param
+  local %2: bool temp
+  local %3: bool temp
+  local %4: ptr<ptr<c.char> nullable many> nullable many temp
+  local %5: ptr<c.char> nullable many temp
+  local %6: ptr<u8> nullable const many temp
+  local %7: c.int temp
+  local %8: isize temp
+  local %9: ptr<u8> nullable const many temp
+  local %10: bool temp
+  local %11: slice<u8> const temp
+  local %12: i32 temp
+  local %13: slice<u8> const temp
+  local %14: bool temp
+  local %15: bool temp
+  local %16: ptr<ptr<c.char> nullable many> nullable many temp
+  local %17: ptr<c.char> nullable many temp
+  local %18: ptr<u8> nullable const many temp
+  local %19: c.int temp
+  local %20: isize temp
+  local %21: ptr<u8> nullable const many temp
+  local %22: bool temp
+  local %23: slice<u8> const temp
+  local %24: i32 temp
+  local %25: slice<u8> const temp
+  local %26: bool temp
+  local %27: ptr<ptr<c.char> nullable many> nullable many temp
+  local %28: ptr<c.char> nullable many temp
+  local %29: ptr<u8> nullable const many temp
+  local %30: c.int temp
+  local %31: isize temp
+  local %32: ptr<u8> nullable const many temp
+  local %33: bool temp
+  local %34: slice<u8> const temp
+  local %35: i32 temp
+  local %36: slice<u8> const temp
+  local %37: bool temp
+  local %38: result<void, errorset{Alpha, Zeta}> temp
+  local %39: i32 temp
+  local %40: bool temp
+  local %41: bool temp
+  local %42: bool temp
+  local %43: bool temp
+  local %44: c.int temp
+  local %45: errorset{Alpha, Zeta} temp
+  local %46: u16 temp
+  local %47: slice<u8> const temp
+  local %48: slice<u8> const temp
+  local %49: bool temp
+  local %50: i32 temp
+  local %51: bool temp
+  local %52: bool temp
+  local %53: c.int temp
+  local %54: slice<u8> const temp
+  local %55: bool temp
+  local %56: i32 temp
+  local %57: bool temp
+  local %58: bool temp
+  local %59: c.int temp
+  local %60: slice<u8> const temp
+  local %61: bool temp
+  local %62: i32 temp
+  local %63: bool temp
+  local %64: bool temp
+  local %65: c.int temp
+  local %66: slice<u8> const temp
+  local %67: bool temp
+  local %68: i32 temp
+  local %69: bool temp
+  local %70: bool temp
+  local %71: c.int temp
+  local %72: slice<u8> const temp
+  local %73: bool temp
+  local %74: i32 temp
+  local %75: bool temp
+  local %76: bool temp
+  local %77: c.int temp
+  local %78: slice<u8> const temp
+  local %79: bool temp
+  local %80: i32 temp
+  local %81: bool temp
+  local %82: bool temp
+  local %83: c.int temp
+  local %84: slice<u8> const temp
+  local %85: bool temp
+  local %86: i32 temp
+  local %87: bool temp
+  local %88: bool temp
+  local %89: c.int temp
+  local %90: slice<u8> const temp
+  local %91: bool temp
+  local %92: i32 temp
+  local %93: bool temp
+  local %94: bool temp
+  local %95: c.int temp
+  local %96: slice<u8> const temp
+  local %97: bool temp
+  local %98: i32 temp
+  local %99: bool temp
+  local %100: bool temp
+  local %101: c.int temp
+  local %102: slice<u8> const temp
+  local %103: bool temp
+  local %104: i32 temp
+  local %105: bool temp
+  local %106: bool temp
+  local %107: c.int temp
+  local %108: slice<u8> const temp
+  local %109: bool temp
+  local %110: i32 temp
+  local %111: bool temp
+  local %112: bool temp
+  local %113: c.int temp
+  local %114: slice<u8> const temp
+  local %115: bool temp
+  local %116: i32 temp
+  local %117: bool temp
+  local %118: bool temp
+  local %119: c.int temp
+  local %120: c.int temp
+  local %121: c.int temp
+  local %122: result<void, errorset{Alpha, Zeta}> temp
+  local %123: i32 temp
+  local %124: bool temp
+  local %125: bool temp
+  local %126: bool temp
+  local %127: bool temp
+  local %128: bool temp
+  local %129: errorset{Alpha, Zeta} temp
+  local %130: u16 temp
+  local %131: slice<u8> const temp
+  local %132: i32 temp
+  local %133: bool temp
+  local %134: bool temp
+  local %135: bool temp
+  local %136: i32 temp
+  local %137: bool temp
+  local %138: bool temp
+  local %139: bool temp
+  local %140: i32 temp
+  local %141: bool temp
+  local %142: bool temp
+  local %143: bool temp
+  local %144: i32 temp
+  local %145: bool temp
+  local %146: bool temp
+  local %147: bool temp
+  local %148: i32 temp
+  local %149: bool temp
+  local %150: bool temp
+  local %151: bool temp
+  local %152: i32 temp
+  local %153: bool temp
+  local %154: bool temp
+  local %155: bool temp
+  local %156: i32 temp
+  local %157: bool temp
+  local %158: bool temp
+  local %159: bool temp
+  local %160: i32 temp
+  local %161: bool temp
+  local %162: bool temp
+  local %163: bool temp
+  local %164: i32 temp
+  local %165: bool temp
+  local %166: bool temp
+  local %167: bool temp
+  local %168: i32 temp
+  local %169: bool temp
+  local %170: bool temp
+  local %171: bool temp
+  local %172: i32 temp
+  local %173: bool temp
+  local %174: bool temp
+  local %175: bool temp
+  local %176: bool temp
+  local %177: c.int temp
+  local %178: c.int temp
+  local %179: isize temp
+  local %180: ptr<u8> nullable const many temp
+  local %181: c.int temp
+  local %182: c.int temp
+  local %183: isize temp
+  local %184: ptr<u8> nullable const many temp
+  local %185: bool temp
+  local %186: c.int temp
+  local %187: c.int temp
+  local %188: isize temp
+  local %189: ptr<u8> nullable const many temp
+  local %190: c.int temp
+  local %191: c.int temp
+  local %192: isize temp
+  local %193: ptr<u8> nullable const many temp
+  local %194: bool temp
+  local %195: bool temp
+  local %196: bool temp
+  local %197: bool temp
+  local %198: bool temp
+  local %199: bool temp
+  local %200: bool temp
+  local %201: bool temp
+  local %202: bool temp
+  local %203: bool temp
+  local %204: bool temp
+  local %205: bool temp
+  local %206: bool temp
+  local %207: bool temp
+  local %208: bool temp
+  local %209: bool temp
+  local %210: usize temp
+  local %211: bool temp
+  local %212: bool temp
+  local %213: bool temp
+  local %214: bool temp
+  local %215: bool temp
+  local %216: bool temp
+  local %217: bool temp
+  local %218: bool temp
+  local %219: bool temp
+  local %220: bool temp
+  local %221: bool temp
+  local %222: bool temp
+  local %223: bool temp
+  local %224: bool temp
+  local %225: usize temp
+  local %226: bool temp
+bb0:
+  %2 = binop lt copy %0, const c.int 2  @0:0:0
+  branch copy %2 ? bb1 : bb2  @0:0:0
+bb1:
+  %120 = const c.int 0  @0:0:0
+  %121 = const c.int 0  @0:0:0
+  call direct Suite.Begin()  @0:0:0
+  %122 = call direct Suite.Fails()  @0:0:0
+  %123 = call direct Suite.End()  @0:0:0
+  %124 = const bool false  @0:0:0
+  %126 = haspayload %122  @0:0:0
+  %125 = binop eq copy %126, const bool false  @0:0:0
+  %124 = copy %125  @0:0:0
+  %127 = binop ne copy %123, const i32 0  @0:0:0
+  branch copy %127 ? bb98 : bb99  @0:0:0
+bb2:
+  %3 = binop eq copy %0, const c.int 2  @0:0:0
+  branch copy %3 ? bb3 : bb4  @0:0:0
+bb3:
+  %4 = binop add wrap copy %1, const isize 1  @0:0:0
+  %195 = binop ne copy %4, const ptr<ptr<c.char> nullable many> nullable many null  @0:0:0
+  check null copy %195 "null pointer dereference"  @0:0:0
+  %5 = copy (*%4)  @0:0:0
+  %6 = cast ptr.ptr copy %5 to ptr<u8> nullable const many  @0:0:0
+  %7 = const c.int 0  @0:0:0
+  goto bb7  @0:0:0
+bb4:
+  %15 = binop eq copy %0, const c.int 3  @0:0:0
+  branch copy %15 ? bb10 : bb6  @0:0:0
+bb5:
+  call direct "synthetic:libc.write_stdout"(const ptr<u8> nullable const many bytes "Suite.Fails\n", const usize 12)  @0:0:0
+  call direct "synthetic:libc.write_stdout"(const ptr<u8> nullable const many bytes "Suite.Panics\n", const usize 13)  @0:0:0
+  call direct "synthetic:libc.write_stdout"(const ptr<u8> nullable const many bytes "Suite.Plain1\n", const usize 13)  @0:0:0
+  call direct "synthetic:libc.write_stdout"(const ptr<u8> nullable const many bytes "Suite.Plain10\n", const usize 14)  @0:0:0
+  call direct "synthetic:libc.write_stdout"(const ptr<u8> nullable const many bytes "Suite.Plain11\n", const usize 14)  @0:0:0
+  call direct "synthetic:libc.write_stdout"(const ptr<u8> nullable const many bytes "Suite.Plain2\n", const usize 13)  @0:0:0
+  call direct "synthetic:libc.write_stdout"(const ptr<u8> nullable const many bytes "Suite.Plain3\n", const usize 13)  @0:0:0
+  call direct "synthetic:libc.write_stdout"(const ptr<u8> nullable const many bytes "Suite.Plain4\n", const usize 13)  @0:0:0
+  call direct "synthetic:libc.write_stdout"(const ptr<u8> nullable const many bytes "Suite.Plain5\n", const usize 13)  @0:0:0
+  call direct "synthetic:libc.write_stdout"(const ptr<u8> nullable const many bytes "Suite.Plain6\n", const usize 13)  @0:0:0
+  call direct "synthetic:libc.write_stdout"(const ptr<u8> nullable const many bytes "Suite.Plain7\n", const usize 13)  @0:0:0
+  call direct "synthetic:libc.write_stdout"(const ptr<u8> nullable const many bytes "Suite.Plain8\n", const usize 13)  @0:0:0
+  call direct "synthetic:libc.write_stdout"(const ptr<u8> nullable const many bytes "Suite.Plain9\n", const usize 13)  @0:0:0
+  return const c.int 0  @0:0:0
+bb6:
+  return const c.int 2  @0:0:0
+bb7:
+  %8 = cast int.int wrap copy %7 to isize  @0:0:0
+  %9 = binop add wrap copy %6, copy %8  @0:0:0
+  %196 = binop ne copy %9, const ptr<u8> nullable const many null  @0:0:0
+  check null copy %196 "null pointer dereference"  @0:0:0
+  %10 = binop eq copy (*%9), const u8 0  @0:0:0
+  branch copy %10 ? bb9 : bb8  @0:0:0
+bb8:
+  %7 = binop add wrap copy %7, const c.int 1  @0:0:0
+  goto bb7  @0:0:0
+bb9:
+  %12 = cast int.int wrap copy %7 to i32  @0:0:0
+  %197 = binop ge copy %12, const i32 0  @0:0:0
+  check bounds copy %197 "negative slice length"  @0:0:0
+  %11 = aggregate slice<u8> const(copy %6, copy %12)  @0:0:0
+  %198 = binop ge const i32 6, const i32 0  @0:0:0
+  check bounds copy %198 "negative slice length"  @0:0:0
+  %13 = aggregate slice<u8> const(const ptr<u8> nullable const many bytes "--list", const i32 6)  @0:0:0
+  %14 = intrinsic text.eql(copy %11, copy %13)  @0:0:0
+  branch copy %14 ? bb5 : bb6  @0:0:0
+bb10:
+  %16 = binop add wrap copy %1, const isize 1  @0:0:0
+  %199 = binop ne copy %16, const ptr<ptr<c.char> nullable many> nullable many null  @0:0:0
+  check null copy %199 "null pointer dereference"  @0:0:0
+  %17 = copy (*%16)  @0:0:0
+  %18 = cast ptr.ptr copy %17 to ptr<u8> nullable const many  @0:0:0
+  %19 = const c.int 0  @0:0:0
+  goto bb12  @0:0:0
+bb11:
+  %27 = binop add wrap copy %1, const isize 2  @0:0:0
+  %200 = binop ne copy %27, const ptr<ptr<c.char> nullable many> nullable many null  @0:0:0
+  check null copy %200 "null pointer dereference"  @0:0:0
+  %28 = copy (*%27)  @0:0:0
+  %29 = cast ptr.ptr copy %28 to ptr<u8> nullable const many  @0:0:0
+  %30 = const c.int 0  @0:0:0
+  goto bb15  @0:0:0
+bb12:
+  %20 = cast int.int wrap copy %19 to isize  @0:0:0
+  %21 = binop add wrap copy %18, copy %20  @0:0:0
+  %201 = binop ne copy %21, const ptr<u8> nullable const many null  @0:0:0
+  check null copy %201 "null pointer dereference"  @0:0:0
+  %22 = binop eq copy (*%21), const u8 0  @0:0:0
+  branch copy %22 ? bb14 : bb13  @0:0:0
+bb13:
+  %19 = binop add wrap copy %19, const c.int 1  @0:0:0
+  goto bb12  @0:0:0
+bb14:
+  %24 = cast int.int wrap copy %19 to i32  @0:0:0
+  %202 = binop ge copy %24, const i32 0  @0:0:0
+  check bounds copy %202 "negative slice length"  @0:0:0
+  %23 = aggregate slice<u8> const(copy %18, copy %24)  @0:0:0
+  %203 = binop ge const i32 5, const i32 0  @0:0:0
+  check bounds copy %203 "negative slice length"  @0:0:0
+  %25 = aggregate slice<u8> const(const ptr<u8> nullable const many bytes "--run", const i32 5)  @0:0:0
+  %26 = intrinsic text.eql(copy %23, copy %25)  @0:0:0
+  branch copy %26 ? bb11 : bb6  @0:0:0
+bb15:
+  %31 = cast int.int wrap copy %30 to isize  @0:0:0
+  %32 = binop add wrap copy %29, copy %31  @0:0:0
+  %204 = binop ne copy %32, const ptr<u8> nullable const many null  @0:0:0
+  check null copy %204 "null pointer dereference"  @0:0:0
+  %33 = binop eq copy (*%32), const u8 0  @0:0:0
+  branch copy %33 ? bb17 : bb16  @0:0:0
+bb16:
+  %30 = binop add wrap copy %30, const c.int 1  @0:0:0
+  goto bb15  @0:0:0
+bb17:
+  %35 = cast int.int wrap copy %30 to i32  @0:0:0
+  %205 = binop ge copy %35, const i32 0  @0:0:0
+  check bounds copy %205 "negative slice length"  @0:0:0
+  %34 = aggregate slice<u8> const(copy %29, copy %35)  @0:0:0
+  %206 = binop ge const i32 11, const i32 0  @0:0:0
+  check bounds copy %206 "negative slice length"  @0:0:0
+  %36 = aggregate slice<u8> const(const ptr<u8> nullable const many bytes "Suite.Fails", const i32 11)  @0:0:0
+  %37 = intrinsic text.eql(copy %34, copy %36)  @0:0:0
+  branch copy %37 ? bb18 : bb19  @0:0:0
+bb18:
+  call direct Suite.Begin()  @0:0:0
+  %38 = call direct Suite.Fails()  @0:0:0
+  %39 = call direct Suite.End()  @0:0:0
+  %40 = const bool false  @0:0:0
+  %42 = haspayload %38  @0:0:0
+  %41 = binop eq copy %42, const bool false  @0:0:0
+  %40 = copy %41  @0:0:0
+  %43 = binop ne copy %39, const i32 0  @0:0:0
+  branch copy %43 ? bb20 : bb21  @0:0:0
+bb19:
+  %207 = binop ge const i32 12, const i32 0  @0:0:0
+  check bounds copy %207 "negative slice length"  @0:0:0
+  %48 = aggregate slice<u8> const(const ptr<u8> nullable const many bytes "Suite.Panics", const i32 12)  @0:0:0
+  %49 = intrinsic text.eql(copy %34, copy %48)  @0:0:0
+  branch copy %49 ? bb26 : bb27  @0:0:0
+bb20:
+  %40 = const bool true  @0:0:0
+  goto bb21  @0:0:0
+bb21:
+  %44 = const c.int 0  @0:0:0
+  branch copy %40 ? bb22 : bb23  @0:0:0
+bb22:
+  %44 = const c.int 1  @0:0:0
+  branch copy %41 ? bb24 : bb25  @0:0:0
+bb23:
+  return copy %44  @0:0:0
+bb24:
+  %208 = haspayload %38  @0:0:0
+  %209 = unop not copy %208  @0:0:0
+  check result.error copy %209 "attempt to read error of success"  @0:0:0
+  %45 = err %38  @0:0:0
+  %46 = errcode copy %45  @0:0:0
+  %210 = cast int.int wrap copy %46 to usize  @0:0:0
+  %211 = binop lt copy %210, const usize 3  @0:0:0
+  check bounds copy %211 "index out of bounds"  @0:0:0
+  %47 = copy global "synthetic:error_names"[copy %46]  @0:0:0
+  intrinsic error.report(copy %47)  @0:0:0
+  goto bb25  @0:0:0
+bb25:
+  goto bb23  @0:0:0
+bb26:
+  call direct Suite.Begin()  @0:0:0
+  call direct Suite.Panics()  @0:0:0
+  %50 = call direct Suite.End()  @0:0:0
+  %51 = const bool false  @0:0:0
+  %52 = binop ne copy %50, const i32 0  @0:0:0
+  branch copy %52 ? bb28 : bb29  @0:0:0
+bb27:
+  %212 = binop ge const i32 12, const i32 0  @0:0:0
+  check bounds copy %212 "negative slice length"  @0:0:0
+  %54 = aggregate slice<u8> const(const ptr<u8> nullable const many bytes "Suite.Plain1", const i32 12)  @0:0:0
+  %55 = intrinsic text.eql(copy %34, copy %54)  @0:0:0
+  branch copy %55 ? bb32 : bb33  @0:0:0
+bb28:
+  %51 = const bool true  @0:0:0
+  goto bb29  @0:0:0
+bb29:
+  %53 = const c.int 0  @0:0:0
+  branch copy %51 ? bb30 : bb31  @0:0:0
+bb30:
+  %53 = const c.int 1  @0:0:0
+  goto bb31  @0:0:0
+bb31:
+  return copy %53  @0:0:0
+bb32:
+  call direct Suite.Begin()  @0:0:0
+  call direct Suite.Plain1()  @0:0:0
+  %56 = call direct Suite.End()  @0:0:0
+  %57 = const bool false  @0:0:0
+  %58 = binop ne copy %56, const i32 0  @0:0:0
+  branch copy %58 ? bb34 : bb35  @0:0:0
+bb33:
+  %213 = binop ge const i32 13, const i32 0  @0:0:0
+  check bounds copy %213 "negative slice length"  @0:0:0
+  %60 = aggregate slice<u8> const(const ptr<u8> nullable const many bytes "Suite.Plain10", const i32 13)  @0:0:0
+  %61 = intrinsic text.eql(copy %34, copy %60)  @0:0:0
+  branch copy %61 ? bb38 : bb39  @0:0:0
+bb34:
+  %57 = const bool true  @0:0:0
+  goto bb35  @0:0:0
+bb35:
+  %59 = const c.int 0  @0:0:0
+  branch copy %57 ? bb36 : bb37  @0:0:0
+bb36:
+  %59 = const c.int 1  @0:0:0
+  goto bb37  @0:0:0
+bb37:
+  return copy %59  @0:0:0
+bb38:
+  call direct Suite.Begin()  @0:0:0
+  call direct Suite.Plain10()  @0:0:0
+  %62 = call direct Suite.End()  @0:0:0
+  %63 = const bool false  @0:0:0
+  %64 = binop ne copy %62, const i32 0  @0:0:0
+  branch copy %64 ? bb40 : bb41  @0:0:0
+bb39:
+  %214 = binop ge const i32 13, const i32 0  @0:0:0
+  check bounds copy %214 "negative slice length"  @0:0:0
+  %66 = aggregate slice<u8> const(const ptr<u8> nullable const many bytes "Suite.Plain11", const i32 13)  @0:0:0
+  %67 = intrinsic text.eql(copy %34, copy %66)  @0:0:0
+  branch copy %67 ? bb44 : bb45  @0:0:0
+bb40:
+  %63 = const bool true  @0:0:0
+  goto bb41  @0:0:0
+bb41:
+  %65 = const c.int 0  @0:0:0
+  branch copy %63 ? bb42 : bb43  @0:0:0
+bb42:
+  %65 = const c.int 1  @0:0:0
+  goto bb43  @0:0:0
+bb43:
+  return copy %65  @0:0:0
+bb44:
+  call direct Suite.Begin()  @0:0:0
+  call direct Suite.Plain11()  @0:0:0
+  %68 = call direct Suite.End()  @0:0:0
+  %69 = const bool false  @0:0:0
+  %70 = binop ne copy %68, const i32 0  @0:0:0
+  branch copy %70 ? bb46 : bb47  @0:0:0
+bb45:
+  %215 = binop ge const i32 12, const i32 0  @0:0:0
+  check bounds copy %215 "negative slice length"  @0:0:0
+  %72 = aggregate slice<u8> const(const ptr<u8> nullable const many bytes "Suite.Plain2", const i32 12)  @0:0:0
+  %73 = intrinsic text.eql(copy %34, copy %72)  @0:0:0
+  branch copy %73 ? bb50 : bb51  @0:0:0
+bb46:
+  %69 = const bool true  @0:0:0
+  goto bb47  @0:0:0
+bb47:
+  %71 = const c.int 0  @0:0:0
+  branch copy %69 ? bb48 : bb49  @0:0:0
+bb48:
+  %71 = const c.int 1  @0:0:0
+  goto bb49  @0:0:0
+bb49:
+  return copy %71  @0:0:0
+bb50:
+  call direct Suite.Begin()  @0:0:0
+  call direct Suite.Plain2()  @0:0:0
+  %74 = call direct Suite.End()  @0:0:0
+  %75 = const bool false  @0:0:0
+  %76 = binop ne copy %74, const i32 0  @0:0:0
+  branch copy %76 ? bb52 : bb53  @0:0:0
+bb51:
+  %216 = binop ge const i32 12, const i32 0  @0:0:0
+  check bounds copy %216 "negative slice length"  @0:0:0
+  %78 = aggregate slice<u8> const(const ptr<u8> nullable const many bytes "Suite.Plain3", const i32 12)  @0:0:0
+  %79 = intrinsic text.eql(copy %34, copy %78)  @0:0:0
+  branch copy %79 ? bb56 : bb57  @0:0:0
+bb52:
+  %75 = const bool true  @0:0:0
+  goto bb53  @0:0:0
+bb53:
+  %77 = const c.int 0  @0:0:0
+  branch copy %75 ? bb54 : bb55  @0:0:0
+bb54:
+  %77 = const c.int 1  @0:0:0
+  goto bb55  @0:0:0
+bb55:
+  return copy %77  @0:0:0
+bb56:
+  call direct Suite.Begin()  @0:0:0
+  call direct Suite.Plain3()  @0:0:0
+  %80 = call direct Suite.End()  @0:0:0
+  %81 = const bool false  @0:0:0
+  %82 = binop ne copy %80, const i32 0  @0:0:0
+  branch copy %82 ? bb58 : bb59  @0:0:0
+bb57:
+  %217 = binop ge const i32 12, const i32 0  @0:0:0
+  check bounds copy %217 "negative slice length"  @0:0:0
+  %84 = aggregate slice<u8> const(const ptr<u8> nullable const many bytes "Suite.Plain4", const i32 12)  @0:0:0
+  %85 = intrinsic text.eql(copy %34, copy %84)  @0:0:0
+  branch copy %85 ? bb62 : bb63  @0:0:0
+bb58:
+  %81 = const bool true  @0:0:0
+  goto bb59  @0:0:0
+bb59:
+  %83 = const c.int 0  @0:0:0
+  branch copy %81 ? bb60 : bb61  @0:0:0
+bb60:
+  %83 = const c.int 1  @0:0:0
+  goto bb61  @0:0:0
+bb61:
+  return copy %83  @0:0:0
+bb62:
+  call direct Suite.Begin()  @0:0:0
+  call direct Suite.Plain4()  @0:0:0
+  %86 = call direct Suite.End()  @0:0:0
+  %87 = const bool false  @0:0:0
+  %88 = binop ne copy %86, const i32 0  @0:0:0
+  branch copy %88 ? bb64 : bb65  @0:0:0
+bb63:
+  %218 = binop ge const i32 12, const i32 0  @0:0:0
+  check bounds copy %218 "negative slice length"  @0:0:0
+  %90 = aggregate slice<u8> const(const ptr<u8> nullable const many bytes "Suite.Plain5", const i32 12)  @0:0:0
+  %91 = intrinsic text.eql(copy %34, copy %90)  @0:0:0
+  branch copy %91 ? bb68 : bb69  @0:0:0
+bb64:
+  %87 = const bool true  @0:0:0
+  goto bb65  @0:0:0
+bb65:
+  %89 = const c.int 0  @0:0:0
+  branch copy %87 ? bb66 : bb67  @0:0:0
+bb66:
+  %89 = const c.int 1  @0:0:0
+  goto bb67  @0:0:0
+bb67:
+  return copy %89  @0:0:0
+bb68:
+  call direct Suite.Begin()  @0:0:0
+  call direct Suite.Plain5()  @0:0:0
+  %92 = call direct Suite.End()  @0:0:0
+  %93 = const bool false  @0:0:0
+  %94 = binop ne copy %92, const i32 0  @0:0:0
+  branch copy %94 ? bb70 : bb71  @0:0:0
+bb69:
+  %219 = binop ge const i32 12, const i32 0  @0:0:0
+  check bounds copy %219 "negative slice length"  @0:0:0
+  %96 = aggregate slice<u8> const(const ptr<u8> nullable const many bytes "Suite.Plain6", const i32 12)  @0:0:0
+  %97 = intrinsic text.eql(copy %34, copy %96)  @0:0:0
+  branch copy %97 ? bb74 : bb75  @0:0:0
+bb70:
+  %93 = const bool true  @0:0:0
+  goto bb71  @0:0:0
+bb71:
+  %95 = const c.int 0  @0:0:0
+  branch copy %93 ? bb72 : bb73  @0:0:0
+bb72:
+  %95 = const c.int 1  @0:0:0
+  goto bb73  @0:0:0
+bb73:
+  return copy %95  @0:0:0
+bb74:
+  call direct Suite.Begin()  @0:0:0
+  call direct Suite.Plain6()  @0:0:0
+  %98 = call direct Suite.End()  @0:0:0
+  %99 = const bool false  @0:0:0
+  %100 = binop ne copy %98, const i32 0  @0:0:0
+  branch copy %100 ? bb76 : bb77  @0:0:0
+bb75:
+  %220 = binop ge const i32 12, const i32 0  @0:0:0
+  check bounds copy %220 "negative slice length"  @0:0:0
+  %102 = aggregate slice<u8> const(const ptr<u8> nullable const many bytes "Suite.Plain7", const i32 12)  @0:0:0
+  %103 = intrinsic text.eql(copy %34, copy %102)  @0:0:0
+  branch copy %103 ? bb80 : bb81  @0:0:0
+bb76:
+  %99 = const bool true  @0:0:0
+  goto bb77  @0:0:0
+bb77:
+  %101 = const c.int 0  @0:0:0
+  branch copy %99 ? bb78 : bb79  @0:0:0
+bb78:
+  %101 = const c.int 1  @0:0:0
+  goto bb79  @0:0:0
+bb79:
+  return copy %101  @0:0:0
+bb80:
+  call direct Suite.Begin()  @0:0:0
+  call direct Suite.Plain7()  @0:0:0
+  %104 = call direct Suite.End()  @0:0:0
+  %105 = const bool false  @0:0:0
+  %106 = binop ne copy %104, const i32 0  @0:0:0
+  branch copy %106 ? bb82 : bb83  @0:0:0
+bb81:
+  %221 = binop ge const i32 12, const i32 0  @0:0:0
+  check bounds copy %221 "negative slice length"  @0:0:0
+  %108 = aggregate slice<u8> const(const ptr<u8> nullable const many bytes "Suite.Plain8", const i32 12)  @0:0:0
+  %109 = intrinsic text.eql(copy %34, copy %108)  @0:0:0
+  branch copy %109 ? bb86 : bb87  @0:0:0
+bb82:
+  %105 = const bool true  @0:0:0
+  goto bb83  @0:0:0
+bb83:
+  %107 = const c.int 0  @0:0:0
+  branch copy %105 ? bb84 : bb85  @0:0:0
+bb84:
+  %107 = const c.int 1  @0:0:0
+  goto bb85  @0:0:0
+bb85:
+  return copy %107  @0:0:0
+bb86:
+  call direct Suite.Begin()  @0:0:0
+  call direct Suite.Plain8()  @0:0:0
+  %110 = call direct Suite.End()  @0:0:0
+  %111 = const bool false  @0:0:0
+  %112 = binop ne copy %110, const i32 0  @0:0:0
+  branch copy %112 ? bb88 : bb89  @0:0:0
+bb87:
+  %222 = binop ge const i32 12, const i32 0  @0:0:0
+  check bounds copy %222 "negative slice length"  @0:0:0
+  %114 = aggregate slice<u8> const(const ptr<u8> nullable const many bytes "Suite.Plain9", const i32 12)  @0:0:0
+  %115 = intrinsic text.eql(copy %34, copy %114)  @0:0:0
+  branch copy %115 ? bb92 : bb93  @0:0:0
+bb88:
+  %111 = const bool true  @0:0:0
+  goto bb89  @0:0:0
+bb89:
+  %113 = const c.int 0  @0:0:0
+  branch copy %111 ? bb90 : bb91  @0:0:0
+bb90:
+  %113 = const c.int 1  @0:0:0
+  goto bb91  @0:0:0
+bb91:
+  return copy %113  @0:0:0
+bb92:
+  call direct Suite.Begin()  @0:0:0
+  call direct Suite.Plain9()  @0:0:0
+  %116 = call direct Suite.End()  @0:0:0
+  %117 = const bool false  @0:0:0
+  %118 = binop ne copy %116, const i32 0  @0:0:0
+  branch copy %118 ? bb94 : bb95  @0:0:0
+bb93:
+  return const c.int 2  @0:0:0
+bb94:
+  %117 = const bool true  @0:0:0
+  goto bb95  @0:0:0
+bb95:
+  %119 = const c.int 0  @0:0:0
+  branch copy %117 ? bb96 : bb97  @0:0:0
+bb96:
+  %119 = const c.int 1  @0:0:0
+  goto bb97  @0:0:0
+bb97:
+  return copy %119  @0:0:0
+bb98:
+  %124 = const bool true  @0:0:0
+  goto bb99  @0:0:0
+bb99:
+  %128 = binop eq copy %124, const bool false  @0:0:0
+  branch copy %128 ? bb100 : bb101  @0:0:0
+bb100:
+  call direct "synthetic:libc.write_stdout"(const ptr<u8> nullable const many bytes "ok Suite.Fails\n", const usize 15)  @0:0:0
+  %120 = binop add wrap copy %120, const c.int 1  @0:0:0
+  goto bb101  @0:0:0
+bb101:
+  branch copy %124 ? bb102 : bb103  @0:0:0
+bb102:
+  call direct "synthetic:libc.write_stdout"(const ptr<u8> nullable const many bytes "fail Suite.Fails\n", const usize 17)  @0:0:0
+  branch copy %125 ? bb104 : bb105  @0:0:0
+bb103:
+  call direct "synthetic:libc.write_stdout"(const ptr<u8> nullable const many bytes "skip Suite.Panics\n", const usize 18)  @0:0:0
+  call direct Suite.Begin()  @0:0:0
+  call direct Suite.Plain1()  @0:0:0
+  %132 = call direct Suite.End()  @0:0:0
+  %133 = const bool false  @0:0:0
+  %134 = binop ne copy %132, const i32 0  @0:0:0
+  branch copy %134 ? bb106 : bb107  @0:0:0
+bb104:
+  %223 = haspayload %122  @0:0:0
+  %224 = unop not copy %223  @0:0:0
+  check result.error copy %224 "attempt to read error of success"  @0:0:0
+  %129 = err %122  @0:0:0
+  %130 = errcode copy %129  @0:0:0
+  %225 = cast int.int wrap copy %130 to usize  @0:0:0
+  %226 = binop lt copy %225, const usize 3  @0:0:0
+  check bounds copy %226 "index out of bounds"  @0:0:0
+  %131 = copy global "synthetic:error_names"[copy %130]  @0:0:0
+  intrinsic error.report(copy %131)  @0:0:0
+  goto bb105  @0:0:0
+bb105:
+  %121 = binop add wrap copy %121, const c.int 1  @0:0:0
+  goto bb103  @0:0:0
+bb106:
+  %133 = const bool true  @0:0:0
+  goto bb107  @0:0:0
+bb107:
+  %135 = binop eq copy %133, const bool false  @0:0:0
+  branch copy %135 ? bb108 : bb109  @0:0:0
+bb108:
+  call direct "synthetic:libc.write_stdout"(const ptr<u8> nullable const many bytes "ok Suite.Plain1\n", const usize 16)  @0:0:0
+  %120 = binop add wrap copy %120, const c.int 1  @0:0:0
+  goto bb109  @0:0:0
+bb109:
+  branch copy %133 ? bb110 : bb111  @0:0:0
+bb110:
+  call direct "synthetic:libc.write_stdout"(const ptr<u8> nullable const many bytes "fail Suite.Plain1\n", const usize 18)  @0:0:0
+  %121 = binop add wrap copy %121, const c.int 1  @0:0:0
+  goto bb111  @0:0:0
+bb111:
+  call direct Suite.Begin()  @0:0:0
+  call direct Suite.Plain10()  @0:0:0
+  %136 = call direct Suite.End()  @0:0:0
+  %137 = const bool false  @0:0:0
+  %138 = binop ne copy %136, const i32 0  @0:0:0
+  branch copy %138 ? bb112 : bb113  @0:0:0
+bb112:
+  %137 = const bool true  @0:0:0
+  goto bb113  @0:0:0
+bb113:
+  %139 = binop eq copy %137, const bool false  @0:0:0
+  branch copy %139 ? bb114 : bb115  @0:0:0
+bb114:
+  call direct "synthetic:libc.write_stdout"(const ptr<u8> nullable const many bytes "ok Suite.Plain10\n", const usize 17)  @0:0:0
+  %120 = binop add wrap copy %120, const c.int 1  @0:0:0
+  goto bb115  @0:0:0
+bb115:
+  branch copy %137 ? bb116 : bb117  @0:0:0
+bb116:
+  call direct "synthetic:libc.write_stdout"(const ptr<u8> nullable const many bytes "fail Suite.Plain10\n", const usize 19)  @0:0:0
+  %121 = binop add wrap copy %121, const c.int 1  @0:0:0
+  goto bb117  @0:0:0
+bb117:
+  call direct Suite.Begin()  @0:0:0
+  call direct Suite.Plain11()  @0:0:0
+  %140 = call direct Suite.End()  @0:0:0
+  %141 = const bool false  @0:0:0
+  %142 = binop ne copy %140, const i32 0  @0:0:0
+  branch copy %142 ? bb118 : bb119  @0:0:0
+bb118:
+  %141 = const bool true  @0:0:0
+  goto bb119  @0:0:0
+bb119:
+  %143 = binop eq copy %141, const bool false  @0:0:0
+  branch copy %143 ? bb120 : bb121  @0:0:0
+bb120:
+  call direct "synthetic:libc.write_stdout"(const ptr<u8> nullable const many bytes "ok Suite.Plain11\n", const usize 17)  @0:0:0
+  %120 = binop add wrap copy %120, const c.int 1  @0:0:0
+  goto bb121  @0:0:0
+bb121:
+  branch copy %141 ? bb122 : bb123  @0:0:0
+bb122:
+  call direct "synthetic:libc.write_stdout"(const ptr<u8> nullable const many bytes "fail Suite.Plain11\n", const usize 19)  @0:0:0
+  %121 = binop add wrap copy %121, const c.int 1  @0:0:0
+  goto bb123  @0:0:0
+bb123:
+  call direct Suite.Begin()  @0:0:0
+  call direct Suite.Plain2()  @0:0:0
+  %144 = call direct Suite.End()  @0:0:0
+  %145 = const bool false  @0:0:0
+  %146 = binop ne copy %144, const i32 0  @0:0:0
+  branch copy %146 ? bb124 : bb125  @0:0:0
+bb124:
+  %145 = const bool true  @0:0:0
+  goto bb125  @0:0:0
+bb125:
+  %147 = binop eq copy %145, const bool false  @0:0:0
+  branch copy %147 ? bb126 : bb127  @0:0:0
+bb126:
+  call direct "synthetic:libc.write_stdout"(const ptr<u8> nullable const many bytes "ok Suite.Plain2\n", const usize 16)  @0:0:0
+  %120 = binop add wrap copy %120, const c.int 1  @0:0:0
+  goto bb127  @0:0:0
+bb127:
+  branch copy %145 ? bb128 : bb129  @0:0:0
+bb128:
+  call direct "synthetic:libc.write_stdout"(const ptr<u8> nullable const many bytes "fail Suite.Plain2\n", const usize 18)  @0:0:0
+  %121 = binop add wrap copy %121, const c.int 1  @0:0:0
+  goto bb129  @0:0:0
+bb129:
+  call direct Suite.Begin()  @0:0:0
+  call direct Suite.Plain3()  @0:0:0
+  %148 = call direct Suite.End()  @0:0:0
+  %149 = const bool false  @0:0:0
+  %150 = binop ne copy %148, const i32 0  @0:0:0
+  branch copy %150 ? bb130 : bb131  @0:0:0
+bb130:
+  %149 = const bool true  @0:0:0
+  goto bb131  @0:0:0
+bb131:
+  %151 = binop eq copy %149, const bool false  @0:0:0
+  branch copy %151 ? bb132 : bb133  @0:0:0
+bb132:
+  call direct "synthetic:libc.write_stdout"(const ptr<u8> nullable const many bytes "ok Suite.Plain3\n", const usize 16)  @0:0:0
+  %120 = binop add wrap copy %120, const c.int 1  @0:0:0
+  goto bb133  @0:0:0
+bb133:
+  branch copy %149 ? bb134 : bb135  @0:0:0
+bb134:
+  call direct "synthetic:libc.write_stdout"(const ptr<u8> nullable const many bytes "fail Suite.Plain3\n", const usize 18)  @0:0:0
+  %121 = binop add wrap copy %121, const c.int 1  @0:0:0
+  goto bb135  @0:0:0
+bb135:
+  call direct Suite.Begin()  @0:0:0
+  call direct Suite.Plain4()  @0:0:0
+  %152 = call direct Suite.End()  @0:0:0
+  %153 = const bool false  @0:0:0
+  %154 = binop ne copy %152, const i32 0  @0:0:0
+  branch copy %154 ? bb136 : bb137  @0:0:0
+bb136:
+  %153 = const bool true  @0:0:0
+  goto bb137  @0:0:0
+bb137:
+  %155 = binop eq copy %153, const bool false  @0:0:0
+  branch copy %155 ? bb138 : bb139  @0:0:0
+bb138:
+  call direct "synthetic:libc.write_stdout"(const ptr<u8> nullable const many bytes "ok Suite.Plain4\n", const usize 16)  @0:0:0
+  %120 = binop add wrap copy %120, const c.int 1  @0:0:0
+  goto bb139  @0:0:0
+bb139:
+  branch copy %153 ? bb140 : bb141  @0:0:0
+bb140:
+  call direct "synthetic:libc.write_stdout"(const ptr<u8> nullable const many bytes "fail Suite.Plain4\n", const usize 18)  @0:0:0
+  %121 = binop add wrap copy %121, const c.int 1  @0:0:0
+  goto bb141  @0:0:0
+bb141:
+  call direct Suite.Begin()  @0:0:0
+  call direct Suite.Plain5()  @0:0:0
+  %156 = call direct Suite.End()  @0:0:0
+  %157 = const bool false  @0:0:0
+  %158 = binop ne copy %156, const i32 0  @0:0:0
+  branch copy %158 ? bb142 : bb143  @0:0:0
+bb142:
+  %157 = const bool true  @0:0:0
+  goto bb143  @0:0:0
+bb143:
+  %159 = binop eq copy %157, const bool false  @0:0:0
+  branch copy %159 ? bb144 : bb145  @0:0:0
+bb144:
+  call direct "synthetic:libc.write_stdout"(const ptr<u8> nullable const many bytes "ok Suite.Plain5\n", const usize 16)  @0:0:0
+  %120 = binop add wrap copy %120, const c.int 1  @0:0:0
+  goto bb145  @0:0:0
+bb145:
+  branch copy %157 ? bb146 : bb147  @0:0:0
+bb146:
+  call direct "synthetic:libc.write_stdout"(const ptr<u8> nullable const many bytes "fail Suite.Plain5\n", const usize 18)  @0:0:0
+  %121 = binop add wrap copy %121, const c.int 1  @0:0:0
+  goto bb147  @0:0:0
+bb147:
+  call direct Suite.Begin()  @0:0:0
+  call direct Suite.Plain6()  @0:0:0
+  %160 = call direct Suite.End()  @0:0:0
+  %161 = const bool false  @0:0:0
+  %162 = binop ne copy %160, const i32 0  @0:0:0
+  branch copy %162 ? bb148 : bb149  @0:0:0
+bb148:
+  %161 = const bool true  @0:0:0
+  goto bb149  @0:0:0
+bb149:
+  %163 = binop eq copy %161, const bool false  @0:0:0
+  branch copy %163 ? bb150 : bb151  @0:0:0
+bb150:
+  call direct "synthetic:libc.write_stdout"(const ptr<u8> nullable const many bytes "ok Suite.Plain6\n", const usize 16)  @0:0:0
+  %120 = binop add wrap copy %120, const c.int 1  @0:0:0
+  goto bb151  @0:0:0
+bb151:
+  branch copy %161 ? bb152 : bb153  @0:0:0
+bb152:
+  call direct "synthetic:libc.write_stdout"(const ptr<u8> nullable const many bytes "fail Suite.Plain6\n", const usize 18)  @0:0:0
+  %121 = binop add wrap copy %121, const c.int 1  @0:0:0
+  goto bb153  @0:0:0
+bb153:
+  call direct Suite.Begin()  @0:0:0
+  call direct Suite.Plain7()  @0:0:0
+  %164 = call direct Suite.End()  @0:0:0
+  %165 = const bool false  @0:0:0
+  %166 = binop ne copy %164, const i32 0  @0:0:0
+  branch copy %166 ? bb154 : bb155  @0:0:0
+bb154:
+  %165 = const bool true  @0:0:0
+  goto bb155  @0:0:0
+bb155:
+  %167 = binop eq copy %165, const bool false  @0:0:0
+  branch copy %167 ? bb156 : bb157  @0:0:0
+bb156:
+  call direct "synthetic:libc.write_stdout"(const ptr<u8> nullable const many bytes "ok Suite.Plain7\n", const usize 16)  @0:0:0
+  %120 = binop add wrap copy %120, const c.int 1  @0:0:0
+  goto bb157  @0:0:0
+bb157:
+  branch copy %165 ? bb158 : bb159  @0:0:0
+bb158:
+  call direct "synthetic:libc.write_stdout"(const ptr<u8> nullable const many bytes "fail Suite.Plain7\n", const usize 18)  @0:0:0
+  %121 = binop add wrap copy %121, const c.int 1  @0:0:0
+  goto bb159  @0:0:0
+bb159:
+  call direct Suite.Begin()  @0:0:0
+  call direct Suite.Plain8()  @0:0:0
+  %168 = call direct Suite.End()  @0:0:0
+  %169 = const bool false  @0:0:0
+  %170 = binop ne copy %168, const i32 0  @0:0:0
+  branch copy %170 ? bb160 : bb161  @0:0:0
+bb160:
+  %169 = const bool true  @0:0:0
+  goto bb161  @0:0:0
+bb161:
+  %171 = binop eq copy %169, const bool false  @0:0:0
+  branch copy %171 ? bb162 : bb163  @0:0:0
+bb162:
+  call direct "synthetic:libc.write_stdout"(const ptr<u8> nullable const many bytes "ok Suite.Plain8\n", const usize 16)  @0:0:0
+  %120 = binop add wrap copy %120, const c.int 1  @0:0:0
+  goto bb163  @0:0:0
+bb163:
+  branch copy %169 ? bb164 : bb165  @0:0:0
+bb164:
+  call direct "synthetic:libc.write_stdout"(const ptr<u8> nullable const many bytes "fail Suite.Plain8\n", const usize 18)  @0:0:0
+  %121 = binop add wrap copy %121, const c.int 1  @0:0:0
+  goto bb165  @0:0:0
+bb165:
+  call direct Suite.Begin()  @0:0:0
+  call direct Suite.Plain9()  @0:0:0
+  %172 = call direct Suite.End()  @0:0:0
+  %173 = const bool false  @0:0:0
+  %174 = binop ne copy %172, const i32 0  @0:0:0
+  branch copy %174 ? bb166 : bb167  @0:0:0
+bb166:
+  %173 = const bool true  @0:0:0
+  goto bb167  @0:0:0
+bb167:
+  %175 = binop eq copy %173, const bool false  @0:0:0
+  branch copy %175 ? bb168 : bb169  @0:0:0
+bb168:
+  call direct "synthetic:libc.write_stdout"(const ptr<u8> nullable const many bytes "ok Suite.Plain9\n", const usize 16)  @0:0:0
+  %120 = binop add wrap copy %120, const c.int 1  @0:0:0
+  goto bb169  @0:0:0
+bb169:
+  branch copy %173 ? bb170 : bb171  @0:0:0
+bb170:
+  call direct "synthetic:libc.write_stdout"(const ptr<u8> nullable const many bytes "fail Suite.Plain9\n", const usize 18)  @0:0:0
+  %121 = binop add wrap copy %121, const c.int 1  @0:0:0
+  goto bb171  @0:0:0
+bb171:
+  %176 = binop ge copy %120, const c.int 10  @0:0:0
+  branch copy %176 ? bb172 : bb173  @0:0:0
+bb172:
+  %177 = binop div copy %120, const c.int 10  @0:0:0
+  %178 = binop rem copy %177, const c.int 10  @0:0:0
+  %179 = cast int.int wrap copy %178 to isize  @0:0:0
+  %180 = binop add wrap const ptr<u8> nullable const many bytes "0123456789", copy %179  @0:0:0
+  call direct "synthetic:libc.write_stdout"(copy %180, const usize 1)  @0:0:0
+  goto bb173  @0:0:0
+bb173:
+  %181 = binop div copy %120, const c.int 1  @0:0:0
+  %182 = binop rem copy %181, const c.int 10  @0:0:0
+  %183 = cast int.int wrap copy %182 to isize  @0:0:0
+  %184 = binop add wrap const ptr<u8> nullable const many bytes "0123456789", copy %183  @0:0:0
+  call direct "synthetic:libc.write_stdout"(copy %184, const usize 1)  @0:0:0
+  call direct "synthetic:libc.write_stdout"(const ptr<u8> nullable const many bytes " passed, ", const usize 9)  @0:0:0
+  %185 = binop ge copy %121, const c.int 10  @0:0:0
+  branch copy %185 ? bb174 : bb175  @0:0:0
+bb174:
+  %186 = binop div copy %121, const c.int 10  @0:0:0
+  %187 = binop rem copy %186, const c.int 10  @0:0:0
+  %188 = cast int.int wrap copy %187 to isize  @0:0:0
+  %189 = binop add wrap const ptr<u8> nullable const many bytes "0123456789", copy %188  @0:0:0
+  call direct "synthetic:libc.write_stdout"(copy %189, const usize 1)  @0:0:0
+  goto bb175  @0:0:0
+bb175:
+  %190 = binop div copy %121, const c.int 1  @0:0:0
+  %191 = binop rem copy %190, const c.int 10  @0:0:0
+  %192 = cast int.int wrap copy %191 to isize  @0:0:0
+  %193 = binop add wrap const ptr<u8> nullable const many bytes "0123456789", copy %192  @0:0:0
+  call direct "synthetic:libc.write_stdout"(copy %193, const usize 1)  @0:0:0
+  call direct "synthetic:libc.write_stdout"(const ptr<u8> nullable const many bytes " failed", const usize 7)  @0:0:0
+  call direct "synthetic:libc.write_stdout"(const ptr<u8> nullable const many bytes ", 1 skipped", const usize 11)  @0:0:0
+  call direct "synthetic:libc.write_stdout"(const ptr<u8> nullable const many bytes "\n", const usize 1)  @0:0:0
+  %194 = binop eq copy %121, const c.int 0  @0:0:0
+  branch copy %194 ? bb176 : bb177  @0:0:0
+bb176:
+  return const c.int 0  @0:0:0
+bb177:
+  return const c.int 1  @0:0:0
+}

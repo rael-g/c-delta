@@ -1,0 +1,55 @@
+using CDelta.Ir;
+using Std;
+using System.Collections.Generic;
+
+namespace CDelta.Core;
+
+public static class RootsPass
+{
+    public const string EntryPointAttribute = "cdelta.EntryPoint";
+
+    public const string PanicHandlerAttribute = "cdelta.PanicHandler";
+
+    public const string ExportAttribute = "cdelta.Export";
+
+    public const string TestAttribute = "cdelta.Test";
+
+    public const string TestSetUpAttribute = "cdelta.TestSetUp";
+
+    public const string TestTearDownAttribute = "cdelta.TestTearDown";
+
+    public static List<FunctionId> Find(ref Module module)
+    {
+        var roots = new List<FunctionId>(module.Allocator);
+        for (int i = 0; i < module.Functions.Count(); i++)
+        {
+            if (HasAnyRootAttribute(ref module, module.Functions[i]))
+            {
+                roots.Add(new FunctionId(i));
+            }
+        }
+
+        return roots;
+    }
+
+    public static bool HasAttribute(ref Module module, FunctionDecl function, string name)
+    {
+        for (int i = 0; i < function.Attributes.Count; i++)
+        {
+            if (module.Text(module.Attributes[function.Attributes.Start + i].Name) == name)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool HasAnyRootAttribute(ref Module module, FunctionDecl function) =>
+        HasAttribute(ref module, function, EntryPointAttribute)
+            || HasAttribute(ref module, function, PanicHandlerAttribute)
+            || HasAttribute(ref module, function, ExportAttribute)
+            || HasAttribute(ref module, function, TestAttribute)
+            || HasAttribute(ref module, function, TestSetUpAttribute)
+            || HasAttribute(ref module, function, TestTearDownAttribute);
+}

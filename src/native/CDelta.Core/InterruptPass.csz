@@ -1,0 +1,42 @@
+using CDelta.Diagnostics;
+using CDelta.Ir;
+using Std;
+
+namespace CDelta.Core;
+
+public static class InterruptPass
+{
+    private const int IrqKind = 0;
+    private const int MachineKind = 1;
+    private const int SupervisorKind = 2;
+    private const string ThumbPrefix = "thumb";
+    private const string RiscvPrefix = "riscv32";
+
+    public static void Run(ref Module module, string triple, ref DiagnosticBag diagnostics)
+    {
+        for (int i = 0; i < module.Functions.Count(); i++)
+        {
+            FunctionDecl function = module.Functions[i];
+            if (IrTypes.InterruptKindOf(ref module, function) is not { } kind
+                || Supports(triple, kind))
+            {
+                continue;
+            }
+
+            string name = module.Text(function.Name);
+            diagnostics.Add(
+                DiagnosticCode.CD6013,
+                Locations.At(ref module, function.Span),
+                new Note(null, string.Format(
+                    module.Allocator,
+                    $"the interrupt kind of {name} does not exist on {triple}")));
+        }
+    }
+
+    private static bool Supports(string triple, int kind) => kind switch
+    {
+        IrqKind => triple.Bytes.StartsWith<byte>(ThumbPrefix.Bytes),
+        MachineKind or SupervisorKind => triple.Bytes.StartsWith<byte>(RiscvPrefix.Bytes),
+        _ => false,
+    };
+}

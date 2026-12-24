@@ -1,0 +1,195 @@
+using CDelta.Diagnostics;
+using CDelta.Ir;
+using Std;
+using System.Collections.Generic;
+
+namespace CDelta.Core;
+
+public static class AllocationPanicPass
+{
+    public static void Run(ref Module module, ref DiagnosticBag diagnostics)
+    {
+        var walk = new AllocationPanicWalk
+        {
+            Reported = new HashSet<Location>(module.Allocator),
+        };
+        walk.Run(ref module, ref diagnostics);
+    }
+}
+
+internal struct AllocationPanicWalk
+{
+    public HashSet<Location> Reported;
+
+    public void Run(ref Module module, ref DiagnosticBag diagnostics)
+    {
+        for (int i = 0; i < module.Functions.Count(); i++)
+        {
+            FunctionDecl function = module.Functions[i];
+            if (function.Linkage == LinkageKind.Export)
+            {
+                Function(ref module, i, function.Span, ref diagnostics);
+            }
+
+            if (module.Bodies[i].HasValue && !IrTypes.PanicsOnAllocation(ref module, function))
+            {
+                Body body = module.Bodies[i].Value;
+                WalkBody(ref module, ref body, function.Span, ref diagnostics);
+            }
+        }
+
+        for (int i = 0; i < module.Globals.Count(); i++)
+        {
+            GlobalDecl global = module.Globals[i];
+            if (!global.Initializer.IsNone())
+            {
+                Constant(ref module, global.Initializer.Index, global.Span, ref diagnostics);
+            }
+        }
+    }
+
+    private void WalkBody(
+        ref Module module, ref Body body, SourceSpan fallback, ref DiagnosticBag diagnostics)
+    {
+        for (int b = 0; b < body.Blocks.Count(); b++)
+        {
+            Block block = body.Blocks[b];
+            foreach (StatementId id in block.Statements.AsSpan())
+            {
+                Statement statement = body.Statements[id.Index];
+                if (statement.Rvalue.IsNone())
+                {
+                    if (!statement.Operand.IsNone())
+                    {
+                        WalkOperand(
+                            ref module,
+                            ref body,
+                            statement.Operand,
+                            Or(statement.Span, fallback),
+                            ref diagnostics);
+                    }
+
+                    continue;
+                }
+
+                SourceSpan span = Or(statement.Span, fallback);
+                Rvalue rvalue = body.Rvalues[statement.Rvalue.Index];
+                if (rvalue.Kind == RvalueKind.ClosureMake
+                    || (rvalue.Kind == RvalueKind.Call && rvalue.Callee == CalleeKind.Direct))
+                {
+                    Function(ref module, rvalue.CalleeId, span, ref diagnostics);
+                }
+
+                if (rvalue.Kind == RvalueKind.DynMake)
+                {
+                    Impl(ref module, rvalue.Aux, span, ref diagnostics);
+                }
+
+                if (!rvalue.A.IsNone())
+                {
+                    WalkOperand(ref module, ref body, rvalue.A, span, ref diagnostics);
+                }
+
+                if (!rvalue.B.IsNone())
+                {
+                    WalkOperand(ref module, ref body, rvalue.B, span, ref diagnostics);
+                }
+
+                for (int i = 0;
+                    i < rvalue.Args.Count && rvalue.Kind is RvalueKind.Call
+                        or RvalueKind.Aggregate or RvalueKind.Intrinsic;
+                    i++)
+                {
+                    WalkOperand(
+                        ref module,
+                        ref body,
+                        body.Args[rvalue.Args.Start + i],
+                        span,
+                        ref diagnostics);
+                }
+            }
+
+            if (block.Terminator is { } terminator && !terminator.Operand.IsNone())
+            {
+                WalkOperand(
+                    ref module,
+                    ref body,
+                    terminator.Operand,
+                    Or(terminator.Span, fallback),
+                    ref diagnostics);
+            }
+        }
+    }
+
+    private static SourceSpan Or(SourceSpan span, SourceSpan fallback) =>
+        span.IsNone() ? fallback : span;
+
+    private void WalkOperand(
+        ref Module module,
+        ref Body body,
+        OperandId id,
+        SourceSpan span,
+        ref DiagnosticBag diagnostics)
+    {
+        Operand operand = body.Operands[id.Index];
+        if (operand.Kind == OperandKind.FnRef)
+        {
+            Function(ref module, operand.A, span, ref diagnostics);
+        }
+        else if (operand.Kind == OperandKind.Const)
+        {
+            Constant(ref module, operand.A, span, ref diagnostics);
+        }
+    }
+
+    private void Constant(
+        ref Module module, int index, SourceSpan span, ref DiagnosticBag diagnostics)
+    {
+        ConstNode node = module.Constants[index];
+        if (node.Kind == ConstKind.Function)
+        {
+            Function(ref module, (int)node.Value, span, ref diagnostics);
+        }
+        else if (node.Kind == ConstKind.Dyn)
+        {
+            Impl(ref module, (int)node.Value, span, ref diagnostics);
+        }
+
+        if (node.Kind is ConstKind.Aggregate or ConstKind.Dyn)
+        {
+            foreach (int item in module.TypeLists[node.Items.Index])
+            {
+                Constant(ref module, item, span, ref diagnostics);
+            }
+        }
+    }
+
+    private void Impl(
+        ref Module module, int index, SourceSpan span, ref DiagnosticBag diagnostics)
+    {
+        ImplDecl impl = module.Impls[index];
+        for (int i = 0; i < impl.Methods.Count; i++)
+        {
+            Function(
+                ref module,
+                module.ImplMethods[impl.Methods.Start + i].Function.Index,
+                span,
+                ref diagnostics);
+        }
+    }
+
+    private void Function(
+        ref Module module, int index, SourceSpan span, ref DiagnosticBag diagnostics)
+    {
+        if (!IrTypes.PanicsOnAllocation(ref module, module.Functions[index]))
+        {
+            return;
+        }
+
+        Location location = Locations.At(ref module, span);
+        if (Reported.Add(location))
+        {
+            diagnostics.Add(DiagnosticCode.CD2011, location);
+        }
+    }
+}

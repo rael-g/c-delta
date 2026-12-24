@@ -1,0 +1,16 @@
+using CDelta.Ir;
+
+namespace CDelta.Core;
+
+public struct CoreOptions
+{
+    public BuildMode Mode;
+    public Target Target;
+    public bool? ErrorReturnTrace;
+    public bool IsTest;
+    public bool DeniesAllocationPanics;
+    public ReadOnlySpan<string> TestPackageDirectories;
+
+    public readonly bool TracesErrors() =>
+        ErrorReturnTrace ?? Mode is BuildMode.Debug or BuildMode.ReleaseSafe;
+}
