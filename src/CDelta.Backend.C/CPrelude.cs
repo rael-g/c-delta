@@ -231,6 +231,54 @@ internal static class CPrelude
 
         """;
 
+    public const string Atomics = """
+        #if defined(__TINYC__)
+        #include <stdatomic.h>
+        #endif
+        #if defined(_MSC_VER) && !defined(__clang__)
+        #include <intrin.h>
+        static __forceinline unsigned __int64 cd_atomic_cas_bits(volatile void* target, unsigned __int64 value, unsigned __int64 comparand, size_t size)
+        {
+            switch (size)
+            {
+                case 1: return (unsigned char)_InterlockedCompareExchange8((volatile char*)target, (char)value, (char)comparand);
+                case 2: return (unsigned short)_InterlockedCompareExchange16((volatile short*)target, (short)value, (short)comparand);
+                case 4: return (unsigned long)_InterlockedCompareExchange((volatile long*)target, (long)value, (long)comparand);
+                default: return (unsigned __int64)_InterlockedCompareExchange64((volatile __int64*)target, (__int64)value, (__int64)comparand);
+            }
+        }
+        #define CD_ATOMIC_UPDATE(T, p, v, next, r, result) \
+            do { union { T value; unsigned __int64 bits; } cd_old, cd_new; T cd_operand = (v); cd_old.bits = 0; cd_new.bits = 0; \
+            do { cd_old.bits = cd_atomic_cas_bits((p), 0, 0, sizeof(T)); cd_new.value = (next); } \
+            while (cd_atomic_cas_bits((p), cd_new.bits, cd_old.bits, sizeof(T)) != cd_old.bits); \
+            *(r) = (result).value; } while (0)
+        #define CD_ATOMIC_LOAD(T, p, r) \
+            do { union { T value; unsigned __int64 bits; } cd_old; cd_old.bits = cd_atomic_cas_bits((volatile void*)(p), 0, 0, sizeof(T)); *(r) = cd_old.value; } while (0)
+        #define CD_ATOMIC_EXCHANGE(T, p, v, r) CD_ATOMIC_UPDATE(T, p, v, cd_operand, r, cd_old)
+        #define CD_ATOMIC_STORE(T, p, v) do { T cd_ignored; CD_ATOMIC_EXCHANGE(T, p, v, &cd_ignored); (void)cd_ignored; } while (0)
+        #define CD_ATOMIC_ADD(T, p, v, r) CD_ATOMIC_UPDATE(T, p, v, (T)((unsigned __int64)cd_old.value + (unsigned __int64)cd_operand), r, cd_new)
+        #define CD_ATOMIC_SUB(T, p, v, r) CD_ATOMIC_UPDATE(T, p, v, (T)((unsigned __int64)cd_old.value - (unsigned __int64)cd_operand), r, cd_new)
+        #define CD_ATOMIC_AND(T, p, v, r) CD_ATOMIC_UPDATE(T, p, v, (T)(cd_old.value & cd_operand), r, cd_old)
+        #define CD_ATOMIC_OR(T, p, v, r) CD_ATOMIC_UPDATE(T, p, v, (T)(cd_old.value | cd_operand), r, cd_old)
+        #define CD_ATOMIC_CAS(T, p, v, c, r) \
+            do { union { T value; unsigned __int64 bits; } cd_new, cd_old; cd_new.bits = 0; cd_old.bits = 0; cd_new.value = (v); cd_old.value = (c); \
+            cd_old.bits = cd_atomic_cas_bits((p), cd_new.bits, cd_old.bits, sizeof(T)); *(r) = cd_old.value; } while (0)
+        #define CD_ATOMIC_FENCE() do { volatile long cd_barrier = 0; (void)_InterlockedExchange(&cd_barrier, 1); } while (0)
+        #else
+        #define CD_ATOMIC_LOAD(T, p, r) __atomic_load((p), (r), __ATOMIC_SEQ_CST)
+        #define CD_ATOMIC_STORE(T, p, v) do { T cd_value = (v); __atomic_store((p), &cd_value, __ATOMIC_SEQ_CST); } while (0)
+        #define CD_ATOMIC_EXCHANGE(T, p, v, r) do { T cd_value = (v); __atomic_exchange((p), &cd_value, (r), __ATOMIC_SEQ_CST); } while (0)
+        #define CD_ATOMIC_CAS(T, p, v, c, r) \
+            do { T cd_value = (v); *(r) = (c); (void)__atomic_compare_exchange((p), (r), &cd_value, 0, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST); } while (0)
+        #define CD_ATOMIC_ADD(T, p, v, r) (*(r) = __atomic_add_fetch((p), (v), __ATOMIC_SEQ_CST))
+        #define CD_ATOMIC_SUB(T, p, v, r) (*(r) = __atomic_sub_fetch((p), (v), __ATOMIC_SEQ_CST))
+        #define CD_ATOMIC_AND(T, p, v, r) (*(r) = __atomic_fetch_and((p), (v), __ATOMIC_SEQ_CST))
+        #define CD_ATOMIC_OR(T, p, v, r) (*(r) = __atomic_fetch_or((p), (v), __ATOMIC_SEQ_CST))
+        #define CD_ATOMIC_FENCE() __atomic_thread_fence(__ATOMIC_SEQ_CST)
+        #endif
+
+        """;
+
     public const string Utf8Next = """
         static inline int32_t cd_utf8_next(cd_T_slice_const_uint8_t s, int32_t* offset)
         {

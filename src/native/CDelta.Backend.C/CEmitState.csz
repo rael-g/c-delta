@@ -37,6 +37,7 @@ internal struct CEmitState
     public bool UsesTracePrint;
     public bool UsesTextEql;
     public bool UsesUtf8Next;
+    public bool UsesAtomics;
     public bool UsesTracePush;
     public List<FloatCast> FloatCasts;
     public List<int> ErrorFromEnums;

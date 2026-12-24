@@ -361,6 +361,11 @@ public static class CBackend
             AppendBlock(ref text, CPrelude.TextEql);
         }
 
+        if (state.UsesAtomics)
+        {
+            AppendBlock(ref text, CPrelude.Atomics);
+        }
+
         if (state.UsesUtf8Next)
         {
             AppendBlock(ref text, CPrelude.Utf8Next);

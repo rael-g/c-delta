@@ -2053,6 +2053,11 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
             return LowerHalfComparison(invocation, target, span);
         }
 
+        if (IsAtomicMember(target))
+        {
+            return LowerAtomic(invocation, target, span);
+        }
+
         if (IsClassifier(target))
         {
             return LowerClassifier(invocation, target, span);

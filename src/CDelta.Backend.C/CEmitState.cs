@@ -24,6 +24,8 @@ internal sealed class CEmitState
 
     public bool UsesUtf8Next { get; set; }
 
+    public bool UsesAtomics { get; set; }
+
     public bool UsesTracePush { get; set; }
 
     public SortedSet<(string From, string To, bool Trap)> FloatCasts { get; } = [];

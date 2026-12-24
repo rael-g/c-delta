@@ -1,0 +1,14 @@
+using System.Threading;
+
+static class Program
+{
+    static readonly int Value = Count();
+
+    static int Count()
+    {
+        int count = 0;
+        return Interlocked.Increment(ref count);
+    }
+
+    static int Main() => Value;
+}

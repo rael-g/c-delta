@@ -289,6 +289,11 @@ public static class CBackend
             text.Append('\n').Append(CPrelude.TextEql);
         }
 
+        if (state.UsesAtomics)
+        {
+            text.Append('\n').Append(CPrelude.Atomics);
+        }
+
         if (state.UsesUtf8Next)
         {
             text.Append('\n').Append(CPrelude.Utf8Next);

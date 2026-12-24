@@ -1,0 +1,53 @@
+using System.Threading;
+
+static class Program
+{
+    private static int s_shared;
+    private static volatile bool s_ready;
+
+    static int Main()
+    {
+        bool flag = false;
+        Volatile.Write(ref flag, true);
+        if (!Volatile.Read(in flag)) return 1;
+        sbyte a = 0;
+        Volatile.Write(ref a, -1);
+        if (Volatile.Read(in a) != -1) return 2;
+        byte b = 0;
+        Volatile.Write(ref b, 255);
+        if (Volatile.Read(ref b) != 255) return 3;
+        short c = 0;
+        Volatile.Write(ref c, -300);
+        if (Volatile.Read(in c) != -300) return 4;
+        ushort d = 0;
+        Volatile.Write(ref d, 65535);
+        if (Volatile.Read(in d) != 65535) return 5;
+        int e = 0;
+        Volatile.Write(ref e, int.MinValue);
+        if (Volatile.Read(in e) != int.MinValue) return 6;
+        uint f = 0;
+        Volatile.Write(ref f, uint.MaxValue);
+        if (Volatile.Read(in f) != uint.MaxValue) return 7;
+        long g = 0;
+        Volatile.Write(ref g, long.MinValue);
+        if (Volatile.Read(in g) != long.MinValue) return 8;
+        ulong h = 0;
+        Volatile.Write(ref h, ulong.MaxValue);
+        if (Volatile.Read(in h) != ulong.MaxValue) return 9;
+        nint i = 0;
+        Volatile.Write(ref i, -2);
+        if (Volatile.Read(in i) != -2) return 10;
+        nuint j = 0;
+        Volatile.Write(ref j, 2);
+        if (Volatile.Read(in j) != 2) return 11;
+        float k = 0;
+        Volatile.Write(ref k, 1.25f);
+        if (Volatile.Read(in k) != 1.25f) return 12;
+        double m = 0;
+        Volatile.Write(ref m, -2.5);
+        if (Volatile.Read(in m) != -2.5) return 13;
+        Volatile.Write(ref s_shared, 4);
+        s_ready = true;
+        return s_ready && Volatile.Read(in s_shared) == 4 ? 0 : 14;
+    }
+}

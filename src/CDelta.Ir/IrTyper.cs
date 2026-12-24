@@ -14,6 +14,15 @@ public static class IrTyper
     public const string ValueEqlIntrinsic = "value.eql";
     public const string ValueHashIntrinsic = "value.hash";
     public const string Utf8NextIntrinsic = "utf8.next";
+    public const string AtomicLoadIntrinsic = "atomic.load";
+    public const string AtomicStoreIntrinsic = "atomic.store";
+    public const string AtomicExchangeIntrinsic = "atomic.exchange";
+    public const string AtomicCompareExchangeIntrinsic = "atomic.cas";
+    public const string AtomicAddIntrinsic = "atomic.add";
+    public const string AtomicSubtractIntrinsic = "atomic.sub";
+    public const string AtomicAndIntrinsic = "atomic.and";
+    public const string AtomicOrIntrinsic = "atomic.or";
+    public const string AtomicFenceIntrinsic = "atomic.fence";
     public const string EmbedIntrinsic = "embed";
     public const string CompileErrorIntrinsic = "compile.error";
     public const string BuiltinPrefix = "builtin.";
@@ -264,13 +273,22 @@ public static class IrTyper
                     return module.Type(new TypeNode(TypeKind.Bool, TypeFlags.None, 0, 0));
                 }
 
-                if (module.Strings[r.Aux] is ErrorReportIntrinsic or TracePrintIntrinsic or CompileErrorIntrinsic or HookAddIntrinsic or HookReportIntrinsic)
+                if (module.Strings[r.Aux] is ErrorReportIntrinsic or TracePrintIntrinsic or CompileErrorIntrinsic or HookAddIntrinsic or HookReportIntrinsic or AtomicStoreIntrinsic or AtomicFenceIntrinsic)
                 {
                     return module.Type(new TypeNode(TypeKind.Void, TypeFlags.None, 0, 0));
                 }
 
                 switch (module.Strings[r.Aux])
                 {
+                    case AtomicLoadIntrinsic:
+                    case AtomicExchangeIntrinsic:
+                    case AtomicCompareExchangeIntrinsic:
+                    case AtomicAddIntrinsic:
+                    case AtomicSubtractIntrinsic:
+                    case AtomicAndIntrinsic:
+                    case AtomicOrIntrinsic:
+                        TypeId atomicTarget = OfOperand(module, body, body.Args[r.Args.Start]);
+                        return new TypeId(module.Types[atomicTarget.Index].A);
                     case StackBuildIdIntrinsic:
                         return module.Type(new TypeNode(TypeKind.U128, TypeFlags.None, 0, 0));
                     case ErrorNameIntrinsic:
