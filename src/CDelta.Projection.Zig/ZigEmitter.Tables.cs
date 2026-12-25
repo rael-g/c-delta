@@ -43,7 +43,9 @@ internal sealed partial class ZigEmitter
             lines.AddRange(Forward(table, slot, name, reserved).Select(line => line.Length == 0 ? line : Indent + line));
         }
 
-        if (table.Implementable && slots.Count == table.Slots.Count && !slots.Exists(slot => slot.Shape.Params.Exists(item => item.Role == ParamRole.TableSequence)))
+        List<SlotShape> gathering = slots.FindAll(slot => slot.Shape.Params.Exists(item => item.Role == ParamRole.TableSequence));
+        _unimplemented.AddRange(gathering.Select(slot => new Refusal(table.Key + "." + slot.Field, GatheringReason)));
+        if (table.Implementable && slots.Count == table.Slots.Count && gathering.Count == 0)
         {
             lines.Add(string.Empty);
             lines.AddRange(Implement(table, reserved).Select(line => line.Length == 0 ? line : Indent + line));
@@ -52,6 +54,10 @@ internal sealed partial class ZigEmitter
         lines.Add("};");
         _types.Add((name, Block(lines, 0)));
     }
+
+    private const string GatheringReason = "sequence of tables";
+
+    private readonly List<Refusal> _unimplemented = [];
 
     private string SlotObject(TableShape table) => table.Form switch
     {

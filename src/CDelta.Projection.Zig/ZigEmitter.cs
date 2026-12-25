@@ -292,6 +292,11 @@ internal sealed partial class ZigEmitter
             text.Append("skip ").Append(refusal.Key).Append(": ").Append(refusal.Reason).Append('\n');
         }
 
+        foreach (Refusal refusal in _unimplemented.OrderBy(item => item.Key, StringComparer.Ordinal))
+        {
+            text.Append("no implementation ").Append(refusal.Key).Append(": ").Append(refusal.Reason).Append('\n');
+        }
+
         return text.ToString();
     }
 
