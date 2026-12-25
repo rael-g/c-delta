@@ -30,6 +30,11 @@ sealed class Refusing : ShapeBase
     public override int Resize(int factor) => throw new StatusException(StatusError.Gone);
 }
 
+sealed class Tinter : TinterBase
+{
+    public override int Tint(ReadOnlySpan<Color> colors) => colors.Length == 2 && colors[0] == Color.Green && colors[1] == Color.Blue ? 1 : 0;
+}
+
 sealed class Broken : ShapeBase
 {
     public override int Area() => 0;
@@ -278,6 +283,16 @@ static unsafe class Program
 
         string said = "";
         Api.Say(message => said = message);
+        string told = "";
+        string heard = "";
+        ITeller teller = Api.TellerNative();
+        teller.Tell(message => told = message);
+        teller.Hear(word => heard = word);
+        if (told != "told" || heard != "heard")
+        {
+            return 46;
+        }
+
         int listed = 0;
         Api.List(names => listed = names.Length + names[2]!.Length);
         float length = 0.0f;
@@ -353,9 +368,27 @@ static unsafe class Program
             return 29;
         }
 
-        if (Api.Colors(new Raw.pr_color[2]).Length != 2)
+        Color[] colors = new Color[2];
+        if (Api.Colors(colors).Length != 2 || colors[1] != Color.Green)
         {
             return 30;
+        }
+
+        Color[] painted = new Color[2];
+        Api.Paint(colors, painted);
+        fixed (Color* pinned = painted)
+        {
+            Palette palette = default(Palette).WithColors(new ReadOnlySpan<Color>(pinned, 2));
+            if (painted[1] != Color.Blue || palette.Colors()[1] != Color.Blue || Api.PaletteSum(in palette) != 3)
+            {
+                return 39;
+            }
+        }
+
+        using Tinter tinter = new Tinter();
+        if (Api.TintDrive(tinter) != 1)
+        {
+            return 39;
         }
 
         Span<int> listed = Api.PrimesList(new int[8]);

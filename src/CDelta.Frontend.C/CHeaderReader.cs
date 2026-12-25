@@ -296,6 +296,12 @@ public static unsafe class CHeaderReader
             if (child.kind == CXCursorKind.CXCursor_ParmDecl)
             {
                 string name = child.Spelling.ToString();
+                if (TypedefOf(child.Type) is { } typedef)
+                {
+                    pending.CallbackTypedefs.Add((owner, member, names.Count, typedef));
+                }
+
+                RecordCallbackNames(child, owner, member + Annotator.CallbackSeparator + names.Count, pending);
                 names.Add(name.Length > 0 ? name : "p" + names.Count);
             }
 

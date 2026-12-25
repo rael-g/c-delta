@@ -487,7 +487,7 @@ internal sealed partial class DotNetEmitter(ProjectionAnalysis analysis, Project
     {
         string element = ElementOf(pointer);
         fixes.Add("fixed (" + element + "* " + local + PinSuffix + " = " + span + ")");
-        return ToRaw(pointer, local + PinSuffix);
+        return ElementsToRaw(pointer, local + PinSuffix);
     }
 
     private void Helper(string name, string source)

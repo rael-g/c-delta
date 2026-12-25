@@ -147,6 +147,15 @@ test "callbacks" {
     var said: [16]u8 = @splat(0);
     probe.say(&said, keepText);
     try expectEqualStrings("hello", said[0..5]);
+    var told: [16]u8 = @splat(0);
+    const teller = probe.tellerNative();
+    teller.tell(&told, keepText);
+    try expectEqualStrings("told", told[0..4]);
+    teller.hear(&told, keepText);
+    try expectEqualStrings("heard", told[0..5]);
+    try expectEqual(5, probe.tRead(&.{ .value = 5 }));
+    probe.relay(&told, keepText);
+    try expectEqualStrings("relayed", told[0..7]);
     var listed: usize = 0;
     probe.list(&listed, keepNames);
     try expect(listed > 30);
@@ -192,10 +201,27 @@ test "enumerations" {
     try expectEqual(3, try probe.colorsCount());
     var colors: [2]probe.Color = undefined;
     try expectEqual(2, (try probe.colors(&colors)).len);
+    try expect(colors[1] == .green);
+    var painted: [2]probe.Color = undefined;
+    probe.paint(&colors, &painted);
+    var palette = std.mem.zeroes(probe.Palette);
+    palette = palette.withColors(&painted);
+    try expect(painted[1] == .blue and palette.colors()[1] == .blue);
+    try expectEqual(3, probe.paletteSum(&palette));
+    var tinter = Tinter{ .table = probe.Tinter.implement(Tinter).* };
+    try expectEqual(1, probe.tintDrive(.{ .ptr = &tinter, .vtable = &tinter.table }));
     var primes: [8]i32 = undefined;
     const listed = probe.primesList(&primes);
     try expect(probe.primesListCount() == 4 and listed.len == 4 and listed[3] == 7);
 }
+
+const Tinter = extern struct {
+    table: raw.pr_tinter,
+
+    pub fn tint(_: *Tinter, colors: []const probe.Color) i32 {
+        return if (colors.len == 2 and colors[0] == .green and colors[1] == .blue) 1 else 0;
+    }
+};
 
 const Square = extern struct {
     table: raw.pr_shape,

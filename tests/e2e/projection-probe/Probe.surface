@@ -15,7 +15,7 @@ class Api
   BoxOpen(int value) -> Result<Box, StatusError>
   Bump(ref int value) -> void
   Check(int value) -> Result<Void, StatusError>
-  Colors(Span<Raw.pr_color> colors) -> Result<Span<Raw.pr_color>, StatusError>
+  Colors(Span<Color> colors) -> Result<Span<Color>, StatusError>
   ColorsCount() -> Result<uint, StatusError>
   CounterNew(int start) -> Counter
   Default(int value, int factor) -> int
@@ -41,6 +41,8 @@ class Api
   Mix(Color first, Color second) -> Color
   NameFind(int id) -> Name?
   NodeRun(in Node node, ref NodeCtx ctx) -> int
+  Paint(ReadOnlySpan<Color> source, Span<Color> target) -> void
+  PaletteSum(in Palette palette) -> int
   PrimesList(Span<int> primes) -> Span<int>
   PrimesListCount() -> uint
   Dispose(this Raw.pr_ref value) -> void
@@ -49,6 +51,7 @@ class Api
   RegistryFind<T>(CString name) -> Result<T, StatusError>
   RegistryGet<T>(CString name) -> T
   RegistryPut<T>(CString name, T table) -> void
+  Relay(Log fn) -> void
   Say(Log log) -> void
   Scale(ReadOnlySpan<float> source, Span<float> target, float factor) -> void
   ShapeDrive(IShape shape) -> int
@@ -63,8 +66,11 @@ class Api
   Step(int count, out int total) -> Result<Status, StatusError>
   Advance(this ref Stream self, int arg1) -> int
   StreamOpen(out Stream stream) -> void
+  TRead(in T source) -> int
+  TellerNative() -> ITeller
   TextBytes(string bytes) -> nuint
   TextLength(CString? text) -> nuint
+  TintDrive(ITinter tinter) -> int
   VecLength(in Vec vec) -> float
   VisitVec(VisitVecVisit visit) -> void
   WatchClear(int slot) -> void
@@ -109,6 +115,11 @@ interface ISink
 interface ISource
   Read() -> int
   Rewind() -> int
+interface ITeller
+  Tell(TellerTellLog log) -> void
+  Hear(TellerHearListen listen) -> void
+interface ITinter
+  Tint(ReadOnlySpan<Color> colors) -> int
 interface IWatch
   Invoke(int arg0) -> int
 struct Item
@@ -138,6 +149,9 @@ struct Node
   Name -> CString
 struct NodeCtx
   Tick -> int
+struct Palette
+  Colors() -> ReadOnlySpan<Color>
+  WithColors(ReadOnlySpan<Color> value) -> Palette
 enum ProbeStatus
   IoFail = -1
   IoOk = 0
@@ -157,6 +171,12 @@ enum StatusError
 struct Stream
   AdvanceSlot -> delegate*<Raw.pr_stream*, int, int>
   Position -> long
+struct T
+  Value -> int
+delegate TellerHearListen
+  Invoke(string arg0) -> void
+delegate TellerTellLog
+  Invoke(string arg0) -> void
 struct Vec
   X -> float
   Y -> float
@@ -174,3 +194,5 @@ skip pr_raw_cursor: raw pointer
 skip pr_sink_native: raw pointer
 skip pr_sink_native_context: raw pointer
 skip pr_source: raw pointer
+no implementation pr_teller.tell: callback
+no implementation pr_teller.hear: callback

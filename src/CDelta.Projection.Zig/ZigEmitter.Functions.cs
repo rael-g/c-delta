@@ -7,6 +7,8 @@ namespace CDelta.Projection.Zig;
 internal sealed partial class ZigEmitter
 {
     private const string TypedName = "T";
+    private const string HelperTypeName = "cd_type";
+    private string _typed = TypedName;
     private const string LocalPrefix = "cd_";
     private const string StopWhenZero = "zero";
     private const string ContextName = "context";
@@ -115,7 +117,8 @@ internal sealed partial class ZigEmitter
             : -1;
         if (shape.IsTyped || shape.IsTypedTable)
         {
-            draft.Parameters.Add((-1, 0, "comptime " + TypedName + ": type"));
+            _typed = Unique(TypedName, scope);
+            draft.Parameters.Add((-1, 0, "comptime " + _typed + ": type"));
         }
 
         foreach (ParamShape item in shape.Params)
@@ -265,11 +268,11 @@ internal sealed partial class ZigEmitter
                 draft.Arguments.Add("&" + local);
                 break;
             case ParamRole.Typed:
-                Visible((item.ConstPointee ? "*const " : "*") + TypedName);
+                Visible((item.ConstPointee ? "*const " : "*") + _typed);
                 draft.Arguments.Add("@ptrCast(" + name + ")");
                 break;
             case ParamRole.TypedTable:
-                Visible(TypedName);
+                Visible(_typed);
                 draft.Arguments.Add("@ptrCast(@alignCast(" + name + "." + PointerName + "))");
                 break;
             case ParamRole.Dropped:
@@ -397,7 +400,7 @@ internal sealed partial class ZigEmitter
         bool table = item.Table >= 0;
         if (!folded)
         {
-            string type = item.TypedTable ? TypedName : table ? ZigNames.Of(_analysis.Tables[item.Table].Name) : owned ? OwnerName(item.Owner) : Projected(pointee);
+            string type = item.TypedTable ? _typed : table ? ZigNames.Of(_analysis.Tables[item.Table].Name) : owned ? OwnerName(item.Owner) : Projected(pointee);
             draft.Parameters.Add((item.Index, 1, name + ": *" + type));
             if (!owned && !table && !item.TypedTable)
             {
@@ -452,7 +455,7 @@ internal sealed partial class ZigEmitter
         string local = CountLocal(name);
         if (item.TypedTable)
         {
-            type = TypedName;
+            type = _typed;
             return FromPointer(local + ".?");
         }
 
@@ -575,8 +578,8 @@ internal sealed partial class ZigEmitter
             ReturnRole.Bool => "bool",
             ReturnRole.Enum => EnumName(shape.ReturnEnumKey),
             ReturnRole.Table => optional + ZigNames.Of(_analysis.Tables[shape.ReturnTable].Name),
-            ReturnRole.Typed => optional + "*" + TypedName,
-            ReturnRole.TypedTable => optional + TypedName,
+            ReturnRole.Typed => optional + "*" + _typed,
+            ReturnRole.TypedTable => optional + _typed,
             _ => Projected(shape.RawReturn),
         };
     }
@@ -646,12 +649,12 @@ internal sealed partial class ZigEmitter
             string vtable = table.Form == TableForm.Self
                 ? "@ptrCast(@alignCast(cd_pointer))"
                 : "@as(*const *const " + raw + ", @ptrCast(@alignCast(cd_pointer))).*";
-            lines.Add("if (" + TypedName + " == " + name + ") return .{ ." + PointerName + " = cd_pointer, ." + VtableName + " = " + vtable + " };");
+            lines.Add("if (" + HelperTypeName + " == " + name + ") return .{ ." + PointerName + " = cd_pointer, ." + VtableName + " = " + vtable + " };");
         }
 
         lines.Add("@compileError(" + ZigLiterals.Text("not a table of the self or object form") + ");");
-        Helper(helper, Function("fn " + helper + "(comptime " + TypedName + ": type, cd_pointer: *anyopaque) " + TypedName, lines));
-        return helper + "(" + TypedName + ", @ptrCast(" + pointer + "))";
+        Helper(helper, Function("fn " + helper + "(comptime " + HelperTypeName + ": type, cd_pointer: *anyopaque) " + HelperTypeName, lines));
+        return helper + "(" + _typed + ", @ptrCast(" + pointer + "))";
     }
 
     private static string HeldLocal(string callback) => LocalPrefix + ZigNames.Bare(callback) + "_held";

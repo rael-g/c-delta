@@ -691,7 +691,7 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
                     args.Add("&" + local + "Raw");
                     break;
                 case ParamRole.Sequence when item.Index == shape.EnumerateItems:
-                    itemType = Mapped(PointeeOf(item.Type));
+                    itemType = ElementOf(item.Type);
                     if (mode == EnumerateMode.Items)
                     {
                         visible.Add("Span<" + itemType + "> " + local);
@@ -1445,7 +1445,8 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
     protected string ElementOf(TypeId pointer)
     {
         TypeId element = PointeeOf(pointer);
-        return _module.Types[element.Index].Kind == TypeKind.Void ? "byte" : Mapped(element);
+        TypeNode node = _module.Types[element.Index];
+        return node.Kind == TypeKind.Void ? "byte" : IsProjectedEnum(node) ? Projected(element) : Mapped(element);
     }
 
     protected bool IsProjectedEnum(TypeNode node) =>
@@ -1521,8 +1522,11 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
 
         string element = ElementOf(pointer);
         fixes.Add("fixed (" + element + "* " + local + "Pin = " + span + ")");
-        return ToRaw(pointer, local + "Pin");
+        return ElementsToRaw(pointer, local + "Pin");
     }
+
+    protected string ElementsToRaw(TypeId pointer, string local) =>
+        IsProjectedEnum(_module.Types[PointeeOf(pointer).Index]) ? "(" + Raw(pointer) + ")" + local : ToRaw(pointer, local);
 
     protected string ToRaw(TypeId type, string expression)
     {

@@ -61,12 +61,18 @@ enum AssemblyFailure
   Cycle = 6
   Duplicate = 8
   SharedSection = 9
+delegate AssemblyResolveReport
+  Invoke(AssemblyFailure arg1, string? arg2, string? arg3, string arg4) -> void
 interface IAssembly
+  RouteLog(IAssemblyRouteLogLog log) -> Result<Void, ResultError>
   AddInstance(CString name, CString part, CString? section) -> Result<Void, ResultError>
   Bind(CString instance, CString slot, CString target) -> Result<Void, ResultError>
   Order(CString instance, CString slot, CString first, CString then) -> Result<Void, ResultError>
   SetDefault(CString contract, CString instance) -> Result<Void, ResultError>
+  Resolve(AssemblyResolveReport report) -> Result<Void, ResultError>
   Advance() -> Result<Void, ResultError>
+interface IAssemblyRouteLogLog
+  Invoke(LogLevel arg1, string arg2, string arg3) -> void
 interface ICompletion
   Poll(out Result outResult) -> bool
   Wait() -> Result<Void, ResultError>
@@ -133,6 +139,6 @@ enum ResultError
 skip ke_assembly.add_external: raw pointer
 skip ke_assembly.add_part: raw pointer
 skip ke_assembly.get: raw pointer
-skip ke_assembly.resolve: raw pointer
-skip ke_assembly.route_log: raw pointer
 skip ke_part: ann.table
+no implementation ke_assembly.route_log: callback
+no implementation ke_assembly.resolve: callback
