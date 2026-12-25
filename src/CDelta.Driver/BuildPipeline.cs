@@ -714,6 +714,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
             _outputs.Add(importLibrary);
         }
 
+        CarriedStdC? carried = options.EmitC && _carriesStdC ? CarriedStdC.Copy(LibraryLocator.StdRoot(_environment), intermediate) : null;
         if (options.EmitC && library)
         {
             string lists = Path.Combine(intermediate, "CMakeLists.txt");
@@ -723,7 +724,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
                 listed.Add(Path.GetRelativePath(intermediate, extra).Replace('\\', '/'));
             }
 
-            File.WriteAllText(lists, LibraryPackage.CMakeLists(packageName, plan!.Version, listed, usesCpp, libraries));
+            File.WriteAllText(lists, LibraryPackage.CMakeLists(packageName, plan!.Version, listed, usesCpp, libraries, carried));
             sources.Add(lists);
         }
 
