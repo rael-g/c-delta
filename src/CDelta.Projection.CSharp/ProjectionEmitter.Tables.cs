@@ -561,7 +561,7 @@ internal partial class ProjectionEmitter
                 case ParamRole.InOut:
                     arguments.Add(IsProjectedStruct(PointeeOf(item.Type)) ? "ref Unsafe.AsRef<" + Mapped(PointeeOf(item.Type)) + ">(" + name + ")" : "ref *" + ToMapped(item.Type, name));
                     break;
-                case ParamRole.Tagged:
+                case ParamRole.Tagged or ParamRole.ConstRef:
                     arguments.Add(IsProjectedStruct(PointeeOf(item.Type)) ? "in Unsafe.AsRef<" + Mapped(PointeeOf(item.Type)) + ">(" + name + ")" : "in *" + name);
                     break;
                 case ParamRole.OptionalRef:

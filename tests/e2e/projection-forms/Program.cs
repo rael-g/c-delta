@@ -135,6 +135,11 @@ sealed class MyKeys : KeysetBase
     public override int Sum(ReadOnlySpan<Key> keys) => keys.Length * 100 + keys[0].KeyId() * 10 + keys[1].KeyId();
 }
 
+sealed class MyLens : LensBase
+{
+    public override int Read(in Pair pair) => pair.Left * 10 + pair.Right;
+}
+
 static unsafe class Program
 {
     private const int Success = 42;
@@ -180,6 +185,11 @@ static unsafe class Program
         if (failed == 0)
         {
             failed = Sequences();
+        }
+
+        if (failed == 0)
+        {
+            failed = ConstStructs();
         }
 
         return failed == 0 ? Success : failed;
@@ -459,5 +469,11 @@ static unsafe class Program
 
         using var mine = new MyKeys();
         return Api.KeysetDrive(mine) == 256 ? 0 : 84;
+    }
+
+    static int ConstStructs()
+    {
+        using var lens = new MyLens();
+        return Api.LensDrive(lens) == 34 ? 0 : 90;
     }
 }

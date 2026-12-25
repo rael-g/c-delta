@@ -116,3 +116,8 @@ fm_key *const *fm_key_list(int32_t *count);
 int32_t fm_group_sum(const fm_group *group);
 void fm_keys_each(fm_cb_keys fn, void *user);
 int32_t fm_keyset_drive(fm_keyset *set);
+
+typedef struct fm_lens {
+    int32_t (*read)(struct fm_lens *self, const fm_pair *pair);
+} fm_lens;
+int32_t fm_lens_drive(fm_lens *reader);

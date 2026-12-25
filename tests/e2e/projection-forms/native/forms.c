@@ -390,3 +390,9 @@ int32_t fm_group_sum(const fm_group *group) { return fm_count_keys(group->items,
 void fm_keys_each(fm_cb_keys fn, void *user) { fn(user, both_keys, 2); }
 
 int32_t fm_keyset_drive(fm_keyset *set) { return set->sum(set, both_keys, 2); }
+
+int32_t fm_lens_drive(fm_lens *reader)
+{
+    fm_pair pair = {3, 4};
+    return reader->read(reader, &pair);
+}

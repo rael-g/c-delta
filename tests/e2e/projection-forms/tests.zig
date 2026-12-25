@@ -362,3 +362,16 @@ test "sequences of handles" {
     var mine = MyKeys{ .table = forms.Keyset.implement(MyKeys).* };
     try expectEqual(256, forms.keysetDrive(.{ .ptr = @ptrCast(&mine), .vtable = &mine.table }));
 }
+
+const MyLens = extern struct {
+    table: forms.raw.fm_lens,
+
+    pub fn read(_: *MyLens, pair: *const forms.Pair) i32 {
+        return pair.left * 10 + pair.right;
+    }
+};
+
+test "a const struct handed to an implemented slot" {
+    var lens = MyLens{ .table = forms.Lens.implement(MyLens).* };
+    try expectEqual(34, forms.lensDrive(.{ .ptr = @ptrCast(&lens), .vtable = &lens.table }));
+}

@@ -183,6 +183,11 @@ struct MyKeys : IKeyset
     public int Sum(ReadOnlySpan<Key> keys) => keys.Length * 100 + keys[0].KeyId() * 10 + keys[1].KeyId();
 }
 
+struct MyLens : ILens
+{
+    public int Read(in Pair pair) => pair.Left * 10 + pair.Right;
+}
+
 static unsafe class Program
 {
     static int Main()
@@ -223,7 +228,12 @@ static unsafe class Program
             failed = Handles();
         }
 
-        return failed == 0 ? Sequences() : failed;
+        if (failed == 0)
+        {
+            failed = Sequences();
+        }
+
+        return failed == 0 ? ConstStructs() : failed;
     }
 
     static int Tables()
@@ -510,5 +520,11 @@ static unsafe class Program
 
         MyKeys mine = default;
         return Api.KeysetDrive(Interface<IKeyset>.Of(ref mine)) == 256 ? 0 : 84;
+    }
+
+    static int ConstStructs()
+    {
+        MyLens lens = default;
+        return Api.LensDrive(Interface<ILens>.Of(ref lens)) == 34 ? 0 : 90;
     }
 }
