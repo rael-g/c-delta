@@ -191,3 +191,12 @@ typedef struct fm_pass_desc {
     void (*readback)(void *user, const void *bytes, size_t size);
 } fm_pass_desc;
 int32_t fm_pass_run(const fm_pass_desc *pass);
+
+typedef struct fm_palette {
+    fm_mood moods[4];
+    uint32_t mood_count;
+    fm_pair pairs[3];
+    int32_t pair_count;
+} fm_palette;
+void fm_palette_fill(fm_palette *out);
+int32_t fm_palette_sum(const fm_palette *palette);

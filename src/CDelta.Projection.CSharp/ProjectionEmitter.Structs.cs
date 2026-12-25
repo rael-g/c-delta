@@ -97,6 +97,8 @@ internal partial class ProjectionEmitter
                 string element = ArrayElementName(field);
                 lines.Add(member + "public " + ArrayField(node, element, field.Member));
                 return field.Member + " -> " + element + "[" + node.B.ToString(CultureInfo.InvariantCulture) + "]";
+            case StructFieldRole.ArraySequence:
+                return ArraySequenceProperty(shape, field, node, lines);
             case StructFieldRole.Sequence:
                 return SequenceProperty(shape, field, ElementOf(field.Type), lines);
             case StructFieldRole.TextSequence:
@@ -115,6 +117,50 @@ internal partial class ProjectionEmitter
                 lines.Add(member + "public " + type + " " + field.Member + ";");
                 return field.Member + " -> " + type;
         }
+    }
+
+    protected virtual string ArraySequenceProperty(StructShape shape, StructFieldShape field, TypeNode array, List<string> lines)
+    {
+        string element = ArrayElementName(field);
+        string storage = PrivatePrefix + field.Name;
+        string view = (field.ConstPointee ? SequenceReadOnlyView : SequenceView) + "<" + element + ">";
+        string read = "return new " + view + "((" + element + "*)Unsafe.AsPointer(ref " + storage + "[0]), " + FromCount(Raw(shape.Fields[field.Count].Type), PrivatePrefix + shape.Fields[field.Count].Name) + ");";
+        lines.Add(Indent + Indent + "private " + ArrayField(array, element, storage));
+        lines.Add(string.Empty);
+        return ArraySequenceMembers(shape, field, element, view, array.B, string.Empty, read, lines);
+    }
+
+    protected string ArraySequenceMembers(StructShape shape, StructFieldShape field, string element, string view, int length, string attribute, string read, List<string> lines)
+    {
+        StructFieldShape counter = shape.Fields[field.Count];
+        string indent = Indent + Indent;
+        string with = WithPrefix + field.Member;
+        string count = CopyLocal + "." + PrivatePrefix + counter.Name;
+        string source = SequenceReadOnlyView + "<" + element + ">";
+        if (attribute.Length > 0)
+        {
+            lines.Add(indent + attribute);
+        }
+
+        lines.Add(indent + "public " + view + " " + field.Member + "()");
+        lines.Add(indent + "{");
+        lines.Add(indent + Indent + read);
+        lines.Add(indent + "}");
+        lines.Add(string.Empty);
+        lines.Add(indent + "public " + shape.Name + " " + with + "(" + source + " " + ValueParameterName + ")");
+        lines.Add(indent + "{");
+        lines.Add(indent + Indent + shape.Name + " " + CopyLocal + " = this;");
+        string index = "index";
+        lines.Add(indent + Indent + SequenceView + "<" + element + "> " + PinLocal + " = new " + SequenceView + "<" + element + ">((" + element + "*)Unsafe.AsPointer(ref " + CopyLocal + "." + PrivatePrefix + field.Name + "[0]), " + length.ToString(CultureInfo.InvariantCulture) + ");");
+        lines.Add(indent + Indent + "for (int " + index + " = 0; " + index + " < " + ValueParameterName + ".Length; " + index + "++)");
+        lines.Add(indent + Indent + "{");
+        lines.Add(indent + Indent + Indent + PinLocal + "[" + index + "] = " + ValueParameterName + "[" + index + "];");
+        lines.Add(indent + Indent + "}");
+        lines.Add(string.Empty);
+        lines.Add(indent + Indent + count + " = " + ToCount(Raw(counter.Type), ValueParameterName + ".Length") + ";");
+        lines.Add(indent + Indent + "return " + CopyLocal + ";");
+        lines.Add(indent + "}");
+        return field.Member + "() -> " + view + "\n" + with + "(" + source + " " + ValueParameterName + ") -> " + shape.Name;
     }
 
     protected static string ArrayField(TypeNode array, string element, string name)

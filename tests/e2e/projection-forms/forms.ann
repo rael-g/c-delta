@@ -106,3 +106,6 @@ fm_keeper.keep.user ann.context(callback: fn, index: 0, scope: owner)
 fm_keeper.maybe ann.optional
 fm_keeper.maybe.user ann.context(callback: fn, index: 0, scope: owner)
 fm_pass_desc.user ann.context(callback: record, callback: readback, index: 0, scope: owner)
+fm_palette.moods ann.sequence(count: mood_count)
+fm_palette.pairs ann.sequence(count: pair_count)
+fm_palette_fill.out ann.out

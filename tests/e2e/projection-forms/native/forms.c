@@ -584,3 +584,22 @@ static fm_keeper keeper_table = {keeper_keep, keeper_fire, NULL};
 fm_keeper *fm_keeper_new(void) { return &keeper_table; }
 
 int32_t fm_pass_run(const fm_pass_desc *pass) { return pass->record == NULL ? 5 : pass->record(pass->user, 1); }
+
+void fm_palette_fill(fm_palette *out)
+{
+    *out = (fm_palette){{FM_MOOD_WILD, FM_MOOD_CALM, FM_MOOD_WILD}, 3, {{1, 2}, {3, 4}}, 2};
+}
+
+int32_t fm_palette_sum(const fm_palette *palette)
+{
+    int32_t sum = (int32_t)palette->mood_count * 1000 + palette->pair_count * 100;
+    for (uint32_t i = 0; i < palette->mood_count; i++) {
+        sum += palette->moods[i] == FM_MOOD_WILD ? 10 : 0;
+    }
+
+    for (int32_t i = 0; i < palette->pair_count; i++) {
+        sum += palette->pairs[i].left;
+    }
+
+    return sum;
+}

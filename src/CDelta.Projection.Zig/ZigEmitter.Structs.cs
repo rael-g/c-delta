@@ -27,7 +27,7 @@ internal sealed partial class ZigEmitter
             }
         }
 
-        foreach (StructFieldShape field in shape.Fields.Where(item => item.Role is StructFieldRole.Sequence or StructFieldRole.TextSequence or StructFieldRole.Bool or StructFieldRole.Table or StructFieldRole.TypedPointer))
+        foreach (StructFieldShape field in shape.Fields.Where(item => item.Role is StructFieldRole.Sequence or StructFieldRole.TextSequence or StructFieldRole.Bool or StructFieldRole.Table or StructFieldRole.TypedPointer or StructFieldRole.ArraySequence))
         {
             string method = ZigNames.Bare(_analysis.SlotName(shape.Key, field.Name));
             string with = WithPrefix + Capitalize(method);
@@ -76,6 +76,9 @@ internal sealed partial class ZigEmitter
             {
                 case StructFieldRole.Sequence:
                     members.AddRange(SequenceMembers(shape, field, ElementOf(field.Type), name, method, stored, fieldNames, reserved));
+                    break;
+                case StructFieldRole.ArraySequence:
+                    members.AddRange(ArraySequenceMembers(shape, field, name, method, stored, fieldNames, reserved));
                     break;
                 case StructFieldRole.TextSequence:
                     members.AddRange(SequenceMembers(shape, field, TextPointer, name, method, stored, fieldNames, reserved));
@@ -170,6 +173,29 @@ internal sealed partial class ZigEmitter
             [
                 "var " + LocalPrefix + "copy = " + SelfName + ";",
                 LocalPrefix + "copy." + stored + " = @ptrCast(" + value + ".ptr);",
+                LocalPrefix + "copy." + count + " = @intCast(" + value + ".len);",
+                "return " + LocalPrefix + "copy;",
+            ]);
+        return [read, write];
+    }
+
+    private List<List<string>> ArraySequenceMembers(StructShape shape, StructFieldShape field, string name, string method, string stored, Dictionary<string, string> fieldNames, HashSet<string> reserved)
+    {
+        string count = fieldNames[shape.Fields[field.Count].Name];
+        TypeNode array = Node(field.Type);
+        string element = field.Owner >= 0 ? OwnerName(field.Owner) : Projected(new TypeId(array.A));
+        string whole = "*[" + array.B.ToString(CultureInfo.InvariantCulture) + "]" + element;
+        var scope = new HashSet<string>(reserved, StringComparer.Ordinal);
+        string value = Unique(ValueName, scope);
+        string constness = field.ConstPointee ? "const " : string.Empty;
+        List<string> read = Function(
+            "pub fn " + ZigNames.Of(method) + "(" + SelfName + ": *" + constness + name + ") []" + constness + element,
+            ["return @as(" + (field.ConstPointee ? "*const " + whole[1..] : whole) + ", @ptrCast(&" + SelfName + "." + stored + "))[0..@intCast(" + SelfName + "." + count + ")];"]);
+        List<string> write = Function(
+            "pub fn " + WithPrefix + Capitalize(method) + "(" + SelfName + ": " + name + ", " + value + ": []const " + element + ") " + name,
+            [
+                "var " + LocalPrefix + "copy = " + SelfName + ";",
+                "@memcpy(@as(" + whole + ", @ptrCast(&" + LocalPrefix + "copy." + stored + "))[0.." + value + ".len], " + value + ");",
                 LocalPrefix + "copy." + count + " = @intCast(" + value + ".len);",
                 "return " + LocalPrefix + "copy;",
             ]);

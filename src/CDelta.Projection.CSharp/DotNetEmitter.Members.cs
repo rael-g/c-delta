@@ -305,6 +305,8 @@ internal sealed partial class DotNetEmitter
                 return field.Member;
             case StructFieldRole.TextSequence:
                 return TextArrayReader(shape, field, lines);
+            case StructFieldRole.ArraySequence:
+                return ArraySequenceProperty(shape, field, node, lines);
             case StructFieldRole.Array:
                 return InlineArray(node, ArrayElementName(field), field.Member, field.Name, "public ", lines);
             case StructFieldRole.Hidden when node.Kind == TypeKind.Array:
@@ -335,6 +337,17 @@ internal sealed partial class DotNetEmitter
         lines.Add(body + "return texts;");
         lines.Add(member + "}");
         return field.Member + "() -> string?[]";
+    }
+
+    protected override string ArraySequenceProperty(StructShape shape, StructFieldShape field, TypeNode array, List<string> lines)
+    {
+        string element = ArrayElementName(field);
+        string storage = PrivatePrefix + field.Name;
+        string view = (field.ConstPointee ? SequenceReadOnlyView : SequenceView) + "<" + element + ">";
+        InlineArray(array, element, storage, field.Name, "private ", lines);
+        lines.Add(string.Empty);
+        string read = "return ((" + view + ")" + storage + ").Slice(0, " + FromCount(Raw(shape.Fields[field.Count].Type), PrivatePrefix + shape.Fields[field.Count].Name) + ");";
+        return ArraySequenceMembers(shape, field, element, view, array.B, "[System.Diagnostics.CodeAnalysis.UnscopedRef]", read, lines);
     }
 
     private static string InlineArray(TypeNode array, string element, string member, string name, string access, List<string> lines)

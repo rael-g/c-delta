@@ -406,6 +406,22 @@ test "fixed arrays of projected types" {
     try expectEqual(1241, forms.gridSum(&built));
 }
 
+test "fixed arrays with a count" {
+    var filled: forms.Palette = undefined;
+    forms.paletteFill(&filled);
+    try expectEqual(3, filled.moods().len);
+    try expectEqual(forms.Mood.wild, filled.moods()[2]);
+    try expectEqual(3, filled.pairs()[1].left);
+    filled.pairs()[1].left = 7;
+    try expectEqual(3228, forms.paletteSum(&filled));
+    const empty = std.mem.zeroes(forms.Palette);
+    var built = empty
+        .withMoods(&.{ .calm, .wild })
+        .withPairs(&.{ .{ .left = 0, .right = 0 }, .{ .left = 0, .right = 0 }, .{ .left = 5, .right = 0 } });
+    try expectEqual(2, built.moods().len);
+    try expectEqual(2315, forms.paletteSum(&built));
+}
+
 test "pointers in struct fields" {
     var filled: forms.Links = undefined;
     forms.linksFill(&filled);

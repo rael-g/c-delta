@@ -540,12 +540,12 @@ public static class ProjectionAnalyzer
                 foreach (StructFieldShape field in shape.Fields)
                 {
                     TypeNode node = module.Types[field.Type.Index];
-                    if (field.Role == StructFieldRole.Array)
+                    if (field.Role is StructFieldRole.Array or StructFieldRole.ArraySequence)
                     {
                         node = module.Types[node.A];
                     }
 
-                    if (field.Role is StructFieldRole.Plain or StructFieldRole.Array && node.Kind == TypeKind.Enum)
+                    if (field.Role is StructFieldRole.Plain or StructFieldRole.Array or StructFieldRole.ArraySequence && node.Kind == TypeKind.Enum)
                     {
                         _enums.Add(module.Text(module.Enums[node.A].Key));
                     }
@@ -673,6 +673,20 @@ public static class ProjectionAnalyzer
                     return null;
                 case TypeKind.Array:
                     item.Role = StructFieldRole.Array;
+                    if (set.Has("ann.sequence") && !set.Has("ann.text"))
+                    {
+                        int length = SequenceCount(declaration, set);
+                        if (length < 0)
+                        {
+                            return ReasonRawPointer;
+                        }
+
+                        item.Role = StructFieldRole.ArraySequence;
+                        item.Count = length;
+                        item.ConstPointee = module.Types[type.A].Flags.HasFlag(TypeFlags.Const);
+                        counts.Add(length);
+                    }
+
                     return ShapeArrayElement(new TypeId(type.A), ref item, refused);
                 case TypeKind.Ptr:
                     return ShapePointerField(declaration, set, type, ref item, counts) ? null : ReasonRawPointer;
@@ -721,13 +735,19 @@ public static class ProjectionAnalyzer
             }
         }
 
+        private int SequenceCount(StructDecl declaration, AnnotationSet set)
+        {
+            int count = FieldSibling(declaration, set.Argument("ann.sequence", "count"));
+            return count < 0 || module.Types[module.Fields[declaration.Fields.Start + count].Type.Index].Kind is TypeKind.Ptr or TypeKind.Fn or TypeKind.Array or TypeKind.Struct or TypeKind.Enum ? -1 : count;
+        }
+
         private bool ShapePointerField(StructDecl declaration, AnnotationSet set, TypeNode type, ref StructFieldShape item, List<int> counts)
         {
             bool texts = set.Has("ann.text") && set.Integer("ann.text", "depth") == TextPointerDepth;
             if (set.Has("ann.sequence"))
             {
-                int count = FieldSibling(declaration, set.Argument("ann.sequence", "count"));
-                if (count < 0 || module.Types[module.Fields[declaration.Fields.Start + count].Type.Index].Kind is TypeKind.Ptr or TypeKind.Fn or TypeKind.Array or TypeKind.Struct or TypeKind.Enum
+                int count = SequenceCount(declaration, set);
+                if (count < 0
                     || (texts ? TextArrayRefusal(new TypeId(type.A)) : ElementRefusal(new TypeId(type.A), false, true, set)) is not null)
                 {
                     return false;

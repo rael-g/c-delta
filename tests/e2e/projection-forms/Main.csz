@@ -436,7 +436,44 @@ static unsafe class Program
         built.Pairs[1].Right = 3;
         built.Keys[0] = Api.KeyMain();
         built.Keys[1] = filled.Keys[1];
-        return Api.GridSum(in built) == 1241 ? 0 : 102;
+        if (Api.GridSum(in built) != 1241)
+        {
+            return 102;
+        }
+
+        return Palettes();
+    }
+
+    static unsafe int Palettes()
+    {
+        Api.PaletteFill(out Palette filled);
+        if (filled.Moods().Length != 3 || filled.Moods()[2] != Mood.Wild || filled.Pairs().Length != 2 || filled.Pairs()[1].Left != 3)
+        {
+            return 124;
+        }
+
+        filled.Pairs()[1].Left = 7;
+        if (Api.PaletteSum(in filled) != 3228)
+        {
+            return 125;
+        }
+
+        Mood* moods = stackalloc Mood[2];
+        moods[0] = Mood.Calm;
+        moods[1] = Mood.Wild;
+        Pair* pairs = stackalloc Pair[3];
+        pairs[0] = default;
+        pairs[1] = default;
+        pairs[2] = default;
+        pairs[2].Left = 5;
+        Palette empty = default;
+        Palette built = empty.WithMoods(new ReadOnlySpan<Mood>(moods, 2)).WithPairs(new ReadOnlySpan<Pair>(pairs, 3));
+        if (empty.Moods().Length != 0 || built.Moods().Length != 2 || Api.PaletteSum(in built) != 2315)
+        {
+            return 126;
+        }
+
+        return 0;
     }
 
     static int Tables()
