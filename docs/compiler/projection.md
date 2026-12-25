@@ -214,7 +214,9 @@ the NUL, valid during the call, or `string?` when `ann.optional`. A parameter of
 holds, valid during the call, bytes for `void`, and `count` leaves the signature; one with
 `ann.out` is `out T`, which the trampoline writes through C's pointer after the delegate returns;
 a pointer to a table is `Interface<I<Name>>`, made through the table's bridge; and one with
-`ann.typed` is `ref byte`, or `in byte` for a `const` pointee, as on a slot (D353). A function pointer with no
+`ann.typed` is `ref byte`, or `in byte` for a `const` pointee, as on a slot (D353). When a callback fails, by an
+error of its status or an exception, its trampoline writes the zero value to each `ann.out` pointer
+C passed before it returns the failure (D361). A function pointer with no
 `ann.context`, or a callback with a parameter or return that would
 project to a raw pointer, is refused as `raw pointer`.
 
@@ -222,7 +224,8 @@ In C#, the delegate is the same, a text parameter of a callback is a `string` de
 and `ann.text(depth: 1)` with a sequence is a `string?[]` decoded for the call. An exception thrown
 by the delegate is caught by the trampoline, which returns what `ann.stop` asks for to stop, or, for a
 status return, the first error member of its status type, which is `-1` for `nonnegative` and `1`
-for `zero` when the type has no members, or else the zero value of the return, and the projection rethrows it, with its stack trace, after the C call
+for `zero` when the type has no members, or else the zero value of the return, after writing the zero value to each `ann.out` pointer C passed, as
+any failed callback does (D361), and the projection rethrows it, with its stack trace, after the C call
 returns. In Zig, the callback is the comptime function of the Parameters table, whose parameters
 follow the same rules: a text parameter is `[:0]const u8`, or `?[:0]const u8` when `ann.optional`,
 `ann.text(depth: 1)` with a sequence `[]const ?[*:0]const u8`, a struct pointer `*T` or

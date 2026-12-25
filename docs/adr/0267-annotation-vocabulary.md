@@ -24,6 +24,8 @@ Amended by [359. A C# callback a slot keeps](0359-a-c-callback-a-slot-keeps.md)
 
 Amended by [360. A sequence over a fixed array](0360-a-sequence-over-a-fixed-array.md)
 
+Amended by [361. A failed callback zeroes its outputs](0361-a-failed-callback-zeroes-its-outputs.md)
+
 ## Context
 
 Projections of zlib, sqlite, Vulkan and KernelEngine written by hand in CΔ, without kabic's output,
