@@ -35,9 +35,35 @@ if $CDC "${arguments[@]}" > "$work/case.log" 2>&1; then
     exit 1
 fi
 grep -q CD6018 "$work/case.log"
-echo "name pr_dup_second Second" > "$project/Probe.zig.projection"
+cat > "$project/Probe.zig.projection" <<'NAMES'
+name pr_vec vec_point
+name pr_vec.x HorizontalPart
+name pr_dup_second SecondTry
+name pr_box_value ReadValue
+name pr_shape.area SurfaceArea
+name pr_default.factor ScaleBy
+name PR_LIMIT MaxItems
+name PR_COLOR_GREEN LeafGreen
+name PR_BAD NotGood
+NAMES
 $CDC "${arguments[@]}"
-grep -q "pub fn Second()" "$generated/probe.zig"
+expected=(
+    "pub const VecPoint = extern struct"
+    "horizontal_part: f32,"
+    "pub fn secondTry()"
+    "pub fn readValue("
+    "pub fn surfaceArea("
+    "scale_by: i32"
+    "pub const max_items:"
+    "leaf_green = 1,"
+    "not_good = 2,"
+    "NotGood,"
+    "error.NotGood => 2,"
+)
+for text in "${expected[@]}"; do
+    grep -qF -- "$text" "$generated/probe.zig" || { echo "missing: $text" >&2; exit 1; }
+done
+zig ast-check "$generated/probe.zig"
 
 cat >> "$project/native/extra.h" <<'HEADER'
 #ifdef _WIN32

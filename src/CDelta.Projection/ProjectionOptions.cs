@@ -14,6 +14,8 @@ public sealed class ProjectionOptions
 
     public Dictionary<string, string> Names { get; } = [];
 
+    public bool RestylesNames { get; set; }
+
     public Dictionary<string, ProjectedType> Types { get; } = [];
 
     public HashSet<string> Free { get; } = [];

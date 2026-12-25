@@ -61,7 +61,7 @@ public sealed class ProjectionAnalysis(Module module, ProjectionOptions options,
     }
 
     public string FieldName(string structKey, string field) =>
-        Options.Names.TryGetValue(structKey + "." + field, out string? name) ? name : NameRules.Name(field, Options.Prefixes, Options.StyleOf(NameKind.Members));
+        Chosen(structKey + "." + field, NameKind.Members) ?? NameRules.Name(field, Options.Prefixes, Options.StyleOf(NameKind.Members));
 
     public int TableOf(string key)
     {
@@ -77,24 +77,32 @@ public sealed class ProjectionAnalysis(Module module, ProjectionOptions options,
     }
 
     public string SlotName(string tableKey, string field) =>
-        Options.Names.TryGetValue(tableKey + "." + field, out string? name) ? name : NameRules.Name(field, Options.Prefixes, Options.StyleOf(NameKind.Functions));
+        Chosen(tableKey + "." + field, NameKind.Functions) ?? NameRules.Name(field, Options.Prefixes, Options.StyleOf(NameKind.Functions));
 
     public string FunctionName(string key) =>
-        Options.Names.TryGetValue(key, out string? name) ? name : NameRules.Name(key, Options.Prefixes, Options.StyleOf(NameKind.Functions));
+        Chosen(key, NameKind.Functions) ?? NameRules.Name(key, Options.Prefixes, Options.StyleOf(NameKind.Functions));
 
     public string TypeName(string key) =>
-        Options.Names.TryGetValue(key, out string? name) ? name : NameRules.Name(key, Options.Prefixes, Options.StyleOf(NameKind.Types));
+        Chosen(key, NameKind.Types) ?? NameRules.Name(key, Options.Prefixes, Options.StyleOf(NameKind.Types));
 
     public string MemberName(string enumKey, string cName) =>
-        Options.Names.TryGetValue(cName, out string? name) ? name : NameRules.Name(cName, Options.Prefixes, Options.StyleOf(NameKind.Members), enumKey);
+        Chosen(cName, NameKind.Members) ?? NameRules.Name(cName, Options.Prefixes, Options.StyleOf(NameKind.Members), enumKey);
 
     public string ConstantName(string cName) =>
-        Options.Names.TryGetValue(cName, out string? name) ? name : NameRules.Name(cName, Options.Prefixes, Options.StyleOf(NameKind.Members));
+        Chosen(cName, NameKind.Members) ?? NameRules.Name(cName, Options.Prefixes, Options.StyleOf(NameKind.Members));
 
     public string ParameterName(string functionKey, string parameter, int index) =>
-        Options.Names.TryGetValue(functionKey + "." + parameter, out string? name)
-            ? name
-            : Options.Names.TryGetValue(functionKey + "." + index.ToString(System.Globalization.CultureInfo.InvariantCulture), out string? byPosition)
-                ? byPosition
-                : NameRules.Name(parameter, [], Options.StyleOf(NameKind.Parameters));
+        Chosen(functionKey + "." + parameter, NameKind.Parameters)
+            ?? Chosen(functionKey + "." + index.ToString(System.Globalization.CultureInfo.InvariantCulture), NameKind.Parameters)
+            ?? NameRules.Name(parameter, [], Options.StyleOf(NameKind.Parameters));
+
+    public string? Chosen(string key, NameKind kind)
+    {
+        if (!Options.Names.TryGetValue(key, out string? name))
+        {
+            return null;
+        }
+
+        return Options.RestylesNames ? NameRules.Restyle(name, Options.StyleOf(kind)) : name;
+    }
 }
