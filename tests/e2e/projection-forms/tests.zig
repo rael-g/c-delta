@@ -1,0 +1,125 @@
+const std = @import("std");
+const forms = @import("forms.zig");
+
+const expect = std.testing.expect;
+const expectEqual = std.testing.expectEqual;
+
+test "every declaration compiles" {
+    std.testing.refAllDecls(forms);
+    std.testing.refAllDecls(forms.Tab);
+    std.testing.refAllDecls(forms.Host);
+    std.testing.refAllDecls(forms.Dev);
+}
+
+const State = struct {
+    calls: i32 = 0,
+    total: i32 = 0,
+    done: i32 = 0,
+};
+
+fn onTable(state: *State, tab: forms.Tab) void {
+    state.total = tab.value(2);
+}
+
+fn onPick(_: *State, _: forms.Tab, second: forms.Tab, chosen: *forms.Tab) void {
+    chosen.* = second;
+}
+
+fn onBytes(state: *State, bytes: []const u8) void {
+    state.calls += 1;
+    state.total += @intCast(bytes.len);
+    if (bytes.len > 0) state.total += bytes[0];
+}
+
+fn onFloats(_: *State, samples: []f32) void {
+    for (samples) |*sample| sample.* *= 2.0;
+}
+
+fn onPairs(state: *State, pairs: []const forms.Pair) void {
+    for (pairs) |pair| state.total += pair.left * pair.right;
+}
+
+fn onOut(state: *State, runs: *bool, total: *i32, mood: *forms.Mood, pair: *forms.Pair) forms.Status {
+    state.calls += 1;
+    runs.* = true;
+    total.* = 2;
+    mood.* = .wild;
+    pair.* = .{ .left = 1, .right = 3 };
+    return .ok;
+}
+
+fn onMaybe(state: *State, value: *i32) void {
+    state.calls += 1;
+    value.* = 8;
+}
+
+fn onTyped(_: *State, value: *u8, input: *const u8) void {
+    const into: *i32 = @ptrCast(@alignCast(value));
+    const from: *const i32 = @ptrCast(@alignCast(input));
+    into.* += from.*;
+}
+
+fn onStep(state: *State, bytes: []const u8) void {
+    state.total += @intCast(bytes.len);
+}
+
+fn onDone(state: *State, samples: []f32) void {
+    state.done += @intFromFloat(samples[1]);
+}
+
+test "tables of a callback" {
+    var state = State{};
+    forms.giveTable(&state, onTable);
+    try expectEqual(42, state.total);
+    try expectEqual(71, forms.pick(&state, onPick));
+}
+
+test "views and outputs of a callback" {
+    var bytes = State{};
+    forms.giveBytes(&bytes, onBytes);
+    try expect(bytes.calls == 2 and bytes.total == 100);
+    var state = State{};
+    try expectEqual(12, forms.fillFloats(&state, onFloats));
+    forms.givePairs(&state, onPairs);
+    try expectEqual(14, state.total);
+    try expectEqual(1213, forms.ask(&state, onOut));
+    var maybe = State{};
+    try expectEqual(8, forms.maybe(&maybe, onMaybe));
+    try expectEqual(2, maybe.calls);
+    try expectEqual(7, forms.typed(&state, onTyped));
+}
+
+test "scopes" {
+    var job = State{};
+    forms.once(&job, onStep, onDone);
+    try expect(job.total == 3 and job.done == 5);
+
+    var listener = State{};
+    var dev = forms.devOpen();
+    defer dev.deinit();
+    dev.devListen(&listener, onBytes);
+    dev.devEmit();
+    try expectEqual(3 + 'x', listener.total);
+
+    var watcher = State{};
+    forms.watch(1, &watcher, onOut);
+    try expectEqual(1213, forms.poke(1));
+    forms.unwatch(1);
+    try expectEqual(-2, forms.poke(1));
+}
+
+test "slots that take callbacks" {
+    const host = forms.hostNew();
+    var fed = State{};
+    host.feed(&fed, onBytes);
+    try expectEqual(100, fed.total);
+    var asked = State{};
+    try host.query(&asked, onOut);
+    var later = State{};
+    host.later(&later, onStep);
+    try expectEqual(2, later.total);
+    var seen = State{};
+    host.listen(&seen, onTable);
+    host.fire();
+    try expectEqual(72, seen.total);
+}

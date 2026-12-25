@@ -6,4 +6,5 @@ public struct CallbackParamShape
     public int Count;
     public bool ConstPointee;
     public bool Optional;
+    public int Table;
 }

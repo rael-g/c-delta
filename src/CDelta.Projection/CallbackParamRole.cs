@@ -8,4 +8,8 @@ public enum CallbackParamRole
     TextSpan,
     StructRef,
     Text,
+    Sequence,
+    Out,
+    Table,
+    Typed,
 }

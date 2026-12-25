@@ -1562,7 +1562,7 @@ public static class ProjectionAnalyzer
 
             for (int i = 0; i < parameters.Length; i++)
             {
-                item.CallbackParams.Add(new CallbackParamShape { Count = ParamShape.None });
+                item.CallbackParams.Add(new CallbackParamShape { Count = ParamShape.None, Table = ParamShape.None });
             }
 
             for (int i = 0; i < parameters.Length; i++)
@@ -1589,6 +1589,40 @@ public static class ProjectionAnalyzer
                     counter.Role = CallbackParamRole.Count;
                     item.CallbackParams[(int)count] = counter;
                 }
+                else if (set.Has("ann.out"))
+                {
+                    if (!ShapeCallbackOut(set, node, ref shape))
+                    {
+                        return ReasonRawPointer;
+                    }
+                }
+                else if (set.Has("ann.sequence") && !set.Has("ann.text") && node.Kind == TypeKind.Ptr)
+                {
+                    int counted = CallbackCount(set, node, parameters, item.ContextIndex, i);
+                    if (counted < 0)
+                    {
+                        return ReasonRawPointer;
+                    }
+
+                    shape.Role = CallbackParamRole.Sequence;
+                    shape.Count = counted;
+                    shape.ConstPointee = module.Types[node.A].Flags.HasFlag(TypeFlags.Const) || node.Flags.HasFlag(TypeFlags.Const);
+                    CallbackParamShape counter = item.CallbackParams[counted];
+                    counter.Role = CallbackParamRole.Count;
+                    item.CallbackParams[counted] = counter;
+                }
+                else if (set.Has("ann.typed") && !IsTypedTable(set) && node.Kind == TypeKind.Ptr && module.Types[node.A].Kind == TypeKind.Void)
+                {
+                    shape.Role = CallbackParamRole.Typed;
+                    shape.ConstPointee = module.Types[node.A].Flags.HasFlag(TypeFlags.Const) || node.Flags.HasFlag(TypeFlags.Const);
+                    shape.Optional = set.Has("ann.optional");
+                }
+                else if (!set.Has("ann.sequence") && CallbackTable(type) is var held and >= 0)
+                {
+                    shape.Role = CallbackParamRole.Table;
+                    shape.Table = held;
+                    shape.Optional = set.Has("ann.optional");
+                }
                 else if (set.Has("ann.text") && !set.Has("ann.sequence") && (set.Integer("ann.text", "depth") ?? 0) == 0 && node.Kind == TypeKind.Ptr && IsCharacter(module.Types[node.A].Kind))
                 {
                     shape.Role = CallbackParamRole.Text;
@@ -1611,6 +1645,36 @@ public static class ProjectionAnalyzer
             }
 
             return null;
+        }
+
+        private int CallbackTable(TypeId type) =>
+            TableOfPointer(type) is var table and >= 0 && analysis.Tables[table].Form != TableForm.Context ? table : ParamShape.None;
+
+        private bool ShapeCallbackOut(AnnotationSet set, TypeNode node, ref CallbackParamShape shape)
+        {
+            if (node.Kind != TypeKind.Ptr || set.Has("ann.sequence") || set.Has("ann.owned") || set.Has("ann.typed") || set.Has("ann.text"))
+            {
+                return false;
+            }
+
+            var pointee = new TypeId(node.A);
+            shape.Role = CallbackParamRole.Out;
+            shape.Optional = set.Has("ann.optional");
+            shape.Table = CallbackTable(pointee);
+            return shape.Table >= 0 || (ElementRefusal(pointee, false) is null && module.Types[pointee.Index].Kind != TypeKind.Array);
+        }
+
+        private int CallbackCount(AnnotationSet set, TypeNode node, int[] parameters, int context, int sequence)
+        {
+            if (set.Integer("ann.sequence", "count") is not { } count || count < 0 || count >= parameters.Length || count == sequence || count == context
+                || set.Argument("ann.sequence", "written") is not null || set.Has("ann.owned")
+                || IsPointerLike(SigParam.Decode(parameters[(int)count]).Type)
+                || ElementRefusal(new TypeId(node.A), false, true) is not null || module.Types[node.A].Kind is TypeKind.Array or TypeKind.Opaque)
+            {
+                return ParamShape.None;
+            }
+
+            return (int)count;
         }
 
         private static bool IsCharacter(TypeKind kind) =>

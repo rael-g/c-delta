@@ -1,0 +1,144 @@
+#include "forms.h"
+
+static int32_t tab_value(fm_tab *self, int32_t add) { return self->base + add; }
+
+static fm_tab first_tab = {40, tab_value};
+static fm_tab second_tab = {70, tab_value};
+
+void fm_give_table(fm_cb_table fn, void *user) { fn(user, &first_tab); }
+
+int32_t fm_pick(fm_cb_pick fn, void *user)
+{
+    fm_tab *picked = NULL;
+    fn(user, &first_tab, &second_tab, &picked);
+    return picked == NULL ? -1 : picked->value(picked, 1);
+}
+
+void fm_give_bytes(fm_cb_seq fn, void *user)
+{
+    fn(user, "abc", 3);
+    fn(user, NULL, 0);
+}
+
+int32_t fm_fill_floats(fm_cb_floats fn, void *user)
+{
+    float samples[3] = {1.0f, 2.0f, 3.0f};
+    fn(user, samples, 3);
+    return (int32_t)(samples[0] + samples[1] + samples[2]);
+}
+
+void fm_give_pairs(fm_cb_pairs fn, void *user)
+{
+    fm_pair pairs[2] = {{1, 2}, {3, 4}};
+    fn(user, pairs, 2);
+}
+
+int32_t fm_ask(fm_cb_out fn, void *user)
+{
+    bool runs = false;
+    int32_t total = 0;
+    fm_mood mood = FM_MOOD_CALM;
+    fm_pair pair = {0, 0};
+    if (fn(user, &runs, &total, &mood, &pair) != FM_OK) {
+        return -1;
+    }
+    return (runs ? 1000 : 0) + total * 100 + (int32_t)mood * 10 + pair.right;
+}
+
+int32_t fm_maybe(fm_cb_maybe fn, void *user)
+{
+    int32_t value = 5;
+    fn(user, &value);
+    fn(user, NULL);
+    return value;
+}
+
+int32_t fm_typed(fm_cb_typed fn, void *user)
+{
+    int32_t value = 3;
+    const int32_t input = 4;
+    fn(user, &value, &input);
+    return value;
+}
+
+int32_t fm_pair_sum(const fm_pair *pair) { return pair->left + pair->right; }
+
+void fm_once(fm_cb_seq step, fm_cb_floats done, void *user)
+{
+    float samples[2] = {4.0f, 5.0f};
+    step(user, "ab", 2);
+    step(user, "c", 1);
+    done(user, samples, 2);
+}
+
+struct fm_dev {
+    fm_cb_seq listener;
+    void *user;
+};
+
+static fm_dev only_dev;
+
+fm_dev *fm_dev_open(void) { return &only_dev; }
+
+void fm_dev_close(fm_dev *dev) { dev->listener = NULL; }
+
+void fm_dev_listen(fm_dev *dev, fm_cb_seq fn, void *user)
+{
+    dev->listener = fn;
+    dev->user = user;
+}
+
+void fm_dev_emit(fm_dev *dev) { dev->listener(dev->user, "xyz", 3); }
+
+#define WATCHES 4
+
+static fm_cb_out watchers[WATCHES];
+static void *watcher_users[WATCHES];
+
+void fm_watch(int32_t slot, fm_cb_out fn, void *user)
+{
+    watchers[slot] = fn;
+    watcher_users[slot] = user;
+}
+
+void fm_unwatch(int32_t slot) { watchers[slot] = NULL; }
+
+int32_t fm_poke(int32_t slot) { return watchers[slot] == NULL ? -2 : fm_ask(watchers[slot], watcher_users[slot]); }
+
+static fm_cb_table host_listener;
+static void *host_user;
+
+static void host_feed(fm_host *self, fm_cb_seq fn, void *user)
+{
+    (void)self;
+    fm_give_bytes(fn, user);
+}
+
+static fm_status host_query(fm_host *self, fm_cb_out fn, void *user)
+{
+    (void)self;
+    return fm_ask(fn, user) == 1213 ? FM_OK : FM_BAD;
+}
+
+static void host_later(fm_host *self, fm_cb_seq fn, void *user)
+{
+    (void)self;
+    fn(user, "de", 2);
+}
+
+static void host_listen(fm_host *self, fm_cb_table fn, void *user)
+{
+    (void)self;
+    host_listener = fn;
+    host_user = user;
+}
+
+static void host_fire(fm_host *self)
+{
+    (void)self;
+    host_listener(host_user, &second_tab);
+}
+
+static fm_host host = {host_feed, host_query, host_later, host_listen, host_fire};
+
+fm_host *fm_host_new(void) { return &host; }

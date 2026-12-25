@@ -1,0 +1,31 @@
+fm_status ann.status(type: fm_status, success: FM_OK)
+fm_tab ann.table(self: self)
+fm_tab.base ann.hidden
+fm_cb_seq.1 ann.sequence(count: 2)
+fm_cb_floats.1 ann.sequence(count: 2)
+fm_cb_pairs.1 ann.sequence(count: 2)
+fm_cb_pick.3 ann.out
+fm_cb_out.1 ann.out
+fm_cb_out.2 ann.out
+fm_cb_out.3 ann.out
+fm_cb_out.4 ann.out
+fm_cb_maybe.1 ann.out ann.optional
+fm_cb_typed.1 ann.typed
+fm_cb_typed.2 ann.typed
+fm_give_table.user ann.context(callback: fn, index: 0, scope: call)
+fm_pick.user ann.context(callback: fn, index: 0, scope: call)
+fm_give_bytes.user ann.context(callback: fn, index: 0, scope: call)
+fm_fill_floats.user ann.context(callback: fn, index: 0, scope: call)
+fm_give_pairs.user ann.context(callback: fn, index: 0, scope: call)
+fm_ask.user ann.context(callback: fn, index: 0, scope: call)
+fm_maybe.user ann.context(callback: fn, index: 0, scope: call)
+fm_typed.user ann.context(callback: fn, index: 0, scope: call)
+fm_once.user ann.context(callback: step, callback: done, index: 0, scope: once, last: done)
+fm_dev_open ann.owned(release: fm_dev_close)
+fm_dev_listen.user ann.context(callback: fn, index: 0, scope: owner)
+fm_watch.user ann.context(callback: fn, index: 0, scope: kept) ann.kept(release: fm_unwatch, key: slot)
+fm_host ann.table(self: self)
+fm_host.feed.user ann.context(callback: fn, index: 0, scope: call)
+fm_host.query.user ann.context(callback: fn, index: 0, scope: call)
+fm_host.later.user ann.context(callback: fn, index: 0, scope: once)
+fm_host.listen.user ann.context(callback: fn, index: 0, scope: owner)

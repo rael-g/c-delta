@@ -1,0 +1,168 @@
+using System;
+using System.Runtime.CompilerServices;
+using Forms;
+
+static unsafe class Program
+{
+    private const int Success = 42;
+
+    static int Main()
+    {
+        int failed = Tables();
+        if (failed == 0)
+        {
+            failed = Views();
+        }
+
+        if (failed == 0)
+        {
+            failed = Scopes();
+        }
+
+        if (failed == 0)
+        {
+            failed = Slots();
+        }
+
+        return failed == 0 ? Success : failed;
+    }
+
+    static int Tables()
+    {
+        int seen = 0;
+        Api.GiveTable(tab => seen = tab.Value(2));
+        if (seen != 42)
+        {
+            return 1;
+        }
+
+        int picked = Api.Pick((ITab first, ITab second, out ITab chosen) => chosen = second);
+        return picked == 71 ? 0 : 2;
+    }
+
+    static int Views()
+    {
+        int calls = 0;
+        int total = 0;
+        Api.GiveBytes(bytes =>
+        {
+            calls++;
+            total += bytes.Length + (bytes.Length > 0 ? bytes[0] : 0);
+        });
+        if (calls != 2 || total != 100)
+        {
+            return 10;
+        }
+
+        int filled = Api.FillFloats(samples =>
+        {
+            for (int i = 0; i < samples.Length; i++)
+            {
+                samples[i] *= 2.0f;
+            }
+        });
+        if (filled != 12)
+        {
+            return 11;
+        }
+
+        int pairs = 0;
+        Api.GivePairs(items =>
+        {
+            foreach (Pair item in items)
+            {
+                pairs += item.Left * item.Right;
+            }
+        });
+        if (pairs != 14)
+        {
+            return 12;
+        }
+
+        if (Api.Ask(Answer) != 1213)
+        {
+            return 13;
+        }
+
+        int writes = 0;
+        int kept = Api.Maybe((out int value) =>
+        {
+            writes++;
+            value = 8;
+        });
+        if (kept != 8 || writes != 2)
+        {
+            return 14;
+        }
+
+        int typed = Api.Typed((ref byte value, in byte input) => Unsafe.As<byte, int>(ref value) += Unsafe.As<byte, int>(ref Unsafe.AsRef(in input)));
+        if (typed != 7)
+        {
+            return 15;
+        }
+
+        Pair both = new Pair { Left = 2, Right = 5 };
+        return Api.PairSum(in both) == 7 ? 0 : 16;
+    }
+
+    static Status Answer(out bool runs, out int total, out Mood mood, out Pair pair)
+    {
+        runs = true;
+        total = 2;
+        mood = Mood.Wild;
+        pair = new Pair { Left = 1, Right = 3 };
+        return Status.Ok;
+    }
+
+    static int Scopes()
+    {
+        int steps = 0;
+        int done = 0;
+        Api.Once(bytes => steps += bytes.Length, samples => done += (int)samples[1]);
+        if (steps != 3 || done != 5)
+        {
+            return 20;
+        }
+
+        int heard = 0;
+        using (Dev dev = Api.DevOpen())
+        {
+            dev.DevListen(bytes =>
+            {
+                foreach (byte one in bytes)
+                {
+                    heard += one;
+                }
+            });
+            GC.Collect();
+            dev.DevEmit();
+        }
+
+        if (heard != 'x' + 'y' + 'z')
+        {
+            return 21;
+        }
+
+        Api.Watch(1, Answer);
+        GC.Collect();
+        int poked = Api.Poke(1);
+        Api.Unwatch(1);
+        return poked == 1213 && Api.Poke(1) == -2 ? 0 : 22;
+    }
+
+    static int Slots()
+    {
+        IHost host = Api.HostNew();
+        int fed = 0;
+        host.Feed(bytes => fed += bytes.Length);
+        if (fed != 3)
+        {
+            return 30;
+        }
+
+        host.Query(Answer);
+        int later = 0;
+        host.Later(bytes => later += bytes[0] + bytes[1]);
+        return later == 'd' + 'e' ? 0 : 32;
+    }
+}

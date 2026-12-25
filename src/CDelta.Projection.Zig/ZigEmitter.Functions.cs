@@ -761,6 +761,7 @@ internal sealed partial class ZigEmitter
                 : "const cd_box: *" + held + " = @ptrCast(@alignCast(cd_context.?));",
         };
         var invoked = new List<string> { item.Held ? "cd_box" : "cd_box.value" };
+        var after = new List<string>();
         for (int i = 0; i < encoded.Length; i++)
         {
             TypeId type = SigParam.Decode(encoded[i]).Type;
@@ -792,6 +793,26 @@ internal sealed partial class ZigEmitter
                     types.Add((role.ConstPointee ? "*const " : "*") + Projected(PointeeOf(type)));
                     invoked.Add("@ptrCast(" + argument + ")");
                     break;
+                case CallbackParamRole.Sequence:
+                    string slice = (role.ConstPointee ? "[]const " : "[]") + ElementOf(type);
+                    types.Add(slice);
+                    string items = argument + "_items";
+                    prelude.Add("const " + items + ": " + slice + " = if (" + argument + " == null) &.{} else @as(" + (role.ConstPointee ? "[*]const " : "[*]") + ElementOf(type) + ", @ptrCast(@alignCast(" + argument + ")))[0..@intCast(cd_arg" + role.Count.ToString(CultureInfo.InvariantCulture) + ")];");
+                    invoked.Add(items);
+                    break;
+                case CallbackParamRole.Out:
+                    CallbackOut(type, role, argument, types, prelude, invoked, after);
+                    break;
+                case CallbackParamRole.Table:
+                    TableShape passed = _analysis.Tables[role.Table];
+                    string table = TableValue(passed, argument, PointeeOf(type), string.Empty);
+                    types.Add((role.Optional ? "?" : string.Empty) + ZigNames.Of(passed.Name));
+                    invoked.Add(role.Optional ? "if (" + argument + " == null) null else " + table : table);
+                    break;
+                case CallbackParamRole.Typed:
+                    types.Add((role.Optional ? "?" : string.Empty) + (role.ConstPointee ? "*const u8" : "*u8"));
+                    invoked.Add("@ptrCast(" + argument + ")");
+                    break;
                 default:
                     types.Add(Projected(type));
                     invoked.Add(VisibleOf(type, argument));
@@ -808,6 +829,13 @@ internal sealed partial class ZigEmitter
         draft.Parameters.Add((item.Index, 1, "comptime " + name + ": fn (" + string.Join(", ", types) + ") " + returnType));
         string call = name + "(" + string.Join(", ", invoked) + ")";
         var lines = new List<string>(prelude);
+        if (after.Count > 0)
+        {
+            lines.Add((voidReturn ? string.Empty : "const cd_result = ") + call + ";");
+            lines.AddRange(after);
+            call = "cd_result";
+        }
+
         if (stops)
         {
             bool whenZero = item.Stop == StopWhenZero;
@@ -815,13 +843,13 @@ internal sealed partial class ZigEmitter
                 ? "return " + (whenZero ? string.Empty : "!") + call + ";"
                 : "return if (" + call + ") " + (whenZero ? "1 else 0;" : "0 else 1;"));
         }
-        else if (voidReturn)
+        else if (!voidReturn)
+        {
+            lines.AddRange(after.Count > 0 && IsStructType(returned) ? ["return @as(*const " + Raw(returned) + ", @ptrCast(&cd_result)).*;"] : RawResult(returned, call));
+        }
+        else if (after.Count == 0)
         {
             lines.Add(call + ";");
-        }
-        else
-        {
-            lines.AddRange(RawResult(returned, call));
         }
 
         draft.Before.Add("const " + contextType + " = @TypeOf(" + context + ");");
@@ -836,6 +864,33 @@ internal sealed partial class ZigEmitter
         draft.Before.AddRange(function.Select(line => Indent + line));
         draft.Before.Add("};");
         draft.Arguments.Add("&" + trampoline + ".call");
+    }
+
+    private void CallbackOut(TypeId type, CallbackParamShape role, string argument, List<string> types, List<string> prelude, List<string> invoked, List<string> after)
+    {
+        TypeId pointee = PointeeOf(type);
+        if (role.Table >= 0)
+        {
+            TableShape held = _analysis.Tables[role.Table];
+            string local = argument + "_table";
+            types.Add("*" + ZigNames.Of(held.Name));
+            prelude.Add("var " + local + ": " + ZigNames.Of(held.Name) + " = undefined;");
+            invoked.Add("&" + local);
+            string store = argument + ".* = @ptrCast(@alignCast(" + local + "." + PointerName + "));";
+            after.Add(role.Optional ? "if (" + argument + " != null) " + store : store);
+            return;
+        }
+
+        types.Add("*" + Projected(pointee));
+        if (!role.Optional)
+        {
+            invoked.Add("@ptrCast(" + argument + ")");
+            return;
+        }
+
+        string absent = argument + "_absent";
+        prelude.Add("var " + absent + " = std.mem.zeroes(@TypeOf(" + argument + ".*));");
+        invoked.Add("@ptrCast(if (" + argument + " == null) &" + absent + " else " + argument + ")");
     }
 
     private string TextValue(string argument, bool optional)

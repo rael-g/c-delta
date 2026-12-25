@@ -1,0 +1,49 @@
+#pragma once
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+typedef enum fm_status { FM_OK = 0, FM_BAD = 1 } fm_status;
+typedef enum fm_mood { FM_MOOD_CALM, FM_MOOD_WILD } fm_mood;
+typedef struct fm_pair { int32_t left; int32_t right; } fm_pair;
+typedef struct fm_tab { int32_t base; int32_t (*value)(struct fm_tab *self, int32_t add); } fm_tab;
+
+typedef void (*fm_cb_table)(void *user, fm_tab *tab);
+typedef void (*fm_cb_pick)(void *user, fm_tab *first, fm_tab *second, fm_tab **picked);
+typedef void (*fm_cb_seq)(void *user, const void *bytes, size_t size);
+typedef void (*fm_cb_floats)(void *user, float *samples, uint32_t count);
+typedef void (*fm_cb_pairs)(void *user, const fm_pair *pairs, int32_t count);
+typedef fm_status (*fm_cb_out)(void *user, bool *runs, int32_t *total, fm_mood *mood, fm_pair *pair);
+typedef void (*fm_cb_maybe)(void *user, int32_t *value);
+typedef void (*fm_cb_typed)(void *user, void *value, const void *input);
+
+void fm_give_table(fm_cb_table fn, void *user);
+int32_t fm_pick(fm_cb_pick fn, void *user);
+void fm_give_bytes(fm_cb_seq fn, void *user);
+int32_t fm_fill_floats(fm_cb_floats fn, void *user);
+void fm_give_pairs(fm_cb_pairs fn, void *user);
+int32_t fm_ask(fm_cb_out fn, void *user);
+int32_t fm_maybe(fm_cb_maybe fn, void *user);
+int32_t fm_typed(fm_cb_typed fn, void *user);
+int32_t fm_pair_sum(const fm_pair *pair);
+
+void fm_once(fm_cb_seq step, fm_cb_floats done, void *user);
+
+typedef struct fm_dev fm_dev;
+fm_dev *fm_dev_open(void);
+void fm_dev_close(fm_dev *dev);
+void fm_dev_listen(fm_dev *dev, fm_cb_seq fn, void *user);
+void fm_dev_emit(fm_dev *dev);
+
+void fm_watch(int32_t slot, fm_cb_out fn, void *user);
+void fm_unwatch(int32_t slot);
+int32_t fm_poke(int32_t slot);
+
+typedef struct fm_host {
+    void (*feed)(struct fm_host *self, fm_cb_seq fn, void *user);
+    fm_status (*query)(struct fm_host *self, fm_cb_out fn, void *user);
+    void (*later)(struct fm_host *self, fm_cb_seq fn, void *user);
+    void (*listen)(struct fm_host *self, fm_cb_table fn, void *user);
+    void (*fire)(struct fm_host *self);
+} fm_host;
+fm_host *fm_host_new(void);

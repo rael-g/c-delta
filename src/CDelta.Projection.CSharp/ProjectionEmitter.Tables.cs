@@ -661,7 +661,7 @@ internal partial class ProjectionEmitter
         forward.Return + " " + ResultLocal + " = " + (shape.Return == ReturnRole.Ref ? "ref " : string.Empty) + call + ";";
 
     protected string ElementPointer(TypeId pointer, string name) =>
-        IsProjectedEnum(_module.Types[PointeeOf(pointer).Index]) ? "(" + ElementOf(pointer) + "*)" + name : name;
+        ElementOf(pointer) == Raw(PointeeOf(pointer)) ? name : "(" + ElementOf(pointer) + "*)" + name;
 
     protected string OutToRaw(ParamShape item, string expression)
     {

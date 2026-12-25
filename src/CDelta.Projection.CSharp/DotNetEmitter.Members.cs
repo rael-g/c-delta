@@ -16,7 +16,8 @@ internal sealed partial class DotNetEmitter
         List<string> Visible,
         List<string> Parameters,
         List<string> Prelude,
-        List<string> Invoked);
+        List<string> Invoked,
+        List<string> After);
 
     protected override string EmitCallback(FunctionShape shape, ParamShape item)
     {
@@ -86,6 +87,7 @@ internal sealed partial class DotNetEmitter
         var trampolineParameters = new List<string>();
         var invoked = new List<string>();
         var prelude = new List<string>();
+        var after = new List<string>();
         for (int i = 0; i < encoded.Length; i++)
         {
             TypeId type = SigParam.Decode(encoded[i]).Type;
@@ -123,6 +125,28 @@ internal sealed partial class DotNetEmitter
                     visible.Add(modifier + Mapped(PointeeOf(type)) + " " + argument);
                     invoked.Add(modifier + (IsProjectedStruct(PointeeOf(type)) ? "Unsafe.AsRef<" + Mapped(PointeeOf(type)) + ">(" + argument + ")" : "*" + ToMapped(type, argument)));
                     break;
+                case CallbackParamRole.Sequence:
+                    visible.Add(CallbackSpanType(type, role) + " " + argument);
+                    invoked.Add(CallbackSpan(sig, type, role, argument));
+                    break;
+                case CallbackParamRole.Out:
+                    string outType = CallbackOutType(type, role);
+                    string local = OutPrefix + i.ToString(CultureInfo.InvariantCulture);
+                    visible.Add("out " + outType + " " + argument);
+                    prelude.Add(outType + " " + local + " = default!;");
+                    invoked.Add("out " + local);
+                    after.AddRange(CallbackStore(type, role, argument, local));
+                    break;
+                case CallbackParamRole.Table:
+                    TableShape held = Analysis.Tables[role.Table];
+                    visible.Add(held.InterfaceName + " " + argument);
+                    invoked.Add(held.BridgeName + ".FromRaw(" + argument + ")");
+                    break;
+                case CallbackParamRole.Typed:
+                    string typedModifier = role.ConstPointee ? "in " : "ref ";
+                    visible.Add(typedModifier + "byte " + argument);
+                    invoked.Add(typedModifier + "Unsafe.AsRef<byte>((void*)" + argument + ")");
+                    break;
                 default:
                     visible.Add((IsMappedValue(type) ? Mapped(type) : Projected(type)) + " " + argument);
                     invoked.Add(IsMappedValue(type) ? ToMapped(type, argument) : IsProjectedEnum(_module.Types[type.Index]) ? "(" + Projected(type) + ")" + argument : argument);
@@ -131,7 +155,7 @@ internal sealed partial class DotNetEmitter
         }
 
         return new TrampolineShape(
-            returned, returnType, visible, trampolineParameters, prelude, invoked);
+            returned, returnType, visible, trampolineParameters, prelude, invoked, after);
     }
 
     private void EmitTrampoline(
@@ -152,21 +176,32 @@ internal sealed partial class DotNetEmitter
         bool voidReturn = _module.Types[returned.Index].Kind is TypeKind.Void or TypeKind.NoReturn;
         string call = CallbackLocalName + "(" + string.Join(", ", trampoline.Invoked) + ")";
         string rawReturn = Raw(returned);
-        string body;
+        var body = new List<string>();
+        if (trampoline.After.Count > 0)
+        {
+            body.Add((voidReturn ? string.Empty : trampoline.ReturnType + " " + ResultLocal + " = ") + call + ";");
+            body.AddRange(trampoline.After);
+            call = ResultLocal;
+        }
+
         string fallback;
         if (item.Stop.Length > 0)
         {
-            body = "return " + (rawReturn == "bool" ? "!" + call : "(" + rawReturn + ")(" + call + " ? 0 : 1)") + ";";
+            body.Add("return " + (rawReturn == "bool" ? "!" + call : "(" + rawReturn + ")(" + call + " ? 0 : 1)") + ";");
             fallback = "return " + (rawReturn == "bool" ? "true" : "(" + rawReturn + ")1") + ";";
         }
         else if (voidReturn)
         {
-            body = call + ";";
+            if (trampoline.After.Count == 0)
+            {
+                body.Add(call + ";");
+            }
+
             fallback = string.Empty;
         }
         else
         {
-            body = "return " + CallbackResult(returned, call) + ";";
+            body.Add("return " + CallbackResult(returned, call) + ";");
             fallback = item.StatusError is { } error ? StatusReturn(rawReturn, error) : "return default;";
         }
 
@@ -180,7 +215,7 @@ internal sealed partial class DotNetEmitter
             text.Append(indent + Indent).Append(prologue).Append('\n');
         }
 
-        AppendGuarded(text, indent + Indent, [.. target, .. trampoline.Prelude, body], fallback, release);
+        AppendGuarded(text, indent + Indent, [.. target, .. trampoline.Prelude, .. body], fallback, release);
         text.Append(indent).Append('}');
         _apiMembers.Add((shape.Key, text.ToString(), string.Empty));
     }
