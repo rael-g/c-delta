@@ -521,3 +521,21 @@ test "lent handles of an owned type" {
     var mine = MyQueue{ .table = forms.Queue.implement(MyQueue).*, .held = cmds[1] };
     try expectEqual(201, forms.queueDrive(.{ .ptr = @ptrCast(&mine), .vtable = &mine.table }));
 }
+
+const Ear = struct {
+    total: i32 = 0,
+};
+
+fn onEar(ear: *Ear, bytes: []const u8) void {
+    ear.total += bytes[0];
+}
+
+test "a callback a slot keeps" {
+    const keeper = forms.keeperNew();
+    var ear = Ear{};
+    try std.testing.expectError(forms.StatusError.Bad, keeper.keep(&ear, onEar, 0));
+    try keeper.keep(&ear, onEar, 1);
+    keeper.fire();
+    keeper.maybe(&ear, onEar);
+    try expectEqual(7, ear.total);
+}

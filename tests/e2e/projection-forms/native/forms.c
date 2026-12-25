@@ -556,3 +556,29 @@ int32_t fm_queue_drive(fm_queue *queue)
     fm_cmd *both[2] = {cmd, cmd};
     return queue->submit(queue, both, 2);
 }
+
+static fm_cb_seq kept_fn;
+static void *kept_user;
+
+static fm_status keeper_keep(fm_keeper *self, fm_cb_seq fn, void *user, int32_t accept)
+{
+    (void)self;
+    if (!accept) {
+        return FM_BAD;
+    }
+
+    kept_fn = fn;
+    kept_user = user;
+    return FM_OK;
+}
+
+static void keeper_fire(fm_keeper *self)
+{
+    (void)self;
+    unsigned char byte = 7;
+    kept_fn(kept_user, &byte, 1);
+}
+
+static fm_keeper keeper_table = {keeper_keep, keeper_fire, NULL};
+
+fm_keeper *fm_keeper_new(void) { return &keeper_table; }

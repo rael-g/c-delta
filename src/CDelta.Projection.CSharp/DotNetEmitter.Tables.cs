@@ -90,6 +90,7 @@ internal sealed partial class DotNetEmitter
             }
         }
 
+        lines.AddRange(EmptiedExtras(shape));
         if (shape.Return == ReturnRole.Typed)
         {
             lines.Add("return ref Unsafe.NullRef<" + ReturnedType(shape) + ">();");

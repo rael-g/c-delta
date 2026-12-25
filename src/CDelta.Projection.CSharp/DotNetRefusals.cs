@@ -29,12 +29,17 @@ internal static class DotNetRefusals
 
         foreach (StructMethods set in analysis.StructMethods)
         {
-            _ = Remove(analysis, set.Key, set.Methods);
+            _ = Remove(analysis, set.Key, set.Methods, false);
         }
 
-        foreach (TableShape table in analysis.Tables.Concat(analysis.ContextTables))
+        foreach (TableShape table in analysis.Tables)
         {
-            table.Refused.AddRange(Remove(analysis, table.Key, table.Slots));
+            table.Refused.AddRange(Remove(analysis, table.Key, table.Slots, true));
+        }
+
+        foreach (TableShape table in analysis.ContextTables)
+        {
+            table.Refused.AddRange(Remove(analysis, table.Key, table.Slots, false));
         }
 
         analysis.Refusals.Sort((a, b) => string.CompareOrdinal(a.Key, b.Key));
@@ -44,10 +49,12 @@ internal static class DotNetRefusals
 
     private static bool HoldsCallback(FunctionShape shape) => HeldCallbacks.Of(shape).Any();
 
-    private static List<Refusal> Remove(ProjectionAnalysis analysis, string owner, List<SlotShape> slots)
+    private static List<Refusal> Remove(ProjectionAnalysis analysis, string owner, List<SlotShape> slots, bool callerKeeps)
     {
+        bool Holds(FunctionShape shape) => HoldsCallback(shape) && !(callerKeeps && HeldCallbacks.OnSlot(shape));
+
         var removed = new List<Refusal>();
-        foreach (SlotShape slot in slots.Where(slot => WritesText(slot.Shape) || HoldsCallback(slot.Shape)).ToList())
+        foreach (SlotShape slot in slots.Where(slot => WritesText(slot.Shape) || Holds(slot.Shape)).ToList())
         {
             slots.Remove(slot);
             removed.Add(new Refusal(owner + "." + slot.Field, WritesText(slot.Shape) ? ReasonText : ReasonContext));

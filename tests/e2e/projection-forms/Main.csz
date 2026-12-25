@@ -219,6 +219,13 @@ unsafe struct MyQueue : IQueue
     public int Submit(ReadOnlySpan<CmdRef> cmds) => cmds.Length * 100 + (cmds[1].Handle == Held.Handle ? 1 : 0);
 }
 
+struct Ear : IKeeperKeepFn, IKeeperMaybeFn
+{
+    public int Total;
+
+    public void Invoke(ReadOnlySpan<byte> bytes) => Total += bytes[0];
+}
+
 static unsafe class Program
 {
     static int Main()
@@ -383,7 +390,27 @@ static unsafe class Program
             return 119;
         }
 
-        return Api.QueueDrive(Interface<IQueue>.Of(ref mine)) == 201 ? 0 : 120;
+        if (Api.QueueDrive(Interface<IQueue>.Of(ref mine)) != 201)
+        {
+            return 120;
+        }
+
+        return Kept();
+    }
+
+    static int Kept()
+    {
+        IKeeper keeper = Api.KeeperNew();
+        Ear ear = default;
+        IKeeperKeepFn listener = Interface<IKeeperKeepFn>.Of(ref ear);
+        if (!keeper.Keep(listener, 0).IsError || keeper.Keep(listener, 1).IsError)
+        {
+            return 121;
+        }
+
+        keeper.Fire();
+        keeper.Maybe(Interface<IKeeperMaybeFn>.Of(ref ear));
+        return ear.Total == 7 ? 0 : 122;
     }
 
     static int Fields()

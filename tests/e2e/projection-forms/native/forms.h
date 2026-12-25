@@ -177,3 +177,10 @@ typedef struct fm_queue {
 } fm_queue;
 fm_queue *fm_queue_new(void);
 int32_t fm_queue_drive(fm_queue *queue);
+
+typedef struct fm_keeper {
+    fm_status (*keep)(struct fm_keeper *self, fm_cb_seq fn, void *user, int32_t accept);
+    void (*fire)(struct fm_keeper *self);
+    void (*maybe)(struct fm_keeper *self, fm_cb_seq fn, void *user);
+} fm_keeper;
+fm_keeper *fm_keeper_new(void);

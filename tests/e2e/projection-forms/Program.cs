@@ -231,6 +231,11 @@ static unsafe class Program
             failed = Lent();
         }
 
+        if (failed == 0)
+        {
+            failed = Kept();
+        }
+
         return failed == 0 ? Success : failed;
     }
 
@@ -309,6 +314,56 @@ static unsafe class Program
         }
 
         return Api.QueueDrive(mine) == 201 ? 0 : 120;
+    }
+
+    static int Kept()
+    {
+        IKeeper keeper = Api.KeeperNew();
+        WeakReference refused = Refused(keeper);
+        (WeakReference accepted, KeptCallback kept, int[] total) = Accepted(keeper);
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+        keeper.Fire();
+        if (refused.IsAlive || !accepted.IsAlive || total[0] != 7)
+        {
+            return 121;
+        }
+
+        kept.Dispose();
+        kept.Dispose();
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+        keeper.Maybe(_ => { }, out KeptCallback absent);
+        absent.Dispose();
+        return accepted.IsAlive ? 122 : 0;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static WeakReference Refused(IKeeper keeper)
+    {
+        int[] total = new int[1];
+        KeeperKeepFn listener = bytes => total[0] += bytes[0];
+        try
+        {
+            keeper.Keep(listener, 0, out _);
+        }
+        catch (StatusException)
+        {
+            return new WeakReference(listener);
+        }
+
+        throw new InvalidOperationException("kept");
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static (WeakReference, KeptCallback, int[]) Accepted(IKeeper keeper)
+    {
+        int[] total = new int[1];
+        KeeperKeepFn listener = bytes => total[0] += bytes[0];
+        keeper.Keep(listener, 1, out KeptCallback kept);
+        return (new WeakReference(listener), kept, total);
     }
 
     static int Fields()

@@ -877,7 +877,7 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
             }
         }
 
-        KeepCallbacks(shape, pre, onSuccess, onFailure);
+        KeepCallbacks(shape, slot is not null, visible, pre, onSuccess, onFailure);
         var body = new List<string>();
         string call = slot is null ? RawCall(shape, args) : slot.Call(args);
         string rawReturn = Raw(shape.RawReturn);
@@ -977,7 +977,7 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
         return new ProjectionMember(shape.Key, shape.IsTyped || shape.IsTypedTable ? name + "<" + TypeParameter + ">" : name, string.Join(", ", visible), returnType, lines, shape.Receiver >= 0, shape.Params.Exists(item => item.TypedOut && !item.Bytes) ? UnmanagedConstraint : shape.IsTyped ? TypedConstraint : shape.IsTypedTable ? TypedTableConstraint : string.Empty);
     }
 
-    protected virtual void KeepCallbacks(FunctionShape shape, List<string> pre, List<string> onSuccess, List<string> onFailure)
+    protected virtual void KeepCallbacks(FunctionShape shape, bool slot, List<string> visible, List<string> pre, List<string> onSuccess, List<string> onFailure)
     {
     }
 

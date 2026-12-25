@@ -7,6 +7,8 @@ namespace CDelta.Projection.CSharp;
 internal sealed partial class DotNetEmitter(ProjectionAnalysis analysis, ProjectionWriterOptions options) : ProjectionEmitter(analysis, options)
 {
     private const string CallsName = "CdCalls";
+    private const string KeptCallbackType = "KeptCallback";
+    private const string KeptParameter = "kept";
     private const string TextName = "CdText";
     private const string TableValuesName = "CdTableValues";
     private const string TextsName = "CdTexts";
@@ -94,8 +96,19 @@ internal sealed partial class DotNetEmitter(ProjectionAnalysis analysis, Project
         return false;
     }
 
-    protected override void KeepCallbacks(FunctionShape shape, List<string> pre, List<string> onSuccess, List<string> onFailure)
+    protected override IEnumerable<string> EmptiedExtras(FunctionShape shape) =>
+        HeldCallbacks.OnSlot(shape) ? [KeptParameter + " = default;"] : [];
+
+    protected override void KeepCallbacks(FunctionShape shape, bool slot, List<string> visible, List<string> pre, List<string> onSuccess, List<string> onFailure)
     {
+        if (slot && HeldCallbacks.OnSlot(shape))
+        {
+            KeepForCaller(shape, visible, onSuccess, onFailure);
+            ReleaseKept(shape, pre, onSuccess);
+            HandToLastCallback(shape, pre, onFailure);
+            return;
+        }
+
         foreach (ParamShape item in HeldCallbacks.Of(shape))
         {
             EmitKept();
@@ -112,6 +125,50 @@ internal sealed partial class DotNetEmitter(ProjectionAnalysis analysis, Project
 
         ReleaseKept(shape, pre, onSuccess);
         HandToLastCallback(shape, pre, onFailure);
+    }
+
+    private void KeepForCaller(FunctionShape shape, List<string> visible, List<string> onSuccess, List<string> onFailure)
+    {
+        EmitKept();
+        EmitKeptCallback();
+        string handle = Local(shape, HeldCallbacks.Of(shape).Single()) + HandleSuffix;
+        visible.Add("out " + KeptCallbackType + " " + KeptParameter);
+        onSuccess.Add(KeptParameter + " = new " + KeptCallbackType + "(" + handle + ");");
+        onFailure.Add(KeptName + ".Free(" + handle + ");");
+    }
+
+    private void EmitKeptCallback()
+    {
+        if (!_helpers.Add(KeptCallbackType))
+        {
+            return;
+        }
+
+        var block = new ProjectionTypeBlock("struct", KeptCallbackType);
+        string member = Indent + Indent;
+        string body = member + Indent;
+        block.Source.AddRange(
+        [
+            Indent + Access + " struct " + KeptCallbackType + " : IDisposable",
+            Indent + "{",
+            member + "private nint _handle;",
+            string.Empty,
+            member + "internal " + KeptCallbackType + "(nint handle)",
+            member + "{",
+            body + "_handle = handle;",
+            member + "}",
+            string.Empty,
+            member + "public void Dispose()",
+            member + "{",
+            body + "if (_handle != 0)",
+            body + "{",
+            body + Indent + "GCHandle.FromIntPtr(_handle).Free();",
+            body + Indent + "_handle = 0;",
+            body + "}",
+            member + "}",
+            Indent + "}",
+        ]);
+        _blocks.Add(block);
     }
 
     private void HandToLastCallback(FunctionShape shape, List<string> pre, List<string> onFailure)

@@ -101,3 +101,7 @@ fm_cmd_each.user ann.context(callback: fn, index: 0, scope: call)
 fm_queue ann.table(self: self)
 fm_queue.current.out_cmd ann.out ann.borrowed(scope: owner, param: self)
 fm_queue.submit.cmds ann.sequence(count: count)
+fm_keeper ann.table(self: self)
+fm_keeper.keep.user ann.context(callback: fn, index: 0, scope: owner)
+fm_keeper.maybe ann.optional
+fm_keeper.maybe.user ann.context(callback: fn, index: 0, scope: owner)
