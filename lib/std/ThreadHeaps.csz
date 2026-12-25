@@ -202,6 +202,12 @@ internal unsafe struct SharedGeneralAllocator : IAllocator
 
     public Result<Span<byte>> Resize(Span<byte> memory, nuint size, nuint alignment)
     {
+        void* heap = ThreadHeaps.Current();
+        if (heap != null && memory.Length != 0 && GeneralAllocator.OwnerOf(Raw.Start(memory)) == (nuint)heap)
+        {
+            return ThreadHeaps.At(heap).Resize(memory, size, alignment);
+        }
+
         Raw.RequirePowerOfTwo(alignment);
         if (memory.Length == 0)
         {
@@ -220,13 +226,7 @@ internal unsafe struct SharedGeneralAllocator : IAllocator
         }
 
         byte* data = Raw.Start(memory);
-        void* heap = ThreadHeaps.Current();
         nuint owner = GeneralAllocator.OwnerOf(data);
-        if (heap != null && owner == (nuint)heap)
-        {
-            return ThreadHeaps.At(heap).Resize(memory, size, alignment);
-        }
-
         if (heap != null && owner == 0 ? ThreadHeaps.At(heap).KeepsBlock(data, (nuint)memory.Length, size, alignment)
             : owner != 0 && GeneralAllocator.FitsBlock(data, (nuint)memory.Length, size, alignment))
         {

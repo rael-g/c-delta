@@ -79,6 +79,8 @@ public unsafe struct GeneralAllocator : IAllocator, IDisposable
     private const int SlotWords = 8;
     private const int FullPagesScanned = 8;
 
+    private static int _foreignFrees;
+
     private GeneralPage*[] _queues = new GeneralPage*[ClassCount];
     private GeneralPage*[] _full = new GeneralPage*[ClassCount];
     internal void* _nextIdle;
@@ -525,6 +527,11 @@ public unsafe struct GeneralAllocator : IAllocator, IDisposable
 
     private GeneralPage* FreedElsewhere(int sizeClass)
     {
+        if (Volatile.Read(ref _foreignFrees) == 0)
+        {
+            return null;
+        }
+
         for (int i = 0; i < FullPagesScanned; i++)
         {
             GeneralPage* page = _full[sizeClass];
@@ -1188,6 +1195,11 @@ public unsafe struct GeneralAllocator : IAllocator, IDisposable
         if (Builtin.SafetyChecks)
         {
             CheckLength(page, block, data, length);
+        }
+
+        if (Volatile.Read(ref _foreignFrees) == 0)
+        {
+            Volatile.Write(ref _foreignFrees, 1);
         }
 
         nuint seen = Volatile.Read(ref page->Remote);
