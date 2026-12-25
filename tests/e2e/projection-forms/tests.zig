@@ -329,3 +329,36 @@ test "borrowed handles" {
     var mine = MyRing{ .table = forms.Ring.implement(MyRing).*, .held = main.handle };
     try expectEqual(55, forms.ringDrive(.{ .ptr = @ptrCast(&mine), .vtable = &mine.table }));
 }
+
+var keys_seen: i32 = 0;
+
+fn takeKeys(_: *i32, each: []const forms.Key) void {
+    keys_seen = @as(i32, @intCast(each.len)) * 100 + each[0].keyId() * 10 + each[1].keyId();
+}
+
+const MyKeys = extern struct {
+    table: forms.raw.fm_keyset,
+
+    pub fn sum(_: *MyKeys, keys: []const forms.Key) i32 {
+        return @as(i32, @intCast(keys.len)) * 100 + keys[0].keyId() * 10 + keys[1].keyId();
+    }
+};
+
+test "sequences of handles" {
+    var keys: [2]forms.Key = undefined;
+    keys[0] = forms.keyMain();
+    forms.keyGet(&keys[1]);
+    try expectEqual(56, forms.countKeys(&keys));
+    const list = forms.keyList();
+    try expectEqual(2, list.len);
+    try expectEqual(6, list[1].keyId());
+    var group = std.mem.zeroes(forms.Group);
+    group = group.withItems(&keys);
+    try expectEqual(56, forms.groupSum(&group));
+    try expectEqual(5, group.items()[0].keyId());
+    var context: i32 = 0;
+    forms.keysEach(&context, takeKeys);
+    try expectEqual(256, keys_seen);
+    var mine = MyKeys{ .table = forms.Keyset.implement(MyKeys).* };
+    try expectEqual(256, forms.keysetDrive(.{ .ptr = @ptrCast(&mine), .vtable = &mine.table }));
+}

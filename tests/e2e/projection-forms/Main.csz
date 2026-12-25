@@ -178,6 +178,11 @@ unsafe struct MyRing : IRing
     public Key Peek() => new Key { Handle = Held };
 }
 
+struct MyKeys : IKeyset
+{
+    public int Sum(ReadOnlySpan<Key> keys) => keys.Length * 100 + keys[0].KeyId() * 10 + keys[1].KeyId();
+}
+
 static unsafe class Program
 {
     static int Main()
@@ -213,7 +218,12 @@ static unsafe class Program
             failed = Owners();
         }
 
-        return failed == 0 ? Handles() : failed;
+        if (failed == 0)
+        {
+            failed = Handles();
+        }
+
+        return failed == 0 ? Sequences() : failed;
     }
 
     static int Tables()
@@ -465,5 +475,40 @@ static unsafe class Program
 
         MyRing mine = new MyRing { Held = main.Handle };
         return Api.RingDrive(Interface<IRing>.Of(ref mine)) == 55 ? 0 : 74;
+    }
+
+    static int Sequences()
+    {
+        Key* keys = stackalloc Key[2];
+        keys[0] = Api.KeyMain();
+        Api.KeyGet(out keys[1]);
+        ReadOnlySpan<Key> span = new ReadOnlySpan<Key>(keys, 2);
+        if (Api.CountKeys(span) != 56)
+        {
+            return 80;
+        }
+
+        ReadOnlySpan<Key> list = Api.KeyList();
+        if (list.Length != 2 || list[1].KeyId() != 6)
+        {
+            return 81;
+        }
+
+        Group group = default;
+        group = group.WithItems(span);
+        if (Api.GroupSum(group) != 56 || group.Items()[0].KeyId() != 5)
+        {
+            return 82;
+        }
+
+        int seen = 0;
+        Api.KeysEach(each => seen = each.Length * 100 + each[0].KeyId() * 10 + each[1].KeyId());
+        if (seen != 256)
+        {
+            return 83;
+        }
+
+        MyKeys mine = default;
+        return Api.KeysetDrive(Interface<IKeyset>.Of(ref mine)) == 256 ? 0 : 84;
     }
 }

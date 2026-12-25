@@ -105,3 +105,14 @@ int32_t fm_mint(fm_cb_mint fn, void *user);
 fm_entry fm_entry_of(fm_key *key);
 fm_ring *fm_ring_new(void);
 int32_t fm_ring_drive(fm_ring *ring);
+
+typedef struct fm_group { fm_key *const *items; int32_t count; } fm_group;
+typedef struct fm_keyset {
+    int32_t (*sum)(struct fm_keyset *self, fm_key *const *keys, int32_t count);
+} fm_keyset;
+typedef void (*fm_cb_keys)(void *user, fm_key *const *keys, int32_t count);
+int32_t fm_count_keys(fm_key *const *keys, int32_t count);
+fm_key *const *fm_key_list(int32_t *count);
+int32_t fm_group_sum(const fm_group *group);
+void fm_keys_each(fm_cb_keys fn, void *user);
+int32_t fm_keyset_drive(fm_keyset *set);

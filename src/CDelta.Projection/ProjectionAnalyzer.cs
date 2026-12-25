@@ -1121,7 +1121,7 @@ public static class ProjectionAnalyzer
             void Handed(AnnotationSet set, TypeId type)
             {
                 TypeNode node = module.Types[type.Index];
-                TypeId pointer = set.Has(AnnotationOut) && node.Kind == TypeKind.Ptr && module.Types[node.A].Kind == TypeKind.Ptr ? new TypeId(node.A) : type;
+                TypeId pointer = (set.Has(AnnotationOut) || set.Has("ann.sequence")) && node.Kind == TypeKind.Ptr && module.Types[node.A].Kind == TypeKind.Ptr ? new TypeId(node.A) : type;
                 if (module.Types[pointer.Index] is not { Kind: TypeKind.Ptr } held || module.Types[held.A].Kind != TypeKind.Opaque)
                 {
                     return;
@@ -1192,9 +1192,6 @@ public static class ProjectionAnalyzer
                 visit(i, SigParam.Decode(encoded[i]).Type);
             }
         }
-
-        private int HandleOfPointer(TypeId type) =>
-            OwnerOfPointer(type) is var owner and >= 0 && analysis.Owners[owner].IsHandle ? owner : ParamShape.None;
 
         private void AddSlotReleaseOwners(Dictionary<(string Key, string Table), OwnerInfo> seen, string table, StructDecl declaration, FieldDecl field, AnnotationSet fieldSet, HashSet<(string Key, string Table)> unended)
         {
@@ -1718,7 +1715,7 @@ public static class ProjectionAnalyzer
                     shape.ConstPointee = module.Types[node.A].Flags.HasFlag(TypeFlags.Const) || node.Flags.HasFlag(TypeFlags.Const);
                     shape.Optional = set.Has("ann.optional");
                 }
-                else if (!set.Has("ann.sequence") && HandleOfPointer(type) is var handle and >= 0)
+                else if (!set.Has("ann.sequence") && analysis.HandleOf(type) is var handle and >= 0)
                 {
                     shape.Role = CallbackParamRole.Handle;
                     shape.Owner = handle;
@@ -1768,7 +1765,7 @@ public static class ProjectionAnalyzer
             shape.Role = CallbackParamRole.Out;
             shape.Optional = set.Has("ann.optional");
             shape.Table = CallbackTable(pointee);
-            shape.Owner = HandleOfPointer(pointee);
+            shape.Owner = analysis.HandleOf(pointee);
             return shape.Table >= 0 || shape.Owner >= 0 || (ElementRefusal(pointee, false) is null && module.Types[pointee.Index].Kind != TypeKind.Array);
         }
 
@@ -1817,7 +1814,7 @@ public static class ProjectionAnalyzer
             }
 
             item.Consumes = set.Has("ann.consumes");
-            if (item.Consumes && HandleOfPointer(parameterType) >= 0)
+            if (item.Consumes && analysis.HandleOf(parameterType) >= 0)
             {
                 return ReasonConsumes;
             }
@@ -1837,7 +1834,7 @@ public static class ProjectionAnalyzer
             {
                 item.Role = ParamRole.Sequence;
                 item.ConstPointee = false;
-                return ElementRefusal(new TypeId(type.A), false);
+                return analysis.HandleOf(new TypeId(type.A)) >= 0 ? null : ElementRefusal(new TypeId(type.A), false);
             }
 
             item.ConstPointee = type.Kind == TypeKind.Ptr && module.Types[type.A].Flags.HasFlag(TypeFlags.Const) || type.Kind == TypeKind.Ptr && type.Flags.HasFlag(TypeFlags.Const);
@@ -1934,7 +1931,7 @@ public static class ProjectionAnalyzer
                     return null;
                 }
 
-                if (HandleOfPointer(new TypeId(type.A)) is var borrowed and >= 0)
+                if (analysis.HandleOf(new TypeId(type.A)) is var borrowed and >= 0)
                 {
                     item.Owner = borrowed;
                     return null;
@@ -2059,6 +2056,11 @@ public static class ProjectionAnalyzer
                 return sequence ? null : ReasonRawPointer;
             }
 
+            if (sequence && analysis.HandleOf(element) >= 0)
+            {
+                return null;
+            }
+
             return node.Kind is TypeKind.Ptr or TypeKind.Fn ? ReasonRawPointer : null;
         }
 
@@ -2125,7 +2127,7 @@ public static class ProjectionAnalyzer
 
             if (type.Kind == TypeKind.Ptr)
             {
-                int owner = attributes.Has("ann.owned") ? OwnerHandedBy(attributes, function.Return, shape.Key) : HandleOfPointer(function.Return);
+                int owner = attributes.Has("ann.owned") ? OwnerHandedBy(attributes, function.Return, shape.Key) : analysis.HandleOf(function.Return);
                 if (owner >= 0 && !EndsAs(attributes, owner, shape))
                 {
                     Refuse(ref shape, ReasonOwned);

@@ -389,6 +389,11 @@ internal sealed partial class ZigEmitter
     private string ElementOf(TypeId pointer)
     {
         TypeId element = PointeeOf(pointer);
+        if (_analysis.HandleOf(element) is var handle and >= 0)
+        {
+            return OwnerName(handle);
+        }
+
         return Node(element).Kind == TypeKind.Void ? "u8" : Projected(element);
     }
 

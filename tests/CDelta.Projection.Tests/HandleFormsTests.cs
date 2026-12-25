@@ -15,6 +15,7 @@ public sealed class HandleFormsTests
         hd_each.user ann.context(callback: fn, index: 0, scope: call)
         hd_box_new ann.owned(release: hd_box_free)
         hd_box_peek ann.borrowed(scope: static)
+        hd_count.keys ann.sequence(count: count)
         """,
         "prefix hd_",
         [Path.Combine(GoldenFile.RepositoryRoot(), "tests", "CDelta.Projection.Tests", "Headers")]);
@@ -37,5 +38,14 @@ public sealed class HandleFormsTests
         ProjectionAnalysis analysis = _handles.Run();
         CallbackParamShape parameter = analysis.Functions.Single(function => function.Key == "hd_each").Params.Single(item => item.Role == ParamRole.Callback).CallbackParams![1];
         Assert.Equal((CallbackParamRole.Handle, analysis.OwnerOf("hd_key")), (parameter.Role, parameter.Owner));
+    }
+
+    [Fact]
+    public void ASequenceOfPointersToAHandleIsOfHandles()
+    {
+        ProjectionAnalysis analysis = _handles.Run();
+        FunctionShape count = analysis.Functions.Single(function => function.Key == "hd_count");
+        Assert.True(count.IsProjected, count.Refusal);
+        Assert.Equal(ParamRole.Sequence, count.Params[0].Role);
     }
 }

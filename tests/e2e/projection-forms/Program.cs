@@ -130,6 +130,11 @@ sealed unsafe class MyRing : RingBase
     public override Key Peek() => new() { Handle = Held };
 }
 
+sealed class MyKeys : KeysetBase
+{
+    public override int Sum(ReadOnlySpan<Key> keys) => keys.Length * 100 + keys[0].KeyId() * 10 + keys[1].KeyId();
+}
+
 static unsafe class Program
 {
     private const int Success = 42;
@@ -170,6 +175,11 @@ static unsafe class Program
         if (failed == 0)
         {
             failed = Handles();
+        }
+
+        if (failed == 0)
+        {
+            failed = Sequences();
         }
 
         return failed == 0 ? Success : failed;
@@ -412,5 +422,42 @@ static unsafe class Program
 
         using var mine = new MyRing { Held = main.Handle };
         return Api.RingDrive(mine) == 55 ? 0 : 74;
+    }
+
+    static int Sequences()
+    {
+        Span<Key> keys = stackalloc Key[2];
+        keys[0] = Api.KeyMain();
+        Api.KeyGet(out keys[1]);
+        if (Api.CountKeys(keys) != 56)
+        {
+            return 80;
+        }
+
+        ReadOnlySpan<Key> list = Api.KeyList();
+        if (list.Length != 2 || list[1].KeyId() != 6)
+        {
+            return 81;
+        }
+
+        Group group = default;
+        fixed (Key* pinned = keys)
+        {
+            group = group.WithItems(new ReadOnlySpan<Key>(pinned, 2));
+            if (Api.GroupSum(group) != 56 || group.Items()[0].KeyId() != 5)
+            {
+                return 82;
+            }
+        }
+
+        int seen = 0;
+        Api.KeysEach(each => seen = each.Length * 100 + each[0].KeyId() * 10 + each[1].KeyId());
+        if (seen != 256)
+        {
+            return 83;
+        }
+
+        using var mine = new MyKeys();
+        return Api.KeysetDrive(mine) == 256 ? 0 : 84;
     }
 }

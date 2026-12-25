@@ -366,3 +366,27 @@ int32_t fm_ring_drive(fm_ring *ring)
 
     return key->id * 10 + ring->peek(ring)->id;
 }
+
+static fm_key *const both_keys[2] = {&main_key, &other_key};
+
+int32_t fm_count_keys(fm_key *const *keys, int32_t count)
+{
+    int32_t sum = 0;
+    for (int32_t i = 0; i < count; i++) {
+        sum = sum * 10 + keys[i]->id;
+    }
+
+    return sum;
+}
+
+fm_key *const *fm_key_list(int32_t *count)
+{
+    *count = 2;
+    return both_keys;
+}
+
+int32_t fm_group_sum(const fm_group *group) { return fm_count_keys(group->items, group->count); }
+
+void fm_keys_each(fm_cb_keys fn, void *user) { fn(user, both_keys, 2); }
+
+int32_t fm_keyset_drive(fm_keyset *set) { return set->sum(set, both_keys, 2); }

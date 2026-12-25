@@ -421,7 +421,7 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
         {
             lines.Add(string.Empty);
             lines.AddRange(DocLines(member.Key).Select(line => Indent + Indent + line));
-            lines.Add(Indent + Indent + "public " + member.Return + " " + Declared(member) + "(" + member.Parameters + ")" + member.Constraint);
+            lines.Add(Indent + Indent + (owner.IsHandle ? "public readonly " : "public ") + member.Return + " " + Declared(member) + "(" + member.Parameters + ")" + member.Constraint);
             lines.Add(Indent + Indent + "{");
             foreach (string bodyLine in member.Body)
             {
@@ -1694,6 +1694,11 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
     {
         TypeId element = PointeeOf(pointer);
         TypeNode node = _module.Types[element.Index];
+        if (Analysis.HandleOf(element) is var handle and >= 0)
+        {
+            return OwnerName(handle);
+        }
+
         return node.Kind == TypeKind.Void ? "byte" : IsProjectedEnum(node) ? Projected(element) : Mapped(element);
     }
 
@@ -1774,7 +1779,7 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
     }
 
     protected string ElementsToRaw(TypeId pointer, string local) =>
-        IsProjectedEnum(_module.Types[PointeeOf(pointer).Index]) ? "(" + Raw(pointer) + ")" + local : ToRaw(pointer, local);
+        IsProjectedEnum(_module.Types[PointeeOf(pointer).Index]) || Analysis.HandleOf(PointeeOf(pointer)) >= 0 ? "(" + Raw(pointer) + ")" + local : ToRaw(pointer, local);
 
     protected string ToRaw(TypeId type, string expression)
     {

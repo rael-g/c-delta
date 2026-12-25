@@ -60,6 +60,18 @@ public sealed class ProjectionAnalysis(Module module, ProjectionOptions options,
     public int OwnerOfSlot(string key, string table, string release) =>
         Owners.FindIndex(owner => owner.Key == key && owner.SlotTable == table && owner.Release == release);
 
+    public int HandleOf(TypeId type)
+    {
+        TypeNode node = Module.Types[type.Index];
+        if (node.Kind != TypeKind.Ptr || Module.Types[node.A] is not { Kind: TypeKind.Opaque } pointee)
+        {
+            return -1;
+        }
+
+        int owner = OwnerOf(Module.Text(Module.Opaques[pointee.A].Key));
+        return owner >= 0 && Owners[owner].IsHandle ? owner : -1;
+    }
+
     public int AnyOwnerOf(string key) => Owners.FindIndex(owner => owner.Key == key);
 
     public string OwnerName(int owner)
