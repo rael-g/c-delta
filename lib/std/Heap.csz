@@ -729,6 +729,7 @@ public unsafe partial struct DebugAllocator : IAllocator, IDisposable
     private nuint _liveBytes;
     private nuint _peakBytes;
     private void* _pages;
+    private int _busy;
 
     /// <summary>Makes an allocator over <c>backing</c>.</summary>
     public DebugAllocator(IAllocator backing)
@@ -739,6 +740,7 @@ public unsafe partial struct DebugAllocator : IAllocator, IDisposable
         _liveCount = 0;
         _liveBytes = 0;
         _peakBytes = 0;
+        _busy = 0;
     }
 
     private DebugBlock* Newest() => _pages != null ? ((DebugPages*)_pages)->Newest : (DebugBlock*)_newest;
@@ -758,6 +760,15 @@ public unsafe partial struct DebugAllocator : IAllocator, IDisposable
     /// <summary>Allocates <c>size</c> bytes aligned to <c>alignment</c> and filled with <c>0xAA</c>, or returns <c>OutOfMemory</c>.</summary>
     [StackTraceHidden]
     public Result<Span<byte>> Alloc(nuint size, nuint alignment)
+    {
+        SpinLock.Enter(ref _busy);
+        Result<Span<byte>> block = AllocOwned(size, alignment);
+        SpinLock.Exit(ref _busy);
+        return block;
+    }
+
+    [StackTraceHidden]
+    private Result<Span<byte>> AllocOwned(nuint size, nuint alignment)
     {
         Raw.RequirePowerOfTwo(alignment);
         if (size == 0)
@@ -815,30 +826,67 @@ public unsafe partial struct DebugAllocator : IAllocator, IDisposable
     [StackTraceHidden]
     public Result<Span<byte>> Resize(Span<byte> memory, nuint size, nuint alignment)
     {
+        SpinLock.Enter(ref _busy);
+        Result<Span<byte>> moved = ResizeOwned(memory, size, alignment);
+        SpinLock.Exit(ref _busy);
+        return moved;
+    }
+
+    [StackTraceHidden]
+    private Result<Span<byte>> ResizeOwned(Span<byte> memory, nuint size, nuint alignment)
+    {
         Raw.RequirePowerOfTwo(alignment);
-        if (!Alloc(size, alignment).TryGet(out Span<byte> grown, out Error error))
+        if (!AllocOwned(size, alignment).TryGet(out Span<byte> grown, out Error error))
         {
             return error;
         }
 
         int kept = memory.Length < grown.Length ? memory.Length : grown.Length;
         Mem.Copy<byte>(memory.Slice(0, kept), grown);
-        Free(memory);
+        FreeOwned(memory);
         return grown;
     }
 
     /// <summary>Returns the number of blocks handed out and not freed.</summary>
-    public int LiveCount() => _pages != null ? ((DebugPages*)_pages)->LiveCount : _liveCount;
+    public int LiveCount()
+    {
+        SpinLock.Enter(ref _busy);
+        int count = LiveCountOwned();
+        SpinLock.Exit(ref _busy);
+        return count;
+    }
+
+    private int LiveCountOwned() => _pages != null ? ((DebugPages*)_pages)->LiveCount : _liveCount;
 
     /// <summary>Returns the bytes asked for by the blocks handed out and not freed.</summary>
-    public nuint LiveBytes() => _pages != null ? ((DebugPages*)_pages)->LiveBytes : _liveBytes;
+    public nuint LiveBytes()
+    {
+        SpinLock.Enter(ref _busy);
+        nuint bytes = _pages != null ? ((DebugPages*)_pages)->LiveBytes : _liveBytes;
+        SpinLock.Exit(ref _busy);
+        return bytes;
+    }
 
     /// <summary>Returns the most bytes that were live at once.</summary>
-    public nuint PeakBytes() => _pages != null ? ((DebugPages*)_pages)->PeakBytes : _peakBytes;
+    public nuint PeakBytes()
+    {
+        SpinLock.Enter(ref _busy);
+        nuint bytes = _pages != null ? ((DebugPages*)_pages)->PeakBytes : _peakBytes;
+        SpinLock.Exit(ref _busy);
+        return bytes;
+    }
 
     /// <summary>Checks <c>memory</c>, which must be exactly the span <c>Alloc</c> or <c>Resize</c> returned, panics when it was not given by this allocator, was freed, has another size, or has a changed guard zone, then fills it with <c>0xDD</c> and keeps it in quarantine until <c>Dispose</c>.</summary>
     [StackTraceHidden]
     public void Free(ReadOnlySpan<byte> memory)
+    {
+        SpinLock.Enter(ref _busy);
+        FreeOwned(memory);
+        SpinLock.Exit(ref _busy);
+    }
+
+    [StackTraceHidden]
+    private void FreeOwned(ReadOnlySpan<byte> memory)
     {
         if (memory.Length == 0)
         {
@@ -897,6 +945,7 @@ public unsafe partial struct DebugAllocator : IAllocator, IDisposable
     /// <summary>Writes <c>leak: &lt;size&gt; bytes</c> and the frames of its <c>Alloc</c> to standard error for each live block, and returns the number of live blocks.</summary>
     public int CheckLeaks()
     {
+        SpinLock.Enter(ref _busy);
         for (DebugBlock* header = Newest(); header != null; header = header->Previous)
         {
             if (!header->Freed)
@@ -906,11 +955,20 @@ public unsafe partial struct DebugAllocator : IAllocator, IDisposable
             }
         }
 
-        return LiveCount();
+        int live = LiveCountOwned();
+        SpinLock.Exit(ref _busy);
+        return live;
     }
 
     /// <summary>Checks the guard zones of every block and the fill of every freed block, reporting each change it finds, then panics if there was one and gives every block back to the backing allocator.</summary>
     public void Dispose()
+    {
+        SpinLock.Enter(ref _busy);
+        DisposeOwned();
+        SpinLock.Exit(ref _busy);
+    }
+
+    private void DisposeOwned()
     {
         int first = NoChange;
         for (DebugBlock* header = Newest(); header != null; header = header->Previous)

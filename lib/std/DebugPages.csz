@@ -19,6 +19,7 @@ internal static unsafe class AccessFaults
 {
     internal static DebugPages* _first;
     internal static delegate*<nuint, byte**, int> _probe;
+    private static int _registry;
 
     public static int Probe(nuint address, byte** text)
     {
@@ -29,6 +30,8 @@ internal static unsafe class AccessFaults
 
     public static void Join(DebugPages* state)
     {
+        SpinLock.Enter(ref _registry);
+        _probe = &Probe;
         state->Previous = null;
         state->Next = _first;
         if (_first != null)
@@ -37,10 +40,12 @@ internal static unsafe class AccessFaults
         }
 
         _first = state;
+        SpinLock.Exit(ref _registry);
     }
 
     public static void Leave(DebugPages* state)
     {
+        SpinLock.Enter(ref _registry);
         if (state->Previous != null)
         {
             state->Previous->Next = state->Next;
@@ -54,6 +59,8 @@ internal static unsafe class AccessFaults
         {
             state->Next->Previous = state->Previous;
         }
+
+        SpinLock.Exit(ref _registry);
     }
 
     public static ReadOnlySpan<byte> Describe(nuint address)
@@ -110,7 +117,6 @@ public unsafe partial struct DebugAllocator
         state->LiveCount = 0;
         state->LiveBytes = 0;
         state->PeakBytes = 0;
-        AccessFaults._probe = &AccessFaults.Probe;
         AccessFaults.Join(state);
         var debug = new DebugAllocator(default);
         debug._pages = state;
