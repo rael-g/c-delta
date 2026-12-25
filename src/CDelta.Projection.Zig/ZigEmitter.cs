@@ -187,9 +187,12 @@ internal sealed partial class ZigEmitter
             _topNames.Add(ZigNames.Bare(status.ErrorName));
         }
 
-        foreach (OwnerInfo owner in _analysis.Owners.Where(item => !item.ValueOwner))
+        for (int i = 0; i < _analysis.Owners.Count; i++)
         {
-            _topNames.Add(ZigNames.Bare(_analysis.TypeName(owner.Key)));
+            if (!_analysis.Owners[i].ValueOwner)
+            {
+                _topNames.Add(ZigNames.Bare(_analysis.OwnerName(i)));
+            }
         }
 
         foreach (TableShape table in _analysis.Tables)

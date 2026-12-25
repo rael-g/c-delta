@@ -36,15 +36,38 @@ public sealed class ProjectionAnalysis(Module module, ProjectionOptions options,
 
     public int OwnerOf(string key)
     {
+        int only = -1;
+        int count = 0;
         for (int i = 0; i < Owners.Count; i++)
         {
-            if (Owners[i].Key == key)
+            if (Owners[i].Key != key)
+            {
+                continue;
+            }
+
+            if (Owners[i].SlotTable.Length == 0)
             {
                 return i;
             }
+
+            only = i;
+            count++;
         }
 
-        return -1;
+        return count == 1 ? only : -1;
+    }
+
+    public int OwnerOfSlot(string key, string table, string release) =>
+        Owners.FindIndex(owner => owner.Key == key && owner.SlotTable == table && owner.Release == release);
+
+    public int AnyOwnerOf(string key) => Owners.FindIndex(owner => owner.Key == key);
+
+    public string OwnerName(int owner)
+    {
+        OwnerInfo info = Owners[owner];
+        string name = TypeName(info.Key);
+        bool shared = info.SlotTable.Length > 0 && Owners.Count(other => other.Key == info.Key) > 1;
+        return shared ? TypeName(info.SlotTable) + name : name;
     }
 
     public int StructOf(string key)

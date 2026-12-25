@@ -244,3 +244,63 @@ int32_t fm_sink_throws(fm_sink *sink)
 }
 
 int32_t fm_sink_thrown(void) { return thrown_zeroed; }
+
+static fm_pix alpha_pix = {10, 1};
+static fm_pix beta_pix = {20, 2};
+static fm_pix own_pix = {30, 3};
+static int32_t dropped;
+
+static fm_pix *alpha_take(fm_alpha *self)
+{
+    (void)self;
+    return &alpha_pix;
+}
+
+static void alpha_drop(fm_alpha *self, fm_pix *pix)
+{
+    (void)self;
+    dropped += pix == &alpha_pix ? 1 : 1000;
+}
+
+static fm_pix *beta_take(fm_beta *self)
+{
+    (void)self;
+    return &beta_pix;
+}
+
+static fm_status beta_drop(fm_beta *self, fm_pix *pix)
+{
+    (void)self;
+    dropped += pix == &beta_pix ? 10 : 1000;
+    return FM_OK;
+}
+
+static fm_alpha alpha_table = {alpha_take, alpha_drop};
+static fm_beta beta_table = {beta_take, beta_drop};
+
+fm_alpha *fm_alpha_new(void) { return &alpha_table; }
+
+fm_beta *fm_beta_new(void) { return &beta_table; }
+
+fm_pix *fm_pix_new(void) { return &own_pix; }
+
+void fm_pix_free(fm_pix *pix) { dropped += pix == &own_pix ? 100 : 1000; }
+
+int32_t fm_pix_width(const fm_pix *pix) { return pix->w; }
+
+int32_t fm_dropped(void) { return dropped; }
+
+int32_t fm_alpha_drive(fm_alpha *alpha)
+{
+    fm_pix *pix = alpha->take(alpha);
+    int32_t width = pix->w;
+    alpha->drop(alpha, pix);
+    return width;
+}
+
+int32_t fm_beta_drive(fm_beta *beta)
+{
+    fm_pix *pix = beta->take(beta);
+    int32_t width = pix->w;
+    return beta->drop(beta, pix) == FM_OK ? width : -1;
+}

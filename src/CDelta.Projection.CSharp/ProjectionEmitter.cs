@@ -370,7 +370,7 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
         _ => ulong.MaxValue,
     };
 
-    protected virtual string OwnerName(int owner) => Analysis.TypeName(Analysis.Owners[owner].Key);
+    protected string OwnerName(int owner) => Analysis.OwnerName(owner);
 
     protected string RawOwnerPointer(int owner) => Raw(Analysis.Owners[owner].Key) + "*";
 

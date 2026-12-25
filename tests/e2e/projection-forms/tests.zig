@@ -223,3 +223,53 @@ test "implemented slots that fail or are given null" {
     try expectEqual(0, forms.sinkDrive(sink));
     try expectEqual(2, sinks.calls);
 }
+
+const MyAlpha = extern struct {
+    table: forms.raw.fm_alpha,
+    pix: forms.raw.fm_pix,
+    drops: i32 = 0,
+
+    pub fn take(self: *MyAlpha) forms.AlphaPix {
+        return .{ .handle = &self.pix, .source = undefined };
+    }
+
+    pub fn drop(self: *MyAlpha, pix: forms.AlphaPix) void {
+        self.drops += if (pix.handle == &self.pix) 1 else 100;
+    }
+};
+
+const MyBeta = extern struct {
+    table: forms.raw.fm_beta,
+    pix: forms.raw.fm_pix,
+    drops: i32 = 0,
+
+    pub fn take(self: *MyBeta) forms.BetaPix {
+        return .{ .handle = &self.pix, .source = undefined };
+    }
+
+    pub fn drop(self: *MyBeta, pix: forms.BetaPix) forms.StatusError!void {
+        self.drops += if (pix.handle == &self.pix) 1 else 100;
+    }
+};
+
+test "one owner per release" {
+    const alpha = forms.alphaNew();
+    const beta = forms.betaNew();
+    var first: forms.AlphaPix = alpha.take();
+    var second: forms.BetaPix = beta.take();
+    var third: forms.Pix = forms.pixNew();
+    try expectEqual(10, first.handle.w);
+    try expectEqual(20, second.handle.w);
+    try expectEqual(30, third.pixWidth());
+    first.deinit();
+    try second.close();
+    third.deinit();
+    try expectEqual(111, forms.dropped());
+
+    var mine = MyAlpha{ .table = forms.Alpha.implement(MyAlpha).*, .pix = .{ .w = 7, .h = 0 } };
+    var other = MyBeta{ .table = forms.Beta.implement(MyBeta).*, .pix = .{ .w = 7, .h = 0 } };
+    try expectEqual(7, forms.alphaDrive(.{ .ptr = @ptrCast(&mine), .vtable = &mine.table }));
+    try expectEqual(7, forms.betaDrive(.{ .ptr = @ptrCast(&other), .vtable = &other.table }));
+    try expectEqual(1, mine.drops);
+    try expectEqual(1, other.drops);
+}

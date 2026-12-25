@@ -46,3 +46,8 @@ fm_sink.tabs.second ann.out ann.optional
 fm_sink.map.data ann.out ann.typed
 fm_sink.pair.pair ann.out
 fm_sink.look.data ann.out ann.typed ann.optional
+fm_alpha ann.table(self: self)
+fm_beta ann.table(self: self)
+fm_alpha.take ann.owned(release: drop)
+fm_beta.take ann.owned(release: drop)
+fm_pix_new ann.owned(release: fm_pix_free)

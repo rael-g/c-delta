@@ -143,6 +143,30 @@ unsafe struct Sinks : ISink
     }
 }
 
+unsafe struct MyAlpha : IAlpha
+{
+    public Raw.fm_pix* Pix;
+    public int Drops;
+
+    public AlphaPix Take() => new AlphaPix { Handle = Pix };
+
+    public void Drop(AlphaPix pix) => Drops += pix.Handle == Pix ? 1 : 100;
+}
+
+unsafe struct MyBeta : IBeta
+{
+    public Raw.fm_pix* Pix;
+    public int Drops;
+
+    public BetaPix Take() => new BetaPix { Handle = Pix };
+
+    public Result<Void, StatusError> Drop(BetaPix pix)
+    {
+        Drops += pix.Handle == Pix ? 1 : 100;
+        return default;
+    }
+}
+
 static unsafe class Program
 {
     static int Main()
@@ -168,7 +192,12 @@ static unsafe class Program
             failed = Typed();
         }
 
-        return failed == 0 ? Implemented() : failed;
+        if (failed == 0)
+        {
+            failed = Implemented();
+        }
+
+        return failed == 0 ? Owners() : failed;
     }
 
     static int Tables()
@@ -348,5 +377,41 @@ static unsafe class Program
         Sinks sinks = new Sinks { Cell = &cell, Held = tabs };
         int failed = Api.SinkDrive(Interface<ISink>.Of(ref sinks));
         return failed != 0 ? failed : sinks.Calls == 2 ? 0 : 50;
+    }
+
+    static int Owners()
+    {
+        IAlpha alpha = Api.AlphaNew();
+        IBeta beta = Api.BetaNew();
+        AlphaPix first = alpha.Take();
+        BetaPix second = beta.Take();
+        Pix third = Api.PixNew();
+        if (first.Handle->w != 10 || second.Handle->w != 20 || third.PixWidth() != 30)
+        {
+            return 60;
+        }
+
+        first.Dispose();
+        if (second.Close().IsError)
+        {
+            return 61;
+        }
+
+        third.Dispose();
+        if (Api.Dropped() != 111 || first.Handle != null || second.Handle != null || third.Handle != null)
+        {
+            return 62;
+        }
+
+        Raw.fm_pix own = default;
+        own.w = 7;
+        MyAlpha mine = new MyAlpha { Pix = &own };
+        MyBeta other = new MyBeta { Pix = &own };
+        if (Api.AlphaDrive(Interface<IAlpha>.Of(ref mine)) != 7 || mine.Drops != 1)
+        {
+            return 63;
+        }
+
+        return Api.BetaDrive(Interface<IBeta>.Of(ref other)) == 7 && other.Drops == 1 ? 0 : 64;
     }
 }

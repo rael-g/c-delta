@@ -9,7 +9,7 @@ internal sealed partial class ZigEmitter
 
     private string _source = string.Empty;
 
-    private string OwnerName(int owner) => ZigNames.Of(_analysis.TypeName(_analysis.Owners[owner].Key));
+    private string OwnerName(int owner) => ZigNames.Of(_analysis.OwnerName(owner));
 
     private string SourceField(int owner) => _analysis.Owners[owner].SlotTable.Length > 0 ? ", ." + SourceName + " = " + _source : string.Empty;
 

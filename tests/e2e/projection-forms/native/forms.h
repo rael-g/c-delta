@@ -68,3 +68,21 @@ typedef struct fm_sink {
 int32_t fm_sink_drive(fm_sink *sink);
 int32_t fm_sink_throws(fm_sink *sink);
 int32_t fm_sink_thrown(void);
+
+typedef struct fm_pix { int32_t w; int32_t h; } fm_pix;
+typedef struct fm_alpha {
+    fm_pix *(*take)(struct fm_alpha *self);
+    void (*drop)(struct fm_alpha *self, fm_pix *pix);
+} fm_alpha;
+typedef struct fm_beta {
+    fm_pix *(*take)(struct fm_beta *self);
+    fm_status (*drop)(struct fm_beta *self, fm_pix *pix);
+} fm_beta;
+fm_alpha *fm_alpha_new(void);
+fm_beta *fm_beta_new(void);
+fm_pix *fm_pix_new(void);
+void fm_pix_free(fm_pix *pix);
+int32_t fm_pix_width(const fm_pix *pix);
+int32_t fm_dropped(void);
+int32_t fm_alpha_drive(fm_alpha *alpha);
+int32_t fm_beta_drive(fm_beta *beta);

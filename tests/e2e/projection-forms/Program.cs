@@ -85,6 +85,26 @@ sealed unsafe class Sinks : SinkBase
     }
 }
 
+sealed unsafe class MyAlpha : AlphaBase
+{
+    public readonly Raw.fm_pix* Pix = (Raw.fm_pix*)NativeMemory.AllocZeroed((nuint)sizeof(Raw.fm_pix));
+    public int Drops;
+
+    public override AlphaPix Take() => new() { Handle = Pix };
+
+    public override void Drop(AlphaPix pix) => Drops += pix.Handle == Pix ? 1 : 100;
+}
+
+sealed unsafe class MyBeta : BetaBase
+{
+    public readonly Raw.fm_pix* Pix = (Raw.fm_pix*)NativeMemory.AllocZeroed((nuint)sizeof(Raw.fm_pix));
+    public int Drops;
+
+    public override BetaPix Take() => new() { Handle = Pix };
+
+    public override void Drop(BetaPix pix) => Drops += pix.Handle == Pix ? 1 : 100;
+}
+
 static unsafe class Program
 {
     private const int Success = 42;
@@ -115,6 +135,11 @@ static unsafe class Program
         if (failed == 0)
         {
             failed = Implemented();
+        }
+
+        if (failed == 0)
+        {
+            failed = Owners();
         }
 
         return failed == 0 ? Success : failed;
@@ -293,5 +318,37 @@ static unsafe class Program
         }
 
         return Api.SinkThrown() == 1 ? 0 : 52;
+    }
+
+    static int Owners()
+    {
+        IAlpha alpha = Api.AlphaNew();
+        IBeta beta = Api.BetaNew();
+        AlphaPix first = alpha.Take();
+        BetaPix second = beta.Take();
+        Pix third = Api.PixNew();
+        if (first.Handle->w != 10 || second.Handle->w != 20 || third.PixWidth() != 30)
+        {
+            return 60;
+        }
+
+        first.Dispose();
+        second.Close();
+        third.Dispose();
+        if (Api.Dropped() != 111 || first.Handle != null || second.Handle != null || third.Handle != null)
+        {
+            return 62;
+        }
+
+        using var mine = new MyAlpha();
+        using var other = new MyBeta();
+        mine.Pix->w = 7;
+        other.Pix->w = 7;
+        if (Api.AlphaDrive(mine) != 7 || mine.Drops != 1)
+        {
+            return 63;
+        }
+
+        return Api.BetaDrive(other) == 7 && other.Drops == 1 ? 0 : 64;
     }
 }
