@@ -123,7 +123,17 @@ public sealed class ProjectionWriterTests
         (ProjectionOutput output, _) = Generate(Fixtures.Pointers);
         Assert.Contains("public static void Buffer<T>(out T* data) where T : unmanaged", output.Source);
         Assert.Contains("data = (T*)dataRaw;", output.Source);
-        Assert.Contains("cdThis.Mapped<byte>(out cdResult1);", output.Source);
+        Assert.Contains("cdThis.Mapped(out cdResult1);", output.Source);
+        Assert.Contains("void Mapped(out byte* data);", output.Source);
+    }
+
+    [Fact]
+    public void ATypedSlotParameterIsOverBytes()
+    {
+        (ProjectionOutput output, _) = Generate(Fixtures.Pointers);
+        Assert.Contains("void Note(ref byte data);", output.Source);
+        Assert.Contains("int Peek(in byte data);", output.Source);
+        Assert.Contains("cdThis.Note(ref Unsafe.AsRef<byte>((void*)data));", output.Source);
     }
 
     [Fact]

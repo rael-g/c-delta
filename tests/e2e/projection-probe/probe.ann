@@ -124,3 +124,5 @@ pr_gallery ann.table(self: self)
 pr_gallery.sum.vaults ann.sequence(count: count)
 pr_depot.take ann.owned(release: drop)
 pr_depot.mint.coin ann.out ann.owned(release: melt)
+pr_vault.poke.data ann.typed
+pr_vault.peek.data ann.typed

@@ -767,7 +767,7 @@ public static class ProjectionAnalyzer
                         continue;
                     }
 
-                    SlotShape? method = BuildSlot(key, field, fieldSet, self, out string reason);
+                    SlotShape? method = BuildSlot(key, field, fieldSet, self, out string reason, false);
                     if (method is null)
                     {
                         analysis.Refusals.Add(new Refusal(key + "." + module.Text(field.Name), reason == ReasonTable ? ReasonRawPointer : reason));
@@ -860,7 +860,7 @@ public static class ProjectionAnalyzer
             return true;
         }
 
-        private SlotShape? BuildSlot(string key, FieldDecl field, AnnotationSet fieldSet, int objectIndex, out string reason)
+        private SlotShape? BuildSlot(string key, FieldDecl field, AnnotationSet fieldSet, int objectIndex, out string reason, bool dispatched = true)
         {
             reason = ReasonTable;
             string name = module.Text(field.Name);
@@ -901,6 +901,11 @@ public static class ProjectionAnalyzer
             }
 
             ShapeParams(sig, shape.Key, ref shape, objectIndex);
+            if (dispatched)
+            {
+                OverBytes(shape.Params);
+            }
+
             ShapeReturn(sig, ref shape);
             if (shape.Refusal.Length > 0)
             {
@@ -920,6 +925,16 @@ public static class ProjectionAnalyzer
                 Shape = shape,
                 ReverseRefusal = ReverseRefusal(shape),
             };
+        }
+
+        private static void OverBytes(List<ParamShape> parameters)
+        {
+            for (int i = 0; i < parameters.Count; i++)
+            {
+                ParamShape item = parameters[i];
+                item.Bytes = item.Role == ParamRole.Typed || item.TypedOut;
+                parameters[i] = item;
+            }
         }
 
         private void FindMisplacedDefaults(FunctionShape shape, string owner, string field)
@@ -974,7 +989,7 @@ public static class ProjectionAnalyzer
                 return "text return";
             }
 
-            if (shape.Return == ReturnRole.Typed || shape.Params.Exists(item => item.Role == ParamRole.Typed) || shape.IsTypedTable)
+            if (shape.Return == ReturnRole.Typed || shape.Params.Exists(item => item.Role == ParamRole.Typed && !item.Bytes) || shape.IsTypedTable)
             {
                 return "typed pointer";
             }

@@ -475,6 +475,8 @@ internal static class Fixtures
         pt_shelf.items.count ann.out
         pt_shelf.row ann.sequence(count: count)
         pt_shelf.mapped.data ann.out ann.typed
+        pt_shelf.note.data ann.typed
+        pt_shelf.peek.data ann.typed
         pt_buffer.data ann.out ann.typed
         pt_pair.data ann.out ann.typed
         pt_pair.length ann.out

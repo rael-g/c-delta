@@ -118,6 +118,14 @@ const Shelf = extern struct {
     data: [2]probe.Vec,
     marks: [2]i32 = .{ 4, 7 },
 
+    pub fn poke(_: *Shelf, data: *u8) void {
+        @as(*i32, @ptrCast(@alignCast(data))).* = 4;
+    }
+
+    pub fn peek(_: *Shelf, data: *const u8) i32 {
+        return @as(*const i32, @ptrCast(@alignCast(data))).*;
+    }
+
     pub fn ids(self: *Shelf) []const i32 {
         return &self.marks;
     }
@@ -171,9 +179,9 @@ test "returned pointers to structs" {
     try expectEqual(3.0, @as([*]probe.Vec, @ptrCast(lent))[1].x);
     try expectEqual(lent, try probe.vaultBorrow(probe.Vec, 0));
     const lender = probe.lenderNative();
-    try expectEqual(lent, lender.lend(probe.Vec));
-    try expectEqual(lent, try lender.borrow(probe.Vec, 0));
-    try expectError(error.Bad, lender.borrow(probe.Vec, -1));
+    try expectEqual(@intFromPtr(lent), @intFromPtr(lender.lend()));
+    try expectEqual(@intFromPtr(lent), @intFromPtr(try lender.borrow(0)));
+    try expectError(error.Bad, lender.borrow(-1));
     try expectEqual(102, probe.lenderRead(lender));
     var till = Till{ .table = probe.Lender.implement(Till).*, .cell = .{ .x = 2.0, .y = 0.0 } };
     try expectEqual(200, probe.lenderRead(.{ .ptr = &till, .vtable = &till.table }));
@@ -191,6 +199,10 @@ test "returned pointers to structs" {
     item.deinit();
     try coin.close();
     try expectEqual(0, probe.depotLent());
+    var cell: i32 align(4) = 0;
+    native.poke(@ptrCast(&cell));
+    try expectEqual(9, native.peek(@ptrCast(&cell)));
+    try expectEqual(909, probe.vaultTouch(native));
     try expectEqualSlices(i32, &.{ 2, 3, 5 }, probe.vaultMarks());
     try expectEqual(0, probe.vaultBlob().len);
     try expectEqual(0, probe.vaultRow(0).len);
@@ -204,18 +216,19 @@ test "returned pointers to structs" {
     try expectEqual(7.0, shelf.data[1].y);
     try expectEqual(304, probe.vaultWeigh(.{ .ptr = &shelf, .vtable = &shelf.table }));
     try expectEqual(1100, probe.vaultTotal(.{ .ptr = &shelf, .vtable = &shelf.table }));
+    try expectEqual(404, probe.vaultTouch(.{ .ptr = &shelf, .vtable = &shelf.table }));
 }
 
 const Till = extern struct {
     table: raw.pr_lender,
     cell: probe.Vec,
 
-    pub fn lend(self: *Till, comptime T: type) *T {
-        return @ptrCast(@alignCast(&self.cell));
+    pub fn lend(self: *Till) *u8 {
+        return @ptrCast(&self.cell);
     }
 
-    pub fn borrow(self: *Till, comptime T: type, _: i32) probe.StatusError!*T {
-        return self.lend(T);
+    pub fn borrow(self: *Till, _: i32) probe.StatusError!*u8 {
+        return self.lend();
     }
 };
 

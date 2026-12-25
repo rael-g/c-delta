@@ -152,6 +152,10 @@ unsafe struct Shelf : IVault
 
     public int* Marks;
 
+    public void Poke(ref byte data) => *(int*)Unsafe.AsPointer(ref data) = 4;
+
+    public int Peek(in byte data) => *(int*)Unsafe.AsPointer(ref Unsafe.AsRef(in data));
+
     public ReadOnlySpan<int> Ids() => new ReadOnlySpan<int>(Marks, 2);
 
     public Span<Vec> Cells(int count) => new Span<Vec>(Data, count);
@@ -662,6 +666,13 @@ static unsafe class Program
             return 70;
         }
 
+        int* cell = stackalloc int[1];
+        native.Poke(ref *(byte*)cell);
+        if (*cell != 9 || native.Peek(in *(byte*)cell) != 9 || Api.VaultTouch(native) != 909)
+        {
+            return 71;
+        }
+
         ReadOnlySpan<int> listed = Api.VaultMarks();
         ReadOnlySpan<int> ids = native.Ids();
         if (listed.Length != 3 || listed[2] != 5 || Api.VaultBlob().Length != 0 || Api.VaultRow(0).Length != 0 || Api.VaultRow(2)[1].X != 3.0f || ids.Length != 3 || native.Cells(2)[0].X != 1.0f || Api.VaultTotal(native) != 1003)
@@ -677,7 +688,7 @@ static unsafe class Program
         marks[0] = 4;
         marks[1] = 7;
         shelf.Marks = marks;
-        return Api.VaultDrive(Interface<IVault>.Of(ref shelf)) == 17 && cells[1].Y == 7.0f && Api.VaultWeigh(Interface<IVault>.Of(ref shelf)) == 304 && Api.VaultTotal(Interface<IVault>.Of(ref shelf)) == 1100 ? 0 : 62;
+        return Api.VaultDrive(Interface<IVault>.Of(ref shelf)) == 17 && cells[1].Y == 7.0f && Api.VaultWeigh(Interface<IVault>.Of(ref shelf)) == 304 && Api.VaultTotal(Interface<IVault>.Of(ref shelf)) == 1100 && Api.VaultTouch(Interface<IVault>.Of(ref shelf)) == 404 ? 0 : 62;
     }
 
     static int Namespaces()

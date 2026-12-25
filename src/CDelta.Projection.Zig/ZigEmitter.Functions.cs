@@ -185,6 +185,8 @@ internal sealed partial class ZigEmitter
         return new Member(parameters, returnType, body);
     }
 
+    private string ChosenType(ParamShape item) => item.Bytes ? "u8" : _typed;
+
     private static string CountLocal(string name) => LocalPrefix + ZigNames.Bare(name) + "_raw";
 
     private void Parameter(
@@ -294,7 +296,7 @@ internal sealed partial class ZigEmitter
                 draft.Arguments.Add("&" + local);
                 break;
             case ParamRole.Typed:
-                Visible((item.ConstPointee ? "*const " : "*") + _typed);
+                Visible((item.ConstPointee ? "*const " : "*") + ChosenType(item));
                 draft.Arguments.Add("@ptrCast(" + name + ")");
                 break;
             case ParamRole.TypedTable:
@@ -524,7 +526,7 @@ internal sealed partial class ZigEmitter
 
         if (item.TypedOut)
         {
-            type = (item.Optional ? "?*" : "*") + _typed;
+            type = (item.Optional ? "?*" : "*") + ChosenType(item);
             return "@ptrCast(@alignCast(" + local + (item.Optional ? string.Empty : ".?") + "))";
         }
 

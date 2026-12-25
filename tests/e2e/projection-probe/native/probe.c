@@ -870,6 +870,7 @@ pr_pool* pr_pool_native(void)
 
 #define VAULT_CELLS 2
 #define VAULT_MARKS 3
+#define VAULT_POKED 9
 #define VAULT_WRITTEN 7.0f
 #define VAULT_ABSENT (-1)
 #define VAULT_SCALE 100
@@ -935,9 +936,28 @@ int32_t pr_vault_total(pr_vault* vault)
     return total * VAULT_SCALE + (int32_t)vault->cells(vault, VAULT_CELLS)[1].x;
 }
 
+static void vault_poke(pr_vault* self, void* data)
+{
+    (void)self;
+    *(int32_t*)data = VAULT_POKED;
+}
+
+static int32_t vault_peek(pr_vault* self, const void* data)
+{
+    (void)self;
+    return *(const int32_t*)data;
+}
+
+int32_t pr_vault_touch(pr_vault* vault)
+{
+    int32_t cell = 0;
+    vault->poke(vault, &cell);
+    return cell * VAULT_SCALE + vault->peek(vault, &cell);
+}
+
 pr_vault* pr_vault_native(void)
 {
-    static pr_vault vault = { vault_at, vault_first, vault_weigh, vault_ids, vault_row };
+    static pr_vault vault = { vault_at, vault_first, vault_weigh, vault_ids, vault_row, vault_poke, vault_peek };
     return &vault;
 }
 

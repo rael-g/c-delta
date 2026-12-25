@@ -463,6 +463,9 @@ internal sealed partial class DotNetEmitter
                 case ParamRole.OptionalRef:
                     arguments.Add(OptionalValue(item, name));
                     break;
+                case ParamRole.Typed:
+                    arguments.Add((item.ConstPointee ? "in " : "ref ") + "Unsafe.AsRef<byte>((void*)" + name + ")");
+                    break;
                 case ParamRole.Table:
                     TableShape held = Analysis.Tables[item.Table];
                     arguments.Add(item.Context >= 0
@@ -504,7 +507,7 @@ internal sealed partial class DotNetEmitter
         };
         var body = new List<string> { BaseName(table) + " " + ThisLocal + " = (" + BaseName(table) + ")GCHandle.FromIntPtr(" + HandleOf(table, objectParameter) + ").Target!;" };
         body.AddRange(before);
-        string call = ThisLocal + "." + slot.Method + Chosen(shape) + "(" + string.Join(", ", arguments) + ")";
+        string call = ThisLocal + "." + slot.Method + "(" + string.Join(", ", arguments) + ")";
         string fallback = voidRaw ? string.Empty : "return default;";
         if (shape.Return == ReturnRole.Status)
         {

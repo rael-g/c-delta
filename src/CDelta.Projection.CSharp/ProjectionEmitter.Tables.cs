@@ -566,6 +566,9 @@ internal partial class ProjectionEmitter
                 case ParamRole.OptionalRef:
                     arguments.Add(OptionalValue(item, name));
                     break;
+                case ParamRole.Typed:
+                    arguments.Add((item.ConstPointee ? "in " : "ref ") + "Unsafe.AsRef<byte>((void*)" + name + ")");
+                    break;
                 case ParamRole.Table:
                     TableShape held = Analysis.Tables[item.Table];
                     arguments.Add(item.Context >= 0
@@ -614,7 +617,7 @@ internal partial class ProjectionEmitter
             lines.Add(Indent + Indent + Indent + line);
         }
 
-        string call = ThisLocal + "." + slot.Method + Chosen(shape) + "(" + string.Join(", ", arguments) + ")";
+        string call = ThisLocal + "." + slot.Method + "(" + string.Join(", ", arguments) + ")";
         var body = new List<string>();
         if (shape.Return == ReturnRole.Status)
         {
@@ -653,8 +656,6 @@ internal partial class ProjectionEmitter
         lines.Add(Indent + Indent + "}");
         return lines;
     }
-
-    protected static string Chosen(FunctionShape shape) => shape.Params.Exists(item => item.TypedOut) ? "<byte>" : string.Empty;
 
     protected static string ResultDeclaration(FunctionShape shape, ProjectionMember forward, string call) =>
         forward.Return + " " + ResultLocal + " = " + (shape.Return == ReturnRole.Ref ? "ref " : string.Empty) + call + ";";

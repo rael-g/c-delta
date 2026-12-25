@@ -11,6 +11,8 @@ struct pt_shelf {
     const int* (*items)(pt_shelf* self, unsigned int* count);
     struct pt_vec* (*row)(pt_shelf* self, unsigned int count);
     void (*mapped)(pt_shelf* self, void** data);
+    void (*note)(pt_shelf* self, void* data);
+    int (*peek)(pt_shelf* self, const void* data);
 };
 pt_shelf* pt_shelf_open(void);
 int pt_weigh(const struct pt_vec* vec);

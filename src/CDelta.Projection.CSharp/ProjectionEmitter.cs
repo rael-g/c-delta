@@ -824,7 +824,7 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
                     args.Add("&" + local + "Tagged");
                     break;
                 case ParamRole.Typed:
-                    visible.Add((item.ConstPointee ? "in " : "ref ") + TypeParameter + " " + local);
+                    visible.Add((item.ConstPointee ? "in " : "ref ") + ChosenType(item) + " " + local);
                     args.Add("Unsafe.AsPointer(in " + local + ")");
                     break;
                 case ParamRole.TypedTable:
@@ -971,7 +971,7 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
             lines.Add(new string(' ', depth * Indent.Length) + "}");
         }
 
-        return new ProjectionMember(shape.Key, shape.IsTyped || shape.IsTypedTable ? name + "<" + TypeParameter + ">" : name, string.Join(", ", visible), returnType, lines, shape.Receiver >= 0, shape.Params.Exists(item => item.TypedOut) ? UnmanagedConstraint : shape.IsTyped ? TypedConstraint : shape.IsTypedTable ? TypedTableConstraint : string.Empty);
+        return new ProjectionMember(shape.Key, shape.IsTyped || shape.IsTypedTable ? name + "<" + TypeParameter + ">" : name, string.Join(", ", visible), returnType, lines, shape.Receiver >= 0, shape.Params.Exists(item => item.TypedOut && !item.Bytes) ? UnmanagedConstraint : shape.IsTyped ? TypedConstraint : shape.IsTypedTable ? TypedTableConstraint : string.Empty);
     }
 
     protected virtual void KeepCallbacks(FunctionShape shape, List<string> pre, List<string> onSuccess, List<string> onFailure)
@@ -1472,6 +1472,8 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
             : value.ToString("R", CultureInfo.InvariantCulture);
     }
 
+    protected string ChosenType(ParamShape item) => item.Bytes ? "byte" : TypeParameter;
+
     protected string OutType(ParamShape item)
     {
         if (item.TypedTable)
@@ -1481,7 +1483,7 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
 
         if (item.TypedOut)
         {
-            return TypeParameter + "*";
+            return ChosenType(item) + "*";
         }
 
         if (item.Table >= 0)
@@ -1512,7 +1514,7 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
 
         if (item.TypedOut)
         {
-            return "(" + TypeParameter + "*)" + local + "Raw";
+            return "(" + ChosenType(item) + "*)" + local + "Raw";
         }
 
         if (item.Table >= 0)

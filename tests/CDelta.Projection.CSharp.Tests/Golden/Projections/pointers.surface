@@ -22,7 +22,9 @@ interface IShelf
   Weigh(Vec? vec) -> int
   Items() -> ReadOnlySpan<int>
   Row(uint count) -> Span<Vec>
-  Mapped<T>(out T* data) -> void
+  Mapped(out byte* data) -> void
+  Note(ref byte data) -> void
+  Peek(in byte data) -> int
 interface ISign
   Label(out string text) -> void
 interface IStore

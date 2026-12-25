@@ -179,7 +179,9 @@ namespace Pointers
         int Weigh(Vec? vec);
         ReadOnlySpan<int> Items();
         Span<Vec> Row(uint count);
-        void Mapped<T>(out T* data) where T : unmanaged;
+        void Mapped(out byte* data);
+        void Note(ref byte data);
+        int Peek(in byte data);
     }
 
     [CTable(typeof(Imports.C.pt_sign), CTableForm.Self, typeof(SignBridge))]
@@ -273,13 +275,26 @@ namespace Pointers
             return raw == null ? default : new Span<Vec>((Vec*)raw, checked((int)count));
         }
 
-        public static void Mapped<T>(IShelf cdSelf, out T* data) where T : unmanaged
+        public static void Mapped(IShelf cdSelf, out byte* data)
         {
             Imports.C.pt_shelf* cdTable = RawTable(cdSelf);
             void* dataRaw = default;
 
             cdTable->mapped((Imports.C.pt_shelf*)cdTable, &dataRaw);
-            data = (T*)dataRaw;
+            data = (byte*)dataRaw;
+        }
+
+        public static void Note(IShelf cdSelf, ref byte data)
+        {
+            Imports.C.pt_shelf* cdTable = RawTable(cdSelf);
+            cdTable->note((Imports.C.pt_shelf*)cdTable, Unsafe.AsPointer(in data));
+        }
+
+        public static int Peek(IShelf cdSelf, in byte data)
+        {
+            Imports.C.pt_shelf* cdTable = RawTable(cdSelf);
+            int raw = cdTable->peek((Imports.C.pt_shelf*)cdTable, Unsafe.AsPointer(in data));
+            return raw;
         }
 
         public static IShelf Of<T>(ref T cdValue, ulong cdImplemented) where T : struct, IShelf
@@ -292,6 +307,8 @@ namespace Pointers
             cdTable->items = &ShelfSlots<T>.items;
             cdTable->row = &ShelfSlots<T>.row;
             cdTable->mapped = &ShelfSlots<T>.mapped;
+            cdTable->note = &ShelfSlots<T>.note;
+            cdTable->peek = &ShelfSlots<T>.peek;
             return FromRaw(cdTable);
         }
     }
@@ -338,8 +355,21 @@ namespace Pointers
         {
             ref T cdThis = ref Unsafe.AsRef<T>(self);
             byte* cdResult1 = default;
-            cdThis.Mapped<byte>(out cdResult1);
+            cdThis.Mapped(out cdResult1);
             *data = cdResult1;
+        }
+
+        internal static void note(Imports.C.pt_shelf* self, void* data)
+        {
+            ref T cdThis = ref Unsafe.AsRef<T>(self);
+            cdThis.Note(ref Unsafe.AsRef<byte>((void*)data));
+        }
+
+        internal static int peek(Imports.C.pt_shelf* self, void* data)
+        {
+            ref T cdThis = ref Unsafe.AsRef<T>(self);
+            int cdResult = cdThis.Peek(in Unsafe.AsRef<byte>((void*)data));
+            return cdResult;
         }
     }
 

@@ -54,6 +54,10 @@ sealed class Shelf : VaultBase
 
     public override int Weigh(Vec? vec) => vec.HasValue ? (int)vec.Value.Y : 4;
 
+    public override unsafe void Poke(ref byte data) => Unsafe.As<byte, int>(ref data) = 4;
+
+    public override unsafe int Peek(in byte data) => Unsafe.As<byte, int>(ref Unsafe.AsRef(in data));
+
     private readonly int[] _marks = GC.AllocateArray<int>(2, pinned: true);
 
     public override ReadOnlySpan<int> Ids()
@@ -70,9 +74,9 @@ sealed class Till : LenderBase
 {
     public readonly Vec[] Data = GC.AllocateArray<Vec>(1, pinned: true);
 
-    public override unsafe void Lend<T>(out T* data) => data = (T*)Unsafe.AsPointer(ref Data[0]);
+    public override unsafe void Lend(out byte* data) => data = (byte*)Unsafe.AsPointer(ref Data[0]);
 
-    public override unsafe void Borrow<T>(int id, out T* data) => Lend(out data);
+    public override unsafe void Borrow(int id, out byte* data) => Lend(out data);
 }
 
 sealed class Wall : GalleryBase
@@ -475,9 +479,9 @@ static unsafe class Program
         Api.VaultLend(out Vec* lent);
         Api.VaultBorrow(0, out Vec* kept);
         ILender lender = Api.LenderNative();
-        lender.Lend(out Vec* offered);
-        lender.Borrow(0, out Vec* borrowed);
-        if (lent[1].X != 3.0f || kept != lent || offered != lent || borrowed != lent || Failure(() => lender.Borrow<Vec>(-1, out _)) != StatusError.Bad || Api.LenderRead(lender) != 102)
+        lender.Lend(out byte* offered);
+        lender.Borrow(0, out byte* borrowed);
+        if (lent[1].X != 3.0f || kept != lent || offered != (byte*)lent || borrowed != (byte*)lent || Failure(() => lender.Borrow(-1, out _)) != StatusError.Bad || Api.LenderRead(lender) != 102)
         {
             return 66;
         }
@@ -514,6 +518,13 @@ static unsafe class Program
             return 70;
         }
 
+        int cell = 0;
+        native.Poke(ref *(byte*)&cell);
+        if (cell != 9 || native.Peek(in *(byte*)&cell) != 9 || Api.VaultTouch(native) != 909)
+        {
+            return 71;
+        }
+
         ReadOnlySpan<int> listed = Api.VaultMarks();
         ReadOnlySpan<int> ids = native.Ids();
         if (listed.Length != 3 || listed[2] != 5 || Api.VaultBlob().Length != 0 || Api.VaultRow(0).Length != 0 || Api.VaultRow(2)[1].X != 3.0f || ids.Length != 3 || native.Cells(2)[0].X != 1.0f || Api.VaultTotal(native) != 1003)
@@ -523,7 +534,7 @@ static unsafe class Program
 
         using Shelf shelf = new Shelf();
         shelf.Data[0].X = 10.0f;
-        return Api.VaultDrive(shelf) == 17 && shelf.Data[1].Y == 7.0f && Api.VaultWeigh(shelf) == 304 && Api.VaultTotal(shelf) == 1100 ? 0 : 62;
+        return Api.VaultDrive(shelf) == 17 && shelf.Data[1].Y == 7.0f && Api.VaultWeigh(shelf) == 304 && Api.VaultTotal(shelf) == 1100 && Api.VaultTouch(shelf) == 404 ? 0 : 62;
     }
 
     static int Tables()

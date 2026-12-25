@@ -94,6 +94,7 @@ class Api
   VaultSum(ReadOnlySpan<IVault> vaults) -> int
   VaultTitle(int id) -> Result<string?, StatusError>
   VaultTotal(IVault vault) -> int
+  VaultTouch(IVault vault) -> int
   VaultWeigh(IVault vault) -> int
   VecFind(int id) -> ref Vec
   VecLength(in Vec vec) -> float
@@ -141,8 +142,8 @@ interface IGallery
 interface IHook
   Invoke(int arg0) -> void
 interface ILender
-  Lend<T>(out T* data) -> void
-  Borrow<T>(int id, out T* data) -> Result<Void, StatusError>
+  Lend(out byte* data) -> void
+  Borrow(int id, out byte* data) -> Result<Void, StatusError>
 interface ILogger
   Write(int value) -> void
   Flush() -> int
@@ -179,6 +180,8 @@ interface IVault
   Weigh(Vec? vec) -> int
   Ids() -> ReadOnlySpan<int>
   Cells(int count) -> Span<Vec>
+  Poke(ref byte data) -> void
+  Peek(in byte data) -> int
 interface IWatch
   Invoke(int arg0) -> int
 struct Item
