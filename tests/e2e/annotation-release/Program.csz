@@ -1,0 +1,25 @@
+using Std;
+
+namespace Sample;
+
+[Import("thing.h", IncludeDirs = ["."])]
+static unsafe partial class Things { }
+
+static unsafe class Program
+{
+    static int Main()
+    {
+        Things.thing_drop(Things.thing_make());
+        return 0;
+    }
+
+    [Test]
+    static Result Makes()
+    {
+        Things.thing* made = Things.thing_make();
+        nuint one = 1;
+        Assert.Equal(one, one).Try();
+        Things.thing_drop(made);
+        return default;
+    }
+}
