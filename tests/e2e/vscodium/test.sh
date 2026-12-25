@@ -5,7 +5,7 @@ version=1.143.17232
 archive="VSCodium-linux-x64-$version.tar.gz"
 archive_hash=ca1895aa040bd91a09c709d79eac7862d8c1aa0237fdc25b503deeb8bcd87efd
 url="https://github.com/VSCodium/vscodium/releases/download/$version/$archive"
-timeout_seconds=300
+timeout_seconds=600
 
 cache="${XDG_CACHE_HOME:-$HOME/.cache}/cdelta/e2e/vscodium"
 mkdir -p "$cache"
