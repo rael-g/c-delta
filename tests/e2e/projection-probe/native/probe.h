@@ -270,6 +270,19 @@ struct pr_pool {
 
 pr_pool* pr_pool_native(void);
 
+typedef struct pr_vault pr_vault;
+
+struct pr_vault {
+    pr_vec* (*at)(pr_vault* self, int32_t index);
+    const pr_vec* (*first)(pr_vault* self);
+};
+
+pr_vault* pr_vault_native(void);
+int32_t pr_vault_drive(pr_vault* vault);
+pr_vec* pr_vec_origin(void);
+const pr_vec* pr_vec_unit(void);
+pr_vec* pr_vec_find(int32_t id);
+
 typedef struct pr_t {
     int32_t value;
 } pr_t;

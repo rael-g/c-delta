@@ -44,6 +44,15 @@ sealed class Broken : ShapeBase
     public override int Resize(int factor) => throw new InvalidOperationException("broken");
 }
 
+sealed class Shelf : VaultBase
+{
+    public readonly Vec[] Cells = GC.AllocateArray<Vec>(2, pinned: true);
+
+    public override ref Vec At(int index) => ref Cells[index];
+
+    public override ref readonly Vec First() => ref Cells[0];
+}
+
 sealed class Foreign : IShape
 {
     public int Area() => 0;
@@ -397,6 +406,27 @@ static unsafe class Program
         return Api.PrimesListCount() == 4 && listed.Length == 4 && listed[3] == 7 ? 0 : 31;
     }
 
+    static int Views()
+    {
+        ref Vec origin = ref Api.VecOrigin();
+        origin.X = 5.0f;
+        ref readonly Vec unit = ref Api.VecUnit();
+        if (Api.VecOrigin().X != 5.0f || unit.Y != 1.0f || !Unsafe.IsNullRef(ref Api.VecFind(9)) || Api.VecFind(1).X != 3.0f)
+        {
+            return 60;
+        }
+
+        IVault native = Api.VaultNative();
+        if (native.First().X != 1.0f || Api.VaultDrive(native) != 8 || native.At(1).Y != 7.0f)
+        {
+            return 61;
+        }
+
+        using Shelf shelf = new Shelf();
+        shelf.Cells[0].X = 10.0f;
+        return Api.VaultDrive(shelf) == 17 && shelf.Cells[1].Y == 7.0f ? 0 : 62;
+    }
+
     static int Tables()
     {
         IShape native = Api.ShapeNative();
@@ -746,7 +776,7 @@ static unsafe class Program
         [
             Constants, Owners, Texts, Sequences, Statuses, Callbacks, Structs, Enumerations, Tables, Registry, Kept,
             Once,
-            Namespaces, Shim,
+            Views, Namespaces, Shim,
         ];
         foreach (Func<int> check in checks)
         {

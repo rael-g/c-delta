@@ -1,0 +1,11 @@
+class Api
+  Find(int key) -> ref Vec
+  Origin() -> ref Vec
+  ShelfOpen() -> IShelf
+  Unit() -> ref readonly Vec
+interface IShelf
+  At(int key) -> ref Vec
+  Head() -> ref readonly Vec
+struct Vec
+  X -> float
+  Y -> float

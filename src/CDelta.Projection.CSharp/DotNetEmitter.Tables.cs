@@ -92,6 +92,10 @@ internal sealed partial class DotNetEmitter
         {
             lines.Add("return ref Unsafe.NullRef<" + TypeParameter + ">();");
         }
+        else if (shape.Return == ReturnRole.Ref)
+        {
+            lines.Add("return ref Unsafe.NullRef<" + Mapped(PointeeOf(shape.RawReturn)) + ">();");
+        }
         else if (forward.Return != "void")
         {
             lines.Add("return default!;");
@@ -497,7 +501,7 @@ internal sealed partial class DotNetEmitter
         }
         else
         {
-            body.Add(forward.Return + " " + ResultLocal + " = " + call + ";");
+            body.Add(ResultDeclaration(shape, forward, call));
             body.AddRange(after);
             body.Add("return " + ReturnToRaw(shape, ResultLocal) + ";");
         }

@@ -98,3 +98,5 @@ pr_for_each.user ann.context(callback: body, callback: done, index: 1, scope: on
 pr_pool ann.table(self: self)
 pr_pool.submit.user ann.context(callback: done, index: 1, scope: once)
 pr_pool.for_each.user ann.context(callback: body, callback: done, index: 1, scope: once, last: done)
+pr_vault ann.table(self: self)
+pr_vec_find ann.optional

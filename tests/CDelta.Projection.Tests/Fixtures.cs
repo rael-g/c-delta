@@ -454,5 +454,17 @@ internal static class Fixtures
         "prefix node_",
         [Path.Combine(GoldenFile.RepositoryRoot(), "tests", "CDelta.Projection.Tests", "Headers")]);
 
-    public static readonly Fixture[] All = [Zlib, Sqlite, Vulkan, Forms, Mapped, Tables, Slots, KernelEngine, Stores, Scopes, Blends, Regions, Streams, Texts, Typed, Registry, Kept, Structs, Contexts];
+    public static readonly Fixture Pointers = new(
+        "pointers",
+        "Pointers",
+        ["pointers.h"],
+        [],
+        """
+        pt_find ann.optional
+        pt_shelf ann.table(self: self)
+        """,
+        "prefix pt_",
+        [Path.Combine(GoldenFile.RepositoryRoot(), "tests", "CDelta.Projection.Tests", "Headers")]);
+
+    public static readonly Fixture[] All = [Zlib, Sqlite, Vulkan, Forms, Mapped, Tables, Slots, KernelEngine, Stores, Scopes, Blends, Regions, Streams, Texts, Typed, Registry, Kept, Structs, Contexts, Pointers];
 }

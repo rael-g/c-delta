@@ -128,7 +128,7 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
         }
 
         text.Append("using CDelta;\nusing Std;\nusing System;\n");
-        if (Analysis.Tables.Count > 0 || Analysis.ContextTables.Count > 0 || Analysis.StructMethods.Count > 0 || Analysis.Structs.Count > 0 || Analysis.Functions.Any(shape => shape.IsProjected && (shape.IsTyped || shape.IsTypedTable)) || _helpers.Any(h => h.StartsWith(DelegatePrefix, StringComparison.Ordinal) || h.StartsWith(HeldPrefix, StringComparison.Ordinal)))
+        if (Analysis.Tables.Count > 0 || Analysis.ContextTables.Count > 0 || Analysis.StructMethods.Count > 0 || Analysis.Structs.Count > 0 || Analysis.Functions.Any(shape => shape.IsProjected && (shape.IsTyped || shape.IsTypedTable || shape.Return == ReturnRole.Ref)) || _helpers.Any(h => h.StartsWith(DelegatePrefix, StringComparison.Ordinal) || h.StartsWith(HeldPrefix, StringComparison.Ordinal)))
         {
             text.Append("using System.Runtime.CompilerServices;\n");
         }
@@ -1157,6 +1157,8 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
                 return Analysis.Tables[shape.ReturnTable].InterfaceName;
             case ReturnRole.Typed:
                 return "ref " + TypeParameter;
+            case ReturnRole.Ref:
+                return "ref " + (shape.ReturnConst ? "readonly " : string.Empty) + Mapped(PointeeOf(shape.RawReturn));
             case ReturnRole.TypedTable:
                 return TypeParameter;
             default:
@@ -1209,6 +1211,9 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
                 }
 
                 body.Add("return ref Unsafe.AsRef<" + TypeParameter + ">(" + RawLocal + ");");
+                break;
+            case ReturnRole.Ref:
+                body.Add("return ref Unsafe.AsRef<" + Mapped(PointeeOf(shape.RawReturn)) + ">((void*)" + RawLocal + ");");
                 break;
             default:
                 TypeNode node = _module.Types[shape.RawReturn.Index];

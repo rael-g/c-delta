@@ -315,6 +315,8 @@ internal sealed partial class ZigEmitter
                 return ["return " + ToRawScalar(call, returned, shape.ReturnEnumKey, _flagsEnums.Contains(shape.ReturnEnumKey)) + ";"];
             case ReturnRole.Table:
                 return ["return @ptrCast(@alignCast(" + call + "." + PointerName + "));"];
+            case ReturnRole.Ref:
+                return ["return @ptrCast(" + call + ");"];
             default:
                 return RawResult(returned, call);
         }

@@ -77,7 +77,12 @@ class Api
   TextBytes(string bytes) -> nuint
   TextLength(CString? text) -> nuint
   TintDrive(ITinter tinter) -> int
+  VaultDrive(IVault vault) -> int
+  VaultNative() -> IVault
+  VecFind(int id) -> ref Vec
   VecLength(in Vec vec) -> float
+  VecOrigin() -> ref Vec
+  VecUnit() -> ref readonly Vec
   VisitVec(VisitVecVisit visit) -> void
   WatchClear(int slot) -> void
   WatchFire(int slot, int value) -> int
@@ -139,6 +144,9 @@ interface ITeller
   Hear(TellerHearListen listen) -> void
 interface ITinter
   Tint(ReadOnlySpan<Color> colors) -> int
+interface IVault
+  At(int index) -> ref Vec
+  First() -> ref readonly Vec
 interface IWatch
   Invoke(int arg0) -> int
 struct Item

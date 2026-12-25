@@ -285,6 +285,10 @@ internal partial class ProjectionEmitter
         {
             lines.Add("return ref Unsafe.NullRef<" + TypeParameter + ">();");
         }
+        else if (shape.Return == ReturnRole.Ref)
+        {
+            lines.Add("return ref Unsafe.NullRef<" + Mapped(PointeeOf(shape.RawReturn)) + ">();");
+        }
         else if (shape.Return != ReturnRole.Void)
         {
             lines.Add("return default;");
@@ -609,7 +613,7 @@ internal partial class ProjectionEmitter
         }
         else
         {
-            body.Add(forward.Return + " " + ResultLocal + " = " + call + ";");
+            body.Add(ResultDeclaration(shape, forward, call));
             body.AddRange(after);
             body.Add("return " + ReturnToRaw(shape, ResultLocal) + ";");
         }
@@ -622,6 +626,9 @@ internal partial class ProjectionEmitter
         lines.Add(Indent + Indent + "}");
         return lines;
     }
+
+    protected static string ResultDeclaration(FunctionShape shape, ProjectionMember forward, string call) =>
+        forward.Return + " " + ResultLocal + " = " + (shape.Return == ReturnRole.Ref ? "ref " : string.Empty) + call + ";";
 
     protected string ElementPointer(TypeId pointer, string name) =>
         IsProjectedEnum(_module.Types[PointeeOf(pointer).Index]) ? "(" + ElementOf(pointer) + "*)" + name : name;
@@ -654,6 +661,8 @@ internal partial class ProjectionEmitter
                 return "(" + Raw(shape.RawReturn) + ")" + expression;
             case ReturnRole.Table:
                 return "(" + Raw(shape.RawReturn) + ")" + Analysis.Tables[shape.ReturnTable].BridgeName + ".RawSelf(" + expression + ")";
+            case ReturnRole.Ref:
+                return "(" + Raw(shape.RawReturn) + ")Unsafe.AsPointer(ref Unsafe.AsRef(in " + expression + "))";
             default:
                 return VisibleToRaw(shape.RawReturn, expression);
         }

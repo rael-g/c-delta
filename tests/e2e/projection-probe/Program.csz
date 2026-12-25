@@ -140,6 +140,15 @@ struct Batch : IBody, IDone, IPoolForEachBody, IPoolForEachDone
     public void Invoke(JobState state) => Interlocked.Increment(ref Finished);
 }
 
+unsafe struct Shelf : IVault
+{
+    public Vec* Cells;
+
+    public ref Vec At(int index) => ref Cells[index];
+
+    public ref readonly Vec First() => ref Cells[0];
+}
+
 static unsafe class Program
 {
     private const int Success = 42;
@@ -565,6 +574,29 @@ static unsafe class Program
         return !accepted.IsError && posted.Calls == 1 && pooled.Items == 10 && pooled.Finished == 1 && pooled.Late == 0 ? 0 : 53;
     }
 
+    static int Views()
+    {
+        ref Vec origin = ref Api.VecOrigin();
+        origin.X = 5.0f;
+        ref readonly Vec unit = ref Api.VecUnit();
+        if (Api.VecOrigin().X != 5.0f || unit.Y != 1.0f || !Unsafe.IsNullRef(ref Api.VecFind(9)) || Api.VecFind(1).X != 3.0f)
+        {
+            return 60;
+        }
+
+        IVault native = Api.VaultNative();
+        if (native.First().X != 1.0f || Api.VaultDrive(native) != 8 || native.At(1).Y != 7.0f)
+        {
+            return 61;
+        }
+
+        Vec* cells = stackalloc Vec[2];
+        cells[0].X = 10.0f;
+        Shelf shelf = default;
+        shelf.Cells = cells;
+        return Api.VaultDrive(Interface<IVault>.Of(ref shelf)) == 17 && cells[1].Y == 7.0f ? 0 : 62;
+    }
+
     static int Namespaces()
     {
         Extra.PrVec vec = default;
@@ -593,6 +625,7 @@ static unsafe class Program
         failed = failed != 0 ? failed : Registry();
         failed = failed != 0 ? failed : Kept();
         failed = failed != 0 ? failed : Once();
+        failed = failed != 0 ? failed : Views();
         failed = failed != 0 ? failed : Namespaces();
         failed = failed != 0 ? failed : Shim();
         return failed != 0 ? failed : Success;

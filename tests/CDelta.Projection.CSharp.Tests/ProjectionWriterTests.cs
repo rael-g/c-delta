@@ -77,6 +77,16 @@ public sealed class ProjectionWriterTests
     }
 
     [Fact]
+    public void AReturnedStructPointerIsWrittenAsAReference()
+    {
+        (ProjectionOutput output, _) = Generate(Fixtures.Pointers);
+        Assert.Contains("public static ref Vec Origin()", output.Source);
+        Assert.Contains("public static ref readonly Vec Unit()", output.Source);
+        Assert.Contains("return ref Unsafe.AsRef<Vec>((void*)raw);", output.Source);
+        Assert.Contains("return (Imports.C.pt_vec*)Unsafe.AsPointer(ref Unsafe.AsRef(in cdResult));", output.Source);
+    }
+
+    [Fact]
     public void ATableBecomesAnInterfaceMarkedWithItsFormAndBridge()
     {
         (ProjectionOutput output, _) = Generate(Fixtures.Tables);

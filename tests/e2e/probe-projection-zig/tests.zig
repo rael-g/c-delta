@@ -112,6 +112,36 @@ test "statuses" {
     try expectError(error.Gone, probe.check(-1));
 }
 
+const Shelf = extern struct {
+    table: raw.pr_vault,
+    cells: [2]probe.Vec,
+
+    pub fn at(self: *Shelf, index: i32) *probe.Vec {
+        return &self.cells[@intCast(index)];
+    }
+
+    pub fn first(self: *Shelf) *const probe.Vec {
+        return &self.cells[0];
+    }
+};
+
+test "returned pointers to structs" {
+    const origin = probe.vecOrigin();
+    origin.x = 5.0;
+    try expectEqual(5.0, probe.vecOrigin().x);
+    try expectEqual(1.0, probe.vecUnit().y);
+    try expect(probe.vecFind(9) == null and probe.vecFind(1).?.x == 3.0);
+
+    const native = probe.vaultNative();
+    try expectEqual(1.0, native.first().x);
+    try expectEqual(8, probe.vaultDrive(native));
+    try expectEqual(7.0, native.at(1).y);
+
+    var shelf = Shelf{ .table = probe.Vault.implement(Shelf).*, .cells = .{ .{ .x = 10.0, .y = 0.0 }, .{ .x = 0.0, .y = 0.0 } } };
+    try expectEqual(17, probe.vaultDrive(.{ .ptr = &shelf, .vtable = &shelf.table }));
+    try expectEqual(7.0, shelf.cells[1].y);
+}
+
 const Visits = struct {
     total: i32 = 0,
     calls: i32 = 0,

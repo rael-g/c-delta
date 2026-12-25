@@ -1761,6 +1761,13 @@ public static class ProjectionAnalyzer
                     return;
                 }
 
+                if (IsViewedStruct(function.Return, attributes))
+                {
+                    shape.Return = ReturnRole.Ref;
+                    shape.ReturnConst = IsConstPointee(type);
+                    return;
+                }
+
                 Refuse(ref shape, ReasonRawPointer);
                 return;
             }
@@ -1794,6 +1801,21 @@ public static class ProjectionAnalyzer
 
             shape.Return = ReturnRole.Plain;
         }
+
+        private bool IsViewedStruct(TypeId pointer, AnnotationSet attributes)
+        {
+            TypeNode node = module.Types[pointer.Index];
+            if (module.Types[node.A].Kind != TypeKind.Struct || OwnerOfPointer(pointer) >= 0 || attributes.Has("ann.sequence") || attributes.Has("ann.owned"))
+            {
+                return false;
+            }
+
+            StructDecl pointee = module.Structs[module.Types[node.A].A];
+            return analysis.TableOf(module.Text(pointee.Key)) < 0 && !new AnnotationSet(module, pointee.Attributes).Has("ann.table");
+        }
+
+        private bool IsConstPointee(TypeNode pointer) =>
+            module.Types[pointer.A].Flags.HasFlag(TypeFlags.Const) || pointer.Flags.HasFlag(TypeFlags.Const);
 
         private static void Refuse(ref FunctionShape shape, string reason)
         {

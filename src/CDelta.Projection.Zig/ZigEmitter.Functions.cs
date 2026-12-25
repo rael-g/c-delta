@@ -582,6 +582,7 @@ internal sealed partial class ZigEmitter
             ReturnRole.Enum => EnumName(shape.ReturnEnumKey),
             ReturnRole.Table => optional + ZigNames.Of(_analysis.Tables[shape.ReturnTable].Name),
             ReturnRole.Typed => optional + "*" + _typed,
+            ReturnRole.Ref => optional + (shape.ReturnConst ? "*const " : "*") + Projected(PointeeOf(shape.RawReturn)),
             ReturnRole.TypedTable => optional + _typed,
             _ => Projected(shape.RawReturn),
         };
@@ -616,6 +617,7 @@ internal sealed partial class ZigEmitter
                     shape.ReturnOptional ? "return if (" + bound + " == null) null else " + value + ";" : "return " + value + ";",
                 ];
             case ReturnRole.Typed:
+            case ReturnRole.Ref:
                 return ["return @ptrCast(@alignCast(" + raw + (shape.ReturnOptional ? string.Empty : ".?") + "));"];
             case ReturnRole.TypedTable:
                 return shape.ReturnOptional

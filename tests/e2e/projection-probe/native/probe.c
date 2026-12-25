@@ -867,3 +867,49 @@ pr_pool* pr_pool_native(void)
     static pr_pool pool = { pool_submit, pool_for_each };
     return &pool;
 }
+
+#define VAULT_CELLS 2
+#define VAULT_WRITTEN 7.0f
+
+static pr_vec vault_cells[VAULT_CELLS] = { { 1.0f, 2.0f }, { 3.0f, 4.0f } };
+
+static pr_vec* vault_at(pr_vault* self, int32_t index)
+{
+    (void)self;
+    return &vault_cells[index];
+}
+
+static const pr_vec* vault_first(pr_vault* self)
+{
+    (void)self;
+    return &vault_cells[0];
+}
+
+pr_vault* pr_vault_native(void)
+{
+    static pr_vault vault = { vault_at, vault_first };
+    return &vault;
+}
+
+int32_t pr_vault_drive(pr_vault* vault)
+{
+    vault->at(vault, 1)->y = VAULT_WRITTEN;
+    return (int32_t)(vault->first(vault)->x + vault->at(vault, 1)->y);
+}
+
+pr_vec* pr_vec_origin(void)
+{
+    static pr_vec origin;
+    return &origin;
+}
+
+const pr_vec* pr_vec_unit(void)
+{
+    static const pr_vec unit = { 1.0f, 1.0f };
+    return &unit;
+}
+
+pr_vec* pr_vec_find(int32_t id)
+{
+    return id >= 0 && id < VAULT_CELLS ? &vault_cells[id] : NULL;
+}
