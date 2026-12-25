@@ -50,11 +50,15 @@ internal sealed partial class DotNetEmitter(ProjectionAnalysis analysis, Project
 
     protected override void Emit()
     {
-        _callbacks = Analysis.Tables.Concat(Analysis.ContextTables).Any(table => table.Implementable)
-            || Analysis.Functions.Any(shape => shape.IsProjected && shape.Params.Exists(item => item.Role == ParamRole.Callback))
-            || Analysis.StructMethods.Any(set => set.Methods.Exists(slot => slot.Shape.Params.Exists(item => item.Role == ParamRole.Callback)));
+        IEnumerable<TableShape> tables = Analysis.Tables.Concat(Analysis.ContextTables);
+        _callbacks = tables.Any(table => table.Implementable)
+            || tables.SelectMany(table => table.Slots).Any(slot => TakesCallback(slot.Shape))
+            || Analysis.Functions.Any(shape => shape.IsProjected && TakesCallback(shape))
+            || Analysis.StructMethods.Any(set => set.Methods.Exists(slot => TakesCallback(slot.Shape)));
         base.Emit();
     }
+
+    private static bool TakesCallback(FunctionShape shape) => shape.Params.Exists(item => item.Role == ParamRole.Callback);
 
     protected override IReadOnlyList<string> AfterRelease(OwnerInfo owner)
     {
