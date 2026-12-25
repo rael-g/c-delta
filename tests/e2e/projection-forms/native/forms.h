@@ -160,6 +160,8 @@ typedef struct fm_renamer {
 fm_status fm_rename(const char **name);
 void fm_rename_maybe(const char **name);
 int32_t fm_renamer_drive(fm_renamer *renamer);
+typedef const char *fm_label;
+void fm_relabel(fm_label *label);
 
 typedef struct fm_cmd fm_cmd;
 fm_cmd *fm_cmd_new(int32_t id);

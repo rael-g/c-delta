@@ -491,6 +491,9 @@ test "a text replaced through a pointer to it" {
     var name: [*:0]const u8 = "old";
     try forms.rename(&name);
     try std.testing.expectEqualStrings("renamed", std.mem.span(name));
+    var label: [*:0]const u8 = "a";
+    forms.relabel(&label);
+    try std.testing.expectEqualStrings("b", std.mem.span(label));
     var other: ?[*:0]const u8 = "x";
     forms.renameMaybe(&other);
     try expect(other == null);

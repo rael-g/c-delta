@@ -24,7 +24,11 @@ internal sealed class PendingAnnotations : List<PendingAnnotation>
     public Dictionary<(string Owner, string Member), List<string>> CallbackNames { get; } = [];
 
     public List<(string Owner, string Member, int Parameter, string Typedef)> CallbackTypedefs { get; } = [];
+
+    public List<PointeeTypedef> PointeeTypedefs { get; } = [];
 }
+
+internal sealed record PointeeTypedef(SiteKind Kind, string Key, string? Slot, int Parameter, string Name, string Typedef);
 
 internal sealed class Annotator(ModuleBuilder builder, DiagnosticBag diagnostics, IReadOnlyList<ImportedMacro> macros)
 {
@@ -69,6 +73,8 @@ internal sealed class Annotator(ModuleBuilder builder, DiagnosticBag diagnostics
     private List<string>? _siblingNames;
     private List<string> _slotNames = [];
     private List<(string Owner, string Member, int Parameter, string Typedef)> _callbackTypedefs = [];
+    private const string InOutAnnotation = AnnotationVocabulary.Namespace + "inout";
+    private const string TextAnnotation = AnnotationVocabulary.Namespace + "text";
 
     private Module Module => builder.Module;
 
@@ -107,6 +113,11 @@ internal sealed class Annotator(ModuleBuilder builder, DiagnosticBag diagnostics
                         derived.Add(annotation with { Kind = use.Kind, Key = use.Key, Member = use.Member + CallbackSeparator + annotation.Member, Derived = true });
                     }
                 }
+
+                if (annotation.Member is null && annotation.Annotation.Name == TextAnnotation)
+                {
+                    derived.AddRange(ReplacedTexts(annotation, pending));
+                }
             }
             else
             {
@@ -129,6 +140,20 @@ internal sealed class Annotator(ModuleBuilder builder, DiagnosticBag diagnostics
             }
 
             Write(place, added);
+        }
+    }
+
+    private static IEnumerable<PendingAnnotation> ReplacedTexts(PendingAnnotation text, PendingAnnotations pending)
+    {
+        foreach (PointeeTypedef use in pending.PointeeTypedefs.Where(use => use.Typedef == text.Key))
+        {
+            string position = use.Parameter.ToString(CultureInfo.InvariantCulture);
+            string[] members = use.Slot is null ? [use.Name, position] : [use.Slot + CallbackSeparator + use.Name, use.Slot + CallbackSeparator + position];
+            PendingAnnotation? replaced = pending.FirstOrDefault(item => item.Annotation.Name == InOutAnnotation && item.Key == use.Key && members.Contains(item.Member));
+            if (replaced is not null)
+            {
+                yield return text with { Kind = use.Kind, Key = use.Key, Member = replaced.Member, Derived = true };
+            }
         }
     }
 

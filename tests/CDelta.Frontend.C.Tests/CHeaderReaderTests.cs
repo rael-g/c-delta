@@ -102,7 +102,7 @@ public sealed class CHeaderReaderTests
     [Fact]
     public void AnAnnotationOnAParameterOfACallbackTypedefHoldsWhereverTheTypedefIsUsed()
     {
-        var manifest = new AnnotationManifest("typedef_callbacks.ann", "flag_fn.1 ann.out\n", true);
+        var manifest = new AnnotationManifest("typedef_callbacks.ann", "flag_fn.1 ann.out\nlabel_text ann.text\nrelabel.field ann.inout\nrelabeler.relabel.field ann.inout\n", true);
         var diagnostics = new DiagnosticBag();
         CImportResult result = CHeaderReader.Read("probe", [new ImportRequest(["typedef_callbacks.h"], [], [], [])], new ReadOptions(Target, [], [Path.Combine(GoldenFile.RepositoryRoot(), "tests", "CDelta.Frontend.C.Tests", "Headers")], [], [manifest]), diagnostics);
         Assert.False(diagnostics.HasError, string.Join("\n", diagnostics.Items.Select(i => i.Code + " " + string.Join(",", i.Notes.Select(n => n.Text)))));

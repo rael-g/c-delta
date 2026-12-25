@@ -489,6 +489,8 @@ fm_status fm_rename(const char **name)
 
 void fm_rename_maybe(const char **name) { *name = *name == NULL ? "set" : NULL; }
 
+void fm_relabel(fm_label *label) { *label = (*label)[0] == 'a' ? "b" : "a"; }
+
 int32_t fm_renamer_drive(fm_renamer *renamer)
 {
     const char *name = "old";

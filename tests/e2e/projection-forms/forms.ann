@@ -109,3 +109,5 @@ fm_pass_desc.user ann.context(callback: record, callback: readback, index: 0, sc
 fm_palette.moods ann.sequence(count: mood_count)
 fm_palette.pairs ann.sequence(count: pair_count)
 fm_palette_fill.out ann.out
+fm_label ann.text
+fm_relabel.label ann.inout

@@ -337,6 +337,13 @@ static unsafe class Program
             return 115;
         }
 
+        CString label = "a";
+        Api.Relabel(ref label);
+        if (*label.Pointer != 98)
+        {
+            return 127;
+        }
+
         CString other = "x";
         Api.RenameMaybe(ref other);
         if (other.Pointer != null)
