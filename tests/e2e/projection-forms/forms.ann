@@ -1,0 +1,72 @@
+fm_status ann.status(type: fm_status, success: FM_OK)
+fm_tab ann.table(self: self)
+fm_tab.base ann.hidden
+fm_cb_seq.1 ann.sequence(count: 2)
+fm_cb_floats.1 ann.sequence(count: 2)
+fm_cb_pairs.1 ann.sequence(count: 2)
+fm_cb_pick.3 ann.out
+fm_cb_out.1 ann.out
+fm_cb_out.2 ann.out
+fm_cb_out.3 ann.out
+fm_cb_out.4 ann.out
+fm_cb_maybe.1 ann.out ann.optional
+fm_cb_typed.1 ann.typed
+fm_cb_typed.2 ann.typed
+fm_give_table.user ann.context(callback: fn, index: 0, scope: call)
+fm_pick.user ann.context(callback: fn, index: 0, scope: call)
+fm_give_bytes.user ann.context(callback: fn, index: 0, scope: call)
+fm_fill_floats.user ann.context(callback: fn, index: 0, scope: call)
+fm_give_pairs.user ann.context(callback: fn, index: 0, scope: call)
+fm_ask.user ann.context(callback: fn, index: 0, scope: call)
+fm_maybe.user ann.context(callback: fn, index: 0, scope: call)
+fm_typed.user ann.context(callback: fn, index: 0, scope: call)
+fm_once.user ann.context(callback: step, callback: done, index: 0, scope: once, last: done)
+fm_dev_open ann.owned(release: fm_dev_close)
+fm_dev_listen.user ann.context(callback: fn, index: 0, scope: owner)
+fm_watch.user ann.context(callback: fn, index: 0, scope: kept) ann.kept(release: fm_unwatch, key: slot)
+fm_host ann.table(self: self)
+fm_host.feed.user ann.context(callback: fn, index: 0, scope: call)
+fm_host.query.user ann.context(callback: fn, index: 0, scope: call)
+fm_host.later.user ann.context(callback: fn, index: 0, scope: once)
+fm_host.listen.user ann.context(callback: fn, index: 0, scope: owner)
+fm_store ann.table(self: self)
+fm_store.at ann.typed
+fm_store.peek ann.typed
+fm_sink ann.table(self: self)
+fm_sink.make.self ann.optional
+fm_sink.make.value ann.out
+fm_sink.split.self ann.optional
+fm_sink.split.low ann.out
+fm_sink.split.high ann.out ann.optional
+fm_sink.note.self ann.optional
+fm_sink.note.seen ann.out ann.optional
+fm_sink.count.self ann.optional
+fm_sink.tabs.first ann.out
+fm_sink.tabs.second ann.out ann.optional
+fm_sink.map.data ann.out ann.typed
+fm_sink.pair.pair ann.out
+fm_sink.look.data ann.out ann.typed ann.optional
+fm_alpha ann.table(self: self)
+fm_beta ann.table(self: self)
+fm_alpha.take ann.owned(release: drop)
+fm_beta.take ann.owned(release: drop)
+fm_pix_new ann.owned(release: fm_pix_free)
+fm_ring ann.table(self: self)
+fm_ring.open.out_key ann.out ann.borrowed(scope: owner, param: self)
+fm_ring.peek ann.borrowed(scope: static)
+fm_key_main ann.borrowed(scope: static)
+fm_key_pair.other ann.optional
+fm_key_get.out_key ann.out ann.borrowed(scope: static)
+fm_cb_key.1 ann.borrowed(scope: call)
+fm_cb_mint.1 ann.out ann.borrowed(scope: static)
+fm_keys.user ann.context(callback: fn, index: 0, scope: call)
+fm_mint.user ann.context(callback: fn, index: 0, scope: call)
+fm_count_keys.keys ann.sequence(count: count)
+fm_key_list ann.sequence(count: count) ann.borrowed(scope: static)
+fm_key_list.count ann.out
+fm_group.items ann.sequence(count: count)
+fm_cb_keys.1 ann.sequence(count: 2) ann.borrowed(scope: call)
+fm_keys_each.user ann.context(callback: fn, index: 0, scope: call)
+fm_keyset ann.table(self: self)
+fm_keyset.sum.keys ann.sequence(count: count)
+fm_lens ann.table(self: self)

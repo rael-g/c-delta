@@ -32,6 +32,8 @@ internal sealed partial class DotNetEmitter(ProjectionAnalysis analysis, Project
 
     protected override string TypedConstraint => " where T : unmanaged";
 
+    protected override string EmptiedResult(ParamShape item) => item.Table >= 0 || item.TypedTable ? "default!" : base.EmptiedResult(item);
+
     protected override string TypedTableConstraint => " where T : class";
 
     protected override string TypedTableMark => string.Empty;
@@ -81,8 +83,8 @@ internal sealed partial class DotNetEmitter(ProjectionAnalysis analysis, Project
         {
             foreach (ParamShape item in HeldCallbacks.Of(shape))
             {
-                ParamShape? holder = item.KeptRelease is null ? HeldCallbacks.OwnerOf(shape) : item.KeptRelease == owner.Release ? shape.Params[item.KeptKey] : null;
-                if (holder is { } held && (held.Role == ParamRole.Receiver ? shape.Receiver : held.Owner) is var index && index >= 0 && Analysis.Owners[index].Key == owner.Key)
+                ParamShape? holder = item.KeptRelease is null ? HeldCallbacks.OwnerOf(Analysis, shape) : item.KeptRelease == owner.Release ? shape.Params[item.KeptKey] : null;
+                if (holder is { } held && (held.Role == ParamRole.Receiver ? shape.Receiver : held.Owner) is var index && index >= 0 && Analysis.Owners[index] == owner)
                 {
                     return true;
                 }
@@ -104,7 +106,7 @@ internal sealed partial class DotNetEmitter(ProjectionAnalysis analysis, Project
             }
             else
             {
-                KeepForOwner(shape, HeldCallbacks.OwnerOf(shape)!.Value, handle, pre, onSuccess, onFailure);
+                KeepForOwner(shape, HeldCallbacks.OwnerOf(Analysis, shape)!.Value, handle, pre, onSuccess, onFailure);
             }
         }
 

@@ -38,8 +38,17 @@ internal partial class ProjectionEmitter
         return block;
     }
 
-    private static List<string> VisibleTypes(CallbackSignature signature) =>
-        [.. signature.Visible.Select(parameter => parameter[..parameter.LastIndexOf(' ')])];
+    private const string OutModifier = "out ";
+    private const string RefModifier = "ref ";
+
+    private static string Passed(string parameter) =>
+        parameter.StartsWith(OutModifier, StringComparison.Ordinal) ? RefModifier + parameter[OutModifier.Length..] : parameter;
+
+    private static List<string> PassedTypes(CallbackSignature signature) =>
+        [.. signature.Visible.Select(parameter => Passed(parameter)[..Passed(parameter).LastIndexOf(' ')])];
+
+    private static List<string> Outputs(CallbackSignature signature) =>
+        [.. signature.Visible.Where(parameter => parameter.StartsWith(OutModifier, StringComparison.Ordinal)).Select(parameter => parameter[(parameter.LastIndexOf(' ') + 1)..])];
 
     private void EmitHeldInterface(string name, CallbackSignature signature)
     {
@@ -56,7 +65,7 @@ internal partial class ProjectionEmitter
     private void EmitHeldEntry(string name, CallbackSignature signature)
     {
         List<string> raw = [.. signature.TrampolineParameters.Select(parameter => parameter[..parameter.LastIndexOf(' ')]), Raw(signature.Sig.Return)];
-        List<string> direct = ["void*", .. VisibleTypes(signature), signature.ReturnType];
+        List<string> direct = ["void*", .. PassedTypes(signature), signature.ReturnType];
         ProjectionTypeBlock block = Hidden("struct", name + EntrySuffix);
         block.Source.Add(Indent + Access + " unsafe struct " + name + EntrySuffix);
         block.Source.Add(Indent + "{");
@@ -92,9 +101,10 @@ internal partial class ProjectionEmitter
         lines.Add(member + "}");
         lines.Add(string.Empty);
         string parameters = string.Join(", ", [contract + " " + BridgeSelf, .. signature.Visible]);
-        string arguments = string.Join(", ", ["RawSelf(" + BridgeSelf + ")", .. signature.Names]);
+        string arguments = string.Join(", ", ["RawSelf(" + BridgeSelf + ")", .. signature.Names.Select(Passed)]);
         lines.Add(member + "public static " + signature.ReturnType + " " + InvokeName + "(" + parameters + ")");
         lines.Add(member + "{");
+        lines.AddRange(Outputs(signature).Select(output => body + output + " = default;"));
         lines.Add(body + (voidReturn ? string.Empty : "return ") + "RawTable(" + BridgeSelf + ")->" + DirectField + "(" + arguments + ");");
         lines.Add(member + "}");
         lines.Add(string.Empty);
@@ -117,10 +127,10 @@ internal partial class ProjectionEmitter
         lines.Add(member + "internal static " + Raw(signature.Sig.Return) + " " + InvokeField + "(" + string.Join(", ", signature.TrampolineParameters) + ")");
         lines.Add(member + "{");
         lines.Add(body + "ref T " + ThisLocal + " = ref Unsafe.AsRef<T>(" + ContextLocal + ");");
-        lines.Add(body + CallbackBody(item, signature.Sig.Return, ThisLocal + "." + InvokeName + "(" + string.Join(", ", signature.Invoked) + ")"));
+        lines.AddRange(CallbackLines(item, signature, ThisLocal + "." + InvokeName + "(" + string.Join(", ", signature.Invoked) + ")").Select(line => body + line));
         lines.Add(member + "}");
         lines.Add(string.Empty);
-        lines.Add(member + "internal static " + signature.ReturnType + " " + DirectField + "(" + string.Join(", ", ["void* " + StructParameter, .. signature.Visible]) + ")");
+        lines.Add(member + "internal static " + signature.ReturnType + " " + DirectField + "(" + string.Join(", ", ["void* " + StructParameter, .. signature.Visible.Select(Passed)]) + ")");
         lines.Add(member + "{");
         lines.Add(body + "ref T " + ThisLocal + " = ref Unsafe.AsRef<T>(" + StructParameter + ");");
         lines.Add(body + (voidReturn ? string.Empty : "return ") + ThisLocal + "." + InvokeName + "(" + string.Join(", ", signature.Names) + ");");

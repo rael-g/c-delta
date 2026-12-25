@@ -206,6 +206,8 @@ internal sealed partial class ZigEmitter
         string foldedStore = string.Empty;
         string returnedOut = string.Empty;
         string Argument(int index) => LocalPrefix + "a" + index.ToString(CultureInfo.InvariantCulture);
+        string Guard(ParamShape item, string argument, string store) => item.Optional ? "if (" + argument + " != null) " + store : store;
+        List<string> emptied = [.. shape.Outputs.Select(item => Guard(item, Argument(item.Index), Argument(item.Index) + ".* = std.mem.zeroes(@TypeOf(" + Argument(item.Index) + ".*));"))];
         foreach (ParamShape item in shape.Params)
         {
             string argument = Argument(item.Index);
@@ -234,14 +236,27 @@ internal sealed partial class ZigEmitter
                     }
                     else if (item.Index == folded)
                     {
-                        foldedStore = argument + ".* = " + Outgoing(item, pointee, "cd_value") + ";";
+                        foldedStore = Guard(item, argument, argument + ".* = " + Outgoing(item, pointee, "cd_value") + ";");
                     }
                     else if (item.Owner >= 0)
                     {
                         string owned = argument + "_owned";
                         prelude.Add("var " + owned + ": " + OwnerName(item.Owner) + " = undefined;");
                         arguments.Add("&" + owned);
-                        stores.Add(argument + ".* = " + owned + "." + HandleName + ";");
+                        stores.Add(Guard(item, argument, argument + ".* = " + owned + "." + HandleName + ";"));
+                    }
+                    else if (item.Table >= 0)
+                    {
+                        string outgoing = argument + "_table";
+                        prelude.Add("var " + outgoing + ": " + ZigNames.Of(_analysis.Tables[item.Table].Name) + " = undefined;");
+                        arguments.Add("&" + outgoing);
+                        stores.Add(Guard(item, argument, argument + ".* = " + Outgoing(item, pointee, outgoing) + ";"));
+                    }
+                    else if (item.Optional)
+                    {
+                        string absent = argument + "_absent";
+                        prelude.Add("var " + absent + " = std.mem.zeroes(@TypeOf(" + argument + ".*));");
+                        arguments.Add("@ptrCast(if (" + argument + " == null) &" + absent + " else " + argument + ")");
                     }
                     else
                     {
@@ -250,7 +265,7 @@ internal sealed partial class ZigEmitter
 
                     break;
                 case ParamRole.ReturnCount:
-                    stores.Add(argument + ".* = @intCast(cd_value.len);");
+                    stores.Add(Guard(item, argument, argument + ".* = @intCast(cd_value.len);"));
                     break;
                 case ParamRole.Table:
                     TableShape held = _analysis.Tables[item.Table];
@@ -268,9 +283,21 @@ internal sealed partial class ZigEmitter
         }
 
         string call = self + "." + ZigNames.Of(ZigNames.Bare(slot.Method)) + "(" + string.Join(", ", arguments) + ")";
-        var body = new List<string>(prelude);
         TypeId returned = sig.Return;
         bool voidReturn = Node(returned).Kind is TypeKind.Void or TypeKind.NoReturn;
+        var body = new List<string>();
+        if (shape.OptionalReceiver is { } receiver)
+        {
+            string fallback = voidReturn ? "return;"
+                : shape.Return == ReturnRole.Status ? "return " + Number(_analysis.StatusTypes[shape.Status].FirstError(shape.StatusNonNegative)) + ";"
+                : "return std.mem.zeroes(" + Raw(returned) + ");";
+            body.Add("if (" + Argument(receiver.Index) + " == null) {");
+            body.AddRange(emptied.Select(line => Indent + line));
+            body.Add(Indent + fallback);
+            body.Add("}");
+        }
+
+        body.AddRange(prelude);
         if (shape.Return == ReturnRole.Status)
         {
             StatusType status = _analysis.StatusTypes[shape.Status];
@@ -291,12 +318,17 @@ internal sealed partial class ZigEmitter
                 : Number(shape.Successes.Count > 0 ? shape.Successes[0] : 0)) + ";");
             body.AddRange(success.Select(line => Indent + line));
             body.Add("} else |cd_error| {");
+            body.AddRange(emptied.Select(line => Indent + line));
             body.Add(Indent + "return " + CodeOf(status, Raw(returned)) + "(cd_error);");
             body.Add("}");
         }
         else if (returnedOut.Length > 0)
         {
-            body.Add(returnedOut + ".* = @ptrCast(" + call + ");");
+            ParamShape typed = shape.Params.First(item => Argument(item.Index) == returnedOut);
+            string store = returnedOut + ".* = @ptrCast(" + call + ");";
+            body.AddRange(typed.Optional
+                ? ["const cd_given = " + call + ";", "if (" + returnedOut + " != null) " + returnedOut + ".* = @ptrCast(cd_given);"]
+                : [store]);
             body.AddRange(stores);
         }
         else if (voidReturn)
@@ -335,8 +367,8 @@ internal sealed partial class ZigEmitter
         {
             string owner = OwnerName(item.Owner);
             return item.Optional
-                ? "if (" + argument + ") |cd_h| " + owner + "{ ." + HandleName + " = cd_h" + UnheldSource(item.Owner) + " } else null"
-                : ".{ ." + HandleName + " = " + argument + ".?" + UnheldSource(item.Owner) + " }";
+                ? "if (" + argument + ") |cd_h| " + owner + "{ ." + HandleName + " = " + Unconst(item.Owner, item.Type, "cd_h") + UnheldSource(item.Owner) + " } else null"
+                : ".{ ." + HandleName + " = " + Unconst(item.Owner, item.Type, argument + ".?") + UnheldSource(item.Owner) + " }";
         }
 
         if (item.Bool)

@@ -1,0 +1,123 @@
+#pragma once
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+typedef enum fm_status { FM_OK = 0, FM_BAD = 1 } fm_status;
+typedef enum fm_mood { FM_MOOD_CALM, FM_MOOD_WILD } fm_mood;
+typedef struct fm_pair { int32_t left; int32_t right; } fm_pair;
+typedef struct fm_tab { int32_t base; int32_t (*value)(struct fm_tab *self, int32_t add); } fm_tab;
+
+typedef void (*fm_cb_table)(void *user, fm_tab *tab);
+typedef void (*fm_cb_pick)(void *user, fm_tab *first, fm_tab *second, fm_tab **picked);
+typedef void (*fm_cb_seq)(void *user, const void *bytes, size_t size);
+typedef void (*fm_cb_floats)(void *user, float *samples, uint32_t count);
+typedef void (*fm_cb_pairs)(void *user, const fm_pair *pairs, int32_t count);
+typedef fm_status (*fm_cb_out)(void *user, bool *runs, int32_t *total, fm_mood *mood, fm_pair *pair);
+typedef void (*fm_cb_maybe)(void *user, int32_t *value);
+typedef void (*fm_cb_typed)(void *user, void *value, const void *input);
+
+void fm_give_table(fm_cb_table fn, void *user);
+int32_t fm_pick(fm_cb_pick fn, void *user);
+void fm_give_bytes(fm_cb_seq fn, void *user);
+int32_t fm_fill_floats(fm_cb_floats fn, void *user);
+void fm_give_pairs(fm_cb_pairs fn, void *user);
+int32_t fm_ask(fm_cb_out fn, void *user);
+int32_t fm_maybe(fm_cb_maybe fn, void *user);
+int32_t fm_typed(fm_cb_typed fn, void *user);
+int32_t fm_pair_sum(const fm_pair *pair);
+
+void fm_once(fm_cb_seq step, fm_cb_floats done, void *user);
+
+typedef struct fm_dev fm_dev;
+fm_dev *fm_dev_open(void);
+void fm_dev_close(fm_dev *dev);
+void fm_dev_listen(fm_dev *dev, fm_cb_seq fn, void *user);
+void fm_dev_emit(fm_dev *dev);
+
+void fm_watch(int32_t slot, fm_cb_out fn, void *user);
+void fm_unwatch(int32_t slot);
+int32_t fm_poke(int32_t slot);
+
+typedef struct fm_host {
+    void (*feed)(struct fm_host *self, fm_cb_seq fn, void *user);
+    fm_status (*query)(struct fm_host *self, fm_cb_out fn, void *user);
+    void (*later)(struct fm_host *self, fm_cb_seq fn, void *user);
+    void (*listen)(struct fm_host *self, fm_cb_table fn, void *user);
+    void (*fire)(struct fm_host *self);
+} fm_host;
+fm_host *fm_host_new(void);
+
+typedef struct fm_store {
+    void *(*at)(struct fm_store *self, int32_t index);
+    const void *(*peek)(struct fm_store *self, int32_t index);
+} fm_store;
+fm_store *fm_store_new(void);
+int32_t fm_store_drive(fm_store *store);
+
+typedef struct fm_sink {
+    fm_status (*make)(struct fm_sink *self, int32_t seed, int32_t *value);
+    fm_status (*split)(struct fm_sink *self, int32_t seed, int32_t *low, int32_t *high);
+    void (*note)(struct fm_sink *self, int32_t *seen);
+    int32_t (*count)(struct fm_sink *self);
+    fm_status (*tabs)(struct fm_sink *self, int32_t seed, fm_tab **first, fm_tab **second);
+    fm_status (*map)(struct fm_sink *self, int32_t seed, void **data);
+    fm_status (*pair)(struct fm_sink *self, int32_t seed, fm_pair *pair);
+    void (*look)(struct fm_sink *self, void **data);
+} fm_sink;
+int32_t fm_sink_drive(fm_sink *sink);
+int32_t fm_sink_throws(fm_sink *sink);
+int32_t fm_sink_thrown(void);
+
+typedef struct fm_pix { int32_t w; int32_t h; } fm_pix;
+typedef struct fm_alpha {
+    fm_pix *(*take)(struct fm_alpha *self);
+    void (*drop)(struct fm_alpha *self, fm_pix *pix);
+} fm_alpha;
+typedef struct fm_beta {
+    fm_pix *(*take)(struct fm_beta *self);
+    fm_status (*drop)(struct fm_beta *self, fm_pix *pix);
+} fm_beta;
+fm_alpha *fm_alpha_new(void);
+fm_beta *fm_beta_new(void);
+fm_pix *fm_pix_new(void);
+void fm_pix_free(fm_pix *pix);
+int32_t fm_pix_width(const fm_pix *pix);
+int32_t fm_dropped(void);
+int32_t fm_alpha_drive(fm_alpha *alpha);
+int32_t fm_beta_drive(fm_beta *beta);
+
+typedef struct fm_key fm_key;
+typedef struct fm_ring {
+    fm_status (*open)(struct fm_ring *self, fm_key **out_key);
+    bool (*done)(struct fm_ring *self, fm_key *key);
+    const fm_key *(*peek)(struct fm_ring *self);
+} fm_ring;
+typedef struct fm_entry { fm_key *key; int32_t rank; } fm_entry;
+typedef void (*fm_cb_key)(void *user, fm_key *key);
+typedef fm_status (*fm_cb_mint)(void *user, fm_key **out_key);
+fm_key *fm_key_main(void);
+int32_t fm_key_id(const fm_key *key);
+int32_t fm_key_pair(fm_key *key, const fm_key *other);
+void fm_key_get(fm_key **out_key);
+void fm_keys(fm_cb_key fn, void *user);
+int32_t fm_mint(fm_cb_mint fn, void *user);
+fm_entry fm_entry_of(fm_key *key);
+fm_ring *fm_ring_new(void);
+int32_t fm_ring_drive(fm_ring *ring);
+
+typedef struct fm_group { fm_key *const *items; int32_t count; } fm_group;
+typedef struct fm_keyset {
+    int32_t (*sum)(struct fm_keyset *self, fm_key *const *keys, int32_t count);
+} fm_keyset;
+typedef void (*fm_cb_keys)(void *user, fm_key *const *keys, int32_t count);
+int32_t fm_count_keys(fm_key *const *keys, int32_t count);
+fm_key *const *fm_key_list(int32_t *count);
+int32_t fm_group_sum(const fm_group *group);
+void fm_keys_each(fm_cb_keys fn, void *user);
+int32_t fm_keyset_drive(fm_keyset *set);
+
+typedef struct fm_lens {
+    int32_t (*read)(struct fm_lens *self, const fm_pair *pair);
+} fm_lens;
+int32_t fm_lens_drive(fm_lens *reader);

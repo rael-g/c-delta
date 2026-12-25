@@ -1,0 +1,479 @@
+using System;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using Forms;
+
+sealed unsafe class Shelf : StoreBase
+{
+    public readonly int* Cells = (int*)NativeMemory.AllocZeroed(2 * sizeof(int));
+
+    public override ref byte At(int index) => ref *(byte*)(Cells + index);
+
+    public override ref byte Peek(int index) => ref *(byte*)(Cells + index);
+}
+
+sealed class Fixed(int start) : TabBase
+{
+    public override int Value(int add) => start + add;
+}
+
+sealed unsafe class Sinks : SinkBase
+{
+    public int Calls;
+    private readonly int* _cell = (int*)NativeMemory.AllocZeroed(sizeof(int));
+    private readonly Fixed _first = new(40);
+    private readonly Fixed _second = new(70);
+
+    private static void Check(int seed)
+    {
+        if (seed == -2)
+        {
+            throw new InvalidOperationException("thrown");
+        }
+
+        if (seed < 0)
+        {
+            throw new StatusException(StatusError.Bad);
+        }
+    }
+
+    public override int Make(int seed)
+    {
+        Check(seed);
+        return seed * 2;
+    }
+
+    public override void Split(int seed, out int low, out int high)
+    {
+        low = seed;
+        high = seed + 1;
+        Check(seed);
+    }
+
+    public override void Note(out int seen)
+    {
+        Calls++;
+        seen = 1;
+    }
+
+    public override int Count() => Calls + 6;
+
+    public override void Tabs(int seed, out ITab first, out ITab second)
+    {
+        first = _first;
+        second = _second;
+        Check(seed);
+    }
+
+    public override void Map(int seed, out byte* data)
+    {
+        *_cell = seed;
+        data = (byte*)_cell;
+        Check(seed);
+    }
+
+    public override void Look(out byte* data)
+    {
+        *_cell = 4;
+        data = (byte*)_cell;
+    }
+
+    public override Pair Pair(int seed)
+    {
+        Check(seed);
+        return new Pair { Left = seed, Right = seed + 1 };
+    }
+}
+
+sealed unsafe class MyAlpha : AlphaBase
+{
+    public readonly Raw.fm_pix* Pix = (Raw.fm_pix*)NativeMemory.AllocZeroed((nuint)sizeof(Raw.fm_pix));
+    public int Drops;
+
+    public override AlphaPix Take() => new() { Handle = Pix };
+
+    public override void Drop(AlphaPix pix) => Drops += pix.Handle == Pix ? 1 : 100;
+}
+
+sealed unsafe class MyBeta : BetaBase
+{
+    public readonly Raw.fm_pix* Pix = (Raw.fm_pix*)NativeMemory.AllocZeroed((nuint)sizeof(Raw.fm_pix));
+    public int Drops;
+
+    public override BetaPix Take() => new() { Handle = Pix };
+
+    public override void Drop(BetaPix pix) => Drops += pix.Handle == Pix ? 1 : 100;
+}
+
+sealed class KeyProbe
+{
+    public int Seen;
+    public Key Held;
+
+    public void Invoke(Key key) => Seen = key.KeyId();
+
+    public Status Invoke(out Key outKey)
+    {
+        outKey = Held;
+        return Status.Ok;
+    }
+}
+
+sealed unsafe class MyRing : RingBase
+{
+    public Raw.fm_key* Held;
+
+    public override Key Open() => new() { Handle = Held };
+
+    public override bool Done(Key key) => key.Handle == Held;
+
+    public override Key Peek() => new() { Handle = Held };
+}
+
+sealed class MyKeys : KeysetBase
+{
+    public override int Sum(ReadOnlySpan<Key> keys) => keys.Length * 100 + keys[0].KeyId() * 10 + keys[1].KeyId();
+}
+
+sealed class MyLens : LensBase
+{
+    public override int Read(in Pair pair) => pair.Left * 10 + pair.Right;
+}
+
+static unsafe class Program
+{
+    private const int Success = 42;
+
+    static int Main()
+    {
+        int failed = Tables();
+        if (failed == 0)
+        {
+            failed = Views();
+        }
+
+        if (failed == 0)
+        {
+            failed = Scopes();
+        }
+
+        if (failed == 0)
+        {
+            failed = Slots();
+        }
+
+        if (failed == 0)
+        {
+            failed = Typed();
+        }
+
+        if (failed == 0)
+        {
+            failed = Implemented();
+        }
+
+        if (failed == 0)
+        {
+            failed = Owners();
+        }
+
+        if (failed == 0)
+        {
+            failed = Handles();
+        }
+
+        if (failed == 0)
+        {
+            failed = Sequences();
+        }
+
+        if (failed == 0)
+        {
+            failed = ConstStructs();
+        }
+
+        return failed == 0 ? Success : failed;
+    }
+
+    static int Tables()
+    {
+        int seen = 0;
+        Api.GiveTable(tab => seen = tab.Value(2));
+        if (seen != 42)
+        {
+            return 1;
+        }
+
+        int picked = Api.Pick((ITab first, ITab second, out ITab chosen) => chosen = second);
+        return picked == 71 ? 0 : 2;
+    }
+
+    static int Views()
+    {
+        int calls = 0;
+        int total = 0;
+        Api.GiveBytes(bytes =>
+        {
+            calls++;
+            total += bytes.Length + (bytes.Length > 0 ? bytes[0] : 0);
+        });
+        if (calls != 2 || total != 100)
+        {
+            return 10;
+        }
+
+        int filled = Api.FillFloats(samples =>
+        {
+            for (int i = 0; i < samples.Length; i++)
+            {
+                samples[i] *= 2.0f;
+            }
+        });
+        if (filled != 12)
+        {
+            return 11;
+        }
+
+        int pairs = 0;
+        Api.GivePairs(items =>
+        {
+            foreach (Pair item in items)
+            {
+                pairs += item.Left * item.Right;
+            }
+        });
+        if (pairs != 14)
+        {
+            return 12;
+        }
+
+        if (Api.Ask(Answer) != 1213)
+        {
+            return 13;
+        }
+
+        int writes = 0;
+        int kept = Api.Maybe((out int value) =>
+        {
+            writes++;
+            value = 8;
+        });
+        if (kept != 8 || writes != 2)
+        {
+            return 14;
+        }
+
+        int typed = Api.Typed((ref byte value, in byte input) => Unsafe.As<byte, int>(ref value) += Unsafe.As<byte, int>(ref Unsafe.AsRef(in input)));
+        if (typed != 7)
+        {
+            return 15;
+        }
+
+        Pair both = new Pair { Left = 2, Right = 5 };
+        return Api.PairSum(in both) == 7 ? 0 : 16;
+    }
+
+    static Status Answer(out bool runs, out int total, out Mood mood, out Pair pair)
+    {
+        runs = true;
+        total = 2;
+        mood = Mood.Wild;
+        pair = new Pair { Left = 1, Right = 3 };
+        return Status.Ok;
+    }
+
+    static int Scopes()
+    {
+        int steps = 0;
+        int done = 0;
+        Api.Once(bytes => steps += bytes.Length, samples => done += (int)samples[1]);
+        if (steps != 3 || done != 5)
+        {
+            return 20;
+        }
+
+        int heard = 0;
+        using (Dev dev = Api.DevOpen())
+        {
+            dev.DevListen(bytes =>
+            {
+                foreach (byte one in bytes)
+                {
+                    heard += one;
+                }
+            });
+            GC.Collect();
+            dev.DevEmit();
+        }
+
+        if (heard != 'x' + 'y' + 'z')
+        {
+            return 21;
+        }
+
+        Api.Watch(1, Answer);
+        GC.Collect();
+        int poked = Api.Poke(1);
+        Api.Unwatch(1);
+        return poked == 1213 && Api.Poke(1) == -2 ? 0 : 22;
+    }
+
+    static int Slots()
+    {
+        IHost host = Api.HostNew();
+        int fed = 0;
+        host.Feed(bytes => fed += bytes.Length);
+        if (fed != 3)
+        {
+            return 30;
+        }
+
+        host.Query(Answer);
+        int later = 0;
+        host.Later(bytes => later += bytes[0] + bytes[1]);
+        return later == 'd' + 'e' ? 0 : 32;
+    }
+
+    static int Typed()
+    {
+        using var shelf = new Shelf();
+        shelf.Cells[0] = 3;
+        shelf.Cells[1] = 4;
+        if (Api.StoreDrive(shelf) != 1043 || shelf.Cells[1] != 104)
+        {
+            return 40;
+        }
+
+        IStore native = Api.StoreNew();
+        Unsafe.As<byte, int>(ref native.At(0)) += 8;
+        return Unsafe.As<byte, int>(ref native.Peek(0)) == 9 ? 0 : 41;
+    }
+
+    static int Implemented()
+    {
+        using var sinks = new Sinks();
+        int failed = Api.SinkDrive(sinks);
+        if (failed != 0 || sinks.Calls != 2)
+        {
+            return failed != 0 ? failed : 50;
+        }
+
+        try
+        {
+            Api.SinkThrows(sinks);
+            return 51;
+        }
+        catch (InvalidOperationException exception) when (exception.Message == "thrown")
+        {
+        }
+
+        return Api.SinkThrown() == 1 ? 0 : 52;
+    }
+
+    static int Owners()
+    {
+        IAlpha alpha = Api.AlphaNew();
+        IBeta beta = Api.BetaNew();
+        AlphaPix first = alpha.Take();
+        BetaPix second = beta.Take();
+        Pix third = Api.PixNew();
+        if (first.Handle->w != 10 || second.Handle->w != 20 || third.PixWidth() != 30)
+        {
+            return 60;
+        }
+
+        first.Dispose();
+        second.Close();
+        third.Dispose();
+        if (Api.Dropped() != 111 || first.Handle != null || second.Handle != null || third.Handle != null)
+        {
+            return 62;
+        }
+
+        using var mine = new MyAlpha();
+        using var other = new MyBeta();
+        mine.Pix->w = 7;
+        other.Pix->w = 7;
+        if (Api.AlphaDrive(mine) != 7 || mine.Drops != 1)
+        {
+            return 63;
+        }
+
+        return Api.BetaDrive(other) == 7 && other.Drops == 1 ? 0 : 64;
+    }
+
+    static int Handles()
+    {
+        Key main = Api.KeyMain();
+        Api.KeyGet(out Key other);
+        if (main.KeyId() != 5 || other.KeyId() != 6 || main.KeyPair(other) != 56 || main.KeyPair(null) != 50)
+        {
+            return 70;
+        }
+
+        var probe = new KeyProbe { Held = other };
+        Api.Keys(probe.Invoke);
+        if (probe.Seen != 6 || Api.Mint(probe.Invoke) != 6)
+        {
+            return 71;
+        }
+
+        if (main.EntryOf().Key.Handle != main.Handle)
+        {
+            return 72;
+        }
+
+        IRing ring = Api.RingNew();
+        Key opened = ring.Open();
+        if (!ring.Done(opened) || ring.Peek().KeyId() != 6)
+        {
+            return 73;
+        }
+
+        using var mine = new MyRing { Held = main.Handle };
+        return Api.RingDrive(mine) == 55 ? 0 : 74;
+    }
+
+    static int Sequences()
+    {
+        Span<Key> keys = stackalloc Key[2];
+        keys[0] = Api.KeyMain();
+        Api.KeyGet(out keys[1]);
+        if (Api.CountKeys(keys) != 56)
+        {
+            return 80;
+        }
+
+        ReadOnlySpan<Key> list = Api.KeyList();
+        if (list.Length != 2 || list[1].KeyId() != 6)
+        {
+            return 81;
+        }
+
+        Group group = default;
+        fixed (Key* pinned = keys)
+        {
+            group = group.WithItems(new ReadOnlySpan<Key>(pinned, 2));
+            if (Api.GroupSum(group) != 56 || group.Items()[0].KeyId() != 5)
+            {
+                return 82;
+            }
+        }
+
+        int seen = 0;
+        Api.KeysEach(each => seen = each.Length * 100 + each[0].KeyId() * 10 + each[1].KeyId());
+        if (seen != 256)
+        {
+            return 83;
+        }
+
+        using var mine = new MyKeys();
+        return Api.KeysetDrive(mine) == 256 ? 0 : 84;
+    }
+
+    static int ConstStructs()
+    {
+        using var lens = new MyLens();
+        return Api.LensDrive(lens) == 34 ? 0 : 90;
+    }
+}

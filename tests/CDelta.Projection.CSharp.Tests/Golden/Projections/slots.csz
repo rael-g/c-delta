@@ -310,6 +310,7 @@ namespace Slots
             Result<Gadget, StatusError> cdResult = cdThis.Probe();
             if (cdResult.IsError)
             {
+                *made = default;
                 return (Imports.C.probe_status)(long)cdResult.Error;
             }
 

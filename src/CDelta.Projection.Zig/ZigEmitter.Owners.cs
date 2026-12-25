@@ -9,7 +9,7 @@ internal sealed partial class ZigEmitter
 
     private string _source = string.Empty;
 
-    private string OwnerName(int owner) => ZigNames.Of(_analysis.TypeName(_analysis.Owners[owner].Key));
+    private string OwnerName(int owner) => ZigNames.Of(_analysis.OwnerName(owner));
 
     private string SourceField(int owner) => _analysis.Owners[owner].SlotTable.Length > 0 ? ", ." + SourceName + " = " + _source : string.Empty;
 
@@ -25,10 +25,15 @@ internal sealed partial class ZigEmitter
         bool slotted = owner.SlotTable.Length > 0;
         TableShape? source = slotted ? _analysis.Tables[_analysis.TableOf(owner.SlotTable)] : null;
         SlotShape? ending = source?.Slots.First(slot => slot.Field == owner.Release);
-        FunctionShape release = ending?.Shape ?? ShapeOf(owner.Release);
-        bool closes = release.Return == ReturnRole.Status && (slotted || !_raw.OmittedFunctions.Contains(owner.Release));
+        FunctionShape? release = owner.IsHandle ? null : ending?.Shape ?? ShapeOf(owner.Release);
+        bool closes = release is { Return: ReturnRole.Status } && (slotted || !_raw.OmittedFunctions.Contains(owner.Release));
         var members = new List<(string Key, List<string> Lines)>();
-        var reserved = new HashSet<string>(StringComparer.Ordinal) { HandleName, DeinitName };
+        var reserved = new HashSet<string>(StringComparer.Ordinal) { HandleName };
+        if (release is not null)
+        {
+            reserved.Add(DeinitName);
+        }
+
         if (slotted)
         {
             reserved.Add(SourceName);
@@ -59,20 +64,9 @@ internal sealed partial class ZigEmitter
         }
 
         string handleType = RawPrefix + _raw.TypeName(owner.Key);
-        string releaseCall = ending is null
-            ? RawPrefix + ZigNames.Of(owner.Release) + "(" + SelfName + "." + HandleName + ReleaseArguments(release) + ")"
-            : SelfName + "." + SourceName + "." + ZigNames.Of(ZigNames.Bare(ending.Method)) + "(" + SelfName + ".*)";
-
-        if (closes)
+        if (release is { } ended)
         {
-            members.Add((owner.Release, ending is null ? CloseMember(name, release, releaseCall) : SlotCloseMember(name, release, releaseCall)));
-            members.Add((owner.Release + " ", Function("pub fn " + DeinitName + "(" + SelfName + ": *" + name + ") void", [SelfName + "." + CloseName + "() catch {};"])));
-        }
-        else
-        {
-            bool returns = Node(release.RawReturn).Kind is not (TypeKind.Void or TypeKind.NoReturn);
-            string ended = (returns ? "_ = " : string.Empty) + releaseCall + ";";
-            members.Add((owner.Release, Function("pub fn " + DeinitName + "(" + SelfName + ": *" + name + ") void", [ended, SelfName + ".* = undefined;"])));
+            AddRelease(members, owner, ending, ended, closes, name);
         }
 
         foreach ((FunctionShape shape, string method, EnumerateMode mode) in receivers)
@@ -98,6 +92,24 @@ internal sealed partial class ZigEmitter
 
         type.Add("};");
         _types.Add((name, Block(type, 0)));
+    }
+
+    private void AddRelease(List<(string Key, List<string> Lines)> members, OwnerInfo owner, SlotShape? ending, FunctionShape release, bool closes, string name)
+    {
+        string releaseCall = ending is null
+            ? RawPrefix + ZigNames.Of(owner.Release) + "(" + SelfName + "." + HandleName + ReleaseArguments(release) + ")"
+            : SelfName + "." + SourceName + "." + ZigNames.Of(ZigNames.Bare(ending.Method)) + "(" + SelfName + ".*)";
+
+        if (closes)
+        {
+            members.Add((owner.Release, ending is null ? CloseMember(name, release, releaseCall) : SlotCloseMember(name, release, releaseCall)));
+            members.Add((owner.Release + " ", Function("pub fn " + DeinitName + "(" + SelfName + ": *" + name + ") void", [SelfName + "." + CloseName + "() catch {};"])));
+            return;
+        }
+
+        bool returns = Node(release.RawReturn).Kind is not (TypeKind.Void or TypeKind.NoReturn);
+        string ended = (returns ? "_ = " : string.Empty) + releaseCall + ";";
+        members.Add((owner.Release, Function("pub fn " + DeinitName + "(" + SelfName + ": *" + name + ") void", [ended, SelfName + ".* = undefined;"])));
     }
 
     private List<string> SlotCloseMember(string name, FunctionShape release, string releaseCall) => Function(

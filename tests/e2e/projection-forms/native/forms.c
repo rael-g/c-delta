@@ -1,0 +1,398 @@
+#include "forms.h"
+
+static int32_t tab_value(fm_tab *self, int32_t add) { return self->base + add; }
+
+static fm_tab first_tab = {40, tab_value};
+static fm_tab second_tab = {70, tab_value};
+
+void fm_give_table(fm_cb_table fn, void *user) { fn(user, &first_tab); }
+
+int32_t fm_pick(fm_cb_pick fn, void *user)
+{
+    fm_tab *picked = NULL;
+    fn(user, &first_tab, &second_tab, &picked);
+    return picked == NULL ? -1 : picked->value(picked, 1);
+}
+
+void fm_give_bytes(fm_cb_seq fn, void *user)
+{
+    fn(user, "abc", 3);
+    fn(user, NULL, 0);
+}
+
+int32_t fm_fill_floats(fm_cb_floats fn, void *user)
+{
+    float samples[3] = {1.0f, 2.0f, 3.0f};
+    fn(user, samples, 3);
+    return (int32_t)(samples[0] + samples[1] + samples[2]);
+}
+
+void fm_give_pairs(fm_cb_pairs fn, void *user)
+{
+    fm_pair pairs[2] = {{1, 2}, {3, 4}};
+    fn(user, pairs, 2);
+}
+
+int32_t fm_ask(fm_cb_out fn, void *user)
+{
+    bool runs = false;
+    int32_t total = 0;
+    fm_mood mood = FM_MOOD_CALM;
+    fm_pair pair = {0, 0};
+    if (fn(user, &runs, &total, &mood, &pair) != FM_OK) {
+        return -1;
+    }
+    return (runs ? 1000 : 0) + total * 100 + (int32_t)mood * 10 + pair.right;
+}
+
+int32_t fm_maybe(fm_cb_maybe fn, void *user)
+{
+    int32_t value = 5;
+    fn(user, &value);
+    fn(user, NULL);
+    return value;
+}
+
+int32_t fm_typed(fm_cb_typed fn, void *user)
+{
+    int32_t value = 3;
+    const int32_t input = 4;
+    fn(user, &value, &input);
+    return value;
+}
+
+int32_t fm_pair_sum(const fm_pair *pair) { return pair->left + pair->right; }
+
+void fm_once(fm_cb_seq step, fm_cb_floats done, void *user)
+{
+    float samples[2] = {4.0f, 5.0f};
+    step(user, "ab", 2);
+    step(user, "c", 1);
+    done(user, samples, 2);
+}
+
+struct fm_dev {
+    fm_cb_seq listener;
+    void *user;
+};
+
+static fm_dev only_dev;
+
+fm_dev *fm_dev_open(void) { return &only_dev; }
+
+void fm_dev_close(fm_dev *dev) { dev->listener = NULL; }
+
+void fm_dev_listen(fm_dev *dev, fm_cb_seq fn, void *user)
+{
+    dev->listener = fn;
+    dev->user = user;
+}
+
+void fm_dev_emit(fm_dev *dev) { dev->listener(dev->user, "xyz", 3); }
+
+#define WATCHES 4
+
+static fm_cb_out watchers[WATCHES];
+static void *watcher_users[WATCHES];
+
+void fm_watch(int32_t slot, fm_cb_out fn, void *user)
+{
+    watchers[slot] = fn;
+    watcher_users[slot] = user;
+}
+
+void fm_unwatch(int32_t slot) { watchers[slot] = NULL; }
+
+int32_t fm_poke(int32_t slot) { return watchers[slot] == NULL ? -2 : fm_ask(watchers[slot], watcher_users[slot]); }
+
+static fm_cb_table host_listener;
+static void *host_user;
+
+static void host_feed(fm_host *self, fm_cb_seq fn, void *user)
+{
+    (void)self;
+    fm_give_bytes(fn, user);
+}
+
+static fm_status host_query(fm_host *self, fm_cb_out fn, void *user)
+{
+    (void)self;
+    return fm_ask(fn, user) == 1213 ? FM_OK : FM_BAD;
+}
+
+static void host_later(fm_host *self, fm_cb_seq fn, void *user)
+{
+    (void)self;
+    fn(user, "de", 2);
+}
+
+static void host_listen(fm_host *self, fm_cb_table fn, void *user)
+{
+    (void)self;
+    host_listener = fn;
+    host_user = user;
+}
+
+static void host_fire(fm_host *self)
+{
+    (void)self;
+    host_listener(host_user, &second_tab);
+}
+
+static fm_host host = {host_feed, host_query, host_later, host_listen, host_fire};
+
+fm_host *fm_host_new(void) { return &host; }
+
+static int32_t cells[2] = {1, 2};
+
+static void *store_at(fm_store *self, int32_t index)
+{
+    (void)self;
+    return &cells[index];
+}
+
+static const void *store_peek(fm_store *self, int32_t index)
+{
+    (void)self;
+    return &cells[index];
+}
+
+static fm_store store_table = {store_at, store_peek};
+
+fm_store *fm_store_new(void) { return &store_table; }
+
+int32_t fm_store_drive(fm_store *store)
+{
+    int32_t *cell = store->at(store, 1);
+    *cell += 100;
+    return *(const int32_t *)store->peek(store, 1) * 10 + *(const int32_t *)store->peek(store, 0);
+}
+
+#define CHECK(condition) \
+    do { \
+        if (!(condition)) { \
+            return __LINE__; \
+        } \
+    } while (0)
+
+int32_t fm_sink_drive(fm_sink *sink)
+{
+    int32_t value = 99;
+    CHECK(sink->make(sink, 5, &value) == FM_OK && value == 10);
+    value = 99;
+    CHECK(sink->make(sink, -1, &value) == FM_BAD && value == 0);
+    value = 99;
+    CHECK(sink->make(NULL, 5, &value) == FM_BAD && value == 0);
+
+    int32_t low = 99;
+    int32_t high = 99;
+    CHECK(sink->split(sink, 7, &low, &high) == FM_OK && low == 7 && high == 8);
+    low = 99;
+    CHECK(sink->split(sink, 9, &low, NULL) == FM_OK && low == 9);
+    low = 99;
+    high = 99;
+    CHECK(sink->split(sink, -1, &low, &high) == FM_BAD && low == 0 && high == 0);
+    low = 99;
+    CHECK(sink->split(sink, -1, &low, NULL) == FM_BAD && low == 0);
+    low = 99;
+    high = 99;
+    CHECK(sink->split(NULL, 7, &low, &high) == FM_BAD && low == 0 && high == 0);
+
+    int32_t seen = 99;
+    sink->note(sink, &seen);
+    CHECK(seen == 1);
+    sink->note(sink, NULL);
+    seen = 99;
+    sink->note(NULL, &seen);
+    CHECK(seen == 0);
+    sink->note(NULL, NULL);
+
+    CHECK(sink->count(sink) == 8);
+    CHECK(sink->count(NULL) == 0);
+
+    fm_tab *first = NULL;
+    fm_tab *second = NULL;
+    CHECK(sink->tabs(sink, 1, &first, &second) == FM_OK);
+    CHECK(first->value(first, 1) == 41 && second->value(second, 1) == 71);
+    first = NULL;
+    CHECK(sink->tabs(sink, 1, &first, NULL) == FM_OK && first->value(first, 2) == 42);
+    CHECK(sink->tabs(sink, -1, &first, &second) == FM_BAD && first == NULL && second == NULL);
+
+    void *data = NULL;
+    CHECK(sink->map(sink, 4, &data) == FM_OK && *(int32_t *)data == 4);
+    CHECK(sink->map(sink, -1, &data) == FM_BAD && data == NULL);
+
+    fm_pair pair = {9, 9};
+    CHECK(sink->pair(sink, 2, &pair) == FM_OK && pair.left == 2 && pair.right == 3);
+    CHECK(sink->pair(sink, -1, &pair) == FM_BAD && pair.left == 0 && pair.right == 0);
+    data = NULL;
+    sink->look(sink, &data);
+    CHECK(*(int32_t *)data == 4);
+    sink->look(sink, NULL);
+    return 0;
+}
+
+static int32_t thrown_zeroed;
+
+int32_t fm_sink_throws(fm_sink *sink)
+{
+    int32_t low = 99;
+    int32_t high = 99;
+    fm_status status = sink->split(sink, -2, &low, &high);
+    thrown_zeroed = status == FM_BAD && low == 0 && high == 0;
+    return thrown_zeroed;
+}
+
+int32_t fm_sink_thrown(void) { return thrown_zeroed; }
+
+static fm_pix alpha_pix = {10, 1};
+static fm_pix beta_pix = {20, 2};
+static fm_pix own_pix = {30, 3};
+static int32_t dropped;
+
+static fm_pix *alpha_take(fm_alpha *self)
+{
+    (void)self;
+    return &alpha_pix;
+}
+
+static void alpha_drop(fm_alpha *self, fm_pix *pix)
+{
+    (void)self;
+    dropped += pix == &alpha_pix ? 1 : 1000;
+}
+
+static fm_pix *beta_take(fm_beta *self)
+{
+    (void)self;
+    return &beta_pix;
+}
+
+static fm_status beta_drop(fm_beta *self, fm_pix *pix)
+{
+    (void)self;
+    dropped += pix == &beta_pix ? 10 : 1000;
+    return FM_OK;
+}
+
+static fm_alpha alpha_table = {alpha_take, alpha_drop};
+static fm_beta beta_table = {beta_take, beta_drop};
+
+fm_alpha *fm_alpha_new(void) { return &alpha_table; }
+
+fm_beta *fm_beta_new(void) { return &beta_table; }
+
+fm_pix *fm_pix_new(void) { return &own_pix; }
+
+void fm_pix_free(fm_pix *pix) { dropped += pix == &own_pix ? 100 : 1000; }
+
+int32_t fm_pix_width(const fm_pix *pix) { return pix->w; }
+
+int32_t fm_dropped(void) { return dropped; }
+
+int32_t fm_alpha_drive(fm_alpha *alpha)
+{
+    fm_pix *pix = alpha->take(alpha);
+    int32_t width = pix->w;
+    alpha->drop(alpha, pix);
+    return width;
+}
+
+int32_t fm_beta_drive(fm_beta *beta)
+{
+    fm_pix *pix = beta->take(beta);
+    int32_t width = pix->w;
+    return beta->drop(beta, pix) == FM_OK ? width : -1;
+}
+
+struct fm_key {
+    int32_t id;
+};
+
+static fm_key main_key = {5};
+static fm_key other_key = {6};
+
+fm_key *fm_key_main(void) { return &main_key; }
+
+int32_t fm_key_id(const fm_key *key) { return key->id; }
+
+int32_t fm_key_pair(fm_key *key, const fm_key *other) { return key->id * 10 + (other == NULL ? 0 : other->id); }
+
+void fm_key_get(fm_key **out_key) { *out_key = &other_key; }
+
+void fm_keys(fm_cb_key fn, void *user) { fn(user, &other_key); }
+
+int32_t fm_mint(fm_cb_mint fn, void *user)
+{
+    fm_key *key = NULL;
+    return fn(user, &key) == FM_OK && key != NULL ? key->id : -1;
+}
+
+fm_entry fm_entry_of(fm_key *key)
+{
+    fm_entry entry = {key, 3};
+    return entry;
+}
+
+static fm_status ring_open(fm_ring *self, fm_key **out_key)
+{
+    (void)self;
+    *out_key = &main_key;
+    return FM_OK;
+}
+
+static bool ring_done(fm_ring *self, fm_key *key)
+{
+    (void)self;
+    return key == &main_key;
+}
+
+static const fm_key *ring_peek(fm_ring *self)
+{
+    (void)self;
+    return &other_key;
+}
+
+static fm_ring ring_table = {ring_open, ring_done, ring_peek};
+
+fm_ring *fm_ring_new(void) { return &ring_table; }
+
+int32_t fm_ring_drive(fm_ring *ring)
+{
+    fm_key *key = NULL;
+    if (ring->open(ring, &key) != FM_OK || !ring->done(ring, key)) {
+        return -1;
+    }
+
+    return key->id * 10 + ring->peek(ring)->id;
+}
+
+static fm_key *const both_keys[2] = {&main_key, &other_key};
+
+int32_t fm_count_keys(fm_key *const *keys, int32_t count)
+{
+    int32_t sum = 0;
+    for (int32_t i = 0; i < count; i++) {
+        sum = sum * 10 + keys[i]->id;
+    }
+
+    return sum;
+}
+
+fm_key *const *fm_key_list(int32_t *count)
+{
+    *count = 2;
+    return both_keys;
+}
+
+int32_t fm_group_sum(const fm_group *group) { return fm_count_keys(group->items, group->count); }
+
+void fm_keys_each(fm_cb_keys fn, void *user) { fn(user, both_keys, 2); }
+
+int32_t fm_keyset_drive(fm_keyset *set) { return set->sum(set, both_keys, 2); }
+
+int32_t fm_lens_drive(fm_lens *reader)
+{
+    fm_pair pair = {3, 4};
+    return reader->read(reader, &pair);
+}

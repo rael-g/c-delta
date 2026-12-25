@@ -123,6 +123,7 @@ namespace Scopes
             Result<IView, StatusError> cdResult = cdThis.Section(new CString { Pointer = name });
             if (cdResult.IsError)
             {
+                *out_view = default;
                 return (Imports.C.scope_status)(long)cdResult.Error;
             }
 

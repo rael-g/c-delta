@@ -483,6 +483,7 @@ namespace Pointers
             Result<Item, StatusError> cdResult = cdThis.Open();
             if (cdResult.IsError)
             {
+                *item = default;
                 return (Imports.C.pt_status)(long)cdResult.Error;
             }
 

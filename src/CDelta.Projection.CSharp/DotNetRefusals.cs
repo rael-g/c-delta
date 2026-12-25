@@ -19,7 +19,7 @@ internal static class DotNetRefusals
                 analysis.Functions[i] = shape;
                 analysis.Refusals.Add(new Refusal(shape.Key, ReasonText));
             }
-            else if (shape.IsProjected && !shape.Release && !HeldCallbacks.CanFree(analysis.Module, shape))
+            else if (shape.IsProjected && !shape.Release && !HeldCallbacks.CanFree(analysis, shape))
             {
                 shape.Refusal = ReasonContext;
                 analysis.Functions[i] = shape;

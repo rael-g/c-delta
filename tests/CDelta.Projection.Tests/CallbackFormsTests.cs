@@ -1,0 +1,85 @@
+using CDelta.Tests;
+
+namespace CDelta.Projection.Tests;
+
+public sealed class CallbackFormsTests
+{
+    private static readonly Fixture _callbacks = new(
+        "callbacks",
+        "Callbacks",
+        ["callbacks.h"],
+        [],
+        """
+        cv_status ann.status(type: cv_status, success: CV_OK)
+        cv_tab ann.table(self: self)
+        cv_store ann.table(self: self)
+        cv_store.at ann.typed
+        cv_maker ann.table(self: self)
+        cv_maker.make.self ann.optional
+        cv_maker.make.first ann.out
+        cv_maker.make.second ann.out ann.optional
+        cv_cb_seq.1 ann.sequence(count: 2)
+        cv_cb_out.1 ann.out ann.optional
+        cv_cb_out.2 ann.out
+        cv_cb_typed.1 ann.typed
+        cv_cb_texts.1 ann.text ann.sequence(count: 2)
+        cv_cb_line.0 ann.text
+        cv_table.user ann.context(callback: fn, index: 0, scope: call)
+        cv_seq.user ann.context(callback: fn, index: 0, scope: call)
+        cv_out.user ann.context(callback: fn, index: 0, scope: call)
+        cv_typed.user ann.context(callback: fn, index: 0, scope: call)
+        cv_texts.user ann.context(callback: fn, index: 0, scope: call)
+        """,
+        "prefix cv_ CV_",
+        [Path.Combine(GoldenFile.RepositoryRoot(), "tests", "CDelta.Projection.Tests", "Headers")]);
+
+    [Fact]
+    public void AParameterOfACallbackTakesTheFormAFunctionParameterTakes()
+    {
+        ProjectionAnalysis analysis = _callbacks.Analyze(_callbacks.Import());
+        Assert.Equal(CallbackParamRole.Table, Parameters(analysis, "cv_table")[1].Role);
+        List<CallbackParamShape> sequence = Parameters(analysis, "cv_seq");
+        Assert.Equal((CallbackParamRole.Sequence, 2, true), (sequence[1].Role, sequence[1].Count, sequence[1].ConstPointee));
+        Assert.Equal(CallbackParamRole.Count, sequence[2].Role);
+        List<CallbackParamShape> outputs = Parameters(analysis, "cv_out");
+        Assert.Equal((CallbackParamRole.Out, true, ParamShape.None), (outputs[1].Role, outputs[1].Optional, outputs[1].Table));
+        Assert.Equal((CallbackParamRole.Out, analysis.TableOf("cv_tab")), (outputs[2].Role, outputs[2].Table));
+        Assert.Equal(CallbackParamRole.Typed, Parameters(analysis, "cv_typed")[1].Role);
+    }
+
+    [Fact]
+    public void ACallbackWithNoContextOrAnUnformedParameterStaysRaw()
+    {
+        ProjectionAnalysis analysis = _callbacks.Analyze(_callbacks.Import());
+        Assert.Contains(new Refusal("cv_line", "raw pointer"), analysis.Refusals);
+        Assert.Contains(new Refusal("cv_texts", "raw pointer"), analysis.Refusals);
+    }
+
+    [Fact]
+    public void ATypedReturnOfASlotIsOverBytes()
+    {
+        ProjectionAnalysis analysis = _callbacks.Analyze(_callbacks.Import());
+        TableShape store = analysis.Tables[analysis.TableOf("cv_store")];
+        FunctionShape at = store.Slots.Single().Shape;
+        Assert.True(at.ReturnBytes);
+        Assert.False(at.IsTyped);
+        Assert.True(store.Implementable);
+        Assert.Empty(store.Slots.Single().ReverseRefusal);
+    }
+
+    [Fact]
+    public void ASlotKnowsItsOptionalReceiverAndOutputs()
+    {
+        ProjectionAnalysis analysis = _callbacks.Analyze(_callbacks.Import());
+        FunctionShape make = analysis.Tables[analysis.TableOf("cv_maker")].Slots.Single().Shape;
+        Assert.Equal(0, make.OptionalReceiver?.Index);
+        Assert.Equal([(1, false), (2, true)], make.Outputs.Select(item => (item.Index, item.Optional)));
+    }
+
+    private static List<CallbackParamShape> Parameters(ProjectionAnalysis analysis, string key)
+    {
+        FunctionShape shape = analysis.Functions.Single(function => function.Key == key);
+        Assert.True(shape.IsProjected, shape.Refusal);
+        return shape.Params.Single(item => item.Role == ParamRole.Callback).CallbackParams!;
+    }
+}
