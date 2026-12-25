@@ -121,3 +121,7 @@ typedef struct fm_lens {
     int32_t (*read)(struct fm_lens *self, const fm_pair *pair);
 } fm_lens;
 int32_t fm_lens_drive(fm_lens *reader);
+
+typedef void (*fm_cb_flag)(void *user, int32_t *flag);
+typedef struct fm_hook { fm_cb_flag flag; void *user; } fm_hook;
+int32_t fm_hook_run(const fm_hook *hook);

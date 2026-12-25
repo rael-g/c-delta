@@ -188,6 +188,11 @@ struct MyLens : ILens
     public int Read(in Pair pair) => pair.Left * 10 + pair.Right;
 }
 
+struct MyHook : IHook
+{
+    public void Flag(out int flag) => flag = 7;
+}
+
 static unsafe class Program
 {
     static int Main()
@@ -233,7 +238,20 @@ static unsafe class Program
             failed = Sequences();
         }
 
-        return failed == 0 ? ConstStructs() : failed;
+        if (failed == 0)
+        {
+            failed = ConstStructs();
+        }
+
+        return failed == 0 ? Fields() : failed;
+    }
+
+    static int Fields()
+    {
+        MyHook mine = default;
+        Hook hook = default;
+        hook = hook.WithUser(Interface<IHook>.Of(ref mine));
+        return Api.HookRun(in hook) == 7 ? 0 : 100;
     }
 
     static int Tables()

@@ -70,3 +70,5 @@ fm_keys_each.user ann.context(callback: fn, index: 0, scope: call)
 fm_keyset ann.table(self: self)
 fm_keyset.sum.keys ann.sequence(count: count)
 fm_lens ann.table(self: self)
+fm_cb_flag.1 ann.out
+fm_hook.user ann.context(callback: flag, index: 0, scope: owner)

@@ -102,7 +102,7 @@ internal sealed class Annotator(ModuleBuilder builder, DiagnosticBag diagnostics
                     {
                         derived.Add(annotation with { Kind = use.Kind, Key = use.Key, Member = use.Member, Derived = true });
                     }
-                    else if (use.Member is not null && (use.Kind == SiteKind.Function || use.Member.Contains(CallbackSeparator, StringComparison.Ordinal)))
+                    else if (use.Member is not null)
                     {
                         derived.Add(annotation with { Kind = use.Kind, Key = use.Key, Member = use.Member + CallbackSeparator + annotation.Member, Derived = true });
                     }

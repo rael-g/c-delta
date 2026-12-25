@@ -375,3 +375,18 @@ test "a const struct handed to an implemented slot" {
     var lens = MyLens{ .table = forms.Lens.implement(MyLens).* };
     try expectEqual(34, forms.lensDrive(.{ .ptr = @ptrCast(&lens), .vtable = &lens.table }));
 }
+
+const MyHook = struct {
+    value: i32 = 7,
+
+    pub fn flag(self: *MyHook, out: *i32) void {
+        out.* = self.value;
+    }
+};
+
+test "a callback typedef of a struct field" {
+    var mine = MyHook{};
+    var hook = std.mem.zeroes(forms.Hook);
+    hook = hook.withUser(MyHook, &mine);
+    try expectEqual(7, forms.hookRun(&hook));
+}

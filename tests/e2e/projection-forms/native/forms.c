@@ -396,3 +396,10 @@ int32_t fm_lens_drive(fm_lens *reader)
     fm_pair pair = {3, 4};
     return reader->read(reader, &pair);
 }
+
+int32_t fm_hook_run(const fm_hook *hook)
+{
+    int32_t flag = 0;
+    hook->flag(hook->user, &flag);
+    return flag;
+}

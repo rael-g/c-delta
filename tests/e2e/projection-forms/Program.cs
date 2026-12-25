@@ -17,6 +17,11 @@ sealed class Fixed(int start) : TabBase
     public override int Value(int add) => start + add;
 }
 
+sealed class MyHook : HookBase
+{
+    public override void Flag(out int flag) => flag = 7;
+}
+
 sealed unsafe class Sinks : SinkBase
 {
     public int Calls;
@@ -192,7 +197,20 @@ static unsafe class Program
             failed = ConstStructs();
         }
 
+        if (failed == 0)
+        {
+            failed = Fields();
+        }
+
         return failed == 0 ? Success : failed;
+    }
+
+    static int Fields()
+    {
+        using var mine = new MyHook();
+        Hook hook = default;
+        hook = hook.WithUser(mine);
+        return Api.HookRun(in hook) == 7 ? 0 : 100;
     }
 
     static int Tables()
