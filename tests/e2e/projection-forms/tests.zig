@@ -569,4 +569,15 @@ test "a callback a slot keeps" {
     try expectEqual(7, ear.total);
     var pass = std.mem.zeroes(forms.PassDesc);
     try expectEqual(5, forms.passRun(&pass));
+    var recorder = Recorder{ .add = 10 };
+    const recorded = pass.withUser(Recorder, &recorder);
+    try expectEqual(11, forms.passRun(&recorded));
 }
+
+const Recorder = struct {
+    add: i32,
+
+    pub fn record(self: *Recorder, arg1: i32) i32 {
+        return arg1 + self.add;
+    }
+};

@@ -352,7 +352,9 @@ static unsafe class Program
         absent.Dispose();
         absent.Dispose();
         PassDesc pass = default;
-        return accepted.IsAlive ? 122 : Api.PassRun(pass) == 5 ? 0 : 123;
+        using Recorder recorder = new();
+        PassDesc recorded = pass.WithUser(recorder);
+        return accepted.IsAlive ? 122 : Api.PassRun(pass) != 5 ? 123 : Api.PassRun(recorded) == 11 ? 0 : 130;
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
@@ -724,4 +726,9 @@ static unsafe class Program
         using var lens = new MyLens();
         return Api.LensDrive(lens) == 34 ? 0 : 90;
     }
+}
+
+sealed class Recorder : PassDescBase
+{
+    public override int Record(int arg1) => arg1 + 10;
 }

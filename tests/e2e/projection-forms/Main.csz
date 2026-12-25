@@ -226,6 +226,11 @@ struct Ear : IKeeperKeepFn, IKeeperMaybeFn
     public void Invoke(ReadOnlySpan<byte> bytes) => Total += bytes[0];
 }
 
+struct Recorder : IPassDesc
+{
+    public int Record(int arg1) => arg1 + 10;
+}
+
 static unsafe class Program
 {
     static int Main()
@@ -427,7 +432,9 @@ static unsafe class Program
         keeper.Fire();
         keeper.Maybe(Interface<IKeeperMaybeFn>.Of(ref ear));
         PassDesc pass = default;
-        return ear.Total == 7 && Api.PassRun(pass) == 5 ? 0 : 122;
+        Recorder recorder = default;
+        PassDesc recorded = pass.WithUser(Interface<IPassDesc>.Of(ref recorder));
+        return ear.Total != 7 || Api.PassRun(pass) != 5 ? 122 : Api.PassRun(recorded) == 11 ? 0 : 130;
     }
 
     static int Fields()

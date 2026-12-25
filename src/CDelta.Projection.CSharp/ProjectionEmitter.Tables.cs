@@ -169,7 +169,7 @@ internal partial class ProjectionEmitter
         SourceValue = string.Empty;
         EmitInterface(table, forwards);
         EmitBridge(table, forwards);
-        if (!table.Implementable)
+        if (!Answers(table))
         {
             return;
         }
@@ -180,6 +180,10 @@ internal partial class ProjectionEmitter
             EmitStaticTable(table);
         }
     }
+
+    private bool Answers(TableShape table) => table.Implementable || Analysis.ContextTables.Contains(table);
+
+    protected static bool IsAnswered(SlotShape slot) => slot.ReverseRefusal.Length == 0;
 
     protected static string ObjectOf(TableShape table, string self = BridgeSelf) => table.Form switch
     {
@@ -216,6 +220,11 @@ internal partial class ProjectionEmitter
         for (int i = 0; i < table.Slots.Count; i++)
         {
             SlotShape slot = table.Slots[i];
+            if (!IsAnswered(slot))
+            {
+                continue;
+            }
+
             string assign = target + Identifier(slot.Field) + " = " + source + Identifier(slot.Field) + ";";
             if (slot.Optional)
             {
@@ -383,7 +392,7 @@ internal partial class ProjectionEmitter
             lines.AddRange(ForwardMethod(table, table.Slots[i], forwards[i]));
         }
 
-        if (table.Implementable)
+        if (Answers(table))
         {
             lines.Add(string.Empty);
             lines.AddRange(OfMethod(table));
@@ -502,14 +511,21 @@ internal partial class ProjectionEmitter
         List<string> lines = block.Source;
         lines.Add(Indent + Access + " static unsafe class " + table.SlotsName + "<T> where T : struct, " + table.InterfaceName);
         lines.Add(Indent + "{");
+        bool written = false;
         for (int i = 0; i < table.Slots.Count; i++)
         {
-            if (i > 0)
+            if (!IsAnswered(table.Slots[i]))
+            {
+                continue;
+            }
+
+            if (written)
             {
                 lines.Add(string.Empty);
             }
 
             lines.AddRange(SlotFunction(table, table.Slots[i], forwards[i]));
+            written = true;
         }
 
         lines.Add(Indent + "}");

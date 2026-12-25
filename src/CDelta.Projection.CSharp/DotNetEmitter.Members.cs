@@ -364,14 +364,9 @@ internal sealed partial class DotNetEmitter
         return member;
     }
 
-    protected override string? ContextWith(StructShape shape, List<string> lines)
+    protected override string ContextWith(StructShape shape, List<string> lines)
     {
         TableShape table = Analysis.ContextTables[shape.ContextTable];
-        if (!table.Implementable)
-        {
-            return null;
-        }
-
         string raw = Raw(shape.Key);
         string indent = Indent + Indent;
         string method = WithPrefix + shape.Fields.Single(field => field.Role == StructFieldRole.ContextPointer).Member;

@@ -56,9 +56,9 @@ internal partial class ProjectionEmitter
             first = false;
         }
 
-        if (shape.ContextTable >= 0 && ContextWith(shape, lines) is { } with)
+        if (shape.ContextTable >= 0)
         {
-            surface.Add((shape.Key + ".", with));
+            surface.Add((shape.Key + ".", ContextWith(shape, lines)));
         }
 
         surface.Sort((a, b) => string.CompareOrdinal(a.Key, b.Key));
@@ -197,7 +197,7 @@ internal partial class ProjectionEmitter
         }
     }
 
-    protected virtual string? ContextWith(StructShape shape, List<string> lines)
+    protected virtual string ContextWith(StructShape shape, List<string> lines)
     {
         TableShape table = Analysis.ContextTables[shape.ContextTable];
         string raw = Raw(shape.Key);
