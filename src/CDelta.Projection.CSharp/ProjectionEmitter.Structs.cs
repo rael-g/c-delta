@@ -98,9 +98,18 @@ internal partial class ProjectionEmitter
                 lines.Add(member + "public " + ArrayField(node, element, field.Member));
                 return field.Member + " -> " + element + "[" + node.B.ToString(CultureInfo.InvariantCulture) + "]";
             case StructFieldRole.Sequence:
-                return SequenceProperty(shape, field, lines);
+                return SequenceProperty(shape, field, ElementOf(field.Type), lines);
+            case StructFieldRole.TextSequence:
+                return SequenceProperty(shape, field, "CString", lines);
+            case StructFieldRole.StructPointer:
+                return StructPointerProperty(shape, field, lines);
+            case StructFieldRole.TypedPointer:
+                return TypedPointerProperty(shape, field, lines);
             case StructFieldRole.Bool:
                 return BoolProperty(shape, field, lines);
+            case StructFieldRole.Address:
+                lines.Add(member + "public " + AddressType + " " + field.Member + ";");
+                return field.Member + " -> " + AddressType;
             default:
                 string type = FieldTypeName(field);
                 lines.Add(member + "public " + type + " " + field.Member + ";");
@@ -171,12 +180,11 @@ internal partial class ProjectionEmitter
         return method + "(" + table.InterfaceName + " " + ValueParameterName + ") -> " + shape.Name;
     }
 
-    protected string SequenceProperty(StructShape shape, StructFieldShape field, List<string> lines)
+    protected string SequenceProperty(StructShape shape, StructFieldShape field, string element, List<string> lines)
     {
         StructFieldShape counter = shape.Fields[field.Count];
         string pointer = PrivatePrefix + field.Name;
         string count = PrivatePrefix + counter.Name;
-        string element = ElementOf(field.Type);
         string view = (field.ConstPointee ? SequenceReadOnlyView : SequenceView) + "<" + element + ">";
         string countType = Raw(counter.Type);
         string indent = Indent + Indent;
@@ -200,6 +208,51 @@ internal partial class ProjectionEmitter
         lines.Add(indent + Indent + "return " + CopyLocal + ";");
         lines.Add(indent + "}");
         return field.Member + "() -> " + view + "\n" + with + "(" + view + " " + ValueParameterName + ") -> " + shape.Name;
+    }
+
+    protected string StructPointerProperty(StructShape shape, StructFieldShape field, List<string> lines)
+    {
+        string storage = PrivatePrefix + field.Name;
+        string pointee = Mapped(PointeeOf(field.Type));
+        string view = (field.ConstPointee ? "ref readonly " : "ref ") + pointee;
+        string indent = Indent + Indent;
+        string with = WithPrefix + field.Member;
+        lines.Add(indent + "private " + pointee + "* " + storage + ";");
+        lines.Add(string.Empty);
+        lines.Add(indent + "public " + view + " " + field.Member + "()");
+        lines.Add(indent + "{");
+        lines.Add(indent + Indent + "return ref Unsafe.AsRef<" + pointee + ">(" + storage + ");");
+        lines.Add(indent + "}");
+        lines.Add(string.Empty);
+        lines.Add(indent + "public " + shape.Name + " " + with + "(ref " + pointee + " " + ValueParameterName + ")");
+        lines.Add(indent + "{");
+        lines.Add(indent + Indent + shape.Name + " " + CopyLocal + " = this;");
+        lines.Add(indent + Indent + CopyLocal + "." + storage + " = (" + pointee + "*)Unsafe.AsPointer(ref " + ValueParameterName + ");");
+        lines.Add(indent + Indent + "return " + CopyLocal + ";");
+        lines.Add(indent + "}");
+        return field.Member + "() -> " + view + "\n" + with + "(ref " + pointee + " " + ValueParameterName + ") -> " + shape.Name;
+    }
+
+    protected string TypedPointerProperty(StructShape shape, StructFieldShape field, List<string> lines)
+    {
+        string storage = PrivatePrefix + field.Name;
+        string indent = Indent + Indent;
+        string with = WithPrefix + field.Member + "<" + TypeParameter + ">";
+        string read = field.Member + "<" + TypeParameter + ">";
+        lines.Add(indent + "private void* " + storage + ";");
+        lines.Add(string.Empty);
+        lines.Add(indent + "public ref " + TypeParameter + " " + read + "()" + TypedConstraint);
+        lines.Add(indent + "{");
+        lines.Add(indent + Indent + "return ref Unsafe.AsRef<" + TypeParameter + ">(" + storage + ");");
+        lines.Add(indent + "}");
+        lines.Add(string.Empty);
+        lines.Add(indent + "public " + shape.Name + " " + with + "(ref " + TypeParameter + " " + ValueParameterName + ")" + TypedConstraint);
+        lines.Add(indent + "{");
+        lines.Add(indent + Indent + shape.Name + " " + CopyLocal + " = this;");
+        lines.Add(indent + Indent + CopyLocal + "." + storage + " = Unsafe.AsPointer(ref " + ValueParameterName + ");");
+        lines.Add(indent + Indent + "return " + CopyLocal + ";");
+        lines.Add(indent + "}");
+        return read + "() -> ref " + TypeParameter + "\n" + with + "(ref " + TypeParameter + " " + ValueParameterName + ") -> " + shape.Name;
     }
 
     protected string BoolProperty(StructShape shape, StructFieldShape field, List<string> lines)

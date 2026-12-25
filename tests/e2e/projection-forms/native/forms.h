@@ -129,3 +129,51 @@ int32_t fm_hook_run(const fm_hook *hook);
 typedef struct fm_grid { fm_mood moods[3]; fm_pair pairs[2]; fm_key *keys[2]; } fm_grid;
 void fm_grid_fill(fm_grid *grid);
 int32_t fm_grid_sum(const fm_grid *grid);
+
+typedef struct fm_links {
+    const fm_pair *first;
+    fm_pair *second;
+    const fm_pair *maybe;
+    void *payload;
+    const void *window;
+    void **cols;
+    uint32_t col_count;
+    const char *const *files;
+    uint32_t file_count;
+} fm_links;
+void fm_links_fill(fm_links *links);
+int32_t fm_links_sum(const fm_links *links);
+
+typedef void (*fm_cb_addresses)(void *user, void *const *items, int32_t count);
+int32_t fm_addresses_sum(void *const *items, int32_t count);
+void *const *fm_addresses(int32_t *count);
+void fm_addresses_each(fm_cb_addresses fn, void *user);
+typedef struct fm_places {
+    int32_t (*take)(struct fm_places *self, void *const *items, int32_t count);
+} fm_places;
+int32_t fm_places_drive(fm_places *places);
+
+typedef struct fm_renamer {
+    fm_status (*rename)(struct fm_renamer *self, const char **name);
+    int32_t (*limit)(struct fm_renamer *self);
+} fm_renamer;
+fm_status fm_rename(const char **name);
+void fm_rename_maybe(const char **name);
+int32_t fm_renamer_drive(fm_renamer *renamer);
+
+typedef struct fm_cmd fm_cmd;
+fm_cmd *fm_cmd_new(int32_t id);
+void fm_cmd_free(fm_cmd *cmd);
+int32_t fm_cmd_id(const fm_cmd *cmd);
+const fm_cmd *fm_cmd_main(void);
+int32_t fm_cmd_sum(fm_cmd *const *cmds, int32_t count);
+typedef struct fm_batch { fm_cmd *head; fm_cmd *const *items; int32_t count; } fm_batch;
+int32_t fm_batch_sum(const fm_batch *batch);
+typedef void (*fm_cb_cmd)(void *user, fm_cmd *cmd);
+void fm_cmd_each(fm_cb_cmd fn, void *user);
+typedef struct fm_queue {
+    fm_status (*current)(struct fm_queue *self, fm_cmd **out_cmd);
+    int32_t (*submit)(struct fm_queue *self, fm_cmd *const *cmds, int32_t count);
+} fm_queue;
+fm_queue *fm_queue_new(void);
+int32_t fm_queue_drive(fm_queue *queue);

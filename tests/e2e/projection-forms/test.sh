@@ -9,6 +9,9 @@ $CDC build "$project/forms.csproj" -o "$work/program"
 "$work/program" || { echo "exit $?"; exit 1; }
 
 project_csharp
+for refused in fm_rename fm_rename_maybe fm_renamer.rename; do
+    grep -qx "skip $refused: ann.text" "$generated/Forms.csharp.refusals"
+done
 mkdir "$work/lib"
 clang -shared -fPIC -I"$project/native" -o "$work/lib/libforms.so" "$project/native/forms.c"
 run_suite

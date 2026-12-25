@@ -17,6 +17,20 @@ sealed class Fixed(int start) : TabBase
     public override int Value(int add) => start + add;
 }
 
+sealed class MyPlaces : PlacesBase
+{
+    public override int Take(ReadOnlySpan<nint> items) => (int)(items[0] * 10 + items[1]);
+}
+
+sealed unsafe class MyQueue : QueueBase
+{
+    public CmdRef Held;
+
+    public override CmdRef Current() => Held;
+
+    public override int Submit(ReadOnlySpan<CmdRef> cmds) => cmds.Length * 100 + (cmds[1].Handle == Held.Handle ? 1 : 0);
+}
+
 sealed class MyHook : HookBase
 {
     public override void Flag(out int flag) => flag = 7;
@@ -202,7 +216,99 @@ static unsafe class Program
             failed = Fields();
         }
 
+        if (failed == 0)
+        {
+            failed = Links();
+        }
+
+        if (failed == 0)
+        {
+            failed = Addresses();
+        }
+
+        if (failed == 0)
+        {
+            failed = Lent();
+        }
+
         return failed == 0 ? Success : failed;
+    }
+
+    static int Links()
+    {
+        Api.LinksFill(out Links filled);
+        if (filled.First().Left != 1 || filled.Second().Right != 4 || !Unsafe.IsNullRef(in filled.Maybe()) || filled.Payload<int>() != 5)
+        {
+            return 110;
+        }
+
+        string?[] files = filled.Files();
+        if (filled.Window != 7 || filled.Cols()[1] != 2 || files.Length != 2 || files[1] != "cde" || Api.LinksSum(in filled) != 5375041)
+        {
+            return 111;
+        }
+
+        Pair first = new Pair { Left = 2 };
+        Pair second = new Pair { Right = 3 };
+        Pair maybe = new Pair { Left = 1 };
+        int payload = 4;
+        nint* cols = stackalloc nint[1];
+        cols[0] = 3;
+        byte* text = stackalloc byte[3] { (byte)'x', (byte)'y', 0 };
+        byte** written = &text;
+        Links links = default;
+        links = links.WithFirst(ref first).WithSecond(ref second).WithMaybe(ref maybe).WithPayload(ref payload);
+        links = links.WithCols(new Span<nint>(cols, 1));
+        links.Window = 6;
+        ref global::Raw.fm_links raw = ref Unsafe.As<Links, global::Raw.fm_links>(ref links);
+        raw.files = written;
+        raw.file_count = 1;
+        return Api.LinksSum(in links) == 2364132 ? 0 : 112;
+    }
+
+    static int Addresses()
+    {
+        Span<nint> items = stackalloc nint[2] { 4, 2 };
+        ReadOnlySpan<nint> list = Api.Addresses();
+        if (Api.AddressesSum(items) != 42 || list.Length != 2 || list[1] != 2)
+        {
+            return 113;
+        }
+
+        nint seen = 0;
+        Api.AddressesEach(each => seen = each[0] * 10 + each[1]);
+        using var places = new MyPlaces();
+        return seen == 12 && Api.PlacesDrive(places) == 12 ? 0 : 114;
+    }
+
+    static int Lent()
+    {
+        using Cmd owned = Api.CmdNew(4);
+        Span<CmdRef> cmds = stackalloc CmdRef[2];
+        cmds[0] = new CmdRef { Handle = owned.Handle };
+        cmds[1] = Api.CmdMain();
+        Batch batch = default;
+        batch.Head = Api.CmdMain();
+        fixed (CmdRef* pinned = cmds)
+        {
+            batch = batch.WithItems(new ReadOnlySpan<CmdRef>(pinned, 2));
+            if (Api.CmdSum(cmds) != 49 || Api.BatchSum(in batch) != 949 || batch.Items()[0].Handle != owned.Handle)
+            {
+                return 118;
+            }
+        }
+
+        int seen = 0;
+        CmdRef main = cmds[1];
+        Api.CmdEach(cmd => seen = cmd.Handle == main.Handle ? 1 : 0);
+        IQueue queue = Api.QueueNew();
+        using var mine = new MyQueue { Held = main };
+        if (seen != 1 || queue.Current().Handle != main.Handle)
+        {
+            return 119;
+        }
+
+        return Api.QueueDrive(mine) == 201 ? 0 : 120;
     }
 
     static int Fields()

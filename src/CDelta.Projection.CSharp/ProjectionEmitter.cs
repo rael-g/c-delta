@@ -21,6 +21,7 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
     protected const string TypeParameter = "T";
     protected const string OutPrefix = "cdOut";
     protected const string UnmanagedConstraint = " where T : unmanaged";
+    protected const string AddressType = "nint";
 
     protected virtual string TypedConstraint => " where T : struct";
     protected virtual string TypedTableConstraint => string.Empty;
@@ -131,7 +132,7 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
         }
 
         text.Append("using CDelta;\nusing Std;\nusing System;\n");
-        if (Analysis.Tables.Count > 0 || Analysis.ContextTables.Count > 0 || Analysis.StructMethods.Count > 0 || Analysis.Structs.Count > 0 || Analysis.Functions.Any(shape => shape.IsProjected && (shape.IsTyped || shape.IsTypedTable || shape.Return is ReturnRole.Ref || shape.Params.Exists(item => item.Role is ParamRole.OptionalRef or ParamRole.TableSequence))) || _helpers.Any(h => h.StartsWith(DelegatePrefix, StringComparison.Ordinal) || h.StartsWith(HeldPrefix, StringComparison.Ordinal)))
+        if (Analysis.Tables.Count > 0 || Analysis.ContextTables.Count > 0 || Analysis.StructMethods.Count > 0 || Analysis.Structs.Count > 0 || Analysis.Functions.Any(shape => shape.IsProjected && (shape.IsTyped || shape.IsTypedTable || shape.Return is ReturnRole.Ref || shape.Params.Exists(item => item.Role is ParamRole.OptionalRef or ParamRole.TableSequence or ParamRole.TextInOut))) || _helpers.Any(h => h.StartsWith(DelegatePrefix, StringComparison.Ordinal) || h.StartsWith(HeldPrefix, StringComparison.Ordinal)))
         {
             text.Append("using System.Runtime.CompilerServices;\n");
         }
@@ -810,6 +811,10 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
 
                     fixes.Add("fixed (" + (IsMappedValue(PointeeOf(item.Type)) ? inoutType : Raw(PointeeOf(item.Type))) + "* " + local + "Pin = &" + local + ")");
                     args.Add(ToRaw(item.Type, local + "Pin"));
+                    break;
+                case ParamRole.TextInOut:
+                    visible.Add("ref CString " + local);
+                    args.Add("(" + Raw(item.Type) + ")Unsafe.AsPointer(ref " + local + ")");
                     break;
                 case ParamRole.Callback:
                     CallbackParameter(shape, item, local, visible, pre, args, fixes);
@@ -1694,13 +1699,21 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
     {
         TypeId element = PointeeOf(pointer);
         TypeNode node = _module.Types[element.Index];
-        if (Analysis.HandleOf(element) is var handle and >= 0)
+        if (Analysis.ElementHandleOf(element) is var handle and >= 0)
         {
             return OwnerName(handle);
         }
 
+        if (IsAddress(element))
+        {
+            return AddressType;
+        }
+
         return node.Kind == TypeKind.Void ? "byte" : IsProjectedEnum(node) ? Projected(element) : Mapped(element);
     }
+
+    private bool IsAddress(TypeId type) =>
+        _module.Types[type.Index] is { Kind: TypeKind.Ptr } node && _module.Types[node.A].Kind == TypeKind.Void;
 
     protected bool IsProjectedEnum(TypeNode node) =>
         node.Kind == TypeKind.Enum && Analysis.Enums.Contains(_module.Text(_module.Enums[node.A].Key)) && !Analysis.Options.Skip.Contains(_module.Text(_module.Enums[node.A].Key));
@@ -1779,7 +1792,7 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
     }
 
     protected string ElementsToRaw(TypeId pointer, string local) =>
-        IsProjectedEnum(_module.Types[PointeeOf(pointer).Index]) || Analysis.HandleOf(PointeeOf(pointer)) >= 0 ? "(" + Raw(pointer) + ")" + local : ToRaw(pointer, local);
+        IsProjectedEnum(_module.Types[PointeeOf(pointer).Index]) || Analysis.ElementHandleOf(PointeeOf(pointer)) >= 0 || IsAddress(PointeeOf(pointer)) ? "(" + Raw(pointer) + ")" + local : ToRaw(pointer, local);
 
     protected string ToRaw(TypeId type, string expression)
     {

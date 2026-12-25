@@ -1,11 +1,14 @@
 class Api
   Area(in Box box) -> int
   AreaOrUnit(Box? box) -> int
-  Chain(in Imports.C.region_node node) -> int
+  Chain(in Node node) -> int
 struct Box
   X -> int
   Y -> int
+struct Node
+  Id -> int
+  Next() -> ref Node
+  WithNext(ref Node value) -> Node
 skip region_free: raw pointer
 skip region_keep: ann.kept
-skip region_node: raw pointer
 skip region_write: raw pointer

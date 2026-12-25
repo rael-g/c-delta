@@ -558,6 +558,9 @@ internal partial class ProjectionEmitter
                     arguments.Add("out " + local);
                     after.AddRange(Stored(item, name, OutToRaw(item, local)));
                     break;
+                case ParamRole.TextInOut:
+                    arguments.Add("ref *(CString*)" + name);
+                    break;
                 case ParamRole.InOut:
                     arguments.Add(IsProjectedStruct(PointeeOf(item.Type)) ? "ref Unsafe.AsRef<" + Mapped(PointeeOf(item.Type)) + ">(" + name + ")" : "ref *" + ToMapped(item.Type, name));
                     break;

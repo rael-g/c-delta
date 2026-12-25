@@ -225,6 +225,9 @@ internal sealed partial class ZigEmitter
                 case ParamRole.Text:
                     arguments.Add(TextValue(argument, item.Optional));
                     break;
+                case ParamRole.TextInOut:
+                    arguments.Add(_raw.IsConstPointer(Node(parameter)) ? "@ptrCast(@constCast(" + argument + "))" : "@ptrCast(" + argument + ")");
+                    break;
                 case ParamRole.InOut or ParamRole.ConstRef or ParamRole.OptionalRef or ParamRole.Tagged or ParamRole.Typed:
                     arguments.Add("@ptrCast(" + argument + ")");
                     break;

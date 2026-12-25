@@ -1,5 +1,8 @@
 #include "forms.h"
 
+#include <stdlib.h>
+#include <string.h>
+
 static int32_t tab_value(fm_tab *self, int32_t add) { return self->base + add; }
 
 static fm_tab first_tab = {40, tab_value};
@@ -422,4 +425,134 @@ int32_t fm_grid_sum(const fm_grid *grid)
     }
 
     return sum;
+}
+
+static const fm_pair link_first = {1, 2};
+static fm_pair link_second = {3, 4};
+static int32_t link_payload = 5;
+static void *link_cols[2] = {(void *)1, (void *)2};
+static const char *const link_files[2] = {"ab", "cde"};
+
+void fm_links_fill(fm_links *links)
+{
+    *links = (fm_links){&link_first, &link_second, NULL, &link_payload, (void *)7, link_cols, 2, link_files, 2};
+}
+
+int32_t fm_links_sum(const fm_links *links)
+{
+    int32_t sum = links->first->left + links->second->right * 10;
+    sum += links->maybe ? links->maybe->left * 100 : 0;
+    sum += *(const int32_t *)links->payload * 1000;
+    sum += (int32_t)(intptr_t)links->window * 10000;
+    for (uint32_t i = 0; i < links->col_count; i++) {
+        sum += (int32_t)(intptr_t)links->cols[i] * 100000;
+    }
+
+    for (uint32_t i = 0; i < links->file_count; i++) {
+        for (const char *at = links->files[i]; *at != 0; at++) {
+            sum += 1000000;
+        }
+    }
+
+    return sum;
+}
+
+int32_t fm_addresses_sum(void *const *items, int32_t count)
+{
+    int32_t sum = 0;
+    for (int32_t i = 0; i < count; i++) {
+        sum = sum * 10 + (int32_t)(intptr_t)items[i];
+    }
+
+    return sum;
+}
+
+void *const *fm_addresses(int32_t *count)
+{
+    *count = 2;
+    return link_cols;
+}
+
+void fm_addresses_each(fm_cb_addresses fn, void *user) { fn(user, link_cols, 2); }
+
+int32_t fm_places_drive(fm_places *places) { return places->take(places, link_cols, 2); }
+
+fm_status fm_rename(const char **name)
+{
+    if (strcmp(*name, "old") != 0) {
+        return FM_BAD;
+    }
+
+    *name = "renamed";
+    return FM_OK;
+}
+
+void fm_rename_maybe(const char **name) { *name = *name == NULL ? "set" : NULL; }
+
+int32_t fm_renamer_drive(fm_renamer *renamer)
+{
+    const char *name = "old";
+    if (renamer->rename(renamer, &name) != FM_OK) {
+        return -1;
+    }
+
+    return (int32_t)strlen(name) * 10 + renamer->limit(renamer);
+}
+
+struct fm_cmd { int32_t id; };
+static fm_cmd main_cmd = {9};
+
+fm_cmd *fm_cmd_new(int32_t id)
+{
+    fm_cmd *cmd = malloc(sizeof *cmd);
+    cmd->id = id;
+    return cmd;
+}
+
+void fm_cmd_free(fm_cmd *cmd) { free(cmd); }
+
+int32_t fm_cmd_id(const fm_cmd *cmd) { return cmd->id; }
+
+const fm_cmd *fm_cmd_main(void) { return &main_cmd; }
+
+int32_t fm_cmd_sum(fm_cmd *const *cmds, int32_t count)
+{
+    int32_t sum = 0;
+    for (int32_t i = 0; i < count; i++) {
+        sum = sum * 10 + cmds[i]->id;
+    }
+
+    return sum;
+}
+
+int32_t fm_batch_sum(const fm_batch *batch) { return batch->head->id * 100 + fm_cmd_sum(batch->items, batch->count); }
+
+void fm_cmd_each(fm_cb_cmd fn, void *user) { fn(user, &main_cmd); }
+
+static fm_status queue_current(fm_queue *self, fm_cmd **out_cmd)
+{
+    (void)self;
+    *out_cmd = &main_cmd;
+    return FM_OK;
+}
+
+static int32_t queue_submit(fm_queue *self, fm_cmd *const *cmds, int32_t count)
+{
+    (void)self;
+    return fm_cmd_sum(cmds, count);
+}
+
+static fm_queue queue_table = {queue_current, queue_submit};
+
+fm_queue *fm_queue_new(void) { return &queue_table; }
+
+int32_t fm_queue_drive(fm_queue *queue)
+{
+    fm_cmd *cmd = NULL;
+    if (queue->current(queue, &cmd) != FM_OK) {
+        return -1;
+    }
+
+    fm_cmd *both[2] = {cmd, cmd};
+    return queue->submit(queue, both, 2);
 }

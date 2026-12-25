@@ -386,10 +386,12 @@ internal sealed partial class ZigEmitter
 
     private bool IsStructType(TypeId type) => Node(type).Kind == TypeKind.Struct && Projected(type) != Raw(type);
 
+    private const string TextPointer = "[*:0]const u8";
+
     private string ElementOf(TypeId pointer)
     {
         TypeId element = PointeeOf(pointer);
-        if (_analysis.HandleOf(element) is var handle and >= 0)
+        if (_analysis.ElementHandleOf(element) is var handle and >= 0)
         {
             return OwnerName(handle);
         }

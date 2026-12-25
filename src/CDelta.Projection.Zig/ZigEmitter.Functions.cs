@@ -275,6 +275,10 @@ internal sealed partial class ZigEmitter
             case ParamRole.Sequence:
                 Sequence(shape, item, name, names, draft);
                 break;
+            case ParamRole.TextInOut:
+                Visible("*" + (item.Optional ? "?" : string.Empty) + TextPointer);
+                draft.Arguments.Add("@ptrCast(" + name + ")");
+                break;
             case ParamRole.InOut:
                 Visible("*" + Projected(PointeeOf(item.Type)));
                 draft.Arguments.Add("@ptrCast(" + name + ")");

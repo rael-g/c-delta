@@ -31,6 +31,7 @@ public static class ProjectionAnalyzer
     private const string ReasonTyped = "ann.typed";
     private const string SlotSuffix = "Slot";
     private const int TextPointerDepth = 1;
+    private const string LentOwner = "lent";
 
     public static ProjectionAnalysis Analyze(Module module, IReadOnlyList<ProjectionConstant> constants, ProjectionOptions options, string projectNamespace, IReadOnlyList<string> only)
     {
@@ -677,22 +678,24 @@ public static class ProjectionAnalyzer
 
         private bool ShapePointerField(StructDecl declaration, AnnotationSet set, TypeNode type, ref StructFieldShape item, List<int> counts)
         {
+            bool texts = set.Has("ann.text") && set.Integer("ann.text", "depth") == TextPointerDepth;
             if (set.Has("ann.sequence"))
             {
                 int count = FieldSibling(declaration, set.Argument("ann.sequence", "count"));
-                if (count < 0 || module.Types[module.Fields[declaration.Fields.Start + count].Type.Index].Kind is TypeKind.Ptr or TypeKind.Fn or TypeKind.Array or TypeKind.Struct or TypeKind.Enum || ElementRefusal(new TypeId(type.A), false, true) is not null)
+                if (count < 0 || module.Types[module.Fields[declaration.Fields.Start + count].Type.Index].Kind is TypeKind.Ptr or TypeKind.Fn or TypeKind.Array or TypeKind.Struct or TypeKind.Enum
+                    || (texts ? TextArrayRefusal(new TypeId(type.A)) : ElementRefusal(new TypeId(type.A), false, true, set)) is not null)
                 {
                     return false;
                 }
 
-                item.Role = StructFieldRole.Sequence;
+                item.Role = texts ? StructFieldRole.TextSequence : StructFieldRole.Sequence;
                 item.Count = count;
                 item.ConstPointee = module.Types[type.A].Flags.HasFlag(TypeFlags.Const) || type.Flags.HasFlag(TypeFlags.Const);
                 counts.Add(count);
                 return true;
             }
 
-            int owner = OwnerOfPointer(item.Type);
+            int owner = set.Has("ann.borrowed") && analysis.LentOf(item.Type) is var lent and >= 0 ? lent : OwnerOfPointer(item.Type);
             if (owner >= 0 && analysis.Owners[owner].SlotTable.Length > 0)
             {
                 return false;
@@ -716,6 +719,26 @@ public static class ProjectionAnalyzer
             {
                 item.Role = StructFieldRole.Text;
                 item.Optional = set.Has("ann.optional");
+                return true;
+            }
+
+            item.Optional = set.Has("ann.optional");
+            item.ConstPointee = IsConstPointee(type);
+            if (module.Types[type.A].Kind == TypeKind.Void)
+            {
+                if (set.Has("ann.typed"))
+                {
+                    item.Role = StructFieldRole.TypedPointer;
+                    return !IsTypedTable(set);
+                }
+
+                item.Role = StructFieldRole.Address;
+                return set.Has("ann.borrowed");
+            }
+
+            if (IsViewedStruct(item.Type, set) && !set.Has("ann.text"))
+            {
+                item.Role = StructFieldRole.StructPointer;
                 return true;
             }
 
@@ -1145,7 +1168,7 @@ public static class ProjectionAnalyzer
         private void AddHandles(Dictionary<(string Key, string Table), OwnerInfo> seen, HashSet<string> reached)
         {
             var owned = new HashSet<string>(StringComparer.Ordinal);
-            var borrowed = new HashSet<string>(StringComparer.Ordinal);
+            var borrowed = new Dictionary<string, bool>(StringComparer.Ordinal);
             void Handed(AnnotationSet set, TypeId type)
             {
                 TypeNode node = module.Types[type.Index];
@@ -1156,12 +1179,12 @@ public static class ProjectionAnalyzer
                 }
 
                 TypeId pointer = (set.Has(AnnotationOut) || set.Has("ann.sequence")) && node.Kind == TypeKind.Ptr && module.Types[node.A].Kind == TypeKind.Ptr ? new TypeId(node.A) : type;
-                if (module.Types[pointer.Index] is not { Kind: TypeKind.Ptr } held || module.Types[held.A].Kind != TypeKind.Opaque)
+                if (PointedKey(pointer) is not { Length: > 0 } key)
                 {
                     return;
                 }
 
-                string key = module.Text(module.Opaques[module.Types[held.A].A].Key);
+                bool opaque = module.Types[module.Types[pointer.Index].A].Kind == TypeKind.Opaque;
                 if (set.Has("ann.owned"))
                 {
                     owned.Add(key);
@@ -1169,7 +1192,7 @@ public static class ProjectionAnalyzer
 
                 if (set.Has("ann.borrowed"))
                 {
-                    borrowed.Add(key);
+                    borrowed[key] = opaque;
                 }
             }
 
@@ -1207,9 +1230,16 @@ public static class ProjectionAnalyzer
                 }
             }
 
-            foreach (string key in borrowed.Where(key => !owned.Contains(key)))
+            foreach ((string key, bool opaque) in borrowed)
             {
-                seen.TryAdd((key, string.Empty), new OwnerInfo(key, true, string.Empty, false, string.Empty));
+                if (seen.Values.Any(owner => owner.Key == key && !owner.ValueOwner))
+                {
+                    seen[(key, LentOwner)] = new OwnerInfo(key, opaque, string.Empty, false, string.Empty, Lent: true);
+                }
+                else if (opaque && !owned.Contains(key))
+                {
+                    seen.TryAdd((key, string.Empty), new OwnerInfo(key, true, string.Empty, false, string.Empty));
+                }
             }
         }
 
@@ -1558,7 +1588,7 @@ public static class ProjectionAnalyzer
             AnnotationSet attributes = sig.Attributes;
             int count = Sibling(sig, attributes.Argument("ann.sequence", "count"));
             if (count < 0 || attributes.Argument("ann.sequence", "written") is not null || attributes.Has("ann.owned") || attributes.Has("ann.text")
-                || ElementRefusal(new TypeId(module.Types[sig.Return.Index].A), false, true) is not null)
+                || ElementRefusal(new TypeId(module.Types[sig.Return.Index].A), false, true, attributes) is not null)
             {
                 return false;
             }
@@ -1749,7 +1779,7 @@ public static class ProjectionAnalyzer
                     shape.ConstPointee = module.Types[node.A].Flags.HasFlag(TypeFlags.Const) || node.Flags.HasFlag(TypeFlags.Const);
                     shape.Optional = set.Has("ann.optional");
                 }
-                else if (!set.Has("ann.sequence") && analysis.HandleOf(type) is var handle and >= 0)
+                else if (!set.Has("ann.sequence") && HandedHandle(type, set) is var handle and >= 0)
                 {
                     shape.Role = CallbackParamRole.Handle;
                     shape.Owner = handle;
@@ -1799,7 +1829,7 @@ public static class ProjectionAnalyzer
             shape.Role = CallbackParamRole.Out;
             shape.Optional = set.Has("ann.optional");
             shape.Table = CallbackTable(pointee);
-            shape.Owner = analysis.HandleOf(pointee);
+            shape.Owner = HandedHandle(pointee, set);
             return shape.Table >= 0 || shape.Owner >= 0 || (ElementRefusal(pointee, false) is null && module.Types[pointee.Index].Kind != TypeKind.Array);
         }
 
@@ -1808,7 +1838,7 @@ public static class ProjectionAnalyzer
             if (set.Integer("ann.sequence", "count") is not { } count || count < 0 || count >= parameters.Length || count == sequence || count == context
                 || set.Argument("ann.sequence", "written") is not null || set.Has("ann.owned")
                 || IsPointerLike(SigParam.Decode(parameters[(int)count]).Type)
-                || ElementRefusal(new TypeId(node.A), false, true) is not null || module.Types[node.A].Kind is TypeKind.Array or TypeKind.Opaque)
+                || ElementRefusal(new TypeId(node.A), false, true, set) is not null || module.Types[node.A].Kind is TypeKind.Array or TypeKind.Opaque)
             {
                 return ParamShape.None;
             }
@@ -1868,7 +1898,7 @@ public static class ProjectionAnalyzer
             {
                 item.Role = ParamRole.Sequence;
                 item.ConstPointee = false;
-                return analysis.HandleOf(new TypeId(type.A)) >= 0 ? null : ElementRefusal(new TypeId(type.A), false);
+                return analysis.ElementHandleOf(new TypeId(type.A)) >= 0 ? null : ElementRefusal(new TypeId(type.A), false);
             }
 
             item.ConstPointee = type.Kind == TypeKind.Ptr && module.Types[type.A].Flags.HasFlag(TypeFlags.Const) || type.Kind == TypeKind.Ptr && type.Flags.HasFlag(TypeFlags.Const);
@@ -1941,7 +1971,12 @@ public static class ProjectionAnalyzer
                     return written >= 0 || module.Types[function.Types[count].Index].Kind == TypeKind.Ptr ? ReasonSequence : null;
                 }
 
-                return textArray ? TextArrayRefusal(new TypeId(type.A)) : ElementRefusal(new TypeId(type.A), item.Role == ParamRole.TextSequence, true);
+                if (analysis.LentOf(new TypeId(type.A)) >= 0 && (item.Consumes || set.Has("ann.owned")))
+                {
+                    return ReasonRawPointer;
+                }
+
+                return textArray ? TextArrayRefusal(new TypeId(type.A)) : ElementRefusal(new TypeId(type.A), item.Role == ParamRole.TextSequence, true, set);
             }
 
             if (set.Has("ann.out") && type.Kind == TypeKind.Ptr)
@@ -1965,7 +2000,7 @@ public static class ProjectionAnalyzer
                     return null;
                 }
 
-                if (analysis.HandleOf(new TypeId(type.A)) is var borrowed and >= 0)
+                if (HandedHandle(new TypeId(type.A), set) is var borrowed and >= 0)
                 {
                     item.Owner = borrowed;
                     return null;
@@ -1989,6 +2024,12 @@ public static class ProjectionAnalyzer
                 }
 
                 return ElementRefusal(new TypeId(type.A), false);
+            }
+
+            if (set.Has("ann.inout") && type.Kind == TypeKind.Ptr && IsOutputText(set, new TypeId(type.A)))
+            {
+                item.Role = ParamRole.TextInOut;
+                return null;
             }
 
             if (set.Has("ann.inout") && type.Kind == TypeKind.Ptr)
@@ -2065,6 +2106,12 @@ public static class ProjectionAnalyzer
             return null;
         }
 
+        private int HandedHandle(TypeId pointer, AnnotationSet set)
+        {
+            int handle = analysis.HandleOf(pointer);
+            return handle >= 0 || !set.Has("ann.borrowed") ? handle : analysis.LentOf(pointer);
+        }
+
         private bool IsOutputText(AnnotationSet set, TypeId pointee) =>
             set.Has("ann.text") && (set.Integer("ann.text", "depth") ?? 0) == 0
                 && module.Types[pointee.Index] is { Kind: TypeKind.Ptr } text && IsCharacter(module.Types[text.A].Kind);
@@ -2077,7 +2124,10 @@ public static class ProjectionAnalyzer
             return node.Kind == TypeKind.Ptr && IsCharacter(module.Types[node.A].Kind) ? null : ReasonRawPointer;
         }
 
-        private string? ElementRefusal(TypeId element, bool text, bool sequence = false)
+        private bool IsAddress(AnnotationSet set, TypeId pointer) =>
+            set.Has("ann.borrowed") && !set.Has("ann.typed") && module.Types[pointer.Index] is { Kind: TypeKind.Ptr } node && module.Types[node.A].Kind == TypeKind.Void;
+
+        private string? ElementRefusal(TypeId element, bool text, bool sequence = false, AnnotationSet? set = null)
         {
             TypeNode node = module.Types[element.Index];
             if (text && node.Kind is TypeKind.CChar or TypeKind.U8 or TypeKind.I8 or TypeKind.CUChar or TypeKind.CSChar)
@@ -2090,7 +2140,7 @@ public static class ProjectionAnalyzer
                 return sequence ? null : ReasonRawPointer;
             }
 
-            if (sequence && analysis.HandleOf(element) >= 0)
+            if (sequence && (analysis.ElementHandleOf(element) >= 0 || set is { } annotations && IsAddress(annotations, element)))
             {
                 return null;
             }
@@ -2161,7 +2211,7 @@ public static class ProjectionAnalyzer
 
             if (type.Kind == TypeKind.Ptr)
             {
-                int owner = attributes.Has("ann.owned") ? OwnerHandedBy(attributes, function.Return, shape.Key) : analysis.HandleOf(function.Return);
+                int owner = attributes.Has("ann.owned") ? OwnerHandedBy(attributes, function.Return, shape.Key) : HandedHandle(function.Return, attributes);
                 if (owner >= 0 && !EndsAs(attributes, owner, shape))
                 {
                     Refuse(ref shape, ReasonOwned);

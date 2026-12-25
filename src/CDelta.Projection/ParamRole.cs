@@ -25,4 +25,5 @@ public enum ParamRole
     OptionalRef,
     ReturnCount,
     TableSequence,
+    TextInOut,
 }

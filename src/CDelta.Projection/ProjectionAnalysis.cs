@@ -4,6 +4,8 @@ namespace CDelta.Projection;
 
 public sealed class ProjectionAnalysis(Module module, ProjectionOptions options, string projectNamespace)
 {
+    private const string LentSuffix = "Ref";
+
     public Module Module { get; } = module;
 
     public ProjectionOptions Options { get; } = options;
@@ -40,7 +42,7 @@ public sealed class ProjectionAnalysis(Module module, ProjectionOptions options,
         int count = 0;
         for (int i = 0; i < Owners.Count; i++)
         {
-            if (Owners[i].Key != key)
+            if (Owners[i].Key != key || Owners[i].Lent)
             {
                 continue;
             }
@@ -72,13 +74,36 @@ public sealed class ProjectionAnalysis(Module module, ProjectionOptions options,
         return owner >= 0 && Owners[owner].IsHandle ? owner : -1;
     }
 
-    public int AnyOwnerOf(string key) => Owners.FindIndex(owner => owner.Key == key);
+    public int LentOf(TypeId pointer)
+    {
+        TypeNode node = Module.Types[pointer.Index];
+        if (node.Kind != TypeKind.Ptr)
+        {
+            return -1;
+        }
+
+        TypeNode pointee = Module.Types[node.A];
+        string key = pointee.Kind == TypeKind.Struct ? Module.Text(Module.Structs[pointee.A].Key)
+            : pointee.Kind == TypeKind.Opaque ? Module.Text(Module.Opaques[pointee.A].Key)
+            : string.Empty;
+        return key.Length == 0 ? -1 : Owners.FindIndex(owner => owner.Key == key && owner.Lent);
+    }
+
+    public int ElementHandleOf(TypeId element) => HandleOf(element) is var handle and >= 0 ? handle : LentOf(element);
+
+    public int AnyOwnerOf(string key) => Owners.FindIndex(owner => owner.Key == key && !owner.Lent);
 
     public string OwnerName(int owner)
     {
         OwnerInfo info = Owners[owner];
         string name = TypeName(info.Key);
-        bool shared = info.SlotTable.Length > 0 && Owners.Count(other => other.Key == info.Key) > 1;
+        if (info.Lent)
+        {
+            bool taken = Enumerable.Range(0, Owners.Count).Any(other => Owners[other].Key == info.Key && !Owners[other].Lent && OwnerName(other) == name);
+            return taken ? name + LentSuffix : name;
+        }
+
+        bool shared = info.SlotTable.Length > 0 && Owners.Count(other => other.Key == info.Key && !other.Lent) > 1;
         return shared ? TypeName(info.SlotTable) + name : name;
     }
 

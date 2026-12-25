@@ -40,7 +40,7 @@ internal static class DotNetRefusals
         analysis.Refusals.Sort((a, b) => string.CompareOrdinal(a.Key, b.Key));
     }
 
-    private static bool WritesText(FunctionShape shape) => shape.Params.Exists(item => item.Role == ParamRole.TextArray && !item.ConstPointee);
+    private static bool WritesText(FunctionShape shape) => shape.Params.Exists(item => item.Role == ParamRole.TextInOut || item.Role == ParamRole.TextArray && !item.ConstPointee);
 
     private static bool HoldsCallback(FunctionShape shape) => HeldCallbacks.Of(shape).Any();
 

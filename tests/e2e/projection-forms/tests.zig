@@ -405,3 +405,119 @@ test "fixed arrays of projected types" {
     };
     try expectEqual(1241, forms.gridSum(&built));
 }
+
+test "pointers in struct fields" {
+    var filled: forms.Links = undefined;
+    forms.linksFill(&filled);
+    try expectEqual(1, filled.first.left);
+    try expectEqual(4, filled.second.right);
+    try expect(filled.maybe == null);
+    try expectEqual(5, filled.payload(i32).*);
+    try expectEqual(7, @intFromPtr(filled.window));
+    try expectEqual(2, @intFromPtr(filled.cols()[1]));
+    try std.testing.expectEqualStrings("cde", std.mem.span(filled.files()[1]));
+    try expectEqual(5375041, forms.linksSum(&filled));
+    const first = forms.Pair{ .left = 2, .right = 0 };
+    var second = forms.Pair{ .left = 0, .right = 3 };
+    const maybe = forms.Pair{ .left = 1, .right = 0 };
+    var payload: i32 = 4;
+    var cols = [_]?*anyopaque{@ptrFromInt(3)};
+    var files = [_][*:0]const u8{"xy"};
+    var links: forms.Links = undefined;
+    links.first = &first;
+    links.second = &second;
+    links.maybe = &maybe;
+    links.window = @ptrFromInt(6);
+    links = links.withPayload(&payload).withCols(&cols).withFiles(&files);
+    try expectEqual(2364132, forms.linksSum(&links));
+}
+
+var addresses_seen: usize = 0;
+
+fn onAddresses(_: *i32, items: []const ?*anyopaque) void {
+    addresses_seen = @intFromPtr(items[0]) * 10 + @intFromPtr(items[1]);
+}
+
+const MyPlaces = extern struct {
+    table: forms.raw.fm_places,
+
+    pub fn take(_: *MyPlaces, items: []const ?*anyopaque) i32 {
+        return @intCast(@intFromPtr(items[0]) * 10 + @intFromPtr(items[1]));
+    }
+};
+
+test "sequences of addresses" {
+    const items = [_]?*anyopaque{ @ptrFromInt(4), @ptrFromInt(2) };
+    try expectEqual(42, forms.addressesSum(&items));
+    const list = forms.addresses();
+    try expectEqual(2, list.len);
+    try expectEqual(2, @intFromPtr(list[1]));
+    var context: i32 = 0;
+    forms.addressesEach(&context, onAddresses);
+    try expectEqual(12, addresses_seen);
+    var mine = MyPlaces{ .table = forms.Places.implement(MyPlaces).* };
+    try expectEqual(12, forms.placesDrive(.{ .ptr = @ptrCast(&mine), .vtable = &mine.table }));
+}
+
+const MyRenamer = extern struct {
+    table: forms.raw.fm_renamer,
+
+    pub fn rename(_: *MyRenamer, name: *[*:0]const u8) forms.StatusError!void {
+        name.* = "newer";
+    }
+
+    pub fn limit(_: *MyRenamer) i32 {
+        return 3;
+    }
+};
+
+test "a text replaced through a pointer to it" {
+    var name: [*:0]const u8 = "old";
+    try forms.rename(&name);
+    try std.testing.expectEqualStrings("renamed", std.mem.span(name));
+    var other: ?[*:0]const u8 = "x";
+    forms.renameMaybe(&other);
+    try expect(other == null);
+    forms.renameMaybe(&other);
+    try std.testing.expectEqualStrings("set", std.mem.span(other.?));
+    var mine = MyRenamer{ .table = forms.Renamer.implement(MyRenamer).* };
+    try expectEqual(53, forms.renamerDrive(.{ .ptr = @ptrCast(&mine), .vtable = &mine.table }));
+}
+
+var cmd_seen: ?*forms.raw.fm_cmd = null;
+
+fn onCmd(_: *i32, cmd: forms.CmdRef) void {
+    cmd_seen = cmd.handle;
+}
+
+const MyQueue = extern struct {
+    table: forms.raw.fm_queue,
+    held: forms.CmdRef,
+
+    pub fn current(self: *MyQueue) forms.StatusError!forms.CmdRef {
+        return self.held;
+    }
+
+    pub fn submit(self: *MyQueue, cmds: []const forms.CmdRef) i32 {
+        return @as(i32, @intCast(cmds.len)) * 100 + @intFromBool(cmds[1].handle == self.held.handle);
+    }
+};
+
+test "lent handles of an owned type" {
+    var owned = forms.cmdNew(4);
+    defer owned.deinit();
+    var cmds = [_]forms.CmdRef{ .{ .handle = owned.handle }, forms.cmdMain() };
+    try expectEqual(49, forms.cmdSum(&cmds));
+    var batch: forms.Batch = undefined;
+    batch.head = forms.cmdMain();
+    batch = batch.withItems(&cmds);
+    try expectEqual(949, forms.batchSum(&batch));
+    try expect(batch.items()[0].handle == owned.handle);
+    var context: i32 = 0;
+    forms.cmdEach(&context, onCmd);
+    try expect(cmd_seen == cmds[1].handle);
+    const queue = forms.queueNew();
+    try expect((try queue.current()).handle == cmds[1].handle);
+    var mine = MyQueue{ .table = forms.Queue.implement(MyQueue).*, .held = cmds[1] };
+    try expectEqual(201, forms.queueDrive(.{ .ptr = @ptrCast(&mine), .vtable = &mine.table }));
+}
