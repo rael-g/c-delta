@@ -10,6 +10,8 @@ Amends [334. Port order starting with the IR](0334-port-order-starting-with-the-
 
 Amended by [349. The SHA-2 of Std.Crypto](0349-the-sha-2-of-std-crypto.md)
 
+Amended by [355. An import reads the builtin headers of its own libclang](0355-an-import-reads-the-builtin-headers-of-its-own-libclang.md)
+
 ## Context
 
 The order of ADR 334 ports `Diagnostics`, then `Toolchain`, `Driver` and `Cli`, then `Frontend.C`.

@@ -322,7 +322,13 @@ embedded Arm targets. When `auto` finds nothing for a target, `CD0002` names the
 Nothing is downloaded without that command.
 
 - System include directories are read from the compiler itself (`-E -v` on an empty input) and
-  given to libclang, so imports see the same headers the C compiler uses.
+  given to libclang, so imports see the same headers the C compiler uses, except its builtin
+  headers, which belong to that compiler's version: imports read those of the libclang `cdc`
+  loads, and the compiler's builtin directory comes after every other
+  ([frontend-c.md](frontend-c.md#the-translation-unit)). That directory is asked of the compiler:
+  `lib_dir` of `zig env` followed by `include`, `-print-resource-dir` followed by `include` for
+  clang, `-print-file-name=include` and `-print-file-name=include-fixed` for gcc, the `install`
+  line of `-print-search-dirs` followed by `include` for tcc (D355).
 - Each provider has a minimum version, checked when it is selected (`CD0002`); the versions are
   in [engineering.md](engineering.md#environment).
 - Command lines are shown with `--verbose`; a failing C compilation of generated C is `CD0003`
@@ -660,7 +666,8 @@ chooses.
 
 - An archive of `cdc` per host, `cdc-<version>-<host triple>.tar.xz`, or `.zip` on Windows: `bin/`
   holds the native `cdc` and the self-contained `cdelta-editor`; `lib/` holds the library
-  `cdelta-roslyn` ([frontend-csharp.md](frontend-csharp.md)), the pinned libclang, the corelib, and
+  `cdelta-roslyn` ([frontend-csharp.md](frontend-csharp.md)), the pinned libclang and its builtin
+  headers under `lib/clang/include/`, taken from the LLVM release of that version (D355), the corelib, and
   the std sources and reference assembly. It is unpacked anywhere and `bin/` put on `PATH`; there
   is no install script. It runs without .NET installed (D245).
 - `CDelta.Sdk` on NuGet contains the same files for each host, under `tools/<host triple>/`, for

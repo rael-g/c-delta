@@ -32,9 +32,11 @@ and parses it with:
 | `-target <triple>` | the build target |
 | `-std=c11` | fixed |
 | `-mms-bitfields` | targets whose bit-fields follow Microsoft rules in the target table of [core-passes.md](core-passes.md) |
-| `-isystem ...` | the toolchain's C library headers for the target |
+| `-nobuiltininc` | fixed, so libclang does not look for builtin headers of its own (D355) |
+| `-isystem ...` | first the builtin headers of the libclang `cdc` loads, which `cdc` carries, then the toolchain's C library and SDK headers for the target (D355) |
 | `-I ...` | `CIncludeDir` items and the import's `IncludeDirs` |
 | `-D ...` | `CDefine` items and the import's `Defines` |
+| `-idirafter ...` | the toolchain's own builtin headers, after every other directory, so a header only its compiler ships is found (D355) |
 | `-fparse-all-comments` | so documentation comments are available |
 | detailed preprocessing record | so macros are available |
 
