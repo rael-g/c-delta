@@ -540,6 +540,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
         OptimizeMode optimize = Enum.Parse<OptimizeMode>(mode.ToString());
         var objectPaths = new List<string>();
         var shipped = new List<string>();
+        bool independent = library && !shared && !windows;
         string placed = prefixed && !library ? Path.Combine(plan!.Prefix!, windows ? PrefixBinDirectory : PrefixLibDirectory) : Path.GetDirectoryName(Path.GetFullPath(output))!;
         Directory.CreateDirectory(placed);
         var apartLibraries = new List<string>();
@@ -569,7 +570,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
 
                 string[] extra = flags.Split(' ', StringSplitOptions.RemoveEmptyEntries);
                 List<string> searched = [.. exportHeaderDirectories, .. visible.IncludeDirectories, .. includeDirectories.Except(owners.SelectMany(o => o.IncludeDirectories), StringComparer.Ordinal)];
-                ToolResult built = _times.Measure(Stage.Compile, () => compiler.Compile(new CompileRequest(unit, objectPath, target, optimize, searched, visible.Defines, extra, cpp, assembly, shared || apart, frames && !assembly, apart, options.Stripped)));
+                ToolResult built = _times.Measure(Stage.Compile, () => compiler.Compile(new CompileRequest(unit, objectPath, target, optimize, searched, visible.Defines, extra, cpp, assembly, shared || apart, frames && !assembly, apart, options.Stripped, PositionIndependent: independent)));
                 Trace(options, built, messages);
                 if (built.ExitCode != 0)
                 {
@@ -613,7 +614,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
             foreach (string unit in LibraryLocator.StdCSources(root))
             {
                 string objectPath = Path.Combine(directory, Path.GetFileNameWithoutExtension(unit) + ".c.o");
-                ToolResult built = _times.Measure(Stage.Compile, () => compiler.Compile(new CompileRequest(unit, objectPath, target, optimize, LibraryLocator.StdCIncludeDirectories(root), [StdCRename.UnitDefine], flags, false, false, shared, frames, Stripped: options.Stripped)));
+                ToolResult built = _times.Measure(Stage.Compile, () => compiler.Compile(new CompileRequest(unit, objectPath, target, optimize, LibraryLocator.StdCIncludeDirectories(root), [StdCRename.UnitDefine], flags, false, false, shared, frames, Stripped: options.Stripped, PositionIndependent: independent)));
                 Trace(options, built, messages);
                 if (built.ExitCode != 0)
                 {
@@ -629,7 +630,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
         foreach (string source in sources)
         {
             string objectPath = Path.Combine(objects, Path.GetFileNameWithoutExtension(source) + ".o");
-            ToolResult compiled = _times.Measure(Stage.Compile, () => compiler.Compile(new CompileRequest(source, objectPath, target, optimize, includeDirectories, plan?.Defines ?? [], forced, false, false, shared, frames, Stripped: options.Stripped)));
+            ToolResult compiled = _times.Measure(Stage.Compile, () => compiler.Compile(new CompileRequest(source, objectPath, target, optimize, includeDirectories, plan?.Defines ?? [], forced, false, false, shared, frames, Stripped: options.Stripped, PositionIndependent: independent)));
             Trace(options, compiled, messages);
             if (compiled.ExitCode != 0)
             {

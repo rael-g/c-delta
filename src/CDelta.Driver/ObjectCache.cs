@@ -42,7 +42,7 @@ internal sealed class ObjectCache(string root, IToolchainProvider toolchain, str
         request.Target,
         toolchain.TargetSpelling(request.Target),
         request.Mode.ToString(),
-        $"{request.Cpp} {request.Assembly} {request.SharedLibrary} {request.FramePointers} {request.ExportsEverything} {request.Stripped}",
+        $"{request.Cpp} {request.Assembly} {request.SharedLibrary} {request.FramePointers} {request.ExportsEverything} {request.Stripped} {request.PositionIndependent}",
         .. request.IncludeDirectories.Select(directory => "I" + directory),
         .. request.Defines.Select(define => "D" + define),
         .. (request.ExtraFlags ?? []).Select(flag => "F" + flag),

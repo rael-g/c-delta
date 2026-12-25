@@ -79,7 +79,7 @@ check() {
     private digest-one "$one"
     private digest-two "$two"
 
-    if [[ "$target" == *linux* && "$toolchain" != gcc ]]; then
+    if [[ "$target" == *linux* ]]; then
         "${link[@]}" -shared -fPIC user.c -Wl,--whole-archive "$one" "$two" -Wl,--no-whole-archive -o "$into/libuser.so"
         "${link[@]}" host.c "$into/libuser.so" -Wl,-rpath,"$into" -o "$into/host"
         "$into/host"

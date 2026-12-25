@@ -14,4 +14,5 @@ public readonly record struct CompileRequest(
     bool FramePointers = false,
     bool ExportsEverything = false,
     bool Stripped = false,
-    string? Dependencies = null);
+    string? Dependencies = null,
+    bool PositionIndependent = false);
