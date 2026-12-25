@@ -66,6 +66,7 @@ class Api
   Step(int count, out int total) -> Result<Status, StatusError>
   Advance(this ref Stream self, int arg1) -> int
   StreamOpen(out Stream stream) -> void
+  TRead(in T source) -> int
   TellerNative() -> ITeller
   TextBytes(string bytes) -> nuint
   TextLength(CString? text) -> nuint
@@ -170,6 +171,8 @@ enum StatusError
 struct Stream
   AdvanceSlot -> delegate*<Raw.pr_stream*, int, int>
   Position -> long
+struct T
+  Value -> int
 delegate TellerHearListen
   Invoke(string arg0) -> void
 delegate TellerTellLog

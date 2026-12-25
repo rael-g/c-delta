@@ -715,3 +715,8 @@ void pr_relay(pr_log fn, void* user)
 {
     fn("relayed", user);
 }
+
+int32_t pr_t_read(const pr_t* source)
+{
+    return source->value;
+}

@@ -153,6 +153,7 @@ test "callbacks" {
     try expectEqualStrings("told", told[0..4]);
     teller.hear(&told, keepText);
     try expectEqualStrings("heard", told[0..5]);
+    try expectEqual(5, probe.tRead(&.{ .value = 5 }));
     probe.relay(&told, keepText);
     try expectEqualStrings("relayed", told[0..7]);
     var listed: usize = 0;

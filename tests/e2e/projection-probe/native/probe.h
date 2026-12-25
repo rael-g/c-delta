@@ -250,6 +250,12 @@ pr_teller* pr_teller_native(void);
 
 void pr_relay(pr_log fn, void* user);
 
+typedef struct pr_t {
+    int32_t value;
+} pr_t;
+
+int32_t pr_t_read(const pr_t* source);
+
 int pr_format(char* buffer, size_t size, const char* format, ...);
 void pr_keep(pr_vec* vec);
 int pr_hidden_call(void);
