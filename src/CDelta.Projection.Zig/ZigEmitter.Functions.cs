@@ -606,15 +606,10 @@ internal sealed partial class ZigEmitter
         body.Add("const " + LocalPrefix + "status: i64 = @intCast(" + LocalPrefix + "raw);");
         body.AddRange(draft.After);
         string code = status.HasMask ? "(" + LocalPrefix + "status & " + Number(status.Mask) + ")" : LocalPrefix + "status";
-        var tests = shape.Successes.Select(success => code + " == " + Number(success)).ToList();
+        List<string> tests = SuccessTests(code, shape.Successes, shape.StatusNonNegative);
         if (mode == EnumerateMode.Items && shape.EnumerateIncomplete is { } incomplete)
         {
             tests.Add(code + " == " + Number(incomplete));
-        }
-
-        if (shape.StatusNonNegative)
-        {
-            tests.Add(code + " >= 0");
         }
 
         string condition = tests.Count == 0 ? "false" : string.Join(" or ", tests);
@@ -762,6 +757,7 @@ internal sealed partial class ZigEmitter
         };
         var invoked = new List<string> { item.Held ? "cd_box" : "cd_box.value" };
         var after = new List<string>();
+        var emptied = new List<string>();
         for (int i = 0; i < encoded.Length; i++)
         {
             TypeId type = SigParam.Decode(encoded[i]).Type;
@@ -802,6 +798,8 @@ internal sealed partial class ZigEmitter
                     break;
                 case CallbackParamRole.Out:
                     CallbackOut(type, role, argument, types, prelude, invoked, after);
+                    string store = argument + ".* = std.mem.zeroes(@TypeOf(" + argument + ".*));";
+                    emptied.Add(role.Optional ? "if (" + argument + " != null) " + store : store);
                     break;
                 case CallbackParamRole.Handle:
                     string handle = OwnerName(role.Owner);
@@ -835,11 +833,17 @@ internal sealed partial class ZigEmitter
         draft.Parameters.Add((item.Index, 1, "comptime " + name + ": fn (" + string.Join(", ", types) + ") " + returnType));
         string call = name + "(" + string.Join(", ", invoked) + ")";
         var lines = new List<string>(prelude);
-        if (after.Count > 0)
+        CallbackStatus? status = stops || voidReturn || emptied.Count == 0 ? null : item.Status;
+        if (after.Count > 0 || status is not null)
         {
             lines.Add((voidReturn ? string.Empty : "const cd_result = ") + call + ";");
-            lines.AddRange(after);
             call = "cd_result";
+            if (status is { } checkedStatus)
+            {
+                lines.AddRange(FailedCallback(checkedStatus, returned, emptied, after.Count > 0));
+            }
+
+            lines.AddRange(after);
         }
 
         if (stops)
@@ -851,7 +855,7 @@ internal sealed partial class ZigEmitter
         }
         else if (!voidReturn)
         {
-            lines.AddRange(after.Count > 0 && IsStructType(returned) ? ["return @as(*const " + Raw(returned) + ", @ptrCast(&cd_result)).*;"] : RawResult(returned, call));
+            lines.AddRange(CallbackResult(returned, call, after.Count > 0));
         }
         else if (after.Count == 0)
         {
@@ -870,6 +874,36 @@ internal sealed partial class ZigEmitter
         draft.Before.AddRange(function.Select(line => Indent + line));
         draft.Before.Add("};");
         draft.Arguments.Add("&" + trampoline + ".call");
+    }
+
+    private List<string> CallbackResult(TypeId returned, string call, bool stored) =>
+        stored && IsStructType(returned) ? ["return @as(*const " + Raw(returned) + ", @ptrCast(&cd_result)).*;"] : RawResult(returned, call);
+
+    private List<string> FailedCallback(CallbackStatus status, TypeId returned, List<string> emptied, bool stored)
+    {
+        string enumeration = ProjectedEnumOf(returned);
+        string raw = enumeration.Length > 0 ? ToRawScalar("cd_result", returned, enumeration, _flagsEnums.Contains(enumeration)) : "cd_result";
+        string value = "@as(i64, @intCast(" + raw + "))";
+        string code = status.Mask is { } mask ? "(" + value + " & " + Number(mask) + ")" : value;
+        List<string> tests = SuccessTests(code, status.Successes, status.NonNegative);
+        return
+        [
+            "if (!(" + (tests.Count == 0 ? "false" : string.Join(" or ", tests)) + ")) {",
+            .. emptied.Select(line => Indent + line),
+            .. CallbackResult(returned, "cd_result", stored).Select(line => Indent + line),
+            "}",
+        ];
+    }
+
+    private static List<string> SuccessTests(string code, IReadOnlyList<Int128> successes, bool nonNegative)
+    {
+        List<string> tests = [.. successes.Select(success => code + " == " + Number(success))];
+        if (nonNegative)
+        {
+            tests.Add(code + " >= 0");
+        }
+
+        return tests;
     }
 
     private void CallbackOut(TypeId type, CallbackParamShape role, string argument, List<string> types, List<string> prelude, List<string> invoked, List<string> after)

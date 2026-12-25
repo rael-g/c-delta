@@ -29,6 +29,18 @@ struct Listener : ICbSeq, IHostLaterFn
     }
 }
 
+struct Failing : ICbOut
+{
+    public Status Invoke(out bool runs, out int total, out Mood mood, out Pair pair)
+    {
+        runs = true;
+        total = 2;
+        mood = Mood.Wild;
+        pair = new Pair { Left = 1, Right = 3 };
+        return Status.Bad;
+    }
+}
+
 struct Watcher : ICbOut
 {
     public int Calls;
@@ -426,7 +438,40 @@ static unsafe class Program
             return 120;
         }
 
-        return Kept();
+        int kept = Kept();
+        return kept == 0 ? Failed() : kept;
+    }
+
+    static int Failed()
+    {
+        Failing failing = default;
+        bool ok = Api.Ask(FailOut) == -1;
+        ok &= Api.Left(-1) == 1;
+        Api.Watch(2, Interface<ICbOut>.Of(ref failing));
+        ok &= Api.Poke(2) == -1;
+        ok &= Api.Left(-1) == 1;
+        Api.Unwatch(2);
+        IHost host = Api.HostNew();
+        ok &= host.Query(FailOut).IsError;
+        ok &= Api.Left(-1) == 1;
+        ok &= Api.Mint(FailMint) == -1;
+        ok &= Api.Left(-1) == 1;
+        return ok ? 0 : 140;
+    }
+
+    static Status FailOut(out bool runs, out int total, out Mood mood, out Pair pair)
+    {
+        runs = true;
+        total = 2;
+        mood = Mood.Wild;
+        pair = new Pair { Left = 1, Right = 3 };
+        return Status.Bad;
+    }
+
+    static Status FailMint(out Key minted)
+    {
+        minted = Api.KeyMain();
+        return Status.Bad;
     }
 
     static int Kept()

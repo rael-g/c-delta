@@ -69,7 +69,7 @@ public static class ProjectionAnalyzer
             }
 
             FinishStatusTypes();
-            FindCallbackStatusErrors();
+            FindCallbackStatuses();
             RefuseSkippedTypes();
             RefuseDuplicates();
             analysis.Constants.AddRange(_constants);
@@ -2568,9 +2568,12 @@ public static class ProjectionAnalyzer
             return members;
         }
 
-        private void FindCallbackStatusErrors()
+        private void FindCallbackStatuses()
         {
-            foreach (FunctionShape shape in analysis.Functions)
+            IEnumerable<FunctionShape> slots = analysis.Tables.SelectMany(table => table.Slots)
+                .Concat(analysis.StructMethods.SelectMany(set => set.Methods))
+                .Select(slot => slot.Shape);
+            foreach (FunctionShape shape in analysis.Functions.Concat(slots))
             {
                 for (int i = 0; i < (shape.Params?.Count ?? 0); i++)
                 {
@@ -2584,23 +2587,15 @@ public static class ProjectionAnalyzer
                     var none = new AnnotationSet(module, IdRange.Empty);
                     if (TryStatusSource(sig.Return, none, out AnnotationSet source, out string key, out bool fromEnum, out _))
                     {
-                        item.StatusError = CallbackStatusError(source, key, fromEnum);
+                        item.Status = CallbackStatusOf(source, key, fromEnum);
                         shape.Params[i] = item;
                     }
                 }
             }
         }
 
-        private Int128 CallbackStatusError(AnnotationSet source, string key, bool fromEnum)
+        private CallbackStatus CallbackStatusOf(AnnotationSet source, string key, bool fromEnum)
         {
-            foreach (StatusType status in analysis.StatusTypes)
-            {
-                if (status.Key == key && status.FromEnum == fromEnum)
-                {
-                    return status.FirstError(status.Members.Count == 0 && NonNegative(source));
-                }
-            }
-
             var successes = new List<Int128>();
             foreach (ConstNode success in source.Arguments("ann.status", "success"))
             {
@@ -2616,6 +2611,14 @@ public static class ProjectionAnalyzer
 
             bool nonNegative = NonNegative(source);
             Int128? mask = source.Integer("ann.status", "mask");
+            foreach (StatusType status in analysis.StatusTypes)
+            {
+                if (status.Key == key && status.FromEnum == fromEnum)
+                {
+                    return new CallbackStatus(status.FirstError(status.Members.Count == 0 && nonNegative), successes, nonNegative, mask);
+                }
+            }
+
             var declared = new StatusType
             {
                 Members = [.. StatusValues(key, fromEnum)
@@ -2623,7 +2626,7 @@ public static class ProjectionAnalyzer
                     .OrderBy(member => member.Value).ThenBy(member => member.CName, StringComparer.Ordinal)
                     .Select(member => new StatusMember(member.CName, member.Name, member.Value, successes.Contains(member.Value) || (nonNegative && member.Value >= 0)))],
             };
-            return declared.FirstError(nonNegative);
+            return new CallbackStatus(declared.FirstError(nonNegative), successes, nonNegative, mask);
         }
 
         private bool NonNegative(AnnotationSet source) =>

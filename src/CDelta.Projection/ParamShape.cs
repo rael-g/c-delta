@@ -26,7 +26,7 @@ public struct ParamShape
     public int Callback;
     public int ContextIndex;
     public string Stop;
-    public Int128? StatusError;
+    public CallbackStatus? Status;
     public string Typedef;
     public List<CallbackParamShape>? CallbackParams;
     public string TagField;

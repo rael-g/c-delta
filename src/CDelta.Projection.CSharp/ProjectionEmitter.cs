@@ -652,11 +652,14 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
     protected string MaskedStatus(StatusType status) =>
         status.HasMask ? "(" + StatusLocal + " & " + status.Mask.ToString(CultureInfo.InvariantCulture) + "L)" : StatusLocal;
 
-    protected string SuccessCondition(FunctionShape shape, StatusType status, string local, Int128? extra = null)
+    protected string SuccessCondition(FunctionShape shape, StatusType status, string local, Int128? extra = null) =>
+        SuccessCondition(shape.Successes, shape.StatusNonNegative, status.HasMask ? status.Mask : null, local, extra);
+
+    private static string SuccessCondition(IReadOnlyList<Int128> successes, bool nonNegative, Int128? mask, string local, Int128? extra)
     {
-        string value = status.HasMask ? "(" + local + " & " + status.Mask.ToString(CultureInfo.InvariantCulture) + "L)" : local;
+        string value = mask is { } bits ? "(" + local + " & " + bits.ToString(CultureInfo.InvariantCulture) + "L)" : local;
         var tests = new List<string>();
-        foreach (Int128 success in shape.Successes)
+        foreach (Int128 success in successes)
         {
             tests.Add(value + " == " + success.ToString(CultureInfo.InvariantCulture) + "L");
         }
@@ -666,7 +669,7 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
             tests.Add(value + " == " + incomplete.ToString(CultureInfo.InvariantCulture) + "L");
         }
 
-        if (shape.StatusNonNegative)
+        if (nonNegative)
         {
             tests.Add(value + " >= 0L");
         }
@@ -1085,7 +1088,8 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
         List<string> TrampolineParameters,
         List<string> Invoked,
         List<string> Before,
-        List<string> After);
+        List<string> After,
+        List<string> Emptied);
 
     private CallbackSignature SignatureOf(ParamShape item)
     {
@@ -1093,7 +1097,7 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
         int[] encoded = _module.TypeLists[sig.Params.Index];
         TypeId returned = sig.Return;
         string returnType = item.Stop.Length > 0 ? "bool" : IsMappedValue(returned) ? Mapped(returned) : Projected(returned);
-        var signature = new CallbackSignature(sig, returnType, [], [], [], [], [], []);
+        var signature = new CallbackSignature(sig, returnType, [], [], [], [], [], [], []);
         for (int i = 0; i < encoded.Length; i++)
         {
             TypeId type = SigParam.Decode(encoded[i]).Type;
@@ -1146,6 +1150,7 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
                 signature.Before.Add(outType + " " + local + " = default;");
                 signature.Invoked.Add("out " + local);
                 signature.After.AddRange(CallbackStore(type, role, argument, local));
+                signature.Emptied.AddRange(CallbackEmptied(role, argument));
             }
             else if (role.Role == CallbackParamRole.Handle)
             {
@@ -1217,6 +1222,12 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
         return role.Optional ? WrittenWhenPresent(argument, store) : [store];
     }
 
+    protected static IEnumerable<string> CallbackEmptied(CallbackParamShape role, string argument)
+    {
+        string store = "*" + argument + " = default;";
+        return role.Optional ? WrittenWhenPresent(argument, store) : [store];
+    }
+
     protected string CallbackHandle(CallbackParamShape role, string argument)
     {
         string value = OwnerValue(role.Owner, argument);
@@ -1225,6 +1236,17 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
 
     protected static List<string> WrittenWhenPresent(string pointer, string store) =>
         ["if (" + pointer + " != null)", "{", Indent + store, "}"];
+
+    protected static IEnumerable<string> FailedStatus(ParamShape item, IReadOnlyList<string> emptied, string failure)
+    {
+        if (item.Status is not { } status || item.Stop.Length > 0 || emptied.Count == 0)
+        {
+            return [];
+        }
+
+        string condition = SuccessCondition(status.Successes, status.NonNegative, status.Mask, "(long)" + ResultLocal, null);
+        return ["if (!(" + condition + "))", "{", .. emptied.Select(line => Indent + line), Indent + failure, "}", string.Empty];
+    }
 
     private List<string> CallbackLines(ParamShape item, CallbackSignature signature, string call)
     {
@@ -1237,6 +1259,11 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
 
         bool voidReturn = _module.Types[signature.Sig.Return.Index].Kind is TypeKind.Void or TypeKind.NoReturn;
         lines.Add((voidReturn ? string.Empty : signature.ReturnType + " " + ResultLocal + " = ") + call + ";");
+        if (!voidReturn)
+        {
+            lines.AddRange(FailedStatus(item, signature.Emptied, CallbackBody(item, signature.Sig.Return, ResultLocal)));
+        }
+
         lines.AddRange(signature.After);
         if (!voidReturn)
         {

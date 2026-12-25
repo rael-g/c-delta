@@ -1,4 +1,5 @@
 #include "forms.h"
+#include <stdio.h>
 
 #include <stdlib.h>
 #include <string.h>
@@ -36,16 +37,28 @@ void fm_give_pairs(fm_cb_pairs fn, void *user)
     fn(user, pairs, 2);
 }
 
+static int32_t left;
+
+int32_t fm_left(int32_t expected)
+{
+    if (left != expected) {
+        fprintf(stderr, "a failed callback left %d, expected %d\n", (int)left, (int)expected);
+    }
+    return left == expected;
+}
+
 int32_t fm_ask(fm_cb_out fn, void *user)
 {
-    bool runs = false;
-    int32_t total = 0;
-    fm_mood mood = FM_MOOD_CALM;
-    fm_pair pair = {0, 0};
+    bool runs = true;
+    int32_t total = 77;
+    fm_mood mood = FM_MOOD_WILD;
+    fm_pair pair = {7, 7};
     if (fn(user, &runs, &total, &mood, &pair) != FM_OK) {
-        return -1;
+        left = -1 - (runs * 100000 + total * 1000 + (int32_t)mood * 100 + pair.left * 10 + pair.right);
+        return left;
     }
-    return (runs ? 1000 : 0) + total * 100 + (int32_t)mood * 10 + pair.right;
+    left = (runs ? 1000 : 0) + total * 100 + (int32_t)mood * 10 + pair.right;
+    return left;
 }
 
 int32_t fm_maybe(fm_cb_maybe fn, void *user)
@@ -53,6 +66,7 @@ int32_t fm_maybe(fm_cb_maybe fn, void *user)
     int32_t value = 5;
     fn(user, &value);
     fn(user, NULL);
+    left = value;
     return value;
 }
 
@@ -327,8 +341,13 @@ void fm_keys(fm_cb_key fn, void *user) { fn(user, &other_key); }
 
 int32_t fm_mint(fm_cb_mint fn, void *user)
 {
-    fm_key *key = NULL;
-    return fn(user, &key) == FM_OK && key != NULL ? key->id : -1;
+    fm_key *key = &main_key;
+    if (fn(user, &key) != FM_OK) {
+        left = key == NULL ? -1 : -2;
+    } else {
+        left = key == NULL ? -1 : key->id;
+    }
+    return left;
 }
 
 fm_entry fm_entry_of(fm_key *key)

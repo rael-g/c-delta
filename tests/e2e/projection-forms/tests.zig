@@ -602,3 +602,45 @@ const Recorder = struct {
         return arg1 + self.add;
     }
 };
+
+fn failOut(_: *State, runs: *bool, total: *i32, mood: *forms.Mood, pair: *forms.Pair) forms.Status {
+    runs.* = true;
+    total.* = 2;
+    mood.* = .wild;
+    pair.* = .{ .left = 1, .right = 3 };
+    return .bad;
+}
+
+fn failOutUnwritten(_: *State, _: *bool, _: *i32, _: *forms.Mood, _: *forms.Pair) forms.Status {
+    return .bad;
+}
+
+fn failMint(_: *i32, out_key: *forms.Key) forms.Status {
+    out_key.* = forms.keyMain();
+    return .bad;
+}
+
+fn failMintUnwritten(_: *i32, _: *forms.Key) forms.Status {
+    return .bad;
+}
+
+test "a failed callback zeroes its outputs" {
+    var state = State{};
+    var ok = forms.ask(&state, failOut) == -1;
+    ok = forms.left(-1) == 1 and ok;
+    ok = forms.ask(&state, failOutUnwritten) == -1 and ok;
+    ok = forms.left(-1) == 1 and ok;
+    forms.watch(2, &state, failOutUnwritten);
+    ok = forms.poke(2) == -1 and ok;
+    ok = forms.left(-1) == 1 and ok;
+    forms.unwatch(2);
+    const host = forms.hostNew();
+    ok = std.meta.isError(host.query(&state, failOutUnwritten)) and ok;
+    ok = forms.left(-1) == 1 and ok;
+    var context: i32 = 0;
+    ok = forms.mint(&context, failMint) == -1 and ok;
+    ok = forms.left(-1) == 1 and ok;
+    ok = forms.mint(&context, failMintUnwritten) == -1 and ok;
+    ok = forms.left(-1) == 1 and ok;
+    try expect(ok);
+}
