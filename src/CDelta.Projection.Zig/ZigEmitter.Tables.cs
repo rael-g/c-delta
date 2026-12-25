@@ -306,14 +306,16 @@ internal sealed partial class ZigEmitter
         : item.Owner >= 0 ? value + "." + HandleName
         : "@as(*const @TypeOf(" + "cd_a" + item.Index.ToString(CultureInfo.InvariantCulture) + ".*), @ptrCast(&" + value + ")).*";
 
+    private string UnheldSource(int owner) => _analysis.Owners[owner].SlotTable.Length > 0 ? ", ." + SourceName + " = undefined" : string.Empty;
+
     private string Incoming(ParamShape item, string argument)
     {
         if (item.Owner >= 0)
         {
             string owner = OwnerName(item.Owner);
             return item.Optional
-                ? "if (" + argument + ") |cd_h| " + owner + "{ ." + HandleName + " = cd_h } else null"
-                : ".{ ." + HandleName + " = " + argument + ".? }";
+                ? "if (" + argument + ") |cd_h| " + owner + "{ ." + HandleName + " = cd_h" + UnheldSource(item.Owner) + " } else null"
+                : ".{ ." + HandleName + " = " + argument + ".?" + UnheldSource(item.Owner) + " }";
         }
 
         if (item.Bool)

@@ -195,6 +195,7 @@ namespace Pointers
     {
         Item Take(int key);
         Result<Item, StatusError> Open();
+        void Drop(Item item);
     }
 
     [CTable(typeof(Imports.C.pt_wall), CTableForm.Self, typeof(WallBridge))]
@@ -212,8 +213,7 @@ namespace Pointers
         {
             if (Handle != null)
             {
-                Imports.C.pt_store* cdTable = StoreBridge.RawTable(Source);
-                cdTable->drop((Imports.C.pt_store*)cdTable, (Imports.C.pt_item*)Handle);
+                Source.Drop(this);
                 Handle = null;
             }
         }
@@ -449,6 +449,51 @@ namespace Pointers
             }
 
             return Api.ToStatusError(status);
+        }
+
+        public static void Drop(IStore cdSelf, Item item)
+        {
+            Imports.C.pt_store* cdTable = RawTable(cdSelf);
+            cdTable->drop((Imports.C.pt_store*)cdTable, item.Handle);
+        }
+
+        public static IStore Of<T>(ref T cdValue, ulong cdImplemented) where T : struct, IStore
+        {
+            Imports.C.pt_store* cdTable = (Imports.C.pt_store*)Unsafe.AsPointer(ref cdValue);
+            *cdTable = default;
+            cdTable->take = &StoreSlots<T>.take;
+            cdTable->open = &StoreSlots<T>.open;
+            cdTable->drop = &StoreSlots<T>.drop;
+            return FromRaw(cdTable);
+        }
+    }
+
+    public static unsafe class StoreSlots<T> where T : struct, IStore
+    {
+        internal static Imports.C.pt_item* take(Imports.C.pt_store* self, int key)
+        {
+            ref T cdThis = ref Unsafe.AsRef<T>(self);
+            Item cdResult = cdThis.Take(key);
+            return cdResult.Handle;
+        }
+
+        internal static Imports.C.pt_status open(Imports.C.pt_store* self, Imports.C.pt_item** item)
+        {
+            ref T cdThis = ref Unsafe.AsRef<T>(self);
+            Result<Item, StatusError> cdResult = cdThis.Open();
+            if (cdResult.IsError)
+            {
+                return (Imports.C.pt_status)(long)cdResult.Error;
+            }
+
+            *item = cdResult.Value.Handle;
+            return (Imports.C.pt_status)0L;
+        }
+
+        internal static void drop(Imports.C.pt_store* self, Imports.C.pt_item* item)
+        {
+            ref T cdThis = ref Unsafe.AsRef<T>(self);
+            cdThis.Drop(new Item { Handle = item });
         }
     }
 

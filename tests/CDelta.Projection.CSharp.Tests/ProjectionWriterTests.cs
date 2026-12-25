@@ -151,9 +151,10 @@ public sealed class ProjectionWriterTests
     {
         (ProjectionOutput output, _) = Generate(Fixtures.Pointers);
         Assert.Contains("public IStore Source;", output.Source);
-        Assert.Contains("cdTable->drop((Imports.C.pt_store*)cdTable, (Imports.C.pt_item*)Handle);", output.Source);
+        Assert.Contains("Source.Drop(this);", output.Source);
         Assert.Contains("Source = cdSelf", output.Source);
-        Assert.Contains("no implementation pt_store.drop: ann.owned", output.Surface);
+        Assert.Contains("void Drop(Item item);", output.Source);
+        Assert.DoesNotContain("no implementation pt_store", output.Surface);
     }
 
     [Fact]

@@ -348,19 +348,19 @@ internal sealed partial class DotNetEmitter(ProjectionAnalysis analysis, Project
             body.Add("long cdReleased = (long)(nint)" + HandleName + ";");
         }
 
-        ReleaseSite site = Release(owner, extra);
-        body.AddRange(site.Prelude);
-        if (site.Absent.Length > 0)
+        if (owner.SlotTable.Length > 0)
         {
-            body.AddRange(["if (" + site.Absent + ")", "{", Indent + HandleName + " = null;", Indent + "return;", "}", string.Empty]);
+            body.AddRange(["try", "{", Indent + ReleaseCall(owner, extra) + ";", "}", "finally", "{", Indent + HandleName + " = null;", "}"]);
         }
-
-        CallLines(body, "long " + StatusLocal + " = (long)", site.Call);
-        body.Add(HandleName + " = null;");
-        body.Add("if (!(" + SuccessCondition(release, status, StatusLocal) + "))");
-        body.Add("{");
-        body.Add(Indent + Throw(status));
-        body.Add("}");
+        else
+        {
+            CallLines(body, "long " + StatusLocal + " = (long)", ReleaseCall(owner, extra));
+            body.Add(HandleName + " = null;");
+            body.Add("if (!(" + SuccessCondition(release, status, StatusLocal) + "))");
+            body.Add("{");
+            body.Add(Indent + Throw(status));
+            body.Add("}");
+        }
         if (released.Count > 0)
         {
             body.Add(string.Empty);

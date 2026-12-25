@@ -199,6 +199,8 @@ test "returned pointers to structs" {
     item.deinit();
     try coin.close();
     try expectEqual(0, probe.depotLent());
+    try depot.melt(try depot.mint());
+    try expectEqual(0, probe.depotLent());
     var cell: i32 align(4) = 0;
     native.poke(@ptrCast(&cell));
     try expectEqual(9, native.peek(@ptrCast(&cell)));
@@ -231,6 +233,52 @@ const Till = extern struct {
         return self.lend();
     }
 };
+
+const Kiosk = extern struct {
+    table: raw.pr_stall,
+    marks: [2]i32 = .{ 4, 7 },
+    cell: probe.Vec = .{ .x = 6.0, .y = 0.0 },
+    out: i32 = 0,
+
+    pub fn take(self: *Kiosk) probe.Stamp {
+        self.out += 1;
+        return .{ .handle = @ptrCast(&self.marks), .source = undefined };
+    }
+
+    pub fn drop(self: *Kiosk, stamp: probe.Stamp) void {
+        if (@intFromPtr(stamp.handle) == @intFromPtr(&self.marks)) self.out -= 1;
+    }
+
+    pub fn ids(self: *Kiosk) []const i32 {
+        return &self.marks;
+    }
+
+    pub fn first(self: *Kiosk) *probe.Vec {
+        return &self.cell;
+    }
+
+    pub fn lend(self: *Kiosk) *u8 {
+        return @ptrCast(&self.marks[1]);
+    }
+};
+
+test "an owner ended by a slot" {
+    const stall = probe.stallNative();
+    var own = stall.take();
+    try expectEqual(1, probe.stampsOut());
+    own.deinit();
+    try expectEqual(0, probe.stampsOut());
+    try expectEqual(1014, probe.stallUse(stall));
+
+    var kiosk = Kiosk{ .table = probe.Stall.implement(Kiosk).* };
+    const mine = probe.Stall{ .ptr = &kiosk, .vtable = &kiosk.table };
+    var lent = mine.take();
+    try expectEqual(1, kiosk.out);
+    lent.deinit();
+    try expectEqual(0, kiosk.out);
+    try expectEqual(1167, probe.stallUse(mine));
+    try expectEqual(0, kiosk.out);
+}
 
 const Visits = struct {
     total: i32 = 0,

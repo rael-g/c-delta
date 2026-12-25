@@ -82,9 +82,9 @@ public sealed class PointerFormsTests
         Assert.Equal("pt_store", item.SlotTable);
         Assert.Equal("drop", item.Release);
         TableShape store = analysis.Tables[analysis.TableOf("pt_store")];
-        Assert.Equal(["take", "open"], store.Slots.Select(slot => slot.Field));
-        Assert.Equal("drop", store.Releases.Single().Field);
-        Assert.False(store.Implementable);
+        Assert.Equal(["take", "open", "drop"], store.Slots.Select(slot => slot.Field));
+        Assert.Equal("drop", store.Slots.Last().Field);
+        Assert.True(store.Implementable);
     }
 
     private static ProjectionAnalysis Analyze() => Fixtures.Pointers.Analyze(Fixtures.Pointers.Import());

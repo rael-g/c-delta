@@ -309,13 +309,36 @@ int32_t pr_lender_read(pr_lender* lender);
 int32_t pr_vault_sum(pr_vault* const* vaults, uint32_t count);
 
 typedef struct pr_gallery pr_gallery;
+typedef struct pr_badge pr_badge;
 
 struct pr_gallery {
     int32_t (*sum)(pr_gallery* self, pr_vault* const* vaults, uint32_t count);
+    pr_badge* (*take)(pr_gallery* self);
+    void (*drop)(pr_gallery* self, pr_badge* badge);
+    const int32_t* (*ids)(pr_gallery* self, uint32_t* count);
+    pr_vec* (*first)(pr_gallery* self);
+    void (*lend)(pr_gallery* self, void** data);
 };
 
 pr_gallery* pr_gallery_native(void);
 int32_t pr_gallery_drive(pr_gallery* gallery);
+int32_t pr_gallery_use(pr_gallery* gallery);
+int32_t pr_badges_out(void);
+
+typedef struct pr_stall pr_stall;
+typedef struct pr_stamp pr_stamp;
+
+struct pr_stall {
+    pr_stamp* (*take)(pr_stall* self);
+    void (*drop)(pr_stall* self, pr_stamp* stamp);
+    const int32_t* (*ids)(pr_stall* self, uint32_t* count);
+    pr_vec* (*first)(pr_stall* self);
+    void (*lend)(pr_stall* self, void** data);
+};
+
+pr_stall* pr_stall_native(void);
+int32_t pr_stall_use(pr_stall* stall);
+int32_t pr_stamps_out(void);
 void pr_vault_name(const char** name);
 enum pr_status pr_vault_title(int32_t id, const char** title);
 

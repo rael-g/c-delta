@@ -91,6 +91,30 @@ sealed class Wall : GalleryBase
 
         return total + vaults.Length;
     }
+
+    public int Out;
+    public readonly int[] Marks = GC.AllocateArray<int>(2, pinned: true);
+    public readonly Vec[] Cell = GC.AllocateArray<Vec>(1, pinned: true);
+
+    public override unsafe Badge Take()
+    {
+        Out++;
+        return new Badge { Handle = (Raw.pr_badge*)Unsafe.AsPointer(ref Marks[0]) };
+    }
+
+    public override unsafe void Drop(Badge badge)
+    {
+        if (badge.Handle == (Raw.pr_badge*)Unsafe.AsPointer(ref Marks[0]))
+        {
+            Out--;
+        }
+    }
+
+    public override ReadOnlySpan<int> Ids() => Marks;
+
+    public override ref Vec First() => ref Cell[0];
+
+    public override unsafe void Lend(out byte* data) => data = (byte*)Unsafe.AsPointer(ref Marks[1]);
 }
 
 sealed class Foreign : IShape
@@ -523,6 +547,35 @@ static unsafe class Program
         if (cell != 9 || native.Peek(in *(byte*)&cell) != 9 || Api.VaultTouch(native) != 909)
         {
             return 71;
+        }
+
+        wall.Marks[0] = 4;
+        wall.Marks[1] = 7;
+        wall.Cell[0].X = 6.0f;
+        Badge badge = wall.Take();
+        badge.Source = wall;
+        if (wall.Out != 1)
+        {
+            return 72;
+        }
+
+        badge.Dispose();
+        Badge own = gallery.Take();
+        if (wall.Out != 0 || Api.BadgesOut() != 1)
+        {
+            return 73;
+        }
+
+        own.Dispose();
+        if (Api.BadgesOut() != 0 || Api.GalleryUse(gallery) != 1014 || Api.GalleryUse(wall) != 1167 || wall.Out != 0)
+        {
+            return 74;
+        }
+
+        depot.Melt(depot.Mint());
+        if (Api.DepotLent() != 0)
+        {
+            return 75;
         }
 
         ReadOnlySpan<int> listed = Api.VaultMarks();

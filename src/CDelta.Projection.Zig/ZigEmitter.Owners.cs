@@ -24,7 +24,7 @@ internal sealed partial class ZigEmitter
         string name = OwnerName(index);
         bool slotted = owner.SlotTable.Length > 0;
         TableShape? source = slotted ? _analysis.Tables[_analysis.TableOf(owner.SlotTable)] : null;
-        SlotShape? ending = source?.Releases.First(slot => slot.Field == owner.Release);
+        SlotShape? ending = source?.Slots.First(slot => slot.Field == owner.Release);
         FunctionShape release = ending?.Shape ?? ShapeOf(owner.Release);
         bool closes = release.Return == ReturnRole.Status && (slotted || !_raw.OmittedFunctions.Contains(owner.Release));
         var members = new List<(string Key, List<string> Lines)>();
@@ -59,39 +59,20 @@ internal sealed partial class ZigEmitter
         }
 
         string handleType = RawPrefix + _raw.TypeName(owner.Key);
-        string releaseCall;
-        string absent = string.Empty;
-        if (ending is null)
-        {
-            releaseCall = RawPrefix + ZigNames.Of(owner.Release) + "(" + SelfName + "." + HandleName + ReleaseArguments(release) + ")";
-        }
-        else
-        {
-            string held = SelfName + "." + SourceName;
-            string instance = SlotObject(source!).Replace(SelfName + ".", held + ".", StringComparison.Ordinal);
-            IEnumerable<string> arguments = ending.Shape.Params.Select(item => item.Role == ParamRole.Object ? instance : SelfName + "." + HandleName);
-            releaseCall = held + "." + VtableName + "." + ZigNames.Of(ending.Field) + ".?(" + string.Join(", ", arguments) + ")";
-            absent = ending.Optional ? AbsentTest(source!, ending, held) : string.Empty;
-        }
+        string releaseCall = ending is null
+            ? RawPrefix + ZigNames.Of(owner.Release) + "(" + SelfName + "." + HandleName + ReleaseArguments(release) + ")"
+            : SelfName + "." + SourceName + "." + ZigNames.Of(ZigNames.Bare(ending.Method)) + "(" + SelfName + ".*)";
 
         if (closes)
         {
-            List<string> closing = CloseMember(name, release, releaseCall);
-            if (absent.Length > 0)
-            {
-                closing.InsertRange(1, [Indent + "if (" + absent + ") {", Indent + Indent + SelfName + ".* = undefined;", Indent + Indent + "return;", Indent + "}"]);
-            }
-
-            members.Add((owner.Release, closing));
+            members.Add((owner.Release, ending is null ? CloseMember(name, release, releaseCall) : SlotCloseMember(name, release, releaseCall)));
             members.Add((owner.Release + " ", Function("pub fn " + DeinitName + "(" + SelfName + ": *" + name + ") void", [SelfName + "." + CloseName + "() catch {};"])));
         }
         else
         {
             bool returns = Node(release.RawReturn).Kind is not (TypeKind.Void or TypeKind.NoReturn);
             string ended = (returns ? "_ = " : string.Empty) + releaseCall + ";";
-            List<string> body = absent.Length == 0 ? [ended] : ["if (!(" + absent + ")) {", Indent + ended, "}"];
-            body.Add(SelfName + ".* = undefined;");
-            members.Add((owner.Release, Function("pub fn " + DeinitName + "(" + SelfName + ": *" + name + ") void", body)));
+            members.Add((owner.Release, Function("pub fn " + DeinitName + "(" + SelfName + ": *" + name + ") void", [ended, SelfName + ".* = undefined;"])));
         }
 
         foreach ((FunctionShape shape, string method, EnumerateMode mode) in receivers)
@@ -118,6 +99,13 @@ internal sealed partial class ZigEmitter
         type.Add("};");
         _types.Add((name, Block(type, 0)));
     }
+
+    private List<string> SlotCloseMember(string name, FunctionShape release, string releaseCall) => Function(
+        "pub fn " + CloseName + "(" + SelfName + ": *" + name + ") " + ZigNames.Of(_analysis.StatusTypes[release.Status].ErrorName) + "!void",
+        [
+            "defer " + SelfName + ".* = undefined;",
+            "_ = try " + releaseCall + ";",
+        ]);
 
     private List<string> CloseMember(string name, FunctionShape release, string releaseCall)
     {

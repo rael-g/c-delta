@@ -161,7 +161,7 @@ unsafe struct Shelf : IVault
     public Span<Vec> Cells(int count) => new Span<Vec>(Data, count);
 }
 
-struct Wall : IGallery
+unsafe struct Wall : IGallery
 {
     public int Sum(ReadOnlySpan<IVault> vaults)
     {
@@ -173,6 +173,30 @@ struct Wall : IGallery
 
         return total + vaults.Length;
     }
+
+    public int Out;
+    public int* Marks;
+    public Vec* Cell;
+
+    public Badge Take()
+    {
+        Out++;
+        return new Badge { Handle = (Raw.pr_badge*)Marks };
+    }
+
+    public void Drop(Badge badge)
+    {
+        if (badge.Handle == (Raw.pr_badge*)Marks)
+        {
+            Out--;
+        }
+    }
+
+    public ReadOnlySpan<int> Ids() => new ReadOnlySpan<int>(Marks, 2);
+
+    public ref Vec First() => ref *Cell;
+
+    public void Lend(out byte* data) => data = (byte*)(Marks + 1);
 }
 
 static unsafe class Program
@@ -671,6 +695,39 @@ static unsafe class Program
         if (*cell != 9 || native.Peek(in *(byte*)cell) != 9 || Api.VaultTouch(native) != 909)
         {
             return 71;
+        }
+
+        int* wallMarks = stackalloc int[2];
+        wallMarks[0] = 4;
+        wallMarks[1] = 7;
+        Vec wallCell = default;
+        wallCell.X = 6.0f;
+        wall.Marks = wallMarks;
+        wall.Cell = &wallCell;
+        IGallery built = Interface<IGallery>.Of(ref wall);
+        Badge badge = built.Take();
+        if (wall.Out != 1)
+        {
+            return 72;
+        }
+
+        badge.Dispose();
+        Badge own = gallery.Take();
+        if (wall.Out != 0 || Api.BadgesOut() != 1)
+        {
+            return 73;
+        }
+
+        own.Dispose();
+        if (Api.BadgesOut() != 0 || Api.GalleryUse(gallery) != 1014 || Api.GalleryUse(built) != 1167 || wall.Out != 0)
+        {
+            return 74;
+        }
+
+        Coin spent = depot.Mint().Value;
+        if (depot.Melt(spent).IsError || Api.DepotLent() != 0)
+        {
+            return 75;
         }
 
         ReadOnlySpan<int> listed = Api.VaultMarks();

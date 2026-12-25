@@ -12,11 +12,9 @@ public sealed class TableShape
 
     public List<SlotShape> Slots { get; } = [];
 
-    public List<SlotShape> Releases { get; } = [];
-
     public List<Refusal> Refused { get; } = [];
 
-    public bool Implementable => Refused.Count == 0 && Releases.Count == 0 && Slots.TrueForAll(slot => slot.ReverseRefusal.Length == 0);
+    public bool Implementable => Refused.Count == 0 && Slots.TrueForAll(slot => slot.ReverseRefusal.Length == 0);
 
     public required string Name { get; init; }
 

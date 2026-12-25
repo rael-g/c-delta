@@ -854,7 +854,7 @@ public static class ProjectionAnalyzer
                     continue;
                 }
 
-                (analysis.Owners.Exists(owner => owner.SlotTable == table.Key && owner.Release == name) ? table.Releases : table.Slots).Add(slot);
+                table.Slots.Add(slot);
             }
 
             return true;
@@ -923,7 +923,7 @@ public static class ProjectionAnalyzer
                 ObjectIndex = objectIndex,
                 Optional = fieldSet.Has("ann.optional"),
                 Shape = shape,
-                ReverseRefusal = ReverseRefusal(shape),
+                ReverseRefusal = ReverseRefusal(shape, key, name),
             };
         }
 
@@ -977,7 +977,7 @@ public static class ProjectionAnalyzer
             }
         }
 
-        private string ReverseRefusal(FunctionShape shape)
+        private string ReverseRefusal(FunctionShape shape, string table, string slot)
         {
             if (shape.EnumerateCount >= 0)
             {
@@ -1002,7 +1002,7 @@ public static class ProjectionAnalyzer
                         return "callback";
                     case ParamRole.TextSequence or ParamRole.TextArray:
                         return "text sequence";
-                    case ParamRole.Plain when item.Owner >= 0 && analysis.Owners[item.Owner].SlotTable.Length > 0:
+                    case ParamRole.Plain when item.Owner >= 0 && EndsElsewhere(analysis.Owners[item.Owner], table, slot):
                         return ReasonOwned;
                     case ParamRole.Sequence when item.Count < 0 || item.Written >= 0 || shape.Params[item.Count].Role != ParamRole.Count || module.Types[shape.Params[item.Count].Type.Index].Kind == TypeKind.Ptr:
                         return "sequence the caller fills";
@@ -1011,6 +1011,9 @@ public static class ProjectionAnalyzer
 
             return string.Empty;
         }
+
+        private static bool EndsElsewhere(OwnerInfo owner, string table, string slot) =>
+            owner.SlotTable.Length > 0 && (owner.SlotTable != table || owner.Release != slot);
 
         private void FindOwnersAndTables()
         {
@@ -1034,7 +1037,7 @@ public static class ProjectionAnalyzer
         }
 
         private bool HasRelease(OwnerInfo owner) =>
-            analysis.TableOf(owner.SlotTable) is var table and >= 0 && analysis.Tables[table].Releases.Exists(slot => slot.Field == owner.Release);
+            analysis.TableOf(owner.SlotTable) is var table and >= 0 && analysis.Tables[table].Slots.Exists(slot => slot.Field == owner.Release);
 
         private void FindOwners(HashSet<string> unended)
         {

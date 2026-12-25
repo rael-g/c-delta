@@ -126,3 +126,12 @@ pr_depot.take ann.owned(release: drop)
 pr_depot.mint.coin ann.out ann.owned(release: melt)
 pr_vault.poke.data ann.typed
 pr_vault.peek.data ann.typed
+pr_gallery.take ann.owned(release: drop)
+pr_gallery.ids ann.sequence(count: count)
+pr_gallery.ids.count ann.out
+pr_gallery.lend.data ann.out ann.typed
+pr_stall ann.table(self: self)
+pr_stall.take ann.owned(release: drop)
+pr_stall.ids ann.sequence(count: count)
+pr_stall.ids.count ann.out
+pr_stall.lend.data ann.out ann.typed

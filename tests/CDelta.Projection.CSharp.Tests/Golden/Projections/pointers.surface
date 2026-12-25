@@ -30,6 +30,7 @@ interface ISign
 interface IStore
   Take(int key) -> Item
   Open() -> Result<Item, StatusError>
+  Drop(Item item) -> void
 interface IWall
   Hang(ReadOnlySpan<ISign> signs) -> void
 struct Item
@@ -45,4 +46,3 @@ struct Vec
   Y -> float
 skip pt_loose: ann.sequence
 no implementation pt_sign.label: text return
-no implementation pt_store.drop: ann.owned
