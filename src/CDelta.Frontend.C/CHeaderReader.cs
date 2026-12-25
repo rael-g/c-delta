@@ -132,7 +132,7 @@ public static unsafe class CHeaderReader
             arguments.Add(MicrosoftBitFields);
         }
 
-        foreach (string directory in options.SystemIncludeDirs)
+        foreach (string directory in (options.BuiltinIncludeDirs ?? []).Concat(options.SystemIncludeDirs))
         {
             arguments.Add("-isystem");
             arguments.Add(directory);

@@ -1014,7 +1014,8 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
             return false;
         }
 
-        var options = new ReadOptions(clangTarget, toolchain.SystemIncludeDirectories(target), plan?.IncludeDirectories ?? [], plan?.Defines ?? [], manifests);
+        var directoriesOfToolchain = ImportDirectories.Of(toolchain, target);
+        var options = new ReadOptions(clangTarget, directoriesOfToolchain.System, plan?.IncludeDirectories ?? [], plan?.Defines ?? [], manifests, directoriesOfToolchain.Builtin);
         string stubs = Path.Combine(intermediate, "imports");
         Directory.CreateDirectory(stubs);
         string importsCache = Path.Combine(intermediate, BuildPaths.ImportsCacheDirectory);
@@ -1082,7 +1083,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
     private const string FallbackToolchain = "zig";
     private const string CLibraryHeader = "stdio.h";
 
-    private sealed record LanguageRequest(string Name, IReadOnlyList<(string Triple, IReadOnlyList<string> SystemIncludes)> Targets, Dictionary<string, string> Files);
+    private sealed record LanguageRequest(string Name, IReadOnlyList<(string Triple, ImportDirectories Directories)> Targets, Dictionary<string, string> Files);
 
     private LanguageRequest? Language(CompilerOptions options, string target)
     {
@@ -1091,7 +1092,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
             return null;
         }
 
-        var others = new List<(string, IReadOnlyList<string>)>();
+        var others = new List<(string, ImportDirectories)>();
         _ = TargetTable.TryGet(target, out Target current);
         foreach (string other in TargetTable.Triples.Where(triple => triple != target && TargetTable.TierOf(triple) == 1))
         {
@@ -1103,9 +1104,10 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
             }
 
             string[] toolchains = [options.Toolchain, FallbackToolchain];
-            IReadOnlyList<string>? includes = toolchains
-                .Select(name => ToolchainSelector.Select(name, other, false, runner, _environment, PathSearch.Find, ignored, null, _zigCaches)?.SystemIncludeDirectories(other))
-                .FirstOrDefault(directories => directories is not null && directories.Any(directory => File.Exists(Path.Combine(directory, CLibraryHeader))));
+            ImportDirectories? includes = toolchains
+                .Select(name => ToolchainSelector.Select(name, other, false, runner, _environment, PathSearch.Find, ignored, null, _zigCaches))
+                .Select(provider => provider is null ? null : ImportDirectories.Of(provider, other))
+                .FirstOrDefault(directories => directories is not null && directories.System.Any(directory => File.Exists(Path.Combine(directory, CLibraryHeader))));
             if (includes is not null)
             {
                 others.Add((TargetTriples.ClangTriple(other) ?? other, includes));
@@ -1118,15 +1120,15 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
     private static List<CImportResult> ReadOtherTargets(LanguageRequest language, CImportResult read, List<ImportRequest> requests, ReadOptions options, DiagnosticBag diagnostics)
     {
         var results = new List<CImportResult>();
-        foreach ((string triple, IReadOnlyList<string> includes) in language.Targets)
+        foreach ((string triple, ImportDirectories includes) in language.Targets)
         {
             string view = Path.Combine(Path.GetTempPath(), "cdelta-headers-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(view);
             try
             {
-                Dictionary<string, string> copies = HeaderView.Write(view, read.Inclusions ?? [], includes);
+                Dictionary<string, string> copies = HeaderView.Write(view, read.Inclusions ?? [], [.. includes.System, .. includes.Builtin]);
                 var found = new DiagnosticBag();
-                results.Add(CHeaderReader.Read("target", requests, options with { Target = triple, SystemIncludeDirs = [.. includes, view] }, found));
+                results.Add(CHeaderReader.Read("target", requests, options with { Target = triple, SystemIncludeDirs = [.. includes.System, view], BuiltinIncludeDirs = includes.Builtin }, found));
                 foreach (Diagnostic diagnostic in found.Items.Where(item => item.Code == DiagnosticCode.CD6001))
                 {
                     Location at = diagnostic.Location;
@@ -1189,6 +1191,11 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
         foreach (string directory in options.SystemIncludeDirs.Concat(options.IncludeDirs))
         {
             yield return "include:" + directory;
+        }
+
+        foreach (string directory in options.BuiltinIncludeDirs ?? [])
+        {
+            yield return "idirafter:" + directory;
         }
 
         foreach (string define in options.Defines)
