@@ -47,7 +47,7 @@ public sealed partial class ConformanceTests
             AssertRun(stem, target, exitCode, standardOutput, standardError);
             if (strict)
             {
-                StrictC.Check(stem, result.GeneratedC, directory);
+                StrictC.Check(stem, result, directory);
             }
         }
         finally

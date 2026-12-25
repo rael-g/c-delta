@@ -28,6 +28,9 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
     public const string NoOutputType = "None";
     private const string SharedKind = "Shared";
     private const string HidingScriptExtension = ".hidden.map";
+    private const string StdCHeaderExtension = ".std.h";
+    private const string ForcedIncludeFlag = "-include";
+    private const string HiddenVisibilityFlag = "-fvisibility=hidden";
     private const string ReferenceDirectory = "ref";
     private const string EmbeddedListExtension = ".embeds";
     private const string TestSuffix = "-test";
@@ -50,6 +53,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
     private readonly Dictionary<string, string> _projectionFiles = new(StringComparer.Ordinal);
     private readonly StageTimes _times = new();
     private string? _symbols;
+    private bool _carriesStdC;
     private readonly SortedSet<string> _read = new(StringComparer.Ordinal);
     private readonly List<string> _outputs = [];
     private string _intermediate = string.Empty;
@@ -68,6 +72,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
         _read.Clear();
         _outputs.Clear();
         _symbols = null;
+        _carriesStdC = false;
         _instantiated = null;
         _zigCaches = null;
         _use = null;
@@ -84,7 +89,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
                 WriteDependencyFile(options, finished.OutputPath!);
             }
 
-            return Timed(options, finished with { GeneratedC = [.. _generated], Tests = [.. _tests], TestPanics = new Dictionary<string, string>(_testPanics), TestLocations = new Dictionary<string, TestLocation>(_testLocations), Symbols = _symbols, Surfaces = new Dictionary<string, string>(_surfaces), ProjectionFiles = new Dictionary<string, string>(_projectionFiles) });
+            return Timed(options, finished with { GeneratedC = [.. _generated], Tests = [.. _tests], TestPanics = new Dictionary<string, string>(_testPanics), TestLocations = new Dictionary<string, TestLocation>(_testLocations), Symbols = _symbols, CarriesStdC = _carriesStdC, Surfaces = new Dictionary<string, string>(_surfaces), ProjectionFiles = new Dictionary<string, string>(_projectionFiles) });
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
@@ -535,6 +540,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
         OptimizeMode optimize = Enum.Parse<OptimizeMode>(mode.ToString());
         var objectPaths = new List<string>();
         var shipped = new List<string>();
+        bool independent = library && !shared && !windows;
         string placed = prefixed && !library ? Path.Combine(plan!.Prefix!, windows ? PrefixBinDirectory : PrefixLibDirectory) : Path.GetDirectoryName(Path.GetFullPath(output))!;
         Directory.CreateDirectory(placed);
         var apartLibraries = new List<string>();
@@ -564,7 +570,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
 
                 string[] extra = flags.Split(' ', StringSplitOptions.RemoveEmptyEntries);
                 List<string> searched = [.. exportHeaderDirectories, .. visible.IncludeDirectories, .. includeDirectories.Except(owners.SelectMany(o => o.IncludeDirectories), StringComparer.Ordinal)];
-                ToolResult built = _times.Measure(Stage.Compile, () => compiler.Compile(new CompileRequest(unit, objectPath, target, optimize, searched, visible.Defines, extra, cpp, assembly, shared || apart, frames && !assembly, apart, options.Stripped)));
+                ToolResult built = _times.Measure(Stage.Compile, () => compiler.Compile(new CompileRequest(unit, objectPath, target, optimize, searched, visible.Defines, extra, cpp, assembly, shared || apart, frames && !assembly, apart, options.Stripped, PositionIndependent: independent)));
                 Trace(options, built, messages);
                 if (built.ExitCode != 0)
                 {
@@ -592,11 +598,39 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
             }
         }
 
+        bool isStd = plan is not null && LibraryLocator.IsStdProject(plan.ProjectPath, _environment);
+        _carriesStdC = !isStd && UsesStdC(final);
+        string? stdHeaderPath = null;
+        string[] forced = [];
+        if (_carriesStdC)
+        {
+            string root = LibraryLocator.StdRoot(_environment);
+            string directory = Path.Combine(objects, LibraryLocator.StdPackage);
+            Directory.CreateDirectory(directory);
+            stdHeaderPath = Path.Combine(intermediate, packageName + StdCHeaderExtension);
+            File.WriteAllText(stdHeaderPath, StdCRename.Header(StdCRename.Prefix(packageName), File.ReadAllLines(LibraryLocator.StdCSymbols(root)), CalledStdC(final)));
+            forced = [ForcedIncludeFlag, stdHeaderPath];
+            string[] flags = [.. forced, HiddenVisibilityFlag];
+            foreach (string unit in LibraryLocator.StdCSources(root))
+            {
+                string objectPath = Path.Combine(directory, Path.GetFileNameWithoutExtension(unit) + ".c.o");
+                ToolResult built = _times.Measure(Stage.Compile, () => compiler.Compile(new CompileRequest(unit, objectPath, target, optimize, LibraryLocator.StdCIncludeDirectories(root), [StdCRename.UnitDefine], flags, false, false, shared, frames, Stripped: options.Stripped, PositionIndependent: independent)));
+                Trace(options, built, messages);
+                if (built.ExitCode != 0)
+                {
+                    diagnostics.Add(DiagnosticCode.CD0004, new Location(unit, 0, 0), ToolMessages.Notes(built.StandardError));
+                    return null;
+                }
+
+                objectPaths.Add(objectPath);
+            }
+        }
+
         objectPaths.AddRange(shipped);
         foreach (string source in sources)
         {
             string objectPath = Path.Combine(objects, Path.GetFileNameWithoutExtension(source) + ".o");
-            ToolResult compiled = _times.Measure(Stage.Compile, () => compiler.Compile(new CompileRequest(source, objectPath, target, optimize, includeDirectories, plan?.Defines ?? [], null, false, false, shared, frames, Stripped: options.Stripped)));
+            ToolResult compiled = _times.Measure(Stage.Compile, () => compiler.Compile(new CompileRequest(source, objectPath, target, optimize, includeDirectories, plan?.Defines ?? [], forced, false, false, shared, frames, Stripped: options.Stripped, PositionIndependent: independent)));
             Trace(options, compiled, messages);
             if (compiled.ExitCode != 0)
             {
@@ -605,6 +639,12 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
             }
 
             objectPaths.Add(objectPath);
+        }
+
+        List<string> generatedUnits = [.. sources.Select(source => Path.GetFileName(source))];
+        if (stdHeaderPath is not null)
+        {
+            sources.Add(stdHeaderPath);
         }
 
         List<(string Name, bool Static, string? PkgConfig)> libraries = [.. owners.SelectMany(o => o.Libraries).DistinctBy(l => l.Name)];
@@ -690,6 +730,9 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
             _outputs.Add(importLibrary);
         }
 
+        CarriedStdC? carried = options.EmitC && stdHeaderPath is not null
+            ? CarriedStdC.Copy(LibraryLocator.StdRoot(_environment), intermediate, Path.GetFileName(stdHeaderPath), generatedUnits)
+            : null;
         if (options.EmitC && library)
         {
             string lists = Path.Combine(intermediate, "CMakeLists.txt");
@@ -699,7 +742,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
                 listed.Add(Path.GetRelativePath(intermediate, extra).Replace('\\', '/'));
             }
 
-            File.WriteAllText(lists, LibraryPackage.CMakeLists(packageName, plan!.Version, listed, usesCpp, libraries));
+            File.WriteAllText(lists, LibraryPackage.CMakeLists(packageName, plan!.Version, listed, usesCpp, libraries, carried));
             sources.Add(lists);
         }
 
@@ -865,12 +908,24 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
     private static string DefaultOutput(string directory, string packageName, string target) =>
         Path.Combine(directory, packageName + (target.Contains(WindowsMarker, StringComparison.Ordinal) ? ".exe" : string.Empty));
 
+    private static bool UsesStdC(Module module) =>
+        module.Functions.Any(function => function.Origin.Kind == OriginKind.CLibrary && IsStdC(module, function));
+
+    private static HashSet<string> CalledStdC(Module module) =>
+        module.Functions
+            .Where(function => function.Origin.Kind == OriginKind.CLibrary && IsStdC(module, function))
+            .Select(function => module.Text(function.Origin.CName))
+            .ToHashSet(StringComparer.Ordinal);
+
+    private static bool IsStdC(Module module, FunctionDecl function) =>
+        module.Text(function.Origin.Library) == LibraryLocator.StdPackage;
+
     private static List<string> LibrariesOf(Module module, string target)
     {
         var libraries = new SortedSet<string>(StringComparer.Ordinal);
         foreach (FunctionDecl function in module.Functions)
         {
-            if (function.Origin.Kind == OriginKind.CLibrary)
+            if (function.Origin.Kind == OriginKind.CLibrary && !IsStdC(module, function))
             {
                 libraries.Add(module.Text(function.Origin.Library));
             }

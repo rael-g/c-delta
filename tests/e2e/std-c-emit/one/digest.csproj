@@ -1,0 +1,13 @@
+<Project>
+
+  <Import Project="../../../../sdk/CDelta.Sdk/Sdk/Sdk.props" />
+
+  <PropertyGroup>
+    <OutputType>Library</OutputType>
+    <LibraryKind>$(Kind)</LibraryKind>
+    <PackageName>digest-one</PackageName>
+  </PropertyGroup>
+
+  <Import Project="../../../../sdk/CDelta.Sdk/Sdk/Sdk.targets" />
+
+</Project>

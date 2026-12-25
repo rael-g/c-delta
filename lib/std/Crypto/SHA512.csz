@@ -1,0 +1,100 @@
+namespace Std;
+
+/// <summary>The SHA-512 hash.</summary>
+public static unsafe class SHA512
+{
+    /// <summary>The length of a digest, in bytes.</summary>
+    public const int HashSizeInBytes = 64;
+
+    [DllImport("CDelta.Std")]
+    private static extern void cdelta_std_sha512(byte* source, nuint length, byte* destination);
+
+    /// <summary>Writes the digest of <c>source</c> to the start of <c>destination</c> and returns <c>HashSizeInBytes</c>; a destination shorter than that is illegal behavior.</summary>
+    public static int HashData(ReadOnlySpan<byte> source, Span<byte> destination)
+    {
+        fixed (byte* input = source)
+        fixed (byte* last = &destination[HashSizeInBytes - 1])
+        {
+            byte* output = last - (HashSizeInBytes - 1);
+            cdelta_std_sha512(input, (nuint)source.Length, output);
+        }
+
+        return HashSizeInBytes;
+    }
+}
+
+static unsafe class SHA512Tests
+{
+    private const int MillionLength = 1_000_000;
+    private const int LongLength = 112;
+    private const int HeadLength = 64;
+    private const int GuardedSize = SHA512.HashSizeInBytes + 1;
+    private const byte Guard = 0x5A;
+
+    [Test]
+    static Result HashesTheExampleMessages()
+    {
+        byte* digest = stackalloc byte[SHA512.HashSizeInBytes];
+        var output = new Span<byte>(digest, SHA512.HashSizeInBytes);
+        SHA512.HashData(""u8, output);
+        DigestText.Matches(
+            output,
+            "cf83e1357eefb8bdf1542850d66d8007d620e4050b5715dc83f4a921d36ce9ce"u8,
+            "47d0d13c5d85f2b0ff8318d2877eec2f63b931bd47417a81a538327af927da3e"u8).Try();
+        SHA512.HashData("abc"u8, output);
+        DigestText.Matches(
+            output,
+            "ddaf35a193617abacc417349ae20413112e6fa4e89a97ea20a9eeee64b55d39a"u8,
+            "2192992a274fc1a836ba3c23a3feebbd454d4423643ce80e2a9ac94fa54ca49f"u8).Try();
+        SHA512.HashData("abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq"u8, output);
+        DigestText.Matches(
+            output,
+            "204a8fc6dda82f0a0ced7beb8e08a41657c16ef468b228a8279be331a703c335"u8,
+            "96fd15c13b1b07f9aa1d3bea57789ca031ad85c7a71dd70354ec631238ca3445"u8).Try();
+        byte* storage = stackalloc byte[LongLength];
+        var message896 = new Span<byte>(storage, LongLength);
+        Mem.Copy("abcdefghbcdefghicdefghijdefghijkefghijklfghijklmghijklmnhijklmno"u8, message896);
+        Mem.Copy(
+            "ijklmnopjklmnopqklmnopqrlmnopqrsmnopqrstnopqrstu"u8,
+            message896.Slice(HeadLength));
+        SHA512.HashData(message896, output);
+        DigestText.Matches(
+            output,
+            "8e959b75dae313da8cf4f72814fc143f8f7779c6eb9f7fa17299aeadb6889018"u8,
+            "501d289e4900f7e4331b99dec4b5433ac7d329eeb6dd26545e96e55b874be909"u8).Try();
+        return default;
+    }
+
+    [Test]
+    static Result HashesAMillionLetters()
+    {
+        IAllocator allocator = Testing.Allocator();
+        Span<byte> message = Mem.AllocSpan<byte>(allocator, MillionLength);
+        Defer(() => Mem.FreeSpan<byte>(allocator, message));
+        Mem.Set(message, (byte)'a');
+        byte* digest = stackalloc byte[SHA512.HashSizeInBytes];
+        var output = new Span<byte>(digest, SHA512.HashSizeInBytes);
+        SHA512.HashData(message, output);
+        return DigestText.Matches(
+            output,
+            "e718483d0ce769644e2e42c7bc15b4638e1f98b13b2044285632a803afa973eb"u8,
+            "de0ff244877ea60a4cb0432ce577c31beb009c5c2c49aa2e4eadb217ad8cc09b"u8);
+    }
+
+    [Test]
+    static Result WritesOnlyTheDigestAndReturnsItsSize()
+    {
+        byte* storage = stackalloc byte[GuardedSize];
+        var output = new Span<byte>(storage, GuardedSize);
+        output[SHA512.HashSizeInBytes] = Guard;
+        Assert.Equal(SHA512.HashSizeInBytes, SHA512.HashData("abc"u8, output)).Try();
+        return Assert.Equal(Guard, output[SHA512.HashSizeInBytes]);
+    }
+
+    [Test(Panics = "index out of bounds")]
+    static void ShortDestinationPanics()
+    {
+        byte* storage = stackalloc byte[SHA512.HashSizeInBytes];
+        SHA512.HashData("abc"u8, new Span<byte>(storage, SHA512.HashSizeInBytes - 1));
+    }
+}

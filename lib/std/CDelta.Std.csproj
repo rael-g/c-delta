@@ -20,6 +20,8 @@
   <ItemGroup>
     <ProjectReference Include="..\corelib\CDelta.Corelib.csproj" />
     <Compile Include="**\*.csz" />
+    <CSource Include="Crypto\**\*.c" />
+    <CIncludeDir Include="Crypto\BearSSL\inc;Crypto\BearSSL\src" />
     <Compile Include="..\..\sdk\CDelta.Sdk\Sdk\GlobalUsings.cs" Link="GlobalUsings.cs" CDeltaGenerated="true" />
   </ItemGroup>
 

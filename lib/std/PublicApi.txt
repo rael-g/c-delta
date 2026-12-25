@@ -241,6 +241,9 @@ public bool Std.WriterHandler.AppendLiteral(string value)
 public bool Std._FmtSink.Succeeding()
 public byte* Std.CString.Pointer
 public const int Std.DebugAllocator.Frames = 8
+public const int Std.SHA256.HashSizeInBytes = 32
+public const int Std.SHA384.HashSizeInBytes = 48
+public const int Std.SHA512.HashSizeInBytes = 64
 public enum Std.AllocError
 public enum Std.AssertError
 public enum Std.CollectionError
@@ -396,6 +399,9 @@ public static class Std.Fmt
 public static class Std.Heap
 public static class Std.Mem
 public static class Std.Path
+public static class Std.SHA256
+public static class Std.SHA384
+public static class Std.SHA512
 public static class Std.Sorting
 public static class Std.Testing
 public static class Std.Text
@@ -409,6 +415,9 @@ public static int Std.Mem.LastIndexOf<T>(this System.Span<T> span, System.ReadOn
 public static int Std.Mem.LastIndexOf<T>(this System.Span<T> span, T value)
 public static int Std.Process.Run(System.Func<CDelta.Result<int>> body)
 public static int Std.Process.Run(System.Func<CDelta.Result> body)
+public static int Std.SHA256.HashData(System.ReadOnlySpan<byte> source, System.Span<byte> destination)
+public static int Std.SHA384.HashData(System.ReadOnlySpan<byte> source, System.Span<byte> destination)
+public static int Std.SHA512.HashData(System.ReadOnlySpan<byte> source, System.Span<byte> destination)
 public static int Std.Text.extension(string).CompareOrdinal(string a, string b)
 public static ref int Std.CInterop.Errno()
 public static string Std.Fmt.extension(string).Format(CDelta.IAllocator allocator, ref Std.AllocatorHandler handler)

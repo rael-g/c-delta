@@ -11,6 +11,8 @@
     <Compile Include="..\Shared\GoldenFile.cs" Link="GoldenFile.cs" />
       <None Include="..\..\lib\std\**\*.csz" CopyToOutputDirectory="PreserveNewest" Link="lib/std/%(RecursiveDir)%(Filename)%(Extension)" />
       <None Include="..\..\lib\std\Unicode\*.txt" CopyToOutputDirectory="PreserveNewest" Link="lib/std/Unicode/%(Filename)%(Extension)" />
+      <None Include="..\..\lib\std\Crypto\**\*.c;..\..\lib\std\Crypto\**\*.h;..\..\lib\std\Crypto\**\LICENSE.txt" CopyToOutputDirectory="PreserveNewest" Link="lib/std/Crypto/%(RecursiveDir)%(Filename)%(Extension)" />
+      <None Include="..\..\lib\std\CSymbols.txt" CopyToOutputDirectory="PreserveNewest" Link="lib/std/CSymbols.txt" />
 </ItemGroup>
 
   <Target Name="CopyCorelib" BeforeTargets="AssignTargetPaths">

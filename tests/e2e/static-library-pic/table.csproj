@@ -1,0 +1,17 @@
+<Project>
+
+  <Import Project="../../../sdk/CDelta.Sdk/Sdk/Sdk.props" />
+
+  <PropertyGroup>
+    <OutputType>Library</OutputType>
+    <LibraryKind>Static</LibraryKind>
+    <PackageName>table</PackageName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <CSource Include="total.c" />
+  </ItemGroup>
+
+  <Import Project="../../../sdk/CDelta.Sdk/Sdk/Sdk.targets" />
+
+</Project>

@@ -58,11 +58,12 @@ public sealed class LibraryPackageTests
     [Fact]
     public void TheCMakeListsDeclaresTheLibraryTargetAndItsAlias()
     {
-        string text = LibraryPackage.CMakeLists("geometry", "2.3.4", ["geometry.c", "extra.cpp"], true, _libraries);
+        string text = LibraryPackage.CMakeLists("geometry", "2.3.4", ["geometry.c", "extra.cpp"], true, _libraries, null);
 
         Assert.Contains("project(geometry VERSION 2.3.4 LANGUAGES C CXX)", text, StringComparison.Ordinal);
         Assert.Contains("add_library(geometry::geometry ALIAS geometry)", text, StringComparison.Ordinal);
         Assert.Contains("C_VISIBILITY_PRESET hidden", text, StringComparison.Ordinal);
+        Assert.Contains("POSITION_INDEPENDENT_CODE ON", text, StringComparison.Ordinal);
         Assert.Contains("target_link_libraries(geometry PUBLIC m z)", text, StringComparison.Ordinal);
     }
 }

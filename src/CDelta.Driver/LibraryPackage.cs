@@ -100,13 +100,14 @@ public static class LibraryPackage
         string version,
         IReadOnlyList<string> sources,
         bool cpp,
-        IReadOnlyList<(string Name, bool Static, string? PkgConfig)> libraries)
+        IReadOnlyList<(string Name, bool Static, string? PkgConfig)> libraries,
+        CarriedStdC? std)
     {
         var text = new StringBuilder();
         text.Append("cmake_minimum_required(VERSION 3.15)\n");
         text.Append("project(").Append(packageName).Append(" VERSION ").Append(version).Append(" LANGUAGES C").Append(cpp ? " CXX" : string.Empty).Append(")\n\n");
         text.Append("add_library(").Append(packageName);
-        foreach (string source in sources)
+        foreach (string source in sources.Concat(std?.Sources ?? []))
         {
             text.Append("\n  ").Append(source);
         }
@@ -114,13 +115,35 @@ public static class LibraryPackage
         text.Append(")\n");
         text.Append("add_library(").Append(packageName).Append("::").Append(packageName).Append(" ALIAS ").Append(packageName).Append(")\n");
         text.Append("target_include_directories(").Append(packageName).Append(" PUBLIC \"${CMAKE_CURRENT_SOURCE_DIR}\")\n");
-        text.Append("set_target_properties(").Append(packageName).Append(" PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED ON C_VISIBILITY_PRESET hidden)\n");
+        text.Append("set_target_properties(").Append(packageName).Append(" PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED ON C_VISIBILITY_PRESET hidden POSITION_INDEPENDENT_CODE ON)\n");
+        if (std is not null)
+        {
+            text.Append("if(MSVC)\n  set(CDELTA_FORCED_INCLUDE /FI)\nelse()\n  set(CDELTA_FORCED_INCLUDE -include)\nendif()\n");
+            string forced = "${CDELTA_FORCED_INCLUDE} " + Quoted(std.Header);
+            CompileFlags(text, std.Callers, string.Empty, forced);
+            string searched = string.Join(' ', std.IncludeDirectories.Select(directory => "-I" + Quoted(directory)));
+            CompileFlags(text, std.Sources, "COMPILE_DEFINITIONS " + StdCRename.UnitDefine + " ", forced + " " + searched);
+        }
+
         if (libraries.Count > 0)
         {
             text.Append("target_link_libraries(").Append(packageName).Append(" PUBLIC ").Append(string.Join(' ', libraries.Select(library => library.Name))).Append(")\n");
         }
 
         return text.ToString();
+    }
+
+    private static string Quoted(string carried) => "\\\"${CMAKE_CURRENT_SOURCE_DIR}/" + carried + "\\\"";
+
+    private static void CompileFlags(StringBuilder text, IReadOnlyList<string> sources, string properties, string flags)
+    {
+        text.Append("set_source_files_properties(");
+        foreach (string source in sources)
+        {
+            text.Append("\n  ").Append(source);
+        }
+
+        text.Append("\n  PROPERTIES ").Append(properties).Append("COMPILE_FLAGS \"").Append(flags).Append("\")\n");
     }
 
     private static string Relative(LibraryLayout layout, string path) =>

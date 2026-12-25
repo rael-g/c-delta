@@ -1,0 +1,16 @@
+using System.Runtime.InteropServices;
+
+public static unsafe class Table
+{
+    private const int Length = 4;
+
+    [DllImport("table")]
+    private static extern int table_count(int value);
+
+    [Export("table_add")]
+    public static int Add(int* data, int index)
+    {
+        var values = new Span<int>(data, Length);
+        return table_count(values[index]);
+    }
+}

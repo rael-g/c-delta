@@ -83,9 +83,13 @@ internal static class CommonFlags
             arguments.Add(NoDebugInfo);
         }
 
-        if (request.SharedLibrary)
+        if (request.SharedLibrary || request.PositionIndependent)
         {
             arguments.Add("-fPIC");
+        }
+
+        if (request.SharedLibrary)
+        {
             if (!request.ExportsEverything)
             {
                 arguments.Add("-fvisibility=hidden");

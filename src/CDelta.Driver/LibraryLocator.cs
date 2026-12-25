@@ -11,6 +11,11 @@ public static class LibraryLocator
     private const string CMakeDirectory = "cmake";
     private const string CMakePackageName = "CDelta";
     private const string CorelibFile = "CDelta.Corelib.dll";
+    private const string CSourcePattern = "*.c";
+    private const string CHeaderPattern = "*.h";
+    private const string StdCSymbolsFile = "CSymbols.txt";
+    private const string StdCLicensePath = "Crypto/BearSSL/LICENSE.txt";
+    private static readonly string[] _stdIncludeDirectories = ["Crypto/BearSSL/inc", "Crypto/BearSSL/src"];
 
     public static IReadOnlyList<string> StdSources(Func<string, string?> environment)
     {
@@ -19,6 +24,23 @@ public static class LibraryLocator
             ? [.. SourceFiles.Enumerate(directory).Order(StringComparer.Ordinal)]
             : [];
     }
+
+    public static IReadOnlyList<string> StdCSources(string root) =>
+        [.. Directory.EnumerateFiles(root, CSourcePattern, SearchOption.AllDirectories).Order(StringComparer.Ordinal)];
+
+    public static IReadOnlyList<string> StdCIncludeDirectories(string root) =>
+        [.. _stdIncludeDirectories.Select(directory => Path.Combine(root, directory))];
+
+    public static IReadOnlyList<string> StdCFiles(string root) =>
+        [
+            .. StdCSources(root),
+            .. StdCIncludeDirectories(root).SelectMany(directory => Directory.EnumerateFiles(directory, CHeaderPattern, SearchOption.AllDirectories)),
+            StdCLicense(root),
+        ];
+
+    public static string StdCSymbols(string root) => Path.Combine(root, StdCSymbolsFile);
+
+    public static string StdCLicense(string root) => Path.Combine(root, StdCLicensePath);
 
     public static bool IsStdProject(string projectPath, Func<string, string?> environment)
     {

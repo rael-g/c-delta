@@ -1,0 +1,10 @@
+using Std;
+
+public static unsafe class Two
+{
+    [Export("b_sha256")]
+    public static void Hash(byte* data, nuint length, byte* digest)
+    {
+        SHA256.HashData(new ReadOnlySpan<byte>(data, (int)length), new Span<byte>(digest, SHA256.HashSizeInBytes));
+    }
+}
