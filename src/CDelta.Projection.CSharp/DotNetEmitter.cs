@@ -104,6 +104,24 @@ internal sealed partial class DotNetEmitter(ProjectionAnalysis analysis, Project
         }
 
         ReleaseKept(shape, pre, onSuccess);
+        HandToLastCallback(shape, pre, onFailure);
+    }
+
+    private void HandToLastCallback(FunctionShape shape, List<string> pre, List<string> onFailure)
+    {
+        IEnumerable<ParamShape> contexts = shape.Params.Where(item =>
+            item.Role == ParamRole.Context && shape.Params[item.Callback].Once);
+        foreach (ParamShape context in contexts)
+        {
+            string handle = Local(shape, shape.Params[context.Callback]) + HandleSuffix;
+            List<string> delegates =
+                [.. OnceCallbacks(shape, context.Index).Select(callback => Local(shape, callback))];
+            string target = delegates.Count == 1
+                ? delegates[0]
+                : "new object[] { " + string.Join(", ", delegates) + " }";
+            pre.Add("nint " + handle + " = GCHandle.ToIntPtr(GCHandle.Alloc(" + target + "));");
+            onFailure.Add("GCHandle.FromIntPtr(" + handle + ").Free();");
+        }
     }
 
     private void KeepForOwner(FunctionShape shape, ParamShape owner, string handle, List<string> pre, List<string> onSuccess, List<string> onFailure)
@@ -455,6 +473,15 @@ internal sealed partial class DotNetEmitter(ProjectionAnalysis analysis, Project
 
     protected override void CallbackParameter(FunctionShape shape, ParamShape item, string local, List<string> visible, List<string> pre, List<string> args, List<string> fixes)
     {
+        if (item.Once)
+        {
+            string onceDelegate = EmitDelegate(shape, item);
+            visible.Add(onceDelegate + " " + local);
+            string trampoline = EmitOnceTrampoline(shape, item, onceDelegate);
+            args.Add("&" + ApiName + "." + trampoline);
+            return;
+        }
+
         string delegateName = EmitCallback(shape, item);
         visible.Add(delegateName + " " + local);
         if (item.Held)

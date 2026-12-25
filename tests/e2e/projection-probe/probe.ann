@@ -93,3 +93,8 @@ pr_teller.tell.user ann.context(callback: log, index: 1, scope: call)
 pr_teller.hear.user ann.context(callback: listen, index: 1, scope: call)
 pr_teller.hear.listen.word ann.text
 pr_relay.user ann.context(callback: fn, index: 1, scope: call)
+pr_submit.user ann.context(callback: done, index: 1, scope: once)
+pr_for_each.user ann.context(callback: body, callback: done, index: 1, scope: once, last: done)
+pr_pool ann.table(self: self)
+pr_pool.submit.user ann.context(callback: done, index: 1, scope: once)
+pr_pool.for_each.user ann.context(callback: body, callback: done, index: 1, scope: once, last: done)

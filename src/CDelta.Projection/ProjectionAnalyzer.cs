@@ -22,6 +22,7 @@ public static class ProjectionAnalyzer
     private const string ScopeCall = "call";
     private const string ScopeOwner = "owner";
     private const string ScopeKept = "kept";
+    private const string ScopeOnce = "once";
     private const string TypedTableWord = "table";
     private const string ReasonTyped = "ann.typed";
     private const string SlotSuffix = "Slot";
@@ -1307,45 +1308,79 @@ public static class ProjectionAnalyzer
                 }
 
                 string? scope = set.Word("ann.context", "scope");
-                if (scope != ScopeCall && scope != ScopeOwner && !(scope == ScopeKept && set.Has("ann.kept")))
+                bool keptForRelease = scope == ScopeKept && set.Has("ann.kept");
+                if (scope != ScopeCall && scope != ScopeOwner && scope != ScopeOnce && !keptForRelease)
                 {
                     Refuse(ref shape, ReasonContext);
                     continue;
                 }
 
-                int callback = Sibling(sig, set.Argument("ann.context", "callback"));
-                if (callback < 0 || module.Types[sig.Types[callback].Index].Kind != TypeKind.Fn || set.Integer("ann.context", "index") is not { } index)
+                List<int> callbacks = ContextCallbacks(sig, set, scope == ScopeOnce);
+                if (callbacks.Count == 0 || set.Integer("ann.context", "index") is not { } index)
                 {
                     continue;
                 }
 
-                AnnotationSet callbackSet = sig.Sets[callback];
-                ParamShape context = shape.Params[i];
-                context.Role = ParamRole.Context;
-                context.Callback = callback;
-                shape.Params[i] = context;
-                ParamShape item = shape.Params[callback];
-                item.Role = ParamRole.Callback;
-                item.Context = i;
-                item.ContextIndex = (int)index;
-                item.Stop = callbackSet.Word("ann.stop", "when") ?? string.Empty;
-                item.Typedef = callbackSet.FirstUnnamedText(AnnotationSet.TypedefName) ?? string.Empty;
-                item.Held = scope != ScopeCall;
-                if (scope == ScopeKept)
+                int last = set.Argument("ann.context", "last") is { } named
+                    ? Sibling(sig, named)
+                    : callbacks[0];
+                if (!callbacks.Contains(last))
                 {
-                    int key = Sibling(sig, set.Argument("ann.kept", "key"));
-                    if (key < 0 || set.FunctionArgument("ann.kept", "release") is not { } release)
-                    {
-                        Refuse(ref shape, ReasonKept);
-                        continue;
-                    }
-
-                    item.KeptRelease = module.Text(module.Functions[release.Index].Key);
-                    item.KeptKey = key;
+                    continue;
                 }
 
-                shape.Params[callback] = item;
+                ParamShape context = shape.Params[i];
+                context.Role = ParamRole.Context;
+                context.Callback = last;
+                shape.Params[i] = context;
+                foreach (int callback in callbacks)
+                {
+                    AnnotationSet callbackSet = sig.Sets[callback];
+                    ParamShape item = shape.Params[callback];
+                    item.Role = ParamRole.Callback;
+                    item.Context = i;
+                    item.ContextIndex = (int)index;
+                    item.Stop = callbackSet.Word("ann.stop", "when") ?? string.Empty;
+                    item.Typedef = callbackSet.FirstUnnamedText(AnnotationSet.TypedefName) ?? string.Empty;
+                    item.Held = scope != ScopeCall;
+                    item.Once = scope == ScopeOnce;
+                    if (scope == ScopeKept)
+                    {
+                        int key = Sibling(sig, set.Argument("ann.kept", "key"));
+                        if (key < 0 || set.FunctionArgument("ann.kept", "release") is not { } release)
+                        {
+                            Refuse(ref shape, ReasonKept);
+                            continue;
+                        }
+
+                        item.KeptRelease = module.Text(module.Functions[release.Index].Key);
+                        item.KeptKey = key;
+                    }
+
+                    shape.Params[callback] = item;
+                }
             }
+        }
+
+        private List<int> ContextCallbacks(Sig sig, AnnotationSet set, bool all)
+        {
+            var callbacks = new List<int>();
+            foreach (ConstNode named in set.Arguments("ann.context", "callback"))
+            {
+                int callback = Sibling(sig, named);
+                if (callback < 0 || module.Types[sig.Types[callback].Index].Kind != TypeKind.Fn)
+                {
+                    return [];
+                }
+
+                callbacks.Add(callback);
+                if (!all)
+                {
+                    break;
+                }
+            }
+
+            return callbacks;
         }
 
         private string? ShapeCallback(Sig owner, int index, ref ParamShape item)

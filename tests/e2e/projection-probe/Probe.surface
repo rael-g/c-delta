@@ -24,6 +24,7 @@ class Api
   Dup() -> int
   Each(int count, Visit visit) -> int
   Fill(Span<byte> data) -> Span<byte>
+  ForEach(int count, IBody body, IDone done) -> void
   Greeting() -> string
   HolderMake(out Holder made) -> void
   HubNew() -> Hub
@@ -32,6 +33,9 @@ class Api
   ItemFill(out Item item) -> void
   ItemLabel(in Item item) -> string?
   ItemTotal(in Item item) -> int
+  JobCancel(int job) -> void
+  JobsRun() -> void
+  JobsWait() -> void
   JoinNames(ReadOnlySpan<CString> names, Span<byte> @out) -> nuint
   List(ListSink sink) -> void
   LoggerDrive(ILogger logger) -> int
@@ -43,6 +47,7 @@ class Api
   NodeRun(in Node node, ref NodeCtx ctx) -> int
   Paint(ReadOnlySpan<Color> source, Span<Color> target) -> void
   PaletteSum(in Palette palette) -> int
+  PoolNative() -> IPool
   PrimesList(Span<int> primes) -> Span<int>
   PrimesListCount() -> uint
   Dispose(this Raw.pr_ref value) -> void
@@ -66,6 +71,7 @@ class Api
   Step(int count, out int total) -> Result<Status, StatusError>
   Advance(this ref Stream self, int arg1) -> int
   StreamOpen(out Stream stream) -> void
+  Submit(int job, IDone done) -> Result<Void, StatusError>
   TRead(in T source) -> int
   TellerNative() -> ITeller
   TextBytes(string bytes) -> nuint
@@ -97,6 +103,10 @@ struct Hub
   HubEmit(int value) -> void
   Dispose() -> void
   HubOn(IHook hook) -> void
+interface IBody
+  Invoke(int arg0) -> void
+interface IDone
+  Invoke(JobState arg0) -> void
 interface IHook
   Invoke(int arg0) -> void
 interface ILogger
@@ -105,6 +115,15 @@ interface ILogger
 interface INode
   Update(ref NodeCtx arg1, int arg2) -> int
   Finish() -> void
+interface IPool
+  Submit(int job, IPoolSubmitDone done) -> Result<Void, StatusError>
+  ForEach(int count, IPoolForEachBody body, IPoolForEachDone done) -> void
+interface IPoolForEachBody
+  Invoke(int arg0) -> void
+interface IPoolForEachDone
+  Invoke(JobState arg0) -> void
+interface IPoolSubmitDone
+  Invoke(JobState arg0) -> void
 interface IShape
   Area() -> int
   Resize(int factor) -> Result<int, StatusError>
@@ -134,6 +153,9 @@ struct Item
   Slots -> int[4]
   Values() -> ReadOnlySpan<int>
   WithValues(ReadOnlySpan<int> value) -> Item
+enum JobState
+  Done = 0
+  Cancelled = 1
 enum Kind
   Plain = 1
   Desc = 2
@@ -194,5 +216,7 @@ skip pr_raw_cursor: raw pointer
 skip pr_sink_native: raw pointer
 skip pr_sink_native_context: raw pointer
 skip pr_source: raw pointer
+no implementation pr_pool.submit: callback
+no implementation pr_pool.for_each: callback
 no implementation pr_teller.tell: callback
 no implementation pr_teller.hear: callback

@@ -436,3 +436,64 @@ test "namespaces and shim" {
     try expect(raw.pr_primes()[2] == 5);
     try expectEqual(-1, @as(isize, @bitCast(@intFromPtr(raw.PR_NO_DATA()))));
 }
+
+const Job = struct {
+    calls: std.atomic.Value(u32) = .init(0),
+    state: probe.JobState = .done,
+};
+
+fn jobDone(job: *Job, state: probe.JobState) void {
+    job.state = state;
+    _ = job.calls.fetchAdd(1, .seq_cst);
+}
+
+const Batch = struct {
+    items: std.atomic.Value(u32) = .init(0),
+    finished: std.atomic.Value(u32) = .init(0),
+    late: std.atomic.Value(u32) = .init(0),
+};
+
+fn batchBody(batch: *Batch, item: i32) void {
+    _ = item;
+    if (batch.finished.load(.seq_cst) != 0) _ = batch.late.fetchAdd(1, .seq_cst);
+    _ = batch.items.fetchAdd(1, .seq_cst);
+}
+
+fn batchDone(batch: *Batch, state: probe.JobState) void {
+    _ = state;
+    _ = batch.finished.fetchAdd(1, .seq_cst);
+}
+
+test "once callbacks" {
+    var now = Job{};
+    try probe.submit(0, &now, jobDone);
+    try expect(now.calls.load(.seq_cst) == 1 and now.state == .done);
+
+    var later = Job{};
+    var cancelled = Job{};
+    var refused = Job{};
+    try probe.submit(1, &later, jobDone);
+    try probe.submit(3, &cancelled, jobDone);
+    try expectError(error.Bad, probe.submit(-1, &refused, jobDone));
+    try expect(later.calls.load(.seq_cst) == 0);
+    probe.jobCancel(3);
+    probe.jobsRun();
+    probe.jobsRun();
+    try expect(later.calls.load(.seq_cst) == 1 and later.state == .done);
+    try expect(cancelled.calls.load(.seq_cst) == 1 and cancelled.state == .cancelled);
+    try expect(refused.calls.load(.seq_cst) == 0);
+
+    const pool = probe.poolNative();
+    var direct = Batch{};
+    var pooled = Batch{};
+    probe.forEach(100, &direct, batchBody, batchDone);
+    pool.forEach(100, &pooled, batchBody, batchDone);
+    var posted = Job{};
+    try pool.submit(2, &posted, jobDone);
+    probe.jobsWait();
+    for ([_]*Batch{ &direct, &pooled }) |batch| {
+        try expect(batch.items.load(.seq_cst) == 100 and batch.finished.load(.seq_cst) == 1);
+        try expect(batch.late.load(.seq_cst) == 0);
+    }
+    try expect(posted.calls.load(.seq_cst) == 1);
+}

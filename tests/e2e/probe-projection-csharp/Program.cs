@@ -1,4 +1,6 @@
 using System;
+using System.Threading;
+using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using Probe;
@@ -571,6 +573,157 @@ static unsafe class Program
         return Api.WatchFire(1, 7) == -1 && !watch.IsAlive ? 0 : 52;
     }
 
+    const int StressRounds = 500;
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static WeakReference Submit(int job, List<JobState> states)
+    {
+        Done done = state => states.Add(state);
+        Api.Submit(job, done);
+        return new WeakReference(done);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static WeakReference SubmitPooled(IPool pool, int job, List<JobState> states)
+    {
+        PoolSubmitDone done = state => states.Add(state);
+        pool.Submit(job, done);
+        return new WeakReference(done);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static WeakReference Refused(List<JobState> states)
+    {
+        Done done = state => states.Add(state);
+        try
+        {
+            Api.Submit(-1, done);
+        }
+        catch (StatusException exception) when (exception.Error == StatusError.Bad)
+        {
+            return new WeakReference(done);
+        }
+
+        throw new InvalidOperationException("the refused job was accepted");
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static WeakReference RefusedPooled(IPool pool, List<JobState> states)
+    {
+        PoolSubmitDone done = state => states.Add(state);
+        try
+        {
+            pool.Submit(-1, done);
+        }
+        catch (StatusException exception) when (exception.Error == StatusError.Bad)
+        {
+            return new WeakReference(done);
+        }
+
+        throw new InvalidOperationException("the refused job was accepted");
+    }
+
+    sealed class Counts
+    {
+        public int Items;
+        public int Finished;
+        public int Late;
+    }
+
+    static Action<int> Counting(Counts counts, ManualResetEventSlim gate) => item =>
+    {
+        gate.Wait();
+        if (Volatile.Read(ref counts.Finished) != 0)
+        {
+            Interlocked.Increment(ref counts.Late);
+        }
+
+        Interlocked.Increment(ref counts.Items);
+    };
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static (WeakReference Body, WeakReference Done) ForEach(int count, Counts counts, ManualResetEventSlim gate)
+    {
+        Body body = new(Counting(counts, gate));
+        Done done = state => Interlocked.Increment(ref counts.Finished);
+        Api.ForEach(count, body, done);
+        return (new WeakReference(body), new WeakReference(done));
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static (WeakReference Body, WeakReference Done) ForEachPooled(IPool pool, int count, Counts counts, ManualResetEventSlim gate)
+    {
+        PoolForEachBody body = new(Counting(counts, gate));
+        PoolForEachDone done = state => Interlocked.Increment(ref counts.Finished);
+        pool.ForEach(count, body, done);
+        return (new WeakReference(body), new WeakReference(done));
+    }
+
+    static int Once()
+    {
+        List<JobState> states = new();
+        WeakReference now = Submit(0, states);
+        Collect();
+        if (now.IsAlive || states.Count != 1 || states[0] != JobState.Done)
+        {
+            return 60;
+        }
+
+        List<JobState> later = new();
+        List<JobState> cancelled = new();
+        WeakReference pending = Submit(1, later);
+        WeakReference dropped = Submit(3, cancelled);
+        Collect();
+        if (!pending.IsAlive || !dropped.IsAlive || later.Count != 0 || cancelled.Count != 0)
+        {
+            return 61;
+        }
+
+        Api.JobCancel(3);
+        Api.JobsRun();
+        Api.JobsRun();
+        Collect();
+        if (pending.IsAlive || dropped.IsAlive || later.Count != 1 || cancelled.Count != 1 || cancelled[0] != JobState.Cancelled)
+        {
+            return 62;
+        }
+
+        List<JobState> none = new();
+        IPool pool = Api.PoolNative();
+        WeakReference refused = Refused(none);
+        WeakReference refusedPooled = RefusedPooled(pool, none);
+        WeakReference pooled = SubmitPooled(pool, 2, none);
+        Collect();
+        if (refused.IsAlive || refusedPooled.IsAlive || pooled.IsAlive || none.Count != 1)
+        {
+            return 63;
+        }
+
+        foreach (bool pooledBatch in new[] { false, true })
+        {
+            Counts counts = new();
+            using ManualResetEventSlim gate = new();
+            (WeakReference body, WeakReference done) = pooledBatch ? ForEachPooled(pool, 100, counts, gate) : ForEach(100, counts, gate);
+            Collect();
+            bool held = body.IsAlive && done.IsAlive;
+            gate.Set();
+            Api.JobsWait();
+            Collect();
+            if (!held || body.IsAlive || done.IsAlive || counts.Items != 100 || counts.Finished != 1 || counts.Late != 0)
+            {
+                return 64;
+            }
+        }
+
+        List<JobState> repeated = new();
+        for (int i = 0; i < StressRounds; i++)
+        {
+            Submit(0, repeated);
+        }
+
+        return repeated.Count == StressRounds ? 0 : 65;
+    }
+
     static int Namespaces()
     {
         Vec vec = new() { X = 3.0f, Y = 4.0f };
@@ -592,6 +745,7 @@ static unsafe class Program
         Func<int>[] checks =
         [
             Constants, Owners, Texts, Sequences, Statuses, Callbacks, Structs, Enumerations, Tables, Registry, Kept,
+            Once,
             Namespaces, Shim,
         ];
         foreach (Func<int> check in checks)

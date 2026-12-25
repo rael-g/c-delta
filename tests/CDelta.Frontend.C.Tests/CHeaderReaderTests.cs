@@ -146,6 +146,27 @@ public sealed class CHeaderReaderTests
     }
 
     [Fact]
+    public void AContextThatLivesOnceNamesItsLastCallback()
+    {
+        var manifest = new AnnotationManifest("jobs.ann", "job_submit.user ann.context(callback: done, index: 1, scope: once)\njob_each.user ann.context(callback: body, callback: done, index: 1, scope: once, last: done)\n", true);
+        var diagnostics = new DiagnosticBag();
+        CImportResult result = CHeaderReader.Read("probe", [new ImportRequest(["jobs.h"], [], [], [])], new ReadOptions(Target, [], [Path.Combine(GoldenFile.RepositoryRoot(), "tests", "CDelta.Frontend.C.Tests", "Headers")], [], [manifest]), diagnostics);
+        Assert.False(diagnostics.HasError, string.Join("\n", diagnostics.Items.Select(i => i.Code + " " + string.Join(",", i.Notes.Select(n => n.Text)))));
+        string text = IrPrinter.Print(result.Module);
+        Assert.Single(text.Split("last=").Skip(1));
+        Assert.Equal(text, IrPrinter.Print(IrParser.Parse(text).Module!));
+    }
+
+    [Fact]
+    public void RejectsALastCallbackThatIsMissingOrIsNotOneOfTheCallbacks()
+    {
+        var manifest = new AnnotationManifest("jobs.ann", "job_each.user ann.context(callback: body, callback: done, index: 1, scope: once)\njob_again.user ann.context(callback: body, index: 1, scope: once, last: done)\njob_third.user ann.context(callback: body, callback: done, index: 1, scope: once, last: missing)\n", true);
+        var diagnostics = new DiagnosticBag();
+        CHeaderReader.Read("probe", [new ImportRequest(["jobs.h"], [], [], [])], new ReadOptions(Target, [], [Path.Combine(GoldenFile.RepositoryRoot(), "tests", "CDelta.Frontend.C.Tests", "Headers")], [], [manifest]), diagnostics);
+        Assert.Equal([1, 2, 3], diagnostics.Items.Where(item => item.Code == DiagnosticCode.CD6017).Select(item => item.Location.Line).Order());
+    }
+
+    [Fact]
     public void RejectsARepeatedArgumentOtherThanSuccessAndCallback()
     {
         var manifest = new AnnotationManifest("contexts.ann", "ctx_desc.user ann.context(callback: update, index: 1, index: 2, scope: owner)\n", true);

@@ -65,7 +65,7 @@ internal static class AnnotationVocabulary
         new("kept", AnnotationTargets.Parameter, [new("release", ArgumentKind.Function), new("key", ArgumentKind.Sibling)]),
         new("pinned", AnnotationTargets.Struct, []),
         new("status", AnnotationTargets.Function | AnnotationTargets.Enum, [new("type", ArgumentKind.TypeOrPrefix), new("success", ArgumentKind.WordOrMember, false, _statusSuccess), new("mask", ArgumentKind.Integer, true)]),
-        new("context", AnnotationTargets.Parameter | AnnotationTargets.Field, [new("callback", ArgumentKind.Sibling), new("index", ArgumentKind.Integer), new("scope", ArgumentKind.Word, false, _closureScopes)]),
+        new("context", AnnotationTargets.Parameter | AnnotationTargets.Field, [new("callback", ArgumentKind.Sibling), new("index", ArgumentKind.Integer), new("scope", ArgumentKind.Word, false, _closureScopes), new("last", ArgumentKind.Sibling, true)]),
         new("stop", AnnotationTargets.Parameter | AnnotationTargets.Field, [new("when", ArgumentKind.Word, false, _stopWhen)]),
         new("table", AnnotationTargets.Struct, [new("self", ArgumentKind.Plain, true), new("context", ArgumentKind.Plain, true), new("object", ArgumentKind.Plain, true), new("size", ArgumentKind.Sibling, true)]),
         new("typed", Pointer, [], _typedWords),

@@ -5,7 +5,7 @@ namespace CDelta.Projection.CSharp;
 internal static class HeldCallbacks
 {
     public static IEnumerable<ParamShape> Of(FunctionShape shape) =>
-        shape.Params.Where(item => item.Role == ParamRole.Callback && item.Held);
+        shape.Params.Where(item => item.Role == ParamRole.Callback && item.Held && !item.Once);
 
     public static bool CanFree(Module module, FunctionShape shape)
     {

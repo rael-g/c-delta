@@ -250,6 +250,26 @@ pr_teller* pr_teller_native(void);
 
 void pr_relay(pr_log fn, void* user);
 
+enum pr_job_state { PR_JOB_DONE = 0, PR_JOB_CANCELLED = 1 };
+
+typedef void (*pr_done)(enum pr_job_state state, void* user);
+typedef void (*pr_body)(int32_t item, void* user);
+
+enum pr_status pr_submit(int32_t job, pr_done done, void* user);
+void pr_job_cancel(int32_t job);
+void pr_jobs_run(void);
+void pr_for_each(int32_t count, pr_body body, pr_done done, void* user);
+void pr_jobs_wait(void);
+
+typedef struct pr_pool pr_pool;
+
+struct pr_pool {
+    enum pr_status (*submit)(pr_pool* self, int32_t job, pr_done done, void* user);
+    void (*for_each)(pr_pool* self, int32_t count, pr_body body, pr_done done, void* user);
+};
+
+pr_pool* pr_pool_native(void);
+
 typedef struct pr_t {
     int32_t value;
 } pr_t;

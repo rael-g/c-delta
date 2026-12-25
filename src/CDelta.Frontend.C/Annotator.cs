@@ -52,6 +52,11 @@ internal sealed class Annotator(ModuleBuilder builder, DiagnosticBag diagnostics
     private const string TableObject = "object";
 
     private const string DefaultAnnotation = AnnotationVocabulary.Namespace + "default";
+    private const string ContextAnnotation = AnnotationVocabulary.Namespace + "context";
+    private const string CallbackArgument = "callback";
+    private const string LastArgument = "last";
+    private const string ScopeArgument = "scope";
+    private const string ScopeOnce = "once";
 
     private readonly Dictionary<Place, List<Applied>> _applied = [];
     private readonly List<AnnotationSite> _sites = [];
@@ -228,6 +233,11 @@ internal sealed class Annotator(ModuleBuilder builder, DiagnosticBag diagnostics
             return;
         }
 
+        if (parsed.Name == ContextAnnotation && !CheckLastCallback(pending, arguments))
+        {
+            return;
+        }
+
         if (parsed.Name == TableAnnotation && !ApplyTable(pending, place, arguments))
         {
             return;
@@ -248,6 +258,43 @@ internal sealed class Annotator(ModuleBuilder builder, DiagnosticBag diagnostics
 
         list.RemoveAll(item => item.Name == stored);
         list.Add(new Applied(stored, arguments, pending.Manifest, pending.Derived, pending.Where));
+    }
+
+    private bool CheckLastCallback(
+        PendingAnnotation pending,
+        List<(string? Name, ConstId Value)> arguments)
+    {
+        List<string> callbacks = Given(arguments, CallbackArgument);
+        List<string> last = Given(arguments, LastArgument);
+        bool once = Given(arguments, ScopeArgument).Contains(ScopeOnce);
+        if (last.Count > 0 && !callbacks.Contains(last[0]))
+        {
+            string name = pending.Annotation.Name;
+            Report(pending, "the argument last of " + name + " names one of its callbacks");
+            return false;
+        }
+
+        if (last.Count == 0 && once && callbacks.Count > 1)
+        {
+            string name = pending.Annotation.Name;
+            Report(pending, "the annotation " + name + " needs the argument last");
+            return false;
+        }
+
+        return true;
+    }
+
+    private List<string> Given(List<(string? Name, ConstId Value)> arguments, string name) =>
+        [.. arguments
+            .Where(argument => argument.Name == name)
+            .Select(argument => Spelled(argument.Value))];
+
+    private string Spelled(ConstId id)
+    {
+        ConstNode constant = Module.Constants[id.Index];
+        return constant.Kind == ConstKind.Bytes
+            ? System.Text.Encoding.UTF8.GetString(Module.Bytes[constant.Bytes.Index])
+            : constant.Value.ToString(CultureInfo.InvariantCulture);
     }
 
     private bool ApplyTable(PendingAnnotation pending, Place place, List<(string? Name, ConstId Value)> arguments)
@@ -494,7 +541,7 @@ internal sealed class Annotator(ModuleBuilder builder, DiagnosticBag diagnostics
                 return null;
             }
 
-            bool repeats = parsed.Name == AnnotationVocabulary.Namespace + "status" && name == "success" || parsed.Name == AnnotationVocabulary.Namespace + "context" && name == "callback";
+            bool repeats = parsed.Name == AnnotationVocabulary.Namespace + "status" && name == "success" || parsed.Name == ContextAnnotation && name == CallbackArgument;
             if (!repeats && values.Exists(v => v.Name == name))
             {
                 Report(pending, "the argument " + name + " of " + parsed.Name + " is given twice");

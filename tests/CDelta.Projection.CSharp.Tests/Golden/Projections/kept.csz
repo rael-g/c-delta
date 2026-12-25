@@ -26,6 +26,11 @@ namespace Kept
             Imports.C.kept_loose(HookBridge.RawTable(hook)->invoke, HookBridge.RawSelf(hook));
         }
 
+        public static void Once(IWatch watch)
+        {
+            Imports.C.kept_once(WatchBridge.RawTable(watch)->invoke, WatchBridge.RawSelf(watch));
+        }
+
         public static void WatchClear(int slot)
         {
             Imports.C.kept_watch_clear(slot);

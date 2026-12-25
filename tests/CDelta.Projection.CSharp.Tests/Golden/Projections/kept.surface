@@ -2,6 +2,7 @@ class Api
   HubNew() -> Hub
   HubOpen(IHook hook) -> Hub
   Loose(IHook hook) -> void
+  Once(IWatch watch) -> void
   WatchClear(int slot) -> void
   WatchSet(int slot, IWatch watch) -> void
 struct Hub
@@ -11,5 +12,4 @@ interface IHook
   Invoke(int arg0) -> void
 interface IWatch
   Invoke(int arg0) -> int
-skip kept_once: ann.context
 skip kept_unnamed: ann.context
