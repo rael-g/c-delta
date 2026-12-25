@@ -220,7 +220,7 @@ project named twice is acted on once.
   |---|---|
   | `include/<PackageName>.h` | the export header |
   | `include/**` | the `CHeader` items |
-  | `lib/lib<PackageName>.a` | a static library; `lib/<PackageName>.lib` on `msvc` |
+  | `lib/lib<PackageName>.a` | a static library of position independent code, so it links into an executable or a shared library (D357); `lib/<PackageName>.lib` on `msvc` |
   | `lib/lib<PackageName>.so.<Version>` | a shared library on Linux, with soname `lib<PackageName>.so.<Major>` and the links `lib<PackageName>.so.<Major>` and `lib<PackageName>.so`; with `Soname` set, a file of that name and no links |
   | `lib/lib<PackageName>.<Major>.dylib` | a shared library on macOS, with install name `@rpath/lib<PackageName>.<Major>.dylib` and the link `lib<PackageName>.dylib` |
   | `bin/<PackageName>.dll` | a shared library on Windows, with its import library `lib/<PackageName>.lib` (`lib/lib<PackageName>.dll.a` on `gnu`) |

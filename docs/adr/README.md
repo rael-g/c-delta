@@ -291,3 +291,4 @@
 * [354. Owners of several tables and borrowed handles](0354-owners-of-several-tables-and-borrowed-handles.md)
 * [355. An import reads the builtin headers of its own libclang](0355-an-import-reads-the-builtin-headers-of-its-own-libclang.md)
 * [356. The C of the std is private to each output](0356-the-c-of-the-std-is-private-to-each-output.md)
+* [357. A static library is position independent](0357-a-static-library-is-position-independent.md)
