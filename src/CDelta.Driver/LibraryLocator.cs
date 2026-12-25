@@ -13,6 +13,7 @@ public static class LibraryLocator
     private const string CorelibFile = "CDelta.Corelib.dll";
     private const string CSourcePattern = "*.c";
     private const string CHeaderPattern = "*.h";
+    private const string StdCSymbolsFile = "CSymbols.txt";
     private const string StdCLicensePath = "Crypto/BearSSL/LICENSE.txt";
     private static readonly string[] _stdIncludeDirectories = ["Crypto/BearSSL/inc", "Crypto/BearSSL/src"];
 
@@ -36,6 +37,8 @@ public static class LibraryLocator
             .. StdCIncludeDirectories(root).SelectMany(directory => Directory.EnumerateFiles(directory, CHeaderPattern, SearchOption.AllDirectories)),
             StdCLicense(root),
         ];
+
+    public static string StdCSymbols(string root) => Path.Combine(root, StdCSymbolsFile);
 
     public static string StdCLicense(string root) => Path.Combine(root, StdCLicensePath);
 

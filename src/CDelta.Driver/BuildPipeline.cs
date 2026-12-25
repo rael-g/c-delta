@@ -28,6 +28,9 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
     public const string NoOutputType = "None";
     private const string SharedKind = "Shared";
     private const string HidingScriptExtension = ".hidden.map";
+    private const string StdCHeaderExtension = ".std.h";
+    private const string ForcedIncludeFlag = "-include";
+    private const string HiddenVisibilityFlag = "-fvisibility=hidden";
     private const string ReferenceDirectory = "ref";
     private const string EmbeddedListExtension = ".embeds";
     private const string TestSuffix = "-test";
@@ -596,15 +599,21 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
 
         bool isStd = plan is not null && LibraryLocator.IsStdProject(plan.ProjectPath, _environment);
         _carriesStdC = !isStd && UsesStdC(final);
+        string? stdHeaderPath = null;
+        string[] forced = [];
         if (_carriesStdC)
         {
             string root = LibraryLocator.StdRoot(_environment);
             string directory = Path.Combine(objects, LibraryLocator.StdPackage);
             Directory.CreateDirectory(directory);
+            stdHeaderPath = Path.Combine(intermediate, packageName + StdCHeaderExtension);
+            File.WriteAllText(stdHeaderPath, StdCRename.Header(StdCRename.Prefix(packageName), File.ReadAllLines(LibraryLocator.StdCSymbols(root)), CalledStdC(final)));
+            forced = [ForcedIncludeFlag, stdHeaderPath];
+            string[] flags = [.. forced, HiddenVisibilityFlag];
             foreach (string unit in LibraryLocator.StdCSources(root))
             {
                 string objectPath = Path.Combine(directory, Path.GetFileNameWithoutExtension(unit) + ".c.o");
-                ToolResult built = _times.Measure(Stage.Compile, () => compiler.Compile(new CompileRequest(unit, objectPath, target, optimize, LibraryLocator.StdCIncludeDirectories(root), [], null, false, false, shared, frames, Stripped: options.Stripped)));
+                ToolResult built = _times.Measure(Stage.Compile, () => compiler.Compile(new CompileRequest(unit, objectPath, target, optimize, LibraryLocator.StdCIncludeDirectories(root), [StdCRename.UnitDefine], flags, false, false, shared, frames, Stripped: options.Stripped)));
                 Trace(options, built, messages);
                 if (built.ExitCode != 0)
                 {
@@ -620,7 +629,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
         foreach (string source in sources)
         {
             string objectPath = Path.Combine(objects, Path.GetFileNameWithoutExtension(source) + ".o");
-            ToolResult compiled = _times.Measure(Stage.Compile, () => compiler.Compile(new CompileRequest(source, objectPath, target, optimize, includeDirectories, plan?.Defines ?? [], null, false, false, shared, frames, Stripped: options.Stripped)));
+            ToolResult compiled = _times.Measure(Stage.Compile, () => compiler.Compile(new CompileRequest(source, objectPath, target, optimize, includeDirectories, plan?.Defines ?? [], forced, false, false, shared, frames, Stripped: options.Stripped)));
             Trace(options, compiled, messages);
             if (compiled.ExitCode != 0)
             {
@@ -629,6 +638,12 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
             }
 
             objectPaths.Add(objectPath);
+        }
+
+        List<string> generatedUnits = [.. sources.Select(source => Path.GetFileName(source))];
+        if (stdHeaderPath is not null)
+        {
+            sources.Add(stdHeaderPath);
         }
 
         List<(string Name, bool Static, string? PkgConfig)> libraries = [.. owners.SelectMany(o => o.Libraries).DistinctBy(l => l.Name)];
@@ -714,7 +729,9 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
             _outputs.Add(importLibrary);
         }
 
-        CarriedStdC? carried = options.EmitC && _carriesStdC ? CarriedStdC.Copy(LibraryLocator.StdRoot(_environment), intermediate) : null;
+        CarriedStdC? carried = options.EmitC && stdHeaderPath is not null
+            ? CarriedStdC.Copy(LibraryLocator.StdRoot(_environment), intermediate, Path.GetFileName(stdHeaderPath), generatedUnits)
+            : null;
         if (options.EmitC && library)
         {
             string lists = Path.Combine(intermediate, "CMakeLists.txt");
@@ -892,6 +909,12 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
 
     private static bool UsesStdC(Module module) =>
         module.Functions.Any(function => function.Origin.Kind == OriginKind.CLibrary && IsStdC(module, function));
+
+    private static HashSet<string> CalledStdC(Module module) =>
+        module.Functions
+            .Where(function => function.Origin.Kind == OriginKind.CLibrary && IsStdC(module, function))
+            .Select(function => module.Text(function.Origin.CName))
+            .ToHashSet(StringComparer.Ordinal);
 
     private static bool IsStdC(Module module, FunctionDecl function) =>
         module.Text(function.Origin.Library) == LibraryLocator.StdPackage;

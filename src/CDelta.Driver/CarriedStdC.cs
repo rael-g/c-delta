@@ -1,8 +1,8 @@
 namespace CDelta.Driver;
 
-public sealed record CarriedStdC(IReadOnlyList<string> Sources, IReadOnlyList<string> IncludeDirectories)
+public sealed record CarriedStdC(IReadOnlyList<string> Sources, IReadOnlyList<string> IncludeDirectories, string Header, IReadOnlyList<string> Callers)
 {
-    public static CarriedStdC Copy(string root, string intermediate)
+    public static CarriedStdC Copy(string root, string intermediate, string header, IReadOnlyList<string> callers)
     {
         string directory = Path.Combine(intermediate, LibraryLocator.StdPackage);
         if (Directory.Exists(directory))
@@ -19,7 +19,9 @@ public sealed record CarriedStdC(IReadOnlyList<string> Sources, IReadOnlyList<st
 
         return new CarriedStdC(
             [.. LibraryLocator.StdCSources(root).Select(source => Carried(root, source))],
-            [.. LibraryLocator.StdCIncludeDirectories(root).Select(include => Carried(root, include))]);
+            [.. LibraryLocator.StdCIncludeDirectories(root).Select(include => Carried(root, include))],
+            header,
+            callers);
     }
 
     private static string Carried(string root, string path) =>

@@ -1,5 +1,6 @@
-cmake_minimum_required(VERSION 3.15)
+cmake_minimum_required(VERSION 3.24)
 project(consumer C)
 add_subdirectory("${ONE}" one)
+add_subdirectory("${TWO}" two)
 add_executable(consumer main.c)
-target_link_libraries(consumer PRIVATE digest-one)
+target_link_libraries(consumer PRIVATE "$<LINK_LIBRARY:WHOLE_ARCHIVE,digest-one,digest-two>")

@@ -24,6 +24,7 @@
       <None Include="..\..\lib\cmake\CDelta\*.cmake" CopyToOutputDirectory="PreserveNewest" Link="lib/cmake/CDelta/%(Filename)%(Extension)" />
       <None Include="..\..\lib\std\Unicode\*.txt" CopyToOutputDirectory="PreserveNewest" Link="lib/std/Unicode/%(Filename)%(Extension)" />
       <None Include="..\..\lib\std\Crypto\**\*.c;..\..\lib\std\Crypto\**\*.h;..\..\lib\std\Crypto\**\LICENSE.txt" CopyToOutputDirectory="PreserveNewest" Link="lib/std/Crypto/%(RecursiveDir)%(Filename)%(Extension)" />
+      <None Include="..\..\lib\std\CSymbols.txt" CopyToOutputDirectory="PreserveNewest" Link="lib/std/CSymbols.txt" />
 </ItemGroup>
 
   <ItemGroup Condition="'$(CDeltaHostOnly)' == 'true'">

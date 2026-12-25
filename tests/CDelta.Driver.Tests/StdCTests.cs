@@ -38,6 +38,35 @@ public sealed class StdCTests
         Assert.False(result.CarriesStdC);
     }
 
+    [Theory]
+    [InlineData("x86_64-linux-gnu", OptimizeMode.Debug)]
+    [InlineData("x86_64-linux-gnu", OptimizeMode.ReleaseFast)]
+    [InlineData("x86_64-windows-gnu", OptimizeMode.Debug)]
+    [InlineData("x86_64-windows-gnu", OptimizeMode.ReleaseFast)]
+    public void TheListedNamesAreThoseTheCOfTheStdDefines(string target, OptimizeMode mode)
+    {
+        var runner = new ProcessRunner();
+        var zig = new ZigProvider(runner, Environment.GetEnvironmentVariable("CDELTA_ZIG") ?? PathSearch.Find("zig")!);
+        string directory = Directory.CreateTempSubdirectory("cdelta-driver").FullName;
+        List<string> objects = [];
+        foreach (string source in LibraryLocator.StdCSources(Std))
+        {
+            string compiled = Path.Combine(directory, Path.GetFileNameWithoutExtension(source) + ".o");
+            ToolResult built = zig.Compile(new CompileRequest(source, compiled, target, mode, LibraryLocator.StdCIncludeDirectories(Std), []));
+            Assert.True(built.ExitCode == 0, built.StandardError);
+            objects.Add(compiled);
+        }
+
+        ToolResult names = runner.Run("llvm-nm", ["--defined-only", "--extern-only", "--format=just-symbols", .. objects]);
+
+        Assert.True(names.ExitCode == 0, names.StandardError);
+        Assert.Equal(
+            File.ReadAllLines(LibraryLocator.StdCSymbols(Std)),
+            names.StandardOutput.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Where(line => !line.EndsWith(':') && !line.StartsWith('.'))
+                .Order(StringComparer.Ordinal));
+    }
+
     [Fact]
     public void TheStdProjectListsTheCThatProgramsCompile()
     {
