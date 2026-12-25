@@ -161,6 +161,8 @@ call returned stays reachable through the raw layer, and the error set has no me
 | `ann.bool`, `ann.enum(type)`, `ann.flags(type)` | `bool`, that enum, that enum | as CΔ | `bool`, that enum, that packed struct |
 | `ann.typed` | `ref T`, the function generic over `T : struct`; with `ann.optional`, a null pointer is `Unsafe.NullRef<T>()` | as CΔ, over `T : unmanaged` | `*T`, the function taking `comptime T: type` first; `?*T` with `ann.optional` |
 | `ann.typed(table)` | `Interface<T>`, the function generic over `T`, an interface projected from a table of the `self` or `object` form, which `[CTable]` names, so the projection converts the pointer through that table's bridge; a `T` of another form is `CD6024`; with `ann.optional`, `Interface<T>?` | as CΔ | the table's projected type, the function taking `comptime T: type` first |
+| a pointer to a struct that is not an owner, a table or a text | `ref T`, or `ref readonly T` for a `const` pointee, over the struct C holds, which the caller may use for as long as the C API says, as for a text; with `ann.optional`, null is `Unsafe.NullRef<T>()` (D352) | as CΔ | `*T`, or `*const T`; `?*T` with `ann.optional` |
+| `ann.sequence(count)` | `Span<T>`, or `ReadOnlySpan<T>` for a `const` pointee, over what C holds, of the length `count` gives, bytes for `void`; null is the empty span; `count` leaves the signature when it is an `ann.out` parameter (D352) | as CΔ | `[]T`, or `[]const T`; null is the empty slice |
 | other | the raw type, or a refusal when it is a pointer | as CΔ | as CΔ |
 
 ### Parameters
@@ -182,6 +184,10 @@ call returned stays reachable through the raw layer, and the error set has no me
 | a struct whose type has `ann.tag(value)`, by `const` pointer | `in T`; the projection passes a copy whose `tag` field, the one named by the struct's own `ann.chain`, holds `value`; without `ann.chain` the declaration is refused as `ann.tag` | as CΔ | `*const T`, the rest as CΔ |
 | a struct that is not an owner, a table, a text or a sequence, by `const` pointer, with no `ann.optional` and no `ann.kept` | `in T`, its address passed, never null | as CΔ | `*const T` |
 | `ann.typed` | `ref T`, or `in T` for a `const` pointer, the function generic over `T : struct`, the address passed | as CΔ, over `T : unmanaged` | `*T`, or `*const T` for a `const` pointer, the function taking `comptime T: type` first |
+| `ann.typed` on an `ann.out` `void` pointer to pointer | `out T*`, the function generic over `T : unmanaged`, the pointer to memory of `T` that C gives (D352) | as CΔ | `*T`, in the return or the error union, the function taking `comptime T: type` first |
+| `ann.out` with `ann.text` | the out parameter, or the value of the `Result`, projected as an `ann.text` return is (D352) | as CΔ | as CΔ |
+| a struct by `const` pointer with `ann.optional` | `T?`; the projection passes the address of a copy, or null when absent (D352) | as CΔ | `?*const T` |
+| `ann.sequence(count)` of a table of the `self` or `object` form | `ReadOnlySpan<Interface<I<Name>>>`, or `Span` for a pointee that is not `const`, passed as it is, since the interface value of these forms has the layout of the pointer C holds; `count` leaves the signature (D352) | `ReadOnlySpan<I<Name>>`, the pointer of each value copied into a buffer on the stack when the count is small, else in one of `ArrayPool<nint>.Shared` returned after the call | `[]const <Name>` and then `scratch: []*anyopaque`, into which the projection copies the `ptr` of each value; a `scratch` shorter than the sequence is illegal behavior; a table with a slot that receives such a sequence has no `implement`, which the surface lists as `no implementation`, since making the values from C's pointers would allocate |
 | `ann.typed(table)`, also on an `ann.out` parameter | `Interface<T>`, as for a return, its pointer passed or written; an `ann.out` one is the value of the out parameter or of the `Result` | as CΔ | as for a return |
 | function pointers with `ann.context(scope: once)` on another parameter | `Interface<I<Callback>>` for each callback, as for `kept`, over one object passed as the context, which the caller keeps alive until the callback `last` returned or the call failed (D351) | a delegate parameter for each callback, the projection keeping them in one `GCHandle` that the trampoline of `last` frees after its delegate returns, and that the call frees itself when it fails | `context: anytype` and a `comptime <callback>` for each callback, as for `call`; the caller keeps the context alive as long as CΔ does |
 | a function pointer with `ann.context(scope: owner)` or `ann.context(scope: kept)` on another parameter | `Interface<I<Callback>>`, `I<Callback>` an interface of one method `Invoke` with the callback's parameters and return, named after the callback's typedef or `<Function><Parameter>`; the projection passes a static trampoline and the value's object as the context, which the caller keeps alive while the owner, or what `ann.kept` names, lives, as the context of a struct field is ([Structs with function pointers](#structs-with-function-pointers)) | a delegate parameter; the projection keeps a `GCHandle` of it in a table of the owner's handle and frees it in the owner's `Dispose`, or, for `kept`, when what `ann.kept` names is released | `context: anytype`, a pointer the caller keeps alive as long, and `comptime <callback>` as for `call` |
@@ -228,6 +234,16 @@ declarator gives it, `arg<position>` when the declarator gives none. A field wit
 `ann.context` or the table's `size` is not projected. A table with another field that is not a
 function pointer, or with a slot that lacks the parameter its form names, is refused as
 `ann.table`.
+
+A slot whose return or `ann.out` parameter is `ann.owned(release)` with `release` a slot of the
+same table gives an owner that also holds the table value it came from, a public field `Source` of
+the table's projected type beside `Handle`, and its `Dispose`, `Close` or `deinit` calls that slot
+of `Source` with `Handle`. The slot `release` is a method of the interface that takes the owner,
+so an implementation ends what it gave, and a caller ends it by disposing it (D352).
+
+A slot parameter or output with `ann.typed` is over `byte` in every language, since a C table
+cannot dispatch a generic method: `ref byte` or `out byte*` in CΔ and C#, `*u8` in Zig, which the
+caller reinterprets as the type it chose (D352).
 
 A slot a function would refuse, as one that returns a raw pointer, is left out of the interface
 and listed as refused, and the table is then projected for calling the slots C fills, with no

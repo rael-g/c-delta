@@ -12,6 +12,8 @@ Amends [170. Language-neutral annotations](0170-language-neutral-annotations.md)
 
 Amended by [351. A callback context that ends at its last callback](0351-a-callback-context-that-ends-at-its-last-callback.md)
 
+Amended by [352. Pointers of returns, outputs and sequences of tables](0352-pointers-of-returns-outputs-and-sequences-of-tables.md)
+
 ## Context
 
 Projections of zlib, sqlite, Vulkan and KernelEngine written by hand in CΔ, without kabic's output,

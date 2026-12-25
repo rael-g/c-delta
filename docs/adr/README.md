@@ -286,3 +286,4 @@
 * [349. The SHA-2 of Std.Crypto](0349-the-sha-2-of-std-crypto.md)
 * [350. Allocators shared between threads](0350-allocators-shared-between-threads.md)
 * [351. A callback context that ends at its last callback](0351-a-callback-context-that-ends-at-its-last-callback.md)
+* [352. Pointers of returns, outputs and sequences of tables](0352-pointers-of-returns-outputs-and-sequences-of-tables.md)
