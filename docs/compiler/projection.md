@@ -200,7 +200,12 @@ named `arg<position>`, since a function pointer type has no parameter names. Wit
 for to stop. A parameter of a callback that is a pointer to a struct that is not an owner, a table, a text or a
 sequence, with no `ann.optional`, is `ref T`, or `in T` for a `const` pointee, valid during the
 call. A parameter of a callback with `ann.text` and no sequence is a `string` over the bytes up to
-the NUL, valid during the call, or `string?` when `ann.optional`. A function pointer with no
+the NUL, valid during the call, or `string?` when `ann.optional`. A parameter of a callback with
+`ann.sequence(count)` is a `Span<T>`, or `ReadOnlySpan<T>` for a `const` pointee, over what C
+holds, valid during the call, bytes for `void`, and `count` leaves the signature; one with
+`ann.out` is `out T`, which the trampoline writes through C's pointer after the delegate returns;
+a pointer to a table is `Interface<I<Name>>`, made through the table's bridge; and one with
+`ann.typed` is `ref byte`, or `in byte` for a `const` pointee, as on a slot (D353). A function pointer with no
 `ann.context`, or a callback with a parameter or return that would
 project to a raw pointer, is refused as `raw pointer`.
 
@@ -211,8 +216,9 @@ status return, the first error member of its status type, which is `-1` for `non
 for `zero` when the type has no members, or else the zero value of the return, and the projection rethrows it, with its stack trace, after the C call
 returns. In Zig, the callback is the comptime function of the Parameters table, whose parameters
 follow the same rules: a text parameter is `[:0]const u8`, or `?[:0]const u8` when `ann.optional`,
-`ann.text(depth: 1)` with a sequence `[]const ?[*:0]const u8`, and a struct pointer `*T` or
-`*const T`; with `ann.stop(when)` it returns `bool`, `true` to continue.
+`ann.text(depth: 1)` with a sequence `[]const ?[*:0]const u8`, a struct pointer `*T` or
+`*const T`, a sequence `[]T` or `[]const T`, an `ann.out` `*T`, a table its Zig value, and
+`ann.typed` `*u8` or `*const u8`; with `ann.stop(when)` it returns `bool`, `true` to continue.
 
 ### Tables
 
@@ -241,9 +247,17 @@ the table's projected type beside `Handle`, and its `Dispose`, `Close` or `deini
 of `Source` with `Handle`. The slot `release` is a method of the interface that takes the owner,
 so an implementation ends what it gave, and a caller ends it by disposing it (D352).
 
-A slot parameter or output with `ann.typed` is over `byte` in every language, since a C table
-cannot dispatch a generic method: `ref byte` or `out byte*` in CΔ and C#, `*u8` in Zig, which the
-caller reinterprets as the type it chose (D352).
+A slot parameter, output or return with `ann.typed` is over `byte` in every language, since a C
+table cannot dispatch a generic method: `ref byte` or `out byte*` in CΔ and C#, `*u8` in Zig, which
+the caller reinterprets as the type it chose (D352, D353).
+
+The trampoline of an implemented slot writes the zero value to each `ann.out` pointer C passed
+when the implementation fails, as a call into C assigns `default` to its outputs. A receiver with
+`ann.optional` may be null: the trampoline then returns what it returns for an exception
+([Callbacks](#parameters)), without calling the implementation, and writes the zero value to the
+outputs. An `ann.out` parameter with `ann.optional` may be null, and the trampoline then gives the
+implementation a local and does not write it back. Without `ann.optional`, a null pointer is a
+broken contract the trampoline does not check, as C does not (D353).
 
 A slot a function would refuse, as one that returns a raw pointer, is left out of the interface
 and listed as refused, and the table is then projected for calling the slots C fills, with no

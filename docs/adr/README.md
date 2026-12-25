@@ -287,3 +287,4 @@
 * [350. Allocators shared between threads](0350-allocators-shared-between-threads.md)
 * [351. A callback context that ends at its last callback](0351-a-callback-context-that-ends-at-its-last-callback.md)
 * [352. Pointers of returns, outputs and sequences of tables](0352-pointers-of-returns-outputs-and-sequences-of-tables.md)
+* [353. What C hands to a callback or an implemented slot](0353-what-c-hands-to-a-callback-or-an-implemented-slot.md)

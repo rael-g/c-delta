@@ -750,7 +750,7 @@ already says a pointer is read only, and an attribute the source language has, s
 |---|---|---|---|
 | `ann.out(when)` | pointer parameter | the callee writes it and never reads it; `when` is `success`, the default, or `always` | `out` |
 | `ann.inout` | pointer parameter | the callee reads it, then writes it | `ref` |
-| `ann.optional` | pointer parameter, field, return | null is allowed and means absent | `T?` |
+| `ann.optional` | pointer parameter, field, return | null is allowed and means absent; on the receiver of a slot, the implementation is not called (D353) | `T?` |
 | `ann.required` | pointer parameter, field, return | never null | a non-nullable reference |
 | `ann.sequence(count, written)` | pointer parameter, field or return | the pointer and `count` are one sequence of elements of the pointee, bytes for `void`; `count` names a parameter or field, and for a return a parameter, its value after the call when it is `ann.out` (D352); when it names an `ann.inout` pointer, it goes in as the capacity and comes out as the count produced; `written`, optional, names an `ann.out` pointer that receives the count produced | `Span<T>`, `ReadOnlySpan<T>`, an array |
 | `ann.enumerate(count, items, incomplete)` | function | called with `items` null, it writes the count to `count`; called again with room, it fills `items`; `incomplete`, optional, is the status returned when the room was too small | a method returning an array |
@@ -774,7 +774,7 @@ already says a pointer is read only, and an attribute the source language has, s
 | `ann.stop(when)` | function pointer parameter, field or type | the callback's return asks to stop when it is `nonzero` or `true` | a `bool` returned by the delegate |
 | `ann.table(self, context, object, size)` | struct of function pointers | the struct is a table, and each slot finds its object by one of `self`, the parameter that takes a pointer to the table itself; `context`, the parameter that takes a context pointer given beside the table, by the parameter or field with `ann.context` naming the table, or in a field of the table with `ann.context`; `object`, the parameter that takes a pointer to a struct whose first field points to the table; `size`, optional, names the field holding the table's size in bytes, and a slot that ends past it is absent | an interface |
 | `ann.slot(self, context, object)` | function pointer field of an `ann.table` struct | written by the reader, never by hand: the zero-based position of the slot's parameter that the table names, `-1` when the slot has none | a method of the interface |
-| `ann.typed` | `void` pointer return or parameter, or `void` pointer to pointer `ann.out` parameter (D352) | the pointee is one value of a type the caller chose, not the declaration | a generic method over the value's type |
+| `ann.typed` | `void` pointer return or parameter, or `void` pointer to pointer `ann.out` parameter (D352) | the pointee is one value of a type the caller chose, not the declaration | a generic method over the value's type; bytes on a slot or a parameter of a callback (D352, D353) |
 | `ann.typed(table)` | `void` pointer return, parameter or `ann.out` parameter | the pointer is a value of a table of the `self` or `object` form that the caller chose, as a run-time name may decide | a generic method over the table's interface |
 | `ann.hidden` | field | state of the implementation that the caller never reads | a private field |
 

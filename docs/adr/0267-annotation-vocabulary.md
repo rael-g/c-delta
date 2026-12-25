@@ -14,6 +14,8 @@ Amended by [351. A callback context that ends at its last callback](0351-a-callb
 
 Amended by [352. Pointers of returns, outputs and sequences of tables](0352-pointers-of-returns-outputs-and-sequences-of-tables.md)
 
+Amended by [353. What C hands to a callback or an implemented slot](0353-what-c-hands-to-a-callback-or-an-implemented-slot.md)
+
 ## Context
 
 Projections of zlib, sqlite, Vulkan and KernelEngine written by hand in CΔ, without kabic's output,
