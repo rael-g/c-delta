@@ -300,9 +300,8 @@ whole program and safe to share between threads, as C's allocator and the OS are
 
 An arena (`ArenaAllocator`, `Heap.Arena`, `VirtualArenaAllocator`) and a `FixedBufferAllocator`
 may be shared between threads for `Alloc`, `Resize` and `Free`: the top of the current block moves
-by an atomic compare and swap, so a `Resize` or `Free` of the last block succeeds only while no
-other thread has allocated after it, and taking a new block or committing more pages happens under
-a lock of the allocator's own. `Reset` and `Dispose` while another thread uses the allocator are
+by an atomic compare and swap, taking a new block or committing more pages happens under a lock of
+the allocator's own, and `Resize` and `Free` do what they do on one thread. `Reset` and `Dispose` while another thread uses the allocator are
 illegal behavior. Threads that share one contend on its top, so work that allocates on many
 threads at once, as the jobs of a frame do, keeps one per thread or per worker and resets each
 when the work ends (D350).
