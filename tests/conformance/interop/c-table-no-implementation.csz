@@ -1,0 +1,23 @@
+using CDelta;
+using Unanswered;
+
+[Import("unanswered.h", IncludeDirs = ["headers"], Only = ["unanswered"], Project = "Unanswered")]
+static unsafe partial class Raw { }
+
+struct Mine : IUnanswered
+{
+    public string Name() => "mine";
+
+    public int Get() => 1;
+}
+
+static class Program
+{
+    static IUnanswered Wrap<T>(ref T value) where T : struct, IUnanswered => Interface<IUnanswered>.Of(ref value);
+
+    static void Main()
+    {
+        Mine mine = default;
+        Interface<IUnanswered>.Of(ref mine);
+    }
+}

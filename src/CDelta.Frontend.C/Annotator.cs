@@ -23,12 +23,14 @@ internal sealed class PendingAnnotations : List<PendingAnnotation>
 
     public Dictionary<(string Owner, string Member), List<string>> CallbackNames { get; } = [];
 
-    public List<(string Owner, string Member, int Parameter, string Typedef)> CallbackTypedefs { get; } = [];
+    public List<CallbackTypedef> CallbackTypedefs { get; } = [];
 
     public List<PointeeTypedef> PointeeTypedefs { get; } = [];
 }
 
-internal sealed record PointeeTypedef(string Key, string? Slot, int Parameter, string Typedef);
+internal sealed record CallbackTypedef(SiteKind Kind, string Owner, string Member, int Parameter, string Typedef);
+
+internal sealed record PointeeTypedef(SiteKind Kind, string Key, string? Slot, int Parameter, string Typedef);
 
 internal sealed class Annotator(ModuleBuilder builder, DiagnosticBag diagnostics, IReadOnlyList<ImportedMacro> macros)
 {
@@ -72,7 +74,7 @@ internal sealed class Annotator(ModuleBuilder builder, DiagnosticBag diagnostics
     private Dictionary<(string Owner, string Member), List<string>> _callbackNames = [];
     private List<string>? _siblingNames;
     private List<string> _slotNames = [];
-    private List<(string Owner, string Member, int Parameter, string Typedef)> _callbackTypedefs = [];
+    private List<CallbackTypedef> _callbackTypedefs = [];
     private const string OutName = "out";
     private const string InOutName = "inout";
 
@@ -145,12 +147,11 @@ internal sealed class Annotator(ModuleBuilder builder, DiagnosticBag diagnostics
         ILookup<string, PendingAnnotation> typedefs = pending.Where(item => item.Member is null && IsTypedef(item, pending)).ToLookup(item => item.Key);
         foreach (PointeeTypedef use in pending.PointeeTypedefs)
         {
-            SiteKind kind = Module.StructsByKey.ContainsKey(use.Key) ? SiteKind.Struct : SiteKind.Function;
             string position = use.Parameter.ToString(CultureInfo.InvariantCulture);
             string member = use.Slot is null ? position : use.Slot + CallbackSeparator + position;
             foreach (PendingAnnotation annotation in typedefs[use.Typedef].OrderBy(item => item.Manifest))
             {
-                PendingAnnotation reached = annotation with { Kind = kind, Key = use.Key, Member = member, Derived = true, Strict = false };
+                PendingAnnotation reached = annotation with { Kind = use.Kind, Key = use.Key, Member = member, Derived = true, Strict = false };
                 if (PointsOut(reached))
                 {
                     Add(reached);
@@ -205,11 +206,11 @@ internal sealed class Annotator(ModuleBuilder builder, DiagnosticBag diagnostics
             }
         }
 
-        foreach ((string owner, string member, int parameter, string name) in _callbackTypedefs)
+        foreach ((SiteKind kind, string owner, string member, int parameter, string name) in _callbackTypedefs)
         {
-            if (module.StructsByKey.ContainsKey(owner) && !member.Contains(CallbackSeparator, StringComparison.Ordinal))
+            if (kind == SiteKind.Function ? module.FunctionsByKey.ContainsKey(owner) : module.StructsByKey.ContainsKey(owner))
             {
-                yield return new TypedefUse(name, SiteKind.Struct, owner, member + CallbackSeparator + parameter.ToString(CultureInfo.InvariantCulture));
+                yield return new TypedefUse(name, kind, owner, member + CallbackSeparator + parameter.ToString(CultureInfo.InvariantCulture));
             }
         }
     }

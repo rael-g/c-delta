@@ -110,6 +110,16 @@ public sealed class CHeaderReaderTests
     }
 
     [Fact]
+    public void AnAnnotationOfATypedefReachesTheParametersOfACallbackTypedefWhereverItIsUsed()
+    {
+        var manifest = new AnnotationManifest("typedef_fields.ann", "t_text ann.text\nt_flag ann.bool\nt_out_cb.1 ann.out\nt_out_cb.2 ann.inout\nt_cb.1 ann.text\nt_d.user ann.context(callback: cb, index: 0, scope: owner)\n", true);
+        var diagnostics = new DiagnosticBag();
+        CImportResult result = CHeaderReader.Read("probe", [new ImportRequest(["typedef_fields.h"], [], [], [])], new ReadOptions(Target, [], [Path.Combine(GoldenFile.RepositoryRoot(), "tests", "CDelta.Frontend.C.Tests", "Headers")], [], [manifest]), diagnostics);
+        Assert.False(diagnostics.HasError, string.Join("\n", diagnostics.Items.Select(i => i.Code + " " + string.Join(",", i.Notes.Select(n => n.Text)))));
+        GoldenFile.AssertMatches(Path.Combine(GoldenFile.AreaPath("CDelta.Frontend.C.Tests", "Headers"), "typedef_fields.txt"), IrPrinter.Print(result.Module));
+    }
+
+    [Fact]
     public void KeysUnnamedParametersByPositionAndRepeatsSuccess()
     {
         var manifest = new AnnotationManifest("unnamed.ann", "unnamed_call.2 ann.context(callback: cb, index: 0, scope: call)\nunnamed_call ann.status(type: unnamed_state, success: zero, success: UNNAMED_MORE) ann.parent(param: 0)\nc:unnamed_call ann.hidden\nunnamed_call.0 ann.out ann.out\nunnamed_call.1 ann.out(always)\n", true);
