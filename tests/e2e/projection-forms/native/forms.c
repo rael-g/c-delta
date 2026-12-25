@@ -582,3 +582,5 @@ static void keeper_fire(fm_keeper *self)
 static fm_keeper keeper_table = {keeper_keep, keeper_fire, NULL};
 
 fm_keeper *fm_keeper_new(void) { return &keeper_table; }
+
+int32_t fm_pass_run(const fm_pass_desc *pass) { return pass->record == NULL ? 5 : pass->record(pass->user, 1); }

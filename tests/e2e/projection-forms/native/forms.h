@@ -184,3 +184,10 @@ typedef struct fm_keeper {
     void (*maybe)(struct fm_keeper *self, fm_cb_seq fn, void *user);
 } fm_keeper;
 fm_keeper *fm_keeper_new(void);
+
+typedef struct fm_pass_desc {
+    void *user;
+    int32_t (*record)(void *user, int32_t pass);
+    void (*readback)(void *user, const void *bytes, size_t size);
+} fm_pass_desc;
+int32_t fm_pass_run(const fm_pass_desc *pass);

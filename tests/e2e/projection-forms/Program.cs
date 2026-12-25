@@ -337,7 +337,8 @@ static unsafe class Program
         GC.Collect();
         keeper.Maybe(_ => { }, out KeptCallback absent);
         absent.Dispose();
-        return accepted.IsAlive ? 122 : 0;
+        PassDesc pass = default;
+        return accepted.IsAlive ? 122 : Api.PassRun(pass) == 5 ? 0 : 123;
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]

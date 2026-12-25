@@ -538,4 +538,6 @@ test "a callback a slot keeps" {
     keeper.fire();
     keeper.maybe(&ear, onEar);
     try expectEqual(7, ear.total);
+    var pass = std.mem.zeroes(forms.PassDesc);
+    try expectEqual(5, forms.passRun(&pass));
 }
