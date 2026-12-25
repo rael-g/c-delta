@@ -22,4 +22,40 @@
     <PackageReference Include="@(_LibclangHost->'libclang.runtime.%(Identity)')" />
   </ItemGroup>
 
+  <PropertyGroup>
+    <CDeltaClangVersion>23.1.5</CDeltaClangVersion>
+    <CDeltaClangRelease>clang+llvm-$(CDeltaClangVersion)-aarch64-pc-windows-msvc</CDeltaClangRelease>
+    <CDeltaClangReleaseSha256>cb523582d9fe00862c5584ce5f7715f963037c11bba95181fa98425f48e06863</CDeltaClangReleaseSha256>
+    <CDeltaClangHeaders Condition="'$(CDeltaClangHeaders)' == ''">$(NuGetPackageRoot)cdelta.clang-headers/$(CDeltaClangVersion)</CDeltaClangHeaders>
+  </PropertyGroup>
+
+  <Target Name="FetchClangRelease" Condition="!Exists('$(CDeltaClangHeaders)/complete')">
+    <DownloadFile Condition="!Exists('$(CDeltaClangHeaders)/release.tar.zst')"
+                  SourceUrl="https://github.com/llvm/llvm-project/releases/download/llvmorg-$(CDeltaClangVersion)/$(CDeltaClangRelease).tar.zst"
+                  DestinationFolder="$(CDeltaClangHeaders)" DestinationFileName="release.tar.zst" />
+    <VerifyFileHash File="$(CDeltaClangHeaders)/release.tar.zst" Algorithm="SHA256" Hash="$(CDeltaClangReleaseSha256)" />
+    <OnError ExecuteTargets="DiscardClangRelease" />
+  </Target>
+
+  <Target Name="DiscardClangRelease">
+    <Delete Files="$(CDeltaClangHeaders)/release.tar.zst" />
+  </Target>
+
+  <Target Name="FetchClangHeaders" DependsOnTargets="FetchClangRelease" Condition="!Exists('$(CDeltaClangHeaders)/complete')">
+    <Exec Command="zstd -d --long=31 -c release.tar.zst | tar -xf - --strip-components=4 $(CDeltaClangRelease)/lib/clang/23/include" WorkingDirectory="$(CDeltaClangHeaders)" />
+    <Delete Files="$(CDeltaClangHeaders)/release.tar.zst" />
+    <Touch Files="$(CDeltaClangHeaders)/complete" AlwaysCreate="true" />
+  </Target>
+
+  <Target Name="CarryClangHeaders" BeforeTargets="AssignTargetPaths" DependsOnTargets="FetchClangHeaders">
+    <ItemGroup>
+      <_RuntimeLibraryHeader Include="$(CDeltaClangHeaders)/include/omp.h;$(CDeltaClangHeaders)/include/ompx.h" />
+      <_RuntimeLibraryHeader Include="$(CDeltaClangHeaders)/include/profile/**/*;$(CDeltaClangHeaders)/include/sanitizer/**/*;$(CDeltaClangHeaders)/include/xray/**/*" />
+      <_ClangHeader Include="$(CDeltaClangHeaders)/include/**/*" Exclude="@(_RuntimeLibraryHeader)" />
+      <None Include="@(_ClangHeader)" Link="lib/clang/include/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+      <None Include="$(NuGetPackageRoot)libclang.runtime.$(NETCoreSdkPortableRuntimeIdentifier)/$(CDeltaClangVersion)/LICENSE.TXT"
+            Link="lib/clang/LICENSE.TXT" CopyToOutputDirectory="PreserveNewest" />
+    </ItemGroup>
+  </Target>
+
 </Project>

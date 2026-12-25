@@ -21,10 +21,11 @@ Everything runs in the distrobox `dev`. It provides:
 | `kcov` | 42 or newer | measuring the coverage of CΔ code ([Coverage](#coverage)) |
 | `docir` | built from the tag pinned in `eng/setup-dev.sh` into `/usr/local`, with `zig` 0.16 or newer | the reference ([Reference](#reference)) |
 | `adr-tools` | 3.0.0 or newer | the decision records ([Decision records](#decision-records)) |
+| `zstd` | any | unpacking the LLVM release the builtin headers of libclang come from |
 | `git`, `bash` | any | |
 
 `dev` is Ubuntu 24.04. `eng/setup-dev.sh` installs what the base image lacks with `apt`
-(`qemu-user`, `libc6-arm64-cross`, `wine64`, `clang`, `libclang-rt-dev`, `gcc`, `zlib1g-dev`, `libsqlite3-dev`, `libvulkan-dev`, `adr-tools`) and checks every
+(`qemu-user`, `libc6-arm64-cross`, `wine64`, `clang`, `libclang-rt-dev`, `gcc`, `zlib1g-dev`, `libsqlite3-dev`, `libvulkan-dev`, `adr-tools`, `zstd`) and checks every
 version of the table; it is idempotent and changes nothing outside the container, so it writes no
 profile file. Ubuntu's `tcc` predates `_Thread_local`, so the script builds `tcc` from source.
 `zig` and the .NET SDK are part of the image; the script only checks their versions.

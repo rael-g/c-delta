@@ -4,7 +4,7 @@ set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 git -C "$root" config core.hooksPath eng/hooks
 
-packages=(llvm qemu-user libc6-arm64-cross wine64 clang libclang-rt-dev gcc zlib1g-dev libsqlite3-dev libvulkan-dev cmake pkg-config libcurl4-openssl-dev libelf-dev libdw-dev libssl-dev binutils-dev libiberty-dev python3 xvfb libnss3 libasound2t64 libgbm1 libgtk-3-0t64 ninja-build git curl zip unzip adr-tools)
+packages=(llvm qemu-user libc6-arm64-cross wine64 clang libclang-rt-dev gcc zlib1g-dev libsqlite3-dev libvulkan-dev cmake pkg-config libcurl4-openssl-dev libelf-dev libdw-dev libssl-dev binutils-dev libiberty-dev python3 xvfb libnss3 libasound2t64 libgbm1 libgtk-3-0t64 ninja-build git curl zip unzip adr-tools zstd)
 sysroot="${CDELTA_SYSROOT_AARCH64_LINUX_GNU:-/usr/aarch64-linux-gnu}"
 
 missing=()
