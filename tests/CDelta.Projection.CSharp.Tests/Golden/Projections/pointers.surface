@@ -1,10 +1,12 @@
 class Api
+  Buffer<T>(out T* data) -> void
   Bytes() -> ReadOnlySpan<byte>
   Cells(uint count) -> Span<float>
   Find(int key) -> ref Vec
   List() -> ReadOnlySpan<int>
   Name(out string text) -> void
   Origin() -> ref Vec
+  Pair<T>(out T* data, out int length) -> void
   Read() -> Result<string?, StatusError>
   ShelfOpen() -> IShelf
   SignOpen() -> ISign
@@ -16,6 +18,7 @@ interface IShelf
   Weigh(Vec? vec) -> int
   Items() -> ReadOnlySpan<int>
   Row(uint count) -> Span<Vec>
+  Mapped<T>(out T* data) -> void
 interface ISign
   Label(out string text) -> void
 enum Status

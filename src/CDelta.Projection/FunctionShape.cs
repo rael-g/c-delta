@@ -30,7 +30,7 @@ public struct FunctionShape
 
     public readonly bool IsProjected => Refusal.Length == 0;
 
-    public readonly bool IsTyped => Return == ReturnRole.Typed || Params.Exists(item => item.Role == ParamRole.Typed);
+    public readonly bool IsTyped => Return == ReturnRole.Typed || Params.Exists(item => item.Role == ParamRole.Typed || item.TypedOut);
 
     public readonly bool IsTypedTable => Return == ReturnRole.TypedTable || Params.Exists(item => item.Role == ParamRole.TypedTable || item.TypedTable);
 }

@@ -440,6 +440,14 @@ internal sealed partial class DotNetEmitter
                         break;
                     }
 
+                    if (item.TypedOut)
+                    {
+                        before.Add("byte* " + local + " = default;");
+                        arguments.Add("out " + local);
+                        after.Add("*" + name + " = " + local + ";");
+                        break;
+                    }
+
                     before.Add(OutType(item) + " " + local + " = default!;");
                     arguments.Add("out " + local);
                     after.Add("*" + name + " = " + OutToRaw(item, local) + ";");
@@ -483,7 +491,7 @@ internal sealed partial class DotNetEmitter
         };
         var body = new List<string> { BaseName(table) + " " + ThisLocal + " = (" + BaseName(table) + ")GCHandle.FromIntPtr(" + HandleOf(table, objectParameter) + ").Target!;" };
         body.AddRange(before);
-        string call = ThisLocal + "." + slot.Method + "(" + string.Join(", ", arguments) + ")";
+        string call = ThisLocal + "." + slot.Method + Chosen(shape) + "(" + string.Join(", ", arguments) + ")";
         string fallback = voidRaw ? string.Empty : "return default;";
         if (shape.Return == ReturnRole.Status)
         {

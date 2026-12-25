@@ -240,7 +240,8 @@ internal partial class ProjectionEmitter
     {
         var block = new ProjectionTypeBlock("interface", table.InterfaceName);
         block.Source.Add(Indent + "[" + AttributeTable + "(typeof(" + Raw(table.Key) + "), " + TableFormName(table) + ", typeof(" + table.BridgeName + "))]");
-        block.Source.Add(Indent + Access + " interface " + table.InterfaceName);
+        string pointers = table.Slots.Exists(slot => slot.Shape.Params.Exists(item => item.TypedOut)) ? " unsafe" : string.Empty;
+        block.Source.Add(Indent + Access + pointers + " interface " + table.InterfaceName);
         block.Source.Add(Indent + "{");
         for (int i = 0; i < table.Slots.Count; i++)
         {
@@ -314,7 +315,7 @@ internal partial class ProjectionEmitter
         int index = -1;
         foreach (ParamShape item in shape.Params)
         {
-            if (item.Role == ParamRole.Out)
+            if (item.Role == ParamRole.Out && !item.TypedOut)
             {
                 count++;
                 index = item.Index;
@@ -537,6 +538,14 @@ internal partial class ProjectionEmitter
                         break;
                     }
 
+                    if (item.TypedOut)
+                    {
+                        before.Add("byte* " + local + " = default;");
+                        arguments.Add("out " + local);
+                        after.Add("*" + name + " = " + local + ";");
+                        break;
+                    }
+
                     before.Add(OutType(item) + " " + local + " = default;");
                     arguments.Add("out " + local);
                     after.Add("*" + name + " = " + OutToRaw(item, local) + ";");
@@ -595,7 +604,7 @@ internal partial class ProjectionEmitter
             lines.Add(Indent + Indent + Indent + line);
         }
 
-        string call = ThisLocal + "." + slot.Method + "(" + string.Join(", ", arguments) + ")";
+        string call = ThisLocal + "." + slot.Method + Chosen(shape) + "(" + string.Join(", ", arguments) + ")";
         var body = new List<string>();
         if (shape.Return == ReturnRole.Status)
         {
@@ -634,6 +643,8 @@ internal partial class ProjectionEmitter
         lines.Add(Indent + Indent + "}");
         return lines;
     }
+
+    protected static string Chosen(FunctionShape shape) => shape.Params.Exists(item => item.TypedOut) ? "<byte>" : string.Empty;
 
     protected static string ResultDeclaration(FunctionShape shape, ProjectionMember forward, string call) =>
         forward.Return + " " + ResultLocal + " = " + (shape.Return == ReturnRole.Ref ? "ref " : string.Empty) + call + ";";

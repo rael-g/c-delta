@@ -38,6 +38,8 @@ class Api
   JobsRun() -> void
   JobsWait() -> void
   JoinNames(ReadOnlySpan<CString> names, Span<byte> @out) -> nuint
+  LenderNative() -> ILender
+  LenderRead(ILender lender) -> int
   List(ListSink sink) -> void
   LoggerDrive(ILogger logger) -> int
   LoggerNative() -> ILogger
@@ -79,7 +81,9 @@ class Api
   TextLength(CString? text) -> nuint
   TintDrive(ITinter tinter) -> int
   VaultBlob() -> ReadOnlySpan<byte>
+  VaultBorrow<T>(int id, out T* data) -> Result<Void, StatusError>
   VaultDrive(IVault vault) -> int
+  VaultLend<T>(out T* data) -> void
   VaultMarks() -> ReadOnlySpan<int>
   VaultName(out string name) -> void
   VaultNative() -> IVault
@@ -125,6 +129,9 @@ interface IDone
   Invoke(JobState arg0) -> void
 interface IHook
   Invoke(int arg0) -> void
+interface ILender
+  Lend<T>(out T* data) -> void
+  Borrow<T>(int id, out T* data) -> Result<Void, StatusError>
 interface ILogger
   Write(int value) -> void
   Flush() -> int

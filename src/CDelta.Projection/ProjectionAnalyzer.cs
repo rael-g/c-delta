@@ -936,7 +936,7 @@ public static class ProjectionAnalyzer
                 bool visible = item.Role switch
                 {
                     ParamRole.Receiver or ParamRole.Count or ParamRole.ReturnCount or ParamRole.Written or ParamRole.Context or ParamRole.TableContext or ParamRole.Object or ParamRole.Dropped => false,
-                    ParamRole.Out => !folded,
+                    ParamRole.Out => !folded || item.TypedOut,
                     _ => true,
                 };
                 if (!visible)
@@ -968,7 +968,7 @@ public static class ProjectionAnalyzer
                 return "text return";
             }
 
-            if (shape.IsTyped || shape.IsTypedTable)
+            if (shape.Return == ReturnRole.Typed || shape.Params.Exists(item => item.Role == ParamRole.Typed) || shape.IsTypedTable)
             {
                 return "typed pointer";
             }
@@ -1608,6 +1608,12 @@ public static class ProjectionAnalyzer
                 if (IsTypedTable(set) && module.Types[type.A] is { Kind: TypeKind.Ptr } written && module.Types[written.A].Kind == TypeKind.Void)
                 {
                     item.TypedTable = true;
+                    return null;
+                }
+
+                if (set.Has("ann.typed") && !IsTypedTable(set) && module.Types[type.A] is { Kind: TypeKind.Ptr } chosen && module.Types[chosen.A].Kind == TypeKind.Void)
+                {
+                    item.TypedOut = true;
                     return null;
                 }
                 if (TableOfPointer(new TypeId(type.A)) is var outTable and >= 0 && analysis.Tables[outTable].Form != TableForm.Context)

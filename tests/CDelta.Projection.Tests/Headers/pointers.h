@@ -10,9 +10,12 @@ struct pt_shelf {
     int (*weigh)(pt_shelf* self, const struct pt_vec* vec);
     const int* (*items)(pt_shelf* self, unsigned int* count);
     struct pt_vec* (*row)(pt_shelf* self, unsigned int count);
+    void (*mapped)(pt_shelf* self, void** data);
 };
 pt_shelf* pt_shelf_open(void);
 int pt_weigh(const struct pt_vec* vec);
+void pt_buffer(void** data);
+void pt_pair(void** data, int* length);
 const int* pt_list(unsigned int* count);
 float* pt_cells(unsigned int count);
 const void* pt_bytes(unsigned int* count);

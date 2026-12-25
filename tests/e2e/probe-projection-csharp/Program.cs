@@ -66,6 +66,15 @@ sealed class Shelf : VaultBase
     public override Span<Vec> Cells(int count) => Data.AsSpan(0, count);
 }
 
+sealed class Till : LenderBase
+{
+    public readonly Vec[] Data = GC.AllocateArray<Vec>(1, pinned: true);
+
+    public override unsafe void Lend<T>(out T* data) => data = (T*)Unsafe.AsPointer(ref Data[0]);
+
+    public override unsafe void Borrow<T>(int id, out T* data) => Lend(out data);
+}
+
 sealed class Foreign : IShape
 {
     public int Area() => 0;
@@ -447,6 +456,23 @@ static unsafe class Program
         if (Api.VecSum(given) != 9 || Api.VecSum(null) != -1 || native.Weigh(given) != 9 || native.Weigh(null) != -1 || Api.VaultWeigh(native) != 499)
         {
             return 63;
+        }
+
+        Api.VaultLend(out Vec* lent);
+        Api.VaultBorrow(0, out Vec* kept);
+        ILender lender = Api.LenderNative();
+        lender.Lend(out Vec* offered);
+        lender.Borrow(0, out Vec* borrowed);
+        if (lent[1].X != 3.0f || kept != lent || offered != lent || borrowed != lent || Failure(() => lender.Borrow<Vec>(-1, out _)) != StatusError.Bad || Api.LenderRead(lender) != 102)
+        {
+            return 66;
+        }
+
+        using Till till = new Till();
+        till.Data[0].X = 2.0f;
+        if (Api.LenderRead(till) != 200)
+        {
+            return 67;
         }
 
         ReadOnlySpan<int> listed = Api.VaultMarks();

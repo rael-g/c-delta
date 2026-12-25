@@ -997,3 +997,42 @@ pr_depot* pr_depot_native(void)
     static pr_depot depot = { depot_label };
     return &depot;
 }
+
+void pr_vault_lend(void** data)
+{
+    *data = vault_cells;
+}
+
+enum pr_status pr_vault_borrow(int32_t id, void** data)
+{
+    pr_vault_lend(data);
+    return id < 0 ? PR_BAD : PR_OK;
+}
+
+static void lender_lend(pr_lender* self, void** data)
+{
+    (void)self;
+    pr_vault_lend(data);
+}
+
+static enum pr_status lender_borrow(pr_lender* self, int32_t id, void** data)
+{
+    (void)self;
+    return pr_vault_borrow(id, data);
+}
+
+pr_lender* pr_lender_native(void)
+{
+    static pr_lender lender = { lender_lend, lender_borrow };
+    return &lender;
+}
+
+int32_t pr_lender_read(pr_lender* lender)
+{
+    void* lent = NULL;
+    void* borrowed = NULL;
+    lender->lend(lender, &lent);
+    if (lender->borrow(lender, 0, &borrowed) != PR_OK)
+        return VAULT_ABSENT;
+    return (int32_t)(((pr_vec*)lent)->x * VAULT_SCALE + ((pr_vec*)borrowed)->y);
+}

@@ -9,6 +9,14 @@ namespace Pointers
 {
     public static unsafe class Api
     {
+        public static void Buffer<T>(out T* data) where T : unmanaged
+        {
+            void* dataRaw = default;
+
+            Imports.C.pt_buffer(&dataRaw);
+            data = (T*)dataRaw;
+        }
+
         public static ReadOnlySpan<byte> Bytes()
         {
             uint countRaw = default;
@@ -49,6 +57,16 @@ namespace Pointers
         {
             Imports.C.pt_vec* raw = Imports.C.pt_origin();
             return ref Unsafe.AsRef<Vec>((void*)raw);
+        }
+
+        public static void Pair<T>(out T* data, out int length) where T : unmanaged
+        {
+            void* dataRaw = default;
+            int lengthRaw = default;
+
+            Imports.C.pt_pair(&dataRaw, &lengthRaw);
+            data = (T*)dataRaw;
+            length = lengthRaw;
         }
 
         public static Result<string?, StatusError> Read()
@@ -131,13 +149,14 @@ namespace Pointers
     }
 
     [CTable(typeof(Imports.C.pt_shelf), CTableForm.Self, typeof(ShelfBridge))]
-    public interface IShelf
+    public unsafe interface IShelf
     {
         ref Vec At(int key);
         ref readonly Vec Head();
         int Weigh(Vec? vec);
         ReadOnlySpan<int> Items();
         Span<Vec> Row(uint count);
+        void Mapped<T>(out T* data) where T : unmanaged;
     }
 
     [CTable(typeof(Imports.C.pt_sign), CTableForm.Self, typeof(SignBridge))]
@@ -202,6 +221,15 @@ namespace Pointers
             return raw == null ? default : new Span<Vec>((Vec*)raw, checked((int)count));
         }
 
+        public static void Mapped<T>(IShelf cdSelf, out T* data) where T : unmanaged
+        {
+            Imports.C.pt_shelf* cdTable = RawTable(cdSelf);
+            void* dataRaw = default;
+
+            cdTable->mapped((Imports.C.pt_shelf*)cdTable, &dataRaw);
+            data = (T*)dataRaw;
+        }
+
         public static IShelf Of<T>(ref T cdValue, ulong cdImplemented) where T : struct, IShelf
         {
             Imports.C.pt_shelf* cdTable = (Imports.C.pt_shelf*)Unsafe.AsPointer(ref cdValue);
@@ -211,6 +239,7 @@ namespace Pointers
             cdTable->weigh = &ShelfSlots<T>.weigh;
             cdTable->items = &ShelfSlots<T>.items;
             cdTable->row = &ShelfSlots<T>.row;
+            cdTable->mapped = &ShelfSlots<T>.mapped;
             return FromRaw(cdTable);
         }
     }
@@ -251,6 +280,14 @@ namespace Pointers
             ref T cdThis = ref Unsafe.AsRef<T>(self);
             Span<Vec> cdResult = cdThis.Row(count);
             return (Imports.C.pt_vec*)Unsafe.AsPointer(ref Unsafe.AsRef(in cdResult.GetPinnableReference()));
+        }
+
+        internal static void mapped(Imports.C.pt_shelf* self, void** data)
+        {
+            ref T cdThis = ref Unsafe.AsRef<T>(self);
+            byte* cdResult1 = default;
+            cdThis.Mapped<byte>(out cdResult1);
+            *data = cdResult1;
         }
     }
 

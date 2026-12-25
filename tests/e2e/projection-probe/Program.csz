@@ -617,6 +617,13 @@ static unsafe class Program
             return 63;
         }
 
+        Api.VaultLend<Vec>(out Vec* lent);
+        Result<Void, StatusError> borrowed = Api.VaultBorrow<Vec>(0, out Vec* kept);
+        if (lent[1].X != 3.0f || borrowed.IsError || kept != lent || !Api.VaultBorrow<Vec>(-1, out Vec* refused).IsError)
+        {
+            return 66;
+        }
+
         ReadOnlySpan<int> listed = Api.VaultMarks();
         ReadOnlySpan<int> ids = native.Ids();
         if (listed.Length != 3 || listed[2] != 5 || Api.VaultBlob().Length != 0 || Api.VaultRow(0).Length != 0 || Api.VaultRow(2)[1].X != 3.0f || ids.Length != 3 || native.Cells(2)[0].X != 1.0f || Api.VaultTotal(native) != 1003)

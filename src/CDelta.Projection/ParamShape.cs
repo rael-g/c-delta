@@ -33,6 +33,7 @@ public struct ParamShape
     public int Table;
     public bool TypedTable;
     public bool Text;
+    public bool TypedOut;
     public bool Held;
     public bool Once;
     public string? KeptRelease;

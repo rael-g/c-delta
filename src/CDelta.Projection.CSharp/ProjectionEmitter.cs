@@ -19,6 +19,8 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
     protected const string CallbackLocal = "callback";
     protected const string ArgumentPrefix = "arg";
     protected const string TypeParameter = "T";
+    protected const string UnmanagedConstraint = " where T : unmanaged";
+
     protected virtual string TypedConstraint => " where T : struct";
     protected virtual string TypedTableConstraint => string.Empty;
     protected virtual string TypedTableMark => "[CTableValue] ";
@@ -665,7 +667,7 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
             }
         }
 
-        if (oneSuccess && outCount == 1 && shape.EnumerateCount < 0)
+        if (oneSuccess && outCount == 1 && shape.EnumerateCount < 0 && !shape.Params[outIndex].TypedOut)
         {
             foldedOut = outIndex;
         }
@@ -905,7 +907,7 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
             lines.Add(new string(' ', depth * Indent.Length) + "}");
         }
 
-        return new ProjectionMember(shape.Key, shape.IsTyped || shape.IsTypedTable ? name + "<" + TypeParameter + ">" : name, string.Join(", ", visible), returnType, lines, shape.Receiver >= 0, shape.IsTyped ? TypedConstraint : shape.IsTypedTable ? TypedTableConstraint : string.Empty);
+        return new ProjectionMember(shape.Key, shape.IsTyped || shape.IsTypedTable ? name + "<" + TypeParameter + ">" : name, string.Join(", ", visible), returnType, lines, shape.Receiver >= 0, shape.Params.Exists(item => item.TypedOut) ? UnmanagedConstraint : shape.IsTyped ? TypedConstraint : shape.IsTypedTable ? TypedTableConstraint : string.Empty);
     }
 
     protected virtual void KeepCallbacks(FunctionShape shape, List<string> pre, List<string> onSuccess, List<string> onFailure)
@@ -1404,6 +1406,11 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
             return TypeParameter;
         }
 
+        if (item.TypedOut)
+        {
+            return TypeParameter + "*";
+        }
+
         if (item.Table >= 0)
         {
             return Analysis.Tables[item.Table].InterfaceName;
@@ -1430,6 +1437,11 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
             return TypedTableValue(local + "Raw");
         }
 
+        if (item.TypedOut)
+        {
+            return "(" + TypeParameter + "*)" + local + "Raw";
+        }
+
         if (item.Table >= 0)
         {
             return Analysis.Tables[item.Table].BridgeName + ".FromRaw(" + local + "Raw)";
@@ -1451,10 +1463,10 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
 
     protected void OutParam(FunctionShape shape, ParamShape item, string local, bool folded, List<string> visible, List<string> pre, List<string> args, List<string> fixes, List<string> onSuccess, List<string> onFailure)
     {
-        string rawType = item.TypedTable ? "void*" : item.Owner >= 0 ? RawOwnerPointer(item.Owner) : Mapped(PointeeOf(item.Type));
+        string rawType = item.TypedTable || item.TypedOut ? "void*" : item.Owner >= 0 ? RawOwnerPointer(item.Owner) : Mapped(PointeeOf(item.Type));
         string emptied = item.Text && !item.Optional ? "\"\"" : "default";
         pre.Add(rawType + " " + local + "Raw = default;");
-        args.Add(item.TypedTable ? "(" + Raw(item.Type) + ")&" + local + "Raw" : item.Owner >= 0 ? "&" + local + "Raw" : IsProjectedStruct(PointeeOf(item.Type)) ? StructAddress(item.Type, local + "Raw", local, fixes) : ToRaw(item.Type, "&" + local + "Raw"));
+        args.Add(item.TypedTable ? "(" + Raw(item.Type) + ")&" + local + "Raw" : item.Owner >= 0 || item.TypedOut ? "&" + local + "Raw" : IsProjectedStruct(PointeeOf(item.Type)) ? StructAddress(item.Type, local + "Raw", local, fixes) : ToRaw(item.Type, "&" + local + "Raw"));
         if (folded)
         {
             if (item.Always && item.Owner >= 0)

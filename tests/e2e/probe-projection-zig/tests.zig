@@ -167,6 +167,16 @@ test "returned pointers to structs" {
     try expectEqual(9, native.weigh(&given));
     try expectEqual(499, probe.vaultWeigh(native));
 
+    const lent = probe.vaultLend(probe.Vec);
+    try expectEqual(3.0, @as([*]probe.Vec, @ptrCast(lent))[1].x);
+    try expectEqual(lent, try probe.vaultBorrow(probe.Vec, 0));
+    const lender = probe.lenderNative();
+    try expectEqual(lent, lender.lend(probe.Vec));
+    try expectEqual(lent, try lender.borrow(probe.Vec, 0));
+    try expectError(error.Bad, lender.borrow(probe.Vec, -1));
+    try expectEqual(102, probe.lenderRead(lender));
+    var till = Till{ .table = probe.Lender.implement(Till).*, .cell = .{ .x = 2.0, .y = 0.0 } };
+    try expectEqual(200, probe.lenderRead(.{ .ptr = &till, .vtable = &till.table }));
     try expectEqualSlices(i32, &.{ 2, 3, 5 }, probe.vaultMarks());
     try expectEqual(0, probe.vaultBlob().len);
     try expectEqual(0, probe.vaultRow(0).len);
@@ -181,6 +191,19 @@ test "returned pointers to structs" {
     try expectEqual(304, probe.vaultWeigh(.{ .ptr = &shelf, .vtable = &shelf.table }));
     try expectEqual(1100, probe.vaultTotal(.{ .ptr = &shelf, .vtable = &shelf.table }));
 }
+
+const Till = extern struct {
+    table: raw.pr_lender,
+    cell: probe.Vec,
+
+    pub fn lend(self: *Till, comptime T: type) *T {
+        return @ptrCast(@alignCast(&self.cell));
+    }
+
+    pub fn borrow(self: *Till, comptime T: type, _: i32) probe.StatusError!*T {
+        return self.lend(T);
+    }
+};
 
 const Visits = struct {
     total: i32 = 0,

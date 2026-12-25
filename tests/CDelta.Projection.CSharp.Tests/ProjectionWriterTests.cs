@@ -118,6 +118,15 @@ public sealed class ProjectionWriterTests
     }
 
     [Fact]
+    public void ATypedOutputIsWrittenAsAGenericOutPointer()
+    {
+        (ProjectionOutput output, _) = Generate(Fixtures.Pointers);
+        Assert.Contains("public static void Buffer<T>(out T* data) where T : unmanaged", output.Source);
+        Assert.Contains("data = (T*)dataRaw;", output.Source);
+        Assert.Contains("cdThis.Mapped<byte>(out cdResult1);", output.Source);
+    }
+
+    [Fact]
     public void ATableBecomesAnInterfaceMarkedWithItsFormAndBridge()
     {
         (ProjectionOutput output, _) = Generate(Fixtures.Tables);

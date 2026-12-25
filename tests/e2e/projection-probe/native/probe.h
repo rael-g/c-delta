@@ -291,6 +291,18 @@ int32_t pr_vault_total(pr_vault* vault);
 const int32_t* pr_vault_marks(uint32_t* count);
 const void* pr_vault_blob(uint32_t* count);
 pr_vec* pr_vault_row(uint32_t count);
+void pr_vault_lend(void** data);
+enum pr_status pr_vault_borrow(int32_t id, void** data);
+
+typedef struct pr_lender pr_lender;
+
+struct pr_lender {
+    void (*lend)(pr_lender* self, void** data);
+    enum pr_status (*borrow)(pr_lender* self, int32_t id, void** data);
+};
+
+pr_lender* pr_lender_native(void);
+int32_t pr_lender_read(pr_lender* lender);
 void pr_vault_name(const char** name);
 enum pr_status pr_vault_title(int32_t id, const char** title);
 

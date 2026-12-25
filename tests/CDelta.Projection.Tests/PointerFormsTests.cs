@@ -53,6 +53,17 @@ public sealed class PointerFormsTests
         Assert.True(shelf.Implementable);
     }
 
+    [Fact]
+    public void ATypedOutputIsAPointerOverTheTypeTheCallerChooses()
+    {
+        ProjectionAnalysis analysis = Analyze();
+        FunctionShape buffer = Shape(analysis, "pt_buffer");
+        Assert.Equal(ParamRole.Out, buffer.Params[0].Role);
+        Assert.True(buffer.Params[0].TypedOut);
+        Assert.True(buffer.IsTyped);
+        Assert.True(analysis.Tables[analysis.TableOf("pt_shelf")].Implementable);
+    }
+
     private static ProjectionAnalysis Analyze() => Fixtures.Pointers.Analyze(Fixtures.Pointers.Import());
 
     private static FunctionShape Shape(ProjectionAnalysis analysis, string key) => analysis.Functions.Single(f => f.Key == key);

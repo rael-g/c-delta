@@ -18,6 +18,11 @@ internal sealed partial class ZigEmitter
         var slots = new List<SlotShape>();
         foreach (SlotShape slot in table.Slots)
         {
+            if (IsUnplaced(slot.Shape))
+            {
+                continue;
+            }
+
             if (reserved.Add(ZigNames.Bare(slot.Method)))
             {
                 slots.Add(slot);
@@ -171,6 +176,7 @@ internal sealed partial class ZigEmitter
             ? shape.Params.First(item => item.Role == ParamRole.Out).Index
             : -1;
         string foldedStore = string.Empty;
+        string returnedOut = string.Empty;
         string Argument(int index) => LocalPrefix + "a" + index.ToString(CultureInfo.InvariantCulture);
         foreach (ParamShape item in shape.Params)
         {
@@ -194,7 +200,11 @@ internal sealed partial class ZigEmitter
                     break;
                 case ParamRole.Out:
                     TypeId pointee = PointeeOf(parameter);
-                    if (item.Index == folded)
+                    if (item.TypedOut && shape.Return == ReturnRole.Void)
+                    {
+                        returnedOut = argument;
+                    }
+                    else if (item.Index == folded)
                     {
                         foldedStore = argument + ".* = " + Outgoing(item, pointee, "cd_value") + ";";
                     }
@@ -229,6 +239,11 @@ internal sealed partial class ZigEmitter
             }
         }
 
+        if (shape.Params.Exists(item => item.TypedOut))
+        {
+            arguments.Insert(0, "u8");
+        }
+
         string call = self + "." + ZigNames.Of(ZigNames.Bare(slot.Method)) + "(" + string.Join(", ", arguments) + ")";
         var body = new List<string>(prelude);
         TypeId returned = sig.Return;
@@ -237,7 +252,8 @@ internal sealed partial class ZigEmitter
         {
             StatusType status = _analysis.StatusTypes[shape.Status];
             bool several = shape.Successes.Count != 1 || shape.StatusNonNegative;
-            string payload = folded >= 0 ? OutType(shape.Params[folded], PointeeOf(SigParam.Decode(encoded[folded]).Type))
+            string payload = folded >= 0 && shape.Params[folded].TypedOut ? "*u8"
+                : folded >= 0 ? OutType(shape.Params[folded], PointeeOf(SigParam.Decode(encoded[folded]).Type))
                 : several ? (status.FromEnum ? EnumName(status.Key) : ZigNames.Of(status.Name)) : "void";
             body.Add("const cd_result: " + ZigNames.Of(status.ErrorName) + "!" + payload + " = " + call + ";");
             body.Add("if (cd_result) |" + (payload == "void" ? "_" : "cd_value") + "| {");
@@ -254,6 +270,11 @@ internal sealed partial class ZigEmitter
             body.Add("} else |cd_error| {");
             body.Add(Indent + "return " + CodeOf(status, Raw(returned)) + "(cd_error);");
             body.Add("}");
+        }
+        else if (returnedOut.Length > 0)
+        {
+            body.Add(returnedOut + ".* = @ptrCast(" + call + ");");
+            body.AddRange(stores);
         }
         else if (voidReturn)
         {

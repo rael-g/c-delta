@@ -114,3 +114,8 @@ pr_vault_row ann.sequence(count: count)
 pr_vault.ids ann.sequence(count: count)
 pr_vault.ids.count ann.out
 pr_vault.cells ann.sequence(count: count)
+pr_vault_lend.data ann.out ann.typed
+pr_vault_borrow.data ann.out ann.typed
+pr_lender ann.table(self: self)
+pr_lender.lend.data ann.out ann.typed
+pr_lender.borrow.data ann.out ann.typed
