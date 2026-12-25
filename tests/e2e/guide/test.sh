@@ -12,10 +12,10 @@ check() {
     "${@:2}" > "$output" 2>&1
     local status=$?
     set -e
-    test "$status" = "$expected"
+    test "$status" = "$expected" || return 1
     if [[ -f "$directory/contains.txt" ]]; then
         while IFS= read -r line; do
-            grep -qF -- "$line" "$output"
+            grep -qF -- "$line" "$output" || return 1
         done < "$directory/contains.txt"
     else
         diff "$directory/expected.txt" "$output"
@@ -31,19 +31,19 @@ sample() {
         mkdir "$copy"
         cp "$directory"*.* "$copy/"
         sed -i "s#\(\.\./\)*sdk/CDelta.Sdk/Sdk#$sdk#" "$copy/$(basename "$project")"
-        (cd "$copy" && $CDC project "$(basename "$project")" --check)
-        (cd "$copy" && $CDC build "$(basename "$project")" -o "$work/$name")
-        (cd "$copy" && check "$directory" "$work/$name")
+        (cd "$copy" && $CDC project "$(basename "$project")" --check) || return 1
+        (cd "$copy" && $CDC build "$(basename "$project")" -o "$work/$name") || return 1
+        (cd "$copy" && check "$directory" "$work/$name") || return 1
         return
     fi
     source="$(ls "$directory"*.csz)"
     if [[ -f "$directory/test" ]]; then
-        (cd "$directory" && check "$directory" $CDC test "$source")
+        (cd "$directory" && check "$directory" $CDC test "$source") || return 1
         return
     fi
     for mode in Debug ReleaseSafe; do
-        $CDC build "$source" --mode "$mode" -o "$work/$name-$mode"
-        check "$directory" "$work/$name-$mode"
+        $CDC build "$source" --mode "$mode" -o "$work/$name-$mode" || return 1
+        check "$directory" "$work/$name-$mode" || return 1
     done
 }
 
