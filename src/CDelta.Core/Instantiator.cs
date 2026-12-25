@@ -36,7 +36,12 @@ public sealed partial class Instantiator
         _diagnostics = diagnostics;
         _destination = new Module(source.Name) { Stage = ModuleStage.Instantiated };
         _builder = new ModuleBuilder(_destination);
-        _remap = new ModuleRemapper(source, _destination) { ImplOf = index => ReachImpl(Blank(index)) };
+        _remap = new ModuleRemapper(source, _destination)
+        {
+            ImplOf = index => ReachImpl(Blank(index)),
+            FunctionOf = index => Reach(new FunctionId(index), []).Index,
+            GlobalOf = index => ReachGlobal(new GlobalId(index)).Index,
+        };
         FindStrongReplacements();
     }
 
@@ -223,6 +228,7 @@ public sealed partial class Instantiator
         Dictionary<int, TypeId>? saved = _remap.Bindings;
         _remap.Bindings = bindings;
         var parameters = new List<ParamDecl>();
+        var parameterAttributes = new List<IdRange>();
         for (int i = 0; i < declaration.Params.Count; i++)
         {
             ParamDecl parameter = _source.Params[declaration.Params.Start + i];
@@ -231,7 +237,10 @@ public sealed partial class Instantiator
                 continue;
             }
 
-            parameters.Add(new ParamDecl(_remap.String(parameter.Name), _remap.Type(parameter.Type), parameter.Mode, parameter.NoAlias, false, _remap.CopyAttributes(parameter.Attributes)));
+            StringId name = _remap.String(parameter.Name);
+            TypeId type = _remap.Type(parameter.Type);
+            parameters.Add(new ParamDecl(name, type, parameter.Mode, parameter.NoAlias, false, IdRange.Empty));
+            parameterAttributes.Add(parameter.Attributes);
         }
 
         var attributes = new List<string>();
@@ -274,6 +283,15 @@ public sealed partial class Instantiator
             Section = _remap.String(declaration.Section),
             MacroTemplate = declaration.MacroTemplate || macroText is not null,
         };
+        _mapped.Add(instanceKey, created);
+        int parameterStart = _destination.Functions[created.Index].Params.Start;
+        for (int i = 0; i < parameterAttributes.Count; i++)
+        {
+            IdRange copies = _remap.CopyAttributes(parameterAttributes[i]);
+            int slot = parameterStart + i;
+            _destination.Params[slot] = _destination.Params[slot] with { Attributes = copies };
+        }
+
         for (int i = 0; i < declaration.Attributes.Count; i++)
         {
             AttributeNode source = _source.Attributes[declaration.Attributes.Start + i];
@@ -310,7 +328,6 @@ public sealed partial class Instantiator
         }
 
         _remap.Bindings = saved;
-        _mapped.Add(instanceKey, created);
         _pending.Enqueue(new Instance(id, created, bindings, depth, constants));
         return created;
     }
@@ -392,7 +409,7 @@ public sealed partial class Instantiator
             _remap.Type(declaration.Type),
             declaration.Mutable,
             declaration.ThreadLocal,
-            declaration.Initializer.IsNone ? ConstId.None : _remap.Constant(declaration.Initializer),
+            ConstId.None,
             declaration.Linkage,
             declaration.ExportName.IsNone ? null : _source.Text(declaration.ExportName));
         _destination.Globals[created.Index] = _destination.Globals[created.Index] with
@@ -401,8 +418,15 @@ public sealed partial class Instantiator
             Alignment = declaration.Alignment,
             ExportWeak = declaration.ExportWeak,
         };
-        _remap.Bindings = saved;
         _globals.Add((id.Index, suffix), created);
+        if (!declaration.Initializer.IsNone)
+        {
+            ConstId value = _remap.Constant(declaration.Initializer);
+            GlobalDecl mapped = _destination.Globals[created.Index];
+            _destination.Globals[created.Index] = mapped with { Initializer = value };
+        }
+
+        _remap.Bindings = saved;
         if (declaration.ComptimeInitializer is { } initializer)
         {
             _uninitialized.Add(created.Index, (initializer, typeArguments));
