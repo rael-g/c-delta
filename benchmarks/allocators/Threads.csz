@@ -1,0 +1,120 @@
+using System.Runtime.InteropServices;
+using System.Threading;
+using Std;
+
+namespace Allocators;
+
+internal static unsafe class Threads
+{
+    private const int Count = 4;
+    private const int SlotCount = 4096;
+    private const int Operations = 2_000_000;
+    private const int SmallestSize = 16;
+    private const int SizeSpread = 113;
+    private const nuint Alignment = 8;
+    private const uint Forever = uint.MaxValue;
+
+    private static IAllocator s_allocator;
+    private static nuint* s_slots;
+    private static int s_next;
+
+#if OS_WINDOWS
+    [DllImport("kernel32")]
+    private static extern void* CreateThread(void* attributes, nuint stack, delegate*<void*, uint> start, void* context, uint flags, uint* id);
+
+    [DllImport("kernel32")]
+    private static extern uint WaitForSingleObject(void* handle, uint milliseconds);
+
+    [DllImport("kernel32")]
+    private static extern int CloseHandle(void* handle);
+
+    private static uint Entry(void* context)
+    {
+        Work();
+        return 0;
+    }
+
+    private static void RunAll()
+    {
+        void** handles = stackalloc void*[Count];
+        for (int i = 0; i < Count; i++)
+        {
+            handles[i] = CreateThread(null, 0, &Entry, null, 0, null);
+        }
+
+        for (int i = 0; i < Count; i++)
+        {
+            _ = WaitForSingleObject(handles[i], Forever);
+            _ = CloseHandle(handles[i]);
+        }
+    }
+#else
+    [DllImport("c")]
+    private static extern int pthread_create(nuint* thread, void* attributes, delegate*<void*, void*> start, void* context);
+
+    [DllImport("c")]
+    private static extern int pthread_join(nuint thread, void** result);
+
+    private static void* Entry(void* context)
+    {
+        Work();
+        return null;
+    }
+
+    private static void RunAll()
+    {
+        nuint* handles = stackalloc nuint[Count];
+        for (int i = 0; i < Count; i++)
+        {
+            _ = pthread_create(&handles[i], null, &Entry, null);
+        }
+
+        for (int i = 0; i < Count; i++)
+        {
+            _ = pthread_join(handles[i], null);
+        }
+    }
+#endif
+
+    public static void Churn(IAllocator allocator)
+    {
+        s_allocator = allocator;
+        s_next = 0;
+        Span<byte> slots = Heap.Page().Alloc(SlotCount * (nuint)sizeof(nuint), (nuint)sizeof(nuint)).Value;
+        fixed (byte* start = slots)
+        {
+            s_slots = (nuint*)start;
+        }
+
+        RunAll();
+        for (int i = 0; i < SlotCount; i++)
+        {
+            Release(s_slots[i]);
+        }
+
+        Heap.Page().Free(slots);
+    }
+
+    private static void Work()
+    {
+        var random = new Random(Interlocked.Increment(ref s_next));
+        for (int operation = 0; operation < Operations; operation++)
+        {
+            int size = SmallestSize + random.Next(SizeSpread);
+            Span<byte> block = s_allocator.Alloc((nuint)size, Alignment).Value;
+            fixed (byte* start = block)
+            {
+                *(int*)start = size;
+                Release(Interlocked.Exchange(ref s_slots[random.Next(SlotCount)], (nuint)start));
+            }
+        }
+    }
+
+    private static void Release(nuint block)
+    {
+        if (block != 0)
+        {
+            s_allocator.Free(new Span<byte>((byte*)block, *(int*)block));
+        }
+    }
+}

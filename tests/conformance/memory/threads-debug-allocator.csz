@@ -1,0 +1,127 @@
+using System.Runtime.InteropServices;
+using System.Threading;
+using Std;
+
+static unsafe class Program
+{
+    private const int Threads = 8;
+    private const int Rounds = 2_000;
+    private const int PagedRounds = 200;
+    private const int KeptEvery = 10;
+    private const nuint Size = 24;
+
+    private static IAllocator s_allocator;
+    private static int s_rounds;
+    private static int s_ready;
+    private static int s_failures;
+
+#if OS_WINDOWS
+    [DllImport("kernel32")]
+    private static extern void* CreateThread(void* attributes, nuint stack, delegate*<void*, uint> start, void* context, uint flags, uint* id);
+
+    [DllImport("kernel32")]
+    private static extern uint WaitForSingleObject(void* handle, uint milliseconds);
+
+    private static uint Entry(void* context)
+    {
+        Work();
+        return 0;
+    }
+
+    private static bool RunAll()
+    {
+        void** handles = stackalloc void*[Threads];
+        for (int i = 0; i < Threads; i++)
+        {
+            handles[i] = CreateThread(null, 0, &Entry, null, 0, null);
+            if (handles[i] == null) return false;
+        }
+
+        for (int i = 0; i < Threads; i++)
+        {
+            if (WaitForSingleObject(handles[i], uint.MaxValue) != 0) return false;
+        }
+
+        return true;
+    }
+#else
+    [DllImport("c")]
+    private static extern int pthread_create(nuint* thread, void* attributes, delegate*<void*, void*> start, void* context);
+
+    [DllImport("c")]
+    private static extern int pthread_join(nuint thread, void** result);
+
+    private static void* Entry(void* context)
+    {
+        Work();
+        return null;
+    }
+
+    private static bool RunAll()
+    {
+        nuint* handles = stackalloc nuint[Threads];
+        for (int i = 0; i < Threads; i++)
+        {
+            if (pthread_create(&handles[i], null, &Entry, null) != 0) return false;
+        }
+
+        for (int i = 0; i < Threads; i++)
+        {
+            if (pthread_join(handles[i], null) != 0) return false;
+        }
+
+        return true;
+    }
+#endif
+
+    private static void Work()
+    {
+        Interlocked.Increment(ref s_ready);
+        while (Volatile.Read(ref s_ready) < Threads)
+        {
+        }
+
+        for (int i = 0; i < s_rounds; i++)
+        {
+            if (!s_allocator.Alloc(Size, 8).TryGet(out Span<byte> block, out _)
+                || !s_allocator.Resize(block, Size * 2, 8).TryGet(out Span<byte> grown, out _))
+            {
+                Interlocked.Increment(ref s_failures);
+                return;
+            }
+
+            if (i % KeptEvery != 0)
+            {
+                s_allocator.Free(grown);
+            }
+        }
+    }
+
+    private static int Run(ref DebugAllocator debug, int rounds)
+    {
+        s_allocator = Interface<IAllocator>.Of(ref debug);
+        s_rounds = rounds;
+        s_ready = 0;
+        s_failures = 0;
+        if (!RunAll() || s_failures != 0) return 1;
+        int kept = Threads * ((rounds + KeptEvery - 1) / KeptEvery);
+        if (debug.LiveCount() != kept) return 2;
+        if (debug.LiveBytes() != (nuint)kept * Size * 2) return 3;
+        if (debug.PeakBytes() < debug.LiveBytes()) return 4;
+        return 0;
+    }
+
+    static int Main()
+    {
+        var debug = new DebugAllocator(Heap.C());
+        int result = Run(ref debug, Rounds);
+        if (result != 0) return result;
+        debug.Dispose();
+
+        var pages = DebugAllocator.Pages();
+        result = Run(ref pages, PagedRounds);
+        if (result != 0) return 10 + result;
+        pages.Dispose();
+        return 0;
+    }
+}

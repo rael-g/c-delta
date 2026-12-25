@@ -1,0 +1,271 @@
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using System.Threading;
+
+namespace Std;
+
+#if LINK_LIBC && !OS_WASI && !OS_FREESTANDING
+internal static unsafe class ThreadHeaps
+{
+    [ThreadStatic]
+    private static void* _current;
+
+    private static int _busy;
+    private static void* _idle;
+    private static int _orphans;
+    private static bool _keyed;
+
+#if OS_WINDOWS
+    private const uint NoKey = 0xFFFFFFFF;
+
+    private static uint _key;
+
+    [DllImport("kernel32")]
+    private static extern uint FlsAlloc(delegate*<void*, void> callback);
+
+    [DllImport("kernel32")]
+    private static extern int FlsSetValue(uint index, void* value);
+
+    [DllImport("ntdll")]
+    private static extern byte RtlDllShutdownInProgress();
+
+    private static bool CreateKey()
+    {
+        _key = FlsAlloc(&Leave);
+        return _key != NoKey;
+    }
+
+    private static void Watch(void* heap) => _ = FlsSetValue(_key, heap);
+#else
+#if OS_MACOS
+    private static nuint _key;
+
+    [DllImport("c")]
+    private static extern int pthread_key_create(nuint* key, delegate*<void*, void> destructor);
+
+    [DllImport("c")]
+    private static extern int pthread_setspecific(nuint key, void* value);
+#else
+    private static uint _key;
+
+    [DllImport("c")]
+    private static extern int pthread_key_create(uint* key, delegate*<void*, void> destructor);
+
+    [DllImport("c")]
+    private static extern int pthread_setspecific(uint key, void* value);
+#endif
+
+    private static bool CreateKey()
+    {
+#if OS_MACOS
+        fixed (nuint* key = &_key)
+#else
+        fixed (uint* key = &_key)
+#endif
+        {
+            return pthread_key_create(key, &Leave) == 0;
+        }
+    }
+
+    private static void Watch(void* heap) => _ = pthread_setspecific(_key, heap);
+#endif
+
+    public static void* Current() => _current;
+
+    public static ref GeneralAllocator At(void* heap) => ref Unsafe.AsRef<GeneralAllocator>(heap);
+
+    public static void* Adopt()
+    {
+        SpinLock.Enter(ref _busy);
+        void* heap = _idle;
+        if (heap != null)
+        {
+            _idle = At(heap)._nextIdle;
+            if (At(heap).HoldsSegments())
+            {
+                Volatile.Write(ref _orphans, _orphans - 1);
+            }
+        }
+        else
+        {
+            heap = Create();
+        }
+
+        if (heap != null)
+        {
+            if (!_keyed)
+            {
+                _keyed = CreateKey();
+            }
+
+            if (_keyed)
+            {
+                Watch(heap);
+            }
+        }
+
+        SpinLock.Exit(ref _busy);
+        _current = heap;
+        return heap;
+    }
+
+    public static bool HandOver(ref GeneralAllocator into)
+    {
+        if (Volatile.Read(ref _orphans) == 0)
+        {
+            return false;
+        }
+
+        SpinLock.Enter(ref _busy);
+        for (void* heap = _idle; heap != null; heap = At(heap)._nextIdle)
+        {
+            if (At(heap).HoldsSegments())
+            {
+                into.Absorb(ref At(heap));
+            }
+        }
+
+        Volatile.Write(ref _orphans, 0);
+        SpinLock.Exit(ref _busy);
+        return true;
+    }
+
+    private static void* Create()
+    {
+        nuint page = PageAllocator.PageSize();
+        byte* heap = PageAllocator.Map(Raw.AlignUp((nuint)Unsafe.SizeOf<GeneralAllocator>(), page), page);
+        if (heap != null)
+        {
+            At(heap)._shared = true;
+        }
+
+        return heap;
+    }
+
+    private static void Leave(void* heap)
+    {
+#if OS_WINDOWS
+        if (RtlDllShutdownInProgress() != 0)
+        {
+            return;
+        }
+#endif
+        if (_current == heap)
+        {
+            _current = null;
+        }
+
+        At(heap).Drain();
+        SpinLock.Enter(ref _busy);
+        At(heap)._nextIdle = _idle;
+        _idle = heap;
+        if (At(heap).HoldsSegments())
+        {
+            Volatile.Write(ref _orphans, _orphans + 1);
+        }
+
+        SpinLock.Exit(ref _busy);
+    }
+}
+
+internal unsafe struct SharedGeneralAllocator : IAllocator
+{
+    public Result<Span<byte>> Alloc(nuint size, nuint alignment)
+    {
+        Raw.RequirePowerOfTwo(alignment);
+        void* heap = ThreadHeaps.Current();
+        if (heap != null)
+        {
+            byte* ready = ThreadHeaps.At(heap).Ready(size, alignment);
+            if (ready != null)
+            {
+                return Raw.Bytes(ready, size);
+            }
+        }
+
+        return AllocSlow(heap, size, alignment);
+    }
+
+    private Result<Span<byte>> AllocSlow(void* heap, nuint size, nuint alignment)
+    {
+        if (heap == null)
+        {
+            heap = ThreadHeaps.Adopt();
+            if (heap == null)
+            {
+                return Fail(AllocError.OutOfMemory);
+            }
+        }
+
+        return ThreadHeaps.At(heap).Alloc(size, alignment);
+    }
+
+    public Result<Span<byte>> Resize(Span<byte> memory, nuint size, nuint alignment)
+    {
+        void* heap = ThreadHeaps.Current();
+        if (heap != null && memory.Length != 0 && GeneralAllocator.OwnerOf(Raw.Start(memory)) == (nuint)heap)
+        {
+            return ThreadHeaps.At(heap).Resize(memory, size, alignment);
+        }
+
+        Raw.RequirePowerOfTwo(alignment);
+        if (memory.Length == 0)
+        {
+            return Alloc(size, alignment);
+        }
+
+        if (size == 0)
+        {
+            Free(memory);
+            return default(Span<byte>);
+        }
+
+        if (size > int.MaxValue || alignment > int.MaxValue)
+        {
+            return Fail(AllocError.OutOfMemory);
+        }
+
+        byte* data = Raw.Start(memory);
+        nuint owner = GeneralAllocator.OwnerOf(data);
+        if (heap != null && owner == 0 ? ThreadHeaps.At(heap).KeepsBlock(data, (nuint)memory.Length, size, alignment)
+            : owner != 0 && GeneralAllocator.FitsBlock(data, (nuint)memory.Length, size, alignment))
+        {
+            return Raw.Bytes(data, size);
+        }
+
+        if (!Alloc(size, alignment).TryGet(out Span<byte> grown, out Error error))
+        {
+            return error;
+        }
+
+        int kept = memory.Length < grown.Length ? memory.Length : grown.Length;
+        Mem.Copy<byte>(memory.Slice(0, kept), grown);
+        Free(memory);
+        return grown;
+    }
+
+    public void Free(ReadOnlySpan<byte> memory)
+    {
+        if (memory.Length == 0)
+        {
+            return;
+        }
+
+        byte* data = Raw.Start(memory);
+        nuint owner = GeneralAllocator.OwnerOf(data);
+        void* heap = ThreadHeaps.Current();
+        if (heap != null && owner == (nuint)heap)
+        {
+            ThreadHeaps.At(heap).Free(memory);
+        }
+        else if (owner == 0)
+        {
+            GeneralAllocator.FreeUnowned(data, (nuint)memory.Length);
+        }
+        else
+        {
+            GeneralAllocator.FreeRemote(data, (nuint)memory.Length);
+        }
+    }
+}
+#endif

@@ -15,7 +15,7 @@ internal static class Program
         if (arguments.Length != ArgumentCount
             || !Choose(arguments[AllocatorArgument], out IAllocator allocator))
         {
-            Console.WriteLine("usage: allocators many-small|reordered|growing|mixed c|general"u8);
+            Console.WriteLine("usage: allocators many-small|reordered|growing|mixed|threads c|general"u8);
             return UsageFailure;
         }
 
@@ -37,6 +37,10 @@ internal static class Program
         else if (workload == "mixed")
         {
             Workloads.Mixed(allocator, blocks);
+        }
+        else if (workload == "threads")
+        {
+            Threads.Churn(allocator);
         }
         else
         {

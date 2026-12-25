@@ -1,0 +1,293 @@
+using System.Runtime.InteropServices;
+using System.Threading;
+using Std;
+
+static unsafe class Program
+{
+    private const int Threads = 8;
+    private const int Operations = 40_000;
+    private const int Slots = 512;
+    private const int LargeEvery = 512;
+    private const int Small = 200;
+    private const int Large = 20_000;
+    private const int Huge = 3 * 1024 * 1024;
+    private const int HugeEvery = 8192;
+    private const int Header = 16;
+    private const int Blocks = 600;
+    private const nuint BlockSize = 512;
+    private const int Rounds = 100;
+    private const int Batch = 512;
+    private const nuint Segment = 4 * 1024 * 1024;
+    private const int SegmentLimit = 8;
+    private const int CrossSize = 2048;
+
+    private static nuint* s_slots;
+    private static nuint* s_blocks;
+    private static int s_ready;
+    private static int s_next;
+    private static int s_failures;
+    private static int s_count;
+    private static int s_job;
+    private static byte* s_huge;
+
+#if OS_WINDOWS
+    [DllImport("kernel32")]
+    private static extern void* CreateThread(void* attributes, nuint stack, delegate*<void*, uint> start, void* context, uint flags, uint* id);
+
+    [DllImport("kernel32")]
+    private static extern uint WaitForSingleObject(void* handle, uint milliseconds);
+
+    [DllImport("kernel32")]
+    private static extern int CloseHandle(void* handle);
+
+    private static uint Entry(void* context)
+    {
+        Work();
+        return 0;
+    }
+
+    private static bool Run(int job, int threads)
+    {
+        s_job = job;
+        s_count = threads;
+        s_ready = 0;
+        void** handles = stackalloc void*[Threads];
+        for (int i = 0; i < threads; i++)
+        {
+            handles[i] = CreateThread(null, 0, &Entry, null, 0, null);
+            if (handles[i] == null) return false;
+        }
+
+        for (int i = 0; i < threads; i++)
+        {
+            if (WaitForSingleObject(handles[i], uint.MaxValue) != 0) return false;
+            _ = CloseHandle(handles[i]);
+        }
+
+        return s_failures == 0;
+    }
+#else
+    [DllImport("c")]
+    private static extern int pthread_create(nuint* thread, void* attributes, delegate*<void*, void*> start, void* context);
+
+    [DllImport("c")]
+    private static extern int pthread_join(nuint thread, void** result);
+
+    private static void* Entry(void* context)
+    {
+        Work();
+        return null;
+    }
+
+    private static bool Run(int job, int threads)
+    {
+        s_job = job;
+        s_count = threads;
+        s_ready = 0;
+        nuint* handles = stackalloc nuint[Threads];
+        for (int i = 0; i < threads; i++)
+        {
+            if (pthread_create(&handles[i], null, &Entry, null) != 0) return false;
+        }
+
+        for (int i = 0; i < threads; i++)
+        {
+            if (pthread_join(handles[i], null) != 0) return false;
+        }
+
+        return s_failures == 0;
+    }
+#endif
+
+    private const int Exchange = 0;
+    private const int Make = 1;
+    private const int Release = 2;
+
+    private static void Work()
+    {
+        Interlocked.Increment(ref s_ready);
+        while (Volatile.Read(ref s_ready) < s_count)
+        {
+        }
+
+        if (s_job == Exchange)
+        {
+            Churn(Interlocked.Increment(ref s_next));
+        }
+        else if (s_job == Make)
+        {
+            MakeBlocks();
+        }
+        else
+        {
+            ReleaseBlocks();
+        }
+    }
+
+    private static byte* Start(Span<byte> block)
+    {
+        fixed (byte* start = block)
+        {
+            return start;
+        }
+    }
+
+    private static byte* Take(int size)
+    {
+        if (!Heap.General().Alloc((nuint)size, 8).TryGet(out Span<byte> block, out _))
+        {
+            Interlocked.Increment(ref s_failures);
+            return null;
+        }
+
+        byte* data = Start(block);
+        *(int*)data = size;
+        data[size - 1] = unchecked((byte)size);
+        return data;
+    }
+
+    private static void Give(byte* data)
+    {
+        if (data == null) return;
+        int size = *(int*)data;
+        if (data[size - 1] != unchecked((byte)size))
+        {
+            Interlocked.Increment(ref s_failures);
+            return;
+        }
+
+        Heap.General().Free(new Span<byte>(data, size));
+    }
+
+    private static void Churn(int thread)
+    {
+        uint random = unchecked((uint)thread * 2654435761u);
+        for (int i = 0; i < Operations; i++)
+        {
+            random ^= random << 13;
+            random ^= random >> 17;
+            random ^= random << 5;
+            int size = Header + (int)(random % Small);
+            if (i % LargeEvery == 0) size = Large + (int)(random % Small);
+            if (i % HugeEvery == 0) size = Huge + (int)(random % Small);
+            byte* data = Take(size);
+            byte* old = (byte*)Interlocked.Exchange(ref s_slots[(int)(random % Slots)], (nuint)data);
+            if (old != null && i % 3 == 0)
+            {
+                int held = *(int*)old;
+                if (!Heap.General().Resize(new Span<byte>(old, held), (nuint)held + 100, 8).TryGet(out Span<byte> grown, out _))
+                {
+                    Interlocked.Increment(ref s_failures);
+                    return;
+                }
+
+                old = Start(grown);
+                if (old[held - 1] != unchecked((byte)held)) Interlocked.Increment(ref s_failures);
+                *(int*)old = grown.Length;
+                old[grown.Length - 1] = unchecked((byte)grown.Length);
+            }
+
+            Give(old);
+        }
+    }
+
+    private static void MakeBlocks()
+    {
+        for (int i = 0; i < Blocks; i++)
+        {
+            s_blocks[i] = (nuint)Take((int)BlockSize);
+        }
+
+        for (int i = 0; i < Blocks; i += 2)
+        {
+            Give((byte*)s_blocks[i]);
+        }
+    }
+
+    private static void ReleaseBlocks()
+    {
+        Give(s_huge);
+        s_huge = null;
+        for (int i = 0; i < Batch; i++)
+        {
+            Give((byte*)s_blocks[i]);
+        }
+    }
+
+    private static bool Among(nuint address, nuint* addresses, int count)
+    {
+        for (int i = 0; i < count; i++)
+        {
+            if (addresses[i] == address) return true;
+        }
+
+        return false;
+    }
+
+    static int Main()
+    {
+        IAllocator system = Heap.C();
+        s_slots = (nuint*)Start(system.Alloc(Slots * (nuint)sizeof(nuint), 16).Value);
+        s_blocks = (nuint*)Start(system.Alloc(Blocks * (nuint)sizeof(nuint), 16).Value);
+        nuint* before = (nuint*)Start(system.Alloc(Blocks * (nuint)sizeof(nuint), 16).Value);
+        for (int i = 0; i < Slots; i++)
+        {
+            s_slots[i] = 0;
+        }
+
+        byte* early = Take(Header);
+        if (!Run(Make, 1)) return 1;
+        for (int i = 0; i < Blocks; i++)
+        {
+            before[i] = s_blocks[i];
+        }
+
+        int reused = 0;
+        for (int i = 0; i < Blocks / 2; i++)
+        {
+            byte* data = Take((int)BlockSize);
+            if (Among((nuint)data, before, Blocks)) reused++;
+            s_blocks[i] = (nuint)data;
+        }
+
+        if (reused < Blocks / 4) return 2;
+        for (int i = 0; i < Blocks / 2; i++)
+        {
+            Give((byte*)s_blocks[i]);
+        }
+
+        for (int i = 1; i < Blocks; i += 2)
+        {
+            Give((byte*)before[i]);
+        }
+
+        Give(early);
+        nuint* segments = stackalloc nuint[SegmentLimit];
+        int seen = 0;
+        for (int round = 0; round < Rounds; round++)
+        {
+            for (int i = 0; i < Batch; i++)
+            {
+                s_blocks[i] = (nuint)Take(CrossSize);
+                nuint segment = s_blocks[i] / Segment;
+                if (!Among(segment, segments, seen))
+                {
+                    if (seen == SegmentLimit) return 4;
+                    segments[seen] = segment;
+                    seen++;
+                }
+            }
+
+            if (round == 0) s_huge = Take(Huge);
+            if (!Run(Release, 1)) return 3;
+        }
+
+        if (!Run(Exchange, Threads)) return 5;
+        for (int i = 0; i < Slots; i++)
+        {
+            Give((byte*)s_slots[i]);
+        }
+
+        return s_failures == 0 ? 0 : 6;
+    }
+}

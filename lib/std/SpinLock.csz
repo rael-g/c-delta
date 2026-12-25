@@ -1,0 +1,47 @@
+using System.Runtime.InteropServices;
+using System.Threading;
+
+namespace Std;
+
+internal static class SpinLock
+{
+    private const int Free = 0;
+    private const int Held = 1;
+    private const int SpinsBeforeYield = 64;
+
+#if OS_WINDOWS
+    [DllImport("kernel32")]
+    private static extern int SwitchToThread();
+#elif LINK_LIBC
+    [DllImport("c")]
+    private static extern int sched_yield();
+#endif
+
+    public static void Enter(ref int state)
+    {
+        int spins = 0;
+        while (Interlocked.CompareExchange(ref state, Held, Free) != Free)
+        {
+            while (Volatile.Read(ref state) != Free)
+            {
+                spins++;
+                if (spins >= SpinsBeforeYield)
+                {
+                    spins = 0;
+                    Yield();
+                }
+            }
+        }
+    }
+
+    public static void Exit(ref int state) => Volatile.Write(ref state, Free);
+
+    private static void Yield()
+    {
+#if OS_WINDOWS
+        _ = SwitchToThread();
+#elif LINK_LIBC
+        _ = sched_yield();
+#endif
+    }
+}

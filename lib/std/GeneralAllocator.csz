@@ -1,3 +1,5 @@
+using System.Threading;
+
 namespace Std;
 
 internal unsafe struct GeneralPage
@@ -7,7 +9,7 @@ internal unsafe struct GeneralPage
     public GeneralPage* NextRetired;
     public byte* Free;
     public byte* Local;
-    public byte* Remote;
+    public nuint Remote;
     public byte* Start;
     public void* Heap;
     public nuint BlockSize;
@@ -19,6 +21,7 @@ internal unsafe struct GeneralPage
     public bool Queued;
     public bool Retiring;
     public bool Offset;
+    public bool Full;
 }
 
 internal unsafe struct GeneralSegment
@@ -27,7 +30,7 @@ internal unsafe struct GeneralSegment
     public GeneralSegment* Previous;
     public GeneralSegment* NextPartial;
     public GeneralSegment* PreviousPartial;
-    public void* Heap;
+    public nuint Heap;
     public byte* MapStart;
     public nuint MapLength;
     public nuint Size;
@@ -74,8 +77,14 @@ public unsafe struct GeneralAllocator : IAllocator, IDisposable
     private const nuint RetireDelay = 2;
     private const int SlotWordBits = 64;
     private const int SlotWords = 8;
+    private const int FullPagesScanned = 8;
+
+    private static int _foreignFrees;
 
     private GeneralPage*[] _queues = new GeneralPage*[ClassCount];
+    private GeneralPage*[] _full = new GeneralPage*[ClassCount];
+    internal void* _nextIdle;
+    internal bool _shared;
     private GeneralPage*[] _direct = new GeneralPage*[TableSize];
     private GeneralSegment*[] _partial = new GeneralSegment*[PagedKinds];
     private GeneralSegment* _segments;
@@ -90,6 +99,8 @@ public unsafe struct GeneralAllocator : IAllocator, IDisposable
     /// <summary>Makes an allocator that takes its segments from the operating system.</summary>
     public GeneralAllocator()
     {
+        _nextIdle = null;
+        _shared = false;
         _segments = null;
         _spare = null;
         _retired = null;
@@ -105,6 +116,8 @@ public unsafe struct GeneralAllocator : IAllocator, IDisposable
     /// </summary>
     public GeneralAllocator(Span<byte> region)
     {
+        _nextIdle = null;
+        _shared = false;
         _segments = null;
         _spare = null;
         _retired = null;
@@ -128,13 +141,10 @@ public unsafe struct GeneralAllocator : IAllocator, IDisposable
             return default(Span<byte>);
         }
 
-        if (size <= TableMax)
+        byte* ready = Ready(size, alignment);
+        if (ready != null)
         {
-            GeneralPage* page = _direct[(int)((size + Word - 1) / Word)];
-            if (page != null && page->Free != null && (page->BlockSize & (alignment - 1)) == 0)
-            {
-                return Raw.Bytes(Pop(page), size);
-            }
+            return Raw.Bytes(ready, size);
         }
 
         if (size > int.MaxValue || alignment > int.MaxValue)
@@ -149,6 +159,20 @@ public unsafe struct GeneralAllocator : IAllocator, IDisposable
         }
 
         return Raw.Bytes(data, size);
+    }
+
+    internal byte* Ready(nuint size, nuint alignment)
+    {
+        if (size <= TableMax)
+        {
+            GeneralPage* page = _direct[(int)((size + Word - 1) / Word)];
+            if (page != null && page->Free != null && (page->BlockSize & (alignment - 1)) == 0)
+            {
+                return Pop(page);
+            }
+        }
+
+        return null;
     }
 
     /// <summary>
@@ -258,6 +282,7 @@ public unsafe struct GeneralAllocator : IAllocator, IDisposable
         for (int i = 0; i < ClassCount; i++)
         {
             _queues[i] = null;
+            _full[i] = null;
         }
 
         for (int i = 0; i < TableSize; i++)
@@ -378,7 +403,7 @@ public unsafe struct GeneralAllocator : IAllocator, IDisposable
 
     private static byte* BlockOf(GeneralPage* page, byte* data)
     {
-        if (!page->Offset)
+        if (!Volatile.Read(ref page->Offset))
         {
             return data;
         }
@@ -389,7 +414,7 @@ public unsafe struct GeneralAllocator : IAllocator, IDisposable
 
     private static void CheckLength(GeneralPage* page, byte* block, byte* data, nuint length)
     {
-        if (ClassOf(length) != page->Class && !(page->Offset
+        if (ClassOf(length) != page->Class && !(Volatile.Read(ref page->Offset)
             && data + length <= block + page->BlockSize))
         {
             throw Panic("free of a different size"u8);
@@ -422,7 +447,7 @@ public unsafe struct GeneralAllocator : IAllocator, IDisposable
         byte* data = (byte*)Raw.AlignUp((nuint)block, alignment);
         if (data != block || sizeClass != ClassOf(size))
         {
-            page->Offset = true;
+            MarkOffset(page);
         }
 
         return data;
@@ -437,7 +462,40 @@ public unsafe struct GeneralAllocator : IAllocator, IDisposable
         }
 
         Tick();
-        page = _queues[sizeClass];
+        page = Queued(sizeClass);
+        if (page == null && _shared)
+        {
+            page = FreedElsewhere(sizeClass);
+#if LINK_LIBC && !OS_WASI && !OS_FREESTANDING
+            if (page == null && ThreadHeaps.HandOver(ref this))
+            {
+                page = Queued(sizeClass);
+                if (page == null)
+                {
+                    page = FreedElsewhere(sizeClass);
+                }
+            }
+#endif
+        }
+
+        if (page != null)
+        {
+            return page;
+        }
+
+        page = NewPage(sizeClass);
+        if (page == null)
+        {
+            return Queued(sizeClass);
+        }
+
+        Extend(page);
+        return page;
+    }
+
+    private GeneralPage* Queued(int sizeClass)
+    {
+        GeneralPage* page = _queues[sizeClass];
         while (page != null)
         {
             if (page->Free == null)
@@ -456,27 +514,162 @@ public unsafe struct GeneralAllocator : IAllocator, IDisposable
             }
 
             Unqueue(page);
+            if (_shared)
+            {
+                JoinFull(page);
+            }
+
             page = _queues[sizeClass];
         }
 
-        page = NewPage(sizeClass);
-        if (page != null)
+        return null;
+    }
+
+    private GeneralPage* FreedElsewhere(int sizeClass)
+    {
+        if (Volatile.Read(ref _foreignFrees) == 0)
         {
-            Extend(page);
+            return null;
         }
 
-        return page;
+        for (int i = 0; i < FullPagesScanned; i++)
+        {
+            GeneralPage* page = _full[sizeClass];
+            if (page == null)
+            {
+                break;
+            }
+
+            _full[sizeClass] = page->Next;
+            if (Volatile.Read(ref page->Remote) != 0)
+            {
+                Requeue(page);
+                Collect(page);
+                return page;
+            }
+        }
+
+        return null;
     }
 
     private static void Collect(GeneralPage* page)
     {
         page->Free = page->Local;
         page->Local = null;
-        if (page->Free == null)
+        if (Volatile.Read(ref page->Remote) != 0)
         {
-            page->Free = page->Remote;
-            page->Remote = null;
+            TakeRemote(page);
         }
+    }
+
+    private static void TakeRemote(GeneralPage* page)
+    {
+        byte* head = (byte*)Interlocked.Exchange(ref page->Remote, 0);
+        byte* tail = head;
+        int count = 1;
+        while (*(byte**)tail != null)
+        {
+            tail = *(byte**)tail;
+            count++;
+        }
+
+        *(byte**)tail = page->Free;
+        page->Free = head;
+        page->Used -= count;
+    }
+
+    private static void MarkOffset(GeneralPage* page)
+    {
+        if (!page->Offset)
+        {
+            Volatile.Write(ref page->Offset, true);
+        }
+    }
+
+    private void CollectRemote()
+    {
+        for (int sizeClass = 0; sizeClass < ClassCount; sizeClass++)
+        {
+            CollectFull(sizeClass);
+            for (GeneralPage* page = _queues[sizeClass]; page != null; page = page->Next)
+            {
+                if (Volatile.Read(ref page->Remote) != 0)
+                {
+                    TakeRemote(page);
+                }
+
+                if (page->Used == 0)
+                {
+                    MarkRetired(page);
+                }
+            }
+        }
+    }
+
+    private void CollectFull(int sizeClass)
+    {
+        GeneralPage* page = _full[sizeClass];
+        if (page == null)
+        {
+            return;
+        }
+
+        GeneralPage* last = page->Previous;
+        while (true)
+        {
+            GeneralPage* next = page->Next;
+            bool ends = page == last;
+            if (Volatile.Read(ref page->Remote) != 0)
+            {
+                Requeue(page);
+            }
+
+            if (ends)
+            {
+                return;
+            }
+
+            page = next;
+        }
+    }
+
+    private void JoinFull(GeneralPage* page)
+    {
+        GeneralPage* head = _full[page->Class];
+        page->Full = true;
+        if (head == null)
+        {
+            page->Next = page;
+            page->Previous = page;
+            _full[page->Class] = page;
+            return;
+        }
+
+        page->Next = head;
+        page->Previous = head->Previous;
+        head->Previous->Next = page;
+        head->Previous = page;
+    }
+
+    private void LeaveFull(GeneralPage* page)
+    {
+        if (page->Next == page)
+        {
+            _full[page->Class] = null;
+        }
+        else
+        {
+            page->Previous->Next = page->Next;
+            page->Next->Previous = page->Previous;
+            if (_full[page->Class] == page)
+            {
+                _full[page->Class] = page->Next;
+            }
+        }
+
+        page->Next = null;
+        page->Previous = null;
+        page->Full = false;
     }
 
     private static void Extend(GeneralPage* page)
@@ -519,6 +712,11 @@ public unsafe struct GeneralAllocator : IAllocator, IDisposable
 
     private void Requeue(GeneralPage* page)
     {
+        if (page->Full)
+        {
+            LeaveFull(page);
+        }
+
         GeneralPage* head = _queues[page->Class];
         page->Queued = true;
         if (head == null)
@@ -567,6 +765,12 @@ public unsafe struct GeneralAllocator : IAllocator, IDisposable
             Requeue(page);
         }
 
+        MarkRetired(page);
+        Tick();
+    }
+
+    private void MarkRetired(GeneralPage* page)
+    {
         if (!page->Retiring)
         {
             page->Retiring = true;
@@ -575,7 +779,6 @@ public unsafe struct GeneralAllocator : IAllocator, IDisposable
         }
 
         page->RetireAt = _ticks + 1 + RetireDelay;
-        Tick();
     }
 
     private void Tick()
@@ -608,6 +811,11 @@ public unsafe struct GeneralAllocator : IAllocator, IDisposable
 
     private bool Reclaim()
     {
+        if (_shared)
+        {
+            CollectRemote();
+        }
+
         bool reclaimed = false;
         GeneralPage* page = _retired;
         _retired = null;
@@ -725,7 +933,8 @@ public unsafe struct GeneralAllocator : IAllocator, IDisposable
         GeneralPage* page = pages + index;
         page->Free = null;
         page->Local = null;
-        page->Remote = null;
+        page->Remote = 0;
+        page->Full = false;
         page->NextRetired = null;
         page->Next = null;
         page->Previous = null;
@@ -768,7 +977,7 @@ public unsafe struct GeneralAllocator : IAllocator, IDisposable
             ? MediumPageShift : LargePageShift;
         segment->NextPartial = null;
         segment->PreviousPartial = null;
-        segment->Heap = Unsafe.AsPointer(ref this);
+        Volatile.Write(ref segment->Heap, (nuint)Unsafe.AsPointer(ref this));
         segment->Size = 0;
         segment->Kind = kind;
         segment->PageShift = shift;
@@ -868,11 +1077,19 @@ public unsafe struct GeneralAllocator : IAllocator, IDisposable
         GeneralSegment* segment = SegmentOf(data);
         segment->MapStart = memory;
         segment->MapLength = length;
-        segment->Heap = Unsafe.AsPointer(ref this);
         segment->Size = size;
         segment->Kind = Huge;
         segment->Partial = false;
-        Join(segment);
+        if (_shared)
+        {
+            Volatile.Write(ref segment->Heap, 0);
+        }
+        else
+        {
+            Volatile.Write(ref segment->Heap, (nuint)Unsafe.AsPointer(ref this));
+            Join(segment);
+        }
+
         return data;
     }
 
@@ -958,7 +1175,111 @@ public unsafe struct GeneralAllocator : IAllocator, IDisposable
         }
     }
 
-    private bool KeepsBlock(byte* data, nuint length, nuint size, nuint alignment)
+    internal static nuint OwnerOf(byte* data) => Volatile.Read(ref SegmentOf(data)->Heap);
+
+    internal static void FreeUnowned(byte* data, nuint length)
+    {
+        GeneralSegment* segment = SegmentOf(data);
+        if (Builtin.SafetyChecks && segment->Size != length)
+        {
+            throw Panic("free of a different size"u8);
+        }
+
+        Unmap(segment->MapStart, segment->MapLength);
+    }
+
+    internal static void FreeRemote(byte* data, nuint length)
+    {
+        GeneralPage* page = PageOf(SegmentOf(data), data);
+        byte* block = BlockOf(page, data);
+        if (Builtin.SafetyChecks)
+        {
+            CheckLength(page, block, data, length);
+        }
+
+        if (Volatile.Read(ref _foreignFrees) == 0)
+        {
+            Volatile.Write(ref _foreignFrees, 1);
+        }
+
+        nuint seen = Volatile.Read(ref page->Remote);
+        while (true)
+        {
+            nuint head = seen;
+            *(nuint*)block = head;
+            seen = Interlocked.CompareExchange(ref page->Remote, (nuint)block, head);
+            if (seen == head)
+            {
+                return;
+            }
+        }
+    }
+
+    internal static bool FitsBlock(byte* data, nuint length, nuint size, nuint alignment)
+    {
+        GeneralPage* page = PageOf(SegmentOf(data), data);
+        byte* block = BlockOf(page, data);
+        if (Builtin.SafetyChecks)
+        {
+            CheckLength(page, block, data, length);
+        }
+
+        return ((nuint)data & (alignment - 1)) == 0 && ClassOf(size) == page->Class
+            && ClassFor(size, alignment) == page->Class && data + size <= block + page->BlockSize;
+    }
+
+    internal bool HoldsSegments() => _segments != null;
+
+    internal void Drain() => _ = Reclaim();
+
+    internal void Absorb(ref GeneralAllocator from)
+    {
+        from.Drain();
+        nuint self = (nuint)Unsafe.AsPointer(ref this);
+        GeneralSegment* segment = from._segments;
+        while (segment != null)
+        {
+            GeneralSegment* next = segment->Next;
+            Volatile.Write(ref segment->Heap, self);
+            GeneralPage* pages = PagesOf(segment);
+            for (int i = 0; i < segment->PageCount; i++)
+            {
+                if (pages[i].BlockSize != 0)
+                {
+                    pages[i].Heap = (void*)self;
+                }
+            }
+
+            if (segment->Partial)
+            {
+                from.LeavePartial(segment);
+                JoinPartial(segment);
+            }
+
+            Join(segment);
+            segment = next;
+        }
+
+        from._segments = null;
+        for (int sizeClass = 0; sizeClass < ClassCount; sizeClass++)
+        {
+            while (from._queues[sizeClass] != null)
+            {
+                GeneralPage* page = from._queues[sizeClass];
+                from.Unqueue(page);
+                Requeue(page);
+            }
+
+            while (from._full[sizeClass] != null)
+            {
+                GeneralPage* page = from._full[sizeClass];
+                from.LeaveFull(page);
+                JoinFull(page);
+            }
+        }
+    }
+
+    internal bool KeepsBlock(byte* data, nuint length, nuint size, nuint alignment)
     {
         GeneralSegment* segment = SegmentOf(data);
         if (segment->Kind == Huge)
@@ -987,7 +1308,7 @@ public unsafe struct GeneralAllocator : IAllocator, IDisposable
 
         if (ClassOf(size) != page->Class)
         {
-            page->Offset = true;
+            MarkOffset(page);
         }
 
         return true;

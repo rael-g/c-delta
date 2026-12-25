@@ -16,6 +16,11 @@ internal struct Random
         _state = Seed;
     }
 
+    public Random(int stream)
+    {
+        _state = Seed * (ulong)stream;
+    }
+
     public int Next(int bound)
     {
         _state ^= _state << FirstShift;
