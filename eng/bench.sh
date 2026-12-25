@@ -7,7 +7,7 @@ source eng/dotnet-env.sh
 
 runs="${BENCH_RUNS:-5}"
 targets=(x86_64-linux-gnu x86_64-linux-musl x86_64-windows-gnu)
-workloads=(many-small reordered growing mixed)
+workloads=(many-small reordered growing mixed threads)
 
 work="$(mktemp -d)"
 export WINEPREFIX="$work/wine" WINEDEBUG=-all
