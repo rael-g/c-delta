@@ -1,0 +1,49 @@
+using Std;
+using Shapes;
+
+[Import("shapes.h", IncludeDirs = ["."], Only = ["sh_", "SH_"], Project = "Shapes")]
+static unsafe partial class C { }
+
+struct Square : IShape
+{
+    public int Side;
+
+    public int Area() => Side * Side;
+
+    public Result<Void, StatusError> Rename(CString name) => default;
+}
+
+static class Program
+{
+    static Result Main()
+    {
+        using Canvas canvas = Api.CanvasNew(3, 3);
+        Console.WriteLine($"name {canvas.Name()} empty {canvas.IsEmpty()}");
+
+        ReadOnlySpan<Point> points = [new Point { X = 3, Y = 4 }, new Point { X = 1, Y = 1 }];
+        canvas.Add(points, Style.Filled | Style.Dashed).Try();
+        Point nearest = canvas.Nearest().Try();
+        Console.WriteLine($"nearest {nearest.X},{nearest.Y}");
+
+        Span<int> room = [0, 0, 0, 0];
+        nuint written = canvas.Xs(room);
+        Console.WriteLine($"xs {written} first {room[0]}");
+
+        int visited = 0;
+        canvas.Each(point =>
+        {
+            visited++;
+            return point.X != 3;
+        });
+        Console.WriteLine($"visited {visited}");
+
+        Console.WriteLine($"parsed {Api.Parse("42").Try()} bad {Api.Parse("x").IsError}");
+        Console.WriteLine($"kind {Api.KindOf("circle")} scaled {Api.Scale(5)}");
+        Console.WriteLine($"missing {Api.CanvasOpen("nothing") is null}");
+
+        Square small = new Square { Side = 2 };
+        Square large = new Square { Side = 3 };
+        Console.WriteLine($"area {Api.TotalArea(Interface<IShape>.Of(ref small), Interface<IShape>.Of(ref large))}");
+        return default;
+    }
+}

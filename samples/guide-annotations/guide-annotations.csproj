@@ -1,0 +1,18 @@
+<Project>
+
+  <Import Project="../../sdk/CDelta.Sdk/Sdk/Sdk.props" />
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <CSource Include="shapes.c" />
+    <CAnnotations Include="shapes.ann" />
+    <CProjection Include="Shapes.projection" />
+    <CProjection Include="Shapes.csharp.projection" />
+  </ItemGroup>
+
+  <Import Project="../../sdk/CDelta.Sdk/Sdk/Sdk.targets" />
+
+</Project>

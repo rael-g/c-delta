@@ -82,7 +82,7 @@ static class Program
 ```
 
 A projection reads the declarations and the facts the header does not state, which a short
-annotation file supplies, one line per fact:
+annotation file supplies, one line per fact ([annotations.md](annotations.md) lists them all):
 
 From `samples/guide-libc/libc.ann`:
 

@@ -1,0 +1,10 @@
+prefix sh_ SH_
+name sh_canvas Canvas
+name sh_shape Shape
+name sh_point Point
+name sh_canvas_add Add
+name sh_canvas_each Each
+name sh_canvas_empty IsEmpty
+name sh_canvas_name Name
+name sh_canvas_nearest Nearest
+name sh_canvas_xs Xs

@@ -1,0 +1,8 @@
+name square empty True
+nearest 1,1
+xs 2 first 3
+visited 1
+parsed 42 bad True
+kind Circle scaled 10
+missing True
+area 13

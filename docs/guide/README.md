@@ -17,5 +17,6 @@ Every example is a sample under `samples/` that the CI builds and runs, shown he
 | errors.md | errors as values: `Result`, `Try` and the error return trace |
 | abstraction.md | constrained generics first, `Interface<I>.Of` to mix implementations, `[Union]` for closed sets |
 | c-libraries.md | a C library used as CΔ, through a projection of part of libc |
+| annotations.md | the cheatsheet of annotations: the C, the fact it leaves out, and what CΔ, C# and Zig get |
 | pointers.md | when a pointer is the right tool: small, confined `unsafe` behind a safe API |
 | antipatterns.md | a hidden global allocator, raw pointers in public APIs, a service locator, `Free` where an arena fits |

@@ -32,6 +32,12 @@ sample() {
         cp "$directory"*.* "$copy/"
         sed -i "s#\(\.\./\)*sdk/CDelta.Sdk/Sdk#$sdk#" "$copy/$(basename "$project")"
         (cd "$copy" && $CDC project "$(basename "$project")" --check) || return 1
+        for lang in csharp zig; do
+            if [[ -d "$directory$lang" ]]; then
+                (cd "$copy" && $CDC project "$(basename "$project")" --lang "$lang" \
+                    --out "$directory$lang" --check) || return 1
+            fi
+        done
         (cd "$copy" && $CDC build "$(basename "$project")" -o "$work/$name") || return 1
         (cd "$copy" && check "$directory" "$work/$name") || return 1
         return

@@ -1,0 +1,38 @@
+class Api
+  CanvasNew(int width, int height) -> Canvas
+  CanvasOpen(CString name) -> Canvas?
+  KindOf(CString name) -> Kind
+  Parse(CString text) -> Result<int, StatusError>
+  Scale(int value, int factor) -> int
+  TotalArea(IShape first, IShape second) -> int
+struct Canvas
+  Add(ReadOnlySpan<Point> points, Style style) -> Result<Void, StatusError>
+  Each(EachVisit visit) -> void
+  IsEmpty() -> bool
+  Dispose() -> void
+  Name() -> string
+  Nearest() -> Result<Point, StatusError>
+  Xs(Span<int> xs) -> nuint
+delegate EachVisit
+  Invoke(Point arg1) -> bool
+interface IShape
+  Area() -> int
+  Rename(CString name) -> Result<Void, StatusError>
+enum Kind
+  Square = 0
+  Circle = 1
+struct Point
+  X -> int
+  Y -> int
+enum Status
+  Ok = 0
+  Empty = 1
+  BadText = 2
+enum StatusError
+  Empty = 1
+  BadText = 2
+  Unknown = 3
+enum Style
+  None = 0
+  Filled = 1
+  Dashed = 2
