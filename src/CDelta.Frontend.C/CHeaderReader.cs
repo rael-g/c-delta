@@ -299,35 +299,80 @@ public static unsafe class CHeaderReader
         }
     }
 
-    internal static void RecordCallbackNames(CXCursor declarator, string owner, string member, PendingAnnotations pending)
+    internal static void RecordCallbackNames(CXCursor declarator, SiteKind kind, string owner, string member, PendingAnnotations pending, bool named = true)
     {
+        List<CXCursor> parameters = ParametersOf(declarator);
+        if (parameters.Count == 0 && FunctionPointerTypedefOf(declarator.Type) is { } typedefDeclaration)
+        {
+            parameters = ParametersOf(typedefDeclaration);
+            named = false;
+        }
+
         var names = new List<string>();
+        foreach (CXCursor parameter in parameters)
+        {
+            if (TypedefOf(parameter.Type) is { } typedef)
+            {
+                pending.CallbackTypedefs.Add(new CallbackTypedef(kind, owner, member, names.Count, typedef));
+            }
+
+            if (PointeeTypedefOf(parameter.Type) is { } pointee)
+            {
+                pending.PointeeTypedefs.Add(new PointeeTypedef(kind, owner, member, names.Count, pointee));
+            }
+
+            RecordCallbackNames(parameter, kind, owner, member + Annotator.CallbackSeparator + names.Count, pending, named);
+            string name = parameter.Spelling.ToString();
+            names.Add(name.Length > 0 ? name : "p" + names.Count);
+        }
+
+        if (named && names.Count > 0)
+        {
+            pending.CallbackNames[(owner, member)] = names;
+        }
+    }
+
+    private static List<CXCursor> ParametersOf(CXCursor declarator)
+    {
+        var parameters = new List<CXCursor>();
         CXCursorVisitor visitor = (child, _, _) =>
         {
             if (child.kind == CXCursorKind.CXCursor_ParmDecl)
             {
-                string name = child.Spelling.ToString();
-                if (TypedefOf(child.Type) is { } typedef)
-                {
-                    pending.CallbackTypedefs.Add((owner, member, names.Count, typedef));
-                }
-
-                if (PointeeTypedefOf(child.Type) is { } pointee)
-                {
-                    pending.PointeeTypedefs.Add(new PointeeTypedef(owner, member, names.Count, pointee));
-                }
-
-                RecordCallbackNames(child, owner, member + Annotator.CallbackSeparator + names.Count, pending);
-                names.Add(name.Length > 0 ? name : "p" + names.Count);
+                parameters.Add(child);
             }
 
             return CXChildVisitResult.CXChildVisit_Continue;
         };
         declarator.VisitChildren(visitor, default);
-        if (names.Count > 0)
+        return parameters;
+    }
+
+    private static CXCursor? FunctionPointerTypedefOf(CXType type)
+    {
+        CXType current = Unpointed(type);
+        while (current.kind == CXTypeKind.CXType_Typedef)
         {
-            pending.CallbackNames[(owner, member)] = names;
+            CXCursor declaration = current.Declaration;
+            current = Unpointed(declaration.TypedefDeclUnderlyingType);
+            if (current.kind == CXTypeKind.CXType_FunctionProto)
+            {
+                return declaration;
+            }
         }
+
+        return null;
+    }
+
+    private static CXType Unpointed(CXType type)
+    {
+        CXType current = type.kind == CXTypeKind.CXType_Elaborated ? type.NamedType : type;
+        if (current.kind == CXTypeKind.CXType_Pointer)
+        {
+            current = current.PointeeType;
+        }
+
+        return current.kind == CXTypeKind.CXType_Elaborated ? current.NamedType : current;
     }
 
     private static string? PointeeTypedefOf(CXType type)
@@ -419,10 +464,10 @@ public static unsafe class CHeaderReader
                 IdRange parameterAttributes = TypedefOf(parameter.Type) is { } used ? builder.AddAttributes([TypedefAttribute(builder, null, used)]) : default;
                 if (PointeeTypedefOf(parameter.Type) is { } pointee)
                 {
-                    pending.PointeeTypedefs.Add(new PointeeTypedef(name, null, (int)i, pointee));
+                    pending.PointeeTypedefs.Add(new PointeeTypedef(SiteKind.Function, name, null, (int)i, pointee));
                 }
 
-                RecordCallbackNames(parameter, name, parameterName.Length > 0 ? parameterName : "p" + i, pending);
+                RecordCallbackNames(parameter, SiteKind.Function, name, parameterName.Length > 0 ? parameterName : "p" + i, pending);
                 parameters.Add(new ParamDecl(module.Intern(parameterName.Length > 0 ? parameterName : "p" + i), translator.TranslateByValue(parameter.Type), ParamMode.Value, parameter.Type.IsRestrictQualified, false, parameterAttributes));
             }
         }
