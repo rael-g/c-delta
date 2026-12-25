@@ -646,7 +646,11 @@ internal static class HeapStatics
 {
     internal static CAllocator _c;
     internal static PageAllocator _page;
+#if LINK_LIBC && !OS_WASI && !OS_FREESTANDING
+    internal static SharedGeneralAllocator _general;
+#else
     internal static GeneralAllocator _general;
+#endif
 }
 
 /// <summary>The general-purpose allocators as interface values, and the arena that needs no variable to hold it.</summary>
@@ -663,7 +667,8 @@ public static unsafe class Heap
 
     /// <summary>
     /// Returns the general purpose allocator over segments from the operating system, valid for the
-    /// whole program; it is for one thread.
+    /// whole program and shared by every thread when libc is linked, and one heap for one thread
+    /// otherwise.
     /// </summary>
     public static IAllocator General() => Interface<IAllocator>.Of(ref HeapStatics._general);
 
