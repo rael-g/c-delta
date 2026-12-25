@@ -14,6 +14,14 @@ namespace Regions
             return raw;
         }
 
+        public static int AreaOrUnit(Box? box)
+        {
+            Box boxCopy = box.HasValue ? box.Value : default;
+
+            int raw = Imports.C.region_area_or_unit(box.HasValue ? (Imports.C.region_box*)Unsafe.AsPointer(ref boxCopy) : null);
+            return raw;
+        }
+
         public static int Chain(in Imports.C.region_node node)
         {
             fixed (Imports.C.region_node* nodePin = &node)

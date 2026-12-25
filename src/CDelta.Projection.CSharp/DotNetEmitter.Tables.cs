@@ -61,9 +61,11 @@ internal sealed partial class DotNetEmitter
             var call = new SlotCall(
                 args => TableLocal + "->" + field + "(" + string.Join(", ", args) + ")",
                 item => "(" + Raw(item.Type) + ")" + WrapperObject(table));
+            SourceValue = "this";
             forwards.Add(Build(slot.Shape, slot.Method, EnumerateMode.None, call));
         }
 
+        SourceValue = string.Empty;
         return forwards;
     }
 
@@ -84,13 +86,17 @@ internal sealed partial class DotNetEmitter
         {
             if (item.Role == ParamRole.Out && item.Index != folded)
             {
-                lines.Add(Local(shape, item) + " = default;");
+                lines.Add(Local(shape, item) + " = " + Emptied(item) + ";");
             }
         }
 
         if (shape.Return == ReturnRole.Typed)
         {
             lines.Add("return ref Unsafe.NullRef<" + TypeParameter + ">();");
+        }
+        else if (shape.Return == ReturnRole.Ref)
+        {
+            lines.Add("return ref Unsafe.NullRef<" + Mapped(PointeeOf(shape.RawReturn)) + ">();");
         }
         else if (forward.Return != "void")
         {
@@ -436,6 +442,14 @@ internal sealed partial class DotNetEmitter
                         break;
                     }
 
+                    if (item.TypedOut)
+                    {
+                        before.Add("byte* " + local + " = default;");
+                        arguments.Add("out " + local);
+                        after.Add("*" + name + " = " + local + ";");
+                        break;
+                    }
+
                     before.Add(OutType(item) + " " + local + " = default!;");
                     arguments.Add("out " + local);
                     after.Add("*" + name + " = " + OutToRaw(item, local) + ";");
@@ -446,6 +460,12 @@ internal sealed partial class DotNetEmitter
                 case ParamRole.Tagged or ParamRole.ConstRef:
                     arguments.Add(IsProjectedStruct(PointeeOf(item.Type)) ? "in Unsafe.AsRef<" + Mapped(PointeeOf(item.Type)) + ">(" + name + ")" : "in *" + name);
                     break;
+                case ParamRole.OptionalRef:
+                    arguments.Add(OptionalValue(item, name));
+                    break;
+                case ParamRole.Typed:
+                    arguments.Add((item.ConstPointee ? "in " : "ref ") + "Unsafe.AsRef<byte>((void*)" + name + ")");
+                    break;
                 case ParamRole.Table:
                     TableShape held = Analysis.Tables[item.Table];
                     arguments.Add(item.Context >= 0
@@ -454,6 +474,21 @@ internal sealed partial class DotNetEmitter
                     break;
                 case ParamRole.Sequence:
                     arguments.Add("new " + (item.ConstPointee ? "ReadOnlySpan<" : "Span<") + ElementOf(item.Type) + ">(" + ElementPointer(item.Type, name) + ", checked((int)" + Identifier(shape.Params[item.Count].Name) + "))");
+                    break;
+                case ParamRole.ReturnCount:
+                    before.Add("*" + name + " = default;");
+                    after.Add(CountStore(item, name));
+                    break;
+                case ParamRole.TableSequence:
+                    TableShape element = Analysis.Tables[item.Table];
+                    string values = ResultLocal + item.Index.ToString(CultureInfo.InvariantCulture);
+                    before.Add(element.InterfaceName + "[] " + values + " = new " + element.InterfaceName + "[checked((int)" + Identifier(shape.Params[item.Count].Name) + ")];");
+                    before.Add("for (int cdIndex = 0; cdIndex < " + values + ".Length; cdIndex++)");
+                    before.Add("{");
+                    before.Add(Indent + values + "[cdIndex] = " + element.BridgeName + ".FromRaw(" + name + "[cdIndex]);");
+                    before.Add("}");
+                    before.Add(string.Empty);
+                    arguments.Add(values);
                     break;
                 case ParamRole.Plain:
                     arguments.Add(RawToVisible(item, name));
@@ -497,7 +532,7 @@ internal sealed partial class DotNetEmitter
         }
         else
         {
-            body.Add(forward.Return + " " + ResultLocal + " = " + call + ";");
+            body.Add(ResultDeclaration(shape, forward, call));
             body.AddRange(after);
             body.Add("return " + ReturnToRaw(shape, ResultLocal) + ";");
         }

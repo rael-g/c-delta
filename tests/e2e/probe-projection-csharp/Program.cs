@@ -44,6 +44,79 @@ sealed class Broken : ShapeBase
     public override int Resize(int factor) => throw new InvalidOperationException("broken");
 }
 
+sealed class Shelf : VaultBase
+{
+    public readonly Vec[] Data = GC.AllocateArray<Vec>(2, pinned: true);
+
+    public override ref Vec At(int index) => ref Data[index];
+
+    public override ref readonly Vec First() => ref Data[0];
+
+    public override int Weigh(Vec? vec) => vec.HasValue ? (int)vec.Value.Y : 4;
+
+    public override unsafe void Poke(ref byte data) => Unsafe.As<byte, int>(ref data) = 4;
+
+    public override unsafe int Peek(in byte data) => Unsafe.As<byte, int>(ref Unsafe.AsRef(in data));
+
+    private readonly int[] _marks = GC.AllocateArray<int>(2, pinned: true);
+
+    public override ReadOnlySpan<int> Ids()
+    {
+        _marks[0] = 4;
+        _marks[1] = 7;
+        return _marks;
+    }
+
+    public override Span<Vec> Cells(int count) => Data.AsSpan(0, count);
+}
+
+sealed class Till : LenderBase
+{
+    public readonly Vec[] Data = GC.AllocateArray<Vec>(1, pinned: true);
+
+    public override unsafe void Lend(out byte* data) => data = (byte*)Unsafe.AsPointer(ref Data[0]);
+
+    public override unsafe void Borrow(int id, out byte* data) => Lend(out data);
+}
+
+sealed class Wall : GalleryBase
+{
+    public override int Sum(ReadOnlySpan<IVault> vaults)
+    {
+        int total = 0;
+        foreach (IVault vault in vaults)
+        {
+            total += (int)vault.First().X;
+        }
+
+        return total + vaults.Length;
+    }
+
+    public int Out;
+    public readonly int[] Marks = GC.AllocateArray<int>(2, pinned: true);
+    public readonly Vec[] Cell = GC.AllocateArray<Vec>(1, pinned: true);
+
+    public override unsafe Badge Take()
+    {
+        Out++;
+        return new Badge { Handle = (Raw.pr_badge*)Unsafe.AsPointer(ref Marks[0]) };
+    }
+
+    public override unsafe void Drop(Badge badge)
+    {
+        if (badge.Handle == (Raw.pr_badge*)Unsafe.AsPointer(ref Marks[0]))
+        {
+            Out--;
+        }
+    }
+
+    public override ReadOnlySpan<int> Ids() => Marks;
+
+    public override ref Vec First() => ref Cell[0];
+
+    public override unsafe void Lend(out byte* data) => data = (byte*)Unsafe.AsPointer(ref Marks[1]);
+}
+
 sealed class Foreign : IShape
 {
     public int Area() => 0;
@@ -397,6 +470,126 @@ static unsafe class Program
         return Api.PrimesListCount() == 4 && listed.Length == 4 && listed[3] == 7 ? 0 : 31;
     }
 
+    static int Views()
+    {
+        ref Vec origin = ref Api.VecOrigin();
+        origin.X = 5.0f;
+        ref readonly Vec unit = ref Api.VecUnit();
+        if (Api.VecOrigin().X != 5.0f || unit.Y != 1.0f || !Unsafe.IsNullRef(ref Api.VecFind(9)) || Api.VecFind(1).X != 3.0f)
+        {
+            return 60;
+        }
+
+        IVault native = Api.VaultNative();
+        if (native.First().X != 1.0f || Api.VaultDrive(native) != 8 || native.At(1).Y != 7.0f)
+        {
+            return 61;
+        }
+
+        Api.VaultName(out string name);
+        IDepot depot = Api.DepotNative();
+        depot.Label(out string label);
+        if (name != "vault" || Api.VaultTitle(1) != "title" || Api.VaultTitle(0) != null || Failure(() => Api.VaultTitle(-1)) != StatusError.Bad || label != "depot")
+        {
+            return 64;
+        }
+
+        Vec given = new() { X = 4.0f, Y = 5.0f };
+        if (Api.VecSum(given) != 9 || Api.VecSum(null) != -1 || native.Weigh(given) != 9 || native.Weigh(null) != -1 || Api.VaultWeigh(native) != 499)
+        {
+            return 63;
+        }
+
+        Api.VaultLend(out Vec* lent);
+        Api.VaultBorrow(0, out Vec* kept);
+        ILender lender = Api.LenderNative();
+        lender.Lend(out byte* offered);
+        lender.Borrow(0, out byte* borrowed);
+        if (lent[1].X != 3.0f || kept != lent || offered != (byte*)lent || borrowed != (byte*)lent || Failure(() => lender.Borrow(-1, out _)) != StatusError.Bad || Api.LenderRead(lender) != 102)
+        {
+            return 66;
+        }
+
+        using Till till = new Till();
+        till.Data[0].X = 2.0f;
+        if (Api.LenderRead(till) != 200)
+        {
+            return 67;
+        }
+
+        IVault[] several = [native, native, native];
+        IVault[] many = new IVault[40];
+        Array.Fill(many, native);
+        IGallery gallery = Api.GalleryNative();
+        using Wall wall = new Wall();
+        if (Api.VaultSum(several) != 3 || Api.VaultSum(many) != 40 || Api.VaultSum(default) != 0 || gallery.Sum(many) != 40 || Api.GalleryDrive(gallery) != 200 || Api.GalleryDrive(wall) != 400)
+        {
+            return 68;
+        }
+
+        Ticket item = depot.Take();
+        Coin coin = depot.Mint();
+        if (Api.DepotLent() != 2)
+        {
+            return 69;
+        }
+
+        item.Dispose();
+        item.Dispose();
+        coin.Close();
+        if (Api.DepotLent() != 0)
+        {
+            return 70;
+        }
+
+        int cell = 0;
+        native.Poke(ref *(byte*)&cell);
+        if (cell != 9 || native.Peek(in *(byte*)&cell) != 9 || Api.VaultTouch(native) != 909)
+        {
+            return 71;
+        }
+
+        wall.Marks[0] = 4;
+        wall.Marks[1] = 7;
+        wall.Cell[0].X = 6.0f;
+        Badge badge = wall.Take();
+        badge.Source = wall;
+        if (wall.Out != 1)
+        {
+            return 72;
+        }
+
+        badge.Dispose();
+        Badge own = gallery.Take();
+        if (wall.Out != 0 || Api.BadgesOut() != 1)
+        {
+            return 73;
+        }
+
+        own.Dispose();
+        if (Api.BadgesOut() != 0 || Api.GalleryUse(gallery) != 1014 || Api.GalleryUse(wall) != 1167 || wall.Out != 0)
+        {
+            return 74;
+        }
+
+        depot.Melt(depot.Mint());
+        if (Api.DepotLent() != 0)
+        {
+            return 75;
+        }
+
+        ReadOnlySpan<int> listed = Api.VaultMarks();
+        ReadOnlySpan<int> ids = native.Ids();
+        if (listed.Length != 3 || listed[2] != 5 || Api.VaultBlob().Length != 0 || Api.VaultRow(0).Length != 0 || Api.VaultRow(2)[1].X != 3.0f || ids.Length != 3 || native.Cells(2)[0].X != 1.0f || Api.VaultTotal(native) != 1003)
+        {
+            return 65;
+        }
+
+        using Shelf shelf = new Shelf();
+        shelf.Data[0].X = 10.0f;
+        return Api.VaultDrive(shelf) == 17 && shelf.Data[1].Y == 7.0f && Api.VaultWeigh(shelf) == 304 && Api.VaultTotal(shelf) == 1100 && Api.VaultTouch(shelf) == 404 ? 0 : 62;
+    }
+
     static int Tables()
     {
         IShape native = Api.ShapeNative();
@@ -746,7 +939,7 @@ static unsafe class Program
         [
             Constants, Owners, Texts, Sequences, Statuses, Callbacks, Structs, Enumerations, Tables, Registry, Kept,
             Once,
-            Namespaces, Shim,
+            Views, Namespaces, Shim,
         ];
         foreach (Func<int> check in checks)
         {

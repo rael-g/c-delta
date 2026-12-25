@@ -19,6 +19,8 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
     protected const string CallbackLocal = "callback";
     protected const string ArgumentPrefix = "arg";
     protected const string TypeParameter = "T";
+    protected const string UnmanagedConstraint = " where T : unmanaged";
+
     protected virtual string TypedConstraint => " where T : struct";
     protected virtual string TypedTableConstraint => string.Empty;
     protected virtual string TypedTableMark => "[CTableValue] ";
@@ -128,7 +130,7 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
         }
 
         text.Append("using CDelta;\nusing Std;\nusing System;\n");
-        if (Analysis.Tables.Count > 0 || Analysis.ContextTables.Count > 0 || Analysis.StructMethods.Count > 0 || Analysis.Structs.Count > 0 || Analysis.Functions.Any(shape => shape.IsProjected && (shape.IsTyped || shape.IsTypedTable)) || _helpers.Any(h => h.StartsWith(DelegatePrefix, StringComparison.Ordinal) || h.StartsWith(HeldPrefix, StringComparison.Ordinal)))
+        if (Analysis.Tables.Count > 0 || Analysis.ContextTables.Count > 0 || Analysis.StructMethods.Count > 0 || Analysis.Structs.Count > 0 || Analysis.Functions.Any(shape => shape.IsProjected && (shape.IsTyped || shape.IsTypedTable || shape.Return is ReturnRole.Ref || shape.Params.Exists(item => item.Role is ParamRole.OptionalRef or ParamRole.TableSequence))) || _helpers.Any(h => h.StartsWith(DelegatePrefix, StringComparison.Ordinal) || h.StartsWith(HeldPrefix, StringComparison.Ordinal)))
         {
             text.Append("using System.Runtime.CompilerServices;\n");
         }
@@ -386,13 +388,18 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
 
         string name = OwnerName(index);
         var block = new ProjectionTypeBlock("struct", name);
-        FunctionShape release = ShapeOf(owner.Release);
+        FunctionShape release = ReleaseShape(owner);
         bool closes = release.Return == ReturnRole.Status;
         List<string> lines = block.Source;
         lines.AddRange(DocLines(owner.Key).Select(line => Indent + line));
         lines.Add(Indent + Access + " unsafe struct " + name + " : IDisposable");
         lines.Add(Indent + "{");
         lines.Add(Indent + Indent + "public " + RawOwnerPointer(index) + " " + HandleName + ";");
+        if (owner.SlotTable.Length > 0)
+        {
+            lines.Add(Indent + Indent + "public " + SourceTable(owner).InterfaceName + " " + SourceName + ";");
+        }
+
         string extra = ReleaseArguments(release);
         var members = new List<ProjectionMember>();
         if (closes)
@@ -406,7 +413,7 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
             {
                 "if (" + HandleName + " != null)",
                 "{",
-                Indent + Options.RawClass + "." + Identifier(owner.Release) + "(" + HandleName + extra + ");",
+                Indent + ReleaseCall(owner, extra) + ";",
                 Indent + HandleName + " = null;",
                 "}",
             };
@@ -416,7 +423,7 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
                 body.Insert(2, Indent + "long cdReleased = (long)(nint)" + HandleName + ";");
                 body.InsertRange(body.Count - 1, released.Select(line => Indent + line));
             }
-            members.Add(new ProjectionMember(owner.Release, "Dispose", string.Empty, "void", body, true));
+            members.Add(new ProjectionMember(ReleaseKey(owner), "Dispose", string.Empty, "void", body, true));
         }
 
         foreach (FunctionShape shape in Analysis.Functions)
@@ -462,19 +469,40 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
             Indent + "return default;",
             "}",
             string.Empty,
-            "long " + StatusLocal + " = (long)" + Options.RawClass + "." + Identifier(owner.Release) + "(" + HandleName + extra + ");",
-            HandleName + " = null;",
-            "if (" + SuccessCondition(release, status, StatusLocal) + ")",
-            "{",
-            Indent + "return default;",
-            "}",
-            string.Empty,
-            "return " + ApiName + ".To" + status.ErrorName + "(" + MaskedStatus(status) + ");",
         };
+        if (owner.SlotTable.Length > 0)
+        {
+            body.AddRange(
+            [
+                "var " + ResultLocal + " = " + ReleaseCall(owner, extra) + ";",
+                HandleName + " = null;",
+                "if (" + ResultLocal + ".IsError)",
+                "{",
+                Indent + "return " + ResultLocal + ".Error;",
+                "}",
+                string.Empty,
+                "return default;",
+            ]);
+        }
+        else
+        {
+            body.AddRange(
+            [
+                "long " + StatusLocal + " = (long)" + ReleaseCall(owner, extra) + ";",
+                HandleName + " = null;",
+                "if (" + SuccessCondition(release, status, StatusLocal) + ")",
+                "{",
+                Indent + "return default;",
+                "}",
+                string.Empty,
+                "return " + ApiName + ".To" + status.ErrorName + "(" + MaskedStatus(status) + ");",
+            ]);
+        }
+
         return
         [
-            new ProjectionMember(owner.Release, "Close", string.Empty, "Result<Void, " + status.ErrorName + ">", body, true),
-            new ProjectionMember(owner.Release, "Dispose", string.Empty, "void", ["_ = Close();"], true),
+            new ProjectionMember(ReleaseKey(owner), "Close", string.Empty, "Result<Void, " + status.ErrorName + ">", body, true),
+            new ProjectionMember(ReleaseKey(owner), "Dispose", string.Empty, "void", ["_ = Close();"], true),
         ];
     }
 
@@ -488,6 +516,24 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
         text.Append(Indent).Append(Indent).Append(Indent).Append("}\n").Append(Indent).Append(Indent).Append("}\n");
         _apiMembers.Add((owner.Key, text.ToString().TrimEnd('\n'), "Dispose(this " + raw + " value) -> void"));
     }
+
+    protected const string SourceName = "Source";
+
+    protected string SourceValue { get; set; } = string.Empty;
+
+    private string SourceInitializer(int owner) => Analysis.Owners[owner].SlotTable.Length > 0 ? ", " + SourceName + " = " + SourceValue : string.Empty;
+
+    protected TableShape SourceTable(OwnerInfo owner) => Analysis.Tables[Analysis.TableOf(owner.SlotTable)];
+
+    private SlotShape ReleaseSlot(OwnerInfo owner) => SourceTable(owner).Slots.First(slot => slot.Field == owner.Release);
+
+    protected FunctionShape ReleaseShape(OwnerInfo owner) => owner.SlotTable.Length > 0 ? ReleaseSlot(owner).Shape : ShapeOf(owner.Release);
+
+    protected static string ReleaseKey(OwnerInfo owner) => owner.SlotTable.Length > 0 ? owner.SlotTable + "." + owner.Release : owner.Release;
+
+    protected string ReleaseCall(OwnerInfo owner, string extra) => owner.SlotTable.Length > 0
+        ? SourceName + "." + ReleaseSlot(owner).Method + "(this)"
+        : Options.RawClass + "." + Identifier(owner.Release) + "(" + HandleName + extra + ")";
 
     protected string ReleaseArguments(FunctionShape release)
     {
@@ -665,7 +711,7 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
             }
         }
 
-        if (oneSuccess && outCount == 1 && shape.EnumerateCount < 0)
+        if (oneSuccess && outCount == 1 && shape.EnumerateCount < 0 && !shape.Params[outIndex].TypedOut)
         {
             foldedOut = outIndex;
         }
@@ -707,11 +753,18 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
                 case ParamRole.Written:
                     SequenceCounter(shape, item, pre, args);
                     break;
+                case ParamRole.ReturnCount:
+                    pre.Add(Raw(PointeeOf(item.Type)) + " " + local + "Raw = default;");
+                    args.Add("&" + local + "Raw");
+                    break;
                 case ParamRole.Plain:
                     PlainParam(shape, item, local, visible, args);
                     break;
                 case ParamRole.Text or ParamRole.TextSequence or ParamRole.TextArray:
                     TextParameter(item, local, visible, pre, args, fixes);
+                    break;
+                case ParamRole.TableSequence:
+                    TableSequenceParameter(item, local, visible, pre, args, fixes);
                     break;
                 case ParamRole.Sequence:
                     string element = ElementOf(item.Type);
@@ -754,7 +807,7 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
                     args.Add("&" + local + "Tagged");
                     break;
                 case ParamRole.Typed:
-                    visible.Add((item.ConstPointee ? "in " : "ref ") + TypeParameter + " " + local);
+                    visible.Add((item.ConstPointee ? "in " : "ref ") + ChosenType(item) + " " + local);
                     args.Add("Unsafe.AsPointer(in " + local + ")");
                     break;
                 case ParamRole.TypedTable:
@@ -772,6 +825,13 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
 
                     fixes.Add("fixed (" + constStruct + "* " + local + "Pin = &" + local + ")");
                     args.Add(ToRaw(item.Type, local + "Pin"));
+                    break;
+                case ParamRole.OptionalRef:
+                    string optionalStruct = Mapped(PointeeOf(item.Type));
+                    string copy = local + "Copy";
+                    visible.Add(optionalStruct + "? " + local + (item.Default is null ? string.Empty : " = default"));
+                    pre.Add(optionalStruct + " " + copy + " = " + local + ".HasValue ? " + local + ".Value : default;");
+                    args.Add(local + ".HasValue ? (" + Raw(item.Type) + ")Unsafe.AsPointer(ref " + copy + ") : null");
                     break;
                 case ParamRole.Dropped:
                     args.Add(DefaultValue(item.Default!.Value, Raw(item.Type)));
@@ -894,7 +954,7 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
             lines.Add(new string(' ', depth * Indent.Length) + "}");
         }
 
-        return new ProjectionMember(shape.Key, shape.IsTyped || shape.IsTypedTable ? name + "<" + TypeParameter + ">" : name, string.Join(", ", visible), returnType, lines, shape.Receiver >= 0, shape.IsTyped ? TypedConstraint : shape.IsTypedTable ? TypedTableConstraint : string.Empty);
+        return new ProjectionMember(shape.Key, shape.IsTyped || shape.IsTypedTable ? name + "<" + TypeParameter + ">" : name, string.Join(", ", visible), returnType, lines, shape.Receiver >= 0, shape.Params.Exists(item => item.TypedOut && !item.Bytes) ? UnmanagedConstraint : shape.IsTyped ? TypedConstraint : shape.IsTypedTable ? TypedTableConstraint : string.Empty);
     }
 
     protected virtual void KeepCallbacks(FunctionShape shape, List<string> pre, List<string> onSuccess, List<string> onFailure)
@@ -928,6 +988,15 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
     protected virtual string TypedTablePointer(string expression) => "(void*)Unsafe.BitCast<" + TypeParameter + ", nint>(" + expression + ")";
 
     protected virtual string TypedTableValue(string pointer) => "Unsafe.BitCast<nint, " + TypeParameter + ">((nint)" + pointer + ")";
+
+    protected string SequenceType(ParamShape item) =>
+        (item.ConstPointee ? "ReadOnlySpan<" : "Span<") + Analysis.Tables[item.Table].InterfaceName + ">";
+
+    protected virtual void TableSequenceParameter(ParamShape item, string local, List<string> visible, List<string> pre, List<string> args, List<string> fixes)
+    {
+        visible.Add(SequenceType(item) + " " + local);
+        args.Add("(" + Raw(item.Type) + ")Unsafe.AsPointer(in " + local + ".GetPinnableReference())");
+    }
 
     protected virtual void TextParameter(ParamShape item, string local, List<string> visible, List<string> pre, List<string> args, List<string> fixes)
     {
@@ -975,6 +1044,9 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
             ? CallbackName(shape, called) + BridgeSuffix + ".RawSelf(" + local + ")"
             : "Unsafe.AsPointer(ref " + local + ")";
     }
+
+    protected string OptionalValue(ParamShape item, string name) =>
+        name + " == null ? null : (" + Mapped(PointeeOf(item.Type)) + "?)*" + ToMapped(item.Type, name);
 
     protected string CallbackName(FunctionShape shape, ParamShape item) =>
         item.Typedef.Length > 0 ? Analysis.TypeName(item.Typedef) : CallbackOwner(shape) + Capitalize(Analysis.ParameterName(shape.Key, item.Name, item.Index));
@@ -1157,11 +1229,27 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
                 return Analysis.Tables[shape.ReturnTable].InterfaceName;
             case ReturnRole.Typed:
                 return "ref " + TypeParameter;
+            case ReturnRole.Ref:
+                return "ref " + (shape.ReturnConst ? "readonly " : string.Empty) + Mapped(PointeeOf(shape.RawReturn));
             case ReturnRole.TypedTable:
                 return TypeParameter;
+            case ReturnRole.Sequence:
+                return ViewType(shape);
             default:
                 return IsMappedValue(shape.RawReturn) ? Mapped(shape.RawReturn) : Projected(shape.RawReturn);
         }
+    }
+
+    protected string ViewType(FunctionShape shape) =>
+        (shape.ReturnConst ? "ReadOnlySpan<" : "Span<") + ElementOf(shape.RawReturn) + ">";
+
+    private string ViewLength(FunctionShape shape)
+    {
+        ParamShape count = shape.Params[shape.ReturnCount];
+        bool output = count.Role == ParamRole.ReturnCount;
+        string type = Raw(output ? PointeeOf(count.Type) : count.Type);
+        string value = Local(shape, count) + (output ? "Raw" : string.Empty);
+        return "checked((int)" + value + (type is "CLong" or "CULong" ? ".Value" : string.Empty) + ")";
     }
 
     protected bool IsMappedValue(TypeId type) => Mapped(type) != Raw(type);
@@ -1181,7 +1269,7 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
                     body.Add(string.Empty);
                 }
 
-                body.Add("return new " + owner + " { " + HandleName + " = " + RawLocal + " };");
+                body.Add("return new " + owner + " { " + HandleName + " = " + RawLocal + SourceInitializer(shape.ReturnOwner) + " };");
                 break;
             case ReturnRole.Text:
                 body.Add("return " + ApiName + "." + TextHelper(shape.ReturnOptional) + "(" + RawLocal + ");");
@@ -1209,6 +1297,12 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
                 }
 
                 body.Add("return ref Unsafe.AsRef<" + TypeParameter + ">(" + RawLocal + ");");
+                break;
+            case ReturnRole.Ref:
+                body.Add("return ref Unsafe.AsRef<" + Mapped(PointeeOf(shape.RawReturn)) + ">((void*)" + RawLocal + ");");
+                break;
+            case ReturnRole.Sequence:
+                body.Add("return " + RawLocal + " == null ? default : new " + ViewType(shape) + "((" + ElementOf(shape.RawReturn) + "*)" + RawLocal + ", " + ViewLength(shape) + ");");
                 break;
             default:
                 TypeNode node = _module.Types[shape.RawReturn.Index];
@@ -1265,7 +1359,7 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
         string local = Local(shape, item);
         foreach (ParamShape sequence in shape.Params)
         {
-            if (sequence.Role is ParamRole.Sequence or ParamRole.TextSequence or ParamRole.TextArray && sequence.Index != shape.EnumerateItems && (sequence.Count == item.Index || sequence.Written == item.Index))
+            if (sequence.Role is ParamRole.Sequence or ParamRole.TableSequence or ParamRole.TextSequence or ParamRole.TextArray && sequence.Index != shape.EnumerateItems && (sequence.Count == item.Index || sequence.Written == item.Index))
             {
                 string countType = _module.Types[item.Type.Index].Kind == TypeKind.Ptr ? Raw(PointeeOf(item.Type)) : Raw(item.Type);
                 string source = Local(shape, sequence) + (sequence.Role == ParamRole.TextSequence ? "Bytes" : string.Empty) + ".Length";
@@ -1361,6 +1455,8 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
             : value.ToString("R", CultureInfo.InvariantCulture);
     }
 
+    protected string ChosenType(ParamShape item) => item.Bytes ? "byte" : TypeParameter;
+
     protected string OutType(ParamShape item)
     {
         if (item.TypedTable)
@@ -1368,9 +1464,19 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
             return TypeParameter;
         }
 
+        if (item.TypedOut)
+        {
+            return ChosenType(item) + "*";
+        }
+
         if (item.Table >= 0)
         {
             return Analysis.Tables[item.Table].InterfaceName;
+        }
+
+        if (item.Text)
+        {
+            return "string" + (item.Optional ? "?" : string.Empty);
         }
 
         if (item.Owner >= 0)
@@ -1389,6 +1495,11 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
             return TypedTableValue(local + "Raw");
         }
 
+        if (item.TypedOut)
+        {
+            return "(" + ChosenType(item) + "*)" + local + "Raw";
+        }
+
         if (item.Table >= 0)
         {
             return Analysis.Tables[item.Table].BridgeName + ".FromRaw(" + local + "Raw)";
@@ -1396,7 +1507,12 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
 
         if (item.Owner >= 0)
         {
-            return "new " + OwnerName(item.Owner) + " { " + HandleName + " = " + local + "Raw }";
+            return "new " + OwnerName(item.Owner) + " { " + HandleName + " = " + local + "Raw" + SourceInitializer(item.Owner) + " }";
+        }
+
+        if (item.Text)
+        {
+            return ApiName + "." + TextHelper(item.Optional) + "((byte*)" + local + "Raw)";
         }
 
         TypeNode node = _module.Types[PointeeOf(item.Type).Index];
@@ -1405,9 +1521,10 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
 
     protected void OutParam(FunctionShape shape, ParamShape item, string local, bool folded, List<string> visible, List<string> pre, List<string> args, List<string> fixes, List<string> onSuccess, List<string> onFailure)
     {
-        string rawType = item.TypedTable ? "void*" : item.Owner >= 0 ? RawOwnerPointer(item.Owner) : Mapped(PointeeOf(item.Type));
+        string rawType = item.TypedTable || item.TypedOut ? "void*" : item.Owner >= 0 ? RawOwnerPointer(item.Owner) : Mapped(PointeeOf(item.Type));
+        string emptied = item.Text && !item.Optional ? "\"\"" : "default";
         pre.Add(rawType + " " + local + "Raw = default;");
-        args.Add(item.TypedTable ? "(" + Raw(item.Type) + ")&" + local + "Raw" : item.Owner >= 0 ? "&" + local + "Raw" : IsProjectedStruct(PointeeOf(item.Type)) ? StructAddress(item.Type, local + "Raw", local, fixes) : ToRaw(item.Type, "&" + local + "Raw"));
+        args.Add(item.TypedTable ? "(" + Raw(item.Type) + ")&" + local + "Raw" : item.Owner >= 0 || item.TypedOut ? "&" + local + "Raw" : IsProjectedStruct(PointeeOf(item.Type)) ? StructAddress(item.Type, local + "Raw", local, fixes) : ToRaw(item.Type, "&" + local + "Raw"));
         if (folded)
         {
             if (item.Always && item.Owner >= 0)
@@ -1427,7 +1544,7 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
         else
         {
             onSuccess.Add(local + " = " + OutValue(shape, item) + ";");
-            onFailure.Add(local + " = default;");
+            onFailure.Add(local + " = " + emptied + ";");
         }
     }
 
@@ -1437,6 +1554,9 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
         "CULong" => "new CULong(checked((nuint)" + expression + "))",
         _ => "checked((" + type + ")" + expression + ")",
     };
+
+    protected string CountStore(ParamShape item, string name) =>
+        "*" + name + " = " + ToCount(Raw(PointeeOf(item.Type)), ResultLocal + ".Length") + ";";
 
     protected static string FromCount(string type, string expression) => type is "CLong" or "CULong" ? "(int)" + expression + ".Value" : "(int)" + expression;
 

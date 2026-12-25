@@ -18,6 +18,11 @@ internal sealed partial class ZigEmitter
         var slots = new List<SlotShape>();
         foreach (SlotShape slot in table.Slots)
         {
+            if (IsUnplaced(slot.Shape))
+            {
+                continue;
+            }
+
             if (reserved.Add(ZigNames.Bare(slot.Method)))
             {
                 slots.Add(slot);
@@ -38,7 +43,9 @@ internal sealed partial class ZigEmitter
             lines.AddRange(Forward(table, slot, name, reserved).Select(line => line.Length == 0 ? line : Indent + line));
         }
 
-        if (table.Implementable && slots.Count == table.Slots.Count)
+        List<SlotShape> gathering = slots.FindAll(slot => slot.Shape.Params.Exists(item => item.Role == ParamRole.TableSequence));
+        _unimplemented.AddRange(gathering.Select(slot => new Refusal(table.Key + "." + slot.Field, GatheringReason)));
+        if (table.Implementable && slots.Count == table.Slots.Count && gathering.Count == 0)
         {
             lines.Add(string.Empty);
             lines.AddRange(Implement(table, reserved).Select(line => line.Length == 0 ? line : Indent + line));
@@ -47,6 +54,10 @@ internal sealed partial class ZigEmitter
         lines.Add("};");
         _types.Add((name, Block(lines, 0)));
     }
+
+    private const string GatheringReason = "sequence of tables";
+
+    private readonly List<Refusal> _unimplemented = [];
 
     private string SlotObject(TableShape table) => table.Form switch
     {
@@ -58,20 +69,20 @@ internal sealed partial class ZigEmitter
     {
         string field = ZigNames.Of(slot.Field);
         var call = new SlotCall(args => SelfName + "." + VtableName + "." + field + ".?(" + string.Join(", ", args) + ")", SlotObject(table));
+        _source = SelfName;
         Member member = Build(slot.Shape, EnumerateMode.None, reserved, call, name);
+        _source = string.Empty;
+        if (slot.Optional)
+        {
+            member = member with { Return = Nullable(member.Return) };
+        }
+
         var parameters = new List<string> { SelfName + ": " + name };
         parameters.AddRange(member.Parameters);
         var body = new List<string>();
         if (slot.Optional)
         {
-            var absent = new List<string>();
-            if (table.SizeField.Length > 0)
-            {
-                absent.Add("@offsetOf(" + RawPrefix + _raw.TypeName(table.Key) + ", " + ZigLiterals.Text(slot.Field) + ") + @sizeOf(usize) > " + SelfName + "." + VtableName + "." + ZigNames.Of(table.SizeField));
-            }
-
-            absent.Add(SelfName + "." + VtableName + "." + field + " == null");
-            body.Add("if (" + string.Join(" or ", absent) + ") {");
+            body.Add("if (" + AbsentTest(table, slot, SelfName) + ") {");
             body.AddRange(Absent(slot.Shape, member).Select(line => Indent + line));
             body.Add("}");
         }
@@ -79,6 +90,28 @@ internal sealed partial class ZigEmitter
         body.AddRange(member.Body);
         return Function("pub fn " + ZigNames.Of(ZigNames.Bare(slot.Method)) + "(" + string.Join(", ", parameters) + ") " + member.Return, body);
     }
+
+    private string AbsentTest(TableShape table, SlotShape slot, string value)
+    {
+        var absent = new List<string>();
+        if (table.SizeField.Length > 0)
+        {
+            absent.Add("@offsetOf(" + RawPrefix + _raw.TypeName(table.Key) + ", " + ZigLiterals.Text(slot.Field) + ") + @sizeOf(usize) > " + value + "." + VtableName + "." + ZigNames.Of(table.SizeField));
+        }
+
+        absent.Add(value + "." + VtableName + "." + ZigNames.Of(slot.Field) + " == null");
+        return string.Join(" or ", absent);
+    }
+
+    private string Nullable(string type)
+    {
+        int start = type.IndexOf('!', StringComparison.Ordinal) + 1;
+        return HoldsPointer(type[start..]) ? type[..start] + "?" + type[start..] : type;
+    }
+
+    private bool HoldsPointer(string payload) => payload.StartsWith('*')
+        || Enumerable.Range(0, _analysis.Owners.Count).Any(owner => !_analysis.Owners[owner].ValueOwner && OwnerName(owner) == payload)
+        || _analysis.Tables.Exists(table => ZigNames.Of(table.Name) == payload);
 
     private static List<string> Absent(FunctionShape shape, Member member)
     {
@@ -171,6 +204,7 @@ internal sealed partial class ZigEmitter
             ? shape.Params.First(item => item.Role == ParamRole.Out).Index
             : -1;
         string foldedStore = string.Empty;
+        string returnedOut = string.Empty;
         string Argument(int index) => LocalPrefix + "a" + index.ToString(CultureInfo.InvariantCulture);
         foreach (ParamShape item in shape.Params)
         {
@@ -189,12 +223,16 @@ internal sealed partial class ZigEmitter
                 case ParamRole.Text:
                     arguments.Add(TextValue(argument, item.Optional));
                     break;
-                case ParamRole.InOut or ParamRole.ConstRef or ParamRole.Tagged:
+                case ParamRole.InOut or ParamRole.ConstRef or ParamRole.OptionalRef or ParamRole.Tagged or ParamRole.Typed:
                     arguments.Add("@ptrCast(" + argument + ")");
                     break;
                 case ParamRole.Out:
                     TypeId pointee = PointeeOf(parameter);
-                    if (item.Index == folded)
+                    if (item.TypedOut && shape.Return == ReturnRole.Void)
+                    {
+                        returnedOut = argument;
+                    }
+                    else if (item.Index == folded)
                     {
                         foldedStore = argument + ".* = " + Outgoing(item, pointee, "cd_value") + ";";
                     }
@@ -210,6 +248,9 @@ internal sealed partial class ZigEmitter
                         arguments.Add("@ptrCast(" + argument + ")");
                     }
 
+                    break;
+                case ParamRole.ReturnCount:
+                    stores.Add(argument + ".* = @intCast(cd_value.len);");
                     break;
                 case ParamRole.Table:
                     TableShape held = _analysis.Tables[item.Table];
@@ -234,7 +275,8 @@ internal sealed partial class ZigEmitter
         {
             StatusType status = _analysis.StatusTypes[shape.Status];
             bool several = shape.Successes.Count != 1 || shape.StatusNonNegative;
-            string payload = folded >= 0 ? OutType(shape.Params[folded], PointeeOf(SigParam.Decode(encoded[folded]).Type))
+            string payload = folded >= 0 && shape.Params[folded].TypedOut ? (shape.Params[folded].Optional ? "?*u8" : "*u8")
+                : folded >= 0 ? OutType(shape.Params[folded], PointeeOf(SigParam.Decode(encoded[folded]).Type))
                 : several ? (status.FromEnum ? EnumName(status.Key) : ZigNames.Of(status.Name)) : "void";
             body.Add("const cd_result: " + ZigNames.Of(status.ErrorName) + "!" + payload + " = " + call + ";");
             body.Add("if (cd_result) |" + (payload == "void" ? "_" : "cd_value") + "| {");
@@ -252,6 +294,11 @@ internal sealed partial class ZigEmitter
             body.Add(Indent + "return " + CodeOf(status, Raw(returned)) + "(cd_error);");
             body.Add("}");
         }
+        else if (returnedOut.Length > 0)
+        {
+            body.Add(returnedOut + ".* = @ptrCast(" + call + ");");
+            body.AddRange(stores);
+        }
         else if (voidReturn)
         {
             body.Add(call + ";");
@@ -259,7 +306,7 @@ internal sealed partial class ZigEmitter
         }
         else
         {
-            if (stores.Count > 0)
+            if (stores.Count > 0 || shape.Return == ReturnRole.Sequence)
             {
                 body.Add("const cd_value = " + call + ";");
                 body.AddRange(stores);
@@ -280,14 +327,16 @@ internal sealed partial class ZigEmitter
         : item.Owner >= 0 ? value + "." + HandleName
         : "@as(*const @TypeOf(" + "cd_a" + item.Index.ToString(CultureInfo.InvariantCulture) + ".*), @ptrCast(&" + value + ")).*";
 
+    private string UnheldSource(int owner) => _analysis.Owners[owner].SlotTable.Length > 0 ? ", ." + SourceName + " = undefined" : string.Empty;
+
     private string Incoming(ParamShape item, string argument)
     {
         if (item.Owner >= 0)
         {
             string owner = OwnerName(item.Owner);
             return item.Optional
-                ? "if (" + argument + ") |cd_h| " + owner + "{ ." + HandleName + " = cd_h } else null"
-                : ".{ ." + HandleName + " = " + argument + ".? }";
+                ? "if (" + argument + ") |cd_h| " + owner + "{ ." + HandleName + " = cd_h" + UnheldSource(item.Owner) + " } else null"
+                : ".{ ." + HandleName + " = " + argument + ".?" + UnheldSource(item.Owner) + " }";
         }
 
         if (item.Bool)
@@ -315,6 +364,10 @@ internal sealed partial class ZigEmitter
                 return ["return " + ToRawScalar(call, returned, shape.ReturnEnumKey, _flagsEnums.Contains(shape.ReturnEnumKey)) + ";"];
             case ReturnRole.Table:
                 return ["return @ptrCast(@alignCast(" + call + "." + PointerName + "));"];
+            case ReturnRole.Ref:
+                return ["return @ptrCast(" + call + ");"];
+            case ReturnRole.Sequence:
+                return ["return @ptrCast(@constCast(" + call + ".ptr));"];
             default:
                 return RawResult(returned, call);
         }

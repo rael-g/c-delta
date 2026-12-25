@@ -162,9 +162,11 @@ internal partial class ProjectionEmitter
             var call = new SlotCall(
                 args => TableLocal + "->" + field + "(" + string.Join(", ", args) + ")",
                 item => "(" + Raw(item.Type) + ")" + ObjectOf(table));
+            SourceValue = BridgeSelf;
             forwards.Add(Build(slot.Shape, slot.Method, EnumerateMode.None, call));
         }
 
+        SourceValue = string.Empty;
         EmitInterface(table, forwards);
         EmitBridge(table, forwards);
         if (!table.Implementable)
@@ -179,11 +181,11 @@ internal partial class ProjectionEmitter
         }
     }
 
-    protected static string ObjectOf(TableShape table) => table.Form switch
+    protected static string ObjectOf(TableShape table, string self = BridgeSelf) => table.Form switch
     {
         TableForm.Self => TableLocal,
         TableForm.ContextField => TableLocal + "->" + Identifier(table.ContextField),
-        _ => table.BridgeName + ".RawSelf(" + BridgeSelf + ")",
+        _ => table.BridgeName + ".RawSelf(" + self + ")",
     };
 
     protected static bool CarriesTable(TableShape table) => table.Form is TableForm.Self or TableForm.ContextField;
@@ -240,7 +242,8 @@ internal partial class ProjectionEmitter
     {
         var block = new ProjectionTypeBlock("interface", table.InterfaceName);
         block.Source.Add(Indent + "[" + AttributeTable + "(typeof(" + Raw(table.Key) + "), " + TableFormName(table) + ", typeof(" + table.BridgeName + "))]");
-        block.Source.Add(Indent + Access + " interface " + table.InterfaceName);
+        string pointers = table.Slots.Exists(slot => slot.Shape.Params.Exists(item => item.TypedOut)) ? " unsafe" : string.Empty;
+        block.Source.Add(Indent + Access + pointers + " interface " + table.InterfaceName);
         block.Source.Add(Indent + "{");
         for (int i = 0; i < table.Slots.Count; i++)
         {
@@ -277,13 +280,17 @@ internal partial class ProjectionEmitter
         {
             if (item.Role == ParamRole.Out && item.Index != folded)
             {
-                lines.Add(Local(shape, item) + " = default;");
+                lines.Add(Local(shape, item) + " = " + Emptied(item) + ";");
             }
         }
 
         if (shape.Return == ReturnRole.Typed)
         {
             lines.Add("return ref Unsafe.NullRef<" + TypeParameter + ">();");
+        }
+        else if (shape.Return == ReturnRole.Ref)
+        {
+            lines.Add("return ref Unsafe.NullRef<" + Mapped(PointeeOf(shape.RawReturn)) + ">();");
         }
         else if (shape.Return != ReturnRole.Void)
         {
@@ -297,6 +304,8 @@ internal partial class ProjectionEmitter
         return lines;
     }
 
+    protected static string Emptied(ParamShape item) => item.Text && !item.Optional ? "\"\"" : "default";
+
     protected static int FoldedOut(FunctionShape shape)
     {
         if (shape.Return != ReturnRole.Status || shape.Successes.Count != 1 || shape.StatusNonNegative)
@@ -308,7 +317,7 @@ internal partial class ProjectionEmitter
         int index = -1;
         foreach (ParamShape item in shape.Params)
         {
-            if (item.Role == ParamRole.Out)
+            if (item.Role == ParamRole.Out && !item.TypedOut)
             {
                 count++;
                 index = item.Index;
@@ -392,14 +401,7 @@ internal partial class ProjectionEmitter
         };
         if (slot.Optional)
         {
-            string field = Identifier(slot.Field);
-            string absent = TableLocal + "->" + field + " == null";
-            if (table.SizeField.Length > 0)
-            {
-                absent += " || (nuint)((byte*)&" + TableLocal + "->" + field + " - (byte*)" + TableLocal + ") + (nuint)sizeof(void*) > " + SizeValue(table);
-            }
-
-            lines.Add(Indent + Indent + Indent + "if (" + absent + ")");
+            lines.Add(Indent + Indent + Indent + "if (" + AbsentCondition(table, slot) + ")");
             lines.Add(Indent + Indent + Indent + "{");
             foreach (string line in DefaultBody(slot.Shape, true))
             {
@@ -417,6 +419,18 @@ internal partial class ProjectionEmitter
 
         lines.Add(Indent + Indent + "}");
         return lines;
+    }
+
+    protected string AbsentCondition(TableShape table, SlotShape slot)
+    {
+        string field = Identifier(slot.Field);
+        string absent = TableLocal + "->" + field + " == null";
+        if (table.SizeField.Length == 0)
+        {
+            return absent;
+        }
+
+        return absent + " || (nuint)((byte*)&" + TableLocal + "->" + field + " - (byte*)" + TableLocal + ") + (nuint)sizeof(void*) > " + SizeValue(table);
     }
 
     protected string SizeValue(TableShape table)
@@ -531,6 +545,14 @@ internal partial class ProjectionEmitter
                         break;
                     }
 
+                    if (item.TypedOut)
+                    {
+                        before.Add("byte* " + local + " = default;");
+                        arguments.Add("out " + local);
+                        after.Add("*" + name + " = " + local + ";");
+                        break;
+                    }
+
                     before.Add(OutType(item) + " " + local + " = default;");
                     arguments.Add("out " + local);
                     after.Add("*" + name + " = " + OutToRaw(item, local) + ";");
@@ -540,6 +562,12 @@ internal partial class ProjectionEmitter
                     break;
                 case ParamRole.Tagged:
                     arguments.Add(IsProjectedStruct(PointeeOf(item.Type)) ? "in Unsafe.AsRef<" + Mapped(PointeeOf(item.Type)) + ">(" + name + ")" : "in *" + name);
+                    break;
+                case ParamRole.OptionalRef:
+                    arguments.Add(OptionalValue(item, name));
+                    break;
+                case ParamRole.Typed:
+                    arguments.Add((item.ConstPointee ? "in " : "ref ") + "Unsafe.AsRef<byte>((void*)" + name + ")");
                     break;
                 case ParamRole.Table:
                     TableShape held = Analysis.Tables[item.Table];
@@ -553,7 +581,13 @@ internal partial class ProjectionEmitter
                     string element = ElementOf(item.Type);
                     arguments.Add("new " + (item.ConstPointee ? "ReadOnlySpan<" : "Span<") + element + ">(" + ElementPointer(item.Type, name) + ", checked((int)" + Identifier(shape.Params[item.Count].Name) + "))");
                     break;
+                case ParamRole.TableSequence:
+                    arguments.Add("new " + SequenceType(item) + "((void*)" + name + ", checked((int)" + Identifier(shape.Params[item.Count].Name) + "))");
+                    break;
                 case ParamRole.Count when item.Index != shape.EnumerateCount:
+                    break;
+                case ParamRole.ReturnCount:
+                    after.Add(CountStore(item, name));
                     break;
                 case ParamRole.Plain:
                     arguments.Add(RawToVisible(item, name));
@@ -609,7 +643,7 @@ internal partial class ProjectionEmitter
         }
         else
         {
-            body.Add(forward.Return + " " + ResultLocal + " = " + call + ";");
+            body.Add(ResultDeclaration(shape, forward, call));
             body.AddRange(after);
             body.Add("return " + ReturnToRaw(shape, ResultLocal) + ";");
         }
@@ -622,6 +656,9 @@ internal partial class ProjectionEmitter
         lines.Add(Indent + Indent + "}");
         return lines;
     }
+
+    protected static string ResultDeclaration(FunctionShape shape, ProjectionMember forward, string call) =>
+        forward.Return + " " + ResultLocal + " = " + (shape.Return == ReturnRole.Ref ? "ref " : string.Empty) + call + ";";
 
     protected string ElementPointer(TypeId pointer, string name) =>
         IsProjectedEnum(_module.Types[PointeeOf(pointer).Index]) ? "(" + ElementOf(pointer) + "*)" + name : name;
@@ -654,6 +691,10 @@ internal partial class ProjectionEmitter
                 return "(" + Raw(shape.RawReturn) + ")" + expression;
             case ReturnRole.Table:
                 return "(" + Raw(shape.RawReturn) + ")" + Analysis.Tables[shape.ReturnTable].BridgeName + ".RawSelf(" + expression + ")";
+            case ReturnRole.Ref:
+                return "(" + Raw(shape.RawReturn) + ")Unsafe.AsPointer(ref Unsafe.AsRef(in " + expression + "))";
+            case ReturnRole.Sequence:
+                return "(" + Raw(shape.RawReturn) + ")Unsafe.AsPointer(ref Unsafe.AsRef(in " + expression + ".GetPinnableReference()))";
             default:
                 return VisibleToRaw(shape.RawReturn, expression);
         }

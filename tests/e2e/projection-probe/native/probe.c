@@ -867,3 +867,396 @@ pr_pool* pr_pool_native(void)
     static pr_pool pool = { pool_submit, pool_for_each };
     return &pool;
 }
+
+#define VAULT_CELLS 2
+#define VAULT_MARKS 3
+#define VAULT_POKED 9
+#define TENS 10
+#define GALLERY_LENT 4
+#define STALL_LENT 4
+#define VAULT_WRITTEN 7.0f
+#define VAULT_ABSENT (-1)
+#define VAULT_SCALE 100
+
+static pr_vec vault_cells[VAULT_CELLS] = { { 1.0f, 2.0f }, { 3.0f, 4.0f } };
+
+static pr_vec* vault_at(pr_vault* self, int32_t index)
+{
+    (void)self;
+    return &vault_cells[index];
+}
+
+static const pr_vec* vault_first(pr_vault* self)
+{
+    (void)self;
+    return &vault_cells[0];
+}
+
+static int32_t vault_weigh(pr_vault* self, const pr_vec* vec)
+{
+    (void)self;
+    return pr_vec_sum(vec);
+}
+
+static const int32_t vault_marks[VAULT_MARKS] = { 2, 3, 5 };
+
+const int32_t* pr_vault_marks(uint32_t* count)
+{
+    *count = VAULT_MARKS;
+    return vault_marks;
+}
+
+const void* pr_vault_blob(uint32_t* count)
+{
+    *count = 0;
+    return NULL;
+}
+
+pr_vec* pr_vault_row(uint32_t count)
+{
+    return count ? vault_cells : NULL;
+}
+
+static const int32_t* vault_ids(pr_vault* self, uint32_t* count)
+{
+    (void)self;
+    return pr_vault_marks(count);
+}
+
+static pr_vec* vault_row(pr_vault* self, int32_t count)
+{
+    (void)self;
+    return pr_vault_row((uint32_t)count);
+}
+
+int32_t pr_vault_total(pr_vault* vault)
+{
+    uint32_t count = 0;
+    const int32_t* ids = vault->ids(vault, &count);
+    int32_t total = 0;
+    for (uint32_t i = 0; i < count; i++)
+        total += ids[i];
+    return total * VAULT_SCALE + (int32_t)vault->cells(vault, VAULT_CELLS)[1].x;
+}
+
+static void vault_poke(pr_vault* self, void* data)
+{
+    (void)self;
+    *(int32_t*)data = VAULT_POKED;
+}
+
+static int32_t vault_peek(pr_vault* self, const void* data)
+{
+    (void)self;
+    return *(const int32_t*)data;
+}
+
+int32_t pr_vault_touch(pr_vault* vault)
+{
+    int32_t cell = 0;
+    vault->poke(vault, &cell);
+    return cell * VAULT_SCALE + vault->peek(vault, &cell);
+}
+
+pr_vault* pr_vault_native(void)
+{
+    static pr_vault vault = { vault_at, vault_first, vault_weigh, vault_ids, vault_row, vault_poke, vault_peek };
+    return &vault;
+}
+
+int32_t pr_vault_drive(pr_vault* vault)
+{
+    vault->at(vault, 1)->y = VAULT_WRITTEN;
+    return (int32_t)(vault->first(vault)->x + vault->at(vault, 1)->y);
+}
+
+int32_t pr_vec_sum(const pr_vec* vec)
+{
+    return vec ? (int32_t)(vec->x + vec->y) : VAULT_ABSENT;
+}
+
+int32_t pr_vault_weigh(pr_vault* vault)
+{
+    pr_vec given = { 2.0f, 3.0f };
+    return vault->weigh(vault, &given) * VAULT_SCALE + vault->weigh(vault, NULL);
+}
+
+pr_vec* pr_vec_origin(void)
+{
+    static pr_vec origin;
+    return &origin;
+}
+
+const pr_vec* pr_vec_unit(void)
+{
+    static const pr_vec unit = { 1.0f, 1.0f };
+    return &unit;
+}
+
+pr_vec* pr_vec_find(int32_t id)
+{
+    return id >= 0 && id < VAULT_CELLS ? &vault_cells[id] : NULL;
+}
+
+void pr_vault_name(const char** name)
+{
+    *name = "vault";
+}
+
+enum pr_status pr_vault_title(int32_t id, const char** title)
+{
+    *title = id > 0 ? "title" : NULL;
+    return id < 0 ? PR_BAD : PR_OK;
+}
+
+static void depot_label(pr_depot* self, const char** label)
+{
+    (void)self;
+    *label = "depot";
+}
+
+struct pr_ticket {
+    int32_t taken;
+};
+
+struct pr_coin {
+    int32_t minted;
+};
+
+static int32_t depot_lent;
+
+int32_t pr_depot_lent(void)
+{
+    return depot_lent;
+}
+
+static pr_ticket* depot_take(pr_depot* self)
+{
+    static pr_ticket ticket;
+    (void)self;
+    depot_lent++;
+    return &ticket;
+}
+
+static void depot_drop(pr_depot* self, pr_ticket* ticket)
+{
+    (void)self;
+    (void)ticket;
+    depot_lent--;
+}
+
+static enum pr_status depot_mint(pr_depot* self, pr_coin** coin)
+{
+    static pr_coin minted;
+    (void)self;
+    depot_lent++;
+    *coin = &minted;
+    return PR_OK;
+}
+
+static enum pr_status depot_melt(pr_depot* self, pr_coin* coin)
+{
+    (void)self;
+    (void)coin;
+    depot_lent--;
+    return PR_OK;
+}
+
+pr_depot* pr_depot_native(void)
+{
+    static pr_depot depot = { depot_label, depot_take, depot_drop, depot_mint, depot_melt };
+    return &depot;
+}
+
+void pr_vault_lend(void** data)
+{
+    *data = vault_cells;
+}
+
+enum pr_status pr_vault_borrow(int32_t id, void** data)
+{
+    pr_vault_lend(data);
+    return id < 0 ? PR_BAD : PR_OK;
+}
+
+static void lender_lend(pr_lender* self, void** data)
+{
+    (void)self;
+    pr_vault_lend(data);
+}
+
+static enum pr_status lender_borrow(pr_lender* self, int32_t id, void** data)
+{
+    (void)self;
+    return pr_vault_borrow(id, data);
+}
+
+pr_lender* pr_lender_native(void)
+{
+    static pr_lender lender = { lender_lend, lender_borrow };
+    return &lender;
+}
+
+int32_t pr_lender_read(pr_lender* lender)
+{
+    void* lent = NULL;
+    void* borrowed = NULL;
+    lender->lend(lender, &lent);
+    if (lender->borrow(lender, 0, &borrowed) != PR_OK)
+        return VAULT_ABSENT;
+    return (int32_t)(((pr_vec*)lent)->x * VAULT_SCALE + ((pr_vec*)borrowed)->y);
+}
+
+int32_t pr_vault_sum(pr_vault* const* vaults, uint32_t count)
+{
+    int32_t total = 0;
+    for (uint32_t i = 0; i < count; i++)
+        total += (int32_t)vaults[i]->first(vaults[i])->x;
+    return total;
+}
+
+static int32_t gallery_sum(pr_gallery* self, pr_vault* const* vaults, uint32_t count)
+{
+    (void)self;
+    return pr_vault_sum(vaults, count);
+}
+
+int32_t pr_gallery_drive(pr_gallery* gallery)
+{
+    pr_vault* vaults[] = { pr_vault_native(), pr_vault_native() };
+    return gallery->sum(gallery, vaults, 2) * VAULT_SCALE + gallery->sum(gallery, NULL, 0);
+}
+
+struct pr_badge {
+    int32_t mark;
+};
+
+static int32_t badges_out;
+
+int32_t pr_badges_out(void)
+{
+    return badges_out;
+}
+
+static pr_badge* gallery_take(pr_gallery* self)
+{
+    static pr_badge badge;
+    (void)self;
+    badges_out++;
+    return &badge;
+}
+
+static void gallery_drop(pr_gallery* self, pr_badge* badge)
+{
+    (void)self;
+    (void)badge;
+    badges_out--;
+}
+
+static const int32_t* gallery_ids(pr_gallery* self, uint32_t* count)
+{
+    (void)self;
+    return pr_vault_marks(count);
+}
+
+static pr_vec* gallery_first(pr_gallery* self)
+{
+    (void)self;
+    return &vault_cells[0];
+}
+
+static void gallery_lend(pr_gallery* self, void** data)
+{
+    static int32_t lent = GALLERY_LENT;
+    (void)self;
+    *data = &lent;
+}
+
+pr_gallery* pr_gallery_native(void)
+{
+    static pr_gallery gallery = { gallery_sum, gallery_take, gallery_drop, gallery_ids, gallery_first, gallery_lend };
+    return &gallery;
+}
+
+int32_t pr_gallery_use(pr_gallery* gallery)
+{
+    uint32_t count = 0;
+    const int32_t* ids = gallery->ids(gallery, &count);
+    int32_t total = 0;
+    void* lent = NULL;
+    gallery->drop(gallery, gallery->take(gallery));
+    for (uint32_t i = 0; i < count; i++)
+        total += ids[i];
+    gallery->lend(gallery, &lent);
+    return total * VAULT_SCALE + (int32_t)gallery->first(gallery)->x * TENS + *(const int32_t*)lent;
+}
+
+struct pr_stamp {
+    int32_t mark;
+};
+
+static int32_t stamps_out;
+
+int32_t pr_stamps_out(void)
+{
+    return stamps_out;
+}
+
+static pr_stamp* stall_take(pr_stall* self)
+{
+    static pr_stamp stamp;
+    (void)self;
+    stamps_out++;
+    return &stamp;
+}
+
+static void stall_drop(pr_stall* self, pr_stamp* stamp)
+{
+    (void)self;
+    (void)stamp;
+    stamps_out--;
+}
+
+static const int32_t* stall_ids(pr_stall* self, uint32_t* count)
+{
+    (void)self;
+    return pr_vault_marks(count);
+}
+
+static pr_vec* stall_first(pr_stall* self)
+{
+    (void)self;
+    return &vault_cells[0];
+}
+
+static void stall_lend(pr_stall* self, void** data)
+{
+    static int32_t lent = STALL_LENT;
+    (void)self;
+    *data = &lent;
+}
+
+pr_stall* pr_stall_native(void)
+{
+    static pr_stall stall = { stall_take, stall_drop, stall_ids, stall_first, stall_lend };
+    return &stall;
+}
+
+int32_t pr_stall_use(pr_stall* stall)
+{
+    uint32_t count = 0;
+    const int32_t* ids = stall->ids(stall, &count);
+    int32_t total = 0;
+    void* lent = NULL;
+    stall->drop(stall, stall->take(stall));
+    for (uint32_t i = 0; i < count; i++)
+        total += ids[i];
+    stall->lend(stall, &lent);
+    return total * VAULT_SCALE + (int32_t)stall->first(stall)->x * TENS + *(const int32_t*)lent;
+}
+
+pr_gaps* pr_gaps_native(void)
+{
+    static pr_gaps gaps;
+    return &gaps;
+}

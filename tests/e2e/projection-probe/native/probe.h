@@ -270,6 +270,108 @@ struct pr_pool {
 
 pr_pool* pr_pool_native(void);
 
+typedef struct pr_vault pr_vault;
+
+struct pr_vault {
+    pr_vec* (*at)(pr_vault* self, int32_t index);
+    const pr_vec* (*first)(pr_vault* self);
+    int32_t (*weigh)(pr_vault* self, const pr_vec* vec);
+    const int32_t* (*ids)(pr_vault* self, uint32_t* count);
+    pr_vec* (*cells)(pr_vault* self, int32_t count);
+    void (*poke)(pr_vault* self, void* data);
+    int32_t (*peek)(pr_vault* self, const void* data);
+};
+
+pr_vault* pr_vault_native(void);
+int32_t pr_vault_drive(pr_vault* vault);
+pr_vec* pr_vec_origin(void);
+const pr_vec* pr_vec_unit(void);
+pr_vec* pr_vec_find(int32_t id);
+int32_t pr_vec_sum(const pr_vec* vec);
+int32_t pr_vault_weigh(pr_vault* vault);
+int32_t pr_vault_total(pr_vault* vault);
+int32_t pr_vault_touch(pr_vault* vault);
+const int32_t* pr_vault_marks(uint32_t* count);
+const void* pr_vault_blob(uint32_t* count);
+pr_vec* pr_vault_row(uint32_t count);
+void pr_vault_lend(void** data);
+enum pr_status pr_vault_borrow(int32_t id, void** data);
+
+typedef struct pr_lender pr_lender;
+
+struct pr_lender {
+    void (*lend)(pr_lender* self, void** data);
+    enum pr_status (*borrow)(pr_lender* self, int32_t id, void** data);
+};
+
+pr_lender* pr_lender_native(void);
+int32_t pr_lender_read(pr_lender* lender);
+int32_t pr_vault_sum(pr_vault* const* vaults, uint32_t count);
+
+typedef struct pr_gallery pr_gallery;
+typedef struct pr_badge pr_badge;
+
+struct pr_gallery {
+    int32_t (*sum)(pr_gallery* self, pr_vault* const* vaults, uint32_t count);
+    pr_badge* (*take)(pr_gallery* self);
+    void (*drop)(pr_gallery* self, pr_badge* badge);
+    const int32_t* (*ids)(pr_gallery* self, uint32_t* count);
+    pr_vec* (*first)(pr_gallery* self);
+    void (*lend)(pr_gallery* self, void** data);
+};
+
+pr_gallery* pr_gallery_native(void);
+int32_t pr_gallery_drive(pr_gallery* gallery);
+int32_t pr_gallery_use(pr_gallery* gallery);
+int32_t pr_badges_out(void);
+
+typedef struct pr_stall pr_stall;
+typedef struct pr_stamp pr_stamp;
+
+struct pr_stall {
+    pr_stamp* (*take)(pr_stall* self);
+    void (*drop)(pr_stall* self, pr_stamp* stamp);
+    const int32_t* (*ids)(pr_stall* self, uint32_t* count);
+    pr_vec* (*first)(pr_stall* self);
+    void (*lend)(pr_stall* self, void** data);
+};
+
+pr_stall* pr_stall_native(void);
+int32_t pr_stall_use(pr_stall* stall);
+int32_t pr_stamps_out(void);
+
+typedef struct pr_gaps pr_gaps;
+typedef struct pr_relic pr_relic;
+
+struct pr_gaps {
+    pr_vec* (*spare)(pr_gaps* self);
+    pr_relic* (*extra)(pr_gaps* self);
+    void (*drop)(pr_gaps* self, pr_relic* relic);
+    pr_stall* (*next)(pr_gaps* self);
+    void (*lend)(pr_gaps* self, void** data);
+    enum pr_status (*find)(pr_gaps* self, pr_relic** found);
+};
+
+pr_gaps* pr_gaps_native(void);
+void pr_vault_name(const char** name);
+enum pr_status pr_vault_title(int32_t id, const char** title);
+
+typedef struct pr_depot pr_depot;
+
+typedef struct pr_ticket pr_ticket;
+typedef struct pr_coin pr_coin;
+
+struct pr_depot {
+    void (*label)(pr_depot* self, const char** label);
+    pr_ticket* (*take)(pr_depot* self);
+    void (*drop)(pr_depot* self, pr_ticket* ticket);
+    enum pr_status (*mint)(pr_depot* self, pr_coin** coin);
+    enum pr_status (*melt)(pr_depot* self, pr_coin* coin);
+};
+
+pr_depot* pr_depot_native(void);
+int32_t pr_depot_lent(void);
+
 typedef struct pr_t {
     int32_t value;
 } pr_t;

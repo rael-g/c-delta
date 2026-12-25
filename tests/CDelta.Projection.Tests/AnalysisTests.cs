@@ -113,7 +113,7 @@ public sealed class AnalysisTests
         ProjectionAnalysis analysis = Fixtures.Regions.Analyze(Fixtures.Regions.Import());
         Assert.Equal(ParamRole.ConstRef, Shape(analysis, "region_area").Params[0].Role);
         Assert.Equal(ParamRole.ConstRef, Shape(analysis, "region_chain").Params[0].Role);
-        Assert.Contains(new Refusal("region_area_or_unit", ProjectionAnalyzer.ReasonRawPointer), analysis.Refusals);
+        Assert.Equal(ParamRole.OptionalRef, Shape(analysis, "region_area_or_unit").Params[0].Role);
         Assert.Contains(new Refusal("region_keep", ProjectionAnalyzer.ReasonKept), analysis.Refusals);
         Assert.Contains(new Refusal("region_write", ProjectionAnalyzer.ReasonRawPointer), analysis.Refusals);
     }
@@ -271,7 +271,7 @@ public sealed class AnalysisTests
         Assert.True(extensions.EnumerateCount >= 0);
         Assert.Equal(ReturnRole.Status, extensions.Return);
         Assert.Contains(new Refusal("vkEnumeratePhysicalDevices", ProjectionAnalyzer.ReasonRawPointer), analysis.Refusals);
-        Assert.Contains(new Refusal("vkCreateInstance", ProjectionAnalyzer.ReasonRawPointer), analysis.Refusals);
+        Assert.Equal(ParamRole.OptionalRef, Shape(analysis, "vkCreateInstance").Params[1].Role);
         Assert.Contains("VkQueueFlagBits", analysis.Enums);
     }
 

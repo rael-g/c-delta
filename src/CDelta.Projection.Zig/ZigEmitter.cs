@@ -17,6 +17,7 @@ internal sealed partial class ZigEmitter
     private const string CloseName = "close";
     private const string UnknownName = "Unknown";
     private const string DuplicateReason = ProjectionAnalyzer.ReasonDuplicate;
+    private const string TypedReason = "ann.typed";
     private const string ErrorOfPrefix = "cdErrorOf";
     private const string CodeOfPrefix = "cdCodeOf";
     private const int MinimumFlagBits = 8;
@@ -48,6 +49,7 @@ internal sealed partial class ZigEmitter
     {
         _refusals.AddRange(_analysis.Refusals);
         RefuseOmitted();
+        RefuseUnplaced();
         CollectFlags();
         ReserveTypeNames();
         ReserveFunctionNames();
@@ -91,6 +93,35 @@ internal sealed partial class ZigEmitter
         if (_refused.Add(key))
         {
             _refusals.Add(new Refusal(key, reason));
+        }
+    }
+
+    private static bool IsUnplaced(FunctionShape shape)
+    {
+        if (!shape.Params.Exists(item => item.TypedOut))
+        {
+            return false;
+        }
+
+        bool alone = shape.Params.Count(item => item.Role == ParamRole.Out) == 1;
+        bool returned = shape.Return == ReturnRole.Void || shape.Return == ReturnRole.Status && shape.Successes.Count == 1 && !shape.StatusNonNegative && shape.EnumerateCount < 0;
+        return !(alone && returned);
+    }
+
+    private void RefuseUnplaced()
+    {
+        foreach (FunctionShape shape in _analysis.Functions.Where(item => item.IsProjected && IsUnplaced(item)))
+        {
+            Refuse(shape.Key, TypedReason);
+        }
+
+        foreach ((string key, SlotShape slot) in _analysis.Tables.SelectMany(table => table.Slots.Select(slot => (table.Key, slot)))
+            .Concat(_analysis.StructMethods.SelectMany(set => set.Methods.Select(slot => (set.Key, slot)))))
+        {
+            if (IsUnplaced(slot.Shape))
+            {
+                Refuse(key + "." + slot.Field, TypedReason);
+            }
         }
     }
 
@@ -259,6 +290,11 @@ internal sealed partial class ZigEmitter
         foreach (Refusal refusal in _refusals.OrderBy(item => item.Key, StringComparer.Ordinal))
         {
             text.Append("skip ").Append(refusal.Key).Append(": ").Append(refusal.Reason).Append('\n');
+        }
+
+        foreach (Refusal refusal in _unimplemented.OrderBy(item => item.Key, StringComparer.Ordinal))
+        {
+            text.Append("no implementation ").Append(refusal.Key).Append(": ").Append(refusal.Reason).Append('\n');
         }
 
         return text.ToString();

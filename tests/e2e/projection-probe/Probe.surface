@@ -10,6 +10,7 @@ class Api
   Limit = 64
   Mask = 4294967295
   Allows(Access access, Access wanted) -> bool
+  BadgesOut() -> int
   BitsLow(in Raw.pr_bits bits) -> int
   BoxLive() -> int
   BoxOpen(int value) -> Result<Box, StatusError>
@@ -19,12 +20,18 @@ class Api
   ColorsCount() -> Result<uint, StatusError>
   CounterNew(int start) -> Counter
   Default(int value, int factor) -> int
+  DepotLent() -> int
+  DepotNative() -> IDepot
   DescSize(in Raw.pr_desc desc) -> int
   Divide(int value, int divisor, out int quotient, out int remainder) -> void
   Dup() -> int
   Each(int count, Visit visit) -> int
   Fill(Span<byte> data) -> Span<byte>
   ForEach(int count, IBody body, IDone done) -> void
+  GalleryDrive(IGallery gallery) -> int
+  GalleryNative() -> IGallery
+  GalleryUse(IGallery gallery) -> int
+  GapsNative() -> IGaps
   Greeting() -> string
   HolderMake(out Holder made) -> void
   HubNew() -> Hub
@@ -37,6 +44,8 @@ class Api
   JobsRun() -> void
   JobsWait() -> void
   JoinNames(ReadOnlySpan<CString> names, Span<byte> @out) -> nuint
+  LenderNative() -> ILender
+  LenderRead(ILender lender) -> int
   List(ListSink sink) -> void
   LoggerDrive(ILogger logger) -> int
   LoggerNative() -> ILogger
@@ -68,6 +77,9 @@ class Api
   SourceOpen() -> ISource
   Split(ReadOnlySpan<int> source, Span<int> evens) -> Span<int>
   Square(int value) -> int
+  StallNative() -> IStall
+  StallUse(IStall stall) -> int
+  StampsOut() -> int
   Step(int count, out int total) -> Result<Status, StatusError>
   Advance(this ref Stream self, int arg1) -> int
   StreamOpen(out Stream stream) -> void
@@ -77,18 +89,40 @@ class Api
   TextBytes(string bytes) -> nuint
   TextLength(CString? text) -> nuint
   TintDrive(ITinter tinter) -> int
+  VaultBlob() -> ReadOnlySpan<byte>
+  VaultBorrow<T>(int id, out T* data) -> Result<Void, StatusError>
+  VaultDrive(IVault vault) -> int
+  VaultLend<T>(out T* data) -> void
+  VaultMarks() -> ReadOnlySpan<int>
+  VaultName(out string name) -> void
+  VaultNative() -> IVault
+  VaultRow(uint count) -> Span<Vec>
+  VaultSum(ReadOnlySpan<IVault> vaults) -> int
+  VaultTitle(int id) -> Result<string?, StatusError>
+  VaultTotal(IVault vault) -> int
+  VaultTouch(IVault vault) -> int
+  VaultWeigh(IVault vault) -> int
+  VecFind(int id) -> ref Vec
   VecLength(in Vec vec) -> float
+  VecOrigin() -> ref Vec
+  VecSum(Vec? vec) -> int
+  VecUnit() -> ref readonly Vec
   VisitVec(VisitVecVisit visit) -> void
   WatchClear(int slot) -> void
   WatchFire(int slot, int value) -> int
   WatchSet(int slot, IWatch watch) -> void
   Weigh<T>(in T value, nuint size) -> int
+struct Badge
+  Dispose() -> void
 struct Box
   Close() -> Result<Void, StatusError>
   Dispose() -> void
   BoxSum(Box? second) -> int
   BoxTake() -> void
   BoxValue() -> int
+struct Coin
+  Close() -> Result<Void, StatusError>
+  Dispose() -> void
 enum Color
   Red = 0
   Green = 1
@@ -105,10 +139,33 @@ struct Hub
   HubOn(IHook hook) -> void
 interface IBody
   Invoke(int arg0) -> void
+interface IDepot
+  Label(out string label) -> void
+  Take() -> Ticket
+  Drop(Ticket ticket) -> void
+  Mint() -> Result<Coin, StatusError>
+  Melt(Coin coin) -> Result<Void, StatusError>
 interface IDone
   Invoke(JobState arg0) -> void
+interface IGallery
+  Sum(ReadOnlySpan<IVault> vaults) -> int
+  Take() -> Badge
+  Drop(Badge badge) -> void
+  Ids() -> ReadOnlySpan<int>
+  First() -> ref Vec
+  Lend(out byte* data) -> void
+interface IGaps
+  Spare() -> ref Vec
+  Extra() -> Relic
+  Drop(Relic relic) -> void
+  Next() -> IStall
+  Lend(out byte* data) -> void
+  Find() -> Result<Relic, StatusError>
 interface IHook
   Invoke(int arg0) -> void
+interface ILender
+  Lend(out byte* data) -> void
+  Borrow(int id, out byte* data) -> Result<Void, StatusError>
 interface ILogger
   Write(int value) -> void
   Flush() -> int
@@ -134,11 +191,25 @@ interface ISink
 interface ISource
   Read() -> int
   Rewind() -> int
+interface IStall
+  Take() -> Stamp
+  Drop(Stamp stamp) -> void
+  Ids() -> ReadOnlySpan<int>
+  First() -> ref Vec
+  Lend(out byte* data) -> void
 interface ITeller
   Tell(TellerTellLog log) -> void
   Hear(TellerHearListen listen) -> void
 interface ITinter
   Tint(ReadOnlySpan<Color> colors) -> int
+interface IVault
+  At(int index) -> ref Vec
+  First() -> ref readonly Vec
+  Weigh(Vec? vec) -> int
+  Ids() -> ReadOnlySpan<int>
+  Cells(int count) -> Span<Vec>
+  Poke(ref byte data) -> void
+  Peek(in byte data) -> int
 interface IWatch
   Invoke(int arg0) -> int
 struct Item
@@ -181,6 +252,10 @@ enum ProbeStatus
 enum ProbeStatusError
   IoFail = -1
   Unknown = 2
+struct Relic
+  Dispose() -> void
+struct Stamp
+  Dispose() -> void
 enum Status
   Ok = 0
   More = 1
@@ -199,6 +274,8 @@ delegate TellerHearListen
   Invoke(string arg0) -> void
 delegate TellerTellLog
   Invoke(string arg0) -> void
+struct Ticket
+  Dispose() -> void
 struct Vec
   X -> float
   Y -> float
@@ -216,6 +293,7 @@ skip pr_raw_cursor: raw pointer
 skip pr_sink_native: raw pointer
 skip pr_sink_native_context: raw pointer
 skip pr_source: raw pointer
+no implementation pr_depot.label: text return
 no implementation pr_pool.submit: callback
 no implementation pr_pool.for_each: callback
 no implementation pr_teller.tell: callback

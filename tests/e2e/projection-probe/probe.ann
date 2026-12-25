@@ -98,3 +98,48 @@ pr_for_each.user ann.context(callback: body, callback: done, index: 1, scope: on
 pr_pool ann.table(self: self)
 pr_pool.submit.user ann.context(callback: done, index: 1, scope: once)
 pr_pool.for_each.user ann.context(callback: body, callback: done, index: 1, scope: once, last: done)
+pr_vault ann.table(self: self)
+pr_vec_find ann.optional
+pr_vec_sum.vec ann.optional
+pr_vault.weigh.vec ann.optional
+pr_vault_name.name ann.out ann.text
+pr_vault_title.title ann.out ann.text ann.optional
+pr_depot ann.table(self: self)
+pr_depot.label.label ann.out ann.text
+pr_vault_marks ann.sequence(count: count)
+pr_vault_marks.count ann.out
+pr_vault_blob ann.sequence(count: count)
+pr_vault_blob.count ann.out
+pr_vault_row ann.sequence(count: count)
+pr_vault.ids ann.sequence(count: count)
+pr_vault.ids.count ann.out
+pr_vault.cells ann.sequence(count: count)
+pr_vault_lend.data ann.out ann.typed
+pr_vault_borrow.data ann.out ann.typed
+pr_lender ann.table(self: self)
+pr_lender.lend.data ann.out ann.typed
+pr_lender.borrow.data ann.out ann.typed
+pr_vault_sum.vaults ann.sequence(count: count)
+pr_gallery ann.table(self: self)
+pr_gallery.sum.vaults ann.sequence(count: count)
+pr_depot.take ann.owned(release: drop)
+pr_depot.mint.coin ann.out ann.owned(release: melt)
+pr_vault.poke.data ann.typed
+pr_vault.peek.data ann.typed
+pr_gallery.take ann.owned(release: drop)
+pr_gallery.ids ann.sequence(count: count)
+pr_gallery.ids.count ann.out
+pr_gallery.lend.data ann.out ann.typed
+pr_stall ann.table(self: self)
+pr_stall.take ann.owned(release: drop)
+pr_stall.ids ann.sequence(count: count)
+pr_stall.ids.count ann.out
+pr_stall.lend.data ann.out ann.typed
+pr_gaps ann.table(self: self)
+pr_gaps.spare ann.optional
+pr_gaps.extra ann.owned(release: drop) ann.optional
+pr_gaps.next ann.optional
+pr_gaps.lend ann.optional
+pr_gaps.lend.data ann.out ann.typed
+pr_gaps.find ann.optional
+pr_gaps.find.found ann.out ann.owned(release: drop)

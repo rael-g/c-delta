@@ -19,6 +19,8 @@ public struct FunctionShape
     public string ReturnEnumKey;
     public bool ReturnEnumFlags;
     public int ReturnTable;
+    public bool ReturnConst;
+    public int ReturnCount;
     public List<ParamShape> Params;
     public List<Int128> Successes;
     public bool StatusNonNegative;
@@ -28,7 +30,7 @@ public struct FunctionShape
 
     public readonly bool IsProjected => Refusal.Length == 0;
 
-    public readonly bool IsTyped => Return == ReturnRole.Typed || Params.Exists(item => item.Role == ParamRole.Typed);
+    public readonly bool IsTyped => Return == ReturnRole.Typed || Params.Exists(item => (item.Role == ParamRole.Typed || item.TypedOut) && !item.Bytes);
 
     public readonly bool IsTypedTable => Return == ReturnRole.TypedTable || Params.Exists(item => item.Role == ParamRole.TypedTable || item.TypedTable);
 }

@@ -77,6 +77,87 @@ public sealed class ProjectionWriterTests
     }
 
     [Fact]
+    public void AReturnedStructPointerIsWrittenAsAReference()
+    {
+        (ProjectionOutput output, _) = Generate(Fixtures.Pointers);
+        Assert.Contains("public static ref Vec Origin()", output.Source);
+        Assert.Contains("public static ref readonly Vec Unit()", output.Source);
+        Assert.Contains("return ref Unsafe.AsRef<Vec>((void*)raw);", output.Source);
+        Assert.Contains("return (Imports.C.pt_vec*)Unsafe.AsPointer(ref Unsafe.AsRef(in cdResult));", output.Source);
+    }
+
+    [Fact]
+    public void AnOptionalConstStructPointerIsPassedAsTheAddressOfACopy()
+    {
+        (ProjectionOutput output, _) = Generate(Fixtures.Pointers);
+        Assert.Contains("public static int Weigh(Vec? vec = default)", output.Source);
+        Assert.Contains("Vec vecCopy = vec.HasValue ? vec.Value : default;", output.Source);
+        Assert.Contains("vec.HasValue ? (Imports.C.pt_vec*)Unsafe.AsPointer(ref vecCopy) : null", output.Source);
+        Assert.Contains("vec == null ? null : (Vec?)", output.Source);
+    }
+
+    [Fact]
+    public void AnOutputTextIsDecodedAfterTheCall()
+    {
+        (ProjectionOutput output, _) = Generate(Fixtures.Pointers);
+        Assert.Contains("public static void Name(out string text)", output.Source);
+        Assert.Contains("text = Api.ToText((byte*)textRaw);", output.Source);
+        Assert.Contains("public static Result<string?, StatusError> Read()", output.Source);
+        Assert.Contains("return Api.ToOptionalText((byte*)textRaw);", output.Source);
+    }
+
+    [Fact]
+    public void AReturnedSequenceIsWrittenAsASpanOverWhatCHolds()
+    {
+        (ProjectionOutput output, _) = Generate(Fixtures.Pointers);
+        Assert.Contains("public static ReadOnlySpan<int> List()", output.Source);
+        Assert.Contains("return raw == null ? default : new ReadOnlySpan<int>((int*)raw, checked((int)countRaw));", output.Source);
+        Assert.Contains("public static Span<float> Cells(uint count)", output.Source);
+        Assert.Contains("public static ReadOnlySpan<byte> Bytes()", output.Source);
+        Assert.Contains("*count = checked((uint)cdResult.Length);", output.Source);
+    }
+
+    [Fact]
+    public void ATypedOutputIsWrittenAsAGenericOutPointer()
+    {
+        (ProjectionOutput output, _) = Generate(Fixtures.Pointers);
+        Assert.Contains("public static void Buffer<T>(out T* data) where T : unmanaged", output.Source);
+        Assert.Contains("data = (T*)dataRaw;", output.Source);
+        Assert.Contains("cdThis.Mapped(out cdResult1);", output.Source);
+        Assert.Contains("void Mapped(out byte* data);", output.Source);
+    }
+
+    [Fact]
+    public void ATypedSlotParameterIsOverBytes()
+    {
+        (ProjectionOutput output, _) = Generate(Fixtures.Pointers);
+        Assert.Contains("void Note(ref byte data);", output.Source);
+        Assert.Contains("int Peek(in byte data);", output.Source);
+        Assert.Contains("cdThis.Note(ref Unsafe.AsRef<byte>((void*)data));", output.Source);
+    }
+
+    [Fact]
+    public void ASequenceOfTablesIsPassedAsItIs()
+    {
+        (ProjectionOutput output, _) = Generate(Fixtures.Pointers);
+        Assert.Contains("public static int Sum(ReadOnlySpan<ISign> signs)", output.Source);
+        Assert.Contains("public static void Reorder(Span<ISign> signs)", output.Source);
+        Assert.Contains("(Imports.C.pt_sign**)Unsafe.AsPointer(in signs.GetPinnableReference())", output.Source);
+        Assert.Contains("cdThis.Hang(new ReadOnlySpan<ISign>((void*)signs, checked((int)count)));", output.Source);
+    }
+
+    [Fact]
+    public void AnOwnerEndedBySlotCallsThatSlotOfItsSource()
+    {
+        (ProjectionOutput output, _) = Generate(Fixtures.Pointers);
+        Assert.Contains("public IStore Source;", output.Source);
+        Assert.Contains("Source.Drop(this);", output.Source);
+        Assert.Contains("Source = cdSelf", output.Source);
+        Assert.Contains("void Drop(Item item);", output.Source);
+        Assert.DoesNotContain("no implementation pt_store", output.Surface);
+    }
+
+    [Fact]
     public void ATableBecomesAnInterfaceMarkedWithItsFormAndBridge()
     {
         (ProjectionOutput output, _) = Generate(Fixtures.Tables);

@@ -3,6 +3,8 @@ source ../projection-zig.sh
 copy_project projection-probe
 project_zig
 
+grep -qx "no implementation pr_gallery.sum: sequence of tables" "$generated/Probe.zig.refusals"
+
 shims=("$generated/Probe.shim.c" "$generated/Extra.shim.c")
 run_suite "$project/native/probe.c" "${shims[@]}" -I "$project/native" -lc
 

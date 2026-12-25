@@ -1,5 +1,5 @@
 class Api
-  CreateInstance(in Raw.VkInstanceCreateInfo pCreateInfo, out Instance pInstance) -> ResultCode
+  CreateInstance(in Raw.VkInstanceCreateInfo pCreateInfo, Raw.VkAllocationCallbacks? pAllocator, out Instance pInstance) -> ResultCode
   EnumerateInstanceExtensionProperties(CString? pLayerName, Span<ExtensionProperties> pProperties) -> Span<ExtensionProperties>
   EnumerateInstanceExtensionPropertiesCount(CString? pLayerName) -> uint
   EnumerateInstanceVersion(out uint pApiVersion) -> ResultCode

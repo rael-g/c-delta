@@ -7,6 +7,7 @@ const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
 const expectError = std.testing.expectError;
 const expectEqualStrings = std.testing.expectEqualStrings;
+const expectEqualSlices = std.testing.expectEqualSlices;
 
 const long_text = 300;
 
@@ -110,6 +111,182 @@ test "statuses" {
     try expectEqual(probe.ProbeStatus.io_again, try probe.io(1));
     try probe.check(1);
     try expectError(error.Gone, probe.check(-1));
+}
+
+const Shelf = extern struct {
+    table: raw.pr_vault,
+    data: [2]probe.Vec,
+    marks: [2]i32 = .{ 4, 7 },
+
+    pub fn poke(_: *Shelf, data: *u8) void {
+        @as(*i32, @ptrCast(@alignCast(data))).* = 4;
+    }
+
+    pub fn peek(_: *Shelf, data: *const u8) i32 {
+        return @as(*const i32, @ptrCast(@alignCast(data))).*;
+    }
+
+    pub fn ids(self: *Shelf) []const i32 {
+        return &self.marks;
+    }
+
+    pub fn cells(self: *Shelf, count: i32) []probe.Vec {
+        return self.data[0..@intCast(count)];
+    }
+
+    pub fn at(self: *Shelf, index: i32) *probe.Vec {
+        return &self.data[@intCast(index)];
+    }
+
+    pub fn first(self: *Shelf) *const probe.Vec {
+        return &self.data[0];
+    }
+
+    pub fn weigh(_: *Shelf, vec: ?*const probe.Vec) i32 {
+        return if (vec) |v| @intFromFloat(v.y) else 4;
+    }
+};
+
+test "returned pointers to structs" {
+    const origin = probe.vecOrigin();
+    origin.x = 5.0;
+    try expectEqual(5.0, probe.vecOrigin().x);
+    try expectEqual(1.0, probe.vecUnit().y);
+    try expect(probe.vecFind(9) == null and probe.vecFind(1).?.x == 3.0);
+
+    const native = probe.vaultNative();
+    try expectEqual(1.0, native.first().x);
+    try expectEqual(8, probe.vaultDrive(native));
+    try expectEqual(7.0, native.at(1).y);
+
+    var name: [:0]const u8 = undefined;
+    probe.vaultName(&name);
+    try expectEqualStrings("vault", name);
+    try expectEqualStrings("title", (try probe.vaultTitle(1)).?);
+    try expect(try probe.vaultTitle(0) == null);
+    try expectError(error.Bad, probe.vaultTitle(-1));
+    var label: [:0]const u8 = undefined;
+    probe.depotNative().label(&label);
+    try expectEqualStrings("depot", label);
+
+    const given = probe.Vec{ .x = 4.0, .y = 5.0 };
+    try expectEqual(9, probe.vecSum(&given));
+    try expectEqual(-1, probe.vecSum(null));
+    try expectEqual(9, native.weigh(&given));
+    try expectEqual(499, probe.vaultWeigh(native));
+
+    const lent = probe.vaultLend(probe.Vec);
+    try expectEqual(3.0, @as([*]probe.Vec, @ptrCast(lent))[1].x);
+    try expectEqual(lent, try probe.vaultBorrow(probe.Vec, 0));
+    const lender = probe.lenderNative();
+    try expectEqual(@intFromPtr(lent), @intFromPtr(lender.lend()));
+    try expectEqual(@intFromPtr(lent), @intFromPtr(try lender.borrow(0)));
+    try expectError(error.Bad, lender.borrow(-1));
+    try expectEqual(102, probe.lenderRead(lender));
+    var till = Till{ .table = probe.Lender.implement(Till).*, .cell = .{ .x = 2.0, .y = 0.0 } };
+    try expectEqual(200, probe.lenderRead(.{ .ptr = &till, .vtable = &till.table }));
+    const several = [_]probe.Vault{ native, native, native };
+    var scratch: [4]*anyopaque = undefined;
+    const gallery = probe.galleryNative();
+    try expectEqual(3, probe.vaultSum(&several, &scratch));
+    try expectEqual(0, probe.vaultSum(&.{}, &.{}));
+    try expectEqual(3, gallery.sum(&several, &scratch));
+    try expectEqual(200, probe.galleryDrive(gallery));
+    const depot = probe.depotNative();
+    var item = depot.take();
+    var coin = try depot.mint();
+    try expectEqual(2, probe.depotLent());
+    item.deinit();
+    try coin.close();
+    try expectEqual(0, probe.depotLent());
+    try depot.melt(try depot.mint());
+    try expectEqual(0, probe.depotLent());
+    var cell: i32 align(4) = 0;
+    native.poke(@ptrCast(&cell));
+    try expectEqual(9, native.peek(@ptrCast(&cell)));
+    try expectEqual(909, probe.vaultTouch(native));
+    try expectEqualSlices(i32, &.{ 2, 3, 5 }, probe.vaultMarks());
+    try expectEqual(0, probe.vaultBlob().len);
+    try expectEqual(0, probe.vaultRow(0).len);
+    try expectEqual(3.0, probe.vaultRow(2)[1].x);
+    try expectEqual(3, native.ids().len);
+    try expectEqual(1.0, native.cells(2)[0].x);
+    try expectEqual(1003, probe.vaultTotal(native));
+
+    var shelf = Shelf{ .table = probe.Vault.implement(Shelf).*, .data = .{ .{ .x = 10.0, .y = 0.0 }, .{ .x = 0.0, .y = 0.0 } } };
+    try expectEqual(17, probe.vaultDrive(.{ .ptr = &shelf, .vtable = &shelf.table }));
+    try expectEqual(7.0, shelf.data[1].y);
+    try expectEqual(304, probe.vaultWeigh(.{ .ptr = &shelf, .vtable = &shelf.table }));
+    try expectEqual(1100, probe.vaultTotal(.{ .ptr = &shelf, .vtable = &shelf.table }));
+    try expectEqual(404, probe.vaultTouch(.{ .ptr = &shelf, .vtable = &shelf.table }));
+}
+
+const Till = extern struct {
+    table: raw.pr_lender,
+    cell: probe.Vec,
+
+    pub fn lend(self: *Till) *u8 {
+        return @ptrCast(&self.cell);
+    }
+
+    pub fn borrow(self: *Till, _: i32) probe.StatusError!*u8 {
+        return self.lend();
+    }
+};
+
+const Kiosk = extern struct {
+    table: raw.pr_stall,
+    marks: [2]i32 = .{ 4, 7 },
+    cell: probe.Vec = .{ .x = 6.0, .y = 0.0 },
+    out: i32 = 0,
+
+    pub fn take(self: *Kiosk) probe.Stamp {
+        self.out += 1;
+        return .{ .handle = @ptrCast(&self.marks), .source = undefined };
+    }
+
+    pub fn drop(self: *Kiosk, stamp: probe.Stamp) void {
+        if (@intFromPtr(stamp.handle) == @intFromPtr(&self.marks)) self.out -= 1;
+    }
+
+    pub fn ids(self: *Kiosk) []const i32 {
+        return &self.marks;
+    }
+
+    pub fn first(self: *Kiosk) *probe.Vec {
+        return &self.cell;
+    }
+
+    pub fn lend(self: *Kiosk) *u8 {
+        return @ptrCast(&self.marks[1]);
+    }
+};
+
+test "an owner ended by a slot" {
+    const stall = probe.stallNative();
+    var own = stall.take();
+    try expectEqual(1, probe.stampsOut());
+    own.deinit();
+    try expectEqual(0, probe.stampsOut());
+    try expectEqual(1014, probe.stallUse(stall));
+
+    var kiosk = Kiosk{ .table = probe.Stall.implement(Kiosk).* };
+    const mine = probe.Stall{ .ptr = &kiosk, .vtable = &kiosk.table };
+    var lent = mine.take();
+    try expectEqual(1, kiosk.out);
+    lent.deinit();
+    try expectEqual(0, kiosk.out);
+    try expectEqual(1167, probe.stallUse(mine));
+    try expectEqual(0, kiosk.out);
+}
+
+test "an absent slot returns no pointer" {
+    const gaps = probe.gapsNative();
+    try expect(gaps.spare() == null);
+    try expect(gaps.extra() == null);
+    try expect(gaps.next() == null);
+    try expect(gaps.lend() == null);
+    try expect(try gaps.find() == null);
 }
 
 const Visits = struct {
