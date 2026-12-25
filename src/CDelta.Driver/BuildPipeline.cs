@@ -1126,7 +1126,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
             Directory.CreateDirectory(view);
             try
             {
-                Dictionary<string, string> copies = HeaderView.Write(view, read.Inclusions ?? [], [.. includes.System, .. includes.Builtin]);
+                Dictionary<string, string> copies = HeaderView.Write(view, read.Inclusions ?? [], [CHeaderReader.BuiltinHeaders, .. includes.System, .. includes.Builtin]);
                 var found = new DiagnosticBag();
                 results.Add(CHeaderReader.Read("target", requests, options with { Target = triple, SystemIncludeDirs = [.. includes.System, view], BuiltinIncludeDirs = includes.Builtin }, found));
                 foreach (Diagnostic diagnostic in found.Items.Where(item => item.Code == DiagnosticCode.CD6001))

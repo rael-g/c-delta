@@ -88,6 +88,7 @@ check on every real build.
 | `export-lib` | a CΔ static and shared library used by a C program through the generated header |
 | `zlib`, `sqlite` | importing real headers, linking real libraries, round trips of data |
 | `vulkan-headers` | importing a large header (types, enums, function pointers) without running it |
+| `intrinsics-headers` | importing a header that includes the compiler's intrinsic headers, for Linux and Windows |
 | `projection-probe`, `zlib-projection`, `sqlite-projection`, `vulkan-headers-projection` | the CΔ projection of each library, by its program and its committed surface ([Projection suites](#projection-suites)) |
 | `<suite>-projection-csharp`, `<suite>-projection-zig` | the C# and Zig projections of the same library, `<suite>` being `probe`, `zlib`, `sqlite` or `vulkan` ([Projection suites](#projection-suites)) |
 | `cross` | building `hello` for every tier 1 and 2 target from one host |
