@@ -20,6 +20,8 @@ Amended by [354. Owners of several tables and borrowed handles](0354-owners-of-s
 
 Amended by [358. Pointers in fields and borrowed values of owned types](0358-pointers-in-fields-and-borrowed-values-of-owned-types.md)
 
+Amended by [359. A C# callback a slot keeps](0359-a-c-callback-a-slot-keeps.md)
+
 ## Context
 
 Projections of zlib, sqlite, Vulkan and KernelEngine written by hand in CΔ, without kabic's output,

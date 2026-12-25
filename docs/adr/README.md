@@ -293,3 +293,4 @@
 * [356. The C of the std is private to each output](0356-the-c-of-the-std-is-private-to-each-output.md)
 * [357. A static library is position independent](0357-a-static-library-is-position-independent.md)
 * [358. Pointers in fields and borrowed values of owned types](0358-pointers-in-fields-and-borrowed-values-of-owned-types.md)
+* [359. A C# callback a slot keeps](0359-a-c-callback-a-slot-keeps.md)
