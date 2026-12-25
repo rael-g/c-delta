@@ -45,10 +45,7 @@ internal sealed partial class DotNetEmitter
         {
             List<ProjectionMember> forwards = Forwards(table);
             EmitDotNetInterface(table, forwards);
-            if (table.Implementable)
-            {
-                EmitBase(table, forwards);
-            }
+            EmitBase(table, forwards);
         }
     }
 
@@ -90,6 +87,7 @@ internal sealed partial class DotNetEmitter
             }
         }
 
+        lines.AddRange(EmptiedExtras(shape));
         if (shape.Return == ReturnRole.Typed)
         {
             lines.Add("return ref Unsafe.NullRef<" + ReturnedType(shape) + ">();");
@@ -309,6 +307,11 @@ internal sealed partial class DotNetEmitter
         for (int i = 0; i < table.Slots.Count; i++)
         {
             SlotShape slot = table.Slots[i];
+            if (!IsAnswered(slot))
+            {
+                continue;
+            }
+
             string assign = TableProperty + "->" + Identifier(slot.Field) + " = &" + Identifier(slot.Field) + "Slot;";
             if (slot.Optional)
             {
@@ -333,7 +336,7 @@ internal sealed partial class DotNetEmitter
         {
             ProjectionMember forward = forwards[i];
             lines.Add(string.Empty);
-            if (table.Slots[i].Optional)
+            if (table.Slots[i].Optional || !IsAnswered(table.Slots[i]))
             {
                 lines.Add(member + "public virtual " + Signature(forward) + forward.Constraint);
                 lines.Add(member + "{");
@@ -366,6 +369,11 @@ internal sealed partial class DotNetEmitter
 
         for (int i = 0; i < table.Slots.Count; i++)
         {
+            if (!IsAnswered(table.Slots[i]))
+            {
+                continue;
+            }
+
             lines.Add(string.Empty);
             lines.AddRange(Trampoline(table, table.Slots[i], forwards[i]));
         }

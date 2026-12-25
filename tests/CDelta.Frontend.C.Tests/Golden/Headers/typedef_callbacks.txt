@@ -1,0 +1,42 @@
+module probe stage lowered
+
+package 0 "probe"
+
+cimport 1 {
+  header "typedef_callbacks.h"
+}
+
+struct holder layout c size 16 align 8 origin cheader(0, "struct holder") @0:0:0 {
+  #[c.typedef(slice<u8> const bytes "flag_fn")]
+  #[ann.cb1.out]
+  run: fn(ptr<void> nullable many, ptr<c.int> nullable many) -> void @0
+  user: ptr<void> nullable many @8
+}
+
+struct nested layout c size 8 align 8 origin cheader(0, "struct nested") @0:0:0 {
+  #[ann.cb1.cb1.out]
+  wrap: fn(ptr<void> nullable many, fn(ptr<void> nullable many, ptr<c.int> nullable many) -> void) -> void @0
+}
+
+struct reader layout c size 16 align 8 origin cheader(0, "struct reader") @0:0:0 {
+  #[ann.cb1.out]
+  #[ann.cb2.inout]
+  #[ann.cb1.text]
+  #[ann.cb2.bool]
+  read: fn(ptr<struct reader> nullable many, ptr<ptr<c.char> nullable const many> nullable many, ptr<c.int> nullable many, ptr<c.int> nullable many) -> void @0
+  #[ann.cb1.cb1.out]
+  #[ann.cb1.cb1.text]
+  visit: fn(ptr<struct reader> nullable many, fn(ptr<void> nullable many, ptr<ptr<c.char> nullable const many> nullable many) -> void, ptr<void> nullable many) -> void @8
+}
+
+struct relabeler layout c size 8 align 8 origin cheader(0, "struct relabeler") @0:0:0 {
+  #[ann.cb1.inout]
+  #[ann.cb1.text]
+  relabel: fn(ptr<struct relabeler> nullable many, ptr<ptr<c.char> nullable const many> nullable many, ptr<ptr<c.char> nullable const many> nullable many) -> void @0
+}
+
+fn read_all(#[ann.out] #[ann.text] name: ptr<ptr<c.char> nullable const many> nullable many, #[ann.out] #[ann.bool] ready: ptr<c.int> nullable many, #[ann.out] #[ann.text(depth=i64 0)] kept: ptr<ptr<c.char> nullable const many> nullable many) -> void extern origin cheader(0, "read_all") @0:0:0
+
+fn relabel(#[ann.inout] #[ann.text] field: ptr<ptr<c.char> nullable const many> nullable many, other: ptr<ptr<c.char> nullable const many> nullable many) -> void extern origin cheader(0, "relabel") @0:0:0
+
+fn use_flag(#[c.typedef(slice<u8> const bytes "flag_fn")] #[ann.cb1.out] run: fn(ptr<void> nullable many, ptr<c.int> nullable many) -> void, user: ptr<void> nullable many) -> void extern origin cheader(0, "use_flag") @0:0:0

@@ -22,13 +22,10 @@ namespace Regions
             return raw;
         }
 
-        public static int Chain(in Imports.C.region_node node)
+        public static int Chain(in Node node)
         {
-            fixed (Imports.C.region_node* nodePin = &node)
-            {
-                int raw = Imports.C.region_chain(nodePin);
-                return raw;
-            }
+            int raw = Imports.C.region_chain((Imports.C.region_node*)Unsafe.AsPointer(in node));
+            return raw;
         }
     }
 
@@ -36,5 +33,24 @@ namespace Regions
     {
         public int X;
         public int Y;
+    }
+
+    public unsafe struct Node
+    {
+        public int Id;
+
+        private Node* _next;
+
+        public ref Node Next()
+        {
+            return ref Unsafe.AsRef<Node>(_next);
+        }
+
+        public Node WithNext(ref Node value)
+        {
+            Node copy = this;
+            copy._next = (Node*)Unsafe.AsPointer(ref value);
+            return copy;
+        }
     }
 }

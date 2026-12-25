@@ -15,4 +15,9 @@ public enum StructFieldRole
     Hidden,
     ContextSlot,
     ContextPointer,
+    TextSequence,
+    StructPointer,
+    TypedPointer,
+    Address,
+    ArraySequence,
 }

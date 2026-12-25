@@ -375,3 +375,230 @@ test "a const struct handed to an implemented slot" {
     var lens = MyLens{ .table = forms.Lens.implement(MyLens).* };
     try expectEqual(34, forms.lensDrive(.{ .ptr = @ptrCast(&lens), .vtable = &lens.table }));
 }
+
+const MyHook = struct {
+    value: i32 = 7,
+
+    pub fn flag(self: *MyHook, out: *i32) void {
+        out.* = self.value;
+    }
+};
+
+test "a callback typedef of a struct field" {
+    var mine = MyHook{};
+    var hook = std.mem.zeroes(forms.Hook);
+    hook = hook.withUser(MyHook, &mine);
+    try expectEqual(7, forms.hookRun(&hook));
+}
+
+test "fixed arrays of projected types" {
+    var filled: forms.Grid = undefined;
+    forms.gridFill(&filled);
+    try expectEqual(forms.Mood.wild, filled.moods[0]);
+    try expectEqual(forms.Mood.calm, filled.moods[1]);
+    try expectEqual(4, filled.pairs[1].right);
+    try expectEqual(6, filled.keys[1].keyId());
+    var built = forms.Grid{
+        .moods = .{ .calm, .wild, .calm },
+        .pairs = .{ .{ .left = 2, .right = 0 }, .{ .left = 0, .right = 3 } },
+        .keys = .{ forms.keyMain(), filled.keys[1] },
+    };
+    try expectEqual(1241, forms.gridSum(&built));
+}
+
+test "fixed arrays with a count" {
+    var filled: forms.Palette = undefined;
+    forms.paletteFill(&filled);
+    try expectEqual(3, filled.moods().len);
+    try expectEqual(forms.Mood.wild, filled.moods()[2]);
+    try expectEqual(3, filled.pairs()[1].left);
+    filled.pairs()[1].left = 7;
+    try expectEqual(3228, forms.paletteSum(&filled));
+    const empty = std.mem.zeroes(forms.Palette);
+    var built = empty
+        .withMoods(&.{ .calm, .wild })
+        .withPairs(&.{ .{ .left = 0, .right = 0 }, .{ .left = 0, .right = 0 }, .{ .left = 5, .right = 0 } });
+    try expectEqual(2, built.moods().len);
+    try expectEqual(2315, forms.paletteSum(&built));
+}
+
+test "pointers in struct fields" {
+    var filled: forms.Links = undefined;
+    forms.linksFill(&filled);
+    try expectEqual(1, filled.first.left);
+    try expectEqual(4, filled.second.right);
+    try expect(filled.maybe == null);
+    try expectEqual(5, filled.payload(i32).*);
+    try expectEqual(7, @intFromPtr(filled.window));
+    try expectEqual(2, @intFromPtr(filled.cols()[1]));
+    try std.testing.expectEqualStrings("cde", std.mem.span(filled.files()[1]));
+    try expectEqual(5375041, forms.linksSum(&filled));
+    const first = forms.Pair{ .left = 2, .right = 0 };
+    var second = forms.Pair{ .left = 0, .right = 3 };
+    const maybe = forms.Pair{ .left = 1, .right = 0 };
+    var payload: i32 = 4;
+    var cols = [_]?*anyopaque{@ptrFromInt(3)};
+    var files = [_][*:0]const u8{"xy"};
+    var links: forms.Links = undefined;
+    links.first = &first;
+    links.second = &second;
+    links.maybe = &maybe;
+    links.window = @ptrFromInt(6);
+    links = links.withPayload(&payload).withCols(&cols).withFiles(&files);
+    try expectEqual(2364132, forms.linksSum(&links));
+}
+
+var addresses_seen: usize = 0;
+
+fn onAddresses(_: *i32, items: []const ?*anyopaque) void {
+    addresses_seen = @intFromPtr(items[0]) * 10 + @intFromPtr(items[1]);
+}
+
+const MyPlaces = extern struct {
+    table: forms.raw.fm_places,
+
+    pub fn take(_: *MyPlaces, items: []const ?*anyopaque) i32 {
+        return @intCast(@intFromPtr(items[0]) * 10 + @intFromPtr(items[1]));
+    }
+};
+
+test "sequences of addresses" {
+    const items = [_]?*anyopaque{ @ptrFromInt(4), @ptrFromInt(2) };
+    try expectEqual(42, forms.addressesSum(&items));
+    const list = forms.addresses();
+    try expectEqual(2, list.len);
+    try expectEqual(2, @intFromPtr(list[1]));
+    var context: i32 = 0;
+    forms.addressesEach(&context, onAddresses);
+    try expectEqual(12, addresses_seen);
+    var mine = MyPlaces{ .table = forms.Places.implement(MyPlaces).* };
+    try expectEqual(12, forms.placesDrive(.{ .ptr = @ptrCast(&mine), .vtable = &mine.table }));
+}
+
+const MyRenamer = extern struct {
+    table: forms.raw.fm_renamer,
+
+    pub fn rename(_: *MyRenamer, name: *[*:0]const u8) forms.StatusError!void {
+        name.* = "newer";
+    }
+
+    pub fn limit(_: *MyRenamer) i32 {
+        return 3;
+    }
+};
+
+test "owners that hold their release" {
+    var lease: forms.raw.fm_lease = undefined;
+    var claim: forms.raw.fm_claim = undefined;
+    forms.leaseMake(&lease);
+    forms.claimMake(&claim);
+    forms.deinit(&lease);
+    forms.deinit(&claim);
+    try expectEqual(11, forms.ended());
+}
+
+const MyBinder = struct {
+    table: forms.raw.fm_binder,
+
+    pub fn bind(self: *MyBinder, notes: []const forms.Note) i32 {
+        _ = self;
+        const value: *const i32 = @ptrCast(@alignCast(notes[0].handle.handle.?));
+        return @as(i32, @intCast(notes.len)) * 30 + 5 + value.*;
+    }
+};
+
+test "lent values of a struct that an owner struct ends" {
+    var held: forms.raw.fm_note_handle = undefined;
+    forms.noteMake(&held);
+    const note = forms.Note{ .handle = @ptrCast(held.ref) };
+    try expectEqual(14, forms.notesSum(&.{ note, note }));
+    var mine = MyBinder{ .table = forms.Binder.implement(MyBinder).* };
+    try expectEqual(72, forms.binderDrive(.{ .ptr = @ptrCast(&mine), .vtable = &mine.table }));
+    forms.deinit(&held);
+    try expectEqual(7, forms.noteDropped());
+}
+
+test "a text replaced through a pointer to it" {
+    var name: [*:0]const u8 = "old";
+    try forms.rename(&name);
+    try std.testing.expectEqualStrings("renamed", std.mem.span(name));
+    var label: [*:0]const u8 = "a";
+    forms.relabel(&label);
+    try std.testing.expectEqualStrings("b", std.mem.span(label));
+    var other: ?[*:0]const u8 = "x";
+    forms.renameMaybe(&other);
+    try expect(other == null);
+    forms.renameMaybe(&other);
+    try std.testing.expectEqualStrings("set", std.mem.span(other.?));
+    var mine = MyRenamer{ .table = forms.Renamer.implement(MyRenamer).* };
+    try expectEqual(53, forms.renamerDrive(.{ .ptr = @ptrCast(&mine), .vtable = &mine.table }));
+}
+
+var cmd_seen: ?*forms.raw.fm_cmd = null;
+
+fn onCmd(_: *i32, cmd: forms.CmdRef) void {
+    cmd_seen = cmd.handle;
+}
+
+const MyQueue = extern struct {
+    table: forms.raw.fm_queue,
+    held: forms.CmdRef,
+
+    pub fn current(self: *MyQueue) forms.StatusError!forms.CmdRef {
+        return self.held;
+    }
+
+    pub fn submit(self: *MyQueue, cmds: []const forms.CmdRef) i32 {
+        return @as(i32, @intCast(cmds.len)) * 100 + @intFromBool(cmds[1].handle == self.held.handle);
+    }
+};
+
+test "lent handles of an owned type" {
+    var owned = forms.cmdNew(4);
+    defer owned.deinit();
+    var cmds = [_]forms.CmdRef{ .{ .handle = owned.handle }, forms.cmdMain() };
+    try expectEqual(49, forms.cmdSum(&cmds));
+    var batch: forms.Batch = undefined;
+    batch.head = forms.cmdMain();
+    batch = batch.withItems(&cmds);
+    try expectEqual(949, forms.batchSum(&batch));
+    try expect(batch.items()[0].handle == owned.handle);
+    var context: i32 = 0;
+    forms.cmdEach(&context, onCmd);
+    try expect(cmd_seen == cmds[1].handle);
+    const queue = forms.queueNew();
+    try expect((try queue.current()).handle == cmds[1].handle);
+    var mine = MyQueue{ .table = forms.Queue.implement(MyQueue).*, .held = cmds[1] };
+    try expectEqual(201, forms.queueDrive(.{ .ptr = @ptrCast(&mine), .vtable = &mine.table }));
+}
+
+const Ear = struct {
+    total: i32 = 0,
+};
+
+fn onEar(ear: *Ear, bytes: []const u8) void {
+    ear.total += bytes[0];
+}
+
+test "a callback a slot keeps" {
+    const keeper = forms.keeperNew();
+    var ear = Ear{};
+    try std.testing.expectError(forms.StatusError.Bad, keeper.keep(&ear, onEar, 0));
+    try keeper.keep(&ear, onEar, 1);
+    keeper.fire();
+    keeper.maybe(&ear, onEar);
+    try expectEqual(7, ear.total);
+    var pass = std.mem.zeroes(forms.PassDesc);
+    try expectEqual(5, forms.passRun(&pass));
+    var recorder = Recorder{ .add = 10 };
+    const recorded = pass.withUser(Recorder, &recorder);
+    try expectEqual(11, forms.passRun(&recorded));
+}
+
+const Recorder = struct {
+    add: i32,
+
+    pub fn record(self: *Recorder, arg1: i32) i32 {
+        return arg1 + self.add;
+    }
+};

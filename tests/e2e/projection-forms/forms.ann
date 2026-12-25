@@ -70,3 +70,53 @@ fm_keys_each.user ann.context(callback: fn, index: 0, scope: call)
 fm_keyset ann.table(self: self)
 fm_keyset.sum.keys ann.sequence(count: count)
 fm_lens ann.table(self: self)
+fm_cb_flag.1 ann.out
+fm_hook.user ann.context(callback: flag, index: 0, scope: owner)
+fm_grid.keys ann.borrowed(scope: static)
+fm_grid_fill.grid ann.out
+fm_links_fill.links ann.out
+fm_links.maybe ann.optional
+fm_links.payload ann.typed
+fm_links.window ann.borrowed(scope: static)
+fm_links.cols ann.sequence(count: col_count) ann.borrowed(scope: static)
+fm_links.files ann.text(depth: 1) ann.sequence(count: file_count)
+fm_cb_addresses.1 ann.sequence(count: 2) ann.borrowed(scope: call)
+fm_addresses_sum.items ann.sequence(count: count) ann.borrowed(scope: call)
+fm_addresses ann.sequence(count: count) ann.borrowed(scope: static)
+fm_addresses.count ann.out
+fm_addresses_each.user ann.context(callback: fn, index: 0, scope: call)
+fm_places ann.table(self: self)
+fm_places.take.items ann.sequence(count: count) ann.borrowed(scope: call)
+fm_renamer ann.table(self: self)
+fm_renamer.rename.name ann.inout ann.text
+fm_rename.name ann.inout ann.text
+fm_rename_maybe.name ann.inout ann.text ann.optional
+fm_cmd_new ann.owned(release: fm_cmd_free)
+fm_cmd_main ann.borrowed(scope: static)
+fm_cmd_sum.cmds ann.sequence(count: count)
+fm_batch.head ann.borrowed(scope: static)
+fm_batch.items ann.sequence(count: count)
+fm_cb_cmd.1 ann.borrowed(scope: call)
+fm_cmd_each.user ann.context(callback: fn, index: 0, scope: call)
+fm_queue ann.table(self: self)
+fm_queue.current.out_cmd ann.out ann.borrowed(scope: owner, param: self)
+fm_queue.submit.cmds ann.sequence(count: count)
+fm_keeper ann.table(self: self)
+fm_keeper.keep.user ann.context(callback: fn, index: 0, scope: owner)
+fm_keeper.maybe ann.optional
+fm_keeper.maybe.user ann.context(callback: fn, index: 0, scope: owner)
+fm_pass_desc.user ann.context(callback: record, callback: readback, index: 0, scope: owner)
+fm_palette.moods ann.sequence(count: mood_count)
+fm_palette.pairs ann.sequence(count: pair_count)
+fm_palette_fill.out ann.out
+fm_label ann.text
+fm_relabel.label ann.inout
+fm_lease ann.owner(value: count, release: end)
+fm_claim ann.owner(value: count, release: drop)
+fm_lease_make.out ann.out
+fm_claim_make.out ann.out
+fm_note_handle ann.owner(value: ref, release: destroy)
+fm_note_make.out ann.out
+fm_notes_sum.notes ann.sequence(count: note_count) ann.borrowed(scope: call)
+fm_binder ann.table(self: self)
+fm_binder.bind.notes ann.sequence(count: note_count) ann.borrowed(scope: call)

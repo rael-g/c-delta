@@ -303,20 +303,56 @@ internal sealed partial class DotNetEmitter
                 lines.Add(member + Indent + "return " + CopyLocal + ";");
                 lines.Add(member + "}");
                 return field.Member;
+            case StructFieldRole.TextSequence:
+                return TextArrayReader(shape, field, lines);
+            case StructFieldRole.ArraySequence:
+                return ArraySequenceProperty(shape, field, node, lines);
             case StructFieldRole.Array:
-                return InlineArray(node, field.Member, field.Name, "public ", lines);
+                return InlineArray(node, ArrayElementName(field), field.Member, field.Name, "public ", lines);
             case StructFieldRole.Hidden when node.Kind == TypeKind.Array:
-                InlineArray(node, privateName, field.Name, "private ", lines);
+                InlineArray(node, Mapped(new TypeId(node.A)), privateName, field.Name, "private ", lines);
                 return string.Empty;
             default:
                 return base.StructField(shape, field, lines);
         }
     }
 
-    private string InlineArray(TypeNode array, string member, string name, string access, List<string> lines)
+    private string TextArrayReader(StructShape shape, StructFieldShape field, List<string> lines)
+    {
+        string member = Indent + Indent;
+        string body = member + Indent;
+        string storage = PrivatePrefix + field.Name;
+        string count = PrivatePrefix + shape.Fields[field.Count].Name;
+        string helper = TextHelper(true);
+        lines.Add(member + "private byte** " + storage + ";");
+        lines.Add(string.Empty);
+        lines.Add(member + "public readonly string?[] " + field.Member + "()");
+        lines.Add(member + "{");
+        lines.Add(body + "string?[] texts = new string?[" + storage + " == null ? 0 : " + FromCount(Raw(shape.Fields[field.Count].Type), count) + "];");
+        lines.Add(body + "for (int i = 0; i < texts.Length; i++)");
+        lines.Add(body + "{");
+        lines.Add(body + Indent + "texts[i] = " + ApiName + "." + helper + "(" + storage + "[i]);");
+        lines.Add(body + "}");
+        lines.Add(string.Empty);
+        lines.Add(body + "return texts;");
+        lines.Add(member + "}");
+        return field.Member + "() -> string?[]";
+    }
+
+    protected override string ArraySequenceProperty(StructShape shape, StructFieldShape field, TypeNode array, List<string> lines)
+    {
+        string element = ArrayElementName(field);
+        string storage = PrivatePrefix + field.Name;
+        string view = (field.ConstPointee ? SequenceReadOnlyView : SequenceView) + "<" + element + ">";
+        InlineArray(array, element, storage, field.Name, "private ", lines);
+        lines.Add(string.Empty);
+        string read = "return ((" + view + ")" + storage + ").Slice(0, " + FromCount(Raw(shape.Fields[field.Count].Type), PrivatePrefix + shape.Fields[field.Count].Name) + ");";
+        return ArraySequenceMembers(shape, field, element, view, array.B, "[System.Diagnostics.CodeAnalysis.UnscopedRef]", read, lines);
+    }
+
+    private static string InlineArray(TypeNode array, string element, string member, string name, string access, List<string> lines)
     {
         string indent = Indent + Indent;
-        string element = Mapped(new TypeId(array.A));
         string buffer = name + BufferSuffix;
         lines.Add(indent + access + buffer + " " + member + ";");
         lines.Add(string.Empty);

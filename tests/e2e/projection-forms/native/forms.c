@@ -1,5 +1,8 @@
 #include "forms.h"
 
+#include <stdlib.h>
+#include <string.h>
+
 static int32_t tab_value(fm_tab *self, int32_t add) { return self->base + add; }
 
 static fm_tab first_tab = {40, tab_value};
@@ -395,4 +398,240 @@ int32_t fm_lens_drive(fm_lens *reader)
 {
     fm_pair pair = {3, 4};
     return reader->read(reader, &pair);
+}
+
+int32_t fm_hook_run(const fm_hook *hook)
+{
+    int32_t flag = 0;
+    hook->flag(hook->user, &flag);
+    return flag;
+}
+
+void fm_grid_fill(fm_grid *grid)
+{
+    *grid = (fm_grid){{FM_MOOD_WILD, FM_MOOD_CALM, FM_MOOD_WILD}, {{1, 2}, {3, 4}}, {&main_key, &other_key}};
+}
+
+int32_t fm_grid_sum(const fm_grid *grid)
+{
+    int32_t sum = 0;
+    for (int i = 0; i < 3; i++) {
+        sum += grid->moods[i] == FM_MOOD_WILD ? 1000 : 0;
+    }
+
+    for (int i = 0; i < 2; i++) {
+        sum += grid->pairs[i].left * 100 + grid->pairs[i].right * 10;
+        sum += grid->keys[i]->id;
+    }
+
+    return sum;
+}
+
+static const fm_pair link_first = {1, 2};
+static fm_pair link_second = {3, 4};
+static int32_t link_payload = 5;
+static void *link_cols[2] = {(void *)1, (void *)2};
+static const char *const link_files[2] = {"ab", "cde"};
+
+void fm_links_fill(fm_links *links)
+{
+    *links = (fm_links){&link_first, &link_second, NULL, &link_payload, (void *)7, link_cols, 2, link_files, 2};
+}
+
+int32_t fm_links_sum(const fm_links *links)
+{
+    int32_t sum = links->first->left + links->second->right * 10;
+    sum += links->maybe ? links->maybe->left * 100 : 0;
+    sum += *(const int32_t *)links->payload * 1000;
+    sum += (int32_t)(intptr_t)links->window * 10000;
+    for (uint32_t i = 0; i < links->col_count; i++) {
+        sum += (int32_t)(intptr_t)links->cols[i] * 100000;
+    }
+
+    for (uint32_t i = 0; i < links->file_count; i++) {
+        for (const char *at = links->files[i]; *at != 0; at++) {
+            sum += 1000000;
+        }
+    }
+
+    return sum;
+}
+
+int32_t fm_addresses_sum(void *const *items, int32_t count)
+{
+    int32_t sum = 0;
+    for (int32_t i = 0; i < count; i++) {
+        sum = sum * 10 + (int32_t)(intptr_t)items[i];
+    }
+
+    return sum;
+}
+
+void *const *fm_addresses(int32_t *count)
+{
+    *count = 2;
+    return link_cols;
+}
+
+void fm_addresses_each(fm_cb_addresses fn, void *user) { fn(user, link_cols, 2); }
+
+int32_t fm_places_drive(fm_places *places) { return places->take(places, link_cols, 2); }
+
+fm_status fm_rename(const char **name)
+{
+    if (strcmp(*name, "old") != 0) {
+        return FM_BAD;
+    }
+
+    *name = "renamed";
+    return FM_OK;
+}
+
+void fm_rename_maybe(const char **name) { *name = *name == NULL ? "set" : NULL; }
+
+void fm_relabel(fm_label *label) { *label = (*label)[0] == 'a' ? "b" : "a"; }
+
+static int32_t ended;
+static void lease_end(int32_t *count) { *count += 1; }
+static int32_t claim_drop(int32_t *count) { *count += 10; return 0; }
+void fm_lease_make(fm_lease *out) { *out = (fm_lease){&ended, lease_end}; }
+void fm_claim_make(fm_claim *out) { *out = (fm_claim){&ended, claim_drop}; }
+int32_t fm_ended(void) { return ended; }
+
+int32_t fm_renamer_drive(fm_renamer *renamer)
+{
+    const char *name = "old";
+    if (renamer->rename(renamer, &name) != FM_OK) {
+        return -1;
+    }
+
+    return (int32_t)strlen(name) * 10 + renamer->limit(renamer);
+}
+
+struct fm_cmd { int32_t id; };
+static fm_cmd main_cmd = {9};
+
+fm_cmd *fm_cmd_new(int32_t id)
+{
+    fm_cmd *cmd = malloc(sizeof *cmd);
+    cmd->id = id;
+    return cmd;
+}
+
+void fm_cmd_free(fm_cmd *cmd) { free(cmd); }
+
+int32_t fm_cmd_id(const fm_cmd *cmd) { return cmd->id; }
+
+const fm_cmd *fm_cmd_main(void) { return &main_cmd; }
+
+int32_t fm_cmd_sum(fm_cmd *const *cmds, int32_t count)
+{
+    int32_t sum = 0;
+    for (int32_t i = 0; i < count; i++) {
+        sum = sum * 10 + cmds[i]->id;
+    }
+
+    return sum;
+}
+
+int32_t fm_batch_sum(const fm_batch *batch) { return batch->head->id * 100 + fm_cmd_sum(batch->items, batch->count); }
+
+void fm_cmd_each(fm_cb_cmd fn, void *user) { fn(user, &main_cmd); }
+
+static fm_status queue_current(fm_queue *self, fm_cmd **out_cmd)
+{
+    (void)self;
+    *out_cmd = &main_cmd;
+    return FM_OK;
+}
+
+static int32_t queue_submit(fm_queue *self, fm_cmd *const *cmds, int32_t count)
+{
+    (void)self;
+    return fm_cmd_sum(cmds, count);
+}
+
+static fm_queue queue_table = {queue_current, queue_submit};
+
+fm_queue *fm_queue_new(void) { return &queue_table; }
+
+int32_t fm_queue_drive(fm_queue *queue)
+{
+    fm_cmd *cmd = NULL;
+    if (queue->current(queue, &cmd) != FM_OK) {
+        return -1;
+    }
+
+    fm_cmd *both[2] = {cmd, cmd};
+    return queue->submit(queue, both, 2);
+}
+
+static fm_cb_seq kept_fn;
+static void *kept_user;
+
+static fm_status keeper_keep(fm_keeper *self, fm_cb_seq fn, void *user, int32_t accept)
+{
+    (void)self;
+    if (!accept) {
+        return FM_BAD;
+    }
+
+    kept_fn = fn;
+    kept_user = user;
+    return FM_OK;
+}
+
+static void keeper_fire(fm_keeper *self)
+{
+    (void)self;
+    unsigned char byte = 7;
+    kept_fn(kept_user, &byte, 1);
+}
+
+static fm_keeper keeper_table = {keeper_keep, keeper_fire, NULL};
+
+fm_keeper *fm_keeper_new(void) { return &keeper_table; }
+
+int32_t fm_pass_run(const fm_pass_desc *pass) { return pass->record == NULL ? 5 : pass->record(pass->user, 1); }
+
+void fm_palette_fill(fm_palette *out)
+{
+    *out = (fm_palette){{FM_MOOD_WILD, FM_MOOD_CALM, FM_MOOD_WILD}, 3, {{1, 2}, {3, 4}}, 2};
+}
+
+int32_t fm_palette_sum(const fm_palette *palette)
+{
+    int32_t sum = (int32_t)palette->mood_count * 1000 + palette->pair_count * 100;
+    for (uint32_t i = 0; i < palette->mood_count; i++) {
+        sum += palette->moods[i] == FM_MOOD_WILD ? 10 : 0;
+    }
+
+    for (int32_t i = 0; i < palette->pair_count; i++) {
+        sum += palette->pairs[i].left;
+    }
+
+    return sum;
+}
+
+static int32_t note_value = 7;
+static int32_t notes_dropped;
+static fm_note the_note = {&note_value};
+static void note_destroy(fm_note *self) { notes_dropped += *(int32_t *)self->handle; }
+void fm_note_make(fm_note_handle *out) { *out = (fm_note_handle){&the_note, note_destroy}; }
+int32_t fm_note_dropped(void) { return notes_dropped; }
+
+int32_t fm_notes_sum(fm_note *const *notes, uint32_t note_count)
+{
+    int32_t sum = 0;
+    for (uint32_t i = 0; i < note_count; i++) {
+        sum += *(int32_t *)notes[i]->handle;
+    }
+
+    return sum;
+}
+
+int32_t fm_binder_drive(fm_binder *binder)
+{
+    fm_note *const notes[2] = {&the_note, &the_note};
+    return binder->bind(binder, notes, 2);
 }

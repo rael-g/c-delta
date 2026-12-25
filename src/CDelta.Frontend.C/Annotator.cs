@@ -24,7 +24,11 @@ internal sealed class PendingAnnotations : List<PendingAnnotation>
     public Dictionary<(string Owner, string Member), List<string>> CallbackNames { get; } = [];
 
     public List<(string Owner, string Member, int Parameter, string Typedef)> CallbackTypedefs { get; } = [];
+
+    public List<PointeeTypedef> PointeeTypedefs { get; } = [];
 }
+
+internal sealed record PointeeTypedef(string Key, string? Slot, int Parameter, string Typedef);
 
 internal sealed class Annotator(ModuleBuilder builder, DiagnosticBag diagnostics, IReadOnlyList<ImportedMacro> macros)
 {
@@ -69,6 +73,8 @@ internal sealed class Annotator(ModuleBuilder builder, DiagnosticBag diagnostics
     private List<string>? _siblingNames;
     private List<string> _slotNames = [];
     private List<(string Owner, string Member, int Parameter, string Typedef)> _callbackTypedefs = [];
+    private const string OutName = "out";
+    private const string InOutName = "inout";
 
     private Module Module => builder.Module;
 
@@ -102,7 +108,7 @@ internal sealed class Annotator(ModuleBuilder builder, DiagnosticBag diagnostics
                     {
                         derived.Add(annotation with { Kind = use.Kind, Key = use.Key, Member = use.Member, Derived = true });
                     }
-                    else if (use.Member is not null && (use.Kind == SiteKind.Function || use.Member.Contains(CallbackSeparator, StringComparison.Ordinal)))
+                    else if (use.Member is not null)
                     {
                         derived.Add(annotation with { Kind = use.Kind, Key = use.Key, Member = use.Member + CallbackSeparator + annotation.Member, Derived = true });
                     }
@@ -119,6 +125,8 @@ internal sealed class Annotator(ModuleBuilder builder, DiagnosticBag diagnostics
             Add(annotation);
         }
 
+        ReachPointees(pending);
+
         foreach ((Place place, List<Applied> list) in _applied)
         {
             var added = new List<(string Name, TypeId Type, IReadOnlyList<(string? Name, ConstId Value)> Arguments)>();
@@ -130,6 +138,36 @@ internal sealed class Annotator(ModuleBuilder builder, DiagnosticBag diagnostics
 
             Write(place, added);
         }
+    }
+
+    private void ReachPointees(PendingAnnotations pending)
+    {
+        ILookup<string, PendingAnnotation> typedefs = pending.Where(item => item.Member is null && IsTypedef(item, pending)).ToLookup(item => item.Key);
+        foreach (PointeeTypedef use in pending.PointeeTypedefs)
+        {
+            SiteKind kind = Module.StructsByKey.ContainsKey(use.Key) ? SiteKind.Struct : SiteKind.Function;
+            string position = use.Parameter.ToString(CultureInfo.InvariantCulture);
+            string member = use.Slot is null ? position : use.Slot + CallbackSeparator + position;
+            foreach (PendingAnnotation annotation in typedefs[use.Typedef].OrderBy(item => item.Manifest))
+            {
+                PendingAnnotation reached = annotation with { Kind = kind, Key = use.Key, Member = member, Derived = true, Strict = false };
+                if (PointsOut(reached))
+                {
+                    Add(reached);
+                }
+            }
+        }
+    }
+
+    private bool PointsOut(PendingAnnotation pending)
+    {
+        if (!Resolve(pending, out Place place, out _, out _, out string callback) || !_applied.TryGetValue(place, out List<Applied>? list))
+        {
+            return false;
+        }
+
+        string prefix = AnnotationVocabulary.Namespace + callback;
+        return list.Exists(item => item.Name == prefix + OutName || item.Name == prefix + InOutName);
     }
 
     private IEnumerable<TypedefUse> Uses()
@@ -256,6 +294,11 @@ internal sealed class Annotator(ModuleBuilder builder, DiagnosticBag diagnostics
         if (!pending.Derived && list.Exists(item => item.Name == stored && !item.Derived && item.Manifest == pending.Manifest))
         {
             Report(pending, "the annotation " + parsed.Name + " is given twice on one declaration");
+            return;
+        }
+
+        if (pending.Derived && list.Exists(item => item.Name == stored && !item.Derived))
+        {
             return;
         }
 

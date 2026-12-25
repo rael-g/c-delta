@@ -29,7 +29,8 @@ public sealed class HandleFormsTests
         Assert.False(analysis.Owners[analysis.OwnerOf("hd_box")].IsHandle);
         Assert.Equal(analysis.OwnerOf("hd_key"), analysis.Functions.Single(function => function.Key == "hd_key_drop").Receiver);
         Assert.Equal(ReturnRole.Owned, analysis.Functions.Single(function => function.Key == "hd_key_main").Return);
-        Assert.Contains(new Refusal("hd_box_peek", "raw pointer"), analysis.Refusals);
+        FunctionShape peek = analysis.Functions.Single(function => function.Key == "hd_box_peek");
+        Assert.Equal((ReturnRole.Owned, "BoxRef"), (peek.Return, analysis.OwnerName(peek.ReturnOwner)));
     }
 
     [Fact]

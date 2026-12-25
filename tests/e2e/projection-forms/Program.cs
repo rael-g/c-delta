@@ -17,6 +17,25 @@ sealed class Fixed(int start) : TabBase
     public override int Value(int add) => start + add;
 }
 
+sealed class MyPlaces : PlacesBase
+{
+    public override int Take(ReadOnlySpan<nint> items) => (int)(items[0] * 10 + items[1]);
+}
+
+sealed unsafe class MyQueue : QueueBase
+{
+    public CmdRef Held;
+
+    public override CmdRef Current() => Held;
+
+    public override int Submit(ReadOnlySpan<CmdRef> cmds) => cmds.Length * 100 + (cmds[1].Handle == Held.Handle ? 1 : 0);
+}
+
+sealed class MyHook : HookBase
+{
+    public override void Flag(out int flag) => flag = 7;
+}
+
 sealed unsafe class Sinks : SinkBase
 {
     public int Calls;
@@ -192,7 +211,258 @@ static unsafe class Program
             failed = ConstStructs();
         }
 
+        if (failed == 0)
+        {
+            failed = Fields();
+        }
+
+        if (failed == 0)
+        {
+            failed = Links();
+        }
+
+        if (failed == 0)
+        {
+            failed = Addresses();
+        }
+
+        if (failed == 0)
+        {
+            failed = Lent();
+        }
+
+        if (failed == 0)
+        {
+            failed = Kept();
+        }
+
         return failed == 0 ? Success : failed;
+    }
+
+    static int Links()
+    {
+        Api.LinksFill(out Links filled);
+        if (filled.First().Left != 1 || filled.Second().Right != 4 || !Unsafe.IsNullRef(in filled.Maybe()) || filled.Payload<int>() != 5)
+        {
+            return 110;
+        }
+
+        string?[] files = filled.Files();
+        if (filled.Window != 7 || filled.Cols()[1] != 2 || files.Length != 2 || files[1] != "cde" || Api.LinksSum(in filled) != 5375041)
+        {
+            return 111;
+        }
+
+        Pair first = new Pair { Left = 2 };
+        Pair second = new Pair { Right = 3 };
+        Pair maybe = new Pair { Left = 1 };
+        int payload = 4;
+        nint* cols = stackalloc nint[1];
+        cols[0] = 3;
+        byte* text = stackalloc byte[3] { (byte)'x', (byte)'y', 0 };
+        byte** written = &text;
+        Links links = default;
+        links = links.WithFirst(ref first).WithSecond(ref second).WithMaybe(ref maybe).WithPayload(ref payload);
+        links = links.WithCols(new Span<nint>(cols, 1));
+        links.Window = 6;
+        ref global::Raw.fm_links raw = ref Unsafe.As<Links, global::Raw.fm_links>(ref links);
+        raw.files = written;
+        raw.file_count = 1;
+        return Api.LinksSum(in links) == 2364132 ? 0 : 112;
+    }
+
+    static int Addresses()
+    {
+        Span<nint> items = stackalloc nint[2] { 4, 2 };
+        ReadOnlySpan<nint> list = Api.Addresses();
+        if (Api.AddressesSum(items) != 42 || list.Length != 2 || list[1] != 2)
+        {
+            return 113;
+        }
+
+        nint seen = 0;
+        Api.AddressesEach(each => seen = each[0] * 10 + each[1]);
+        using var places = new MyPlaces();
+        return seen == 12 && Api.PlacesDrive(places) == 12 ? 0 : 114;
+    }
+
+    static int Lent()
+    {
+        using Cmd owned = Api.CmdNew(4);
+        Span<CmdRef> cmds = stackalloc CmdRef[2];
+        cmds[0] = new CmdRef { Handle = owned.Handle };
+        cmds[1] = Api.CmdMain();
+        Batch batch = default;
+        batch.Head = Api.CmdMain();
+        fixed (CmdRef* pinned = cmds)
+        {
+            batch = batch.WithItems(new ReadOnlySpan<CmdRef>(pinned, 2));
+            if (Api.CmdSum(cmds) != 49 || Api.BatchSum(in batch) != 949 || batch.Items()[0].Handle != owned.Handle)
+            {
+                return 118;
+            }
+        }
+
+        int seen = 0;
+        CmdRef main = cmds[1];
+        Api.CmdEach(cmd => seen = cmd.Handle == main.Handle ? 1 : 0);
+        IQueue queue = Api.QueueNew();
+        using var mine = new MyQueue { Held = main };
+        if (seen != 1 || queue.Current().Handle != main.Handle)
+        {
+            return 119;
+        }
+
+        return Api.QueueDrive(mine) == 201 ? 0 : 120;
+    }
+
+    static int Kept()
+    {
+        IKeeper keeper = Api.KeeperNew();
+        WeakReference refused = Refused(keeper);
+        (WeakReference accepted, KeptCallback kept, int[] total) = Accepted(keeper);
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+        keeper.Fire();
+        if (refused.IsAlive || !accepted.IsAlive || total[0] != 7)
+        {
+            return 121;
+        }
+
+        KeptCallback same = kept;
+        kept.Dispose();
+        (WeakReference next, KeptCallback nextKept, int[] _) = Accepted(keeper);
+        same.Dispose();
+        kept.Dispose();
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+        if (!next.IsAlive)
+        {
+            return 129;
+        }
+
+        nextKept.Dispose();
+        nextKept.Dispose();
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+        keeper.Maybe(_ => { }, out KeptCallback absent);
+        absent.Dispose();
+        absent.Dispose();
+        PassDesc pass = default;
+        using Recorder recorder = new();
+        PassDesc recorded = pass.WithUser(recorder);
+        return accepted.IsAlive ? 122 : Api.PassRun(pass) != 5 ? 123 : Api.PassRun(recorded) == 11 ? 0 : 130;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static WeakReference Refused(IKeeper keeper)
+    {
+        int[] total = new int[1];
+        KeeperKeepFn listener = bytes => total[0] += bytes[0];
+        try
+        {
+            keeper.Keep(listener, 0, out _);
+        }
+        catch (StatusException)
+        {
+            return new WeakReference(listener);
+        }
+
+        throw new InvalidOperationException("kept");
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static (WeakReference, KeptCallback, int[]) Accepted(IKeeper keeper)
+    {
+        int[] total = new int[1];
+        KeeperKeepFn listener = bytes => total[0] += bytes[0];
+        keeper.Keep(listener, 1, out KeptCallback kept);
+        return (new WeakReference(listener), kept, total);
+    }
+
+    static int Fields()
+    {
+        using var mine = new MyHook();
+        Hook hook = default;
+        hook = hook.WithUser(mine);
+        if (Api.HookRun(in hook) != 7)
+        {
+            return 100;
+        }
+
+        Api.GridFill(out Grid filled);
+        if (filled.Moods[0] != Mood.Wild || filled.Moods[1] != Mood.Calm || filled.Pairs[1].Right != 4 || filled.Keys[1].KeyId() != 6)
+        {
+            return 101;
+        }
+
+        Grid built = default;
+        built.Moods[1] = Mood.Wild;
+        built.Pairs[0].Left = 2;
+        built.Pairs[1].Right = 3;
+        built.Keys[0] = Api.KeyMain();
+        built.Keys[1] = filled.Keys[1];
+        if (Api.GridSum(in built) != 1241)
+        {
+            return 102;
+        }
+
+        return Notes() != 0 ? 131 : Palettes();
+    }
+
+    static unsafe int Notes()
+    {
+        Api.NoteMake(out var held);
+        Note note = new() { Handle = held.@ref };
+        ReadOnlySpan<Note> notes = [note, note];
+        if (Api.NotesSum(notes) != 14)
+        {
+            return 1;
+        }
+
+        using MyBinder binder = new();
+        if (Api.BinderDrive(binder) != 72)
+        {
+            return 2;
+        }
+
+        held.Dispose();
+        return Api.NoteDropped() == 7 ? 0 : 3;
+    }
+
+    static unsafe int Palettes()
+    {
+        Api.PaletteFill(out Palette filled);
+        if (filled.Moods().Length != 3 || filled.Moods()[2] != Mood.Wild || filled.Pairs().Length != 2 || filled.Pairs()[1].Left != 3)
+        {
+            return 124;
+        }
+
+        filled.Pairs()[1].Left = 7;
+        if (Api.PaletteSum(in filled) != 3228)
+        {
+            return 125;
+        }
+
+        Mood* moods = stackalloc Mood[2];
+        moods[0] = Mood.Calm;
+        moods[1] = Mood.Wild;
+        Pair* pairs = stackalloc Pair[3];
+        pairs[0] = default;
+        pairs[1] = default;
+        pairs[2] = default;
+        pairs[2].Left = 5;
+        Palette empty = default;
+        Palette built = empty.WithMoods(new ReadOnlySpan<Mood>(moods, 2)).WithPairs(new ReadOnlySpan<Pair>(pairs, 3));
+        if (empty.Moods().Length != 0 || built.Moods().Length != 2 || Api.PaletteSum(in built) != 2315)
+        {
+            return 126;
+        }
+
+        return 0;
     }
 
     static int Tables()
@@ -476,4 +746,14 @@ static unsafe class Program
         using var lens = new MyLens();
         return Api.LensDrive(lens) == 34 ? 0 : 90;
     }
+}
+
+sealed class Recorder : PassDescBase
+{
+    public override int Record(int arg1) => arg1 + 10;
+}
+
+sealed unsafe class MyBinder : BinderBase
+{
+    public override int Bind(ReadOnlySpan<Note> notes) => notes.Length * 30 + 5 + *(int*)notes[0].Handle->handle;
 }

@@ -7,6 +7,9 @@ internal static class HeldCallbacks
     public static IEnumerable<ParamShape> Of(FunctionShape shape) =>
         shape.Params.Where(item => item.Role == ParamRole.Callback && item.Held && !item.Once);
 
+    public static bool OnSlot(FunctionShape shape) =>
+        Of(shape).Take(2).ToList() is [{ KeptRelease: null }];
+
     public static bool CanFree(ProjectionAnalysis analysis, FunctionShape shape)
     {
         Module module = analysis.Module;

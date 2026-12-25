@@ -27,7 +27,7 @@ internal sealed partial class ZigEmitter
             }
         }
 
-        foreach (StructFieldShape field in shape.Fields.Where(item => item.Role is StructFieldRole.Sequence or StructFieldRole.Bool or StructFieldRole.Table))
+        foreach (StructFieldShape field in shape.Fields.Where(item => item.Role is StructFieldRole.Sequence or StructFieldRole.TextSequence or StructFieldRole.Bool or StructFieldRole.Table or StructFieldRole.TypedPointer or StructFieldRole.ArraySequence))
         {
             string method = ZigNames.Bare(_analysis.SlotName(shape.Key, field.Name));
             string with = WithPrefix + Capitalize(method);
@@ -75,7 +75,16 @@ internal sealed partial class ZigEmitter
             switch (field.Role)
             {
                 case StructFieldRole.Sequence:
-                    members.AddRange(SequenceMembers(shape, field, name, method, stored, fieldNames, reserved));
+                    members.AddRange(SequenceMembers(shape, field, ElementOf(field.Type), name, method, stored, fieldNames, reserved));
+                    break;
+                case StructFieldRole.ArraySequence:
+                    members.AddRange(ArraySequenceMembers(shape, field, name, method, stored, fieldNames, reserved));
+                    break;
+                case StructFieldRole.TextSequence:
+                    members.AddRange(SequenceMembers(shape, field, TextPointer, name, method, stored, fieldNames, reserved));
+                    break;
+                case StructFieldRole.TypedPointer:
+                    members.AddRange(TypedMembers(field, name, method, stored, reserved));
                     break;
                 case StructFieldRole.Bool:
                     members.AddRange(BoolMembers(field, name, method, stored, reserved));
@@ -134,19 +143,21 @@ internal sealed partial class ZigEmitter
                 return new AnnotationSet(_module, raw.Attributes).Has(RequiredAnnotation) ? type.TrimStart('?') : type;
             case StructFieldRole.Plain:
                 return Projected(field.Type);
+            case StructFieldRole.StructPointer:
+                return (field.Optional ? "?" : string.Empty) + "*" + (field.ConstPointee ? "const " : string.Empty) + Projected(PointeeOf(field.Type));
             case StructFieldRole.Array:
-                return "[" + node.B.ToString(CultureInfo.InvariantCulture) + "]" + Projected(new TypeId(node.A));
+                return "[" + node.B.ToString(CultureInfo.InvariantCulture) + "]" + (field.Owner >= 0 ? OwnerName(field.Owner) : Projected(new TypeId(node.A)));
             default:
                 return Raw(field.Type);
         }
     }
 
-    private List<List<string>> SequenceMembers(StructShape shape, StructFieldShape field, string name, string method, string stored, Dictionary<string, string> fieldNames, HashSet<string> reserved)
+    private List<List<string>> SequenceMembers(StructShape shape, StructFieldShape field, string element, string name, string method, string stored, Dictionary<string, string> fieldNames, HashSet<string> reserved)
     {
         StructFieldShape counter = shape.Fields[field.Count];
         string count = fieldNames[counter.Name];
-        string slice = (field.ConstPointee ? "[]const " : "[]") + ElementOf(field.Type);
-        string many = (field.ConstPointee ? "[*]const " : "[*]") + ElementOf(field.Type);
+        string slice = (field.ConstPointee ? "[]const " : "[]") + element;
+        string many = (field.ConstPointee ? "[*]const " : "[*]") + element;
         var scope = new HashSet<string>(reserved, StringComparer.Ordinal);
         string value = Unique(ValueName, scope);
         List<string> read = Function(
@@ -163,6 +174,49 @@ internal sealed partial class ZigEmitter
                 "var " + LocalPrefix + "copy = " + SelfName + ";",
                 LocalPrefix + "copy." + stored + " = @ptrCast(" + value + ".ptr);",
                 LocalPrefix + "copy." + count + " = @intCast(" + value + ".len);",
+                "return " + LocalPrefix + "copy;",
+            ]);
+        return [read, write];
+    }
+
+    private List<List<string>> ArraySequenceMembers(StructShape shape, StructFieldShape field, string name, string method, string stored, Dictionary<string, string> fieldNames, HashSet<string> reserved)
+    {
+        string count = fieldNames[shape.Fields[field.Count].Name];
+        TypeNode array = Node(field.Type);
+        string element = field.Owner >= 0 ? OwnerName(field.Owner) : Projected(new TypeId(array.A));
+        string whole = "*[" + array.B.ToString(CultureInfo.InvariantCulture) + "]" + element;
+        var scope = new HashSet<string>(reserved, StringComparer.Ordinal);
+        string value = Unique(ValueName, scope);
+        string constness = field.ConstPointee ? "const " : string.Empty;
+        List<string> read = Function(
+            "pub fn " + ZigNames.Of(method) + "(" + SelfName + ": *" + constness + name + ") []" + constness + element,
+            ["return @as(" + (field.ConstPointee ? "*const " + whole[1..] : whole) + ", @ptrCast(&" + SelfName + "." + stored + "))[0..@intCast(" + SelfName + "." + count + ")];"]);
+        List<string> write = Function(
+            "pub fn " + WithPrefix + Capitalize(method) + "(" + SelfName + ": " + name + ", " + value + ": []const " + element + ") " + name,
+            [
+                "var " + LocalPrefix + "copy = " + SelfName + ";",
+                "@memcpy(@as(" + whole + ", @ptrCast(&" + LocalPrefix + "copy." + stored + "))[0.." + value + ".len], " + value + ");",
+                LocalPrefix + "copy." + count + " = @intCast(" + value + ".len);",
+                "return " + LocalPrefix + "copy;",
+            ]);
+        return [read, write];
+    }
+
+    private List<List<string>> TypedMembers(StructFieldShape field, string name, string method, string stored, HashSet<string> reserved)
+    {
+        var scope = new HashSet<string>(reserved, StringComparer.Ordinal);
+        string type = Unique(TypedName, scope);
+        string value = Unique(ValueName, scope);
+        string held = SelfName + "." + stored + (field.Optional ? string.Empty : ".?");
+        string returned = (field.Optional ? "?" : string.Empty) + "*" + (field.ConstPointee ? "const " : string.Empty) + type;
+        List<string> read = Function(
+            "pub fn " + ZigNames.Of(method) + "(" + SelfName + ": " + name + ", comptime " + type + ": type) " + returned,
+            ["return @ptrCast(@alignCast(" + held + "));"]);
+        List<string> write = Function(
+            "pub fn " + WithPrefix + Capitalize(method) + "(" + SelfName + ": " + name + ", " + value + ": anytype) " + name,
+            [
+                "var " + LocalPrefix + "copy = " + SelfName + ";",
+                LocalPrefix + "copy." + stored + " = @ptrCast(" + value + ");",
                 "return " + LocalPrefix + "copy;",
             ]);
         return [read, write];
