@@ -870,6 +870,8 @@ pr_pool* pr_pool_native(void)
 
 #define VAULT_CELLS 2
 #define VAULT_WRITTEN 7.0f
+#define VAULT_ABSENT (-1)
+#define VAULT_SCALE 100
 
 static pr_vec vault_cells[VAULT_CELLS] = { { 1.0f, 2.0f }, { 3.0f, 4.0f } };
 
@@ -885,9 +887,15 @@ static const pr_vec* vault_first(pr_vault* self)
     return &vault_cells[0];
 }
 
+static int32_t vault_weigh(pr_vault* self, const pr_vec* vec)
+{
+    (void)self;
+    return pr_vec_sum(vec);
+}
+
 pr_vault* pr_vault_native(void)
 {
-    static pr_vault vault = { vault_at, vault_first };
+    static pr_vault vault = { vault_at, vault_first, vault_weigh };
     return &vault;
 }
 
@@ -895,6 +903,17 @@ int32_t pr_vault_drive(pr_vault* vault)
 {
     vault->at(vault, 1)->y = VAULT_WRITTEN;
     return (int32_t)(vault->first(vault)->x + vault->at(vault, 1)->y);
+}
+
+int32_t pr_vec_sum(const pr_vec* vec)
+{
+    return vec ? (int32_t)(vec->x + vec->y) : VAULT_ABSENT;
+}
+
+int32_t pr_vault_weigh(pr_vault* vault)
+{
+    pr_vec given = { 2.0f, 3.0f };
+    return vault->weigh(vault, &given) * VAULT_SCALE + vault->weigh(vault, NULL);
 }
 
 pr_vec* pr_vec_origin(void)

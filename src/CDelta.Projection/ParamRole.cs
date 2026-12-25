@@ -22,4 +22,5 @@ public enum ParamRole
     ConstRef,
     Typed,
     TypedTable,
+    OptionalRef,
 }

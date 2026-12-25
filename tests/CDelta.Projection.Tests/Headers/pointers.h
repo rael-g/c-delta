@@ -7,5 +7,7 @@ typedef struct pt_shelf pt_shelf;
 struct pt_shelf {
     struct pt_vec* (*at)(pt_shelf* self, int key);
     const struct pt_vec* (*head)(pt_shelf* self);
+    int (*weigh)(pt_shelf* self, const struct pt_vec* vec);
 };
 pt_shelf* pt_shelf_open(void);
+int pt_weigh(const struct pt_vec* vec);

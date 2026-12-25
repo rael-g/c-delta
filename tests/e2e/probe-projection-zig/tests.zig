@@ -123,6 +123,10 @@ const Shelf = extern struct {
     pub fn first(self: *Shelf) *const probe.Vec {
         return &self.cells[0];
     }
+
+    pub fn weigh(_: *Shelf, vec: ?*const probe.Vec) i32 {
+        return if (vec) |v| @intFromFloat(v.y) else 4;
+    }
 };
 
 test "returned pointers to structs" {
@@ -137,9 +141,16 @@ test "returned pointers to structs" {
     try expectEqual(8, probe.vaultDrive(native));
     try expectEqual(7.0, native.at(1).y);
 
+    const given = probe.Vec{ .x = 4.0, .y = 5.0 };
+    try expectEqual(9, probe.vecSum(&given));
+    try expectEqual(-1, probe.vecSum(null));
+    try expectEqual(9, native.weigh(&given));
+    try expectEqual(499, probe.vaultWeigh(native));
+
     var shelf = Shelf{ .table = probe.Vault.implement(Shelf).*, .cells = .{ .{ .x = 10.0, .y = 0.0 }, .{ .x = 0.0, .y = 0.0 } } };
     try expectEqual(17, probe.vaultDrive(.{ .ptr = &shelf, .vtable = &shelf.table }));
     try expectEqual(7.0, shelf.cells[1].y);
+    try expectEqual(304, probe.vaultWeigh(.{ .ptr = &shelf, .vtable = &shelf.table }));
 }
 
 const Visits = struct {

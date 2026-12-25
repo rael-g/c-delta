@@ -51,6 +51,8 @@ sealed class Shelf : VaultBase
     public override ref Vec At(int index) => ref Cells[index];
 
     public override ref readonly Vec First() => ref Cells[0];
+
+    public override int Weigh(Vec? vec) => vec.HasValue ? (int)vec.Value.Y : 4;
 }
 
 sealed class Foreign : IShape
@@ -422,9 +424,15 @@ static unsafe class Program
             return 61;
         }
 
+        Vec given = new() { X = 4.0f, Y = 5.0f };
+        if (Api.VecSum(given) != 9 || Api.VecSum(null) != -1 || native.Weigh(given) != 9 || native.Weigh(null) != -1 || Api.VaultWeigh(native) != 499)
+        {
+            return 63;
+        }
+
         using Shelf shelf = new Shelf();
         shelf.Cells[0].X = 10.0f;
-        return Api.VaultDrive(shelf) == 17 && shelf.Cells[1].Y == 7.0f ? 0 : 62;
+        return Api.VaultDrive(shelf) == 17 && shelf.Cells[1].Y == 7.0f && Api.VaultWeigh(shelf) == 304 ? 0 : 62;
     }
 
     static int Tables()

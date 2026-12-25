@@ -259,6 +259,10 @@ internal sealed partial class ZigEmitter
                 Visible("*const " + Projected(PointeeOf(item.Type)));
                 draft.Arguments.Add("@ptrCast(" + name + ")");
                 break;
+            case ParamRole.OptionalRef:
+                Visible("?*const " + Projected(PointeeOf(item.Type)));
+                draft.Arguments.Add("@ptrCast(" + name + ")");
+                break;
             case ParamRole.Tagged:
                 TypeId tagged = PointeeOf(item.Type);
                 string local = LocalPrefix + ZigNames.Bare(name) + "_tagged";

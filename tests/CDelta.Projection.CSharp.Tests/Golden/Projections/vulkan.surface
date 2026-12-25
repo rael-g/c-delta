@@ -1,4 +1,5 @@
 class Api
+  CreateInstance(in Imports.C.VkInstanceCreateInfo pCreateInfo, Imports.C.VkAllocationCallbacks? pAllocator) -> Result<Instance, ResultCodeError>
   EnumerateInstanceExtensionProperties(CString? pLayerName, Span<ExtensionProperties> pProperties) -> Result<Span<ExtensionProperties>, ResultCodeError>
   EnumerateInstanceExtensionPropertiesCount(CString? pLayerName) -> Result<uint, ResultCodeError>
   EnumerateInstanceVersion() -> Result<uint, ResultCodeError>
@@ -126,5 +127,4 @@ enum ResultCodeError
 skip VkAllocationCallbacks: raw pointer
 skip VkApplicationInfo: raw pointer
 skip VkInstanceCreateInfo: raw pointer
-skip vkCreateInstance: raw pointer
 skip vkEnumeratePhysicalDevices: raw pointer

@@ -943,7 +943,7 @@ public static class ProjectionAnalyzer
                     continue;
                 }
 
-                if (item.Default is not null && item.Role == ParamRole.Plain)
+                if (item.Default is not null && item.Role is ParamRole.Plain or ParamRole.OptionalRef)
                 {
                     defaulted = item.Index;
                 }
@@ -1641,9 +1641,9 @@ public static class ProjectionAnalyzer
                         return null;
                     }
 
-                    if (!item.Optional && !tagged.Has("ann.table"))
+                    if (!tagged.Has("ann.table"))
                     {
-                        item.Role = ParamRole.ConstRef;
+                        item.Role = item.Optional ? ParamRole.OptionalRef : ParamRole.ConstRef;
                         return null;
                     }
                 }

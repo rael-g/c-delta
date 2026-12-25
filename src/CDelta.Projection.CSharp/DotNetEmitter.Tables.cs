@@ -450,6 +450,9 @@ internal sealed partial class DotNetEmitter
                 case ParamRole.Tagged or ParamRole.ConstRef:
                     arguments.Add(IsProjectedStruct(PointeeOf(item.Type)) ? "in Unsafe.AsRef<" + Mapped(PointeeOf(item.Type)) + ">(" + name + ")" : "in *" + name);
                     break;
+                case ParamRole.OptionalRef:
+                    arguments.Add(OptionalValue(item, name));
+                    break;
                 case ParamRole.Table:
                     TableShape held = Analysis.Tables[item.Table];
                     arguments.Add(item.Context >= 0

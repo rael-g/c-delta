@@ -275,6 +275,7 @@ typedef struct pr_vault pr_vault;
 struct pr_vault {
     pr_vec* (*at)(pr_vault* self, int32_t index);
     const pr_vec* (*first)(pr_vault* self);
+    int32_t (*weigh)(pr_vault* self, const pr_vec* vec);
 };
 
 pr_vault* pr_vault_native(void);
@@ -282,6 +283,8 @@ int32_t pr_vault_drive(pr_vault* vault);
 pr_vec* pr_vec_origin(void);
 const pr_vec* pr_vec_unit(void);
 pr_vec* pr_vec_find(int32_t id);
+int32_t pr_vec_sum(const pr_vec* vec);
+int32_t pr_vault_weigh(pr_vault* vault);
 
 typedef struct pr_t {
     int32_t value;

@@ -3,9 +3,11 @@ class Api
   Origin() -> ref Vec
   ShelfOpen() -> IShelf
   Unit() -> ref readonly Vec
+  Weigh(Vec? vec) -> int
 interface IShelf
   At(int key) -> ref Vec
   Head() -> ref readonly Vec
+  Weigh(Vec? vec) -> int
 struct Vec
   X -> float
   Y -> float

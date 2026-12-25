@@ -147,6 +147,8 @@ unsafe struct Shelf : IVault
     public ref Vec At(int index) => ref Cells[index];
 
     public ref readonly Vec First() => ref Cells[0];
+
+    public int Weigh(Vec? vec) => vec.HasValue ? (int)vec.Value.Y : 4;
 }
 
 static unsafe class Program
@@ -590,11 +592,19 @@ static unsafe class Program
             return 61;
         }
 
+        Vec given = default;
+        given.X = 4.0f;
+        given.Y = 5.0f;
+        if (Api.VecSum(given) != 9 || Api.VecSum(null) != -1 || native.Weigh(given) != 9 || native.Weigh(null) != -1 || Api.VaultWeigh(native) != 499)
+        {
+            return 63;
+        }
+
         Vec* cells = stackalloc Vec[2];
         cells[0].X = 10.0f;
         Shelf shelf = default;
         shelf.Cells = cells;
-        return Api.VaultDrive(Interface<IVault>.Of(ref shelf)) == 17 && cells[1].Y == 7.0f ? 0 : 62;
+        return Api.VaultDrive(Interface<IVault>.Of(ref shelf)) == 17 && cells[1].Y == 7.0f && Api.VaultWeigh(Interface<IVault>.Of(ref shelf)) == 304 ? 0 : 62;
     }
 
     static int Namespaces()

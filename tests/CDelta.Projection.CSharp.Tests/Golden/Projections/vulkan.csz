@@ -8,6 +8,23 @@ namespace Vulkan
 {
     public static unsafe class Api
     {
+        public static Result<Instance, ResultCodeError> CreateInstance(in Imports.C.VkInstanceCreateInfo pCreateInfo, Imports.C.VkAllocationCallbacks? pAllocator)
+        {
+            Imports.C.VkInstanceCreateInfo pCreateInfoTagged = pCreateInfo;
+            pCreateInfoTagged.sType = (Imports.C.VkStructureType)1;
+            Imports.C.VkAllocationCallbacks pAllocatorCopy = pAllocator.HasValue ? pAllocator.Value : default;
+            Imports.C.VkInstance_T* pInstanceRaw = default;
+
+            Imports.C.VkResult raw = Imports.C.vkCreateInstance(&pCreateInfoTagged, pAllocator.HasValue ? (Imports.C.VkAllocationCallbacks*)Unsafe.AsPointer(ref pAllocatorCopy) : null, &pInstanceRaw);
+            long status = (long)raw;
+            if (status == 0L)
+            {
+                return new Instance { Handle = pInstanceRaw };
+            }
+
+            return Api.ToResultCodeError(status);
+        }
+
         public static Result<Span<ExtensionProperties>, ResultCodeError> EnumerateInstanceExtensionProperties(CString? pLayerName, Span<ExtensionProperties> pProperties)
         {
             uint pPropertyCountRaw = checked((uint)pProperties.Length);

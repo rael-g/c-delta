@@ -128,7 +128,7 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
         }
 
         text.Append("using CDelta;\nusing Std;\nusing System;\n");
-        if (Analysis.Tables.Count > 0 || Analysis.ContextTables.Count > 0 || Analysis.StructMethods.Count > 0 || Analysis.Structs.Count > 0 || Analysis.Functions.Any(shape => shape.IsProjected && (shape.IsTyped || shape.IsTypedTable || shape.Return == ReturnRole.Ref)) || _helpers.Any(h => h.StartsWith(DelegatePrefix, StringComparison.Ordinal) || h.StartsWith(HeldPrefix, StringComparison.Ordinal)))
+        if (Analysis.Tables.Count > 0 || Analysis.ContextTables.Count > 0 || Analysis.StructMethods.Count > 0 || Analysis.Structs.Count > 0 || Analysis.Functions.Any(shape => shape.IsProjected && (shape.IsTyped || shape.IsTypedTable || shape.Return == ReturnRole.Ref || shape.Params.Exists(item => item.Role == ParamRole.OptionalRef))) || _helpers.Any(h => h.StartsWith(DelegatePrefix, StringComparison.Ordinal) || h.StartsWith(HeldPrefix, StringComparison.Ordinal)))
         {
             text.Append("using System.Runtime.CompilerServices;\n");
         }
@@ -773,6 +773,13 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
                     fixes.Add("fixed (" + constStruct + "* " + local + "Pin = &" + local + ")");
                     args.Add(ToRaw(item.Type, local + "Pin"));
                     break;
+                case ParamRole.OptionalRef:
+                    string optionalStruct = Mapped(PointeeOf(item.Type));
+                    string copy = local + "Copy";
+                    visible.Add(optionalStruct + "? " + local + (item.Default is null ? string.Empty : " = default"));
+                    pre.Add(optionalStruct + " " + copy + " = " + local + ".HasValue ? " + local + ".Value : default;");
+                    args.Add(local + ".HasValue ? (" + Raw(item.Type) + ")Unsafe.AsPointer(ref " + copy + ") : null");
+                    break;
                 case ParamRole.Dropped:
                     args.Add(DefaultValue(item.Default!.Value, Raw(item.Type)));
                     break;
@@ -975,6 +982,9 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
             ? CallbackName(shape, called) + BridgeSuffix + ".RawSelf(" + local + ")"
             : "Unsafe.AsPointer(ref " + local + ")";
     }
+
+    protected string OptionalValue(ParamShape item, string name) =>
+        name + " == null ? null : (" + Mapped(PointeeOf(item.Type)) + "?)*" + ToMapped(item.Type, name);
 
     protected string CallbackName(FunctionShape shape, ParamShape item) =>
         item.Typedef.Length > 0 ? Analysis.TypeName(item.Typedef) : CallbackOwner(shape) + Capitalize(Analysis.ParameterName(shape.Key, item.Name, item.Index));

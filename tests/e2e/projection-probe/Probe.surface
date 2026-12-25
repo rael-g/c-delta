@@ -79,9 +79,11 @@ class Api
   TintDrive(ITinter tinter) -> int
   VaultDrive(IVault vault) -> int
   VaultNative() -> IVault
+  VaultWeigh(IVault vault) -> int
   VecFind(int id) -> ref Vec
   VecLength(in Vec vec) -> float
   VecOrigin() -> ref Vec
+  VecSum(Vec? vec) -> int
   VecUnit() -> ref readonly Vec
   VisitVec(VisitVecVisit visit) -> void
   WatchClear(int slot) -> void
@@ -147,6 +149,7 @@ interface ITinter
 interface IVault
   At(int index) -> ref Vec
   First() -> ref readonly Vec
+  Weigh(Vec? vec) -> int
 interface IWatch
   Invoke(int arg0) -> int
 struct Item

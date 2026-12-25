@@ -12,7 +12,17 @@ public sealed class PointerFormsTests
         Assert.True(Shape(analysis, "pt_find").ReturnOptional);
         Assert.Equal(ReturnRole.Table, Shape(analysis, "pt_shelf_open").Return);
         TableShape shelf = analysis.Tables[analysis.TableOf("pt_shelf")];
-        Assert.Equal([ReturnRole.Ref, ReturnRole.Ref], shelf.Slots.Select(slot => slot.Shape.Return));
+        Assert.Equal([ReturnRole.Ref, ReturnRole.Ref], shelf.Slots.Take(2).Select(slot => slot.Shape.Return));
+        Assert.True(shelf.Implementable);
+    }
+
+    [Fact]
+    public void AnOptionalConstStructPointerIsAnOptionalValue()
+    {
+        ProjectionAnalysis analysis = Analyze();
+        Assert.Equal(ParamRole.OptionalRef, Shape(analysis, "pt_weigh").Params[0].Role);
+        TableShape shelf = analysis.Tables[analysis.TableOf("pt_shelf")];
+        Assert.Equal(ParamRole.OptionalRef, shelf.Slots.Single(slot => slot.Field == "weigh").Shape.Params[1].Role);
         Assert.True(shelf.Implementable);
     }
 

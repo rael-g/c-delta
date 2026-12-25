@@ -462,6 +462,8 @@ internal static class Fixtures
         """
         pt_find ann.optional
         pt_shelf ann.table(self: self)
+        pt_shelf.weigh.vec ann.optional
+        pt_weigh.vec ann.optional ann.default(value: null)
         """,
         "prefix pt_",
         [Path.Combine(GoldenFile.RepositoryRoot(), "tests", "CDelta.Projection.Tests", "Headers")]);

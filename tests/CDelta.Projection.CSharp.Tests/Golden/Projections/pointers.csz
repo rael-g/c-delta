@@ -32,6 +32,14 @@ namespace Pointers
             Imports.C.pt_vec* raw = Imports.C.pt_unit();
             return ref Unsafe.AsRef<Vec>((void*)raw);
         }
+
+        public static int Weigh(Vec? vec = default)
+        {
+            Vec vecCopy = vec.HasValue ? vec.Value : default;
+
+            int raw = Imports.C.pt_weigh(vec.HasValue ? (Imports.C.pt_vec*)Unsafe.AsPointer(ref vecCopy) : null);
+            return raw;
+        }
     }
 
     [CTable(typeof(Imports.C.pt_shelf), CTableForm.Self, typeof(ShelfBridge))]
@@ -39,6 +47,7 @@ namespace Pointers
     {
         ref Vec At(int key);
         ref readonly Vec Head();
+        int Weigh(Vec? vec);
     }
 
     public static unsafe class ShelfBridge
@@ -72,12 +81,22 @@ namespace Pointers
             return ref Unsafe.AsRef<Vec>((void*)raw);
         }
 
+        public static int Weigh(IShelf cdSelf, Vec? vec)
+        {
+            Imports.C.pt_shelf* cdTable = RawTable(cdSelf);
+            Vec vecCopy = vec.HasValue ? vec.Value : default;
+
+            int raw = cdTable->weigh((Imports.C.pt_shelf*)cdTable, vec.HasValue ? (Imports.C.pt_vec*)Unsafe.AsPointer(ref vecCopy) : null);
+            return raw;
+        }
+
         public static IShelf Of<T>(ref T cdValue, ulong cdImplemented) where T : struct, IShelf
         {
             Imports.C.pt_shelf* cdTable = (Imports.C.pt_shelf*)Unsafe.AsPointer(ref cdValue);
             *cdTable = default;
             cdTable->at = &ShelfSlots<T>.at;
             cdTable->head = &ShelfSlots<T>.head;
+            cdTable->weigh = &ShelfSlots<T>.weigh;
             return FromRaw(cdTable);
         }
     }
@@ -96,6 +115,13 @@ namespace Pointers
             ref T cdThis = ref Unsafe.AsRef<T>(self);
             ref readonly Vec cdResult = ref cdThis.Head();
             return (Imports.C.pt_vec*)Unsafe.AsPointer(ref Unsafe.AsRef(in cdResult));
+        }
+
+        internal static int weigh(Imports.C.pt_shelf* self, Imports.C.pt_vec* vec)
+        {
+            ref T cdThis = ref Unsafe.AsRef<T>(self);
+            int cdResult = cdThis.Weigh(vec == null ? null : (Vec?)*(Vec*)vec);
+            return cdResult;
         }
     }
 

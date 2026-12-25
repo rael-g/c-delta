@@ -87,6 +87,16 @@ public sealed class ProjectionWriterTests
     }
 
     [Fact]
+    public void AnOptionalConstStructPointerIsPassedAsTheAddressOfACopy()
+    {
+        (ProjectionOutput output, _) = Generate(Fixtures.Pointers);
+        Assert.Contains("public static int Weigh(Vec? vec = default)", output.Source);
+        Assert.Contains("Vec vecCopy = vec.HasValue ? vec.Value : default;", output.Source);
+        Assert.Contains("vec.HasValue ? (Imports.C.pt_vec*)Unsafe.AsPointer(ref vecCopy) : null", output.Source);
+        Assert.Contains("vec == null ? null : (Vec?)", output.Source);
+    }
+
+    [Fact]
     public void ATableBecomesAnInterfaceMarkedWithItsFormAndBridge()
     {
         (ProjectionOutput output, _) = Generate(Fixtures.Tables);
