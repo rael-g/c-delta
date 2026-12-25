@@ -19,6 +19,7 @@ class Api
   ColorsCount() -> Result<uint, StatusError>
   CounterNew(int start) -> Counter
   Default(int value, int factor) -> int
+  DepotNative() -> IDepot
   DescSize(in Raw.pr_desc desc) -> int
   Divide(int value, int divisor, out int quotient, out int remainder) -> void
   Dup() -> int
@@ -78,7 +79,9 @@ class Api
   TextLength(CString? text) -> nuint
   TintDrive(ITinter tinter) -> int
   VaultDrive(IVault vault) -> int
+  VaultName(out string name) -> void
   VaultNative() -> IVault
+  VaultTitle(int id) -> Result<string?, StatusError>
   VaultWeigh(IVault vault) -> int
   VecFind(int id) -> ref Vec
   VecLength(in Vec vec) -> float
@@ -112,6 +115,8 @@ struct Hub
   HubOn(IHook hook) -> void
 interface IBody
   Invoke(int arg0) -> void
+interface IDepot
+  Label(out string label) -> void
 interface IDone
   Invoke(JobState arg0) -> void
 interface IHook
@@ -227,6 +232,7 @@ skip pr_raw_cursor: raw pointer
 skip pr_sink_native: raw pointer
 skip pr_sink_native_context: raw pointer
 skip pr_source: raw pointer
+no implementation pr_depot.label: text return
 no implementation pr_pool.submit: callback
 no implementation pr_pool.for_each: callback
 no implementation pr_teller.tell: callback

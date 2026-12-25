@@ -464,6 +464,11 @@ internal static class Fixtures
         pt_shelf ann.table(self: self)
         pt_shelf.weigh.vec ann.optional
         pt_weigh.vec ann.optional ann.default(value: null)
+        pt_status ann.status(type: pt_status, success: PT_OK)
+        pt_name.text ann.out ann.text
+        pt_read.text ann.out ann.text ann.optional
+        pt_sign ann.table(self: self)
+        pt_sign.label.text ann.out ann.text
         """,
         "prefix pt_",
         [Path.Combine(GoldenFile.RepositoryRoot(), "tests", "CDelta.Projection.Tests", "Headers")]);

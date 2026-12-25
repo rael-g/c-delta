@@ -1388,6 +1388,11 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
             return Analysis.Tables[item.Table].InterfaceName;
         }
 
+        if (item.Text)
+        {
+            return "string" + (item.Optional ? "?" : string.Empty);
+        }
+
         if (item.Owner >= 0)
         {
             return OwnerName(item.Owner);
@@ -1414,6 +1419,11 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
             return "new " + OwnerName(item.Owner) + " { " + HandleName + " = " + local + "Raw }";
         }
 
+        if (item.Text)
+        {
+            return ApiName + "." + TextHelper(item.Optional) + "((byte*)" + local + "Raw)";
+        }
+
         TypeNode node = _module.Types[PointeeOf(item.Type).Index];
         return node.Kind == TypeKind.Enum && IsProjectedEnum(node) ? "(" + OutType(item) + ")" + local + "Raw" : local + "Raw";
     }
@@ -1421,6 +1431,7 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
     protected void OutParam(FunctionShape shape, ParamShape item, string local, bool folded, List<string> visible, List<string> pre, List<string> args, List<string> fixes, List<string> onSuccess, List<string> onFailure)
     {
         string rawType = item.TypedTable ? "void*" : item.Owner >= 0 ? RawOwnerPointer(item.Owner) : Mapped(PointeeOf(item.Type));
+        string emptied = item.Text && !item.Optional ? "\"\"" : "default";
         pre.Add(rawType + " " + local + "Raw = default;");
         args.Add(item.TypedTable ? "(" + Raw(item.Type) + ")&" + local + "Raw" : item.Owner >= 0 ? "&" + local + "Raw" : IsProjectedStruct(PointeeOf(item.Type)) ? StructAddress(item.Type, local + "Raw", local, fixes) : ToRaw(item.Type, "&" + local + "Raw"));
         if (folded)
@@ -1442,7 +1453,7 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
         else
         {
             onSuccess.Add(local + " = " + OutValue(shape, item) + ";");
-            onFailure.Add(local + " = default;");
+            onFailure.Add(local + " = " + emptied + ";");
         }
     }
 

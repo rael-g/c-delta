@@ -102,3 +102,7 @@ pr_vault ann.table(self: self)
 pr_vec_find ann.optional
 pr_vec_sum.vec ann.optional
 pr_vault.weigh.vec ann.optional
+pr_vault_name.name ann.out ann.text
+pr_vault_title.title ann.out ann.text ann.optional
+pr_depot ann.table(self: self)
+pr_depot.label.label ann.out ann.text

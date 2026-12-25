@@ -1,13 +1,25 @@
 class Api
   Find(int key) -> ref Vec
+  Name(out string text) -> void
   Origin() -> ref Vec
+  Read() -> Result<string?, StatusError>
   ShelfOpen() -> IShelf
+  SignOpen() -> ISign
   Unit() -> ref readonly Vec
   Weigh(Vec? vec) -> int
 interface IShelf
   At(int key) -> ref Vec
   Head() -> ref readonly Vec
   Weigh(Vec? vec) -> int
+interface ISign
+  Label(out string text) -> void
+enum Status
+  PtOk = 0
+  PtBad = 1
+enum StatusError
+  PtBad = 1
+  Unknown = 2
 struct Vec
   X -> float
   Y -> float
+no implementation pt_sign.label: text return

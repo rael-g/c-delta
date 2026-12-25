@@ -84,7 +84,7 @@ internal sealed partial class DotNetEmitter
         {
             if (item.Role == ParamRole.Out && item.Index != folded)
             {
-                lines.Add(Local(shape, item) + " = default;");
+                lines.Add(Local(shape, item) + " = " + Emptied(item) + ";");
             }
         }
 

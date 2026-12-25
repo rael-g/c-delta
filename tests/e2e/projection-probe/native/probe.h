@@ -285,6 +285,16 @@ const pr_vec* pr_vec_unit(void);
 pr_vec* pr_vec_find(int32_t id);
 int32_t pr_vec_sum(const pr_vec* vec);
 int32_t pr_vault_weigh(pr_vault* vault);
+void pr_vault_name(const char** name);
+enum pr_status pr_vault_title(int32_t id, const char** title);
+
+typedef struct pr_depot pr_depot;
+
+struct pr_depot {
+    void (*label)(pr_depot* self, const char** label);
+};
+
+pr_depot* pr_depot_native(void);
 
 typedef struct pr_t {
     int32_t value;

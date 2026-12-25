@@ -932,3 +932,26 @@ pr_vec* pr_vec_find(int32_t id)
 {
     return id >= 0 && id < VAULT_CELLS ? &vault_cells[id] : NULL;
 }
+
+void pr_vault_name(const char** name)
+{
+    *name = "vault";
+}
+
+enum pr_status pr_vault_title(int32_t id, const char** title)
+{
+    *title = id > 0 ? "title" : NULL;
+    return id < 0 ? PR_BAD : PR_OK;
+}
+
+static void depot_label(pr_depot* self, const char** label)
+{
+    (void)self;
+    *label = "depot";
+}
+
+pr_depot* pr_depot_native(void)
+{
+    static pr_depot depot = { depot_label };
+    return &depot;
+}

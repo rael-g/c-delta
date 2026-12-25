@@ -26,6 +26,18 @@ public sealed class PointerFormsTests
         Assert.True(shelf.Implementable);
     }
 
+    [Fact]
+    public void AnOutputTextIsProjectedAsAReturnedOne()
+    {
+        ProjectionAnalysis analysis = Analyze();
+        ParamShape name = Shape(analysis, "pt_name").Params[0];
+        Assert.Equal(ParamRole.Out, name.Role);
+        Assert.True(name.Text);
+        Assert.True(Shape(analysis, "pt_read").Params[0].Optional);
+        TableShape sign = analysis.Tables[analysis.TableOf("pt_sign")];
+        Assert.Equal("text return", sign.Slots.Single().ReverseRefusal);
+    }
+
     private static ProjectionAnalysis Analyze() => Fixtures.Pointers.Analyze(Fixtures.Pointers.Import());
 
     private static FunctionShape Shape(ProjectionAnalysis analysis, string key) => analysis.Functions.Single(f => f.Key == key);

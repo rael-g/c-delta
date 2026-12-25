@@ -15,16 +15,44 @@ namespace Pointers
             return ref Unsafe.AsRef<Vec>((void*)raw);
         }
 
+        public static void Name(out string text)
+        {
+            byte* textRaw = default;
+
+            Imports.C.pt_name(&textRaw);
+            text = Api.ToText((byte*)textRaw);
+        }
+
         public static ref Vec Origin()
         {
             Imports.C.pt_vec* raw = Imports.C.pt_origin();
             return ref Unsafe.AsRef<Vec>((void*)raw);
         }
 
+        public static Result<string?, StatusError> Read()
+        {
+            byte* textRaw = default;
+
+            Imports.C.pt_status raw = Imports.C.pt_read(&textRaw);
+            long status = (long)raw;
+            if (status == 0L)
+            {
+                return Api.ToOptionalText((byte*)textRaw);
+            }
+
+            return Api.ToStatusError(status);
+        }
+
         public static IShelf ShelfOpen()
         {
             Imports.C.pt_shelf* raw = Imports.C.pt_shelf_open();
             return ShelfBridge.FromRaw(raw);
+        }
+
+        public static ISign SignOpen()
+        {
+            Imports.C.pt_sign* raw = Imports.C.pt_sign_open();
+            return SignBridge.FromRaw(raw);
         }
 
         public static ref readonly Vec Unit()
@@ -40,6 +68,44 @@ namespace Pointers
             int raw = Imports.C.pt_weigh(vec.HasValue ? (Imports.C.pt_vec*)Unsafe.AsPointer(ref vecCopy) : null);
             return raw;
         }
+
+        internal static StatusError ToStatusError(long code)
+        {
+            switch (code)
+            {
+                case 1L:
+                    return StatusError.PtBad;
+                default:
+                    return StatusError.Unknown;
+            }
+        }
+
+        private struct TextView
+        {
+            public byte* Pointer;
+            public int Length;
+        }
+
+        internal static string ToText(byte* pointer)
+        {
+            if (pointer == null)
+            {
+                return "";
+            }
+
+            var view = new TextView { Pointer = pointer, Length = new CString { Pointer = pointer }.AsSpan().Length };
+            return *(string*)&view;
+        }
+
+        internal static string? ToOptionalText(byte* pointer)
+        {
+            if (pointer == null)
+            {
+                return null;
+            }
+
+            return ToText(pointer);
+        }
     }
 
     [CTable(typeof(Imports.C.pt_shelf), CTableForm.Self, typeof(ShelfBridge))]
@@ -48,6 +114,12 @@ namespace Pointers
         ref Vec At(int key);
         ref readonly Vec Head();
         int Weigh(Vec? vec);
+    }
+
+    [CTable(typeof(Imports.C.pt_sign), CTableForm.Self, typeof(SignBridge))]
+    public interface ISign
+    {
+        void Label(out string text);
     }
 
     public static unsafe class ShelfBridge
@@ -123,6 +195,45 @@ namespace Pointers
             int cdResult = cdThis.Weigh(vec == null ? null : (Vec?)*(Vec*)vec);
             return cdResult;
         }
+    }
+
+    public static unsafe class SignBridge
+    {
+        public static ISign FromRaw(void* self)
+        {
+            return Unsafe.BitCast<nint, ISign>((nint)self);
+        }
+
+        public static void* RawSelf(ISign value)
+        {
+            return (void*)Unsafe.BitCast<ISign, nint>(value);
+        }
+
+        public static Imports.C.pt_sign* RawTable(ISign value)
+        {
+            return (Imports.C.pt_sign*)RawSelf(value);
+        }
+
+        public static void Label(ISign cdSelf, out string text)
+        {
+            Imports.C.pt_sign* cdTable = RawTable(cdSelf);
+            byte* textRaw = default;
+
+            cdTable->label((Imports.C.pt_sign*)cdTable, &textRaw);
+            text = Api.ToText((byte*)textRaw);
+        }
+    }
+
+    public enum Status : uint
+    {
+        PtOk = 0,
+        PtBad = 1,
+    }
+
+    public enum StatusError : uint
+    {
+        PtBad = 1,
+        Unknown = 2,
     }
 
     public unsafe struct Vec

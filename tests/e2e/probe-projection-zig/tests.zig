@@ -141,6 +141,16 @@ test "returned pointers to structs" {
     try expectEqual(8, probe.vaultDrive(native));
     try expectEqual(7.0, native.at(1).y);
 
+    var name: [:0]const u8 = undefined;
+    probe.vaultName(&name);
+    try expectEqualStrings("vault", name);
+    try expectEqualStrings("title", (try probe.vaultTitle(1)).?);
+    try expect(try probe.vaultTitle(0) == null);
+    try expectError(error.Bad, probe.vaultTitle(-1));
+    var label: [:0]const u8 = undefined;
+    probe.depotNative().label(&label);
+    try expectEqualStrings("depot", label);
+
     const given = probe.Vec{ .x = 4.0, .y = 5.0 };
     try expectEqual(9, probe.vecSum(&given));
     try expectEqual(-1, probe.vecSum(null));

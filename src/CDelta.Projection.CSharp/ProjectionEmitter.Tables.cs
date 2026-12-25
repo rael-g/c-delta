@@ -277,7 +277,7 @@ internal partial class ProjectionEmitter
         {
             if (item.Role == ParamRole.Out && item.Index != folded)
             {
-                lines.Add(Local(shape, item) + " = default;");
+                lines.Add(Local(shape, item) + " = " + Emptied(item) + ";");
             }
         }
 
@@ -300,6 +300,8 @@ internal partial class ProjectionEmitter
 
         return lines;
     }
+
+    protected static string Emptied(ParamShape item) => item.Text && !item.Optional ? "\"\"" : "default";
 
     protected static int FoldedOut(FunctionShape shape)
     {

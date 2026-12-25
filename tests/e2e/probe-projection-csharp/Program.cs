@@ -424,6 +424,14 @@ static unsafe class Program
             return 61;
         }
 
+        Api.VaultName(out string name);
+        IDepot depot = Api.DepotNative();
+        depot.Label(out string label);
+        if (name != "vault" || Api.VaultTitle(1) != "title" || Api.VaultTitle(0) != null || Failure(() => Api.VaultTitle(-1)) != StatusError.Bad || label != "depot")
+        {
+            return 64;
+        }
+
         Vec given = new() { X = 4.0f, Y = 5.0f };
         if (Api.VecSum(given) != 9 || Api.VecSum(null) != -1 || native.Weigh(given) != 9 || native.Weigh(null) != -1 || Api.VaultWeigh(native) != 499)
         {

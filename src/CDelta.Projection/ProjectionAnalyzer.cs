@@ -962,7 +962,7 @@ public static class ProjectionAnalyzer
                 return "ann.enumerate";
             }
 
-            if (shape.Return == ReturnRole.Text)
+            if (shape.Return == ReturnRole.Text || shape.Params.Exists(item => item.Text))
             {
                 return "text return";
             }
@@ -1582,6 +1582,12 @@ public static class ProjectionAnalyzer
                     return item.Owner >= 0 ? null : ReasonRawPointer;
                 }
 
+                if (IsOutputText(set, new TypeId(type.A)))
+                {
+                    item.Text = true;
+                    return null;
+                }
+
                 return ElementRefusal(new TypeId(type.A), false);
             }
 
@@ -1653,6 +1659,10 @@ public static class ProjectionAnalyzer
 
             return null;
         }
+
+        private bool IsOutputText(AnnotationSet set, TypeId pointee) =>
+            set.Has("ann.text") && (set.Integer("ann.text", "depth") ?? 0) == 0
+                && module.Types[pointee.Index] is { Kind: TypeKind.Ptr } text && IsCharacter(module.Types[text.A].Kind);
 
         private static bool IsTypedTable(AnnotationSet set) => set.FirstUnnamedText("ann.typed") == TypedTableWord;
 

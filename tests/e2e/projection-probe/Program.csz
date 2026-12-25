@@ -592,6 +592,17 @@ static unsafe class Program
             return 61;
         }
 
+        Api.VaultName(out string name);
+        Result<string?, StatusError> titled = Api.VaultTitle(1);
+        Result<string?, StatusError> untitled = Api.VaultTitle(0);
+        Result<string?, StatusError> rejected = Api.VaultTitle(-1);
+        IDepot depot = Api.DepotNative();
+        depot.Label(out string label);
+        if (name != "vault" || !titled.Value.HasValue || titled.Value.Value != "title" || untitled.Value.HasValue || !rejected.IsError || label != "depot")
+        {
+            return 64;
+        }
+
         Vec given = default;
         given.X = 4.0f;
         given.Y = 5.0f;

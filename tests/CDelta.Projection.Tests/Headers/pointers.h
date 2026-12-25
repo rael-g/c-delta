@@ -11,3 +11,13 @@ struct pt_shelf {
 };
 pt_shelf* pt_shelf_open(void);
 int pt_weigh(const struct pt_vec* vec);
+
+typedef enum pt_status { PT_OK, PT_BAD } pt_status;
+void pt_name(const char** text);
+pt_status pt_read(const char** text);
+
+typedef struct pt_sign pt_sign;
+struct pt_sign {
+    void (*label)(pt_sign* self, const char** text);
+};
+pt_sign* pt_sign_open(void);

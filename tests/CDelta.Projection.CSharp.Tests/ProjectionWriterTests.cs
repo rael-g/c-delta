@@ -97,6 +97,16 @@ public sealed class ProjectionWriterTests
     }
 
     [Fact]
+    public void AnOutputTextIsDecodedAfterTheCall()
+    {
+        (ProjectionOutput output, _) = Generate(Fixtures.Pointers);
+        Assert.Contains("public static void Name(out string text)", output.Source);
+        Assert.Contains("text = Api.ToText((byte*)textRaw);", output.Source);
+        Assert.Contains("public static Result<string?, StatusError> Read()", output.Source);
+        Assert.Contains("return Api.ToOptionalText((byte*)textRaw);", output.Source);
+    }
+
+    [Fact]
     public void ATableBecomesAnInterfaceMarkedWithItsFormAndBridge()
     {
         (ProjectionOutput output, _) = Generate(Fixtures.Tables);

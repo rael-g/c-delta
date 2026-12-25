@@ -405,6 +405,20 @@ internal sealed partial class ZigEmitter
         TypeId pointee = PointeeOf(item.Type);
         bool owned = item.Owner >= 0;
         bool table = item.Table >= 0;
+        if (item.Text)
+        {
+            string text = (item.Optional ? "?" : string.Empty) + "[:0]const u8";
+            draft.Before.Add("var " + local + ": [*c]const u8 = null;");
+            draft.Arguments.Add("@ptrCast(&" + local + ")");
+            if (!folded)
+            {
+                draft.Parameters.Add((item.Index, 1, name + ": *" + text));
+                draft.After.Add(name + ".* = " + TextValue(local, item.Optional) + ";");
+            }
+
+            return;
+        }
+
         if (!folded)
         {
             string type = item.TypedTable ? _typed : table ? ZigNames.Of(_analysis.Tables[item.Table].Name) : owned ? OwnerName(item.Owner) : Projected(pointee);
@@ -471,6 +485,12 @@ internal sealed partial class ZigEmitter
             TableShape table = _analysis.Tables[item.Table];
             type = ZigNames.Of(table.Name);
             return TableValue(table, local + ".?", PointeeOf(PointeeOf(item.Type)), string.Empty);
+        }
+
+        if (item.Text)
+        {
+            type = (item.Optional ? "?" : string.Empty) + "[:0]const u8";
+            return TextValue(local, item.Optional);
         }
 
         if (item.Owner >= 0)
