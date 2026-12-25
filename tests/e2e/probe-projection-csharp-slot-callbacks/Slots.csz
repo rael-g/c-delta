@@ -1,0 +1,7 @@
+[Import("slots.h", IncludeDirs = ["native"], Only = ["sl_"], Project = "Slots")]
+public static unsafe partial class Raw { }
+
+static class Program
+{
+    static int Main() => 0;
+}
