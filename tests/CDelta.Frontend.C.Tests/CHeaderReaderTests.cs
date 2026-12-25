@@ -266,6 +266,41 @@ public sealed class CHeaderReaderTests
         Assert.True(printf.Variadic);
     }
 
+    [Theory]
+    [InlineData("zig", Target)]
+    [InlineData("zig", "x86_64-windows-gnu")]
+    [InlineData("zig", "aarch64-linux-gnu")]
+    [InlineData("clang", Target)]
+    [InlineData("gcc", Target)]
+    public void ReadsAHeaderThatIncludesTheIntrinsicHeaders(string toolchain, string triple)
+    {
+        var runner = new ProcessRunner();
+        var diagnostics = new DiagnosticBag();
+        CImportResult result = CHeaderReader.Read("probe", [new ImportRequest(["intrinsics.h"], [], [], [])], ToolchainOptions(toolchain, triple), diagnostics);
+        Assert.False(diagnostics.HasError, string.Join("\n", diagnostics.Items.Select(i => i.Code + " " + i.Location.Path + ":" + i.Location.Line + " " + string.Join(",", i.Notes.Select(n => n.Text)))));
+        Assert.True(result.Module.FunctionsByKey.ContainsKey("after_intrinsics"));
+    }
+
+    [Fact]
+    public void ReadsTheOpenMpHeaderOfTheCompilerThatShipsIt()
+    {
+        var diagnostics = new DiagnosticBag();
+        ReadOptions options = ToolchainOptions("gcc", Target);
+        CImportResult result = CHeaderReader.Read("probe", [new ImportRequest(["omp.h"], [], [], [])], options, diagnostics);
+        Assert.False(diagnostics.HasError, string.Join("\n", diagnostics.Items.Select(i => i.Code + " " + i.Location.Path + ":" + i.Location.Line + " " + string.Join(",", i.Notes.Select(n => n.Text)))));
+        Assert.Contains(Path.Combine(options.BuiltinIncludeDirs![0], "omp.h"), result.OpenedFiles!);
+    }
+
+    [Fact]
+    public void ReportsAnErrorInAFunctionBodyOfAHeaderOutsideTheToolchain()
+    {
+        var diagnostics = new DiagnosticBag();
+        CHeaderReader.Read("probe", [new ImportRequest(["intrinsics_broken.h"], [], [], [])], ToolchainOptions("zig", Target), diagnostics);
+        Diagnostic diagnostic = Assert.Single(diagnostics.Items);
+        Assert.Equal(DiagnosticCode.CD6001, diagnostic.Code);
+        Assert.EndsWith("intrinsics_broken.h", diagnostic.Location.Path, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void ReportsClangErrorsAsCd6001()
     {
@@ -292,6 +327,19 @@ public sealed class CHeaderReaderTests
         CImportResult result = CHeaderReader.Read("probe", [new ImportRequest([header], [], [], [])], Options(), diagnostics);
         Assert.False(diagnostics.HasError, string.Join("\n", diagnostics.Items.Select(i => i.Code + " " + string.Join(",", i.Notes.Select(n => n.Text)))));
         return result;
+    }
+
+    private static ReadOptions ToolchainOptions(string toolchain, string triple)
+    {
+        var runner = new ProcessRunner();
+        IToolchainProvider provider = toolchain switch
+        {
+            "zig" => new ZigProvider(runner, "zig"),
+            "clang" => new ClangProvider(runner, "clang"),
+            _ => new GccProvider(runner, "gcc"),
+        };
+        var directories = ImportDirectories.Of(provider, triple);
+        return Options() with { Target = triple, SystemIncludeDirs = directories.System, BuiltinIncludeDirs = directories.Builtin };
     }
 
     private static ReadOptions Options() =>

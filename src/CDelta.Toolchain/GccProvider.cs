@@ -3,6 +3,7 @@ namespace CDelta.Toolchain;
 public sealed class GccProvider(IProcessRunner runner, string executable) : IToolchainProvider
 {
     private const int MinimumMajor = 13;
+    private static readonly string[] _builtinNames = ["include", "include-fixed"];
 
     public string Name => "gcc";
 
@@ -23,6 +24,9 @@ public sealed class GccProvider(IProcessRunner runner, string executable) : IToo
 
     public IReadOnlyList<string> SystemIncludeDirectories(string target) =>
         IncludeProbe.Directories(arguments => runner.Run(Executable, arguments), []);
+
+    public IReadOnlyList<string> BuiltinIncludeDirectories(string target) =>
+        [.. _builtinNames.Select(name => runner.Run(Executable, ["-print-file-name=" + name]).StandardOutput.Trim()).Where(Path.IsPathRooted)];
 
     public ToolResult Compile(CompileRequest request)
     {

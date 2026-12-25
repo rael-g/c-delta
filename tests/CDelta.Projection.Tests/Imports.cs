@@ -12,8 +12,8 @@ internal static class Imports
     public static CImportResult Read(string[] headers, string[] only, string manifest, string[]? includeDirs = null)
     {
         var diagnostics = new DiagnosticBag();
-        IReadOnlyList<string> system = new ClangProvider(new ProcessRunner(), "clang").SystemIncludeDirectories(Target);
-        var options = new ReadOptions(Target, system, includeDirs ?? [], [], [new AnnotationManifest("test.ann", manifest, true)]);
+        var directories = ImportDirectories.Of(new ClangProvider(new ProcessRunner(), "clang"), Target);
+        var options = new ReadOptions(Target, directories.System, includeDirs ?? [], [], [new AnnotationManifest("test.ann", manifest, true)], directories.Builtin);
         CImportResult result = CHeaderReader.Read("probe", [new ImportRequest(headers, [], [], only)], options, diagnostics);
         Assert.False(diagnostics.HasError, string.Join("\n", diagnostics.Items.Select(i => i.Code + " " + i.Location.Path + ":" + i.Location.Line + " " + string.Join(",", i.Notes.Select(n => n.Text)))));
         return result;

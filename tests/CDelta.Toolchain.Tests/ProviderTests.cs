@@ -445,4 +445,34 @@ public sealed class ProviderTests
 
         Assert.Equal("gcc", ToolchainSelector.Select("auto", "x86_64-linux-gnu", true, runner, _ => null, name => name, bag)!.Name);
     }
+
+    [Theory]
+    [InlineData(".{\n    .lib_dir = \"/opt/zig/lib\",\n}")]
+    [InlineData("{\n \"lib_dir\": \"/opt/zig/lib\"\n}")]
+    public void ZigBuiltinHeadersAreInTheLibraryDirectory(string environment)
+    {
+        var zig = new ZigProvider(new FakeProcessRunner((_, _) => Ok(environment)), "zig");
+
+        Assert.Equal([Path.Combine("/opt/zig/lib", "include")], zig.BuiltinIncludeDirectories("x86_64-linux-gnu"));
+    }
+
+    [Fact]
+    public void ClangBuiltinHeadersAreInTheResourceDirectory()
+    {
+        var runner = new FakeProcessRunner((_, _) => Ok("/opt/clang/lib/clang/18\n"));
+        var clang = new ClangProvider(runner, "clang");
+
+        Assert.Equal([Path.Combine("/opt/clang/lib/clang/18", "include")], clang.BuiltinIncludeDirectories("x86_64-linux-gnu"));
+        Assert.Equal(["-print-resource-dir"], runner.Calls[0].Arguments);
+    }
+
+    [Fact]
+    public void GccBuiltinHeadersSkipADirectoryItDoesNotHave()
+    {
+        var runner = new FakeProcessRunner((_, _) => Ok(string.Empty));
+        var gcc = new GccProvider(runner, "gcc");
+
+        Assert.Empty(gcc.BuiltinIncludeDirectories("x86_64-linux-gnu"));
+        Assert.Equal(["-print-file-name=include", "-print-file-name=include-fixed"], runner.Calls.Select(call => call.Arguments[0]));
+    }
 }

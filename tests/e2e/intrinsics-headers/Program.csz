@@ -1,0 +1,9 @@
+[Import("vector.h", Only = ["sum4"])]
+static unsafe partial class Vector
+{
+}
+
+static class Program
+{
+    static int Main() => Vector.sum4(1, 2, 3, 4) == 10 ? 0 : 1;
+}

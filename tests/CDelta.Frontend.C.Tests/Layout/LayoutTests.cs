@@ -57,7 +57,8 @@ public sealed class LayoutTests
 
         string headersDirectory = Path.Combine(GoldenFile.RepositoryRoot(), "tests", "CDelta.Frontend.C.Tests", "Headers");
         var diagnostics = new DiagnosticBag();
-        var options = new ReadOptions(triple, target.Provider.SystemIncludeDirectories(triple), [headersDirectory], []);
+        var directories = ImportDirectories.Of(target.Provider, triple);
+        var options = new ReadOptions(triple, directories.System, [headersDirectory], [], null, directories.Builtin);
         CImportResult import = CHeaderReader.Read(setName, [new ImportRequest(set.Headers, set.Defines, [], [])], options, diagnostics);
         Assert.False(diagnostics.HasError, string.Join("\n", diagnostics.Items.Select(i => i.Code + " " + string.Join(",", i.Notes.Select(n => n.Text)))));
 

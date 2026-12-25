@@ -1,6 +1,8 @@
+using System.Text.RegularExpressions;
+
 namespace CDelta.Toolchain;
 
-public sealed class ZigProvider(IProcessRunner runner, string executable, string? requestedTarget = null, ZigCaches? caches = null) : IToolchainProvider
+public sealed partial class ZigProvider(IProcessRunner runner, string executable, string? requestedTarget = null, ZigCaches? caches = null) : IToolchainProvider
 {
     private const int MinimumMajor = 0;
     private const int MinimumMinor = 15;
@@ -32,6 +34,18 @@ public sealed class ZigProvider(IProcessRunner runner, string executable, string
 
     public IReadOnlyList<string> SystemIncludeDirectories(string target) =>
         IncludeProbe.Directories(Run, ["cc", .. Arguments(target)]);
+
+    public IReadOnlyList<string> BuiltinIncludeDirectories(string target)
+    {
+        ToolResult result = Run(["env"]);
+        Match match = LibraryDirectory().Match(result.StandardOutput);
+        return result.ExitCode == 0 && match.Success
+            ? [Path.Combine(match.Groups[1].Value.Replace("\\\\", "\\", StringComparison.Ordinal), "include")]
+            : [];
+    }
+
+    [GeneratedRegex("lib_dir\"?\\s*[=:]\\s*\"((?:\\\\.|[^\"\\\\])*)\"")]
+    private static partial Regex LibraryDirectory();
 
     public ToolResult Compile(CompileRequest request)
     {

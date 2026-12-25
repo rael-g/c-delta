@@ -9,11 +9,15 @@ namespace CDelta.Frontend.C;
 public static unsafe class CHeaderReader
 {
     private const string SyntheticName = "cdelta_imports.h";
+    private const string NoBuiltinSearch = "-nobuiltininc";
+    private const string AfterEveryDirectory = "-idirafter";
     private const string MacroPrefix = "__cdelta_macro_";
     private const string AddressPrefix = "__cdelta_address_";
     private const string MicrosoftBitFields = "-mms-bitfields";
     private static readonly HashSet<string> _microsoftBitFieldTargets = ["x86_64-windows-gnu", "x86_64-windows-msvc"];
     private const string UnsupportedAttribute = "cdelta.Unsupported";
+
+    public static string BuiltinHeaders { get; } = Path.Combine(AppContext.BaseDirectory, "lib", "clang", "include");
 
     public static CImportResult Read(string moduleName, IReadOnlyList<ImportRequest> imports, ReadOptions options, DiagnosticBag diagnostics)
     {
@@ -132,7 +136,8 @@ public static unsafe class CHeaderReader
             arguments.Add(MicrosoftBitFields);
         }
 
-        foreach (string directory in options.SystemIncludeDirs)
+        arguments.Add(NoBuiltinSearch);
+        foreach (string directory in options.SystemIncludeDirs.Prepend(BuiltinHeaders))
         {
             arguments.Add("-isystem");
             arguments.Add(directory);
@@ -141,6 +146,12 @@ public static unsafe class CHeaderReader
         foreach (string directory in options.IncludeDirs.Concat(imports.SelectMany(i => i.IncludeDirs)).Distinct())
         {
             arguments.Add("-I");
+            arguments.Add(directory);
+        }
+
+        foreach (string directory in options.BuiltinIncludeDirs ?? [])
+        {
+            arguments.Add(AfterEveryDirectory);
             arguments.Add(directory);
         }
 
