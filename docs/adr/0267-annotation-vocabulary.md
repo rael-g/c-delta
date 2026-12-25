@@ -16,6 +16,8 @@ Amended by [352. Pointers of returns, outputs and sequences of tables](0352-poin
 
 Amended by [353. What C hands to a callback or an implemented slot](0353-what-c-hands-to-a-callback-or-an-implemented-slot.md)
 
+Amended by [354. Owners of several tables and borrowed handles](0354-owners-of-several-tables-and-borrowed-handles.md)
+
 ## Context
 
 Projections of zlib, sqlite, Vulkan and KernelEngine written by hand in CΔ, without kabic's output,

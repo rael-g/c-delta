@@ -288,3 +288,4 @@
 * [351. A callback context that ends at its last callback](0351-a-callback-context-that-ends-at-its-last-callback.md)
 * [352. Pointers of returns, outputs and sequences of tables](0352-pointers-of-returns-outputs-and-sequences-of-tables.md)
 * [353. What C hands to a callback or an implemented slot](0353-what-c-hands-to-a-callback-or-an-implemented-slot.md)
+* [354. Owners of several tables and borrowed handles](0354-owners-of-several-tables-and-borrowed-handles.md)

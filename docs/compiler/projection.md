@@ -17,8 +17,9 @@ column says "as CΔ" is the CΔ form with the names and types of that language.
 
 | Analysis | Result |
 |---|---|
-| owners | every struct or opaque type a pointer to which is `ann.owned` somewhere (a return, an `ann.out` parameter, a field), with its `release` function; and every struct with `ann.owner` |
-| receivers | for each function, the owner that its first parameter pointing to an owner points to, wherever that parameter stands, unless the options make it `free` |
+| owners | every struct or opaque type a pointer to which is `ann.owned` somewhere (a return, an `ann.out` parameter, a field), with its `release` function, one owner per release (D354); and every struct with `ann.owner` |
+| handles | every opaque type that is not `ann.owned` anywhere, a pointer to which is `ann.borrowed` somewhere (a return, an `ann.out` parameter, a field, a parameter of a callback) (D354) |
+| receivers | for each function, the owner or handle that its first parameter pointing to one points to, wherever that parameter stands, unless the options make it `free` |
 | shape | for each function: `status` when it has `ann.status`, directly or through its return's enum; the `ann.out` parameters it answers through; its sequences, texts, callbacks and enumerations |
 | status types | for each `ann.status`, the members that are successes and those that are errors |
 | names | the projected name of every declaration, member, parameter and field, from the options |
@@ -26,7 +27,7 @@ column says "as CΔ" is the CΔ form with the names and types of that language.
 | shim | the declarations a projection for another language reaches only through a C function: `static inline` functions, `static const` arrays (D299) and object-like macros that evaluate to a constant address ([Shim](#shim)) |
 
 A declaration is refused, and its raw import stays, when its projected signature would expose a raw
-pointer other than an owner's `Handle`, when it uses a form this document does not define yet
+pointer other than the `Handle` of an owner or a handle, when it uses a form this document does not define yet
 (`ann.kept`, `ann.context` with a scope other than `call`, a variadic function), or
 when the options `skip` it or a type its projection names. A refusal is not a diagnostic: it is a
 line of the surface, so a package sees it as a diff. Its reason is one of `variadic`, `skip`,
@@ -66,11 +67,12 @@ lines; in C# the text is escaped as XML and held in `<summary>`.
 | enum | an enum with the same underlying type; a member drops the prefixes, then the words that repeat the enum's C name at its start (`VK_FORMAT_R8_UNORM` of `VkFormat` is `R8Unorm`) | as CΔ | a non-exhaustive `enum(c_int)`, or of the Zig integer of another underlying type, ending in `_`, so a value no member names is still a value of the enum; members by the same rule (`r8_unorm`) |
 | enum with `ann.flags` | the same, with `[Flags]` | as CΔ | `packed struct(uN)`, `N` the bits of the underlying type: a `bool` field per member of one bit, at that bit, and a padding field `_` of the bits no member names, zero by default; a member of no bit or of several bits is a `pub const` of the struct |
 | owner | `public struct <Name> : IDisposable { public <raw>* Handle; public void Dispose(); }`, so `using` ends it; `Dispose` calls `release` with `Handle`, and `default` for its other parameters, when it is not null and sets it to null; when `release` has a status, the struct also has `Close()`, which returns its `Result`, and `Dispose` discards it; `release` itself is not projected as a method | the same struct; `Close()` throws as [Status](#status) says and returns nothing | `extern struct { handle: *raw.<Raw> }` with `deinit(self: *<Name>)`, which calls `release` with `handle`, and the zero value for its other parameters, then sets `self.*` to `undefined`; when `release` has a status, also `close(self: *<Name>)`, which returns its `<Name>Error!void` as [Status](#status) says, and `deinit` discards it |
+| handle | `public struct <Name> { public <raw>* Handle; }`, as an owner without `Dispose`, so an implementation makes one from the pointer it holds, valid for the scope its `ann.borrowed` names, which the projection does not check (D354) | as CΔ | `extern struct { handle: *raw.<Raw> }`, with no `deinit` |
 | struct with `ann.owner(value, release)` | the raw struct is used, and the projection adds an extension `Dispose()` that calls the function in `release` with `value` | as CΔ | the raw struct is used, and the projection adds `deinit(value: *raw.<Raw>)` to the file, which calls the function in `release` with `value` |
 | other struct | `public struct <Name>` of the same layout ([Structs](#structs)), or the CΔ type its `type` option names, read and written in place since the two share their layout | as CΔ, or the C# type the `type` option names | `extern struct` of the same layout ([Structs](#structs)), or the Zig type the `type` option names |
 | union | the raw declaration is used as it is, or the CΔ type its `type` option names | as CΔ, with the C# type | as CΔ, with the Zig type |
 
-An owner struct is the only place a raw pointer is public, as `Handle` in CΔ and C# and `handle` in
+An owner or handle struct is the only place a raw pointer is public, as `Handle` in CΔ and C# and `handle` in
 Zig, so code can still reach the raw import with it.
 
 ### Structs
@@ -245,7 +247,10 @@ A slot whose return or `ann.out` parameter is `ann.owned(release)` with `release
 same table gives an owner that also holds the table value it came from, a public field `Source` of
 the table's projected type beside `Handle`, and its `Dispose`, `Close` or `deinit` calls that slot
 of `Source` with `Handle`. The slot `release` is a method of the interface that takes the owner,
-so an implementation ends what it gave, and a caller ends it by disposing it (D352).
+so an implementation ends what it gave, and a caller ends it by disposing it (D352). A struct that
+more than one release ends has one owner per release: the owner of a release slot is named
+`<Table><Name>`, after the table's projected name and the struct's, and the owner of a release
+function keeps `<Name>`; a struct with one release keeps `<Name>` (D354).
 
 A slot parameter, output or return with `ann.typed` is over `byte` in every language, since a C
 table cannot dispatch a generic method: `ref byte` or `out byte*` in CΔ and C#, `*u8` in Zig, which
