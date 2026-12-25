@@ -219,7 +219,6 @@ internal sealed partial class ZigEmitter
     }
 
     private string ErrorName(StatusType status, string cName) =>
-        _analysis.Options.Names.TryGetValue(cName, out string? name)
-            ? name
-            : ZigNames.Bare(NameRules.Name(cName, _analysis.Options.Prefixes, CaseStyle.Pascal, status.FromEnum ? status.Key : null));
+        _analysis.Chosen(cName, NameKind.Types)
+            ?? ZigNames.Bare(NameRules.Name(cName, _analysis.Options.Prefixes, CaseStyle.Pascal, status.FromEnum ? status.Key : null));
 }

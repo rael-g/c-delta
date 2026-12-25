@@ -93,6 +93,7 @@ internal static class LanguageProjection
         ProjectionOptions options = ProjectionOptionsParser.ParseForLanguage(shared, own, read.Module, constants, declaration.Only, diagnostics, language == Zig);
         if (language == Zig)
         {
+            options.RestylesNames = true;
             options.Styles[(int)NameKind.Types] = CaseStyle.Pascal;
             options.Styles[(int)NameKind.Functions] = CaseStyle.Camel;
             options.Styles[(int)NameKind.Members] = CaseStyle.Snake;

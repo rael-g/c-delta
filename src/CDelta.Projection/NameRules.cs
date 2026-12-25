@@ -75,6 +75,12 @@ public static class NameRules
         return text.ToString();
     }
 
+    public static string Restyle(string name, CaseStyle style)
+    {
+        List<string> words = Words(name);
+        return words.Count == 0 ? name : Join(words, style, name);
+    }
+
     public static string Escape(string name) => _keywords.Contains(name) ? "@" + name : name;
 
     public static string Name(string cName, IReadOnlyList<string> prefixes, CaseStyle style, string? enumName = null)
