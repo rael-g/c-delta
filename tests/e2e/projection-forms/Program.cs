@@ -236,6 +236,11 @@ static unsafe class Program
             failed = Kept();
         }
 
+        if (failed == 0)
+        {
+            failed = Failed();
+        }
+
         return failed == 0 ? Success : failed;
     }
 
@@ -381,6 +386,70 @@ static unsafe class Program
         KeeperKeepFn listener = bytes => total[0] += bytes[0];
         keeper.Keep(listener, 1, out KeptCallback kept);
         return (new WeakReference(listener), kept, total);
+    }
+
+    static int Failed()
+    {
+        bool ok = Api.Ask((out bool runs, out int total, out Mood mood, out Pair pair) =>
+        {
+            Fill(out runs, out total, out mood, out pair);
+            return Status.Bad;
+        }) == -1;
+        ok &= Api.Left(-1) == 1;
+        ok &= Thrown(() => Api.Ask((out bool runs, out int total, out Mood mood, out Pair pair) => throw new InvalidOperationException("early")));
+        ok &= Api.Left(-1) == 1;
+        ok &= Thrown(() => Api.Ask((out bool runs, out int total, out Mood mood, out Pair pair) =>
+        {
+            Fill(out runs, out total, out mood, out pair);
+            throw new InvalidOperationException("late");
+        }));
+        ok &= Api.Left(-1) == 1;
+        Api.Watch(2, (out bool runs, out int total, out Mood mood, out Pair pair) => throw new InvalidOperationException("kept"));
+        ok &= Thrown(() => Api.Poke(2));
+        ok &= Api.Left(-1) == 1;
+        Api.Unwatch(2);
+        IHost host = Api.HostNew();
+        ok &= Thrown(() => host.Query((out bool runs, out int total, out Mood mood, out Pair pair) => throw new InvalidOperationException("slot")));
+        ok &= Api.Left(-1) == 1;
+        ok &= Api.Mint((out Key minted) =>
+        {
+            minted = Api.KeyMain();
+            return Status.Bad;
+        }) == -1;
+        ok &= Api.Left(-1) == 1;
+        ok &= Thrown(() => Api.Mint((out Key minted) => throw new InvalidOperationException("mint")));
+        ok &= Api.Left(-1) == 1;
+        ok &= Thrown(() => Api.Maybe((out int value) => throw new InvalidOperationException("early")));
+        ok &= Api.Left(0) == 1;
+        ok &= Thrown(() => Api.Maybe((out int value) =>
+        {
+            value = 8;
+            throw new InvalidOperationException("late");
+        }));
+        ok &= Api.Left(0) == 1;
+        return ok ? 0 : 140;
+    }
+
+    static void Fill(out bool runs, out int total, out Mood mood, out Pair pair)
+    {
+        runs = true;
+        total = 2;
+        mood = Mood.Wild;
+        pair = new Pair { Left = 1, Right = 3 };
+    }
+
+    static bool Thrown(Action call)
+    {
+        try
+        {
+            call();
+        }
+        catch (InvalidOperationException)
+        {
+            return true;
+        }
+
+        return false;
     }
 
     static int Fields()

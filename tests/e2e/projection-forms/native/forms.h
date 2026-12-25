@@ -24,6 +24,7 @@ int32_t fm_fill_floats(fm_cb_floats fn, void *user);
 void fm_give_pairs(fm_cb_pairs fn, void *user);
 int32_t fm_ask(fm_cb_out fn, void *user);
 int32_t fm_maybe(fm_cb_maybe fn, void *user);
+int32_t fm_left(int32_t expected);
 int32_t fm_typed(fm_cb_typed fn, void *user);
 int32_t fm_pair_sum(const fm_pair *pair);
 

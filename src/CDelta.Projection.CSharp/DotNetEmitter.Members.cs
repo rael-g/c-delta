@@ -17,7 +17,8 @@ internal sealed partial class DotNetEmitter
         List<string> Parameters,
         List<string> Prelude,
         List<string> Invoked,
-        List<string> After);
+        List<string> After,
+        List<string> Emptied);
 
     protected override string EmitCallback(FunctionShape shape, ParamShape item)
     {
@@ -88,6 +89,7 @@ internal sealed partial class DotNetEmitter
         var invoked = new List<string>();
         var prelude = new List<string>();
         var after = new List<string>();
+        var emptied = new List<string>();
         for (int i = 0; i < encoded.Length; i++)
         {
             TypeId type = SigParam.Decode(encoded[i]).Type;
@@ -136,6 +138,7 @@ internal sealed partial class DotNetEmitter
                     prelude.Add(outType + " " + local + " = default!;");
                     invoked.Add("out " + local);
                     after.AddRange(CallbackStore(type, role, argument, local));
+                    emptied.AddRange(CallbackEmptied(role, argument));
                     break;
                 case CallbackParamRole.Handle:
                     visible.Add(OwnerName(role.Owner) + (role.Optional ? "?" : string.Empty) + " " + argument);
@@ -159,7 +162,7 @@ internal sealed partial class DotNetEmitter
         }
 
         return new TrampolineShape(
-            returned, returnType, visible, trampolineParameters, prelude, invoked, after);
+            returned, returnType, visible, trampolineParameters, prelude, invoked, after, emptied);
     }
 
     private void EmitTrampoline(
@@ -184,6 +187,11 @@ internal sealed partial class DotNetEmitter
         if (trampoline.After.Count > 0)
         {
             body.Add((voidReturn ? string.Empty : trampoline.ReturnType + " " + ResultLocal + " = ") + call + ";");
+            if (!voidReturn)
+            {
+                body.AddRange(FailedStatus(item, trampoline.Emptied, "return " + CallbackResult(returned, ResultLocal) + ";"));
+            }
+
             body.AddRange(trampoline.After);
             call = ResultLocal;
         }
@@ -206,7 +214,7 @@ internal sealed partial class DotNetEmitter
         else
         {
             body.Add("return " + CallbackResult(returned, call) + ";");
-            fallback = item.StatusError is { } error ? StatusReturn(rawReturn, error) : "return default;";
+            fallback = item.Status is { } status ? StatusReturn(rawReturn, status.FirstError) : "return default;";
         }
 
         var text = new StringBuilder();
@@ -219,7 +227,8 @@ internal sealed partial class DotNetEmitter
             text.Append(indent + Indent).Append(prologue).Append('\n');
         }
 
-        AppendGuarded(text, indent + Indent, [.. target, .. trampoline.Prelude, .. body], fallback, release);
+        List<string> failed = fallback.Length > 0 ? [.. trampoline.Emptied, fallback] : trampoline.Emptied;
+        AppendGuarded(text, indent + Indent, [.. target, .. trampoline.Prelude, .. body], failed, release);
         text.Append(indent).Append('}');
         _apiMembers.Add((shape.Key, text.ToString(), string.Empty));
     }
@@ -238,7 +247,7 @@ internal sealed partial class DotNetEmitter
         StringBuilder text,
         string indent,
         IEnumerable<string> body,
-        string fallback,
+        IReadOnlyList<string> failed,
         IReadOnlyList<string> release)
     {
         text.Append(indent).Append("try\n").Append(indent).Append("{\n");
@@ -249,9 +258,9 @@ internal sealed partial class DotNetEmitter
 
         text.Append(indent).Append("}\n").Append(indent).Append("catch (Exception exception)\n").Append(indent).Append("{\n");
         text.Append(indent).Append(Indent).Append(CallsName).Append(".Caught(exception);\n");
-        if (fallback.Length > 0)
+        foreach (string line in failed)
         {
-            text.Append(indent).Append(Indent).Append(fallback).Append('\n');
+            text.Append(indent).Append(Indent).Append(line).Append('\n');
         }
 
         text.Append(indent).Append("}\n");
