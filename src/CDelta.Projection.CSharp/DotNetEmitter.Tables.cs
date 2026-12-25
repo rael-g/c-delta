@@ -474,6 +474,17 @@ internal sealed partial class DotNetEmitter
                     before.Add("*" + name + " = default;");
                     after.Add(CountStore(item, name));
                     break;
+                case ParamRole.TableSequence:
+                    TableShape element = Analysis.Tables[item.Table];
+                    string values = ResultLocal + item.Index.ToString(CultureInfo.InvariantCulture);
+                    before.Add(element.InterfaceName + "[] " + values + " = new " + element.InterfaceName + "[checked((int)" + Identifier(shape.Params[item.Count].Name) + ")];");
+                    before.Add("for (int cdIndex = 0; cdIndex < " + values + ".Length; cdIndex++)");
+                    before.Add("{");
+                    before.Add(Indent + values + "[cdIndex] = " + element.BridgeName + ".FromRaw(" + name + "[cdIndex]);");
+                    before.Add("}");
+                    before.Add(string.Empty);
+                    arguments.Add(values);
+                    break;
                 case ParamRole.Plain:
                     arguments.Add(RawToVisible(item, name));
                     break;

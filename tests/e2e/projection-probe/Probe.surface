@@ -26,6 +26,8 @@ class Api
   Each(int count, Visit visit) -> int
   Fill(Span<byte> data) -> Span<byte>
   ForEach(int count, IBody body, IDone done) -> void
+  GalleryDrive(IGallery gallery) -> int
+  GalleryNative() -> IGallery
   Greeting() -> string
   HolderMake(out Holder made) -> void
   HubNew() -> Hub
@@ -88,6 +90,7 @@ class Api
   VaultName(out string name) -> void
   VaultNative() -> IVault
   VaultRow(uint count) -> Span<Vec>
+  VaultSum(ReadOnlySpan<IVault> vaults) -> int
   VaultTitle(int id) -> Result<string?, StatusError>
   VaultTotal(IVault vault) -> int
   VaultWeigh(IVault vault) -> int
@@ -127,6 +130,8 @@ interface IDepot
   Label(out string label) -> void
 interface IDone
   Invoke(JobState arg0) -> void
+interface IGallery
+  Sum(ReadOnlySpan<IVault> vaults) -> int
 interface IHook
   Invoke(int arg0) -> void
 interface ILender

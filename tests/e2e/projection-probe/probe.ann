@@ -119,3 +119,6 @@ pr_vault_borrow.data ann.out ann.typed
 pr_lender ann.table(self: self)
 pr_lender.lend.data ann.out ann.typed
 pr_lender.borrow.data ann.out ann.typed
+pr_vault_sum.vaults ann.sequence(count: count)
+pr_gallery ann.table(self: self)
+pr_gallery.sum.vaults ann.sequence(count: count)

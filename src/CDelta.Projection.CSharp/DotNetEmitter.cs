@@ -10,6 +10,7 @@ internal sealed partial class DotNetEmitter(ProjectionAnalysis analysis, Project
     private const string TextName = "CdText";
     private const string TableValuesName = "CdTableValues";
     private const string TextsName = "CdTexts";
+    private const string PointerListName = "CdPointers";
     private const string HandleTypeName = "CdHandle";
     private const string StackSuffix = "Stack";
     private const string PointersSuffix = "Pointers";
@@ -470,6 +471,54 @@ internal sealed partial class DotNetEmitter(ProjectionAnalysis analysis, Project
         fixes.Add("fixed (byte* " + local + PinSuffix + " = " + variable + ")");
         args.Add("(" + Raw(item.Type) + ")" + local + PinSuffix);
     }
+
+    protected override void TableSequenceParameter(ParamShape item, string local, List<string> visible, List<string> pre, List<string> args, List<string> fixes)
+    {
+        EmitPointerList();
+        TableShape element = Analysis.Tables[item.Table];
+        string list = local + "List";
+        visible.Add("ReadOnlySpan<" + element.InterfaceName + "> " + local);
+        pre.Add("Span<nint> " + local + StackSuffix + " = stackalloc nint[" + TextStackPointers + "];");
+        pre.Add("using " + PointerListName + " " + list + " = new(" + local + ".Length, " + local + StackSuffix + ");");
+        pre.Add("for (int cdIndex = 0; cdIndex < " + local + ".Length; cdIndex++)");
+        pre.Add("{");
+        pre.Add(Indent + list + ".Slots[cdIndex] = (nint)" + element.BridgeName + ".RawSelf(" + local + "[cdIndex]);");
+        pre.Add("}");
+        pre.Add(string.Empty);
+        fixes.Add("fixed (nint* " + local + PinSuffix + " = " + list + ".Slots)");
+        args.Add("(" + Raw(item.Type) + ")" + local + PinSuffix);
+    }
+
+    private void EmitPointerList() => Helper(PointerListName, """
+        internal ref struct CdPointers
+        {
+            private nint[]? rented;
+
+            public CdPointers(int length, Span<nint> stack)
+            {
+                rented = null;
+                if (length > stack.Length)
+                {
+                    rented = ArrayPool<nint>.Shared.Rent(length);
+                    stack = rented;
+                }
+
+                Slots = stack.Slice(0, length);
+            }
+
+            public Span<nint> Slots { get; }
+
+            public void Dispose()
+            {
+                if (rented != null)
+                {
+                    ArrayPool<nint>.Shared.Return(rented);
+                    rented = null;
+                }
+            }
+        }
+
+    """);
 
     protected override void CallbackParameter(FunctionShape shape, ParamShape item, string local, List<string> visible, List<string> pre, List<string> args, List<string> fixes)
     {

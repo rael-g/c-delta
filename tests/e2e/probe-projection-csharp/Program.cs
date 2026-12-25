@@ -75,6 +75,20 @@ sealed class Till : LenderBase
     public override unsafe void Borrow<T>(int id, out T* data) => Lend(out data);
 }
 
+sealed class Wall : GalleryBase
+{
+    public override int Sum(ReadOnlySpan<IVault> vaults)
+    {
+        int total = 0;
+        foreach (IVault vault in vaults)
+        {
+            total += (int)vault.First().X;
+        }
+
+        return total + vaults.Length;
+    }
+}
+
 sealed class Foreign : IShape
 {
     public int Area() => 0;
@@ -473,6 +487,16 @@ static unsafe class Program
         if (Api.LenderRead(till) != 200)
         {
             return 67;
+        }
+
+        IVault[] several = [native, native, native];
+        IVault[] many = new IVault[40];
+        Array.Fill(many, native);
+        IGallery gallery = Api.GalleryNative();
+        using Wall wall = new Wall();
+        if (Api.VaultSum(several) != 3 || Api.VaultSum(many) != 40 || Api.VaultSum(default) != 0 || gallery.Sum(many) != 40 || Api.GalleryDrive(gallery) != 200 || Api.GalleryDrive(wall) != 400)
+        {
+            return 68;
         }
 
         ReadOnlySpan<int> listed = Api.VaultMarks();

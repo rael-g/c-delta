@@ -127,6 +127,16 @@ public sealed class ProjectionWriterTests
     }
 
     [Fact]
+    public void ASequenceOfTablesIsPassedAsItIs()
+    {
+        (ProjectionOutput output, _) = Generate(Fixtures.Pointers);
+        Assert.Contains("public static int Sum(ReadOnlySpan<ISign> signs)", output.Source);
+        Assert.Contains("public static void Reorder(Span<ISign> signs)", output.Source);
+        Assert.Contains("(Imports.C.pt_sign**)Unsafe.AsPointer(in signs.GetPinnableReference())", output.Source);
+        Assert.Contains("cdThis.Hang(new ReadOnlySpan<ISign>((void*)signs, checked((int)count)));", output.Source);
+    }
+
+    [Fact]
     public void ATableBecomesAnInterfaceMarkedWithItsFormAndBridge()
     {
         (ProjectionOutput output, _) = Generate(Fixtures.Tables);

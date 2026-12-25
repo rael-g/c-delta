@@ -24,4 +24,5 @@ public enum ParamRole
     TypedTable,
     OptionalRef,
     ReturnCount,
+    TableSequence,
 }

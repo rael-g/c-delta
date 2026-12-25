@@ -130,7 +130,7 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
         }
 
         text.Append("using CDelta;\nusing Std;\nusing System;\n");
-        if (Analysis.Tables.Count > 0 || Analysis.ContextTables.Count > 0 || Analysis.StructMethods.Count > 0 || Analysis.Structs.Count > 0 || Analysis.Functions.Any(shape => shape.IsProjected && (shape.IsTyped || shape.IsTypedTable || shape.Return is ReturnRole.Ref || shape.Params.Exists(item => item.Role == ParamRole.OptionalRef))) || _helpers.Any(h => h.StartsWith(DelegatePrefix, StringComparison.Ordinal) || h.StartsWith(HeldPrefix, StringComparison.Ordinal)))
+        if (Analysis.Tables.Count > 0 || Analysis.ContextTables.Count > 0 || Analysis.StructMethods.Count > 0 || Analysis.Structs.Count > 0 || Analysis.Functions.Any(shape => shape.IsProjected && (shape.IsTyped || shape.IsTypedTable || shape.Return is ReturnRole.Ref || shape.Params.Exists(item => item.Role is ParamRole.OptionalRef or ParamRole.TableSequence))) || _helpers.Any(h => h.StartsWith(DelegatePrefix, StringComparison.Ordinal) || h.StartsWith(HeldPrefix, StringComparison.Ordinal)))
         {
             text.Append("using System.Runtime.CompilerServices;\n");
         }
@@ -719,6 +719,9 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
                 case ParamRole.Text or ParamRole.TextSequence or ParamRole.TextArray:
                     TextParameter(item, local, visible, pre, args, fixes);
                     break;
+                case ParamRole.TableSequence:
+                    TableSequenceParameter(item, local, visible, pre, args, fixes);
+                    break;
                 case ParamRole.Sequence:
                     string element = ElementOf(item.Type);
                     bool readOnly = item.ConstPointee;
@@ -941,6 +944,15 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
     protected virtual string TypedTablePointer(string expression) => "(void*)Unsafe.BitCast<" + TypeParameter + ", nint>(" + expression + ")";
 
     protected virtual string TypedTableValue(string pointer) => "Unsafe.BitCast<nint, " + TypeParameter + ">((nint)" + pointer + ")";
+
+    protected string SequenceType(ParamShape item) =>
+        (item.ConstPointee ? "ReadOnlySpan<" : "Span<") + Analysis.Tables[item.Table].InterfaceName + ">";
+
+    protected virtual void TableSequenceParameter(ParamShape item, string local, List<string> visible, List<string> pre, List<string> args, List<string> fixes)
+    {
+        visible.Add(SequenceType(item) + " " + local);
+        args.Add("(" + Raw(item.Type) + ")Unsafe.AsPointer(in " + local + ".GetPinnableReference())");
+    }
 
     protected virtual void TextParameter(ParamShape item, string local, List<string> visible, List<string> pre, List<string> args, List<string> fixes)
     {
@@ -1303,7 +1315,7 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
         string local = Local(shape, item);
         foreach (ParamShape sequence in shape.Params)
         {
-            if (sequence.Role is ParamRole.Sequence or ParamRole.TextSequence or ParamRole.TextArray && sequence.Index != shape.EnumerateItems && (sequence.Count == item.Index || sequence.Written == item.Index))
+            if (sequence.Role is ParamRole.Sequence or ParamRole.TableSequence or ParamRole.TextSequence or ParamRole.TextArray && sequence.Index != shape.EnumerateItems && (sequence.Count == item.Index || sequence.Written == item.Index))
             {
                 string countType = _module.Types[item.Type.Index].Kind == TypeKind.Ptr ? Raw(PointeeOf(item.Type)) : Raw(item.Type);
                 string source = Local(shape, sequence) + (sequence.Role == ParamRole.TextSequence ? "Bytes" : string.Empty) + ".Length";

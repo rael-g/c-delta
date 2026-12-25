@@ -83,6 +83,11 @@ namespace Pointers
             return Api.ToStatusError(status);
         }
 
+        public static void Reorder(Span<ISign> signs)
+        {
+            Imports.C.pt_reorder((Imports.C.pt_sign**)Unsafe.AsPointer(in signs.GetPinnableReference()), checked((uint)signs.Length));
+        }
+
         public static IShelf ShelfOpen()
         {
             Imports.C.pt_shelf* raw = Imports.C.pt_shelf_open();
@@ -95,10 +100,22 @@ namespace Pointers
             return SignBridge.FromRaw(raw);
         }
 
+        public static int Sum(ReadOnlySpan<ISign> signs)
+        {
+            int raw = Imports.C.pt_sum((Imports.C.pt_sign**)Unsafe.AsPointer(in signs.GetPinnableReference()), checked((uint)signs.Length));
+            return raw;
+        }
+
         public static ref readonly Vec Unit()
         {
             Imports.C.pt_vec* raw = Imports.C.pt_unit();
             return ref Unsafe.AsRef<Vec>((void*)raw);
+        }
+
+        public static IWall WallOpen()
+        {
+            Imports.C.pt_wall* raw = Imports.C.pt_wall_open();
+            return WallBridge.FromRaw(raw);
         }
 
         public static int Weigh(Vec? vec = default)
@@ -163,6 +180,12 @@ namespace Pointers
     public interface ISign
     {
         void Label(out string text);
+    }
+
+    [CTable(typeof(Imports.C.pt_wall), CTableForm.Self, typeof(WallBridge))]
+    public interface IWall
+    {
+        void Hang(ReadOnlySpan<ISign> signs);
     }
 
     public static unsafe class ShelfBridge
@@ -334,5 +357,46 @@ namespace Pointers
     {
         public float X;
         public float Y;
+    }
+
+    public static unsafe class WallBridge
+    {
+        public static IWall FromRaw(void* self)
+        {
+            return Unsafe.BitCast<nint, IWall>((nint)self);
+        }
+
+        public static void* RawSelf(IWall value)
+        {
+            return (void*)Unsafe.BitCast<IWall, nint>(value);
+        }
+
+        public static Imports.C.pt_wall* RawTable(IWall value)
+        {
+            return (Imports.C.pt_wall*)RawSelf(value);
+        }
+
+        public static void Hang(IWall cdSelf, ReadOnlySpan<ISign> signs)
+        {
+            Imports.C.pt_wall* cdTable = RawTable(cdSelf);
+            cdTable->hang((Imports.C.pt_wall*)cdTable, (Imports.C.pt_sign**)Unsafe.AsPointer(in signs.GetPinnableReference()), checked((int)signs.Length));
+        }
+
+        public static IWall Of<T>(ref T cdValue, ulong cdImplemented) where T : struct, IWall
+        {
+            Imports.C.pt_wall* cdTable = (Imports.C.pt_wall*)Unsafe.AsPointer(ref cdValue);
+            *cdTable = default;
+            cdTable->hang = &WallSlots<T>.hang;
+            return FromRaw(cdTable);
+        }
+    }
+
+    public static unsafe class WallSlots<T> where T : struct, IWall
+    {
+        internal static void hang(Imports.C.pt_wall* self, Imports.C.pt_sign** signs, int count)
+        {
+            ref T cdThis = ref Unsafe.AsRef<T>(self);
+            cdThis.Hang(new ReadOnlySpan<ISign>((void*)signs, checked((int)count)));
+        }
     }
 }

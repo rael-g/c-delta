@@ -43,7 +43,7 @@ internal sealed partial class ZigEmitter
             lines.AddRange(Forward(table, slot, name, reserved).Select(line => line.Length == 0 ? line : Indent + line));
         }
 
-        if (table.Implementable && slots.Count == table.Slots.Count)
+        if (table.Implementable && slots.Count == table.Slots.Count && !slots.Exists(slot => slot.Shape.Params.Exists(item => item.Role == ParamRole.TableSequence)))
         {
             lines.Add(string.Empty);
             lines.AddRange(Implement(table, reserved).Select(line => line.Length == 0 ? line : Indent + line));

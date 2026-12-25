@@ -177,6 +177,13 @@ test "returned pointers to structs" {
     try expectEqual(102, probe.lenderRead(lender));
     var till = Till{ .table = probe.Lender.implement(Till).*, .cell = .{ .x = 2.0, .y = 0.0 } };
     try expectEqual(200, probe.lenderRead(.{ .ptr = &till, .vtable = &till.table }));
+    const several = [_]probe.Vault{ native, native, native };
+    var scratch: [4]*anyopaque = undefined;
+    const gallery = probe.galleryNative();
+    try expectEqual(3, probe.vaultSum(&several, &scratch));
+    try expectEqual(0, probe.vaultSum(&.{}, &.{}));
+    try expectEqual(3, gallery.sum(&several, &scratch));
+    try expectEqual(200, probe.galleryDrive(gallery));
     try expectEqualSlices(i32, &.{ 2, 3, 5 }, probe.vaultMarks());
     try expectEqual(0, probe.vaultBlob().len);
     try expectEqual(0, probe.vaultRow(0).len);

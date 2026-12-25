@@ -64,6 +64,16 @@ public sealed class PointerFormsTests
         Assert.True(analysis.Tables[analysis.TableOf("pt_shelf")].Implementable);
     }
 
+    [Fact]
+    public void ASequenceOfTablesIsASpanOfInterfaceValues()
+    {
+        ProjectionAnalysis analysis = Analyze();
+        FunctionShape sum = Shape(analysis, "pt_sum");
+        Assert.Equal(ParamRole.TableSequence, sum.Params[0].Role);
+        Assert.Equal(ParamRole.Count, sum.Params[1].Role);
+        Assert.True(analysis.Tables[analysis.TableOf("pt_wall")].Implementable);
+    }
+
     private static ProjectionAnalysis Analyze() => Fixtures.Pointers.Analyze(Fixtures.Pointers.Import());
 
     private static FunctionShape Shape(ProjectionAnalysis analysis, string key) => analysis.Functions.Single(f => f.Key == key);

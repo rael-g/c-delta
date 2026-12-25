@@ -8,6 +8,7 @@ internal sealed partial class ZigEmitter
 {
     private const string TypedName = "T";
     private const string HelperTypeName = "cd_type";
+    private const string ScratchName = "scratch";
     private string _typed = TypedName;
     private const string LocalPrefix = "cd_";
     private const string StopWhenZero = "zero";
@@ -239,6 +240,14 @@ internal sealed partial class ZigEmitter
                 draft.Arguments.Add("&" + length);
                 draft.ReturnLength = length;
                 break;
+            case ParamRole.TableSequence:
+                string scratch = Unique(ScratchName, scope);
+                Visible("[]const " + ZigNames.Of(_analysis.Tables[item.Table].Name));
+                draft.Parameters.Add((item.Index, 2, scratch + ": []*anyopaque"));
+                draft.Before.Add("std.debug.assert(" + scratch + ".len >= " + name + ".len);");
+                draft.Before.Add("for (" + name + ", " + scratch + "[0.." + name + ".len]) |" + LocalPrefix + "value, *" + LocalPrefix + "slot| " + LocalPrefix + "slot.* = " + LocalPrefix + "value." + PointerName + ";");
+                draft.Arguments.Add("@ptrCast(" + scratch + ".ptr)");
+                break;
             case ParamRole.Plain:
                 (string type, string argument) = Plain(item, name);
                 Visible(type);
@@ -329,7 +338,7 @@ internal sealed partial class ZigEmitter
     {
         foreach (ParamShape sequence in shape.Params)
         {
-            if (sequence.Role is not (ParamRole.Sequence or ParamRole.TextSequence or ParamRole.TextArray)
+            if (sequence.Role is not (ParamRole.Sequence or ParamRole.TableSequence or ParamRole.TextSequence or ParamRole.TextArray)
                 || sequence.Index == shape.EnumerateItems || (sequence.Count != item.Index && sequence.Written != item.Index))
             {
                 continue;

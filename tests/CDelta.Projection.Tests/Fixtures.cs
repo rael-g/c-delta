@@ -478,6 +478,10 @@ internal static class Fixtures
         pt_buffer.data ann.out ann.typed
         pt_pair.data ann.out ann.typed
         pt_pair.length ann.out
+        pt_sum.signs ann.sequence(count: count)
+        pt_reorder.signs ann.sequence(count: count)
+        pt_wall ann.table(self: self)
+        pt_wall.hang.signs ann.sequence(count: count)
         pt_name.text ann.out ann.text
         pt_read.text ann.out ann.text ann.optional
         pt_sign ann.table(self: self)

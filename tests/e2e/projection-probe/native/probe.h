@@ -303,6 +303,16 @@ struct pr_lender {
 
 pr_lender* pr_lender_native(void);
 int32_t pr_lender_read(pr_lender* lender);
+int32_t pr_vault_sum(pr_vault* const* vaults, uint32_t count);
+
+typedef struct pr_gallery pr_gallery;
+
+struct pr_gallery {
+    int32_t (*sum)(pr_gallery* self, pr_vault* const* vaults, uint32_t count);
+};
+
+pr_gallery* pr_gallery_native(void);
+int32_t pr_gallery_drive(pr_gallery* gallery);
 void pr_vault_name(const char** name);
 enum pr_status pr_vault_title(int32_t id, const char** title);
 

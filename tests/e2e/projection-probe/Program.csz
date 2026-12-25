@@ -157,6 +157,20 @@ unsafe struct Shelf : IVault
     public Span<Vec> Cells(int count) => new Span<Vec>(Data, count);
 }
 
+struct Wall : IGallery
+{
+    public int Sum(ReadOnlySpan<IVault> vaults)
+    {
+        int total = 0;
+        foreach (IVault vault in vaults)
+        {
+            total += (int)vault.First().X;
+        }
+
+        return total + vaults.Length;
+    }
+}
+
 static unsafe class Program
 {
     private const int Success = 42;
@@ -622,6 +636,14 @@ static unsafe class Program
         if (lent[1].X != 3.0f || borrowed.IsError || kept != lent || !Api.VaultBorrow<Vec>(-1, out Vec* refused).IsError)
         {
             return 66;
+        }
+
+        ReadOnlySpan<IVault> several = [native, native, native];
+        IGallery gallery = Api.GalleryNative();
+        Wall wall = default;
+        if (Api.VaultSum(several) != 3 || Api.VaultSum(default) != 0 || gallery.Sum(several) != 3 || Api.GalleryDrive(gallery) != 200 || Api.GalleryDrive(Interface<IGallery>.Of(ref wall)) != 400)
+        {
+            return 68;
         }
 
         ReadOnlySpan<int> listed = Api.VaultMarks();

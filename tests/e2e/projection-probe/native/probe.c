@@ -1036,3 +1036,29 @@ int32_t pr_lender_read(pr_lender* lender)
         return VAULT_ABSENT;
     return (int32_t)(((pr_vec*)lent)->x * VAULT_SCALE + ((pr_vec*)borrowed)->y);
 }
+
+int32_t pr_vault_sum(pr_vault* const* vaults, uint32_t count)
+{
+    int32_t total = 0;
+    for (uint32_t i = 0; i < count; i++)
+        total += (int32_t)vaults[i]->first(vaults[i])->x;
+    return total;
+}
+
+static int32_t gallery_sum(pr_gallery* self, pr_vault* const* vaults, uint32_t count)
+{
+    (void)self;
+    return pr_vault_sum(vaults, count);
+}
+
+pr_gallery* pr_gallery_native(void)
+{
+    static pr_gallery gallery = { gallery_sum };
+    return &gallery;
+}
+
+int32_t pr_gallery_drive(pr_gallery* gallery)
+{
+    pr_vault* vaults[] = { pr_vault_native(), pr_vault_native() };
+    return gallery->sum(gallery, vaults, 2) * VAULT_SCALE + gallery->sum(gallery, NULL, 0);
+}

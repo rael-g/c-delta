@@ -571,6 +571,9 @@ internal partial class ProjectionEmitter
                     string element = ElementOf(item.Type);
                     arguments.Add("new " + (item.ConstPointee ? "ReadOnlySpan<" : "Span<") + element + ">(" + ElementPointer(item.Type, name) + ", checked((int)" + Identifier(shape.Params[item.Count].Name) + "))");
                     break;
+                case ParamRole.TableSequence:
+                    arguments.Add("new " + SequenceType(item) + "((void*)" + name + ", checked((int)" + Identifier(shape.Params[item.Count].Name) + "))");
+                    break;
                 case ParamRole.Count when item.Index != shape.EnumerateCount:
                     break;
                 case ParamRole.ReturnCount:

@@ -1598,6 +1598,13 @@ public static class ProjectionAnalyzer
                     shape.Params[written] = writtenParam;
                 }
 
+                if (!set.Has("ann.text") && module.Types[type.A].Kind == TypeKind.Ptr && TableOfPointer(new TypeId(type.A)) is var element and >= 0 && analysis.Tables[element].Form is TableForm.Self or TableForm.Object)
+                {
+                    item.Role = ParamRole.TableSequence;
+                    item.Table = element;
+                    return written >= 0 || module.Types[function.Types[count].Index].Kind == TypeKind.Ptr ? ReasonSequence : null;
+                }
+
                 return textArray ? TextArrayRefusal(new TypeId(type.A)) : ElementRefusal(new TypeId(type.A), item.Role == ParamRole.TextSequence, true);
             }
 

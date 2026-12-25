@@ -30,3 +30,10 @@ struct pt_sign {
     void (*label)(pt_sign* self, const char** text);
 };
 pt_sign* pt_sign_open(void);
+int pt_sum(pt_sign* const* signs, unsigned int count);
+void pt_reorder(pt_sign** signs, unsigned int count);
+typedef struct pt_wall pt_wall;
+struct pt_wall {
+    void (*hang)(pt_wall* self, pt_sign* const* signs, int count);
+};
+pt_wall* pt_wall_open(void);
