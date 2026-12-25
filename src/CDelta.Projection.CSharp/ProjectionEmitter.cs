@@ -128,7 +128,7 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
         }
 
         text.Append("using CDelta;\nusing Std;\nusing System;\n");
-        if (Analysis.Tables.Count > 0 || Analysis.ContextTables.Count > 0 || Analysis.StructMethods.Count > 0 || Analysis.Structs.Count > 0 || Analysis.Functions.Any(shape => shape.IsProjected && (shape.IsTyped || shape.IsTypedTable || shape.Return == ReturnRole.Ref || shape.Params.Exists(item => item.Role == ParamRole.OptionalRef))) || _helpers.Any(h => h.StartsWith(DelegatePrefix, StringComparison.Ordinal) || h.StartsWith(HeldPrefix, StringComparison.Ordinal)))
+        if (Analysis.Tables.Count > 0 || Analysis.ContextTables.Count > 0 || Analysis.StructMethods.Count > 0 || Analysis.Structs.Count > 0 || Analysis.Functions.Any(shape => shape.IsProjected && (shape.IsTyped || shape.IsTypedTable || shape.Return is ReturnRole.Ref || shape.Params.Exists(item => item.Role == ParamRole.OptionalRef))) || _helpers.Any(h => h.StartsWith(DelegatePrefix, StringComparison.Ordinal) || h.StartsWith(HeldPrefix, StringComparison.Ordinal)))
         {
             text.Append("using System.Runtime.CompilerServices;\n");
         }
@@ -707,6 +707,10 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
                 case ParamRole.Written:
                     SequenceCounter(shape, item, pre, args);
                     break;
+                case ParamRole.ReturnCount:
+                    pre.Add(Raw(PointeeOf(item.Type)) + " " + local + "Raw = default;");
+                    args.Add("&" + local + "Raw");
+                    break;
                 case ParamRole.Plain:
                     PlainParam(shape, item, local, visible, args);
                     break;
@@ -1171,9 +1175,23 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
                 return "ref " + (shape.ReturnConst ? "readonly " : string.Empty) + Mapped(PointeeOf(shape.RawReturn));
             case ReturnRole.TypedTable:
                 return TypeParameter;
+            case ReturnRole.Sequence:
+                return ViewType(shape);
             default:
                 return IsMappedValue(shape.RawReturn) ? Mapped(shape.RawReturn) : Projected(shape.RawReturn);
         }
+    }
+
+    protected string ViewType(FunctionShape shape) =>
+        (shape.ReturnConst ? "ReadOnlySpan<" : "Span<") + ElementOf(shape.RawReturn) + ">";
+
+    private string ViewLength(FunctionShape shape)
+    {
+        ParamShape count = shape.Params[shape.ReturnCount];
+        bool output = count.Role == ParamRole.ReturnCount;
+        string type = Raw(output ? PointeeOf(count.Type) : count.Type);
+        string value = Local(shape, count) + (output ? "Raw" : string.Empty);
+        return "checked((int)" + value + (type is "CLong" or "CULong" ? ".Value" : string.Empty) + ")";
     }
 
     protected bool IsMappedValue(TypeId type) => Mapped(type) != Raw(type);
@@ -1224,6 +1242,9 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
                 break;
             case ReturnRole.Ref:
                 body.Add("return ref Unsafe.AsRef<" + Mapped(PointeeOf(shape.RawReturn)) + ">((void*)" + RawLocal + ");");
+                break;
+            case ReturnRole.Sequence:
+                body.Add("return " + RawLocal + " == null ? default : new " + ViewType(shape) + "((" + ElementOf(shape.RawReturn) + "*)" + RawLocal + ", " + ViewLength(shape) + ");");
                 break;
             default:
                 TypeNode node = _module.Types[shape.RawReturn.Index];
@@ -1463,6 +1484,9 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
         "CULong" => "new CULong(checked((nuint)" + expression + "))",
         _ => "checked((" + type + ")" + expression + ")",
     };
+
+    protected string CountStore(ParamShape item, string name) =>
+        "*" + name + " = " + ToCount(Raw(PointeeOf(item.Type)), ResultLocal + ".Length") + ";";
 
     protected static string FromCount(string type, string expression) => type is "CLong" or "CULong" ? "(int)" + expression + ".Value" : "(int)" + expression;
 

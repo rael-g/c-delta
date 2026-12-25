@@ -107,6 +107,17 @@ public sealed class ProjectionWriterTests
     }
 
     [Fact]
+    public void AReturnedSequenceIsWrittenAsASpanOverWhatCHolds()
+    {
+        (ProjectionOutput output, _) = Generate(Fixtures.Pointers);
+        Assert.Contains("public static ReadOnlySpan<int> List()", output.Source);
+        Assert.Contains("return raw == null ? default : new ReadOnlySpan<int>((int*)raw, checked((int)countRaw));", output.Source);
+        Assert.Contains("public static Span<float> Cells(uint count)", output.Source);
+        Assert.Contains("public static ReadOnlySpan<byte> Bytes()", output.Source);
+        Assert.Contains("*count = checked((uint)cdResult.Length);", output.Source);
+    }
+
+    [Fact]
     public void ATableBecomesAnInterfaceMarkedWithItsFormAndBridge()
     {
         (ProjectionOutput output, _) = Generate(Fixtures.Tables);

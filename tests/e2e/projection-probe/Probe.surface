@@ -78,10 +78,14 @@ class Api
   TextBytes(string bytes) -> nuint
   TextLength(CString? text) -> nuint
   TintDrive(ITinter tinter) -> int
+  VaultBlob() -> ReadOnlySpan<byte>
   VaultDrive(IVault vault) -> int
+  VaultMarks() -> ReadOnlySpan<int>
   VaultName(out string name) -> void
   VaultNative() -> IVault
+  VaultRow(uint count) -> Span<Vec>
   VaultTitle(int id) -> Result<string?, StatusError>
+  VaultTotal(IVault vault) -> int
   VaultWeigh(IVault vault) -> int
   VecFind(int id) -> ref Vec
   VecLength(in Vec vec) -> float
@@ -155,6 +159,8 @@ interface IVault
   At(int index) -> ref Vec
   First() -> ref readonly Vec
   Weigh(Vec? vec) -> int
+  Ids() -> ReadOnlySpan<int>
+  Cells(int count) -> Span<Vec>
 interface IWatch
   Invoke(int arg0) -> int
 struct Item

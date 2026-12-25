@@ -45,6 +45,8 @@ internal sealed partial class ZigEmitter
         public string? CountType { get; set; }
 
         public string? ItemType { get; set; }
+
+        public string? ReturnLength { get; set; }
     }
 
     private void EmitFunctions()
@@ -154,6 +156,11 @@ internal sealed partial class ZigEmitter
         }
         else
         {
+            if (shape.Return == ReturnRole.Sequence)
+            {
+                draft.ReturnLength ??= names[shape.ReturnCount];
+            }
+
             returnType = ReturnType(shape, voidReturn);
             bool finishing = draft.After.Count > 0 || draft.Success.Count > 0;
             if (voidReturn)
@@ -169,7 +176,7 @@ internal sealed partial class ZigEmitter
             body.AddRange(draft.Success);
             if (!voidReturn)
             {
-                body.AddRange(ReturnConversion(shape, finishing ? LocalPrefix + "raw" : call));
+                body.AddRange(ReturnConversion(shape, finishing ? LocalPrefix + "raw" : call, draft.ReturnLength));
             }
         }
 
@@ -225,6 +232,12 @@ internal sealed partial class ZigEmitter
                 break;
             case ParamRole.Count or ParamRole.Written:
                 Counter(shape, item, names, draft);
+                break;
+            case ParamRole.ReturnCount:
+                string length = LocalPrefix + "count";
+                draft.Before.Add("var " + length + ": " + Raw(PointeeOf(item.Type)) + " = 0;");
+                draft.Arguments.Add("&" + length);
+                draft.ReturnLength = length;
                 break;
             case ParamRole.Plain:
                 (string type, string argument) = Plain(item, name);
@@ -608,11 +621,12 @@ internal sealed partial class ZigEmitter
             ReturnRole.Typed => optional + "*" + _typed,
             ReturnRole.Ref => optional + (shape.ReturnConst ? "*const " : "*") + Projected(PointeeOf(shape.RawReturn)),
             ReturnRole.TypedTable => optional + _typed,
+            ReturnRole.Sequence => (shape.ReturnConst ? "[]const " : "[]") + ElementOf(shape.RawReturn),
             _ => Projected(shape.RawReturn),
         };
     }
 
-    private List<string> ReturnConversion(FunctionShape shape, string raw)
+    private List<string> ReturnConversion(FunctionShape shape, string raw, string? length)
     {
         string bound = LocalPrefix + "value";
         switch (shape.Return)
@@ -643,6 +657,13 @@ internal sealed partial class ZigEmitter
             case ReturnRole.Typed:
             case ReturnRole.Ref:
                 return ["return @ptrCast(@alignCast(" + raw + (shape.ReturnOptional ? string.Empty : ".?") + "));"];
+            case ReturnRole.Sequence:
+                string many = (shape.ReturnConst ? "[*]const " : "[*]") + ElementOf(shape.RawReturn);
+                return
+                [
+                    "const " + bound + " = " + raw + ";",
+                    "return if (" + bound + " == null) &.{} else @as(" + many + ", @ptrCast(@alignCast(" + bound + ")))[0..@intCast(" + length + ")];",
+                ];
             case ReturnRole.TypedTable:
                 return shape.ReturnOptional
                     ? ["return if (" + raw + ") |" + bound + "| " + FromPointer(bound) + " else null;"]

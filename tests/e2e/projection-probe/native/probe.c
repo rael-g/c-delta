@@ -869,6 +869,7 @@ pr_pool* pr_pool_native(void)
 }
 
 #define VAULT_CELLS 2
+#define VAULT_MARKS 3
 #define VAULT_WRITTEN 7.0f
 #define VAULT_ABSENT (-1)
 #define VAULT_SCALE 100
@@ -893,9 +894,50 @@ static int32_t vault_weigh(pr_vault* self, const pr_vec* vec)
     return pr_vec_sum(vec);
 }
 
+static const int32_t vault_marks[VAULT_MARKS] = { 2, 3, 5 };
+
+const int32_t* pr_vault_marks(uint32_t* count)
+{
+    *count = VAULT_MARKS;
+    return vault_marks;
+}
+
+const void* pr_vault_blob(uint32_t* count)
+{
+    *count = 0;
+    return NULL;
+}
+
+pr_vec* pr_vault_row(uint32_t count)
+{
+    return count ? vault_cells : NULL;
+}
+
+static const int32_t* vault_ids(pr_vault* self, uint32_t* count)
+{
+    (void)self;
+    return pr_vault_marks(count);
+}
+
+static pr_vec* vault_row(pr_vault* self, int32_t count)
+{
+    (void)self;
+    return pr_vault_row((uint32_t)count);
+}
+
+int32_t pr_vault_total(pr_vault* vault)
+{
+    uint32_t count = 0;
+    const int32_t* ids = vault->ids(vault, &count);
+    int32_t total = 0;
+    for (uint32_t i = 0; i < count; i++)
+        total += ids[i];
+    return total * VAULT_SCALE + (int32_t)vault->cells(vault, VAULT_CELLS)[1].x;
+}
+
 pr_vault* pr_vault_native(void)
 {
-    static pr_vault vault = { vault_at, vault_first, vault_weigh };
+    static pr_vault vault = { vault_at, vault_first, vault_weigh, vault_ids, vault_row };
     return &vault;
 }
 

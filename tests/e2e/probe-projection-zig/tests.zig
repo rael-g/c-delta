@@ -7,6 +7,7 @@ const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
 const expectError = std.testing.expectError;
 const expectEqualStrings = std.testing.expectEqualStrings;
+const expectEqualSlices = std.testing.expectEqualSlices;
 
 const long_text = 300;
 
@@ -114,14 +115,23 @@ test "statuses" {
 
 const Shelf = extern struct {
     table: raw.pr_vault,
-    cells: [2]probe.Vec,
+    data: [2]probe.Vec,
+    marks: [2]i32 = .{ 4, 7 },
+
+    pub fn ids(self: *Shelf) []const i32 {
+        return &self.marks;
+    }
+
+    pub fn cells(self: *Shelf, count: i32) []probe.Vec {
+        return self.data[0..@intCast(count)];
+    }
 
     pub fn at(self: *Shelf, index: i32) *probe.Vec {
-        return &self.cells[@intCast(index)];
+        return &self.data[@intCast(index)];
     }
 
     pub fn first(self: *Shelf) *const probe.Vec {
-        return &self.cells[0];
+        return &self.data[0];
     }
 
     pub fn weigh(_: *Shelf, vec: ?*const probe.Vec) i32 {
@@ -157,10 +167,19 @@ test "returned pointers to structs" {
     try expectEqual(9, native.weigh(&given));
     try expectEqual(499, probe.vaultWeigh(native));
 
-    var shelf = Shelf{ .table = probe.Vault.implement(Shelf).*, .cells = .{ .{ .x = 10.0, .y = 0.0 }, .{ .x = 0.0, .y = 0.0 } } };
+    try expectEqualSlices(i32, &.{ 2, 3, 5 }, probe.vaultMarks());
+    try expectEqual(0, probe.vaultBlob().len);
+    try expectEqual(0, probe.vaultRow(0).len);
+    try expectEqual(3.0, probe.vaultRow(2)[1].x);
+    try expectEqual(3, native.ids().len);
+    try expectEqual(1.0, native.cells(2)[0].x);
+    try expectEqual(1003, probe.vaultTotal(native));
+
+    var shelf = Shelf{ .table = probe.Vault.implement(Shelf).*, .data = .{ .{ .x = 10.0, .y = 0.0 }, .{ .x = 0.0, .y = 0.0 } } };
     try expectEqual(17, probe.vaultDrive(.{ .ptr = &shelf, .vtable = &shelf.table }));
-    try expectEqual(7.0, shelf.cells[1].y);
+    try expectEqual(7.0, shelf.data[1].y);
     try expectEqual(304, probe.vaultWeigh(.{ .ptr = &shelf, .vtable = &shelf.table }));
+    try expectEqual(1100, probe.vaultTotal(.{ .ptr = &shelf, .vtable = &shelf.table }));
 }
 
 const Visits = struct {

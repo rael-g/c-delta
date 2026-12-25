@@ -47,7 +47,7 @@ internal static class AnnotationVocabulary
         new("inout", AnnotationTargets.Parameter, []),
         new("optional", Pointer, []),
         new("required", Pointer, []),
-        new("sequence", AnnotationTargets.Parameter | AnnotationTargets.Field, [new("count", ArgumentKind.Sibling), new("written", ArgumentKind.Sibling, true)]),
+        new("sequence", AnnotationTargets.Parameter | AnnotationTargets.Field | AnnotationTargets.Function, [new("count", ArgumentKind.Sibling), new("written", ArgumentKind.Sibling, true)]),
         new("enumerate", AnnotationTargets.Function, [new("count", ArgumentKind.Sibling), new("items", ArgumentKind.Sibling), new("incomplete", ArgumentKind.Value, true)]),
         new("text", Pointer, [new("depth", ArgumentKind.Integer, true)]),
         new("enum", Pointer, [new("type", ArgumentKind.Type)]),

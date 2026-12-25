@@ -462,6 +462,10 @@ internal sealed partial class DotNetEmitter
                 case ParamRole.Sequence:
                     arguments.Add("new " + (item.ConstPointee ? "ReadOnlySpan<" : "Span<") + ElementOf(item.Type) + ">(" + ElementPointer(item.Type, name) + ", checked((int)" + Identifier(shape.Params[item.Count].Name) + "))");
                     break;
+                case ParamRole.ReturnCount:
+                    before.Add("*" + name + " = default;");
+                    after.Add(CountStore(item, name));
+                    break;
                 case ParamRole.Plain:
                     arguments.Add(RawToVisible(item, name));
                     break;

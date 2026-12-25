@@ -9,10 +9,32 @@ namespace Pointers
 {
     public static unsafe class Api
     {
+        public static ReadOnlySpan<byte> Bytes()
+        {
+            uint countRaw = default;
+
+            void* raw = Imports.C.pt_bytes(&countRaw);
+            return raw == null ? default : new ReadOnlySpan<byte>((byte*)raw, checked((int)countRaw));
+        }
+
+        public static Span<float> Cells(uint count)
+        {
+            float* raw = Imports.C.pt_cells(count);
+            return raw == null ? default : new Span<float>((float*)raw, checked((int)count));
+        }
+
         public static ref Vec Find(int key)
         {
             Imports.C.pt_vec* raw = Imports.C.pt_find(key);
             return ref Unsafe.AsRef<Vec>((void*)raw);
+        }
+
+        public static ReadOnlySpan<int> List()
+        {
+            uint countRaw = default;
+
+            int* raw = Imports.C.pt_list(&countRaw);
+            return raw == null ? default : new ReadOnlySpan<int>((int*)raw, checked((int)countRaw));
         }
 
         public static void Name(out string text)
@@ -114,6 +136,8 @@ namespace Pointers
         ref Vec At(int key);
         ref readonly Vec Head();
         int Weigh(Vec? vec);
+        ReadOnlySpan<int> Items();
+        Span<Vec> Row(uint count);
     }
 
     [CTable(typeof(Imports.C.pt_sign), CTableForm.Self, typeof(SignBridge))]
@@ -162,6 +186,22 @@ namespace Pointers
             return raw;
         }
 
+        public static ReadOnlySpan<int> Items(IShelf cdSelf)
+        {
+            Imports.C.pt_shelf* cdTable = RawTable(cdSelf);
+            uint countRaw = default;
+
+            int* raw = cdTable->items((Imports.C.pt_shelf*)cdTable, &countRaw);
+            return raw == null ? default : new ReadOnlySpan<int>((int*)raw, checked((int)countRaw));
+        }
+
+        public static Span<Vec> Row(IShelf cdSelf, uint count)
+        {
+            Imports.C.pt_shelf* cdTable = RawTable(cdSelf);
+            Imports.C.pt_vec* raw = cdTable->row((Imports.C.pt_shelf*)cdTable, count);
+            return raw == null ? default : new Span<Vec>((Vec*)raw, checked((int)count));
+        }
+
         public static IShelf Of<T>(ref T cdValue, ulong cdImplemented) where T : struct, IShelf
         {
             Imports.C.pt_shelf* cdTable = (Imports.C.pt_shelf*)Unsafe.AsPointer(ref cdValue);
@@ -169,6 +209,8 @@ namespace Pointers
             cdTable->at = &ShelfSlots<T>.at;
             cdTable->head = &ShelfSlots<T>.head;
             cdTable->weigh = &ShelfSlots<T>.weigh;
+            cdTable->items = &ShelfSlots<T>.items;
+            cdTable->row = &ShelfSlots<T>.row;
             return FromRaw(cdTable);
         }
     }
@@ -194,6 +236,21 @@ namespace Pointers
             ref T cdThis = ref Unsafe.AsRef<T>(self);
             int cdResult = cdThis.Weigh(vec == null ? null : (Vec?)*(Vec*)vec);
             return cdResult;
+        }
+
+        internal static int* items(Imports.C.pt_shelf* self, uint* count)
+        {
+            ref T cdThis = ref Unsafe.AsRef<T>(self);
+            ReadOnlySpan<int> cdResult = cdThis.Items();
+            *count = checked((uint)cdResult.Length);
+            return (int*)Unsafe.AsPointer(ref Unsafe.AsRef(in cdResult.GetPinnableReference()));
+        }
+
+        internal static Imports.C.pt_vec* row(Imports.C.pt_shelf* self, uint count)
+        {
+            ref T cdThis = ref Unsafe.AsRef<T>(self);
+            Span<Vec> cdResult = cdThis.Row(count);
+            return (Imports.C.pt_vec*)Unsafe.AsPointer(ref Unsafe.AsRef(in cdResult.GetPinnableReference()));
         }
     }
 

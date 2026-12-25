@@ -12,6 +12,7 @@ public static class ProjectionAnalyzer
     public const string ReasonContext = "ann.context";
     public const string ReasonTag = "ann.tag";
     public const string ReasonRawPointer = "raw pointer";
+    public const string ReasonSequence = "ann.sequence";
     public const string ReasonDuplicate = "duplicate";
     public const string ReasonLayout = "layout";
     public const string ReasonForeign = "foreign";
@@ -934,7 +935,7 @@ public static class ProjectionAnalyzer
             {
                 bool visible = item.Role switch
                 {
-                    ParamRole.Receiver or ParamRole.Count or ParamRole.Written or ParamRole.Context or ParamRole.TableContext or ParamRole.Object or ParamRole.Dropped => false,
+                    ParamRole.Receiver or ParamRole.Count or ParamRole.ReturnCount or ParamRole.Written or ParamRole.Context or ParamRole.TableContext or ParamRole.Object or ParamRole.Dropped => false,
                     ParamRole.Out => !folded,
                     _ => true,
                 };
@@ -1270,6 +1271,12 @@ public static class ProjectionAnalyzer
                 }
             }
 
+            bool viewed = attributes.Has("ann.sequence") && module.Types[sig.Return.Index].Kind == TypeKind.Ptr;
+            if (viewed && !ShapeReturnCount(sig, ref shape))
+            {
+                shape.Refusal = ReasonSequence;
+            }
+
             for (int i = 0; i < count; i++)
             {
                 ParamShape item = shape.Params[i];
@@ -1280,6 +1287,39 @@ public static class ProjectionAnalyzer
                     shape.Refusal = reason;
                 }
             }
+
+            if (viewed && shape.Refusal.Length == 0 && shape.Params[shape.ReturnCount].Role is not (ParamRole.Plain or ParamRole.ReturnCount))
+            {
+                shape.Refusal = ReasonSequence;
+            }
+        }
+
+        private bool ShapeReturnCount(Sig sig, ref FunctionShape shape)
+        {
+            AnnotationSet attributes = sig.Attributes;
+            int count = Sibling(sig, attributes.Argument("ann.sequence", "count"));
+            if (count < 0 || attributes.Argument("ann.sequence", "written") is not null || attributes.Has("ann.owned") || attributes.Has("ann.text")
+                || ElementRefusal(new TypeId(module.Types[sig.Return.Index].A), false, true) is not null)
+            {
+                return false;
+            }
+
+            shape.ReturnCount = count;
+            TypeNode node = module.Types[sig.Types[count].Index];
+            AnnotationSet set = sig.Sets[count];
+            if (node.Kind == TypeKind.Ptr)
+            {
+                if (!set.Has(AnnotationOut) || set.Has("ann.inout") || IsPointerLike(new TypeId(node.A)))
+                {
+                    return false;
+                }
+
+                ParamShape item = shape.Params[count];
+                item.Role = ParamRole.ReturnCount;
+                shape.Params[count] = item;
+            }
+
+            return true;
         }
 
         private void FindCallbacks(Sig sig, ref FunctionShape shape)
@@ -1470,7 +1510,7 @@ public static class ProjectionAnalyzer
             AnnotationSet set = function.Sets[index];
             TypeId parameterType = function.Types[index];
             TypeNode type = module.Types[parameterType.Index];
-            if (item.Role is ParamRole.Count or ParamRole.Written && index != shape.EnumerateItems)
+            if (item.Role is ParamRole.Count or ParamRole.Written or ParamRole.ReturnCount && index != shape.EnumerateItems)
             {
                 return null;
             }
@@ -1739,6 +1779,13 @@ public static class ProjectionAnalyzer
             if (type.Kind == TypeKind.Void || type.Kind == TypeKind.NoReturn)
             {
                 shape.Return = ReturnRole.Void;
+                return;
+            }
+
+            if (type.Kind == TypeKind.Ptr && attributes.Has("ann.sequence"))
+            {
+                shape.Return = ReturnRole.Sequence;
+                shape.ReturnConst = IsConstPointee(type);
                 return;
             }
 

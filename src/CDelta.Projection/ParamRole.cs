@@ -23,4 +23,5 @@ public enum ParamRole
     Typed,
     TypedTable,
     OptionalRef,
+    ReturnCount,
 }

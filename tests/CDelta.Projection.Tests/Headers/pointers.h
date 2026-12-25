@@ -8,9 +8,15 @@ struct pt_shelf {
     struct pt_vec* (*at)(pt_shelf* self, int key);
     const struct pt_vec* (*head)(pt_shelf* self);
     int (*weigh)(pt_shelf* self, const struct pt_vec* vec);
+    const int* (*items)(pt_shelf* self, unsigned int* count);
+    struct pt_vec* (*row)(pt_shelf* self, unsigned int count);
 };
 pt_shelf* pt_shelf_open(void);
 int pt_weigh(const struct pt_vec* vec);
+const int* pt_list(unsigned int* count);
+float* pt_cells(unsigned int count);
+const void* pt_bytes(unsigned int* count);
+const int* pt_loose(unsigned int* count);
 
 typedef enum pt_status { PT_OK, PT_BAD } pt_status;
 void pt_name(const char** text);

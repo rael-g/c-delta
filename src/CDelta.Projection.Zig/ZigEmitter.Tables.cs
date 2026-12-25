@@ -211,6 +211,9 @@ internal sealed partial class ZigEmitter
                     }
 
                     break;
+                case ParamRole.ReturnCount:
+                    stores.Add(argument + ".* = @intCast(cd_value.len);");
+                    break;
                 case ParamRole.Table:
                     TableShape held = _analysis.Tables[item.Table];
                     string context = item.Context >= 0 ? Argument(item.Context) + ".?" : string.Empty;
@@ -259,7 +262,7 @@ internal sealed partial class ZigEmitter
         }
         else
         {
-            if (stores.Count > 0)
+            if (stores.Count > 0 || shape.Return == ReturnRole.Sequence)
             {
                 body.Add("const cd_value = " + call + ";");
                 body.AddRange(stores);
@@ -317,6 +320,8 @@ internal sealed partial class ZigEmitter
                 return ["return @ptrCast(@alignCast(" + call + "." + PointerName + "));"];
             case ReturnRole.Ref:
                 return ["return @ptrCast(" + call + ");"];
+            case ReturnRole.Sequence:
+                return ["return @ptrCast(@constCast(" + call + ".ptr));"];
             default:
                 return RawResult(returned, call);
         }

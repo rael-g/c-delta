@@ -276,6 +276,8 @@ struct pr_vault {
     pr_vec* (*at)(pr_vault* self, int32_t index);
     const pr_vec* (*first)(pr_vault* self);
     int32_t (*weigh)(pr_vault* self, const pr_vec* vec);
+    const int32_t* (*ids)(pr_vault* self, uint32_t* count);
+    pr_vec* (*cells)(pr_vault* self, int32_t count);
 };
 
 pr_vault* pr_vault_native(void);
@@ -285,6 +287,10 @@ const pr_vec* pr_vec_unit(void);
 pr_vec* pr_vec_find(int32_t id);
 int32_t pr_vec_sum(const pr_vec* vec);
 int32_t pr_vault_weigh(pr_vault* vault);
+int32_t pr_vault_total(pr_vault* vault);
+const int32_t* pr_vault_marks(uint32_t* count);
+const void* pr_vault_blob(uint32_t* count);
+pr_vec* pr_vault_row(uint32_t count);
 void pr_vault_name(const char** name);
 enum pr_status pr_vault_title(int32_t id, const char** title);
 

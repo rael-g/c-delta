@@ -465,6 +465,15 @@ internal static class Fixtures
         pt_shelf.weigh.vec ann.optional
         pt_weigh.vec ann.optional ann.default(value: null)
         pt_status ann.status(type: pt_status, success: PT_OK)
+        pt_list ann.sequence(count: count)
+        pt_list.count ann.out
+        pt_cells ann.sequence(count: count)
+        pt_bytes ann.sequence(count: count)
+        pt_bytes.count ann.out
+        pt_loose ann.sequence(count: count)
+        pt_shelf.items ann.sequence(count: count)
+        pt_shelf.items.count ann.out
+        pt_shelf.row ann.sequence(count: count)
         pt_name.text ann.out ann.text
         pt_read.text ann.out ann.text ann.optional
         pt_sign ann.table(self: self)

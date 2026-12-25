@@ -38,6 +38,21 @@ public sealed class PointerFormsTests
         Assert.Equal("text return", sign.Slots.Single().ReverseRefusal);
     }
 
+    [Fact]
+    public void AReturnedSequenceIsASpanWhoseCountLeavesTheSignatureWhenItIsAnOutput()
+    {
+        ProjectionAnalysis analysis = Analyze();
+        FunctionShape list = Shape(analysis, "pt_list");
+        Assert.Equal(ReturnRole.Sequence, list.Return);
+        Assert.True(list.ReturnConst);
+        Assert.Equal(ParamRole.ReturnCount, list.Params[0].Role);
+        Assert.Equal(ParamRole.Plain, Shape(analysis, "pt_cells").Params[0].Role);
+        Assert.Contains(new Refusal("pt_loose", "ann.sequence"), analysis.Refusals);
+        TableShape shelf = analysis.Tables[analysis.TableOf("pt_shelf")];
+        Assert.Equal(ReturnRole.Sequence, shelf.Slots.Single(slot => slot.Field == "items").Shape.Return);
+        Assert.True(shelf.Implementable);
+    }
+
     private static ProjectionAnalysis Analyze() => Fixtures.Pointers.Analyze(Fixtures.Pointers.Import());
 
     private static FunctionShape Shape(ProjectionAnalysis analysis, string key) => analysis.Functions.Single(f => f.Key == key);

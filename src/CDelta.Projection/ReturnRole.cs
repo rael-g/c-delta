@@ -13,4 +13,5 @@ public enum ReturnRole
     Typed,
     TypedTable,
     Ref,
+    Sequence,
 }

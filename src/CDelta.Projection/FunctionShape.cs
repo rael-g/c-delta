@@ -20,6 +20,7 @@ public struct FunctionShape
     public bool ReturnEnumFlags;
     public int ReturnTable;
     public bool ReturnConst;
+    public int ReturnCount;
     public List<ParamShape> Params;
     public List<Int128> Successes;
     public bool StatusNonNegative;

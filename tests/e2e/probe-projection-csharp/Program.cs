@@ -46,13 +46,24 @@ sealed class Broken : ShapeBase
 
 sealed class Shelf : VaultBase
 {
-    public readonly Vec[] Cells = GC.AllocateArray<Vec>(2, pinned: true);
+    public readonly Vec[] Data = GC.AllocateArray<Vec>(2, pinned: true);
 
-    public override ref Vec At(int index) => ref Cells[index];
+    public override ref Vec At(int index) => ref Data[index];
 
-    public override ref readonly Vec First() => ref Cells[0];
+    public override ref readonly Vec First() => ref Data[0];
 
     public override int Weigh(Vec? vec) => vec.HasValue ? (int)vec.Value.Y : 4;
+
+    private readonly int[] _marks = GC.AllocateArray<int>(2, pinned: true);
+
+    public override ReadOnlySpan<int> Ids()
+    {
+        _marks[0] = 4;
+        _marks[1] = 7;
+        return _marks;
+    }
+
+    public override Span<Vec> Cells(int count) => Data.AsSpan(0, count);
 }
 
 sealed class Foreign : IShape
@@ -438,9 +449,16 @@ static unsafe class Program
             return 63;
         }
 
+        ReadOnlySpan<int> listed = Api.VaultMarks();
+        ReadOnlySpan<int> ids = native.Ids();
+        if (listed.Length != 3 || listed[2] != 5 || Api.VaultBlob().Length != 0 || Api.VaultRow(0).Length != 0 || Api.VaultRow(2)[1].X != 3.0f || ids.Length != 3 || native.Cells(2)[0].X != 1.0f || Api.VaultTotal(native) != 1003)
+        {
+            return 65;
+        }
+
         using Shelf shelf = new Shelf();
-        shelf.Cells[0].X = 10.0f;
-        return Api.VaultDrive(shelf) == 17 && shelf.Cells[1].Y == 7.0f && Api.VaultWeigh(shelf) == 304 ? 0 : 62;
+        shelf.Data[0].X = 10.0f;
+        return Api.VaultDrive(shelf) == 17 && shelf.Data[1].Y == 7.0f && Api.VaultWeigh(shelf) == 304 && Api.VaultTotal(shelf) == 1100 ? 0 : 62;
     }
 
     static int Tables()

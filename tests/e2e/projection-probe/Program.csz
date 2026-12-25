@@ -142,13 +142,19 @@ struct Batch : IBody, IDone, IPoolForEachBody, IPoolForEachDone
 
 unsafe struct Shelf : IVault
 {
-    public Vec* Cells;
+    public Vec* Data;
 
-    public ref Vec At(int index) => ref Cells[index];
+    public ref Vec At(int index) => ref Data[index];
 
-    public ref readonly Vec First() => ref Cells[0];
+    public ref readonly Vec First() => ref Data[0];
 
     public int Weigh(Vec? vec) => vec.HasValue ? (int)vec.Value.Y : 4;
+
+    public int* Marks;
+
+    public ReadOnlySpan<int> Ids() => new ReadOnlySpan<int>(Marks, 2);
+
+    public Span<Vec> Cells(int count) => new Span<Vec>(Data, count);
 }
 
 static unsafe class Program
@@ -611,11 +617,22 @@ static unsafe class Program
             return 63;
         }
 
+        ReadOnlySpan<int> listed = Api.VaultMarks();
+        ReadOnlySpan<int> ids = native.Ids();
+        if (listed.Length != 3 || listed[2] != 5 || Api.VaultBlob().Length != 0 || Api.VaultRow(0).Length != 0 || Api.VaultRow(2)[1].X != 3.0f || ids.Length != 3 || native.Cells(2)[0].X != 1.0f || Api.VaultTotal(native) != 1003)
+        {
+            return 65;
+        }
+
         Vec* cells = stackalloc Vec[2];
         cells[0].X = 10.0f;
         Shelf shelf = default;
-        shelf.Cells = cells;
-        return Api.VaultDrive(Interface<IVault>.Of(ref shelf)) == 17 && cells[1].Y == 7.0f && Api.VaultWeigh(Interface<IVault>.Of(ref shelf)) == 304 ? 0 : 62;
+        shelf.Data = cells;
+        int* marks = stackalloc int[2];
+        marks[0] = 4;
+        marks[1] = 7;
+        shelf.Marks = marks;
+        return Api.VaultDrive(Interface<IVault>.Of(ref shelf)) == 17 && cells[1].Y == 7.0f && Api.VaultWeigh(Interface<IVault>.Of(ref shelf)) == 304 && Api.VaultTotal(Interface<IVault>.Of(ref shelf)) == 1100 ? 0 : 62;
     }
 
     static int Namespaces()

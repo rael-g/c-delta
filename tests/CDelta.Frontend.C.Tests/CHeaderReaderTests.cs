@@ -167,6 +167,27 @@ public sealed class CHeaderReaderTests
     }
 
     [Fact]
+    public void ASequenceSitsOnAReturnAndOnASlotNamingAParameterOfIt()
+    {
+        var manifest = new AnnotationManifest("views.ann", "views_list ann.sequence(count: count)\nviews_table.items ann.sequence(count: count)\n", true);
+        var diagnostics = new DiagnosticBag();
+        CImportResult result = CHeaderReader.Read("probe", [new ImportRequest(["views.h"], [], [], [])], new ReadOptions(Target, [], [Path.Combine(GoldenFile.RepositoryRoot(), "tests", "CDelta.Frontend.C.Tests", "Headers")], [], [manifest]), diagnostics);
+        Assert.False(diagnostics.HasError, string.Join("\n", diagnostics.Items.Select(i => i.Code + " " + string.Join(",", i.Notes.Select(n => n.Text)))));
+        string text = IrPrinter.Print(result.Module);
+        Assert.Equal(2, text.Split("ann.sequence(").Length - 1);
+        Assert.Equal(text, IrPrinter.Print(IrParser.Parse(text).Module!));
+    }
+
+    [Fact]
+    public void RejectsASequenceOfASlotCountingNoParameterOfIt()
+    {
+        var manifest = new AnnotationManifest("views.ann", "views_table.items ann.sequence(count: items)\n", true);
+        var diagnostics = new DiagnosticBag();
+        CHeaderReader.Read("probe", [new ImportRequest(["views.h"], [], [], [])], new ReadOptions(Target, [], [Path.Combine(GoldenFile.RepositoryRoot(), "tests", "CDelta.Frontend.C.Tests", "Headers")], [], [manifest]), diagnostics);
+        Assert.Single(diagnostics.Items, item => item.Code == DiagnosticCode.CD6017);
+    }
+
+    [Fact]
     public void RejectsARepeatedArgumentOtherThanSuccessAndCallback()
     {
         var manifest = new AnnotationManifest("contexts.ann", "ctx_desc.user ann.context(callback: update, index: 1, index: 2, scope: owner)\n", true);

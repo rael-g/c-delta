@@ -106,3 +106,11 @@ pr_vault_name.name ann.out ann.text
 pr_vault_title.title ann.out ann.text ann.optional
 pr_depot ann.table(self: self)
 pr_depot.label.label ann.out ann.text
+pr_vault_marks ann.sequence(count: count)
+pr_vault_marks.count ann.out
+pr_vault_blob ann.sequence(count: count)
+pr_vault_blob.count ann.out
+pr_vault_row ann.sequence(count: count)
+pr_vault.ids ann.sequence(count: count)
+pr_vault.ids.count ann.out
+pr_vault.cells ann.sequence(count: count)

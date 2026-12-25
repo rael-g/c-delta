@@ -54,6 +54,7 @@ internal sealed class Annotator(ModuleBuilder builder, DiagnosticBag diagnostics
     private const string DefaultAnnotation = AnnotationVocabulary.Namespace + "default";
     private const string ContextAnnotation = AnnotationVocabulary.Namespace + "context";
     private const string CallbackArgument = "callback";
+    private const string SequenceAnnotation = AnnotationVocabulary.Namespace + "sequence";
     private const string LastArgument = "last";
     private const string ScopeArgument = "scope";
     private const string ScopeOnce = "once";
@@ -437,6 +438,13 @@ internal sealed class Annotator(ModuleBuilder builder, DiagnosticBag diagnostics
                     return false;
                 }
 
+                if (callbackText is null && member is not null && pending.Annotation.Name == SequenceAnnotation && SlotParameters(pending.Key, member, module.Fields[declaration.Fields.Start + found].Type, siblings))
+                {
+                    place = new Place(PlaceKind.Field, id.Index, found);
+                    target = AnnotationTargets.Field;
+                    return true;
+                }
+
                 if (callbackText is not null)
                 {
                     siblings.Clear();
@@ -505,6 +513,25 @@ internal sealed class Annotator(ModuleBuilder builder, DiagnosticBag diagnostics
         callback = path.ToString();
         siblings.Clear();
         _siblingNames = names;
+        for (int i = 0; i < count; i++)
+        {
+            siblings.Add("p" + i.ToString(CultureInfo.InvariantCulture));
+        }
+
+        return true;
+    }
+
+    private bool SlotParameters(string owner, string member, TypeId type, List<string> siblings)
+    {
+        TypeNode fn = Module.Types[type.Index];
+        if (fn.Kind != Ir.TypeKind.Fn)
+        {
+            return false;
+        }
+
+        siblings.Clear();
+        _callbackNames.TryGetValue((owner, member), out _siblingNames);
+        int count = Module.TypeLists[Module.Sigs[fn.A].Params.Index].Length;
         for (int i = 0; i < count; i++)
         {
             siblings.Add("p" + i.ToString(CultureInfo.InvariantCulture));

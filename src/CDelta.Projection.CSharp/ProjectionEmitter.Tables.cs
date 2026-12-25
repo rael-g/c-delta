@@ -564,6 +564,9 @@ internal partial class ProjectionEmitter
                     break;
                 case ParamRole.Count when item.Index != shape.EnumerateCount:
                     break;
+                case ParamRole.ReturnCount:
+                    after.Add(CountStore(item, name));
+                    break;
                 case ParamRole.Plain:
                     arguments.Add(RawToVisible(item, name));
                     break;
@@ -668,6 +671,8 @@ internal partial class ProjectionEmitter
                 return "(" + Raw(shape.RawReturn) + ")" + Analysis.Tables[shape.ReturnTable].BridgeName + ".RawSelf(" + expression + ")";
             case ReturnRole.Ref:
                 return "(" + Raw(shape.RawReturn) + ")Unsafe.AsPointer(ref Unsafe.AsRef(in " + expression + "))";
+            case ReturnRole.Sequence:
+                return "(" + Raw(shape.RawReturn) + ")Unsafe.AsPointer(ref Unsafe.AsRef(in " + expression + ".GetPinnableReference()))";
             default:
                 return VisibleToRaw(shape.RawReturn, expression);
         }
