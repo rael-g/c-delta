@@ -285,3 +285,4 @@
 * [348. What the comptime port reads](0348-what-the-comptime-port-reads.md)
 * [349. The SHA-2 of Std.Crypto](0349-the-sha-2-of-std-crypto.md)
 * [350. Allocators shared between threads](0350-allocators-shared-between-threads.md)
+* [351. A callback context that ends at its last callback](0351-a-callback-context-that-ends-at-its-last-callback.md)
