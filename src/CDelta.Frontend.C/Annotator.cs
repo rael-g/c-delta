@@ -22,6 +22,8 @@ internal sealed class PendingAnnotations : List<PendingAnnotation>
     public HashSet<string> Typedefs { get; } = [];
 
     public Dictionary<(string Owner, string Member), List<string>> CallbackNames { get; } = [];
+
+    public List<(string Owner, string Member, int Parameter, string Typedef)> CallbackTypedefs { get; } = [];
 }
 
 internal sealed class Annotator(ModuleBuilder builder, DiagnosticBag diagnostics, IReadOnlyList<ImportedMacro> macros)
@@ -39,7 +41,7 @@ internal sealed class Annotator(ModuleBuilder builder, DiagnosticBag diagnostics
 
     private sealed record Applied(string Name, List<(string? Name, ConstId Value)> Arguments, bool Manifest, bool Derived, Location Where = default);
 
-    private const char CallbackSeparator = '.';
+    internal const char CallbackSeparator = '.';
     private const string CallbackMark = "cb";
     private const string NullWord = "null";
     private const string TableAnnotation = AnnotationVocabulary.Namespace + "table";
@@ -58,6 +60,7 @@ internal sealed class Annotator(ModuleBuilder builder, DiagnosticBag diagnostics
 
     private Dictionary<(string Owner, string Member), List<string>> _callbackNames = [];
     private List<string>? _siblingNames;
+    private List<(string Owner, string Member, int Parameter, string Typedef)> _callbackTypedefs = [];
 
     private Module Module => builder.Module;
 
@@ -66,6 +69,7 @@ internal sealed class Annotator(ModuleBuilder builder, DiagnosticBag diagnostics
     public void Apply(PendingAnnotations pending)
     {
         _callbackNames = pending.CallbackNames;
+        _callbackTypedefs = pending.CallbackTypedefs;
         var derived = new List<PendingAnnotation>();
         var direct = new List<PendingAnnotation>();
         foreach (PendingAnnotation annotation in pending)
@@ -90,7 +94,7 @@ internal sealed class Annotator(ModuleBuilder builder, DiagnosticBag diagnostics
                     {
                         derived.Add(annotation with { Kind = use.Kind, Key = use.Key, Member = use.Member, Derived = true });
                     }
-                    else if (use.Kind == SiteKind.Function && use.Member is not null)
+                    else if (use.Member is not null && (use.Kind == SiteKind.Function || use.Member.Contains(CallbackSeparator, StringComparison.Ordinal)))
                     {
                         derived.Add(annotation with { Kind = use.Kind, Key = use.Key, Member = use.Member + CallbackSeparator + annotation.Member, Derived = true });
                     }
@@ -154,6 +158,14 @@ internal sealed class Annotator(ModuleBuilder builder, DiagnosticBag diagnostics
                 }
             }
         }
+
+        foreach ((string owner, string member, int parameter, string name) in _callbackTypedefs)
+        {
+            if (module.StructsByKey.ContainsKey(owner) && !member.Contains(CallbackSeparator, StringComparison.Ordinal))
+            {
+                yield return new TypedefUse(name, SiteKind.Struct, owner, member + CallbackSeparator + parameter.ToString(CultureInfo.InvariantCulture));
+            }
+        }
     }
 
     private IEnumerable<string> Typedefs(IdRange attributes, bool returned)
@@ -187,7 +199,7 @@ internal sealed class Annotator(ModuleBuilder builder, DiagnosticBag diagnostics
 
     private void Add(PendingAnnotation pending)
     {
-        if (!Resolve(pending, out Place place, out AnnotationTargets target, out List<string> siblings, out int callback))
+        if (!Resolve(pending, out Place place, out AnnotationTargets target, out List<string> siblings, out string callback))
         {
             return;
         }
@@ -227,7 +239,7 @@ internal sealed class Annotator(ModuleBuilder builder, DiagnosticBag diagnostics
             _applied[place] = list;
         }
 
-        string stored = callback < 0 ? parsed.Name : AnnotationVocabulary.Namespace + CallbackMark + callback.ToString(CultureInfo.InvariantCulture) + "." + parsed.Name[AnnotationVocabulary.Namespace.Length..];
+        string stored = callback.Length == 0 ? parsed.Name : AnnotationVocabulary.Namespace + callback + parsed.Name[AnnotationVocabulary.Namespace.Length..];
         if (!pending.Derived && list.Exists(item => item.Name == stored && !item.Derived && item.Manifest == pending.Manifest))
         {
             Report(pending, "the annotation " + parsed.Name + " is given twice on one declaration");
@@ -288,9 +300,9 @@ internal sealed class Annotator(ModuleBuilder builder, DiagnosticBag diagnostics
         return true;
     }
 
-    private bool Resolve(PendingAnnotation pending, out Place place, out AnnotationTargets target, out List<string> siblings, out int callback)
+    private bool Resolve(PendingAnnotation pending, out Place place, out AnnotationTargets target, out List<string> siblings, out string callback)
     {
-        callback = -1;
+        callback = string.Empty;
         _siblingNames = null;
         place = default;
         target = AnnotationTargets.None;
@@ -412,24 +424,38 @@ internal sealed class Annotator(ModuleBuilder builder, DiagnosticBag diagnostics
         }
     }
 
-    private bool ResolveCallback(PendingAnnotation pending, string owner, string member, TypeId type, string text, List<string> siblings, out int callback)
+    private bool ResolveCallback(PendingAnnotation pending, string owner, string member, TypeId type, string text, List<string> siblings, out string callback)
     {
         Module module = Module;
-        TypeNode fn = module.Types[type.Index];
-        int count = fn.Kind == Ir.TypeKind.Fn ? module.TypeLists[module.Sigs[fn.A].Params.Index].Length : 0;
-        _callbackNames.TryGetValue((owner, member), out List<string>? names);
-        callback = int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out int position) ? position : names?.IndexOf(text) ?? -1;
-        if (callback < 0 || callback >= count)
+        var path = new System.Text.StringBuilder();
+        string scope = member;
+        TypeId current = type;
+        List<string>? names = null;
+        int count = 0;
+        foreach (string step in text.Split(CallbackSeparator))
         {
-            callback = -1;
-            if (pending.Strict)
+            TypeNode fn = module.Types[current.Index];
+            int[] parameters = fn.Kind == Ir.TypeKind.Fn ? module.TypeLists[module.Sigs[fn.A].Params.Index] : [];
+            count = parameters.Length;
+            _callbackNames.TryGetValue((owner, scope), out names);
+            int position = int.TryParse(step, NumberStyles.None, CultureInfo.InvariantCulture, out int number) ? number : names?.IndexOf(step) ?? -1;
+            if (position < 0 || position >= count)
             {
-                Report(pending, "the parameter " + member + " of " + owner + " is not a function pointer with a parameter " + text);
+                callback = string.Empty;
+                if (pending.Strict)
+                {
+                    Report(pending, "the parameter " + member + " of " + owner + " is not a function pointer with a parameter " + text);
+                }
+
+                return false;
             }
 
-            return false;
+            path.Append(CallbackMark).Append(position.ToString(CultureInfo.InvariantCulture)).Append(CallbackSeparator);
+            current = SigParam.Decode(parameters[position]).Type;
+            scope += CallbackSeparator + position.ToString(CultureInfo.InvariantCulture);
         }
 
+        callback = path.ToString();
         siblings.Clear();
         _siblingNames = names;
         for (int i = 0; i < count; i++)

@@ -88,3 +88,7 @@ pr_paint.target ann.sequence(count: count)
 pr_palette.colors ann.sequence(count: count)
 pr_tinter ann.table(self: self)
 pr_tinter.tint.colors ann.sequence(count: count)
+pr_teller ann.table(self: self)
+pr_teller.tell.user ann.context(callback: log, index: 1, scope: call)
+pr_teller.hear.user ann.context(callback: listen, index: 1, scope: call)
+pr_teller.hear.listen.word ann.text

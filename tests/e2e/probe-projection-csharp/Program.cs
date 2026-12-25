@@ -283,6 +283,16 @@ static unsafe class Program
 
         string said = "";
         Api.Say(message => said = message);
+        string told = "";
+        string heard = "";
+        ITeller teller = Api.TellerNative();
+        teller.Tell(message => told = message);
+        teller.Hear(word => heard = word);
+        if (told != "told" || heard != "heard")
+        {
+            return 46;
+        }
+
         int listed = 0;
         Api.List(names => listed = names.Length + names[2]!.Length);
         float length = 0.0f;

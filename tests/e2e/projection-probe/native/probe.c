@@ -692,3 +692,21 @@ int32_t pr_tint_drive(pr_tinter* tinter)
     static const enum pr_color colors[] = { PR_COLOR_GREEN, PR_COLOR_BLUE };
     return tinter->tint(tinter, colors, 2);
 }
+
+static void teller_tell(pr_teller* self, pr_log log, void* user)
+{
+    (void)self;
+    log("told", user);
+}
+
+static void teller_hear(pr_teller* self, void (*listen)(const char* word, void* user), void* user)
+{
+    (void)self;
+    listen("heard", user);
+}
+
+pr_teller* pr_teller_native(void)
+{
+    static pr_teller teller = { teller_tell, teller_hear };
+    return &teller;
+}

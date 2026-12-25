@@ -3,7 +3,7 @@ using CDelta.Ir;
 
 namespace CDelta.Projection;
 
-public readonly struct AnnotationSet(Module module, IdRange range, int callback = AnnotationSet.NoCallback)
+public readonly struct AnnotationSet(Module module, IdRange range, int callback = AnnotationSet.NoCallback, int slot = AnnotationSet.NoCallback)
 {
     public const int NoCallback = -1;
     public const string Prefix = "ann.";
@@ -17,7 +17,8 @@ public readonly struct AnnotationSet(Module module, IdRange range, int callback 
     {
         if (callback != NoCallback)
         {
-            name = Prefix + CallbackMark + callback.ToString(System.Globalization.CultureInfo.InvariantCulture) + "." + name[Prefix.Length..];
+            string outer = slot == NoCallback ? string.Empty : CallbackMark + slot.ToString(System.Globalization.CultureInfo.InvariantCulture) + ".";
+            name = Prefix + outer + CallbackMark + callback.ToString(System.Globalization.CultureInfo.InvariantCulture) + "." + name[Prefix.Length..];
         }
 
         for (int i = 0; i < range.Count; i++)

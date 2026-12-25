@@ -1222,7 +1222,7 @@ public static class ProjectionAnalyzer
         }
 
         private AnnotationSet CallbackSet(Sig sig, int index, int parameter) =>
-            sig.Slot ? new AnnotationSet(module, IdRange.Empty, parameter) : new AnnotationSet(module, sig.Ranges[index], parameter);
+            sig.Slot ? new AnnotationSet(module, sig.Ranges[index], parameter, index) : new AnnotationSet(module, sig.Ranges[index], parameter);
 
         private void ShapeParams(Sig sig, string key, ref FunctionShape shape, int objectIndex = -1)
         {

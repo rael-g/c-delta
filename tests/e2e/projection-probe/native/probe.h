@@ -239,6 +239,15 @@ void pr_paint(const enum pr_color* source, enum pr_color* target, size_t count);
 int32_t pr_palette_sum(const pr_palette* palette);
 int32_t pr_tint_drive(pr_tinter* tinter);
 
+typedef struct pr_teller pr_teller;
+
+struct pr_teller {
+    void (*tell)(pr_teller* self, pr_log log, void* user);
+    void (*hear)(pr_teller* self, void (*listen)(const char* word, void* user), void* user);
+};
+
+pr_teller* pr_teller_native(void);
+
 int pr_format(char* buffer, size_t size, const char* format, ...);
 void pr_keep(pr_vec* vec);
 int pr_hidden_call(void);

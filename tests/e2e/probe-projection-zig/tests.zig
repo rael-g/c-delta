@@ -147,6 +147,12 @@ test "callbacks" {
     var said: [16]u8 = @splat(0);
     probe.say(&said, keepText);
     try expectEqualStrings("hello", said[0..5]);
+    var told: [16]u8 = @splat(0);
+    const teller = probe.tellerNative();
+    teller.tell(&told, keepText);
+    try expectEqualStrings("told", told[0..4]);
+    teller.hear(&told, keepText);
+    try expectEqualStrings("heard", told[0..5]);
     var listed: usize = 0;
     probe.list(&listed, keepNames);
     try expect(listed > 30);

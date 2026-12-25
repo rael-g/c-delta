@@ -65,6 +65,7 @@ class Api
   Step(int count, out int total) -> Result<Status, StatusError>
   Advance(this ref Stream self, int arg1) -> int
   StreamOpen(out Stream stream) -> void
+  TellerNative() -> ITeller
   TextBytes(string bytes) -> nuint
   TextLength(CString? text) -> nuint
   TintDrive(ITinter tinter) -> int
@@ -112,6 +113,9 @@ interface ISink
 interface ISource
   Read() -> int
   Rewind() -> int
+interface ITeller
+  Tell(TellerTellLog log) -> void
+  Hear(TellerHearListen listen) -> void
 interface ITinter
   Tint(ReadOnlySpan<Color> colors) -> int
 interface IWatch
@@ -165,6 +169,10 @@ enum StatusError
 struct Stream
   AdvanceSlot -> delegate*<Raw.pr_stream*, int, int>
   Position -> long
+delegate TellerHearListen
+  Invoke(string arg0) -> void
+delegate TellerTellLog
+  Invoke(string arg0) -> void
 struct Vec
   X -> float
   Y -> float
@@ -182,3 +190,5 @@ skip pr_raw_cursor: raw pointer
 skip pr_sink_native: raw pointer
 skip pr_sink_native_context: raw pointer
 skip pr_source: raw pointer
+no implementation pr_teller.tell: callback
+no implementation pr_teller.hear: callback
