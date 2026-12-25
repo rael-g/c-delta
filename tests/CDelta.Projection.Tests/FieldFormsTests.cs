@@ -23,6 +23,9 @@ public sealed class FieldFormsTests
         fl_pix_new ann.owned(release: fl_pix_free)
         fl_frame.pix ann.borrowed(scope: static)
         fl_rename.name ann.inout ann.text
+        fl_board ann.table(self: self)
+        fl_job.user ann.context(callback: run, index: 1, scope: owner)
+        fl_job.run.0 ann.borrowed(scope: call)
         """,
         "prefix fl_ FL_",
         [Path.Combine(GoldenFile.RepositoryRoot(), "tests", "CDelta.Projection.Tests", "Headers")]);
@@ -73,6 +76,14 @@ public sealed class FieldFormsTests
         Assert.Equal(ParamRole.Sequence, Shape(analysis, "fl_cmd_sum").Params[0].Role);
         Assert.Contains(new Refusal("fl_cmd_take", "raw pointer"), analysis.Refusals);
         Assert.Equal(ParamRole.TextInOut, Shape(analysis, "fl_rename").Params[0].Role);
+    }
+
+    [Fact]
+    public void AHandleHandedInAStructThatOnlyASlotTakesIsAHandle()
+    {
+        ProjectionAnalysis analysis = Analyze();
+        Assert.True(analysis.Owners[analysis.OwnerOf("fl_ctx")].IsHandle);
+        Assert.True(analysis.StructOf("fl_job") >= 0, string.Join(", ", analysis.Refusals));
     }
 
     private static FunctionShape Shape(ProjectionAnalysis analysis, string key) => analysis.Functions.Single(shape => shape.Key == key);

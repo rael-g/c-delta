@@ -37,4 +37,8 @@ void fl_pix_free(fl_pix *pix);
 typedef struct fl_frame { fl_pix *pix; } fl_frame;
 
 void fl_rename(const char **name);
+typedef struct fl_ctx fl_ctx;
+typedef struct fl_job { void *user; void (*run)(fl_ctx *ctx, void *user); } fl_job;
+typedef struct fl_board { void (*post)(struct fl_board *self, const fl_job *job); } fl_board;
+
 int fl_read(const fl_links *links, const fl_untyped *untyped, const fl_endless *endless, const fl_frame *frame);

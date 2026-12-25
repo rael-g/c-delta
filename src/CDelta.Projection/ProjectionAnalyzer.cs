@@ -178,6 +178,36 @@ public static class ProjectionAnalyzer
                     ReachAnnotations(parameter.Attributes);
                 }
             }
+
+            foreach (string key in KeptKeys(module.StructsByKey.Keys, only))
+            {
+                ReachSlots(key);
+            }
+        }
+
+        private void ReachSlots(string key)
+        {
+            StructDecl declaration = module.Structs[module.StructsByKey[key].Index];
+            if (options.Skip.Contains(key) || !new AnnotationSet(module, declaration.Attributes).Has("ann.table") || TableShell(key) is not { } shell || HasData(declaration, shell.SizeField))
+            {
+                return;
+            }
+
+            for (int i = 0; i < declaration.Fields.Count; i++)
+            {
+                FieldDecl field = module.Fields[declaration.Fields.Start + i];
+                if (module.Types[field.Type.Index].Kind != TypeKind.Fn || new AnnotationSet(module, field.Attributes).Has("ann.hidden"))
+                {
+                    continue;
+                }
+
+                SigNode sig = module.Sigs[module.Types[field.Type.Index].A];
+                Reach(sig.Return);
+                foreach (int encoded in module.TypeLists[sig.Params.Index])
+                {
+                    Reach(SigParam.Decode(encoded).Type);
+                }
+            }
         }
 
         private void ReachAnnotations(IdRange range)
@@ -233,6 +263,21 @@ public static class ProjectionAnalyzer
 
                     break;
             }
+        }
+
+        private bool HasData(StructDecl declaration, string sizeField)
+        {
+            for (int i = 0; i < declaration.Fields.Count; i++)
+            {
+                FieldDecl field = module.Fields[declaration.Fields.Start + i];
+                var set = new AnnotationSet(module, field.Attributes);
+                if (module.Types[field.Type.Index].Kind != TypeKind.Fn && module.Text(field.Name) != sizeField && !set.Has("ann.hidden") && !set.Has("ann.context"))
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         private static List<string> SortedKeys(IEnumerable<string> keys)
