@@ -494,7 +494,12 @@ public static class ProjectionAnalyzer
                 foreach (StructFieldShape field in shape.Fields)
                 {
                     TypeNode node = module.Types[field.Type.Index];
-                    if (field.Role == StructFieldRole.Plain && node.Kind == TypeKind.Enum)
+                    if (field.Role == StructFieldRole.Array)
+                    {
+                        node = module.Types[node.A];
+                    }
+
+                    if (field.Role is StructFieldRole.Plain or StructFieldRole.Array && node.Kind == TypeKind.Enum)
                     {
                         _enums.Add(module.Text(module.Enums[node.A].Key));
                     }
@@ -622,7 +627,7 @@ public static class ProjectionAnalyzer
                     return null;
                 case TypeKind.Array:
                     item.Role = StructFieldRole.Array;
-                    return IsFixedBufferElement(module.Types[type.A].Kind) ? null : ReasonRawPointer;
+                    return ShapeArrayElement(new TypeId(type.A), ref item, refused);
                 case TypeKind.Ptr:
                     return ShapePointerField(declaration, set, type, ref item, counts) ? null : ReasonRawPointer;
                 case TypeKind.Struct:
@@ -645,6 +650,29 @@ public static class ProjectionAnalyzer
             }
 
             return null;
+        }
+
+        private string? ShapeArrayElement(TypeId element, ref StructFieldShape item, Dictionary<string, string> refused)
+        {
+            TypeNode node = module.Types[element.Index];
+            switch (node.Kind)
+            {
+                case TypeKind.Enum:
+                    return null;
+                case TypeKind.Struct:
+                    return refused.ContainsKey(module.Text(module.Structs[node.A].Key)) ? ReasonLayout : null;
+                case TypeKind.Ptr:
+                    int owner = OwnerOfPointer(element);
+                    if (owner < 0 || analysis.Owners[owner].SlotTable.Length > 0)
+                    {
+                        return ReasonRawPointer;
+                    }
+
+                    item.Owner = owner;
+                    return null;
+                default:
+                    return IsFixedBufferElement(node.Kind) ? null : ReasonRawPointer;
+            }
         }
 
         private bool ShapePointerField(StructDecl declaration, AnnotationSet set, TypeNode type, ref StructFieldShape item, List<int> counts)
@@ -1121,6 +1149,12 @@ public static class ProjectionAnalyzer
             void Handed(AnnotationSet set, TypeId type)
             {
                 TypeNode node = module.Types[type.Index];
+                if (node.Kind == TypeKind.Array)
+                {
+                    type = new TypeId(node.A);
+                    node = module.Types[type.Index];
+                }
+
                 TypeId pointer = (set.Has(AnnotationOut) || set.Has("ann.sequence")) && node.Kind == TypeKind.Ptr && module.Types[node.A].Kind == TypeKind.Ptr ? new TypeId(node.A) : type;
                 if (module.Types[pointer.Index] is not { Kind: TypeKind.Ptr } held || module.Types[held.A].Kind != TypeKind.Opaque)
                 {

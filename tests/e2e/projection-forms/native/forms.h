@@ -125,3 +125,7 @@ int32_t fm_lens_drive(fm_lens *reader);
 typedef void (*fm_cb_flag)(void *user, int32_t *flag);
 typedef struct fm_hook { fm_cb_flag flag; void *user; } fm_hook;
 int32_t fm_hook_run(const fm_hook *hook);
+
+typedef struct fm_grid { fm_mood moods[3]; fm_pair pairs[2]; fm_key *keys[2]; } fm_grid;
+void fm_grid_fill(fm_grid *grid);
+int32_t fm_grid_sum(const fm_grid *grid);

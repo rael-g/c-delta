@@ -403,3 +403,23 @@ int32_t fm_hook_run(const fm_hook *hook)
     hook->flag(hook->user, &flag);
     return flag;
 }
+
+void fm_grid_fill(fm_grid *grid)
+{
+    *grid = (fm_grid){{FM_MOOD_WILD, FM_MOOD_CALM, FM_MOOD_WILD}, {{1, 2}, {3, 4}}, {&main_key, &other_key}};
+}
+
+int32_t fm_grid_sum(const fm_grid *grid)
+{
+    int32_t sum = 0;
+    for (int i = 0; i < 3; i++) {
+        sum += grid->moods[i] == FM_MOOD_WILD ? 1000 : 0;
+    }
+
+    for (int i = 0; i < 2; i++) {
+        sum += grid->pairs[i].left * 100 + grid->pairs[i].right * 10;
+        sum += grid->keys[i]->id;
+    }
+
+    return sum;
+}

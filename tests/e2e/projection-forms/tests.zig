@@ -390,3 +390,18 @@ test "a callback typedef of a struct field" {
     hook = hook.withUser(MyHook, &mine);
     try expectEqual(7, forms.hookRun(&hook));
 }
+
+test "fixed arrays of projected types" {
+    var filled: forms.Grid = undefined;
+    forms.gridFill(&filled);
+    try expectEqual(forms.Mood.wild, filled.moods[0]);
+    try expectEqual(forms.Mood.calm, filled.moods[1]);
+    try expectEqual(4, filled.pairs[1].right);
+    try expectEqual(6, filled.keys[1].keyId());
+    var built = forms.Grid{
+        .moods = .{ .calm, .wild, .calm },
+        .pairs = .{ .{ .left = 2, .right = 0 }, .{ .left = 0, .right = 3 } },
+        .keys = .{ forms.keyMain(), filled.keys[1] },
+    };
+    try expectEqual(1241, forms.gridSum(&built));
+}

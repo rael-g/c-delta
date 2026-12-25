@@ -72,3 +72,5 @@ fm_keyset.sum.keys ann.sequence(count: count)
 fm_lens ann.table(self: self)
 fm_cb_flag.1 ann.out
 fm_hook.user ann.context(callback: flag, index: 0, scope: owner)
+fm_grid.keys ann.borrowed(scope: static)
+fm_grid_fill.grid ann.out

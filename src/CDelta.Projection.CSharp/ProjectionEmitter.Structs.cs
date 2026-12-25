@@ -79,7 +79,7 @@ internal partial class ProjectionEmitter
         switch (field.Role)
         {
             case StructFieldRole.Hidden:
-                lines.Add(node.Kind == TypeKind.Array ? member + "private " + ArrayField(node, privateName) : member + "private " + FieldTypeName(field) + " " + privateName + ";");
+                lines.Add(node.Kind == TypeKind.Array ? member + "private " + ArrayField(node, Mapped(new TypeId(node.A)), privateName) : member + "private " + FieldTypeName(field) + " " + privateName + ";");
                 return string.Empty;
             case StructFieldRole.ContextSlot:
                 lines.Add(member + "private " + Raw(field.Type) + " " + privateName + ";");
@@ -94,8 +94,8 @@ internal partial class ProjectionEmitter
                 lines.Add(member + "public " + Raw(field.Type) + " " + field.Member + ";");
                 return field.Member + " -> " + Raw(field.Type);
             case StructFieldRole.Array:
-                string element = Mapped(new TypeId(node.A));
-                lines.Add(member + "public " + ArrayField(node, field.Member));
+                string element = ArrayElementName(field);
+                lines.Add(member + "public " + ArrayField(node, element, field.Member));
                 return field.Member + " -> " + element + "[" + node.B.ToString(CultureInfo.InvariantCulture) + "]";
             case StructFieldRole.Sequence:
                 return SequenceProperty(shape, field, lines);
@@ -108,10 +108,21 @@ internal partial class ProjectionEmitter
         }
     }
 
-    protected string ArrayField(TypeNode array, string name)
+    protected static string ArrayField(TypeNode array, string element, string name)
     {
-        string element = Mapped(new TypeId(array.A));
         return element + "[] " + name + " = new " + element + "[" + array.B.ToString(CultureInfo.InvariantCulture) + "];";
+    }
+
+    protected string ArrayElementName(StructFieldShape field)
+    {
+        if (field.Owner >= 0)
+        {
+            return OwnerName(field.Owner);
+        }
+
+        TypeId element = new(_module.Types[field.Type.Index].A);
+        TypeNode node = _module.Types[element.Index];
+        return node.Kind == TypeKind.Enum && IsProjectedEnum(node) ? EnumName(_module.Text(_module.Enums[node.A].Key)) : Mapped(element);
     }
 
     protected virtual string FieldTypeName(StructFieldShape field)

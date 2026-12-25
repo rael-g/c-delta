@@ -304,19 +304,18 @@ internal sealed partial class DotNetEmitter
                 lines.Add(member + "}");
                 return field.Member;
             case StructFieldRole.Array:
-                return InlineArray(node, field.Member, field.Name, "public ", lines);
+                return InlineArray(node, ArrayElementName(field), field.Member, field.Name, "public ", lines);
             case StructFieldRole.Hidden when node.Kind == TypeKind.Array:
-                InlineArray(node, privateName, field.Name, "private ", lines);
+                InlineArray(node, Mapped(new TypeId(node.A)), privateName, field.Name, "private ", lines);
                 return string.Empty;
             default:
                 return base.StructField(shape, field, lines);
         }
     }
 
-    private string InlineArray(TypeNode array, string member, string name, string access, List<string> lines)
+    private static string InlineArray(TypeNode array, string element, string member, string name, string access, List<string> lines)
     {
         string indent = Indent + Indent;
-        string element = Mapped(new TypeId(array.A));
         string buffer = name + BufferSuffix;
         lines.Add(indent + access + buffer + " " + member + ";");
         lines.Add(string.Empty);

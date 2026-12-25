@@ -135,7 +135,7 @@ internal sealed partial class ZigEmitter
             case StructFieldRole.Plain:
                 return Projected(field.Type);
             case StructFieldRole.Array:
-                return "[" + node.B.ToString(CultureInfo.InvariantCulture) + "]" + Projected(new TypeId(node.A));
+                return "[" + node.B.ToString(CultureInfo.InvariantCulture) + "]" + (field.Owner >= 0 ? OwnerName(field.Owner) : Projected(new TypeId(node.A)));
             default:
                 return Raw(field.Type);
         }

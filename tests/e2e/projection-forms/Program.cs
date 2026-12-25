@@ -210,7 +210,24 @@ static unsafe class Program
         using var mine = new MyHook();
         Hook hook = default;
         hook = hook.WithUser(mine);
-        return Api.HookRun(in hook) == 7 ? 0 : 100;
+        if (Api.HookRun(in hook) != 7)
+        {
+            return 100;
+        }
+
+        Api.GridFill(out Grid filled);
+        if (filled.Moods[0] != Mood.Wild || filled.Moods[1] != Mood.Calm || filled.Pairs[1].Right != 4 || filled.Keys[1].KeyId() != 6)
+        {
+            return 101;
+        }
+
+        Grid built = default;
+        built.Moods[1] = Mood.Wild;
+        built.Pairs[0].Left = 2;
+        built.Pairs[1].Right = 3;
+        built.Keys[0] = Api.KeyMain();
+        built.Keys[1] = filled.Keys[1];
+        return Api.GridSum(in built) == 1241 ? 0 : 102;
     }
 
     static int Tables()
