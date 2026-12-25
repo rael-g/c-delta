@@ -4,6 +4,15 @@ using System.Numerics;
 using CDelta;
 using Std;
 
+enum Check
+{
+    Passed, Division, Sums, Signs, Increments, RoundingDown, RoundingUp, Overflow, GenericSum,
+    Widening, Narrowing, SignedIntegers, SpecialsToInt, SaturatedBytes, Boundary, FromLong,
+    Int128Values, CharsAndUnsigned, SmallIntegers, NaNOrdering, NaNPredicates, Infinities,
+    Negatives, Equality, Comparison, ZeroComparison, GenericComparison, Hashing, Underflow,
+    Defaults, Folded, StaticFields
+}
+
 static class Program
 {
     static readonly Half Largest = Half.MaxValue;
@@ -23,78 +32,90 @@ static class Program
         return *at;
     }
 
-    static bool Arithmetic()
+    static Check Arithmetic()
     {
         Half two = Opaque((Half)2);
         Half seven = Opaque((Half)7.5f);
-        if (seven % two != (Half)1.5f || seven / two != (Half)3.75f) return false;
+        if (seven % two != (Half)1.5f || seven / two != (Half)3.75f) return Check.Division;
         if (seven * two != (Half)15 || seven - two != (Half)5.5f
-            || seven + two != (Half)9.5f) return false;
-        if (-seven != (Half)(-7.5f) || +seven != seven) return false;
+            || seven + two != (Half)9.5f) return Check.Sums;
+        if (-seven != (Half)(-7.5f) || +seven != seven) return Check.Signs;
         Half count = two;
         count++;
         count += (byte)3;
         Half before = count--;
-        if (before != (Half)6 || count != (Half)5) return false;
-        if (Opaque((Half)2048) + Opaque((Half)1) != (Half)2048) return false;
-        if (Opaque((Half)2050) + Opaque((Half)1) != (Half)2052) return false;
-        if (Opaque(Half.MaxValue) + Opaque(Half.MaxValue) != Half.PositiveInfinity) return false;
-        return Sum(two, seven) == (Half)9.5f;
+        if (before != (Half)6 || count != (Half)5) return Check.Increments;
+        if (Opaque((Half)2048) + Opaque((Half)1) != (Half)2048) return Check.RoundingDown;
+        if (Opaque((Half)2050) + Opaque((Half)1) != (Half)2052) return Check.RoundingUp;
+        if (Opaque(Half.MaxValue) + Opaque(Half.MaxValue) != Half.PositiveInfinity)
+            return Check.Overflow;
+        if (Sum(two, seven) != (Half)9.5f) return Check.GenericSum;
+        return Check.Passed;
     }
 
-    static bool Conversions()
+    static Check Conversions()
     {
         Half up = (Half)Opaque((Half)2049);
-        if ((float)up != 2048f || (double)Opaque((Half)2051) != 2052.0) return false;
+        if ((float)up != 2048f || (double)Opaque((Half)2051) != 2052.0) return Check.Widening;
         double above = 1.0 + 1.0 / 2048.0 + 1.0 / 1099511627776.0;
-        if ((double)(Half)above != 1.0009765625) return false;
-        if ((int)Opaque((Half)(-7.5f)) != -7 || (long)Opaque(Half.MaxValue) != 65504) return false;
+        if ((double)(Half)above != 1.0009765625) return Check.Narrowing;
+        if ((int)Opaque((Half)(-7.5f)) != -7 || (long)Opaque(Half.MaxValue) != 65504)
+            return Check.SignedIntegers;
         if (unchecked((int)Opaque(Half.NaN)) != 0
-            || unchecked((int)Opaque(Half.PositiveInfinity)) != int.MaxValue) return false;
+            || unchecked((int)Opaque(Half.PositiveInfinity)) != int.MaxValue)
+            return Check.SpecialsToInt;
         if (unchecked((byte)Opaque((Half)(-3))) != 0
-            || unchecked((byte)Opaque(Half.MaxValue)) != 255) return false;
-        if ((Half)65520 != Half.PositiveInfinity || (Half)65519 != Half.MaxValue) return false;
+            || unchecked((byte)Opaque(Half.MaxValue)) != 255) return Check.SaturatedBytes;
+        if ((Half)65520 != Half.PositiveInfinity || (Half)65519 != Half.MaxValue)
+            return Check.Boundary;
         if ((Half)ulong.MaxValue != Half.PositiveInfinity
-            || (Half)long.MinValue != Half.NegativeInfinity) return false;
+            || (Half)long.MinValue != Half.NegativeInfinity) return Check.FromLong;
         if ((Half)UInt128.MaxValue != Half.PositiveInfinity
-            || (Int128)Opaque((Half)(-12)) != -12) return false;
+            || (Int128)Opaque((Half)(-12)) != -12) return Check.Int128Values;
         if ((UInt128)Opaque((Half)12) != 12 || (char)Opaque((Half)65) != 'A'
-            || (Half)'A' != (Half)65) return false;
+            || (Half)'A' != (Half)65) return Check.CharsAndUnsigned;
         Half small = (sbyte)-4;
         Half.IsNaN(small);
-        return small == (Half)(short)-4 && (ushort)Opaque((Half)40000) == 40000;
+        if (small != (Half)(short)-4 || (ushort)Opaque((Half)40000) != 40000)
+            return Check.SmallIntegers;
+        return Check.Passed;
     }
 
-    static bool Specials()
+    static Check Specials()
     {
         Half nan = Opaque(Half.NaN);
         Half zero = Opaque(Half.Zero);
         Half negative = Opaque(Half.NegativeZero);
-        if (nan == nan || !(nan != nan) || nan < zero || nan >= zero) return false;
-        if (!Half.IsNaN(nan) || Half.IsNaN(zero) || Half.IsInfinity(nan)) return false;
+        if (nan == nan || !(nan != nan) || nan < zero || nan >= zero) return Check.NaNOrdering;
+        if (!Half.IsNaN(nan) || Half.IsNaN(zero) || Half.IsInfinity(nan))
+            return Check.NaNPredicates;
         if (!Half.IsInfinity(Half.NegativeInfinity)
-            || Half.IsFinite(Half.PositiveInfinity)) return false;
+            || Half.IsFinite(Half.PositiveInfinity)) return Check.Infinities;
         if (!Half.IsFinite(Half.MinValue) || !Half.IsNegative(negative)
-            || Half.IsNegative(zero)) return false;
+            || Half.IsNegative(zero)) return Check.Negatives;
         if (zero != negative || !nan.Equals(nan) || !zero.Equals(negative)
-            || zero.Equals(nan)) return false;
+            || zero.Equals(nan)) return Check.Equality;
         if (nan.CompareTo(zero) >= 0 || zero.CompareTo(nan) <= 0
-            || nan.CompareTo(nan) != 0) return false;
+            || nan.CompareTo(nan) != 0) return Check.Comparison;
         if (zero.CompareTo(negative) != 0
-            || Half.One.CompareTo(Half.NegativeOne) <= 0) return false;
-        if (Order(nan, zero) >= 0 || !Same(nan, nan) || Same(zero, nan)) return false;
+            || Half.One.CompareTo(Half.NegativeOne) <= 0) return Check.ZeroComparison;
+        if (Order(nan, zero) >= 0 || !Same(nan, nan) || Same(zero, nan))
+            return Check.GenericComparison;
         EqualityComparer<Half> comparer = EqualityComparer<Half>.Default;
-        if (comparer.GetHashCode(zero) != comparer.GetHashCode(negative)) return false;
-        if (Half.Epsilon <= zero || Half.Epsilon / (Half)2 != zero) return false;
-        return Half.MinValue == -Half.MaxValue && default(Half) == zero && new Half() == zero;
+        if (comparer.GetHashCode(zero) != comparer.GetHashCode(negative)) return Check.Hashing;
+        if (Half.Epsilon <= zero || Half.Epsilon / (Half)2 != zero) return Check.Underflow;
+        if (Half.MinValue != -Half.MaxValue || default(Half) != zero || new Half() != zero)
+            return Check.Defaults;
+        return Check.Passed;
     }
 
-    static bool Globals()
+    static Check Globals()
     {
         Half folded = Comptime(() => (Half)1000 / (Half)3);
-        if (folded != Opaque((Half)1000) / Opaque((Half)3)) return false;
-        return Largest == (Half)65504f && Half.IsNaN(Missing) && Ratio == (Half)1.5f
-            && Tiny == Half.Epsilon;
+        if (folded != Opaque((Half)1000) / Opaque((Half)3)) return Check.Folded;
+        if (Largest != (Half)65504f || !Half.IsNaN(Missing) || Ratio != (Half)1.5f
+            || Tiny != Half.Epsilon) return Check.StaticFields;
+        return Check.Passed;
     }
 
     static int Main()
@@ -103,9 +124,10 @@ static class Program
         Console.Write($"{Half.MinValue} {Half.Epsilon} {Half.NaN} ");
         Console.WriteLine($"{Half.PositiveInfinity} {Half.NegativeInfinity} {Half.NegativeZero}");
         Console.WriteLine($"{Half.MaxValue:F2} {(Half)0.1f:E2} {Ratio}");
-        if (!Arithmetic()) return 1;
-        if (!Conversions()) return 2;
-        if (!Specials()) return 3;
-        return Globals() ? 0 : 4;
+        Check failed = Arithmetic();
+        if (failed == Check.Passed) failed = Conversions();
+        if (failed == Check.Passed) failed = Specials();
+        if (failed == Check.Passed) failed = Globals();
+        return (int)failed;
     }
 }

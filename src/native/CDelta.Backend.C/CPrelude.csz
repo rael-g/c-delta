@@ -96,7 +96,12 @@ internal static class CPrelude
         #if defined(CD_F16_SCALAR)
         #define CD_F16(value, bits) ((cd_f16)(value))
         #define CD_F16_INIT(value, bits) ((cd_f16)(value))
+        #else
+        #define CD_F16(value, bits) ((cd_f16){ bits })
+        #define CD_F16_INIT(value, bits) { bits }
+        #endif
 
+        #if defined(CD_F16_SCALAR) && !(defined(__clang__) && defined(__MINGW32__))
         static inline float cd_f16_to_f32(cd_f16 v)
         {
             return (float)v;
@@ -107,14 +112,12 @@ internal static class CPrelude
             return (cd_f16)v;
         }
         #else
-        #define CD_F16(value, bits) ((cd_f16){ bits })
-        #define CD_F16_INIT(value, bits) { bits }
-
         static inline float cd_f16_to_f32(cd_f16 v)
         {
-            uint32_t sign = (uint32_t)(v.bits & 0x8000u) << 16;
-            uint32_t exponent = (uint32_t)(v.bits >> 10) & 0x1Fu;
-            uint32_t mantissa = v.bits & 0x3FFu;
+            uint16_t stored = cd_f16_bits(v);
+            uint32_t sign = (uint32_t)(stored & 0x8000u) << 16;
+            uint32_t exponent = (uint32_t)(stored >> 10) & 0x1Fu;
+            uint32_t mantissa = stored & 0x3FFu;
             uint32_t bits = sign;
             float result;
             if (exponent == 0x1Fu)
