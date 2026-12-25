@@ -41,4 +41,15 @@ typedef struct fl_ctx fl_ctx;
 typedef struct fl_job { void *user; void (*run)(fl_ctx *ctx, void *user); } fl_job;
 typedef struct fl_board { void (*post)(struct fl_board *self, const fl_job *job); } fl_board;
 
+typedef struct fl_page { void *handle; } fl_page;
+typedef struct fl_page_handle { fl_page *ref; void (*destroy)(fl_page *self); } fl_page_handle;
+int fl_print(fl_page *const *pages, int count);
+int fl_turn(fl_page *page);
+void fl_page_make(fl_page_handle *out);
+
+typedef struct fl_pen { int (*draw)(struct fl_pen *self); } fl_pen;
+typedef struct fl_pen_handle { fl_pen *ref; void (*destroy)(fl_pen *self); } fl_pen_handle;
+void fl_pen_make(fl_pen_handle *out);
+int fl_sketch(fl_pen *pen);
+
 int fl_read(const fl_links *links, const fl_untyped *untyped, const fl_endless *endless, const fl_frame *frame);

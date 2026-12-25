@@ -410,7 +410,27 @@ static unsafe class Program
             return 102;
         }
 
-        return Palettes();
+        return Notes() != 0 ? 131 : Palettes();
+    }
+
+    static unsafe int Notes()
+    {
+        Api.NoteMake(out var held);
+        Note note = new() { Handle = held.@ref };
+        ReadOnlySpan<Note> notes = [note, note];
+        if (Api.NotesSum(notes) != 14)
+        {
+            return 1;
+        }
+
+        using MyBinder binder = new();
+        if (Api.BinderDrive(binder) != 72)
+        {
+            return 2;
+        }
+
+        held.Dispose();
+        return Api.NoteDropped() == 7 ? 0 : 3;
     }
 
     static unsafe int Palettes()
@@ -731,4 +751,9 @@ static unsafe class Program
 sealed class Recorder : PassDescBase
 {
     public override int Record(int arg1) => arg1 + 10;
+}
+
+sealed unsafe class MyBinder : BinderBase
+{
+    public override int Bind(ReadOnlySpan<Note> notes) => notes.Length * 30 + 5 + *(int*)notes[0].Handle->handle;
 }

@@ -231,6 +231,11 @@ struct Recorder : IPassDesc
     public int Record(int arg1) => arg1 + 10;
 }
 
+unsafe struct MyBinder : IBinder
+{
+    public int Bind(ReadOnlySpan<Note> notes) => notes.Length * 30 + 5 + *(int*)notes[0].Handle->handle;
+}
+
 static unsafe class Program
 {
     static int Main()
@@ -358,6 +363,11 @@ static unsafe class Program
             return 128;
         }
 
+        if (Notes() != 0)
+        {
+            return 131;
+        }
+
         CString other = "x";
         Api.RenameMaybe(ref other);
         if (other.Pointer != null)
@@ -465,6 +475,27 @@ static unsafe class Program
         }
 
         return Palettes();
+    }
+
+    static unsafe int Notes()
+    {
+        Api.NoteMake(out var held);
+        Note* notes = stackalloc Note[2];
+        notes[0] = new Note { Handle = held.@ref };
+        notes[1] = notes[0];
+        if (Api.NotesSum(new ReadOnlySpan<Note>(notes, 2)) != 14)
+        {
+            return 1;
+        }
+
+        MyBinder binder = default;
+        if (Api.BinderDrive(Interface<IBinder>.Of(ref binder)) != 72)
+        {
+            return 2;
+        }
+
+        held.Dispose();
+        return Api.NoteDropped() == 7 ? 0 : 3;
     }
 
     static unsafe int Palettes()

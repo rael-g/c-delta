@@ -65,12 +65,12 @@ public sealed class ProjectionAnalysis(Module module, ProjectionOptions options,
     public int HandleOf(TypeId type)
     {
         TypeNode node = Module.Types[type.Index];
-        if (node.Kind != TypeKind.Ptr || Module.Types[node.A] is not { Kind: TypeKind.Opaque } pointee)
+        if (node.Kind != TypeKind.Ptr || Module.Types[node.A] is not { Kind: TypeKind.Opaque or TypeKind.Struct } pointee)
         {
             return -1;
         }
 
-        int owner = OwnerOf(Module.Text(Module.Opaques[pointee.A].Key));
+        int owner = OwnerOf(Module.Text(pointee.Kind == TypeKind.Opaque ? Module.Opaques[pointee.A].Key : Module.Structs[pointee.A].Key));
         return owner >= 0 && Owners[owner].IsHandle ? owner : -1;
     }
 

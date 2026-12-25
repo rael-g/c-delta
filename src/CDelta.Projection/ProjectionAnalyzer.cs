@@ -1160,6 +1160,7 @@ public static class ProjectionAnalyzer
         private void FindOwners(HashSet<(string Key, string Table)> unended)
         {
             var seen = new Dictionary<(string Key, string Table), OwnerInfo>();
+            var endedByOwnerStruct = new HashSet<string>(StringComparer.Ordinal);
             foreach (string key in _functionKeys)
             {
                 FunctionDecl function = module.Functions[module.FunctionsByKey[key].Index];
@@ -1201,6 +1202,11 @@ public static class ProjectionAnalyzer
                     }
 
                     seen[(key, string.Empty)] = new OwnerInfo(key, false, releaseField, true, value);
+                    if (EndedBy(declaration, value) is { Length: > 0 } ended && !IsTableStruct(ended))
+                    {
+                        endedByOwnerStruct.Add(ended);
+                    }
+
                     continue;
                 }
 
@@ -1223,14 +1229,31 @@ public static class ProjectionAnalyzer
                 }
             }
 
-            AddHandles(seen, reached);
+            AddHandles(seen, reached, endedByOwnerStruct);
             analysis.Owners.AddRange(seen.Values
                 .Where(owner => owner.ValueOwner || owner.SlotTable.Length == 0 || !seen.TryGetValue((owner.Key, string.Empty), out OwnerInfo whole) || !whole.ValueOwner)
                 .OrderBy(owner => owner.Key, StringComparer.Ordinal)
                 .ThenBy(owner => owner.SlotTable, StringComparer.Ordinal));
         }
 
-        private void AddHandles(Dictionary<(string Key, string Table), OwnerInfo> seen, HashSet<string> reached)
+        private string? EndedBy(StructDecl declaration, string value)
+        {
+            for (int i = 0; i < declaration.Fields.Count; i++)
+            {
+                FieldDecl field = module.Fields[declaration.Fields.Start + i];
+                if (module.Text(field.Name) == value)
+                {
+                    return PointedKey(field.Type);
+                }
+            }
+
+            return null;
+        }
+
+        private bool IsTableStruct(string key) =>
+            module.StructsByKey.TryGetValue(key, out StructId id) && new AnnotationSet(module, module.Structs[id.Index].Attributes).Has("ann.table");
+
+        private void AddHandles(Dictionary<(string Key, string Table), OwnerInfo> seen, HashSet<string> reached, HashSet<string> endedByOwnerStruct)
         {
             var owned = new HashSet<string>(StringComparer.Ordinal);
             var borrowed = new Dictionary<string, bool>(StringComparer.Ordinal);
@@ -1301,9 +1324,9 @@ public static class ProjectionAnalyzer
                 {
                     seen[(key, LentOwner)] = new OwnerInfo(key, opaque, string.Empty, false, string.Empty, Lent: true);
                 }
-                else if (opaque && !owned.Contains(key))
+                else if ((opaque || endedByOwnerStruct.Contains(key)) && !owned.Contains(key))
                 {
-                    seen.TryAdd((key, string.Empty), new OwnerInfo(key, true, string.Empty, false, string.Empty));
+                    seen.TryAdd((key, string.Empty), new OwnerInfo(key, opaque, string.Empty, false, string.Empty));
                 }
             }
         }

@@ -23,6 +23,13 @@ public sealed class FieldFormsTests
         fl_pix_new ann.owned(release: fl_pix_free)
         fl_frame.pix ann.borrowed(scope: static)
         fl_rename.name ann.inout ann.text
+        fl_page_handle ann.owner(value: ref, release: destroy)
+        fl_page_make.out ann.out
+        fl_pen ann.table(self: self)
+        fl_pen_handle ann.owner(value: ref, release: destroy)
+        fl_pen_make.out ann.out
+        fl_sketch.pen ann.borrowed(scope: call)
+        fl_print.pages ann.sequence(count: count) ann.borrowed(scope: call)
         fl_board ann.table(self: self)
         fl_job.user ann.context(callback: run, index: 1, scope: owner)
         fl_job.run.0 ann.borrowed(scope: call)
@@ -84,6 +91,26 @@ public sealed class FieldFormsTests
         ProjectionAnalysis analysis = Analyze();
         Assert.True(analysis.Owners[analysis.OwnerOf("fl_ctx")].IsHandle);
         Assert.True(analysis.StructOf("fl_job") >= 0, string.Join(", ", analysis.Refusals));
+    }
+
+    [Fact]
+    public void AStructThatOnlyAnOwnerStructEndsIsAHandleWhereItIsLent()
+    {
+        ProjectionAnalysis analysis = Analyze();
+        OwnerInfo page = analysis.Owners[analysis.OwnerOf("fl_page")];
+        Assert.True(page.IsHandle);
+        Assert.Equal("Page", analysis.OwnerName(analysis.OwnerOf("fl_page")));
+        Assert.Equal(ParamRole.Sequence, Shape(analysis, "fl_print").Params[0].Role);
+        Assert.True(Shape(analysis, "fl_turn").IsProjected, string.Join(", ", analysis.Refusals));
+    }
+
+    [Fact]
+    public void ATableThatAnOwnerStructEndsStaysATableWhereItIsLent()
+    {
+        ProjectionAnalysis analysis = Analyze();
+        Assert.True(analysis.TableOf("fl_pen") >= 0);
+        Assert.Equal(-1, analysis.OwnerOf("fl_pen"));
+        Assert.True(Shape(analysis, "fl_sketch").IsProjected, string.Join(", ", analysis.Refusals));
     }
 
     private static FunctionShape Shape(ProjectionAnalysis analysis, string key) => analysis.Functions.Single(shape => shape.Key == key);

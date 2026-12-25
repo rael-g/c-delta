@@ -612,3 +612,26 @@ int32_t fm_palette_sum(const fm_palette *palette)
 
     return sum;
 }
+
+static int32_t note_value = 7;
+static int32_t notes_dropped;
+static fm_note the_note = {&note_value};
+static void note_destroy(fm_note *self) { notes_dropped += *(int32_t *)self->handle; }
+void fm_note_make(fm_note_handle *out) { *out = (fm_note_handle){&the_note, note_destroy}; }
+int32_t fm_note_dropped(void) { return notes_dropped; }
+
+int32_t fm_notes_sum(fm_note *const *notes, uint32_t note_count)
+{
+    int32_t sum = 0;
+    for (uint32_t i = 0; i < note_count; i++) {
+        sum += *(int32_t *)notes[i]->handle;
+    }
+
+    return sum;
+}
+
+int32_t fm_binder_drive(fm_binder *binder)
+{
+    fm_note *const notes[2] = {&the_note, &the_note};
+    return binder->bind(binder, notes, 2);
+}

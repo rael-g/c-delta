@@ -207,3 +207,13 @@ typedef struct fm_palette {
 } fm_palette;
 void fm_palette_fill(fm_palette *out);
 int32_t fm_palette_sum(const fm_palette *palette);
+
+typedef struct fm_note { void *handle; } fm_note;
+typedef struct fm_note_handle { fm_note *ref; void (*destroy)(fm_note *self); } fm_note_handle;
+typedef struct fm_binder {
+    int32_t (*bind)(struct fm_binder *self, fm_note *const *notes, uint32_t note_count);
+} fm_binder;
+void fm_note_make(fm_note_handle *out);
+int32_t fm_note_dropped(void);
+int32_t fm_notes_sum(fm_note *const *notes, uint32_t note_count);
+int32_t fm_binder_drive(fm_binder *binder);

@@ -115,3 +115,8 @@ fm_lease ann.owner(value: count, release: end)
 fm_claim ann.owner(value: count, release: drop)
 fm_lease_make.out ann.out
 fm_claim_make.out ann.out
+fm_note_handle ann.owner(value: ref, release: destroy)
+fm_note_make.out ann.out
+fm_notes_sum.notes ann.sequence(count: note_count) ann.borrowed(scope: call)
+fm_binder ann.table(self: self)
+fm_binder.bind.notes ann.sequence(count: note_count) ann.borrowed(scope: call)

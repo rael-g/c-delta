@@ -497,6 +497,27 @@ test "owners that hold their release" {
     try expectEqual(11, forms.ended());
 }
 
+const MyBinder = struct {
+    table: forms.raw.fm_binder,
+
+    pub fn bind(self: *MyBinder, notes: []const forms.Note) i32 {
+        _ = self;
+        const value: *const i32 = @ptrCast(@alignCast(notes[0].handle.handle.?));
+        return @as(i32, @intCast(notes.len)) * 30 + 5 + value.*;
+    }
+};
+
+test "lent values of a struct that an owner struct ends" {
+    var held: forms.raw.fm_note_handle = undefined;
+    forms.noteMake(&held);
+    const note = forms.Note{ .handle = @ptrCast(held.ref) };
+    try expectEqual(14, forms.notesSum(&.{ note, note }));
+    var mine = MyBinder{ .table = forms.Binder.implement(MyBinder).* };
+    try expectEqual(72, forms.binderDrive(.{ .ptr = @ptrCast(&mine), .vtable = &mine.table }));
+    forms.deinit(&held);
+    try expectEqual(7, forms.noteDropped());
+}
+
 test "a text replaced through a pointer to it" {
     var name: [*:0]const u8 = "old";
     try forms.rename(&name);
