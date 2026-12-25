@@ -142,3 +142,28 @@ static void host_fire(fm_host *self)
 static fm_host host = {host_feed, host_query, host_later, host_listen, host_fire};
 
 fm_host *fm_host_new(void) { return &host; }
+
+static int32_t cells[2] = {1, 2};
+
+static void *store_at(fm_store *self, int32_t index)
+{
+    (void)self;
+    return &cells[index];
+}
+
+static const void *store_peek(fm_store *self, int32_t index)
+{
+    (void)self;
+    return &cells[index];
+}
+
+static fm_store store_table = {store_at, store_peek};
+
+fm_store *fm_store_new(void) { return &store_table; }
+
+int32_t fm_store_drive(fm_store *store)
+{
+    int32_t *cell = store->at(store, 1);
+    *cell += 100;
+    return *(const int32_t *)store->peek(store, 1) * 10 + *(const int32_t *)store->peek(store, 0);
+}

@@ -907,6 +907,7 @@ public static class ProjectionAnalyzer
             }
 
             ShapeReturn(sig, ref shape);
+            shape.ReturnBytes = dispatched && shape.Return == ReturnRole.Typed;
             if (shape.Refusal.Length > 0)
             {
                 reason = shape.Refusal;
@@ -989,7 +990,7 @@ public static class ProjectionAnalyzer
                 return "text return";
             }
 
-            if (shape.Return == ReturnRole.Typed || shape.Params.Exists(item => item.Role == ParamRole.Typed && !item.Bytes) || shape.IsTypedTable)
+            if (shape.Params.Exists(item => item.Role == ParamRole.Typed && !item.Bytes) || shape.IsTypedTable)
             {
                 return "typed pointer";
             }

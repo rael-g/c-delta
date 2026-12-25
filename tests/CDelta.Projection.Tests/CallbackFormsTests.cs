@@ -12,6 +12,8 @@ public sealed class CallbackFormsTests
         """
         cv_status ann.status(type: cv_status, success: CV_OK)
         cv_tab ann.table(self: self)
+        cv_store ann.table(self: self)
+        cv_store.at ann.typed
         cv_cb_seq.1 ann.sequence(count: 2)
         cv_cb_out.1 ann.out ann.optional
         cv_cb_out.2 ann.out
@@ -37,7 +39,7 @@ public sealed class CallbackFormsTests
         Assert.Equal(CallbackParamRole.Count, sequence[2].Role);
         List<CallbackParamShape> outputs = Parameters(analysis, "cv_out");
         Assert.Equal((CallbackParamRole.Out, true, ParamShape.None), (outputs[1].Role, outputs[1].Optional, outputs[1].Table));
-        Assert.Equal((CallbackParamRole.Out, 0), (outputs[2].Role, outputs[2].Table));
+        Assert.Equal((CallbackParamRole.Out, analysis.TableOf("cv_tab")), (outputs[2].Role, outputs[2].Table));
         Assert.Equal(CallbackParamRole.Typed, Parameters(analysis, "cv_typed")[1].Role);
     }
 
@@ -47,6 +49,18 @@ public sealed class CallbackFormsTests
         ProjectionAnalysis analysis = _callbacks.Analyze(_callbacks.Import());
         Assert.Contains(new Refusal("cv_line", "raw pointer"), analysis.Refusals);
         Assert.Contains(new Refusal("cv_texts", "raw pointer"), analysis.Refusals);
+    }
+
+    [Fact]
+    public void ATypedReturnOfASlotIsOverBytes()
+    {
+        ProjectionAnalysis analysis = _callbacks.Analyze(_callbacks.Import());
+        TableShape store = analysis.Tables[analysis.TableOf("cv_store")];
+        FunctionShape at = store.Slots.Single().Shape;
+        Assert.True(at.ReturnBytes);
+        Assert.False(at.IsTyped);
+        Assert.True(store.Implementable);
+        Assert.Empty(store.Slots.Single().ReverseRefusal);
     }
 
     private static List<CallbackParamShape> Parameters(ProjectionAnalysis analysis, string key)

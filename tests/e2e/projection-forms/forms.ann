@@ -29,3 +29,6 @@ fm_host.feed.user ann.context(callback: fn, index: 0, scope: call)
 fm_host.query.user ann.context(callback: fn, index: 0, scope: call)
 fm_host.later.user ann.context(callback: fn, index: 0, scope: once)
 fm_host.listen.user ann.context(callback: fn, index: 0, scope: owner)
+fm_store ann.table(self: self)
+fm_store.at ann.typed
+fm_store.peek ann.typed

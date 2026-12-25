@@ -123,3 +123,28 @@ test "slots that take callbacks" {
     host.fire();
     try expectEqual(72, seen.total);
 }
+
+const Shelf = extern struct {
+    table: forms.raw.fm_store,
+    cells: [2]i32,
+
+    pub fn at(self: *Shelf, index: i32) *u8 {
+        return @ptrCast(&self.cells[@intCast(index)]);
+    }
+
+    pub fn peek(self: *Shelf, index: i32) *u8 {
+        return @ptrCast(&self.cells[@intCast(index)]);
+    }
+};
+
+test "a typed slot return is over bytes" {
+    var shelf = Shelf{ .table = forms.Store.implement(Shelf).*, .cells = .{ 3, 4 } };
+    const store = forms.Store{ .ptr = @ptrCast(&shelf), .vtable = &shelf.table };
+    try expectEqual(1043, forms.storeDrive(store));
+    try expectEqual(104, shelf.cells[1]);
+    const native = forms.storeNew();
+    const cell: *i32 = @ptrCast(@alignCast(native.at(0)));
+    cell.* += 8;
+    const read: *const i32 = @ptrCast(@alignCast(native.peek(0)));
+    try expectEqual(9, read.*);
+}

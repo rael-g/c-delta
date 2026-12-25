@@ -92,7 +92,7 @@ internal sealed partial class DotNetEmitter
 
         if (shape.Return == ReturnRole.Typed)
         {
-            lines.Add("return ref Unsafe.NullRef<" + TypeParameter + ">();");
+            lines.Add("return ref Unsafe.NullRef<" + ReturnedType(shape) + ">();");
         }
         else if (shape.Return == ReturnRole.Ref)
         {

@@ -286,7 +286,7 @@ internal partial class ProjectionEmitter
 
         if (shape.Return == ReturnRole.Typed)
         {
-            lines.Add("return ref Unsafe.NullRef<" + TypeParameter + ">();");
+            lines.Add("return ref Unsafe.NullRef<" + ReturnedType(shape) + ">();");
         }
         else if (shape.Return == ReturnRole.Ref)
         {
@@ -658,7 +658,7 @@ internal partial class ProjectionEmitter
     }
 
     protected static string ResultDeclaration(FunctionShape shape, ProjectionMember forward, string call) =>
-        forward.Return + " " + ResultLocal + " = " + (shape.Return == ReturnRole.Ref ? "ref " : string.Empty) + call + ";";
+        forward.Return + " " + ResultLocal + " = " + (shape.Return is ReturnRole.Ref or ReturnRole.Typed ? "ref " : string.Empty) + call + ";";
 
     protected string ElementPointer(TypeId pointer, string name) =>
         ElementOf(pointer) == Raw(PointeeOf(pointer)) ? name : "(" + ElementOf(pointer) + "*)" + name;
@@ -691,7 +691,7 @@ internal partial class ProjectionEmitter
                 return "(" + Raw(shape.RawReturn) + ")" + expression;
             case ReturnRole.Table:
                 return "(" + Raw(shape.RawReturn) + ")" + Analysis.Tables[shape.ReturnTable].BridgeName + ".RawSelf(" + expression + ")";
-            case ReturnRole.Ref:
+            case ReturnRole.Typed or ReturnRole.Ref:
                 return "(" + Raw(shape.RawReturn) + ")Unsafe.AsPointer(ref Unsafe.AsRef(in " + expression + "))";
             case ReturnRole.Sequence:
                 return "(" + Raw(shape.RawReturn) + ")Unsafe.AsPointer(ref Unsafe.AsRef(in " + expression + ".GetPinnableReference()))";

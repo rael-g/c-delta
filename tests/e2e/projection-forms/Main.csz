@@ -50,6 +50,15 @@ struct Seer : IHostListenFn
     public void Invoke(ITab tab) => Seen = tab.Value(5);
 }
 
+unsafe struct Shelf : IStore
+{
+    public int* Cells;
+
+    public ref byte At(int index) => ref *(byte*)(Cells + index);
+
+    public ref byte Peek(int index) => ref *(byte*)(Cells + index);
+}
+
 static unsafe class Program
 {
     static int Main()
@@ -65,7 +74,12 @@ static unsafe class Program
             failed = Scopes();
         }
 
-        return failed == 0 ? Slots() : failed;
+        if (failed == 0)
+        {
+            failed = Slots();
+        }
+
+        return failed == 0 ? Typed() : failed;
     }
 
     static int Tables()
@@ -217,5 +231,22 @@ static unsafe class Program
         host.Listen(Interface<IHostListenFn>.Of(ref seer));
         host.Fire();
         return seer.Seen == 75 ? 0 : 33;
+    }
+
+    static int Typed()
+    {
+        int* cells = stackalloc int[2];
+        cells[0] = 3;
+        cells[1] = 4;
+        Shelf shelf = new Shelf { Cells = cells };
+        if (Api.StoreDrive(Interface<IStore>.Of(ref shelf)) != 1043 || cells[1] != 104)
+        {
+            return 40;
+        }
+
+        IStore native = Api.StoreNew();
+        ref byte cell = ref native.At(0);
+        *(int*)Unsafe.AsPointer(ref cell) += 8;
+        return *(int*)Unsafe.AsPointer(ref native.Peek(0)) == 9 ? 0 : 41;
     }
 }

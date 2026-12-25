@@ -1,6 +1,16 @@
 using System;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using Forms;
+
+sealed unsafe class Shelf : StoreBase
+{
+    public readonly int* Cells = (int*)NativeMemory.AllocZeroed(2 * sizeof(int));
+
+    public override ref byte At(int index) => ref *(byte*)(Cells + index);
+
+    public override ref byte Peek(int index) => ref *(byte*)(Cells + index);
+}
 
 static unsafe class Program
 {
@@ -22,6 +32,11 @@ static unsafe class Program
         if (failed == 0)
         {
             failed = Slots();
+        }
+
+        if (failed == 0)
+        {
+            failed = Typed();
         }
 
         return failed == 0 ? Success : failed;
@@ -164,5 +179,20 @@ static unsafe class Program
         int later = 0;
         host.Later(bytes => later += bytes[0] + bytes[1]);
         return later == 'd' + 'e' ? 0 : 32;
+    }
+
+    static int Typed()
+    {
+        using var shelf = new Shelf();
+        shelf.Cells[0] = 3;
+        shelf.Cells[1] = 4;
+        if (Api.StoreDrive(shelf) != 1043 || shelf.Cells[1] != 104)
+        {
+            return 40;
+        }
+
+        IStore native = Api.StoreNew();
+        Unsafe.As<byte, int>(ref native.At(0)) += 8;
+        return Unsafe.As<byte, int>(ref native.Peek(0)) == 9 ? 0 : 41;
     }
 }

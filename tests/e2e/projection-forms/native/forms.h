@@ -47,3 +47,10 @@ typedef struct fm_host {
     void (*fire)(struct fm_host *self);
 } fm_host;
 fm_host *fm_host_new(void);
+
+typedef struct fm_store {
+    void *(*at)(struct fm_store *self, int32_t index);
+    const void *(*peek)(struct fm_store *self, int32_t index);
+} fm_store;
+fm_store *fm_store_new(void);
+int32_t fm_store_drive(fm_store *store);

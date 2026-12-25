@@ -648,7 +648,7 @@ internal sealed partial class ZigEmitter
             ReturnRole.Bool => "bool",
             ReturnRole.Enum => EnumName(shape.ReturnEnumKey),
             ReturnRole.Table => optional + ZigNames.Of(_analysis.Tables[shape.ReturnTable].Name),
-            ReturnRole.Typed => optional + "*" + _typed,
+            ReturnRole.Typed => optional + "*" + (shape.ReturnBytes ? "u8" : _typed),
             ReturnRole.Ref => optional + (shape.ReturnConst ? "*const " : "*") + Projected(PointeeOf(shape.RawReturn)),
             ReturnRole.TypedTable => optional + _typed,
             ReturnRole.Sequence => (shape.ReturnConst ? "[]const " : "[]") + ElementOf(shape.RawReturn),
@@ -686,7 +686,9 @@ internal sealed partial class ZigEmitter
                 ];
             case ReturnRole.Typed:
             case ReturnRole.Ref:
-                return ["return @ptrCast(@alignCast(" + raw + (shape.ReturnOptional ? string.Empty : ".?") + "));"];
+                string held = raw + (shape.ReturnOptional ? string.Empty : ".?");
+                bool discards = shape.Return == ReturnRole.Typed && _raw.IsConstPointer(Node(shape.RawReturn));
+                return ["return @ptrCast(@alignCast(" + (discards ? "@constCast(" + held + ")" : held) + "));"];
             case ReturnRole.Sequence:
                 string many = (shape.ReturnConst ? "[*]const " : "[*]") + ElementOf(shape.RawReturn);
                 return

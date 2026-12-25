@@ -1319,7 +1319,7 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
             case ReturnRole.Table:
                 return Analysis.Tables[shape.ReturnTable].InterfaceName;
             case ReturnRole.Typed:
-                return "ref " + TypeParameter;
+                return "ref " + ReturnedType(shape);
             case ReturnRole.Ref:
                 return "ref " + (shape.ReturnConst ? "readonly " : string.Empty) + Mapped(PointeeOf(shape.RawReturn));
             case ReturnRole.TypedTable:
@@ -1330,6 +1330,8 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
                 return IsMappedValue(shape.RawReturn) ? Mapped(shape.RawReturn) : Projected(shape.RawReturn);
         }
     }
+
+    protected static string ReturnedType(FunctionShape shape) => shape.ReturnBytes ? "byte" : TypeParameter;
 
     protected string ViewType(FunctionShape shape) =>
         (shape.ReturnConst ? "ReadOnlySpan<" : "Span<") + ElementOf(shape.RawReturn) + ">";
@@ -1382,12 +1384,12 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
                 {
                     body.Add("if (" + RawLocal + " == null)");
                     body.Add("{");
-                    body.Add(Indent + "return ref Unsafe.NullRef<" + TypeParameter + ">();");
+                    body.Add(Indent + "return ref Unsafe.NullRef<" + ReturnedType(shape) + ">();");
                     body.Add("}");
                     body.Add(string.Empty);
                 }
 
-                body.Add("return ref Unsafe.AsRef<" + TypeParameter + ">(" + RawLocal + ");");
+                body.Add("return ref Unsafe.AsRef<" + ReturnedType(shape) + ">(" + RawLocal + ");");
                 break;
             case ReturnRole.Ref:
                 body.Add("return ref Unsafe.AsRef<" + Mapped(PointeeOf(shape.RawReturn)) + ">((void*)" + RawLocal + ");");

@@ -8,6 +8,8 @@ typedef cv_status (*cv_cb_out)(void *user, _Bool *out_runs, cv_tab **out_tab);
 typedef void (*cv_cb_typed)(void *user, void *value);
 typedef void (*cv_cb_texts)(void *user, const char *text, size_t length);
 typedef void (*cv_cb_line)(const char *line);
+typedef struct cv_store { void *(*at)(struct cv_store *self, int index); } cv_store;
+void cv_keep(cv_store *store);
 void cv_table(cv_cb_table fn, void *user);
 void cv_seq(cv_cb_seq fn, void *user);
 void cv_out(cv_cb_out fn, void *user);
