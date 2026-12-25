@@ -499,6 +499,21 @@ static unsafe class Program
             return 68;
         }
 
+        Ticket item = depot.Take();
+        Coin coin = depot.Mint();
+        if (Api.DepotLent() != 2)
+        {
+            return 69;
+        }
+
+        item.Dispose();
+        item.Dispose();
+        coin.Close();
+        if (Api.DepotLent() != 0)
+        {
+            return 70;
+        }
+
         ReadOnlySpan<int> listed = Api.VaultMarks();
         ReadOnlySpan<int> ids = native.Ids();
         if (listed.Length != 3 || listed[2] != 5 || Api.VaultBlob().Length != 0 || Api.VaultRow(0).Length != 0 || Api.VaultRow(2)[1].X != 3.0f || ids.Length != 3 || native.Cells(2)[0].X != 1.0f || Api.VaultTotal(native) != 1003)

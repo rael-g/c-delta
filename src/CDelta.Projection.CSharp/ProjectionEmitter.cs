@@ -234,6 +234,11 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
                     text.Append("no implementation ").Append(table.Key).Append('.').Append(slot.Field).Append(": ").Append(slot.ReverseRefusal).Append('\n');
                 }
             }
+
+            foreach (SlotShape slot in table.Releases)
+            {
+                text.Append("no implementation ").Append(table.Key).Append('.').Append(slot.Field).Append(": ").Append(ProjectionAnalyzer.ReasonOwned).Append('\n');
+            }
         }
 
         return text.ToString();
@@ -388,13 +393,18 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
 
         string name = OwnerName(index);
         var block = new ProjectionTypeBlock("struct", name);
-        FunctionShape release = ShapeOf(owner.Release);
+        FunctionShape release = ReleaseShape(owner);
         bool closes = release.Return == ReturnRole.Status;
         List<string> lines = block.Source;
         lines.AddRange(DocLines(owner.Key).Select(line => Indent + line));
         lines.Add(Indent + Access + " unsafe struct " + name + " : IDisposable");
         lines.Add(Indent + "{");
         lines.Add(Indent + Indent + "public " + RawOwnerPointer(index) + " " + HandleName + ";");
+        if (owner.SlotTable.Length > 0)
+        {
+            lines.Add(Indent + Indent + "public " + SourceTable(owner).InterfaceName + " " + SourceName + ";");
+        }
+
         string extra = ReleaseArguments(release);
         var members = new List<ProjectionMember>();
         if (closes)
@@ -404,21 +414,30 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
         }
         else
         {
+            ReleaseSite site = Release(owner, extra);
             var body = new List<string>
             {
                 "if (" + HandleName + " != null)",
                 "{",
-                Indent + Options.RawClass + "." + Identifier(owner.Release) + "(" + HandleName + extra + ");",
-                Indent + HandleName + " = null;",
-                "}",
             };
+            body.AddRange(site.Prelude.Select(line => Indent + line));
+            if (site.Absent.Length == 0)
+            {
+                body.Add(Indent + site.Call + ";");
+            }
+            else
+            {
+                body.AddRange([Indent + "if (!(" + site.Absent + "))", Indent + "{", Indent + Indent + site.Call + ";", Indent + "}", string.Empty]);
+            }
+
+            body.AddRange([Indent + HandleName + " = null;", "}"]);
             IReadOnlyList<string> released = AfterRelease(owner);
             if (released.Count > 0)
             {
                 body.Insert(2, Indent + "long cdReleased = (long)(nint)" + HandleName + ";");
                 body.InsertRange(body.Count - 1, released.Select(line => Indent + line));
             }
-            members.Add(new ProjectionMember(owner.Release, "Dispose", string.Empty, "void", body, true));
+            members.Add(new ProjectionMember(ReleaseKey(owner), "Dispose", string.Empty, "void", body, true));
         }
 
         foreach (FunctionShape shape in Analysis.Functions)
@@ -464,7 +483,17 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
             Indent + "return default;",
             "}",
             string.Empty,
-            "long " + StatusLocal + " = (long)" + Options.RawClass + "." + Identifier(owner.Release) + "(" + HandleName + extra + ");",
+        };
+        ReleaseSite site = Release(owner, extra);
+        body.AddRange(site.Prelude);
+        if (site.Absent.Length > 0)
+        {
+            body.AddRange(["if (" + site.Absent + ")", "{", Indent + HandleName + " = null;", Indent + "return default;", "}", string.Empty]);
+        }
+
+        body.AddRange(
+        [
+            "long " + StatusLocal + " = (long)" + site.Call + ";",
             HandleName + " = null;",
             "if (" + SuccessCondition(release, status, StatusLocal) + ")",
             "{",
@@ -472,11 +501,11 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
             "}",
             string.Empty,
             "return " + ApiName + ".To" + status.ErrorName + "(" + MaskedStatus(status) + ");",
-        };
+        ]);
         return
         [
-            new ProjectionMember(owner.Release, "Close", string.Empty, "Result<Void, " + status.ErrorName + ">", body, true),
-            new ProjectionMember(owner.Release, "Dispose", string.Empty, "void", ["_ = Close();"], true),
+            new ProjectionMember(ReleaseKey(owner), "Close", string.Empty, "Result<Void, " + status.ErrorName + ">", body, true),
+            new ProjectionMember(ReleaseKey(owner), "Dispose", string.Empty, "void", ["_ = Close();"], true),
         ];
     }
 
@@ -489,6 +518,38 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
         text.Append(Indent).Append(Indent).Append(Indent).Append(Indent).Append("self.").Append(Identifier(owner.Release)).Append("(self.").Append(Identifier(owner.ValueField)).Append(");\n");
         text.Append(Indent).Append(Indent).Append(Indent).Append("}\n").Append(Indent).Append(Indent).Append("}\n");
         _apiMembers.Add((owner.Key, text.ToString().TrimEnd('\n'), "Dispose(this " + raw + " value) -> void"));
+    }
+
+    protected sealed record ReleaseSite(List<string> Prelude, string Absent, string Call);
+
+    protected const string SourceName = "Source";
+
+    protected string SourceValue { get; set; } = string.Empty;
+
+    private string SourceInitializer(int owner) => Analysis.Owners[owner].SlotTable.Length > 0 ? ", " + SourceName + " = " + SourceValue : string.Empty;
+
+    protected TableShape SourceTable(OwnerInfo owner) => Analysis.Tables[Analysis.TableOf(owner.SlotTable)];
+
+    private SlotShape ReleaseSlot(OwnerInfo owner) => SourceTable(owner).Releases.First(slot => slot.Field == owner.Release);
+
+    protected FunctionShape ReleaseShape(OwnerInfo owner) => owner.SlotTable.Length > 0 ? ReleaseSlot(owner).Shape : ShapeOf(owner.Release);
+
+    protected static string ReleaseKey(OwnerInfo owner) => owner.SlotTable.Length > 0 ? owner.SlotTable + "." + owner.Release : owner.Release;
+
+    protected ReleaseSite Release(OwnerInfo owner, string extra)
+    {
+        if (owner.SlotTable.Length == 0)
+        {
+            return new ReleaseSite([], string.Empty, Options.RawClass + "." + Identifier(owner.Release) + "(" + HandleName + extra + ")");
+        }
+
+        TableShape table = SourceTable(owner);
+        SlotShape slot = ReleaseSlot(owner);
+        IEnumerable<string> arguments = slot.Shape.Params.Select(item => "(" + Raw(item.Type) + ")" + (item.Role == ParamRole.Object ? ObjectOf(table, SourceName) : HandleName));
+        return new ReleaseSite(
+            [Raw(table.Key) + "* " + TableLocal + " = " + table.BridgeName + ".RawTable(" + SourceName + ");"],
+            slot.Optional ? AbsentCondition(table, slot) : string.Empty,
+            TableLocal + "->" + Identifier(slot.Field) + "(" + string.Join(", ", arguments) + ")");
     }
 
     protected string ReleaseArguments(FunctionShape release)
@@ -1225,7 +1286,7 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
                     body.Add(string.Empty);
                 }
 
-                body.Add("return new " + owner + " { " + HandleName + " = " + RawLocal + " };");
+                body.Add("return new " + owner + " { " + HandleName + " = " + RawLocal + SourceInitializer(shape.ReturnOwner) + " };");
                 break;
             case ReturnRole.Text:
                 body.Add("return " + ApiName + "." + TextHelper(shape.ReturnOptional) + "(" + RawLocal + ");");
@@ -1461,7 +1522,7 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
 
         if (item.Owner >= 0)
         {
-            return "new " + OwnerName(item.Owner) + " { " + HandleName + " = " + local + "Raw }";
+            return "new " + OwnerName(item.Owner) + " { " + HandleName + " = " + local + "Raw" + SourceInitializer(item.Owner) + " }";
         }
 
         if (item.Text)

@@ -13,6 +13,8 @@ public static class ProjectionAnalyzer
     public const string ReasonTag = "ann.tag";
     public const string ReasonRawPointer = "raw pointer";
     public const string ReasonSequence = "ann.sequence";
+    public const string ReasonOwned = "ann.owned";
+    private const int ReleaseSlotParameters = 2;
     public const string ReasonDuplicate = "duplicate";
     public const string ReasonLayout = "layout";
     public const string ReasonForeign = "foreign";
@@ -52,8 +54,7 @@ public static class ProjectionAnalyzer
         public void Execute()
         {
             CollectReachable();
-            FindOwners();
-            FindTables();
+            FindOwnersAndTables();
             FindTableFields();
             FindContextStructs();
             FindStructMethods();
@@ -663,6 +664,11 @@ public static class ProjectionAnalyzer
             }
 
             int owner = OwnerOfPointer(item.Type);
+            if (owner >= 0 && analysis.Owners[owner].SlotTable.Length > 0)
+            {
+                return false;
+            }
+
             if (owner >= 0)
             {
                 item.Role = StructFieldRole.Owner;
@@ -848,7 +854,7 @@ public static class ProjectionAnalyzer
                     continue;
                 }
 
-                table.Slots.Add(slot);
+                (analysis.Owners.Exists(owner => owner.SlotTable == table.Key && owner.Release == name) ? table.Releases : table.Slots).Add(slot);
             }
 
             return true;
@@ -981,6 +987,8 @@ public static class ProjectionAnalyzer
                         return "callback";
                     case ParamRole.TextSequence or ParamRole.TextArray:
                         return "text sequence";
+                    case ParamRole.Plain when item.Owner >= 0 && analysis.Owners[item.Owner].SlotTable.Length > 0:
+                        return ReasonOwned;
                     case ParamRole.Sequence when item.Count < 0 || item.Written >= 0 || shape.Params[item.Count].Role != ParamRole.Count || module.Types[shape.Params[item.Count].Type.Index].Kind == TypeKind.Ptr:
                         return "sequence the caller fills";
                 }
@@ -989,7 +997,31 @@ public static class ProjectionAnalyzer
             return string.Empty;
         }
 
-        private void FindOwners()
+        private void FindOwnersAndTables()
+        {
+            var unended = new HashSet<string>(StringComparer.Ordinal);
+            int refusals = analysis.Refusals.Count;
+            while (true)
+            {
+                FindOwners(unended);
+                FindTables();
+                List<string> lost = [.. analysis.Owners.Where(owner => owner.SlotTable.Length > 0 && !HasRelease(owner)).Select(owner => owner.Key)];
+                if (lost.Count == 0)
+                {
+                    return;
+                }
+
+                unended.UnionWith(lost);
+                analysis.Owners.Clear();
+                analysis.MisplacedDefaults.Clear();
+                analysis.Refusals.RemoveRange(refusals, analysis.Refusals.Count - refusals);
+            }
+        }
+
+        private bool HasRelease(OwnerInfo owner) =>
+            analysis.TableOf(owner.SlotTable) is var table and >= 0 && analysis.Tables[table].Releases.Exists(slot => slot.Field == owner.Release);
+
+        private void FindOwners(HashSet<string> unended)
         {
             var seen = new Dictionary<string, OwnerInfo>(StringComparer.Ordinal);
             foreach (string key in _functionKeys)
@@ -1038,6 +1070,10 @@ public static class ProjectionAnalyzer
                     if (module.Types[field.Type.Index].Kind == TypeKind.Fn)
                     {
                         AddSlotOwners(seen, field, set);
+                        if (attributes.Has("ann.table"))
+                        {
+                            AddSlotReleaseOwners(seen, key, declaration, field, set, unended);
+                        }
                     }
                     else if (set.FunctionArgument("ann.owned", "release") is { } fieldRelease)
                     {
@@ -1052,6 +1088,79 @@ public static class ProjectionAnalyzer
             {
                 analysis.Owners.Add(seen[key]);
             }
+        }
+
+        private void AddSlotReleaseOwners(Dictionary<string, OwnerInfo> seen, string table, StructDecl declaration, FieldDecl field, AnnotationSet fieldSet, HashSet<string> unended)
+        {
+            SigNode sig = module.Sigs[module.Types[field.Type.Index].A];
+            AddSlotReleaseOwner(seen, table, declaration, sig.Return, fieldSet, unended);
+            int[] encoded = module.TypeLists[sig.Params.Index];
+            for (int i = 0; i < encoded.Length; i++)
+            {
+                var set = new AnnotationSet(module, field.Attributes, i);
+                TypeId type = SigParam.Decode(encoded[i]).Type;
+                if (set.Has("ann.out") && module.Types[type.Index].Kind == TypeKind.Ptr)
+                {
+                    AddSlotReleaseOwner(seen, table, declaration, new TypeId(module.Types[type.Index].A), set, unended);
+                }
+            }
+        }
+
+        private void AddSlotReleaseOwner(Dictionary<string, OwnerInfo> seen, string table, StructDecl declaration, TypeId pointer, AnnotationSet set, HashSet<string> unended)
+        {
+            if (set.Word("ann.owned", "release") is not { } release || PointedKey(pointer) is not { Length: > 0 } key || unended.Contains(key) || !IsReleaseSlot(declaration, release, key))
+            {
+                return;
+            }
+
+            bool opaque = module.Types[module.Types[pointer.Index].A].Kind == TypeKind.Opaque;
+            seen.TryAdd(key, new OwnerInfo(key, opaque, release, false, string.Empty, table));
+        }
+
+        private string PointedKey(TypeId pointer)
+        {
+            TypeNode node = module.Types[pointer.Index];
+            if (node.Kind != TypeKind.Ptr)
+            {
+                return string.Empty;
+            }
+
+            TypeNode pointee = module.Types[node.A];
+            return pointee.Kind == TypeKind.Struct ? module.Text(module.Structs[pointee.A].Key)
+                : pointee.Kind == TypeKind.Opaque ? module.Text(module.Opaques[pointee.A].Key)
+                : string.Empty;
+        }
+
+        private bool IsReleaseSlot(StructDecl declaration, string name, string owned)
+        {
+            for (int i = 0; i < declaration.Fields.Count; i++)
+            {
+                FieldDecl field = module.Fields[declaration.Fields.Start + i];
+                if (module.Text(field.Name) != name || module.Types[field.Type.Index].Kind != TypeKind.Fn)
+                {
+                    continue;
+                }
+
+                SigNode sig = module.Sigs[module.Types[field.Type.Index].A];
+                int[] parameters = module.TypeLists[sig.Params.Index];
+                return parameters.Length == ReleaseSlotParameters
+                    && parameters.Count(item => PointedKey(SigParam.Decode(item).Type) == owned) == 1
+                    && module.Types[sig.Return.Index].Kind is not (TypeKind.Ptr or TypeKind.Fn);
+            }
+
+            return false;
+        }
+
+        private bool EndsAs(AnnotationSet set, int owner, FunctionShape shape)
+        {
+            OwnerInfo info = analysis.Owners[owner];
+            if (set.Word("ann.owned", "release") is not { } release)
+            {
+                return info.SlotTable.Length == 0;
+            }
+
+            int dot = shape.Key.LastIndexOf('.');
+            return dot > 0 && info.SlotTable == shape.Key[..dot] && info.Release == release;
         }
 
         private void AddSlotOwners(Dictionary<string, OwnerInfo> seen, FieldDecl field, AnnotationSet fieldSet)
@@ -1117,7 +1226,7 @@ public static class ProjectionAnalyzer
         {
             foreach (OwnerInfo owner in analysis.Owners)
             {
-                if (!owner.ValueOwner && owner.Release == key)
+                if (!owner.ValueOwner && owner.SlotTable.Length == 0 && owner.Release == key)
                 {
                     return true;
                 }
@@ -1629,10 +1738,15 @@ public static class ProjectionAnalyzer
                     return null;
                 }
 
-                if (set.FunctionArgument("ann.owned", "release") is not null)
+                if (set.Has("ann.owned"))
                 {
                     item.Owner = OwnerOfPointer(new TypeId(type.A));
-                    return item.Owner >= 0 ? null : ReasonRawPointer;
+                    if (item.Owner >= 0)
+                    {
+                        return EndsAs(set, item.Owner, shape) ? null : ReasonOwned;
+                    }
+
+                    return ReasonRawPointer;
                 }
 
                 if (IsOutputText(set, new TypeId(type.A)))
@@ -1805,6 +1919,12 @@ public static class ProjectionAnalyzer
             if (type.Kind == TypeKind.Ptr)
             {
                 int owner = attributes.Has("ann.owned") ? OwnerOfPointer(function.Return) : ParamShape.None;
+                if (owner >= 0 && !EndsAs(attributes, owner, shape))
+                {
+                    Refuse(ref shape, ReasonOwned);
+                    return;
+                }
+
                 if (owner >= 0)
                 {
                     shape.Return = ReturnRole.Owned;

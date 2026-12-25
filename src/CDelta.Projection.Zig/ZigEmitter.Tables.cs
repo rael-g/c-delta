@@ -63,26 +63,33 @@ internal sealed partial class ZigEmitter
     {
         string field = ZigNames.Of(slot.Field);
         var call = new SlotCall(args => SelfName + "." + VtableName + "." + field + ".?(" + string.Join(", ", args) + ")", SlotObject(table));
+        _source = SelfName;
         Member member = Build(slot.Shape, EnumerateMode.None, reserved, call, name);
+        _source = string.Empty;
         var parameters = new List<string> { SelfName + ": " + name };
         parameters.AddRange(member.Parameters);
         var body = new List<string>();
         if (slot.Optional)
         {
-            var absent = new List<string>();
-            if (table.SizeField.Length > 0)
-            {
-                absent.Add("@offsetOf(" + RawPrefix + _raw.TypeName(table.Key) + ", " + ZigLiterals.Text(slot.Field) + ") + @sizeOf(usize) > " + SelfName + "." + VtableName + "." + ZigNames.Of(table.SizeField));
-            }
-
-            absent.Add(SelfName + "." + VtableName + "." + field + " == null");
-            body.Add("if (" + string.Join(" or ", absent) + ") {");
+            body.Add("if (" + AbsentTest(table, slot, SelfName) + ") {");
             body.AddRange(Absent(slot.Shape, member).Select(line => Indent + line));
             body.Add("}");
         }
 
         body.AddRange(member.Body);
         return Function("pub fn " + ZigNames.Of(ZigNames.Bare(slot.Method)) + "(" + string.Join(", ", parameters) + ") " + member.Return, body);
+    }
+
+    private string AbsentTest(TableShape table, SlotShape slot, string value)
+    {
+        var absent = new List<string>();
+        if (table.SizeField.Length > 0)
+        {
+            absent.Add("@offsetOf(" + RawPrefix + _raw.TypeName(table.Key) + ", " + ZigLiterals.Text(slot.Field) + ") + @sizeOf(usize) > " + value + "." + VtableName + "." + ZigNames.Of(table.SizeField));
+        }
+
+        absent.Add(value + "." + VtableName + "." + ZigNames.Of(slot.Field) + " == null");
+        return string.Join(" or ", absent);
     }
 
     private static List<string> Absent(FunctionShape shape, Member member)

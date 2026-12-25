@@ -19,6 +19,7 @@ class Api
   ColorsCount() -> Result<uint, StatusError>
   CounterNew(int start) -> Counter
   Default(int value, int factor) -> int
+  DepotLent() -> int
   DepotNative() -> IDepot
   DescSize(in Raw.pr_desc desc) -> int
   Divide(int value, int divisor, out int quotient, out int remainder) -> void
@@ -110,6 +111,9 @@ struct Box
   BoxSum(Box? second) -> int
   BoxTake() -> void
   BoxValue() -> int
+struct Coin
+  Close() -> Result<Void, StatusError>
+  Dispose() -> void
 enum Color
   Red = 0
   Green = 1
@@ -128,6 +132,8 @@ interface IBody
   Invoke(int arg0) -> void
 interface IDepot
   Label(out string label) -> void
+  Take() -> Ticket
+  Mint() -> Result<Coin, StatusError>
 interface IDone
   Invoke(JobState arg0) -> void
 interface IGallery
@@ -233,6 +239,8 @@ delegate TellerHearListen
   Invoke(string arg0) -> void
 delegate TellerTellLog
   Invoke(string arg0) -> void
+struct Ticket
+  Dispose() -> void
 struct Vec
   X -> float
   Y -> float
@@ -251,6 +259,8 @@ skip pr_sink_native: raw pointer
 skip pr_sink_native_context: raw pointer
 skip pr_source: raw pointer
 no implementation pr_depot.label: text return
+no implementation pr_depot.drop: ann.owned
+no implementation pr_depot.melt: ann.owned
 no implementation pr_pool.submit: callback
 no implementation pr_pool.for_each: callback
 no implementation pr_teller.tell: callback

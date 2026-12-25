@@ -318,11 +318,19 @@ enum pr_status pr_vault_title(int32_t id, const char** title);
 
 typedef struct pr_depot pr_depot;
 
+typedef struct pr_ticket pr_ticket;
+typedef struct pr_coin pr_coin;
+
 struct pr_depot {
     void (*label)(pr_depot* self, const char** label);
+    pr_ticket* (*take)(pr_depot* self);
+    void (*drop)(pr_depot* self, pr_ticket* ticket);
+    enum pr_status (*mint)(pr_depot* self, pr_coin** coin);
+    enum pr_status (*melt)(pr_depot* self, pr_coin* coin);
 };
 
 pr_depot* pr_depot_native(void);
+int32_t pr_depot_lent(void);
 
 typedef struct pr_t {
     int32_t value;

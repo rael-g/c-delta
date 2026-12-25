@@ -992,9 +992,56 @@ static void depot_label(pr_depot* self, const char** label)
     *label = "depot";
 }
 
+struct pr_ticket {
+    int32_t taken;
+};
+
+struct pr_coin {
+    int32_t minted;
+};
+
+static int32_t depot_lent;
+
+int32_t pr_depot_lent(void)
+{
+    return depot_lent;
+}
+
+static pr_ticket* depot_take(pr_depot* self)
+{
+    static pr_ticket ticket;
+    (void)self;
+    depot_lent++;
+    return &ticket;
+}
+
+static void depot_drop(pr_depot* self, pr_ticket* ticket)
+{
+    (void)self;
+    (void)ticket;
+    depot_lent--;
+}
+
+static enum pr_status depot_mint(pr_depot* self, pr_coin** coin)
+{
+    static pr_coin minted;
+    (void)self;
+    depot_lent++;
+    *coin = &minted;
+    return PR_OK;
+}
+
+static enum pr_status depot_melt(pr_depot* self, pr_coin* coin)
+{
+    (void)self;
+    (void)coin;
+    depot_lent--;
+    return PR_OK;
+}
+
 pr_depot* pr_depot_native(void)
 {
-    static pr_depot depot = { depot_label };
+    static pr_depot depot = { depot_label, depot_take, depot_drop, depot_mint, depot_melt };
     return &depot;
 }
 

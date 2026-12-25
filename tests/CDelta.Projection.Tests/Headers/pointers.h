@@ -37,3 +37,11 @@ struct pt_wall {
     void (*hang)(pt_wall* self, pt_sign* const* signs, int count);
 };
 pt_wall* pt_wall_open(void);
+typedef struct pt_item pt_item;
+typedef struct pt_store pt_store;
+struct pt_store {
+    pt_item* (*take)(pt_store* self, int key);
+    pt_status (*open)(pt_store* self, pt_item** item);
+    void (*drop)(pt_store* self, pt_item* item);
+};
+pt_store* pt_store_open(void);

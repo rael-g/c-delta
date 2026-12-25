@@ -11,6 +11,7 @@ class Api
   Reorder(Span<ISign> signs) -> void
   ShelfOpen() -> IShelf
   SignOpen() -> ISign
+  StoreOpen() -> IStore
   Sum(ReadOnlySpan<ISign> signs) -> int
   Unit() -> ref readonly Vec
   WallOpen() -> IWall
@@ -24,8 +25,13 @@ interface IShelf
   Mapped<T>(out T* data) -> void
 interface ISign
   Label(out string text) -> void
+interface IStore
+  Take(int key) -> Item
+  Open() -> Result<Item, StatusError>
 interface IWall
   Hang(ReadOnlySpan<ISign> signs) -> void
+struct Item
+  Dispose() -> void
 enum Status
   PtOk = 0
   PtBad = 1
@@ -37,3 +43,4 @@ struct Vec
   Y -> float
 skip pt_loose: ann.sequence
 no implementation pt_sign.label: text return
+no implementation pt_store.drop: ann.owned

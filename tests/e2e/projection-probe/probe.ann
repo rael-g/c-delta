@@ -122,3 +122,5 @@ pr_lender.borrow.data ann.out ann.typed
 pr_vault_sum.vaults ann.sequence(count: count)
 pr_gallery ann.table(self: self)
 pr_gallery.sum.vaults ann.sequence(count: count)
+pr_depot.take ann.owned(release: drop)
+pr_depot.mint.coin ann.out ann.owned(release: melt)

@@ -162,9 +162,11 @@ internal partial class ProjectionEmitter
             var call = new SlotCall(
                 args => TableLocal + "->" + field + "(" + string.Join(", ", args) + ")",
                 item => "(" + Raw(item.Type) + ")" + ObjectOf(table));
+            SourceValue = BridgeSelf;
             forwards.Add(Build(slot.Shape, slot.Method, EnumerateMode.None, call));
         }
 
+        SourceValue = string.Empty;
         EmitInterface(table, forwards);
         EmitBridge(table, forwards);
         if (!table.Implementable)
@@ -179,11 +181,11 @@ internal partial class ProjectionEmitter
         }
     }
 
-    protected static string ObjectOf(TableShape table) => table.Form switch
+    protected static string ObjectOf(TableShape table, string self = BridgeSelf) => table.Form switch
     {
         TableForm.Self => TableLocal,
         TableForm.ContextField => TableLocal + "->" + Identifier(table.ContextField),
-        _ => table.BridgeName + ".RawSelf(" + BridgeSelf + ")",
+        _ => table.BridgeName + ".RawSelf(" + self + ")",
     };
 
     protected static bool CarriesTable(TableShape table) => table.Form is TableForm.Self or TableForm.ContextField;
@@ -399,14 +401,7 @@ internal partial class ProjectionEmitter
         };
         if (slot.Optional)
         {
-            string field = Identifier(slot.Field);
-            string absent = TableLocal + "->" + field + " == null";
-            if (table.SizeField.Length > 0)
-            {
-                absent += " || (nuint)((byte*)&" + TableLocal + "->" + field + " - (byte*)" + TableLocal + ") + (nuint)sizeof(void*) > " + SizeValue(table);
-            }
-
-            lines.Add(Indent + Indent + Indent + "if (" + absent + ")");
+            lines.Add(Indent + Indent + Indent + "if (" + AbsentCondition(table, slot) + ")");
             lines.Add(Indent + Indent + Indent + "{");
             foreach (string line in DefaultBody(slot.Shape, true))
             {
@@ -424,6 +419,18 @@ internal partial class ProjectionEmitter
 
         lines.Add(Indent + Indent + "}");
         return lines;
+    }
+
+    protected string AbsentCondition(TableShape table, SlotShape slot)
+    {
+        string field = Identifier(slot.Field);
+        string absent = TableLocal + "->" + field + " == null";
+        if (table.SizeField.Length == 0)
+        {
+            return absent;
+        }
+
+        return absent + " || (nuint)((byte*)&" + TableLocal + "->" + field + " - (byte*)" + TableLocal + ") + (nuint)sizeof(void*) > " + SizeValue(table);
     }
 
     protected string SizeValue(TableShape table)

@@ -61,9 +61,11 @@ internal sealed partial class DotNetEmitter
             var call = new SlotCall(
                 args => TableLocal + "->" + field + "(" + string.Join(", ", args) + ")",
                 item => "(" + Raw(item.Type) + ")" + WrapperObject(table));
+            SourceValue = "this";
             forwards.Add(Build(slot.Shape, slot.Method, EnumerateMode.None, call));
         }
 
+        SourceValue = string.Empty;
         return forwards;
     }
 

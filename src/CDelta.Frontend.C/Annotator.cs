@@ -54,6 +54,7 @@ internal sealed class Annotator(ModuleBuilder builder, DiagnosticBag diagnostics
     private const string DefaultAnnotation = AnnotationVocabulary.Namespace + "default";
     private const string ContextAnnotation = AnnotationVocabulary.Namespace + "context";
     private const string CallbackArgument = "callback";
+    private const string OwnedAnnotation = AnnotationVocabulary.Namespace + "owned";
     private const string SequenceAnnotation = AnnotationVocabulary.Namespace + "sequence";
     private const string LastArgument = "last";
     private const string ScopeArgument = "scope";
@@ -66,6 +67,7 @@ internal sealed class Annotator(ModuleBuilder builder, DiagnosticBag diagnostics
 
     private Dictionary<(string Owner, string Member), List<string>> _callbackNames = [];
     private List<string>? _siblingNames;
+    private List<string> _slotNames = [];
     private List<(string Owner, string Member, int Parameter, string Typedef)> _callbackTypedefs = [];
 
     private Module Module => builder.Module;
@@ -352,6 +354,7 @@ internal sealed class Annotator(ModuleBuilder builder, DiagnosticBag diagnostics
     {
         callback = string.Empty;
         _siblingNames = null;
+        _slotNames = [];
         place = default;
         target = AnnotationTargets.None;
         siblings = [];
@@ -436,6 +439,11 @@ internal sealed class Annotator(ModuleBuilder builder, DiagnosticBag diagnostics
                 {
                     Report(pending, "the struct " + pending.Key + " has no field " + member);
                     return false;
+                }
+
+                if (member is not null && Module.Types[module.Fields[declaration.Fields.Start + found].Type.Index].Kind == Ir.TypeKind.Fn)
+                {
+                    _slotNames = [.. siblings];
                 }
 
                 if (callbackText is null && member is not null && pending.Annotation.Name == SequenceAnnotation && SlotParameters(pending.Key, member, module.Fields[declaration.Fields.Start + found].Type, siblings))
@@ -706,6 +714,11 @@ internal sealed class Annotator(ModuleBuilder builder, DiagnosticBag diagnostics
                 if (module.FunctionsByKey.TryGetValue(key, out FunctionId function))
                 {
                     return builder.FunctionConstant(builder.FunctionTypeOf(function), function);
+                }
+
+                if (pending.Annotation.Name == OwnedAnnotation && _slotNames.Contains(key))
+                {
+                    return builder.TextConstant(key);
                 }
 
                 Report(pending, "the argument " + argument.Name + " names no function");

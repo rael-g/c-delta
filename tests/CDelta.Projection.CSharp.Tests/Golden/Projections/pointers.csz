@@ -100,6 +100,12 @@ namespace Pointers
             return SignBridge.FromRaw(raw);
         }
 
+        public static IStore StoreOpen()
+        {
+            Imports.C.pt_store* raw = Imports.C.pt_store_open();
+            return StoreBridge.FromRaw(raw);
+        }
+
         public static int Sum(ReadOnlySpan<ISign> signs)
         {
             int raw = Imports.C.pt_sum((Imports.C.pt_sign**)Unsafe.AsPointer(in signs.GetPinnableReference()), checked((uint)signs.Length));
@@ -182,10 +188,33 @@ namespace Pointers
         void Label(out string text);
     }
 
+    [CTable(typeof(Imports.C.pt_store), CTableForm.Self, typeof(StoreBridge))]
+    public interface IStore
+    {
+        Item Take(int key);
+        Result<Item, StatusError> Open();
+    }
+
     [CTable(typeof(Imports.C.pt_wall), CTableForm.Self, typeof(WallBridge))]
     public interface IWall
     {
         void Hang(ReadOnlySpan<ISign> signs);
+    }
+
+    public unsafe struct Item : IDisposable
+    {
+        public Imports.C.pt_item* Handle;
+        public IStore Source;
+
+        public void Dispose()
+        {
+            if (Handle != null)
+            {
+                Imports.C.pt_store* cdTable = StoreBridge.RawTable(Source);
+                cdTable->drop((Imports.C.pt_store*)cdTable, (Imports.C.pt_item*)Handle);
+                Handle = null;
+            }
+        }
     }
 
     public static unsafe class ShelfBridge
@@ -351,6 +380,46 @@ namespace Pointers
     {
         PtBad = 1,
         Unknown = 2,
+    }
+
+    public static unsafe class StoreBridge
+    {
+        public static IStore FromRaw(void* self)
+        {
+            return Unsafe.BitCast<nint, IStore>((nint)self);
+        }
+
+        public static void* RawSelf(IStore value)
+        {
+            return (void*)Unsafe.BitCast<IStore, nint>(value);
+        }
+
+        public static Imports.C.pt_store* RawTable(IStore value)
+        {
+            return (Imports.C.pt_store*)RawSelf(value);
+        }
+
+        public static Item Take(IStore cdSelf, int key)
+        {
+            Imports.C.pt_store* cdTable = RawTable(cdSelf);
+            Imports.C.pt_item* raw = cdTable->take((Imports.C.pt_store*)cdTable, key);
+            return new Item { Handle = raw, Source = cdSelf };
+        }
+
+        public static Result<Item, StatusError> Open(IStore cdSelf)
+        {
+            Imports.C.pt_store* cdTable = RawTable(cdSelf);
+            Imports.C.pt_item* itemRaw = default;
+
+            Imports.C.pt_status raw = cdTable->open((Imports.C.pt_store*)cdTable, &itemRaw);
+            long status = (long)raw;
+            if (status == 0L)
+            {
+                return new Item { Handle = itemRaw, Source = cdSelf };
+            }
+
+            return Api.ToStatusError(status);
+        }
     }
 
     public unsafe struct Vec

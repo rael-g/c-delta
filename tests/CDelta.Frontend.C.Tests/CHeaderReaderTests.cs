@@ -188,6 +188,18 @@ public sealed class CHeaderReaderTests
     }
 
     [Fact]
+    public void AReleaseOnASlotMayNameASlotOfTheSameStruct()
+    {
+        var manifest = new AnnotationManifest("views.ann", "views_table.take ann.owned(release: drop)\n", true);
+        var diagnostics = new DiagnosticBag();
+        CImportResult result = CHeaderReader.Read("probe", [new ImportRequest(["views.h"], [], [], [])], new ReadOptions(Target, [], [Path.Combine(GoldenFile.RepositoryRoot(), "tests", "CDelta.Frontend.C.Tests", "Headers")], [], [manifest]), diagnostics);
+        Assert.False(diagnostics.HasError, string.Join("\n", diagnostics.Items.Select(i => i.Code + " " + string.Join(",", i.Notes.Select(n => n.Text)))));
+        string text = IrPrinter.Print(result.Module);
+        Assert.Contains("ann.owned(", text);
+        Assert.Equal(text, IrPrinter.Print(IrParser.Parse(text).Module!));
+    }
+
+    [Fact]
     public void RejectsARepeatedArgumentOtherThanSuccessAndCallback()
     {
         var manifest = new AnnotationManifest("contexts.ann", "ctx_desc.user ann.context(callback: update, index: 1, index: 2, scope: owner)\n", true);

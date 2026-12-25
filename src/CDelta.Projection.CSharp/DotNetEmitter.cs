@@ -348,7 +348,14 @@ internal sealed partial class DotNetEmitter(ProjectionAnalysis analysis, Project
             body.Add("long cdReleased = (long)(nint)" + HandleName + ";");
         }
 
-        CallLines(body, "long " + StatusLocal + " = (long)", Options.RawClass + "." + Identifier(owner.Release) + "(" + HandleName + extra + ")");
+        ReleaseSite site = Release(owner, extra);
+        body.AddRange(site.Prelude);
+        if (site.Absent.Length > 0)
+        {
+            body.AddRange(["if (" + site.Absent + ")", "{", Indent + HandleName + " = null;", Indent + "return;", "}", string.Empty]);
+        }
+
+        CallLines(body, "long " + StatusLocal + " = (long)", site.Call);
         body.Add(HandleName + " = null;");
         body.Add("if (!(" + SuccessCondition(release, status, StatusLocal) + "))");
         body.Add("{");
@@ -372,8 +379,8 @@ internal sealed partial class DotNetEmitter(ProjectionAnalysis analysis, Project
         };
         return
         [
-            new ProjectionMember(owner.Release, "Close", string.Empty, "void", body, true),
-            new ProjectionMember(owner.Release, "Dispose", string.Empty, "void", dispose, true),
+            new ProjectionMember(ReleaseKey(owner), "Close", string.Empty, "void", body, true),
+            new ProjectionMember(ReleaseKey(owner), "Dispose", string.Empty, "void", dispose, true),
         ];
     }
 

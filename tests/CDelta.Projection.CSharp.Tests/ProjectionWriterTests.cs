@@ -137,6 +137,16 @@ public sealed class ProjectionWriterTests
     }
 
     [Fact]
+    public void AnOwnerEndedBySlotCallsThatSlotOfItsSource()
+    {
+        (ProjectionOutput output, _) = Generate(Fixtures.Pointers);
+        Assert.Contains("public IStore Source;", output.Source);
+        Assert.Contains("cdTable->drop((Imports.C.pt_store*)cdTable, (Imports.C.pt_item*)Handle);", output.Source);
+        Assert.Contains("Source = cdSelf", output.Source);
+        Assert.Contains("no implementation pt_store.drop: ann.owned", output.Surface);
+    }
+
+    [Fact]
     public void ATableBecomesAnInterfaceMarkedWithItsFormAndBridge()
     {
         (ProjectionOutput output, _) = Generate(Fixtures.Tables);

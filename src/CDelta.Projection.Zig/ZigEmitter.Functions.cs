@@ -490,7 +490,7 @@ internal sealed partial class ZigEmitter
             {
                 string released = LocalPrefix + "released";
                 draft.Failure.Add("if (" + local + ") |" + LocalPrefix + "h| {");
-                draft.Failure.Add(Indent + "var " + released + ": " + OwnerName(item.Owner) + " = .{ ." + HandleName + " = " + LocalPrefix + "h };");
+                draft.Failure.Add(Indent + "var " + released + ": " + OwnerName(item.Owner) + " = .{ ." + HandleName + " = " + LocalPrefix + "h" + SourceField(item.Owner) + " };");
                 draft.Failure.Add(Indent + released + "." + DeinitName + "();");
                 draft.Failure.Add("}");
             }
@@ -501,7 +501,7 @@ internal sealed partial class ZigEmitter
         string value = item.TypedTable
             ? FromPointer(LocalPrefix + "h")
             : owned
-            ? ".{ ." + HandleName + " = " + LocalPrefix + "h }"
+            ? ".{ ." + HandleName + " = " + LocalPrefix + "h" + SourceField(item.Owner) + " }"
             : TableValue(_analysis.Tables[item.Table], LocalPrefix + "h", PointeeOf(pointee), string.Empty);
         draft.After.Add("if (" + local + ") |" + LocalPrefix + "h| " + name + ".* = " + value + ";");
     }
@@ -537,7 +537,7 @@ internal sealed partial class ZigEmitter
         if (item.Owner >= 0)
         {
             type = OwnerName(item.Owner);
-            return type + "{ ." + HandleName + " = " + local + ".? }";
+            return type + "{ ." + HandleName + " = " + local + ".?" + SourceField(item.Owner) + " }";
         }
 
         type = Projected(PointeeOf(item.Type));
@@ -661,8 +661,8 @@ internal sealed partial class ZigEmitter
         {
             case ReturnRole.Owned:
                 return shape.ReturnOptional
-                    ? ["return if (" + raw + ") |" + bound + "| .{ ." + HandleName + " = " + bound + " } else null;"]
-                    : ["return .{ ." + HandleName + " = " + raw + ".? };"];
+                    ? ["return if (" + raw + ") |" + bound + "| .{ ." + HandleName + " = " + bound + SourceField(shape.ReturnOwner) + " } else null;"]
+                    : ["return .{ ." + HandleName + " = " + raw + ".?" + SourceField(shape.ReturnOwner) + " };"];
             case ReturnRole.Text:
                 Helper("cdText", Function("fn cdText(cd_pointer: [*c]const u8) [:0]const u8", ["return std.mem.span(@as([*:0]const u8, @ptrCast(cd_pointer)));"]));
                 return

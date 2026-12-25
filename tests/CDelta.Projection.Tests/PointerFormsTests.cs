@@ -74,6 +74,19 @@ public sealed class PointerFormsTests
         Assert.True(analysis.Tables[analysis.TableOf("pt_wall")].Implementable);
     }
 
+    [Fact]
+    public void AnOwnerEndedBySlotHoldsTheTableThatGaveIt()
+    {
+        ProjectionAnalysis analysis = Analyze();
+        OwnerInfo item = analysis.Owners[analysis.OwnerOf("pt_item")];
+        Assert.Equal("pt_store", item.SlotTable);
+        Assert.Equal("drop", item.Release);
+        TableShape store = analysis.Tables[analysis.TableOf("pt_store")];
+        Assert.Equal(["take", "open"], store.Slots.Select(slot => slot.Field));
+        Assert.Equal("drop", store.Releases.Single().Field);
+        Assert.False(store.Implementable);
+    }
+
     private static ProjectionAnalysis Analyze() => Fixtures.Pointers.Analyze(Fixtures.Pointers.Import());
 
     private static FunctionShape Shape(ProjectionAnalysis analysis, string key) => analysis.Functions.Single(f => f.Key == key);

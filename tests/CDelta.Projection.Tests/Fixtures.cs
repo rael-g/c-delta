@@ -482,6 +482,9 @@ internal static class Fixtures
         pt_reorder.signs ann.sequence(count: count)
         pt_wall ann.table(self: self)
         pt_wall.hang.signs ann.sequence(count: count)
+        pt_store ann.table(self: self)
+        pt_store.take ann.owned(release: drop)
+        pt_store.open.item ann.out ann.owned(release: drop)
         pt_name.text ann.out ann.text
         pt_read.text ann.out ann.text ann.optional
         pt_sign ann.table(self: self)

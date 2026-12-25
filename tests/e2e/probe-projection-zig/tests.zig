@@ -184,6 +184,13 @@ test "returned pointers to structs" {
     try expectEqual(0, probe.vaultSum(&.{}, &.{}));
     try expectEqual(3, gallery.sum(&several, &scratch));
     try expectEqual(200, probe.galleryDrive(gallery));
+    const depot = probe.depotNative();
+    var item = depot.take();
+    var coin = try depot.mint();
+    try expectEqual(2, probe.depotLent());
+    item.deinit();
+    try coin.close();
+    try expectEqual(0, probe.depotLent());
     try expectEqualSlices(i32, &.{ 2, 3, 5 }, probe.vaultMarks());
     try expectEqual(0, probe.vaultBlob().len);
     try expectEqual(0, probe.vaultRow(0).len);
