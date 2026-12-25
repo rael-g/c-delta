@@ -491,6 +491,13 @@ void fm_rename_maybe(const char **name) { *name = *name == NULL ? "set" : NULL; 
 
 void fm_relabel(fm_label *label) { *label = (*label)[0] == 'a' ? "b" : "a"; }
 
+static int32_t ended;
+static void lease_end(int32_t *count) { *count += 1; }
+static int32_t claim_drop(int32_t *count) { *count += 10; return 0; }
+void fm_lease_make(fm_lease *out) { *out = (fm_lease){&ended, lease_end}; }
+void fm_claim_make(fm_claim *out) { *out = (fm_claim){&ended, claim_drop}; }
+int32_t fm_ended(void) { return ended; }
+
 int32_t fm_renamer_drive(fm_renamer *renamer)
 {
     const char *name = "old";

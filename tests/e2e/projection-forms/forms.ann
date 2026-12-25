@@ -111,3 +111,7 @@ fm_palette.pairs ann.sequence(count: pair_count)
 fm_palette_fill.out ann.out
 fm_label ann.text
 fm_relabel.label ann.inout
+fm_lease ann.owner(value: count, release: end)
+fm_claim ann.owner(value: count, release: drop)
+fm_lease_make.out ann.out
+fm_claim_make.out ann.out

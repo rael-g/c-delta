@@ -487,6 +487,16 @@ const MyRenamer = extern struct {
     }
 };
 
+test "owners that hold their release" {
+    var lease: forms.raw.fm_lease = undefined;
+    var claim: forms.raw.fm_claim = undefined;
+    forms.leaseMake(&lease);
+    forms.claimMake(&claim);
+    forms.deinit(&lease);
+    forms.deinit(&claim);
+    try expectEqual(11, forms.ended());
+}
+
 test "a text replaced through a pointer to it" {
     var name: [*:0]const u8 = "old";
     try forms.rename(&name);

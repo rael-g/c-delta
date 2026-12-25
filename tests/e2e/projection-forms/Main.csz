@@ -344,6 +344,15 @@ static unsafe class Program
             return 127;
         }
 
+        Api.LeaseMake(out var lease);
+        Api.ClaimMake(out var claim);
+        lease.Dispose();
+        claim.Dispose();
+        if (Api.Ended() != 11)
+        {
+            return 128;
+        }
+
         CString other = "x";
         Api.RenameMaybe(ref other);
         if (other.Pointer != null)

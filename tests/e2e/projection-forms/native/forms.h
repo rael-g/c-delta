@@ -162,6 +162,11 @@ void fm_rename_maybe(const char **name);
 int32_t fm_renamer_drive(fm_renamer *renamer);
 typedef const char *fm_label;
 void fm_relabel(fm_label *label);
+typedef struct fm_lease { int32_t *count; void (*end)(int32_t *count); } fm_lease;
+typedef struct fm_claim { int32_t *count; int32_t (*drop)(int32_t *count); } fm_claim;
+void fm_lease_make(fm_lease *out);
+void fm_claim_make(fm_claim *out);
+int32_t fm_ended(void);
 
 typedef struct fm_cmd fm_cmd;
 fm_cmd *fm_cmd_new(int32_t id);

@@ -206,6 +206,8 @@ internal sealed partial class ZigEmitter
         }
     }
 
+    private IEnumerable<OwnerInfo> ValueOwners() => _analysis.Owners.Where(item => item.ValueOwner && !_analysis.Options.Skip.Contains(item.Key));
+
     private void ReserveFunctionNames()
     {
         var claims = new List<(string Key, List<string> Names)>();
@@ -225,11 +227,6 @@ internal sealed partial class ZigEmitter
             }
         }
 
-        foreach (OwnerInfo owner in _analysis.Owners.Where(item => item.ValueOwner && !_analysis.Options.Skip.Contains(item.Key)))
-        {
-            claims.Add((owner.Key, [DeinitName]));
-        }
-
         foreach ((string key, List<string> names) in claims.OrderBy(claim => claim.Key, StringComparer.Ordinal))
         {
             if (names.Exists(_topNames.Contains))
@@ -240,6 +237,12 @@ internal sealed partial class ZigEmitter
             {
                 _topNames.UnionWith(names);
             }
+        }
+
+        var owners = ValueOwners().ToList();
+        if (owners.Count > 0 && !_topNames.Add(DeinitName))
+        {
+            owners.ForEach(owner => Refuse(owner.Key, DuplicateReason));
         }
     }
 

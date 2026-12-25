@@ -160,7 +160,28 @@ internal sealed partial class ZigEmitter
         throw new InvalidOperationException("the release function " + key + " is not in the analysis");
     }
 
-    private void EmitValueOwner(OwnerInfo owner)
+    private void EmitValueOwners(List<OwnerInfo> owners)
+    {
+        if (owners.Count == 0)
+        {
+            return;
+        }
+
+        var releases = owners.Select(Release).ToList();
+        List<string> lines = releases is [var only]
+            ? Function("pub fn " + DeinitName + "(value: " + only.Type + ") void", [only.Call])
+            : Function(
+                "pub fn " + DeinitName + "(value: anytype) void",
+                [
+                    "switch (@TypeOf(value)) {",
+                    .. releases.Select(release => Indent + release.Type + " => " + release.Call.TrimEnd(';') + ","),
+                    Indent + "else => @compileError(\"no " + DeinitName + " for this type\"),",
+                    "}",
+                ]);
+        _functions.Add((owners[0].Key, Block(lines, 0)));
+    }
+
+    private (string Type, string Call) Release(OwnerInfo owner)
     {
         StructDecl declaration = _module.Structs[_module.StructsByKey[owner.Key].Index];
         FieldDecl release = Enumerable.Range(0, declaration.Fields.Count)
@@ -168,9 +189,7 @@ internal sealed partial class ZigEmitter
             .First(field => _module.Text(field.Name) == owner.Release);
         TypeId returned = _module.Sigs[Node(release.Type).A].Return;
         string discard = Node(returned).Kind is TypeKind.Void or TypeKind.NoReturn ? string.Empty : "_ = ";
-        List<string> lines = Function(
-            "pub fn " + DeinitName + "(value: *" + RawPrefix + _raw.TypeName(owner.Key) + ") void",
-            [discard + "value." + ZigNames.Of(owner.Release) + ".?(value." + ZigNames.Of(owner.ValueField) + ");"]);
-        _functions.Add((owner.Key, Block(lines, 0)));
+        string pointer = "*" + RawPrefix + _raw.TypeName(owner.Key);
+        return (pointer, discard + "value." + ZigNames.Of(owner.Release) + ".?(value." + ZigNames.Of(owner.ValueField) + ");");
     }
 }

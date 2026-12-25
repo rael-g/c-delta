@@ -77,13 +77,7 @@ internal sealed partial class ZigEmitter
             }
         }
 
-        foreach (OwnerInfo owner in _analysis.Owners)
-        {
-            if (owner.ValueOwner && !_analysis.Options.Skip.Contains(owner.Key) && !_refused.Contains(owner.Key))
-            {
-                EmitValueOwner(owner);
-            }
-        }
+        EmitValueOwners(ValueOwners().Where(owner => !_refused.Contains(owner.Key)).OrderBy(owner => owner.Key, StringComparer.Ordinal).ToList());
     }
 
     private List<(string Name, EnumerateMode Mode)> ModesOf(FunctionShape shape)
