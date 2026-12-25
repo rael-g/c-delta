@@ -521,6 +521,7 @@ internal partial class ProjectionEmitter
         var arguments = new List<string>();
         var before = new List<string>();
         var after = new List<string>();
+        List<string> emptied = EmptiedOutputs(shape);
         string objectParameter = string.Empty;
         string foldedStore = string.Empty;
         bool unsupported = shape.EnumerateCount >= 0 || shape.Return == ReturnRole.Text;
@@ -549,13 +550,13 @@ internal partial class ProjectionEmitter
                     {
                         before.Add("byte* " + local + " = default;");
                         arguments.Add("out " + local);
-                        after.Add("*" + name + " = " + local + ";");
+                        after.AddRange(Stored(item, name, local));
                         break;
                     }
 
                     before.Add(OutType(item) + " " + local + " = default;");
                     arguments.Add("out " + local);
-                    after.Add("*" + name + " = " + OutToRaw(item, local) + ";");
+                    after.AddRange(Stored(item, name, OutToRaw(item, local)));
                     break;
                 case ParamRole.InOut:
                     arguments.Add(IsProjectedStruct(PointeeOf(item.Type)) ? "ref Unsafe.AsRef<" + Mapped(PointeeOf(item.Type)) + ">(" + name + ")" : "ref *" + ToMapped(item.Type, name));
@@ -587,7 +588,7 @@ internal partial class ProjectionEmitter
                 case ParamRole.Count when item.Index != shape.EnumerateCount:
                     break;
                 case ParamRole.ReturnCount:
-                    after.Add(CountStore(item, name));
+                    after.AddRange(Guarded(item, name, CountStore(item, name)));
                     break;
                 case ParamRole.Plain:
                     arguments.Add(RawToVisible(item, name));
@@ -611,6 +612,14 @@ internal partial class ProjectionEmitter
             return lines;
         }
 
+        if (shape.OptionalReceiver is { } receiver)
+        {
+            string fallback = _module.Types[shape.RawReturn.Index].Kind is TypeKind.Void or TypeKind.NoReturn
+                ? "return;"
+                : shape.Return == ReturnRole.Status ? StatusReturn(rawReturn, Analysis.StatusTypes[shape.Status].FirstError(shape.StatusNonNegative)) : "return default;";
+            lines.AddRange(WrittenWhenAbsent(Identifier(receiver.Name), [.. emptied, fallback]).Select(line => Indent + Indent + Indent + line));
+        }
+
         lines.Add(Indent + Indent + Indent + "ref T " + ThisLocal + " = ref Unsafe.AsRef<T>(" + objectParameter + ");");
         foreach (string line in before)
         {
@@ -622,15 +631,16 @@ internal partial class ProjectionEmitter
         if (shape.Return == ReturnRole.Status)
         {
             body.Add(forward.Return + " " + ResultLocal + " = " + call + ";");
-            body.AddRange(after);
             body.Add("if (" + ResultLocal + ".IsError)");
             body.Add("{");
+            body.AddRange(emptied.Select(line => Indent + line));
             body.Add(Indent + "return (" + rawReturn + ")(long)" + ResultLocal + "." + ErrorMember + ";");
             body.Add("}");
             body.Add(string.Empty);
+            body.AddRange(after);
             if (foldedStore.Length > 0)
             {
-                body.Add(foldedStore);
+                body.AddRange(Guarded(shape.Params[folded], Identifier(shape.Params[folded].Name), foldedStore));
             }
 
             Int128 success = shape.Successes.Count > 0 ? shape.Successes[0] : 0;
@@ -655,6 +665,24 @@ internal partial class ProjectionEmitter
 
         lines.Add(Indent + Indent + "}");
         return lines;
+    }
+
+    protected static IEnumerable<string> Guarded(ParamShape item, string pointer, string store) =>
+        item.Optional ? WrittenWhenPresent(pointer, store) : [store];
+
+    protected static IEnumerable<string> Stored(ParamShape item, string pointer, string value) =>
+        Guarded(item, pointer, "*" + pointer + " = " + value + ";");
+
+    protected static List<string> EmptiedOutputs(FunctionShape shape) =>
+        [.. shape.Outputs.SelectMany(item => Stored(item, Identifier(item.Name), "default"))];
+
+    protected static List<string> WrittenWhenAbsent(string pointer, IEnumerable<string> lines) =>
+        ["if (" + pointer + " == null)", "{", .. lines.Select(line => Indent + line), "}", string.Empty];
+
+    protected static string StatusReturn(string rawType, Int128 value)
+    {
+        string cast = "(" + rawType + ")(" + value.ToString(CultureInfo.InvariantCulture) + "L)";
+        return "return " + (value < 0 ? "unchecked(" + cast + ")" : cast) + ";";
     }
 
     protected static string ResultDeclaration(FunctionShape shape, ProjectionMember forward, string call) =>

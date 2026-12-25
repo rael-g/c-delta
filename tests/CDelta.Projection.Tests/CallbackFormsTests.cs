@@ -14,6 +14,10 @@ public sealed class CallbackFormsTests
         cv_tab ann.table(self: self)
         cv_store ann.table(self: self)
         cv_store.at ann.typed
+        cv_maker ann.table(self: self)
+        cv_maker.make.self ann.optional
+        cv_maker.make.first ann.out
+        cv_maker.make.second ann.out ann.optional
         cv_cb_seq.1 ann.sequence(count: 2)
         cv_cb_out.1 ann.out ann.optional
         cv_cb_out.2 ann.out
@@ -61,6 +65,15 @@ public sealed class CallbackFormsTests
         Assert.False(at.IsTyped);
         Assert.True(store.Implementable);
         Assert.Empty(store.Slots.Single().ReverseRefusal);
+    }
+
+    [Fact]
+    public void ASlotKnowsItsOptionalReceiverAndOutputs()
+    {
+        ProjectionAnalysis analysis = _callbacks.Analyze(_callbacks.Import());
+        FunctionShape make = analysis.Tables[analysis.TableOf("cv_maker")].Slots.Single().Shape;
+        Assert.Equal(0, make.OptionalReceiver?.Index);
+        Assert.Equal([(1, false), (2, true)], make.Outputs.Select(item => (item.Index, item.Optional)));
     }
 
     private static List<CallbackParamShape> Parameters(ProjectionAnalysis analysis, string key)

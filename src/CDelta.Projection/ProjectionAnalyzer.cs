@@ -1702,12 +1702,13 @@ public static class ProjectionAnalyzer
             AnnotationSet set = function.Sets[index];
             TypeId parameterType = function.Types[index];
             TypeNode type = module.Types[parameterType.Index];
+            item.Optional = set.Has("ann.optional");
+            item.Output = set.Has(AnnotationOut) && type.Kind == TypeKind.Ptr;
             if (item.Role is ParamRole.Count or ParamRole.Written or ParamRole.ReturnCount && index != shape.EnumerateItems)
             {
                 return null;
             }
 
-            item.Optional = set.Has("ann.optional");
             item.Consumes = set.Has("ann.consumes");
             if (item.Role is ParamRole.Table or ParamRole.TableContext or ParamRole.Object)
             {

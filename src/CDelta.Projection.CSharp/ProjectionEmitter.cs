@@ -1612,10 +1612,12 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
         return node.Kind == TypeKind.Enum && IsProjectedEnum(node) ? "(" + OutType(item) + ")" + local + "Raw" : local + "Raw";
     }
 
+    protected virtual string EmptiedResult(ParamShape item) => Emptied(item);
+
     protected void OutParam(FunctionShape shape, ParamShape item, string local, bool folded, List<string> visible, List<string> pre, List<string> args, List<string> fixes, List<string> onSuccess, List<string> onFailure)
     {
         string rawType = item.TypedTable || item.TypedOut ? "void*" : item.Owner >= 0 ? RawOwnerPointer(item.Owner) : Mapped(PointeeOf(item.Type));
-        string emptied = item.Text && !item.Optional ? "\"\"" : "default";
+        string emptied = EmptiedResult(item);
         pre.Add(rawType + " " + local + "Raw = default;");
         args.Add(item.TypedTable ? "(" + Raw(item.Type) + ")&" + local + "Raw" : item.Owner >= 0 || item.TypedOut ? "&" + local + "Raw" : IsProjectedStruct(PointeeOf(item.Type)) ? StructAddress(item.Type, local + "Raw", local, fixes) : ToRaw(item.Type, "&" + local + "Raw"));
         if (folded)

@@ -234,6 +234,7 @@ namespace Tables
             Result<int, StatusError> cdResult = cdThis.Reset();
             if (cdResult.IsError)
             {
+                *previous = default;
                 return (Imports.C.slot_status)(long)cdResult.Error;
             }
 

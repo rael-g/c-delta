@@ -220,12 +220,6 @@ internal sealed partial class DotNetEmitter
         _apiMembers.Add((shape.Key, text.ToString(), string.Empty));
     }
 
-    private static string StatusReturn(string rawType, Int128 value)
-    {
-        string cast = "(" + rawType + ")(" + value.ToString(CultureInfo.InvariantCulture) + "L)";
-        return "return " + (value < 0 ? "unchecked(" + cast + ")" : cast) + ";";
-    }
-
     private string CallbackResult(TypeId type, string call)
     {
         if (IsMappedValue(type))

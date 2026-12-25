@@ -12,6 +12,79 @@ sealed unsafe class Shelf : StoreBase
     public override ref byte Peek(int index) => ref *(byte*)(Cells + index);
 }
 
+sealed class Fixed(int start) : TabBase
+{
+    public override int Value(int add) => start + add;
+}
+
+sealed unsafe class Sinks : SinkBase
+{
+    public int Calls;
+    private readonly int* _cell = (int*)NativeMemory.AllocZeroed(sizeof(int));
+    private readonly Fixed _first = new(40);
+    private readonly Fixed _second = new(70);
+
+    private static void Check(int seed)
+    {
+        if (seed == -2)
+        {
+            throw new InvalidOperationException("thrown");
+        }
+
+        if (seed < 0)
+        {
+            throw new StatusException(StatusError.Bad);
+        }
+    }
+
+    public override int Make(int seed)
+    {
+        Check(seed);
+        return seed * 2;
+    }
+
+    public override void Split(int seed, out int low, out int high)
+    {
+        low = seed;
+        high = seed + 1;
+        Check(seed);
+    }
+
+    public override void Note(out int seen)
+    {
+        Calls++;
+        seen = 1;
+    }
+
+    public override int Count() => Calls + 6;
+
+    public override void Tabs(int seed, out ITab first, out ITab second)
+    {
+        first = _first;
+        second = _second;
+        Check(seed);
+    }
+
+    public override void Map(int seed, out byte* data)
+    {
+        *_cell = seed;
+        data = (byte*)_cell;
+        Check(seed);
+    }
+
+    public override void Look(out byte* data)
+    {
+        *_cell = 4;
+        data = (byte*)_cell;
+    }
+
+    public override Pair Pair(int seed)
+    {
+        Check(seed);
+        return new Pair { Left = seed, Right = seed + 1 };
+    }
+}
+
 static unsafe class Program
 {
     private const int Success = 42;
@@ -37,6 +110,11 @@ static unsafe class Program
         if (failed == 0)
         {
             failed = Typed();
+        }
+
+        if (failed == 0)
+        {
+            failed = Implemented();
         }
 
         return failed == 0 ? Success : failed;
@@ -194,5 +272,26 @@ static unsafe class Program
         IStore native = Api.StoreNew();
         Unsafe.As<byte, int>(ref native.At(0)) += 8;
         return Unsafe.As<byte, int>(ref native.Peek(0)) == 9 ? 0 : 41;
+    }
+
+    static int Implemented()
+    {
+        using var sinks = new Sinks();
+        int failed = Api.SinkDrive(sinks);
+        if (failed != 0 || sinks.Calls != 2)
+        {
+            return failed != 0 ? failed : 50;
+        }
+
+        try
+        {
+            Api.SinkThrows(sinks);
+            return 51;
+        }
+        catch (InvalidOperationException exception) when (exception.Message == "thrown")
+        {
+        }
+
+        return Api.SinkThrown() == 1 ? 0 : 52;
     }
 }

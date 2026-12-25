@@ -446,13 +446,13 @@ internal sealed partial class DotNetEmitter
                     {
                         before.Add("byte* " + local + " = default;");
                         arguments.Add("out " + local);
-                        after.Add("*" + name + " = " + local + ";");
+                        after.AddRange(Stored(item, name, local));
                         break;
                     }
 
                     before.Add(OutType(item) + " " + local + " = default!;");
                     arguments.Add("out " + local);
-                    after.Add("*" + name + " = " + OutToRaw(item, local) + ";");
+                    after.AddRange(Stored(item, name, OutToRaw(item, local)));
                     break;
                 case ParamRole.InOut:
                     arguments.Add(IsProjectedStruct(PointeeOf(item.Type)) ? "ref Unsafe.AsRef<" + Mapped(PointeeOf(item.Type)) + ">(" + name + ")" : "ref *" + ToMapped(item.Type, name));
@@ -476,8 +476,8 @@ internal sealed partial class DotNetEmitter
                     arguments.Add("new " + (item.ConstPointee ? "ReadOnlySpan<" : "Span<") + ElementOf(item.Type) + ">(" + ElementPointer(item.Type, name) + ", checked((int)" + Identifier(shape.Params[item.Count].Name) + "))");
                     break;
                 case ParamRole.ReturnCount:
-                    before.Add("*" + name + " = default;");
-                    after.Add(CountStore(item, name));
+                    before.AddRange(Stored(item, name, "default"));
+                    after.AddRange(Guarded(item, name, CountStore(item, name)));
                     break;
                 case ParamRole.TableSequence:
                     TableShape element = Analysis.Tables[item.Table];
@@ -505,21 +505,27 @@ internal sealed partial class DotNetEmitter
             member + "private static " + rawReturn + " " + Identifier(slot.Field) + "Slot(" + string.Join(", ", parameters) + ")",
             member + "{",
         };
+        List<string> emptied = EmptiedOutputs(shape);
+        string fallback = voidRaw ? string.Empty
+            : shape.Return == ReturnRole.Status ? StatusReturn(rawReturn, Analysis.StatusTypes[shape.Status].FirstError(shape.StatusNonNegative))
+            : "return default;";
+        if (shape.OptionalReceiver is { } receiver)
+        {
+            lines.AddRange(WrittenWhenAbsent(Identifier(receiver.Name), [.. emptied, voidRaw ? "return;" : fallback]).Select(line => line.Length == 0 ? line : member + Indent + line));
+        }
+
         var body = new List<string> { BaseName(table) + " " + ThisLocal + " = (" + BaseName(table) + ")GCHandle.FromIntPtr(" + HandleOf(table, objectParameter) + ").Target!;" };
         body.AddRange(before);
         string call = ThisLocal + "." + slot.Method + "(" + string.Join(", ", arguments) + ")";
-        string fallback = voidRaw ? string.Empty : "return default;";
         if (shape.Return == ReturnRole.Status)
         {
-            StatusType status = Analysis.StatusTypes[shape.Status];
-            fallback = StatusReturn(rawReturn, status.FirstError(shape.StatusNonNegative));
             Int128 success = shape.Successes.Count > 0 ? shape.Successes[0] : 0;
             bool hasValue = forward.Return != "void";
             body.Add((hasValue ? forward.Return + " " + ResultLocal + " = " : string.Empty) + call + ";");
             body.AddRange(after);
             if (foldedStore.Length > 0)
             {
-                body.Add(foldedStore);
+                body.AddRange(Guarded(shape.Params[folded], Identifier(shape.Params[folded].Name), foldedStore));
             }
 
             bool several = shape.Successes.Count > 1 || shape.StatusNonNegative;
@@ -549,12 +555,22 @@ internal sealed partial class DotNetEmitter
         {
             StatusType status = Analysis.StatusTypes[shape.Status];
             text.Append(member).Append(Indent).Append("catch (").Append(status.Name).Append(ExceptionSuffix).Append(" exception)\n").Append(member).Append(Indent).Append("{\n");
+            foreach (string line in emptied)
+            {
+                text.Append(member).Append(Indent).Append(Indent).Append(line).Append('\n');
+            }
+
             text.Append(member).Append(Indent).Append(Indent).Append("return (").Append(rawReturn).Append(")(long)exception.Error;\n");
             text.Append(member).Append(Indent).Append("}\n");
         }
 
         text.Append(member).Append(Indent).Append("catch (Exception exception)\n").Append(member).Append(Indent).Append("{\n");
         text.Append(member).Append(Indent).Append(Indent).Append(CallsName).Append(".Caught(exception);\n");
+        foreach (string line in emptied)
+        {
+            text.Append(member).Append(Indent).Append(Indent).Append(line).Append('\n');
+        }
+
         if (fallback.Length > 0)
         {
             text.Append(member).Append(Indent).Append(Indent).Append(fallback).Append('\n');

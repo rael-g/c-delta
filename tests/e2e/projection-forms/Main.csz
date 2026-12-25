@@ -59,6 +59,90 @@ unsafe struct Shelf : IStore
     public ref byte Peek(int index) => ref *(byte*)(Cells + index);
 }
 
+struct Fixed : ITab
+{
+    public int Base;
+
+    public int Value(int add) => Base + add;
+}
+
+unsafe struct Sinks : ISink
+{
+    public int Calls;
+    public int* Cell;
+    public Fixed* Held;
+
+    public Result<int, StatusError> Make(int seed)
+    {
+        if (seed < 0)
+        {
+            return StatusError.Bad;
+        }
+
+        return seed * 2;
+    }
+
+    public Result<Void, StatusError> Split(int seed, out int low, out int high)
+    {
+        low = seed;
+        high = seed + 1;
+        if (seed < 0)
+        {
+            return StatusError.Bad;
+        }
+
+        return default;
+    }
+
+    public void Note(out int seen)
+    {
+        Calls++;
+        seen = 1;
+    }
+
+    public int Count() => Calls + 6;
+
+    public Result<Void, StatusError> Tabs(int seed, out ITab first, out ITab second)
+    {
+        first = Interface<ITab>.Of(ref Held[0]);
+        second = Interface<ITab>.Of(ref Held[1]);
+        if (seed < 0)
+        {
+            return StatusError.Bad;
+        }
+
+        return default;
+    }
+
+    public Result<Void, StatusError> Map(int seed, out byte* data)
+    {
+        *Cell = seed;
+        data = (byte*)Cell;
+        if (seed < 0)
+        {
+            return StatusError.Bad;
+        }
+
+        return default;
+    }
+
+    public void Look(out byte* data)
+    {
+        *Cell = 4;
+        data = (byte*)Cell;
+    }
+
+    public Result<Pair, StatusError> Pair(int seed)
+    {
+        if (seed < 0)
+        {
+            return StatusError.Bad;
+        }
+
+        return new Pair { Left = seed, Right = seed + 1 };
+    }
+}
+
 static unsafe class Program
 {
     static int Main()
@@ -79,7 +163,12 @@ static unsafe class Program
             failed = Slots();
         }
 
-        return failed == 0 ? Typed() : failed;
+        if (failed == 0)
+        {
+            failed = Typed();
+        }
+
+        return failed == 0 ? Implemented() : failed;
     }
 
     static int Tables()
@@ -248,5 +337,16 @@ static unsafe class Program
         ref byte cell = ref native.At(0);
         *(int*)Unsafe.AsPointer(ref cell) += 8;
         return *(int*)Unsafe.AsPointer(ref native.Peek(0)) == 9 ? 0 : 41;
+    }
+
+    static int Implemented()
+    {
+        Fixed* tabs = stackalloc Fixed[2];
+        tabs[0].Base = 40;
+        tabs[1].Base = 70;
+        int cell = 0;
+        Sinks sinks = new Sinks { Cell = &cell, Held = tabs };
+        int failed = Api.SinkDrive(Interface<ISink>.Of(ref sinks));
+        return failed != 0 ? failed : sinks.Calls == 2 ? 0 : 50;
     }
 }

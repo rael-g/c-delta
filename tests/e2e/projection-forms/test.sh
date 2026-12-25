@@ -6,7 +6,7 @@ copy_project projection-forms
 rm -- "${project:?}/Suite.csproj" "${project:?}/Program.cs" "${project:?}/tests.zig"
 
 $CDC build "$project/forms.csproj" -o "$work/program"
-"$work/program"
+"$work/program" || { echo "exit $?"; exit 1; }
 
 project_csharp
 mkdir "$work/lib"

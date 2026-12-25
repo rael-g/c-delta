@@ -148,3 +148,78 @@ test "a typed slot return is over bytes" {
     const read: *const i32 = @ptrCast(@alignCast(native.peek(0)));
     try expectEqual(9, read.*);
 }
+
+const Fixed = extern struct {
+    table: forms.raw.fm_tab,
+    start: i32,
+
+    pub fn value(self: *Fixed, add: i32) i32 {
+        return self.start + add;
+    }
+
+    fn of(self: *Fixed, start: i32) forms.Tab {
+        self.* = .{ .table = forms.Tab.implement(Fixed).*, .start = start };
+        return .{ .ptr = @ptrCast(self), .vtable = &self.table };
+    }
+};
+
+const Sinks = extern struct {
+    table: forms.raw.fm_sink,
+    calls: i32 = 0,
+    cell: i32 = 0,
+    first: Fixed = undefined,
+    second: Fixed = undefined,
+
+    fn check(seed: i32) forms.StatusError!void {
+        if (seed < 0) return error.Bad;
+    }
+
+    pub fn make(_: *Sinks, seed: i32) forms.StatusError!i32 {
+        try check(seed);
+        return seed * 2;
+    }
+
+    pub fn split(_: *Sinks, seed: i32, low: *i32, high: *i32) forms.StatusError!void {
+        low.* = seed;
+        high.* = seed + 1;
+        try check(seed);
+    }
+
+    pub fn note(self: *Sinks, seen: *i32) void {
+        self.calls += 1;
+        seen.* = 1;
+    }
+
+    pub fn count(self: *Sinks) i32 {
+        return self.calls + 6;
+    }
+
+    pub fn tabs(self: *Sinks, seed: i32, first: *forms.Tab, second: *forms.Tab) forms.StatusError!void {
+        first.* = self.first.of(40);
+        second.* = self.second.of(70);
+        try check(seed);
+    }
+
+    pub fn map(self: *Sinks, seed: i32) forms.StatusError!*u8 {
+        self.cell = seed;
+        try check(seed);
+        return @ptrCast(&self.cell);
+    }
+
+    pub fn look(self: *Sinks) *u8 {
+        self.cell = 4;
+        return @ptrCast(&self.cell);
+    }
+
+    pub fn pair(_: *Sinks, seed: i32) forms.StatusError!forms.Pair {
+        try check(seed);
+        return .{ .left = seed, .right = seed + 1 };
+    }
+};
+
+test "implemented slots that fail or are given null" {
+    var sinks = Sinks{ .table = forms.Sink.implement(Sinks).* };
+    const sink = forms.Sink{ .ptr = @ptrCast(&sinks), .vtable = &sinks.table };
+    try expectEqual(0, forms.sinkDrive(sink));
+    try expectEqual(2, sinks.calls);
+}

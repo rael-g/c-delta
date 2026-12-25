@@ -167,3 +167,80 @@ int32_t fm_store_drive(fm_store *store)
     *cell += 100;
     return *(const int32_t *)store->peek(store, 1) * 10 + *(const int32_t *)store->peek(store, 0);
 }
+
+#define CHECK(condition) \
+    do { \
+        if (!(condition)) { \
+            return __LINE__; \
+        } \
+    } while (0)
+
+int32_t fm_sink_drive(fm_sink *sink)
+{
+    int32_t value = 99;
+    CHECK(sink->make(sink, 5, &value) == FM_OK && value == 10);
+    value = 99;
+    CHECK(sink->make(sink, -1, &value) == FM_BAD && value == 0);
+    value = 99;
+    CHECK(sink->make(NULL, 5, &value) == FM_BAD && value == 0);
+
+    int32_t low = 99;
+    int32_t high = 99;
+    CHECK(sink->split(sink, 7, &low, &high) == FM_OK && low == 7 && high == 8);
+    low = 99;
+    CHECK(sink->split(sink, 9, &low, NULL) == FM_OK && low == 9);
+    low = 99;
+    high = 99;
+    CHECK(sink->split(sink, -1, &low, &high) == FM_BAD && low == 0 && high == 0);
+    low = 99;
+    CHECK(sink->split(sink, -1, &low, NULL) == FM_BAD && low == 0);
+    low = 99;
+    high = 99;
+    CHECK(sink->split(NULL, 7, &low, &high) == FM_BAD && low == 0 && high == 0);
+
+    int32_t seen = 99;
+    sink->note(sink, &seen);
+    CHECK(seen == 1);
+    sink->note(sink, NULL);
+    seen = 99;
+    sink->note(NULL, &seen);
+    CHECK(seen == 0);
+    sink->note(NULL, NULL);
+
+    CHECK(sink->count(sink) == 8);
+    CHECK(sink->count(NULL) == 0);
+
+    fm_tab *first = NULL;
+    fm_tab *second = NULL;
+    CHECK(sink->tabs(sink, 1, &first, &second) == FM_OK);
+    CHECK(first->value(first, 1) == 41 && second->value(second, 1) == 71);
+    first = NULL;
+    CHECK(sink->tabs(sink, 1, &first, NULL) == FM_OK && first->value(first, 2) == 42);
+    CHECK(sink->tabs(sink, -1, &first, &second) == FM_BAD && first == NULL && second == NULL);
+
+    void *data = NULL;
+    CHECK(sink->map(sink, 4, &data) == FM_OK && *(int32_t *)data == 4);
+    CHECK(sink->map(sink, -1, &data) == FM_BAD && data == NULL);
+
+    fm_pair pair = {9, 9};
+    CHECK(sink->pair(sink, 2, &pair) == FM_OK && pair.left == 2 && pair.right == 3);
+    CHECK(sink->pair(sink, -1, &pair) == FM_BAD && pair.left == 0 && pair.right == 0);
+    data = NULL;
+    sink->look(sink, &data);
+    CHECK(*(int32_t *)data == 4);
+    sink->look(sink, NULL);
+    return 0;
+}
+
+static int32_t thrown_zeroed;
+
+int32_t fm_sink_throws(fm_sink *sink)
+{
+    int32_t low = 99;
+    int32_t high = 99;
+    fm_status status = sink->split(sink, -2, &low, &high);
+    thrown_zeroed = status == FM_BAD && low == 0 && high == 0;
+    return thrown_zeroed;
+}
+
+int32_t fm_sink_thrown(void) { return thrown_zeroed; }

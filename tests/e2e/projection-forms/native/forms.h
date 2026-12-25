@@ -54,3 +54,17 @@ typedef struct fm_store {
 } fm_store;
 fm_store *fm_store_new(void);
 int32_t fm_store_drive(fm_store *store);
+
+typedef struct fm_sink {
+    fm_status (*make)(struct fm_sink *self, int32_t seed, int32_t *value);
+    fm_status (*split)(struct fm_sink *self, int32_t seed, int32_t *low, int32_t *high);
+    void (*note)(struct fm_sink *self, int32_t *seen);
+    int32_t (*count)(struct fm_sink *self);
+    fm_status (*tabs)(struct fm_sink *self, int32_t seed, fm_tab **first, fm_tab **second);
+    fm_status (*map)(struct fm_sink *self, int32_t seed, void **data);
+    fm_status (*pair)(struct fm_sink *self, int32_t seed, fm_pair *pair);
+    void (*look)(struct fm_sink *self, void **data);
+} fm_sink;
+int32_t fm_sink_drive(fm_sink *sink);
+int32_t fm_sink_throws(fm_sink *sink);
+int32_t fm_sink_thrown(void);

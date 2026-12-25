@@ -10,6 +10,8 @@ typedef void (*cv_cb_texts)(void *user, const char *text, size_t length);
 typedef void (*cv_cb_line)(const char *line);
 typedef struct cv_store { void *(*at)(struct cv_store *self, int index); } cv_store;
 void cv_keep(cv_store *store);
+typedef struct cv_maker { cv_status (*make)(struct cv_maker *self, int *first, int *second); } cv_maker;
+void cv_drive(cv_maker *maker);
 void cv_table(cv_cb_table fn, void *user);
 void cv_seq(cv_cb_seq fn, void *user);
 void cv_out(cv_cb_out fn, void *user);

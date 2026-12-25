@@ -32,3 +32,17 @@ fm_host.listen.user ann.context(callback: fn, index: 0, scope: owner)
 fm_store ann.table(self: self)
 fm_store.at ann.typed
 fm_store.peek ann.typed
+fm_sink ann.table(self: self)
+fm_sink.make.self ann.optional
+fm_sink.make.value ann.out
+fm_sink.split.self ann.optional
+fm_sink.split.low ann.out
+fm_sink.split.high ann.out ann.optional
+fm_sink.note.self ann.optional
+fm_sink.note.seen ann.out ann.optional
+fm_sink.count.self ann.optional
+fm_sink.tabs.first ann.out
+fm_sink.tabs.second ann.out ann.optional
+fm_sink.map.data ann.out ann.typed
+fm_sink.pair.pair ann.out
+fm_sink.look.data ann.out ann.typed ann.optional

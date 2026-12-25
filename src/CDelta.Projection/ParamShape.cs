@@ -11,6 +11,7 @@ public struct ParamShape
     public TypeId Type;
     public ParamRole Role;
     public bool Optional;
+    public bool Output;
     public bool Bool;
     public bool Always;
     public bool Consumes;
