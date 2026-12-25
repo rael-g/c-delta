@@ -86,3 +86,22 @@ int32_t fm_pix_width(const fm_pix *pix);
 int32_t fm_dropped(void);
 int32_t fm_alpha_drive(fm_alpha *alpha);
 int32_t fm_beta_drive(fm_beta *beta);
+
+typedef struct fm_key fm_key;
+typedef struct fm_ring {
+    fm_status (*open)(struct fm_ring *self, fm_key **out_key);
+    bool (*done)(struct fm_ring *self, fm_key *key);
+    const fm_key *(*peek)(struct fm_ring *self);
+} fm_ring;
+typedef struct fm_entry { fm_key *key; int32_t rank; } fm_entry;
+typedef void (*fm_cb_key)(void *user, fm_key *key);
+typedef fm_status (*fm_cb_mint)(void *user, fm_key **out_key);
+fm_key *fm_key_main(void);
+int32_t fm_key_id(const fm_key *key);
+int32_t fm_key_pair(fm_key *key, const fm_key *other);
+void fm_key_get(fm_key **out_key);
+void fm_keys(fm_cb_key fn, void *user);
+int32_t fm_mint(fm_cb_mint fn, void *user);
+fm_entry fm_entry_of(fm_key *key);
+fm_ring *fm_ring_new(void);
+int32_t fm_ring_drive(fm_ring *ring);

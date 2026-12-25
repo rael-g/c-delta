@@ -83,7 +83,7 @@ internal sealed partial class DotNetEmitter(ProjectionAnalysis analysis, Project
         {
             foreach (ParamShape item in HeldCallbacks.Of(shape))
             {
-                ParamShape? holder = item.KeptRelease is null ? HeldCallbacks.OwnerOf(shape) : item.KeptRelease == owner.Release ? shape.Params[item.KeptKey] : null;
+                ParamShape? holder = item.KeptRelease is null ? HeldCallbacks.OwnerOf(Analysis, shape) : item.KeptRelease == owner.Release ? shape.Params[item.KeptKey] : null;
                 if (holder is { } held && (held.Role == ParamRole.Receiver ? shape.Receiver : held.Owner) is var index && index >= 0 && Analysis.Owners[index] == owner)
                 {
                     return true;
@@ -106,7 +106,7 @@ internal sealed partial class DotNetEmitter(ProjectionAnalysis analysis, Project
             }
             else
             {
-                KeepForOwner(shape, HeldCallbacks.OwnerOf(shape)!.Value, handle, pre, onSuccess, onFailure);
+                KeepForOwner(shape, HeldCallbacks.OwnerOf(Analysis, shape)!.Value, handle, pre, onSuccess, onFailure);
             }
         }
 

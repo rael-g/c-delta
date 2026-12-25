@@ -7,11 +7,12 @@ internal static class HeldCallbacks
     public static IEnumerable<ParamShape> Of(FunctionShape shape) =>
         shape.Params.Where(item => item.Role == ParamRole.Callback && item.Held && !item.Once);
 
-    public static bool CanFree(Module module, FunctionShape shape)
+    public static bool CanFree(ProjectionAnalysis analysis, FunctionShape shape)
     {
+        Module module = analysis.Module;
         foreach (ParamShape item in Of(shape))
         {
-            if (item.KeptRelease is null ? OwnerOf(shape) is null : !IsKey(module, shape.Params[item.KeptKey]))
+            if (item.KeptRelease is null ? OwnerOf(analysis, shape) is null : !IsKey(module, shape.Params[item.KeptKey]))
             {
                 return false;
             }
@@ -20,22 +21,24 @@ internal static class HeldCallbacks
         return true;
     }
 
-    public static ParamShape? OwnerOf(FunctionShape shape)
+    public static ParamShape? OwnerOf(ProjectionAnalysis analysis, FunctionShape shape)
     {
+        bool Ends(int owner) => !analysis.Owners[owner].IsHandle;
+
         foreach (ParamShape item in shape.Params)
         {
-            if (item.Role == ParamRole.Receiver)
+            if (item.Role == ParamRole.Receiver && Ends(shape.Receiver))
             {
                 return item;
             }
         }
 
-        if (shape.Return == ReturnRole.Owned)
+        if (shape.Return == ReturnRole.Owned && Ends(shape.ReturnOwner))
         {
             return new ParamShape { Index = ParamShape.None, Role = ParamRole.Plain, Owner = shape.ReturnOwner };
         }
 
-        List<ParamShape> written = [.. shape.Params.Where(item => item.Role == ParamRole.Out && item.Owner >= 0)];
+        List<ParamShape> written = [.. shape.Params.Where(item => item.Role == ParamRole.Out && item.Owner >= 0 && Ends(item.Owner))];
         return written.Count == 1 ? written[0] : null;
     }
 

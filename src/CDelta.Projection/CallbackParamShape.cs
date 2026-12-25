@@ -7,4 +7,5 @@ public struct CallbackParamShape
     public bool ConstPointee;
     public bool Optional;
     public int Table;
+    public int Owner;
 }

@@ -1,0 +1,41 @@
+using CDelta.Tests;
+
+namespace CDelta.Projection.Tests;
+
+public sealed class HandleFormsTests
+{
+    private static readonly Fixture _handles = new(
+        "handles",
+        "Handles",
+        ["handles.h"],
+        [],
+        """
+        hd_key_main ann.borrowed(scope: static)
+        hd_cb.1 ann.borrowed(scope: call)
+        hd_each.user ann.context(callback: fn, index: 0, scope: call)
+        hd_box_new ann.owned(release: hd_box_free)
+        hd_box_peek ann.borrowed(scope: static)
+        """,
+        "prefix hd_",
+        [Path.Combine(GoldenFile.RepositoryRoot(), "tests", "CDelta.Projection.Tests", "Headers")]);
+
+    [Fact]
+    public void AnOpaqueTypeBorrowedAndNeverOwnedIsAHandle()
+    {
+        ProjectionAnalysis analysis = _handles.Run();
+        OwnerInfo key = analysis.Owners[analysis.OwnerOf("hd_key")];
+        Assert.True(key.IsHandle);
+        Assert.False(analysis.Owners[analysis.OwnerOf("hd_box")].IsHandle);
+        Assert.Equal(analysis.OwnerOf("hd_key"), analysis.Functions.Single(function => function.Key == "hd_key_drop").Receiver);
+        Assert.Equal(ReturnRole.Owned, analysis.Functions.Single(function => function.Key == "hd_key_main").Return);
+        Assert.Contains(new Refusal("hd_box_peek", "raw pointer"), analysis.Refusals);
+    }
+
+    [Fact]
+    public void AHandleHandedToACallbackIsTheHandle()
+    {
+        ProjectionAnalysis analysis = _handles.Run();
+        CallbackParamShape parameter = analysis.Functions.Single(function => function.Key == "hd_each").Params.Single(item => item.Role == ParamRole.Callback).CallbackParams![1];
+        Assert.Equal((CallbackParamRole.Handle, analysis.OwnerOf("hd_key")), (parameter.Role, parameter.Owner));
+    }
+}

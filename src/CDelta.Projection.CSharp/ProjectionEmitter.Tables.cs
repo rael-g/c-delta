@@ -734,7 +734,7 @@ internal partial class ProjectionEmitter
         if (item.Owner >= 0)
         {
             string owner = OwnerName(item.Owner);
-            return item.Optional ? name + " == null ? null : (" + owner + "?)new " + owner + " { " + HandleName + " = " + name + " }" : "new " + owner + " { " + HandleName + " = " + name + " }";
+            return item.Optional ? name + " == null ? null : (" + owner + "?)" + OwnerValue(item.Owner, name) : OwnerValue(item.Owner, name);
         }
 
         if (item.Bool)

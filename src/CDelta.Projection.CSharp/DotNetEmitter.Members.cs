@@ -137,6 +137,10 @@ internal sealed partial class DotNetEmitter
                     invoked.Add("out " + local);
                     after.AddRange(CallbackStore(type, role, argument, local));
                     break;
+                case CallbackParamRole.Handle:
+                    visible.Add(OwnerName(role.Owner) + (role.Optional ? "?" : string.Empty) + " " + argument);
+                    invoked.Add(CallbackHandle(role, argument));
+                    break;
                 case CallbackParamRole.Table:
                     TableShape held = Analysis.Tables[role.Table];
                     visible.Add(held.InterfaceName + " " + argument);

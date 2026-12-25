@@ -367,8 +367,8 @@ internal sealed partial class ZigEmitter
         {
             string owner = OwnerName(item.Owner);
             return item.Optional
-                ? "if (" + argument + ") |cd_h| " + owner + "{ ." + HandleName + " = cd_h" + UnheldSource(item.Owner) + " } else null"
-                : ".{ ." + HandleName + " = " + argument + ".?" + UnheldSource(item.Owner) + " }";
+                ? "if (" + argument + ") |cd_h| " + owner + "{ ." + HandleName + " = " + Unconst(item.Owner, item.Type, "cd_h") + UnheldSource(item.Owner) + " } else null"
+                : ".{ ." + HandleName + " = " + Unconst(item.Owner, item.Type, argument + ".?") + UnheldSource(item.Owner) + " }";
         }
 
         if (item.Bool)

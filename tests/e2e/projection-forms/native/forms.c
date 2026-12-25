@@ -304,3 +304,65 @@ int32_t fm_beta_drive(fm_beta *beta)
     int32_t width = pix->w;
     return beta->drop(beta, pix) == FM_OK ? width : -1;
 }
+
+struct fm_key {
+    int32_t id;
+};
+
+static fm_key main_key = {5};
+static fm_key other_key = {6};
+
+fm_key *fm_key_main(void) { return &main_key; }
+
+int32_t fm_key_id(const fm_key *key) { return key->id; }
+
+int32_t fm_key_pair(fm_key *key, const fm_key *other) { return key->id * 10 + (other == NULL ? 0 : other->id); }
+
+void fm_key_get(fm_key **out_key) { *out_key = &other_key; }
+
+void fm_keys(fm_cb_key fn, void *user) { fn(user, &other_key); }
+
+int32_t fm_mint(fm_cb_mint fn, void *user)
+{
+    fm_key *key = NULL;
+    return fn(user, &key) == FM_OK && key != NULL ? key->id : -1;
+}
+
+fm_entry fm_entry_of(fm_key *key)
+{
+    fm_entry entry = {key, 3};
+    return entry;
+}
+
+static fm_status ring_open(fm_ring *self, fm_key **out_key)
+{
+    (void)self;
+    *out_key = &main_key;
+    return FM_OK;
+}
+
+static bool ring_done(fm_ring *self, fm_key *key)
+{
+    (void)self;
+    return key == &main_key;
+}
+
+static const fm_key *ring_peek(fm_ring *self)
+{
+    (void)self;
+    return &other_key;
+}
+
+static fm_ring ring_table = {ring_open, ring_done, ring_peek};
+
+fm_ring *fm_ring_new(void) { return &ring_table; }
+
+int32_t fm_ring_drive(fm_ring *ring)
+{
+    fm_key *key = NULL;
+    if (ring->open(ring, &key) != FM_OK || !ring->done(ring, key)) {
+        return -1;
+    }
+
+    return key->id * 10 + ring->peek(ring)->id;
+}

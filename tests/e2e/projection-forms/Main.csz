@@ -167,6 +167,17 @@ unsafe struct MyBeta : IBeta
     }
 }
 
+unsafe struct MyRing : IRing
+{
+    public Raw.fm_key* Held;
+
+    public Result<Key, StatusError> Open() => new Key { Handle = Held };
+
+    public bool Done(Key key) => key.Handle == Held;
+
+    public Key Peek() => new Key { Handle = Held };
+}
+
 static unsafe class Program
 {
     static int Main()
@@ -197,7 +208,12 @@ static unsafe class Program
             failed = Implemented();
         }
 
-        return failed == 0 ? Owners() : failed;
+        if (failed == 0)
+        {
+            failed = Owners();
+        }
+
+        return failed == 0 ? Handles() : failed;
     }
 
     static int Tables()
@@ -413,5 +429,41 @@ static unsafe class Program
         }
 
         return Api.BetaDrive(Interface<IBeta>.Of(ref other)) == 7 && other.Drops == 1 ? 0 : 64;
+    }
+
+    static int Handles()
+    {
+        Key main = Api.KeyMain();
+        Api.KeyGet(out Key other);
+        if (main.KeyId() != 5 || other.KeyId() != 6 || main.KeyPair(other) != 56 || main.KeyPair(null) != 50)
+        {
+            return 70;
+        }
+
+        int seen = 0;
+        Api.Keys(key => seen = key.KeyId());
+        if (seen != 6 || Api.Mint((out Key minted) =>
+        {
+            minted = other;
+            return Status.Ok;
+        }) != 6)
+        {
+            return 71;
+        }
+
+        if (main.EntryOf().Key.Handle != main.Handle)
+        {
+            return 72;
+        }
+
+        IRing ring = Api.RingNew();
+        Result<Key, StatusError> opened = ring.Open();
+        if (opened.IsError || !ring.Done(opened.Value) || ring.Peek().KeyId() != 6)
+        {
+            return 73;
+        }
+
+        MyRing mine = new MyRing { Held = main.Handle };
+        return Api.RingDrive(Interface<IRing>.Of(ref mine)) == 55 ? 0 : 74;
     }
 }

@@ -273,3 +273,59 @@ test "one owner per release" {
     try expectEqual(1, mine.drops);
     try expectEqual(1, other.drops);
 }
+
+const KeyProbe = struct {
+    var seen: i32 = 0;
+    var held: forms.Key = undefined;
+
+    fn take(_: *i32, key: forms.Key) void {
+        seen = key.keyId();
+    }
+
+    fn mint(_: *i32, out_key: *forms.Key) forms.Status {
+        out_key.* = held;
+        return .ok;
+    }
+};
+
+const MyRing = extern struct {
+    table: forms.raw.fm_ring,
+    held: *forms.raw.fm_key,
+
+    pub fn open(self: *MyRing) forms.StatusError!forms.Key {
+        return .{ .handle = self.held };
+    }
+
+    pub fn done(self: *MyRing, key: forms.Key) bool {
+        return key.handle == self.held;
+    }
+
+    pub fn peek(self: *MyRing) forms.Key {
+        return .{ .handle = self.held };
+    }
+};
+
+test "borrowed handles" {
+    const main = forms.keyMain();
+    var other: forms.Key = undefined;
+    forms.keyGet(&other);
+    try expectEqual(5, main.keyId());
+    try expectEqual(6, other.keyId());
+    try expectEqual(56, main.keyPair(other));
+    try expectEqual(50, main.keyPair(null));
+
+    var context: i32 = 0;
+    KeyProbe.held = other;
+    forms.keys(&context, KeyProbe.take);
+    try expectEqual(6, KeyProbe.seen);
+    try expectEqual(6, forms.mint(&context, KeyProbe.mint));
+    try expectEqual(main.handle, main.entryOf().key.handle);
+
+    const ring = forms.ringNew();
+    const opened = try ring.open();
+    try expectEqual(true, ring.done(opened));
+    try expectEqual(6, ring.peek().keyId());
+
+    var mine = MyRing{ .table = forms.Ring.implement(MyRing).*, .held = main.handle };
+    try expectEqual(55, forms.ringDrive(.{ .ptr = @ptrCast(&mine), .vtable = &mine.table }));
+}

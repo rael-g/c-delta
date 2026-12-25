@@ -105,6 +105,31 @@ sealed unsafe class MyBeta : BetaBase
     public override void Drop(BetaPix pix) => Drops += pix.Handle == Pix ? 1 : 100;
 }
 
+sealed class KeyProbe
+{
+    public int Seen;
+    public Key Held;
+
+    public void Invoke(Key key) => Seen = key.KeyId();
+
+    public Status Invoke(out Key outKey)
+    {
+        outKey = Held;
+        return Status.Ok;
+    }
+}
+
+sealed unsafe class MyRing : RingBase
+{
+    public Raw.fm_key* Held;
+
+    public override Key Open() => new() { Handle = Held };
+
+    public override bool Done(Key key) => key.Handle == Held;
+
+    public override Key Peek() => new() { Handle = Held };
+}
+
 static unsafe class Program
 {
     private const int Success = 42;
@@ -140,6 +165,11 @@ static unsafe class Program
         if (failed == 0)
         {
             failed = Owners();
+        }
+
+        if (failed == 0)
+        {
+            failed = Handles();
         }
 
         return failed == 0 ? Success : failed;
@@ -350,5 +380,37 @@ static unsafe class Program
         }
 
         return Api.BetaDrive(other) == 7 && other.Drops == 1 ? 0 : 64;
+    }
+
+    static int Handles()
+    {
+        Key main = Api.KeyMain();
+        Api.KeyGet(out Key other);
+        if (main.KeyId() != 5 || other.KeyId() != 6 || main.KeyPair(other) != 56 || main.KeyPair(null) != 50)
+        {
+            return 70;
+        }
+
+        var probe = new KeyProbe { Held = other };
+        Api.Keys(probe.Invoke);
+        if (probe.Seen != 6 || Api.Mint(probe.Invoke) != 6)
+        {
+            return 71;
+        }
+
+        if (main.EntryOf().Key.Handle != main.Handle)
+        {
+            return 72;
+        }
+
+        IRing ring = Api.RingNew();
+        Key opened = ring.Open();
+        if (!ring.Done(opened) || ring.Peek().KeyId() != 6)
+        {
+            return 73;
+        }
+
+        using var mine = new MyRing { Held = main.Handle };
+        return Api.RingDrive(mine) == 55 ? 0 : 74;
     }
 }

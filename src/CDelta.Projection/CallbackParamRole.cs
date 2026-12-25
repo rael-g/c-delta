@@ -12,4 +12,5 @@ public enum CallbackParamRole
     Out,
     Table,
     Typed,
+    Handle,
 }
