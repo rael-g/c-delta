@@ -1,0 +1,26 @@
+using CDelta;
+using Flags;
+
+[Import("flags.h", Only = ["fl_"], Project = "Flags")]
+public static unsafe partial class Raw { }
+
+public static unsafe class Program
+{
+    public static int Main()
+    {
+        if (!Api.IsEven(4) || Api.IsEven(3)) { return 1; }
+        if (!Api.Not(false) || Api.Not(true)) { return 2; }
+        if (!Api.Both(true, true) || Api.Both(true, false)) { return 3; }
+        if (Api.Mask(true, false, true, false, false, true, false, true) != 165) { return 4; }
+        Item flipped = Api.Flip(new Item { On = true, Tag = 9, Off = false });
+        if (flipped.On || flipped.Tag != 9 || !flipped.Off) { return 5; }
+        Api.Read(5, out bool set);
+        if (!set) { return 6; }
+        if (!Api.Apply(Invert, false) || Api.Apply(Invert, true)) { return 7; }
+        delegate*<bool, bool> negator = Raw.fl_negator();
+        if (!Raw.fl_call(negator, false) || Raw.fl_call(negator, true)) { return 8; }
+        return 0;
+    }
+
+    private static bool Invert(bool value) => !value;
+}

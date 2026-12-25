@@ -11,6 +11,7 @@ public static class StubWriter
     private const string BufferSuffix = "Buffer";
     private const string UnitPrefix = "_bits";
     private const string ShimPrefix = ShimAnalysis.NamePrefix;
+    private const string BoolMarshalling = "MarshalAs(UnmanagedType.U1)";
 
     private const string UnsupportedAttribute = "cdelta.Unsupported";
     private const string Indent = "    ";
@@ -481,15 +482,24 @@ public static class StubWriter
                 members.Append(", EntryPoint = ").Append(Quote(ShimPrefix + key));
             }
 
-            members.Append(")]\n").Append(Indent).Append("public static partial ").Append(Spell(function.Return)).Append(' ').Append(Identifier(key)).Append('(');
+            members.Append(")]\n");
+            if (IsBool(function.Return))
+            {
+                members.Append(Indent).Append("[return: ").Append(BoolMarshalling).Append("]\n");
+            }
+
+            members.Append(Indent).Append("public static partial ").Append(Spell(function.Return)).Append(' ').Append(Identifier(key)).Append('(');
             for (int i = 0; i < function.Params.Count; i++)
             {
                 ParamDecl parameter = module.Params[function.Params.Start + i];
-                members.Append(i > 0 ? ", " : string.Empty).Append(Spell(parameter.Type)).Append(' ').Append(Identifier(module.Text(parameter.Name)));
+                members.Append(i > 0 ? ", " : string.Empty).Append(IsBool(parameter.Type) ? "[" + BoolMarshalling + "] " : string.Empty)
+                    .Append(Spell(parameter.Type)).Append(' ').Append(Identifier(module.Text(parameter.Name)));
             }
 
             members.Append(");\n\n");
         }
+
+        private bool IsBool(TypeId type) => module.Types[type.Index].Kind == TypeKind.Bool;
 
         private void WriteShimAccessors(StringBuilder members)
         {
