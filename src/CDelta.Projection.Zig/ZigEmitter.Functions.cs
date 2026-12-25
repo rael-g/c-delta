@@ -283,7 +283,10 @@ internal sealed partial class ZigEmitter
                 break;
             case ParamRole.Context:
                 ParamShape called = shape.Params[item.Callback];
-                draft.Parameters.Add((Math.Min(item.Index, called.Index), 0, name + ": anytype"));
+                int first = shape.Params
+                    .Where(callback => callback.Role == ParamRole.Callback && callback.Context == item.Index)
+                    .Min(callback => callback.Index);
+                draft.Parameters.Add((Math.Min(item.Index, first), 0, name + ": anytype"));
                 draft.Arguments.Add(called.Held ? "@ptrCast(@constCast(" + name + "))" : "@ptrCast(&" + HeldLocal(names[called.Index]) + ")");
                 break;
             case ParamRole.Out:

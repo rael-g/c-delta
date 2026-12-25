@@ -6,15 +6,76 @@ namespace CDelta.Projection.CSharp;
 
 internal sealed partial class DotNetEmitter
 {
+    private const string TrampolinePrefix = "trampoline:";
+    private const string OnceSuffix = "Once";
+    private const string HandleLocal = "cdHandle";
+
+    private sealed record TrampolineShape(
+        TypeId Returned,
+        string ReturnType,
+        List<string> Visible,
+        List<string> Parameters,
+        List<string> Prelude,
+        List<string> Invoked);
+
     protected override string EmitCallback(FunctionShape shape, ParamShape item)
     {
-        string name = item.Typedef.Length > 0 ? Analysis.TypeName(item.Typedef) : CallbackOwner(shape) + Capitalize(Analysis.ParameterName(shape.Key, item.Name, item.Index));
+        string name = EmitDelegate(shape, item);
+        string target = "GCHandle.FromIntPtr((nint)" + ContextLocal + ").Target!";
+        EmitTrampoline(shape, item, name + TrampolineSuffix, [Cast(name, target)], []);
+        return name;
+    }
+
+    private string EmitDelegate(FunctionShape shape, ParamShape item)
+    {
+        string name = CallbackName(shape, item);
         if (!_helpers.Add(DelegatePrefix + name))
         {
             return name;
         }
 
         EmitCalls();
+        TrampolineShape trampoline = ShapeTrampoline(item);
+        var block = new ProjectionTypeBlock("delegate", name);
+        string parameters = string.Join(", ", trampoline.Visible);
+        block.Source.Add(
+            Indent + Access + " unsafe delegate " + trampoline.ReturnType + " " + name
+            + "(" + parameters + ");");
+        _blocks.Add(block);
+        return name;
+    }
+
+    private string EmitOnceTrampoline(FunctionShape shape, ParamShape item, string delegateName)
+    {
+        string owner = CallbackOwner(shape).Replace(".", string.Empty, StringComparison.Ordinal);
+        string parameter = Analysis.ParameterName(shape.Key, item.Name, item.Index);
+        string name = owner + Capitalize(parameter) + OnceSuffix + TrampolineSuffix;
+        List<ParamShape> shared = OnceCallbacks(shape, item.Context);
+        int position = shared.FindIndex(callback => callback.Index == item.Index);
+        string target = shared.Count == 1
+            ? HandleLocal + ".Target!"
+            : "((object[])" + HandleLocal + ".Target!)["
+                + position.ToString(CultureInfo.InvariantCulture) + "]";
+        bool last = shape.Params[item.Context].Callback == item.Index;
+        EmitTrampoline(
+            shape,
+            item,
+            name,
+            [Cast(delegateName, target)],
+            last ? [HandleLocal + ".Free();"] : [],
+            "GCHandle " + HandleLocal + " = GCHandle.FromIntPtr((nint)" + ContextLocal + ");");
+        return name;
+    }
+
+    private static string Cast(string delegateName, string target) =>
+        delegateName + " " + CallbackLocalName + " = (" + delegateName + ")" + target + ";";
+
+    private static List<ParamShape> OnceCallbacks(FunctionShape shape, int context) =>
+        [.. shape.Params.Where(item =>
+            item.Role == ParamRole.Callback && item.Once && item.Context == context)];
+
+    private TrampolineShape ShapeTrampoline(ParamShape item)
+    {
         SigNode sig = _module.Sigs[_module.Types[item.Type.Index].A];
         int[] encoded = _module.TypeLists[sig.Params.Index];
         TypeId returned = sig.Return;
@@ -69,14 +130,31 @@ internal sealed partial class DotNetEmitter
             }
         }
 
-        var block = new ProjectionTypeBlock("delegate", name);
-        block.Source.Add(Indent + Access + " unsafe delegate " + returnType + " " + name + "(" + string.Join(", ", visible) + ");");
-        _blocks.Add(block);
-        string call = CallbackLocalName + "(" + string.Join(", ", invoked) + ")";
+        return new TrampolineShape(
+            returned, returnType, visible, trampolineParameters, prelude, invoked);
+    }
+
+    private void EmitTrampoline(
+        FunctionShape shape,
+        ParamShape item,
+        string name,
+        IReadOnlyList<string> target,
+        IReadOnlyList<string> release,
+        string prologue = "")
+    {
+        if (!_helpers.Add(TrampolinePrefix + name))
+        {
+            return;
+        }
+
+        TrampolineShape trampoline = ShapeTrampoline(item);
+        TypeId returned = trampoline.Returned;
+        bool voidReturn = _module.Types[returned.Index].Kind is TypeKind.Void or TypeKind.NoReturn;
+        string call = CallbackLocalName + "(" + string.Join(", ", trampoline.Invoked) + ")";
         string rawReturn = Raw(returned);
         string body;
         string fallback;
-        if (stops)
+        if (item.Stop.Length > 0)
         {
             body = "return " + (rawReturn == "bool" ? "!" + call : "(" + rawReturn + ")(" + call + " ? 0 : 1)") + ";";
             fallback = "return " + (rawReturn == "bool" ? "true" : "(" + rawReturn + ")1") + ";";
@@ -95,12 +173,16 @@ internal sealed partial class DotNetEmitter
         var text = new StringBuilder();
         string indent = Indent + Indent;
         text.Append(indent).Append(Unmanaged).Append('\n');
-        text.Append(indent).Append("internal static ").Append(rawReturn).Append(' ').Append(name).Append(TrampolineSuffix).Append('(').Append(string.Join(", ", trampolineParameters)).Append(")\n");
+        text.Append(indent).Append("internal static ").Append(rawReturn).Append(' ').Append(name).Append('(').Append(string.Join(", ", trampoline.Parameters)).Append(")\n");
         text.Append(indent).Append("{\n");
-        AppendGuarded(text, indent + Indent, [name + " " + CallbackLocalName + " = (" + name + ")GCHandle.FromIntPtr((nint)" + ContextLocal + ").Target!;", .. prelude, body], fallback);
+        if (prologue.Length > 0)
+        {
+            text.Append(indent + Indent).Append(prologue).Append('\n');
+        }
+
+        AppendGuarded(text, indent + Indent, [.. target, .. trampoline.Prelude, body], fallback, release);
         text.Append(indent).Append('}');
         _apiMembers.Add((shape.Key, text.ToString(), string.Empty));
-        return name;
     }
 
     private static string StatusReturn(string rawType, Int128 value)
@@ -119,7 +201,12 @@ internal sealed partial class DotNetEmitter
         return (IsProjectedEnum(_module.Types[type.Index]) ? "(" + Raw(type) + ")" : string.Empty) + call;
     }
 
-    private void AppendGuarded(StringBuilder text, string indent, IEnumerable<string> body, string fallback)
+    private void AppendGuarded(
+        StringBuilder text,
+        string indent,
+        IEnumerable<string> body,
+        string fallback,
+        IReadOnlyList<string> release)
     {
         text.Append(indent).Append("try\n").Append(indent).Append("{\n");
         foreach (string line in body)
@@ -132,6 +219,18 @@ internal sealed partial class DotNetEmitter
         if (fallback.Length > 0)
         {
             text.Append(indent).Append(Indent).Append(fallback).Append('\n');
+        }
+
+        text.Append(indent).Append("}\n");
+        if (release.Count == 0)
+        {
+            return;
+        }
+
+        text.Append(indent).Append("finally\n").Append(indent).Append("{\n");
+        foreach (string line in release)
+        {
+            text.Append(indent).Append(Indent).Append(line).Append('\n');
         }
 
         text.Append(indent).Append("}\n");

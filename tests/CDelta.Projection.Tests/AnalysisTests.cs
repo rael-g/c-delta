@@ -170,7 +170,9 @@ public sealed class AnalysisTests
         Assert.Equal("kept_watch_clear", watch.KeptRelease);
         Assert.Equal(0, watch.KeptKey);
         Assert.Contains(new Refusal("kept_unnamed", ProjectionAnalyzer.ReasonContext), analysis.Refusals);
-        Assert.Contains(new Refusal("kept_once", ProjectionAnalyzer.ReasonContext), analysis.Refusals);
+        ParamShape last = Shape(analysis, "kept_once").Params[0];
+        Assert.True(last.Held);
+        Assert.True(last.Once);
     }
 
     [Fact]

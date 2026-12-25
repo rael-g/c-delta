@@ -1,9 +1,12 @@
 #include "probe.h"
 
+#include <pthread.h>
 #include <stdlib.h>
 #include <string.h>
 
 enum { DESC_TAIL = 10, NAME_ID = 7, NATIVE_AREA = 6, SHAPE_AREA_LIMIT = 100, SINK_STEP = 2, COLOR_COUNT = 3 };
+
+enum { JOB_LIMIT = 16, WORKER_COUNT = 4, BATCH_LIMIT = 16 };
 
 struct pr_box {
     int32_t value;
@@ -719,4 +722,148 @@ void pr_relay(pr_log fn, void* user)
 int32_t pr_t_read(const pr_t* source)
 {
     return source->value;
+}
+
+struct job {
+    pr_done done;
+    void* user;
+    enum pr_job_state state;
+};
+
+struct batch {
+    int32_t count;
+    pr_body body;
+    pr_done done;
+    void* user;
+};
+
+struct worker {
+    const struct batch* batch;
+    int32_t first;
+};
+
+static struct job jobs[JOB_LIMIT];
+static pthread_t batches[BATCH_LIMIT];
+static int batch_count;
+
+static void* job_finish(void* argument)
+{
+    const struct job* job = argument;
+    job->done(job->state, job->user);
+    return NULL;
+}
+
+static void job_complete(struct job job)
+{
+    pthread_t thread;
+    pthread_create(&thread, NULL, job_finish, &job);
+    pthread_join(thread, NULL);
+}
+
+enum pr_status pr_submit(int32_t job, pr_done done, void* user)
+{
+    if (job < 0 || job >= JOB_LIMIT || jobs[job].done) {
+        return PR_BAD;
+    }
+
+    struct job submitted = { done, user, PR_JOB_DONE };
+    if (job % 2 == 0) {
+        job_complete(submitted);
+    } else {
+        jobs[job] = submitted;
+    }
+
+    return PR_OK;
+}
+
+static void job_end(int32_t job, enum pr_job_state state)
+{
+    struct job ended = jobs[job];
+    if (!ended.done) {
+        return;
+    }
+
+    jobs[job].done = NULL;
+    ended.state = state;
+    job_complete(ended);
+}
+
+void pr_job_cancel(int32_t job)
+{
+    job_end(job, PR_JOB_CANCELLED);
+}
+
+void pr_jobs_run(void)
+{
+    for (int32_t job = 0; job < JOB_LIMIT; job++) {
+        job_end(job, PR_JOB_DONE);
+    }
+}
+
+static void* worker_run(void* argument)
+{
+    const struct worker* worker = argument;
+    for (int32_t item = worker->first; item < worker->batch->count; item += WORKER_COUNT) {
+        worker->batch->body(item, worker->batch->user);
+    }
+
+    return NULL;
+}
+
+static void* batch_run(void* argument)
+{
+    struct batch* batch = argument;
+    pthread_t threads[WORKER_COUNT];
+    struct worker workers[WORKER_COUNT];
+    for (int i = 0; i < WORKER_COUNT; i++) {
+        workers[i] = (struct worker){ batch, i };
+        pthread_create(&threads[i], NULL, worker_run, &workers[i]);
+    }
+
+    for (int i = 0; i < WORKER_COUNT; i++) {
+        pthread_join(threads[i], NULL);
+    }
+
+    batch->done(PR_JOB_DONE, batch->user);
+    free(batch);
+    return NULL;
+}
+
+void pr_for_each(int32_t count, pr_body body, pr_done done, void* user)
+{
+    if (batch_count == BATCH_LIMIT) {
+        pr_jobs_wait();
+    }
+
+    struct batch* batch = malloc(sizeof(struct batch));
+    *batch = (struct batch){ count, body, done, user };
+    pthread_create(&batches[batch_count], NULL, batch_run, batch);
+    batch_count++;
+}
+
+void pr_jobs_wait(void)
+{
+    for (int i = 0; i < batch_count; i++) {
+        pthread_join(batches[i], NULL);
+    }
+
+    batch_count = 0;
+}
+
+static enum pr_status pool_submit(pr_pool* self, int32_t job, pr_done done, void* user)
+{
+    (void)self;
+    return pr_submit(job, done, user);
+}
+
+static void pool_for_each(pr_pool* self, int32_t count, pr_body body, pr_done done, void* user)
+{
+    (void)self;
+    pr_for_each(count, body, done, user);
+}
+
+pr_pool* pr_pool_native(void)
+{
+    static pr_pool pool = { pool_submit, pool_for_each };
+    return &pool;
 }

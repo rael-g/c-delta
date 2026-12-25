@@ -1,5 +1,6 @@
 using Std;
 using System.Runtime.CompilerServices;
+using System.Threading;
 using Probe;
 
 [Import("probe.h", IncludeDirs = ["native"], Only = ["pr_", "PR_"], Project = "Probe")]
@@ -104,6 +105,39 @@ struct Factor : IWatch
     public int By;
 
     public int Invoke(int arg0) => arg0 * By;
+}
+
+struct Job : IDone, IPoolSubmitDone
+{
+    public int Calls;
+    public JobState State;
+
+    public void Invoke(JobState state)
+    {
+        State = state;
+        Interlocked.Increment(ref Calls);
+    }
+}
+
+struct Batch : IBody, IDone, IPoolForEachBody, IPoolForEachDone
+{
+    public int Items;
+    public int Sum;
+    public int Finished;
+    public int Late;
+
+    public void Invoke(int item)
+    {
+        if (Volatile.Read(ref Finished) != 0)
+        {
+            Interlocked.Increment(ref Late);
+        }
+
+        Interlocked.Add(ref Sum, item);
+        Interlocked.Increment(ref Items);
+    }
+
+    public void Invoke(JobState state) => Interlocked.Increment(ref Finished);
 }
 
 static unsafe class Program
@@ -487,6 +521,50 @@ static unsafe class Program
         return fired == 42 && Api.WatchFire(1, 7) == -1 ? 0 : 48;
     }
 
+    static int Once()
+    {
+        Job now = default;
+        if (Api.Submit(0, Interface<IDone>.Of(ref now)).IsError || now.Calls != 1 || now.State != JobState.Done)
+        {
+            return 49;
+        }
+
+        Job later = default;
+        Job cancelled = default;
+        Job rejected = default;
+        Result<Void, StatusError> pending = Api.Submit(1, Interface<IDone>.Of(ref later));
+        Result<Void, StatusError> dropped = Api.Submit(3, Interface<IDone>.Of(ref cancelled));
+        Result<Void, StatusError> refused = Api.Submit(-1, Interface<IDone>.Of(ref rejected));
+        if (pending.IsError || dropped.IsError || !refused.IsError || refused.Error != StatusError.Bad || later.Calls != 0)
+        {
+            return 50;
+        }
+
+        Api.JobCancel(3);
+        Api.JobsRun();
+        Api.JobsRun();
+        if (later.Calls != 1 || later.State != JobState.Done || cancelled.Calls != 1 || cancelled.State != JobState.Cancelled || rejected.Calls != 0)
+        {
+            return 51;
+        }
+
+        Batch batch = default;
+        Api.ForEach(100, Interface<IBody>.Of(ref batch), Interface<IDone>.Of(ref batch));
+        Api.JobsWait();
+        if (batch.Items != 100 || batch.Sum != 4950 || batch.Finished != 1 || batch.Late != 0)
+        {
+            return 52;
+        }
+
+        IPool pool = Api.PoolNative();
+        Job posted = default;
+        Batch pooled = default;
+        Result<Void, StatusError> accepted = pool.Submit(2, Interface<IPoolSubmitDone>.Of(ref posted));
+        pool.ForEach(10, Interface<IPoolForEachBody>.Of(ref pooled), Interface<IPoolForEachDone>.Of(ref pooled));
+        Api.JobsWait();
+        return !accepted.IsError && posted.Calls == 1 && pooled.Items == 10 && pooled.Finished == 1 && pooled.Late == 0 ? 0 : 53;
+    }
+
     static int Namespaces()
     {
         Extra.PrVec vec = default;
@@ -514,6 +592,7 @@ static unsafe class Program
         failed = failed != 0 ? failed : Tables();
         failed = failed != 0 ? failed : Registry();
         failed = failed != 0 ? failed : Kept();
+        failed = failed != 0 ? failed : Once();
         failed = failed != 0 ? failed : Namespaces();
         failed = failed != 0 ? failed : Shim();
         return failed != 0 ? failed : Success;
