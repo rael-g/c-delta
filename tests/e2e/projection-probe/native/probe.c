@@ -710,3 +710,8 @@ pr_teller* pr_teller_native(void)
     static pr_teller teller = { teller_tell, teller_hear };
     return &teller;
 }
+
+void pr_relay(pr_log fn, void* user)
+{
+    fn("relayed", user);
+}

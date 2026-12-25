@@ -15,7 +15,15 @@ public static class ZigNames
         "noreturn", "type", "usize", "void", "true", "false", "null", "undefined", "_",
     ];
 
-    public static string Bare(string name) => name.StartsWith('@') && !name.StartsWith("@\"", StringComparison.Ordinal) ? name[1..] : name;
+    public static string Bare(string name)
+    {
+        if (!name.StartsWith('@'))
+        {
+            return name;
+        }
+
+        return name.StartsWith("@\"", StringComparison.Ordinal) ? name[2..^1] : name[1..];
+    }
 
     public static string Of(string name)
     {
