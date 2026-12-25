@@ -22,6 +22,8 @@ Amended by [358. Pointers in fields and borrowed values of owned types](0358-poi
 
 Amended by [359. A C# callback a slot keeps](0359-a-c-callback-a-slot-keeps.md)
 
+Amended by [360. A sequence over a fixed array](0360-a-sequence-over-a-fixed-array.md)
+
 ## Context
 
 Projections of zlib, sqlite, Vulkan and KernelEngine written by hand in CΔ, without kabic's output,
