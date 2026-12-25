@@ -339,6 +339,20 @@ struct pr_stall {
 pr_stall* pr_stall_native(void);
 int32_t pr_stall_use(pr_stall* stall);
 int32_t pr_stamps_out(void);
+
+typedef struct pr_gaps pr_gaps;
+typedef struct pr_relic pr_relic;
+
+struct pr_gaps {
+    pr_vec* (*spare)(pr_gaps* self);
+    pr_relic* (*extra)(pr_gaps* self);
+    void (*drop)(pr_gaps* self, pr_relic* relic);
+    pr_stall* (*next)(pr_gaps* self);
+    void (*lend)(pr_gaps* self, void** data);
+    enum pr_status (*find)(pr_gaps* self, pr_relic** found);
+};
+
+pr_gaps* pr_gaps_native(void);
 void pr_vault_name(const char** name);
 enum pr_status pr_vault_title(int32_t id, const char** title);
 

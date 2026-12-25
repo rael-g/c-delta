@@ -1254,3 +1254,9 @@ int32_t pr_stall_use(pr_stall* stall)
     stall->lend(stall, &lent);
     return total * VAULT_SCALE + (int32_t)stall->first(stall)->x * TENS + *(const int32_t*)lent;
 }
+
+pr_gaps* pr_gaps_native(void)
+{
+    static pr_gaps gaps;
+    return &gaps;
+}

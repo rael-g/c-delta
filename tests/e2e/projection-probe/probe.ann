@@ -135,3 +135,11 @@ pr_stall.take ann.owned(release: drop)
 pr_stall.ids ann.sequence(count: count)
 pr_stall.ids.count ann.out
 pr_stall.lend.data ann.out ann.typed
+pr_gaps ann.table(self: self)
+pr_gaps.spare ann.optional
+pr_gaps.extra ann.owned(release: drop) ann.optional
+pr_gaps.next ann.optional
+pr_gaps.lend ann.optional
+pr_gaps.lend.data ann.out ann.typed
+pr_gaps.find ann.optional
+pr_gaps.find.found ann.out ann.owned(release: drop)

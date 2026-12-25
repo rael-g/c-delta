@@ -72,6 +72,11 @@ internal sealed partial class ZigEmitter
         _source = SelfName;
         Member member = Build(slot.Shape, EnumerateMode.None, reserved, call, name);
         _source = string.Empty;
+        if (slot.Optional)
+        {
+            member = member with { Return = Nullable(member.Return) };
+        }
+
         var parameters = new List<string> { SelfName + ": " + name };
         parameters.AddRange(member.Parameters);
         var body = new List<string>();
@@ -97,6 +102,16 @@ internal sealed partial class ZigEmitter
         absent.Add(value + "." + VtableName + "." + ZigNames.Of(slot.Field) + " == null");
         return string.Join(" or ", absent);
     }
+
+    private string Nullable(string type)
+    {
+        int start = type.IndexOf('!', StringComparison.Ordinal) + 1;
+        return HoldsPointer(type[start..]) ? type[..start] + "?" + type[start..] : type;
+    }
+
+    private bool HoldsPointer(string payload) => payload.StartsWith('*')
+        || Enumerable.Range(0, _analysis.Owners.Count).Any(owner => !_analysis.Owners[owner].ValueOwner && OwnerName(owner) == payload)
+        || _analysis.Tables.Exists(table => ZigNames.Of(table.Name) == payload);
 
     private static List<string> Absent(FunctionShape shape, Member member)
     {

@@ -280,6 +280,15 @@ test "an owner ended by a slot" {
     try expectEqual(0, kiosk.out);
 }
 
+test "an absent slot returns no pointer" {
+    const gaps = probe.gapsNative();
+    try expect(gaps.spare() == null);
+    try expect(gaps.extra() == null);
+    try expect(gaps.next() == null);
+    try expect(gaps.lend() == null);
+    try expect(try gaps.find() == null);
+}
+
 const Visits = struct {
     total: i32 = 0,
     calls: i32 = 0,

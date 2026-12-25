@@ -31,6 +31,7 @@ class Api
   GalleryDrive(IGallery gallery) -> int
   GalleryNative() -> IGallery
   GalleryUse(IGallery gallery) -> int
+  GapsNative() -> IGaps
   Greeting() -> string
   HolderMake(out Holder made) -> void
   HubNew() -> Hub
@@ -153,6 +154,13 @@ interface IGallery
   Ids() -> ReadOnlySpan<int>
   First() -> ref Vec
   Lend(out byte* data) -> void
+interface IGaps
+  Spare() -> ref Vec
+  Extra() -> Relic
+  Drop(Relic relic) -> void
+  Next() -> IStall
+  Lend(out byte* data) -> void
+  Find() -> Result<Relic, StatusError>
 interface IHook
   Invoke(int arg0) -> void
 interface ILender
@@ -244,6 +252,8 @@ enum ProbeStatus
 enum ProbeStatusError
   IoFail = -1
   Unknown = 2
+struct Relic
+  Dispose() -> void
 struct Stamp
   Dispose() -> void
 enum Status
