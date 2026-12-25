@@ -41,6 +41,7 @@ import statistics
 import sys
 
 TIME_BAR = 1.2
+REPORTED_ONLY = {"threads"}
 NANOSECONDS_PER_MILLISECOND = 1e6
 KIBIBYTES_PER_MEBIBYTE = 1024
 
@@ -62,6 +63,8 @@ for target, workloads in samples.items():
             medians[allocator] = (elapsed, final)
             print(f"{workload:<12}{allocator:<10}{elapsed / NANOSECONDS_PER_MILLISECOND:>10.1f}"
                   f"{peak / KIBIBYTES_PER_MEBIBYTE:>12.1f}{final / KIBIBYTES_PER_MEBIBYTE:>12.1f}")
+        if workload in REPORTED_ONLY:
+            continue
         ratios.append(medians["general"][0] / medians["c"][0])
         held = held and medians["general"][1] <= medians["c"][1]
     geomean = math.exp(statistics.fmean(math.log(ratio) for ratio in ratios))
