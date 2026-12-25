@@ -97,7 +97,7 @@ internal sealed partial class DotNetEmitter(ProjectionAnalysis analysis, Project
     }
 
     protected override IEnumerable<string> EmptiedExtras(FunctionShape shape) =>
-        HeldCallbacks.OnSlot(shape) ? [KeptParameter + " = default;"] : [];
+        HeldCallbacks.OnSlot(shape) ? [KeptParameter + " = new " + KeptCallbackType + "(0);"] : [];
 
     protected override void KeepCallbacks(FunctionShape shape, bool slot, List<string> visible, List<string> pre, List<string> onSuccess, List<string> onFailure)
     {
@@ -144,12 +144,12 @@ internal sealed partial class DotNetEmitter(ProjectionAnalysis analysis, Project
             return;
         }
 
-        var block = new ProjectionTypeBlock("struct", KeptCallbackType);
+        var block = new ProjectionTypeBlock("class", KeptCallbackType);
         string member = Indent + Indent;
         string body = member + Indent;
         block.Source.AddRange(
         [
-            Indent + Access + " struct " + KeptCallbackType + " : IDisposable",
+            Indent + Access + " sealed class " + KeptCallbackType + " : IDisposable",
             Indent + "{",
             member + "private nint _handle;",
             string.Empty,
@@ -160,10 +160,10 @@ internal sealed partial class DotNetEmitter(ProjectionAnalysis analysis, Project
             string.Empty,
             member + "public void Dispose()",
             member + "{",
-            body + "if (_handle != 0)",
+            body + "nint handle = System.Threading.Interlocked.Exchange(ref _handle, 0);",
+            body + "if (handle != 0)",
             body + "{",
-            body + Indent + "GCHandle.FromIntPtr(_handle).Free();",
-            body + Indent + "_handle = 0;",
+            body + Indent + "GCHandle.FromIntPtr(handle).Free();",
             body + "}",
             member + "}",
             Indent + "}",

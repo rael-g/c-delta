@@ -330,12 +330,26 @@ static unsafe class Program
             return 121;
         }
 
+        KeptCallback same = kept;
         kept.Dispose();
+        (WeakReference next, KeptCallback nextKept, int[] _) = Accepted(keeper);
+        same.Dispose();
         kept.Dispose();
         GC.Collect();
         GC.WaitForPendingFinalizers();
         GC.Collect();
+        if (!next.IsAlive)
+        {
+            return 129;
+        }
+
+        nextKept.Dispose();
+        nextKept.Dispose();
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
         keeper.Maybe(_ => { }, out KeptCallback absent);
+        absent.Dispose();
         absent.Dispose();
         PassDesc pass = default;
         return accepted.IsAlive ? 122 : Api.PassRun(pass) == 5 ? 0 : 123;
