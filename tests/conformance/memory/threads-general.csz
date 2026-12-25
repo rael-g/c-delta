@@ -28,6 +28,7 @@ static unsafe class Program
     private static int s_failures;
     private static int s_count;
     private static int s_job;
+    private static byte* s_huge;
 
 #if OS_WINDOWS
     [DllImport("kernel32")]
@@ -205,6 +206,8 @@ static unsafe class Program
 
     private static void ReleaseBlocks()
     {
+        Give(s_huge);
+        s_huge = null;
         for (int i = 0; i < Batch; i++)
         {
             Give((byte*)s_blocks[i]);
@@ -275,6 +278,7 @@ static unsafe class Program
                 }
             }
 
+            if (round == 0) s_huge = Take(Huge);
             if (!Run(Release, 1)) return 3;
         }
 

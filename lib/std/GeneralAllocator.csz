@@ -139,13 +139,10 @@ public unsafe struct GeneralAllocator : IAllocator, IDisposable
             return default(Span<byte>);
         }
 
-        if (size <= TableMax)
+        byte* ready = Ready(size, alignment);
+        if (ready != null)
         {
-            GeneralPage* page = _direct[(int)((size + Word - 1) / Word)];
-            if (page != null && page->Free != null && (page->BlockSize & (alignment - 1)) == 0)
-            {
-                return Raw.Bytes(Pop(page), size);
-            }
+            return Raw.Bytes(ready, size);
         }
 
         if (size > int.MaxValue || alignment > int.MaxValue)
@@ -160,6 +157,20 @@ public unsafe struct GeneralAllocator : IAllocator, IDisposable
         }
 
         return Raw.Bytes(data, size);
+    }
+
+    internal byte* Ready(nuint size, nuint alignment)
+    {
+        if (size <= TableMax)
+        {
+            GeneralPage* page = _direct[(int)((size + Word - 1) / Word)];
+            if (page != null && page->Free != null && (page->BlockSize & (alignment - 1)) == 0)
+            {
+                return Pop(page);
+            }
+        }
+
+        return null;
     }
 
     /// <summary>

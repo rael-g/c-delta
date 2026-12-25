@@ -172,7 +172,22 @@ internal unsafe struct SharedGeneralAllocator : IAllocator
 {
     public Result<Span<byte>> Alloc(nuint size, nuint alignment)
     {
+        Raw.RequirePowerOfTwo(alignment);
         void* heap = ThreadHeaps.Current();
+        if (heap != null)
+        {
+            byte* ready = ThreadHeaps.At(heap).Ready(size, alignment);
+            if (ready != null)
+            {
+                return Raw.Bytes(ready, size);
+            }
+        }
+
+        return AllocSlow(heap, size, alignment);
+    }
+
+    private Result<Span<byte>> AllocSlow(void* heap, nuint size, nuint alignment)
+    {
         if (heap == null)
         {
             heap = ThreadHeaps.Adopt();
@@ -238,20 +253,19 @@ internal unsafe struct SharedGeneralAllocator : IAllocator
 
         byte* data = Raw.Start(memory);
         nuint owner = GeneralAllocator.OwnerOf(data);
-        if (owner == 0)
-        {
-            GeneralAllocator.FreeUnowned(data, (nuint)memory.Length);
-            return;
-        }
-
         void* heap = ThreadHeaps.Current();
-        if (owner == (nuint)heap)
+        if (heap != null && owner == (nuint)heap)
         {
             ThreadHeaps.At(heap).Free(memory);
-            return;
         }
-
-        GeneralAllocator.FreeRemote(data, (nuint)memory.Length);
+        else if (owner == 0)
+        {
+            GeneralAllocator.FreeUnowned(data, (nuint)memory.Length);
+        }
+        else
+        {
+            GeneralAllocator.FreeRemote(data, (nuint)memory.Length);
+        }
     }
 }
 #endif
