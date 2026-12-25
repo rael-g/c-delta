@@ -18,3 +18,12 @@ struct relabeler {
 };
 
 void relabel(label_text *field, label_text *other);
+
+typedef int flag_word;
+
+struct reader {
+    void (*read)(struct reader *self, label_text *name, flag_word *ready, flag_word *untouched);
+    void (*visit)(struct reader *self, void (*found)(void *user, label_text *name), void *user);
+};
+
+void read_all(label_text *name, flag_word *ready, label_text *kept);

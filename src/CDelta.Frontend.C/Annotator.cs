@@ -28,7 +28,7 @@ internal sealed class PendingAnnotations : List<PendingAnnotation>
     public List<PointeeTypedef> PointeeTypedefs { get; } = [];
 }
 
-internal sealed record PointeeTypedef(SiteKind Kind, string Key, string? Slot, int Parameter, string Name, string Typedef);
+internal sealed record PointeeTypedef(string Key, string? Slot, int Parameter, string Typedef);
 
 internal sealed class Annotator(ModuleBuilder builder, DiagnosticBag diagnostics, IReadOnlyList<ImportedMacro> macros)
 {
@@ -73,8 +73,8 @@ internal sealed class Annotator(ModuleBuilder builder, DiagnosticBag diagnostics
     private List<string>? _siblingNames;
     private List<string> _slotNames = [];
     private List<(string Owner, string Member, int Parameter, string Typedef)> _callbackTypedefs = [];
-    private const string InOutAnnotation = AnnotationVocabulary.Namespace + "inout";
-    private const string TextAnnotation = AnnotationVocabulary.Namespace + "text";
+    private const string OutName = "out";
+    private const string InOutName = "inout";
 
     private Module Module => builder.Module;
 
@@ -113,11 +113,6 @@ internal sealed class Annotator(ModuleBuilder builder, DiagnosticBag diagnostics
                         derived.Add(annotation with { Kind = use.Kind, Key = use.Key, Member = use.Member + CallbackSeparator + annotation.Member, Derived = true });
                     }
                 }
-
-                if (annotation.Member is null && annotation.Annotation.Name == TextAnnotation)
-                {
-                    derived.AddRange(ReplacedTexts(annotation, pending));
-                }
             }
             else
             {
@@ -129,6 +124,8 @@ internal sealed class Annotator(ModuleBuilder builder, DiagnosticBag diagnostics
         {
             Add(annotation);
         }
+
+        ReachPointees(pending);
 
         foreach ((Place place, List<Applied> list) in _applied)
         {
@@ -143,18 +140,34 @@ internal sealed class Annotator(ModuleBuilder builder, DiagnosticBag diagnostics
         }
     }
 
-    private static IEnumerable<PendingAnnotation> ReplacedTexts(PendingAnnotation text, PendingAnnotations pending)
+    private void ReachPointees(PendingAnnotations pending)
     {
-        foreach (PointeeTypedef use in pending.PointeeTypedefs.Where(use => use.Typedef == text.Key))
+        ILookup<string, PendingAnnotation> typedefs = pending.Where(item => item.Member is null && IsTypedef(item, pending)).ToLookup(item => item.Key);
+        foreach (PointeeTypedef use in pending.PointeeTypedefs)
         {
+            SiteKind kind = Module.StructsByKey.ContainsKey(use.Key) ? SiteKind.Struct : SiteKind.Function;
             string position = use.Parameter.ToString(CultureInfo.InvariantCulture);
-            string[] members = use.Slot is null ? [use.Name, position] : [use.Slot + CallbackSeparator + use.Name, use.Slot + CallbackSeparator + position];
-            PendingAnnotation? replaced = pending.FirstOrDefault(item => item.Annotation.Name == InOutAnnotation && item.Key == use.Key && members.Contains(item.Member));
-            if (replaced is not null)
+            string member = use.Slot is null ? position : use.Slot + CallbackSeparator + position;
+            foreach (PendingAnnotation annotation in typedefs[use.Typedef].OrderBy(item => item.Manifest))
             {
-                yield return text with { Kind = use.Kind, Key = use.Key, Member = replaced.Member, Derived = true };
+                PendingAnnotation reached = annotation with { Kind = kind, Key = use.Key, Member = member, Derived = true, Strict = false };
+                if (PointsOut(reached))
+                {
+                    Add(reached);
+                }
             }
         }
+    }
+
+    private bool PointsOut(PendingAnnotation pending)
+    {
+        if (!Resolve(pending, out Place place, out _, out _, out string callback) || !_applied.TryGetValue(place, out List<Applied>? list))
+        {
+            return false;
+        }
+
+        string prefix = AnnotationVocabulary.Namespace + callback;
+        return list.Exists(item => item.Name == prefix + OutName || item.Name == prefix + InOutName);
     }
 
     private IEnumerable<TypedefUse> Uses()
@@ -281,6 +294,11 @@ internal sealed class Annotator(ModuleBuilder builder, DiagnosticBag diagnostics
         if (!pending.Derived && list.Exists(item => item.Name == stored && !item.Derived && item.Manifest == pending.Manifest))
         {
             Report(pending, "the annotation " + parsed.Name + " is given twice on one declaration");
+            return;
+        }
+
+        if (pending.Derived && list.Exists(item => item.Name == stored && !item.Derived))
+        {
             return;
         }
 

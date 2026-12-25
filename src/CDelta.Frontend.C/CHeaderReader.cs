@@ -312,9 +312,9 @@ public static unsafe class CHeaderReader
                     pending.CallbackTypedefs.Add((owner, member, names.Count, typedef));
                 }
 
-                if (PointeeTypedefOf(child.Type) is { } pointee && !member.Contains(Annotator.CallbackSeparator, StringComparison.Ordinal))
+                if (PointeeTypedefOf(child.Type) is { } pointee)
                 {
-                    pending.PointeeTypedefs.Add(new PointeeTypedef(SiteKind.Struct, owner, member, names.Count, name.Length > 0 ? name : "p" + names.Count, pointee));
+                    pending.PointeeTypedefs.Add(new PointeeTypedef(owner, member, names.Count, pointee));
                 }
 
                 RecordCallbackNames(child, owner, member + Annotator.CallbackSeparator + names.Count, pending);
@@ -419,7 +419,7 @@ public static unsafe class CHeaderReader
                 IdRange parameterAttributes = TypedefOf(parameter.Type) is { } used ? builder.AddAttributes([TypedefAttribute(builder, null, used)]) : default;
                 if (PointeeTypedefOf(parameter.Type) is { } pointee)
                 {
-                    pending.PointeeTypedefs.Add(new PointeeTypedef(SiteKind.Function, name, null, (int)i, parameterName.Length > 0 ? parameterName : "p" + i, pointee));
+                    pending.PointeeTypedefs.Add(new PointeeTypedef(name, null, (int)i, pointee));
                 }
 
                 RecordCallbackNames(parameter, name, parameterName.Length > 0 ? parameterName : "p" + i, pending);
