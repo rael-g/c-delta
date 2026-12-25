@@ -16,6 +16,8 @@ public interface IToolchainProvider
 
     IReadOnlyList<string> SystemIncludeDirectories(string target);
 
+    IReadOnlyList<string> BuiltinIncludeDirectories(string target);
+
     ToolResult Compile(CompileRequest request);
 
     ToolResult Link(LinkRequest request);

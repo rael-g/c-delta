@@ -37,6 +37,13 @@ public sealed class ClangProvider(IProcessRunner runner, string executable, stri
     public IReadOnlyList<string> SystemIncludeDirectories(string target) =>
         IncludeProbe.Directories(arguments => runner.Run(Executable, arguments), [.. TargetArguments(target)]);
 
+    public IReadOnlyList<string> BuiltinIncludeDirectories(string target)
+    {
+        ToolResult result = runner.Run(Executable, ["-print-resource-dir"]);
+        string resource = result.StandardOutput.Trim();
+        return result.ExitCode == 0 && resource.Length > 0 ? [Path.Combine(resource, "include")] : [];
+    }
+
     public ToolResult Compile(CompileRequest request)
     {
         List<string> arguments = [.. TargetArguments(request.Target), "-c"];
