@@ -13,4 +13,5 @@ for compiler in gcc clang; do
     cmake -S . -B "$work/$compiler" -DCMAKE_C_COMPILER="$compiler" -DONE="$work/emitted-one" -DTWO="$work/emitted-two" > /dev/null
     cmake --build "$work/$compiler" > "$work/$compiler.log" 2>&1 || { cat "$work/$compiler.log" >&2; exit 1; }
     "$work/$compiler/consumer"
+    "$work/$compiler/host"
 done
