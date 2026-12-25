@@ -18,6 +18,8 @@ Amended by [353. What C hands to a callback or an implemented slot](0353-what-c-
 
 Amended by [354. Owners of several tables and borrowed handles](0354-owners-of-several-tables-and-borrowed-handles.md)
 
+Amended by [358. Pointers in fields and borrowed values of owned types](0358-pointers-in-fields-and-borrowed-values-of-owned-types.md)
+
 ## Context
 
 Projections of zlib, sqlite, Vulkan and KernelEngine written by hand in CΔ, without kabic's output,
