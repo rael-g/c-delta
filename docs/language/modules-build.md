@@ -135,8 +135,13 @@ the reference that brings it says with `Linkage`:
 
 - `Linkage` applies to C. The CΔ code of every package is compiled into the output, so a shared
   library carries only the C ABI (D162), and every name of it that is not an export is `static`, so
-  two CΔ libraries link into one program. Exports and the C of `Static` dependencies stay external
-  symbols: two outputs that carry the same such dependency collide when linked together, as two C
+  two CΔ libraries link into one program. The C the std vendors is private to each output as
+  well: compiled with hidden visibility, its external names renamed with the output's prefix
+  `<Package>_<hash>_`, the package name with every character that cannot be in a C identifier
+  replaced by `_` and the first eight hexadecimal digits of the SHA-256 of the package name, through
+  a header the build generates and forces into the std's C units and the generated C, and carries
+  with the sources when it emits C for another build system (D356). Exports and the C of `Static`
+  dependencies stay external symbols: two outputs that carry the same such dependency collide when linked together, as two C
   libraries that vendor one do, and the dependency is then given `Dynamic` or `System` linkage. The
   header of an output declares the exports of its root package only.
 - A `Dynamic` package's C is built into `lib<PackageName>.so` (soname the same),

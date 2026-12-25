@@ -6,6 +6,8 @@ Date: 2026-11-26
 
 Accepted
 
+Amended by [356. The C of the std is private to each output](0356-the-c-of-the-std-is-private-to-each-output.md)
+
 ## Context
 
 Monomorphized generics, comptime and cross-package inlining need the bodies, and CΔ's own types have

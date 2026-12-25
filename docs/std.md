@@ -42,7 +42,8 @@ A module is written in CΔ when any of these holds:
 - it is generic: a CΔ `List<T>` is monomorphized and typed, a C container is `void*`.
 
 Otherwise it may be built on a C library, which the std vendors as `CSource` items compiled by the
-same toolchain, with the same target and mode, and links statically. A C library qualifies only
+same toolchain, with the same target and mode, and links statically, private to each output
+([language/modules-build.md](language/modules-build.md#linkage), D356). A C library qualifies only
 when all of these hold:
 
 | Criterion | Why |
