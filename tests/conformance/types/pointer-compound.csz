@@ -1,0 +1,25 @@
+static unsafe class Program
+{
+    static int Main()
+    {
+        byte* bytes = stackalloc byte[64];
+        int* words = stackalloc int[16];
+        byte* p = bytes;
+        int* q = words;
+        nuint native = 16;
+        uint unsigned = 3;
+        long wide = 2;
+        ulong widest = 5;
+        nint signed = -1;
+        p += native;
+        p += unsigned;
+        p -= wide;
+        p += widest;
+        p += signed;
+        p++;
+        q += native - 10;
+        q -= unsigned;
+        q += 1;
+        return p - bytes == 22 && q - words == 4 ? 42 : 1;
+    }
+}

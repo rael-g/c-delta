@@ -1959,7 +1959,9 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
         }
 
         ArithMode mode = ModeOf(compound);
-        OperandId result = IsEnumArithmetic(op, current, right)
+        OperandId result = _module.Types[type.Index].Kind == TypeKind.Ptr
+            ? Emit(type, _f.Binop(op, ArithMode.Default, current, ToIndexType(right, span)), span)
+            : IsEnumArithmetic(op, current, right)
             ? EnumArithmetic(mode, op, current, right, type, span)
             : IsPromoted(type)
                 ? Converted(PromotedOperation(unsignedShift, mode, op, Converted(current, _builder.Primitive(TypeKind.I32), mode, span), right, span), type, op is BinOp.Shl or BinOp.Shr ? ArithMode.Wrap : mode, span)
@@ -2019,6 +2021,7 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
         TypeId step = incrementKind == TypeKind.Enum ? _module.Enums[_module.Types[type.Index].A].Underlying : type;
         OperandId one = _f.Const(incrementKind switch
         {
+            TypeKind.Ptr => _builder.IntConstant(_builder.Primitive(TypeKind.ISize), 1),
             TypeKind.F16 => _builder.FloatConstant(type, HalfOneBits),
             TypeKind.F32 => _builder.FloatConstant(type, BitConverter.SingleToUInt32Bits(1f)),
             TypeKind.F64 => _builder.FloatConstant(type, BitConverter.DoubleToUInt64Bits(1d)),
