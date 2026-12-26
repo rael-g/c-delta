@@ -48,6 +48,12 @@ fn onOut(state: *State, runs: *bool, total: *i32, mood: *forms.Mood, pair: *form
     return .ok;
 }
 
+fn sumNames(_: *State, names: []const ?[*:0]const u8) i32 {
+    var sum: i32 = @intCast(names.len * 1000);
+    for (names) |name| sum += if (name) |text| @intCast(std.mem.len(text)) else 100;
+    return sum;
+}
+
 fn onMaybe(state: *State, value: *i32) void {
     state.calls += 1;
     value.* = 8;
@@ -769,4 +775,10 @@ test "outputs beside a return or each other go through parameters" {
     try expectEqual(0, forms.vecGather(&context, refuseGather));
     try expectEqual(23, forms.vecTally(&context, tally));
     try expectEqual(11, forms.vecScout(&context, scout));
+}
+
+test "a callback reads the texts C hands it" {
+    var state = State{};
+    try expectEqual(3105, forms.namesEach(&state, sumNames));
+    try expectEqual(2005, forms.labelsEach(&state, sumNames));
 }

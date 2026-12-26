@@ -108,9 +108,8 @@ internal sealed partial class DotNetEmitter
                 case CallbackParamRole.Count:
                     break;
                 case CallbackParamRole.TextSpan:
-                    string length = "checked((int)" + ArgumentPrefix + role.Count.ToString(CultureInfo.InvariantCulture) + ")";
                     string decoded = argument + TextsSuffix;
-                    prelude.Add("string?[] " + decoded + " = new string?[" + length + "];");
+                    prelude.Add("string?[] " + decoded + " = new string?[" + argument + " == null ? 0 : " + CallbackLength(sig, role) + "];");
                     prelude.Add("for (int i = 0; i < " + decoded + ".Length; i++)");
                     prelude.Add("{");
                     prelude.Add(Indent + decoded + "[i] = " + ApiName + "." + TextHelper(true) + "((byte*)" + argument + "[i]);");

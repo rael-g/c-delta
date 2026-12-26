@@ -1119,9 +1119,8 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
             if (role.Role == CallbackParamRole.TextSpan)
             {
                 string spanType = (role.ConstPointee ? "ReadOnlySpan<" : "Span<") + "CString>";
-                string length = ArgumentPrefix + role.Count.ToString(CultureInfo.InvariantCulture);
                 signature.Visible.Add(spanType + " " + argument);
-                signature.Invoked.Add("new " + spanType + "((CString*)" + argument + ", checked((int)" + length + "))");
+                signature.Invoked.Add("new " + spanType + "((CString*)" + argument + ", " + argument + " == null ? 0 : " + CallbackLength(sig, role) + ")");
             }
             else if (role.Role == CallbackParamRole.Text)
             {

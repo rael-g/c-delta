@@ -277,6 +277,11 @@ static unsafe class Program
             failed = Gathered();
         }
 
+        if (failed == 0)
+        {
+            failed = Named();
+        }
+
         return failed == 0 ? Success : failed;
     }
 
@@ -369,6 +374,19 @@ static unsafe class Program
     }
 
     static int Gathered() => Api.TabsEach(SumTabs) == 2111 && Api.FeederNew().Tabs(SumTabs) == 2111 ? 0 : 130;
+
+    static int SumNames(string?[] names)
+    {
+        int sum = names.Length * 1000;
+        foreach (string? name in names)
+        {
+            sum += name?.Length ?? 100;
+        }
+
+        return sum;
+    }
+
+    static int Named() => Api.NamesEach(SumNames) == 3105 && Api.LabelsEach(SumNames) == 2005 ? 0 : 131;
 
     static int Kept()
     {

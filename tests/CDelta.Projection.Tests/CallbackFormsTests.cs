@@ -33,6 +33,10 @@ public sealed class CallbackFormsTests
         cv_cb_slots.1 ann.sequence(count: 2)
         cv_tabs.user ann.context(callback: fn, index: 0, scope: call)
         cv_slots.user ann.context(callback: fn, index: 0, scope: call)
+        cv_cb_names.1 ann.text(depth: 1) ann.sequence(count: 2)
+        cv_cb_labels.1 ann.text(depth: 1) ann.sequence(count: 2)
+        cv_names.user ann.context(callback: fn, index: 0, scope: call)
+        cv_labels.user ann.context(callback: fn, index: 0, scope: call)
         """,
         "prefix cv_ CV_",
         [Path.Combine(GoldenFile.RepositoryRoot(), "tests", "CDelta.Projection.Tests", "Headers")]);
@@ -67,6 +71,16 @@ public sealed class CallbackFormsTests
         Assert.Equal((CallbackParamRole.Sequence, analysis.TableOf("cv_tab"), 2, true), (tabs[1].Role, tabs[1].Table, tabs[1].Count, tabs[1].ConstPointee));
         Assert.Equal(CallbackParamRole.Count, tabs[2].Role);
         Assert.False(Parameters(analysis, "cv_slots")[1].ConstPointee);
+    }
+
+    [Fact]
+    public void ASequenceOfTextsHandedToACallbackIsASpanOfThem()
+    {
+        ProjectionAnalysis analysis = _callbacks.Analyze(_callbacks.Import());
+        List<CallbackParamShape> names = Parameters(analysis, "cv_names");
+        Assert.Equal((CallbackParamRole.TextSpan, 2, true), (names[1].Role, names[1].Count, names[1].ConstPointee));
+        Assert.Equal(CallbackParamRole.Count, names[2].Role);
+        Assert.False(Parameters(analysis, "cv_labels")[1].ConstPointee);
     }
 
     [Fact]

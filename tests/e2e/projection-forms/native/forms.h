@@ -252,6 +252,11 @@ typedef struct fm_feeder {
 } fm_feeder;
 fm_feeder *fm_feeder_new(void);
 
+typedef int32_t (*fm_cb_names)(void *user, const char *const *names, unsigned long count);
+typedef int32_t (*fm_cb_labels)(void *user, char **names, int32_t count);
+int32_t fm_names_each(fm_cb_names fn, void *user);
+int32_t fm_labels_each(fm_cb_labels fn, void *user);
+
 fm_status fm_vec_both(fm_vec **out_first, const fm_vec **out_second);
 int32_t fm_vec_count(fm_vec **out_found);
 fm_probe fm_vec_probe(int32_t key, fm_vec **out_found);

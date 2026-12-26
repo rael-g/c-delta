@@ -876,3 +876,19 @@ fm_feeder *fm_feeder_new(void)
     static fm_feeder feeder = {feeder_tabs};
     return &feeder;
 }
+
+int32_t fm_names_each(fm_cb_names fn, void *user)
+{
+    const char *const names[3] = {"ab", "cde", NULL};
+    int32_t seen = fn(user, names, 3);
+    return fn(user, NULL, 3) == 0 ? seen : -1;
+}
+
+int32_t fm_labels_each(fm_cb_labels fn, void *user)
+{
+    char four[] = "four";
+    char x[] = "x";
+    char *names[2] = {four, x};
+    int32_t seen = fn(user, names, 2);
+    return fn(user, NULL, 2) == 0 ? seen : -1;
+}
