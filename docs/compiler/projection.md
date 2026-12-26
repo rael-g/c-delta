@@ -204,7 +204,9 @@ call returned stays reachable through the raw layer, and the error set has no me
 | `ann.default(value)` on a parameter that has no projection | none: the parameter leaves the signature and the call passes `value` | as CΔ | as CΔ |
 
 The delegate of a callback is `public delegate R <Name>(...)`, named after the callback's typedef,
-or `<Function><Parameter>` when it has none, with its parameters projected by the same table and
+or `<Function><Parameter>` when it has none (for a field, `<Struct><Field>` and the declarator name
+of the parameter, or `Arg<position>` when the declarator names none), with its parameters projected
+by the same table and
 named `arg<position>`, since a function pointer type has no parameter names. With
 `ann.stop(when)` it returns `bool`, `true` to continue, and the trampoline returns what `when` asks
 for to stop. A parameter of a callback that is a pointer to a struct that is not an owner, a table, a text or a
