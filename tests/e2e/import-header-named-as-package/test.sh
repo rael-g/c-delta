@@ -65,3 +65,51 @@ cmake --build "$work/build" > "$work/build.log" 2>&1 || { cat "$work/build.log" 
 
 $CDC build "$work/ctype/ctype.csz" -o "$work/ctype/program"
 "$work/ctype/program"
+
+refused() {
+    set +e
+    $CDC build "$@" -o "$work/refused-out" 2> "$work/errors"
+    status=$?
+    set -e
+    test "$status" = 1
+    grep -q '^cdc: error CD6025: the export header would have to include a C header of its own name; rename the header or the package$' "$work/errors" || { cat "$work/errors" >&2; exit 1; }
+    grep -q "^cdc: note: header $header\$" "$work/errors"
+}
+
+header=ctype.h
+refused "$work/ctype/ctype.csz" --emit-c
+
+header=library.h
+mkdir -p "$work/type/native/include" "$work/implemented/native/include"
+for case in type implemented; do
+    sed '/CSource/d' "$work/library/library.csproj" > "$work/$case/library.csproj"
+done
+echo 'typedef struct { int x; } point;' > "$work/type/native/include/library.h"
+cat > "$work/type/api.csz" <<'END'
+using CDelta;
+
+[Import("library.h")]
+public static partial class Native { }
+
+public static class Api
+{
+    [Export("library_x")]
+    public static int X(Native.point p) => p.x;
+}
+END
+refused "$work/type/library.csproj"
+
+echo 'int library_answer(void);' > "$work/implemented/native/include/library.h"
+cat > "$work/implemented/api.csz" <<'END'
+using CDelta;
+
+[Import("library.h")]
+static partial class Native { }
+
+public static class Api
+{
+    [Export("library_answer")]
+    public static int Answer() => 42;
+}
+END
+refused "$work/implemented/library.csproj"

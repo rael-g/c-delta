@@ -495,7 +495,15 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
         bool stackTraces = plan?.StackTraces is { } wanted ? string.Equals(wanted, "true", StringComparison.OrdinalIgnoreCase) : debugInfo;
         bool debugSymbols = plan?.DebugSymbols is { } symbols ? string.Equals(symbols, "true", StringComparison.OrdinalIgnoreCase) : debugInfo;
         bool frames = stackTraces && !target.StartsWith(WasmPrefix, StringComparison.Ordinal);
-        CBackendOutput generated = _times.Measure(Stage.Generate, () => CBackend.Generate(final, new BackendOptions(debugInfo, linksLibC, library, packageName, plan?.Dependencies?.ToDictionary(d => d.PackageName, d => MajorOf(d.Version)), stackTraces, frames, debugSymbols, implemented, HeaderSpellings(final, implemented, packageName + ".h", intermediate, includeDirectories))));
+        string exportHeader = packageName + ".h";
+        Dictionary<string, string> spellings = HeaderSpellings(final, implemented, exportHeader, intermediate, includeDirectories);
+        CBackendOutput generated = _times.Measure(Stage.Generate, () => CBackend.Generate(final, new BackendOptions(debugInfo, linksLibC, library, packageName, plan?.Dependencies?.ToDictionary(d => d.PackageName, d => MajorOf(d.Version)), stackTraces, frames, debugSymbols, implemented, spellings)));
+        if (generated.Header is not null && (Includes(generated.Header, exportHeader) || options.EmitC && IsSystemHeader(spellings, exportHeader)))
+        {
+            diagnostics.Add(DiagnosticCode.CD6025, new Location(Location.Tool, 0, 0), new Note(null, "header " + exportHeader));
+            return null;
+        }
+
         string cPath = Path.Combine(intermediate, packageName + ".c");
         string identifier = BuildIdentifier.Of(generated, target, mode.ToString(), toolchain.GetType().Name, plan?.Defines ?? []);
         File.WriteAllText(cPath, BuildIdentifier.Stamp(generated, identifier));
@@ -931,6 +939,12 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
 
     private static bool IsStdC(Module module, FunctionDecl function) =>
         module.Text(function.Origin.Library) == LibraryLocator.StdPackage;
+
+    private static bool Includes(string source, string header) =>
+        source.Split('\n').Contains("#include \"" + header + "\"", StringComparer.Ordinal);
+
+    private static bool IsSystemHeader(Dictionary<string, string> spellings, string header) =>
+        spellings.TryGetValue(header, out string? spelling) && spelling.StartsWith('<');
 
     private static Dictionary<string, string> HeaderSpellings(Module module, Dictionary<string, ImplementedDeclaration> implemented, string exportHeader, string intermediate, List<string> includeDirectories)
     {
