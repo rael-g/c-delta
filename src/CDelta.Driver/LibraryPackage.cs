@@ -101,7 +101,9 @@ public static class LibraryPackage
         IReadOnlyList<string> sources,
         bool cpp,
         IReadOnlyList<(string Name, bool Static, string? PkgConfig)> libraries,
-        CarriedStdC? std)
+        CarriedStdC? std,
+        IReadOnlyList<string> includeDirectories,
+        IReadOnlyList<string> defines)
     {
         var text = new StringBuilder();
         text.Append("cmake_minimum_required(VERSION 3.15)\n");
@@ -115,6 +117,8 @@ public static class LibraryPackage
         text.Append(")\n");
         text.Append("add_library(").Append(packageName).Append("::").Append(packageName).Append(" ALIAS ").Append(packageName).Append(")\n");
         text.Append("target_include_directories(").Append(packageName).Append(" PUBLIC \"${CMAKE_CURRENT_SOURCE_DIR}\")\n");
+        Private(text, "target_include_directories", packageName, includeDirectories);
+        Private(text, "target_compile_definitions", packageName, defines);
         text.Append("set_target_properties(").Append(packageName).Append(" PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED ON C_VISIBILITY_PRESET hidden POSITION_INDEPENDENT_CODE ON)\n");
         if (std is not null)
         {
@@ -131,6 +135,22 @@ public static class LibraryPackage
         }
 
         return text.ToString();
+    }
+
+    private static void Private(StringBuilder text, string command, string packageName, IReadOnlyList<string> values)
+    {
+        if (values.Count == 0)
+        {
+            return;
+        }
+
+        text.Append(command).Append('(').Append(packageName).Append(" PRIVATE");
+        foreach (string value in values)
+        {
+            text.Append("\n  \"").Append(value.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("\"", "\\\"", StringComparison.Ordinal).Replace("$", "\\$", StringComparison.Ordinal)).Append('"');
+        }
+
+        text.Append(")\n");
     }
 
     private static string Quoted(string carried) => "\\\"${CMAKE_CURRENT_SOURCE_DIR}/" + carried + "\\\"";

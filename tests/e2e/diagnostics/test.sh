@@ -36,6 +36,13 @@ fails "$work/main.csz" --target nowhere
 grep -q '^cdc: error CD0006: ' "$work/errors"
 grep -q '^cdc: note: target nowhere$' "$work/errors"
 
+mkdir "$work/sysroot"
+CDELTA_SYSROOT_AARCH64_LINUX_GNU="$work/sysroot" fails "$work/main.csz" --target aarch64-linux-gnu --toolchain clang
+grep -q '^cdc: error CD0002: ' "$work/errors"
+grep -q '^cdc: note: target aarch64-linux-gnu, toolchain clang$' "$work/errors"
+grep -q "signal.h' file not found" "$work/errors"
+if grep -q 'CD0003' "$work/errors"; then cat "$work/errors" >&2; exit 1; fi
+
 mkdir "$work/project"
 cat > "$work/project/app.csproj" <<END
 <Project>

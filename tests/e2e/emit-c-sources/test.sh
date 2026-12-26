@@ -1,0 +1,72 @@
+set -euo pipefail
+
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+sdk="$(cd ../../../sdk/CDelta.Sdk/Sdk && pwd)"
+cc="${CC:-clang}"
+
+mkdir -p "$work/base/include" "$work/library/native/include"
+cat > "$work/base/base.csproj" <<END
+<Project>
+  <Import Project="$sdk/Sdk.props" />
+  <PropertyGroup><OutputType>Library</OutputType></PropertyGroup>
+  <ItemGroup>
+    <CIncludeDir Include="include" />
+    <CDefine Include="BASE_VALUE" Value="30" />
+    <CSource Include="base.c" />
+  </ItemGroup>
+  <Import Project="$sdk/Sdk.targets" />
+</Project>
+END
+echo 'int base_value(void);' > "$work/base/include/base.h"
+printf '#include "base.h"\nint base_value(void) { return BASE_VALUE; }\n' > "$work/base/base.c"
+echo 'public static class Base { }' > "$work/base/base.csz"
+
+cat > "$work/library/library.csproj" <<END
+<Project>
+  <Import Project="$sdk/Sdk.props" />
+  <PropertyGroup><OutputType>Library</OutputType></PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../base/base.csproj" />
+    <CIncludeDir Include="native/include" />
+    <CDefine Include="LIBRARY_VALUE" Value="12" />
+    <CDefine Include="LIBRARY_NAME" Value="&quot;library&quot;" />
+    <CSource Include="native/library.c" />
+  </ItemGroup>
+  <Import Project="$sdk/Sdk.targets" />
+</Project>
+END
+echo 'int library_value(void);' > "$work/library/native/include/native.h"
+cat > "$work/library/native/library.c" <<'END'
+#include "base.h"
+#include "native.h"
+int library_value(void) { return base_value() + LIBRARY_VALUE + (int)sizeof(LIBRARY_NAME) - (int)sizeof("library"); }
+END
+cat > "$work/library/api.csz" <<'END'
+using CDelta;
+
+[Import("native.h")]
+static partial class Native { }
+
+public static class Api
+{
+    [Export("library_answer")]
+    public static int Answer() => Native.library_value();
+}
+END
+cat > "$work/consumer.c" <<'END'
+#include <library.h>
+int main(void) { return library_answer() == 42 ? 0 : 1; }
+END
+cat > "$work/CMakeLists.txt" <<'END'
+cmake_minimum_required(VERSION 3.15)
+project(consumer C)
+add_subdirectory(library/obj/cdelta library-build)
+add_executable(consumer consumer.c)
+target_link_libraries(consumer PRIVATE library::library)
+END
+
+$CDC build "$work/library/library.csproj" --emit-c
+cmake -S "$work" -B "$work/build" -DCMAKE_C_COMPILER="$cc" > /dev/null
+cmake --build "$work/build" > "$work/build.log" 2>&1 || { cat "$work/build.log" >&2; exit 1; }
+"$work/build/consumer"
