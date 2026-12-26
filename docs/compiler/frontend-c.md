@@ -66,7 +66,7 @@ IR declaration, and two `[Import]` classes share it.
 | struct, union | `Struct` with layout `c` or `explicit`, sizes and offsets from clang |
 | incomplete record | `Opaque` |
 | enum | `Enum`, not exhaustive, underlying type from clang |
-| typedef | resolved as described in [../language/c-interop.md](../language/c-interop.md#what-a-header-becomes); the typedef name is kept for the backend spelling as `c.typedef("name")` on the parameter or field of that type, as `c.typedef(return="name")` on a function that returns it, and as `c.cb<N>.typedef("name")` on a field of function pointer type whose parameter at position `N` has that type; the declarator name of that parameter, when it has one, is `ann.cb<N>.name("name")` on the field, and when the field's type is itself a typedef the names come from that typedef's declarator |
+| typedef | resolved as described in [../language/c-interop.md](../language/c-interop.md#what-a-header-becomes); the typedef name is kept for the backend spelling as `c.typedef("name")` on the parameter or field of that type, as `c.typedef(return="name")` on a function that returns it, and as `c.cb<N>.typedef("name")` on a field of function pointer type whose parameter at position `N` has that type; the declarator name of that parameter, when it has one, is `ann.cb<N>.name("name")` on the field, and the same two keys are on a parameter of function pointer type, and when the field's type is itself a typedef the names come from that typedef's declarator |
 | object-like macro | evaluated, below |
 | anything not representable | a declaration with `cdelta.Unsupported(reason)` |
 
