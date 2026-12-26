@@ -844,9 +844,13 @@ the program starts. For LLDB, `initCommands` begins with a `script` command that
 adapter is started as `gdb -i dap -cd <directory> -iex "source <PackageName>.gdb.py" <program>`,
 so the symbols are there when the client sets its breakpoints, and the `launch` is sent to GDB
 when the client sends `configurationDone`, because GDB runs the program as soon as it launches.
+The `configurationDone` follows the `launch` at once; a GDB that has already started the program
+by then answers it `notStopped`, and the relay gives the client success instead, since a GDB
+that runs the program on `launch` does nothing on `configurationDone`.
 A build that wrote no formatters, with `DebugSymbols` false, loads none.
 
-The relay keeps each message as it came, in order, but for the `launch` it rewrote. Each side
+The relay keeps each message as it came, in order, but for the `launch` it rewrote and that
+answer of GDB. Each side
 numbers the messages it receives in its own sequence, so those the server adds, the `output`
 events, the answers it gives and the `initialize` it sends the adapter with the arguments of the
 client's, fit in; `request_seq` is mapped back to the request that was answered, in both
