@@ -1979,13 +1979,14 @@ public static class ProjectionAnalyzer
 
         private string? ShapeCallbackOwned(AnnotationSet set, TypeNode node, ref CallbackParamShape shape, FunctionShape function)
         {
-            if (node.Kind != TypeKind.Ptr || set.Has("ann.sequence") || set.Has("ann.optional") || set.Has("ann.text"))
+            if (node.Kind != TypeKind.Ptr || set.Has("ann.sequence") || set.Has("ann.text"))
             {
                 return ReasonRawPointer;
             }
 
             shape.Role = CallbackParamRole.Out;
             shape.Owned = true;
+            shape.Optional = set.Has("ann.optional");
             shape.Owner = OwnerHandedBy(set, new TypeId(node.A), function.Key);
             return shape.Owner < 0 ? ReasonRawPointer : EndsAs(set, shape.Owner, function) ? null : ReasonOwned;
         }

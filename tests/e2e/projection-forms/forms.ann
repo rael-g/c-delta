@@ -164,3 +164,5 @@ fm_cmd_take.user ann.context(callback: fn, index: 0, scope: call)
 fm_feeder.take.user ann.context(callback: fn, index: 0, scope: call)
 fm_cb_peek.1 ann.typed(table) ann.optional
 fm_tab_peek.user ann.context(callback: fn, index: 0, scope: call)
+fm_cb_offer.1 ann.out ann.optional ann.owned(release: fm_cmd_free)
+fm_cmd_offer.user ann.context(callback: fn, index: 0, scope: call)

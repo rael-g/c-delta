@@ -292,6 +292,11 @@ static unsafe class Program
             failed = Given();
         }
 
+        if (failed == 0)
+        {
+            failed = Offered();
+        }
+
         return failed == 0 ? Success : failed;
     }
 
@@ -462,6 +467,17 @@ static unsafe class Program
         {
             return Api.CmdEnded() == ended + 4 ? 0 : 137;
         }
+    }
+
+    static int Offered()
+    {
+        int ended = Api.CmdEnded();
+        if (Api.CmdOffer(Give) != 0 || Api.CmdEnded() != ended + 1)
+        {
+            return 138;
+        }
+
+        return Api.CmdOffer(Abandon) == 1 && Api.CmdEnded() == ended + 2 ? 0 : 139;
     }
 
     static int Kept()

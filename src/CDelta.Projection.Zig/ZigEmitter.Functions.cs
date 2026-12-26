@@ -827,7 +827,7 @@ internal sealed partial class ZigEmitter
                     if (role.Owned)
                     {
                         string owner = argument + "_handle";
-                        emptied.Add("if (!std.mem.allEqual(u8, std.mem.asBytes(&" + owner + "), 0)) " + owner + ".deinit();");
+                        emptied.Add(EndAssigned(owner));
                     }
 
                     string store = argument + ".* = std.mem.zeroes(@TypeOf(" + argument + ".*));";
@@ -942,6 +942,9 @@ internal sealed partial class ZigEmitter
         return tests;
     }
 
+    private static string EndAssigned(string owner) =>
+        "if (!std.mem.allEqual(u8, std.mem.asBytes(&" + owner + "), 0)) " + owner + ".deinit();";
+
     private void CallbackOut(TypeId type, CallbackParamShape role, string argument, List<string> types, List<string> prelude, List<string> invoked, List<string> after)
     {
         TypeId pointee = PointeeOf(type);
@@ -954,7 +957,14 @@ internal sealed partial class ZigEmitter
             if (role.Owned)
             {
                 prelude.Add("@memset(std.mem.asBytes(&" + local + "), 0);");
-                after.Add(argument + ".* = @ptrFromInt(@as(*const usize, @ptrCast(&" + local + ")).*);");
+                string handed = argument + ".* = @ptrFromInt(@as(*const usize, @ptrCast(&" + local + ")).*)";
+                after.Add(role.Optional ? "if (" + argument + " != null) {" : handed + ";");
+                if (role.Optional)
+                {
+                    after.Add("    " + handed + ";");
+                    after.Add("} else " + EndAssigned(local));
+                }
+
                 return;
             }
 

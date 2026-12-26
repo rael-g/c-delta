@@ -828,3 +828,14 @@ test "a callback receives the table type the caller chose" {
     try expectEqual(41, forms.tabPeek(forms.Tab, &state, peek));
     try expectEqual(1, state.calls);
 }
+
+test "a command for an output C did not ask for is ended" {
+    var state = State{};
+    const ended = forms.cmdEnded();
+    try expectEqual(0, forms.cmdOffer(&state, give));
+    try expectEqual(ended + 1, forms.cmdEnded());
+    try expectEqual(1, forms.cmdOffer(&state, abandon));
+    try expectEqual(ended + 2, forms.cmdEnded());
+    try expectEqual(1, forms.cmdOffer(&state, keep));
+    try expectEqual(ended + 2, forms.cmdEnded());
+}

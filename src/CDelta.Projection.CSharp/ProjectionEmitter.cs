@@ -1238,6 +1238,11 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
                     ? "(" + Raw(pointee) + ")" + local
                     : VisibleToRaw(pointee, local);
         string store = "*" + argument + " = " + value + ";";
+        if (role.Owned && role.Optional)
+        {
+            return [.. WrittenWhenPresent(argument, store), "else", "{", Indent + local + ".Dispose();", "}"];
+        }
+
         return role.Optional ? WrittenWhenPresent(argument, store) : [store];
     }
 
@@ -1246,7 +1251,7 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
         string store = "*" + argument + " = default;";
         if (role.Owned)
         {
-            return [local + ".Dispose();", store];
+            return [local + ".Dispose();", .. role.Optional ? WrittenWhenPresent(argument, store) : [store]];
         }
 
         return role.Optional ? WrittenWhenPresent(argument, store) : [store];

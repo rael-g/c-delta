@@ -523,6 +523,17 @@ static unsafe class Program
         return Api.CmdTake(Keep) == -1 && Api.CmdEnded() == ended + 4 ? 0 : 125;
     }
 
+    static int Offered()
+    {
+        int ended = Api.CmdEnded();
+        if (Api.CmdOffer(Give) != 0 || Api.CmdEnded() != ended + 1)
+        {
+            return 126;
+        }
+
+        return Api.CmdOffer(Abandon) == 1 && Api.CmdEnded() == ended + 2 ? 0 : 127;
+    }
+
     static int Lent()
     {
         int failed = Links();
@@ -544,6 +555,11 @@ static unsafe class Program
         if (failed == 0)
         {
             failed = Given();
+        }
+
+        if (failed == 0)
+        {
+            failed = Offered();
         }
 
         if (failed == 0)

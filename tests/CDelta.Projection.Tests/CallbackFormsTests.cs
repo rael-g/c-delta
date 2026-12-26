@@ -130,7 +130,8 @@ public sealed class CallbackFormsTests
         CallbackParamShape given = Parameters(analysis, "cv_give")[1];
         Assert.Equal((CallbackParamRole.Out, true), (given.Role, given.Owned));
         Assert.Equal("cv_res", analysis.Owners[given.Owner].Key);
-        Assert.Contains(new Refusal("cv_offer", "raw pointer"), analysis.Refusals);
+        CallbackParamShape offered = Parameters(analysis, "cv_offer")[1];
+        Assert.Equal((CallbackParamRole.Out, true, true), (offered.Role, offered.Owned, offered.Optional));
     }
 
     [Fact]

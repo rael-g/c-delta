@@ -886,6 +886,11 @@ int32_t fm_cmd_take(fm_cb_make fn, void *user)
     return id;
 }
 
+int32_t fm_cmd_offer(fm_cb_offer fn, void *user)
+{
+    return fn(user, NULL) == FM_OK ? 0 : 1;
+}
+
 static int32_t feeder_take(fm_feeder *self, fm_cb_make fn, void *user)
 {
     (void)self;
