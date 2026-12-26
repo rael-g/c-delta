@@ -15,6 +15,7 @@ public static class ProjectionAnalyzer
     public const string ReasonSequence = "ann.sequence";
     public const string ReasonOwned = "ann.owned";
     public const string ReasonConsumes = "ann.consumes";
+    private const string ReasonText = "ann.text";
     private const int ReleaseSlotParameters = 2;
     public const string ReasonDuplicate = "duplicate";
     public const string ReasonLayout = "layout";
@@ -1860,6 +1861,10 @@ public static class ProjectionAnalyzer
                     }
 
                     shape.Role = CallbackParamRole.Context;
+                }
+                else if (set.Has("ann.out") && set.Has("ann.text") && node.Kind == TypeKind.Ptr && module.Types[node.A].Kind == TypeKind.Ptr)
+                {
+                    return ReasonText;
                 }
                 else if (set.Has("ann.text") && set.Integer("ann.text", "depth") == 1 && set.Integer("ann.sequence", "count") is { } count && count >= 0 && count < parameters.Length && count != i && count != item.ContextIndex && node.Kind == TypeKind.Ptr && module.Types[node.A].Kind == TypeKind.Ptr && !IsPointerLike(SigParam.Decode(parameters[(int)count]).Type))
                 {

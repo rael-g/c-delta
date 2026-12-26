@@ -47,6 +47,10 @@ public sealed class CallbackFormsTests
         cv_cb_offer.1 ann.out ann.optional ann.owned(release: cv_res_free)
         cv_give.user ann.context(callback: fn, index: 0, scope: call)
         cv_offer.user ann.context(callback: fn, index: 0, scope: call)
+        cv_cb_reply.1 ann.out ann.text
+        cv_cb_hand.1 ann.out ann.owned(release: cv_res_free) ann.text
+        cv_reply.user ann.context(callback: fn, index: 0, scope: call)
+        cv_hand.user ann.context(callback: fn, index: 0, scope: call)
         """,
         "prefix cv_ CV_",
         [Path.Combine(GoldenFile.RepositoryRoot(), "tests", "CDelta.Projection.Tests", "Headers")]);
@@ -117,6 +121,14 @@ public sealed class CallbackFormsTests
         Assert.Equal((CallbackParamRole.Out, true), (given.Role, given.Owned));
         Assert.Equal("cv_res", analysis.Owners[given.Owner].Key);
         Assert.Contains(new Refusal("cv_offer", "raw pointer"), analysis.Refusals);
+    }
+
+    [Fact]
+    public void ATextACallbackWouldHandBackIsRefusedAsText()
+    {
+        ProjectionAnalysis analysis = _callbacks.Analyze(_callbacks.Import());
+        Assert.Contains(new Refusal("cv_reply", "ann.text"), analysis.Refusals);
+        Assert.Contains(new Refusal("cv_hand", "ann.text"), analysis.Refusals);
     }
 
     [Fact]
