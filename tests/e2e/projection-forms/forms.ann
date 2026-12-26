@@ -120,3 +120,5 @@ fm_note_make.out ann.out
 fm_notes_sum.notes ann.sequence(count: note_count) ann.borrowed(scope: call)
 fm_binder ann.table(self: self)
 fm_binder.bind.notes ann.sequence(count: note_count) ann.borrowed(scope: call)
+fm_names_length.names ann.text(depth: 1) ann.sequence(count: count)
+fm_roster.names ann.text(depth: 1) ann.sequence(count: count)

@@ -264,7 +264,7 @@ internal sealed partial class ZigEmitter
                 break;
             case ParamRole.TextArray:
                 Visible((item.ConstPointee ? "[]const " : "[]") + "[*:0]const u8");
-                draft.Arguments.Add("@ptrCast(" + (item.ConstPointee ? name + ".ptr" : "@constCast(" + name + ".ptr)") + ")");
+                draft.Arguments.Add("@ptrCast(" + (_raw.IsConstPointer(Node(item.Type)) ? name + ".ptr" : "@constCast(" + name + ".ptr)") + ")");
                 break;
             case ParamRole.Sequence:
                 Sequence(shape, item, name, names, draft);
@@ -373,7 +373,7 @@ internal sealed partial class ZigEmitter
         string element = ElementOf(item.Type);
         string slice = (item.ConstPointee ? "[]const " : "[]") + element;
         draft.Parameters.Add((item.Index, 1, name + ": " + slice));
-        draft.Arguments.Add("@ptrCast(" + name + ".ptr)");
+        draft.Arguments.Add("@ptrCast(" + Mutable(name + ".ptr", item.ConstPointee, item.Type) + ")");
         ParamShape counter = shape.Params[item.Count];
         int produced = item.Written >= 0 ? item.Written : counter.Type.Index >= 0 && Node(counter.Type).Kind == TypeKind.Ptr ? item.Count : -1;
         if (produced >= 0)
@@ -382,6 +382,9 @@ internal sealed partial class ZigEmitter
             draft.ProducedType = slice;
         }
     }
+
+    private string Mutable(string pointer, bool constant, TypeId raw) =>
+        constant && !_raw.IsConstPointer(Node(raw)) ? "@constCast(" + pointer + ")" : pointer;
 
     private (string Type, string Argument) Plain(ParamShape item, string name)
     {

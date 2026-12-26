@@ -218,3 +218,7 @@ void fm_note_make(fm_note_handle *out);
 int32_t fm_note_dropped(void);
 int32_t fm_notes_sum(fm_note *const *notes, uint32_t note_count);
 int32_t fm_binder_drive(fm_binder *binder);
+
+int32_t fm_names_length(const char **names, int32_t count);
+typedef struct fm_roster { const char **names; int32_t count; } fm_roster;
+int32_t fm_roster_length(const fm_roster *roster);

@@ -654,3 +654,15 @@ int32_t fm_binder_drive(fm_binder *binder)
     fm_note *const notes[2] = {&the_note, &the_note};
     return binder->bind(binder, notes, 2);
 }
+
+int32_t fm_names_length(const char **names, int32_t count)
+{
+    int32_t length = 0;
+    for (int32_t i = 0; i < count; i++) {
+        length += (int32_t)strlen(names[i]);
+    }
+
+    return length;
+}
+
+int32_t fm_roster_length(const fm_roster *roster) { return fm_names_length(roster->names, roster->count); }

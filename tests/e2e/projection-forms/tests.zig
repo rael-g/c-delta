@@ -644,3 +644,14 @@ test "a failed callback zeroes its outputs" {
     ok = forms.left(-1) == 1 and ok;
     try expect(ok);
 }
+
+test "a pointer to a const pointer is not itself const" {
+    const renamed = @typeInfo(@TypeOf(forms.raw.fm_rename)).@"fn".params[0].type.?;
+    try expect(renamed == [*c][*c]const u8);
+    var names = [_][*:0]const u8{ "ab", "cde" };
+    try expectEqual(5, forms.namesLength(&names));
+    const roster = (forms.Roster{ .names_raw = null, .count = 0 }).withNames(&names);
+    try expectEqual(2, roster.names().len);
+    try expectEqual(5, forms.rosterLength(&roster));
+}
+
