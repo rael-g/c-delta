@@ -22,10 +22,11 @@ Everything runs in the distrobox `dev`. It provides:
 | `docir` | built from the tag pinned in `eng/setup-dev.sh` into `/usr/local`, with `zig` 0.16 or newer | the reference ([Reference](#reference)) |
 | `adr-tools` | 3.0.0 or newer | the decision records ([Decision records](#decision-records)) |
 | `zstd` | any | unpacking the LLVM release the builtin headers of libclang come from |
+| `shellcheck` | 0.9 or newer | the check that no shell script has a `!` that `set -e` ignores |
 | `git`, `bash` | any | |
 
 `dev` is Ubuntu 24.04. `eng/setup-dev.sh` installs what the base image lacks with `apt`
-(`qemu-user`, `libc6-arm64-cross`, `wine64`, `clang`, `libclang-rt-dev`, `gcc`, `zlib1g-dev`, `libsqlite3-dev`, `libvulkan-dev`, `adr-tools`, `zstd`) and checks every
+(`qemu-user`, `libc6-arm64-cross`, `wine64`, `clang`, `libclang-rt-dev`, `gcc`, `zlib1g-dev`, `libsqlite3-dev`, `libvulkan-dev`, `adr-tools`, `zstd`, `shellcheck`) and checks every
 version of the table; it is idempotent and changes nothing outside the container, so it writes no
 profile file. Ubuntu's `tcc` predates `_Thread_local`, so the script builds `tcc` from source.
 `zig` and the .NET SDK are part of the image; the script only checks their versions.
@@ -343,7 +344,7 @@ full CI runs once per push:
 
 | Level | Command | When | Runs | Budget |
 |---|---|---|---|---|
-| check | `eng/check.sh` | before every commit | `actionlint` over the workflows, `dotnet build CDelta.slnx`, every test project but conformance, the tests of the CΔ components of `src/native` (`eng/native.sh`), and conformance in `Debug` on the host; nothing when every staged path is under `docs/` | 1 minute |
+| check | `eng/check.sh` | before every commit | `actionlint` over the workflows, `shellcheck` over the shell scripts for a `!` that is not a condition, since `set -e` ignores its failure, `dotnet build CDelta.slnx`, every test project but conformance, the tests of the CΔ components of `src/native` (`eng/native.sh`), and conformance in `Debug` on the host; nothing when every staged path is under `docs/` | 1 minute |
 | CI | `eng/ci.sh` | before every push, by the hook `eng/hooks/pre-push` | the build; every test project but conformance; conformance once, in `Debug` and `ReleaseFast` on the host, with strict C and sanitizers on the C of the `Debug` build on the host ([testing.md](testing.md#strict-c)); end to end cases, at the same time as conformance; the reference and the decision records, `eng/docs.sh`; the design against the code, `eng/design.sh`; the CΔ components of `src/native`, `eng/native.sh`; the comparisons of ADR 336, `eng/ir-compare.sh`, `eng/backend-compare.sh` and `eng/core-compare.sh`, over the IR and the files that the builds of the conformance phase leave in `CDELTA_STAGE_DUMPS`, with the builds it makes without running them for the targets and modes the comparisons add | 3 minutes |
 | hosted | `.github/workflows/ci.yml` | every push to `main` and every pull request | `eng/ci.sh --full`: the CI level with conformance in all four modes, on the host and on the foreign targets a case lists through the runners above, the end to end cases' builds for foreign targets, the toolchain differential test on the host ([testing.md](testing.md#differential-tests)), and `cdelta-roslyn` published with NativeAOT before the end to end cases, which adds the `roslyn` case | |
 
