@@ -1,0 +1,257 @@
+using CDelta.Diagnostics;
+using CDelta.Ir;
+using Std;
+
+namespace CDelta.Core;
+
+using TypeKind = CDelta.Ir.TypeKind;
+
+public partial struct Instantiator<TProvider>
+{
+    private const int OptionalHasSize = 1;
+
+    private Result<Value, Trap> ConstantValue(ref Machine m, ConstId id)
+    {
+        ConstNode node = _destination.Constants[id.Index];
+        int size = SizeOf(ref m, node.Type);
+        switch (node.Kind)
+        {
+            case ConstKind.Int:
+            case ConstKind.Float:
+            case ConstKind.Bool:
+                if (!m.ScalarConstants.TryGetValue(id.Index, out Value scalar))
+                {
+                    scalar = Integer.Encode(_allocator, unchecked((UInt128)node.Value), size);
+                    _ = m.ScalarConstants.TryAdd(id.Index, scalar);
+                }
+
+                return scalar;
+            case ConstKind.Type:
+                return DescribedHandle(ref m, new TypeId((int)node.Value));
+            case ConstKind.Function:
+                Value function = Value.Zero(_allocator, size);
+                function.Put(
+                    0,
+                    Integer.Encode(
+                        _allocator, unchecked((UInt128)(node.Value + 1)), _target.PointerSize));
+                return function;
+            case ConstKind.Address:
+                int addressed = GlobalAllocation(
+                    ref m, new GlobalId((int)node.Value), SourceSpan.None).Try();
+                return m.Memory.Handle(new Pointer(addressed, node.Offset));
+            case ConstKind.Dyn:
+                var self = new ConstId(_destination.TypeLists[node.Items.Index][0]);
+                Value data = ConstantValue(ref m, self).Try();
+                return MakePair(
+                    data,
+                    Integer.Encode(
+                        _allocator, unchecked((UInt128)(node.Value + 1)), _target.PointerSize));
+            case ConstKind.Null:
+                return Value.Zero(_allocator, size);
+            case ConstKind.Undef:
+                return Value.Undefined(_allocator, size);
+            case ConstKind.Error:
+                int code = m.ErrorCode(_destination.Strings[(int)node.Value]);
+                return Integer.Encode(_allocator, (UInt128)code, size);
+            case ConstKind.Bytes:
+                return BytesValue(ref m, node, size);
+            default:
+                return AggregateValue(ref m, node, size);
+        }
+    }
+
+    private Result<Value, Trap> BytesValue(ref Machine m, ConstNode node, int size)
+    {
+        ReadOnlySpan<byte> data = _destination.Bytes[node.Bytes.Index];
+        if (_destination.Types[node.Type.Index].Kind == TypeKind.Array)
+        {
+            Value held = Value.Zero(_allocator, size);
+            Mem.Copy<byte>(data, held.Bytes.Slice(0, data.Length));
+            return held;
+        }
+
+        if (!m.ByteConstants.TryGetValue(node.Bytes.Index, out int allocation))
+        {
+            allocation = ConstantData(ref m, data, data.Length + 1);
+            _ = m.ByteConstants.TryAdd(node.Bytes.Index, allocation);
+        }
+
+        Value result = Value.Zero(_allocator, size);
+        result.Put(0, m.Memory.Handle(new Pointer(allocation, 0)));
+        if (_destination.Types[node.Type.Index].Kind == TypeKind.Slice)
+        {
+            result.Put(
+                _target.PointerSize,
+                Integer.Encode(_allocator, (UInt128)data.Length, SliceLengthSize));
+        }
+
+        return result;
+    }
+
+    private int ConstantData(ref Machine m, ReadOnlySpan<byte> data, int size)
+    {
+        int allocation = m.Memory.Allocate(size, AllocationKind.Constant);
+        Allocation made = m.Memory.Get(allocation);
+        Mem.Copy<byte>(data, made.Data.Slice(0, data.Length));
+        Mem.Set<bool>(made.Defined, true);
+        return allocation;
+    }
+
+    private bool AllIntegers(ReadOnlySpan<int> items)
+    {
+        foreach (int item in items)
+        {
+            if (_destination.Constants[item].Kind != ConstKind.Int)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private Result<Value, Trap> AggregateValue(
+        ref Machine m, ConstNode node, int size)
+    {
+        ReadOnlySpan<int> items = _destination.TypeLists[node.Items.Index];
+        TypeNode type = _destination.Types[node.Type.Index];
+        Value result = Value.Zero(_allocator, size);
+        switch (type.Kind)
+        {
+            case TypeKind.Array:
+                if (KindOfType(new TypeId(type.A)) == TypeKind.U8 && AllIntegers(items))
+                {
+                    for (int i = 0; i < items.Length; i++)
+                    {
+                        result.Bytes[i] = unchecked((byte)(UInt128)_destination
+                            .Constants[items[i]].Value);
+                    }
+
+                    break;
+                }
+
+                int elementSize = SizeOf(ref m, new TypeId(type.A));
+                for (int i = 0; i < items.Length; i++)
+                {
+                    Value item = ConstantValue(ref m, new ConstId(items[i])).Try();
+                    result.Put(i * elementSize, item);
+                }
+
+                break;
+            case TypeKind.Struct:
+                m.Layouts.OfStruct(ref _destination, new StructId(type.A));
+                int first = _destination.Structs[type.A].Fields.Start;
+                for (int i = 0; i < items.Length; i++)
+                {
+                    FieldDecl field = _destination.Fields[first + i];
+                    if (field.BitWidth != FieldDecl.NoBits)
+                    {
+                        return m.Raise(
+                            DiagnosticCode.CD4010, BitFieldAtComptime, SourceSpan.None);
+                    }
+
+                    Value item = ConstantValue(ref m, new ConstId(items[i])).Try();
+                    result.Put(field.Offset, item);
+                }
+
+                break;
+            case TypeKind.Optional:
+                result.Put(0, ConstantValue(ref m, new ConstId(items[0])).Try());
+                result.Put(
+                    SizeOf(ref m, new TypeId(type.A)),
+                    ConstantValue(ref m, new ConstId(items[1])).Try());
+                break;
+            case TypeKind.Result:
+                if (items.Length > 1)
+                {
+                    result.Put(0, ConstantValue(ref m, new ConstId(items[0])).Try());
+                }
+
+                result.Put(
+                    ResultErrorOffset(ref m, node.Type),
+                    ConstantValue(ref m, new ConstId(items[items.Length - 1])).Try());
+                break;
+            case TypeKind.Slice:
+                result.Put(0, ConstantValue(ref m, new ConstId(items[0])).Try());
+                result.Put(
+                    _target.PointerSize,
+                    ConstantValue(ref m, new ConstId(items[1])).Try());
+                break;
+
+            default:
+                break;
+        }
+
+        return result;
+    }
+
+    private Value DescribedHandle(ref Machine m, TypeId type) =>
+        m.Memory.TypeHandle(Described(type).Index);
+
+    private TypeId Described(TypeId type)
+    {
+        if (type.IsNone())
+        {
+            return type;
+        }
+
+        TypeNode node = _destination.Types[type.Index];
+        switch (node.Kind)
+        {
+            case TypeKind.Ptr:
+                TypeFlags flags = (node.Flags & TypeFlags.Many) != 0
+                    ? TypeFlags.Nullable | TypeFlags.Many
+                    : node.Flags;
+                return _destination.Pointer(Described(new TypeId(node.A)), flags);
+            case TypeKind.Array:
+                return _destination.ArrayOf(Described(new TypeId(node.A)), node.B);
+            case TypeKind.Fn:
+                SigNode sig = _destination.Sigs[node.A];
+                ReadOnlySpan<int> items = _destination.TypeLists[sig.Params.Index];
+                Span<SigParam> parameters =
+                    Mem.AllocSpan<SigParam>(_allocator, items.Length);
+                for (int i = 0; i < items.Length; i++)
+                {
+                    var parameter = SigParam.Decode(items[i]);
+                    parameters[i] = new SigParam(
+                        Described(parameter.Type), parameter.Mode);
+                }
+
+                TypeId returned = Described(sig.Return);
+                return _destination.FunctionPointer(_destination.Signature(
+                    sig.Conv, parameters, returned, sig.Variadic, sig.ReturnMode));
+            default:
+                if (StubKind(node.Kind) is { } stub)
+                {
+                    return _destination.Primitive(stub);
+                }
+
+                return type;
+        }
+    }
+
+    private static TypeKind? StubKind(TypeKind kind)
+    {
+        switch (kind)
+        {
+            case TypeKind.CSChar:
+                return TypeKind.I8;
+            case TypeKind.CChar or TypeKind.CUChar:
+                return TypeKind.U8;
+            case TypeKind.CShort:
+                return TypeKind.I16;
+            case TypeKind.CUShort:
+                return TypeKind.U16;
+            case TypeKind.CInt:
+                return TypeKind.I32;
+            case TypeKind.CUInt:
+                return TypeKind.U32;
+            case TypeKind.CLongLong:
+                return TypeKind.I64;
+            case TypeKind.CULongLong:
+                return TypeKind.U64;
+            default:
+                return null;
+        }
+    }
+}

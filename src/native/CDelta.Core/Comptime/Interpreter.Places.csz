@@ -1,0 +1,221 @@
+using CDelta.Diagnostics;
+using CDelta.Ir;
+using Std;
+
+namespace CDelta.Core;
+
+using TypeKind = CDelta.Ir.TypeKind;
+
+public partial struct Instantiator<TProvider>
+{
+    private const int SliceLengthSize = 4;
+    private const int ErrorCodeSize = 2;
+    private const string NullDereference = "null pointer dereference";
+    private const string BitFieldAtComptime = "bit-fields are not available at comptime";
+    private const string ThreadLocalAtComptime =
+        "thread-local storage is not available at comptime";
+
+    private Result<Located, Trap> Locate(
+        ref Machine m, ref Body body, Span<int> frame, PlaceId id, SourceSpan span)
+    {
+        Place place = body.Places[id.Index];
+        Pointer address;
+        TypeId type;
+        switch (place.Base)
+        {
+            case PlaceBase.Local:
+                address = new Pointer(frame[place.Id], 0);
+                type = body.Locals[place.Id].Type;
+                break;
+            case PlaceBase.Global:
+                int global = GlobalAllocation(ref m, new GlobalId(place.Id), span).Try();
+                address = new Pointer(global, 0);
+                type = _destination.Globals[place.Id].Type;
+                break;
+            default:
+                Value held = m.Memory.Read(
+                    new Pointer(frame[place.Id], 0),
+                    _target.PointerSize,
+                    span,
+                    ref m.Fault).Try();
+                Pointer? resolved = m.Memory.Resolve(held, 0, span, ref m.Fault).Try();
+                if (!(resolved is { } target))
+                {
+                    return m.Raise(DiagnosticCode.CD4007, NullDereference, span);
+                }
+
+                address = target;
+                type = IrTyper.Pointee(ref _destination, body.Locals[place.Id].Type);
+                break;
+        }
+
+        for (int i = 0; i < place.Projections.Count; i++)
+        {
+            Projection projection = body.Projections[place.Projections.Start + i];
+            TypeNode node = _destination.Types[type.Index];
+            switch (projection.Kind)
+            {
+                case ProjectionKind.Field:
+                    m.Layouts.OfStruct(ref _destination, new StructId(node.A));
+                    int first = _destination.Structs[node.A].Fields.Start;
+                    FieldDecl field = _destination.Fields[first + projection.Value];
+                    if (field.BitWidth != FieldDecl.NoBits)
+                    {
+                        return m.Raise(DiagnosticCode.CD4010, BitFieldAtComptime, span);
+                    }
+
+                    address = address.Moved(field.Offset);
+                    break;
+                case ProjectionKind.Index:
+                    TypeId elementType = new TypeId(node.A);
+                    var position = new OperandId(projection.Value);
+                    Value held = ReadOperand(ref m, ref body, frame, position, span)
+                        .Try();
+                    Integer index = ReadInteger(
+                        ref m,
+                        held,
+                        IrTyper.OfOperand(ref _destination, ref body, position),
+                        span).Try();
+                    if (node.Kind == TypeKind.Slice)
+                    {
+                        Value slice = m.Memory.Read(
+                            address, SizeOf(ref m, type), span, ref m.Fault).Try();
+                        Pointer? start = m.Memory.Resolve(slice, 0, span, ref m.Fault)
+                            .Try();
+                        address = start ?? new Pointer(0, 0);
+                    }
+
+                    address = address.Moved(index.ToInt() * SizeOf(ref m, elementType));
+                    break;
+                default:
+                    address = address.Moved(PayloadOffset(ref m, type));
+                    break;
+            }
+
+            type = IrTyper.Project(ref _destination, type, projection);
+        }
+
+        return new Located { Address = address, Type = type };
+    }
+
+    private int PayloadOffset(ref Machine m, TypeId container)
+    {
+        TypeNode node = _destination.Types[container.Index];
+        if (node.Kind != TypeKind.Union)
+        {
+            return 0;
+        }
+
+        m.Layouts.OfUnion(ref _destination, new UnionId(node.A));
+        UnionDecl union = _destination.Unions[node.A];
+        int alignment = 1;
+        for (int i = 0; i < union.Members.Count; i++)
+        {
+            alignment = Math.Max(
+                alignment,
+                AlignOf(ref m, _destination.UnionMembers[union.Members.Start + i]));
+        }
+
+        return Integer.AlignUp(SizeOf(ref m, union.Tag), alignment);
+    }
+
+    private int ResultErrorOffset(ref Machine m, TypeId result)
+    {
+        TypeNode node = _destination.Types[result.Index];
+        return Integer.AlignUp(SizeOf(ref m, new TypeId(node.A)), ErrorCodeSize);
+    }
+
+    private Result<Value, Trap> ReadOperand(
+        ref Machine m, ref Body body, Span<int> frame, OperandId id, SourceSpan span)
+    {
+        Operand operand = body.Operands[id.Index];
+        switch (operand.Kind)
+        {
+            case OperandKind.Copy:
+                Place place = body.Places[operand.A];
+                if (place.Base == PlaceBase.Local && place.Projections.Count == 0)
+                {
+                    int slot = frame[place.Id];
+                    return m.Memory.Read(
+                        new Pointer(slot, 0),
+                        m.Memory.Get(slot).Data.Length,
+                        span,
+                        ref m.Fault);
+                }
+
+                Located found = Locate(
+                    ref m, ref body, frame, new PlaceId(operand.A), span).Try();
+                return m.Memory.Read(
+                    found.Address, SizeOf(ref m, found.Type), span, ref m.Fault);
+            case OperandKind.Const:
+                return ConstantValue(ref m, new ConstId(operand.A));
+            case OperandKind.FnRef:
+                return Integer.Encode(
+                    _allocator, (UInt128)(operand.A + 1), _target.PointerSize);
+            default:
+                return Value.Undefined(_allocator, SizeOf(ref m, new TypeId(operand.A)));
+        }
+    }
+
+    private ReadOnlySpan<byte>? EmbeddedBytes(GlobalDecl declaration)
+    {
+        if (declaration.Initializer.IsNone()
+            || _destination.Types[declaration.Type.Index].Kind != TypeKind.Array)
+        {
+            return null;
+        }
+
+        ConstNode initial = _destination.Constants[declaration.Initializer.Index];
+        if (initial.Kind != ConstKind.Bytes)
+        {
+            return null;
+        }
+
+        return _destination.Bytes[initial.Bytes.Index];
+    }
+
+    private Result<int, Trap> GlobalAllocation(
+        ref Machine m, GlobalId id, SourceSpan span)
+    {
+        if (m.Globals.TryGetValue(id.Index, out int existing))
+        {
+            return existing;
+        }
+
+        EnsureGlobal(ref m, id).Try();
+        GlobalDecl declaration = _destination.Globals[id.Index];
+        if (declaration.ThreadLocal)
+        {
+            return m.Raise(DiagnosticCode.CD4010, ThreadLocalAtComptime, span);
+        }
+
+        if (declaration.Linkage == LinkageKind.Extern)
+        {
+            return m.Raise(DiagnosticCode.CD4001, ExternCall, span);
+        }
+
+        ReadOnlySpan<byte>? embedded = EmbeddedBytes(declaration);
+        int allocation;
+        if (embedded is { } bytes)
+        {
+            allocation = m.Memory.AllocateOver(bytes, AllocationKind.Global);
+        }
+        else
+        {
+            allocation = m.Memory.Allocate(
+                SizeOf(ref m, declaration.Type), AllocationKind.Global);
+        }
+
+        m.Memory.Bind(allocation, id);
+        _ = m.Globals.TryAdd(id.Index, allocation);
+        if (!embedded.HasValue && !declaration.Initializer.IsNone())
+        {
+            Value initial = ConstantValue(ref m, declaration.Initializer).Try();
+            Allocation made = m.Memory.Get(allocation);
+            Mem.Copy<byte>(initial.Bytes, made.Data.Slice(0, initial.Size()));
+            Mem.Copy<bool>(initial.Defined, made.Defined.Slice(0, initial.Size()));
+        }
+
+        return allocation;
+    }
+}

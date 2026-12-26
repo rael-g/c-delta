@@ -1,0 +1,136 @@
+using CDelta.Diagnostics;
+using CDelta.Ir;
+using Std;
+
+namespace CDelta.Core;
+
+public partial struct Instantiator<TProvider>
+{
+    private const int ComptimeAllocatorImpl = 2147483647;
+    private const int AllocationLimit = 1 << 30;
+    private const string TooLarge = "the allocation does not fit in comptime memory";
+    private const string NotAllocated =
+        "the memory was not returned by this allocator";
+
+    private enum AllocatorMethod
+    {
+        Alloc,
+        Resize,
+        Free,
+    }
+
+    private Value ComptimeAllocator() =>
+        MakePair(
+            Value.Zero(_allocator, _target.PointerSize),
+            Number((UInt128)ComptimeAllocatorImpl, _target.PointerSize));
+
+    private bool IsComptimeAllocator(Value dynamic)
+    {
+        Value impl = dynamic.Part(
+            _allocator, _target.PointerSize, _target.PointerSize);
+        return impl.IsFullyDefined()
+            && Integer.Decode(impl, 0, impl.Size(), false).Bits
+                == (UInt128)ComptimeAllocatorImpl;
+    }
+
+    private bool IsStaticOrComptimeAllocator(Value dynamic)
+    {
+        if (IsComptimeAllocator(dynamic))
+        {
+            return true;
+        }
+
+        Value impl = dynamic.Part(
+            _allocator, _target.PointerSize, _target.PointerSize);
+        int index = Integer.Decode(impl, 0, impl.Size(), false).ToInt() - 1;
+        return index >= 0 && index < _destination.Impls.Count()
+            && _destination.Text(_destination.Impls[index].Key) == StaticAllocatorKey;
+    }
+
+    private Result<Value, Trap> ComptimeAllocate(
+        ref Machine m,
+        AllocatorMethod method,
+        ReadOnlySpan<Value> arguments,
+        TypeId result,
+        SourceSpan span)
+    {
+        switch (method)
+        {
+            case AllocatorMethod.Alloc:
+                int made = Fresh(ref m, arguments[0], arguments[1], span).Try();
+                return Allocated(ref m, result, made);
+            case AllocatorMethod.Resize:
+                int? old = Released(ref m, arguments[0], span).Try();
+                int resized = Fresh(ref m, arguments[1], arguments[2], span).Try();
+                if (old is { } previous)
+                {
+                    Allocation from = m.Memory.Get(previous);
+                    Allocation to = m.Memory.Get(resized);
+                    int kept = Math.Min(from.Data.Length, to.Data.Length);
+                    Mem.Copy<byte>(from.Data.Slice(0, kept), to.Data.Slice(0, kept));
+                    Mem.Copy<bool>(from.Defined.Slice(0, kept), to.Defined.Slice(0, kept));
+                    m.Memory.Kill(previous);
+                }
+
+                return Allocated(ref m, result, resized);
+            default:
+                int? freed = Released(ref m, arguments[0], span).Try();
+                if (freed is { } dead)
+                {
+                    m.Memory.Kill(dead);
+                }
+
+                return Value.Zero(_allocator, 0);
+        }
+    }
+
+    private Result<int, Trap> Fresh(
+        ref Machine m, Value size, Value alignment, SourceSpan span)
+    {
+        RequireDefined(ref m, size, span).Try();
+        RequireDefined(ref m, alignment, span).Try();
+        UInt128 bytes = Integer.Decode(size, 0, size.Size(), false).Bits;
+        if (bytes > (UInt128)AllocationLimit)
+        {
+            return m.Raise(DiagnosticCode.CD4007, TooLarge, span);
+        }
+
+        return m.Memory.Allocate(
+            (int)bytes,
+            AllocationKind.Heap,
+            Integer.Decode(alignment, 0, alignment.Size(), false).ToInt());
+    }
+
+    private Result<int?, Trap> Released(
+        ref Machine m, Value slice, SourceSpan span)
+    {
+        Value address = slice.Part(_allocator, 0, _target.PointerSize);
+        Pointer? resolved = m.Memory.Resolve(address, 0, span, ref m.Fault).Try();
+        int? none = null;
+        if (!(resolved is { } pointer))
+        {
+            return none;
+        }
+
+        Allocation allocation = m.Memory.Get(pointer.Allocation);
+        if (allocation.Kind == AllocationKind.Heap && allocation.Live
+            && pointer.Offset == 0 && allocation.Global.IsNone())
+        {
+            int? found = pointer.Allocation;
+            return found;
+        }
+
+        return m.Raise(DiagnosticCode.CD4007, NotAllocated, span);
+    }
+
+    private Value Allocated(ref Machine m, TypeId result, int allocation)
+    {
+        Value value = Value.Zero(_allocator, SizeOf(ref m, result));
+        value.Put(0, m.Memory.Handle(new Pointer(allocation, 0)));
+        value.Put(
+            _target.PointerSize,
+            Number(
+                (UInt128)m.Memory.Get(allocation).Data.Length, SliceLengthSize));
+        return value;
+    }
+}

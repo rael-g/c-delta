@@ -71,9 +71,7 @@ instantiations() {
         [[ -f "$dir/instantiated.ir" ]] || continue
         code=0
         "$STAGES" instantiate "$record" > "$out" 2> "$errors" || code=$?
-        if [[ "$code" -eq "$NEEDS_COMPTIME" ]]; then
-            cat "$errors" >> "$WORK/instantiation-skips"
-        elif [[ "$code" -eq 0 ]] && cmp -s "$dir/instantiated.ir" "$out" &&
+        if [[ "$code" -eq 0 ]] && cmp -s "$dir/instantiated.ir" "$out" &&
             cmp -s "$dir/instantiated.diagnostics" "$errors"; then
             echo same >> "$WORK/instantiation-results"
         else
@@ -83,7 +81,6 @@ instantiations() {
     rm -f "$out" "$errors"
 }
 
-export NEEDS_COMPTIME=3
 export -f roundtrips binaries records instantiations
 
 texts() {
@@ -112,8 +109,4 @@ report "$work/results" "ir round trip"
 report "$work/binary-results" "ir binary"
 report "$work/record-results" "provider records"
 report "$work/instantiation-results" "instantiation"
-if [[ -f "$work/instantiation-skips" ]]; then
-    sort "$work/instantiation-skips" | uniq -c |
-        awk '{ count = $1; $1 = ""; print "instantiation: " count " skipped," $0 }'
-fi
 exit "$status"

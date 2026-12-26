@@ -1,0 +1,522 @@
+using CDelta.Diagnostics;
+using CDelta.Ir;
+using Std;
+using System.Runtime.CompilerServices;
+
+namespace CDelta.Core;
+
+using TypeKind = CDelta.Ir.TypeKind;
+
+public partial struct Instantiator<TProvider>
+{
+    private const string IntegerOverflow = "integer overflow";
+    private const string PointerToInteger = "a pointer is not an address at comptime";
+    private const string ResizingBitcast = "the two types differ in size";
+    private const string DivisionByZero = "division by zero";
+    private const uint ShiftCountMask = uint.MaxValue;
+    private const int NarrowBits = 32;
+
+    private Result<Integer, Trap> ReadInteger(
+        ref Machine m, Value value, TypeId type, SourceSpan span)
+    {
+        RequireDefined(ref m, value, span).Try();
+        TypeKind kind = IrTypes.ScalarKind(ref _destination, type);
+        bool signed = IrTypes.IsInteger(kind) && IrTypes.IsSigned(kind, _target);
+        return Integer.Decode(value, 0, value.Size(), signed);
+    }
+
+    private Result<double, Trap> ReadFloat(
+        ref Machine m, Value value, TypeId type, SourceSpan span)
+    {
+        RequireDefined(ref m, value, span).Try();
+        ulong bits = unchecked((ulong)Integer.Decode(value, 0, value.Size(), false).Bits);
+        switch (KindOfType(type))
+        {
+            case TypeKind.F16:
+                return (double)Unsafe.BitCast<ushort, Half>(unchecked((ushort)bits));
+            case TypeKind.F32:
+                return (double)Unsafe.BitCast<uint, float>(unchecked((uint)bits));
+            default:
+                return Unsafe.BitCast<ulong, double>(bits);
+        }
+    }
+
+    private Value WriteFloat(double number, TypeId type)
+    {
+        switch (KindOfType(type))
+        {
+            case TypeKind.F16:
+                return Number(
+                    (UInt128)Unsafe.BitCast<Half, ushort>((Half)number), 2);
+            case TypeKind.F32:
+                return Number(
+                    (UInt128)Unsafe.BitCast<float, uint>((float)number), 4);
+            default:
+                return Number((UInt128)Unsafe.BitCast<double, ulong>(number), 8);
+        }
+    }
+
+    private Result<Value, Trap> Binary(
+        ref Machine m,
+        Rvalue rvalue,
+        Value left,
+        Value right,
+        TypeId operandType,
+        TypeId rightType,
+        SourceSpan span)
+    {
+        var op = (BinOp)rvalue.Op;
+        TypeKind kind = KindOfType(operandType);
+        if (kind == TypeKind.Ptr)
+        {
+            return PointerBinary(
+                ref m, op, left, right, operandType, rightType, span);
+        }
+
+        if (op is >= BinOp.FAdd and <= BinOp.FRem or >= BinOp.FEq)
+        {
+            double a = ReadFloat(ref m, left, operandType, span).Try();
+            double b = ReadFloat(ref m, right, operandType, span).Try();
+            return FloatBinary(op, a, b, operandType);
+        }
+
+        Integer x = ReadInteger(ref m, left, operandType, span).Try();
+        Integer y = ReadInteger(ref m, right, operandType, span).Try();
+        if (op >= BinOp.Eq)
+        {
+            return Flag(Compare(op, x, y));
+        }
+
+        int size = SizeOf(ref m, operandType);
+        TypeKind scalar = IrTypes.ScalarKind(ref _destination, operandType);
+        if (scalar == TypeKind.Bool)
+        {
+            return Number(Bitwise(op, x.Bits, y.Bits), size);
+        }
+
+        int width = IrTypes.BitWidth(scalar, _target);
+        bool signed = IrTypes.IsSigned(scalar, _target);
+        bool wraps = rvalue.Mode == ArithMode.Wrap;
+        switch (op)
+        {
+            case BinOp.Add or BinOp.Sub or BinOp.Mul:
+                if (!wraps && !ExactFits(op, x, y, width, signed))
+                {
+                    return m.Raise(DiagnosticCode.CD4007, IntegerOverflow, span);
+                }
+
+                return Number(Wrapped(op, x.Bits, y.Bits), size);
+            case BinOp.Div or BinOp.Rem:
+                if (y.IsZero())
+                {
+                    return m.Raise(DiagnosticCode.CD4007, DivisionByZero, span);
+                }
+
+                if (signed && y.ToInt128() == -1
+                    && x.Bits == Integer.Minimum(width, true))
+                {
+                    return m.Raise(DiagnosticCode.CD4007, IntegerOverflow, span);
+                }
+
+                return Number(Divide(op, x, y, signed), size);
+            case BinOp.Shl:
+                return Number(x.Bits << ShiftCount(y, width), size);
+            case BinOp.Shr:
+            {
+                int by = ShiftCount(y, width);
+                return Number(
+                    x.Negative ? unchecked((UInt128)(x.ToInt128() >> by)) : x.Bits >> by, size);
+            }
+            default:
+                return Number(Bitwise(op, x.Bits, y.Bits), size);
+        }
+    }
+
+    private static UInt128 Bitwise(BinOp op, UInt128 x, UInt128 y)
+    {
+        if (op == BinOp.And)
+        {
+            return x & y;
+        }
+
+        return op == BinOp.Or ? x | y : x ^ y;
+    }
+
+    private static UInt128 Wrapped(BinOp op, UInt128 x, UInt128 y)
+    {
+        unchecked
+        {
+            if (op == BinOp.Add)
+            {
+                return x + y;
+            }
+
+            return op == BinOp.Sub ? x - y : x * y;
+        }
+    }
+
+    private static bool ExactFits(
+        BinOp op, Integer x, Integer y, int width, bool signed)
+    {
+        if (signed)
+        {
+            Int128 a = x.ToInt128();
+            Int128 b = y.ToInt128();
+            Result<Int128, MathError> result = op == BinOp.Add
+                ? Checked.Add<Int128>(a, b)
+                : op == BinOp.Sub
+                    ? Checked.Subtract<Int128>(a, b)
+                    : Checked.Multiply<Int128>(a, b);
+            return result.TryGet(out Int128 value, out _)
+                && Integer.Signed(value).Fits(width, true);
+        }
+
+        Result<UInt128, MathError> made = op == BinOp.Add
+            ? Checked.Add<UInt128>(x.Bits, y.Bits)
+            : op == BinOp.Sub
+                ? Checked.Subtract<UInt128>(x.Bits, y.Bits)
+                : Checked.Multiply<UInt128>(x.Bits, y.Bits);
+        return made.TryGet(out UInt128 sum, out _)
+            && Integer.Unsigned(sum).Fits(width, false);
+    }
+
+    private static UInt128 Divide(BinOp op, Integer x, Integer y, bool signed)
+    {
+        if (!signed)
+        {
+            return op == BinOp.Div ? x.Bits / y.Bits : x.Bits % y.Bits;
+        }
+
+        Int128 a = x.ToInt128();
+        Int128 b = y.ToInt128();
+        if (b == -1)
+        {
+            return op == BinOp.Div ? unchecked((UInt128)0 - x.Bits) : 0;
+        }
+
+        return unchecked(
+            op == BinOp.Div ? (UInt128)(a / b) : (UInt128)(a % b));
+    }
+
+    private static int ShiftCount(Integer count, int width) =>
+        unchecked((int)((uint)count.Bits & ShiftCountMask)) & (width - 1);
+
+    private static bool Compare(BinOp op, Integer x, Integer y)
+    {
+        switch (op)
+        {
+            case BinOp.Eq:
+                return x.Same(y);
+            case BinOp.Ne:
+                return !x.Same(y);
+            case BinOp.Lt:
+                return x.Less(y);
+            case BinOp.Le:
+                return !y.Less(x);
+            case BinOp.Gt:
+                return y.Less(x);
+            default:
+                return !x.Less(y);
+        }
+    }
+
+    private Value FloatBinary(BinOp op, double x, double y, TypeId type)
+    {
+        switch (op)
+        {
+            case BinOp.FAdd:
+                return WriteFloat(x + y, type);
+            case BinOp.FSub:
+                return WriteFloat(x - y, type);
+            case BinOp.FMul:
+                return WriteFloat(x * y, type);
+            case BinOp.FDiv:
+                return WriteFloat(x / y, type);
+            case BinOp.FRem:
+                return WriteFloat(x % y, type);
+            case BinOp.FEq:
+                return Flag(x == y);
+            case BinOp.FNe:
+                return Flag(x != y);
+            case BinOp.FLt:
+                return Flag(x < y);
+            case BinOp.FLe:
+                return Flag(x <= y);
+            case BinOp.FGt:
+                return Flag(x > y);
+            default:
+                return Flag(x >= y);
+        }
+    }
+
+    private Result<Value, Trap> PointerBinary(
+        ref Machine m,
+        BinOp op,
+        Value left,
+        Value right,
+        TypeId type,
+        TypeId rightType,
+        SourceSpan span)
+    {
+        Pointer? a = m.Memory.Resolve(left, 0, span, ref m.Fault).Try();
+        if (op is BinOp.Eq or BinOp.Ne)
+        {
+            Pointer? b = m.Memory.Resolve(right, 0, span, ref m.Fault).Try();
+            bool same = a.HasValue == b.HasValue
+                && (!a.HasValue
+                    || (a.Value.Allocation == b.Value.Allocation
+                        && a.Value.Offset == b.Value.Offset));
+            return Flag(same == (op == BinOp.Eq));
+        }
+
+        var element = new TypeId(_destination.Types[type.Index].A);
+        int elementSize = Math.Max(SizeOf(ref m, element), 1);
+        if (op == BinOp.Sub && KindOfType(rightType) == TypeKind.Ptr)
+        {
+            Pointer? b = m.Memory.Resolve(right, 0, span, ref m.Fault).Try();
+            if (!(a is { } first) || !(b is { } second)
+                || first.Allocation != second.Allocation)
+            {
+                return m.Raise(DiagnosticCode.CD4007, PointerToInteger, span);
+            }
+
+            int distance = (first.Offset - second.Offset) / elementSize;
+            return Number(unchecked((UInt128)(Int128)distance), _target.PointerSize);
+        }
+
+        if (op is BinOp.Add or BinOp.Sub)
+        {
+            if (!(a is { } start))
+            {
+                return m.Raise(DiagnosticCode.CD4007, NullDereference, span);
+            }
+
+            Integer steps = Integer.Decode(right, 0, right.Size(), true);
+            int delta = steps.ToInt() * elementSize * (op == BinOp.Add ? 1 : -1);
+            return m.Memory.Handle(start.Moved(delta));
+        }
+
+        return m.Raise(DiagnosticCode.CD4010, PointerToInteger, span);
+    }
+
+    private Result<Value, Trap> Unary(
+        ref Machine m, Rvalue rvalue, Value operand, TypeId type, SourceSpan span)
+    {
+        var op = (UnOp)rvalue.Op;
+        if (op == UnOp.FNeg)
+        {
+            double number = ReadFloat(ref m, operand, type, span).Try();
+            return WriteFloat(-number, type);
+        }
+
+        Integer x = ReadInteger(ref m, operand, type, span).Try();
+        int size = SizeOf(ref m, type);
+        switch (op)
+        {
+            case UnOp.Not:
+                return Number(x.IsZero() ? (UInt128)1 : 0, size);
+            case UnOp.BitNot:
+                return Number(~x.Bits, size);
+            default:
+                TypeKind scalar = IrTypes.ScalarKind(ref _destination, type);
+                int width = IrTypes.BitWidth(scalar, _target);
+                bool signed = IrTypes.IsSigned(scalar, _target);
+                if (rvalue.Mode != ArithMode.Wrap
+                    && !(signed
+                        ? x.Bits != Integer.Minimum(width, true)
+                        : x.IsZero()))
+                {
+                    return m.Raise(DiagnosticCode.CD4007, IntegerOverflow, span);
+                }
+
+                return Number(unchecked((UInt128)0 - x.Bits), size);
+        }
+    }
+
+    private Result<Value, Trap> ExtendedDyn(
+        ref Machine m, Value source, TypeId target, SourceSpan span)
+    {
+        Value held = source.Part(
+            _allocator, _target.PointerSize, _target.PointerSize);
+        RequireDefined(ref m, held, span).Try();
+        int index = Integer.Decode(held, 0, held.Size(), false).ToInt() - 1;
+        if (index < 0 || index >= _destination.Impls.Count())
+        {
+            return m.Raise(DiagnosticCode.CD4010, NotAtComptime, span);
+        }
+
+        ImplDecl impl = _destination.Impls[index];
+        int wanted = _destination.Types[target.Index].A;
+        for (int i = 0; i < _destination.Impls.Count(); i++)
+        {
+            ImplDecl candidate = _destination.Impls[i];
+            if (candidate.Type == impl.Type && candidate.Interface.Index == wanted)
+            {
+                return MakePair(
+                    source.Part(_allocator, 0, _target.PointerSize),
+                    Number((UInt128)(i + 1), _target.PointerSize));
+            }
+        }
+
+        return m.Raise(DiagnosticCode.CD4010, NotAtComptime, span);
+    }
+
+    private Result<Value, Trap> Convert(
+        ref Machine m,
+        Rvalue rvalue,
+        Value source,
+        TypeId sourceType,
+        SourceSpan span)
+    {
+        TypeId target = rvalue.Type;
+        int size = SizeOf(ref m, target);
+        var kind = (CastKind)rvalue.Op;
+        switch (kind)
+        {
+            case CastKind.IntInt:
+            {
+                Integer number = ReadInteger(ref m, source, sourceType, span).Try();
+                TypeKind to = IrTypes.ScalarKind(ref _destination, target);
+                if (rvalue.Mode != ArithMode.Wrap
+                    && !number.Fits(
+                        IrTypes.BitWidth(to, _target), IrTypes.IsSigned(to, _target)))
+                {
+                    return m.Raise(DiagnosticCode.CD4007, IntegerOverflow, span);
+                }
+
+                return Number(number.Bits, size);
+            }
+            case CastKind.IntEnum or CastKind.EnumInt:
+            {
+                Integer number = ReadInteger(ref m, source, sourceType, span).Try();
+                return Number(number.Bits, size);
+            }
+            case CastKind.IntFloat:
+            {
+                Integer number = ReadInteger(ref m, source, sourceType, span).Try();
+                double converted = number.Negative
+                    ? (double)number.ToInt128()
+                    : (double)number.Bits;
+                return WriteFloat(converted, target);
+            }
+            case CastKind.FloatFloat:
+            {
+                double number = ReadFloat(ref m, source, sourceType, span).Try();
+                return WriteFloat(number, target);
+            }
+            case CastKind.FloatInt:
+            {
+                double number = ReadFloat(ref m, source, sourceType, span).Try();
+                return FloatToInteger(ref m, number, target, rvalue.Mode, span);
+            }
+            case CastKind.PtrInt or CastKind.IntPtr:
+                return m.Raise(DiagnosticCode.CD4010, PointerToInteger, span);
+            case CastKind.Bitcast:
+                if (SizeOf(ref m, sourceType) != size)
+                {
+                    return m.Raise(DiagnosticCode.CD2012, ResizingBitcast, span);
+                }
+
+                return source;
+            case CastKind.PtrPtr or CastKind.ErrorError:
+                return source;
+            case CastKind.SlicePtr:
+                return source.Part(_allocator, 0, _target.PointerSize);
+            case CastKind.DynUp:
+                return ExtendedDyn(ref m, source, target, span);
+            case CastKind.EnumError:
+                return EnumToError(ref m, source, sourceType, span);
+            default:
+                return ErrorToEnum(ref m, source, target, span);
+        }
+    }
+
+    private Result<Value, Trap> FloatToInteger(
+        ref Machine m,
+        double number,
+        TypeId target,
+        ArithMode mode,
+        SourceSpan span)
+    {
+        TypeKind to = IrTypes.ScalarKind(ref _destination, target);
+        int width = IrTypes.BitWidth(to, _target);
+        bool signed = IrTypes.IsSigned(to, _target);
+        int size = SizeOf(ref m, target);
+        if (double.IsNaN(number))
+        {
+            if (mode == ArithMode.Wrap)
+            {
+                return Number(0, size);
+            }
+
+            return m.Raise(DiagnosticCode.CD4007, IntegerOverflow, span);
+        }
+
+        double truncated = Math.Truncate(number);
+        double limit = 1.0;
+        for (int i = 0; i < (signed ? width - 1 : width); i++)
+        {
+            limit *= 2.0;
+        }
+
+        bool above = truncated >= limit;
+        bool below = signed ? truncated < -limit : truncated <= -1.0;
+        if (!above && !below)
+        {
+            UInt128 bits = truncated < 0.0
+                ? unchecked((UInt128)(Int128)truncated)
+                : unchecked((UInt128)truncated);
+            return Number(bits, size);
+        }
+
+        if (mode == ArithMode.Wrap)
+        {
+            return Number(
+                above
+                    ? Integer.Maximum(width, signed)
+                    : Integer.Minimum(width, signed),
+                size);
+        }
+
+        return m.Raise(DiagnosticCode.CD4007, IntegerOverflow, span);
+    }
+
+    private Result<Value, Trap> EnumToError(
+        ref Machine m, Value source, TypeId enumType, SourceSpan span)
+    {
+        EnumDecl declaration = _destination.Enums[_destination.Types[enumType.Index].A];
+        Integer value = ReadInteger(ref m, source, enumType, span).Try();
+        for (int i = 0; i < declaration.Members.Count; i++)
+        {
+            EnumMember member = _destination.EnumMembers[declaration.Members.Start + i];
+            if (unchecked((UInt128)member.Value) == value.Bits
+                && (member.Value < 0) == value.Negative)
+            {
+                int code = m.ErrorCode(_destination.Text(member.Name));
+                return Number((UInt128)code, ErrorCodeSize);
+            }
+        }
+
+        return m.Raise(DiagnosticCode.CD4007, "invalid enum value", span);
+    }
+
+    private Result<Value, Trap> ErrorToEnum(
+        ref Machine m, Value source, TypeId enumType, SourceSpan span)
+    {
+        RequireDefined(ref m, source, span).Try();
+        string name = m.ErrorName(
+            Integer.Decode(source, 0, ErrorCodeSize, false).ToInt());
+        EnumDecl declaration = _destination.Enums[_destination.Types[enumType.Index].A];
+        for (int i = 0; i < declaration.Members.Count; i++)
+        {
+            EnumMember member = _destination.EnumMembers[declaration.Members.Start + i];
+            if (_destination.Text(member.Name) == name)
+            {
+                return Number(unchecked((UInt128)member.Value), SizeOf(ref m, enumType));
+            }
+        }
+
+        return m.Raise(
+            DiagnosticCode.CD4007, "the error is not a member of the enum", span);
+    }
+}

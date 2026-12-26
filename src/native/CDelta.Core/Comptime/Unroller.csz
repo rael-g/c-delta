@@ -1,0 +1,888 @@
+using CDelta.Diagnostics;
+using CDelta.Ir;
+using Std;
+using System.Collections.Generic;
+
+namespace CDelta.Core;
+
+internal struct UnrollQuota
+{
+    public long Limit;
+    public long Used;
+    public bool Exceeded;
+
+    public readonly long Remaining() => Limit - Used;
+}
+
+internal struct Flow
+{
+    public Dictionary<int, Dictionary<int, Value>> Entries;
+    public Dictionary<int, Value>? Arriving;
+    public bool DecidedExit;
+}
+
+internal struct Unrolling
+{
+    public PartialFrame Frame;
+    public HashSet<int> Untracked;
+    public Dictionary<int, int> Origins;
+    public UnrollQuota Quota;
+}
+
+public partial struct Instantiator<TProvider>
+{
+    private const string UnrollQuotaExceeded =
+        "unrolling the loop exceeded the comptime branch quota";
+
+    private bool UnrollOne(
+        ref Body body,
+        SafetyOverride safety,
+        ref Dictionary<int, int> origins,
+        ref UnrollQuota quota)
+    {
+        if (quota.Exceeded)
+        {
+            return false;
+        }
+
+        var loops = new List<Loop>(_allocator);
+        foreach (Loop loop in LoopForest.Find(_allocator, ref body).AsSpan())
+        {
+            foreach (int block in loop.Blocks)
+            {
+                if (ReadsComptimeValue(ref body, block))
+                {
+                    loops.Add(loop);
+                    break;
+                }
+            }
+        }
+
+        if (loops.Count() == 0)
+        {
+            return false;
+        }
+
+        var unrolling = new Unrolling
+        {
+            Frame = NewPartialFrame(safety),
+            Untracked = UntrackedLocals(ref body),
+            Origins = origins,
+            Quota = quota,
+        };
+        bool unrolled = false;
+        for (int i = 0; i < loops.Count() && !unrolled; i++)
+        {
+            if (!unrolling.Quota.Exceeded)
+            {
+                unrolled = TryUnroll(ref unrolling, ref body, loops[i]);
+            }
+        }
+
+        origins = unrolling.Origins;
+        quota = unrolling.Quota;
+        return unrolled;
+    }
+
+    private bool ReadsComptimeValue(ref Body body, int block)
+    {
+        LocalUses uses = LocalUses.Of(_allocator, ref body, block);
+        foreach (int local in uses.Read)
+        {
+            if (IrTypes.ContainsComptimeOnly(ref _destination, body.Locals[local].Type))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private HashSet<int> UntrackedLocals(ref Body body)
+    {
+        var untracked = new HashSet<int>(_allocator);
+        for (int i = 0; i < body.Locals.Count(); i++)
+        {
+            if (body.Locals[i].Kind == LocalKind.Param)
+            {
+                _ = untracked.Add(i);
+            }
+        }
+
+        for (int b = 0; b < body.Blocks.Count(); b++)
+        {
+            foreach (StatementId id in body.Blocks[b].Statements.AsSpan())
+            {
+                Statement statement = body.Statements[id.Index];
+                if (statement.Rvalue.IsNone())
+                {
+                    continue;
+                }
+
+                Rvalue taking = body.Rvalues[statement.Rvalue.Index];
+                if (taking.Kind is not (RvalueKind.Addr or RvalueKind.Slice))
+                {
+                    continue;
+                }
+
+                Place place = body.Places[taking.Place.Index];
+                if (place.Base == PlaceBase.Local)
+                {
+                    _ = untracked.Add(place.Id);
+                }
+            }
+        }
+
+        return untracked;
+    }
+
+    private bool TryUnroll(ref Unrolling unrolling, ref Body body, Loop loop)
+    {
+        Dictionary<int, Value> entry;
+        if (loop.Header == 0)
+        {
+            entry = new Dictionary<int, Value>(_allocator);
+        }
+        else
+        {
+            var start = new Dictionary<int, Value>(_allocator);
+            Flow first = RunFlow(ref unrolling, ref body, 0, start, loop, true);
+            if (!(first.Arriving is { } arriving))
+            {
+                return false;
+            }
+
+            entry = arriving;
+        }
+
+        HashSet<int> local = IterationLocals(ref body, loop);
+        if (!(CountIterations(ref unrolling, ref body, loop, entry, local) is { } count))
+        {
+            return false;
+        }
+
+        var iterations = new List<Flow>(_allocator);
+        Dictionary<int, Value>? state = entry;
+        while (state is { } current)
+        {
+            Flow flow = Iterate(ref unrolling, ref body, loop, current, local);
+            iterations.Add(flow);
+            state = flow.Arriving;
+        }
+
+        unrolling.Quota.Used += count;
+        Emit(ref unrolling, ref body, loop, ref iterations, local);
+        return true;
+    }
+
+    private long? CountIterations(
+        ref Unrolling unrolling,
+        ref Body body,
+        Loop loop,
+        Dictionary<int, Value> entry,
+        HashSet<int> local)
+    {
+        long count = 0;
+        Dictionary<int, Value>? state = entry;
+        while (state is { } current)
+        {
+            Flow flow = Iterate(ref unrolling, ref body, loop, current, local);
+            if (flow.Arriving.HasValue && count == unrolling.Quota.Remaining())
+            {
+                unrolling.Quota.Exceeded = true;
+                Terminator header = body.Blocks[loop.Header].Terminator.Value;
+                ReportError(new Fault
+                {
+                    Code = DiagnosticCode.CD4002,
+                    Message = UnrollQuotaExceeded,
+                    Span = header.Span,
+                });
+                return null;
+            }
+
+            if (flow.Arriving.HasValue && !flow.DecidedExit)
+            {
+                return null;
+            }
+
+            count += flow.Arriving.HasValue ? 1 : 0;
+            state = flow.Arriving;
+        }
+
+        return count;
+    }
+
+    private Flow Iterate(
+        ref Unrolling unrolling,
+        ref Body body,
+        Loop loop,
+        Dictionary<int, Value> state,
+        HashSet<int> local)
+    {
+        Flow flow = RunFlow(ref unrolling, ref body, loop.Header, state, loop, false);
+        if (flow.Arriving is { } arriving)
+        {
+            foreach (int item in local)
+            {
+                _ = arriving.Remove(item);
+            }
+
+            flow.Arriving = arriving;
+        }
+
+        return flow;
+    }
+
+    private Dictionary<int, Value> CopyKnown(ref Dictionary<int, Value> source)
+    {
+        var copy = new Dictionary<int, Value>(_allocator);
+        foreach (var pair in source)
+        {
+            _ = copy.TryAdd(pair.Key, pair.Value);
+        }
+
+        return copy;
+    }
+
+    private Flow RunFlow(
+        ref Unrolling unrolling,
+        ref Body body,
+        int start,
+        Dictionary<int, Value> initial,
+        Loop loop,
+        bool whole)
+    {
+        var entries = new Dictionary<int, Dictionary<int, Value>>(_allocator);
+        _ = entries.TryAdd(start, initial);
+        var exits = new HashSet<int>(_allocator);
+        Span<bool> pending = Mem.AllocSpan<bool>(_allocator, body.Blocks.Count());
+        for (int i = 0; i < pending.Length; i++)
+        {
+            pending[i] = i == start;
+        }
+
+        var headerEdges = new Dictionary<int, Dictionary<int, Value>>(_allocator);
+        int index = start;
+        while (index >= 0)
+        {
+            pending[index] = false;
+            Dictionary<int, Value> entered = entries[index];
+            Dictionary<int, Value> known = CopyKnown(ref entered);
+            int count = body.Blocks[index].Statements.Count();
+            for (int i = 0; i < count; i++)
+            {
+                StatementId id = body.Blocks[index].Statements[i];
+                Transfer(
+                    ref unrolling, ref body, ref known, body.Statements[id.Index]);
+            }
+
+            _ = headerEdges.Remove(index);
+            _ = exits.Remove(index);
+            if (body.Blocks[index].Terminator is { } terminator)
+            {
+                BlockId? decided = DecidedTarget(
+                    ref unrolling.Frame, ref body, ref known, terminator);
+                List<BlockId> targets = Folding.Targets(
+                    _allocator, ref body, terminator);
+                if (decided.HasValue && LeavesLoop(ref targets, loop))
+                {
+                    _ = exits.Add(index);
+                }
+
+                if (decided is { } only)
+                {
+                    targets = new List<BlockId>(_allocator);
+                    targets.Add(only);
+                }
+
+                foreach (BlockId target in targets.AsSpan())
+                {
+                    int next = target.Index;
+                    if (next == loop.Header
+                        && !(whole && loop.Blocks.Contains(index)))
+                    {
+                        if (headerEdges.TryGetValue(
+                                index, out Dictionary<int, Value> held))
+                        {
+                            headerEdges.GetValueRefOrAddDefault(index, out _) =
+                                Meet(ref held, ref known);
+                        }
+                        else
+                        {
+                            _ = headerEdges.TryAdd(index, known);
+                        }
+                    }
+
+                    if (!whole && (next == loop.Header || !loop.Blocks.Contains(next)))
+                    {
+                        continue;
+                    }
+
+                    if (!entries.TryGetValue(next, out Dictionary<int, Value> existing))
+                    {
+                        _ = entries.TryAdd(next, CopyKnown(ref known));
+                        pending[next] = true;
+                        continue;
+                    }
+
+                    Dictionary<int, Value> met = Meet(ref existing, ref known);
+                    if (met.Count() != existing.Count())
+                    {
+                        entries.GetValueRefOrAddDefault(next, out _) = met;
+                        pending[next] = true;
+                    }
+                }
+            }
+
+            index = -1;
+            for (int i = 0; i < pending.Length && index < 0; i++)
+            {
+                if (pending[i])
+                {
+                    index = i;
+                }
+            }
+        }
+
+        Dictionary<int, Value>? arriving = null;
+        foreach (var edge in headerEdges)
+        {
+            Dictionary<int, Value> incoming = edge.Value;
+            if (arriving is { } met)
+            {
+                arriving = Meet(ref met, ref incoming);
+            }
+            else
+            {
+                arriving = CopyKnown(ref incoming);
+            }
+        }
+
+        return new Flow
+        {
+            Entries = entries,
+            Arriving = arriving,
+            DecidedExit = exits.Count() > 0,
+        };
+    }
+
+    private static bool LeavesLoop(ref List<BlockId> targets, Loop loop)
+    {
+        foreach (BlockId target in targets.AsSpan())
+        {
+            if (!loop.Blocks.Contains(target.Index))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private Dictionary<int, Value> Meet(
+        ref Dictionary<int, Value> left, ref Dictionary<int, Value> right)
+    {
+        var met = new Dictionary<int, Value>(_allocator);
+        foreach (var pair in left)
+        {
+            if (right.TryGetValue(pair.Key, out Value other)
+                && SameValue(pair.Value, other))
+            {
+                _ = met.TryAdd(pair.Key, pair.Value);
+            }
+        }
+
+        return met;
+    }
+
+    private static bool SameValue(Value left, Value right)
+    {
+        if (!SameBytes(left.Bytes, right.Bytes)
+            || left.Defined.Length != right.Defined.Length)
+        {
+            return false;
+        }
+
+        for (int i = 0; i < left.Defined.Length; i++)
+        {
+            if (left.Defined[i] != right.Defined[i])
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private void Transfer(
+        ref Unrolling unrolling,
+        ref Body body,
+        ref Dictionary<int, Value> known,
+        Statement statement)
+    {
+        if (statement.Place.IsNone() || statement.Kind == StatementKind.Check)
+        {
+            return;
+        }
+
+        Place place = body.Places[statement.Place.Index];
+        if (place.Base != PlaceBase.Local)
+        {
+            return;
+        }
+
+        Value? value = null;
+        if (statement.Kind == StatementKind.Assign)
+        {
+            value = EvaluateKnown(
+                ref unrolling.Frame,
+                ref body,
+                ref known,
+                statement.Rvalue,
+                statement.Span);
+        }
+
+        if (value is { } assigned && place.Projections.Count > 0)
+        {
+            value = WriteKnown(
+                ref unrolling.Frame,
+                ref body,
+                ref known,
+                statement.Place,
+                assigned,
+                statement.Span);
+        }
+
+        if (value is { } made && !unrolling.Untracked.Contains(place.Id))
+        {
+            known.GetValueRefOrAddDefault(place.Id, out _) = made;
+        }
+        else
+        {
+            _ = known.Remove(place.Id);
+        }
+    }
+
+    private void Emit(
+        ref Unrolling unrolling,
+        ref Body body,
+        Loop loop,
+        ref List<Flow> iterations,
+        HashSet<int> local)
+    {
+        var starts = new List<Dictionary<int, int>>(_allocator);
+        var order = new List<List<int>>(_allocator);
+        int next = body.Blocks.Count();
+        foreach (Flow flow in iterations.AsSpan())
+        {
+            var blocks = new List<int>(_allocator);
+            foreach (var pair in flow.Entries)
+            {
+                blocks.Add(pair.Key);
+            }
+
+            blocks.AsSpan().Sort();
+            var renumbered = new Dictionary<int, int>(_allocator);
+            foreach (int block in blocks.AsSpan())
+            {
+                _ = renumbered.TryAdd(block, next++);
+            }
+
+            starts.Add(renumbered);
+            order.Add(blocks);
+        }
+
+        var repeated = new List<int>(_allocator);
+        foreach (int item in local)
+        {
+            repeated.Add(item);
+        }
+
+        repeated.AsSpan().Sort();
+        for (int i = 0; i < iterations.Count(); i++)
+        {
+            var locals = new Dictionary<int, int>(_allocator);
+            foreach (int item in repeated.AsSpan())
+            {
+                _ = locals.TryAdd(item, body.Locals.Count());
+                LocalDecl declared = body.Locals[item];
+                body.Locals.Add(declared);
+            }
+
+            foreach (int index in order[i].AsSpan())
+            {
+                Dictionary<int, Value> entered = iterations[i].Entries[index];
+                Dictionary<int, Value> known = CopyKnown(ref entered);
+                var originals = new List<StatementId>(_allocator);
+                originals.AddRange(body.Blocks[index].Statements.AsSpan());
+                var statements = new List<StatementId>(_allocator);
+                foreach (StatementId id in originals.AsSpan())
+                {
+                    Statement statement = body.Statements[id.Index];
+                    Statement specialized = Specialize(
+                        ref unrolling, ref body, ref known, statement);
+                    statements.Add(CopyStatement(
+                        ref unrolling, ref body, ref locals, specialized));
+                    Transfer(ref unrolling, ref body, ref known, statement);
+                }
+
+                Terminator? terminator = body.Blocks[index].Terminator;
+                if (terminator is { } ending)
+                {
+                    Dictionary<int, int> here = starts[i];
+                    int back = i + 1 < starts.Count()
+                        ? starts[i + 1][loop.Header]
+                        : BlockId.None.Index;
+                    BlockId? decided = DecidedTarget(
+                        ref unrolling.Frame, ref body, ref known, ending);
+                    if (decided is { } only)
+                    {
+                        ending.Kind = TermKind.Goto;
+                        ending.Operand = OperandId.None;
+                        ending.Then = Moved(only, loop, ref here, back);
+                        ending.Else = BlockId.None;
+                        ending.Cases = IdRange.Empty;
+                    }
+                    else
+                    {
+                        ending.Cases = CopyCases(
+                            ref body, ending.Cases, loop, ref here, back);
+                        OperandId operand = SpecializeOperand(
+                            ref unrolling,
+                            ref body,
+                            ref known,
+                            ending.Operand,
+                            ending.Span);
+                        ending.Operand = CopyOperand(
+                            ref unrolling, ref body, ref locals, operand);
+                        ending.Then = Moved(ending.Then, loop, ref here, back);
+                        ending.Else = Moved(ending.Else, loop, ref here, back);
+                    }
+
+                    terminator = ending;
+                }
+
+                body.Blocks.Add(new Block(statements, terminator));
+            }
+        }
+
+        SourceSpan span = body.Blocks[loop.Header].Terminator.Value.Span;
+        var jump = new Terminator
+        {
+            Kind = TermKind.Goto,
+            Operand = OperandId.None,
+            Then = new BlockId(starts[0][loop.Header]),
+            Else = BlockId.None,
+            Cases = IdRange.Empty,
+            Span = span,
+        };
+        body.Blocks[loop.Header] = new Block(new List<StatementId>(body.Allocator), jump);
+    }
+
+    private static BlockId Moved(
+        BlockId target, Loop loop, ref Dictionary<int, int> copies, int back)
+    {
+        if (target.IsNone())
+        {
+            return target;
+        }
+
+        if (target.Index == loop.Header)
+        {
+            return new BlockId(back);
+        }
+
+        return copies.TryGetValue(target.Index, out int copy)
+            ? new BlockId(copy)
+            : target;
+    }
+
+    private Statement Specialize(
+        ref Unrolling unrolling,
+        ref Body body,
+        ref Dictionary<int, Value> known,
+        Statement statement)
+    {
+        if (statement.Kind == StatementKind.Assign
+            && EvaluateKnown(
+                ref unrolling.Frame,
+                ref body,
+                ref known,
+                statement.Rvalue,
+                statement.Span) is { } value)
+        {
+            TypeId type = IrTyper.OfPlace(ref _destination, ref body, statement.Place);
+            if (KnownConstant(ref unrolling.Frame, value, type, statement.Span)
+                is { } constant)
+            {
+                Rvalue use = body.Rvalues[statement.Rvalue.Index];
+                use.Kind = RvalueKind.Use;
+                use.Op = 0;
+                use.A = ConstantOperand(ref body, constant);
+                use.B = OperandId.None;
+                use.Args = IdRange.Empty;
+                use.Place = PlaceId.None;
+                use.Aux = 0;
+                statement.Rvalue = AppendRvalue(
+                    ref unrolling, ref body, statement.Rvalue, use);
+                return statement;
+            }
+        }
+
+        if (!statement.Rvalue.IsNone())
+        {
+            Rvalue rvalue = body.Rvalues[statement.Rvalue.Index];
+            var args = new List<OperandId>(_allocator);
+            for (int i = 0; i < rvalue.Args.Count; i++)
+            {
+                OperandId argument = body.Args[rvalue.Args.Start + i];
+                args.Add(SpecializeOperand(
+                    ref unrolling, ref body, ref known, argument, statement.Span));
+            }
+
+            var range = new IdRange(body.Args.Count(), args.Count());
+            body.Args.AddRange(args.AsSpan());
+            Rvalue specialized = rvalue;
+            specialized.A = SpecializeOperand(
+                ref unrolling, ref body, ref known, rvalue.A, statement.Span);
+            specialized.B = SpecializeOperand(
+                ref unrolling, ref body, ref known, rvalue.B, statement.Span);
+            if (rvalue.Args.Count != 0)
+            {
+                specialized.Args = range;
+            }
+
+            statement.Rvalue = AppendRvalue(
+                ref unrolling, ref body, statement.Rvalue, specialized);
+        }
+
+        statement.Operand = SpecializeOperand(
+            ref unrolling, ref body, ref known, statement.Operand, statement.Span);
+        return statement;
+    }
+
+    private OperandId SpecializeOperand(
+        ref Unrolling unrolling,
+        ref Body body,
+        ref Dictionary<int, Value> known,
+        OperandId id,
+        SourceSpan span)
+    {
+        if (id.IsNone() || body.Operands[id.Index].Kind != OperandKind.Copy)
+        {
+            return id;
+        }
+
+        if (!(ReadKnown(ref unrolling.Frame, ref body, ref known, id, span)
+            is { } value))
+        {
+            return id;
+        }
+
+        TypeId type = IrTyper.OfOperand(ref _destination, ref body, id);
+        if (KnownConstant(ref unrolling.Frame, value, type, span) is { } constant)
+        {
+            return ConstantOperand(ref body, constant);
+        }
+
+        return id;
+    }
+
+    private static OperandId ConstantOperand(ref Body body, ConstId constant)
+    {
+        body.Operands.Add(new Operand(OperandKind.Const, constant.Index));
+        return new OperandId(body.Operands.Count() - 1);
+    }
+
+    private HashSet<int> IterationLocals(ref Body body, Loop loop)
+    {
+        var inside = new HashSet<int>(_allocator);
+        var outside = new HashSet<int>(_allocator);
+        for (int i = 0; i < body.Blocks.Count(); i++)
+        {
+            LocalUses uses = LocalUses.Of(_allocator, ref body, i);
+            bool within = loop.Blocks.Contains(i);
+            foreach (int local in uses.All)
+            {
+                if (within)
+                {
+                    _ = inside.Add(local);
+                }
+                else
+                {
+                    _ = outside.Add(local);
+                }
+            }
+        }
+
+        var only = new HashSet<int>(_allocator);
+        foreach (int local in inside)
+        {
+            if (!outside.Contains(local)
+                && body.Locals[local].Kind != LocalKind.Param)
+            {
+                _ = only.Add(local);
+            }
+        }
+
+        return only;
+    }
+
+    private StatementId CopyStatement(
+        ref Unrolling unrolling,
+        ref Body body,
+        ref Dictionary<int, int> locals,
+        Statement statement)
+    {
+        Statement copy = statement;
+        copy.Place = CopyPlace(ref unrolling, ref body, ref locals, statement.Place);
+        copy.Rvalue = CopyRvalue(ref unrolling, ref body, ref locals, statement.Rvalue);
+        copy.Operand = CopyOperand(
+            ref unrolling, ref body, ref locals, statement.Operand);
+        body.Statements.Add(copy);
+        return new StatementId(body.Statements.Count() - 1);
+    }
+
+    private OperandId CopyOperand(
+        ref Unrolling unrolling,
+        ref Body body,
+        ref Dictionary<int, int> locals,
+        OperandId id)
+    {
+        if (id.IsNone() || body.Operands[id.Index].Kind != OperandKind.Copy)
+        {
+            return id;
+        }
+
+        Operand operand = body.Operands[id.Index];
+        PlaceId place = CopyPlace(
+            ref unrolling, ref body, ref locals, new PlaceId(operand.A));
+        operand.A = place.Index;
+        body.Operands.Add(operand);
+        return new OperandId(body.Operands.Count() - 1);
+    }
+
+    private IdRange CopyCases(
+        ref Body body,
+        IdRange cases,
+        Loop loop,
+        ref Dictionary<int, int> copies,
+        int back)
+    {
+        if (cases.Count == 0)
+        {
+            return cases;
+        }
+
+        var range = new IdRange(body.SwitchCases.Count(), cases.Count);
+        for (int i = 0; i < cases.Count; i++)
+        {
+            SwitchCase item = body.SwitchCases[cases.Start + i];
+            item.Target = Moved(item.Target, loop, ref copies, back);
+            body.SwitchCases.Add(item);
+        }
+
+        return range;
+    }
+
+    private RvalueId CopyRvalue(
+        ref Unrolling unrolling,
+        ref Body body,
+        ref Dictionary<int, int> locals,
+        RvalueId id)
+    {
+        if (id.IsNone())
+        {
+            return id;
+        }
+
+        Rvalue rvalue = body.Rvalues[id.Index];
+        IdRange args = rvalue.Args;
+        if (args.Count > 0)
+        {
+            var copies = new List<OperandId>(_allocator);
+            for (int i = 0; i < args.Count; i++)
+            {
+                OperandId argument = body.Args[args.Start + i];
+                copies.Add(CopyOperand(
+                    ref unrolling, ref body, ref locals, argument));
+            }
+
+            args = new IdRange(body.Args.Count(), copies.Count());
+            body.Args.AddRange(copies.AsSpan());
+        }
+
+        Rvalue copy = rvalue;
+        if (rvalue.Kind == RvalueKind.Call && rvalue.Callee is CalleeKind.Indirect
+            or CalleeKind.Closure or CalleeKind.Dyn or CalleeKind.Union)
+        {
+            var callee = new OperandId(rvalue.CalleeId);
+            copy.CalleeId = CopyOperand(
+                ref unrolling, ref body, ref locals, callee).Index;
+        }
+
+        copy.A = CopyOperand(ref unrolling, ref body, ref locals, rvalue.A);
+        copy.B = CopyOperand(ref unrolling, ref body, ref locals, rvalue.B);
+        copy.Place = CopyPlace(ref unrolling, ref body, ref locals, rvalue.Place);
+        copy.Args = args;
+        return AppendRvalue(ref unrolling, ref body, id, copy);
+    }
+
+    private static RvalueId AppendRvalue(
+        ref Unrolling unrolling, ref Body body, RvalueId from, Rvalue copy)
+    {
+        int origin = from.Index;
+        if (unrolling.Origins.TryGetValue(from.Index, out int earlier))
+        {
+            origin = earlier;
+        }
+
+        unrolling.Origins.GetValueRefOrAddDefault(body.Rvalues.Count(), out _) = origin;
+        body.Rvalues.Add(copy);
+        return new RvalueId(body.Rvalues.Count() - 1);
+    }
+
+    private PlaceId CopyPlace(
+        ref Unrolling unrolling,
+        ref Body body,
+        ref Dictionary<int, int> locals,
+        PlaceId id)
+    {
+        if (id.IsNone())
+        {
+            return id;
+        }
+
+        Place place = body.Places[id.Index];
+        IdRange projections = place.Projections;
+        if (projections.Count > 0)
+        {
+            var copies = new List<Projection>(_allocator);
+            for (int i = 0; i < projections.Count; i++)
+            {
+                Projection item = body.Projections[projections.Start + i];
+                if (item.Kind == ProjectionKind.Index)
+                {
+                    var index = new OperandId(item.Value);
+                    item.Value = CopyOperand(
+                        ref unrolling, ref body, ref locals, index).Index;
+                }
+
+                copies.Add(item);
+            }
+
+            projections = new IdRange(body.Projections.Count(), copies.Count());
+            body.Projections.AddRange(copies.AsSpan());
+        }
+
+        if (place.Base != PlaceBase.Global
+            && locals.TryGetValue(place.Id, out int renamed))
+        {
+            place.Id = renamed;
+        }
+
+        place.Projections = projections;
+        body.Places.Add(place);
+        return new PlaceId(body.Places.Count() - 1);
+    }
+}

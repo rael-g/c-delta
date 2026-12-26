@@ -106,13 +106,17 @@ public partial struct Instantiator<TProvider>
         }
 
         HashSet<int> comptimeLocals = BindComptimeParameters(ref body, declaration, constants);
-        if (Folding.Fold(ref _destination, ref body, _allocator, comptimeLocals) is { } reason)
-        {
-            NeedComptime(reason);
-            return body;
-        }
-
-        Link(ref body, ref source, insideDefault);
+        var origins = new Dictionary<int, int>(_allocator);
+        long limit = IrTypes.ComptimeQuotaOf(ref _source, declaration)
+            ?? Machine.DefaultQuota;
+        Fold(
+            ref body,
+            ref source,
+            declaration.Safety,
+            comptimeLocals,
+            ref origins,
+            limit);
+        Link(ref body, ref source, ref origins, insideDefault);
         return body;
     }
 
@@ -238,7 +242,11 @@ public partial struct Instantiator<TProvider>
         return after;
     }
 
-    private void Link(ref Body body, ref Body source, bool insideDefault)
+    private void Link(
+        ref Body body,
+        ref Body source,
+        ref Dictionary<int, int> origins,
+        bool insideDefault)
     {
         var used = new UsedParts(_allocator, ref body);
         body.Operands.Add(new Operand(
@@ -276,9 +284,19 @@ public partial struct Instantiator<TProvider>
         var unionCalls = new List<PendingUnionCall>(_allocator);
         var newCalls = new List<(int Index, SourceSpan Span)>(_allocator);
         int count = body.Rvalues.Count();
-        for (int i = 0; i < count && i < source.Rvalues.Count(); i++)
+        for (int i = 0; i < count; i++)
         {
-            Rvalue rvalue = source.Rvalues[i];
+            int origin = i;
+            if (origins.TryGetValue(i, out int earlier))
+            {
+                origin = earlier;
+            }
+            else if (i >= source.Rvalues.Count())
+            {
+                continue;
+            }
+
+            Rvalue rvalue = source.Rvalues[origin];
             Rvalue copy = body.Rvalues[i];
             if (!used.Rvalues.TryGetValue(i, out SourceSpan span))
             {
