@@ -302,3 +302,4 @@
 * [365. An optional slot no implementation can answer stays null](0365-an-optional-slot-no-implementation-can-answer-stays-null.md)
 * [366. The layout of the binary IR format](0366-the-layout-of-the-binary-ir-format.md)
 * [367. The messages of the body provider and their record](0367-the-messages-of-the-body-provider-and-their-record.md)
+* [368. The record of hook runs and the comparison of the caches](0368-the-record-of-hook-runs-and-the-comparison-of-the-caches.md)
