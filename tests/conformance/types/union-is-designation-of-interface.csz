@@ -1,0 +1,40 @@
+using CDelta;
+
+[Union]
+interface IShape
+{
+}
+
+interface INamed
+{
+}
+
+[Union]
+interface IRound
+{
+}
+
+struct Circle : IShape, INamed, IRound
+{
+}
+
+static class Program
+{
+    static bool Named(IShape shape) => shape is INamed named;
+
+    static bool Round(IShape shape) => shape is IRound round;
+
+    static bool Shaped(IShape shape) => shape is INamed { } shaped;
+
+    static int Arm(IShape shape) => shape switch
+    {
+        INamed named => 1,
+        _ => 2,
+    };
+
+    static int Main()
+    {
+        IShape shape = new Circle();
+        return Named(shape) && Round(shape) && Shaped(shape) && Arm(shape) == 1 ? 0 : 1;
+    }
+}
