@@ -180,6 +180,19 @@ unsafe struct MyBeta : IBeta
     }
 }
 
+struct MyStepper : IStepper
+{
+    public Result<Probe, ProbeError> Step(int key)
+    {
+        if (key > 1)
+        {
+            return ProbeError.Bad;
+        }
+
+        return key == 0 ? Probe.Hit : Probe.Miss;
+    }
+}
+
 unsafe struct MyRing : IRing
 {
     public Raw.fm_key* Held;
@@ -864,6 +877,12 @@ static unsafe class Program
     static int ConstStructs()
     {
         MyLens lens = default;
-        return Api.LensDrive(Interface<ILens>.Of(ref lens)) == 34 ? 0 : 90;
+        if (Api.LensDrive(Interface<ILens>.Of(ref lens)) != 34)
+        {
+            return 90;
+        }
+
+        MyStepper stepper = default;
+        return Api.StepperDrive(Interface<IStepper>.Of(ref stepper)) == 12 ? 0 : 91;
     }
 }

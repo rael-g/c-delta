@@ -149,6 +149,16 @@ sealed unsafe class MyRing : RingBase
     public override Key Peek() => new() { Handle = Held };
 }
 
+sealed class MyStepper : StepperBase
+{
+    public override Probe Step(int key) => key switch
+    {
+        0 => Forms.Probe.Hit,
+        1 => Forms.Probe.Miss,
+        _ => throw new ProbeException(ProbeError.Bad),
+    };
+}
+
 sealed class MyKeys : KeysetBase
 {
     public override int Sum(ReadOnlySpan<Key> keys) => keys.Length * 100 + keys[0].KeyId() * 10 + keys[1].KeyId();
@@ -813,7 +823,13 @@ static unsafe class Program
     static int ConstStructs()
     {
         using var lens = new MyLens();
-        return Api.LensDrive(lens) == 34 ? 0 : 90;
+        if (Api.LensDrive(lens) != 34)
+        {
+            return 90;
+        }
+
+        using var stepper = new MyStepper();
+        return Api.StepperDrive(stepper) == 12 ? 0 : 91;
     }
 }
 

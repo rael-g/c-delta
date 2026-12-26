@@ -666,3 +666,8 @@ int32_t fm_names_length(const char **names, int32_t count)
 }
 
 int32_t fm_roster_length(const fm_roster *roster) { return fm_names_length(roster->names, roster->count); }
+
+int32_t fm_stepper_drive(fm_stepper *stepper)
+{
+    return stepper->step(stepper, 0) * 100 + stepper->step(stepper, 1) * 10 + stepper->step(stepper, 2);
+}

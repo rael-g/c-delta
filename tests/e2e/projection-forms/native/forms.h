@@ -222,3 +222,9 @@ int32_t fm_binder_drive(fm_binder *binder);
 int32_t fm_names_length(const char **names, int32_t count);
 typedef struct fm_roster { const char **names; int32_t count; } fm_roster;
 int32_t fm_roster_length(const fm_roster *roster);
+
+typedef enum fm_probe { FM_PROBE_HIT, FM_PROBE_MISS, FM_PROBE_BAD } fm_probe;
+typedef struct fm_stepper {
+    fm_probe (*step)(struct fm_stepper *self, int32_t key);
+} fm_stepper;
+int32_t fm_stepper_drive(fm_stepper *stepper);

@@ -666,7 +666,8 @@ internal partial class ProjectionEmitter
             }
 
             Int128 success = shape.Successes.Count > 0 ? shape.Successes[0] : 0;
-            body.Add("return (" + rawReturn + ")" + success.ToString(CultureInfo.InvariantCulture) + "L;");
+            bool several = shape.Successes.Count > 1 || shape.StatusNonNegative;
+            body.Add("return (" + rawReturn + ")" + (several && folded < 0 ? "(long)" + ResultLocal + ".Value" : success.ToString(CultureInfo.InvariantCulture) + "L") + ";");
         }
         else if (shape.Return == ReturnRole.Void)
         {
