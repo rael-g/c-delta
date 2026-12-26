@@ -72,6 +72,25 @@ public sealed class CHeaderReaderTests
     }
 
     [Fact]
+    public void MarksTheCallbacksThatCarryAnAnnotationBeyondThoseOfTheirTypedef()
+    {
+        var manifest = new AnnotationManifest("marks.ann", "mark_log.0 ann.text\nmark_shared.data ann.context(callback: log, index: 1, scope: call)\nmark_own.log ann.optional\nmark_own_position.log.0 ann.optional\nmark_nest.nested.0.0 ann.optional\nmark_desc.run.log.0 ann.optional\nmark_desc.nest.nested.0.0 ann.optional\n", true);
+        var diagnostics = new DiagnosticBag();
+        CImportResult result = CHeaderReader.Read("probe", [new ImportRequest(["marks.h"], [], [], [])], new ReadOptions(Target, [], [Path.Combine(GoldenFile.RepositoryRoot(), "tests", "CDelta.Frontend.C.Tests", "Headers")], [], [manifest]), diagnostics);
+        Assert.False(diagnostics.HasError, string.Join("\n", diagnostics.Items.Select(i => i.Code + " " + string.Join(",", i.Notes.Select(n => n.Text)))));
+        Module module = result.Module;
+        string[] Marks(IdRange range) => [.. Enumerable.Range(range.Start, range.Count).Select(i => module.Text(module.Attributes[i].Name)).Where(name => name.EndsWith("annotated", StringComparison.Ordinal)).Order(StringComparer.Ordinal)];
+        string[] OfParameter(string function) => Marks(module.Params[module.Functions[module.FunctionsByKey[function].Index].Params.Start].Attributes);
+        string[] OfField(int field) => Marks(module.Fields[module.Structs[module.StructsByKey["mark_desc"].Index].Fields.Start + field].Attributes);
+        Assert.Empty(OfParameter("mark_shared"));
+        Assert.Equal(["c.annotated"], OfParameter("mark_own"));
+        Assert.Equal(["c.annotated"], OfParameter("mark_own_position"));
+        Assert.Equal(["c.annotated", "c.cb0.annotated"], OfParameter("mark_nest"));
+        Assert.Equal(["c.cb1.annotated"], OfField(0));
+        Assert.Equal(["c.cb1.annotated", "c.cb1.cb0.annotated"], OfField(1));
+    }
+
+    [Fact]
     public void KeysAnyParameterOfAFunctionByPositionWhateverItsName()
     {
         var manifest = new AnnotationManifest("positions.ann", "by_position.0 ann.text\nby_position.2 ann.out\n", true);
