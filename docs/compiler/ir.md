@@ -847,6 +847,13 @@ a string or a byte array is its length followed by its bytes. A message of the C
 tables it carries are only those its kind needs: a lowered body is its function id followed by the
 tables of a `Body`. The version changes with any change of a record, and `cdc` reads only its own.
 
+The version is a `u32`. A module writes the fields of `Module` in declaration order, without the
+dictionaries a reader rebuilds, and `ErrorNames` as name and `i32` code pairs in ordinal order of
+the name. A record writes its fields in declaration order: ids, `int` and enums in 4 bytes, `bool`
+in 1, `Int128` in 16, a range as start then count. An optional value is a byte, `0` absent or `1`
+present, then the value. A body writes its tables in declaration order, a block as its statement
+ids then its optional terminator (D366).
+
 ## In-memory representation
 
 The IR is a portable project (D118), so the model is tables of structs and integer ids, never a
@@ -870,8 +877,8 @@ graph of objects. These rules are the representation; class names follow them.
   members, interface methods, parameters, attributes) are ranges `{ int Start; int Count; }` into
   per-kind side tables of the module (`Fields`, `EnumMembers`, ...), appended when the declaration
   is built and never shared.
-- **Bodies.** A `Body` owns `Locals`, `Blocks`, `Statements`, `Places`, `Projections`, `Operands`
-  and `Rvalues`. A `Block` holds a `List<StatementId>` and a terminator; a pass that inserts
+- **Bodies.** A `Body` owns `Locals`, `Blocks`, `Statements`, `Places`, `Projections`, `Operands`,
+  `Rvalues`, `Args` and `SwitchCases`. A `Block` holds a `List<StatementId>` and a terminator; a pass that inserts
   statements appends them to `Statements` and rewrites the block's list. A `Place` is a base (local,
   global, or deref of a local) and a range of `Projections`. Operand and argument lists are ranges
   of `Operands`.
