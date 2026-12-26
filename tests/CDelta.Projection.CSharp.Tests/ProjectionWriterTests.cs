@@ -177,6 +177,27 @@ public sealed class ProjectionWriterTests
     }
 
     [Fact]
+    public void AnOptionalSlotNoStructCanAnswerLeavesTheTableItsOf()
+    {
+        Fixture fixture = Fixtures.Slots with { Manifest = Fixtures.Slots.Manifest + "\nwalk_table.labels ann.optional\nwalk_table.each ann.optional" };
+        (ProjectionOutput output, _) = Generate(fixture);
+        Assert.DoesNotContain("no implementation walk_table", output.Surface);
+        Assert.Contains("public static IWalk Of<T>(ref T", output.Source);
+        Assert.DoesNotContain("cdTable->labels = ", output.Source);
+        Assert.DoesNotContain("cdTable->each = ", output.Source);
+    }
+
+    [Fact]
+    public void ARequiredSlotNoStructCanAnswerStillLeavesTheTableWithNoOf()
+    {
+        Fixture fixture = Fixtures.Slots with { Manifest = Fixtures.Slots.Manifest + "\nwalk_table.labels ann.optional" };
+        (ProjectionOutput output, _) = Generate(fixture);
+        Assert.Contains("no implementation walk_table.each: callback", output.Surface);
+        Assert.DoesNotContain("no implementation walk_table.labels", output.Surface);
+        Assert.DoesNotContain("public static IWalk Of<T>(ref T", output.Source);
+    }
+
+    [Fact]
     public void ATableBecomesAnInterfaceMarkedWithItsFormAndBridge()
     {
         (ProjectionOutput output, _) = Generate(Fixtures.Tables);

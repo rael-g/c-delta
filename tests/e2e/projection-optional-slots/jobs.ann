@@ -1,0 +1,10 @@
+job_table ann.table(self: self)
+job_table.each ann.optional
+job_table.each.user ann.context(callback: visit, index: 1, scope: call)
+job_table.names ann.optional
+job_table.names.names ann.text(depth: 1) ann.sequence(count: count)
+job_table.tags ann.optional
+job_table.tags.tags ann.text(depth: 1) ann.sequence(count: count)
+job_table.drain ann.optional
+job_table.drain.items ann.sequence(count: capacity, written: written)
+job_table.label ann.optional ann.text

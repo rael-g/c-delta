@@ -231,7 +231,7 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
         {
             foreach (SlotShape slot in table.Slots)
             {
-                if (slot.ReverseRefusal.Length > 0)
+                if (slot.ReverseRefusal.Length > 0 && !slot.LeftNull)
                 {
                     text.Append("no implementation ").Append(table.Key).Append('.').Append(slot.Field).Append(": ").Append(slot.ReverseRefusal).Append('\n');
                 }

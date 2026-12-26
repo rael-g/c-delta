@@ -54,13 +54,19 @@ internal static class DotNetRefusals
         bool Holds(FunctionShape shape) => HoldsCallback(shape) && !(callerKeeps && HeldCallbacks.OnSlot(shape));
 
         var removed = new List<Refusal>();
+        var taking = new List<Refusal>();
         foreach (SlotShape slot in slots.Where(slot => WritesText(slot.Shape) || Holds(slot.Shape)).ToList())
         {
             slots.Remove(slot);
-            removed.Add(new Refusal(owner + "." + slot.Field, WritesText(slot.Shape) ? ReasonText : ReasonContext));
+            var refusal = new Refusal(owner + "." + slot.Field, WritesText(slot.Shape) ? ReasonText : ReasonContext);
+            removed.Add(refusal);
+            if (!slot.LeftNull)
+            {
+                taking.Add(refusal);
+            }
         }
 
         analysis.Refusals.AddRange(removed);
-        return removed;
+        return taking;
     }
 }

@@ -338,7 +338,8 @@ internal sealed partial class DotNetEmitter
             lines.Add(string.Empty);
             if (table.Slots[i].Optional || !IsAnswered(table.Slots[i]))
             {
-                lines.Add(member + "public virtual " + Signature(forward) + forward.Constraint);
+                string overridable = table.Slots[i].LeftNull ? string.Empty : "virtual ";
+                lines.Add(member + "public " + overridable + Signature(forward) + forward.Constraint);
                 lines.Add(member + "{");
                 lines.AddRange(AbsentBody(table.Slots[i], forward, false).Select(line => body + line));
                 lines.Add(member + "}");
@@ -359,7 +360,7 @@ internal sealed partial class DotNetEmitter
         lines.Add(body + Indent + HandleField + ".Free();");
         lines.Add(body + "}");
         lines.Add(member + "}");
-        if (table.Slots.Exists(slot => slot.Optional))
+        if (table.Slots.Exists(slot => slot.Optional && IsAnswered(slot)))
         {
             lines.Add(string.Empty);
             lines.Add(member + "private bool CdOverrides(string name) =>");

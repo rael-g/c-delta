@@ -17,4 +17,7 @@ public sealed class SlotShape
     public required FunctionShape Shape { get; init; }
 
     public string ReverseRefusal { get; init; } = string.Empty;
+
+    /// <summary>No implementation declares the slot, and a table an implementation makes holds null in it.</summary>
+    public bool LeftNull => Optional && ReverseRefusal.Length > 0;
 }
