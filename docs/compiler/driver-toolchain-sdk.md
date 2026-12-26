@@ -304,7 +304,9 @@ include directories for a target.
 
 The first one found that supports the target is used. A user who builds for the host needs no
 toolchain beyond the platform's own; `zig cc` is the provider of cross compilation, because it
-carries the C libraries of every target in one download. Only the `zig` provider knows about Zig.
+carries the C libraries of every target in one download, but for `*-windows-msvc`, whose C
+library is the Windows SDK it does not carry. A target whose C library the toolchain found lacks is
+`CD0002`, not a compiler bug. Only the `zig` provider knows about Zig.
 
 `tcc` exists for the edit, build and run loop (D108): it compiles C an order of magnitude faster
 than the others and optimizes nothing, so it serves `Debug` builds only and `--toolchain tcc` with
