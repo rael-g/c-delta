@@ -1,0 +1,278 @@
+using CDelta.Diagnostics;
+using CDelta.Ir;
+using Std;
+using System.Collections.Generic;
+
+namespace CDelta.Core;
+
+internal struct Pointer
+{
+    public int Allocation;
+    public int Offset;
+
+    public Pointer(int allocation, int offset)
+    {
+        Allocation = allocation;
+        Offset = offset;
+    }
+
+    public readonly Pointer Moved(int by) => new(Allocation, Offset + by);
+}
+
+internal enum AllocationKind
+{
+    Frame,
+    Global,
+    Heap,
+    Constant,
+}
+
+internal struct Allocation
+{
+    public Span<byte> Data;
+    public Span<bool> Defined;
+    public AllocationKind Kind;
+    public bool Live;
+    public int Alignment;
+    public GlobalId Global;
+
+    public readonly bool IsWritable() =>
+        Kind is AllocationKind.Frame or AllocationKind.Heap;
+}
+
+internal enum Trap
+{
+    Raised,
+}
+
+internal struct Fault
+{
+    public DiagnosticCode Code;
+    public string Message;
+    public SourceSpan Span;
+    public SourceSpan? Origin;
+    public Location? Target;
+    public bool Abort;
+}
+
+internal struct Memory
+{
+    private const string OutOfBounds = "access outside the memory of an allocation";
+    private const string DeadAllocation = "access to memory that was released";
+    private const string BadPointer = "use of a pointer that points to nothing";
+
+    private IAllocator _allocator;
+    private List<Allocation> _allocations;
+    private List<Pointer> _pointers;
+    private Dictionary<long, int> _handles;
+    private List<int> _types;
+    private Dictionary<int, int> _typeHandles;
+
+    public int PointerSize;
+
+    public Memory(IAllocator allocator, int pointerSize)
+    {
+        _allocator = allocator;
+        _allocations = new List<Allocation>(allocator);
+        _pointers = new List<Pointer>(allocator);
+        _handles = new Dictionary<long, int>(allocator);
+        _types = new List<int>(allocator);
+        _typeHandles = new Dictionary<int, int>(allocator);
+        PointerSize = pointerSize;
+    }
+
+    public int Allocate(int size, AllocationKind kind) => Allocate(size, kind, 0);
+
+    public int Allocate(int size, AllocationKind kind, int alignment)
+    {
+        var value = Value.Undefined(_allocator, size);
+        return Add(value.Bytes, value.Defined, kind, alignment);
+    }
+
+    public int AllocateOver(ReadOnlySpan<byte> data, AllocationKind kind)
+    {
+        var value = Value.Zero(_allocator, data.Length);
+        Mem.Copy<byte>(data, value.Bytes);
+        return Add(value.Bytes, value.Defined, kind, 0);
+    }
+
+    private int Add(
+        Span<byte> data, Span<bool> defined, AllocationKind kind, int alignment)
+    {
+        _allocations.Add(new Allocation
+        {
+            Data = data,
+            Defined = defined,
+            Kind = kind,
+            Live = true,
+            Alignment = alignment,
+            Global = GlobalId.None,
+        });
+        return _allocations.Count() - 1;
+    }
+
+    public void Release(int id)
+    {
+        _allocations[id] = new Allocation { Global = GlobalId.None };
+    }
+
+    public Allocation Get(int id) => _allocations[id];
+
+    public void Kill(int id)
+    {
+        _allocations[id].Live = false;
+    }
+
+    public void Bind(int id, GlobalId global)
+    {
+        _allocations[id].Global = global;
+    }
+
+    public bool IsConstantAllocation(int id) =>
+        _allocations[id].Kind == AllocationKind.Constant;
+
+    public Value Handle(Pointer? pointer)
+    {
+        if (!(pointer is { } value))
+        {
+            return Value.Zero(_allocator, PointerSize);
+        }
+
+        long key = (long)value.Allocation << 32 | (long)unchecked((uint)value.Offset);
+        if (!_handles.TryGetValue(key, out int handle))
+        {
+            _pointers.Add(value);
+            handle = _pointers.Count();
+            _ = _handles.TryAdd(key, handle);
+        }
+
+        return Integer.Encode(_allocator, (UInt128)handle, PointerSize);
+    }
+
+    public Result<Pointer?, Trap> Resolve(
+        Value handle, int offset, SourceSpan span, ref Fault fault)
+    {
+        if (!handle.IsFullyDefined())
+        {
+            return Raise(
+                ref fault, DiagnosticCode.CD4007, "use of an undefined pointer", span);
+        }
+
+        int index = Integer.Decode(handle, offset, PointerSize, false).ToInt();
+        if (index == 0)
+        {
+            Pointer? nothing = null;
+            return nothing;
+        }
+
+        if (index < 0 || index > _pointers.Count())
+        {
+            return Raise(ref fault, DiagnosticCode.CD4007, BadPointer, span);
+        }
+
+        Pointer? found = _pointers[index - 1];
+        return found;
+    }
+
+    public Value TypeHandle(int type)
+    {
+        if (!_typeHandles.TryGetValue(type, out int handle))
+        {
+            _types.Add(type);
+            handle = _types.Count();
+            _ = _typeHandles.TryAdd(type, handle);
+        }
+
+        return Integer.Encode(_allocator, (UInt128)handle, PointerSize);
+    }
+
+    public Result<int, Trap> ResolveType(
+        Value handle, SourceSpan span, ref Fault fault)
+    {
+        int index = handle.IsFullyDefined()
+            ? Integer.Decode(handle, 0, PointerSize, false).ToInt()
+            : 0;
+        if (index > 0 && index <= _types.Count())
+        {
+            return _types[index - 1];
+        }
+
+        return Raise(
+            ref fault, DiagnosticCode.CD4007, "use of a value that is not a type", span);
+    }
+
+    public bool IsConstant(Pointer pointer) =>
+        _allocations[pointer.Allocation].Live
+            && _allocations[pointer.Allocation].Kind == AllocationKind.Constant;
+
+    public bool IsConstantPointer(Value handle)
+    {
+        if (handle.Size() != PointerSize || !handle.IsFullyDefined())
+        {
+            return false;
+        }
+
+        int index = Integer.Decode(handle, 0, PointerSize, false).ToInt();
+        return index > 0 && index <= _pointers.Count() && IsConstant(_pointers[index - 1]);
+    }
+
+    public Result<Value, Trap> Read(
+        Pointer pointer, int size, SourceSpan span, ref Fault fault)
+    {
+        Check(pointer, size, span, ref fault).Try();
+        Allocation allocation = _allocations[pointer.Allocation];
+        return Value.Copy(
+            _allocator,
+            allocation.Data.Slice(pointer.Offset, size),
+            allocation.Defined.Slice(pointer.Offset, size));
+    }
+
+    public Result<Void, Trap> Write(
+        Pointer pointer, Value value, SourceSpan span, ref Fault fault)
+    {
+        Check(pointer, value.Size(), span, ref fault).Try();
+        Allocation allocation = _allocations[pointer.Allocation];
+        if (allocation.Kind == AllocationKind.Constant)
+        {
+            return Raise(
+                ref fault, DiagnosticCode.CD4007, "write to constant data", span);
+        }
+
+        if (allocation.Kind == AllocationKind.Global)
+        {
+            return Raise(
+                ref fault,
+                DiagnosticCode.CD4010,
+                "comptime code cannot write a static field",
+                span);
+        }
+
+        Mem.Copy<byte>(value.Bytes, allocation.Data.Slice(pointer.Offset, value.Size()));
+        Mem.Copy<bool>(value.Defined, allocation.Defined.Slice(pointer.Offset, value.Size()));
+        return default;
+    }
+
+    private Result<Void, Trap> Check(
+        Pointer pointer, int size, SourceSpan span, ref Fault fault)
+    {
+        Allocation allocation = _allocations[pointer.Allocation];
+        if (!allocation.Live)
+        {
+            return Raise(ref fault, DiagnosticCode.CD4007, DeadAllocation, span);
+        }
+
+        if (pointer.Offset < 0 || pointer.Offset + size > allocation.Data.Length)
+        {
+            return Raise(ref fault, DiagnosticCode.CD4007, OutOfBounds, span);
+        }
+
+        return default;
+    }
+
+    private static Trap Raise(
+        ref Fault fault, DiagnosticCode code, string message, SourceSpan span)
+    {
+        fault = new Fault { Code = code, Message = message, Span = span };
+        return Trap.Raised;
+    }
+}

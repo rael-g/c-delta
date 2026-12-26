@@ -1,0 +1,57 @@
+using Std;
+
+namespace CDelta.Core;
+
+internal struct Value
+{
+    public Span<byte> Bytes;
+    public Span<bool> Defined;
+
+    public readonly int Size() => Bytes.Length;
+
+    public static Value Zero(IAllocator allocator, int size)
+    {
+        var value = Undefined(allocator, size);
+        Mem.Set<bool>(value.Defined, true);
+        return value;
+    }
+
+    public static Value Undefined(IAllocator allocator, int size)
+    {
+        Span<byte> bytes = Mem.AllocSpan<byte>(allocator, size);
+        Mem.Set<byte>(bytes, 0);
+        Span<bool> defined = Mem.AllocSpan<bool>(allocator, size);
+        Mem.Set<bool>(defined, false);
+        return new Value { Bytes = bytes, Defined = defined };
+    }
+
+    public static Value Copy(
+        IAllocator allocator, ReadOnlySpan<byte> bytes, ReadOnlySpan<bool> defined) =>
+        new()
+        {
+            Bytes = Mem.Dupe<byte>(allocator, bytes),
+            Defined = Mem.Dupe<bool>(allocator, defined),
+        };
+
+    public readonly bool IsFullyDefined()
+    {
+        foreach (bool defined in Defined)
+        {
+            if (!defined)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    public readonly Value Part(IAllocator allocator, int offset, int size) =>
+        Copy(allocator, Bytes.Slice(offset, size), Defined.Slice(offset, size));
+
+    public void Put(int offset, Value part)
+    {
+        Mem.Copy<byte>(part.Bytes, Bytes.Slice(offset, part.Size()));
+        Mem.Copy<bool>(part.Defined, Defined.Slice(offset, part.Size()));
+    }
+}

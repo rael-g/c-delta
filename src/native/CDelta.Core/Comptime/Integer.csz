@@ -1,0 +1,115 @@
+using Std;
+
+namespace CDelta.Core;
+
+internal struct Integer
+{
+    private const int ByteBits = 8;
+    private const int Bits128 = 128;
+
+    public UInt128 Bits;
+    public bool Negative;
+
+    public static Integer Signed(Int128 value) =>
+        new() { Bits = unchecked((UInt128)value), Negative = value < 0 };
+
+    public static Integer Unsigned(UInt128 value) => new() { Bits = value };
+
+    public static Integer Of(UInt128 bits, bool signed) =>
+        signed ? Signed(unchecked((Int128)bits)) : Unsigned(bits);
+
+    public readonly bool IsZero() => Bits == 0;
+
+    public readonly Int128 ToInt128() => unchecked((Int128)Bits);
+
+    public readonly int ToInt() => unchecked((int)(uint)Bits);
+
+    public readonly bool Same(Integer other) =>
+        Bits == other.Bits && Negative == other.Negative;
+
+    public readonly bool Less(Integer other) =>
+        Negative != other.Negative ? Negative : Bits < other.Bits;
+
+    public static Integer Decode(Value value, int offset, int size, bool signed)
+    {
+        UInt128 bits = 0;
+        for (int i = size - 1; i >= 0; i--)
+        {
+            bits = bits << ByteBits | (UInt128)value.Bytes[offset + i];
+        }
+
+        int unused = Bits128 - size * ByteBits;
+        if (signed && size > 0 && unused > 0)
+        {
+            bits = unchecked(
+                (UInt128)(unchecked((Int128)(bits << unused)) >> unused));
+        }
+
+        return Of(bits, signed);
+    }
+
+    public static Value Encode(IAllocator allocator, UInt128 value, int size)
+    {
+        var result = Value.Zero(allocator, size);
+        for (int i = 0; i < size && i < Bits128 / ByteBits; i++)
+        {
+            result.Bytes[i] = unchecked((byte)(value >> (i * ByteBits)));
+        }
+
+        return result;
+    }
+
+    public readonly bool Fits(int width, bool signed)
+    {
+        if (signed)
+        {
+            UInt128 limit = (UInt128)1 << (width - 1);
+            return Negative ? unchecked((UInt128)0 - Bits) <= limit : Bits < limit;
+        }
+
+        return !Negative && (width >= Bits128 || Bits < (UInt128)1 << width);
+    }
+
+    public static UInt128 Maximum(int width, bool signed)
+    {
+        if (signed)
+        {
+            return unchecked(((UInt128)1 << (width - 1)) - 1);
+        }
+
+        return width >= Bits128 ? UInt128.MaxValue : unchecked(((UInt128)1 << width) - 1);
+    }
+
+    public static UInt128 Minimum(int width, bool signed) =>
+        signed ? unchecked((UInt128)0 - ((UInt128)1 << (width - 1))) : (UInt128)0;
+
+    public static int AlignUp(int value, int alignment) =>
+        (value + alignment - 1) / alignment * alignment;
+}
+
+static class IntegerTests
+{
+    [Test]
+    static Result ASignedValueIsSignExtended()
+    {
+        var arena = Heap.Arena(Testing.Allocator());
+        Defer(() => arena.Dispose());
+        Value encoded = Integer.Encode(arena, UInt128.MaxValue, 2);
+
+        Integer signed = Integer.Decode(encoded, 0, 2, true);
+        Integer unsigned = Integer.Decode(encoded, 0, 2, false);
+
+        Assert.True(signed.Negative).Try();
+        Assert.Equal(-1, signed.ToInt()).Try();
+        return Assert.Equal(65535, unsigned.ToInt());
+    }
+
+    [Test]
+    static Result TheLimitsOfAWidthFitIt()
+    {
+        Assert.True(Integer.Signed((Int128)(-128)).Fits(8, true)).Try();
+        Assert.False(Integer.Signed((Int128)128).Fits(8, true)).Try();
+        Assert.False(Integer.Signed((Int128)(-1)).Fits(8, false)).Try();
+        return Assert.True(Integer.Unsigned((UInt128)255).Fits(8, false));
+    }
+}
