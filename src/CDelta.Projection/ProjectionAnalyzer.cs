@@ -1033,7 +1033,7 @@ public static class ProjectionAnalyzer
             ShapeReturn(sig, ref shape);
             if (shape.Params.Exists(item => item.TypedTableCallbackParams > 0))
             {
-                Refuse(ref shape, ReasonRawPointer);
+                Refuse(ref shape, ReasonTyped);
             }
 
             shape.ReturnBytes = dispatched && shape.Return == ReturnRole.Typed;
@@ -1568,8 +1568,8 @@ public static class ProjectionAnalyzer
             }
 
             bool others = shape.IsTyped || shape.Return == ReturnRole.TypedTable
-                || shape.Params.Exists(item => item.Role == ParamRole.TypedTable || item.TypedTable || (item.Held && item.TypedTableCallbackParams > 0));
-            if (generic > 1 || others)
+                || shape.Params.Exists(item => item.Role == ParamRole.TypedTable || item.TypedTable);
+            if (generic > 1 || others || shape.Params.Exists(item => item.Held && item.TypedTableCallbackParams > 0))
             {
                 Refuse(ref shape, ReasonTyped);
             }

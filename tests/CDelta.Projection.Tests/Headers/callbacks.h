@@ -34,6 +34,9 @@ typedef struct cv_listener { cv_cb_object on; cv_cb_table off; void *user; } cv_
 void cv_object(cv_cb_object fn, void *user);
 void cv_objects(cv_cb_objects fn, void *user);
 void cv_listen(cv_listener *listener);
+typedef struct cv_guest { void (*visit)(struct cv_guest *self, cv_cb_object fn, void *user); } cv_guest;
+void cv_invite(cv_guest *guest);
+void cv_once(cv_cb_object fn, void *user);
 void cv_beside_table(cv_cb_object fn, void *user, void *table);
 void cv_beside_memory(cv_cb_object fn, void *user, void *value);
 typedef void (*cv_cb_names)(void *user, const char *const *names, unsigned long count);

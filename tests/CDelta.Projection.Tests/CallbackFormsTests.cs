@@ -55,6 +55,9 @@ public sealed class CallbackFormsTests
         cv_beside_table.user ann.context(callback: fn, index: 0, scope: call)
         cv_beside_memory.value ann.typed
         cv_beside_memory.user ann.context(callback: fn, index: 0, scope: call)
+        cv_guest ann.table(self: self)
+        cv_guest.visit.user ann.context(callback: fn, index: 0, scope: call)
+        cv_once.user ann.context(callback: fn, index: 0, scope: once, last: fn)
         """,
         "prefix cv_ CV_",
         [Path.Combine(GoldenFile.RepositoryRoot(), "tests", "CDelta.Projection.Tests", "Headers")]);
@@ -136,6 +139,14 @@ public sealed class CallbackFormsTests
         ProjectionAnalysis analysis = _callbacks.Analyze(_callbacks.Import());
         Assert.Contains(new Refusal("cv_reply", "ann.text"), analysis.Refusals);
         Assert.Contains(new Refusal("cv_hand", "ann.text"), analysis.Refusals);
+    }
+
+    [Fact]
+    public void ATableChosenByTheCallerIsRefusedInACallbackOfASlotOrKeptPastTheCall()
+    {
+        ProjectionAnalysis analysis = _callbacks.Analyze(_callbacks.Import());
+        Assert.Contains(new Refusal("cv_guest.visit", "ann.typed"), analysis.Tables[analysis.TableOf("cv_guest")].Refused.Concat(analysis.Refusals));
+        Assert.Contains(new Refusal("cv_once", "ann.typed"), analysis.Refusals);
     }
 
     [Fact]
