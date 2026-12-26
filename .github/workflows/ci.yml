@@ -48,7 +48,8 @@ jobs:
 
       - name: Initialize wine
         run: |
-          WINEDEBUG=-all wineserver -p > /dev/null 2>&1
+          mkdir -p "${WINEPREFIX:-$HOME/.wine}"
+          WINEDEBUG=-all wineserver -p
           WINEDEBUG=-all wine wineboot --init > /dev/null 2>&1
 
       - name: Run CI
