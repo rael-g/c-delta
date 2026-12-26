@@ -348,6 +348,13 @@ internal sealed partial class TypeMapper(ModuleBuilder builder, Func<Location, S
         return -1;
     }
 
+    public (List<int> Members, int Count) UnionMembersWhere(INamedTypeSymbol contract, Func<INamedTypeSymbol, bool> matches, Location location)
+    {
+        UnionOf(contract, location);
+        IReadOnlyList<INamedTypeSymbol> members = ImplementersOf(contract.OriginalDefinition);
+        return ([.. Enumerable.Range(0, members.Count).Where(i => matches(members[i]))], members.Count);
+    }
+
     public static bool HasDefaultBody(IMethodSymbol method) => !method.IsStatic && !method.IsAbstract;
 
     public static bool IsContractMember(IMethodSymbol member) =>
