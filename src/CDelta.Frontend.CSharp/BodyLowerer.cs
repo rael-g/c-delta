@@ -1239,14 +1239,15 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
     }
 
     private static bool IsNullableReference(ITypeSymbol? type) =>
-        type?.TypeKind is Microsoft.CodeAnalysis.TypeKind.Delegate or Microsoft.CodeAnalysis.TypeKind.FunctionPointer;
+        type?.TypeKind is Microsoft.CodeAnalysis.TypeKind.Delegate or Microsoft.CodeAnalysis.TypeKind.FunctionPointer
+        || type?.TypeKind == Microsoft.CodeAnalysis.TypeKind.Interface && !TypeMapper.IsUnion(type);
 
     private static IOperation Unconverted(IOperation operation) =>
         operation is IConversionOperation { IsImplicit: true, OperatorMethod: null, Operand: { } inner } && IsNullableReference(inner.Type)
             ? Unconverted(inner)
             : operation;
 
-    private bool IsCallable(TypeId type) => _module.Types[type.Index].Kind is TypeKind.Closure or TypeKind.Fn;
+    private bool IsReferenceValue(TypeId type) => _module.Types[type.Index].Kind is TypeKind.Closure or TypeKind.Fn or TypeKind.Dyn;
 
     private OperandId NullTest(OperandId value, SourceSpan span) =>
         Emit(_builder.Primitive(TypeKind.Bool), _f.Intrinsic(IrTyper.DynIsNullIntrinsic, [value]), span);
@@ -3833,7 +3834,7 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
             return TestPayload(pattern, place, span);
         }
 
-        if (pattern is IConstantPatternOperation absentTest && IsNullLiteral(absentTest.Value) && IsCallable(IrTyper.OfPlace(_module, _body, place)))
+        if (pattern is IConstantPatternOperation absentTest && IsNullLiteral(absentTest.Value) && IsReferenceValue(IrTyper.OfPlace(_module, _body, place)))
         {
             return NullTest(_f.Copy(place), span);
         }
@@ -3993,7 +3994,7 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
     private OperandId TestRecursive(IRecursivePatternOperation pattern, PlaceId place, SourceSpan span)
     {
         TypeId boolean = _builder.Primitive(TypeKind.Bool);
-        OperandId result = IsCallable(IrTyper.OfPlace(_module, _body, place))
+        OperandId result = IsReferenceValue(IrTyper.OfPlace(_module, _body, place))
             ? Emit(boolean, _f.Unop(UnOp.Not, ArithMode.Default, NullTest(_f.Copy(place), span)), span)
             : _f.Const(_builder.BoolConstant(boolean, true));
         if (pattern.DeclaredSymbol is ILocalSymbol declared)
