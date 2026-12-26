@@ -1,0 +1,29 @@
+interface IValue
+{
+}
+
+[Union] interface IShape
+{
+}
+
+struct Square : IShape, IValue
+{
+}
+
+static class Program
+{
+    static int Main()
+    {
+        var square = new Square();
+        IValue first = Interface<IValue>.Of(ref square);
+        IValue second = first;
+        IShape shape = new Square();
+        IShape other = new Square();
+        bool a = first == second;
+        bool b = first != second;
+        bool c = shape == other;
+        bool d = shape != other;
+        bool e = first == null || first != default;
+        return a || b || c || d || e ? 1 : 0;
+    }
+}

@@ -40,7 +40,7 @@ public sealed class SubsetAnalyzer : DiagnosticAnalyzer
         new TypeParameterTestRule(),
         new UnionRule(),
         new DelegateRules(),
-        new DelegateEqualityRule(),
+        new EqualityRule(),
         new UnionNullRule(),
         new StringConcatenationRule(),
         new DirectiveRule(),
