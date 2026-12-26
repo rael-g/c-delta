@@ -1075,7 +1075,7 @@ public static class ProjectionAnalyzer
                 bool visible = item.Role switch
                 {
                     ParamRole.Receiver or ParamRole.Count or ParamRole.ReturnCount or ParamRole.Written or ParamRole.Context or ParamRole.TableContext or ParamRole.Object or ParamRole.Dropped => false,
-                    ParamRole.Out => !folded || item.TypedOut,
+                    ParamRole.Out => !folded || item.PointerOut,
                     _ => true,
                 };
                 if (!visible)
@@ -1918,7 +1918,8 @@ public static class ProjectionAnalyzer
             shape.Optional = set.Has("ann.optional");
             shape.Table = CallbackTable(pointee);
             shape.Owner = HandedHandle(pointee, set);
-            return shape.Table >= 0 || shape.Owner >= 0 || (ElementRefusal(pointee, false) is null && module.Types[pointee.Index].Kind != TypeKind.Array);
+            shape.Pointer = shape.Table < 0 && shape.Owner < 0 && IsBorrowedStruct(set, pointee);
+            return shape.Table >= 0 || shape.Owner >= 0 || shape.Pointer || (ElementRefusal(pointee, false) is null && module.Types[pointee.Index].Kind != TypeKind.Array);
         }
 
         private int CallbackCount(AnnotationSet set, TypeNode node, int[] parameters, int context, int sequence)
@@ -2111,6 +2112,12 @@ public static class ProjectionAnalyzer
                     return null;
                 }
 
+                if (IsBorrowedStruct(set, new TypeId(type.A)))
+                {
+                    item.StructOut = true;
+                    return null;
+                }
+
                 return ElementRefusal(new TypeId(type.A), false);
             }
 
@@ -2199,6 +2206,9 @@ public static class ProjectionAnalyzer
             int handle = analysis.HandleOf(pointer);
             return handle >= 0 || !set.Has("ann.borrowed") ? handle : analysis.LentOf(pointer);
         }
+
+        private bool IsBorrowedStruct(AnnotationSet set, TypeId pointee) =>
+            set.Has("ann.borrowed") && module.Types[pointee.Index].Kind == TypeKind.Ptr && IsViewedStruct(pointee, set);
 
         private bool IsOutputText(AnnotationSet set, TypeId pointee) =>
             set.Has("ann.text") && (set.Integer("ann.text", "depth") ?? 0) == 0

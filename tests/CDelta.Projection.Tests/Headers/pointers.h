@@ -47,3 +47,5 @@ struct pt_store {
     void (*drop)(pt_store* self, pt_item* item);
 };
 pt_store* pt_store_open(void);
+void pt_lend(struct pt_vec** out);
+void pt_keep(struct pt_vec** out);

@@ -35,9 +35,12 @@ public struct ParamShape
     public bool TypedTable;
     public bool Text;
     public bool TypedOut;
+    public bool StructOut;
     public bool Bytes;
     public bool Held;
     public bool Once;
     public string? KeptRelease;
     public int KeptKey;
+
+    public readonly bool PointerOut => TypedOut || StructOut;
 }

@@ -654,3 +654,202 @@ int32_t fm_binder_drive(fm_binder *binder)
     fm_note *const notes[2] = {&the_note, &the_note};
     return binder->bind(binder, notes, 2);
 }
+
+int32_t fm_names_length(const char **names, int32_t count)
+{
+    int32_t length = 0;
+    for (int32_t i = 0; i < count; i++) {
+        length += (int32_t)strlen(names[i]);
+    }
+
+    return length;
+}
+
+int32_t fm_roster_length(const fm_roster *roster) { return fm_names_length(roster->names, roster->count); }
+
+int32_t fm_stepper_drive(fm_stepper *stepper)
+{
+    return stepper->step(stepper, 0) * 100 + stepper->step(stepper, 1) * 10 + stepper->step(stepper, 2);
+}
+
+static fm_vec vecs[2] = {{1, 2}, {3, 4}};
+
+fm_status fm_vec_find(int32_t key, fm_vec **out_found)
+{
+    if (key < 0 || key > 1) {
+        *out_found = NULL;
+        return FM_BAD;
+    }
+
+    *out_found = &vecs[key];
+    return FM_OK;
+}
+
+fm_status fm_vec_seek(int32_t key, const fm_vec **out_found)
+{
+    if (key < 0) {
+        *out_found = &vecs[0];
+        return FM_BAD;
+    }
+
+    *out_found = key > 1 ? NULL : &vecs[key];
+    return FM_OK;
+}
+
+void fm_vec_first(fm_vec **out_found) { *out_found = &vecs[0]; }
+
+fm_status fm_vec_lost(fm_vec **out_found)
+{
+    *out_found = NULL;
+    return FM_OK;
+}
+
+int32_t fm_vec_total(void) { return vecs[0].x + vecs[0].y + vecs[1].x + vecs[1].y; }
+
+int32_t fm_vec_lose_requested(void) { return getenv("FM_LOSE") != NULL; }
+
+static fm_status finder_find(fm_finder *self, int32_t key, fm_vec **found)
+{
+    (void)self;
+    return fm_vec_find(key, found);
+}
+
+static fm_status finder_maybe(fm_finder *self, int32_t key, const fm_vec **found)
+{
+    (void)self;
+    const fm_vec *ignored = NULL;
+    return fm_vec_seek(key, found == NULL ? &ignored : found);
+}
+
+fm_finder *fm_finder_new(void)
+{
+    static fm_finder finder = {finder_find, finder_maybe};
+    return &finder;
+}
+
+int32_t fm_finder_drive(fm_finder *finder)
+{
+    fm_vec *found = NULL;
+    if (finder->find(finder, 1, &found) != FM_OK || found != &vecs[1]) {
+        return 1;
+    }
+
+    found = &vecs[0];
+    if (finder->find(finder, -1, &found) == FM_OK || found != NULL) {
+        return 2;
+    }
+
+    const fm_vec *seen = &vecs[0];
+    if (finder->maybe(finder, 5, &seen) != FM_OK || seen != NULL) {
+        return 3;
+    }
+
+    if (finder->maybe(finder, 1, &seen) != FM_OK || seen != &vecs[1]) {
+        return 4;
+    }
+
+    return finder->maybe(finder, 1, NULL) == FM_OK ? 0 : 5;
+}
+
+int32_t fm_vec_locate(fm_cb_locate fn, void *user)
+{
+    fm_vec *found = &vecs[0];
+    if (fn(user, &found) == FM_OK) {
+        return found == NULL ? -1 : found->x;
+    }
+
+    return found == NULL ? 0 : -2;
+}
+
+fm_status fm_vec_both(fm_vec **out_first, const fm_vec **out_second)
+{
+    *out_first = &vecs[0];
+    *out_second = &vecs[1];
+    return FM_OK;
+}
+
+int32_t fm_vec_count(fm_vec **out_found)
+{
+    *out_found = &vecs[1];
+    return 2;
+}
+
+fm_probe fm_vec_probe(int32_t key, fm_vec **out_found)
+{
+    *out_found = key == 0 ? &vecs[0] : NULL;
+    return key == 0 ? FM_PROBE_HIT : key == 1 ? FM_PROBE_MISS : FM_PROBE_BAD;
+}
+
+static fm_status pool_both(fm_pool *self, fm_vec **first, const fm_vec **second)
+{
+    (void)self;
+    return fm_vec_both(first, second);
+}
+
+static int32_t pool_count(fm_pool *self, fm_vec **found)
+{
+    (void)self;
+    return fm_vec_count(found);
+}
+
+static fm_probe pool_probe(fm_pool *self, int32_t key, fm_vec **found)
+{
+    (void)self;
+    return fm_vec_probe(key, found);
+}
+
+fm_pool *fm_pool_new(void)
+{
+    static fm_pool pool = {pool_both, pool_count, pool_probe};
+    return &pool;
+}
+
+int32_t fm_pool_drive(fm_pool *pool)
+{
+    fm_vec *first = NULL;
+    const fm_vec *second = NULL;
+    if (pool->both(pool, &first, &second) != FM_OK || first != &vecs[0] || second != &vecs[1]) {
+        return 1;
+    }
+
+    fm_vec *found = NULL;
+    if (pool->count(pool, &found) != 2 || found != &vecs[1]) {
+        return 2;
+    }
+
+    if (pool->probe(pool, 0, &found) != FM_PROBE_HIT || found != &vecs[0]) {
+        return 3;
+    }
+
+    if (pool->probe(pool, 1, &found) != FM_PROBE_MISS || found != NULL) {
+        return 4;
+    }
+
+    found = &vecs[0];
+    return pool->probe(pool, 2, &found) == FM_PROBE_BAD && found == NULL ? 0 : 5;
+}
+
+int32_t fm_vec_gather(fm_cb_gather fn, void *user)
+{
+    fm_vec *first = &vecs[1];
+    const fm_vec *second = &vecs[1];
+    if (fn(user, &first, &second) == FM_OK) {
+        return first->x * 10 + (second == NULL ? 0 : second->x);
+    }
+
+    return first == NULL && second == NULL ? 0 : -1;
+}
+
+int32_t fm_vec_tally(fm_cb_tally fn, void *user)
+{
+    fm_vec *found = NULL;
+    int32_t count = fn(user, &found);
+    return found == NULL ? -1 : count * 10 + found->x;
+}
+
+int32_t fm_vec_scout(fm_cb_scout fn, void *user)
+{
+    fm_vec *found = &vecs[1];
+    fm_probe probe = fn(user, &found);
+    return (int32_t)probe * 10 + (found == NULL ? 0 : found->x);
+}

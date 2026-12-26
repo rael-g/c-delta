@@ -120,3 +120,32 @@ fm_note_make.out ann.out
 fm_notes_sum.notes ann.sequence(count: note_count) ann.borrowed(scope: call)
 fm_binder ann.table(self: self)
 fm_binder.bind.notes ann.sequence(count: note_count) ann.borrowed(scope: call)
+fm_names_length.names ann.text(depth: 1) ann.sequence(count: count)
+fm_roster.names ann.text(depth: 1) ann.sequence(count: count)
+fm_probe ann.status(type: fm_probe, success: FM_PROBE_HIT, success: FM_PROBE_MISS)
+fm_stepper ann.table(self: self)
+fm_vec_find.out_found ann.out ann.borrowed(scope: static)
+fm_vec_seek.out_found ann.out ann.borrowed(scope: static) ann.optional
+fm_vec_first.out_found ann.out ann.borrowed(scope: static)
+fm_vec_lost.out_found ann.out ann.borrowed(scope: static)
+fm_finder ann.table(self: self)
+fm_finder.find.found ann.out ann.borrowed(scope: owner, param: self)
+fm_finder.maybe.found ann.out ann.borrowed(scope: owner, param: self) ann.optional
+fm_cb_locate.1 ann.out ann.borrowed(scope: static)
+fm_vec_locate.user ann.context(callback: fn, index: 0, scope: call)
+fm_vec_both.out_first ann.out ann.borrowed(scope: static)
+fm_vec_both.out_second ann.out ann.borrowed(scope: static) ann.optional
+fm_vec_count.out_found ann.out ann.borrowed(scope: static)
+fm_vec_probe.out_found ann.out ann.borrowed(scope: static) ann.optional
+fm_pool ann.table(self: self)
+fm_pool.both.first ann.out ann.borrowed(scope: owner, param: self)
+fm_pool.both.second ann.out ann.borrowed(scope: owner, param: self) ann.optional
+fm_pool.count.found ann.out ann.borrowed(scope: owner, param: self)
+fm_pool.probe.found ann.out ann.borrowed(scope: owner, param: self) ann.optional
+fm_cb_gather.1 ann.out ann.borrowed(scope: static)
+fm_cb_gather.2 ann.out ann.borrowed(scope: static) ann.optional
+fm_cb_tally.1 ann.out ann.borrowed(scope: static)
+fm_cb_scout.1 ann.out ann.borrowed(scope: static) ann.optional
+fm_vec_gather.user ann.context(callback: fn, index: 0, scope: call)
+fm_vec_tally.user ann.context(callback: fn, index: 0, scope: call)
+fm_vec_scout.user ann.context(callback: fn, index: 0, scope: call)

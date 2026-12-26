@@ -65,6 +65,18 @@ public sealed class PointerFormsTests
     }
 
     [Fact]
+    public void AnOutputStructPointerIsProjectedOnlyWhenItSaysWhoseMemoryItIs()
+    {
+        ProjectionAnalysis analysis = Analyze();
+        ParamShape lent = Shape(analysis, "pt_lend").Params[0];
+        Assert.Equal(ParamRole.Out, lent.Role);
+        Assert.DoesNotContain(analysis.Refusals, refusal => refusal.Key == "pt_lend");
+        Assert.True(lent.PointerOut);
+        Assert.False(Shape(analysis, "pt_lend").IsTyped);
+        Assert.Contains(new Refusal("pt_keep", ProjectionAnalyzer.ReasonRawPointer), analysis.Refusals);
+    }
+
+    [Fact]
     public void ASequenceOfTablesIsASpanOfInterfaceValues()
     {
         ProjectionAnalysis analysis = Analyze();

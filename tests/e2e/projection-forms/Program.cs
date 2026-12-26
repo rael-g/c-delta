@@ -149,6 +149,32 @@ sealed unsafe class MyRing : RingBase
     public override Key Peek() => new() { Handle = Held };
 }
 
+sealed class MyStepper : StepperBase
+{
+    public override Probe Step(int key) => key switch
+    {
+        0 => Forms.Probe.Hit,
+        1 => Forms.Probe.Miss,
+        _ => throw new ProbeException(ProbeError.Bad),
+    };
+}
+
+sealed unsafe class MyPool : PoolBase
+{
+    public override void Both(out Vec* first, out Vec* second) => Api.VecBoth(out first, out second);
+
+    public override int Count(out Vec* found) => Api.VecCount(out found);
+
+    public override Probe Probe(int key, out Vec* found) => Api.VecProbe(key, out found);
+}
+
+sealed unsafe class MyFinder : FinderBase
+{
+    public override void Find(int key, out Vec* found) => Api.VecFind(key, out found);
+
+    public override void Maybe(int key, out Vec* found) => Api.VecSeek(key, out found);
+}
+
 sealed class MyKeys : KeysetBase
 {
     public override int Sum(ReadOnlySpan<Key> keys) => keys.Length * 100 + keys[0].KeyId() * 10 + keys[1].KeyId();
@@ -209,6 +235,11 @@ static unsafe class Program
         if (failed == 0)
         {
             failed = ConstStructs();
+        }
+
+        if (failed == 0)
+        {
+            failed = Handed();
         }
 
         if (failed == 0)
@@ -773,6 +804,152 @@ static unsafe class Program
         return Api.RingDrive(mine) == 55 ? 0 : 74;
     }
 
+    static int Handed()
+    {
+        Api.VecFind(1, out Vec* found);
+        if (found->X != 3)
+        {
+            return 100;
+        }
+
+        found->X = 30;
+        if (Api.VecTotal() != 37)
+        {
+            return 101;
+        }
+
+        found->X = 3;
+        Vec* kept = found;
+        try
+        {
+            Api.VecFind(7, out kept);
+            return 102;
+        }
+        catch (StatusException)
+        {
+        }
+
+        if (kept != null)
+        {
+            return 102;
+        }
+
+        Api.VecSeek(9, out Vec* none);
+        Api.VecSeek(1, out Vec* seen);
+        if (none != null || seen->Y != 4)
+        {
+            return 103;
+        }
+
+        try
+        {
+            Api.VecLost(out _);
+            return 104;
+        }
+        catch (InvalidOperationException)
+        {
+        }
+
+        Api.VecFirst(out Vec* first);
+        if (first->Y != 2)
+        {
+            return 105;
+        }
+
+        IFinder finder = Api.FinderNew();
+        finder.Find(1, out Vec* called);
+        finder.Maybe(5, out Vec* absent);
+        if (called->X != 3 || absent != null)
+        {
+            return 106;
+        }
+
+        using var mine = new MyFinder();
+        if (Api.FinderDrive(mine) != 0)
+        {
+            return 107;
+        }
+
+        int located = Api.VecLocate((out Vec* slot) =>
+        {
+            Api.VecFirst(out slot);
+            return Status.Ok;
+        });
+        int refused = Api.VecLocate((out Vec* slot) =>
+        {
+            Api.VecFirst(out slot);
+            return Status.Bad;
+        });
+        return located == 1 && refused == 0 ? Placed() : 108;
+    }
+
+    static int Placed()
+    {
+        Api.VecBoth(out Vec* left, out Vec* right);
+        if (left->X != 1 || right->X != 3)
+        {
+            return 110;
+        }
+
+        if (Api.VecCount(out Vec* counted) != 2 || counted->X != 3)
+        {
+            return 111;
+        }
+
+        if (Api.VecProbe(0, out Vec* probed) != Probe.Hit || probed->X != 1)
+        {
+            return 112;
+        }
+
+        if (Api.VecProbe(1, out probed) != Probe.Miss || probed != null)
+        {
+            return 113;
+        }
+
+        try
+        {
+            Api.VecProbe(2, out probed);
+            return 113;
+        }
+        catch (ProbeException)
+        {
+        }
+
+        IPool pool = Api.PoolNew();
+        pool.Both(out left, out right);
+        pool.Probe(0, out probed);
+        if (right->X != 3 || pool.Count(out counted) != 2 || counted->X != 3 || probed->X != 1)
+        {
+            return 114;
+        }
+
+        using var mine = new MyPool();
+        if (Api.PoolDrive(mine) != 0)
+        {
+            return 115;
+        }
+
+        int gathered = Api.VecGather((out Vec* first, out Vec* second) =>
+        {
+            Api.VecFirst(out first);
+            Api.VecFirst(out second);
+            return Status.Ok;
+        });
+        int failed = Api.VecGather((out Vec* first, out Vec* second) =>
+        {
+            Api.VecFirst(out first);
+            Api.VecFirst(out second);
+            return Status.Bad;
+        });
+        int tallied = Api.VecTally((out Vec* found) => Api.VecCount(out found));
+        int scouted = Api.VecScout((out Vec* found) =>
+        {
+            Api.VecFirst(out found);
+            return Probe.Miss;
+        });
+        return gathered == 11 && failed == 0 && tallied == 23 && scouted == 11 ? 0 : 116;
+    }
+
     static int Sequences()
     {
         Span<Key> keys = stackalloc Key[2];
@@ -813,7 +990,13 @@ static unsafe class Program
     static int ConstStructs()
     {
         using var lens = new MyLens();
-        return Api.LensDrive(lens) == 34 ? 0 : 90;
+        if (Api.LensDrive(lens) != 34)
+        {
+            return 90;
+        }
+
+        using var stepper = new MyStepper();
+        return Api.StepperDrive(stepper) == 12 ? 0 : 91;
     }
 }
 

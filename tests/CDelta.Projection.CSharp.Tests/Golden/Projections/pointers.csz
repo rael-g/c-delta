@@ -37,6 +37,18 @@ namespace Pointers
             return ref Unsafe.AsRef<Vec>((void*)raw);
         }
 
+        public static void Lend(out Vec* @out)
+        {
+            void* @outRaw = default;
+
+            Imports.C.pt_lend((Imports.C.pt_vec**)&@outRaw);
+            @out = (Vec*)@outRaw;
+            if (@out == null)
+            {
+                throw Intrinsics.Panic("pt_lend gave null through out"u8);
+            }
+        }
+
         public static ReadOnlySpan<int> List()
         {
             uint countRaw = default;

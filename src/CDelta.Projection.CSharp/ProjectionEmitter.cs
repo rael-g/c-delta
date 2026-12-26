@@ -730,7 +730,7 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
             }
         }
 
-        if (oneSuccess && outCount == 1 && shape.EnumerateCount < 0 && !shape.Params[outIndex].TypedOut)
+        if (oneSuccess && outCount == 1 && shape.EnumerateCount < 0 && !shape.Params[outIndex].PointerOut)
         {
             foldedOut = outIndex;
         }
@@ -1207,6 +1207,11 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
         }
 
         TypeId pointee = PointeeOf(type);
+        if (role.Pointer)
+        {
+            return Mapped(PointeeOf(pointee)) + "*";
+        }
+
         return IsMappedValue(pointee) ? Mapped(pointee) : Projected(pointee);
     }
 
@@ -1217,7 +1222,9 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
             ? "(" + Raw(pointee) + ")" + Analysis.Tables[role.Table].BridgeName + ".RawSelf(" + local + ")"
             : role.Owner >= 0
                 ? local + "." + HandleName
-                : VisibleToRaw(pointee, local);
+                : role.Pointer
+                    ? "(" + Raw(pointee) + ")" + local
+                    : VisibleToRaw(pointee, local);
         string store = "*" + argument + " = " + value + ";";
         return role.Optional ? WrittenWhenPresent(argument, store) : [store];
     }
@@ -1615,6 +1622,10 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
 
     protected string ChosenType(ParamShape item) => item.Bytes ? "byte" : TypeParameter;
 
+    protected string StructOutType(ParamShape item) => Mapped(PointeeOf(PointeeOf(item.Type))) + "*";
+
+    protected virtual string NullPanic(string message) => "throw Intrinsics.Panic(\"" + message + "\"u8);";
+
     protected string OutType(ParamShape item)
     {
         if (item.TypedTable)
@@ -1625,6 +1636,11 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
         if (item.TypedOut)
         {
             return ChosenType(item) + "*";
+        }
+
+        if (item.StructOut)
+        {
+            return StructOutType(item);
         }
 
         if (item.Table >= 0)
@@ -1658,6 +1674,11 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
             return "(" + ChosenType(item) + "*)" + local + "Raw";
         }
 
+        if (item.StructOut)
+        {
+            return "(" + StructOutType(item) + ")" + local + "Raw";
+        }
+
         if (item.Table >= 0)
         {
             return Analysis.Tables[item.Table].BridgeName + ".FromRaw(" + local + "Raw)";
@@ -1681,10 +1702,10 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
 
     protected void OutParam(FunctionShape shape, ParamShape item, string local, bool folded, List<string> visible, List<string> pre, List<string> args, List<string> fixes, List<string> onSuccess, List<string> onFailure)
     {
-        string rawType = item.TypedTable || item.TypedOut ? "void*" : item.Owner >= 0 ? RawOwnerPointer(item.Owner) : Mapped(PointeeOf(item.Type));
+        string rawType = item.TypedTable || item.PointerOut ? "void*" : item.Owner >= 0 ? RawOwnerPointer(item.Owner) : Mapped(PointeeOf(item.Type));
         string emptied = EmptiedResult(item);
         pre.Add(rawType + " " + local + "Raw = default;");
-        args.Add(item.TypedTable ? "(" + Raw(item.Type) + ")&" + local + "Raw" : item.Owner >= 0 || item.TypedOut ? "&" + local + "Raw" : IsProjectedStruct(PointeeOf(item.Type)) ? StructAddress(item.Type, local + "Raw", local, fixes) : ToRaw(item.Type, "&" + local + "Raw"));
+        args.Add(item.TypedTable || item.StructOut ? "(" + Raw(item.Type) + ")&" + local + "Raw" : item.Owner >= 0 || item.TypedOut ? "&" + local + "Raw" : IsProjectedStruct(PointeeOf(item.Type)) ? StructAddress(item.Type, local + "Raw", local, fixes) : ToRaw(item.Type, "&" + local + "Raw"));
         if (folded)
         {
             if (item.Always && item.Owner >= 0 && !Analysis.Owners[item.Owner].IsHandle)
@@ -1696,7 +1717,17 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
         }
 
         visible.Add("out " + OutType(item) + " " + local);
-        if (item.Always || shape.Return != ReturnRole.Status)
+        if (item.StructOut)
+        {
+            onSuccess.Add(local + " = " + OutValue(shape, item) + ";");
+            if (!item.Optional)
+            {
+                onSuccess.AddRange(["if (" + local + " == null)", "{", Indent + NullPanic(shape.Key + " gave null through " + item.Name), "}"]);
+            }
+
+            onFailure.Add(local + " = " + emptied + ";");
+        }
+        else if (item.Always || shape.Return != ReturnRole.Status)
         {
             onSuccess.Add(local + " = " + OutValue(shape, item) + ";");
             onFailure.Add(local + " = " + OutValue(shape, item) + ";");

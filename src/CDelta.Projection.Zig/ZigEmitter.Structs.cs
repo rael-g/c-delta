@@ -172,7 +172,7 @@ internal sealed partial class ZigEmitter
             "pub fn " + WithPrefix + Capitalize(method) + "(" + SelfName + ": " + name + ", " + value + ": " + slice + ") " + name,
             [
                 "var " + LocalPrefix + "copy = " + SelfName + ";",
-                LocalPrefix + "copy." + stored + " = @ptrCast(" + value + ".ptr);",
+                LocalPrefix + "copy." + stored + " = @ptrCast(" + Mutable(value + ".ptr", field.ConstPointee, field.Type) + ");",
                 LocalPrefix + "copy." + count + " = @intCast(" + value + ".len);",
                 "return " + LocalPrefix + "copy;",
             ]);

@@ -74,7 +74,7 @@ public sealed class ZigRawLayer
     }
 
     public bool IsConstPointer(TypeNode pointer) =>
-        pointer.Flags.HasFlag(TypeFlags.Const) || _module.Types[pointer.A].Flags.HasFlag(TypeFlags.Const);
+        pointer.Flags.HasFlag(TypeFlags.Const) || _module.Types[pointer.A] is { Kind: not TypeKind.Ptr } pointee && pointee.Flags.HasFlag(TypeFlags.Const);
 
     private string SpellPointer(TypeNode pointer, string prefix)
     {
