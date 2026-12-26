@@ -588,7 +588,7 @@ static unsafe class Program
     static WeakReference Refused(IKeeper keeper)
     {
         int[] total = new int[1];
-        KeeperKeepFn listener = bytes => total[0] += bytes[0];
+        CbSeq listener = bytes => total[0] += bytes[0];
         try
         {
             keeper.Keep(listener, 0, out _);
@@ -605,7 +605,7 @@ static unsafe class Program
     static (WeakReference, KeptCallback, int[]) Accepted(IKeeper keeper)
     {
         int[] total = new int[1];
-        KeeperKeepFn listener = bytes => total[0] += bytes[0];
+        CbSeq listener = bytes => total[0] += bytes[0];
         keeper.Keep(listener, 1, out KeptCallback kept);
         return (new WeakReference(listener), kept, total);
     }

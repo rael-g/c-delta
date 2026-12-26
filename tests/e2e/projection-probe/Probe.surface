@@ -173,14 +173,8 @@ interface INode
   Update(ref NodeCtx ctx, int dt) -> int
   Finish() -> void
 interface IPool
-  Submit(int job, IPoolSubmitDone done) -> Result<Void, StatusError>
-  ForEach(int count, IPoolForEachBody body, IPoolForEachDone done) -> void
-interface IPoolForEachBody
-  Invoke(int arg0) -> void
-interface IPoolForEachDone
-  Invoke(JobState arg0) -> void
-interface IPoolSubmitDone
-  Invoke(JobState arg0) -> void
+  Submit(int job, IDone done) -> Result<Void, StatusError>
+  ForEach(int count, IBody body, IDone done) -> void
 interface IShape
   Area() -> int
   Resize(int factor) -> Result<int, StatusError>
@@ -198,7 +192,7 @@ interface IStall
   First() -> ref Vec
   Lend(out byte* data) -> void
 interface ITeller
-  Tell(TellerTellLog log) -> void
+  Tell(Log log) -> void
   Hear(TellerHearListen listen) -> void
 interface ITinter
   Tint(ReadOnlySpan<Color> colors) -> int
@@ -271,8 +265,6 @@ struct Stream
 struct T
   Value -> int
 delegate TellerHearListen
-  Invoke(string arg0) -> void
-delegate TellerTellLog
   Invoke(string arg0) -> void
 struct Ticket
   Dispose() -> void

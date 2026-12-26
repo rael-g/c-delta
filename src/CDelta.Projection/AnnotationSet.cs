@@ -18,7 +18,8 @@ public readonly struct AnnotationSet(Module module, IdRange range, int callback 
         if (callback != NoCallback)
         {
             string outer = slot == NoCallback ? string.Empty : CallbackMark + slot.ToString(System.Globalization.CultureInfo.InvariantCulture) + ".";
-            name = Prefix + outer + CallbackMark + callback.ToString(System.Globalization.CultureInfo.InvariantCulture) + "." + name[Prefix.Length..];
+            int space = name.IndexOf('.', StringComparison.Ordinal) + 1;
+            name = name[..space] + outer + CallbackMark + callback.ToString(System.Globalization.CultureInfo.InvariantCulture) + "." + name[space..];
         }
 
         for (int i = 0; i < range.Count; i++)

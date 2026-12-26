@@ -61,22 +61,22 @@ enum AssemblyFailure
   Cycle = 6
   Duplicate = 8
   SharedSection = 9
-delegate AssemblyResolveReport
+delegate AssemblyReportFn
   Invoke(AssemblyFailure arg1, string? arg2, string? arg3, string arg4) -> void
 interface IAssembly
-  RouteLog(IAssemblyRouteLogLog log) -> Result<Void, ResultError>
+  RouteLog(ILogCallback log) -> Result<Void, ResultError>
   AddInstance(CString name, CString part, CString? section) -> Result<Void, ResultError>
   Bind(CString instance, CString slot, CString target) -> Result<Void, ResultError>
   Order(CString instance, CString slot, CString first, CString then) -> Result<Void, ResultError>
   SetDefault(CString contract, CString instance) -> Result<Void, ResultError>
-  Resolve(AssemblyResolveReport report) -> Result<Void, ResultError>
+  Resolve(AssemblyReportFn report) -> Result<Void, ResultError>
   Advance() -> Result<Void, ResultError>
-interface IAssemblyRouteLogLog
-  Invoke(LogLevel arg1, string arg2, string arg3) -> void
 interface ICompletion
   Poll(out Result outResult) -> bool
   Wait() -> Result<Void, ResultError>
   Release() -> void
+interface ILogCallback
+  Invoke(LogLevel arg1, string arg2, string arg3) -> void
 enum LogLevel
   Trace = 0
   Debug = 1

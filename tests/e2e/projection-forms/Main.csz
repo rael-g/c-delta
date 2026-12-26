@@ -16,7 +16,7 @@ struct Job : ICbSeq, ICbFloats
     public void Invoke(Span<float> samples) => Done += (int)samples[1];
 }
 
-struct Listener : ICbSeq, IHostLaterFn
+struct Listener : ICbSeq
 {
     public int Total;
 
@@ -56,7 +56,7 @@ struct Watcher : ICbOut
     }
 }
 
-struct Seer : IHostListenFn
+struct Seer : ICbTable
 {
     public int Seen;
 
@@ -260,7 +260,7 @@ unsafe struct MyQueue : IQueue
     public int Submit(ReadOnlySpan<CmdRef> cmds) => cmds.Length * 100 + (cmds[1].Handle == Held.Handle ? 1 : 0);
 }
 
-struct Ear : IKeeperKeepFn, IKeeperMaybeFn
+struct Ear : ICbSeq
 {
     public int Total;
 
@@ -692,14 +692,14 @@ static unsafe class Program
     {
         IKeeper keeper = Api.KeeperNew();
         Ear ear = default;
-        IKeeperKeepFn listener = Interface<IKeeperKeepFn>.Of(ref ear);
+        ICbSeq listener = Interface<ICbSeq>.Of(ref ear);
         if (!keeper.Keep(listener, 0).IsError || keeper.Keep(listener, 1).IsError)
         {
             return 121;
         }
 
         keeper.Fire();
-        keeper.Maybe(Interface<IKeeperMaybeFn>.Of(ref ear));
+        keeper.Maybe(Interface<ICbSeq>.Of(ref ear));
         PassDesc pass = default;
         Recorder recorder = default;
         PassDesc recorded = pass.WithUser(Interface<IPassDesc>.Of(ref recorder));
@@ -928,14 +928,14 @@ static unsafe class Program
         }
 
         Listener later = default;
-        host.Later(Interface<IHostLaterFn>.Of(ref later));
+        host.Later(Interface<ICbSeq>.Of(ref later));
         if (later.Total != 'd' + 'e')
         {
             return 32;
         }
 
         Seer seer = default;
-        host.Listen(Interface<IHostListenFn>.Of(ref seer));
+        host.Listen(Interface<ICbTable>.Of(ref seer));
         host.Fire();
         return seer.Seen == 75 ? 0 : 33;
     }

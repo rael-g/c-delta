@@ -220,6 +220,29 @@ public sealed class ProjectionWriterTests
     }
 
     [Fact]
+    public void TheDelegateOfACallbackInAStructFieldIsNamedAfterItsTypedef()
+    {
+        var fixture = new Fixture(
+            "slot_typedefs",
+            "Slots",
+            ["slot_typedefs.h"],
+            [],
+            """
+            slots_desc.user ann.context(callback: walk, callback: each, index: 0, scope: owner)
+            slots_desc.walk.data ann.context(callback: visit, index: 1, scope: call)
+            slots_desc.each.data ann.context(callback: visit, index: 1, scope: call)
+            slots_pump.drain.data ann.context(callback: visit, index: 1, scope: call)
+            slots_table ann.table(self: self)
+            slots_table.tick.data ann.context(callback: visit, index: 1, scope: call)
+            """,
+            "prefix slots_",
+            [Path.Combine(GoldenFile.RepositoryRoot(), "tests", "CDelta.Projection.Tests", "Headers")]);
+        (ProjectionOutput output, _) = Generate(fixture);
+        string[] delegates = [.. output.Source.Split('\n').Where(line => line.Contains(" delegate int ", StringComparison.Ordinal)).Select(line => line.Trim())];
+        Assert.Equal(["public unsafe delegate int DescEachVisit(int arg0);", "public unsafe delegate int DrainVisitor(int arg0);", "public unsafe delegate int TickVisitor(int arg0);", "public unsafe delegate int WalkVisitor(int arg0);"], delegates.Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
     public void ATableBecomesAnInterfaceMarkedWithItsFormAndBridge()
     {
         (ProjectionOutput output, _) = Generate(Fixtures.Tables);
