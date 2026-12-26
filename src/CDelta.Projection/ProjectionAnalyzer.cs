@@ -1571,7 +1571,7 @@ public static class ProjectionAnalyzer
                 || shape.Params.Exists(item => item.Role == ParamRole.TypedTable || item.TypedTable || (item.Held && item.TypedTableCallbackParams > 0));
             if (generic > 1 || others)
             {
-                Refuse(ref shape, ReasonRawPointer);
+                Refuse(ref shape, ReasonTyped);
             }
         }
 

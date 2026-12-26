@@ -51,6 +51,10 @@ public sealed class CallbackFormsTests
         cv_cb_hand.1 ann.out ann.owned(release: cv_res_free) ann.text
         cv_reply.user ann.context(callback: fn, index: 0, scope: call)
         cv_hand.user ann.context(callback: fn, index: 0, scope: call)
+        cv_beside_table.table ann.typed(table)
+        cv_beside_table.user ann.context(callback: fn, index: 0, scope: call)
+        cv_beside_memory.value ann.typed
+        cv_beside_memory.user ann.context(callback: fn, index: 0, scope: call)
         """,
         "prefix cv_ CV_",
         [Path.Combine(GoldenFile.RepositoryRoot(), "tests", "CDelta.Projection.Tests", "Headers")]);
@@ -103,7 +107,10 @@ public sealed class CallbackFormsTests
         ProjectionAnalysis analysis = _callbacks.Analyze(_callbacks.Import());
         Assert.Equal(CallbackParamRole.TypedTable, Parameters(analysis, "cv_object")[1].Role);
         Assert.True(analysis.Functions.Single(function => function.Key == "cv_object").IsTypedTable);
-        Assert.Contains(new Refusal("cv_objects", "raw pointer"), analysis.Refusals);
+        foreach (string key in new[] { "cv_objects", "cv_beside_table", "cv_beside_memory" })
+        {
+            Assert.Contains(new Refusal(key, "ann.typed"), analysis.Refusals);
+        }
     }
 
     [Fact]
