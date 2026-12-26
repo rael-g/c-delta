@@ -1,0 +1,239 @@
+using CDelta.Ir;
+using Std;
+using System.Collections.Generic;
+
+namespace CDelta.Core;
+
+using TypeKind = CDelta.Ir.TypeKind;
+
+public partial struct Instantiator<TProvider>
+{
+    private const string StaticAllocatorKey = "synthetic:StaticAllocator";
+    private const string StaticAllocatorInstance =
+        "synthetic:StaticAllocator.Instance";
+    private const string OutOfMemory = "OutOfMemory";
+    private const string SelfName = "this";
+    private const string MemoryName = "memory";
+    private const string SizeName = "size";
+    private const string AlignmentName = "alignment";
+
+    private ConstId StaticAllocatorConstant(TypeId dynamic)
+    {
+        int impl = -1;
+        for (int i = 0; i < _destination.Impls.Count() && impl < 0; i++)
+        {
+            if (_destination.Text(_destination.Impls[i].Key) == StaticAllocatorKey)
+            {
+                impl = i;
+            }
+        }
+
+        if (impl < 0)
+        {
+            impl = DeclareStaticAllocator(dynamic);
+        }
+
+        TypeId self = _destination.Pointer(_destination.Impls[impl].Type, TypeFlags.None);
+        ConstId instance = _destination.AddressConstant(
+            self, _destination.GlobalsByKey[StaticAllocatorInstance], 0);
+        return _destination.DynConstant(dynamic, impl, instance);
+    }
+
+    private int DeclareStaticAllocator(TypeId dynamic)
+    {
+        var contract = new TypeId(_destination.Types[dynamic.Index].A);
+        StructId structure = _destination.DeclareStruct(
+            StaticAllocatorKey,
+            StaticAllocatorKey,
+            SourceSpan.None,
+            Origin.Synthetic,
+            default,
+            StructLayoutKind.C,
+            0,
+            0,
+            default);
+        TypeId type = _destination.StructType(structure);
+        var layouts = new TypeLayouts(ref _destination, _target);
+        layouts.OfStruct(ref _destination, structure);
+        _destination.DeclareGlobal(
+            StaticAllocatorInstance,
+            StaticAllocatorInstance,
+            SourceSpan.None,
+            Origin.Synthetic,
+            type,
+            false,
+            false,
+            _destination.AggregateConstant(type, default),
+            LinkageKind.Internal,
+            null);
+        var methods = new List<ImplMethod>(_allocator);
+        for (int method = 0; method <= (int)AllocatorMethod.Free; method++)
+        {
+            var declared = IrTypes.InterfaceMethodSignature(
+                ref _destination, contract, method).Value;
+            FunctionId made = StaticAllocatorFunction(
+                (AllocatorMethod)method, type, declared.Parameters, declared.Return);
+            methods.Add(new ImplMethod(declared.Method.Name, made, TypeListId.None));
+        }
+
+        _destination.DeclareImpl(StaticAllocatorKey, type, contract, methods.AsSpan());
+        return _destination.Impls.Count() - 1;
+    }
+
+    private string AllocatorParameterName(AllocatorMethod method, int index)
+    {
+        if (method == AllocatorMethod.Alloc)
+        {
+            return index == 0 ? SizeName : AlignmentName;
+        }
+
+        if (index == 0)
+        {
+            return MemoryName;
+        }
+
+        return index == 1 ? SizeName : AlignmentName;
+    }
+
+    private static string AllocatorMethodName(AllocatorMethod method) => method switch
+    {
+        AllocatorMethod.Alloc => "Alloc",
+        AllocatorMethod.Resize => "Resize",
+        _ => "Free",
+    };
+
+    private FunctionId StaticAllocatorFunction(
+        AllocatorMethod method,
+        TypeId type,
+        List<TypeId> parameters,
+        TypeId result)
+    {
+        TypeId self = _destination.Pointer(type, TypeFlags.None);
+        var declared = new List<ParamDecl>(_allocator);
+        declared.Add(new ParamDecl
+        {
+            Name = _destination.Intern(SelfName),
+            Type = self,
+            Mode = ParamMode.Ref,
+        });
+        for (int i = 0; i < parameters.Count(); i++)
+        {
+            declared.Add(new ParamDecl
+            {
+                Name = _destination.Intern(AllocatorParameterName(method, i)),
+                Type = parameters[i],
+                Mode = ParamMode.Value,
+            });
+        }
+
+        string key = string.Format(
+            _allocator, $"{StaticAllocatorKey}.{AllocatorMethodName(method)}");
+        FunctionId id = _destination.DeclareFunction(
+            key,
+            key,
+            SourceSpan.None,
+            Origin.Synthetic,
+            declared.AsSpan(),
+            false,
+            result,
+            CallConv.Default,
+            LinkageKind.Internal,
+            null,
+            default);
+        var function = new FunctionBuilder(new Body(_allocator));
+        var locals = new List<LocalId>(_allocator);
+        for (int i = 0; i < declared.Count(); i++)
+        {
+            locals.Add(function.NewLocal(
+                ref _destination,
+                _destination.Text(declared[i].Name),
+                declared[i].Type,
+                LocalKind.Param,
+                SourceSpan.None));
+        }
+
+        function.SetBlock(function.NewBlock());
+        switch (method)
+        {
+            case AllocatorMethod.Alloc:
+                FailAllocation(ref function, result);
+                break;
+            case AllocatorMethod.Resize:
+                KeepAllocation(ref function, result, locals[1], locals[2]);
+                break;
+            default:
+                function.Return(OperandId.None, SourceSpan.None);
+                break;
+        }
+
+        _destination.SetBody(id, function.Body);
+        return id;
+    }
+
+    private void KeepAllocation(
+        ref FunctionBuilder function, TypeId result, LocalId memory, LocalId size)
+    {
+        TypeId length = _destination.Primitive(TypeKind.I32);
+        TypeId wide = _destination.Primitive(TypeKind.USize);
+        LocalId count = function.NewLocal(
+            ref _destination, null, length, LocalKind.Temp, SourceSpan.None);
+        function.Assign(
+            function.LocalPlace(count),
+            function.Len(function.LocalPlace(memory)),
+            SourceSpan.None);
+        LocalId held = function.NewLocal(
+            ref _destination, null, wide, LocalKind.Temp, SourceSpan.None);
+        function.Assign(
+            function.LocalPlace(held),
+            function.Cast(
+                CastKind.IntInt,
+                ArithMode.Wrap,
+                function.Copy(function.LocalPlace(count)),
+                wide),
+            SourceSpan.None);
+        LocalId same = function.NewLocal(
+            ref _destination,
+            null,
+            _destination.Primitive(TypeKind.Bool),
+            LocalKind.Temp,
+            SourceSpan.None);
+        function.Assign(
+            function.LocalPlace(same),
+            function.Binop(
+                ref _destination,
+                BinOp.Eq,
+                ArithMode.Default,
+                function.Copy(function.LocalPlace(held)),
+                function.Copy(function.LocalPlace(size))),
+            SourceSpan.None);
+        BlockId kept = function.NewBlock();
+        BlockId refused = function.NewBlock();
+        function.Branch(
+            function.Copy(function.LocalPlace(same)), kept, refused, SourceSpan.None);
+        function.SetBlock(kept);
+        LocalId success = function.NewLocal(
+            ref _destination, null, result, LocalKind.Temp, SourceSpan.None);
+        function.Assign(
+            function.LocalPlace(success),
+            function.ResultOk(result, function.Copy(function.LocalPlace(memory))),
+            SourceSpan.None);
+        function.Return(
+            function.Copy(function.LocalPlace(success)), SourceSpan.None);
+        function.SetBlock(refused);
+        FailAllocation(ref function, result);
+    }
+
+    private void FailAllocation(ref FunctionBuilder function, TypeId result)
+    {
+        var errors = new TypeId(_destination.Types[result.Index].B);
+        LocalId failure = function.NewLocal(
+            ref _destination, null, result, LocalKind.Temp, SourceSpan.None);
+        ConstId code = _destination.ErrorConstant(errors, OutOfMemory);
+        function.Assign(
+            function.LocalPlace(failure),
+            function.ResultErr(result, function.Const(code)),
+            SourceSpan.None);
+        function.Return(
+            function.Copy(function.LocalPlace(failure)), SourceSpan.None);
+    }
+}

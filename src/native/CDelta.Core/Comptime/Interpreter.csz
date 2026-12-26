@@ -1,0 +1,302 @@
+using CDelta.Diagnostics;
+using CDelta.Ir;
+using Std;
+using System.Collections.Generic;
+
+namespace CDelta.Core;
+
+using TypeKind = CDelta.Ir.TypeKind;
+
+internal struct Located
+{
+    public Pointer Address;
+    public TypeId Type;
+}
+
+public partial struct Instantiator<TProvider>
+{
+    private const string QuotaExceeded = "the comptime branch quota was exceeded";
+    private const string ReachedUnreachable = "reached unreachable code";
+    private const string ExternCall = "comptime code cannot call an extern function";
+    private const string MissingComptimeBody = "the function has no body to run at comptime";
+
+    private Machine NewMachine(long quota) =>
+        new(_allocator, ref _destination, _target, quota);
+
+    private Result<Value, Trap> CallFunction(
+        ref Machine m, FunctionId function, ReadOnlySpan<Value> arguments, SourceSpan site)
+    {
+        Charge(ref m, site).Try();
+        FunctionDecl declaration = _destination.Functions[function.Index];
+        long quota = IrTypes.ComptimeQuotaOf(ref _destination, declaration) ?? 0;
+        m.Limit = Math.Max(m.Limit, quota);
+        if (declaration.Linkage is LinkageKind.Extern or LinkageKind.CMacro)
+        {
+            return m.Raise(DiagnosticCode.CD4001, ExternCall, site);
+        }
+
+        if (!(CheckedBody(ref m, function) is { } body))
+        {
+            return m.Raise(DiagnosticCode.CD4010, MissingComptimeBody, site);
+        }
+
+        Span<int> frame = Mem.AllocSpan<int>(_allocator, body.Locals.Count());
+        int parameter = 0;
+        for (int i = 0; i < frame.Length; i++)
+        {
+            frame[i] = m.Memory.Allocate(
+                SizeOf(ref m, body.Locals[i].Type), AllocationKind.Frame);
+            if (body.Locals[i].Kind == LocalKind.Param && parameter < arguments.Length)
+            {
+                m.Memory.Write(
+                    new Pointer(frame[i], 0), arguments[parameter++], site, ref m.Fault)
+                    .Try();
+            }
+        }
+
+        SafetyOverride caller = m.Safety;
+        m.Safety = declaration.Safety;
+        Result<Value, Trap> result = Execute(ref m, ref body, frame);
+        m.Safety = caller;
+        foreach (int local in frame)
+        {
+            m.Memory.Release(local);
+        }
+
+        if (result.IsError && m.Fault.Code == DiagnosticCode.CD4004
+            && IrTypes.ReportsCompileErrorsAtCaller(ref _destination, declaration))
+        {
+            m.Fault.Origin = m.Fault.Origin ?? m.Fault.Span;
+            m.Fault.Span = site;
+        }
+
+        return result;
+    }
+
+    private Result<Void, Trap> Charge(ref Machine m, SourceSpan site)
+    {
+        if (++m.Used > m.Limit)
+        {
+            return m.Raise(DiagnosticCode.CD4002, QuotaExceeded, site);
+        }
+
+        return default;
+    }
+
+    private Body? CheckedBody(ref Machine m, FunctionId function)
+    {
+        if (m.Checked.TryGetValue(function.Index, out Body existing))
+        {
+            return existing;
+        }
+
+        if (!(_destination.Bodies[function.Index] is { } source))
+        {
+            return null;
+        }
+
+        var safety = new FunctionSafety(
+            ref _destination,
+            CloneBody(source),
+            _target,
+            true,
+            _destination.Functions[function.Index]);
+        safety.Run(ref _destination);
+        Body clone = safety.Body();
+        _ = m.Checked.TryAdd(function.Index, clone);
+        return clone;
+    }
+
+    private Body CloneBody(Body source)
+    {
+        var clone = new Body(_allocator);
+        clone.Locals.AddRange(source.Locals.AsSpan());
+        foreach (Block block in source.Blocks.AsSpan())
+        {
+            var statements = new List<StatementId>(_allocator);
+            statements.AddRange(block.Statements.AsSpan());
+            clone.Blocks.Add(new Block(statements, block.Terminator));
+        }
+
+        clone.Statements.AddRange(source.Statements.AsSpan());
+        clone.Places.AddRange(source.Places.AsSpan());
+        clone.Projections.AddRange(source.Projections.AsSpan());
+        clone.Operands.AddRange(source.Operands.AsSpan());
+        clone.Rvalues.AddRange(source.Rvalues.AsSpan());
+        clone.Args.AddRange(source.Args.AsSpan());
+        clone.SwitchCases.AddRange(source.SwitchCases.AsSpan());
+        return clone;
+    }
+
+    private Result<Value, Trap> Execute(ref Machine m, ref Body body, Span<int> frame)
+    {
+        int current = 0;
+        while (true)
+        {
+            int count = body.Blocks[current].Statements.Count();
+            for (int i = 0; i < count; i++)
+            {
+                StatementId id = body.Blocks[current].Statements[i];
+                ExecuteStatement(ref m, ref body, frame, body.Statements[id.Index]).Try();
+            }
+
+            if (!(body.Blocks[current].Terminator is { } terminator))
+            {
+                return m.Raise(
+                    DiagnosticCode.CD4010, MissingComptimeBody, SourceSpan.None);
+            }
+
+            int next;
+            switch (terminator.Kind)
+            {
+                case TermKind.Return:
+                    if (terminator.Operand.IsNone())
+                    {
+                        return Value.Zero(_allocator, 0);
+                    }
+
+                    return ReadOperand(
+                        ref m, ref body, frame, terminator.Operand, terminator.Span);
+                case TermKind.Goto:
+                    next = terminator.Then.Index;
+                    break;
+                case TermKind.Branch:
+                    Value condition = ReadOperand(
+                        ref m, ref body, frame, terminator.Operand, terminator.Span)
+                        .Try();
+                    next = Truth(ref m, condition, terminator.Span).Try()
+                        ? terminator.Then.Index
+                        : terminator.Else.Index;
+                    break;
+                case TermKind.Switch:
+                    next = SwitchTarget(ref m, ref body, frame, terminator).Try();
+                    break;
+                case TermKind.Unreachable:
+                    return m.Raise(
+                        DiagnosticCode.CD4007, ReachedUnreachable, terminator.Span);
+                default:
+                    string text = PanicText(ref m, ref body, frame, terminator).Try();
+                    return m.Raise(DiagnosticCode.CD4007, text, terminator.Span);
+            }
+
+            if (next <= current)
+            {
+                Charge(ref m, terminator.Span).Try();
+            }
+
+            current = next;
+        }
+    }
+
+    private Result<int, Trap> SwitchTarget(
+        ref Machine m, ref Body body, Span<int> frame, Terminator terminator)
+    {
+        Value subject = ReadOperand(
+            ref m, ref body, frame, terminator.Operand, terminator.Span).Try();
+        TypeId type = IrTyper.OfOperand(ref _destination, ref body, terminator.Operand);
+        Integer value = ReadInteger(ref m, subject, type, terminator.Span).Try();
+        for (int i = 0; i < terminator.Cases.Count; i++)
+        {
+            SwitchCase item = body.SwitchCases[terminator.Cases.Start + i];
+            Value candidate = ConstantValue(ref m, item.Value).Try();
+            if (ReadInteger(ref m, candidate, type, terminator.Span).Try().Same(value))
+            {
+                return item.Target.Index;
+            }
+        }
+
+        return terminator.Else.Index;
+    }
+
+    private Result<string, Trap> PanicText(
+        ref Machine m, ref Body body, Span<int> frame, Terminator terminator)
+    {
+        Value message = ReadOperand(
+            ref m, ref body, frame, terminator.Operand, terminator.Span).Try();
+        Pointer? start = m.Memory.Resolve(message, 0, terminator.Span, ref m.Fault).Try();
+        int length = Integer.Decode(
+            message, _target.PointerSize, SliceLengthSize, true).ToInt();
+        if (start is { } pointer)
+        {
+            Value bytes = m.Memory.Read(pointer, length, terminator.Span, ref m.Fault)
+                .Try();
+            return Utf8Copy(bytes.Bytes);
+        }
+
+        return "";
+    }
+
+    private string Utf8Copy(ReadOnlySpan<byte> bytes) =>
+        string.Concat(_allocator, Utf8Text(bytes));
+
+    private Result<Void, Trap> ExecuteStatement(
+        ref Machine m, ref Body body, Span<int> frame, Statement statement)
+    {
+        switch (statement.Kind)
+        {
+            case StatementKind.Assign:
+                Value assigned = Compute(
+                    ref m, ref body, frame, statement.Rvalue, statement.Span).Try();
+                Located target = Locate(
+                    ref m, ref body, frame, statement.Place, statement.Span).Try();
+                m.Memory.Write(target.Address, assigned, statement.Span, ref m.Fault)
+                    .Try();
+                break;
+            case StatementKind.Call:
+            case StatementKind.Intrinsic:
+                Compute(ref m, ref body, frame, statement.Rvalue, statement.Span).Try();
+                break;
+            case StatementKind.Check:
+                Value checking = ReadOperand(
+                    ref m, ref body, frame, statement.Operand, statement.Span).Try();
+                if (!Truth(ref m, checking, statement.Span).Try())
+                {
+                    return m.Raise(
+                        DiagnosticCode.CD4007,
+                        _destination.Text(statement.Message),
+                        statement.Span);
+                }
+
+                break;
+
+            default:
+                break;
+        }
+
+        return default;
+    }
+
+    private Result<bool, Trap> Truth(ref Machine m, Value value, SourceSpan span)
+    {
+        RequireDefined(ref m, value, span).Try();
+        return value.Bytes[0] != 0;
+    }
+
+    private Result<Void, Trap> RequireDefined(
+        ref Machine m, Value value, SourceSpan span)
+    {
+        if (!value.IsFullyDefined())
+        {
+            return m.Raise(DiagnosticCode.CD4007, "use of an undefined value", span);
+        }
+
+        return default;
+    }
+
+    private TypeKind KindOfType(TypeId type) => _destination.Types[type.Index].Kind;
+
+    private int SizeOf(ref Machine m, TypeId type)
+    {
+        if (m.Sizes.TryGetValue(type.Index, out int known))
+        {
+            return known;
+        }
+
+        int size = m.Layouts.Of(ref _destination, type).Size;
+        _ = m.Sizes.TryAdd(type.Index, size);
+        return size;
+    }
+
+    private int AlignOf(ref Machine m, TypeId type) =>
+        m.Layouts.Of(ref _destination, type).Alignment;
+}

@@ -1,0 +1,62 @@
+using CDelta.Diagnostics;
+using CDelta.Ir;
+using Std;
+using System.Collections.Generic;
+
+namespace CDelta.Core;
+
+internal struct Machine
+{
+    public const long DefaultQuota = 1000000;
+
+    public Memory Memory;
+    public Dictionary<int, Body> Checked;
+    public Dictionary<int, int> Globals;
+    public Dictionary<int, int> ByteConstants;
+    public Dictionary<int, Value> ScalarConstants;
+    public Dictionary<int, int> Sizes;
+    public Dictionary<string, int> ErrorCodes;
+    public List<string> ErrorNames;
+    public TypeLayouts Layouts;
+    public SafetyOverride Safety;
+    public long Used;
+    public long Limit;
+    public Fault Fault;
+
+    public Machine(IAllocator allocator, ref Module module, Target target, long quota)
+    {
+        Memory = new Memory(allocator, target.PointerSize);
+        Checked = new Dictionary<int, Body>(allocator);
+        Globals = new Dictionary<int, int>(allocator);
+        ByteConstants = new Dictionary<int, int>(allocator);
+        ScalarConstants = new Dictionary<int, Value>(allocator);
+        Sizes = new Dictionary<int, int>(allocator);
+        ErrorCodes = new Dictionary<string, int>(allocator);
+        ErrorNames = new List<string>(allocator);
+        Layouts = new TypeLayouts(ref module, target);
+        Safety = default;
+        Used = 0;
+        Limit = quota;
+        Fault = default;
+    }
+
+    public Trap Raise(DiagnosticCode code, string message, SourceSpan span)
+    {
+        Fault = new Fault { Code = code, Message = message, Span = span };
+        return Trap.Raised;
+    }
+
+    public int ErrorCode(string name)
+    {
+        if (!ErrorCodes.TryGetValue(name, out int code))
+        {
+            ErrorNames.Add(name);
+            code = ErrorNames.Count();
+            _ = ErrorCodes.TryAdd(name, code);
+        }
+
+        return code;
+    }
+
+    public string ErrorName(int code) => ErrorNames[code - 1];
+}

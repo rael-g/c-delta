@@ -1,0 +1,730 @@
+using CDelta.Diagnostics;
+using CDelta.Ir;
+using Std;
+using System.Collections.Generic;
+
+namespace CDelta.Core;
+
+using TypeKind = CDelta.Ir.TypeKind;
+
+public partial struct Instantiator<TProvider>
+{
+    private const string NotAtComptime = "this operation is not available at comptime";
+    private const int OptionalNoneFlag = 0;
+    private const int OptionalSomeFlag = 1;
+
+    private Value Number(UInt128 value, int size) =>
+        Integer.Encode(_allocator, value, size);
+
+    private Value Flag(bool value) => Number(value ? (UInt128)1 : 0, 1);
+
+    private Result<Value, Trap> Compute(
+        ref Machine m,
+        ref Body body,
+        Span<int> frame,
+        RvalueId id,
+        SourceSpan span)
+    {
+        Rvalue rvalue = body.Rvalues[id.Index];
+        switch (rvalue.Kind)
+        {
+            case RvalueKind.Use:
+                return ReadOperand(ref m, ref body, frame, rvalue.A, span);
+            case RvalueKind.Binop:
+            {
+                Value left = ReadOperand(ref m, ref body, frame, rvalue.A, span).Try();
+                Value right = ReadOperand(ref m, ref body, frame, rvalue.B, span).Try();
+                return Binary(
+                    ref m,
+                    rvalue,
+                    left,
+                    right,
+                    IrTyper.OfOperand(ref _destination, ref body, rvalue.A),
+                    IrTyper.OfOperand(ref _destination, ref body, rvalue.B),
+                    span);
+            }
+            case RvalueKind.Unop:
+            {
+                Value operand = ReadOperand(ref m, ref body, frame, rvalue.A, span)
+                    .Try();
+                return Unary(
+                    ref m,
+                    rvalue,
+                    operand,
+                    IrTyper.OfOperand(ref _destination, ref body, rvalue.A),
+                    span);
+            }
+            case RvalueKind.Cast:
+            {
+                Value source = ReadOperand(ref m, ref body, frame, rvalue.A, span)
+                    .Try();
+                return Convert(
+                    ref m,
+                    rvalue,
+                    source,
+                    IrTyper.OfOperand(ref _destination, ref body, rvalue.A),
+                    span);
+            }
+            case RvalueKind.Call:
+                return CallValue(ref m, ref body, frame, rvalue, span);
+            case RvalueKind.Addr:
+            {
+                Located address = Locate(ref m, ref body, frame, rvalue.Place, span)
+                    .Try();
+                return m.Memory.Handle(address.Address);
+            }
+            case RvalueKind.Aggregate:
+                return MakeAggregate(ref m, ref body, frame, rvalue, span);
+            case RvalueKind.Len:
+                return Length(ref m, ref body, frame, rvalue, span);
+            case RvalueKind.SizeOf:
+                return Number((UInt128)SizeOf(ref m, rvalue.Type), SliceLengthSize);
+            case RvalueKind.AlignOf:
+                return Number((UInt128)AlignOf(ref m, rvalue.Type), SliceLengthSize);
+            case RvalueKind.OffsetOf:
+            {
+                int structure = _destination.Types[rvalue.Type.Index].A;
+                m.Layouts.OfStruct(ref _destination, new StructId(structure));
+                int first = _destination.Structs[structure].Fields.Start;
+                int offset = _destination.Fields[first + rvalue.Aux].Offset;
+                return Number((UInt128)offset, SliceLengthSize);
+            }
+            case RvalueKind.Slice:
+                return SliceOfPlace(ref m, ref body, frame, id, rvalue, span);
+            case RvalueKind.Alloca:
+                return StackAllocate(ref m, ref body, frame, rvalue, span);
+            case RvalueKind.HasPayload:
+                return TestPayload(ref m, ref body, frame, rvalue, span);
+            case RvalueKind.OptionalSome:
+            case RvalueKind.OptionalNone:
+                return MakeOptional(ref m, ref body, frame, id, rvalue, span);
+            case RvalueKind.ResultOk:
+            case RvalueKind.ResultErr:
+                return MakeResult(ref m, ref body, frame, rvalue, span);
+            case RvalueKind.Err:
+            {
+                Located failed = Locate(ref m, ref body, frame, rvalue.Place, span)
+                    .Try();
+                int errorAt = ResultErrorOffset(ref m, failed.Type);
+                return m.Memory.Read(
+                    failed.Address.Moved(errorAt), ErrorCodeSize, span, ref m.Fault);
+            }
+            case RvalueKind.Errcode:
+                return ReadOperand(ref m, ref body, frame, rvalue.A, span);
+            case RvalueKind.UnionMake:
+                return MakeUnion(ref m, ref body, frame, rvalue, span);
+            case RvalueKind.Tag:
+                return ReadTag(ref m, ref body, frame, rvalue, span);
+            case RvalueKind.ClosureMake:
+            {
+                Value context = ReadOperand(ref m, ref body, frame, rvalue.A, span)
+                    .Try();
+                return MakePair(
+                    Number((UInt128)(rvalue.CalleeId + 1), _target.PointerSize),
+                    context);
+            }
+            case RvalueKind.DynMake:
+            {
+                Value data = ReadOperand(ref m, ref body, frame, rvalue.A, span).Try();
+                return MakePair(
+                    data, Number((UInt128)(rvalue.Aux + 1), _target.PointerSize));
+            }
+            case RvalueKind.Intrinsic:
+                return CallIntrinsic(ref m, ref body, frame, id, rvalue, span);
+            default:
+                return m.Raise(DiagnosticCode.CD4010, NotAtComptime, span);
+        }
+    }
+
+    private Result<Value, Trap> CallValue(
+        ref Machine m,
+        ref Body body,
+        Span<int> frame,
+        Rvalue rvalue,
+        SourceSpan span)
+    {
+        var arguments = new List<Value>(_allocator);
+        for (int i = 0; i < rvalue.Args.Count; i++)
+        {
+            OperandId argument = body.Args[rvalue.Args.Start + i];
+            arguments.Add(ReadOperand(ref m, ref body, frame, argument, span).Try());
+        }
+
+        switch (rvalue.Callee)
+        {
+            case CalleeKind.Direct:
+                return CallFunction(
+                    ref m, new FunctionId(rvalue.CalleeId), arguments.AsSpan(), span);
+            case CalleeKind.Indirect:
+            {
+                Value pointer = ReadOperand(
+                    ref m, ref body, frame, new OperandId(rvalue.CalleeId), span).Try();
+                FunctionId target = Callable(ref m, pointer, 0, span).Try();
+                return CallFunction(ref m, target, arguments.AsSpan(), span);
+            }
+            case CalleeKind.Closure:
+            {
+                Value closure = ReadOperand(
+                    ref m, ref body, frame, new OperandId(rvalue.CalleeId), span).Try();
+                arguments.Insert(
+                    0,
+                    closure.Part(
+                        _allocator, _target.PointerSize, _target.PointerSize));
+                FunctionId target = Callable(ref m, closure, 0, span).Try();
+                return CallFunction(ref m, target, arguments.AsSpan(), span);
+            }
+            case CalleeKind.Dyn:
+            {
+                var operand = new OperandId(rvalue.CalleeId);
+                Value held = ReadOperand(ref m, ref body, frame, operand, span).Try();
+                if (IsComptimeAllocator(held))
+                {
+                    TypeId dynamic = IrTyper.OfOperand(
+                        ref _destination, ref body, operand);
+                    var contract = new TypeId(_destination.Types[dynamic.Index].A);
+                    var flat = IrTypes.InterfaceMethodSignature(
+                        ref _destination, contract, rvalue.Aux).Value;
+                    return ComptimeAllocate(
+                        ref m,
+                        (AllocatorMethod)rvalue.Aux,
+                        arguments.AsSpan(),
+                        flat.Return,
+                        span);
+                }
+
+                arguments.Insert(0, held.Part(_allocator, 0, _target.PointerSize));
+                FunctionId target = Dispatched(ref m, held, rvalue.Aux, span).Try();
+                return CallFunction(ref m, target, arguments.AsSpan(), span);
+            }
+            default:
+                return m.Raise(DiagnosticCode.CD4010, NotAtComptime, span);
+        }
+    }
+
+    private Value MakePair(Value first, Value second)
+    {
+        Value pair = Value.Zero(_allocator, 2 * _target.PointerSize);
+        pair.Put(0, first);
+        pair.Put(_target.PointerSize, second);
+        return pair;
+    }
+
+    private Result<int, Trap> HandleAt(
+        ref Machine m, Value value, int offset, SourceSpan span)
+    {
+        Value part = value.Part(_allocator, offset, _target.PointerSize);
+        RequireDefined(ref m, part, span).Try();
+        int handle = Integer.Decode(part, 0, part.Size(), false).ToInt() - 1;
+        if (handle < 0)
+        {
+            return m.Raise(DiagnosticCode.CD4007, NullDereference, span);
+        }
+
+        return handle;
+    }
+
+    private Result<FunctionId, Trap> Callable(
+        ref Machine m, Value value, int offset, SourceSpan span)
+    {
+        int handle = HandleAt(ref m, value, offset, span).Try();
+        return new FunctionId(handle);
+    }
+
+    private Result<FunctionId, Trap> Dispatched(
+        ref Machine m, Value dynamic, int method, SourceSpan span)
+    {
+        int index = HandleAt(ref m, dynamic, _target.PointerSize, span).Try();
+        ImplDecl impl = _destination.Impls[index];
+        var flat = IrTypes.InterfaceMethodSignature(
+            ref _destination, impl.Interface, method).Value;
+        StringId name = flat.Method.Name;
+        for (int i = impl.Methods.Start; i < impl.Methods.Start + impl.Methods.Count; i++)
+        {
+            if (_destination.ImplMethods[i].Name == name)
+            {
+                return _destination.ImplMethods[i].Function;
+            }
+        }
+
+        throw Panic("an impl has no method of its interface"u8);
+    }
+
+    private Result<Value, Trap> MakeAggregate(
+        ref Machine m,
+        ref Body body,
+        Span<int> frame,
+        Rvalue rvalue,
+        SourceSpan span)
+    {
+        TypeNode type = _destination.Types[rvalue.Type.Index];
+        Value result = Value.Zero(_allocator, SizeOf(ref m, rvalue.Type));
+        var items = new List<Value>(_allocator);
+        for (int i = 0; i < rvalue.Args.Count; i++)
+        {
+            OperandId argument = body.Args[rvalue.Args.Start + i];
+            items.Add(ReadOperand(ref m, ref body, frame, argument, span).Try());
+        }
+
+        switch (type.Kind)
+        {
+            case TypeKind.Array:
+                int elementSize = SizeOf(ref m, new TypeId(type.A));
+                for (int i = 0; i < items.Count(); i++)
+                {
+                    result.Put(i * elementSize, items[i]);
+                }
+
+                break;
+            case TypeKind.Struct:
+                m.Layouts.OfStruct(ref _destination, new StructId(type.A));
+                int first = _destination.Structs[type.A].Fields.Start;
+                for (int i = 0; i < items.Count(); i++)
+                {
+                    FieldDecl field = _destination.Fields[first + i];
+                    if (field.BitWidth != FieldDecl.NoBits)
+                    {
+                        return m.Raise(DiagnosticCode.CD4010, BitFieldAtComptime, span);
+                    }
+
+                    result.Put(field.Offset, items[i]);
+                }
+
+                break;
+            case TypeKind.Slice:
+                result.Put(0, items[0]);
+                result.Put(_target.PointerSize, items[1]);
+                break;
+            default:
+                return m.Raise(DiagnosticCode.CD4010, NotAtComptime, span);
+        }
+
+        return result;
+    }
+
+    private Result<Value, Trap> Length(
+        ref Machine m,
+        ref Body body,
+        Span<int> frame,
+        Rvalue rvalue,
+        SourceSpan span)
+    {
+        Located found = Locate(ref m, ref body, frame, rvalue.Place, span).Try();
+        TypeNode node = _destination.Types[found.Type.Index];
+        if (node.Kind == TypeKind.Array)
+        {
+            return Number((UInt128)node.B, SliceLengthSize);
+        }
+
+        return m.Memory.Read(
+            found.Address.Moved(_target.PointerSize),
+            SliceLengthSize,
+            span,
+            ref m.Fault);
+    }
+
+    private Result<Integer, Trap> ReadIntegerOperand(
+        ref Machine m,
+        ref Body body,
+        Span<int> frame,
+        OperandId operand,
+        SourceSpan span)
+    {
+        Value value = ReadOperand(ref m, ref body, frame, operand, span).Try();
+        TypeId type = IrTyper.OfOperand(ref _destination, ref body, operand);
+        return ReadInteger(ref m, value, type, span);
+    }
+
+    private Result<Value, Trap> SliceOfPlace(
+        ref Machine m,
+        ref Body body,
+        Span<int> frame,
+        RvalueId id,
+        Rvalue rvalue,
+        SourceSpan span)
+    {
+        Located found = Locate(ref m, ref body, frame, rvalue.Place, span).Try();
+        TypeNode node = _destination.Types[found.Type.Index];
+        var elementType = new TypeId(node.A);
+        Pointer? start = found.Address;
+        if (node.Kind != TypeKind.Array)
+        {
+            Value slice = m.Memory.Read(
+                found.Address, SizeOf(ref m, found.Type), span, ref m.Fault).Try();
+            start = m.Memory.Resolve(slice, 0, span, ref m.Fault).Try();
+        }
+
+        Integer from = ReadIntegerOperand(ref m, ref body, frame, rvalue.A, span).Try();
+        Integer to = ReadIntegerOperand(ref m, ref body, frame, rvalue.B, span).Try();
+        TypeId made = IrTyper.OfRvalue(ref _destination, ref body, id);
+        Value result = Value.Zero(_allocator, SizeOf(ref m, made));
+        Pointer? begin = null;
+        if (start is { } origin)
+        {
+            begin = origin.Moved(from.ToInt() * SizeOf(ref m, elementType));
+        }
+
+        result.Put(0, m.Memory.Handle(begin));
+        result.Put(
+            _target.PointerSize, Number(to.Bits - from.Bits, SliceLengthSize));
+        return result;
+    }
+
+    private Result<Value, Trap> StackAllocate(
+        ref Machine m,
+        ref Body body,
+        Span<int> frame,
+        Rvalue rvalue,
+        SourceSpan span)
+    {
+        Integer count = ReadIntegerOperand(ref m, ref body, frame, rvalue.A, span).Try();
+        int block = m.Memory.Allocate(
+            SizeOf(ref m, rvalue.Type) * count.ToInt(), AllocationKind.Frame);
+        if ((AllocaInit)rvalue.Aux == AllocaInit.Zero)
+        {
+            Mem.Set<bool>(m.Memory.Get(block).Defined, true);
+        }
+
+        return m.Memory.Handle(new Pointer(block, 0));
+    }
+
+    private Result<Value, Trap> TestPayload(
+        ref Machine m,
+        ref Body body,
+        Span<int> frame,
+        Rvalue rvalue,
+        SourceSpan span)
+    {
+        Located found = Locate(ref m, ref body, frame, rvalue.Place, span).Try();
+        TypeNode node = _destination.Types[found.Type.Index];
+        if (node.Kind == TypeKind.Result)
+        {
+            Value error = m.Memory.Read(
+                found.Address.Moved(ResultErrorOffset(ref m, found.Type)),
+                ErrorCodeSize,
+                span,
+                ref m.Fault).Try();
+            RequireDefined(ref m, error, span).Try();
+            return Flag(Integer.Decode(error, 0, ErrorCodeSize, false).IsZero());
+        }
+
+        Value has = m.Memory.Read(
+            found.Address.Moved(SizeOf(ref m, new TypeId(node.A))),
+            OptionalHasSize,
+            span,
+            ref m.Fault).Try();
+        RequireDefined(ref m, has, span).Try();
+        return has;
+    }
+
+    private Result<Value, Trap> MakeOptional(
+        ref Machine m,
+        ref Body body,
+        Span<int> frame,
+        RvalueId id,
+        Rvalue rvalue,
+        SourceSpan span)
+    {
+        TypeId optional = IrTyper.OfRvalue(ref _destination, ref body, id);
+        var payload = new TypeId(_destination.Types[optional.Index].A);
+        Value result = Value.Undefined(_allocator, SizeOf(ref m, optional));
+        bool some = rvalue.Kind == RvalueKind.OptionalSome;
+        if (some)
+        {
+            result.Put(0, ReadOperand(ref m, ref body, frame, rvalue.A, span).Try());
+        }
+
+        result.Put(
+            SizeOf(ref m, payload),
+            Number(
+                (UInt128)(some ? OptionalSomeFlag : OptionalNoneFlag),
+                OptionalHasSize));
+        return result;
+    }
+
+    private Result<Value, Trap> MakeResult(
+        ref Machine m,
+        ref Body body,
+        Span<int> frame,
+        Rvalue rvalue,
+        SourceSpan span)
+    {
+        Value result = Value.Undefined(_allocator, SizeOf(ref m, rvalue.Type));
+        int errorOffset = ResultErrorOffset(ref m, rvalue.Type);
+        if (rvalue.Kind == RvalueKind.ResultOk)
+        {
+            if (!rvalue.A.IsNone())
+            {
+                result.Put(
+                    0, ReadOperand(ref m, ref body, frame, rvalue.A, span).Try());
+            }
+
+            result.Put(errorOffset, Number(0, ErrorCodeSize));
+        }
+        else
+        {
+            result.Put(
+                errorOffset,
+                ReadOperand(ref m, ref body, frame, rvalue.A, span).Try());
+        }
+
+        return result;
+    }
+
+    private Result<Value, Trap> MakeUnion(
+        ref Machine m,
+        ref Body body,
+        Span<int> frame,
+        Rvalue rvalue,
+        SourceSpan span)
+    {
+        int declared = _destination.Types[rvalue.Type.Index].A;
+        m.Layouts.OfUnion(ref _destination, new UnionId(declared));
+        UnionDecl union = _destination.Unions[declared];
+        Value result = Value.Zero(_allocator, SizeOf(ref m, rvalue.Type));
+        result.Put(
+            0,
+            Number(
+                (UInt128)UnionDecl.TagOf(rvalue.Aux), SizeOf(ref m, union.Tag)));
+        Value member = ReadOperand(ref m, ref body, frame, rvalue.A, span).Try();
+        result.Put(PayloadOffset(ref m, rvalue.Type), member);
+        return result;
+    }
+
+    private Result<Value, Trap> ReadTag(
+        ref Machine m,
+        ref Body body,
+        Span<int> frame,
+        Rvalue rvalue,
+        SourceSpan span)
+    {
+        Located found = Locate(ref m, ref body, frame, rvalue.Place, span).Try();
+        int declared = _destination.Types[found.Type.Index].A;
+        m.Layouts.OfUnion(ref _destination, new UnionId(declared));
+        UnionDecl union = _destination.Unions[declared];
+        Value tag = m.Memory.Read(
+            found.Address, SizeOf(ref m, union.Tag), span, ref m.Fault).Try();
+        RequireDefined(ref m, tag, span).Try();
+        return Number(
+            Integer.Decode(tag, 0, tag.Size(), false).Bits, SliceLengthSize);
+    }
+
+    private Result<Value, Trap> CallIntrinsic(
+        ref Machine m,
+        ref Body body,
+        Span<int> frame,
+        RvalueId id,
+        Rvalue rvalue,
+        SourceSpan span)
+    {
+        string name = _destination.Strings[rvalue.Aux];
+        if (name == IrTyper.TracePrintIntrinsic || name == IrTyper.ErrorReportIntrinsic)
+        {
+            return Value.Zero(_allocator, 0);
+        }
+
+        if (name.StartsWith(IrTyper.BuiltinPrefix))
+        {
+            return Builtin(ref m, ref body, frame, id, rvalue, name, span);
+        }
+
+        if (name == IrTyper.EmbedIntrinsic)
+        {
+            ReadOnlySpan<byte> path = SliceArgument(
+                ref m, ref body, frame, rvalue, 0, span).Try();
+            GlobalId file = EmbeddedFile(ref m, Utf8Copy(path), span).Try();
+            TypeId made = IrTyper.OfRvalue(ref _destination, ref body, id);
+            return Embedded(ref m, file, SizeOf(ref m, made), span);
+        }
+
+        if (name == IrTyper.CompileErrorIntrinsic)
+        {
+            ReadOnlySpan<byte> message = SliceArgument(
+                ref m, ref body, frame, rvalue, 0, span).Try();
+            Location? target = null;
+            if (rvalue.Args.Count > 1)
+            {
+                target = ErrorTarget(
+                    ref m, ref body, frame, body.Args[rvalue.Args.Start + 1], span)
+                    .Try();
+            }
+
+            Trap raised = m.Raise(DiagnosticCode.CD4004, Utf8Copy(message), span);
+            m.Fault.Target = target;
+            return raised;
+        }
+
+        if (name == IrTyper.ErrorNameIntrinsic)
+        {
+            Value error = ReadOperand(
+                ref m, ref body, frame, body.Args[rvalue.Args.Start], span).Try();
+            RequireDefined(ref m, error, span).Try();
+            int code = Integer.Decode(error, 0, ErrorCodeSize, false).ToInt();
+            return ByteSlice(ref m, m.ErrorName(code).Bytes);
+        }
+
+        if (name == IrTyper.SpansOverlapIntrinsic)
+        {
+            return Flag(false);
+        }
+
+        if (name == IrTyper.PtrAlignedIntrinsic)
+        {
+            return Flag(true);
+        }
+
+        if (name == IrTyper.DynIsNullIntrinsic)
+        {
+            OperandId subject = body.Args[rvalue.Args.Start];
+            Value dynamic = ReadOperand(ref m, ref body, frame, subject, span).Try();
+            RequireDefined(ref m, dynamic, span).Try();
+            TypeId type = IrTyper.OfOperand(ref _destination, ref body, subject);
+            int word = KindOfType(type) == TypeKind.Dyn ? _target.PointerSize : 0;
+            Value impl = dynamic.Part(
+                _allocator,
+                word,
+                Math.Min(_target.PointerSize, dynamic.Size() - word));
+            return Flag(Integer.Decode(impl, 0, impl.Size(), false).IsZero());
+        }
+
+        if (name == IrTyper.TextEqlIntrinsic)
+        {
+            ReadOnlySpan<byte> left = SliceArgument(
+                ref m, ref body, frame, rvalue, 0, span).Try();
+            ReadOnlySpan<byte> right = SliceArgument(
+                ref m, ref body, frame, rvalue, 1, span).Try();
+            return Flag(SameBytes(left, right));
+        }
+
+        if (name == IrTyper.TypeInfoImplementsIntrinsic
+            || name == IrTyper.TypeInfoImplementationIntrinsic)
+        {
+            TypeId subject = TypeArgument(ref m, ref body, frame, rvalue, 0, span).Try();
+            TypeId contract = TypeArgument(ref m, ref body, frame, rvalue, 1, span)
+                .Try();
+            if (name == IrTyper.TypeInfoImplementsIntrinsic)
+            {
+                return Flag(Implementation(subject, contract).HasValue);
+            }
+
+            TypeId made = IrTyper.OfRvalue(ref _destination, ref body, id);
+            return ImplementationMember(ref m, subject, contract, made, span);
+        }
+
+        if (name.StartsWith(IrTyper.TypeInfoPrefix))
+        {
+            TypeId described = TypeArgument(ref m, ref body, frame, rvalue, 0, span)
+                .Try();
+            TypeId made = IrTyper.OfRvalue(ref _destination, ref body, id);
+            return TypeInfoMember(ref m, name, described, made, span);
+        }
+
+        if (name == IrTyper.AttributeIsIntrinsic)
+        {
+            return AttributeIs(ref m, ref body, frame, rvalue, span);
+        }
+
+        if (name == IrTyper.MethodInfoAsIntrinsic)
+        {
+            OperandId subject = body.Args[rvalue.Args.Start];
+            Value method = ReadOperand(ref m, ref body, frame, subject, span).Try();
+            TypeId info = IrTyper.OfOperand(ref _destination, ref body, subject);
+            TypeId made = IrTyper.OfRvalue(ref _destination, ref body, id);
+            return BoundDelegate(ref m, method, info, made, span);
+        }
+
+        return m.Raise(DiagnosticCode.CD4010, NotAtComptime, span);
+    }
+
+    private Result<TypeId, Trap> TypeArgument(
+        ref Machine m,
+        ref Body body,
+        Span<int> frame,
+        Rvalue rvalue,
+        int argument,
+        SourceSpan span)
+    {
+        Value handle = ReadOperand(
+            ref m, ref body, frame, body.Args[rvalue.Args.Start + argument], span).Try();
+        int type = m.Memory.ResolveType(handle, span, ref m.Fault).Try();
+        return new TypeId(type);
+    }
+
+    private Result<ReadOnlySpan<byte>, Trap> SliceArgument(
+        ref Machine m,
+        ref Body body,
+        Span<int> frame,
+        Rvalue rvalue,
+        int argument,
+        SourceSpan span)
+    {
+        Value slice = ReadOperand(
+            ref m, ref body, frame, body.Args[rvalue.Args.Start + argument], span).Try();
+        return SliceBytes(ref m, slice, span);
+    }
+
+    private static bool SameBytes(ReadOnlySpan<byte> left, ReadOnlySpan<byte> right)
+    {
+        if (left.Length != right.Length)
+        {
+            return false;
+        }
+
+        for (int i = 0; i < left.Length; i++)
+        {
+            if (left[i] != right[i])
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private Result<Value, Trap> Embedded(
+        ref Machine m, GlobalId file, int size, SourceSpan span)
+    {
+        Value result = Value.Zero(_allocator, size);
+        if (file.IsNone())
+        {
+            return result;
+        }
+
+        int data = GlobalAllocation(ref m, file, span).Try();
+        result.Put(0, m.Memory.Handle(new Pointer(data, 0)));
+        result.Put(
+            _target.PointerSize,
+            Number((UInt128)m.Memory.Get(data).Data.Length, SliceLengthSize));
+        return result;
+    }
+
+    private Result<ReadOnlySpan<byte>, Trap> SliceBytes(
+        ref Machine m, Value slice, SourceSpan span)
+    {
+        RequireDefined(ref m, slice, span).Try();
+        int length = Integer.Decode(
+            slice, _target.PointerSize, SliceLengthSize, true).ToInt();
+        Pointer? start = m.Memory.Resolve(slice, 0, span, ref m.Fault).Try();
+        if (start is { } pointer)
+        {
+            Value read = m.Memory.Read(pointer, length, span, ref m.Fault).Try();
+            ReadOnlySpan<byte> bytes = read.Bytes;
+            return bytes;
+        }
+
+        ReadOnlySpan<byte> none = default;
+        return none;
+    }
+
+    private Value ByteSlice(ref Machine m, ReadOnlySpan<byte> data)
+    {
+        int allocation = ConstantData(ref m, data, data.Length + 1);
+        Value result = Value.Zero(
+            _allocator,
+            Integer.AlignUp(
+                _target.PointerSize + SliceLengthSize, _target.PointerSize));
+        result.Put(0, m.Memory.Handle(new Pointer(allocation, 0)));
+        result.Put(
+            _target.PointerSize, Number((UInt128)data.Length, SliceLengthSize));
+        return result;
+    }
+}

@@ -1,0 +1,581 @@
+using CDelta.Diagnostics;
+using CDelta.Ir;
+using Std;
+using System.Collections.Generic;
+
+namespace CDelta.Core;
+
+using TypeKind = CDelta.Ir.TypeKind;
+
+internal struct Listed
+{
+    public FunctionId Source;
+    public ReflectedMethod Method;
+}
+
+internal struct Implementing
+{
+    public FunctionId Source;
+    public List<TypeId> Arguments;
+}
+
+public partial struct Instantiator<TProvider>
+{
+    private const string ThunkSuffix = "/thunk";
+    private const string ContextName = "ctx";
+    private const string ConstructorName = ".ctor";
+    private const string UnmatchedMethod =
+        "the signature of the method does not match the delegate";
+
+    private List<TypeId> TypeArgumentsOf(StructId structure)
+    {
+        if (_remap.Instances.TryGetValue(structure.Index, out StructOrigin origin))
+        {
+            return origin.Arguments;
+        }
+
+        return new List<TypeId>(_allocator);
+    }
+
+    private List<TypeId> InterfaceArgumentsOf(InterfaceId contract)
+    {
+        if (_remap.InterfaceInstances.TryGetValue(
+                contract.Index, out InterfaceOrigin origin))
+        {
+            return origin.Arguments;
+        }
+
+        return new List<TypeId>(_allocator);
+    }
+
+    private bool Constructs(StructId open, StructId made)
+    {
+        if (!(OriginOf(open) is { } definition)
+            || _source.Structs[definition.Index].TypeParams.Count == 0
+            || _remap.Instances.ContainsKey(open.Index)
+            || !_remap.Instances.ContainsKey(made.Index))
+        {
+            return false;
+        }
+
+        return OriginOf(made) is { } origin && origin == definition;
+    }
+
+    private void ReflectAll(
+        ref List<ReflectedMethod> known,
+        ReadOnlySpan<FunctionId> methods,
+        List<TypeId> arguments)
+    {
+        foreach (FunctionId method in methods)
+        {
+            known.Add(Reflect(method, arguments));
+        }
+    }
+
+    private List<ReflectedMethod> InterfaceMethodsOf(InterfaceId contract)
+    {
+        if (_interfaceMethods.TryGetValue(
+                contract.Index, out List<ReflectedMethod> existing))
+        {
+            return existing;
+        }
+
+        var known = new List<ReflectedMethod>(_allocator);
+        if (_remap.InterfaceInstances.TryGetValue(
+                contract.Index, out InterfaceOrigin origin))
+        {
+            ReadOnlySpan<FunctionId> methods = _provider.InterfaceMethodsOf(
+                ref _source, ref _diagnostics, origin.Source);
+            ReflectAll(ref known, methods, origin.Arguments);
+        }
+
+        _ = _interfaceMethods.TryAdd(contract.Index, known);
+        return known;
+    }
+
+    private List<TypeId> InterfacesOf(TypeId type)
+    {
+        var mapped = new List<TypeId>(_allocator);
+        TypeNode node = _destination.Types[type.Index];
+        if (node.Kind == TypeKind.Dyn)
+        {
+            node = _destination.Types[node.A];
+        }
+
+        var declared = new List<TypeId>(_allocator);
+        IdRange parameters;
+        List<TypeId> arguments;
+        if (node.Kind == TypeKind.Struct
+            && OriginOf(new StructId(node.A)) is { } structure)
+        {
+            declared.AddRange(_provider.Interfaces(
+                ref _source, ref _diagnostics, structure));
+            parameters = _source.Structs[structure.Index].TypeParams;
+            arguments = TypeArgumentsOf(new StructId(node.A));
+        }
+        else if (node.Kind == TypeKind.Interface
+            && _remap.InterfaceInstances.TryGetValue(
+                node.A, out InterfaceOrigin contract))
+        {
+            InterfaceDecl declaration = _source.Interfaces[contract.Source.Index];
+            for (int i = 0; i < declaration.Bases.Count; i++)
+            {
+                declared.Add(_source.InterfaceBases[declaration.Bases.Start + i]);
+            }
+
+            parameters = declaration.TypeParams;
+            arguments = contract.Arguments;
+        }
+        else
+        {
+            return mapped;
+        }
+
+        var bindings = new Dictionary<int, TypeId>(_allocator);
+        for (int i = 0; i < Math.Min(parameters.Count, arguments.Count()); i++)
+        {
+            int parameter = _source.TypeParams[parameters.Start + i].Index;
+            bindings.GetValueRefOrAddDefault(parameter, out _) = arguments[i];
+        }
+
+        BindingScope saved = Bind(bindings);
+        foreach (TypeId contract in declared.AsSpan())
+        {
+            TypeId made = MapType(contract);
+            mapped.Add(_destination.DynOf(made));
+        }
+
+        Restore(saved);
+        return mapped;
+    }
+
+    private List<ReflectedMethod> GenericMethodsOf(TypeId type)
+    {
+        if (_genericMethods.TryGetValue(
+                type.Index, out List<ReflectedMethod> existing))
+        {
+            return existing;
+        }
+
+        TypeNode node = _destination.Types[type.Index];
+        var known = new List<ReflectedMethod>(_allocator);
+        if (node.Kind == TypeKind.Struct
+            && OriginOf(new StructId(node.A)) is { } structure)
+        {
+            List<TypeId> arguments = TypeArgumentsOf(new StructId(node.A));
+            ReadOnlySpan<FunctionId> methods = _provider.GenericMethods(
+                ref _source, ref _diagnostics, structure);
+            ReflectAll(ref known, methods, arguments);
+        }
+        else if (node.Kind == TypeKind.Interface
+            && _remap.InterfaceInstances.TryGetValue(
+                node.A, out InterfaceOrigin contract))
+        {
+            ReadOnlySpan<FunctionId> methods = _provider.InterfaceGenericMethods(
+                ref _source, ref _diagnostics, contract.Source);
+            ReflectAll(ref known, methods, contract.Arguments);
+        }
+
+        _ = _genericMethods.TryAdd(type.Index, known);
+        return known;
+    }
+
+    private List<ReflectedMethod> ConstructorsOf(StructId structure)
+    {
+        if (_constructors.TryGetValue(
+                structure.Index, out List<ReflectedMethod> existing))
+        {
+            return existing;
+        }
+
+        var known = new List<ReflectedMethod>(_allocator);
+        if (OriginOf(structure) is { } origin)
+        {
+            List<TypeId> arguments = TypeArgumentsOf(structure);
+            TypeId built = _destination.StructType(structure);
+            ReadOnlySpan<FunctionId> constructors = _provider.Constructors(
+                ref _source, ref _diagnostics, origin);
+            foreach (FunctionId constructor in constructors)
+            {
+                ReflectedMethod reflected = Reflect(constructor, arguments);
+                reflected.Name = ConstructorName;
+                reflected.Return = built;
+                known.Add(reflected);
+            }
+        }
+
+        _ = _constructors.TryAdd(structure.Index, known);
+        return known;
+    }
+
+    private List<MethodEntry>? Implementation(TypeId type, TypeId contract)
+    {
+        TypeNode wanted = _destination.Types[contract.Index];
+        if (wanted.Kind == TypeKind.Dyn)
+        {
+            wanted = _destination.Types[wanted.A];
+        }
+
+        if (wanted.Kind != TypeKind.Interface
+            || !(TryFindImpl(type, wanted) is { } match))
+        {
+            return null;
+        }
+
+        string key = _destination.Text(_destination.Interfaces[wanted.A].Key);
+        InterfaceDecl declaration = _source.Interfaces[SourceInterface(key)];
+        var found = new List<MethodEntry>(_allocator);
+        for (int i = 0; i < declaration.Methods.Count; i++)
+        {
+            InterfaceMethod required =
+                _source.InterfaceMethods[declaration.Methods.Start + i];
+            string name = _source.Text(required.Name);
+            if (!(ImplementingMethod(match.Impl, match.Bindings, name) is { } method))
+            {
+                continue;
+            }
+
+            _implementing.Add(new Implementing
+            {
+                Source = method.Function,
+                Arguments = method.Arguments,
+            });
+            found.Add(new MethodEntry
+            {
+                Index = -_implementing.Count(),
+                Method = Reflect(method.Function, method.Arguments),
+            });
+        }
+
+        return found;
+    }
+
+    private FoundImpl? TryFindImpl(TypeId concrete, TypeNode contract)
+    {
+        string interfaceKey =
+            _destination.Text(_destination.Interfaces[contract.A].Key);
+        var arguments = new List<TypeId>(_allocator);
+        foreach (int argument in IrTypes.StructTypeArgs(ref _destination, contract))
+        {
+            arguments.Add(new TypeId(argument));
+        }
+
+        string key = ImplKey(concrete, interfaceKey, arguments.AsSpan());
+        _ = Impls();
+        if (_impls.TryGetValue(key, out ImplDecl impl))
+        {
+            return new FoundImpl
+            {
+                Impl = impl,
+                Bindings = new Dictionary<int, TypeId>(_allocator),
+                Key = key,
+            };
+        }
+
+        int declared = SourceInterface(interfaceKey);
+        if (declared < 0)
+        {
+            return null;
+        }
+
+        return TryMatchGeneric(concrete, declared, key);
+    }
+
+    private Result<FunctionId, Trap> BindMethod(
+        ref Machine m,
+        StructId declaring,
+        int method,
+        TypeId delegateType,
+        SourceSpan span)
+    {
+        BindingScope saved = Scope();
+        int depth = _depth;
+        FunctionId source;
+        List<TypeId> typeArguments;
+        ReflectedMethod reflected;
+        if (method < 0)
+        {
+            Implementing held = _implementing[-method - 1];
+            source = held.Source;
+            typeArguments = held.Arguments;
+            reflected = Reflect(source, typeArguments);
+        }
+        else
+        {
+            List<Listed> listed = ListedMethods(declaring);
+            source = listed[method].Source;
+            reflected = listed[method].Method;
+            typeArguments = TypeArgumentsOf(declaring);
+        }
+
+        foreach (ReflectedParameter parameter in reflected.Parameters.AsSpan())
+        {
+            if (parameter.IsComptime)
+            {
+                Restore(saved);
+                return m.Raise(DiagnosticCode.CD4011, UnmatchedMethod, span);
+            }
+        }
+
+        FunctionId target = Reach(source, typeArguments.AsSpan(), default);
+        if (!(Thunk(target, delegateType) is { } thunk))
+        {
+            Restore(saved);
+            return m.Raise(DiagnosticCode.CD4011, UnmatchedMethod, span);
+        }
+
+        DrainPending();
+        Restore(saved);
+        _depth = depth;
+        _usedComptime = true;
+        return thunk;
+    }
+
+    private List<Listed> ListedMethods(StructId structure)
+    {
+        if (_methods.TryGetValue(structure.Index, out List<Listed> existing))
+        {
+            return existing;
+        }
+
+        var listed = new List<Listed>(_allocator);
+        if (OriginOf(structure) is { } origin)
+        {
+            List<TypeId> typeArguments = TypeArgumentsOf(structure);
+            ReadOnlySpan<FunctionId> methods =
+                _provider.Methods(ref _source, ref _diagnostics, origin);
+            foreach (FunctionId method in methods)
+            {
+                listed.Add(new Listed
+                {
+                    Source = method,
+                    Method = Reflect(method, typeArguments),
+                });
+            }
+        }
+
+        _ = _methods.TryAdd(structure.Index, listed);
+        return listed;
+    }
+
+    private ReflectedMethod Reflect(FunctionId method, List<TypeId> typeArguments)
+    {
+        FunctionDecl declaration = _source.Functions[method.Index];
+        var bindings = new Dictionary<int, TypeId>(_allocator);
+        for (int i = 0; i < declaration.TypeParams.Count; i++)
+        {
+            StringId parameter = _source.TypeParams[declaration.TypeParams.Start + i];
+            TypeId bound = i < typeArguments.Count()
+                ? typeArguments[i]
+                : _destination.Unknown(_source.Text(parameter));
+            bindings.GetValueRefOrAddDefault(parameter.Index, out _) = bound;
+        }
+
+        BindingScope saved = Bind(bindings);
+        bool isStatic = declaration.Params.Count == 0
+            || _source.Text(_source.Params[declaration.Params.Start].Name) != SelfName;
+        var parameters = new List<ReflectedParameter>(_allocator);
+        for (int i = isStatic ? 0 : 1; i < declaration.Params.Count; i++)
+        {
+            ParamDecl parameter = _source.Params[declaration.Params.Start + i];
+            TypeId type = Referred(MapType(parameter.Type), parameter.Mode);
+            IdRange attributes = MapAttributes(parameter.Attributes);
+            parameters.Add(new ReflectedParameter
+            {
+                Name = _source.Text(parameter.Name),
+                Type = type,
+                Mode = parameter.Mode,
+                IsComptime = parameter.Comptime,
+                Attributes = attributes,
+            });
+        }
+
+        TypeId returned = Referred(
+            MapType(declaration.Return), declaration.ReturnMode);
+        var reflected = new ReflectedMethod
+        {
+            Name = LastPart(_source.Text(declaration.Name)),
+            IsStatic = isStatic,
+            Return = returned,
+            Parameters = parameters,
+            Attributes = MapAttributes(declaration.Attributes),
+            Span = declaration.Span,
+        };
+        Restore(saved);
+        return reflected;
+    }
+
+    private string LastPart(string name)
+    {
+        ReadOnlySpan<byte> text = name.Bytes;
+        int start = text.Length;
+        while (start > 0 && text[start - 1] != (byte)'.')
+        {
+            start--;
+        }
+
+        return Utf8Copy(text.Slice(start, text.Length - start));
+    }
+
+    private TypeId Referred(TypeId type, ParamMode mode) =>
+        mode == ParamMode.Value
+            ? type
+            : new TypeId(_destination.Types[type.Index].A);
+
+    private FunctionId? Thunk(FunctionId target, TypeId delegateType)
+    {
+        TypeNode node = _destination.Types[delegateType.Index];
+        FunctionDecl method = _destination.Functions[target.Index];
+        if (node.Kind != TypeKind.Closure)
+        {
+            return null;
+        }
+
+        SigNode sig = _destination.Sigs[node.A];
+        var expected = new List<SigParam>(_allocator);
+        foreach (int encoded in _destination.TypeLists[sig.Params.Index])
+        {
+            expected.Add(SigParam.Decode(encoded));
+        }
+
+        bool matches = sig.Return == method.Return
+            && sig.ReturnMode == method.ReturnMode
+            && expected.Count() == method.Params.Count;
+        bool converts = false;
+        for (int i = 0; matches && i < expected.Count(); i++)
+        {
+            ParamDecl parameter = _destination.Params[method.Params.Start + i];
+            if (expected[i].Type == parameter.Type
+                && expected[i].Mode == parameter.Mode)
+            {
+                continue;
+            }
+
+            converts = true;
+            matches = expected[i].Mode == ParamMode.Value
+                && parameter.Mode != ParamMode.Value
+                && IsVoidPointer(expected[i].Type);
+        }
+
+        if (!matches)
+        {
+            return null;
+        }
+
+        string suffix = "";
+        if (converts)
+        {
+            string written = IrPrinter.TypeText(ref _destination, delegateType);
+            suffix = string.Format(_allocator, $"<{written}>");
+        }
+
+        string original = _destination.Text(method.Key);
+        string key = string.Format(_allocator, $"{original}{ThunkSuffix}{suffix}");
+        if (_bound.TryGetValue(key, out FunctionId existing))
+        {
+            return existing;
+        }
+
+        FunctionId thunk = DeclareThunk(key, target, expected.AsSpan(), method);
+        _ = _bound.TryAdd(key, thunk);
+        return thunk;
+    }
+
+    private bool IsVoidPointer(TypeId type)
+    {
+        TypeNode pointer = _destination.Types[type.Index];
+        return pointer.Kind == TypeKind.Ptr
+            && _destination.Types[pointer.A].Kind == TypeKind.Void;
+    }
+
+    private FunctionId DeclareThunk(
+        string key,
+        FunctionId target,
+        ReadOnlySpan<SigParam> expected,
+        FunctionDecl method)
+    {
+        TypeId context = _destination.Pointer(
+            _destination.Primitive(TypeKind.Void),
+            TypeFlags.Nullable | TypeFlags.Many);
+        var parameters = new List<ParamDecl>(_allocator);
+        parameters.Add(new ParamDecl
+        {
+            Name = _destination.Intern(ContextName),
+            Type = context,
+            Mode = ParamMode.Value,
+        });
+        for (int i = 0; i < expected.Length; i++)
+        {
+            parameters.Add(new ParamDecl
+            {
+                Name = _destination.Params[method.Params.Start + i].Name,
+                Type = expected[i].Type,
+                Mode = expected[i].Mode,
+            });
+        }
+
+        FunctionId thunk = _destination.DeclareFunction(
+            key,
+            key,
+            method.Span,
+            method.Origin,
+            parameters.AsSpan(),
+            false,
+            method.Return,
+            CallConv.Default,
+            LinkageKind.Internal,
+            null,
+            default,
+            method.ReturnMode);
+        var function = new FunctionBuilder(new Body(_allocator));
+        var locals = new List<LocalId>(_allocator);
+        for (int i = 0; i < parameters.Count(); i++)
+        {
+            locals.Add(function.NewLocal(
+                ref _destination,
+                _destination.Text(parameters[i].Name),
+                parameters[i].Type,
+                LocalKind.Param,
+                method.Span));
+        }
+
+        function.SetBlock(function.NewBlock());
+        var arguments = new List<OperandId>(_allocator);
+        for (int i = 0; i < expected.Length; i++)
+        {
+            TypeId wanted = _destination.Params[method.Params.Start + i].Type;
+            OperandId passed = function.Copy(function.LocalPlace(locals[i + 1]));
+            if (wanted != expected[i].Type)
+            {
+                LocalId converted = function.NewLocal(
+                    ref _destination, null, wanted, LocalKind.Temp, method.Span);
+                function.Assign(
+                    function.LocalPlace(converted),
+                    function.Cast(CastKind.PtrPtr, ArithMode.Default, passed, wanted),
+                    method.Span);
+                passed = function.Copy(function.LocalPlace(converted));
+            }
+
+            arguments.Add(passed);
+        }
+
+        RvalueId call = function.CallDirect(
+            ref _destination, target, arguments.AsSpan());
+        if (_destination.Types[method.Return.Index].Kind == TypeKind.Void)
+        {
+            function.CallStatement(call, method.Span);
+            function.Return(OperandId.None, method.Span);
+        }
+        else
+        {
+            LocalId result = function.NewLocal(
+                ref _destination, null, method.Return, LocalKind.Temp, method.Span);
+            function.Assign(function.LocalPlace(result), call, method.Span);
+            function.Return(
+                function.Copy(function.LocalPlace(result)), method.Span);
+        }
+
+        _destination.SetBody(thunk, function.Body);
+        return thunk;
+    }
+}

@@ -1,0 +1,374 @@
+using CDelta.Diagnostics;
+using CDelta.Ir;
+using Std;
+
+namespace CDelta.Core;
+
+using TypeKind = CDelta.Ir.TypeKind;
+
+public partial struct Instantiator<TProvider>
+{
+    private const int ArchitecturePart = 0;
+    private const int SystemPart = 1;
+    private const int AbiPart = 2;
+    private const string UnknownTarget = "the target has no member of this enum";
+    private const string UndefinedOption = "the build option is not defined";
+    private const string MistypedOption =
+        "the build option is declared with another type";
+    private const string UnconvertibleOption =
+        "the build option does not convert to the requested type";
+
+    private enum SystemMember
+    {
+        Linux,
+        Windows,
+        MacOs,
+        FreeBsd,
+        Wasi,
+        Freestanding,
+    }
+
+    private enum ArchitectureMember
+    {
+        X86_64,
+        Aarch64,
+        X86,
+        Arm,
+        RiscV32,
+        RiscV64,
+        Wasm32,
+    }
+
+    private enum AbiMember
+    {
+        Gnu,
+        Musl,
+        Msvc,
+        None,
+    }
+
+    private string TriplePart(int part)
+    {
+        ReadOnlySpan<byte> triple = _facts.Target.Triple.Bytes;
+        int start = 0;
+        int index = 0;
+        for (int i = 0; i <= triple.Length; i++)
+        {
+            if (i == triple.Length || triple[i] == (byte)'-')
+            {
+                if (index == part)
+                {
+                    return Utf8Copy(triple.Slice(start, i - start));
+                }
+
+                index++;
+                start = i + 1;
+            }
+        }
+
+        return "";
+    }
+
+    private Result<Value, Trap> Builtin(
+        ref Machine m,
+        ref Body body,
+        Span<int> frame,
+        RvalueId id,
+        Rvalue rvalue,
+        string name,
+        SourceSpan span)
+    {
+        if (name == IrTyper.BuiltinOptionIntrinsic)
+        {
+            return Option(ref m, ref body, frame, rvalue, span);
+        }
+
+        if (name == IrTyper.BuiltinComptimeAllocatorIntrinsic)
+        {
+            return ComptimeAllocator();
+        }
+
+        TypeId type = IrTyper.OfRvalue(ref _destination, ref body, id);
+        int value;
+        if (name == IrTyper.BuiltinOsIntrinsic)
+        {
+            value = (int)SystemOf(TriplePart(SystemPart));
+        }
+        else if (name == IrTyper.BuiltinArchIntrinsic)
+        {
+            if (!(ArchitectureOf(TriplePart(ArchitecturePart)) is { } architecture))
+            {
+                return m.Raise(DiagnosticCode.CD4010, UnknownTarget, span);
+            }
+
+            value = (int)architecture;
+        }
+        else if (name == IrTyper.BuiltinAbiIntrinsic)
+        {
+            value = (int)AbiOf(TriplePart(AbiPart));
+        }
+        else if (name == IrTyper.BuiltinModeIntrinsic)
+        {
+            value = _facts.Mode;
+        }
+        else if (name == IrTyper.BuiltinEndianIntrinsic)
+        {
+            value = 0;
+        }
+        else if (name == IrTyper.BuiltinPointerSizeIntrinsic)
+        {
+            value = _facts.Target.PointerSize;
+        }
+        else if (name == IrTyper.BuiltinLinkLibCIntrinsic)
+        {
+            value = _facts.LinkLibC
+                && SystemOf(TriplePart(SystemPart)) != SystemMember.Freestanding
+                    ? 1
+                    : 0;
+        }
+        else if (name == IrTyper.BuiltinIsTestIntrinsic)
+        {
+            value = _facts.IsTest ? 1 : 0;
+        }
+        else if (name == IrTyper.BuiltinSafetyChecksIntrinsic)
+        {
+            value = ChecksOn(ref m) ? 1 : 0;
+        }
+        else
+        {
+            return m.Raise(DiagnosticCode.CD4010, NotAtComptime, span);
+        }
+
+        return Number(unchecked((UInt128)value), SizeOf(ref m, type));
+    }
+
+    private bool ChecksOn(ref Machine m)
+    {
+        switch (m.Safety)
+        {
+            case SafetyOverride.On:
+                return true;
+            case SafetyOverride.Off:
+                return false;
+            default:
+                return (BuildMode)_facts.Mode
+                    is BuildMode.Debug or BuildMode.ReleaseSafe;
+        }
+    }
+
+    private static SystemMember SystemOf(string system) => system switch
+    {
+        "linux" => SystemMember.Linux,
+        "windows" => SystemMember.Windows,
+        "macos" => SystemMember.MacOs,
+        "freebsd" => SystemMember.FreeBsd,
+        "wasi" => SystemMember.Wasi,
+        _ => SystemMember.Freestanding,
+    };
+
+    private static ArchitectureMember? ArchitectureOf(string architecture)
+    {
+        switch (architecture)
+        {
+            case "x86_64":
+                return ArchitectureMember.X86_64;
+            case "aarch64":
+                return ArchitectureMember.Aarch64;
+            case "x86":
+                return ArchitectureMember.X86;
+            case "wasm32":
+                return ArchitectureMember.Wasm32;
+        }
+
+        if (architecture.StartsWith("thumb"))
+        {
+            return ArchitectureMember.Arm;
+        }
+
+        if (architecture.StartsWith("riscv32"))
+        {
+            return ArchitectureMember.RiscV32;
+        }
+
+        if (architecture.StartsWith("riscv64"))
+        {
+            return ArchitectureMember.RiscV64;
+        }
+
+        return null;
+    }
+
+    private static AbiMember AbiOf(string abi) => abi switch
+    {
+        "gnu" => AbiMember.Gnu,
+        "musl" => AbiMember.Musl,
+        "msvc" => AbiMember.Msvc,
+        _ => AbiMember.None,
+    };
+
+    private Result<Value, Trap> Option(
+        ref Machine m,
+        ref Body body,
+        Span<int> frame,
+        Rvalue rvalue,
+        SourceSpan span)
+    {
+        TypeId type = TypeArgument(ref m, ref body, frame, rvalue, 0, span).Try();
+        ReadOnlySpan<byte> wanted = SliceArgument(
+            ref m, ref body, frame, rvalue, 1, span).Try();
+        foreach (RecordedOption option in _facts.Options)
+        {
+            if (!SameBytes(option.Name.Bytes, wanted))
+            {
+                continue;
+            }
+
+            if (option.Type is { } declared && !OptionTypeMatches(type, declared))
+            {
+                return m.Raise(DiagnosticCode.CD4014, MistypedOption, span);
+            }
+
+            if (!(Converted(ref m, option.Value, type) is { } converted))
+            {
+                return m.Raise(DiagnosticCode.CD4014, UnconvertibleOption, span);
+            }
+
+            return converted;
+        }
+
+        return m.Raise(DiagnosticCode.CD4014, UndefinedOption, span);
+    }
+
+    private bool OptionTypeMatches(TypeId type, string declared)
+    {
+        TypeNode node = _destination.Types[type.Index];
+        if (node.Kind == TypeKind.Enum)
+        {
+            return _destination.Text(_destination.Enums[node.A].Name) == declared;
+        }
+
+        if (declared is "string" or "System.String")
+        {
+            return node.Kind == TypeKind.Slice && (node.Flags & TypeFlags.Text) != 0;
+        }
+
+        return PrimitiveOption(declared) is { } kind && node.Kind == kind;
+    }
+
+    private static TypeKind? PrimitiveOption(string declared)
+    {
+        switch (declared)
+        {
+            case "bool" or "System.Boolean":
+                return TypeKind.Bool;
+            case "sbyte" or "System.SByte":
+                return TypeKind.I8;
+            case "byte" or "System.Byte":
+                return TypeKind.U8;
+            case "short" or "System.Int16":
+                return TypeKind.I16;
+            case "ushort" or "System.UInt16":
+                return TypeKind.U16;
+            case "int" or "System.Int32":
+                return TypeKind.I32;
+            case "uint" or "System.UInt32":
+                return TypeKind.U32;
+            case "long" or "System.Int64":
+                return TypeKind.I64;
+            case "ulong" or "System.UInt64":
+                return TypeKind.U64;
+            case "nint" or "System.IntPtr":
+                return TypeKind.ISize;
+            case "nuint" or "System.UIntPtr":
+                return TypeKind.USize;
+            case "System.Int128":
+                return TypeKind.I128;
+            case "System.UInt128":
+                return TypeKind.U128;
+            case "System.Half":
+                return TypeKind.F16;
+            case "float" or "System.Single":
+                return TypeKind.F32;
+            case "double" or "System.Double":
+                return TypeKind.F64;
+            default:
+                return null;
+        }
+    }
+
+    private Value? Converted(ref Machine m, string text, TypeId type)
+    {
+        TypeNode node = _destination.Types[type.Index];
+        switch (node.Kind)
+        {
+            case TypeKind.Bool:
+                if (!bool.Parse(text).TryGet(out bool flag, out _))
+                {
+                    return null;
+                }
+
+                return Flag(flag);
+            case TypeKind.F16 or TypeKind.F32 or TypeKind.F64:
+                if (!double.Parse(text).TryGet(out double number, out _))
+                {
+                    return null;
+                }
+
+                return WriteFloat(number, type);
+            case TypeKind.Slice:
+                if (KindOfType(new TypeId(node.A)) != TypeKind.U8)
+                {
+                    return null;
+                }
+
+                return ByteSlice(ref m, text.Bytes);
+            case TypeKind.Enum:
+                EnumDecl declaration = _destination.Enums[node.A];
+                for (int i = 0; i < declaration.Members.Count; i++)
+                {
+                    EnumMember member = _destination.EnumMembers[
+                        declaration.Members.Start + i];
+                    if (_destination.Text(member.Name) == text)
+                    {
+                        return Number(unchecked((UInt128)member.Value), SizeOf(ref m, type));
+                    }
+                }
+
+                return null;
+            default:
+                if (!IrTypes.IsInteger(node.Kind))
+                {
+                    return null;
+                }
+
+                return ConvertedInteger(ref m, text, type);
+        }
+    }
+
+    private Value? ConvertedInteger(ref Machine m, string text, TypeId type)
+    {
+        TypeKind kind = KindOfType(type);
+        int width = IrTypes.BitWidth(kind, _target);
+        bool signed = IrTypes.IsSigned(kind, _target);
+        Integer integer;
+        if (Int128.Parse(text).TryGet(out Int128 small, out _))
+        {
+            integer = Integer.Signed(small);
+        }
+        else if (UInt128.Parse(text).TryGet(out UInt128 large, out _))
+        {
+            integer = Integer.Unsigned(large);
+        }
+        else
+        {
+            return null;
+        }
+
+        if (!integer.Fits(width, signed))
+        {
+            return null;
+        }
+
+        return Number(integer.Bits, SizeOf(ref m, type));
+    }
+}

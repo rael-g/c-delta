@@ -36,116 +36,10 @@ public static class Folding
         return targets;
     }
 
-    private const string FoldReason = "constant folding";
-    private const string RegionReason = "comptime region";
-    private const string UnrollReason = "loop unrolling";
-
-    public static string? Fold(
-        ref Module module, ref Body body, IAllocator allocator, HashSet<int> comptimeLocals)
-    {
-        var known = new Dictionary<int, ConstId>(allocator);
-        bool changed = true;
-        while (changed)
-        {
-            changed = FoldTypeTests(ref module, ref body);
-            Dictionary<int, StatementId> single = SingleAssignments(ref body, allocator);
-            foreach (var entry in single)
-            {
-                int local = entry.Key;
-                if (known.ContainsKey(local)
-                    || (body.Locals[local].Kind != LocalKind.Temp
-                        && !comptimeLocals.Contains(local)
-                        && !IsComptimeLocal(ref module, ref body, local)))
-                {
-                    continue;
-                }
-
-                Statement statement = body.Statements[entry.Value.Index];
-                TypeId type = body.Locals[local].Type;
-                Rvalue rvalue = body.Rvalues[statement.Rvalue.Index];
-                if (NeedsEvaluator(ref module, ref body, rvalue, type))
-                {
-                    return FoldReason;
-                }
-
-                if (UsedConstant(ref module, ref body, rvalue, type) is { } value)
-                {
-                    _ = known.TryAdd(local, value);
-                    changed = true;
-                }
-            }
-
-            changed |= Substitute(ref body, ref known);
-            if (FoldBranches(ref module, ref body))
-            {
-                RemoveUnreachable(ref body, allocator);
-                changed = true;
-            }
-
-            if (!changed && HasConstantRegion(ref body))
-            {
-                return RegionReason;
-            }
-
-            if (!changed && HasComptimeLoop(ref module, ref body, allocator))
-            {
-                return UnrollReason;
-            }
-        }
-
-        EraseComptimeLocals(ref module, ref body, ref known);
-        EraseUnusedComptimeLocals(ref module, ref body, allocator);
-        return null;
-    }
-
-    private static bool HasConstantRegion(ref Body body)
-    {
-        for (int b = 0; b < body.Blocks.Count(); b++)
-        {
-            foreach (StatementId id in body.Blocks[b].Statements.AsSpan())
-            {
-                Statement statement = body.Statements[id.Index];
-                if (statement.Rvalue.IsNone())
-                {
-                    continue;
-                }
-
-                Rvalue rvalue = body.Rvalues[statement.Rvalue.Index];
-                if (rvalue.Kind == RvalueKind.Comptime && ConstantArguments(ref body, rvalue))
-                {
-                    return true;
-                }
-            }
-        }
-
-        return false;
-    }
-
-    private static bool HasComptimeLoop(
-        ref Module module, ref Body body, IAllocator allocator)
-    {
-        foreach (Loop loop in LoopForest.Find(allocator, ref body).AsSpan())
-        {
-            foreach (int block in loop.Blocks)
-            {
-                LocalUses uses = LocalUses.Of(allocator, ref body, block);
-                foreach (int local in uses.Read)
-                {
-                    if (IrTypes.ContainsComptimeOnly(ref module, body.Locals[local].Type))
-                    {
-                        return true;
-                    }
-                }
-            }
-        }
-
-        return false;
-    }
-
-    private static bool IsComptimeLocal(ref Module module, ref Body body, int local) =>
+    public static bool IsComptimeLocal(ref Module module, ref Body body, int local) =>
         IrTypes.IsComptimeOnly(module.Types[body.Locals[local].Type.Index].Kind);
 
-    private static void EraseComptimeLocals(
+    public static void EraseComptimeLocals(
         ref Module module, ref Body body, ref Dictionary<int, ConstId> known)
     {
         foreach (var entry in known)
@@ -249,8 +143,8 @@ public static class Folding
             && IrTypes.ContainsComptimeOnly(ref module, body.Locals[from.Id].Type);
     }
 
-    private static void EraseUnusedComptimeLocals(
-        ref Module module, ref Body body, IAllocator allocator)
+    public static void EraseUnusedComptimeLocals(
+        ref Module module, ref Body body, IAllocator allocator, bool dropWrites)
     {
         bool changed = true;
         var erased = new HashSet<int>(allocator);
@@ -262,7 +156,7 @@ public static class Folding
             for (int b = 0; b < body.Blocks.Count(); b++)
             {
                 LocalUses uses = LocalUses.Of(allocator, ref body, b);
-                foreach (int local in uses.All)
+                foreach (int local in dropWrites ? uses.Read : uses.All)
                 {
                     _ = used.Add(local);
                 }
@@ -290,7 +184,7 @@ public static class Folding
         }
     }
 
-    private static bool FoldTypeTests(ref Module module, ref Body body)
+    public static bool FoldTypeTests(ref Module module, ref Body body)
     {
         TypeId boolean = module.Primitive(TypeKind.Bool);
         bool folded = false;
@@ -331,7 +225,7 @@ public static class Folding
         return module.Constants[item.A].Value;
     }
 
-    private static Dictionary<int, StatementId> SingleAssignments(
+    public static Dictionary<int, StatementId> SingleAssignments(
         ref Body body, IAllocator allocator)
     {
         var writes = new Dictionary<int, int>(allocator);
@@ -383,59 +277,11 @@ public static class Folding
         return single;
     }
 
-    private static ConstId? UsedConstant(
-        ref Module module, ref Body body, Rvalue rvalue, TypeId type)
-    {
-        if (rvalue.Kind != RvalueKind.Use)
-        {
-            return null;
-        }
-
-        Operand operand = body.Operands[rvalue.A.Index];
-        if (operand.Kind != OperandKind.Const || module.Constants[operand.A].Type != type)
-        {
-            return null;
-        }
-
-        return new ConstId(operand.A);
-    }
-
-    private static bool NeedsEvaluator(
-        ref Module module, ref Body body, Rvalue rvalue, TypeId type)
-    {
-        bool pure = rvalue.Kind switch
-        {
-            RvalueKind.Binop =>
-                IsConstant(ref body, rvalue.A) && IsConstant(ref body, rvalue.B),
-            RvalueKind.Unop or RvalueKind.Cast => IsConstant(ref body, rvalue.A),
-            RvalueKind.SizeOf or RvalueKind.AlignOf => true,
-            RvalueKind.Intrinsic =>
-                IsComptimeIntrinsic(module.Strings[rvalue.Aux])
-                    && ConstantArguments(ref body, rvalue),
-            _ => false,
-        };
-        if (!pure)
-        {
-            return false;
-        }
-
-        TypeKind kind = IrTypes.ScalarKind(ref module, type);
-        return kind == TypeKind.Bool || IrTypes.IsInteger(kind) || IrTypes.IsFloat(kind)
-            || IrTypes.IsComptimeOnly(kind) || rvalue.Kind == RvalueKind.Intrinsic;
-    }
-
-    private static bool IsComptimeIntrinsic(string name) =>
-        name.StartsWith(IrTyper.TypeInfoPrefix)
-            || name == IrTyper.MethodInfoAsIntrinsic
-            || name == IrTyper.AttributeIsIntrinsic
-            || name.StartsWith(IrTyper.BuiltinPrefix)
-            || name == IrTyper.EmbedIntrinsic;
-
-    private static bool ConstantArguments(ref Body body, Rvalue rvalue)
+    public static bool ConstantArguments(ref Body body, Rvalue rvalue)
     {
         for (int i = rvalue.Args.Start; i < rvalue.Args.Start + rvalue.Args.Count; i++)
         {
-            if (!IsConstant(ref body, body.Args[i]))
+            if (body.Operands[body.Args[i].Index].Kind != OperandKind.Const)
             {
                 return false;
             }
@@ -444,10 +290,7 @@ public static class Folding
         return true;
     }
 
-    private static bool IsConstant(ref Body body, OperandId operand) =>
-        body.Operands[operand.Index].Kind == OperandKind.Const;
-
-    private static bool Substitute(ref Body body, ref Dictionary<int, ConstId> known)
+    public static bool Substitute(ref Body body, ref Dictionary<int, ConstId> known)
     {
         bool changed = false;
         for (int i = 0; i < body.Operands.Count(); i++)
@@ -470,7 +313,7 @@ public static class Folding
         return changed;
     }
 
-    private static bool FoldBranches(ref Module module, ref Body body)
+    public static bool FoldBranches(ref Module module, ref Body body)
     {
         bool folded = false;
         for (int i = 0; i < body.Blocks.Count(); i++)
@@ -528,7 +371,7 @@ public static class Folding
         return folded;
     }
 
-    private static void RemoveUnreachable(ref Body body, IAllocator allocator)
+    public static void RemoveUnreachable(ref Body body, IAllocator allocator)
     {
         Span<bool> reached = Mem.AllocSpan<bool>(allocator, body.Blocks.Count());
         var pending = new List<int>(allocator);

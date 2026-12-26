@@ -1,0 +1,451 @@
+using CDelta.Diagnostics;
+using CDelta.Ir;
+using Std;
+using System.Collections.Generic;
+
+namespace CDelta.Core;
+
+using TypeKind = CDelta.Ir.TypeKind;
+
+internal struct PendingInitializer
+{
+    public FunctionId Function;
+    public List<TypeId> Arguments;
+}
+
+internal struct Postponed
+{
+    public FunctionId Function;
+    public SourceSpan Span;
+    public string Message;
+    public SourceSpan Origin;
+    public Location? Target;
+}
+
+internal struct Targeted
+{
+    public Location Place;
+    public string Message;
+    public List<SourceSpan> Sites;
+}
+
+public partial struct Instantiator<TProvider>
+{
+    private const string OutsidePackage = "the file was not found inside the package";
+    private const string EmbeddedKeyPrefix = "synthetic:embed:";
+    private const string InitializerCycle =
+        "the initializers read each other in a cycle";
+    private const string CalledFromHere = "called from here";
+    private const string PathSeparator = "/";
+
+    private Result<Void, Trap> EnsureGlobal(ref Machine m, GlobalId global)
+    {
+        if (_evaluating.Contains(global.Index))
+        {
+            return m.Raise(
+                DiagnosticCode.CD4006,
+                InitializerCycle,
+                _destination.Globals[global.Index].Span);
+        }
+
+        if (_uninitialized.ContainsKey(global.Index))
+        {
+            Initialize(global);
+        }
+
+        if (_failed.Contains(global.Index))
+        {
+            m.Fault = new Fault { Abort = true };
+            return Trap.Raised;
+        }
+
+        return default;
+    }
+
+    private Result<GlobalId, Trap> EmbeddedFile(
+        ref Machine m, string path, SourceSpan span)
+    {
+        string root = _facts.PackageRoot;
+        if (span.IsNone() || root.Bytes.Length == 0)
+        {
+            return m.Raise(DiagnosticCode.CD4008, OutsidePackage, span);
+        }
+
+        string source = _source.Sources[span.File.Index].FullPath;
+        string packagePrefix = "";
+        if (_facts.HasDependencyRoots)
+        {
+            foreach (RecordedRoot dependency in _facts.DependencyRoots)
+            {
+                if (Inside(Normalized(dependency.Directory), Normalized(source)))
+                {
+                    root = dependency.Directory;
+                    packagePrefix = string.Concat(
+                        _allocator, dependency.PackageName, PathSeparator);
+                    break;
+                }
+            }
+        }
+
+        string directory = Path.GetDirectoryName(source) ?? "";
+        string full = Normalized(Path.Combine(_allocator, directory, path));
+        string normalizedRoot = Normalized(root);
+        if (!Inside(normalizedRoot, full) || !File.Exists(full))
+        {
+            return m.Raise(DiagnosticCode.CD4008, OutsidePackage, span);
+        }
+
+        if (_embedded.TryGetValue(full, out GlobalId existing))
+        {
+            return existing;
+        }
+
+        if (!File.ReadAllBytes(_allocator, full).TryGet(out Span<byte> data, out _))
+        {
+            return m.Raise(DiagnosticCode.CD4008, OutsidePackage, span);
+        }
+
+        GlobalId created = GlobalId.None;
+        if (data.Length != 0)
+        {
+            int skipped = normalizedRoot.Bytes.Length + 1;
+            string relative = Utf8Copy(
+                full.Bytes.Slice(skipped, full.Bytes.Length - skipped));
+            created = DeclareEmbedded(
+                string.Concat(_allocator, packagePrefix, relative), data);
+        }
+
+        _ = _embedded.TryAdd(full, created);
+        return created;
+    }
+
+    private static bool Inside(string directory, string file)
+    {
+        ReadOnlySpan<byte> root = directory.Bytes;
+        ReadOnlySpan<byte> path = file.Bytes;
+        return path.Length > root.Length + 1
+            && path[root.Length] == (byte)'/'
+            && SameBytes(path.Slice(0, root.Length), root);
+    }
+
+    private string Normalized(string path)
+    {
+        ReadOnlySpan<byte> text = path.Bytes;
+        Span<byte> made = Mem.AllocSpan<byte>(_allocator, text.Length + 1);
+        int length = 0;
+        int start = 0;
+        for (int i = 0; i <= text.Length; i++)
+        {
+            if (i < text.Length && text[i] != (byte)'/')
+            {
+                continue;
+            }
+
+            ReadOnlySpan<byte> part = text.Slice(start, i - start);
+            start = i + 1;
+            if (part.Length == 0 || (part.Length == 1 && part[0] == (byte)'.'))
+            {
+                continue;
+            }
+
+            if (part.Length == 2 && part[0] == (byte)'.' && part[1] == (byte)'.')
+            {
+                while (length > 0 && made[length - 1] != (byte)'/')
+                {
+                    length--;
+                }
+
+                if (length > 0)
+                {
+                    length--;
+                }
+
+                continue;
+            }
+
+            made[length++] = (byte)'/';
+            Mem.Copy<byte>(part, made.Slice(length, part.Length));
+            length += part.Length;
+        }
+
+        return Utf8Copy(made.Slice(0, length));
+    }
+
+    private GlobalId DeclareEmbedded(string relative, ReadOnlySpan<byte> data)
+    {
+        TypeId element = _destination.Primitive(TypeKind.U8);
+        TypeId type = _destination.ArrayOf(element, data.Length);
+        ConstId initializer = _destination.BytesConstant(type, data);
+        string key = string.Concat(_allocator, EmbeddedKeyPrefix, relative);
+        return _destination.DeclareGlobal(
+            key,
+            key,
+            SourceSpan.None,
+            Origin.Synthetic,
+            type,
+            false,
+            false,
+            initializer,
+            LinkageKind.Internal,
+            null);
+    }
+
+    private void EvaluateInitializers()
+    {
+        while (_uninitialized.Count() > 0)
+        {
+            int first = 2147483647;
+            foreach (var entry in _uninitialized)
+            {
+                first = Math.Min(first, entry.Key);
+            }
+
+            Initialize(new GlobalId(first));
+            _usedComptime = true;
+        }
+
+        if (_usedComptime && !_diagnostics.HasError() && _postponed.Count() == 0)
+        {
+            ReachabilityCleanup.Run(ref _destination, _rootInstances.AsSpan());
+        }
+    }
+
+    private void Initialize(GlobalId global)
+    {
+        _ = _evaluating.Add(global.Index);
+        PendingInitializer pending = _uninitialized[global.Index];
+        FunctionId initializer = Reach(
+            pending.Function, pending.Arguments.AsSpan(), default);
+        DrainPending();
+        ConstId? result = null;
+        if (!_diagnostics.HasError())
+        {
+            var m = NewMachine(Machine.DefaultQuota);
+            if (Evaluate(ref m, initializer).TryGet(out ConstId value, out _))
+            {
+                result = value;
+            }
+            else if (!m.Fault.Abort)
+            {
+                ReportError(m.Fault);
+            }
+        }
+
+        if (!result.HasValue)
+        {
+            _ = _failed.Add(global.Index);
+        }
+
+        TypeId type = _destination.Globals[global.Index].Type;
+        ConstId made = result ?? _destination.UndefConstant(type);
+        _destination.Globals[global.Index].Initializer = made;
+        _ = _uninitialized.Remove(global.Index);
+        _ = _evaluating.Remove(global.Index);
+    }
+
+    private Result<ConstId, Trap> Evaluate(ref Machine m, FunctionId function)
+    {
+        FunctionDecl declaration = _destination.Functions[function.Index];
+        ReadOnlySpan<Value> none = default;
+        Value result = CallFunction(ref m, function, none, declaration.Span).Try();
+        return Materialize(
+            ref m, result, declaration.Return, declaration.Span, true);
+    }
+
+    private ConstId? TryFold(
+        ref Body body,
+        RvalueId rvalue,
+        TypeId type,
+        SafetyOverride safety,
+        SourceSpan span)
+    {
+        var m = NewMachine(Machine.DefaultQuota);
+        m.Safety = safety;
+        Span<int> frame = default;
+        if (Compute(ref m, ref body, frame, rvalue, span)
+                .TryGet(out Value result, out _)
+            && Materialize(ref m, result, type, span, false)
+                .TryGet(out ConstId constant, out _))
+        {
+            return constant;
+        }
+
+        if (!m.Fault.Abort && m.Fault.Code is DiagnosticCode.CD4008
+            or DiagnosticCode.CD4011 or DiagnosticCode.CD4014)
+        {
+            ReportError(m.Fault);
+            return _destination.UndefConstant(type);
+        }
+
+        return null;
+    }
+
+    private Location At(SourceSpan span)
+    {
+        string path = span.IsNone()
+            ? _destination.Name
+            : _destination.Sources[span.File.Index].FullPath;
+        return new Location(path, span.Line, span.Column);
+    }
+
+    private void ReportError(Fault fault)
+    {
+        if (fault.Target is { } target)
+        {
+            Span<Note> notes = Mem.AllocSpan<Note>(_allocator, 2);
+            notes[0] = new Note(null, fault.Message);
+            notes[1] = new Note(At(fault.Span), CalledFromHere);
+            _diagnostics.Add(new Diagnostic(fault.Code, target, notes));
+            return;
+        }
+
+        Location? origin = null;
+        if (fault.Origin is { } raised)
+        {
+            origin = At(raised);
+        }
+
+        _diagnostics.Add(fault.Code, At(fault.Span), new Note(origin, fault.Message));
+    }
+
+    private bool PostponeToCaller(
+        ref Body body, RvalueId rvalue, FunctionId region, Fault fault)
+    {
+        if (fault.Code != DiagnosticCode.CD4004 || _current.IsNone()
+            || !IrTypes.ReportsCompileErrorsAtCaller(
+                ref _destination, _destination.Functions[region.Index]))
+        {
+            return false;
+        }
+
+        SourceSpan site = default;
+        foreach (Statement statement in body.Statements.AsSpan())
+        {
+            if (!statement.Rvalue.IsNone() && statement.Rvalue == rvalue)
+            {
+                site = statement.Span;
+                break;
+            }
+        }
+
+        _postponed.Add(new Postponed
+        {
+            Function = _current,
+            Span = site,
+            Message = fault.Message,
+            Origin = fault.Origin ?? fault.Span,
+            Target = fault.Target,
+        });
+        return true;
+    }
+
+    private void ReportPostponed()
+    {
+        for (int i = 0; i < _postponed.Count(); i++)
+        {
+            Postponed item = _postponed[i];
+            var visited = new HashSet<int>(_allocator);
+            ReportAtCaller(
+                item.Function,
+                item.Span,
+                item.Message,
+                item.Origin,
+                item.Target,
+                ref visited);
+        }
+    }
+
+    private void AddTargeted(Location place, string message, SourceSpan at)
+    {
+        string key = string.Format(
+            _allocator, $"{place.Path}:{place.Line}:{place.Column}:{message}");
+        if (!_targetedIndex.TryGetValue(key, out int index))
+        {
+            index = _targeted.Count();
+            _targeted.Add(new Targeted
+            {
+                Place = place,
+                Message = message,
+                Sites = new List<SourceSpan>(_allocator),
+            });
+            _ = _targetedIndex.TryAdd(key, index);
+        }
+
+        List<SourceSpan> sites = _targeted[index].Sites;
+        foreach (SourceSpan site in sites.AsSpan())
+        {
+            if (site.File == at.File && site.Line == at.Line
+                && site.Column == at.Column)
+            {
+                return;
+            }
+        }
+
+        _targeted[index].Sites.Add(at);
+    }
+
+    private void ReportTargeted()
+    {
+        for (int i = 0; i < _targeted.Count(); i++)
+        {
+            Targeted item = _targeted[i];
+            int count = item.Sites.Count();
+            Span<Note> notes = Mem.AllocSpan<Note>(_allocator, count + 1);
+            notes[0] = new Note(null, item.Message);
+            for (int j = 0; j < count; j++)
+            {
+                notes[j + 1] = new Note(LocationOf(item.Sites[j]), CalledFromHere);
+            }
+
+            _diagnostics.Add(
+                new Diagnostic(DiagnosticCode.CD4004, item.Place, notes));
+        }
+    }
+
+    private ConstId EvaluateRegion(
+        ref Body body, ref Body source, int origin, RvalueId index)
+    {
+        Rvalue rvalue = source.Rvalues[origin];
+        Rvalue copy = body.Rvalues[index.Index];
+        var typeArguments = new List<TypeId>(_allocator);
+        foreach (int argument in IrTypes.CallTypeArgs(ref _source, rvalue))
+        {
+            typeArguments.Add(MapType(new TypeId(argument)));
+        }
+
+        var constants = new List<ConstId>(_allocator);
+        for (int i = 0; i < copy.Args.Count; i++)
+        {
+            OperandId argument = body.Args[copy.Args.Start + i];
+            constants.Add(new ConstId(body.Operands[argument.Index].A));
+        }
+
+        BindingScope saved = Scope();
+        int depth = _depth;
+        FunctionId region = Reach(
+            new FunctionId(rvalue.CalleeId),
+            typeArguments.AsSpan(),
+            constants.AsSpan());
+        DrainPending();
+        TypeId type = _destination.Functions[region.Index].Return;
+        ConstId? result = null;
+        if (!_diagnostics.HasError())
+        {
+            var m = NewMachine(Machine.DefaultQuota);
+            if (Evaluate(ref m, region).TryGet(out ConstId value, out _))
+            {
+                result = value;
+            }
+            else if (!m.Fault.Abort
+                && !PostponeToCaller(ref body, index, region, m.Fault))
+            {
+                ReportError(m.Fault);
+            }
+        }
+
+        Restore(saved);
+        _depth = depth;
+        _usedComptime = true;
+        return result ?? _destination.UndefConstant(type);
+    }
+}

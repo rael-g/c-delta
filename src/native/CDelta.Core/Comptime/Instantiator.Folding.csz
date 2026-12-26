@@ -1,0 +1,191 @@
+using CDelta.Ir;
+using Std;
+using System.Collections.Generic;
+
+namespace CDelta.Core;
+
+using TypeKind = CDelta.Ir.TypeKind;
+
+public partial struct Instantiator<TProvider>
+{
+    private void Fold(
+        ref Body body,
+        ref Body source,
+        SafetyOverride safety,
+        HashSet<int> comptimeLocals,
+        ref Dictionary<int, int> origins,
+        long limit)
+    {
+        var quota = new UnrollQuota { Limit = limit };
+        var known = new Dictionary<int, ConstId>(_allocator);
+        bool changed = true;
+        bool unrolled = false;
+        while (changed)
+        {
+            changed = Folding.FoldTypeTests(ref _destination, ref body);
+            Dictionary<int, StatementId> single =
+                Folding.SingleAssignments(ref body, _allocator);
+            foreach (var entry in single)
+            {
+                int local = entry.Key;
+                if (known.ContainsKey(local)
+                    || (body.Locals[local].Kind != LocalKind.Temp
+                        && !comptimeLocals.Contains(local)
+                        && !Folding.IsComptimeLocal(
+                            ref _destination, ref body, local)))
+                {
+                    continue;
+                }
+
+                Statement statement = body.Statements[entry.Value.Index];
+                TypeId type = body.Locals[local].Type;
+                if (ValueOf(ref body, safety, statement, type) is { } value)
+                {
+                    _ = known.TryAdd(local, value);
+                    Settle(ref body, statement.Rvalue, value);
+                    changed = true;
+                }
+            }
+
+            changed |= Folding.Substitute(ref body, ref known);
+            if (Folding.FoldBranches(ref _destination, ref body))
+            {
+                Folding.RemoveUnreachable(ref body, _allocator);
+                changed = true;
+            }
+
+            if (!changed)
+            {
+                changed = FoldRegion(ref body, ref source, ref origins);
+            }
+
+            if (!changed && UnrollOne(ref body, safety, ref origins, ref quota))
+            {
+                Folding.RemoveUnreachable(ref body, _allocator);
+                changed = true;
+                unrolled = true;
+            }
+        }
+
+        Folding.EraseComptimeLocals(ref _destination, ref body, ref known);
+        Folding.EraseUnusedComptimeLocals(
+            ref _destination, ref body, _allocator, unrolled);
+    }
+
+    private void Settle(ref Body body, RvalueId id, ConstId value)
+    {
+        Rvalue rvalue = body.Rvalues[id.Index];
+        if (rvalue.Kind == RvalueKind.Use)
+        {
+            return;
+        }
+
+        rvalue.Kind = RvalueKind.Use;
+        rvalue.Op = 0;
+        rvalue.A = ConstantOperand(ref body, value);
+        rvalue.B = OperandId.None;
+        rvalue.Args = IdRange.Empty;
+        rvalue.Place = PlaceId.None;
+        rvalue.Aux = 0;
+        body.Rvalues[id.Index] = rvalue;
+    }
+
+    private bool FoldRegion(
+        ref Body body, ref Body source, ref Dictionary<int, int> origins)
+    {
+        for (int b = 0; b < body.Blocks.Count(); b++)
+        {
+            for (int i = 0; i < body.Blocks[b].Statements.Count(); i++)
+            {
+                Statement statement =
+                    body.Statements[body.Blocks[b].Statements[i].Index];
+                if (statement.Rvalue.IsNone())
+                {
+                    continue;
+                }
+
+                RvalueId id = statement.Rvalue;
+                Rvalue rvalue = body.Rvalues[id.Index];
+                if (rvalue.Kind != RvalueKind.Comptime
+                    || !Folding.ConstantArguments(ref body, rvalue))
+                {
+                    continue;
+                }
+
+                if (!origins.TryGetValue(id.Index, out int origin))
+                {
+                    origin = id.Index;
+                }
+
+                ConstId result = EvaluateRegion(ref body, ref source, origin, id);
+                rvalue.Kind = RvalueKind.Use;
+                rvalue.A = ConstantOperand(ref body, result);
+                rvalue.Args = IdRange.Empty;
+                rvalue.Aux = 0;
+                body.Rvalues[id.Index] = rvalue;
+                TypeId made = _destination.Constants[result.Index].Type;
+                if (KindOfType(made) == TypeKind.Void)
+                {
+                    body.Blocks[b].Statements.RemoveAt(i);
+                }
+
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private ConstId? ValueOf(
+        ref Body body, SafetyOverride safety, Statement statement, TypeId type)
+    {
+        RvalueId id = statement.Rvalue;
+        Rvalue rvalue = body.Rvalues[id.Index];
+        if (rvalue.Kind == RvalueKind.Use)
+        {
+            Operand operand = body.Operands[rvalue.A.Index];
+            if (operand.Kind == OperandKind.Const
+                && _destination.Constants[operand.A].Type == type)
+            {
+                return new ConstId(operand.A);
+            }
+
+            return null;
+        }
+
+        bool pure = rvalue.Kind switch
+        {
+            RvalueKind.Binop => IsConstantOperand(ref body, rvalue.A)
+                && IsConstantOperand(ref body, rvalue.B),
+            RvalueKind.Unop or RvalueKind.Cast => IsConstantOperand(ref body, rvalue.A),
+            RvalueKind.SizeOf or RvalueKind.AlignOf => true,
+            RvalueKind.Intrinsic =>
+                IsFoldableIntrinsic(_destination.Strings[rvalue.Aux])
+                    && Folding.ConstantArguments(ref body, rvalue),
+            _ => false,
+        };
+        if (!pure)
+        {
+            return null;
+        }
+
+        TypeKind kind = IrTypes.ScalarKind(ref _destination, type);
+        if (kind == TypeKind.Bool || IrTypes.IsInteger(kind) || IrTypes.IsFloat(kind)
+            || IrTypes.IsComptimeOnly(kind) || rvalue.Kind == RvalueKind.Intrinsic)
+        {
+            return TryFold(ref body, id, type, safety, statement.Span);
+        }
+
+        return null;
+    }
+
+    private static bool IsConstantOperand(ref Body body, OperandId operand) =>
+        body.Operands[operand.Index].Kind == OperandKind.Const;
+
+    private static bool IsFoldableIntrinsic(string name) =>
+        name.StartsWith(IrTyper.TypeInfoPrefix)
+            || name == IrTyper.MethodInfoAsIntrinsic
+            || name == IrTyper.AttributeIsIntrinsic
+            || name.StartsWith(IrTyper.BuiltinPrefix)
+            || name == IrTyper.EmbedIntrinsic;
+}

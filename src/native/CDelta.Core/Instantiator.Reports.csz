@@ -14,7 +14,8 @@ internal struct CallSite
 
 public partial struct Instantiator<TProvider>
 {
-    private const string ErrorLocationReason = "compile error location";
+    private string SpanKey(SourceSpan span) =>
+        string.Format(_allocator, $"{span.File.Index}:{span.Line}:{span.Column}");
 
     private void RecordCall(FunctionId callee, SourceSpan span)
     {
@@ -37,6 +38,7 @@ public partial struct Instantiator<TProvider>
         SourceSpan span,
         string message,
         SourceSpan origin,
+        Location? target,
         ref HashSet<int> visited)
     {
         FunctionDecl declaration = _destination.Functions[function.Index];
@@ -47,7 +49,13 @@ public partial struct Instantiator<TProvider>
             {
                 foreach (CallSite site in callers.AsSpan())
                 {
-                    ReportAtCaller(site.Caller, site.Span, message, origin, ref visited);
+                    ReportAtCaller(
+                        site.Caller,
+                        site.Span,
+                        message,
+                        origin,
+                        target,
+                        ref visited);
                 }
             }
 
@@ -55,6 +63,12 @@ public partial struct Instantiator<TProvider>
         }
 
         SourceSpan at = span.IsNone() ? declaration.Span : span;
+        if (target is { } place)
+        {
+            AddTargeted(place, message, at);
+            return;
+        }
+
         string key = string.Format(
             _allocator, $"{at.File.Index}:{at.Line}:{at.Column}:{message}");
         if (_reportedAtCaller.Add(key))
@@ -130,6 +144,8 @@ public partial struct Instantiator<TProvider>
                 }
             }
         }
+
+        ReportTargeted();
     }
 
     private void ReportCompileError(ref Body body, int function, Statement statement)
@@ -146,6 +162,16 @@ public partial struct Instantiator<TProvider>
         }
 
         string intrinsic = _destination.Strings[call.Aux];
+        if (intrinsic == IrTyper.MethodInfoAsIntrinsic
+            && _unbound.Remove(SpanKey(statement.Span)))
+        {
+            Report(
+                DiagnosticCode.CD4011,
+                statement.Span,
+                _destination.Functions[function].Span);
+            return;
+        }
+
         bool compileError = intrinsic == IrTyper.CompileErrorIntrinsic;
         if (!compileError && intrinsic != IrTyper.EmbedIntrinsic
             && !intrinsic.StartsWith(IrTyper.BuiltinPrefix))
@@ -175,6 +201,7 @@ public partial struct Instantiator<TProvider>
             return;
         }
 
+        Location? target = null;
         if (call.Args.Count > 1)
         {
             OperandId placed = body.Args[call.Args.Start + 1];
@@ -184,13 +211,19 @@ public partial struct Instantiator<TProvider>
                 return;
             }
 
-            NeedComptime(ErrorLocationReason);
-            return;
+            var m = NewMachine(Machine.DefaultQuota);
+            Span<int> frame = default;
+            if (ErrorTarget(ref m, ref body, frame, placed, at)
+                    .TryGet(out Location? found, out _))
+            {
+                target = found;
+            }
         }
 
         string text = Utf8Text(
             _destination.Bytes[_destination.Constants[message.A].Bytes.Index]);
         var visited = new HashSet<int>(_allocator);
-        ReportAtCaller(new FunctionId(function), at, text, at, ref visited);
+        ReportAtCaller(
+            new FunctionId(function), at, text, at, target, ref visited);
     }
 }

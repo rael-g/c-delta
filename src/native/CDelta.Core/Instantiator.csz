@@ -23,12 +23,6 @@ internal struct BindingScope
     public bool Bound;
 }
 
-public struct Instantiation
-{
-    public Module Module;
-    public string? NeedsComptime;
-}
-
 public partial struct Instantiator<TProvider> : IRemapHost where TProvider : struct, IBodyProvider
 {
     private const int MaxInstantiationDepth = 64;
@@ -49,7 +43,6 @@ public partial struct Instantiator<TProvider> : IRemapHost where TProvider : str
     private List<Instance> _pending;
     private int _nextPending;
     private int _depth;
-    private string? _needsComptime;
 
     private Dictionary<string, ImplDecl> _impls;
     private List<string> _implKeys;
@@ -69,38 +62,70 @@ public partial struct Instantiator<TProvider> : IRemapHost where TProvider : str
     private HashSet<string> _reportedAtCaller;
     private FunctionId _current;
 
-    public static Instantiation Run(
+    private RecordedFacts _facts;
+    private Dictionary<int, PendingInitializer> _uninitialized;
+    private HashSet<int> _evaluating;
+    private HashSet<int> _failed;
+    private List<FunctionId> _rootInstances;
+    private bool _usedComptime;
+    private Dictionary<string, GlobalId> _embedded;
+
+    private Dictionary<int, List<Listed>> _methods;
+    private Dictionary<int, List<ReflectedMethod>> _interfaceMethods;
+    private Dictionary<int, List<ReflectedMethod>> _genericMethods;
+    private Dictionary<int, List<ReflectedMethod>> _constructors;
+    private Dictionary<string, FunctionId> _bound;
+    private List<Implementing> _implementing;
+    private HashSet<string> _unbound;
+    private List<Postponed> _postponed;
+    private List<Targeted> _targeted;
+    private Dictionary<string, int> _targetedIndex;
+
+    public static Module Run(
         IAllocator allocator,
         Module source,
         ref TProvider provider,
-        Target target,
+        RecordedFacts facts,
         ReadOnlySpan<FunctionId> roots,
         ref DiagnosticBag diagnostics)
     {
         var instantiator = new Instantiator<TProvider>(
-            allocator, source, provider, target, diagnostics);
+            allocator, source, provider, facts, diagnostics);
         instantiator.Drive(roots);
         provider = instantiator._provider;
         diagnostics = instantiator._diagnostics;
-        return new Instantiation
-        {
-            Module = instantiator._destination,
-            NeedsComptime = instantiator._needsComptime,
-        };
+        return instantiator._destination;
     }
 
     private Instantiator(
         IAllocator allocator,
         Module source,
         TProvider provider,
-        Target target,
+        RecordedFacts facts,
         DiagnosticBag diagnostics)
     {
         _allocator = allocator;
         _source = source;
         _provider = provider;
         _diagnostics = diagnostics;
-        _target = target;
+        _facts = facts;
+        _target = facts.Target;
+        _uninitialized = new Dictionary<int, PendingInitializer>(allocator);
+        _evaluating = new HashSet<int>(allocator);
+        _failed = new HashSet<int>(allocator);
+        _rootInstances = new List<FunctionId>(allocator);
+        _usedComptime = false;
+        _embedded = new Dictionary<string, GlobalId>(allocator);
+        _methods = new Dictionary<int, List<Listed>>(allocator);
+        _interfaceMethods = new Dictionary<int, List<ReflectedMethod>>(allocator);
+        _genericMethods = new Dictionary<int, List<ReflectedMethod>>(allocator);
+        _constructors = new Dictionary<int, List<ReflectedMethod>>(allocator);
+        _bound = new Dictionary<string, FunctionId>(allocator);
+        _implementing = new List<Implementing>(allocator);
+        _unbound = new HashSet<string>(allocator);
+        _postponed = new List<Postponed>(allocator);
+        _targeted = new List<Targeted>(allocator);
+        _targetedIndex = new Dictionary<string, int>(allocator);
         _destination = new Module(allocator, source.Name);
         _destination.Stage = ModuleStage.Instantiated;
         _remap = new ModuleRemapper(allocator);
@@ -112,7 +137,6 @@ public partial struct Instantiator<TProvider> : IRemapHost where TProvider : str
         _pending = new List<Instance>(allocator);
         _nextPending = 0;
         _depth = 0;
-        _needsComptime = null;
         _impls = new Dictionary<string, ImplDecl>(allocator);
         _implKeys = new List<string>(allocator);
         _indexed = false;
@@ -197,7 +221,7 @@ public partial struct Instantiator<TProvider> : IRemapHost where TProvider : str
         {
             if (_source.Functions[root.Index].TypeParams.Count == 0)
             {
-                _ = Reach(root, default, default);
+                _rootInstances.Add(Reach(root, default, default));
             }
         }
 
@@ -227,32 +251,16 @@ public partial struct Instantiator<TProvider> : IRemapHost where TProvider : str
         }
 
         DrainPending();
-        if (_needsComptime.HasValue)
-        {
-            return;
-        }
-
+        EvaluateInitializers();
+        ReportPostponed();
         ReportCompileErrors();
-        if (_needsComptime.HasValue)
-        {
-            return;
-        }
-
         ReportComptimeOnlyValues();
         _destination.CImports.AddRange(_source.CImports.AsSpan());
     }
 
-    private void NeedComptime(string reason)
-    {
-        if (!_needsComptime.HasValue)
-        {
-            _needsComptime = reason;
-        }
-    }
-
     private void DrainPending()
     {
-        while (_nextPending < _pending.Count() && !_needsComptime.HasValue)
+        while (_nextPending < _pending.Count())
         {
             Instance instance = _pending[_nextPending++];
             FunctionId id = instance.Source;
@@ -818,9 +826,15 @@ public partial struct Instantiator<TProvider> : IRemapHost where TProvider : str
         }
 
         Restore(saved);
-        if (declaration.ComptimeInitializer.HasValue)
+        if (declaration.ComptimeInitializer is { } initializer)
         {
-            NeedComptime("static initializer");
+            var arguments = new List<TypeId>(_allocator);
+            arguments.AddRange(typeArguments);
+            _ = _uninitialized.TryAdd(created.Index, new PendingInitializer
+            {
+                Function = initializer,
+                Arguments = arguments,
+            });
         }
 
         return created;

@@ -1,0 +1,337 @@
+using CDelta.Diagnostics;
+using CDelta.Ir;
+using Std;
+using System.Collections.Generic;
+
+namespace CDelta.Core;
+
+internal struct PartialFrame
+{
+    public Dictionary<int, int> Slots;
+    public Machine Machine;
+    public SafetyOverride Safety;
+}
+
+public partial struct Instantiator<TProvider>
+{
+    private const int NoLocal = -1;
+
+    private PartialFrame NewPartialFrame(SafetyOverride safety) =>
+        new()
+        {
+            Slots = new Dictionary<int, int>(_allocator),
+            Machine = NewMachine(Machine.DefaultQuota),
+            Safety = safety,
+        };
+
+    private Value? EvaluateKnown(
+        ref PartialFrame evaluation,
+        ref Body body,
+        ref Dictionary<int, Value> known,
+        RvalueId id,
+        SourceSpan span)
+    {
+        Rvalue rvalue = body.Rvalues[id.Index];
+        if (!IsPure(rvalue))
+        {
+            return null;
+        }
+
+        var reads = new List<int>(_allocator);
+        CollectReads(ref evaluation, ref body, ref known, id, ref reads);
+        if (!AllKnown(ref known, reads.AsSpan()))
+        {
+            return null;
+        }
+
+        Span<int> frame = Load(ref evaluation, ref body, ref known, reads.AsSpan());
+        evaluation.Machine.Safety = evaluation.Safety;
+        if (!Compute(ref evaluation.Machine, ref body, frame, id, span)
+                .TryGet(out Value value, out _))
+        {
+            if (evaluation.Machine.Fault.Code == DiagnosticCode.CD4011)
+            {
+                _ = _unbound.Add(SpanKey(span));
+            }
+
+            return null;
+        }
+
+        return value;
+    }
+
+    private Value? ReadKnown(
+        ref PartialFrame evaluation,
+        ref Body body,
+        ref Dictionary<int, Value> known,
+        OperandId operand,
+        SourceSpan span)
+    {
+        var reads = new List<int>(_allocator);
+        OperandReads(ref evaluation, ref body, ref known, operand, ref reads);
+        if (!AllKnown(ref known, reads.AsSpan()))
+        {
+            return null;
+        }
+
+        Span<int> frame = Load(ref evaluation, ref body, ref known, reads.AsSpan());
+        if (!ReadOperand(ref evaluation.Machine, ref body, frame, operand, span)
+                .TryGet(out Value value, out _))
+        {
+            return null;
+        }
+
+        return value;
+    }
+
+    private Value? WriteKnown(
+        ref PartialFrame evaluation,
+        ref Body body,
+        ref Dictionary<int, Value> known,
+        PlaceId id,
+        Value value,
+        SourceSpan span)
+    {
+        Place place = body.Places[id.Index];
+        var reads = new List<int>(_allocator);
+        var nothing = new Dictionary<int, Value>(_allocator);
+        PlaceReads(ref evaluation, ref body, ref nothing, false, id, ref reads);
+        if (!AllKnown(ref known, reads.AsSpan()))
+        {
+            return null;
+        }
+
+        Span<int> frame = Load(ref evaluation, ref body, ref known, reads.AsSpan());
+        if (!Locate(ref evaluation.Machine, ref body, frame, id, span)
+                .TryGet(out Located target, out _))
+        {
+            return null;
+        }
+
+        if (evaluation.Machine.Memory.Write(
+                target.Address, value, span, ref evaluation.Machine.Fault).IsError)
+        {
+            return null;
+        }
+
+        int slot = frame[place.Id];
+        if (!evaluation.Machine.Memory.Read(
+                new Pointer(slot, 0),
+                evaluation.Machine.Memory.Get(slot).Data.Length,
+                span,
+                ref evaluation.Machine.Fault).TryGet(out Value written, out _))
+        {
+            return null;
+        }
+
+        return written;
+    }
+
+    private BlockId? DecidedTarget(
+        ref PartialFrame evaluation,
+        ref Body body,
+        ref Dictionary<int, Value> known,
+        Terminator terminator)
+    {
+        if (terminator.Kind is not (TermKind.Branch or TermKind.Switch))
+        {
+            return null;
+        }
+
+        var reads = new List<int>(_allocator);
+        OperandReads(
+            ref evaluation, ref body, ref known, terminator.Operand, ref reads);
+        if (!AllKnown(ref known, reads.AsSpan()))
+        {
+            return null;
+        }
+
+        Span<int> frame = Load(ref evaluation, ref body, ref known, reads.AsSpan());
+        if (terminator.Kind == TermKind.Switch)
+        {
+            if (!SwitchTarget(ref evaluation.Machine, ref body, frame, terminator)
+                    .TryGet(out int index, out _))
+            {
+                return null;
+            }
+
+            return new BlockId(index);
+        }
+
+        if (!ReadOperand(
+                ref evaluation.Machine,
+                ref body,
+                frame,
+                terminator.Operand,
+                terminator.Span).TryGet(out Value condition, out _)
+            || !Truth(ref evaluation.Machine, condition, terminator.Span)
+                .TryGet(out bool holds, out _))
+        {
+            return null;
+        }
+
+        return holds ? terminator.Then : terminator.Else;
+    }
+
+    private ConstId? KnownConstant(
+        ref PartialFrame evaluation, Value value, TypeId type, SourceSpan span)
+    {
+        if (!Materialize(ref evaluation.Machine, value, type, span, false)
+                .TryGet(out ConstId constant, out _))
+        {
+            return null;
+        }
+
+        return constant;
+    }
+
+    private bool IsPure(Rvalue rvalue)
+    {
+        switch (rvalue.Kind)
+        {
+            case RvalueKind.Use or RvalueKind.Binop or RvalueKind.Unop
+                or RvalueKind.Cast or RvalueKind.Aggregate or RvalueKind.Len
+                or RvalueKind.SizeOf or RvalueKind.AlignOf or RvalueKind.OffsetOf
+                or RvalueKind.HasPayload or RvalueKind.OptionalSome
+                or RvalueKind.OptionalNone or RvalueKind.Tag:
+                return true;
+            case RvalueKind.Intrinsic:
+                string name = _destination.Strings[rvalue.Aux];
+                return name.StartsWith(IrTyper.TypeInfoPrefix)
+                    || name.StartsWith(IrTyper.BuiltinPrefix)
+                    || name == IrTyper.MethodInfoAsIntrinsic
+                    || name == IrTyper.AttributeIsIntrinsic;
+            default:
+                return false;
+        }
+    }
+
+    private static bool AllKnown(
+        ref Dictionary<int, Value> known, ReadOnlySpan<int> reads)
+    {
+        foreach (int local in reads)
+        {
+            if (!known.ContainsKey(local))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private Span<int> Load(
+        ref PartialFrame evaluation,
+        ref Body body,
+        ref Dictionary<int, Value> known,
+        ReadOnlySpan<int> locals)
+    {
+        Span<int> frame = Mem.AllocSpan<int>(_allocator, body.Locals.Count());
+        foreach (int local in locals)
+        {
+            if (!evaluation.Slots.TryGetValue(local, out int slot))
+            {
+                slot = evaluation.Machine.Memory.Allocate(
+                    SizeOf(ref evaluation.Machine, body.Locals[local].Type),
+                    AllocationKind.Frame);
+                _ = evaluation.Slots.TryAdd(local, slot);
+            }
+
+            Value value = known[local];
+            Allocation held = evaluation.Machine.Memory.Get(slot);
+            Mem.Copy<byte>(value.Bytes, held.Data.Slice(0, value.Size()));
+            Mem.Copy<bool>(value.Defined, held.Defined.Slice(0, value.Size()));
+            frame[local] = slot;
+        }
+
+        return frame;
+    }
+
+    private bool PointsToConstant(ref PartialFrame evaluation, Value pointer) =>
+        pointer.IsFullyDefined()
+        && evaluation.Machine.Memory.IsConstantPointer(pointer);
+
+    private void CollectReads(
+        ref PartialFrame evaluation,
+        ref Body body,
+        ref Dictionary<int, Value> known,
+        RvalueId id,
+        ref List<int> reads)
+    {
+        Rvalue rvalue = body.Rvalues[id.Index];
+        OperandReads(ref evaluation, ref body, ref known, rvalue.A, ref reads);
+        OperandReads(ref evaluation, ref body, ref known, rvalue.B, ref reads);
+        PlaceReads(ref evaluation, ref body, ref known, true, rvalue.Place, ref reads);
+        for (int i = 0; i < rvalue.Args.Count; i++)
+        {
+            OperandReads(
+                ref evaluation,
+                ref body,
+                ref known,
+                body.Args[rvalue.Args.Start + i],
+                ref reads);
+        }
+    }
+
+    private void OperandReads(
+        ref PartialFrame evaluation,
+        ref Body body,
+        ref Dictionary<int, Value> known,
+        OperandId id,
+        ref List<int> reads)
+    {
+        if (!id.IsNone() && body.Operands[id.Index].Kind == OperandKind.Copy)
+        {
+            PlaceReads(
+                ref evaluation,
+                ref body,
+                ref known,
+                true,
+                new PlaceId(body.Operands[id.Index].A),
+                ref reads);
+        }
+    }
+
+    private void PlaceReads(
+        ref PartialFrame evaluation,
+        ref Body body,
+        ref Dictionary<int, Value> known,
+        bool informed,
+        PlaceId id,
+        ref List<int> reads)
+    {
+        if (id.IsNone())
+        {
+            return;
+        }
+
+        Place place = body.Places[id.Index];
+        reads.Add(place.Base == PlaceBase.Global ? NoLocal : place.Id);
+        if (place.Base == PlaceBase.DerefLocal
+            && !(informed && known.TryGetValue(place.Id, out Value held)
+                && PointsToConstant(ref evaluation, held)))
+        {
+            reads.Add(NoLocal);
+        }
+
+        for (int i = 0; i < place.Projections.Count; i++)
+        {
+            Projection projection = body.Projections[place.Projections.Start + i];
+            if (projection.Kind != ProjectionKind.Index)
+            {
+                continue;
+            }
+
+            var index = new OperandId(projection.Value);
+            if (informed)
+            {
+                OperandReads(ref evaluation, ref body, ref known, index, ref reads);
+            }
+            else
+            {
+                var nothing = new Dictionary<int, Value>(_allocator);
+                OperandReads(ref evaluation, ref body, ref nothing, index, ref reads);
+            }
+        }
+    }
+}

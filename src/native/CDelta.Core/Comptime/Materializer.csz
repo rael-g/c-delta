@@ -1,0 +1,417 @@
+using CDelta.Diagnostics;
+using CDelta.Ir;
+using Std;
+using System.Collections.Generic;
+
+namespace CDelta.Core;
+
+using TypeKind = CDelta.Ir.TypeKind;
+
+public partial struct Instantiator<TProvider>
+{
+    private const string UndefinedResult =
+        "a comptime result contains an undefined value";
+    private const string PointerResult = "a comptime result holds a pointer";
+    private const string DynResult = "a comptime result holds an interface value";
+    private const string UnionResult = "a comptime result holds a union";
+    private const string HeapKeyPrefix = "synthetic:heap:";
+
+    private Result<ConstId, Trap> Materialize(
+        ref Machine m, Value value, TypeId type, SourceSpan span, bool isResult)
+    {
+        TypeNode node = _destination.Types[type.Index];
+        switch (node.Kind)
+        {
+            case TypeKind.ComptimeType or TypeKind.ComptimeTypeInfo:
+            {
+                int held = m.Memory.ResolveType(value, span, ref m.Fault).Try();
+                return _destination.TypeConstant(new TypeId(held), node.Kind);
+            }
+            case TypeKind.Void or TypeKind.NoReturn:
+                return _destination.UndefConstant(type);
+            case TypeKind.Bool:
+            {
+                Value flag = DefinedPart(ref m, value, 0, 1, span).Try();
+                return _destination.BoolConstant(type, flag.Bytes[0] != 0);
+            }
+            case TypeKind.F16 or TypeKind.F32 or TypeKind.F64:
+            {
+                Value bits = DefinedPart(ref m, value, 0, value.Size(), span).Try();
+                return _destination.FloatConstant(
+                    type,
+                    unchecked((ulong)Integer.Decode(bits, 0, bits.Size(), false).Bits));
+            }
+            case TypeKind.Enum:
+            {
+                TypeId underlying = _destination.Enums[node.A].Underlying;
+                Integer member = IntegerOf(ref m, value, underlying, span).Try();
+                return _destination.IntConstant(type, member.ToInt128());
+            }
+            case TypeKind.ErrorSet or TypeKind.AnyError:
+                return ErrorOf(ref m, value, type, span);
+            case TypeKind.Fn:
+                return FunctionOf(ref m, value, type, span);
+            case TypeKind.Closure:
+            {
+                Value context = DefinedPart(
+                    ref m, value, _target.PointerSize, _target.PointerSize, span)
+                    .Try();
+                Pointer? captured = m.Memory.Resolve(context, 0, span, ref m.Fault)
+                    .Try();
+                if (captured.HasValue)
+                {
+                    return m.Raise(DiagnosticCode.CD4006, PointerResult, span);
+                }
+
+                return FunctionOf(ref m, value, type, span);
+            }
+            case TypeKind.Dyn:
+                return DynOf(ref m, value, type, span, isResult);
+            case TypeKind.Ptr:
+                return PointerOf(ref m, value, type, span, isResult);
+            case TypeKind.Slice:
+                return SliceOf(ref m, value, type, span, isResult);
+            case TypeKind.Array:
+                return ArrayResult(ref m, value, type, node, span, isResult);
+            case TypeKind.Struct:
+                return StructResult(ref m, value, type, node, span, isResult);
+            case TypeKind.Optional:
+                return OptionalResult(ref m, value, type, node, span, isResult);
+            case TypeKind.Result:
+                return ResultResult(ref m, value, type, node, span, isResult);
+            case TypeKind.Union:
+                return m.Raise(DiagnosticCode.CD4006, UnionResult, span);
+            default:
+            {
+                Integer number = IntegerOf(ref m, value, type, span).Try();
+                return _destination.IntConstant(type, number.ToInt128());
+            }
+        }
+    }
+
+    private Result<Value, Trap> DefinedPart(
+        ref Machine m, Value value, int offset, int size, SourceSpan span)
+    {
+        Value part = value.Part(_allocator, offset, size);
+        if (!part.IsFullyDefined())
+        {
+            return m.Raise(DiagnosticCode.CD4007, UndefinedResult, span);
+        }
+
+        return part;
+    }
+
+    private Result<Integer, Trap> IntegerOf(
+        ref Machine m, Value value, TypeId type, SourceSpan span)
+    {
+        TypeKind kind = IrTypes.ScalarKind(ref _destination, type);
+        bool signed = IrTypes.IsInteger(kind) && IrTypes.IsSigned(kind, _target);
+        Value part = DefinedPart(ref m, value, 0, value.Size(), span).Try();
+        return Integer.Decode(part, 0, part.Size(), signed);
+    }
+
+    private Result<ConstId, Trap> ErrorOf(
+        ref Machine m, Value value, TypeId type, SourceSpan span)
+    {
+        Value part = DefinedPart(ref m, value, 0, value.Size(), span).Try();
+        int code = Integer.Decode(part, 0, part.Size(), false).ToInt();
+        if (code == 0)
+        {
+            return _destination.IntConstant(type, 0);
+        }
+
+        return _destination.ErrorConstant(type, m.ErrorName(code));
+    }
+
+    private Result<ConstId, Trap> FunctionOf(
+        ref Machine m, Value value, TypeId type, SourceSpan span)
+    {
+        Value handle = DefinedPart(ref m, value, 0, _target.PointerSize, span).Try();
+        int function = Integer.Decode(handle, 0, handle.Size(), false).ToInt() - 1;
+        if (function < 0)
+        {
+            return _destination.NullConstant(type);
+        }
+
+        return _destination.FunctionConstant(type, new FunctionId(function));
+    }
+
+    private Result<ConstId, Trap> DynOf(
+        ref Machine m, Value value, TypeId type, SourceSpan span, bool isResult)
+    {
+        Value whole = DefinedPart(ref m, value, 0, value.Size(), span).Try();
+        bool empty = true;
+        foreach (byte item in whole.Bytes)
+        {
+            empty = empty && item == 0;
+        }
+
+        if (empty)
+        {
+            return _destination.NullConstant(type);
+        }
+
+        if (isResult && IsStaticOrComptimeAllocator(whole))
+        {
+            return StaticAllocatorConstant(type);
+        }
+
+        return m.Raise(DiagnosticCode.CD4006, DynResult, span);
+    }
+
+    private Result<ConstId, Trap> PointerOf(
+        ref Machine m, Value value, TypeId type, SourceSpan span, bool isResult)
+    {
+        Value handle = DefinedPart(ref m, value, 0, _target.PointerSize, span).Try();
+        Pointer? resolved = m.Memory.Resolve(handle, 0, span, ref m.Fault).Try();
+        if (!(resolved is { } pointer))
+        {
+            return _destination.NullConstant(type);
+        }
+
+        return AddressOf(ref m, pointer, type, span, isResult);
+    }
+
+    private Result<ConstId, Trap> AddressOf(
+        ref Machine m, Pointer pointer, TypeId type, SourceSpan span, bool isResult)
+    {
+        Allocation allocation = m.Memory.Get(pointer.Allocation);
+        if (!allocation.Global.IsNone())
+        {
+            return _destination.AddressConstant(
+                type, allocation.Global, pointer.Offset);
+        }
+
+        if (allocation.Kind == AllocationKind.Heap && allocation.Live)
+        {
+            GlobalId promoted = Promote(
+                ref m, pointer.Allocation, type, span, isResult).Try();
+            return _destination.AddressConstant(type, promoted, pointer.Offset);
+        }
+
+        return m.Raise(
+            allocation.Kind == AllocationKind.Frame
+                ? DiagnosticCode.CD4009
+                : DiagnosticCode.CD4006,
+            PointerResult,
+            span);
+    }
+
+    private Result<GlobalId, Trap> Promote(
+        ref Machine m, int id, TypeId pointer, SourceSpan span, bool isResult)
+    {
+        Allocation allocation = m.Memory.Get(id);
+        var element = new TypeId(_destination.Types[pointer.Index].A);
+        TypeId bytes = _destination.Primitive(TypeKind.U8);
+        if (KindOfType(element) == TypeKind.Void)
+        {
+            element = bytes;
+        }
+
+        int size = m.Layouts.Of(ref _destination, element).Size;
+        if (size == 0 || allocation.Data.Length % size != 0)
+        {
+            element = bytes;
+            size = 1;
+        }
+
+        TypeId type = _destination.ArrayOf(element, allocation.Data.Length / size);
+        string key = string.Format(
+            _allocator, $"{HeapKeyPrefix}{_destination.Globals.Count()}");
+        GlobalId global = _destination.DeclareGlobal(
+            key,
+            key,
+            SourceSpan.None,
+            Origin.Synthetic,
+            type,
+            true,
+            false,
+            _destination.UndefConstant(type),
+            LinkageKind.Internal,
+            null);
+        if (allocation.Alignment > m.Layouts.Of(ref _destination, element).Alignment)
+        {
+            _destination.Globals[global.Index].Alignment = allocation.Alignment;
+        }
+
+        m.Memory.Bind(id, global);
+        var items = new List<ConstId>(_allocator);
+        for (int i = 0; i < allocation.Data.Length / size; i++)
+        {
+            Value item = m.Memory.Read(
+                new Pointer(id, i * size), size, span, ref m.Fault).Try();
+            bool written = false;
+            foreach (bool defined in item.Defined)
+            {
+                written = written || defined;
+            }
+
+            if (written)
+            {
+                items.Add(Materialize(ref m, item, element, span, isResult).Try());
+            }
+            else
+            {
+                items.Add(Zeros.Of(ref _destination, element));
+            }
+        }
+
+        ConstId initial = _destination.AggregateConstant(type, items.AsSpan());
+        _destination.Globals[global.Index].Initializer = initial;
+        return global;
+    }
+
+    private Result<ConstId, Trap> SliceOf(
+        ref Machine m, Value value, TypeId type, SourceSpan span, bool isResult)
+    {
+        Value handle = DefinedPart(ref m, value, 0, _target.PointerSize, span).Try();
+        Pointer? resolved = m.Memory.Resolve(handle, 0, span, ref m.Fault).Try();
+        if (!(resolved is { } pointer))
+        {
+            return _destination.NullConstant(type);
+        }
+
+        TypeNode node = _destination.Types[type.Index];
+        var element = new TypeId(node.A);
+        Value counted = DefinedPart(
+            ref m, value, _target.PointerSize, SliceLengthSize, span).Try();
+        int length = Integer.Decode(counted, 0, SliceLengthSize, true).ToInt();
+        if (KindOfType(element) == TypeKind.U8
+            && m.Memory.IsConstantAllocation(pointer.Allocation))
+        {
+            ReadOnlySpan<byte> data = m.Memory.Get(pointer.Allocation).Data;
+            return _destination.BytesConstant(
+                type, data.Slice(pointer.Offset, length));
+        }
+
+        TypeFlags flags = TypeFlags.Nullable | TypeFlags.Many
+            | (node.Flags & TypeFlags.Const);
+        ConstId start = AddressOf(
+            ref m,
+            pointer,
+            _destination.Pointer(element, flags),
+            span,
+            isResult).Try();
+        ConstId count = _destination.IntConstant(
+            _destination.Primitive(TypeKind.I32), length);
+        return ConstantPair(type, start, count);
+    }
+
+    private ConstId ConstantPair(TypeId type, ConstId first, ConstId second)
+    {
+        Span<ConstId> items = [first, second];
+        return _destination.AggregateConstant(type, items);
+    }
+
+    private Result<ConstId, Trap> ArrayResult(
+        ref Machine m,
+        Value value,
+        TypeId type,
+        TypeNode node,
+        SourceSpan span,
+        bool isResult)
+    {
+        var element = new TypeId(node.A);
+        int size = m.Layouts.Of(ref _destination, element).Size;
+        var items = new List<ConstId>(_allocator);
+        for (int i = 0; i < node.B; i++)
+        {
+            Value part = value.Part(_allocator, i * size, size);
+            items.Add(Materialize(ref m, part, element, span, isResult).Try());
+        }
+
+        return _destination.AggregateConstant(type, items.AsSpan());
+    }
+
+    private Result<ConstId, Trap> StructResult(
+        ref Machine m,
+        Value value,
+        TypeId type,
+        TypeNode node,
+        SourceSpan span,
+        bool isResult)
+    {
+        m.Layouts.OfStruct(ref _destination, new StructId(node.A));
+        int count = _destination.Structs[node.A].Fields.Count;
+        int first = _destination.Structs[node.A].Fields.Start;
+        var items = new List<ConstId>(_allocator);
+        for (int i = 0; i < count; i++)
+        {
+            FieldDecl field = _destination.Fields[first + i];
+            if (field.BitWidth != FieldDecl.NoBits)
+            {
+                return m.Raise(DiagnosticCode.CD4010, BitFieldAtComptime, span);
+            }
+
+            int size = m.Layouts.Of(ref _destination, field.Type).Size;
+            Value part = value.Part(_allocator, field.Offset, size);
+            TypeId declared = IrSubstitution.FieldType(ref _destination, node, i);
+            items.Add(Materialize(ref m, part, declared, span, isResult).Try());
+        }
+
+        return _destination.AggregateConstant(type, items.AsSpan());
+    }
+
+    private Result<ConstId, Trap> OptionalResult(
+        ref Machine m,
+        Value value,
+        TypeId type,
+        TypeNode node,
+        SourceSpan span,
+        bool isResult)
+    {
+        var payload = new TypeId(node.A);
+        int size = m.Layouts.Of(ref _destination, payload).Size;
+        Value flag = DefinedPart(ref m, value, size, 1, span).Try();
+        bool has = flag.Bytes[0] != 0;
+        ConstId inner;
+        if (has)
+        {
+            Value part = value.Part(_allocator, 0, size);
+            inner = Materialize(ref m, part, payload, span, isResult).Try();
+        }
+        else
+        {
+            inner = Zeros.Of(ref _destination, payload);
+        }
+
+        TypeId boolean = _destination.Primitive(TypeKind.Bool);
+        return ConstantPair(type, inner, _destination.BoolConstant(boolean, has));
+    }
+
+    private Result<ConstId, Trap> ResultResult(
+        ref Machine m,
+        Value value,
+        TypeId type,
+        TypeNode node,
+        SourceSpan span,
+        bool isResult)
+    {
+        var payload = new TypeId(node.A);
+        var errors = new TypeId(node.B);
+        int size = m.Layouts.Of(ref _destination, payload).Size;
+        int errorOffset = Integer.AlignUp(size, ErrorCodeSize);
+        Value codeValue = DefinedPart(
+            ref m, value, errorOffset, ErrorCodeSize, span).Try();
+        int code = Integer.Decode(codeValue, 0, ErrorCodeSize, false).ToInt();
+        ConstId error = ErrorOf(ref m, codeValue, errors, span).Try();
+        if (KindOfType(payload) == TypeKind.Void)
+        {
+            Span<ConstId> only = [error];
+            return _destination.AggregateConstant(type, only);
+        }
+
+        ConstId inner;
+        if (code == 0)
+        {
+            Value part = value.Part(_allocator, 0, size);
+            inner = Materialize(ref m, part, payload, span, isResult).Try();
+        }
+        else
+        {
+            inner = Zeros.Of(ref _destination, payload);
+        }
+
+        return ConstantPair(type, inner, error);
+    }
+}
