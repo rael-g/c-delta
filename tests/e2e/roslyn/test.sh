@@ -35,7 +35,7 @@ done
 different=0
 for ((i = 1; i <= count; i++)); do
     test -s "$work/$i/native.txt"
-    ! grep -q '^internal: ' "$work/$i/native.txt"
+    if grep -q '^internal: ' "$work/$i/native.txt"; then echo "cdelta-roslyn reported an internal error" >&2; exit 1; fi
     cmp -s "$work/$i/native.txt" "$work/$i/managed.txt" || { ls "$work/$i"/*.csz; different=1; }
 done
 test "$different" = 0

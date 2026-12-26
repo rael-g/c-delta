@@ -12,7 +12,7 @@ done
 
 run_suite
 grep -q "where T : unmanaged" "$generated/Probe.cs"
-! grep -q "where T : struct" "$generated/Probe.cs"
+if grep -q "where T : struct" "$generated/Probe.cs"; then echo "Probe.cs constrains a type parameter to struct" >&2; exit 1; fi
 
 arguments=(project "$project/projection-probe.csproj" --lang csharp --out "$generated")
 echo stale > "$generated/Old.cs"

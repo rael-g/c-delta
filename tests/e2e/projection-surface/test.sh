@@ -27,7 +27,7 @@ test "$status" = 1
 grep -q '^+ ' "$work/errors"
 
 grep -q '^    internal static unsafe class Api$' obj/cdelta/imports/Zlib.csz
-! grep -q '^    public ' obj/cdelta/imports/Zlib.csz
+if grep -q '^    public ' obj/cdelta/imports/Zlib.csz; then echo "the imports of Zlib have a public member" >&2; exit 1; fi
 
 variant() {
     mkdir "$work/$1"

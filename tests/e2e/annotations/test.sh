@@ -14,6 +14,6 @@ grep -q 'ann.context(callback=slice<u8> const bytes "callback", index=i64 0, sco
 grep -q 'ann.stop(when=slice<u8> const bytes "nonzero")' <<< "$declarations"
 
 stubs="$(cat obj/cdelta/imports/Sq.g.csz)"
-! grep -q 'ann\.' <<< "$stubs"
+if grep -q 'ann\.' <<< "$stubs"; then echo "it carries an annotation" >&2; exit 1; fi
 
 rm -rf obj bin

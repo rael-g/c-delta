@@ -12,5 +12,7 @@ for extension in vscode devkit; do
     test -s "$work/$extension.vsix"
 done
 unzip -p "$work/devkit.vsix" extension/package.json | grep -q '"cdelta.cdelta"'
-! unzip -l "$work/devkit.vsix" | grep -q 'test/'
-! unzip -l "$work/vscode.vsix" | grep -q 'test/'
+unzip -l "$work/devkit.vsix" > "$work/devkit.listing"
+if grep -q 'test/' "$work/devkit.listing"; then echo "devkit.vsix holds tests" >&2; exit 1; fi
+unzip -l "$work/vscode.vsix" > "$work/vscode.listing"
+if grep -q 'test/' "$work/vscode.listing"; then echo "vscode.vsix holds tests" >&2; exit 1; fi

@@ -71,4 +71,4 @@ status=$?
 set -e
 test "$status" = 1
 grep -q 'Messy.csz' "$work/listed"
-! grep -q 'Other.txt' "$work/listed"
+if grep -q 'Other.txt' "$work/listed"; then echo "cdc fmt --check listed Other.txt" >&2; exit 1; fi

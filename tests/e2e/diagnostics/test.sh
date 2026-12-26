@@ -55,7 +55,7 @@ test "$(grep -cvE '^[^ ].*: (error|warning|note)' "$work/errors")" = 0
 fails "$work/project/app.csproj" --verbose
 grep -q "^$work/project/broken.c:1:24: error: " "$work/errors"
 
-! grep -q '(0,0)' "$work/errors"
+if grep -q '(0,0)' "$work/errors"; then echo "a diagnostic has the position (0,0)" >&2; exit 1; fi
 
 mkdir "$work/none"
 sed 's#<ItemGroup>#<PropertyGroup><OutputType>None</OutputType></PropertyGroup>\n  <ItemGroup>#; s#<CSource Include="broken.c" />##' "$work/project/app.csproj" > "$work/none/app.csproj"

@@ -52,4 +52,4 @@ status=$?
 set -e
 test "$status" = 42
 test -z "$(nm -u "$work/program")"
-! test -e "$work/obj/cdelta/app.libc.c"
+if test -e "$work/obj/cdelta/app.libc.c"; then echo "app.libc.c was generated" >&2; exit 1; fi

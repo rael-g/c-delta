@@ -28,7 +28,7 @@ grep -qE '^stack [0-9a-f]{32}:$' "$work/Debug"
 frames "$work/Debug"
 
 report ReleaseFast
-! grep -q '^stack ' "$work/ReleaseFast"
+if grep -q '^stack ' "$work/ReleaseFast"; then echo "a ReleaseFast run has a stack report" >&2; exit 1; fi
 
 sysroot="${CDELTA_SYSROOT_AARCH64_LINUX_GNU:-/usr/aarch64-linux-gnu}"
 saved() {
@@ -69,7 +69,7 @@ if [[ -n "${CDELTA_FULL:-}" ]]; then
     identifier="$(sed -n '1s/^cdelta-symbols 1 //p' "$work/macos/stack-traces.symbols")"
     printf 'stack %s:\n  #0 +0x10\n' "$identifier" > "$work/macos/report"
     $CDC symbolize "$work/macos/report" --output "$work/macos" > "$work/macos/resolved"
-    ! grep -q 'not resolved' "$work/macos/resolved"
+    if grep -q 'not resolved' "$work/macos/resolved"; then echo "symbolize did not resolve with the dSYM" >&2; exit 1; fi
     rm -r "$work/macos/stack-traces.dSYM"
     $CDC symbolize "$work/macos/report" --output "$work/macos" > "$work/macos/unresolved"
     grep -q ' note: not resolved: no dSYM for .*stack-traces$' "$work/macos/unresolved"

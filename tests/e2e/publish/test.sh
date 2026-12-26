@@ -18,7 +18,7 @@ test ! -e "$published/app.symbols"
 llvm-readelf -S "$work/linux/app" > "$work/built.sections"
 llvm-readelf -S "$published/app" > "$work/published.sections"
 grep -q '\.debug_info' "$work/built.sections"
-! grep -q '\.debug_info' "$work/published.sections"
+if grep -q '\.debug_info' "$work/published.sections"; then echo "the published program has debug information" >&2; exit 1; fi
 
 set +e
 "$published/app" 2> "$work/report"
@@ -37,13 +37,13 @@ if [[ -n "${CDELTA_FULL:-}" ]]; then
     test -f "$work/macos/app.symbols"
     tar -tf "$work/macos/"app-2.1.0-aarch64-macos-none.* > "$work/macos.listing"
     grep -q 'app-2.1.0-aarch64-macos-none/app$' "$work/macos.listing"
-    ! grep -q 'dSYM' "$work/macos.listing"
+    if grep -q 'dSYM' "$work/macos.listing"; then echo "the macOS archive holds the dSYM" >&2; exit 1; fi
 fi
 
 $CDC publish base/base.csproj --target x86_64-linux-gnu -o "$work/library"
 tar -tzf "$work/library/base-1.0.0-x86_64-linux-gnu.tar.gz" > "$work/listing"
 grep -qx 'base-1.0.0-x86_64-linux-gnu/lib/libbase.a' "$work/listing" || { cat "$work/listing"; exit 1; }
-! grep -q '\.symbols$' "$work/listing"
+if grep -q '\.symbols$' "$work/listing"; then echo "the library archive holds a symbols file" >&2; exit 1; fi
 test -f "$work/library/base.symbols"
 
 set +e
