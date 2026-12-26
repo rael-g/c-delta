@@ -183,6 +183,7 @@ public sealed class ProjectionWriterTests
         (ProjectionOutput output, _) = Generate(fixture);
         Assert.DoesNotContain("no implementation walk_table", output.Surface);
         Assert.Contains("public static IWalk Of<T>(ref T", output.Source);
+        Assert.Contains("typeof(WalkBridge), LeftNull = [\"Labels\", \"Each\"])]", output.Source);
         Assert.DoesNotContain("cdTable->labels = ", output.Source);
         Assert.DoesNotContain("cdTable->each = ", output.Source);
     }

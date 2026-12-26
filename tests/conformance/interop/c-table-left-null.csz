@@ -1,0 +1,28 @@
+using CDelta;
+using Labelled;
+
+[Import("optional-label.h", IncludeDirs = ["headers"], Only = ["labelled"], Project = "Labelled")]
+static unsafe partial class Raw { }
+
+struct Declaring : ILabelled
+{
+    public string Label() => "declaring";
+
+    public int Get() => 1;
+}
+
+struct Silent : ILabelled
+{
+    public int Get() => 2;
+}
+
+static class Program
+{
+    static void Main()
+    {
+        Declaring declaring = default;
+        Silent silent = default;
+        Interface<ILabelled>.Of(ref declaring);
+        Interface<ILabelled>.Of(ref silent);
+    }
+}

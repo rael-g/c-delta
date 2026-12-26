@@ -250,7 +250,9 @@ internal partial class ProjectionEmitter
     protected void EmitInterface(TableShape table, List<ProjectionMember> forwards)
     {
         var block = new ProjectionTypeBlock("interface", table.InterfaceName);
-        block.Source.Add(Indent + "[" + AttributeTable + "(typeof(" + Raw(table.Key) + "), " + TableFormName(table) + ", typeof(" + table.BridgeName + "))]");
+        string[] leftNull = [.. table.Slots.Index().Where(item => item.Item.LeftNull).Select(item => "\"" + forwards[item.Index].Name + "\"")];
+        string named = leftNull.Length > 0 ? ", LeftNull = [" + string.Join(", ", leftNull) + "]" : string.Empty;
+        block.Source.Add(Indent + "[" + AttributeTable + "(typeof(" + Raw(table.Key) + "), " + TableFormName(table) + ", typeof(" + table.BridgeName + ")" + named + ")]");
         string pointers = table.Slots.Exists(slot => slot.Shape.Params.Exists(item => item.PointerOut)) ? " unsafe" : string.Empty;
         block.Source.Add(Indent + Access + pointers + " interface " + table.InterfaceName);
         block.Source.Add(Indent + "{");

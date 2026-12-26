@@ -10,4 +10,7 @@ public sealed class CTableAttribute : Attribute
     public CTableAttribute(Type table, CTableForm form, Type bridge)
     {
     }
+
+    /// <summary>The methods of the optional slots no implementation can answer, whose slot an implementation leaves null.</summary>
+    public string[] LeftNull { get; set; }
 }
