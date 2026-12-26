@@ -1,0 +1,70 @@
+using CDelta;
+using Std;
+using System;
+using System.Collections.Generic;
+
+[Union]
+interface IShape
+{
+}
+
+struct Circle : IShape
+{
+    public int Radius;
+}
+
+struct Rect : IShape
+{
+    public int Width;
+}
+
+struct Holder
+{
+    public IShape Shape;
+    public int Id;
+}
+
+static class Program
+{
+    static int Kind(IShape shape) => shape switch
+    {
+        Circle => 1,
+        Rect => 2,
+        _ => 3,
+    };
+
+    static int Branch(IShape shape)
+    {
+        switch (shape)
+        {
+            case Circle c:
+                return c.Radius;
+            case Rect r:
+                return r.Width;
+            default:
+                return 30;
+        }
+    }
+
+    static unsafe int Main()
+    {
+        Holder zero = default;
+        if (zero.Shape is Circle _ || zero.Shape is Rect _) return 1;
+        if (zero.Shape is Circle circle) return 2 + circle.Radius;
+        if (zero.Shape is not (Circle or Rect)) { } else return 3;
+        if (Kind(zero.Shape) != 3) return 4;
+        if (Branch(zero.Shape) != 30) return 5;
+        var made = new Holder();
+        if (made.Shape is Circle _ || Kind(made.Shape) != 3) return 6;
+        Span<Holder> many = new Holder[2];
+        if (many[1].Shape is Circle _ || Kind(many[1].Shape) != 3) return 7;
+        if (!EqualityComparer<Holder>.Default.Equals(zero, made)) return 8;
+        var held = new Holder { Shape = new Circle() };
+        if (EqualityComparer<Holder>.Default.Equals(zero, held)) return 9;
+        if (held.Shape is not Circle || Kind(held.Shape) != 1) return 10;
+        byte* storage = stackalloc byte[64];
+        if (string.Format(new Span<byte>(storage, 64), $"[{zero.Shape}]").Value != "[]") return 11;
+        if (Comptime(() => Kind(default(Holder).Shape)) != 3) return 12;
+        return 0;
+    }
+}

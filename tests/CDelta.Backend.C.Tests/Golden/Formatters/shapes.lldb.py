@@ -93,10 +93,10 @@ def union_summary(valobj, internal_dict):
     raw = valobj.GetNonSyntheticValue()
     tag = raw.GetChildMemberWithName('tag').GetValueAsUnsigned(0)
     members = UNIONS[raw.GetType().GetName()]
-    if tag >= len(members):
+    if not 0 < tag <= len(members):
         return 'tag %d' % tag
-    payload = raw.GetChildMemberWithName('payload').GetChildMemberWithName('m%d' % tag)
-    return '%s(%s)' % (members[tag], _show(payload))
+    payload = raw.GetChildMemberWithName('payload').GetChildMemberWithName('m%d' % (tag - 1))
+    return '%s(%s)' % (members[tag - 1], _show(payload))
 
 
 def enum_summary(valobj, internal_dict):

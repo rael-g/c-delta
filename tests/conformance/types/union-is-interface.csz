@@ -1,0 +1,74 @@
+using CDelta;
+
+[Union]
+interface IShape
+{
+}
+
+interface INamed
+{
+}
+
+interface IRound
+{
+}
+
+interface IUnused
+{
+}
+
+struct Circle : IShape, INamed, IRound
+{
+}
+
+struct Rect : IShape, INamed
+{
+}
+
+struct Holder
+{
+    public IShape Shape;
+}
+
+static class Program
+{
+    private static int _reads;
+
+    static IShape Read(IShape shape)
+    {
+        _reads++;
+        return shape;
+    }
+
+    static int Kind(IShape shape) => shape switch
+    {
+        IRound => 1,
+        INamed => 2,
+        _ => 3,
+    };
+
+    static int Main()
+    {
+        IShape circle = new Circle();
+        IShape rect = new Rect();
+        Holder zero = default;
+        if (!(circle is IShape) || !(rect is IShape) || zero.Shape is IShape) return 1;
+        if (!(circle is IShape _) || zero.Shape is IShape _) return 2;
+        if (circle is not IShape some || some is not Circle _) return 3;
+        if (zero.Shape is IShape none) return 4 + (none is Circle _ ? 1 : 0);
+        if (!(circle is INamed) || !(rect is INamed) || zero.Shape is INamed) return 6;
+        if (!(circle is IRound) || rect is IRound || zero.Shape is IRound) return 7;
+        if (!(circle is IRound _) || rect is IRound _ || zero.Shape is INamed _) return 8;
+        if (circle is IUnused || zero.Shape is IUnused) return 9;
+        if (Read(rect) is IUnused || _reads != 1) return 10;
+        if (Kind(circle) != 1 || Kind(rect) != 2 || Kind(zero.Shape) != 3) return 11;
+        if (Comptime(() => Count()) != 13) return 12;
+        return 0;
+    }
+
+    static int Count()
+    {
+        IShape rect = new Rect();
+        return (rect is IShape ? 1 : 0) + (rect is IRound ? 2 : 0) + (rect is INamed ? 4 : 0) + (rect is IUnused ? 0 : 8);
+    }
+}

@@ -24,7 +24,11 @@ public static class SafetyPass
                 _ => options.Mode is BuildMode.Debug or BuildMode.ReleaseSafe,
             };
             var safety = new FunctionSafety(
-                ref module, module.Bodies[i].Value, options.Target, checksOn);
+                ref module,
+                module.Bodies[i].Value,
+                options.Target,
+                checksOn,
+                module.Functions[i]);
             safety.Run(ref module);
             Body body = safety.Body();
             if (!options.TracesErrors())

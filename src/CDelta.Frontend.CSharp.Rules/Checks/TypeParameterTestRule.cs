@@ -17,7 +17,8 @@ internal sealed class TypeParameterTestRule : SubsetRule
             operation =>
             {
                 var test = (IIsTypeOperation)operation.Operation;
-                if (test.ValueOperand.Type is ITypeParameterSymbol && IsAbstract(test.TypeOperand))
+                if (test.ValueOperand.Type is ITypeParameterSymbol && IsAbstract(test.TypeOperand)
+                    || UnionRule.IsUnion(test.ValueOperand.Type) && test.TypeOperand is ITypeParameterSymbol)
                 {
                     Report(operation, test, TestConstruct);
                 }
@@ -39,6 +40,25 @@ internal sealed class TypeParameterTestRule : SubsetRule
                 }
             },
             OperationKind.IsPattern);
+        context.RegisterOperationAction(
+            operation =>
+            {
+                var pattern = (IPatternOperation)operation.Operation;
+                ITypeSymbol? matched = pattern switch
+                {
+                    IDeclarationPatternOperation declaration => declaration.MatchedType,
+                    ITypePatternOperation type => type.MatchedType,
+                    IRecursivePatternOperation recursive => recursive.MatchedType,
+                    _ => null,
+                };
+                if (UnionRule.IsUnion(pattern.InputType) && matched is ITypeParameterSymbol)
+                {
+                    Report(operation, pattern, TestConstruct);
+                }
+            },
+            OperationKind.DeclarationPattern,
+            OperationKind.TypePattern,
+            OperationKind.RecursivePattern);
     }
 
     private static bool IsAbstract(ITypeSymbol type) =>

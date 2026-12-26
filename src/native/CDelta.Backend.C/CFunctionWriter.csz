@@ -1016,7 +1016,7 @@ internal struct CFunctionWriter
             case RvalueKind.UnionMake:
                 string member = OperandText(ref module, rvalue.A);
                 var line = new StringBuilder(_allocator);
-                line.Append($"({cType}){{ .tag = {rvalue.Aux}, ");
+                line.Append($"({cType}){{ .tag = {UnionDecl.TagOf(rvalue.Aux)}, ");
                 line.Append($".payload = {{ .m{rvalue.Aux} = {member} }} }}");
                 Set(destination, line.AsString());
                 break;

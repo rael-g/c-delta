@@ -1,0 +1,29 @@
+using CDelta;
+
+[Union]
+interface IShape
+{
+}
+
+struct Circle : IShape
+{
+}
+
+static class Program
+{
+    static bool Test<T>(IShape shape) => shape is T;
+
+    static bool Bind<T>(IShape shape) => shape is T found;
+
+    static int Arm<T>(IShape shape) => shape switch
+    {
+        T => 1,
+        _ => 2,
+    };
+
+    static int Main()
+    {
+        IShape shape = new Circle();
+        return Test<Circle>(shape) && Bind<Circle>(shape) && Arm<Circle>(shape) == 1 ? 0 : 1;
+    }
+}

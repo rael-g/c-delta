@@ -2,7 +2,7 @@ using CDelta.Ir;
 
 namespace CDelta.Core;
 
-internal sealed class FunctionSafety(Module module, Body body, Target target, bool checksOn)
+internal sealed class FunctionSafety(Module module, Body body, Target target, bool checksOn, FunctionDecl function)
 {
     private const string DivisionByZero = "division by zero";
     private const string IntegerOverflow = "integer overflow";
@@ -12,6 +12,7 @@ internal sealed class FunctionSafety(Module module, Body body, Target target, bo
 
     private readonly ModuleBuilder _builder = new(module);
     private readonly FunctionBuilder _f = new(module, body);
+    private readonly bool _dispatchesUnion = function.Origin.Kind == OriginKind.Synthetic && module.Text(function.Key).StartsWith(UnionDecl.DispatcherKeyPrefix, StringComparison.Ordinal);
 
     public void Run()
     {
@@ -73,6 +74,11 @@ internal sealed class FunctionSafety(Module module, Body body, Target target, bo
                     rewritten);
             }
 
+            if (checksOn && _dispatchesUnion && block.Terminator is Terminator { Kind: TermKind.Unreachable } uncovered)
+            {
+                InsertMemberCheck(uncovered.Span, rewritten);
+            }
+
             block.Statements.Clear();
             block.Statements.AddRange(rewritten);
             if (block.Terminator is Terminator { Kind: TermKind.Unreachable, Mode: UnreachableMode.Default } terminator)
@@ -83,6 +89,13 @@ internal sealed class FunctionSafety(Module module, Body body, Target target, bo
                 };
             }
         }
+    }
+
+    private void InsertMemberCheck(SourceSpan span, List<StatementId> sink)
+    {
+        _f.RedirectStatements(sink);
+        _f.Check(CheckKind.Null, _f.Const(_builder.BoolConstant(_builder.Primitive(TypeKind.Bool), false)), NullCall, span);
+        _f.RedirectStatements(null);
     }
 
     private bool IsUndefined(Statement statement)

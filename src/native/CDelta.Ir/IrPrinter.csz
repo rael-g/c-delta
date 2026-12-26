@@ -1025,7 +1025,7 @@ public static class IrPrinter
             AppendType(ref module, module.UnionMembers[union.Members.Start + i], ref text);
             if (union.Size != UnionDecl.NotComputed)
             {
-                text.Append($" = {i}");
+                text.Append($" = {UnionDecl.TagOf(i)}");
             }
 
             text.Append("\n");

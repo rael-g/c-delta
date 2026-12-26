@@ -1,0 +1,50 @@
+using CDelta;
+using Std;
+using System.Collections.Generic;
+
+[Union]
+interface IShape
+{
+}
+
+struct Circle : IShape
+{
+    public int Radius;
+}
+
+struct Rect : IShape
+{
+    public int Width;
+    public int Height;
+}
+
+struct Holder
+{
+    public IShape Shape;
+    public int Id;
+}
+
+static class Program
+{
+    static int Hash<T>(T value) => EqualityComparer<T>.Default.GetHashCode(value);
+
+    static int Main()
+    {
+        var zero = new Holder { Id = 7 };
+        var circle = new Holder { Shape = new Circle { Radius = 3 }, Id = 7 };
+        var rect = new Holder { Shape = new Rect { Width = 3, Height = 5 }, Id = 7 };
+        if (Hash(zero.Shape) != 1430861382) return 1;
+        if (Hash(circle.Shape) != -81978067) return 2;
+        if (Hash(rect.Shape) != 707832977) return 3;
+        if (Hash(zero) != 487305110) return 4;
+        if (Hash(circle) != -1757894130) return 5;
+        if (Hash(rect) != 181283680) return 6;
+        var heap = new CAllocator();
+        var table = new Dictionary<Holder, int>(Interface<IAllocator>.Of(ref heap));
+        if (!table.TryAdd(zero, 1) || !table.TryAdd(circle, 2) || !table.TryAdd(rect, 3)) return 7;
+        if (table.TryAdd(new Holder { Id = 7 }, 4)) return 8;
+        if (table.Count() != 3 || table[zero] != 1 || table[circle] != 2 || table[rect] != 3) return 9;
+        table.Dispose();
+        return 0;
+    }
+}

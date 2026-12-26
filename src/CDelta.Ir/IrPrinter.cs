@@ -648,7 +648,7 @@ public static partial class IrPrinter
             text.Append(Indent).Append(TypeText(module, module.UnionMembers[union.Members.Start + i]));
             if (union.Size != UnionDecl.NotComputed)
             {
-                text.Append(" = ").Append(i);
+                text.Append(" = ").Append(UnionDecl.TagOf(i));
             }
 
             text.Append('\n');

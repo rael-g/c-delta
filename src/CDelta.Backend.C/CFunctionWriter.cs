@@ -756,7 +756,7 @@ internal sealed partial class CFunctionWriter(
                 Statement(destination + " = (cd_closure){ (cd_fn)" + names.Function(new FunctionId(rvalue.CalleeId)) + ", (void*)" + OperandText(rvalue.A) + " };");
                 break;
             case RvalueKind.UnionMake:
-                Statement(destination + " = (" + cType + "){ .tag = " + rvalue.Aux + ", .payload = { .m" + rvalue.Aux + " = " + OperandText(rvalue.A) + " } };");
+                Statement(destination + " = (" + cType + "){ .tag = " + UnionDecl.TagOf(rvalue.Aux) + ", .payload = { .m" + rvalue.Aux + " = " + OperandText(rvalue.A) + " } };");
                 break;
             case RvalueKind.Tag:
                 Statement(destination + " = (uint32_t)" + Place(rvalue.Place) + ".tag;");

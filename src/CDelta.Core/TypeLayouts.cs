@@ -102,7 +102,7 @@ public sealed class TypeLayouts(Module module, Target target)
             payloadAlignment = Math.Max(payloadAlignment, member.Alignment);
         }
 
-        TypeKind tagKind = declaration.Members.Count <= byte.MaxValue + 1 ? TypeKind.U8 : declaration.Members.Count <= ushort.MaxValue + 1 ? TypeKind.U16 : TypeKind.U32;
+        TypeKind tagKind = declaration.Members.Count <= byte.MaxValue ? TypeKind.U8 : declaration.Members.Count <= ushort.MaxValue ? TypeKind.U16 : TypeKind.U32;
         int tagSize = PrimitiveLayout.Size(tagKind, target);
         int alignment = Math.Max(tagSize, payloadAlignment);
         int size = AlignUp(AlignUp(tagSize, payloadAlignment) + payloadSize, alignment);

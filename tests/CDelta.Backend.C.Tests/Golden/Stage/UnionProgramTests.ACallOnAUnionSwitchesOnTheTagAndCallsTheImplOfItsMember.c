@@ -123,9 +123,9 @@ static int32_t cd_Gen_Main(void)
     int32_t second;
     int32_t sum;
     a = (cd_T_Gen_A){ .x = ((int32_t)30) };
-    u = (cd_T_union_Gen_U__f053f90c){ .tag = 0, .payload = { .m0 = a } };
+    u = (cd_T_union_Gen_U__f053f90c){ .tag = 1, .payload = { .m0 = a } };
     b = (cd_T_Gen_B){ .y = ((int64_t)10) };
-    v = (cd_T_union_Gen_U__f053f90c){ .tag = 1, .payload = { .m1 = b } };
+    v = (cd_T_union_Gen_U__f053f90c){ .tag = 2, .payload = { .m1 = b } };
     pu = &u;
     pv = &v;
     first = cd_union_x3Aunion_x20Gen_U_x3A0(pu, ((int32_t)1));
@@ -152,7 +152,7 @@ static int32_t cd_union_x3Aunion_x20Gen_U_x3A0(cd_T_union_Gen_U__f053f90c* this,
     cd_T_Gen_B* t5;
     int32_t t6;
     t2 = (uint32_t)(*this).tag;
-    switch (t2) { case ((uint32_t)0u): goto bb1; case ((uint32_t)1u): goto bb2; default: goto bb3; }
+    switch (t2) { case ((uint32_t)1u): goto bb1; case ((uint32_t)2u): goto bb2; default: goto bb3; }
 bb1:
     t3 = &(*this).payload.m0;
     t4 = cd_Gen_AGet(t3, a0);
@@ -162,5 +162,6 @@ bb2:
     t6 = cd_Gen_BGet(t5, a0);
     return t6;
 bb3:
+    if (__builtin_expect(!(false), 0)) cd_panic((const uint8_t*)"null call", 9, "<unknown>", 0);
     cd_panic((const uint8_t*)"reached unreachable code", 24, "<unknown>", 0);
 }

@@ -1030,6 +1030,8 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
                 return LowerDeconstruction(deconstruction);
             case IIsTypeOperation { ValueOperand.Type: ITypeParameterSymbol typeParameter } isType:
                 return TestTypeParameter(isType.TypeOperand, typeParameter, PlaceOf(isType.ValueOperand), null, location, SpanOf(operation));
+            case IIsTypeOperation { ValueOperand.Type: INamedTypeSymbol union, TypeOperand.TypeKind: Microsoft.CodeAnalysis.TypeKind.Struct or Microsoft.CodeAnalysis.TypeKind.Interface } isType when TypeMapper.IsUnion(union):
+                return TestUnionType(union, isType.TypeOperand, PlaceOf(isType.ValueOperand), location, SpanOf(operation));
             case IIsPatternOperation isPattern:
                 return TestPattern(isPattern.Pattern, PlaceOf(isPattern.Value), SpanOf(operation));
             case IObjectCreationOperation creation:
@@ -3926,30 +3928,104 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
             ITypePatternOperation type => type.MatchedType,
             _ => null,
         }) ?? throw new UnsupportedConstructException("the pattern " + pattern.Kind + " is not supported on a union", location);
+        if (matched.TypeKind == Microsoft.CodeAnalysis.TypeKind.Interface)
+        {
+            return TestUnionInterface(pattern, matched, place, location, span);
+        }
+
         int member = frontend.Types.UnionMemberIndex((INamedTypeSymbol)pattern.InputType, matched, location);
         if (member < 0)
         {
             throw new UnsupportedConstructException(matched.ToDisplayString() + " is not a member of " + pattern.InputType.ToDisplayString(), location);
         }
 
-        TypeId boolean = _builder.Primitive(TypeKind.Bool);
-        TypeId tagType = _builder.Primitive(TypeKind.U32);
-        OperandId tag = Emit(tagType, _f.Tag(place), span);
-        LocalId result = NewTemp(boolean);
-        _f.Assign(_f.LocalPlace(result), _f.Binop(BinOp.Eq, ArithMode.Default, tag, _f.Const(_builder.IntConstant(tagType, member))), span);
+        OperandId result = TestMember(member, place, span);
         if (pattern is IDeclarationPatternOperation { DeclaredSymbol: ILocalSymbol declared })
         {
             LocalId bound = LocalOf(declared, span);
             _f.Assign(_f.LocalPlace(bound), _f.Use(Zero(_body.Locals[bound.Index].Type, span)), span);
             BlockId bind = _f.NewBlock();
             BlockId join = _f.NewBlock();
-            _f.Branch(_f.Copy(_f.LocalPlace(result)), bind, join, span);
+            _f.Branch(result, bind, join, span);
             _f.SetBlock(bind);
             _f.Assign(_f.LocalPlace(bound), _f.Use(_f.Copy(_f.Project(place, ProjectionKind.Payload, member))), span);
             _f.Goto(join, span);
             _f.SetBlock(join);
         }
 
+        return result;
+    }
+
+    private OperandId TestUnionInterface(IPatternOperation pattern, ITypeSymbol matched, PlaceId place, Location location, SourceSpan span)
+    {
+        var union = (INamedTypeSymbol)pattern.InputType;
+        var declared = (pattern as IDeclarationPatternOperation)?.DeclaredSymbol as ILocalSymbol;
+        if (declared is not null && !SymbolEqualityComparer.Default.Equals(matched, union))
+        {
+            throw new UnsupportedConstructException("a union value is not bound to a variable of " + matched.ToDisplayString(), location);
+        }
+
+        OperandId result = TestUnionType(union, matched, place, location, span);
+        if (declared is not null)
+        {
+            LocalId bound = LocalOf(declared, span);
+            _f.Assign(_f.LocalPlace(bound), _f.Use(Zero(_body.Locals[bound.Index].Type, span)), span);
+            BlockId bind = _f.NewBlock();
+            BlockId join = _f.NewBlock();
+            _f.Branch(result, bind, join, span);
+            _f.SetBlock(bind);
+            _f.Assign(_f.LocalPlace(bound), _f.Use(_f.Copy(place)), span);
+            _f.Goto(join, span);
+            _f.SetBlock(join);
+        }
+
+        return result;
+    }
+
+    private OperandId TestUnionType(INamedTypeSymbol union, ITypeSymbol tested, PlaceId place, Location location, SourceSpan span)
+    {
+        if (tested.TypeKind == Microsoft.CodeAnalysis.TypeKind.Interface)
+        {
+            (List<int> implementing, int count) = frontend.Types.UnionMembersWhere(union, member => member.AllInterfaces.Contains(tested, SymbolEqualityComparer.Default), location);
+            return TestMembers(implementing, count, place, span);
+        }
+
+        int index = frontend.Types.UnionMemberIndex(union, tested, location);
+        return index < 0 ? False() : TestMember(index, place, span);
+    }
+
+    private OperandId False() => _f.Const(_builder.BoolConstant(_builder.Primitive(TypeKind.Bool), false));
+
+    private OperandId TestMember(int member, PlaceId place, SourceSpan span) =>
+        CompareTag(BinOp.Eq, UnionDecl.TagOf(member), place, span);
+
+    private OperandId TestMembers(List<int> members, int count, PlaceId place, SourceSpan span)
+    {
+        if (members.Count == 0)
+        {
+            return False();
+        }
+
+        if (members.Count == count)
+        {
+            return CompareTag(BinOp.Ne, UnionDecl.NoMemberTag, place, span);
+        }
+
+        OperandId any = TestMember(members[0], place, span);
+        foreach (int member in members.Skip(1))
+        {
+            any = Emit(_builder.Primitive(TypeKind.Bool), _f.Binop(BinOp.Or, ArithMode.Default, any, TestMember(member, place, span)), span);
+        }
+
+        return any;
+    }
+
+    private OperandId CompareTag(BinOp op, int value, PlaceId place, SourceSpan span)
+    {
+        TypeId tagType = _builder.Primitive(TypeKind.U32);
+        OperandId tag = Emit(tagType, _f.Tag(place), span);
+        LocalId result = NewTemp(_builder.Primitive(TypeKind.Bool));
+        _f.Assign(_f.LocalPlace(result), _f.Binop(op, ArithMode.Default, tag, _f.Const(_builder.IntConstant(tagType, value))), span);
         return _f.Copy(_f.LocalPlace(result));
     }
 

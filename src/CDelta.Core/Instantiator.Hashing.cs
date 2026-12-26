@@ -242,14 +242,18 @@ public sealed partial class Instantiator
             BlockId join = builder.NewBlock();
             BlockId fallback = builder.NewBlock();
             List<BlockId> blocks = [.. Enumerable.Range(0, declaration.Members.Count).Select(_ => builder.NewBlock())];
-            builder.Switch(member, [.. blocks.Select((block, k) => new SwitchCase(owner._builder.IntConstant(tag, k), block))], fallback, SourceSpan.None);
+            BlockId none = builder.NewBlock();
+            builder.Switch(member, [new SwitchCase(owner._builder.IntConstant(tag, UnionDecl.NoMemberTag), none), .. blocks.Select((block, k) => new SwitchCase(owner._builder.IntConstant(tag, UnionDecl.TagOf(k)), block))], fallback, SourceSpan.None);
             builder.SetBlock(fallback);
             builder.Unreachable(UnreachableMode.Default, SourceSpan.None);
+            builder.SetBlock(none);
+            builder.Assign(builder.LocalPlace(hash), builder.Use(Combine(Constant(0))), SourceSpan.None);
+            builder.Goto(join, SourceSpan.None);
             for (int k = 0; k < blocks.Count; k++)
             {
                 builder.SetBlock(blocks[k]);
                 OperandId inner = Of(builder.Project(place, ProjectionKind.Payload, k), Module.UnionMembers[declaration.Members.Start + k]);
-                builder.Assign(builder.LocalPlace(hash), builder.Use(Combine(Constant((ulong)k), inner)), SourceSpan.None);
+                builder.Assign(builder.LocalPlace(hash), builder.Use(Combine(Constant((ulong)UnionDecl.TagOf(k)), inner)), SourceSpan.None);
                 builder.Goto(join, SourceSpan.None);
             }
 

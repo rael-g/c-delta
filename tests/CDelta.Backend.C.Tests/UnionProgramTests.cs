@@ -46,14 +46,14 @@ public sealed class UnionProgramTests
           %1 = aggregate struct Gen.B(const i64 2)  @1:4:3
           %3 = union.make union Gen.U 1 copy %1  @1:4:3
           %4 = tag %2  @1:4:3
-          %5 = binop eq copy %4, const u32 0  @1:4:3
+          %5 = binop eq copy %4, const u32 1  @1:4:3
           branch copy %5 ? bb1 : bb4  @1:4:3
         bb1:
           %6 = copy %2.payload(0).field(0)  @1:4:3
           goto bb2  @1:4:3
         bb2:
           %8 = tag %3  @1:4:3
-          %9 = binop eq copy %8, const u32 1  @1:4:3
+          %9 = binop eq copy %8, const u32 2  @1:4:3
           branch copy %9 ? bb3 : bb4  @1:4:3
         bb3:
           %7 = cast int.int wrap copy %3.payload(1).field(0) to i32  @1:4:3

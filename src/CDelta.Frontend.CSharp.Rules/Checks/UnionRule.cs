@@ -63,7 +63,7 @@ internal sealed class UnionRule : SubsetRule
             OperationKind.Invocation);
     }
 
-    private static bool IsUnion(ITypeSymbol? type) =>
+    internal static bool IsUnion(ITypeSymbol? type) =>
         type is { TypeKind: Microsoft.CodeAnalysis.TypeKind.Interface } && type.GetAttributes().Any(attribute => attribute.AttributeClass?.ToDisplayString() == UnionAttribute);
 
     private static bool IsClosedInput(ITypeSymbol? type) =>

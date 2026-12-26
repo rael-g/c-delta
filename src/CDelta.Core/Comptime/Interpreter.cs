@@ -149,7 +149,7 @@ internal sealed partial class Interpreter
         }
 
         Body clone = CloneBody(source);
-        new FunctionSafety(_module, clone, _target, true).Run();
+        new FunctionSafety(_module, clone, _target, true, _module.Functions[function.Index]).Run();
         _checked.Add(function.Index, clone);
         return clone;
     }

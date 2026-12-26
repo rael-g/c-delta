@@ -291,7 +291,7 @@ public sealed partial class Instantiator
             BlockId join = builder.NewBlock();
             BlockId fallback = builder.NewBlock();
             List<BlockId> blocks = [.. Enumerable.Range(0, declaration.Members.Count).Select(_ => builder.NewBlock())];
-            builder.Switch(member, [.. blocks.Select((block, k) => new SwitchCase(owner._builder.IntConstant(tag, k), block))], fallback, SourceSpan.None);
+            builder.Switch(member, [new SwitchCase(owner._builder.IntConstant(tag, UnionDecl.NoMemberTag), join), .. blocks.Select((block, k) => new SwitchCase(owner._builder.IntConstant(tag, UnionDecl.TagOf(k)), block))], fallback, SourceSpan.None);
             builder.SetBlock(fallback);
             builder.Unreachable(UnreachableMode.Default, SourceSpan.None);
             for (int k = 0; k < blocks.Count; k++)

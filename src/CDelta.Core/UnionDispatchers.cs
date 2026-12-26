@@ -14,7 +14,7 @@ public sealed partial class Instantiator
         TypeId destinationPointer = _remap.Type(pointerType);
         TypeId unionType = _remap.Type(unionSource);
         TypeId contract = _remap.Type(declaration.Interface);
-        string key = "union:" + IrPrinter.TypeText(_destination, unionType) + ":" + rvalue.Aux;
+        string key = UnionDecl.DispatcherKeyPrefix + IrPrinter.TypeText(_destination, unionType) + ":" + rvalue.Aux;
         if (_dispatchers.TryGetValue(key, out FunctionId existing))
         {
             return existing;
@@ -56,7 +56,7 @@ public sealed partial class Instantiator
         var cases = new List<SwitchCase>();
         for (int k = 0; k < members; k++)
         {
-            cases.Add(new SwitchCase(_builder.IntConstant(tagType, k), blocks[k]));
+            cases.Add(new SwitchCase(_builder.IntConstant(tagType, UnionDecl.TagOf(k)), blocks[k]));
         }
 
         builder.Switch(builder.Copy(builder.LocalPlace(tag)), cases, fallback, SourceSpan.None);
