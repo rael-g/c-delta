@@ -23,8 +23,8 @@ public sealed class StageDumpTests
         var elapsed = System.Diagnostics.Stopwatch.StartNew();
         try
         {
-            StageDumps.Build(Path.Combine(CaseDiscovery.Root(), relativePath), mode, target, directory, true);
-            StageDumps.Copy(relativePath, mode, target, directory);
+            (_, IReadOnlyList<string> instantiation) = StageDumps.Build(Path.Combine(CaseDiscovery.Root(), relativePath), mode, target, directory, true);
+            StageDumps.Copy(relativePath, mode, target, directory, instantiation);
         }
         finally
         {
