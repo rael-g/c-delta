@@ -102,8 +102,8 @@ public static class LibraryPackage
         bool cpp,
         IReadOnlyList<(string Name, bool Static, string? PkgConfig)> libraries,
         CarriedStdC? std,
-        IReadOnlyList<string> includeDirectories,
-        IReadOnlyList<string> defines)
+        CScope generated,
+        IReadOnlyList<CScope> packages)
     {
         var text = new StringBuilder();
         text.Append("cmake_minimum_required(VERSION 3.15)\n");
@@ -117,16 +117,23 @@ public static class LibraryPackage
         text.Append(")\n");
         text.Append("add_library(").Append(packageName).Append("::").Append(packageName).Append(" ALIAS ").Append(packageName).Append(")\n");
         text.Append("target_include_directories(").Append(packageName).Append(" PUBLIC \"${CMAKE_CURRENT_SOURCE_DIR}\")\n");
-        Private(text, "target_include_directories", packageName, includeDirectories);
-        Private(text, "target_compile_definitions", packageName, defines);
         text.Append("set_target_properties(").Append(packageName).Append(" PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED ON C_VISIBILITY_PRESET hidden POSITION_INDEPENDENT_CODE ON)\n");
         if (std is not null)
         {
             text.Append("if(MSVC)\n  set(CDELTA_FORCED_INCLUDE /FI)\nelse()\n  set(CDELTA_FORCED_INCLUDE -include)\nendif()\n");
-            string forced = "${CDELTA_FORCED_INCLUDE} " + Quoted(std.Header);
-            CompileFlags(text, std.Callers, string.Empty, forced);
+        }
+
+        string forced = std is null ? string.Empty : "${CDELTA_FORCED_INCLUDE} " + Quoted(std.Header);
+        Scope(text, generated, forced);
+        foreach (CScope package in packages)
+        {
+            Scope(text, package, string.Empty);
+        }
+
+        if (std is not null)
+        {
             string searched = string.Join(' ', std.IncludeDirectories.Select(directory => "-I" + Quoted(directory)));
-            CompileFlags(text, std.Sources, "COMPILE_DEFINITIONS " + StdCRename.UnitDefine + " ", forced + " " + searched);
+            SourceProperties(text, std.Sources, "COMPILE_DEFINITIONS " + StdCRename.UnitDefine + " COMPILE_FLAGS \"" + forced + " " + searched + "\"");
         }
 
         if (libraries.Count > 0)
@@ -137,25 +144,35 @@ public static class LibraryPackage
         return text.ToString();
     }
 
-    private static void Private(StringBuilder text, string command, string packageName, IReadOnlyList<string> values)
+    private static void Scope(StringBuilder text, CScope scope, string forced)
     {
-        if (values.Count == 0)
+        var properties = new List<string>();
+        if (scope.Defines.Count > 0)
         {
-            return;
+            properties.Add("COMPILE_DEFINITIONS \"" + string.Join(';', scope.Defines.Select(Escaped)) + "\"");
         }
 
-        text.Append(command).Append('(').Append(packageName).Append(" PRIVATE");
-        foreach (string value in values)
+        string[] flags = [.. new[] { forced }.Where(flag => flag.Length > 0), .. scope.IncludeDirectories.Select(directory => "-I" + Searched(directory))];
+        if (flags.Length > 0)
         {
-            text.Append("\n  \"").Append(value.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("\"", "\\\"", StringComparison.Ordinal).Replace("$", "\\$", StringComparison.Ordinal)).Append('"');
+            properties.Add("COMPILE_FLAGS \"" + string.Join(' ', flags) + "\"");
         }
 
-        text.Append(")\n");
+        if (scope.Sources.Count > 0 && properties.Count > 0)
+        {
+            SourceProperties(text, scope.Sources, string.Join(' ', properties));
+        }
     }
+
+    private static string Escaped(string value) =>
+        value.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("\"", "\\\"", StringComparison.Ordinal).Replace("$", "\\$", StringComparison.Ordinal);
+
+    private static string Searched(string directory) =>
+        Path.IsPathRooted(directory) ? "\\\"" + Escaped(directory) + "\\\"" : Quoted(Escaped(directory));
 
     private static string Quoted(string carried) => "\\\"${CMAKE_CURRENT_SOURCE_DIR}/" + carried + "\\\"";
 
-    private static void CompileFlags(StringBuilder text, IReadOnlyList<string> sources, string properties, string flags)
+    private static void SourceProperties(StringBuilder text, IReadOnlyList<string> sources, string properties)
     {
         text.Append("set_source_files_properties(");
         foreach (string source in sources)
@@ -163,7 +180,7 @@ public static class LibraryPackage
             text.Append("\n  ").Append(source);
         }
 
-        text.Append("\n  PROPERTIES ").Append(properties).Append("COMPILE_FLAGS \"").Append(flags).Append("\")\n");
+        text.Append("\n  PROPERTIES ").Append(properties).Append(")\n");
     }
 
     private static string Relative(LibraryLayout layout, string path) =>
