@@ -1,0 +1,153 @@
+using CDelta.Ir;
+using Std;
+using System.Collections.Generic;
+
+namespace CDelta.Core;
+
+internal struct StatementPosition
+{
+    public int Block;
+    public int Position;
+}
+
+public partial struct Instantiator<TProvider>
+{
+    private const int ReceiverArgument = 0;
+
+    private bool IsDefaultFunction(FunctionId function)
+    {
+        if (!_foundDefaultFunctions)
+        {
+            foreach (InterfaceMethod method in _source.InterfaceMethods.AsSpan())
+            {
+                if (!method.Default.IsNone())
+                {
+                    _ = _defaultFunctions.Add(method.Default.Index);
+                }
+            }
+
+            _foundDefaultFunctions = true;
+        }
+
+        return _defaultFunctions.Contains(function.Index);
+    }
+
+    private void CopyDefaultReceivers(
+        ref Body body, ReadOnlySpan<int> calls, bool insideDefault)
+    {
+        var builder = new FunctionBuilder(body);
+        foreach (int call in calls)
+        {
+            Rvalue rvalue = builder.Body.Rvalues[call];
+            int slot = rvalue.Args.Start + ReceiverArgument;
+            OperandId receiver = builder.Body.Args[slot];
+            if (insideDefault && IsThisOfFunction(ref builder.Body, receiver))
+            {
+                continue;
+            }
+
+            StatementPosition found = FindStatement(ref builder.Body, call);
+            Statement statement = builder.Body.Statements[
+                builder.Body.Blocks[found.Block].Statements[found.Position].Index];
+            TypeId pointer = IrTyper.OfOperand(ref _destination, ref builder.Body, receiver);
+            TypeId value = IrTyper.Pointee(ref _destination, pointer);
+            TypeId mutablePointer = _destination.Pointer(value, TypeFlags.None);
+            LocalId source = builder.NewLocal(
+                ref _destination, null, pointer, LocalKind.Temp, statement.Span);
+            LocalId copy = builder.NewLocal(
+                ref _destination, null, value, LocalKind.Temp, statement.Span);
+            LocalId passed = builder.NewLocal(
+                ref _destination, null, mutablePointer, LocalKind.Temp, statement.Span);
+            var inserted = new List<StatementId>(_allocator);
+            builder.RedirectStatements(inserted);
+            builder.SetBlock(new BlockId(found.Block));
+            builder.Assign(
+                builder.LocalPlace(source), builder.Use(receiver), statement.Span);
+            builder.Assign(
+                builder.LocalPlace(copy),
+                builder.Use(builder.Copy(builder.DerefPlace(source))),
+                statement.Span);
+            builder.Assign(
+                builder.LocalPlace(passed),
+                builder.Addr(builder.LocalPlace(copy), true),
+                statement.Span);
+            inserted = builder.StopRedirecting();
+            InsertStatements(
+                ref builder.Body, found.Block, found.Position, inserted.AsSpan());
+            OperandId replacement = builder.Copy(builder.LocalPlace(passed));
+            builder.Body.Args[slot] = replacement;
+        }
+
+        body = builder.Body;
+    }
+
+    private static void InsertStatements(
+        ref Body body, int block, int position, ReadOnlySpan<StatementId> inserted)
+    {
+        for (int i = 0; i < inserted.Length; i++)
+        {
+            body.Blocks[block].Statements.Insert(position + i, inserted[i]);
+        }
+    }
+
+    private static StatementPosition FindStatement(ref Body body, int rvalue)
+    {
+        for (int block = 0; block < body.Blocks.Count(); block++)
+        {
+            for (int position = 0;
+                position < body.Blocks[block].Statements.Count();
+                position++)
+            {
+                int statement = body.Blocks[block].Statements[position].Index;
+                if (body.Statements[statement].Rvalue.Index == rvalue)
+                {
+                    return new StatementPosition { Block = block, Position = position };
+                }
+            }
+        }
+
+        throw Panic("a call has no statement"u8);
+    }
+
+    private static bool IsThisOfFunction(ref Body body, OperandId receiver)
+    {
+        Operand operand = body.Operands[receiver.Index];
+        if (operand.Kind != OperandKind.Copy)
+        {
+            return false;
+        }
+
+        Place held = body.Places[operand.A];
+        if (held.Base != PlaceBase.Local || held.Projections.Count != 0)
+        {
+            return false;
+        }
+
+        foreach (Statement statement in body.Statements.AsSpan())
+        {
+            if (statement.Kind != StatementKind.Assign)
+            {
+                continue;
+            }
+
+            Place target = body.Places[statement.Place.Index];
+            if (target.Base != PlaceBase.Local || target.Projections.Count != 0
+                || target.Id != held.Id)
+            {
+                continue;
+            }
+
+            Rvalue rvalue = body.Rvalues[statement.Rvalue.Index];
+            if (rvalue.Kind != RvalueKind.Addr)
+            {
+                return false;
+            }
+
+            Place through = body.Places[rvalue.Place.Index];
+            return through.Base == PlaceBase.DerefLocal && through.Projections.Count == 0
+                && body.Locals[through.Id].Kind == LocalKind.Param && through.Id == 0;
+        }
+
+        return false;
+    }
+}

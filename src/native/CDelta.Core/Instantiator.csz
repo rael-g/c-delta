@@ -1,0 +1,828 @@
+using CDelta.Diagnostics;
+using CDelta.Ir;
+using Std;
+using System.Collections.Generic;
+using System.Text;
+
+namespace CDelta.Core;
+
+using TypeKind = CDelta.Ir.TypeKind;
+
+internal struct Instance
+{
+    public FunctionId Source;
+    public FunctionId Destination;
+    public Dictionary<int, TypeId> Bindings;
+    public int Depth;
+    public ReadOnlySpan<ConstId> Constants;
+}
+
+internal struct BindingScope
+{
+    public Dictionary<int, TypeId> Map;
+    public bool Bound;
+}
+
+public struct Instantiation
+{
+    public Module Module;
+    public string? NeedsComptime;
+}
+
+public partial struct Instantiator<TProvider> : IRemapHost where TProvider : struct, IBodyProvider
+{
+    private const int MaxInstantiationDepth = 64;
+
+    private IAllocator _allocator;
+    private Module _source;
+    private TProvider _provider;
+    private DiagnosticBag _diagnostics;
+    private Module _destination;
+    private ModuleRemapper _remap;
+    private Target _target;
+
+    private Dictionary<string, FunctionId> _mapped;
+    private Dictionary<int, Body?> _bodies;
+    private Dictionary<string, GlobalId> _globals;
+    private Dictionary<int, int> _strongFunctions;
+    private Dictionary<int, int> _strongGlobals;
+    private List<Instance> _pending;
+    private int _nextPending;
+    private int _depth;
+    private string? _needsComptime;
+
+    private Dictionary<string, ImplDecl> _impls;
+    private List<string> _implKeys;
+    private bool _indexed;
+    private List<ImplDecl> _genericImpls;
+    private int _indexedImpls;
+    private Dictionary<string, int> _reachedImpls;
+
+    private Dictionary<int, FunctionId> _equalities;
+    private Dictionary<int, FunctionId> _hashes;
+    private Dictionary<string, FunctionId> _dispatchers;
+    private HashSet<int> _defaultFunctions;
+    private bool _foundDefaultFunctions;
+    private bool _resolvedToDefault;
+
+    private Dictionary<int, List<CallSite>> _callers;
+    private HashSet<string> _reportedAtCaller;
+    private FunctionId _current;
+
+    public static Instantiation Run(
+        IAllocator allocator,
+        Module source,
+        ref TProvider provider,
+        Target target,
+        ReadOnlySpan<FunctionId> roots,
+        ref DiagnosticBag diagnostics)
+    {
+        var instantiator = new Instantiator<TProvider>(
+            allocator, source, provider, target, diagnostics);
+        instantiator.Drive(roots);
+        provider = instantiator._provider;
+        diagnostics = instantiator._diagnostics;
+        return new Instantiation
+        {
+            Module = instantiator._destination,
+            NeedsComptime = instantiator._needsComptime,
+        };
+    }
+
+    private Instantiator(
+        IAllocator allocator,
+        Module source,
+        TProvider provider,
+        Target target,
+        DiagnosticBag diagnostics)
+    {
+        _allocator = allocator;
+        _source = source;
+        _provider = provider;
+        _diagnostics = diagnostics;
+        _target = target;
+        _destination = new Module(allocator, source.Name);
+        _destination.Stage = ModuleStage.Instantiated;
+        _remap = new ModuleRemapper(allocator);
+        _mapped = new Dictionary<string, FunctionId>(allocator);
+        _bodies = new Dictionary<int, Body?>(allocator);
+        _globals = new Dictionary<string, GlobalId>(allocator);
+        _strongFunctions = new Dictionary<int, int>(allocator);
+        _strongGlobals = new Dictionary<int, int>(allocator);
+        _pending = new List<Instance>(allocator);
+        _nextPending = 0;
+        _depth = 0;
+        _needsComptime = null;
+        _impls = new Dictionary<string, ImplDecl>(allocator);
+        _implKeys = new List<string>(allocator);
+        _indexed = false;
+        _genericImpls = new List<ImplDecl>(allocator);
+        _indexedImpls = 0;
+        _reachedImpls = new Dictionary<string, int>(allocator);
+        _equalities = new Dictionary<int, FunctionId>(allocator);
+        _hashes = new Dictionary<int, FunctionId>(allocator);
+        _dispatchers = new Dictionary<string, FunctionId>(allocator);
+        _defaultFunctions = new HashSet<int>(allocator);
+        _foundDefaultFunctions = false;
+        _resolvedToDefault = false;
+        _callers = new Dictionary<int, List<CallSite>>(allocator);
+        _reportedAtCaller = new HashSet<string>(allocator);
+        _current = FunctionId.None;
+        FindStrongReplacements();
+    }
+
+    public int ImplOf(int source) => ReachImpl(Blank(source));
+
+    public int FunctionOf(int source) =>
+        Reach(new FunctionId(source), default, default).Index;
+
+    public int GlobalOf(int source) => ReachGlobal(new GlobalId(source), default).Index;
+
+    private void FindStrongReplacements()
+    {
+        var strongFunctions = new Dictionary<string, int>(_allocator);
+        for (int i = 0; i < _source.Functions.Count(); i++)
+        {
+            FunctionDecl function = _source.Functions[i];
+            if (function.Linkage == LinkageKind.Export && !function.ExportWeak)
+            {
+                strongFunctions.GetValueRefOrAddDefault(
+                    _source.Text(function.ExportName), out _) = i;
+            }
+        }
+
+        for (int i = 0; i < _source.Functions.Count(); i++)
+        {
+            FunctionDecl function = _source.Functions[i];
+            if (function.Linkage == LinkageKind.Export && function.ExportWeak
+                && strongFunctions.TryGetValue(
+                    _source.Text(function.ExportName), out int strong))
+            {
+                _strongFunctions.GetValueRefOrAddDefault(i, out _) = strong;
+            }
+        }
+
+        var strongGlobals = new Dictionary<string, int>(_allocator);
+        for (int i = 0; i < _source.Globals.Count(); i++)
+        {
+            GlobalDecl global = _source.Globals[i];
+            if (global.Linkage == LinkageKind.Export && !global.ExportWeak)
+            {
+                strongGlobals.GetValueRefOrAddDefault(
+                    _source.Text(global.ExportName), out _) = i;
+            }
+        }
+
+        for (int i = 0; i < _source.Globals.Count(); i++)
+        {
+            GlobalDecl global = _source.Globals[i];
+            if (global.Linkage == LinkageKind.Export && global.ExportWeak
+                && strongGlobals.TryGetValue(
+                    _source.Text(global.ExportName), out int strong))
+            {
+                _strongGlobals.GetValueRefOrAddDefault(i, out _) = strong;
+            }
+        }
+    }
+
+    private void Drive(ReadOnlySpan<FunctionId> roots)
+    {
+        _destination.Sources.AddRange(_source.Sources.AsSpan());
+        for (int i = 1; i < _source.Packages.Count(); i++)
+        {
+            _destination.Packages.Add(_source.Packages[i]);
+        }
+
+        foreach (FunctionId root in roots)
+        {
+            if (_source.Functions[root.Index].TypeParams.Count == 0)
+            {
+                _ = Reach(root, default, default);
+            }
+        }
+
+        for (int i = 0; i < _source.Structs.Count(); i++)
+        {
+            if (!_source.Structs[i].ExportName.IsNone()
+                && _source.Structs[i].TypeParams.Count == 0)
+            {
+                _ = _remap.Struct(ref this, ref _source, ref _destination, new StructId(i));
+            }
+        }
+
+        for (int i = 0; i < _source.Enums.Count(); i++)
+        {
+            if (!_source.Enums[i].ExportName.IsNone())
+            {
+                _ = _remap.Enum(ref this, ref _source, ref _destination, new EnumId(i));
+            }
+        }
+
+        for (int i = 0; i < _source.Globals.Count(); i++)
+        {
+            if (_source.Globals[i].Linkage == LinkageKind.Export)
+            {
+                _ = ReachGlobal(new GlobalId(i), default);
+            }
+        }
+
+        DrainPending();
+        if (_needsComptime.HasValue)
+        {
+            return;
+        }
+
+        ReportCompileErrors();
+        if (_needsComptime.HasValue)
+        {
+            return;
+        }
+
+        ReportComptimeOnlyValues();
+        _destination.CImports.AddRange(_source.CImports.AsSpan());
+    }
+
+    private void NeedComptime(string reason)
+    {
+        if (!_needsComptime.HasValue)
+        {
+            _needsComptime = reason;
+        }
+    }
+
+    private void DrainPending()
+    {
+        while (_nextPending < _pending.Count() && !_needsComptime.HasValue)
+        {
+            Instance instance = _pending[_nextPending++];
+            FunctionId id = instance.Source;
+            Body? body = SourceBody(id);
+            FunctionDecl declaration = _source.Functions[id.Index];
+            if (!(body is { } found))
+            {
+                if (_provider.HasErrors(ref _source, ref _diagnostics, id))
+                {
+                    continue;
+                }
+
+                if (declaration.Linkage == LinkageKind.Internal)
+                {
+                    ReportMissingBody(declaration);
+                }
+
+                continue;
+            }
+
+            _remap.Bindings = instance.Bindings;
+            _remap.Bound = true;
+            _depth = instance.Depth;
+            FunctionId outer = _current;
+            _current = instance.Destination;
+            Body copy = CopyBody(
+                found, declaration, instance.Constants, IsDefaultFunction(instance.Source));
+            _destination.Bodies[instance.Destination.Index] = copy;
+            _current = outer;
+            _remap.Bound = false;
+        }
+    }
+
+    private Body? SourceBody(FunctionId function)
+    {
+        if (!_bodies.TryGetValue(function.Index, out Body? body))
+        {
+            body = _provider.Lower(ref _source, ref _diagnostics, function);
+            _ = _bodies.TryAdd(function.Index, body);
+        }
+
+        return body;
+    }
+
+    private void ReportMissingBody(FunctionDecl declaration)
+    {
+        if (!_diagnostics.HasError())
+        {
+            var message = new StringBuilder(_allocator);
+            message.Append("no body was produced for ");
+            message.Append(_source.Text(declaration.Key));
+            _diagnostics.Add(
+                DiagnosticCode.CD9001,
+                LocationOf(declaration.Span),
+                new Note(null, message.AsString()));
+        }
+    }
+
+    private TypeId MapType(TypeId id) =>
+        _remap.Type(ref this, ref _source, ref _destination, id);
+
+    private ConstId MapConstant(ConstId id) =>
+        _remap.Constant(ref this, ref _source, ref _destination, id);
+
+    private IdRange MapAttributes(IdRange attributes) =>
+        _remap.CopyAttributes(ref this, ref _source, ref _destination, attributes);
+
+    private StringId MapString(StringId id) =>
+        _remap.String(ref _source, ref _destination, id);
+
+    private Origin MapOrigin(Origin origin) =>
+        _remap.Origin(ref _source, ref _destination, origin);
+
+    private StructId? OriginOf(StructId mapped) => _remap.OriginOf(mapped);
+
+    private BindingScope Bind(Dictionary<int, TypeId> map)
+    {
+        BindingScope saved = Scope();
+        _remap.Bindings = map;
+        _remap.Bound = true;
+        return saved;
+    }
+
+    private BindingScope Unbind()
+    {
+        BindingScope saved = Scope();
+        _remap.Bound = false;
+        return saved;
+    }
+
+    private readonly BindingScope Scope() =>
+        new() { Map = _remap.Bindings, Bound = _remap.Bound };
+
+    private void Restore(BindingScope saved)
+    {
+        _remap.Bindings = saved.Map;
+        _remap.Bound = saved.Bound;
+    }
+
+    private List<TypeId> MapTypes(ReadOnlySpan<int> types)
+    {
+        var mapped = new List<TypeId>(_allocator);
+        foreach (int type in types)
+        {
+            mapped.Add(MapType(new TypeId(type)));
+        }
+
+        return mapped;
+    }
+
+    private FunctionId Reach(
+        FunctionId id, ReadOnlySpan<TypeId> typeArguments, ReadOnlySpan<ConstId> constants)
+    {
+        if (_strongFunctions.TryGetValue(id.Index, out int strongFunction))
+        {
+            id = new FunctionId(strongFunction);
+        }
+
+        string instanceKey = InstanceKey(id, typeArguments, constants);
+        if (_mapped.TryGetValue(instanceKey, out FunctionId existing))
+        {
+            return existing;
+        }
+
+        FunctionDecl declaration = _source.Functions[id.Index];
+        int depth = typeArguments.Length > 0 ? _depth + 1 : _depth;
+        if (depth > MaxInstantiationDepth)
+        {
+            if (!_diagnostics.HasError())
+            {
+                var message = new StringBuilder(_allocator);
+                message.Append("while instantiating ");
+                message.Append(_source.Text(declaration.Key));
+                _diagnostics.Add(
+                    DiagnosticCode.CD5005,
+                    LocationOf(declaration.Span),
+                    new Note(null, message.AsString()));
+            }
+
+            return existing;
+        }
+
+        var bindings = new Dictionary<int, TypeId>(_allocator);
+        for (int i = 0; i < declaration.TypeParams.Count; i++)
+        {
+            int parameter = _source.TypeParams[declaration.TypeParams.Start + i].Index;
+            bindings.GetValueRefOrAddDefault(parameter, out _) = typeArguments[i];
+        }
+
+        BindingScope saved = Bind(bindings);
+        var parameters = new List<ParamDecl>(_allocator);
+        var parameterAttributes = new List<IdRange>(_allocator);
+        for (int i = 0; i < declaration.Params.Count; i++)
+        {
+            ParamDecl parameter = _source.Params[declaration.Params.Start + i];
+            if (parameter.Comptime)
+            {
+                continue;
+            }
+
+            StringId parameterName = MapString(parameter.Name);
+            TypeId type = MapType(parameter.Type);
+            parameters.Add(new ParamDecl(
+                parameterName,
+                type,
+                parameter.Mode,
+                parameter.NoAlias,
+                false,
+                IdRange.Empty));
+            parameterAttributes.Add(parameter.Attributes);
+        }
+
+        var attributes = new List<string>(_allocator);
+        for (int i = 0; i < declaration.Attributes.Count; i++)
+        {
+            attributes.Add(_source.Text(
+                _source.Attributes[declaration.Attributes.Start + i].Name));
+        }
+
+        bool macroInstance = declaration.Linkage == LinkageKind.CMacro
+            && typeArguments.Length + constants.Length > 0;
+        if (macroInstance)
+        {
+            attributes.Add(IrTypes.MacroTypeArgumentsAttribute);
+        }
+
+        var arguments = new List<string>(_allocator);
+        foreach (TypeId argument in typeArguments)
+        {
+            arguments.Add(IrPrinter.TypeText(ref _destination, argument));
+        }
+
+        foreach (ConstId constant in constants)
+        {
+            arguments.Add(IrPrinter.ConstantText(ref _destination, constant));
+        }
+
+        string instanceName = _source.Text(declaration.Key);
+        string name = _source.Text(declaration.Name);
+        if (arguments.Count() > 0)
+        {
+            var text = new StringBuilder(_allocator);
+            text.Append(instanceName);
+            text.Append("<");
+            Join(ref text, arguments.AsSpan());
+            text.Append(">");
+            instanceName = text.AsString();
+            name = instanceName;
+        }
+
+        string? macroText = null;
+        if (declaration.Linkage == LinkageKind.CMacro && constants.Length > 0)
+        {
+            macroText = WrittenMacro(declaration, constants);
+        }
+
+        string? exportName = macroText;
+        if (!exportName.HasValue && !declaration.ExportName.IsNone())
+        {
+            exportName = _source.Text(declaration.ExportName);
+        }
+
+        Origin origin = MapOrigin(declaration.Origin);
+        TypeId result = MapType(declaration.Return);
+        FunctionId created = _destination.DeclareFunction(
+            instanceName,
+            name,
+            declaration.Span,
+            origin,
+            parameters.AsSpan(),
+            declaration.Variadic,
+            result,
+            declaration.Conv,
+            declaration.Linkage,
+            exportName,
+            attributes.AsSpan(),
+            declaration.ReturnMode);
+        StringId section = MapString(declaration.Section);
+        FunctionDecl made = _destination.Functions[created.Index];
+        made.Inline = declaration.Inline;
+        made.Safety = declaration.Safety;
+        made.ExportWeak = declaration.ExportWeak;
+        made.Section = section;
+        made.MacroTemplate = declaration.MacroTemplate || macroText.HasValue;
+        _destination.Functions[created.Index] = made;
+        _ = _mapped.TryAdd(instanceKey, created);
+        int parameterStart = made.Params.Start;
+        for (int i = 0; i < parameterAttributes.Count(); i++)
+        {
+            IdRange copies = MapAttributes(parameterAttributes[i]);
+            int slot = parameterStart + i;
+            _destination.Params[slot].Attributes = copies;
+        }
+
+        CopyFunctionAttributes(declaration, created);
+        if (macroInstance)
+        {
+            NameMacroArguments(
+                declaration, created, typeArguments, constants, attributes.Count());
+        }
+
+        Restore(saved);
+        _pending.Add(new Instance
+        {
+            Source = id,
+            Destination = created,
+            Bindings = bindings,
+            Depth = depth,
+            Constants = Mem.Dupe<ConstId>(_allocator, constants),
+        });
+        return created;
+    }
+
+    private string InstanceKey(
+        FunctionId id, ReadOnlySpan<TypeId> typeArguments, ReadOnlySpan<ConstId> constants)
+    {
+        var key = new StringBuilder(_allocator);
+        key.Append($"{id.Index}|");
+        foreach (TypeId argument in typeArguments)
+        {
+            key.Append($"{argument.Index},");
+        }
+
+        key.Append("|");
+        foreach (ConstId constant in constants)
+        {
+            key.Append($"{constant.Index},");
+        }
+
+        return key.AsString();
+    }
+
+    private static void Join(ref StringBuilder text, ReadOnlySpan<string> items)
+    {
+        for (int i = 0; i < items.Length; i++)
+        {
+            if (i > 0)
+            {
+                text.Append(", ");
+            }
+
+            text.Append(items[i]);
+        }
+    }
+
+    private void CopyFunctionAttributes(FunctionDecl declaration, FunctionId created)
+    {
+        for (int i = 0; i < declaration.Attributes.Count; i++)
+        {
+            AttributeNode source = _source.Attributes[declaration.Attributes.Start + i];
+            var copied = new List<(string? Name, ConstId Value)>(_allocator);
+            for (int j = 0; j < source.Args.Count; j++)
+            {
+                AttributeArg argument = _source.AttributeArgs[source.Args.Start + j];
+                string? name = null;
+                if (!argument.Name.IsNone())
+                {
+                    name = _source.Text(argument.Name);
+                }
+
+                copied.Add((name, MapConstant(argument.Value)));
+            }
+
+            TypeId attributeType = MapType(source.Type);
+            IdRange owned = _destination.Functions[created.Index].Attributes;
+            _destination.Attributes[owned.Start + i].Type = attributeType;
+            if (copied.Count() > 0)
+            {
+                _destination.SetAttributeArguments(owned, i, copied.AsSpan());
+            }
+        }
+    }
+
+    private void NameMacroArguments(
+        FunctionDecl declaration,
+        FunctionId created,
+        ReadOnlySpan<TypeId> typeArguments,
+        ReadOnlySpan<ConstId> constants,
+        int attributeCount)
+    {
+        var named = new List<(string? Name, ConstId Value)>(_allocator);
+        for (int i = 0; i < typeArguments.Length; i++)
+        {
+            string name = _source.Text(_source.TypeParams[declaration.TypeParams.Start + i]);
+            named.Add((name, _destination.TypeConstant(typeArguments[i])));
+        }
+
+        int bound = 0;
+        for (int i = declaration.Params.Start;
+            i < declaration.Params.Start + declaration.Params.Count;
+            i++)
+        {
+            if (_source.Params[i].Comptime)
+            {
+                named.Add((_source.Text(_source.Params[i].Name), constants[bound++]));
+            }
+        }
+
+        _destination.SetAttributeArguments(
+            _destination.Functions[created.Index].Attributes,
+            attributeCount - 1,
+            named.AsSpan());
+    }
+
+    private string WrittenMacro(FunctionDecl declaration, ReadOnlySpan<ConstId> constants)
+    {
+        var replacements = new List<string>(_allocator);
+        int bound = 0;
+        int kept = 0;
+        for (int i = 0; i < declaration.Params.Count; i++)
+        {
+            if (!_source.Params[declaration.Params.Start + i].Comptime)
+            {
+                replacements.Add(string.Format(_allocator, $"{{{kept++}}}"));
+                continue;
+            }
+
+            ConstNode constant = _destination.Constants[constants[bound++].Index];
+            string replacement = "";
+            if (constant.Kind == ConstKind.Bytes)
+            {
+                replacement = Utf8Text(_destination.Bytes[constant.Bytes.Index]);
+            }
+
+            replacements.Add(replacement);
+        }
+
+        string template = _source.Text(declaration.ExportName);
+        if (!declaration.MacroTemplate)
+        {
+            var call = new StringBuilder(_allocator);
+            call.Append(template);
+            call.Append("(");
+            for (int i = 0; i < declaration.Params.Count; i++)
+            {
+                if (i > 0)
+                {
+                    call.Append(", ");
+                }
+
+                call.Append($"{{{i}}}");
+            }
+
+            call.Append(")");
+            template = call.AsString();
+        }
+
+        return Renumbered(template, replacements.AsSpan());
+    }
+
+    private string Renumbered(string template, ReadOnlySpan<string> replacements)
+    {
+        ReadOnlySpan<byte> source = template.Bytes;
+        var text = new StringBuilder(_allocator);
+        int i = 0;
+        int plain = 0;
+        while (i < source.Length)
+        {
+            int close = -1;
+            if (source[i] == (byte)'{')
+            {
+                close = Mem.IndexOf<byte>(source.Slice(i), (byte)'}');
+                close = close < 0 ? close : close + i;
+            }
+
+            if (close > 0
+                && Placeholder(source.Slice(i + 1, close - i - 1)) is { } index
+                && index < replacements.Length)
+            {
+                text.Append(Utf8Text(source.Slice(plain, i - plain)));
+                text.Append(replacements[index]);
+                i = close + 1;
+                plain = i;
+                continue;
+            }
+
+            i++;
+        }
+
+        text.Append(Utf8Text(source.Slice(plain, source.Length - plain)));
+        return text.AsString();
+    }
+
+    private static int? Placeholder(ReadOnlySpan<byte> digits)
+    {
+        const int Base = 10;
+        const int Limit = 100000;
+        int start = 0;
+        int end = digits.Length;
+        while (start < end && IsBlank(digits[start]))
+        {
+            start++;
+        }
+
+        while (end > start && IsBlank(digits[end - 1]))
+        {
+            end--;
+        }
+
+        if (start < end && digits[start] == (byte)'+')
+        {
+            start++;
+        }
+
+        if (start == end)
+        {
+            return null;
+        }
+
+        int value = 0;
+        for (int i = start; i < end; i++)
+        {
+            if (digits[i] < (byte)'0' || digits[i] > (byte)'9' || value > Limit)
+            {
+                return null;
+            }
+
+            value = value * Base + (digits[i] - (byte)'0');
+        }
+
+        return value;
+    }
+
+    private static bool IsBlank(byte character) =>
+        character == (byte)' ' || (character >= (byte)'\t' && character <= (byte)'\r');
+
+    private static string Utf8Text(ReadOnlySpan<byte> bytes) =>
+        Std.Text.FromUtf8(bytes).Value;
+
+    private GlobalId ReachGlobal(GlobalId id, ReadOnlySpan<TypeId> typeArguments)
+    {
+        if (_strongGlobals.TryGetValue(id.Index, out int strongGlobal))
+        {
+            id = new GlobalId(strongGlobal);
+        }
+
+        string suffix = "";
+        if (typeArguments.Length > 0)
+        {
+            var texts = new List<string>(_allocator);
+            foreach (TypeId argument in typeArguments)
+            {
+                texts.Add(IrPrinter.TypeText(ref _destination, argument));
+            }
+
+            var text = new StringBuilder(_allocator);
+            text.Append("<");
+            Join(ref text, texts.AsSpan());
+            text.Append(">");
+            suffix = text.AsString();
+        }
+
+        string lookup = string.Format(_allocator, $"{id.Index}{suffix}");
+        if (_globals.TryGetValue(lookup, out GlobalId existing))
+        {
+            return existing;
+        }
+
+        GlobalDecl declaration = _source.Globals[id.Index];
+        BindingScope saved = Scope();
+        if (typeArguments.Length > 0)
+        {
+            var bindings = new Dictionary<int, TypeId>(_allocator);
+            for (int i = 0; i < typeArguments.Length; i++)
+            {
+                int parameter = _source.TypeParams[declaration.TypeParams.Start + i].Index;
+                bindings.GetValueRefOrAddDefault(parameter, out _) = typeArguments[i];
+            }
+
+            _ = Bind(bindings);
+        }
+
+        Origin origin = MapOrigin(declaration.Origin);
+        TypeId type = MapType(declaration.Type);
+        string? exportName = null;
+        if (!declaration.ExportName.IsNone())
+        {
+            exportName = _source.Text(declaration.ExportName);
+        }
+
+        GlobalId created = _destination.DeclareGlobal(
+            string.Concat(_allocator, _source.Text(declaration.Key), suffix),
+            string.Concat(_allocator, _source.Text(declaration.Name), suffix),
+            declaration.Span,
+            origin,
+            type,
+            declaration.Mutable,
+            declaration.ThreadLocal,
+            ConstId.None,
+            declaration.Linkage,
+            exportName);
+        StringId section = MapString(declaration.Section);
+        GlobalDecl made = _destination.Globals[created.Index];
+        made.Section = section;
+        made.Alignment = declaration.Alignment;
+        made.ExportWeak = declaration.ExportWeak;
+        _destination.Globals[created.Index] = made;
+        _ = _globals.TryAdd(lookup, created);
+        if (!declaration.Initializer.IsNone())
+        {
+            ConstId value = MapConstant(declaration.Initializer);
+            _destination.Globals[created.Index].Initializer = value;
+        }
+
+        Restore(saved);
+        if (declaration.ComptimeInitializer.HasValue)
+        {
+            NeedComptime("static initializer");
+        }
+
+        return created;
+    }
+}
