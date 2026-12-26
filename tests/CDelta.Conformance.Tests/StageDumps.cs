@@ -13,6 +13,7 @@ internal static class StageDumps
     private const string DumpDirectory = "ir";
     private const string DumpPattern = "*.ir";
     private const string InstantiatedDump = "instantiated.ir";
+    private const string InstantiationReport = "instantiated.diagnostics";
     private const string HandBuiltDirectory = "hand-built";
     private static readonly string[] _intermediateExtensions = [".c", ".libc.c", ".h"];
     private static readonly string[] _outputExtensions =
@@ -61,6 +62,7 @@ internal static class StageDumps
                 string copy = Path.Combine(destination, BuildPipeline.RecordName);
                 File.Copy(record, copy);
                 RecordReplay.Check(copy, Path.Combine(destination, InstantiatedDump), instantiation);
+                File.WriteAllText(Path.Combine(destination, InstantiationReport), string.Concat(instantiation.Select(line => line + "\n")));
             }
 
             CopyExisting(Path.GetDirectoryName(dumps)!, destination, package, _intermediateExtensions);

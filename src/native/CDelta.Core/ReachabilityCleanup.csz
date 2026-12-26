@@ -1,0 +1,206 @@
+using CDelta.Ir;
+using Std;
+using System.Collections.Generic;
+
+namespace CDelta.Core;
+
+public static class ReachabilityCleanup
+{
+    public static void Run(ref Module module, ReadOnlySpan<FunctionId> roots)
+    {
+        var reached = new Reachable(module.Allocator);
+        foreach (FunctionId root in roots)
+        {
+            reached.Function(root.Index);
+        }
+
+        for (int i = 0; i < module.Functions.Count(); i++)
+        {
+            if (module.Functions[i].Linkage == LinkageKind.Export)
+            {
+                reached.Function(i);
+            }
+        }
+
+        for (int i = 0; i < module.Globals.Count(); i++)
+        {
+            if (module.Globals[i].Linkage == LinkageKind.Export)
+            {
+                reached.Global(i);
+            }
+        }
+
+        reached.Close(ref module);
+        ModuleCompaction.Run(ref module, ref reached);
+    }
+}
+
+internal struct Reachable
+{
+    public HashSet<int> Functions;
+    public HashSet<int> Globals;
+    public HashSet<int> Impls;
+    public List<int> Constants;
+    private HashSet<int> _constants;
+    private List<int> _pending;
+    private List<int> _initializers;
+
+    public Reachable(IAllocator allocator)
+    {
+        Functions = new HashSet<int>(allocator);
+        Globals = new HashSet<int>(allocator);
+        Impls = new HashSet<int>(allocator);
+        Constants = new List<int>(allocator);
+        _constants = new HashSet<int>(allocator);
+        _pending = new List<int>(allocator);
+        _initializers = new List<int>(allocator);
+    }
+
+    public void Function(int index)
+    {
+        if (Functions.Add(index))
+        {
+            _pending.Add(index);
+        }
+    }
+
+    public void Global(int index)
+    {
+        if (Globals.Add(index))
+        {
+            _initializers.Add(index);
+        }
+    }
+
+    public void Close(ref Module module)
+    {
+        while (_pending.Count() > 0 || _initializers.Count() > 0)
+        {
+            if (_initializers.Count() > 0)
+            {
+                ConstId initializer = module.Globals[Pop(ref _initializers)].Initializer;
+                if (!initializer.IsNone())
+                {
+                    Constant(ref module, initializer.Index);
+                }
+
+                continue;
+            }
+
+            int function = Pop(ref _pending);
+            if (module.Bodies[function].HasValue)
+            {
+                Body body = module.Bodies[function].Value;
+                Walk(ref module, ref body);
+            }
+        }
+    }
+
+    private static int Pop(ref List<int> items)
+    {
+        int last = items[items.Count() - 1];
+        items.RemoveAt(items.Count() - 1);
+        return last;
+    }
+
+    private void Impl(ref Module module, int index)
+    {
+        if (!Impls.Add(index))
+        {
+            return;
+        }
+
+        ImplDecl impl = module.Impls[index];
+        for (int i = 0; i < impl.Methods.Count; i++)
+        {
+            Function(module.ImplMethods[impl.Methods.Start + i].Function.Index);
+        }
+
+        List<TypeId> extended = IrTypes.ExtendedInterfaces(ref module, impl.Interface);
+        for (int other = 0; other < module.Impls.Count(); other++)
+        {
+            ImplDecl candidate = module.Impls[other];
+            if (candidate.Type == impl.Type && extended.Contains(candidate.Interface))
+            {
+                Impl(ref module, other);
+            }
+        }
+    }
+
+    private void Keep(int constant)
+    {
+        if (_constants.Add(constant))
+        {
+            Constants.Add(constant);
+        }
+    }
+
+    private void Constant(ref Module module, int index)
+    {
+        ConstNode node = module.Constants[index];
+        if (node.Kind == ConstKind.Address)
+        {
+            Keep(index);
+            Global((int)node.Value);
+        }
+        else if (node.Kind == ConstKind.Function)
+        {
+            Keep(index);
+            Function((int)node.Value);
+        }
+        else if (node.Kind is ConstKind.Aggregate or ConstKind.Dyn)
+        {
+            if (node.Kind == ConstKind.Dyn)
+            {
+                Keep(index);
+                Impl(ref module, (int)node.Value);
+            }
+
+            foreach (int item in module.TypeLists[node.Items.Index])
+            {
+                Constant(ref module, item);
+            }
+        }
+    }
+
+    private void Walk(ref Module module, ref Body body)
+    {
+        var used = new UsedParts(module.Allocator, ref body);
+        foreach (int index in used.Operands)
+        {
+            Operand operand = body.Operands[index];
+            if (operand.Kind == OperandKind.FnRef)
+            {
+                Function(operand.A);
+            }
+            else if (operand.Kind == OperandKind.Const)
+            {
+                Constant(ref module, operand.A);
+            }
+        }
+
+        foreach (var entry in used.Rvalues)
+        {
+            Rvalue rvalue = body.Rvalues[entry.Key];
+            if (rvalue.Kind == RvalueKind.ClosureMake
+                || (rvalue.Kind == RvalueKind.Call && rvalue.Callee == CalleeKind.Direct))
+            {
+                Function(rvalue.CalleeId);
+            }
+
+            if (rvalue.Kind == RvalueKind.DynMake)
+            {
+                Impl(ref module, rvalue.Aux);
+            }
+        }
+
+        foreach (int index in used.Places)
+        {
+            Place place = body.Places[index];
+            if (place.Base == PlaceBase.Global)
+            {
+                Global(place.Id);
+            }
+        }
+    }
+}

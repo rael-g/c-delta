@@ -1,0 +1,196 @@
+using CDelta.Diagnostics;
+using CDelta.Ir;
+using Std;
+using System.Collections.Generic;
+using System.Text;
+
+namespace CDelta.Core;
+
+internal struct CallSite
+{
+    public FunctionId Caller;
+    public SourceSpan Span;
+}
+
+public partial struct Instantiator<TProvider>
+{
+    private const string ErrorLocationReason = "compile error location";
+
+    private void RecordCall(FunctionId callee, SourceSpan span)
+    {
+        if (_current.IsNone())
+        {
+            return;
+        }
+
+        if (!_callers.TryGetValue(callee.Index, out List<CallSite> known))
+        {
+            known = new List<CallSite>(_allocator);
+        }
+
+        known.Add(new CallSite { Caller = _current, Span = span });
+        _callers.GetValueRefOrAddDefault(callee.Index, out _) = known;
+    }
+
+    private void ReportAtCaller(
+        FunctionId function,
+        SourceSpan span,
+        string message,
+        SourceSpan origin,
+        ref HashSet<int> visited)
+    {
+        FunctionDecl declaration = _destination.Functions[function.Index];
+        if (IrTypes.ReportsCompileErrorsAtCaller(ref _destination, declaration)
+            && _callers.TryGetValue(function.Index, out List<CallSite> callers))
+        {
+            if (visited.Add(function.Index))
+            {
+                foreach (CallSite site in callers.AsSpan())
+                {
+                    ReportAtCaller(site.Caller, site.Span, message, origin, ref visited);
+                }
+            }
+
+            return;
+        }
+
+        SourceSpan at = span.IsNone() ? declaration.Span : span;
+        string key = string.Format(
+            _allocator, $"{at.File.Index}:{at.Line}:{at.Column}:{message}");
+        if (_reportedAtCaller.Add(key))
+        {
+            Location? noted = null;
+            if (at.File != origin.File || at.Line != origin.Line
+                || at.Column != origin.Column)
+            {
+                noted = LocationOf(origin);
+            }
+
+            _diagnostics.Add(
+                DiagnosticCode.CD4004, LocationOf(at), new Note(noted, message));
+        }
+    }
+
+    private Location LocationOf(SourceSpan span)
+    {
+        string path = span.IsNone() ? _source.Name : _source.Sources[span.File.Index].FullPath;
+        return new Location(path, span.Line, span.Column);
+    }
+
+    private void Report(DiagnosticCode code, SourceSpan span, SourceSpan fallback)
+    {
+        _diagnostics.Add(code, LocationOf(span.IsNone() ? fallback : span));
+    }
+
+    private void ReportComptimeOnlyValues()
+    {
+        for (int i = 0; i < _destination.Functions.Count() && !_diagnostics.HasError(); i++)
+        {
+            if (!(_destination.Bodies[i] is { } body))
+            {
+                continue;
+            }
+
+            foreach (LocalDecl local in body.Locals.AsSpan())
+            {
+                if (IrTypes.ContainsComptimeOnly(ref _destination, local.Type))
+                {
+                    Report(
+                        DiagnosticCode.CD4005,
+                        local.Span,
+                        _destination.Functions[i].Span);
+                    break;
+                }
+            }
+        }
+
+        foreach (GlobalDecl global in _destination.Globals.AsSpan())
+        {
+            if (IrTypes.ContainsComptimeOnly(ref _destination, global.Type))
+            {
+                Report(DiagnosticCode.CD4005, global.Span, global.Span);
+            }
+        }
+    }
+
+    private void ReportCompileErrors()
+    {
+        for (int i = 0; i < _destination.Functions.Count() && !_diagnostics.HasError(); i++)
+        {
+            if (!(_destination.Bodies[i] is { } body))
+            {
+                continue;
+            }
+
+            for (int b = 0; b < body.Blocks.Count(); b++)
+            {
+                foreach (StatementId id in body.Blocks[b].Statements.AsSpan())
+                {
+                    ReportCompileError(ref body, i, body.Statements[id.Index]);
+                }
+            }
+        }
+    }
+
+    private void ReportCompileError(ref Body body, int function, Statement statement)
+    {
+        if (statement.Rvalue.IsNone())
+        {
+            return;
+        }
+
+        Rvalue call = body.Rvalues[statement.Rvalue.Index];
+        if (call.Kind != RvalueKind.Intrinsic)
+        {
+            return;
+        }
+
+        string intrinsic = _destination.Strings[call.Aux];
+        bool compileError = intrinsic == IrTyper.CompileErrorIntrinsic;
+        if (!compileError && intrinsic != IrTyper.EmbedIntrinsic
+            && !intrinsic.StartsWith(IrTyper.BuiltinPrefix))
+        {
+            return;
+        }
+
+        SourceSpan at = statement.Span.IsNone()
+            ? _destination.Functions[function].Span
+            : statement.Span;
+        Location location = LocationOf(at);
+        if (!compileError)
+        {
+            _diagnostics.Add(
+                intrinsic == IrTyper.BuiltinComptimeAllocatorIntrinsic
+                    ? DiagnosticCode.CD4005
+                    : DiagnosticCode.CD4003,
+                location);
+            return;
+        }
+
+        Operand message = body.Operands[body.Args[call.Args.Start].Index];
+        if (message.Kind != OperandKind.Const
+            || _destination.Constants[message.A].Kind != ConstKind.Bytes)
+        {
+            _diagnostics.Add(DiagnosticCode.CD4003, location);
+            return;
+        }
+
+        if (call.Args.Count > 1)
+        {
+            OperandId placed = body.Args[call.Args.Start + 1];
+            if (body.Operands[placed.Index].Kind != OperandKind.Const)
+            {
+                _diagnostics.Add(DiagnosticCode.CD4003, location);
+                return;
+            }
+
+            NeedComptime(ErrorLocationReason);
+            return;
+        }
+
+        string text = Utf8Text(
+            _destination.Bytes[_destination.Constants[message.A].Bytes.Index]);
+        var visited = new HashSet<int>(_allocator);
+        ReportAtCaller(new FunctionId(function), at, text, at, ref visited);
+    }
+}

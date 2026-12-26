@@ -8,10 +8,18 @@ public readonly struct Diagnostic
 
     public readonly ReadOnlySpan<Note> Notes;
 
-    public Diagnostic(DiagnosticCode code, Location location, ReadOnlySpan<Note> notes)
+    /// <summary>What replaces <c>&lt;construct&gt;</c> in the message, or empty.</summary>
+    public readonly string Construct;
+
+    public Diagnostic(
+        DiagnosticCode code,
+        Location location,
+        ReadOnlySpan<Note> notes,
+        string construct = "")
     {
         Code = code;
         Location = location;
         Notes = notes;
+        Construct = construct;
     }
 }

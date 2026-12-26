@@ -1,0 +1,182 @@
+using CDelta.Ir;
+using Std;
+using System.Collections.Generic;
+using System.Text;
+
+namespace CDelta.Core;
+
+using TypeKind = CDelta.Ir.TypeKind;
+
+public partial struct Instantiator<TProvider>
+{
+    private FunctionId UnionDispatcher(ref Body source, Rvalue rvalue)
+    {
+        TypeId pointerType = IrTyper.OfOperand(
+            ref _source, ref source, new OperandId(rvalue.CalleeId));
+        var unionSource = new TypeId(_source.Types[pointerType.Index].A);
+        UnionDecl declaration = _source.Unions[_source.Types[unionSource.Index].A];
+        TypeId destinationPointer = MapType(pointerType);
+        TypeId unionType = MapType(unionSource);
+        TypeId contract = MapType(declaration.Interface);
+        string key = string.Format(
+            _allocator,
+            $"{UnionDecl.DispatcherKeyPrefix}{IrPrinter.TypeText(ref _destination, unionType)}:{rvalue.Aux}");
+        if (_dispatchers.TryGetValue(key, out FunctionId existing))
+        {
+            return existing;
+        }
+
+        var signature = IrTypes.InterfaceMethodSignature(
+            ref _destination, contract, rvalue.Aux).Value;
+        List<TypeId> parameters = signature.Parameters;
+        TypeId result = signature.Return;
+        InterfaceMethod method = signature.Method;
+        var declared = new List<ParamDecl>(_allocator);
+        declared.Add(new ParamDecl(
+            _destination.Intern("this"), destinationPointer, ParamMode.Value));
+        for (int i = 0; i < parameters.Count(); i++)
+        {
+            declared.Add(new ParamDecl(
+                _destination.Intern(string.Format(_allocator, $"a{i}")),
+                parameters[i],
+                ParamMode.Value));
+        }
+
+        FunctionId id = _destination.DeclareFunction(
+            key,
+            key,
+            declaration.Span,
+            Origin.Synthetic,
+            declared.AsSpan(),
+            false,
+            result,
+            CallConv.Default,
+            LinkageKind.Internal,
+            null,
+            default);
+        _ = _dispatchers.TryAdd(key, id);
+
+        string methodName = _destination.Text(method.Name);
+        var builder = new FunctionBuilder(new Body(_allocator));
+        LocalId self = builder.NewLocal(
+            ref _destination, "this", destinationPointer, LocalKind.Param, SourceSpan.None);
+        var arguments = new List<LocalId>(_allocator);
+        for (int i = 0; i < parameters.Count(); i++)
+        {
+            arguments.Add(builder.NewLocal(
+                ref _destination,
+                string.Format(_allocator, $"a{i}"),
+                parameters[i],
+                LocalKind.Param,
+                SourceSpan.None));
+        }
+
+        TypeId tagType = _destination.Primitive(TypeKind.U32);
+        LocalId tag = builder.NewLocal(
+            ref _destination, null, tagType, LocalKind.Temp, SourceSpan.None);
+        BlockId entry = builder.NewBlock();
+        int members = declaration.Members.Count;
+        var blocks = new List<BlockId>(_allocator);
+        for (int k = 0; k < members; k++)
+        {
+            blocks.Add(builder.NewBlock());
+        }
+
+        BlockId fallback = builder.NewBlock();
+        builder.SetBlock(entry);
+        builder.Assign(
+            builder.LocalPlace(tag), builder.Tag(builder.DerefPlace(self)), SourceSpan.None);
+        var cases = new List<SwitchCase>(_allocator);
+        for (int k = 0; k < members; k++)
+        {
+            cases.Add(new SwitchCase(
+                _destination.IntConstant(tagType, UnionDecl.TagOf(k)), blocks[k]));
+        }
+
+        builder.Switch(
+            builder.Copy(builder.LocalPlace(tag)),
+            cases.AsSpan(),
+            fallback,
+            SourceSpan.None);
+        builder.SetBlock(fallback);
+        builder.Unreachable(UnreachableMode.Default, SourceSpan.None);
+        TypeNode interfaceNode = _source.Types[declaration.Interface.Index];
+        bool returnsValue = _destination.Types[result.Index].Kind != TypeKind.Void;
+        for (int k = 0; k < members; k++)
+        {
+            TypeId memberSource = _source.UnionMembers[declaration.Members.Start + k];
+            TypeId memberType = MapType(memberSource);
+            FoundImpl impl = FindImpl(memberType, interfaceNode);
+            FunctionId target = ReachImplMethod(impl.Impl, impl.Bindings, methodName);
+            ParamDecl thisParameter = _destination.Params[
+                _destination.Functions[target.Index].Params.Start];
+            bool mutable = (_destination.Types[thisParameter.Type.Index].Flags
+                & TypeFlags.Const) == 0;
+            builder.SetBlock(blocks[k]);
+            LocalId address = builder.NewLocal(
+                ref _destination,
+                null,
+                thisParameter.Type,
+                LocalKind.Temp,
+                SourceSpan.None);
+            builder.Assign(
+                builder.LocalPlace(address),
+                builder.Addr(
+                    builder.Project(builder.DerefPlace(self), ProjectionKind.Payload, k),
+                    mutable),
+                SourceSpan.None);
+            var callArguments = new List<OperandId>(_allocator);
+            callArguments.Add(builder.Copy(builder.LocalPlace(address)));
+            foreach (LocalId argument in arguments.AsSpan())
+            {
+                callArguments.Add(builder.Copy(builder.LocalPlace(argument)));
+            }
+
+            RvalueId call = builder.CallDirect(
+                ref _destination, target, callArguments.AsSpan());
+            if (returnsValue)
+            {
+                LocalId value = builder.NewLocal(
+                    ref _destination, null, result, LocalKind.Temp, SourceSpan.None);
+                builder.Assign(builder.LocalPlace(value), call, SourceSpan.None);
+                builder.Return(builder.Copy(builder.LocalPlace(value)), SourceSpan.None);
+            }
+            else
+            {
+                builder.CallStatement(call, SourceSpan.None);
+                builder.Return(OperandId.None, SourceSpan.None);
+            }
+        }
+
+        _destination.Bodies[id.Index] = builder.Body;
+        return id;
+    }
+
+    private FunctionId ReachImplMethod(
+        ImplDecl impl, Dictionary<int, TypeId> bindings, string methodName)
+    {
+        for (int i = 0; i < impl.Methods.Count; i++)
+        {
+            ImplMethod item = _source.ImplMethods[impl.Methods.Start + i];
+            if (_source.Text(item.Name) != methodName)
+            {
+                continue;
+            }
+
+            BindingScope saved = Bind(bindings);
+            var arguments = new List<TypeId>(_allocator);
+            if (!item.TypeArgs.IsNone())
+            {
+                arguments = MapTypes(_source.TypeLists[item.TypeArgs.Index]);
+            }
+
+            Restore(saved);
+            return Reach(item.Function, arguments.AsSpan(), default);
+        }
+
+        var message = new StringBuilder(_allocator);
+        message.Append("an impl has no method ");
+        message.Append(methodName);
+        throw Panic(message.AsString());
+    }
+}

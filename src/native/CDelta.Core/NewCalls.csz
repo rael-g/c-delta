@@ -1,0 +1,99 @@
+using CDelta.Ir;
+using Std;
+using System.Collections.Generic;
+
+namespace CDelta.Core;
+
+using TypeKind = CDelta.Ir.TypeKind;
+
+public partial struct Instantiator<TProvider>
+{
+    private const string ConstructorSuffix = ".#ctor";
+
+    private void CopyNewCalls(
+        ref Body body, ReadOnlySpan<(int Index, SourceSpan Span)> calls)
+    {
+        var builder = new FunctionBuilder(body);
+        foreach ((int Index, SourceSpan Span) call in calls)
+        {
+            TypeId type = builder.Body.Rvalues[call.Index].Type;
+            OperandId zero = builder.Const(Zeros.Of(ref _destination, type));
+            Rvalue replaced = builder.Body.Rvalues[call.Index];
+            replaced.Kind = RvalueKind.Use;
+            replaced.Callee = CalleeKind.Direct;
+            replaced.Type = TypeId.None;
+            replaced.A = zero;
+            builder.Body.Rvalues[call.Index] = replaced;
+            if (!(ParameterlessConstructor(type) is { } constructor))
+            {
+                continue;
+            }
+
+            StatementPosition found = FindStatement(ref builder.Body, call.Index);
+            int id = builder.Body.Blocks[found.Block].Statements[found.Position].Index;
+            Statement statement = builder.Body.Statements[id];
+            FunctionId instance = Reach(
+                constructor.Function, constructor.Arguments.AsSpan(), default);
+            RecordCall(instance, call.Span);
+            var inserted = new List<StatementId>(_allocator);
+            builder.RedirectStatements(inserted);
+            builder.SetBlock(new BlockId(found.Block));
+            if (statement.Kind == StatementKind.Call)
+            {
+                LocalId discarded = builder.NewLocal(
+                    ref _destination, null, type, LocalKind.Temp, statement.Span);
+                statement.Kind = StatementKind.Assign;
+                statement.Place = builder.LocalPlace(discarded);
+                builder.Body.Statements[id] = statement;
+            }
+
+            TypeId pointer = _destination.Pointer(type, TypeFlags.None);
+            LocalId self = builder.NewLocal(
+                ref _destination, null, pointer, LocalKind.Temp, statement.Span);
+            builder.Assign(
+                builder.LocalPlace(self),
+                builder.Addr(statement.Place, true),
+                statement.Span);
+            Span<OperandId> arguments = [builder.Copy(builder.LocalPlace(self))];
+            builder.CallStatement(
+                builder.CallDirect(ref _destination, instance, arguments), statement.Span);
+            inserted = builder.StopRedirecting();
+            InsertStatements(
+                ref builder.Body, found.Block, found.Position + 1, inserted.AsSpan());
+        }
+
+        body = builder.Body;
+    }
+
+    private Resolved? ParameterlessConstructor(TypeId type)
+    {
+        TypeNode node = _destination.Types[type.Index];
+        if (node.Kind != TypeKind.Struct)
+        {
+            return null;
+        }
+
+        var mapped = new StructId(node.A);
+        var arguments = new List<TypeId>(_allocator);
+        if (_remap.Instances.TryGetValue(mapped.Index, out StructOrigin made))
+        {
+            arguments = made.Arguments;
+        }
+
+        if (!(OriginOf(mapped) is { } origin))
+        {
+            return null;
+        }
+
+        string key = string.Concat(
+            _allocator,
+            _source.Text(_source.Structs[origin.Index].Key),
+            ConstructorSuffix);
+        if (!_source.FunctionsByKey.TryGetValue(key, out FunctionId function))
+        {
+            return null;
+        }
+
+        return new Resolved { Function = function, Arguments = arguments };
+    }
+}

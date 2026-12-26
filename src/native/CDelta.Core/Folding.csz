@@ -1,0 +1,590 @@
+using CDelta.Ir;
+using Std;
+using System.Collections.Generic;
+
+namespace CDelta.Core;
+
+using TypeKind = CDelta.Ir.TypeKind;
+
+public static class Folding
+{
+    public static List<BlockId> Targets(
+        IAllocator allocator, ref Body body, Terminator terminator)
+    {
+        var targets = new List<BlockId>(allocator);
+        switch (terminator.Kind)
+        {
+            case TermKind.Goto:
+                targets.Add(terminator.Then);
+                break;
+            case TermKind.Branch:
+                targets.Add(terminator.Then);
+                targets.Add(terminator.Else);
+                break;
+            case TermKind.Switch:
+                for (int i = 0; i < terminator.Cases.Count; i++)
+                {
+                    targets.Add(body.SwitchCases[terminator.Cases.Start + i].Target);
+                }
+
+                targets.Add(terminator.Else);
+                break;
+            default:
+                break;
+        }
+
+        return targets;
+    }
+
+    private const string FoldReason = "constant folding";
+    private const string RegionReason = "comptime region";
+    private const string UnrollReason = "loop unrolling";
+
+    public static string? Fold(
+        ref Module module, ref Body body, IAllocator allocator, HashSet<int> comptimeLocals)
+    {
+        var known = new Dictionary<int, ConstId>(allocator);
+        bool changed = true;
+        while (changed)
+        {
+            changed = FoldTypeTests(ref module, ref body);
+            Dictionary<int, StatementId> single = SingleAssignments(ref body, allocator);
+            foreach (var entry in single)
+            {
+                int local = entry.Key;
+                if (known.ContainsKey(local)
+                    || (body.Locals[local].Kind != LocalKind.Temp
+                        && !comptimeLocals.Contains(local)
+                        && !IsComptimeLocal(ref module, ref body, local)))
+                {
+                    continue;
+                }
+
+                Statement statement = body.Statements[entry.Value.Index];
+                TypeId type = body.Locals[local].Type;
+                Rvalue rvalue = body.Rvalues[statement.Rvalue.Index];
+                if (NeedsEvaluator(ref module, ref body, rvalue, type))
+                {
+                    return FoldReason;
+                }
+
+                if (UsedConstant(ref module, ref body, rvalue, type) is { } value)
+                {
+                    _ = known.TryAdd(local, value);
+                    changed = true;
+                }
+            }
+
+            changed |= Substitute(ref body, ref known);
+            if (FoldBranches(ref module, ref body))
+            {
+                RemoveUnreachable(ref body, allocator);
+                changed = true;
+            }
+
+            if (!changed && HasConstantRegion(ref body))
+            {
+                return RegionReason;
+            }
+
+            if (!changed && HasComptimeLoop(ref module, ref body, allocator))
+            {
+                return UnrollReason;
+            }
+        }
+
+        EraseComptimeLocals(ref module, ref body, ref known);
+        EraseUnusedComptimeLocals(ref module, ref body, allocator);
+        return null;
+    }
+
+    private static bool HasConstantRegion(ref Body body)
+    {
+        for (int b = 0; b < body.Blocks.Count(); b++)
+        {
+            foreach (StatementId id in body.Blocks[b].Statements.AsSpan())
+            {
+                Statement statement = body.Statements[id.Index];
+                if (statement.Rvalue.IsNone())
+                {
+                    continue;
+                }
+
+                Rvalue rvalue = body.Rvalues[statement.Rvalue.Index];
+                if (rvalue.Kind == RvalueKind.Comptime && ConstantArguments(ref body, rvalue))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    private static bool HasComptimeLoop(
+        ref Module module, ref Body body, IAllocator allocator)
+    {
+        foreach (Loop loop in LoopForest.Find(allocator, ref body).AsSpan())
+        {
+            foreach (int block in loop.Blocks)
+            {
+                LocalUses uses = LocalUses.Of(allocator, ref body, block);
+                foreach (int local in uses.Read)
+                {
+                    if (IrTypes.ContainsComptimeOnly(ref module, body.Locals[local].Type))
+                    {
+                        return true;
+                    }
+                }
+            }
+        }
+
+        return false;
+    }
+
+    private static bool IsComptimeLocal(ref Module module, ref Body body, int local) =>
+        IrTypes.IsComptimeOnly(module.Types[body.Locals[local].Type.Index].Kind);
+
+    private static void EraseComptimeLocals(
+        ref Module module, ref Body body, ref Dictionary<int, ConstId> known)
+    {
+        foreach (var entry in known)
+        {
+            int local = entry.Key;
+            if (!IsComptimeLocal(ref module, ref body, local))
+            {
+                continue;
+            }
+
+            RemoveWrites(ref body, local, true);
+            body.Locals[local].Type = module.Primitive(TypeKind.Bool);
+        }
+    }
+
+    private static void RemoveWrites(ref Body body, int local, bool assignmentsOnly)
+    {
+        for (int b = 0; b < body.Blocks.Count(); b++)
+        {
+            for (int i = body.Blocks[b].Statements.Count() - 1; i >= 0; i--)
+            {
+                Statement statement = body.Statements[body.Blocks[b].Statements[i].Index];
+                if (assignmentsOnly && statement.Kind != StatementKind.Assign)
+                {
+                    continue;
+                }
+
+                if (statement.Place.IsNone())
+                {
+                    continue;
+                }
+
+                Place place = body.Places[statement.Place.Index];
+                if (place.Base == PlaceBase.Local && place.Id == local)
+                {
+                    body.Blocks[b].Statements.RemoveAt(i);
+                }
+            }
+        }
+    }
+
+    private static bool DropUnreadViews(
+        ref Module module, ref Body body, IAllocator allocator)
+    {
+        var read = new HashSet<int>(allocator);
+        for (int b = 0; b < body.Blocks.Count(); b++)
+        {
+            LocalUses uses = LocalUses.Of(allocator, ref body, b);
+            foreach (int local in uses.Read)
+            {
+                _ = read.Add(local);
+            }
+        }
+
+        bool dropped = false;
+        for (int b = 0; b < body.Blocks.Count(); b++)
+        {
+            for (int i = body.Blocks[b].Statements.Count() - 1; i >= 0; i--)
+            {
+                Statement statement = body.Statements[body.Blocks[b].Statements[i].Index];
+                if (IsUnreadView(ref module, ref body, statement, ref read))
+                {
+                    body.Blocks[b].Statements.RemoveAt(i);
+                    dropped = true;
+                }
+            }
+        }
+
+        return dropped;
+    }
+
+    private static bool IsUnreadView(
+        ref Module module, ref Body body, Statement statement, ref HashSet<int> read)
+    {
+        if (statement.Kind != StatementKind.Assign)
+        {
+            return false;
+        }
+
+        Place target = body.Places[statement.Place.Index];
+        if (target.Base != PlaceBase.Local || target.Projections.Count != 0
+            || read.Contains(target.Id) || body.Locals[target.Id].Kind != LocalKind.Temp)
+        {
+            return false;
+        }
+
+        Rvalue rvalue = body.Rvalues[statement.Rvalue.Index];
+        if (rvalue.Kind != RvalueKind.Cast)
+        {
+            return false;
+        }
+
+        Operand source = body.Operands[rvalue.A.Index];
+        if (source.Kind != OperandKind.Copy)
+        {
+            return false;
+        }
+
+        Place from = body.Places[source.A];
+        return from.Base == PlaceBase.Local
+            && IrTypes.ContainsComptimeOnly(ref module, body.Locals[from.Id].Type);
+    }
+
+    private static void EraseUnusedComptimeLocals(
+        ref Module module, ref Body body, IAllocator allocator)
+    {
+        bool changed = true;
+        var erased = new HashSet<int>(allocator);
+        var order = new List<int>(allocator);
+        while (changed)
+        {
+            changed = DropUnreadViews(ref module, ref body, allocator);
+            var used = new HashSet<int>(allocator);
+            for (int b = 0; b < body.Blocks.Count(); b++)
+            {
+                LocalUses uses = LocalUses.Of(allocator, ref body, b);
+                foreach (int local in uses.All)
+                {
+                    _ = used.Add(local);
+                }
+            }
+
+            for (int local = 0; local < body.Locals.Count(); local++)
+            {
+                if (erased.Contains(local) || used.Contains(local)
+                    || body.Locals[local].Kind == LocalKind.Param
+                    || !IrTypes.ContainsComptimeOnly(ref module, body.Locals[local].Type))
+                {
+                    continue;
+                }
+
+                RemoveWrites(ref body, local, false);
+                _ = erased.Add(local);
+                order.Add(local);
+                changed = true;
+            }
+        }
+
+        foreach (int local in order.AsSpan())
+        {
+            body.Locals[local].Type = module.Primitive(TypeKind.Bool);
+        }
+    }
+
+    private static bool FoldTypeTests(ref Module module, ref Body body)
+    {
+        TypeId boolean = module.Primitive(TypeKind.Bool);
+        bool folded = false;
+        for (int i = 0; i < body.Rvalues.Count(); i++)
+        {
+            Rvalue rvalue = body.Rvalues[i];
+            if (rvalue.Kind != RvalueKind.Binop
+                || (BinOp)rvalue.Op is not (BinOp.Eq or BinOp.Ne)
+                || !(TypeOf(ref module, ref body, rvalue.A) is { } left)
+                || !(TypeOf(ref module, ref body, rvalue.B) is { } right))
+            {
+                continue;
+            }
+
+            bool value = (left == right) == ((BinOp)rvalue.Op == BinOp.Eq);
+            body.Operands.Add(new Operand(
+                OperandKind.Const, module.BoolConstant(boolean, value).Index));
+            rvalue.Kind = RvalueKind.Use;
+            rvalue.Op = 0;
+            rvalue.A = new OperandId(body.Operands.Count() - 1);
+            rvalue.B = OperandId.None;
+            body.Rvalues[i] = rvalue;
+            folded = true;
+        }
+
+        return folded;
+    }
+
+    private static Int128? TypeOf(ref Module module, ref Body body, OperandId operand)
+    {
+        Operand item = body.Operands[operand.Index];
+        if (item.Kind != OperandKind.Const
+            || module.Constants[item.A].Kind != ConstKind.Type)
+        {
+            return null;
+        }
+
+        return module.Constants[item.A].Value;
+    }
+
+    private static Dictionary<int, StatementId> SingleAssignments(
+        ref Body body, IAllocator allocator)
+    {
+        var writes = new Dictionary<int, int>(allocator);
+        var assigned = new Dictionary<int, StatementId>(allocator);
+        for (int b = 0; b < body.Blocks.Count(); b++)
+        {
+            foreach (StatementId id in body.Blocks[b].Statements.AsSpan())
+            {
+                Statement statement = body.Statements[id.Index];
+                if (!statement.Rvalue.IsNone())
+                {
+                    Rvalue taking = body.Rvalues[statement.Rvalue.Index];
+                    if (taking.Kind is RvalueKind.Addr or RvalueKind.Slice)
+                    {
+                        Place taken = body.Places[taking.Place.Index];
+                        if (taken.Base != PlaceBase.Global)
+                        {
+                            writes.GetValueRefOrAddDefault(taken.Id, out _) += 2;
+                        }
+                    }
+                }
+
+                if (statement.Kind != StatementKind.Assign)
+                {
+                    continue;
+                }
+
+                Place place = body.Places[statement.Place.Index];
+                if (place.Base != PlaceBase.Local)
+                {
+                    continue;
+                }
+
+                writes.GetValueRefOrAddDefault(place.Id, out _) +=
+                    place.Projections.Count == 0 ? 1 : 2;
+                assigned.GetValueRefOrAddDefault(place.Id, out _) = id;
+            }
+        }
+
+        var single = new Dictionary<int, StatementId>(allocator);
+        foreach (var entry in assigned)
+        {
+            if (writes[entry.Key] == 1 && body.Locals[entry.Key].Kind != LocalKind.Param)
+            {
+                _ = single.TryAdd(entry.Key, entry.Value);
+            }
+        }
+
+        return single;
+    }
+
+    private static ConstId? UsedConstant(
+        ref Module module, ref Body body, Rvalue rvalue, TypeId type)
+    {
+        if (rvalue.Kind != RvalueKind.Use)
+        {
+            return null;
+        }
+
+        Operand operand = body.Operands[rvalue.A.Index];
+        if (operand.Kind != OperandKind.Const || module.Constants[operand.A].Type != type)
+        {
+            return null;
+        }
+
+        return new ConstId(operand.A);
+    }
+
+    private static bool NeedsEvaluator(
+        ref Module module, ref Body body, Rvalue rvalue, TypeId type)
+    {
+        bool pure = rvalue.Kind switch
+        {
+            RvalueKind.Binop =>
+                IsConstant(ref body, rvalue.A) && IsConstant(ref body, rvalue.B),
+            RvalueKind.Unop or RvalueKind.Cast => IsConstant(ref body, rvalue.A),
+            RvalueKind.SizeOf or RvalueKind.AlignOf => true,
+            RvalueKind.Intrinsic =>
+                IsComptimeIntrinsic(module.Strings[rvalue.Aux])
+                    && ConstantArguments(ref body, rvalue),
+            _ => false,
+        };
+        if (!pure)
+        {
+            return false;
+        }
+
+        TypeKind kind = IrTypes.ScalarKind(ref module, type);
+        return kind == TypeKind.Bool || IrTypes.IsInteger(kind) || IrTypes.IsFloat(kind)
+            || IrTypes.IsComptimeOnly(kind) || rvalue.Kind == RvalueKind.Intrinsic;
+    }
+
+    private static bool IsComptimeIntrinsic(string name) =>
+        name.StartsWith(IrTyper.TypeInfoPrefix)
+            || name == IrTyper.MethodInfoAsIntrinsic
+            || name == IrTyper.AttributeIsIntrinsic
+            || name.StartsWith(IrTyper.BuiltinPrefix)
+            || name == IrTyper.EmbedIntrinsic;
+
+    private static bool ConstantArguments(ref Body body, Rvalue rvalue)
+    {
+        for (int i = rvalue.Args.Start; i < rvalue.Args.Start + rvalue.Args.Count; i++)
+        {
+            if (!IsConstant(ref body, body.Args[i]))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static bool IsConstant(ref Body body, OperandId operand) =>
+        body.Operands[operand.Index].Kind == OperandKind.Const;
+
+    private static bool Substitute(ref Body body, ref Dictionary<int, ConstId> known)
+    {
+        bool changed = false;
+        for (int i = 0; i < body.Operands.Count(); i++)
+        {
+            Operand operand = body.Operands[i];
+            if (operand.Kind != OperandKind.Copy)
+            {
+                continue;
+            }
+
+            Place place = body.Places[operand.A];
+            if (place.Base == PlaceBase.Local && place.Projections.Count == 0
+                && known.TryGetValue(place.Id, out ConstId value))
+            {
+                body.Operands[i] = new Operand(OperandKind.Const, value.Index);
+                changed = true;
+            }
+        }
+
+        return changed;
+    }
+
+    private static bool FoldBranches(ref Module module, ref Body body)
+    {
+        bool folded = false;
+        for (int i = 0; i < body.Blocks.Count(); i++)
+        {
+            if (!(body.Blocks[i].Terminator is { } terminator)
+                || terminator.Kind is not (TermKind.Branch or TermKind.Switch))
+            {
+                continue;
+            }
+
+            Operand operand = body.Operands[terminator.Operand.Index];
+            if (operand.Kind != OperandKind.Const)
+            {
+                continue;
+            }
+
+            ConstNode subject = module.Constants[operand.A];
+            BlockId target;
+            if (terminator.Kind == TermKind.Branch)
+            {
+                if (subject.Kind != ConstKind.Bool)
+                {
+                    continue;
+                }
+
+                target = subject.Value != 0 ? terminator.Then : terminator.Else;
+            }
+            else
+            {
+                if (subject.Kind != ConstKind.Int)
+                {
+                    continue;
+                }
+
+                target = terminator.Else;
+                for (int j = 0; j < terminator.Cases.Count; j++)
+                {
+                    SwitchCase item = body.SwitchCases[terminator.Cases.Start + j];
+                    if (module.Constants[item.Value.Index].Value == subject.Value)
+                    {
+                        target = item.Target;
+                    }
+                }
+            }
+
+            terminator.Kind = TermKind.Goto;
+            terminator.Operand = OperandId.None;
+            terminator.Then = target;
+            terminator.Else = BlockId.None;
+            terminator.Cases = IdRange.Empty;
+            body.Blocks[i].Terminator = terminator;
+            folded = true;
+        }
+
+        return folded;
+    }
+
+    private static void RemoveUnreachable(ref Body body, IAllocator allocator)
+    {
+        Span<bool> reached = Mem.AllocSpan<bool>(allocator, body.Blocks.Count());
+        var pending = new List<int>(allocator);
+        pending.Add(0);
+        while (pending.Count() > 0)
+        {
+            int index = pending[pending.Count() - 1];
+            pending.RemoveAt(pending.Count() - 1);
+            if (reached[index])
+            {
+                continue;
+            }
+
+            reached[index] = true;
+            if (!(body.Blocks[index].Terminator is { } terminator))
+            {
+                continue;
+            }
+
+            foreach (BlockId next in Targets(allocator, ref body, terminator).AsSpan())
+            {
+                pending.Add(next.Index);
+            }
+        }
+
+        Span<int> renumbered = Mem.AllocSpan<int>(allocator, reached.Length);
+        var kept = new List<Block>(allocator);
+        for (int i = 0; i < reached.Length; i++)
+        {
+            renumbered[i] = kept.Count();
+            if (reached[i])
+            {
+                kept.Add(body.Blocks[i]);
+            }
+        }
+
+        for (int i = 0; i < kept.Count(); i++)
+        {
+            if (kept[i].Terminator is { } terminator)
+            {
+                terminator.Then = Renumber(renumbered, terminator.Then);
+                terminator.Else = Renumber(renumbered, terminator.Else);
+                kept[i].Terminator = terminator;
+            }
+        }
+
+        for (int i = 0; i < body.SwitchCases.Count(); i++)
+        {
+            BlockId moved = Renumber(renumbered, body.SwitchCases[i].Target);
+            body.SwitchCases[i].Target = moved;
+        }
+
+        body.Blocks.Clear();
+        body.Blocks.AddRange(kept.AsSpan());
+    }
+
+    private static BlockId Renumber(ReadOnlySpan<int> renumbered, BlockId block) =>
+        block.IsNone() ? block : new BlockId(renumbered[block.Index]);
+}

@@ -1,0 +1,235 @@
+using CDelta.Ir;
+using Std;
+using System.Collections.Generic;
+
+namespace CDelta.Core;
+
+internal struct Renumbering
+{
+    private Dictionary<int, int> _moved;
+    public List<int> Kept;
+
+    public Renumbering(IAllocator allocator, int count, ref HashSet<int> kept)
+    {
+        _moved = new Dictionary<int, int>(allocator);
+        Kept = new List<int>(allocator);
+        for (int i = 0; i < count; i++)
+        {
+            if (kept.Contains(i))
+            {
+                _ = _moved.TryAdd(i, Kept.Count());
+                Kept.Add(i);
+            }
+        }
+    }
+
+    public int Of(int index) => _moved.GetValueOrDefault(index);
+}
+
+internal static class ModuleCompaction
+{
+    public static void Run(ref Module module, ref Reachable reached)
+    {
+        IAllocator allocator = module.Allocator;
+        var functions = new Renumbering(
+            allocator, module.Functions.Count(), ref reached.Functions);
+        var globals = new Renumbering(allocator, module.Globals.Count(), ref reached.Globals);
+        var impls = new Renumbering(allocator, module.Impls.Count(), ref reached.Impls);
+        foreach (int index in functions.Kept.AsSpan())
+        {
+            if (module.Bodies[index].HasValue)
+            {
+                Body body = module.Bodies[index].Value;
+                Rewrite(ref module, ref body, ref functions, ref globals, ref impls);
+                module.Bodies[index] = body;
+            }
+        }
+
+        Functions(ref module, ref functions);
+        Globals(ref module, ref globals);
+        Impls(ref module, ref impls, ref functions);
+        foreach (int index in reached.Constants.AsSpan())
+        {
+            ConstNode node = module.Constants[index];
+            int old = (int)node.Value;
+            node.Value = node.Kind switch
+            {
+                ConstKind.Address => globals.Of(old),
+                ConstKind.Dyn => impls.Of(old),
+                _ => functions.Of(old),
+            };
+            module.Constants[index] = node;
+        }
+    }
+
+    private static void Functions(ref Module module, ref Renumbering functions)
+    {
+        var declarations = new List<FunctionDecl>(module.Allocator);
+        var bodies = new List<Body?>(module.Allocator);
+        foreach (int index in functions.Kept.AsSpan())
+        {
+            declarations.Add(module.Functions[index]);
+            bodies.Add(module.Bodies[index]);
+        }
+
+        module.Functions.Clear();
+        module.Functions.AddRange(declarations.AsSpan());
+        module.Bodies.Clear();
+        module.Bodies.AddRange(bodies.AsSpan());
+        module.FunctionsByKey.Clear();
+        for (int i = 0; i < module.Functions.Count(); i++)
+        {
+            string key = module.Text(module.Functions[i].Key);
+            _ = module.FunctionsByKey.TryAdd(key, new FunctionId(i));
+        }
+    }
+
+    private static void Globals(ref Module module, ref Renumbering globals)
+    {
+        var declarations = new List<GlobalDecl>(module.Allocator);
+        foreach (int index in globals.Kept.AsSpan())
+        {
+            declarations.Add(module.Globals[index]);
+        }
+
+        module.Globals.Clear();
+        module.Globals.AddRange(declarations.AsSpan());
+        module.GlobalsByKey.Clear();
+        for (int i = 0; i < module.Globals.Count(); i++)
+        {
+            string key = module.Text(module.Globals[i].Key);
+            _ = module.GlobalsByKey.TryAdd(key, new GlobalId(i));
+        }
+    }
+
+    private static void Impls(
+        ref Module module, ref Renumbering impls, ref Renumbering functions)
+    {
+        var declarations = new List<ImplDecl>(module.Allocator);
+        foreach (int index in impls.Kept.AsSpan())
+        {
+            declarations.Add(module.Impls[index]);
+        }
+
+        module.Impls.Clear();
+        module.Impls.AddRange(declarations.AsSpan());
+        foreach (ImplDecl impl in declarations.AsSpan())
+        {
+            for (int i = 0; i < impl.Methods.Count; i++)
+            {
+                ImplMethod method = module.ImplMethods[impl.Methods.Start + i];
+                method.Function = new FunctionId(functions.Of(method.Function.Index));
+                module.ImplMethods[impl.Methods.Start + i] = method;
+            }
+        }
+    }
+
+    private static void Rewrite(
+        ref Module module,
+        ref Body body,
+        ref Renumbering functions,
+        ref Renumbering globals,
+        ref Renumbering impls)
+    {
+        var used = new UsedParts(module.Allocator, ref body);
+        foreach (int index in used.Operands)
+        {
+            Operand operand = body.Operands[index];
+            if (operand.Kind == OperandKind.FnRef)
+            {
+                operand.A = functions.Of(operand.A);
+                body.Operands[index] = operand;
+            }
+        }
+
+        foreach (var entry in used.Rvalues)
+        {
+            Rvalue rvalue = body.Rvalues[entry.Key];
+            if (rvalue.Kind == RvalueKind.ClosureMake
+                || (rvalue.Kind == RvalueKind.Call && rvalue.Callee == CalleeKind.Direct))
+            {
+                rvalue.CalleeId = functions.Of(rvalue.CalleeId);
+                body.Rvalues[entry.Key] = rvalue;
+            }
+            else if (rvalue.Kind == RvalueKind.DynMake)
+            {
+                rvalue.Aux = impls.Of(rvalue.Aux);
+                body.Rvalues[entry.Key] = rvalue;
+            }
+        }
+
+        for (int i = 0; i < body.Places.Count(); i++)
+        {
+            Place place = body.Places[i];
+            if (place.Base == PlaceBase.Global)
+            {
+                place.Id = globals.Of(place.Id);
+                body.Places[i] = place;
+            }
+        }
+    }
+}
+
+static class ReachabilityCleanupTests
+{
+    private const string Source = """
+        module Sample stage instantiated
+
+        source 1 "$ROOT/Program.cs" "Program.cs"
+
+        package 0 "Sample"
+
+        fn Sample.Dead() -> void origin source(csharp) @1:3:5 {
+        bb0:
+          return  @1:3:5
+        }
+
+        fn Sample.Live() -> void origin source(csharp) @1:3:5 {
+        bb0:
+          return  @1:3:5
+        }
+
+        fn Sample.Main() -> void origin source(csharp) @1:3:5 {
+          local %0: void temp @1:3:5
+        bb0:
+          %0 = call direct Sample.Live()  @1:3:5
+          return  @1:3:5
+        }
+
+        """;
+
+    private const string Expected = """
+        module Sample stage instantiated
+
+        source 1 "$ROOT/Program.cs" "Program.cs"
+
+        package 0 "Sample"
+
+        fn Sample.Live() -> void origin source(csharp) @1:3:5 {
+        bb0:
+          return  @1:3:5
+        }
+
+        fn Sample.Main() -> void origin source(csharp) @1:3:5 {
+          local %0: void temp @1:3:5
+        bb0:
+          %0 = call direct Sample.Live()  @1:3:5
+          return  @1:3:5
+        }
+
+        """;
+
+    [Test]
+    static Result AFunctionNoRootReachesIsRemoved()
+    {
+        var arena = Heap.Arena(Testing.Allocator());
+        Defer(() => arena.Dispose());
+        Module module = Parsed.Module(arena, Source);
+        Assert.True(module.FunctionsByKey.TryGetValue("Sample.Main", out FunctionId main)).Try();
+        Span<FunctionId> roots = [main];
+
+        ReachabilityCleanup.Run(ref module, roots);
+
+        return Assert.Equal(Expected, IrPrinter.Print(ref module));
+    }
+}

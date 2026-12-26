@@ -1,0 +1,151 @@
+using CDelta.Ir;
+using Std;
+using System.Collections.Generic;
+
+namespace CDelta.Core;
+
+public struct LocalUses
+{
+    public HashSet<int> Read;
+    public HashSet<int> All;
+
+    public static LocalUses Of(IAllocator allocator, ref Body body, int block)
+    {
+        var uses = new LocalUses
+        {
+            Read = new HashSet<int>(allocator),
+            All = new HashSet<int>(allocator),
+        };
+        Block source = body.Blocks[block];
+        foreach (StatementId id in source.Statements.AsSpan())
+        {
+            uses.Statement(ref body, body.Statements[id.Index]);
+        }
+
+        if (source.Terminator is { } terminator)
+        {
+            uses.Operand(ref body, terminator.Operand);
+        }
+
+        return uses;
+    }
+
+    private void Statement(ref Body body, Statement statement)
+    {
+        if (!statement.Place.IsNone())
+        {
+            Place place = body.Places[statement.Place.Index];
+            if (place.Base != PlaceBase.Global)
+            {
+                _ = All.Add(place.Id);
+                if (place.Base == PlaceBase.DerefLocal)
+                {
+                    _ = Read.Add(place.Id);
+                }
+            }
+
+            Indices(ref body, place);
+        }
+
+        Operand(ref body, statement.Operand);
+        if (statement.Rvalue.IsNone())
+        {
+            return;
+        }
+
+        Rvalue rvalue = body.Rvalues[statement.Rvalue.Index];
+        Operand(ref body, rvalue.A);
+        Operand(ref body, rvalue.B);
+        Place(ref body, rvalue.Place);
+        for (int i = 0; i < rvalue.Args.Count; i++)
+        {
+            Operand(ref body, body.Args[rvalue.Args.Start + i]);
+        }
+
+        if (rvalue.Kind == RvalueKind.Call && rvalue.Callee is CalleeKind.Indirect
+            or CalleeKind.Closure or CalleeKind.Dyn or CalleeKind.Union)
+        {
+            Operand(ref body, new OperandId(rvalue.CalleeId));
+        }
+    }
+
+    private void Operand(ref Body body, OperandId id)
+    {
+        if (id.IsNone())
+        {
+            return;
+        }
+
+        Operand operand = body.Operands[id.Index];
+        if (operand.Kind == OperandKind.Copy)
+        {
+            Place(ref body, new PlaceId(operand.A));
+        }
+    }
+
+    private void Place(ref Body body, PlaceId id)
+    {
+        if (id.IsNone())
+        {
+            return;
+        }
+
+        Place place = body.Places[id.Index];
+        if (place.Base != PlaceBase.Global)
+        {
+            _ = Read.Add(place.Id);
+            _ = All.Add(place.Id);
+        }
+
+        Indices(ref body, place);
+    }
+
+    private void Indices(ref Body body, Place place)
+    {
+        for (int i = 0; i < place.Projections.Count; i++)
+        {
+            Projection projection = body.Projections[place.Projections.Start + i];
+            if (projection.Kind == ProjectionKind.Index)
+            {
+                Operand(ref body, new OperandId(projection.Value));
+            }
+        }
+    }
+}
+
+static class LocalUsesTests
+{
+    private const string Source = """
+        module Sample stage instantiated
+
+        source 1 "$ROOT/Program.cs" "Program.cs"
+
+        package 0 "Sample"
+
+        fn Sample.Sum(a: i32, b: i32) -> i32 origin source(csharp) @1:3:5 {
+          local %0 a: i32 param @1:3:5
+          local %1 b: i32 param @1:3:5
+          local %2: i32 temp @1:3:5
+        bb0:
+          %2 = binop add default copy %0, const i32 1  @1:3:5
+          return copy %2  @1:3:5
+        }
+
+        """;
+
+    [Test]
+    static Result AnAssignedLocalIsUsedButNotRead()
+    {
+        var arena = Heap.Arena(Testing.Allocator());
+        Defer(() => arena.Dispose());
+        Module module = Parsed.Module(arena, Source);
+        Body body = module.Bodies[0].Value;
+
+        LocalUses uses = LocalUses.Of(arena, ref body, 0);
+
+        Assert.True(uses.Read.Contains(0)).Try();
+        Assert.False(uses.Read.Contains(1)).Try();
+        Assert.True(uses.Read.Contains(2)).Try();
+        return Assert.True(uses.All.Contains(2));
+    }
+}

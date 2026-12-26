@@ -1,0 +1,430 @@
+using CDelta.Diagnostics;
+using CDelta.Ir;
+using Std;
+using System.Collections.Generic;
+
+namespace CDelta.Core;
+
+using TypeKind = CDelta.Ir.TypeKind;
+
+public partial struct Instantiator<TProvider>
+{
+    private const ulong HashStart = 0xcbf29ce484222325;
+    private const ulong BytePrime = 0x100000001b3;
+    private const ulong FirstMixer = 0xff51afd7ed558ccd;
+    private const ulong SecondMixer = 0xc4ceb9fe1a85ec53;
+    private const int MixShift = 33;
+    private const int HalfWidth = 32;
+    private const int BitsPerByte = 8;
+    private const string RuneKey =
+        Module.CorelibPackage + Module.PackageSeparator + "System.Text.Rune";
+
+    private FunctionId Hashing(TypeId type, SourceSpan span)
+    {
+        if (_hashes.TryGetValue(type.Index, out FunctionId existing))
+        {
+            return existing;
+        }
+
+        string key = string.Format(
+            _allocator, $"synthetic:hash<{IrPrinter.TypeText(ref _destination, type)}>");
+        var parameters = new List<ParamDecl>(_allocator);
+        parameters.Add(new ParamDecl(_destination.Intern("a"), type, ParamMode.Value));
+        TypeId integer = _destination.Primitive(TypeKind.I32);
+        FunctionId id = _destination.DeclareFunction(
+            key,
+            key,
+            SourceSpan.None,
+            Origin.Synthetic,
+            parameters.AsSpan(),
+            false,
+            integer,
+            CallConv.Default,
+            LinkageKind.Internal,
+            null,
+            default);
+        _ = _hashes.TryAdd(type.Index, id);
+
+        var builder = new FunctionBuilder(new Body(_allocator));
+        LocalId value = builder.NewLocal(
+            ref _destination, "a", type, LocalKind.Param, SourceSpan.None);
+        builder.SetBlock(builder.NewBlock());
+        OperandId wide = HashOf(ref builder, span, builder.LocalPlace(value), type);
+        OperandId folded = Xor(ref builder, wide, ShiftRight(ref builder, wide, HalfWidth));
+        TypeId unsigned = _destination.Primitive(TypeKind.U32);
+        OperandId narrow = Emit(
+            ref builder,
+            unsigned,
+            builder.Cast(CastKind.IntInt, ArithMode.Wrap, folded, unsigned));
+        OperandId result = Emit(
+            ref builder,
+            integer,
+            builder.Cast(CastKind.IntInt, ArithMode.Wrap, narrow, integer));
+        builder.Return(result, SourceSpan.None);
+        _destination.Bodies[id.Index] = builder.Body;
+        return id;
+    }
+
+    private TypeId LongType() => _destination.Primitive(TypeKind.U64);
+
+    private OperandId HashOf(
+        ref FunctionBuilder builder, SourceSpan span, PlaceId place, TypeId type)
+    {
+        TypeNode node = _destination.Types[type.Index];
+        switch (node.Kind)
+        {
+            case TypeKind.Struct:
+                if (_destination.Text(_destination.Structs[node.A].Key) == RuneKey)
+                {
+                    return Mix(ref builder, Bits(ref builder, place, type));
+                }
+
+                return HashFields(ref builder, span, place, type, node);
+            case TypeKind.Array:
+                return HashElements(
+                    ref builder, span, place, new TypeId(node.A), node.B);
+            case TypeKind.Slice:
+                if (_destination.Types[node.A].Kind is TypeKind.U8 or TypeKind.I8)
+                {
+                    return HashBytes(ref builder, place, new TypeId(node.A));
+                }
+
+                TypeId pointer = _destination.Pointer(
+                    new TypeId(node.A), node.Flags & TypeFlags.Const);
+                OperandId start = Emit(
+                    ref builder,
+                    pointer,
+                    builder.Cast(
+                        CastKind.SlicePtr,
+                        ArithMode.Default,
+                        builder.Copy(place),
+                        pointer));
+                TypeId wide = LongType();
+                OperandId address = Emit(
+                    ref builder,
+                    wide,
+                    builder.Cast(CastKind.PtrInt, ArithMode.Default, start, wide));
+                OperandId length = Emit(
+                    ref builder,
+                    _destination.Primitive(TypeKind.I32),
+                    builder.Len(place));
+                return Combine(ref builder, address, Widen(ref builder, length));
+            case TypeKind.Dyn:
+                OperandId data = Widen(ref builder, Word(ref builder, place, 0));
+                OperandId table = Widen(ref builder, Word(ref builder, place, 1));
+                return Combine(ref builder, data, table);
+            case TypeKind.Closure:
+                OperandId code = Widen(ref builder, Word(ref builder, place, 1));
+                OperandId context = Widen(ref builder, Word(ref builder, place, 0));
+                return Combine(ref builder, code, context);
+            case TypeKind.Optional:
+                return HashOptional(ref builder, span, place, new TypeId(node.A));
+            case TypeKind.Union:
+                return HashMembers(
+                    ref builder, span, place, _destination.Unions[node.A]);
+            case TypeKind.I128 or TypeKind.U128:
+                TypeId two = _destination.ArrayOf(LongType(), 2);
+                PlaceId halves = Reinterpret(ref builder, place, two);
+                OperandId low = Element(ref builder, halves, 0);
+                OperandId high = Element(ref builder, halves, 1);
+                return Combine(ref builder, low, high);
+            case TypeKind.Result or TypeKind.Opaque:
+                throw Panic(string.Format(
+                    _allocator,
+                    $"no hash is defined for {IrPrinter.TypeText(ref _destination, type)}"));
+            case TypeKind.F16 or TypeKind.F32 or TypeKind.F64:
+                return HashFloating(ref builder, place, type);
+            default:
+                return Mix(ref builder, Bits(ref builder, place, type));
+        }
+    }
+
+    private OperandId Xor(ref FunctionBuilder builder, OperandId left, OperandId right)
+    {
+        RvalueId value = builder.Binop(ref _destination, BinOp.Xor, ArithMode.Default, left, right);
+        return Emit(ref builder, LongType(), value);
+    }
+
+    private OperandId ShiftRight(
+        ref FunctionBuilder builder, OperandId value, int count)
+    {
+        OperandId by = Constant(ref builder, (ulong)count);
+        RvalueId shifted = builder.Binop(ref _destination, BinOp.Shr, ArithMode.Default, value, by);
+        return Emit(ref builder, LongType(), shifted);
+    }
+
+    private OperandId Constant(ref FunctionBuilder builder, ulong value) =>
+        builder.Const(_destination.IntConstant(LongType(), value));
+
+    private OperandId Multiply(
+        ref FunctionBuilder builder, OperandId left, ulong right)
+    {
+        OperandId by = Constant(ref builder, right);
+        RvalueId product = builder.Binop(ref _destination, BinOp.Mul, ArithMode.Wrap, left, by);
+        return Emit(ref builder, LongType(), product);
+    }
+
+    private OperandId Widen(ref FunctionBuilder builder, OperandId value)
+    {
+        TypeId wide = LongType();
+        RvalueId cast = builder.Cast(CastKind.IntInt, ArithMode.Wrap, value, wide);
+        return Emit(ref builder, wide, cast);
+    }
+
+    private OperandId Mix(ref FunctionBuilder builder, OperandId value)
+    {
+        value = Xor(ref builder, value, ShiftRight(ref builder, value, MixShift));
+        value = Multiply(ref builder, value, FirstMixer);
+        value = Xor(ref builder, value, ShiftRight(ref builder, value, MixShift));
+        value = Multiply(ref builder, value, SecondMixer);
+        return Xor(ref builder, value, ShiftRight(ref builder, value, MixShift));
+    }
+
+    private OperandId Step(ref FunctionBuilder builder, OperandId hash, OperandId part) =>
+        Mix(ref builder, Xor(ref builder, hash, part));
+
+    private OperandId Combine(ref FunctionBuilder builder, OperandId only) =>
+        Step(ref builder, Constant(ref builder, HashStart), only);
+
+    private OperandId Combine(
+        ref FunctionBuilder builder, OperandId first, OperandId second) =>
+        Step(ref builder, Combine(ref builder, first), second);
+
+    private OperandId Element(ref FunctionBuilder builder, PlaceId array, int index)
+    {
+        TypeId position = _destination.Primitive(TypeKind.I32);
+        OperandId at = builder.Const(_destination.IntConstant(position, index));
+        return builder.Copy(builder.Project(array, ProjectionKind.Index, at.Index));
+    }
+
+    private OperandId Bits(ref FunctionBuilder builder, PlaceId place, TypeId type)
+    {
+        var layouts = new TypeLayouts(ref _destination, _target);
+        int size = layouts.Of(ref _destination, type).Size;
+        TypeId unsigned = _destination.Primitive(size switch
+        {
+            sizeof(byte) => TypeKind.U8,
+            sizeof(ushort) => TypeKind.U16,
+            sizeof(uint) => TypeKind.U32,
+            _ => TypeKind.U64,
+        });
+        PlaceId viewed = Reinterpret(ref builder, place, unsigned);
+        return Widen(ref builder, builder.Copy(viewed));
+    }
+
+    private OperandId HashFloating(
+        ref FunctionBuilder builder, PlaceId place, TypeId type)
+    {
+        LocalId bits = builder.NewLocal(
+            ref _destination, null, LongType(), LocalKind.Temp, SourceSpan.None);
+        OperandId raw = Bits(ref builder, place, type);
+        builder.Assign(builder.LocalPlace(bits), builder.Use(raw), SourceSpan.None);
+        TypeId boolean = BooleanType();
+        LocalId magnitude = builder.NewLocal(
+            ref _destination, null, LongType(), LocalKind.Temp, SourceSpan.None);
+        var layouts = new TypeLayouts(ref _destination, _target);
+        int width = layouts.Of(ref _destination, type).Size * BitsPerByte;
+        ulong negativeZero = 1UL << (width - 1);
+        OperandId copied = builder.Copy(builder.LocalPlace(bits));
+        builder.Assign(
+            builder.LocalPlace(magnitude), builder.Use(copied), SourceSpan.None);
+        OperandId tested = builder.Copy(builder.LocalPlace(bits));
+        OperandId zero = Constant(ref builder, negativeZero);
+        OperandId negative = Emit(
+            ref builder,
+            boolean,
+            builder.Binop(ref _destination, BinOp.Eq, ArithMode.Default, tested, zero));
+        BlockId clear = builder.NewBlock();
+        BlockId join = builder.NewBlock();
+        builder.Branch(negative, clear, join, SourceSpan.None);
+        builder.SetBlock(clear);
+        OperandId none = Constant(ref builder, 0);
+        builder.Assign(
+            builder.LocalPlace(magnitude), builder.Use(none), SourceSpan.None);
+        builder.Goto(join, SourceSpan.None);
+        builder.SetBlock(join);
+        return Mix(ref builder, builder.Copy(builder.LocalPlace(magnitude)));
+    }
+
+    private OperandId HashFields(
+        ref FunctionBuilder builder,
+        SourceSpan span,
+        PlaceId place,
+        TypeId type,
+        TypeNode node)
+    {
+        if (FindEquatable(type).HasValue)
+        {
+            Refuse(DiagnosticCode.CD5008, span);
+            return Constant(ref builder, HashStart);
+        }
+
+        RefuseOverlap(new StructId(node.A), span);
+        int fields = _destination.Structs[node.A].Fields.Count;
+        OperandId hash = Constant(ref builder, HashStart);
+        for (int i = 0; i < fields; i++)
+        {
+            PlaceId field = builder.Project(place, ProjectionKind.Field, i);
+            OperandId part = HashOf(
+                ref builder,
+                span,
+                field,
+                IrSubstitution.FieldType(ref _destination, node, i));
+            hash = Step(ref builder, hash, part);
+        }
+
+        return hash;
+    }
+
+    private OperandId HashElements(
+        ref FunctionBuilder builder,
+        SourceSpan span,
+        PlaceId place,
+        TypeId element,
+        int length)
+    {
+        OperandId hash = Constant(ref builder, HashStart);
+        for (int i = 0; i < length; i++)
+        {
+            TypeId position = _destination.Primitive(TypeKind.I32);
+            OperandId at = builder.Const(_destination.IntConstant(position, i));
+            PlaceId item = builder.Project(place, ProjectionKind.Index, at.Index);
+            OperandId part = HashOf(ref builder, span, item, element);
+            hash = Step(ref builder, hash, part);
+        }
+
+        return hash;
+    }
+
+    private OperandId HashBytes(
+        ref FunctionBuilder builder, PlaceId place, TypeId element)
+    {
+        TypeId index = _destination.Primitive(TypeKind.I32);
+        TypeId boolean = BooleanType();
+        LocalId hash = builder.NewLocal(
+            ref _destination, null, LongType(), LocalKind.Temp, SourceSpan.None);
+        LocalId position = builder.NewLocal(
+            ref _destination, null, index, LocalKind.Temp, SourceSpan.None);
+        OperandId start = Constant(ref builder, HashStart);
+        builder.Assign(builder.LocalPlace(hash), builder.Use(start), SourceSpan.None);
+        OperandId zero = builder.Const(_destination.IntConstant(index, 0));
+        builder.Assign(
+            builder.LocalPlace(position), builder.Use(zero), SourceSpan.None);
+        OperandId length = Emit(ref builder, index, builder.Len(place));
+        BlockId test = builder.NewBlock();
+        BlockId step = builder.NewBlock();
+        BlockId done = builder.NewBlock();
+        builder.Goto(test, SourceSpan.None);
+        builder.SetBlock(test);
+        OperandId current = builder.Copy(builder.LocalPlace(position));
+        OperandId more = Emit(
+            ref builder,
+            boolean,
+            builder.Binop(ref _destination, BinOp.Lt, ArithMode.Default, current, length));
+        builder.Branch(more, step, done, SourceSpan.None);
+        builder.SetBlock(step);
+        OperandId at = builder.Copy(builder.LocalPlace(position));
+        OperandId item = Emit(
+            ref builder,
+            element,
+            builder.Use(builder.Copy(
+                builder.Project(place, ProjectionKind.Index, at.Index))));
+        OperandId before = builder.Copy(builder.LocalPlace(hash));
+        OperandId widened = Widen(ref builder, item);
+        OperandId mixed = Multiply(
+            ref builder, Xor(ref builder, before, widened), BytePrime);
+        builder.Assign(builder.LocalPlace(hash), builder.Use(mixed), SourceSpan.None);
+        OperandId last = builder.Copy(builder.LocalPlace(position));
+        OperandId one = builder.Const(_destination.IntConstant(index, 1));
+        OperandId next = Emit(
+            ref builder, index, builder.Binop(ref _destination, BinOp.Add, ArithMode.Wrap, last, one));
+        builder.Assign(
+            builder.LocalPlace(position), builder.Use(next), SourceSpan.None);
+        builder.Goto(test, SourceSpan.None);
+        builder.SetBlock(done);
+        return builder.Copy(builder.LocalPlace(hash));
+    }
+
+    private OperandId HashOptional(
+        ref FunctionBuilder builder, SourceSpan span, PlaceId place, TypeId payload)
+    {
+        TypeId boolean = BooleanType();
+        LocalId hash = builder.NewLocal(
+            ref _destination, null, LongType(), LocalKind.Temp, SourceSpan.None);
+        OperandId present = Emit(ref builder, boolean, builder.HasPayload(place));
+        BlockId some = builder.NewBlock();
+        BlockId none = builder.NewBlock();
+        BlockId join = builder.NewBlock();
+        builder.Branch(present, some, none, SourceSpan.None);
+        builder.SetBlock(some);
+        PlaceId held = builder.Project(place, ProjectionKind.Payload, 0);
+        OperandId inner = HashOf(ref builder, span, held, payload);
+        OperandId one = Constant(ref builder, 1);
+        OperandId full = Combine(ref builder, one, inner);
+        builder.Assign(builder.LocalPlace(hash), builder.Use(full), SourceSpan.None);
+        builder.Goto(join, SourceSpan.None);
+        builder.SetBlock(none);
+        OperandId zero = Constant(ref builder, 0);
+        OperandId empty = Combine(ref builder, zero);
+        builder.Assign(builder.LocalPlace(hash), builder.Use(empty), SourceSpan.None);
+        builder.Goto(join, SourceSpan.None);
+        builder.SetBlock(join);
+        return builder.Copy(builder.LocalPlace(hash));
+    }
+
+    private OperandId HashMembers(
+        ref FunctionBuilder builder,
+        SourceSpan span,
+        PlaceId place,
+        UnionDecl declaration)
+    {
+        TypeId tag = _destination.Primitive(TypeKind.U32);
+        LocalId hash = builder.NewLocal(
+            ref _destination, null, LongType(), LocalKind.Temp, SourceSpan.None);
+        OperandId member = Emit(ref builder, tag, builder.Tag(place));
+        BlockId join = builder.NewBlock();
+        BlockId fallback = builder.NewBlock();
+        var blocks = new List<BlockId>(_allocator);
+        for (int k = 0; k < declaration.Members.Count; k++)
+        {
+            blocks.Add(builder.NewBlock());
+        }
+
+        BlockId none = builder.NewBlock();
+        var cases = new List<SwitchCase>(_allocator);
+        cases.Add(new SwitchCase(
+            _destination.IntConstant(tag, UnionDecl.NoMemberTag), none));
+        for (int k = 0; k < blocks.Count(); k++)
+        {
+            cases.Add(new SwitchCase(
+                _destination.IntConstant(tag, UnionDecl.TagOf(k)), blocks[k]));
+        }
+
+        builder.Switch(member, cases.AsSpan(), fallback, SourceSpan.None);
+        builder.SetBlock(fallback);
+        builder.Unreachable(UnreachableMode.Default, SourceSpan.None);
+        builder.SetBlock(none);
+        OperandId zero = Constant(ref builder, 0);
+        OperandId empty = Combine(ref builder, zero);
+        builder.Assign(builder.LocalPlace(hash), builder.Use(empty), SourceSpan.None);
+        builder.Goto(join, SourceSpan.None);
+        for (int k = 0; k < blocks.Count(); k++)
+        {
+            builder.SetBlock(blocks[k]);
+            PlaceId held = builder.Project(place, ProjectionKind.Payload, k);
+            OperandId inner = HashOf(
+                ref builder,
+                span,
+                held,
+                _destination.UnionMembers[declaration.Members.Start + k]);
+            OperandId which = Constant(ref builder, (ulong)UnionDecl.TagOf(k));
+            OperandId full = Combine(ref builder, which, inner);
+            builder.Assign(
+                builder.LocalPlace(hash), builder.Use(full), SourceSpan.None);
+            builder.Goto(join, SourceSpan.None);
+        }
+
+        builder.SetBlock(join);
+        return builder.Copy(builder.LocalPlace(hash));
+    }
+}

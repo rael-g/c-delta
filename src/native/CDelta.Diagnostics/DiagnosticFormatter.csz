@@ -17,6 +17,10 @@ public static class DiagnosticFormatter
         var message = new StringBuilder(allocator);
         message.Append(DiagnosticRegistry.Message(diagnostic.Code));
         message.Replace("`", "'");
+        if (diagnostic.Construct.Bytes.Length > 0)
+        {
+            message.Replace("<construct>", diagnostic.Construct);
+        }
         text.Append(message.AsString());
         message.Dispose();
 

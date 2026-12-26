@@ -1,0 +1,453 @@
+using CDelta.Ir;
+using Std;
+using System.Collections.Generic;
+using System.Text;
+
+namespace CDelta.Core;
+
+using TypeKind = CDelta.Ir.TypeKind;
+
+internal struct FoundImpl
+{
+    public ImplDecl Impl;
+    public Dictionary<int, TypeId> Bindings;
+    public string Key;
+}
+
+internal struct Resolved
+{
+    public FunctionId Function;
+    public List<TypeId> Arguments;
+}
+
+public partial struct Instantiator<TProvider>
+{
+    private FoundImpl FindImpl(TypeId concrete, TypeNode interfaceNode)
+    {
+        string key = ImplKey(concrete, interfaceNode);
+        _ = Impls();
+        var bindings = new Dictionary<int, TypeId>(_allocator);
+        if (_impls.TryGetValue(key, out ImplDecl impl))
+        {
+            return new FoundImpl { Impl = impl, Bindings = bindings, Key = key };
+        }
+
+        if (TryMatchGeneric(concrete, interfaceNode.A, key) is { } found)
+        {
+            return found;
+        }
+
+        var message = new StringBuilder(_allocator);
+        message.Append("no impl of ");
+        message.Append(key);
+        message.Append(" was found");
+        throw Panic(message.AsString());
+    }
+
+    private static Rvalue Blank(int impl) => new(
+        RvalueKind.DynMake,
+        0,
+        ArithMode.Default,
+        OperandId.None,
+        OperandId.None,
+        TypeId.None,
+        CalleeKind.Direct,
+        0,
+        IdRange.Empty,
+        PlaceId.None,
+        impl);
+
+    private int ReachImpl(Rvalue rvalue)
+    {
+        if (rvalue.Callee == CalleeKind.Constrained)
+        {
+            ConstrainedRef reference = _source.ConstrainedRefs[rvalue.Aux];
+            TypeId concrete = _remap.Bindings[reference.Param.Index];
+            FoundImpl found = FindImpl(concrete, _source.Types[reference.Interface.Index]);
+            return ReachFound(found);
+        }
+
+        ImplDecl impl = _source.Impls[rvalue.Aux];
+        if (HasParam(impl.Type))
+        {
+            TypeId type = MapType(impl.Type);
+            return ReachFound(FindImpl(type, _source.Types[impl.Interface.Index]));
+        }
+
+        _ = Impls();
+        string key = "";
+        foreach (string candidate in _implKeys.AsSpan())
+        {
+            if (_impls[candidate].Key == impl.Key)
+            {
+                key = candidate;
+                break;
+            }
+        }
+
+        return ReachFound(new FoundImpl
+        {
+            Impl = impl,
+            Bindings = new Dictionary<int, TypeId>(_allocator),
+            Key = key,
+        });
+    }
+
+    private int ReachFound(FoundImpl found)
+    {
+        if (_reachedImpls.TryGetValue(found.Key, out int existing))
+        {
+            return existing;
+        }
+
+        ImplDecl impl = found.Impl;
+        BindingScope saved = Bind(found.Bindings);
+        TypeId type = MapType(impl.Type);
+        TypeId contract = MapType(impl.Interface);
+        var methods = new List<ImplMethod>(_allocator);
+        for (int i = 0; i < impl.Methods.Count; i++)
+        {
+            ImplMethod item = _source.ImplMethods[impl.Methods.Start + i];
+            var arguments = new List<TypeId>(_allocator);
+            if (!item.TypeArgs.IsNone())
+            {
+                arguments = MapTypes(_source.TypeLists[item.TypeArgs.Index]);
+            }
+
+            StringId name = MapString(item.Name);
+            methods.Add(new ImplMethod(
+                name,
+                Reach(item.Function, arguments.AsSpan(), default),
+                TypeListId.None));
+        }
+
+        Restore(saved);
+        _destination.DeclareImpl(found.Key, type, contract, methods.AsSpan());
+        int reached = _destination.Impls.Count() - 1;
+        _ = _reachedImpls.TryAdd(found.Key, reached);
+        ReachExtended(type, contract);
+        return reached;
+    }
+
+    private void ReachExtended(TypeId concrete, TypeId contract)
+    {
+        foreach (TypeId extended
+            in IrTypes.ExtendedInterfaces(ref _destination, contract).AsSpan())
+        {
+            int declared = _destination.Types[extended.Index].A;
+            if (!_remap.InterfaceInstances.TryGetValue(
+                declared, out InterfaceOrigin origin))
+            {
+                continue;
+            }
+
+            string contractKey = _source.Text(_source.Interfaces[origin.Source.Index].Key);
+            string key = ImplKey(concrete, contractKey, origin.Arguments.AsSpan());
+            _ = Impls();
+            if (_impls.TryGetValue(key, out ImplDecl impl))
+            {
+                _ = ReachFound(new FoundImpl
+                {
+                    Impl = impl,
+                    Bindings = new Dictionary<int, TypeId>(_allocator),
+                    Key = key,
+                });
+            }
+            else if (TryMatchGeneric(concrete, origin.Source.Index, key) is { } generic)
+            {
+                _ = ReachFound(generic);
+            }
+        }
+    }
+
+    private Rvalue? PrimitiveOperator(
+        ref Body body, Rvalue constrained, Rvalue call, FunctionId method)
+    {
+        ConstrainedRef reference = _source.ConstrainedRefs[constrained.CalleeId];
+        string name = _source.Text(reference.Method);
+        if (!IrNames.IsOperatorMethod(name)
+            || _source.Functions[method.Index].Origin.Kind != OriginKind.Synthetic)
+        {
+            return null;
+        }
+
+        Body implementation = SourceBody(method).Value;
+        foreach (Rvalue candidate in implementation.Rvalues.AsSpan())
+        {
+            if (candidate.Kind != RvalueKind.Binop)
+            {
+                continue;
+            }
+
+            Rvalue operation = candidate;
+            if (IrNames.HasMode((BinOp)candidate.Op))
+            {
+                operation.Mode = constrained.Mode;
+            }
+
+            operation.A = body.Args[call.Args.Start];
+            operation.B = body.Args[call.Args.Start + 1];
+            return operation;
+        }
+
+        throw Panic("an operator method has no binary operation"u8);
+    }
+
+    private ulong ImplementedMask(TypeId concrete, string interfaceKey)
+    {
+        int declared = SourceInterface(interfaceKey);
+        FoundImpl found = FindImpl(
+            concrete, new TypeNode(TypeKind.Interface, TypeFlags.None, declared, 0));
+        InterfaceDecl contract = _source.Interfaces[declared];
+        ulong mask = 0;
+        int bit = 0;
+        for (int i = 0; i < contract.Methods.Count; i++)
+        {
+            InterfaceMethod method = _source.InterfaceMethods[contract.Methods.Start + i];
+            if (method.IsStatic)
+            {
+                continue;
+            }
+
+            if (ImplementingMethod(found.Impl, found.Bindings, _source.Text(method.Name))
+                    is { } implementing
+                && implementing.Function != method.Default)
+            {
+                mask |= 1UL << bit;
+            }
+
+            bit++;
+        }
+
+        return mask;
+    }
+
+    private Resolved ResolveConstrained(Rvalue rvalue)
+    {
+        ConstrainedRef reference = _source.ConstrainedRefs[rvalue.CalleeId];
+        TypeId concrete = _remap.Bindings[reference.Param.Index];
+        TypeNode interfaceNode = _source.Types[reference.Interface.Index];
+        FoundImpl impl = FindImpl(concrete, interfaceNode);
+
+        string method = _source.Text(reference.Method);
+        if (!(ImplementingMethod(impl.Impl, impl.Bindings, method) is { } found))
+        {
+            var message = new StringBuilder(_allocator);
+            message.Append("the impl ");
+            message.Append(impl.Key);
+            message.Append(" has no method ");
+            message.Append(method);
+            throw Panic(message.AsString());
+        }
+
+        foreach (TypeId argument
+            in MapTypes(IrTypes.CallTypeArgs(ref _source, rvalue)).AsSpan())
+        {
+            found.Arguments.Add(argument);
+        }
+
+        _resolvedToDefault = IsDefaultFunction(found.Function);
+        return found;
+    }
+
+    private Resolved? ImplementingMethod(
+        ImplDecl impl, Dictionary<int, TypeId> bindings, string method)
+    {
+        for (int i = 0; i < impl.Methods.Count; i++)
+        {
+            ImplMethod item = _source.ImplMethods[impl.Methods.Start + i];
+            if (_source.Text(item.Name) != method)
+            {
+                continue;
+            }
+
+            var arguments = new List<TypeId>(_allocator);
+            BindingScope saved = Bind(bindings);
+            if (!item.TypeArgs.IsNone())
+            {
+                arguments = MapTypes(_source.TypeLists[item.TypeArgs.Index]);
+            }
+
+            Restore(saved);
+            return new Resolved { Function = item.Function, Arguments = arguments };
+        }
+
+        return null;
+    }
+
+    private int SourceInterface(string key)
+    {
+        for (int i = 0; i < _source.Interfaces.Count(); i++)
+        {
+            if (_source.Text(_source.Interfaces[i].Key) == key)
+            {
+                return i;
+            }
+        }
+
+        return -1;
+    }
+
+    private bool Impls()
+    {
+        if (!_indexed || _indexedImpls != _source.Impls.Count())
+        {
+            _genericImpls.Clear();
+            _indexedImpls = _source.Impls.Count();
+            IndexImpls();
+            _indexed = true;
+        }
+
+        return true;
+    }
+
+    private void IndexImpls()
+    {
+        var impls = new Dictionary<string, ImplDecl>(_allocator);
+        var keys = new List<string>(_allocator);
+        BindingScope saved = Unbind();
+        for (int i = 0; i < _indexedImpls; i++)
+        {
+            ImplDecl impl = _source.Impls[i];
+            if (HasParam(impl.Type))
+            {
+                _genericImpls.Add(impl);
+                continue;
+            }
+
+            TypeId type = MapType(impl.Type);
+            string key = ImplKey(type, _source.Types[impl.Interface.Index]);
+            if (!impls.ContainsKey(key))
+            {
+                keys.Add(key);
+            }
+
+            impls.GetValueRefOrAddDefault(key, out _) = impl;
+        }
+
+        Restore(saved);
+        _impls = impls;
+        _implKeys = keys;
+    }
+
+    private bool HasParam(TypeId type)
+    {
+        TypeNode node = _source.Types[type.Index];
+        if (node.Kind is TypeKind.Param or TypeKind.ErrorParam)
+        {
+            return true;
+        }
+
+        if (node.Kind is TypeKind.Struct or TypeKind.Interface)
+        {
+            foreach (int argument in IrTypes.StructTypeArgs(ref _source, node))
+            {
+                if (HasParam(new TypeId(argument)))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    private FoundImpl? TryMatchGeneric(TypeId concrete, int contract, string wanted)
+    {
+        TypeNode destination = _destination.Types[concrete.Index];
+        if (destination.Kind != TypeKind.Struct
+            || !_remap.Instances.TryGetValue(destination.A, out StructOrigin origin))
+        {
+            return null;
+        }
+
+        for (int g = 0; g < _genericImpls.Count(); g++)
+        {
+            ImplDecl impl = _genericImpls[g];
+            TypeNode implNode = _source.Types[impl.Type.Index];
+            TypeNode implInterface = _source.Types[impl.Interface.Index];
+            if (implNode.Kind != TypeKind.Struct || implNode.A != origin.Source.Index
+                || implInterface.A != contract)
+            {
+                continue;
+            }
+
+            var candidate = new Dictionary<int, TypeId>(_allocator);
+            ReadOnlySpan<int> implArguments = IrTypes.StructTypeArgs(ref _source, implNode);
+            bool matched = true;
+            for (int i = 0; i < implArguments.Length && matched; i++)
+            {
+                matched = Unify(
+                    new TypeId(implArguments[i]), origin.Arguments[i], ref candidate);
+            }
+
+            if (!matched)
+            {
+                continue;
+            }
+
+            BindingScope saved = Bind(candidate);
+            string actual = ImplKey(concrete, implInterface);
+            Restore(saved);
+            if (actual == wanted)
+            {
+                return new FoundImpl { Impl = impl, Bindings = candidate, Key = wanted };
+            }
+        }
+
+        return null;
+    }
+
+    private bool Unify(
+        TypeId pattern, TypeId concrete, ref Dictionary<int, TypeId> bindings)
+    {
+        TypeNode node = _source.Types[pattern.Index];
+        if (node.Kind == TypeKind.Param)
+        {
+            if (bindings.TryGetValue(node.A, out TypeId existing))
+            {
+                return existing == concrete;
+            }
+
+            _ = bindings.TryAdd(node.A, concrete);
+            return true;
+        }
+
+        if (HasParam(pattern))
+        {
+            return false;
+        }
+
+        BindingScope saved = Unbind();
+        bool same = MapType(pattern) == concrete;
+        Restore(saved);
+        return same;
+    }
+
+    private string ImplKey(TypeId type, TypeNode interfaceNode)
+    {
+        string contractKey = _source.Text(_source.Interfaces[interfaceNode.A].Key);
+        List<TypeId> arguments = MapTypes(
+            IrTypes.StructTypeArgs(ref _source, interfaceNode));
+        return ImplKey(type, contractKey, arguments.AsSpan());
+    }
+
+    private string ImplKey(
+        TypeId type, string interfaceKey, ReadOnlySpan<TypeId> arguments)
+    {
+        var key = new StringBuilder(_allocator);
+        key.Append(IrPrinter.TypeText(ref _destination, type));
+        key.Append(" : ");
+        key.Append(interfaceKey);
+        key.Append("<");
+        var texts = new List<string>(_allocator);
+        foreach (TypeId argument in arguments)
+        {
+            texts.Add(IrPrinter.TypeText(ref _destination, argument));
+        }
+
+        Join(ref key, texts.AsSpan());
+        key.Append(">");
+        return key.AsString();
+    }
+}

@@ -1,0 +1,483 @@
+using CDelta.Diagnostics;
+using CDelta.Ir;
+using Std;
+using System.Collections.Generic;
+
+namespace CDelta.Core;
+
+using TypeKind = CDelta.Ir.TypeKind;
+
+internal struct PendingUnionCall
+{
+    public int Index;
+    public Rvalue Before;
+}
+
+public partial struct Instantiator<TProvider>
+{
+    private Body CopyBody(
+        Body source,
+        FunctionDecl declaration,
+        ReadOnlySpan<ConstId> constants,
+        bool insideDefault)
+    {
+        var body = new Body(_allocator);
+        foreach (LocalDecl local in source.Locals.AsSpan())
+        {
+            LocalDecl copy = local;
+            copy.Name = MapString(local.Name);
+            copy.Type = MapType(local.Type);
+            body.Locals.Add(copy);
+        }
+
+        foreach (Block block in source.Blocks.AsSpan())
+        {
+            var statements = new List<StatementId>(_allocator);
+            statements.AddRange(block.Statements.AsSpan());
+            body.Blocks.Add(new Block(statements, block.Terminator));
+        }
+
+        foreach (Statement statement in source.Statements.AsSpan())
+        {
+            Statement copy = statement;
+            copy.Message = MapString(statement.Message);
+            body.Statements.Add(copy);
+        }
+
+        foreach (Place place in source.Places.AsSpan())
+        {
+            if (place.Base != PlaceBase.Global)
+            {
+                body.Places.Add(place);
+                continue;
+            }
+
+            ReadOnlySpan<int> declared = IrTyper.PlaceTypeArgs(ref _source, place);
+            List<TypeId> mapped = MapTypes(declared);
+            Place moved = place;
+            moved.Id = ReachGlobal(new GlobalId(place.Id), mapped.AsSpan()).Index;
+            moved.Args = 0;
+            body.Places.Add(moved);
+        }
+
+        body.Projections.AddRange(source.Projections.AsSpan());
+        foreach (Operand operand in source.Operands.AsSpan())
+        {
+            Operand copy = operand;
+            if (operand.Kind == OperandKind.Const)
+            {
+                copy.A = MapConstant(new ConstId(operand.A)).Index;
+            }
+            else if (operand.Kind == OperandKind.Undef)
+            {
+                copy.A = MapType(new TypeId(operand.A)).Index;
+            }
+
+            body.Operands.Add(copy);
+        }
+
+        foreach (Rvalue rvalue in source.Rvalues.AsSpan())
+        {
+            Rvalue copy = rvalue;
+            copy.Type = MapType(rvalue.Type);
+            if (rvalue.Kind == RvalueKind.Intrinsic)
+            {
+                copy.Aux = MapString(new StringId(rvalue.Aux)).Index;
+            }
+
+            if (rvalue.Kind == RvalueKind.ResultOk)
+            {
+                TypeId value = new TypeId(_destination.Types[copy.Type.Index].A);
+                if (_destination.Types[value.Index].Kind == TypeKind.Void)
+                {
+                    copy.A = OperandId.None;
+                }
+            }
+
+            body.Rvalues.Add(copy);
+        }
+
+        body.Args.AddRange(source.Args.AsSpan());
+        foreach (SwitchCase item in source.SwitchCases.AsSpan())
+        {
+            SwitchCase copy = item;
+            copy.Value = MapConstant(item.Value);
+            body.SwitchCases.Add(copy);
+        }
+
+        HashSet<int> comptimeLocals = BindComptimeParameters(ref body, declaration, constants);
+        if (Folding.Fold(ref _destination, ref body, _allocator, comptimeLocals) is { } reason)
+        {
+            NeedComptime(reason);
+            return body;
+        }
+
+        Link(ref body, ref source, insideDefault);
+        return body;
+    }
+
+    private HashSet<int> BindComptimeParameters(
+        ref Body body, FunctionDecl declaration, ReadOnlySpan<ConstId> constants)
+    {
+        var bound = new HashSet<int>(_allocator);
+        if (constants.Length == 0)
+        {
+            return bound;
+        }
+
+        var parameterLocals = new List<int>(_allocator);
+        for (int i = 0; i < body.Locals.Count(); i++)
+        {
+            if (body.Locals[i].Kind == LocalKind.Param)
+            {
+                parameterLocals.Add(i);
+            }
+        }
+
+        var prologue = new List<StatementId>(_allocator);
+        var ordered = new List<int>(_allocator);
+        for (int i = 0; i < declaration.Params.Count; i++)
+        {
+            if (!_source.Params[declaration.Params.Start + i].Comptime)
+            {
+                continue;
+            }
+
+            int local = parameterLocals[i];
+            body.Locals[local].Kind = LocalKind.User;
+            body.Operands.Add(new Operand(
+                OperandKind.Const, constants[ordered.Count()].Index));
+            var builder = new FunctionBuilder(body);
+            RvalueId value = builder.Use(new OperandId(builder.Body.Operands.Count() - 1));
+            body = builder.Body;
+            body.Places.Add(new Place(PlaceBase.Local, local, IdRange.Empty));
+            body.Statements.Add(new Statement(
+                StatementKind.Assign,
+                new PlaceId(body.Places.Count() - 1),
+                value,
+                OperandId.None,
+                0,
+                StringId.None,
+                declaration.Span));
+            prologue.Add(new StatementId(body.Statements.Count() - 1));
+            _ = bound.Add(local);
+            ordered.Add(local);
+        }
+
+        for (int i = 0; i < prologue.Count(); i++)
+        {
+            body.Blocks[0].Statements.Insert(i, prologue[i]);
+        }
+
+        return MoveAfterParameters(ref body, ref bound);
+    }
+
+    private HashSet<int> MoveAfterParameters(ref Body body, ref HashSet<int> bound)
+    {
+        var order = new List<int>(_allocator);
+        for (int i = 0; i < body.Locals.Count(); i++)
+        {
+            if (body.Locals[i].Kind == LocalKind.Param)
+            {
+                order.Add(i);
+            }
+        }
+
+        for (int i = 0; i < body.Locals.Count(); i++)
+        {
+            if (bound.Contains(i))
+            {
+                order.Add(i);
+            }
+        }
+
+        for (int i = 0; i < body.Locals.Count(); i++)
+        {
+            if (body.Locals[i].Kind != LocalKind.Param && !bound.Contains(i))
+            {
+                order.Add(i);
+            }
+        }
+
+        Span<int> moved = Mem.AllocSpan<int>(_allocator, order.Count());
+        var locals = new List<LocalDecl>(_allocator);
+        for (int i = 0; i < order.Count(); i++)
+        {
+            moved[order[i]] = i;
+            locals.Add(body.Locals[order[i]]);
+        }
+
+        body.Locals.Clear();
+        body.Locals.AddRange(locals.AsSpan());
+        for (int i = 0; i < body.Places.Count(); i++)
+        {
+            if (body.Places[i].Base != PlaceBase.Global)
+            {
+                body.Places[i].Id = moved[body.Places[i].Id];
+            }
+        }
+
+        for (int i = 0; i < body.Statements.Count(); i++)
+        {
+            if (body.Statements[i].Kind is StatementKind.Live or StatementKind.Dead
+                or StatementKind.TraceSave or StatementKind.TraceRestore)
+            {
+                body.Statements[i].Aux = moved[body.Statements[i].Aux];
+            }
+        }
+
+        var after = new HashSet<int>(_allocator);
+        for (int i = 0; i < moved.Length; i++)
+        {
+            if (bound.Contains(i))
+            {
+                _ = after.Add(moved[i]);
+            }
+        }
+
+        return after;
+    }
+
+    private void Link(ref Body body, ref Body source, bool insideDefault)
+    {
+        var used = new UsedParts(_allocator, ref body);
+        body.Operands.Add(new Operand(
+            OperandKind.Const,
+            _destination.IntConstant(_destination.Primitive(TypeKind.I32), 0).Index));
+        var nothing = new OperandId(body.Operands.Count() - 1);
+        for (int i = 0; i < source.Operands.Count(); i++)
+        {
+            Operand operand = body.Operands[i];
+            if (operand.Kind != OperandKind.FnRef)
+            {
+                continue;
+            }
+
+            var referenced = new List<TypeId>(_allocator);
+            if (operand.B > 0)
+            {
+                referenced = MapTypes(_source.TypeLists[operand.B - 1]);
+            }
+
+            if (used.Operands.Contains(i))
+            {
+                operand.A = Reach(
+                    new FunctionId(operand.A), referenced.AsSpan(), default).Index;
+                operand.B = 0;
+                body.Operands[i] = operand;
+            }
+            else
+            {
+                body.Operands[i] = body.Operands[nothing.Index];
+            }
+        }
+
+        var defaultCalls = new List<int>(_allocator);
+        var unionCalls = new List<PendingUnionCall>(_allocator);
+        var newCalls = new List<(int Index, SourceSpan Span)>(_allocator);
+        int count = body.Rvalues.Count();
+        for (int i = 0; i < count && i < source.Rvalues.Count(); i++)
+        {
+            Rvalue rvalue = source.Rvalues[i];
+            Rvalue copy = body.Rvalues[i];
+            if (!used.Rvalues.TryGetValue(i, out SourceSpan span))
+            {
+                if (rvalue.Kind is RvalueKind.Call or RvalueKind.ClosureMake
+                    or RvalueKind.DynMake or RvalueKind.Comptime)
+                {
+                    copy.Kind = RvalueKind.Use;
+                    copy.Callee = CalleeKind.Direct;
+                    copy.A = nothing;
+                    copy.B = OperandId.None;
+                    copy.Args = IdRange.Empty;
+                    copy.Aux = 0;
+                    body.Rvalues[i] = copy;
+                }
+
+                continue;
+            }
+
+            if (rvalue.Kind == RvalueKind.Call && rvalue.Callee == CalleeKind.Union)
+            {
+                unionCalls.Add(new PendingUnionCall { Index = i, Before = copy });
+                copy.Callee = CalleeKind.Direct;
+                copy.CalleeId = UnionDispatcher(ref source, rvalue).Index;
+                copy.Aux = 0;
+            }
+
+            if (rvalue.Kind == RvalueKind.Call && rvalue.Callee == CalleeKind.New)
+            {
+                newCalls.Add((i, span));
+            }
+
+            if (rvalue.Kind == RvalueKind.ClosureMake)
+            {
+                List<TypeId> closureArguments = MapTypes(
+                    IrTypes.CallTypeArgs(ref _source, rvalue));
+                copy.CalleeId = Reach(
+                    new FunctionId(rvalue.CalleeId),
+                    closureArguments.AsSpan(),
+                    default).Index;
+                copy.Aux = 0;
+            }
+
+            if (rvalue.Kind == RvalueKind.Intrinsic)
+            {
+                copy = LinkIntrinsic(ref body, copy, span);
+            }
+
+            if (rvalue.Kind == RvalueKind.DynMake)
+            {
+                copy.Callee = CalleeKind.Direct;
+                copy.Aux = ReachImpl(rvalue);
+            }
+
+            if (rvalue.Kind == RvalueKind.Call && rvalue.Callee == CalleeKind.Constrained)
+            {
+                Resolved found = ResolveConstrained(rvalue);
+                if (PrimitiveOperator(ref body, rvalue, copy, found.Function)
+                    is { } operation)
+                {
+                    copy = operation;
+                }
+                else
+                {
+                    copy.Callee = CalleeKind.Direct;
+                    copy.Mode = ArithMode.Default;
+                    copy = CallInstance(
+                        ref body, copy, found.Function, found.Arguments.AsSpan(), span);
+                    if (_resolvedToDefault)
+                    {
+                        defaultCalls.Add(i);
+                    }
+                }
+            }
+
+            if (rvalue.Kind == RvalueKind.Call && rvalue.Callee == CalleeKind.Direct)
+            {
+                List<TypeId> arguments = MapTypes(
+                    IrTypes.CallTypeArgs(ref _source, rvalue));
+                copy = CallInstance(
+                    ref body,
+                    copy,
+                    new FunctionId(rvalue.CalleeId),
+                    arguments.AsSpan(),
+                    span);
+            }
+
+            body.Rvalues[i] = copy;
+        }
+
+        foreach (PendingUnionCall pending in unionCalls.AsSpan())
+        {
+            Rvalue call = body.Rvalues[pending.Index];
+            Rvalue original = pending.Before;
+            int start = body.Args.Count();
+            body.Args.Add(new OperandId(original.CalleeId));
+            for (int i = 0; i < original.Args.Count; i++)
+            {
+                OperandId argument = body.Args[original.Args.Start + i];
+                body.Args.Add(argument);
+            }
+
+            call.Args = new IdRange(start, original.Args.Count + 1);
+            body.Rvalues[pending.Index] = call;
+        }
+
+        CopyNewCalls(ref body, newCalls.AsSpan());
+        CopyDefaultReceivers(ref body, defaultCalls.AsSpan(), insideDefault);
+    }
+
+    private Rvalue LinkIntrinsic(ref Body body, Rvalue copy, SourceSpan span)
+    {
+        string name = _destination.Strings[copy.Aux];
+        if (name == IrTyper.ValueEqlIntrinsic || name == IrTyper.ValueHashIntrinsic)
+        {
+            TypeId compared = IrTyper.OfOperand(
+                ref _destination, ref body, body.Args[copy.Args.Start]);
+            FunctionId made = name == IrTyper.ValueEqlIntrinsic
+                ? Equality(compared, span)
+                : Hashing(compared, span);
+            copy.Kind = RvalueKind.Call;
+            copy.Callee = CalleeKind.Direct;
+            copy.CalleeId = made.Index;
+            copy.Aux = 0;
+            return copy;
+        }
+
+        if (name.StartsWith(IrTyper.ImplementedMaskPrefix))
+        {
+            TypeId pointer = IrTyper.OfOperand(
+                ref _destination, ref body, body.Args[copy.Args.Start]);
+            string contract = Utf8Text(name.Bytes.Slice(
+                IrTyper.ImplementedMaskPrefix.Bytes.Length,
+                name.Bytes.Length - IrTyper.ImplementedMaskPrefix.Bytes.Length));
+            ulong mask = ImplementedMask(
+                new TypeId(_destination.Types[pointer.Index].A), contract);
+            body.Operands.Add(new Operand(
+                OperandKind.Const,
+                _destination.IntConstant(_destination.Primitive(TypeKind.U64), mask).Index));
+            return new Rvalue(
+                RvalueKind.Use,
+                0,
+                ArithMode.Default,
+                new OperandId(body.Operands.Count() - 1),
+                OperandId.None,
+                copy.Type,
+                CalleeKind.Direct,
+                -1,
+                IdRange.Empty,
+                PlaceId.None,
+                0);
+        }
+
+        return copy;
+    }
+
+    private Rvalue CallInstance(
+        ref Body body,
+        Rvalue call,
+        FunctionId callee,
+        ReadOnlySpan<TypeId> typeArguments,
+        SourceSpan span)
+    {
+        FunctionDecl declaration = _source.Functions[callee.Index];
+        var constants = new List<ConstId>(_allocator);
+        var kept = new List<OperandId>(_allocator);
+        for (int i = 0; i < call.Args.Count; i++)
+        {
+            OperandId argument = body.Args[call.Args.Start + i];
+            if (i >= declaration.Params.Count
+                || !_source.Params[declaration.Params.Start + i].Comptime)
+            {
+                kept.Add(argument);
+                continue;
+            }
+
+            Operand operand = body.Operands[argument.Index];
+            if (operand.Kind == OperandKind.Const)
+            {
+                constants.Add(new ConstId(operand.A));
+                continue;
+            }
+
+            _diagnostics.Add(DiagnosticCode.CD4003, LocationOf(span));
+            constants.Add(_destination.UndefConstant(
+                MapType(_source.Params[declaration.Params.Start + i].Type)));
+        }
+
+        IdRange arguments = call.Args;
+        if (constants.Count() > 0)
+        {
+            arguments = new IdRange(body.Args.Count(), kept.Count());
+            body.Args.AddRange(kept.AsSpan());
+        }
+
+        FunctionId instance = Reach(callee, typeArguments, constants.AsSpan());
+        RecordCall(instance, span);
+        call.CalleeId = instance.Index;
+        call.Args = arguments;
+        call.Aux = 0;
+        return call;
+    }
+}

@@ -1,0 +1,524 @@
+using CDelta.Diagnostics;
+using CDelta.Ir;
+using Std;
+using System.Collections.Generic;
+
+namespace CDelta.Core;
+
+using TypeKind = CDelta.Ir.TypeKind;
+
+internal struct Comparison
+{
+    public BlockId Different;
+    public SourceSpan Span;
+}
+
+internal struct FieldRange
+{
+    public int Offset;
+    public int End;
+}
+
+public partial struct Instantiator<TProvider>
+{
+    private const string EquatableKey =
+        Module.CorelibPackage + Module.PackageSeparator + "System.IEquatable`1";
+    private const string EqualsMethod = "Equals";
+    private const int AddressWords = 2;
+
+    private FunctionId Equality(TypeId type, SourceSpan span)
+    {
+        if (_equalities.TryGetValue(type.Index, out FunctionId existing))
+        {
+            return existing;
+        }
+
+        string key = string.Format(
+            _allocator, $"synthetic:eql<{IrPrinter.TypeText(ref _destination, type)}>");
+        var parameters = new List<ParamDecl>(_allocator);
+        parameters.Add(new ParamDecl(_destination.Intern("a"), type, ParamMode.Value));
+        parameters.Add(new ParamDecl(_destination.Intern("b"), type, ParamMode.Value));
+        TypeId boolean = _destination.Primitive(TypeKind.Bool);
+        FunctionId id = _destination.DeclareFunction(
+            key,
+            key,
+            SourceSpan.None,
+            Origin.Synthetic,
+            parameters.AsSpan(),
+            false,
+            boolean,
+            CallConv.Default,
+            LinkageKind.Internal,
+            null,
+            default);
+        _ = _equalities.TryAdd(type.Index, id);
+
+        var builder = new FunctionBuilder(new Body(_allocator));
+        LocalId left = builder.NewLocal(
+            ref _destination, "a", type, LocalKind.Param, SourceSpan.None);
+        LocalId right = builder.NewLocal(
+            ref _destination, "b", type, LocalKind.Param, SourceSpan.None);
+        BlockId entry = builder.NewBlock();
+        BlockId different = builder.NewBlock();
+        builder.SetBlock(different);
+        OperandId no = builder.Const(_destination.BoolConstant(boolean, false));
+        builder.Return(no, SourceSpan.None);
+        builder.SetBlock(entry);
+        var comparison = new Comparison { Different = different, Span = span };
+        if (FindEquatable(type) is { } equals)
+        {
+            CallEquals(
+                ref builder,
+                comparison,
+                equals,
+                builder.LocalPlace(left),
+                builder.LocalPlace(right));
+        }
+        else
+        {
+            CompareParts(
+                ref builder,
+                comparison,
+                builder.LocalPlace(left),
+                builder.LocalPlace(right),
+                type);
+        }
+
+        OperandId yes = builder.Const(_destination.BoolConstant(boolean, true));
+        builder.Return(yes, SourceSpan.None);
+        _destination.Bodies[id.Index] = builder.Body;
+        return id;
+    }
+
+    private FoundImpl? FindEquatable(TypeId type)
+    {
+        if (_destination.Types[type.Index].Kind != TypeKind.Struct)
+        {
+            return null;
+        }
+
+        _ = Impls();
+        for (int i = 0; i < _source.Impls.Count(); i++)
+        {
+            ImplDecl impl = _source.Impls[i];
+            TypeNode contract = _source.Types[impl.Interface.Index];
+            if (_source.Text(_source.Interfaces[contract.A].Key) != EquatableKey)
+            {
+                continue;
+            }
+
+            var bindings = new Dictionary<int, TypeId>(_allocator);
+            if (HasParam(impl.Type))
+            {
+                TypeNode pattern = _source.Types[impl.Type.Index];
+                if (pattern.Kind != TypeKind.Struct
+                    || !_remap.Instances.TryGetValue(
+                        _destination.Types[type.Index].A, out StructOrigin origin)
+                    || pattern.A != origin.Source.Index)
+                {
+                    continue;
+                }
+
+                ReadOnlySpan<int> arguments =
+                    IrTypes.StructTypeArgs(ref _source, pattern);
+                bool matched = true;
+                for (int a = 0; a < arguments.Length && matched; a++)
+                {
+                    matched = Unify(
+                        new TypeId(arguments[a]), origin.Arguments[a], ref bindings);
+                }
+
+                if (!matched)
+                {
+                    continue;
+                }
+            }
+
+            BindingScope saved = Bind(bindings);
+            bool matches = MapType(impl.Type) == type
+                && MapType(new TypeId(IrTypes.StructTypeArgs(ref _source, contract)[0]))
+                    == type;
+            Restore(saved);
+            if (matches)
+            {
+                return new FoundImpl { Impl = impl, Bindings = bindings, Key = "" };
+            }
+        }
+
+        return null;
+    }
+
+    private void RefuseOverlap(StructId id, SourceSpan span)
+    {
+        StructDecl declaration = _destination.Structs[id.Index];
+        if (declaration.Layout != StructLayoutKind.Explicit)
+        {
+            return;
+        }
+
+        var layouts = new TypeLayouts(ref _destination, _target);
+        var ranges = new List<FieldRange>(_allocator);
+        for (int i = declaration.Fields.Start;
+            i < declaration.Fields.Start + declaration.Fields.Count;
+            i++)
+        {
+            FieldDecl field = _destination.Fields[i];
+            var range = new FieldRange
+            {
+                Offset = field.Offset,
+                End = field.Offset + layouts.Of(ref _destination, field.Type).Size,
+            };
+            int at = ranges.Count();
+            while (at > 0 && ranges[at - 1].Offset > range.Offset)
+            {
+                at--;
+            }
+
+            ranges.Insert(at, range);
+        }
+
+        for (int i = 1; i < ranges.Count(); i++)
+        {
+            if (ranges[i].Offset < ranges[i - 1].End)
+            {
+                Refuse(DiagnosticCode.CD5009, span);
+                return;
+            }
+        }
+    }
+
+    private void Refuse(DiagnosticCode code, SourceSpan span)
+    {
+        _diagnostics.Add(code, LocationOf(span));
+    }
+
+    private OperandId Word(ref FunctionBuilder builder, PlaceId place, int index)
+    {
+        TypeId words = _destination.ArrayOf(
+            _destination.Primitive(TypeKind.USize), AddressWords);
+        PlaceId reinterpreted = Reinterpret(ref builder, place, words);
+        TypeId position = _destination.Primitive(TypeKind.I32);
+        OperandId at = builder.Const(_destination.IntConstant(position, index));
+        return builder.Copy(
+            builder.Project(reinterpreted, ProjectionKind.Index, at.Index));
+    }
+
+    private PlaceId Reinterpret(
+        ref FunctionBuilder builder, PlaceId place, TypeId target)
+    {
+        TypeId source = IrTyper.OfPlace(ref _destination, ref builder.Body, place);
+        TypeId from = _destination.Pointer(source, TypeFlags.None);
+        LocalId address = builder.NewLocal(
+            ref _destination, null, from, LocalKind.Temp, SourceSpan.None);
+        builder.Assign(
+            builder.LocalPlace(address), builder.Addr(place, true), SourceSpan.None);
+        TypeId to = _destination.Pointer(target, TypeFlags.None);
+        LocalId viewed = builder.NewLocal(
+            ref _destination, null, to, LocalKind.Temp, SourceSpan.None);
+        builder.Assign(
+            builder.LocalPlace(viewed),
+            builder.Cast(
+                CastKind.PtrPtr,
+                ArithMode.Default,
+                builder.Copy(builder.LocalPlace(address)),
+                to),
+            SourceSpan.None);
+        return builder.DerefPlace(viewed);
+    }
+
+    private OperandId Emit(ref FunctionBuilder builder, TypeId type, RvalueId rvalue)
+    {
+        LocalId local = builder.NewLocal(
+            ref _destination, null, type, LocalKind.Temp, SourceSpan.None);
+        builder.Assign(builder.LocalPlace(local), rvalue, SourceSpan.None);
+        return builder.Copy(builder.LocalPlace(local));
+    }
+
+    private TypeId BooleanType() => _destination.Primitive(TypeKind.Bool);
+
+    private void Require(
+        ref FunctionBuilder builder, Comparison comparison, OperandId condition)
+    {
+        BlockId next = builder.NewBlock();
+        builder.Branch(condition, next, comparison.Different, SourceSpan.None);
+        builder.SetBlock(next);
+    }
+
+    private void Same(
+        ref FunctionBuilder builder,
+        Comparison comparison,
+        OperandId left,
+        OperandId right)
+    {
+        RvalueId equal = builder.Binop(ref _destination, BinOp.Eq, ArithMode.Default, left, right);
+        Require(ref builder, comparison, Emit(ref builder, BooleanType(), equal));
+    }
+
+    private void CallEquals(
+        ref FunctionBuilder builder,
+        Comparison comparison,
+        FoundImpl equals,
+        PlaceId left,
+        PlaceId right)
+    {
+        FunctionId target = ReachImplMethod(equals.Impl, equals.Bindings, EqualsMethod);
+        TypeId receiver = _destination.Params[
+            _destination.Functions[target.Index].Params.Start].Type;
+        bool mutable =
+            (_destination.Types[receiver.Index].Flags & TypeFlags.Const) == 0;
+        OperandId address = Emit(ref builder, receiver, builder.Addr(left, mutable));
+        Span<OperandId> arguments = [address, builder.Copy(right)];
+        RvalueId call = builder.CallDirect(ref _destination, target, arguments);
+        Require(ref builder, comparison, Emit(ref builder, BooleanType(), call));
+    }
+
+    private void CompareParts(
+        ref FunctionBuilder builder,
+        Comparison comparison,
+        PlaceId left,
+        PlaceId right,
+        TypeId type)
+    {
+        TypeNode node = _destination.Types[type.Index];
+        switch (node.Kind)
+        {
+            case TypeKind.Struct:
+                RefuseOverlap(new StructId(node.A), comparison.Span);
+                int fields = _destination.Structs[node.A].Fields.Count;
+                for (int i = 0; i < fields; i++)
+                {
+                    CompareValue(
+                        ref builder,
+                        comparison,
+                        builder.Project(left, ProjectionKind.Field, i),
+                        builder.Project(right, ProjectionKind.Field, i),
+                        IrSubstitution.FieldType(ref _destination, node, i));
+                }
+
+                break;
+            case TypeKind.Array:
+                CompareElements(
+                    ref builder, comparison, left, right, new TypeId(node.A), node.B);
+                break;
+            case TypeKind.Slice:
+                CompareSlices(ref builder, comparison, left, right, node);
+                break;
+            case TypeKind.Optional:
+                ComparePayloads(
+                    ref builder, comparison, left, right, new TypeId(node.A), false);
+                break;
+            case TypeKind.Result:
+                ComparePayloads(
+                    ref builder, comparison, left, right, new TypeId(node.A), true);
+                break;
+            case TypeKind.Union:
+                CompareMembers(
+                    ref builder, comparison, left, right, _destination.Unions[node.A]);
+                break;
+            case TypeKind.Dyn or TypeKind.Closure:
+                TypeId word = _destination.Primitive(TypeKind.USize);
+                for (int i = 0; i < AddressWords; i++)
+                {
+                    OperandId mine = Emit(
+                        ref builder, word, builder.Use(Word(ref builder, left, i)));
+                    OperandId theirs = Emit(
+                        ref builder, word, builder.Use(Word(ref builder, right, i)));
+                    Same(ref builder, comparison, mine, theirs);
+                }
+
+                break;
+            case TypeKind.Opaque:
+                throw Panic(string.Format(
+                    _allocator,
+                    $"no equality is defined for {IrPrinter.TypeText(ref _destination, type)}"));
+            default:
+                Same(ref builder, comparison, builder.Copy(left), builder.Copy(right));
+                break;
+        }
+    }
+
+    private void CompareSlices(
+        ref FunctionBuilder builder,
+        Comparison comparison,
+        PlaceId left,
+        PlaceId right,
+        TypeNode node)
+    {
+        if ((node.Flags & TypeFlags.Text) != 0)
+        {
+            Span<OperandId> texts = [builder.Copy(left), builder.Copy(right)];
+            RvalueId equal = builder.Intrinsic(
+                ref _destination, IrTyper.TextEqlIntrinsic, texts);
+            Require(ref builder, comparison, Emit(ref builder, BooleanType(), equal));
+            return;
+        }
+
+        TypeId size = _destination.Primitive(TypeKind.I32);
+        OperandId leftLength = Emit(ref builder, size, builder.Len(left));
+        OperandId rightLength = Emit(ref builder, size, builder.Len(right));
+        Same(ref builder, comparison, leftLength, rightLength);
+        TypeId pointer = _destination.Pointer(
+            new TypeId(node.A), node.Flags & TypeFlags.Const);
+        OperandId leftStart = Emit(
+            ref builder,
+            pointer,
+            builder.Cast(
+                CastKind.SlicePtr, ArithMode.Default, builder.Copy(left), pointer));
+        OperandId rightStart = Emit(
+            ref builder,
+            pointer,
+            builder.Cast(
+                CastKind.SlicePtr, ArithMode.Default, builder.Copy(right), pointer));
+        Same(ref builder, comparison, leftStart, rightStart);
+    }
+
+    private void CompareValue(
+        ref FunctionBuilder builder,
+        Comparison comparison,
+        PlaceId left,
+        PlaceId right,
+        TypeId type)
+    {
+        if (_destination.Types[type.Index].Kind is TypeKind.Struct or TypeKind.Union)
+        {
+            FunctionId nested = Equality(type, comparison.Span);
+            Span<OperandId> arguments = [builder.Copy(left), builder.Copy(right)];
+            RvalueId call = builder.CallDirect(ref _destination, nested, arguments);
+            Require(ref builder, comparison, Emit(ref builder, BooleanType(), call));
+            return;
+        }
+
+        CompareParts(ref builder, comparison, left, right, type);
+    }
+
+    private void CompareElements(
+        ref FunctionBuilder builder,
+        Comparison comparison,
+        PlaceId left,
+        PlaceId right,
+        TypeId element,
+        int length)
+    {
+        TypeId index = _destination.Primitive(TypeKind.I32);
+        LocalId position = builder.NewLocal(
+            ref _destination, null, index, LocalKind.Temp, SourceSpan.None);
+        OperandId zero = builder.Const(_destination.IntConstant(index, 0));
+        builder.Assign(
+            builder.LocalPlace(position), builder.Use(zero), SourceSpan.None);
+        BlockId test = builder.NewBlock();
+        BlockId step = builder.NewBlock();
+        BlockId done = builder.NewBlock();
+        builder.Goto(test, SourceSpan.None);
+        builder.SetBlock(test);
+        OperandId current = builder.Copy(builder.LocalPlace(position));
+        OperandId limit = builder.Const(_destination.IntConstant(index, length));
+        OperandId more = Emit(
+            ref builder,
+            BooleanType(),
+            builder.Binop(ref _destination, BinOp.Lt, ArithMode.Default, current, limit));
+        builder.Branch(more, step, done, SourceSpan.None);
+        builder.SetBlock(step);
+        OperandId at = builder.Copy(builder.LocalPlace(position));
+        CompareValue(
+            ref builder,
+            comparison,
+            builder.Project(left, ProjectionKind.Index, at.Index),
+            builder.Project(right, ProjectionKind.Index, at.Index),
+            element);
+        OperandId before = builder.Copy(builder.LocalPlace(position));
+        OperandId one = builder.Const(_destination.IntConstant(index, 1));
+        OperandId next = Emit(
+            ref builder, index, builder.Binop(ref _destination, BinOp.Add, ArithMode.Wrap, before, one));
+        builder.Assign(
+            builder.LocalPlace(position), builder.Use(next), SourceSpan.None);
+        builder.Goto(test, SourceSpan.None);
+        builder.SetBlock(done);
+    }
+
+    private void ComparePayloads(
+        ref FunctionBuilder builder,
+        Comparison comparison,
+        PlaceId left,
+        PlaceId right,
+        TypeId payload,
+        bool failable)
+    {
+        OperandId present = Emit(ref builder, BooleanType(), builder.HasPayload(left));
+        OperandId other = Emit(ref builder, BooleanType(), builder.HasPayload(right));
+        Same(ref builder, comparison, present, other);
+        BlockId some = builder.NewBlock();
+        BlockId none = builder.NewBlock();
+        BlockId join = builder.NewBlock();
+        builder.Branch(present, some, none, SourceSpan.None);
+        builder.SetBlock(some);
+        if (_destination.Types[payload.Index].Kind != TypeKind.Void)
+        {
+            CompareValue(
+                ref builder,
+                comparison,
+                builder.Project(left, ProjectionKind.Payload, 0),
+                builder.Project(right, ProjectionKind.Payload, 0),
+                payload);
+        }
+
+        builder.Goto(join, SourceSpan.None);
+        builder.SetBlock(none);
+        if (failable)
+        {
+            RvalueId probe = builder.Err(left);
+            TypeId error = IrTyper.OfRvalue(ref _destination, ref builder.Body, probe);
+            OperandId mine = Emit(ref builder, error, builder.Err(left));
+            OperandId theirs = Emit(ref builder, error, builder.Err(right));
+            Same(ref builder, comparison, mine, theirs);
+        }
+
+        builder.Goto(join, SourceSpan.None);
+        builder.SetBlock(join);
+    }
+
+    private void CompareMembers(
+        ref FunctionBuilder builder,
+        Comparison comparison,
+        PlaceId left,
+        PlaceId right,
+        UnionDecl declaration)
+    {
+        TypeId tag = _destination.Primitive(TypeKind.U32);
+        OperandId member = Emit(ref builder, tag, builder.Tag(left));
+        OperandId other = Emit(ref builder, tag, builder.Tag(right));
+        Same(ref builder, comparison, member, other);
+        BlockId join = builder.NewBlock();
+        BlockId fallback = builder.NewBlock();
+        var blocks = new List<BlockId>(_allocator);
+        for (int k = 0; k < declaration.Members.Count; k++)
+        {
+            blocks.Add(builder.NewBlock());
+        }
+
+        var cases = new List<SwitchCase>(_allocator);
+        cases.Add(new SwitchCase(
+            _destination.IntConstant(tag, UnionDecl.NoMemberTag), join));
+        for (int k = 0; k < blocks.Count(); k++)
+        {
+            cases.Add(new SwitchCase(
+                _destination.IntConstant(tag, UnionDecl.TagOf(k)), blocks[k]));
+        }
+
+        builder.Switch(member, cases.AsSpan(), fallback, SourceSpan.None);
+        builder.SetBlock(fallback);
+        builder.Unreachable(UnreachableMode.Default, SourceSpan.None);
+        for (int k = 0; k < blocks.Count(); k++)
+        {
+            builder.SetBlock(blocks[k]);
+            CompareValue(
+                ref builder,
+                comparison,
+                builder.Project(left, ProjectionKind.Payload, k),
+                builder.Project(right, ProjectionKind.Payload, k),
+                _destination.UnionMembers[declaration.Members.Start + k]);
+            builder.Goto(join, SourceSpan.None);
+        }
+
+        builder.SetBlock(join);
+    }
+}

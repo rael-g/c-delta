@@ -5,6 +5,7 @@ public static class DiagnosticRegistry
     public static string Message(DiagnosticCode code) => code switch
     {
         DiagnosticCode.CD0014 => "a `Test` reference is used by code outside tests",
+        DiagnosticCode.CD1000 => "the C# construct `<construct>` is not part of CΔ",
         DiagnosticCode.CD2008 => "a reference or pointer cannot be taken to a field that "
             + "is not aligned",
         DiagnosticCode.CD2011 => "this reaches a method that panics when memory runs out, and `AllocationPanics` "
@@ -12,23 +13,200 @@ public static class DiagnosticRegistry
             + "`AddWithinCapacity`",
         DiagnosticCode.CD2012 => "`Unsafe.BitCast` needs two types of the same size",
         DiagnosticCode.CD3010 => "the program has more than 65535 error names",
+        DiagnosticCode.CD4001 => "comptime code cannot call an extern function or read an extern global",
+        DiagnosticCode.CD4002 => "comptime branch quota exceeded",
+        DiagnosticCode.CD4003 => "this argument must be known at comptime",
+        DiagnosticCode.CD4004 => "compile error raised by `CompileError`",
+        DiagnosticCode.CD4005 => "a comptime-only value reaches run time",
+        DiagnosticCode.CD4006 => "this static initializer cannot be evaluated at comptime",
+        DiagnosticCode.CD4007 => "illegal behavior during comptime",
+        DiagnosticCode.CD4008 => "`Embed` path not found or outside the package",
+        DiagnosticCode.CD4009 => "a comptime result points into a comptime stack frame",
+        DiagnosticCode.CD4010 => "this operation is not available at comptime",
+        DiagnosticCode.CD4011 => "the method's signature does not match the delegate it is bound to",
+        DiagnosticCode.CD4014 => "the build option is not defined or does not convert to the requested type",
+        DiagnosticCode.CD4015 => "this type does not implement the interface whose implementation is asked for",
+        DiagnosticCode.CD5005 => "generic instantiation nested too deeply",
+        DiagnosticCode.CD5008 => "this type defines its own `Equals`, so the std has no hash that agrees with it; "
+            + "give the table an `IEqualityComparer<T>`",
+        DiagnosticCode.CD5009 => "the fields of this type overlap, so the std cannot compare or hash it field by "
+            + "field; implement `IEquatable<T>` or give the table an `IEqualityComparer<T>`",
         DiagnosticCode.CD6010 => "two `[DllImport]` declarations of one C function have "
             + "different signatures",
         DiagnosticCode.CD6013 => "this interrupt handler is not supported on the target",
         DiagnosticCode.CD6016 => "this section is not valid on the target",
+        DiagnosticCode.CD9001 => "internal compiler error",
         DiagnosticCode.CD9002 => "internal IR verification failure",
     };
 
     public static string Name(DiagnosticCode code) => code switch
     {
         DiagnosticCode.CD0014 => "CD0014",
+        DiagnosticCode.CD1000 => "CD1000",
         DiagnosticCode.CD2008 => "CD2008",
         DiagnosticCode.CD2011 => "CD2011",
         DiagnosticCode.CD2012 => "CD2012",
         DiagnosticCode.CD3010 => "CD3010",
+        DiagnosticCode.CD4001 => "CD4001",
+        DiagnosticCode.CD4002 => "CD4002",
+        DiagnosticCode.CD4003 => "CD4003",
+        DiagnosticCode.CD4004 => "CD4004",
+        DiagnosticCode.CD4005 => "CD4005",
+        DiagnosticCode.CD4006 => "CD4006",
+        DiagnosticCode.CD4007 => "CD4007",
+        DiagnosticCode.CD4008 => "CD4008",
+        DiagnosticCode.CD4009 => "CD4009",
+        DiagnosticCode.CD4010 => "CD4010",
+        DiagnosticCode.CD4011 => "CD4011",
+        DiagnosticCode.CD4014 => "CD4014",
+        DiagnosticCode.CD4015 => "CD4015",
+        DiagnosticCode.CD5005 => "CD5005",
+        DiagnosticCode.CD5008 => "CD5008",
+        DiagnosticCode.CD5009 => "CD5009",
         DiagnosticCode.CD6010 => "CD6010",
         DiagnosticCode.CD6013 => "CD6013",
         DiagnosticCode.CD6016 => "CD6016",
+        DiagnosticCode.CD9001 => "CD9001",
         DiagnosticCode.CD9002 => "CD9002",
     };
+
+    public static DiagnosticCode Parse(string name)
+    {
+        if (name == "CD0014")
+        {
+            return DiagnosticCode.CD0014;
+        }
+
+        if (name == "CD1000")
+        {
+            return DiagnosticCode.CD1000;
+        }
+
+        if (name == "CD2008")
+        {
+            return DiagnosticCode.CD2008;
+        }
+
+        if (name == "CD2011")
+        {
+            return DiagnosticCode.CD2011;
+        }
+
+        if (name == "CD2012")
+        {
+            return DiagnosticCode.CD2012;
+        }
+
+        if (name == "CD3010")
+        {
+            return DiagnosticCode.CD3010;
+        }
+
+        if (name == "CD4001")
+        {
+            return DiagnosticCode.CD4001;
+        }
+
+        if (name == "CD4002")
+        {
+            return DiagnosticCode.CD4002;
+        }
+
+        if (name == "CD4003")
+        {
+            return DiagnosticCode.CD4003;
+        }
+
+        if (name == "CD4004")
+        {
+            return DiagnosticCode.CD4004;
+        }
+
+        if (name == "CD4005")
+        {
+            return DiagnosticCode.CD4005;
+        }
+
+        if (name == "CD4006")
+        {
+            return DiagnosticCode.CD4006;
+        }
+
+        if (name == "CD4007")
+        {
+            return DiagnosticCode.CD4007;
+        }
+
+        if (name == "CD4008")
+        {
+            return DiagnosticCode.CD4008;
+        }
+
+        if (name == "CD4009")
+        {
+            return DiagnosticCode.CD4009;
+        }
+
+        if (name == "CD4010")
+        {
+            return DiagnosticCode.CD4010;
+        }
+
+        if (name == "CD4011")
+        {
+            return DiagnosticCode.CD4011;
+        }
+
+        if (name == "CD4014")
+        {
+            return DiagnosticCode.CD4014;
+        }
+
+        if (name == "CD4015")
+        {
+            return DiagnosticCode.CD4015;
+        }
+
+        if (name == "CD5005")
+        {
+            return DiagnosticCode.CD5005;
+        }
+
+        if (name == "CD5008")
+        {
+            return DiagnosticCode.CD5008;
+        }
+
+        if (name == "CD5009")
+        {
+            return DiagnosticCode.CD5009;
+        }
+
+        if (name == "CD6010")
+        {
+            return DiagnosticCode.CD6010;
+        }
+
+        if (name == "CD6013")
+        {
+            return DiagnosticCode.CD6013;
+        }
+
+        if (name == "CD6016")
+        {
+            return DiagnosticCode.CD6016;
+        }
+
+        if (name == "CD9001")
+        {
+            return DiagnosticCode.CD9001;
+        }
+
+        if (name == "CD9002")
+        {
+            return DiagnosticCode.CD9002;
+        }
+
+        throw Panic("a diagnostic code outside the registry of the native port"u8);
+    }
 }
