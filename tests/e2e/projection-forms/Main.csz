@@ -489,6 +489,40 @@ static unsafe class Program
         return sum == 75 && seen == 5 && Api.TabVisit<ITab>(Visit) == 75 ? 0 : 122;
     }
 
+    static Status Give(out Cmd cmd)
+    {
+        cmd = Api.CmdNew(7);
+        return Status.Ok;
+    }
+
+    static Status Abandon(out Cmd cmd)
+    {
+        cmd = Api.CmdNew(8);
+        return Status.Bad;
+    }
+
+    static Status Keep(out Cmd cmd)
+    {
+        cmd = default;
+        return Status.Bad;
+    }
+
+    static int Given()
+    {
+        int ended = Api.CmdEnded();
+        if (Api.CmdTake(Give) != 7 || Api.CmdEnded() != ended + 1 || Api.FeederNew().Take(Give) != 7 || Api.CmdEnded() != ended + 2)
+        {
+            return 123;
+        }
+
+        if (Api.CmdTake(Abandon) != -1 || Api.CmdEnded() != ended + 3 || Api.FeederNew().Take(Abandon) != -1 || Api.CmdEnded() != ended + 4)
+        {
+            return 124;
+        }
+
+        return Api.CmdTake(Keep) == -1 && Api.CmdEnded() == ended + 4 ? 0 : 125;
+    }
+
     static int Lent()
     {
         int failed = Links();
@@ -505,6 +539,11 @@ static unsafe class Program
         if (failed == 0)
         {
             failed = Visited();
+        }
+
+        if (failed == 0)
+        {
+            failed = Given();
         }
 
         if (failed == 0)

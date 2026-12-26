@@ -19,6 +19,7 @@ internal sealed partial class DotNetEmitter
         List<string> Visible,
         List<string> Parameters,
         List<string> Prelude,
+        List<string> Owned,
         List<string> Invoked,
         List<string> After,
         List<string> Emptied);
@@ -136,6 +137,7 @@ internal sealed partial class DotNetEmitter
         var trampolineParameters = new List<string>();
         var invoked = new List<string>();
         var prelude = new List<string>();
+        var owned = new List<string>();
         var after = new List<string>();
         var emptied = new List<string>();
         for (int i = 0; i < encoded.Length; i++)
@@ -194,10 +196,18 @@ internal sealed partial class DotNetEmitter
                     string outType = CallbackOutType(type, role);
                     string local = OutPrefix + i.ToString(CultureInfo.InvariantCulture);
                     visible.Add("out " + outType + " " + argument);
-                    prelude.Add(outType + " " + local + " = default!;");
+                    if (role.Owned)
+                    {
+                        owned.Add(outType + " " + local + " = default;");
+                    }
+                    else
+                    {
+                        prelude.Add(outType + " " + local + " = default!;");
+                    }
+
                     invoked.Add("out " + local);
                     after.AddRange(CallbackStore(type, role, argument, local));
-                    emptied.AddRange(CallbackEmptied(role, argument));
+                    emptied.AddRange(CallbackEmptied(role, argument, local));
                     break;
                 case CallbackParamRole.Handle:
                     visible.Add(OwnerName(role.Owner) + (role.Optional ? "?" : string.Empty) + " " + argument);
@@ -225,7 +235,7 @@ internal sealed partial class DotNetEmitter
         }
 
         return new TrampolineShape(
-            returned, returnType, visible, trampolineParameters, prelude, invoked, after, emptied);
+            returned, returnType, visible, trampolineParameters, prelude, owned, invoked, after, emptied);
     }
 
     private void EmitTrampoline(
@@ -288,6 +298,11 @@ internal sealed partial class DotNetEmitter
         if (prologue.Length > 0)
         {
             text.Append(indent + Indent).Append(prologue).Append('\n');
+        }
+
+        foreach (string line in trampoline.Owned)
+        {
+            text.Append(indent + Indent).Append(line).Append('\n');
         }
 
         List<string> failed = fallback.Length > 0 ? [.. trampoline.Emptied, fallback] : trampoline.Emptied;

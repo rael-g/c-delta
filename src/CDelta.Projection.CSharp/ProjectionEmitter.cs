@@ -1152,7 +1152,7 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
                 signature.Before.Add(outType + " " + local + " = default;");
                 signature.Invoked.Add("out " + local);
                 signature.After.AddRange(CallbackStore(type, role, argument, local));
-                signature.Emptied.AddRange(CallbackEmptied(role, argument));
+                signature.Emptied.AddRange(CallbackEmptied(role, argument, local));
             }
             else if (role.Role == CallbackParamRole.Handle)
             {
@@ -1241,9 +1241,14 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
         return role.Optional ? WrittenWhenPresent(argument, store) : [store];
     }
 
-    protected static IEnumerable<string> CallbackEmptied(CallbackParamShape role, string argument)
+    protected static IEnumerable<string> CallbackEmptied(CallbackParamShape role, string argument, string local)
     {
         string store = "*" + argument + " = default;";
+        if (role.Owned)
+        {
+            return [local + ".Dispose();", store];
+        }
+
         return role.Optional ? WrittenWhenPresent(argument, store) : [store];
     }
 

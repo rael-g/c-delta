@@ -54,6 +54,20 @@ fn sumNames(_: *State, names: []const ?[*:0]const u8) i32 {
     return sum;
 }
 
+fn give(_: *State, cmd: *forms.Cmd) forms.Status {
+    cmd.* = forms.cmdNew(7);
+    return .ok;
+}
+
+fn abandon(_: *State, cmd: *forms.Cmd) forms.Status {
+    cmd.* = forms.cmdNew(8);
+    return .bad;
+}
+
+fn keep(_: *State, _: *forms.Cmd) forms.Status {
+    return .bad;
+}
+
 fn onMaybe(state: *State, value: *i32) void {
     state.calls += 1;
     value.* = 8;
@@ -781,4 +795,17 @@ test "a callback reads the texts C hands it" {
     var state = State{};
     try expectEqual(3105, forms.namesEach(&state, sumNames));
     try expectEqual(2005, forms.labelsEach(&state, sumNames));
+}
+
+test "a command a callback hands C is ended once, by C or by the failure" {
+    var state = State{};
+    const ended = forms.cmdEnded();
+    try expectEqual(7, forms.cmdTake(&state, give));
+    try expectEqual(ended + 1, forms.cmdEnded());
+    try expectEqual(7, forms.feederNew().take(&state, give));
+    try expectEqual(ended + 2, forms.cmdEnded());
+    try expectEqual(-1, forms.cmdTake(&state, abandon));
+    try expectEqual(ended + 3, forms.cmdEnded());
+    try expectEqual(-1, forms.cmdTake(&state, keep));
+    try expectEqual(ended + 3, forms.cmdEnded());
 }

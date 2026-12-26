@@ -824,6 +824,12 @@ internal sealed partial class ZigEmitter
                     break;
                 case CallbackParamRole.Out:
                     CallbackOut(type, role, argument, types, prelude, invoked, after);
+                    if (role.Owned)
+                    {
+                        string owner = argument + "_handle";
+                        emptied.Add("if (!std.mem.allEqual(u8, std.mem.asBytes(&" + owner + "), 0)) " + owner + ".deinit();");
+                    }
+
                     string store = argument + ".* = std.mem.zeroes(@TypeOf(" + argument + ".*));";
                     emptied.Add(role.Optional ? "if (" + argument + " != null) " + store : store);
                     break;
@@ -941,6 +947,13 @@ internal sealed partial class ZigEmitter
             types.Add("*" + OwnerName(role.Owner));
             prelude.Add("var " + local + ": " + OwnerName(role.Owner) + " = undefined;");
             invoked.Add("&" + local);
+            if (role.Owned)
+            {
+                prelude.Add("@memset(std.mem.asBytes(&" + local + "), 0);");
+                after.Add(argument + ".* = @ptrFromInt(@as(*const usize, @ptrCast(&" + local + ")).*);");
+                return;
+            }
+
             string store = argument + ".* = " + local + "." + HandleName + ";";
             after.Add(role.Optional ? "if (" + argument + " != null) " + store : store);
             return;

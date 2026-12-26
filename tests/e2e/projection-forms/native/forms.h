@@ -245,10 +245,15 @@ int32_t fm_finder_drive(fm_finder *finder);
 typedef fm_status (*fm_cb_locate)(void *user, fm_vec **found);
 int32_t fm_vec_locate(fm_cb_locate fn, void *user);
 
+typedef fm_status (*fm_cb_make)(void *user, fm_cmd **out_cmd);
+int32_t fm_cmd_take(fm_cb_make fn, void *user);
+int32_t fm_cmd_ended(void);
+
 typedef int32_t (*fm_cb_tabs)(void *user, fm_tab *const *tabs, int32_t count);
 int32_t fm_tabs_each(fm_cb_tabs fn, void *user);
 typedef struct fm_feeder {
     int32_t (*tabs)(struct fm_feeder *self, fm_cb_tabs fn, void *user);
+    int32_t (*take)(struct fm_feeder *self, fm_cb_make fn, void *user);
 } fm_feeder;
 fm_feeder *fm_feeder_new(void);
 

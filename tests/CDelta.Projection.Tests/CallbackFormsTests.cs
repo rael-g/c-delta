@@ -43,6 +43,10 @@ public sealed class CallbackFormsTests
         cv_object.user ann.context(callback: fn, index: 0, scope: call)
         cv_objects.user ann.context(callback: fn, index: 0, scope: call)
         cv_listener.user ann.context(callback: on, callback: off, index: 0, scope: kept)
+        cv_cb_give.1 ann.out ann.owned(release: cv_res_free)
+        cv_cb_offer.1 ann.out ann.optional ann.owned(release: cv_res_free)
+        cv_give.user ann.context(callback: fn, index: 0, scope: call)
+        cv_offer.user ann.context(callback: fn, index: 0, scope: call)
         """,
         "prefix cv_ CV_",
         [Path.Combine(GoldenFile.RepositoryRoot(), "tests", "CDelta.Projection.Tests", "Headers")]);
@@ -103,6 +107,16 @@ public sealed class CallbackFormsTests
     {
         ProjectionAnalysis analysis = _callbacks.Analyze(_callbacks.Import());
         Assert.Contains(new Refusal("cv_listener.on", "ann.typed"), analysis.Refusals);
+    }
+
+    [Fact]
+    public void AnOwnedOutputOfACallbackIsTheOwnerItHandsToC()
+    {
+        ProjectionAnalysis analysis = _callbacks.Analyze(_callbacks.Import());
+        CallbackParamShape given = Parameters(analysis, "cv_give")[1];
+        Assert.Equal((CallbackParamRole.Out, true), (given.Role, given.Owned));
+        Assert.Equal("cv_res", analysis.Owners[given.Owner].Key);
+        Assert.Contains(new Refusal("cv_offer", "raw pointer"), analysis.Refusals);
     }
 
     [Fact]

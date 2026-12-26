@@ -287,6 +287,11 @@ static unsafe class Program
             failed = Visited();
         }
 
+        if (failed == 0)
+        {
+            failed = Given();
+        }
+
         return failed == 0 ? Success : failed;
     }
 
@@ -416,6 +421,46 @@ static unsafe class Program
         catch (InvalidOperationException)
         {
             return 0;
+        }
+    }
+
+    static Status Give(out Cmd cmd)
+    {
+        cmd = Api.CmdNew(7);
+        return Status.Ok;
+    }
+
+    static Status Abandon(out Cmd cmd)
+    {
+        cmd = Api.CmdNew(8);
+        return Status.Bad;
+    }
+
+    static int Given()
+    {
+        int ended = Api.CmdEnded();
+        if (Api.CmdTake(Give) != 7 || Api.CmdEnded() != ended + 1 || Api.FeederNew().Take(Give) != 7 || Api.CmdEnded() != ended + 2)
+        {
+            return 134;
+        }
+
+        if (Api.CmdTake(Abandon) != -1 || Api.CmdEnded() != ended + 3)
+        {
+            return 135;
+        }
+
+        try
+        {
+            Api.CmdTake((out Cmd cmd) =>
+            {
+                cmd = Api.CmdNew(9);
+                throw new InvalidOperationException("thrown");
+            });
+            return 136;
+        }
+        catch (InvalidOperationException)
+        {
+            return Api.CmdEnded() == ended + 4 ? 0 : 137;
         }
     }
 

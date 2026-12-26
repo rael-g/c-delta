@@ -9,4 +9,5 @@ public struct CallbackParamShape
     public int Table;
     public int Owner;
     public bool Pointer;
+    public bool Owned;
 }

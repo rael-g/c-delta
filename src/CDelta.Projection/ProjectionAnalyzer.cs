@@ -1184,11 +1184,8 @@ public static class ProjectionAnalyzer
                 for (int i = 0; i < function.Params.Count; i++)
                 {
                     ParamDecl parameter = module.Params[function.Params.Start + i];
-                    var set = new AnnotationSet(module, parameter.Attributes);
-                    if (set.Has("ann.out") && set.FunctionArgument("ann.owned", "release") is { } outRelease && module.Types[parameter.Type.Index].Kind == TypeKind.Ptr)
-                    {
-                        AddOwner(seen, new TypeId(module.Types[parameter.Type.Index].A), outRelease);
-                    }
+                    AddOutputOwner(seen, new AnnotationSet(module, parameter.Attributes), parameter.Type);
+                    ForSignature(parameter.Type, (index, type) => AddOutputOwner(seen, new AnnotationSet(module, parameter.Attributes, index), type));
                 }
             }
 
@@ -1440,12 +1437,18 @@ public static class ProjectionAnalyzer
             int[] encoded = module.TypeLists[sig.Params.Index];
             for (int i = 0; i < encoded.Length; i++)
             {
-                var set = new AnnotationSet(module, field.Attributes, i);
                 TypeId type = SigParam.Decode(encoded[i]).Type;
-                if (set.Has("ann.out") && set.FunctionArgument("ann.owned", "release") is { } outRelease && module.Types[type.Index].Kind == TypeKind.Ptr)
-                {
-                    AddOwner(seen, new TypeId(module.Types[type.Index].A), outRelease);
-                }
+                AddOutputOwner(seen, new AnnotationSet(module, field.Attributes, i), type);
+                int slot = i;
+                ForSignature(type, (index, parameter) => AddOutputOwner(seen, new AnnotationSet(module, field.Attributes, index, slot), parameter));
+            }
+        }
+
+        private void AddOutputOwner(Dictionary<(string Key, string Table), OwnerInfo> seen, AnnotationSet set, TypeId pointer)
+        {
+            if (set.Has("ann.out") && set.FunctionArgument("ann.owned", "release") is { } release && module.Types[pointer.Index].Kind == TypeKind.Ptr)
+            {
+                AddOwner(seen, new TypeId(module.Types[pointer.Index].A), release);
             }
         }
 
@@ -1828,7 +1831,7 @@ public static class ProjectionAnalyzer
             return callbacks;
         }
 
-        private string? ShapeCallback(Sig owner, int index, ref ParamShape item)
+        private string? ShapeCallback(Sig owner, int index, ref ParamShape item, FunctionShape function)
         {
             SigNode sig = module.Sigs[module.Types[owner.Types[index].Index].A];
             int[] parameters = module.TypeLists[sig.Params.Index];
@@ -1866,6 +1869,13 @@ public static class ProjectionAnalyzer
                     CallbackParamShape counter = item.CallbackParams[(int)count];
                     counter.Role = CallbackParamRole.Count;
                     item.CallbackParams[(int)count] = counter;
+                }
+                else if (set.Has("ann.out") && set.Has("ann.owned"))
+                {
+                    if (ShapeCallbackOwned(set, node, ref shape, function) is { } refusal)
+                    {
+                        return refusal;
+                    }
                 }
                 else if (set.Has("ann.out"))
                 {
@@ -1961,6 +1971,19 @@ public static class ProjectionAnalyzer
                 ? table
                 : ParamShape.None;
 
+        private string? ShapeCallbackOwned(AnnotationSet set, TypeNode node, ref CallbackParamShape shape, FunctionShape function)
+        {
+            if (node.Kind != TypeKind.Ptr || set.Has("ann.sequence") || set.Has("ann.optional") || set.Has("ann.text"))
+            {
+                return ReasonRawPointer;
+            }
+
+            shape.Role = CallbackParamRole.Out;
+            shape.Owned = true;
+            shape.Owner = OwnerHandedBy(set, new TypeId(node.A), function.Key);
+            return shape.Owner < 0 ? ReasonRawPointer : EndsAs(set, shape.Owner, function) ? null : ReasonOwned;
+        }
+
         private int CallbackCount(AnnotationSet set, TypeNode node, int[] parameters, int context, int sequence, bool ofTables)
         {
             if (set.Integer("ann.sequence", "count") is not { } count || count < 0 || count >= parameters.Length || count == sequence || count == context
@@ -2047,7 +2070,7 @@ public static class ProjectionAnalyzer
 
             if (item.Role == ParamRole.Callback)
             {
-                return ShapeCallback(function, index, ref item);
+                return ShapeCallback(function, index, ref item, shape);
             }
 
             if (type.Kind == TypeKind.Fn || set.Has("ann.context"))

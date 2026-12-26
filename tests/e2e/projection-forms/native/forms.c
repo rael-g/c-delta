@@ -537,7 +537,15 @@ fm_cmd *fm_cmd_new(int32_t id)
     return cmd;
 }
 
-void fm_cmd_free(fm_cmd *cmd) { free(cmd); }
+static int32_t cmd_ended;
+
+void fm_cmd_free(fm_cmd *cmd)
+{
+    cmd_ended++;
+    free(cmd);
+}
+
+int32_t fm_cmd_ended(void) { return cmd_ended; }
 
 int32_t fm_cmd_id(const fm_cmd *cmd) { return cmd->id; }
 
@@ -865,6 +873,25 @@ int32_t fm_tabs_each(fm_cb_tabs fn, void *user)
     return fn(user, NULL, 2) == 0 ? seen : -1;
 }
 
+int32_t fm_cmd_take(fm_cb_make fn, void *user)
+{
+    fm_cmd untouched = {0};
+    fm_cmd *cmd = &untouched;
+    if (fn(user, &cmd) != FM_OK) {
+        return cmd == NULL ? -1 : -2;
+    }
+
+    int32_t id = fm_cmd_id(cmd);
+    fm_cmd_free(cmd);
+    return id;
+}
+
+static int32_t feeder_take(fm_feeder *self, fm_cb_make fn, void *user)
+{
+    (void)self;
+    return fm_cmd_take(fn, user);
+}
+
 static int32_t feeder_tabs(fm_feeder *self, fm_cb_tabs fn, void *user)
 {
     (void)self;
@@ -873,7 +900,7 @@ static int32_t feeder_tabs(fm_feeder *self, fm_cb_tabs fn, void *user)
 
 fm_feeder *fm_feeder_new(void)
 {
-    static fm_feeder feeder = {feeder_tabs};
+    static fm_feeder feeder = {feeder_tabs, feeder_take};
     return &feeder;
 }
 
