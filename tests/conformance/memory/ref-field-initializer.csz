@@ -1,0 +1,37 @@
+struct Module
+{
+    public int Count;
+}
+
+ref struct Writer(ref Module module, in int step)
+{
+    private ref Module _module = ref module;
+    private ref readonly int _step = ref step;
+
+    public void Add() => _module.Count += _step;
+}
+
+ref struct Counter
+{
+    private ref Module _module;
+
+    public Counter(ref Module module) => _module = ref module;
+
+    public void Add() => _module.Count++;
+}
+
+static class Program
+{
+    static int Main()
+    {
+        var module = new Module();
+        int step = 20;
+        var writer = new Writer(ref module, in step);
+        writer.Add();
+        step = 21;
+        writer.Add();
+        var counter = new Counter(ref module);
+        counter.Add();
+        return module.Count;
+    }
+}

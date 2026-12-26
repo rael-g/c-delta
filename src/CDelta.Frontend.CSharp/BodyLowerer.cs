@@ -202,7 +202,9 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
                     }
 
                     SourceSpan span = SpanOf(initializer);
-                    OperandId value = LowerValue(initializer.Value);
+                    OperandId value = field.RefKind == RefKind.None
+                        ? LowerValue(initializer.Value)
+                        : ReferenceTo(initializer.Value, field.RefKind != RefKind.Ref, span);
                     int index = frontend.Types.FieldIndex(owner, field);
                     _f.Assign(_f.Project(target, ProjectionKind.Field, index), _f.Use(value), span);
                 }
