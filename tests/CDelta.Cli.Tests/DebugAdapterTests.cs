@@ -22,6 +22,11 @@ public sealed class DebugAdapterTests
         public Stream Read { get; }
     }
 
+    private sealed class ClosedAtFlushStream : MemoryStream
+    {
+        public override void Flush() => throw new ObjectDisposedException(nameof(ClosedAtFlushStream));
+    }
+
     private sealed class FakeProcess : IAdapterProcess
     {
         private readonly Pipe _toAdapter = new();
@@ -515,6 +520,26 @@ public sealed class DebugAdapterTests
         Assert.False(harness.ServedOnThreadPool);
         Assert.False(await Harness.OnOwnThread(() => Thread.CurrentThread.IsThreadPoolThread));
         Assert.Equal(0, harness.Finish());
+    }
+
+    [Fact]
+    public void AMessageWrittenAfterTheAdaptersInputWasClosedIsDropped()
+    {
+        var pipe = new Pipe();
+        var channel = new DapChannel(Stream.Null, pipe.Write);
+        pipe.Write.Dispose();
+
+        channel.Write(new JsonObject { ["seq"] = 1 });
+    }
+
+    [Fact]
+    public void AMessageReadBeforeItsFlushAndThenClosedIsNotAFailure()
+    {
+        var stream = new ClosedAtFlushStream();
+
+        new DapChannel(Stream.Null, stream).Write(new JsonObject { ["seq"] = 1 });
+
+        Assert.Equal(1, new DapChannel(new MemoryStream(stream.ToArray()), Stream.Null).Read()!["seq"]!.GetValue<int>());
     }
 
     [Fact]
