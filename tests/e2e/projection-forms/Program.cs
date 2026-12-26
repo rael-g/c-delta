@@ -48,6 +48,8 @@ sealed class MyMinter : MinterBase
             throw new InvalidOperationException("thrown");
         }
     }
+
+    public override Cmd Take(int id) => Api.CmdNew(id);
 }
 
 sealed class MyHook : HookBase
@@ -321,6 +323,11 @@ static unsafe class Program
             failed = Minted();
         }
 
+        if (failed == 0)
+        {
+            failed = Unasked();
+        }
+
         return failed == 0 ? Success : failed;
     }
 
@@ -527,6 +534,13 @@ static unsafe class Program
         {
             return Api.CmdEnded() == ended + 5 ? 0 : 143;
         }
+    }
+
+    static int Unasked()
+    {
+        using var minter = new MyMinter();
+        int ended = Api.CmdEnded();
+        return Api.MinterUnasked(minter, 3) == 3 && Api.CmdEnded() == ended + 3 ? 0 : 144;
     }
 
     static int Kept()

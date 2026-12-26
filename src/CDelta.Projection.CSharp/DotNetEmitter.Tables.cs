@@ -480,6 +480,7 @@ internal sealed partial class DotNetEmitter
 
                     arguments.Add("out " + local);
                     after.AddRange(Stored(item, name, OutToRaw(item, local)));
+                    after.AddRange(EndedWhenUnasked(item, local));
                     break;
                 case ParamRole.InOut:
                     arguments.Add(IsProjectedStruct(PointeeOf(item.Type)) ? "ref Unsafe.AsRef<" + Mapped(PointeeOf(item.Type)) + ">(" + name + ")" : "ref *" + ToMapped(item.Type, name));
@@ -553,6 +554,7 @@ internal sealed partial class DotNetEmitter
             if (foldedStore.Length > 0)
             {
                 body.AddRange(Guarded(shape.Params[folded], Identifier(shape.Params[folded].Name), foldedStore));
+                body.AddRange(EndedWhenUnasked(shape.Params[folded], ResultLocal));
             }
 
             bool several = shape.Successes.Count > 1 || shape.StatusNonNegative;

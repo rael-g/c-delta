@@ -252,8 +252,10 @@ typedef fm_status (*fm_cb_offer)(void *user, fm_cmd **out_cmd);
 int32_t fm_cmd_offer(fm_cb_offer fn, void *user);
 typedef struct fm_minter {
     fm_status (*mint)(struct fm_minter *self, int32_t id, fm_cmd **first, fm_cmd **second);
+    fm_status (*take)(struct fm_minter *self, int32_t id, fm_cmd **out);
 } fm_minter;
 int32_t fm_minter_drive(fm_minter *minter, int32_t id);
+int32_t fm_minter_unasked(fm_minter *minter, int32_t id);
 
 typedef int32_t (*fm_cb_tabs)(void *user, fm_tab *const *tabs, int32_t count);
 int32_t fm_tabs_each(fm_cb_tabs fn, void *user);

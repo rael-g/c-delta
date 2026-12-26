@@ -906,6 +906,18 @@ int32_t fm_minter_drive(fm_minter *minter, int32_t id)
     return sum;
 }
 
+int32_t fm_minter_unasked(fm_minter *minter, int32_t id)
+{
+    fm_cmd *first = NULL;
+    if (minter->mint(minter, id, &first, NULL) != FM_OK || minter->take(minter, id, NULL) != FM_OK) {
+        return -1;
+    }
+
+    int32_t given = fm_cmd_id(first);
+    fm_cmd_free(first);
+    return given;
+}
+
 static int32_t feeder_take(fm_feeder *self, fm_cb_make fn, void *user)
 {
     (void)self;

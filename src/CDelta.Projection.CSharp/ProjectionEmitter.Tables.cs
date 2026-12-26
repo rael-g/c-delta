@@ -590,6 +590,7 @@ internal partial class ProjectionEmitter
                     before.Add(OutType(item) + " " + local + " = default;");
                     arguments.Add("out " + local);
                     after.AddRange(Stored(item, name, OutToRaw(item, local)));
+                    after.AddRange(EndedWhenUnasked(item, local));
                     break;
                 case ParamRole.TextInOut:
                     arguments.Add("ref *(CString*)" + name);
@@ -677,6 +678,7 @@ internal partial class ProjectionEmitter
             if (foldedStore.Length > 0)
             {
                 body.AddRange(Guarded(shape.Params[folded], Identifier(shape.Params[folded].Name), foldedStore));
+                body.AddRange(EndedWhenUnasked(shape.Params[folded], ResultLocal + ".Value"));
             }
 
             Int128 success = shape.Successes.Count > 0 ? shape.Successes[0] : 0;
@@ -706,6 +708,9 @@ internal partial class ProjectionEmitter
 
     protected static IEnumerable<string> Guarded(ParamShape item, string pointer, string store) =>
         item.Optional ? WrittenWhenPresent(pointer, store) : [store];
+
+    protected static IEnumerable<string> EndedWhenUnasked(ParamShape item, string value) =>
+        item.OwnedOut && item.Optional ? ["else", "{", Indent + value + ".Dispose();", "}"] : [];
 
     protected static IEnumerable<string> Stored(ParamShape item, string pointer, string value) =>
         Guarded(item, pointer, "*" + pointer + " = " + value + ";");

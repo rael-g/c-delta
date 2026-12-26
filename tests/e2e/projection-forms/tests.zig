@@ -87,6 +87,10 @@ const MyMinter = extern struct {
         if (id < 0) return forms.StatusError.Bad;
         second.* = forms.cmdNew(id + 1);
     }
+
+    pub fn take(_: *MyMinter, id: i32) forms.StatusError!forms.Cmd {
+        return forms.cmdNew(id);
+    }
 };
 
 fn onMaybe(state: *State, value: *i32) void {
@@ -858,5 +862,14 @@ test "a slot that fails ends the owners it assigned" {
     try expectEqual(34, forms.minterDrive(minter, 3));
     try expectEqual(ended + 2, forms.cmdEnded());
     try expectEqual(-1, forms.minterDrive(minter, -3));
+    try expectEqual(ended + 3, forms.cmdEnded());
+}
+
+test "a slot ends the owners it assigned to outputs C did not ask for" {
+    var mine: MyMinter = undefined;
+    mine.table = forms.Minter.implement(MyMinter).*;
+    const minter = forms.Minter{ .ptr = @ptrCast(&mine), .vtable = &mine.table };
+    const ended = forms.cmdEnded();
+    try expectEqual(3, forms.minterUnasked(minter, 3));
     try expectEqual(ended + 3, forms.cmdEnded());
 }

@@ -286,6 +286,8 @@ struct MyMinter : IMinter
         second = Api.CmdNew(id + 1);
         return default;
     }
+
+    public Result<Cmd, StatusError> Take(int id) => Api.CmdNew(id);
 }
 
 unsafe struct MyBinder : IBinder
@@ -562,6 +564,13 @@ static unsafe class Program
         return Api.MinterDrive(Interface<IMinter>.Of(ref minter), -3) == -1 && Api.CmdEnded() == ended + 3 ? 0 : 129;
     }
 
+    static int Unasked()
+    {
+        MyMinter minter = default;
+        int ended = Api.CmdEnded();
+        return Api.MinterUnasked(Interface<IMinter>.Of(ref minter), 3) == 3 && Api.CmdEnded() == ended + 3 ? 0 : 130;
+    }
+
     static int Lent()
     {
         int failed = Links();
@@ -593,6 +602,11 @@ static unsafe class Program
         if (failed == 0)
         {
             failed = Minted();
+        }
+
+        if (failed == 0)
+        {
+            failed = Unasked();
         }
 
         if (failed == 0)
