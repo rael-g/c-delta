@@ -13,7 +13,7 @@ cd "$root"
 
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
-export WORK="$work" STAGES="$stages"
+export WORK="$work" STAGES="$stages" DUMPS="$dumps"
 dumps_per_shell=64
 
 roundtrips() {
@@ -29,17 +29,48 @@ roundtrips() {
     rm -f "$out"
 }
 
-export -f roundtrips
+binaries() {
+    local dump expected out
+    out="$(mktemp "$WORK/out.XXXXXX")"
+    for dump in "$@"; do
+        if [[ "$dump" == "$DUMPS"/* ]]; then
+            expected="${dump%.ir}.cdir"
+        else
+            expected="$DUMPS/${dump%.ir}.cdir"
+        fi
 
-{
+        if "$STAGES" write-ir "$dump" "$out" && cmp -s "$expected" "$out" &&
+            "$STAGES" read-ir "$expected" > "$out" && cmp -s "$dump" "$out"; then
+            echo same >> "$WORK/binary-results"
+        else
+            echo "differs in binary: $dump" >> "$WORK/binary-results"
+        fi
+    done
+    rm -f "$out"
+}
+
+export -f roundtrips binaries
+
+texts() {
     printf '%s\0' tests/*/Golden/*/*.ir
     find "$dumps" -name '*.ir' -print0
-} | xargs -0 -P "$(nproc)" -n "$dumps_per_shell" bash -c 'roundtrips "$@"' _
+}
 
-compared="$(grep -c '^same$' "$work/results" || true)"
-differing="$(grep -v '^same$' "$work/results" || true)"
-echo "ir round trip: $compared identical"
-if [[ -n "$differing" || "$compared" -eq 0 ]]; then
-    printf '%s\n' "$differing"
-    exit 1
-fi
+texts | xargs -0 -P "$(nproc)" -n "$dumps_per_shell" bash -c 'roundtrips "$@"' _
+texts | xargs -0 -P "$(nproc)" -n "$dumps_per_shell" bash -c 'binaries "$@"' _
+
+status=0
+report() {
+    local results="$1" label="$2" compared differing
+    compared="$(grep -c '^same$' "$results" || true)"
+    differing="$(grep -v '^same$' "$results" || true)"
+    echo "$label: $compared identical"
+    if [[ -n "$differing" || "$compared" -eq 0 ]]; then
+        printf '%s\n' "$differing"
+        status=1
+    fi
+}
+
+report "$work/results" "ir round trip"
+report "$work/binary-results" "ir binary"
+exit "$status"

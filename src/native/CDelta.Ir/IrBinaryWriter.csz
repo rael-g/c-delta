@@ -1,0 +1,617 @@
+using Std;
+using System.Collections.Generic;
+
+namespace CDelta.Ir;
+
+public static class IrBinaryWriter
+{
+    private const int Int32Size = 4;
+    private const int Int128Size = 16;
+    private const int ByteBits = 8;
+
+    public static ReadOnlySpan<byte> Write(IAllocator allocator, ref Module module)
+    {
+        var output = new List<byte>(allocator);
+        output.AddRange(IrBinaryFormat.Magic());
+        Int(ref output, unchecked((int)IrBinaryFormat.Version));
+        WriteModule(ref output, ref module);
+        return output.AsSpan();
+    }
+
+    public static ReadOnlySpan<byte> Write(IAllocator allocator, ref Body body)
+    {
+        var output = new List<byte>(allocator);
+        WriteBody(ref output, ref body);
+        return output.AsSpan();
+    }
+
+    private static void Int(ref List<byte> output, int value)
+    {
+        uint bits = unchecked((uint)value);
+        for (int i = 0; i < Int32Size; i++)
+        {
+            output.Add(unchecked((byte)(bits >> (i * ByteBits))));
+        }
+    }
+
+    private static void Wide(ref List<byte> output, Int128 value)
+    {
+        UInt128 bits = unchecked((UInt128)value);
+        for (int i = 0; i < Int128Size; i++)
+        {
+            output.Add(unchecked((byte)(bits >> (i * ByteBits))));
+        }
+    }
+
+    private static void Bool(ref List<byte> output, bool value) =>
+        output.Add(value ? (byte)1 : (byte)0);
+
+    private static void Text(ref List<byte> output, string value)
+    {
+        Int(ref output, value.Bytes.Length);
+        output.AddRange(value.Bytes);
+    }
+
+    private static void Texts(ref List<byte> output, ReadOnlySpan<string> values)
+    {
+        Int(ref output, values.Length);
+        foreach (string value in values)
+        {
+            Text(ref output, value);
+        }
+    }
+
+    private static void Range(ref List<byte> output, IdRange range)
+    {
+        Int(ref output, range.Start);
+        Int(ref output, range.Count);
+    }
+
+    private static void Span(ref List<byte> output, SourceSpan span)
+    {
+        Int(ref output, span.File.Index);
+        Int(ref output, span.Line);
+        Int(ref output, span.Column);
+    }
+
+    private static void Origin(ref List<byte> output, Origin origin)
+    {
+        Int(ref output, (int)origin.Kind);
+        Int(ref output, origin.Language.Index);
+        Int(ref output, origin.ImportId);
+        Int(ref output, origin.Library.Index);
+        Int(ref output, origin.CName.Index);
+    }
+
+    private static void Optional(ref List<byte> output, StringId? id)
+    {
+        Bool(ref output, id is not null);
+        if (id is { } value)
+        {
+            Int(ref output, value.Index);
+        }
+    }
+
+    private static void Optional(ref List<byte> output, TypeId? id)
+    {
+        Bool(ref output, id is not null);
+        if (id is { } value)
+        {
+            Int(ref output, value.Index);
+        }
+    }
+
+    private static void Optional(ref List<byte> output, FunctionId? id)
+    {
+        Bool(ref output, id is not null);
+        if (id is { } value)
+        {
+            Int(ref output, value.Index);
+        }
+    }
+
+    private static void WriteModule(ref List<byte> output, ref Module module)
+    {
+        Text(ref output, module.Name);
+        Int(ref output, (int)module.Stage);
+        WriteTarget(ref output, module.Target);
+        Texts(ref output, module.Packages.AsSpan());
+        Int(ref output, module.Sources.Count());
+        foreach (SourceFile source in module.Sources.AsSpan())
+        {
+            Text(ref output, source.FullPath);
+            Text(ref output, source.DisplayPath);
+        }
+
+        Texts(ref output, module.Strings.AsSpan());
+        WriteInterned(ref output, ref module);
+        WriteErrorNames(ref output, ref module);
+        WriteSideTables(ref output, ref module);
+        WriteDeclarations(ref output, ref module);
+    }
+
+    private static void WriteErrorNames(ref List<byte> output, ref Module module)
+    {
+        var names = new List<Keyed>(module.Allocator);
+        foreach (var entry in module.ErrorNames)
+        {
+            names.Add(new Keyed { Key = entry.Key, Index = entry.Value });
+        }
+
+        names.AsSpan().Sort(default(OrdinalOrder));
+        Int(ref output, names.Count());
+        foreach (Keyed name in names.AsSpan())
+        {
+            Text(ref output, name.Key);
+            Int(ref output, name.Index);
+        }
+    }
+
+    private static void WriteTarget(ref List<byte> output, Target? optional)
+    {
+        Bool(ref output, optional is not null);
+        if (optional is not { } target)
+        {
+            return;
+        }
+
+        Text(ref output, target.Triple);
+        Int(ref output, target.PointerSize);
+        Int(ref output, target.CLongSize);
+        Int(ref output, (int)target.WCharType);
+        Bool(ref output, target.CharIsSigned);
+        Bool(ref output, target.NativeInt128);
+        Bool(ref output, target.NativeF16);
+        Int(ref output, (int)target.BitFields);
+    }
+
+    private static void WriteInterned(ref List<byte> output, ref Module module)
+    {
+        Int(ref output, module.Types.Count());
+        foreach (TypeNode node in module.Types.AsSpan())
+        {
+            Int(ref output, (int)node.Kind);
+            Int(ref output, (int)node.Flags);
+            Int(ref output, node.A);
+            Int(ref output, node.B);
+        }
+
+        Int(ref output, module.Sigs.Count());
+        foreach (SigNode node in module.Sigs.AsSpan())
+        {
+            Int(ref output, (int)node.Conv);
+            Int(ref output, node.Params.Index);
+            Int(ref output, node.Return.Index);
+            Int(ref output, (int)node.ReturnMode);
+            Bool(ref output, node.Variadic);
+        }
+
+        Int(ref output, module.TypeLists.Count());
+        foreach (ReadOnlySpan<int> list in module.TypeLists.AsSpan())
+        {
+            Int(ref output, list.Length);
+            foreach (int item in list)
+            {
+                Int(ref output, item);
+            }
+        }
+
+        Int(ref output, module.Constants.Count());
+        foreach (ConstNode node in module.Constants.AsSpan())
+        {
+            Int(ref output, (int)node.Kind);
+            Int(ref output, node.Type.Index);
+            Wide(ref output, node.Value);
+            Int(ref output, node.Bytes.Index);
+            Int(ref output, node.Items.Index);
+            Int(ref output, node.Offset);
+        }
+
+        Int(ref output, module.Bytes.Count());
+        foreach (ReadOnlySpan<byte> data in module.Bytes.AsSpan())
+        {
+            Int(ref output, data.Length);
+            output.AddRange(data);
+        }
+    }
+
+    private static void WriteSideTables(ref List<byte> output, ref Module module)
+    {
+        Int(ref output, module.Attributes.Count());
+        foreach (AttributeNode attribute in module.Attributes.AsSpan())
+        {
+            Int(ref output, attribute.Name.Index);
+            Int(ref output, attribute.Type.Index);
+            Range(ref output, attribute.Args);
+        }
+
+        Int(ref output, module.AttributeArgs.Count());
+        foreach (AttributeArg argument in module.AttributeArgs.AsSpan())
+        {
+            Int(ref output, argument.Name.Index);
+            Int(ref output, argument.Value.Index);
+        }
+
+        Int(ref output, module.Params.Count());
+        foreach (ParamDecl parameter in module.Params.AsSpan())
+        {
+            Int(ref output, parameter.Name.Index);
+            Int(ref output, parameter.Type.Index);
+            Int(ref output, (int)parameter.Mode);
+            Bool(ref output, parameter.NoAlias);
+            Bool(ref output, parameter.Comptime);
+            Range(ref output, parameter.Attributes);
+        }
+
+        Int(ref output, module.TypeParams.Count());
+        foreach (StringId name in module.TypeParams.AsSpan())
+        {
+            Int(ref output, name.Index);
+        }
+
+        Int(ref output, module.Fields.Count());
+        foreach (FieldDecl field in module.Fields.AsSpan())
+        {
+            Int(ref output, field.Name.Index);
+            Int(ref output, field.Type.Index);
+            Range(ref output, field.Attributes);
+            Int(ref output, field.BitWidth);
+            Int(ref output, field.Offset);
+            Int(ref output, field.BitOffset);
+            Int(ref output, field.Align);
+            Bool(ref output, field.Span is not null);
+            if (field.Span is { } span)
+            {
+                Span(ref output, span);
+            }
+        }
+
+        Int(ref output, module.EnumMembers.Count());
+        foreach (EnumMember member in module.EnumMembers.AsSpan())
+        {
+            Int(ref output, member.Name.Index);
+            Wide(ref output, member.Value);
+            Range(ref output, member.Attributes);
+        }
+    }
+
+    private static void WriteDeclarations(ref List<byte> output, ref Module module)
+    {
+        WriteEnums(ref output, ref module);
+        WriteOpaques(ref output, ref module);
+        WriteUnions(ref output, ref module);
+        WriteCImports(ref output, ref module);
+        WriteInterfaces(ref output, ref module);
+        WriteImpls(ref output, ref module);
+        WriteStructs(ref output, ref module);
+        WriteGlobals(ref output, ref module);
+        WriteFunctions(ref output, ref module);
+        Int(ref output, module.Bodies.Count());
+        foreach (Body? optional in module.Bodies.AsSpan())
+        {
+            Bool(ref output, optional.HasValue);
+            if (optional is { } found)
+            {
+                Body body = found;
+                WriteBody(ref output, ref body);
+            }
+        }
+    }
+
+    private static void WriteEnums(ref List<byte> output, ref Module module)
+    {
+        Int(ref output, module.Enums.Count());
+        foreach (EnumDecl declaration in module.Enums.AsSpan())
+        {
+            Int(ref output, declaration.Key.Index);
+            Int(ref output, declaration.Name.Index);
+            Span(ref output, declaration.Span);
+            Origin(ref output, declaration.Origin);
+            Range(ref output, declaration.Attributes);
+            Int(ref output, declaration.Underlying.Index);
+            Bool(ref output, declaration.Exhaustive);
+            Range(ref output, declaration.Members);
+            Int(ref output, declaration.ExportName.Index);
+            Optional(ref output, declaration.Namespace);
+            Bool(ref output, declaration.Partial);
+            Optional(ref output, declaration.Declaring);
+        }
+    }
+
+    private static void WriteOpaques(ref List<byte> output, ref Module module)
+    {
+        Int(ref output, module.Opaques.Count());
+        foreach (OpaqueDecl declaration in module.Opaques.AsSpan())
+        {
+            Int(ref output, declaration.Key.Index);
+            Int(ref output, declaration.Name.Index);
+            Span(ref output, declaration.Span);
+            Origin(ref output, declaration.Origin);
+            Range(ref output, declaration.Attributes);
+            Optional(ref output, declaration.Namespace);
+            Optional(ref output, declaration.Declaring);
+        }
+    }
+
+    private static void WriteUnions(ref List<byte> output, ref Module module)
+    {
+        Int(ref output, module.Unions.Count());
+        foreach (UnionDecl declaration in module.Unions.AsSpan())
+        {
+            Int(ref output, declaration.Key.Index);
+            Int(ref output, declaration.Name.Index);
+            Span(ref output, declaration.Span);
+            Int(ref output, declaration.Interface.Index);
+            Range(ref output, declaration.Members);
+            Int(ref output, declaration.Tag.Index);
+            Int(ref output, declaration.Size);
+            Int(ref output, declaration.Alignment);
+            Optional(ref output, declaration.Namespace);
+            Optional(ref output, declaration.Declaring);
+        }
+
+        Int(ref output, module.UnionMembers.Count());
+        foreach (TypeId member in module.UnionMembers.AsSpan())
+        {
+            Int(ref output, member.Index);
+        }
+    }
+
+    private static void WriteCImports(ref List<byte> output, ref Module module)
+    {
+        Int(ref output, module.CImports.Count());
+        foreach (CImportDecl import in module.CImports.AsSpan())
+        {
+            Texts(ref output, import.Headers);
+            Texts(ref output, import.Defines);
+            Texts(ref output, import.IncludeDirs);
+        }
+    }
+
+    private static void WriteInterfaces(ref List<byte> output, ref Module module)
+    {
+        Int(ref output, module.Interfaces.Count());
+        foreach (InterfaceDecl declaration in module.Interfaces.AsSpan())
+        {
+            Int(ref output, declaration.Key.Index);
+            Int(ref output, declaration.Name.Index);
+            Span(ref output, declaration.Span);
+            Range(ref output, declaration.TypeParams);
+            Range(ref output, declaration.Methods);
+            Range(ref output, declaration.Bases);
+            Optional(ref output, declaration.Namespace);
+            Bool(ref output, declaration.Partial);
+            Optional(ref output, declaration.Declaring);
+            Bool(ref output, declaration.Thin);
+        }
+
+        Int(ref output, module.InterfaceMethods.Count());
+        foreach (InterfaceMethod method in module.InterfaceMethods.AsSpan())
+        {
+            Int(ref output, method.Name.Index);
+            Bool(ref output, method.IsStatic);
+            Int(ref output, method.Sig.Index);
+            Int(ref output, method.Default.Index);
+        }
+
+        Int(ref output, module.InterfaceBases.Count());
+        foreach (TypeId contract in module.InterfaceBases.AsSpan())
+        {
+            Int(ref output, contract.Index);
+        }
+    }
+
+    private static void WriteImpls(ref List<byte> output, ref Module module)
+    {
+        Int(ref output, module.Impls.Count());
+        foreach (ImplDecl declaration in module.Impls.AsSpan())
+        {
+            Int(ref output, declaration.Key.Index);
+            Int(ref output, declaration.Type.Index);
+            Int(ref output, declaration.Interface.Index);
+            Range(ref output, declaration.Methods);
+        }
+
+        Int(ref output, module.ImplMethods.Count());
+        foreach (ImplMethod method in module.ImplMethods.AsSpan())
+        {
+            Int(ref output, method.Name.Index);
+            Int(ref output, method.Function.Index);
+            Int(ref output, method.TypeArgs.Index);
+        }
+
+        Int(ref output, module.ConstrainedRefs.Count());
+        foreach (ConstrainedRef reference in module.ConstrainedRefs.AsSpan())
+        {
+            Int(ref output, reference.Param.Index);
+            Int(ref output, reference.Interface.Index);
+            Int(ref output, reference.Method.Index);
+        }
+    }
+
+    private static void WriteStructs(ref List<byte> output, ref Module module)
+    {
+        Int(ref output, module.Structs.Count());
+        foreach (StructDecl declaration in module.Structs.AsSpan())
+        {
+            Int(ref output, declaration.Key.Index);
+            Int(ref output, declaration.Name.Index);
+            Span(ref output, declaration.Span);
+            Origin(ref output, declaration.Origin);
+            Range(ref output, declaration.Attributes);
+            Range(ref output, declaration.Fields);
+            Int(ref output, (int)declaration.Layout);
+            Int(ref output, declaration.Pack);
+            Int(ref output, declaration.MinSize);
+            Int(ref output, declaration.Size);
+            Int(ref output, declaration.Alignment);
+            Range(ref output, declaration.TypeParams);
+            Int(ref output, declaration.MinAlign);
+            Int(ref output, declaration.ExportName.Index);
+            Optional(ref output, declaration.Namespace);
+            Bool(ref output, declaration.Partial);
+            Optional(ref output, declaration.Declaring);
+        }
+    }
+
+    private static void WriteGlobals(ref List<byte> output, ref Module module)
+    {
+        Int(ref output, module.Globals.Count());
+        foreach (GlobalDecl declaration in module.Globals.AsSpan())
+        {
+            Int(ref output, declaration.Key.Index);
+            Int(ref output, declaration.Name.Index);
+            Span(ref output, declaration.Span);
+            Origin(ref output, declaration.Origin);
+            Range(ref output, declaration.Attributes);
+            Int(ref output, declaration.Type.Index);
+            Bool(ref output, declaration.Mutable);
+            Bool(ref output, declaration.ThreadLocal);
+            Int(ref output, declaration.Initializer.Index);
+            Int(ref output, (int)declaration.Linkage);
+            Int(ref output, declaration.ExportName.Index);
+            Int(ref output, declaration.Section.Index);
+            Int(ref output, declaration.Alignment);
+            Bool(ref output, declaration.ExportWeak);
+            Optional(ref output, declaration.ComptimeInitializer);
+            Range(ref output, declaration.TypeParams);
+        }
+    }
+
+    private static void WriteFunctions(ref List<byte> output, ref Module module)
+    {
+        Int(ref output, module.Functions.Count());
+        foreach (FunctionDecl declaration in module.Functions.AsSpan())
+        {
+            Int(ref output, declaration.Key.Index);
+            Int(ref output, declaration.Name.Index);
+            Span(ref output, declaration.Span);
+            Origin(ref output, declaration.Origin);
+            Range(ref output, declaration.Attributes);
+            Range(ref output, declaration.Params);
+            Bool(ref output, declaration.Variadic);
+            Int(ref output, declaration.Return.Index);
+            Int(ref output, (int)declaration.ReturnMode);
+            Int(ref output, (int)declaration.Conv);
+            Int(ref output, (int)declaration.Linkage);
+            Int(ref output, declaration.ExportName.Index);
+            Bool(ref output, declaration.ExportWeak);
+            Int(ref output, declaration.Section.Index);
+            Int(ref output, (int)declaration.Inline);
+            Int(ref output, (int)declaration.Safety);
+            Range(ref output, declaration.TypeParams);
+            Bool(ref output, declaration.MacroTemplate);
+        }
+    }
+
+    private static void WriteBody(ref List<byte> output, ref Body body)
+    {
+        Int(ref output, body.Locals.Count());
+        foreach (LocalDecl local in body.Locals.AsSpan())
+        {
+            Int(ref output, local.Name.Index);
+            Int(ref output, local.Type.Index);
+            Int(ref output, (int)local.Kind);
+            Span(ref output, local.Span);
+        }
+
+        Int(ref output, body.Blocks.Count());
+        foreach (Block block in body.Blocks.AsSpan())
+        {
+            WriteBlock(ref output, block);
+        }
+
+        Int(ref output, body.Statements.Count());
+        foreach (Statement statement in body.Statements.AsSpan())
+        {
+            Int(ref output, (int)statement.Kind);
+            Int(ref output, statement.Place.Index);
+            Int(ref output, statement.Rvalue.Index);
+            Int(ref output, statement.Operand.Index);
+            Int(ref output, statement.Aux);
+            Int(ref output, statement.Message.Index);
+            Span(ref output, statement.Span);
+        }
+
+        Int(ref output, body.Places.Count());
+        foreach (Place place in body.Places.AsSpan())
+        {
+            Int(ref output, (int)place.Base);
+            Int(ref output, place.Id);
+            Range(ref output, place.Projections);
+            Int(ref output, place.Args);
+        }
+
+        Int(ref output, body.Projections.Count());
+        foreach (Projection projection in body.Projections.AsSpan())
+        {
+            Int(ref output, (int)projection.Kind);
+            Int(ref output, projection.Value);
+        }
+
+        WriteValues(ref output, ref body);
+    }
+
+    private static void WriteBlock(ref List<byte> output, Block block)
+    {
+        Int(ref output, block.Statements.Count());
+        foreach (StatementId statement in block.Statements.AsSpan())
+        {
+            Int(ref output, statement.Index);
+        }
+
+        Bool(ref output, block.Terminator is not null);
+        if (block.Terminator is not { } terminator)
+        {
+            return;
+        }
+
+        Int(ref output, (int)terminator.Kind);
+        Int(ref output, terminator.Operand.Index);
+        Int(ref output, terminator.Then.Index);
+        Int(ref output, terminator.Else.Index);
+        Range(ref output, terminator.Cases);
+        Int(ref output, (int)terminator.Mode);
+        Span(ref output, terminator.Span);
+    }
+
+    private static void WriteValues(ref List<byte> output, ref Body body)
+    {
+        Int(ref output, body.Operands.Count());
+        foreach (Operand operand in body.Operands.AsSpan())
+        {
+            Int(ref output, (int)operand.Kind);
+            Int(ref output, operand.A);
+            Int(ref output, operand.B);
+        }
+
+        Int(ref output, body.Rvalues.Count());
+        foreach (Rvalue rvalue in body.Rvalues.AsSpan())
+        {
+            Int(ref output, (int)rvalue.Kind);
+            Int(ref output, rvalue.Op);
+            Int(ref output, (int)rvalue.Mode);
+            Int(ref output, rvalue.A.Index);
+            Int(ref output, rvalue.B.Index);
+            Int(ref output, rvalue.Type.Index);
+            Int(ref output, (int)rvalue.Callee);
+            Int(ref output, rvalue.CalleeId);
+            Range(ref output, rvalue.Args);
+            Int(ref output, rvalue.Place.Index);
+            Int(ref output, rvalue.Aux);
+        }
+
+        Int(ref output, body.Args.Count());
+        foreach (OperandId argument in body.Args.AsSpan())
+        {
+            Int(ref output, argument.Index);
+        }
+
+        Int(ref output, body.SwitchCases.Count());
+        foreach (SwitchCase switchCase in body.SwitchCases.AsSpan())
+        {
+            Int(ref output, switchCase.Value.Index);
+            Int(ref output, switchCase.Target.Index);
+        }
+    }
+}
