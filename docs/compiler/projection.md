@@ -27,12 +27,12 @@ column says "as CΔ" is the CΔ form with the names and types of that language.
 | shim | the declarations a projection for another language reaches only through a C function: `static inline` functions, `static const` arrays (D299) and object-like macros that evaluate to a constant address ([Shim](#shim)) |
 
 A declaration is refused, and its raw import stays, when its projected signature would expose a raw
-pointer other than the `Handle` of an owner or a handle, when it uses a form this document does not define yet
-(`ann.kept`, `ann.context` with a scope other than `call`, a variadic function), or
+pointer other than the `Handle` of an owner or a handle, when it uses a form this document does not define or
+refuses (a variadic function, or a form a row of this document refuses), or
 when the options `skip` it or a type its projection names. A refusal is not a diagnostic: it is a
 line of the surface, so a package sees it as a diff. Its reason is one of `variadic`, `skip`,
 `raw pointer`, `duplicate`, `layout`, `foreign` ([Other languages](#other-languages)), or the name
-of the annotation whose form is not defined, such as `ann.kept`. The C# and Zig projections refuse
+of the annotation whose form is not defined or refused, such as `ann.text`. The C# and Zig projections refuse
 what the CΔ projection refuses, and the language column of a form may refuse more; their refusals
 are lines of their [refusal files](#files). Only the declarations the import's `Only` prefixes keep
 are projected, as for the stubs. Annotations that contradict each other are `CD6017` where they are
