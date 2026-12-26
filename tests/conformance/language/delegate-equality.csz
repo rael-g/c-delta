@@ -1,0 +1,14 @@
+static class Program
+{
+    static int Twice(int value) => value * 2;
+
+    static int Main()
+    {
+        Func<int, int> first = Twice;
+        Func<int, int> second = Twice;
+        bool same = first == second;
+        bool different = first != second;
+        bool group = first == Twice;
+        return same || different || group ? 1 : 0;
+    }
+}

@@ -16,9 +16,9 @@ internal static class CdRules
     public static ImmutableArray<string> Errors(Project project)
     {
         var compilation = (CSharpCompilation)project.GetCompilationAsync().GetAwaiter().GetResult()!;
-        compilation = compilation.WithOptions(compilation.Options.WithSyntaxTreeOptionsProvider(null));
+        compilation = compilation.WithOptions(compilation.Options.WithSyntaxTreeOptionsProvider(new EditorConfigOptions().Severities));
         ImmutableArray<Diagnostic> all = compilation
-            .WithAnalyzers(SubsetAnalyzers.Create(), new AnalyzerOptions([]))
+            .WithAnalyzers(SubsetAnalyzers.Create(), EditorConfigOptions.AnalyzerOptionsOf(compilation))
             .GetAllDiagnosticsAsync()
             .GetAwaiter()
             .GetResult();

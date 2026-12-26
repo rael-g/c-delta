@@ -1,0 +1,83 @@
+enum Level
+{
+    Low,
+    High,
+}
+
+struct Total
+{
+    public int Value;
+    public static Total operator +(Total left, int right) => new Total { Value = left.Value + right };
+}
+
+static class Program
+{
+    static int Count;
+
+    static int Next()
+    {
+        Count++;
+        return Count - 1;
+    }
+
+    static int Main()
+    {
+        short? s = 1;
+        s += 2;
+        s++;
+        long? w = 1;
+        w += 2;
+        byte? b = 200;
+        unchecked
+        {
+            b += 100;
+        }
+
+        uint? u = 8;
+        u >>>= 1;
+        u <<= 3;
+        u--;
+        double? d = 1.5;
+        d *= 2;
+        d++;
+        Level? level = Level.Low;
+        level++;
+        Total? total = new Total { Value = 1 };
+        total += 4;
+        if (s != 4 || w != 3 || b != 44 || u != 31 || d != 4.0 || level != Level.High || total is not { Value: 5 })
+        {
+            return 1;
+        }
+
+        int? none = null;
+        int? some = 5;
+        int? before = some++;
+        int? after = ++some;
+        none += 1;
+        none++;
+        some += none;
+        if (before != 5 || after != 7 || none != null || some != null)
+        {
+            return 2;
+        }
+
+        Span<int?> items = [10, null];
+        items[Next()] += 5;
+        items[Next()]++;
+        if (items[0] != 15 || items[1] != null || Count != 2)
+        {
+            return 3;
+        }
+
+        bool? flag = null;
+        flag |= true;
+        bool? other = null;
+        other &= false;
+        bool? unknown = true;
+        unknown &= null;
+        bool? flipped = true;
+        flipped ^= true;
+        bool? left = false;
+        return flag == true && other == false && unknown == null && flipped == false && (left | null) == null && (left & null) == false ? 42 : 4;
+    }
+}

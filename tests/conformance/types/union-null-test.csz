@@ -1,0 +1,40 @@
+[Union] interface IShape
+{
+    int Sides();
+}
+
+struct Square : IShape
+{
+    public readonly int Sides() => 4;
+}
+
+static class Program
+{
+    static int Main()
+    {
+        IShape shape = new Square();
+        IShape other = new Square();
+        bool a = shape is null;
+        bool b = shape is not null;
+        bool c = shape == null;
+        bool d = null != shape;
+        bool e = shape is { };
+        int f = shape switch
+        {
+            null => 1,
+            Square square => square.Sides(),
+        };
+        switch (shape)
+        {
+            case null:
+                break;
+            default:
+                break;
+        }
+
+        int g = shape?.Sides() ?? 0;
+        IShape h = shape ?? other;
+        shape ??= other;
+        return a || b || c || d || e ? f + g + h.Sides() : 0;
+    }
+}

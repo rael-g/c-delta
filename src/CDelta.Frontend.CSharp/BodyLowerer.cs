@@ -202,7 +202,9 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
                     }
 
                     SourceSpan span = SpanOf(initializer);
-                    OperandId value = LowerValue(initializer.Value);
+                    OperandId value = field.RefKind == RefKind.None
+                        ? LowerValue(initializer.Value)
+                        : ReferenceTo(initializer.Value, field.RefKind != RefKind.Ref, span);
                     int index = frontend.Types.FieldIndex(owner, field);
                     _f.Assign(_f.Project(target, ProjectionKind.Field, index), _f.Use(value), span);
                 }
@@ -1214,19 +1216,43 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
             return null;
         }
 
-        IOperation? nullable = TypeMapper.IsNullable(binary.LeftOperand.Type) && IsNullLiteral(binary.RightOperand) ? binary.LeftOperand
-            : TypeMapper.IsNullable(binary.RightOperand.Type) && IsNullLiteral(binary.LeftOperand) ? binary.RightOperand
+        IOperation left = Unconverted(binary.LeftOperand);
+        IOperation right = Unconverted(binary.RightOperand);
+        IOperation? tested = IsNullable(left.Type) && IsNullLiteral(binary.RightOperand) ? left
+            : IsNullable(right.Type) && IsNullLiteral(binary.LeftOperand) ? right
             : null;
-        if (nullable is null)
+        if (tested is null)
         {
             return null;
         }
 
         SourceSpan span = SpanOf(binary);
         TypeId boolean = _builder.Primitive(TypeKind.Bool);
-        OperandId present = Emit(boolean, _f.HasPayload(PlaceOf(nullable)), span);
-        return binary.OperatorKind == BinaryOperatorKind.NotEquals ? present : Emit(boolean, _f.Unop(UnOp.Not, ArithMode.Default, present), span);
+        if (TypeMapper.IsNullable(tested.Type))
+        {
+            OperandId present = Emit(boolean, _f.HasPayload(PlaceOf(tested)), span);
+            return binary.OperatorKind == BinaryOperatorKind.NotEquals ? present : Emit(boolean, _f.Unop(UnOp.Not, ArithMode.Default, present), span);
+        }
+
+        OperandId absent = NullTest(LowerValue(tested), span);
+        return binary.OperatorKind == BinaryOperatorKind.Equals ? absent : Emit(boolean, _f.Unop(UnOp.Not, ArithMode.Default, absent), span);
+
+        static bool IsNullable(ITypeSymbol? type) => TypeMapper.IsNullable(type) || IsNullableReference(type);
     }
+
+    private static bool IsNullableReference(ITypeSymbol? type) =>
+        type?.TypeKind is Microsoft.CodeAnalysis.TypeKind.Delegate or Microsoft.CodeAnalysis.TypeKind.FunctionPointer
+        || type?.TypeKind == Microsoft.CodeAnalysis.TypeKind.Interface && !TypeMapper.IsUnion(type);
+
+    private static IOperation Unconverted(IOperation operation) =>
+        operation is IConversionOperation { IsImplicit: true, OperatorMethod: null, Operand: { } inner } && IsNullableReference(inner.Type)
+            ? Unconverted(inner)
+            : operation;
+
+    private bool IsReferenceValue(TypeId type) => _module.Types[type.Index].Kind is TypeKind.Closure or TypeKind.Fn or TypeKind.Dyn;
+
+    private OperandId NullTest(OperandId value, SourceSpan span) =>
+        Emit(_builder.Primitive(TypeKind.Bool), _f.Intrinsic(IrTyper.DynIsNullIntrinsic, [value]), span);
 
     private OperandId LowerBinary(IBinaryOperation binary)
     {
@@ -1373,7 +1399,13 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
             && binary.LeftOperand.Type is INamedTypeSymbol { TypeArguments: [{ SpecialType: SpecialType.System_Boolean }] } lifted
             && TypeMapper.IsNullable(lifted))
         {
-            throw new UnsupportedConstructException("the three valued logic of bool? operators is not supported", location);
+            OperandId logicLeft = LowerValue(binary.LeftOperand);
+            if (!IsPure(binary.RightOperand))
+            {
+                logicLeft = Snapshot(logicLeft, span);
+            }
+
+            return LiftedLogic(logicLeft, LowerValue(binary.RightOperand), op, span);
         }
 
         OperandId first = LowerValue(binary.LeftOperand);
@@ -1952,20 +1984,121 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
         TypeId type = ViewOf(compound.Target, place);
         OperandId current = Reconciled(Snapshot(_f.Copy(place), span), type, span);
         OperandId right = LowerValue(compound.Value);
-        if (UserOperator(compound.OperatorMethod) is { } method)
-        {
-            _f.Assign(place, _f.Use(Reconciled(CallOperator(method, [current, Snapshot(right, span)], ModeOf(compound), span)!.Value, stored, span)), span);
-            return Reconciled(_f.Copy(place), type, span);
-        }
-
-        ArithMode mode = ModeOf(compound);
-        OperandId result = IsEnumArithmetic(op, current, right)
-            ? EnumArithmetic(mode, op, current, right, type, span)
-            : IsPromoted(type)
-                ? Converted(PromotedOperation(unsignedShift, mode, op, Converted(current, _builder.Primitive(TypeKind.I32), mode, span), right, span), type, op is BinOp.Shl or BinOp.Shr ? ArithMode.Wrap : mode, span)
-                : unsignedShift ? UnsignedShiftRight(current, right, span) : Emit(type, _f.Binop(op, mode, current, right), span);
+        OperandId result = !compound.IsLifted
+            ? Combined(compound, op, current, right, type, span)
+            : IsThreeValued(op, type)
+                ? LiftedLogic(current, right, op, span)
+                : Lifted(current, right, (left, other) => Combined(compound, op, left, other, PayloadOf(type), span), span);
         _f.Assign(place, _f.Use(Reconciled(result, stored, span)), span);
         return Reconciled(_f.Copy(place), type, span);
+    }
+
+    private OperandId Combined(ICompoundAssignmentOperation compound, BinOp op, OperandId current, OperandId right, TypeId type, SourceSpan span)
+    {
+        ArithMode mode = ModeOf(compound);
+        if (UserOperator(compound.OperatorMethod) is { } method)
+        {
+            return Reconciled(CallOperator(method, [current, Snapshot(right, span)], mode, span)!.Value, type, span);
+        }
+
+        bool unsignedShift = compound.OperatorKind == BinaryOperatorKind.UnsignedRightShift;
+        if (_module.Types[type.Index].Kind == TypeKind.Ptr)
+        {
+            return Emit(type, _f.Binop(op, ArithMode.Default, current, ToIndexType(right, span)), span);
+        }
+
+        if (IsEnumArithmetic(op, current, right))
+        {
+            return EnumArithmetic(mode, op, current, right, type, span);
+        }
+
+        if (IsPromoted(type))
+        {
+            OperandId promoted = PromotedOperation(unsignedShift, mode, op, Converted(current, _builder.Primitive(TypeKind.I32), mode, span), right, span);
+            return Converted(promoted, type, op is BinOp.Shl or BinOp.Shr ? ArithMode.Wrap : mode, span);
+        }
+
+        return unsignedShift ? UnsignedShiftRight(current, right, span) : Emit(type, _f.Binop(op, mode, current, right), span);
+    }
+
+    private TypeId PayloadOf(TypeId optional) => new(_module.Types[optional.Index].A);
+
+    private bool IsOptional(TypeId type) => _module.Types[type.Index].Kind == TypeKind.Optional;
+
+    private bool IsThreeValued(BinOp op, TypeId optional) =>
+        op is BinOp.And or BinOp.Or && _module.Types[PayloadOf(optional).Index].Kind == TypeKind.Bool;
+
+    private OperandId Lifted(OperandId left, OperandId? right, Func<OperandId, OperandId, OperandId> compute, SourceSpan span)
+    {
+        TypeId boolean = _builder.Primitive(TypeKind.Bool);
+        TypeId optional = OperandType(left);
+        PlaceId first = SpillToPlace(left, span);
+        PlaceId? second = right is { } other && IsOptional(OperandType(other)) ? SpillToPlace(other, span) : null;
+        LocalId result = NewTemp(optional);
+        _f.Assign(_f.LocalPlace(result), _f.Use(Emit(optional, _f.OptionalNone(PayloadOf(optional)), span)), span);
+        BlockId present = _f.NewBlock();
+        BlockId join = _f.NewBlock();
+        _f.Branch(Emit(boolean, _f.HasPayload(first), span), present, join, span);
+        _f.SetBlock(present);
+        if (second is { } checkedPlace)
+        {
+            BlockId both = _f.NewBlock();
+            _f.Branch(Emit(boolean, _f.HasPayload(checkedPlace), span), both, join, span);
+            _f.SetBlock(both);
+        }
+
+        OperandId a = _f.Copy(_f.Project(first, ProjectionKind.Payload, 0));
+        OperandId b = second is { } place ? _f.Copy(_f.Project(place, ProjectionKind.Payload, 0)) : right.GetValueOrDefault();
+        _f.Assign(_f.LocalPlace(result), _f.Use(Emit(optional, _f.OptionalSome(compute(a, b)), span)), span);
+        _f.Goto(join, span);
+        _f.SetBlock(join);
+        return _f.Copy(_f.LocalPlace(result));
+    }
+
+    private OperandId LiftedLogic(OperandId left, OperandId right, BinOp op, SourceSpan span)
+    {
+        TypeId boolean = _builder.Primitive(TypeKind.Bool);
+        TypeId optional = OperandType(left);
+        bool absorbing = op == BinOp.Or;
+        PlaceId first = SpillToPlace(left, span);
+        PlaceId second = SpillToPlace(right, span);
+        LocalId result = NewTemp(optional);
+        _f.Assign(_f.LocalPlace(result), _f.Use(Emit(optional, _f.OptionalNone(boolean), span)), span);
+        BlockId readFirst = _f.NewBlock();
+        BlockId checkSecond = _f.NewBlock();
+        BlockId readSecond = _f.NewBlock();
+        BlockId neither = _f.NewBlock();
+        BlockId both = _f.NewBlock();
+        BlockId absorbed = _f.NewBlock();
+        BlockId join = _f.NewBlock();
+        _f.Branch(Emit(boolean, _f.HasPayload(first), span), readFirst, checkSecond, span);
+        _f.SetBlock(readFirst);
+        BranchOnAbsorbing(first, checkSecond);
+        _f.SetBlock(checkSecond);
+        _f.Branch(Emit(boolean, _f.HasPayload(second), span), readSecond, join, span);
+        _f.SetBlock(readSecond);
+        BranchOnAbsorbing(second, neither);
+        _f.SetBlock(neither);
+        _f.Branch(Emit(boolean, _f.HasPayload(first), span), both, join, span);
+        _f.SetBlock(both);
+        Store(!absorbing);
+        _f.SetBlock(absorbed);
+        Store(absorbing);
+        _f.SetBlock(join);
+        return _f.Copy(_f.LocalPlace(result));
+
+        void BranchOnAbsorbing(PlaceId operand, BlockId otherwise)
+        {
+            OperandId value = _f.Copy(_f.Project(operand, ProjectionKind.Payload, 0));
+            _f.Branch(value, absorbing ? absorbed : otherwise, absorbing ? otherwise : absorbed, span);
+        }
+
+        void Store(bool value)
+        {
+            OperandId constant = _f.Const(_builder.BoolConstant(boolean, value));
+            _f.Assign(_f.LocalPlace(result), _f.Use(Emit(optional, _f.OptionalSome(constant), span)), span);
+            _f.Goto(join, span);
+        }
     }
 
     private OperandId PromotedOperation(bool unsignedShift, ArithMode mode, BinOp op, OperandId left, OperandId right, SourceSpan span) =>
@@ -2009,27 +2142,34 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
         TypeId stored = IrTyper.OfPlace(_module, _body, place);
         TypeId type = ViewOf(increment.Target, place);
         OperandId before = Reconciled(Snapshot(_f.Copy(place), span), type, span);
+        OperandId updated = increment.IsLifted
+            ? Lifted(before, null, (value, _) => Stepped(increment, value, PayloadOf(type), span), span)
+            : Stepped(increment, before, type, span);
+        _f.Assign(place, _f.Use(Reconciled(updated, stored, span)), span);
+        return increment.IsPostfix ? before : Reconciled(_f.Copy(place), type, span);
+    }
+
+    private OperandId Stepped(IIncrementOrDecrementOperation increment, OperandId value, TypeId type, SourceSpan span)
+    {
         if (UserOperator(increment.OperatorMethod) is { } method)
         {
-            _f.Assign(place, _f.Use(Reconciled(CallOperator(method, [before], ModeOf(increment), span)!.Value, stored, span)), span);
-            return increment.IsPostfix ? before : Reconciled(_f.Copy(place), type, span);
+            return CallOperator(method, [value], ModeOf(increment), span)!.Value;
         }
 
         TypeKind incrementKind = _module.Types[type.Index].Kind;
         TypeId step = incrementKind == TypeKind.Enum ? _module.Enums[_module.Types[type.Index].A].Underlying : type;
         OperandId one = _f.Const(incrementKind switch
         {
+            TypeKind.Ptr => _builder.IntConstant(_builder.Primitive(TypeKind.ISize), 1),
             TypeKind.F16 => _builder.FloatConstant(type, HalfOneBits),
             TypeKind.F32 => _builder.FloatConstant(type, BitConverter.SingleToUInt32Bits(1f)),
             TypeKind.F64 => _builder.FloatConstant(type, BitConverter.DoubleToUInt64Bits(1d)),
             _ => _builder.IntConstant(step, 1),
         });
         BinOp op = increment.Kind == OperationKind.Increment ? BinOp.Add : BinOp.Sub;
-        OperandId updated = IsEnum(type)
-            ? EnumArithmetic(ModeOf(increment), op, before, one, type, span)
-            : Emit(type, _f.Binop(op, ModeOf(increment), before, one), span);
-        _f.Assign(place, _f.Use(Reconciled(updated, stored, span)), span);
-        return increment.IsPostfix ? before : Reconciled(_f.Copy(place), type, span);
+        return IsEnum(type)
+            ? EnumArithmetic(ModeOf(increment), op, value, one, type, span)
+            : Emit(type, _f.Binop(op, ModeOf(increment), value, one), span);
     }
 
     private OperandId? LowerInvocation(IInvocationOperation invocation)
@@ -3696,6 +3836,11 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
             return TestPayload(pattern, place, span);
         }
 
+        if (pattern is IConstantPatternOperation absentTest && IsNullLiteral(absentTest.Value) && IsReferenceValue(IrTyper.OfPlace(_module, _body, place)))
+        {
+            return NullTest(_f.Copy(place), span);
+        }
+
         switch (pattern)
         {
             case IConstantPatternOperation constant when TypeMapper.IsString(constant.Value.Type):
@@ -3851,8 +3996,9 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
     private OperandId TestRecursive(IRecursivePatternOperation pattern, PlaceId place, SourceSpan span)
     {
         TypeId boolean = _builder.Primitive(TypeKind.Bool);
-        OperandId result = _f.Const(_builder.BoolConstant(boolean, true));
-        TypeId inputType = IrTyper.OfPlace(_module, _body, place);
+        OperandId result = IsReferenceValue(IrTyper.OfPlace(_module, _body, place))
+            ? Emit(boolean, _f.Unop(UnOp.Not, ArithMode.Default, NullTest(_f.Copy(place), span)), span)
+            : _f.Const(_builder.BoolConstant(boolean, true));
         if (pattern.DeclaredSymbol is ILocalSymbol declared)
         {
             _f.Assign(_f.LocalPlace(LocalOf(declared, span)), _f.Use(_f.Copy(place)), span);
@@ -3877,7 +4023,6 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
             result = Emit(boolean, _f.Binop(BinOp.And, ArithMode.Default, result, test), span);
         }
 
-        _ = inputType;
         return result;
     }
 

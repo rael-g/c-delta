@@ -1,0 +1,38 @@
+interface IValue
+{
+    int Read();
+}
+
+struct Holder : IValue
+{
+    public int Stored;
+    public readonly int Read() => Stored;
+}
+
+static class Program
+{
+    static int Run(IValue value) => value is { } present ? present.Read() : 7;
+
+    static int Main()
+    {
+        var holder = new Holder { Stored = 2 };
+        IValue some = Interface<IValue>.Of(ref holder);
+        IValue none = null;
+        if (Run(some) != 2 || Run(none) != 7)
+        {
+            return 1;
+        }
+
+        if (some == null || none != null || null == some || some is null || none is not null || none is { })
+        {
+            return 2;
+        }
+
+        int arm = none switch
+        {
+            null => 1,
+            { } => 2,
+        };
+        return arm == 1 && some?.Read() == 2 && none?.Read() == null ? 42 : 3;
+    }
+}
