@@ -31,6 +31,27 @@ sealed unsafe class MyQueue : QueueBase
     public override int Submit(ReadOnlySpan<CmdRef> cmds) => cmds.Length * 100 + (cmds[1].Handle == Held.Handle ? 1 : 0);
 }
 
+sealed class MyMinter : MinterBase
+{
+    public override void Mint(int id, out Cmd first, out Cmd second)
+    {
+        first = Api.CmdNew(id);
+        second = default;
+        if (id == -1)
+        {
+            throw new StatusException(StatusError.Bad);
+        }
+
+        second = Api.CmdNew(id + 1);
+        if (id == -2)
+        {
+            throw new InvalidOperationException("thrown");
+        }
+    }
+
+    public override Cmd Take(int id) => Api.CmdNew(id);
+}
+
 sealed class MyHook : HookBase
 {
     public override void Flag(out int flag) => flag = 7;
@@ -272,6 +293,41 @@ static unsafe class Program
             failed = Failed();
         }
 
+        if (failed == 0)
+        {
+            failed = Gathered();
+        }
+
+        if (failed == 0)
+        {
+            failed = Named();
+        }
+
+        if (failed == 0)
+        {
+            failed = Visited();
+        }
+
+        if (failed == 0)
+        {
+            failed = Given();
+        }
+
+        if (failed == 0)
+        {
+            failed = Offered();
+        }
+
+        if (failed == 0)
+        {
+            failed = Minted();
+        }
+
+        if (failed == 0)
+        {
+            failed = Unasked();
+        }
+
         return failed == 0 ? Success : failed;
     }
 
@@ -350,6 +406,141 @@ static unsafe class Program
         }
 
         return Api.QueueDrive(mine) == 201 ? 0 : 120;
+    }
+
+    static int SumTabs(ReadOnlySpan<ITab> tabs)
+    {
+        int sum = tabs.Length * 1000;
+        for (int i = 0; i < tabs.Length; i++)
+        {
+            sum += tabs[i].Value(i);
+        }
+
+        return sum;
+    }
+
+    static int Gathered() => Api.TabsEach(SumTabs) == 2111 && Api.FeederNew().Tabs(SumTabs) == 2111 ? 0 : 130;
+
+    static int SumNames(string?[] names)
+    {
+        int sum = names.Length * 1000;
+        foreach (string? name in names)
+        {
+            sum += name?.Length ?? 100;
+        }
+
+        return sum;
+    }
+
+    static int Named() => Api.NamesEach(SumNames) == 3105 && Api.LabelsEach(SumNames) == 2005 ? 0 : 131;
+
+    static int Visit(ITab tab, int add) => tab.Value(add);
+
+    static int Visited()
+    {
+        int seen = 0;
+        int sum = Api.TabVisit<ITab>((tab, add) =>
+        {
+            seen = add;
+            return tab.Value(add);
+        });
+        if (sum != 75 || seen != 5 || Api.TabVisit<ITab>(Visit) != 75)
+        {
+            return 132;
+        }
+
+        try
+        {
+            Api.TabVisit<ITab>((_, _) => throw new InvalidOperationException("thrown"));
+            return 133;
+        }
+        catch (InvalidOperationException)
+        {
+            return 0;
+        }
+    }
+
+    static Status Give(out Cmd cmd)
+    {
+        cmd = Api.CmdNew(7);
+        return Status.Ok;
+    }
+
+    static Status Abandon(out Cmd cmd)
+    {
+        cmd = Api.CmdNew(8);
+        return Status.Bad;
+    }
+
+    static int Given()
+    {
+        int ended = Api.CmdEnded();
+        if (Api.CmdTake(Give) != 7 || Api.CmdEnded() != ended + 1 || Api.FeederNew().Take(Give) != 7 || Api.CmdEnded() != ended + 2)
+        {
+            return 134;
+        }
+
+        if (Api.CmdTake(Abandon) != -1 || Api.CmdEnded() != ended + 3)
+        {
+            return 135;
+        }
+
+        try
+        {
+            Api.CmdTake((out Cmd cmd) =>
+            {
+                cmd = Api.CmdNew(9);
+                throw new InvalidOperationException("thrown");
+            });
+            return 136;
+        }
+        catch (InvalidOperationException)
+        {
+            return Api.CmdEnded() == ended + 4 ? 0 : 137;
+        }
+    }
+
+    static int Offered()
+    {
+        int ended = Api.CmdEnded();
+        if (Api.CmdOffer(Give) != 0 || Api.CmdEnded() != ended + 1)
+        {
+            return 138;
+        }
+
+        return Api.CmdOffer(Abandon) == 1 && Api.CmdEnded() == ended + 2 ? 0 : 139;
+    }
+
+    static int Minted()
+    {
+        using var minter = new MyMinter();
+        int ended = Api.CmdEnded();
+        if (Api.MinterDrive(minter, 3) != 34 || Api.CmdEnded() != ended + 2)
+        {
+            return 140;
+        }
+
+        if (Api.MinterDrive(minter, -1) != -1 || Api.CmdEnded() != ended + 3)
+        {
+            return 141;
+        }
+
+        try
+        {
+            Api.MinterDrive(minter, -2);
+            return 142;
+        }
+        catch (InvalidOperationException)
+        {
+            return Api.CmdEnded() == ended + 5 ? 0 : 143;
+        }
+    }
+
+    static int Unasked()
+    {
+        using var minter = new MyMinter();
+        int ended = Api.CmdEnded();
+        return Api.MinterUnasked(minter, 3) == 3 && Api.CmdEnded() == ended + 3 ? 0 : 144;
     }
 
     static int Kept()

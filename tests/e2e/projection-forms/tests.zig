@@ -48,6 +48,51 @@ fn onOut(state: *State, runs: *bool, total: *i32, mood: *forms.Mood, pair: *form
     return .ok;
 }
 
+fn sumNames(_: *State, names: []const ?[*:0]const u8) i32 {
+    var sum: i32 = @intCast(names.len * 1000);
+    for (names) |name| sum += if (name) |text| @intCast(std.mem.len(text)) else 100;
+    return sum;
+}
+
+fn give(_: *State, cmd: *forms.Cmd) forms.Status {
+    cmd.* = forms.cmdNew(7);
+    return .ok;
+}
+
+fn abandon(_: *State, cmd: *forms.Cmd) forms.Status {
+    cmd.* = forms.cmdNew(8);
+    return .bad;
+}
+
+fn keep(_: *State, _: *forms.Cmd) forms.Status {
+    return .bad;
+}
+
+fn visit(state: *State, tab: forms.Tab, add: i32) i32 {
+    state.total = add;
+    return tab.value(add);
+}
+
+fn peek(state: *State, tab: ?forms.Tab) i32 {
+    if (tab) |given| return given.value(1);
+    state.calls += 1;
+    return 0;
+}
+
+const MyMinter = extern struct {
+    table: forms.raw.fm_minter,
+
+    pub fn mint(_: *MyMinter, id: i32, first: *forms.Cmd, second: *forms.Cmd) forms.StatusError!void {
+        first.* = forms.cmdNew(id);
+        if (id < 0) return forms.StatusError.Bad;
+        second.* = forms.cmdNew(id + 1);
+    }
+
+    pub fn take(_: *MyMinter, id: i32) forms.StatusError!forms.Cmd {
+        return forms.cmdNew(id);
+    }
+};
+
 fn onMaybe(state: *State, value: *i32) void {
     state.calls += 1;
     value.* = 8;
@@ -769,4 +814,62 @@ test "outputs beside a return or each other go through parameters" {
     try expectEqual(0, forms.vecGather(&context, refuseGather));
     try expectEqual(23, forms.vecTally(&context, tally));
     try expectEqual(11, forms.vecScout(&context, scout));
+}
+
+test "a callback reads the texts C hands it" {
+    var state = State{};
+    try expectEqual(3105, forms.namesEach(&state, sumNames));
+    try expectEqual(2005, forms.labelsEach(&state, sumNames));
+}
+
+test "a command a callback hands C is ended once, by C or by the failure" {
+    var state = State{};
+    const ended = forms.cmdEnded();
+    try expectEqual(7, forms.cmdTake(&state, give));
+    try expectEqual(ended + 1, forms.cmdEnded());
+    try expectEqual(7, forms.feederNew().take(&state, give));
+    try expectEqual(ended + 2, forms.cmdEnded());
+    try expectEqual(-1, forms.cmdTake(&state, abandon));
+    try expectEqual(ended + 3, forms.cmdEnded());
+    try expectEqual(-1, forms.cmdTake(&state, keep));
+    try expectEqual(ended + 3, forms.cmdEnded());
+}
+
+test "a callback receives the table type the caller chose" {
+    var state = State{};
+    try expectEqual(75, forms.tabVisit(forms.Tab, &state, visit));
+    try expectEqual(5, state.total);
+    try expectEqual(41, forms.tabPeek(forms.Tab, &state, peek));
+    try expectEqual(1, state.calls);
+}
+
+test "a command for an output C did not ask for is ended" {
+    var state = State{};
+    const ended = forms.cmdEnded();
+    try expectEqual(0, forms.cmdOffer(&state, give));
+    try expectEqual(ended + 1, forms.cmdEnded());
+    try expectEqual(1, forms.cmdOffer(&state, abandon));
+    try expectEqual(ended + 2, forms.cmdEnded());
+    try expectEqual(1, forms.cmdOffer(&state, keep));
+    try expectEqual(ended + 2, forms.cmdEnded());
+}
+
+test "a slot that fails ends the owners it assigned" {
+    var mine: MyMinter = undefined;
+    mine.table = forms.Minter.implement(MyMinter).*;
+    const minter = forms.Minter{ .ptr = @ptrCast(&mine), .vtable = &mine.table };
+    const ended = forms.cmdEnded();
+    try expectEqual(34, forms.minterDrive(minter, 3));
+    try expectEqual(ended + 2, forms.cmdEnded());
+    try expectEqual(-1, forms.minterDrive(minter, -3));
+    try expectEqual(ended + 3, forms.cmdEnded());
+}
+
+test "a slot ends the owners it assigned to outputs C did not ask for" {
+    var mine: MyMinter = undefined;
+    mine.table = forms.Minter.implement(MyMinter).*;
+    const minter = forms.Minter{ .ptr = @ptrCast(&mine), .vtable = &mine.table };
+    const ended = forms.cmdEnded();
+    try expectEqual(3, forms.minterUnasked(minter, 3));
+    try expectEqual(ended + 3, forms.cmdEnded());
 }

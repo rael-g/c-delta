@@ -824,6 +824,12 @@ internal sealed partial class ZigEmitter
                     break;
                 case CallbackParamRole.Out:
                     CallbackOut(type, role, argument, types, prelude, invoked, after);
+                    if (role.Owned)
+                    {
+                        string owner = argument + "_handle";
+                        emptied.Add(EndAssigned(owner));
+                    }
+
                     string store = argument + ".* = std.mem.zeroes(@TypeOf(" + argument + ".*));";
                     emptied.Add(role.Optional ? "if (" + argument + " != null) " + store : store);
                     break;
@@ -838,6 +844,10 @@ internal sealed partial class ZigEmitter
                     string table = TableValue(passed, argument, PointeeOf(type), string.Empty);
                     types.Add((role.Optional ? "?" : string.Empty) + ZigNames.Of(passed.Name));
                     invoked.Add(role.Optional ? "if (" + argument + " == null) null else " + table : table);
+                    break;
+                case CallbackParamRole.TypedTable:
+                    types.Add((role.Optional ? "?" : string.Empty) + _typed);
+                    invoked.Add(role.Optional ? "if (" + argument + ") |cd_h| " + FromPointer("cd_h") + " else null" : FromPointer(argument + ".?"));
                     break;
                 case CallbackParamRole.Typed:
                     types.Add((role.Optional ? "?" : string.Empty) + (role.ConstPointee ? "*const u8" : "*u8"));
@@ -932,6 +942,9 @@ internal sealed partial class ZigEmitter
         return tests;
     }
 
+    private static string EndAssigned(string owner) =>
+        "if (!std.mem.allEqual(u8, std.mem.asBytes(&" + owner + "), 0)) " + owner + ".deinit();";
+
     private void CallbackOut(TypeId type, CallbackParamShape role, string argument, List<string> types, List<string> prelude, List<string> invoked, List<string> after)
     {
         TypeId pointee = PointeeOf(type);
@@ -941,6 +954,20 @@ internal sealed partial class ZigEmitter
             types.Add("*" + OwnerName(role.Owner));
             prelude.Add("var " + local + ": " + OwnerName(role.Owner) + " = undefined;");
             invoked.Add("&" + local);
+            if (role.Owned)
+            {
+                prelude.Add("@memset(std.mem.asBytes(&" + local + "), 0);");
+                string handed = argument + ".* = @ptrFromInt(@as(*const usize, @ptrCast(&" + local + ")).*)";
+                after.Add(role.Optional ? "if (" + argument + " != null) {" : handed + ";");
+                if (role.Optional)
+                {
+                    after.Add("    " + handed + ";");
+                    after.Add("} else " + EndAssigned(local));
+                }
+
+                return;
+            }
+
             string store = argument + ".* = " + local + "." + HandleName + ";";
             after.Add(role.Optional ? "if (" + argument + " != null) " + store : store);
             return;

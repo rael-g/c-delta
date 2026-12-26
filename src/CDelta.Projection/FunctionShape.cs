@@ -37,5 +37,5 @@ public struct FunctionShape
 
     public readonly bool IsTyped => (Return == ReturnRole.Typed && !ReturnBytes) || Params.Exists(item => (item.Role == ParamRole.Typed || item.TypedOut) && !item.Bytes);
 
-    public readonly bool IsTypedTable => Return == ReturnRole.TypedTable || Params.Exists(item => item.Role == ParamRole.TypedTable || item.TypedTable);
+    public readonly bool IsTypedTable => Return == ReturnRole.TypedTable || Params.Exists(item => item.Role == ParamRole.TypedTable || item.TypedTable || item.TypedTableCallbackParams > 0);
 }

@@ -35,6 +35,7 @@ public struct ParamShape
     public bool TypedTable;
     public bool Text;
     public bool TypedOut;
+    public bool OwnedOut;
     public bool StructOut;
     public bool Bytes;
     public bool Held;
@@ -43,4 +44,8 @@ public struct ParamShape
     public int KeptKey;
 
     public readonly bool PointerOut => TypedOut || StructOut;
+
+    public readonly int TypedTableCallbackParams => Role == ParamRole.Callback && CallbackParams is { } parameters
+        ? parameters.Count(parameter => parameter.Role == CallbackParamRole.TypedTable)
+        : 0;
 }

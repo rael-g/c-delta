@@ -31,7 +31,7 @@ namespace Forms
         internal static void NamesFnTrampoline(byte** arg0, int arg1, void* context)
         {
             NamesFn callback = Unsafe.AsRef<NamesFn>(context);
-            callback(new Span<CString>((CString*)arg0, checked((int)arg1)));
+            callback(new Span<CString>((CString*)arg0, arg0 == null ? 0 : checked((int)arg1)));
         }
 
         public static void EachNames(NamesFn each)
@@ -82,7 +82,7 @@ namespace Forms
         internal static int VisitNamesCbTrampoline(byte** arg0, int arg1, void* context)
         {
             VisitNamesCb callback = Unsafe.AsRef<VisitNamesCb>(context);
-            return (int)(callback(new ReadOnlySpan<CString>((CString*)arg0, checked((int)arg1))) ? 0 : 1);
+            return (int)(callback(new ReadOnlySpan<CString>((CString*)arg0, arg0 == null ? 0 : checked((int)arg1))) ? 0 : 1);
         }
 
         public static int VisitNames(VisitNamesCb cb)

@@ -272,6 +272,24 @@ struct Recorder : IPassDesc
     public int Record(int arg1) => arg1 + 10;
 }
 
+struct MyMinter : IMinter
+{
+    public Result<Void, StatusError> Mint(int id, out Cmd first, out Cmd second)
+    {
+        first = Api.CmdNew(id);
+        second = default;
+        if (id < 0)
+        {
+            return StatusError.Bad;
+        }
+
+        second = Api.CmdNew(id + 1);
+        return default;
+    }
+
+    public Result<Cmd, StatusError> Take(int id) => Api.CmdNew(id);
+}
+
 unsafe struct MyBinder : IBinder
 {
     public int Bind(ReadOnlySpan<Note> notes) => notes.Length * 30 + 5 + *(int*)notes[0].Handle->handle;
@@ -432,9 +450,165 @@ static unsafe class Program
         return *other.Pointer == 115 && Api.RenamerDrive(Interface<IRenamer>.Of(ref renamer)) == 53 ? 0 : 117;
     }
 
+    static int SumTabs(ReadOnlySpan<ITab> tabs)
+    {
+        int sum = tabs.Length * 1000;
+        for (int i = 0; i < tabs.Length; i++)
+        {
+            sum += tabs[i].Value(i);
+        }
+
+        return sum;
+    }
+
+    static int Gathered() => Api.TabsEach(SumTabs) == 2111 && Api.FeederNew().Tabs(SumTabs) == 2111 ? 0 : 120;
+
+    static int TextLength(CString text)
+    {
+        if (text.Pointer == null)
+        {
+            return 100;
+        }
+
+        int length = 0;
+        while (text.Pointer[length] != 0)
+        {
+            length++;
+        }
+
+        return length;
+    }
+
+    static int SumNames(ReadOnlySpan<CString> names)
+    {
+        int sum = names.Length * 1000;
+        for (int i = 0; i < names.Length; i++)
+        {
+            sum += TextLength(names[i]);
+        }
+
+        return sum;
+    }
+
+    static int SumLabels(Span<CString> names) => SumNames(names);
+
+    static int Named() => Api.NamesEach(SumNames) == 3105 && Api.LabelsEach(SumLabels) == 2005 ? 0 : 121;
+
+    static int Visit(ITab tab, int add) => tab.Value(add);
+
+    static int Visited()
+    {
+        int seen = 0;
+        int sum = Api.TabVisit<ITab>((tab, add) =>
+        {
+            seen = add;
+            return tab.Value(add);
+        });
+        return sum == 75 && seen == 5 && Api.TabVisit<ITab>(Visit) == 75 ? 0 : 122;
+    }
+
+    static Status Give(out Cmd cmd)
+    {
+        cmd = Api.CmdNew(7);
+        return Status.Ok;
+    }
+
+    static Status Abandon(out Cmd cmd)
+    {
+        cmd = Api.CmdNew(8);
+        return Status.Bad;
+    }
+
+    static Status Keep(out Cmd cmd)
+    {
+        cmd = default;
+        return Status.Bad;
+    }
+
+    static int Given()
+    {
+        int ended = Api.CmdEnded();
+        if (Api.CmdTake(Give) != 7 || Api.CmdEnded() != ended + 1 || Api.FeederNew().Take(Give) != 7 || Api.CmdEnded() != ended + 2)
+        {
+            return 123;
+        }
+
+        if (Api.CmdTake(Abandon) != -1 || Api.CmdEnded() != ended + 3 || Api.FeederNew().Take(Abandon) != -1 || Api.CmdEnded() != ended + 4)
+        {
+            return 124;
+        }
+
+        return Api.CmdTake(Keep) == -1 && Api.CmdEnded() == ended + 4 ? 0 : 125;
+    }
+
+    static int Offered()
+    {
+        int ended = Api.CmdEnded();
+        if (Api.CmdOffer(Give) != 0 || Api.CmdEnded() != ended + 1)
+        {
+            return 126;
+        }
+
+        return Api.CmdOffer(Abandon) == 1 && Api.CmdEnded() == ended + 2 ? 0 : 127;
+    }
+
+    static int Minted()
+    {
+        MyMinter minter = default;
+        int ended = Api.CmdEnded();
+        if (Api.MinterDrive(Interface<IMinter>.Of(ref minter), 3) != 34 || Api.CmdEnded() != ended + 2)
+        {
+            return 128;
+        }
+
+        return Api.MinterDrive(Interface<IMinter>.Of(ref minter), -3) == -1 && Api.CmdEnded() == ended + 3 ? 0 : 129;
+    }
+
+    static int Unasked()
+    {
+        MyMinter minter = default;
+        int ended = Api.CmdEnded();
+        return Api.MinterUnasked(Interface<IMinter>.Of(ref minter), 3) == 3 && Api.CmdEnded() == ended + 3 ? 0 : 130;
+    }
+
     static int Lent()
     {
         int failed = Links();
+        if (failed == 0)
+        {
+            failed = Gathered();
+        }
+
+        if (failed == 0)
+        {
+            failed = Named();
+        }
+
+        if (failed == 0)
+        {
+            failed = Visited();
+        }
+
+        if (failed == 0)
+        {
+            failed = Given();
+        }
+
+        if (failed == 0)
+        {
+            failed = Offered();
+        }
+
+        if (failed == 0)
+        {
+            failed = Minted();
+        }
+
+        if (failed == 0)
+        {
+            failed = Unasked();
+        }
+
         if (failed == 0)
         {
             failed = Addresses();

@@ -9,6 +9,9 @@ internal sealed partial class DotNetEmitter
     private const string TrampolinePrefix = "trampoline:";
     private const string OnceSuffix = "Once";
     private const string HandleLocal = "cdHandle";
+    private const string ValuesSuffix = "Values";
+    private const string ErasedPrefix = "Cd";
+    private const string ErasureSuffix = "Erased";
 
     private sealed record TrampolineShape(
         TypeId Returned,
@@ -16,6 +19,7 @@ internal sealed partial class DotNetEmitter
         List<string> Visible,
         List<string> Parameters,
         List<string> Prelude,
+        List<string> Owned,
         List<string> Invoked,
         List<string> After,
         List<string> Emptied);
@@ -24,7 +28,8 @@ internal sealed partial class DotNetEmitter
     {
         string name = EmitDelegate(shape, item);
         string target = "GCHandle.FromIntPtr((nint)" + ContextLocal + ").Target!";
-        EmitTrampoline(shape, item, name + TrampolineSuffix, [Cast(name, target)], []);
+        string held = item.TypedTableCallbackParams > 0 ? ErasedPrefix + name : name;
+        EmitTrampoline(shape, item, name + TrampolineSuffix, [Cast(held, target)], []);
         return name;
     }
 
@@ -38,13 +43,57 @@ internal sealed partial class DotNetEmitter
 
         EmitCalls();
         TrampolineShape trampoline = ShapeTrampoline(item);
-        var block = new ProjectionTypeBlock("delegate", name);
+        bool generic = item.TypedTableCallbackParams > 0;
+        var block = new ProjectionTypeBlock("delegate", Spelled(name, item));
         string parameters = string.Join(", ", trampoline.Visible);
         block.Source.Add(
-            Indent + Access + " unsafe delegate " + trampoline.ReturnType + " " + name
-            + "(" + parameters + ");");
+            Indent + Access + " unsafe delegate " + trampoline.ReturnType + " " + Spelled(name, item)
+            + "(" + parameters + ")" + (generic ? TypedTableConstraint : string.Empty) + ";");
         _blocks.Add(block);
+        if (generic)
+        {
+            EmitErasure(shape, item, name);
+        }
+
         return name;
+    }
+
+    private void EmitErasure(FunctionShape shape, ParamShape item, string name)
+    {
+        EmitTableValues();
+        TrampolineShape erased = ShapeTrampoline(item, erased: true);
+        string parameters = string.Join(", ", erased.Visible);
+        var block = new ProjectionTypeBlock("delegate", ErasedPrefix + name) { Surfaced = false };
+        block.Source.Add(Indent + "internal unsafe delegate " + erased.ReturnType + " " + ErasedPrefix + name + "(" + parameters + ");");
+        _blocks.Add(block);
+        SigNode sig = _module.Sigs[_module.Types[item.Type.Index].A];
+        int[] encoded = _module.TypeLists[sig.Params.Index];
+        var arguments = new List<string>();
+        for (int i = 0; i < encoded.Length; i++)
+        {
+            CallbackParamShape role = item.CallbackParams![i];
+            if (i == item.ContextIndex || role.Role == CallbackParamRole.Count)
+            {
+                continue;
+            }
+
+            string argument = ArgumentPrefix + i.ToString(CultureInfo.InvariantCulture);
+            arguments.Add(role.Role switch
+            {
+                CallbackParamRole.TypedTable => TypedTableValue("(void*)" + argument),
+                CallbackParamRole.Out => "out " + argument,
+                CallbackParamRole.StructRef or CallbackParamRole.Typed => (role.ConstPointee ? "in " : "ref ") + argument,
+                _ => argument,
+            });
+        }
+
+        string indent = Indent + Indent;
+        var text = new StringBuilder();
+        text.Append(indent).Append("internal static ").Append(ErasedPrefix).Append(name).Append(' ').Append(name).Append(ErasureSuffix).Append('<').Append(TypeParameter).Append(">(").Append(Spelled(name, item)).Append(' ').Append(CallbackLocalName).Append(')').Append(TypedTableConstraint).Append('\n');
+        text.Append(indent).Append("{\n");
+        text.Append(indent + Indent).Append("return (").Append(parameters).Append(") => ").Append(CallbackLocalName).Append('(').Append(string.Join(", ", arguments)).Append(");\n");
+        text.Append(indent).Append('}');
+        _apiMembers.Add((shape.Key, text.ToString(), string.Empty));
     }
 
     private string EmitOnceTrampoline(FunctionShape shape, ParamShape item, string delegateName)
@@ -76,7 +125,7 @@ internal sealed partial class DotNetEmitter
         [.. shape.Params.Where(item =>
             item.Role == ParamRole.Callback && item.Once && item.Context == context)];
 
-    private TrampolineShape ShapeTrampoline(ParamShape item)
+    private TrampolineShape ShapeTrampoline(ParamShape item, bool erased = false)
     {
         SigNode sig = _module.Sigs[_module.Types[item.Type.Index].A];
         int[] encoded = _module.TypeLists[sig.Params.Index];
@@ -88,6 +137,7 @@ internal sealed partial class DotNetEmitter
         var trampolineParameters = new List<string>();
         var invoked = new List<string>();
         var prelude = new List<string>();
+        var owned = new List<string>();
         var after = new List<string>();
         var emptied = new List<string>();
         for (int i = 0; i < encoded.Length; i++)
@@ -107,9 +157,8 @@ internal sealed partial class DotNetEmitter
                 case CallbackParamRole.Count:
                     break;
                 case CallbackParamRole.TextSpan:
-                    string length = "checked((int)" + ArgumentPrefix + role.Count.ToString(CultureInfo.InvariantCulture) + ")";
                     string decoded = argument + TextsSuffix;
-                    prelude.Add("string?[] " + decoded + " = new string?[" + length + "];");
+                    prelude.Add("string?[] " + decoded + " = new string?[" + argument + " == null ? 0 : " + CallbackLength(sig, role) + "];");
                     prelude.Add("for (int i = 0; i < " + decoded + ".Length; i++)");
                     prelude.Add("{");
                     prelude.Add(Indent + decoded + "[i] = " + ApiName + "." + TextHelper(true) + "((byte*)" + argument + "[i]);");
@@ -127,6 +176,18 @@ internal sealed partial class DotNetEmitter
                     visible.Add(modifier + Mapped(PointeeOf(type)) + " " + argument);
                     invoked.Add(modifier + (IsProjectedStruct(PointeeOf(type)) ? "Unsafe.AsRef<" + Mapped(PointeeOf(type)) + ">(" + argument + ")" : "*" + ToMapped(type, argument)));
                     break;
+                case CallbackParamRole.Sequence when role.Table >= 0:
+                    TableShape element = Analysis.Tables[role.Table];
+                    string values = argument + ValuesSuffix;
+                    prelude.Add(element.InterfaceName + "[] " + values + " = new " + element.InterfaceName + "[" + argument + " == null ? 0 : " + CallbackLength(sig, role) + "];");
+                    prelude.Add("for (int i = 0; i < " + values + ".Length; i++)");
+                    prelude.Add("{");
+                    prelude.Add(Indent + values + "[i] = " + element.BridgeName + ".FromRaw(" + argument + "[i]);");
+                    prelude.Add("}");
+                    prelude.Add(string.Empty);
+                    visible.Add("ReadOnlySpan<" + element.InterfaceName + "> " + argument);
+                    invoked.Add(values);
+                    break;
                 case CallbackParamRole.Sequence:
                     visible.Add(CallbackSpanType(type, role) + " " + argument);
                     invoked.Add(CallbackSpan(sig, type, role, argument));
@@ -135,10 +196,18 @@ internal sealed partial class DotNetEmitter
                     string outType = CallbackOutType(type, role);
                     string local = OutPrefix + i.ToString(CultureInfo.InvariantCulture);
                     visible.Add("out " + outType + " " + argument);
-                    prelude.Add(outType + " " + local + " = default!;");
+                    if (role.Owned)
+                    {
+                        owned.Add(outType + " " + local + " = default;");
+                    }
+                    else
+                    {
+                        prelude.Add(outType + " " + local + " = default!;");
+                    }
+
                     invoked.Add("out " + local);
                     after.AddRange(CallbackStore(type, role, argument, local));
-                    emptied.AddRange(CallbackEmptied(role, argument));
+                    emptied.AddRange(CallbackEmptied(role, argument, local));
                     break;
                 case CallbackParamRole.Handle:
                     visible.Add(OwnerName(role.Owner) + (role.Optional ? "?" : string.Empty) + " " + argument);
@@ -154,6 +223,10 @@ internal sealed partial class DotNetEmitter
                     visible.Add(typedModifier + "byte " + argument);
                     invoked.Add(typedModifier + "Unsafe.AsRef<byte>((void*)" + argument + ")");
                     break;
+                case CallbackParamRole.TypedTable:
+                    visible.Add((erased ? "nint" : TypeParameter) + " " + argument);
+                    invoked.Add("(nint)" + argument);
+                    break;
                 default:
                     visible.Add((IsMappedValue(type) ? Mapped(type) : Projected(type)) + " " + argument);
                     invoked.Add(IsMappedValue(type) ? ToMapped(type, argument) : IsProjectedEnum(_module.Types[type.Index]) ? "(" + Projected(type) + ")" + argument : argument);
@@ -162,7 +235,7 @@ internal sealed partial class DotNetEmitter
         }
 
         return new TrampolineShape(
-            returned, returnType, visible, trampolineParameters, prelude, invoked, after, emptied);
+            returned, returnType, visible, trampolineParameters, prelude, owned, invoked, after, emptied);
     }
 
     private void EmitTrampoline(
@@ -178,7 +251,7 @@ internal sealed partial class DotNetEmitter
             return;
         }
 
-        TrampolineShape trampoline = ShapeTrampoline(item);
+        TrampolineShape trampoline = ShapeTrampoline(item, erased: true);
         TypeId returned = trampoline.Returned;
         bool voidReturn = _module.Types[returned.Index].Kind is TypeKind.Void or TypeKind.NoReturn;
         string call = CallbackLocalName + "(" + string.Join(", ", trampoline.Invoked) + ")";
@@ -225,6 +298,11 @@ internal sealed partial class DotNetEmitter
         if (prologue.Length > 0)
         {
             text.Append(indent + Indent).Append(prologue).Append('\n');
+        }
+
+        foreach (string line in trampoline.Owned)
+        {
+            text.Append(indent + Indent).Append(line).Append('\n');
         }
 
         List<string> failed = fallback.Length > 0 ? [.. trampoline.Emptied, fallback] : trampoline.Emptied;

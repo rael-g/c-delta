@@ -1055,9 +1055,12 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
         }
 
         string delegateName = EmitCallback(shape, item);
-        visible.Add(delegateName + " " + local);
-        args.Add("&" + ApiName + "." + delegateName + TrampolineSuffix);
+        visible.Add(Spelled(delegateName, item) + " " + local);
+        args.Add("&" + ApiName + "." + delegateName + TrampolineSuffix + (item.TypedTableCallbackParams > 0 ? "<" + TypeParameter + ">" : string.Empty));
     }
+
+    protected static string Spelled(string name, ParamShape item) =>
+        item.TypedTableCallbackParams > 0 ? name + "<" + TypeParameter + ">" : name;
 
     protected virtual string ContextArgument(FunctionShape shape, ParamShape item)
     {
@@ -1119,9 +1122,8 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
             if (role.Role == CallbackParamRole.TextSpan)
             {
                 string spanType = (role.ConstPointee ? "ReadOnlySpan<" : "Span<") + "CString>";
-                string length = ArgumentPrefix + role.Count.ToString(CultureInfo.InvariantCulture);
                 signature.Visible.Add(spanType + " " + argument);
-                signature.Invoked.Add("new " + spanType + "((CString*)" + argument + ", checked((int)" + length + "))");
+                signature.Invoked.Add("new " + spanType + "((CString*)" + argument + ", " + argument + " == null ? 0 : " + CallbackLength(sig, role) + ")");
             }
             else if (role.Role == CallbackParamRole.Text)
             {
@@ -1150,7 +1152,7 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
                 signature.Before.Add(outType + " " + local + " = default;");
                 signature.Invoked.Add("out " + local);
                 signature.After.AddRange(CallbackStore(type, role, argument, local));
-                signature.Emptied.AddRange(CallbackEmptied(role, argument));
+                signature.Emptied.AddRange(CallbackEmptied(role, argument, local));
             }
             else if (role.Role == CallbackParamRole.Handle)
             {
@@ -1171,6 +1173,11 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
                 signature.Visible.Add(modifier + "byte " + argument);
                 signature.Invoked.Add(modifier + "Unsafe.AsRef<byte>((void*)" + argument + ")");
             }
+            else if (role.Role == CallbackParamRole.TypedTable)
+            {
+                signature.Visible.Add(TypeParameter + " " + argument);
+                signature.Invoked.Add(TypedTableValue("(void*)" + argument));
+            }
             else
             {
                 signature.Visible.Add((IsMappedValue(type) ? Mapped(type) : Projected(type)) + " " + argument);
@@ -1184,14 +1191,19 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
     }
 
     protected string CallbackSpanType(TypeId type, CallbackParamShape role) =>
-        (role.ConstPointee ? "ReadOnlySpan<" : "Span<") + ElementOf(type) + ">";
+        (role.ConstPointee ? "ReadOnlySpan<" : "Span<") + (role.Table >= 0 ? Analysis.Tables[role.Table].InterfaceName : ElementOf(type)) + ">";
 
-    protected string CallbackSpan(SigNode sig, TypeId type, CallbackParamShape role, string argument)
+    protected string CallbackLength(SigNode sig, CallbackParamShape role)
     {
         TypeId counter = SigParam.Decode(_module.TypeLists[sig.Params.Index][role.Count]).Type;
         string count = ArgumentPrefix + role.Count.ToString(CultureInfo.InvariantCulture);
-        string length = "checked((int)" + count + (Raw(counter) is "CLong" or "CULong" ? ".Value)" : ")");
-        return "new " + CallbackSpanType(type, role) + "((" + ElementOf(type) + "*)" + argument + ", " + argument + " == null ? 0 : " + length + ")";
+        return "checked((int)" + count + (Raw(counter) is "CLong" or "CULong" ? ".Value)" : ")");
+    }
+
+    protected string CallbackSpan(SigNode sig, TypeId type, CallbackParamShape role, string argument)
+    {
+        string pointer = role.Table >= 0 ? "(void*)" : "(" + ElementOf(type) + "*)";
+        return "new " + CallbackSpanType(type, role) + "(" + pointer + argument + ", " + argument + " == null ? 0 : " + CallbackLength(sig, role) + ")";
     }
 
     protected string CallbackOutType(TypeId type, CallbackParamShape role)
@@ -1226,12 +1238,22 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
                     ? "(" + Raw(pointee) + ")" + local
                     : VisibleToRaw(pointee, local);
         string store = "*" + argument + " = " + value + ";";
+        if (role.Owned && role.Optional)
+        {
+            return [.. WrittenWhenPresent(argument, store), "else", "{", Indent + local + ".Dispose();", "}"];
+        }
+
         return role.Optional ? WrittenWhenPresent(argument, store) : [store];
     }
 
-    protected static IEnumerable<string> CallbackEmptied(CallbackParamShape role, string argument)
+    protected static IEnumerable<string> CallbackEmptied(CallbackParamShape role, string argument, string local)
     {
         string store = "*" + argument + " = default;";
+        if (role.Owned)
+        {
+            return [local + ".Dispose();", .. role.Optional ? WrittenWhenPresent(argument, store) : [store]];
+        }
+
         return role.Optional ? WrittenWhenPresent(argument, store) : [store];
     }
 
@@ -1311,15 +1333,17 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
         }
 
         CallbackSignature signature = SignatureOf(item);
-        var block = new ProjectionTypeBlock("delegate", name);
-        block.Source.Add(Indent + Access + " unsafe delegate " + signature.ReturnType + " " + name + "(" + string.Join(", ", signature.Visible) + ");");
+        bool generic = item.TypedTableCallbackParams > 0;
+        string declared = generic ? name + "<" + TypedTableMark + TypeParameter + ">" : name;
+        var block = new ProjectionTypeBlock("delegate", Spelled(name, item));
+        block.Source.Add(Indent + Access + " unsafe delegate " + signature.ReturnType + " " + declared + "(" + string.Join(", ", signature.Visible) + ")" + (generic ? TypedTableConstraint : string.Empty) + ";");
         block.SurfaceLines.Add("Invoke(" + string.Join(", ", signature.Visible) + ") -> " + signature.ReturnType);
         _blocks.Add(block);
         string call = CallbackLocal + "(" + string.Join(", ", signature.Invoked) + ")";
         var text = new StringBuilder();
-        text.Append(Indent).Append(Indent).Append("internal static ").Append(Raw(signature.Sig.Return)).Append(' ').Append(name).Append(TrampolineSuffix).Append('(').Append(string.Join(", ", signature.TrampolineParameters)).Append(")\n");
+        text.Append(Indent).Append(Indent).Append("internal static ").Append(Raw(signature.Sig.Return)).Append(' ').Append(name).Append(TrampolineSuffix).Append(generic ? "<" + TypedTableMark + TypeParameter + ">" : string.Empty).Append('(').Append(string.Join(", ", signature.TrampolineParameters)).Append(')').Append(generic ? TypedTableConstraint : string.Empty).Append('\n');
         text.Append(Indent).Append(Indent).Append("{\n");
-        text.Append(Indent).Append(Indent).Append(Indent).Append(name).Append(' ').Append(CallbackLocal).Append(" = Unsafe.AsRef<").Append(name).Append(">(").Append(ContextLocal).Append(");\n");
+        text.Append(Indent).Append(Indent).Append(Indent).Append(Spelled(name, item)).Append(' ').Append(CallbackLocal).Append(" = Unsafe.AsRef<").Append(Spelled(name, item)).Append(">(").Append(ContextLocal).Append(");\n");
         foreach (string line in CallbackLines(item, signature, call))
         {
             text.Append(Indent).Append(Indent).Append(Indent).Append(line).Append('\n');

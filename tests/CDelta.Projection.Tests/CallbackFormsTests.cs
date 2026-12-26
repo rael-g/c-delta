@@ -29,6 +29,36 @@ public sealed class CallbackFormsTests
         cv_out.user ann.context(callback: fn, index: 0, scope: call)
         cv_typed.user ann.context(callback: fn, index: 0, scope: call)
         cv_texts.user ann.context(callback: fn, index: 0, scope: call)
+        cv_cb_tabs.1 ann.sequence(count: 2)
+        cv_cb_slots.1 ann.sequence(count: 2)
+        cv_tabs.user ann.context(callback: fn, index: 0, scope: call)
+        cv_slots.user ann.context(callback: fn, index: 0, scope: call)
+        cv_cb_names.1 ann.text(depth: 1) ann.sequence(count: 2)
+        cv_cb_labels.1 ann.text(depth: 1) ann.sequence(count: 2)
+        cv_names.user ann.context(callback: fn, index: 0, scope: call)
+        cv_labels.user ann.context(callback: fn, index: 0, scope: call)
+        cv_cb_object.1 ann.typed(table)
+        cv_cb_objects.1 ann.typed(table)
+        cv_cb_objects.2 ann.typed(table)
+        cv_object.user ann.context(callback: fn, index: 0, scope: call)
+        cv_objects.user ann.context(callback: fn, index: 0, scope: call)
+        cv_listener.user ann.context(callback: on, callback: off, index: 0, scope: kept)
+        cv_cb_give.1 ann.out ann.owned(release: cv_res_free)
+        cv_cb_offer.1 ann.out ann.optional ann.owned(release: cv_res_free)
+        cv_give.user ann.context(callback: fn, index: 0, scope: call)
+        cv_offer.user ann.context(callback: fn, index: 0, scope: call)
+        cv_cb_reply.1 ann.out ann.text
+        cv_cb_hand.1 ann.out ann.owned(release: cv_res_free) ann.text
+        cv_reply.user ann.context(callback: fn, index: 0, scope: call)
+        cv_hand.user ann.context(callback: fn, index: 0, scope: call)
+        cv_beside_table.table ann.typed(table)
+        cv_beside_table.user ann.context(callback: fn, index: 0, scope: call)
+        cv_beside_memory.value ann.typed
+        cv_beside_memory.user ann.context(callback: fn, index: 0, scope: call)
+        cv_guest ann.table(self: self)
+        cv_guest.visit.user ann.context(callback: fn, index: 0, scope: call)
+        cv_once.user ann.context(callback: fn, index: 0, scope: once, last: fn)
+        cv_deaf.user ann.context(callback: on, index: 0, scope: kept)
         """,
         "prefix cv_ CV_",
         [Path.Combine(GoldenFile.RepositoryRoot(), "tests", "CDelta.Projection.Tests", "Headers")]);
@@ -53,6 +83,79 @@ public sealed class CallbackFormsTests
         ProjectionAnalysis analysis = _callbacks.Analyze(_callbacks.Import());
         Assert.Contains(new Refusal("cv_line", "raw pointer"), analysis.Refusals);
         Assert.Contains(new Refusal("cv_texts", "raw pointer"), analysis.Refusals);
+    }
+
+    [Fact]
+    public void ASequenceOfATableHandedToACallbackIsASpanOfItsValues()
+    {
+        ProjectionAnalysis analysis = _callbacks.Analyze(_callbacks.Import());
+        List<CallbackParamShape> tabs = Parameters(analysis, "cv_tabs");
+        Assert.Equal((CallbackParamRole.Sequence, analysis.TableOf("cv_tab"), 2, true), (tabs[1].Role, tabs[1].Table, tabs[1].Count, tabs[1].ConstPointee));
+        Assert.Equal(CallbackParamRole.Count, tabs[2].Role);
+        Assert.False(Parameters(analysis, "cv_slots")[1].ConstPointee);
+    }
+
+    [Fact]
+    public void ASequenceOfTextsHandedToACallbackIsASpanOfThem()
+    {
+        ProjectionAnalysis analysis = _callbacks.Analyze(_callbacks.Import());
+        List<CallbackParamShape> names = Parameters(analysis, "cv_names");
+        Assert.Equal((CallbackParamRole.TextSpan, 2, true), (names[1].Role, names[1].Count, names[1].ConstPointee));
+        Assert.Equal(CallbackParamRole.Count, names[2].Role);
+        Assert.False(Parameters(analysis, "cv_labels")[1].ConstPointee);
+    }
+
+    [Fact]
+    public void ATableChosenByTheCallerMakesTheFunctionGenericOverItsCallback()
+    {
+        ProjectionAnalysis analysis = _callbacks.Analyze(_callbacks.Import());
+        Assert.Equal(CallbackParamRole.TypedTable, Parameters(analysis, "cv_object")[1].Role);
+        Assert.True(analysis.Functions.Single(function => function.Key == "cv_object").IsTypedTable);
+        foreach (string key in new[] { "cv_objects", "cv_beside_table", "cv_beside_memory" })
+        {
+            Assert.Contains(new Refusal(key, "ann.typed"), analysis.Refusals);
+        }
+    }
+
+    [Fact]
+    public void ATableChosenByTheCallerStaysRefusedInACallbackOfAStructField()
+    {
+        ProjectionAnalysis analysis = _callbacks.Analyze(_callbacks.Import());
+        Assert.Contains(new Refusal("cv_listener.on", "ann.typed"), analysis.Refusals);
+    }
+
+    [Fact]
+    public void AnOwnedOutputOfACallbackIsTheOwnerItHandsToC()
+    {
+        ProjectionAnalysis analysis = _callbacks.Analyze(_callbacks.Import());
+        CallbackParamShape given = Parameters(analysis, "cv_give")[1];
+        Assert.Equal((CallbackParamRole.Out, true), (given.Role, given.Owned));
+        Assert.Equal("cv_res", analysis.Owners[given.Owner].Key);
+        CallbackParamShape offered = Parameters(analysis, "cv_offer")[1];
+        Assert.Equal((CallbackParamRole.Out, true, true), (offered.Role, offered.Owned, offered.Optional));
+    }
+
+    [Fact]
+    public void ATextACallbackWouldHandBackIsRefusedAsText()
+    {
+        ProjectionAnalysis analysis = _callbacks.Analyze(_callbacks.Import());
+        Assert.Contains(new Refusal("cv_reply", "ann.text"), analysis.Refusals);
+        Assert.Contains(new Refusal("cv_hand", "ann.text"), analysis.Refusals);
+    }
+
+    [Fact]
+    public void ATableChosenByTheCallerIsRefusedInACallbackOfASlotOrKeptPastTheCall()
+    {
+        ProjectionAnalysis analysis = _callbacks.Analyze(_callbacks.Import());
+        Assert.Contains(new Refusal("cv_guest.visit", "ann.typed"), analysis.Tables[analysis.TableOf("cv_guest")].Refused.Concat(analysis.Refusals));
+        Assert.Contains(new Refusal("cv_once", "ann.typed"), analysis.Refusals);
+    }
+
+    [Fact]
+    public void AStructWhoseEveryCallbackIsRefusedReportsTheRefusal()
+    {
+        ProjectionAnalysis analysis = _callbacks.Analyze(_callbacks.Import());
+        Assert.Single(analysis.Refusals, new Refusal("cv_deaf.on", "ann.typed").Equals);
     }
 
     [Fact]

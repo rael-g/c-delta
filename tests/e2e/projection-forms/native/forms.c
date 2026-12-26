@@ -537,7 +537,15 @@ fm_cmd *fm_cmd_new(int32_t id)
     return cmd;
 }
 
-void fm_cmd_free(fm_cmd *cmd) { free(cmd); }
+static int32_t cmd_ended;
+
+void fm_cmd_free(fm_cmd *cmd)
+{
+    cmd_ended++;
+    free(cmd);
+}
+
+int32_t fm_cmd_ended(void) { return cmd_ended; }
 
 int32_t fm_cmd_id(const fm_cmd *cmd) { return cmd->id; }
 
@@ -852,4 +860,105 @@ int32_t fm_vec_scout(fm_cb_scout fn, void *user)
     fm_vec *found = &vecs[1];
     fm_probe probe = fn(user, &found);
     return (int32_t)probe * 10 + (found == NULL ? 0 : found->x);
+}
+
+static int32_t shelf_value(fm_tab *self, int32_t add) { return self->base + add; }
+
+static fm_tab shelf_tabs[2] = {{40, shelf_value}, {70, shelf_value}};
+
+int32_t fm_tabs_each(fm_cb_tabs fn, void *user)
+{
+    fm_tab *tabs[2] = {&shelf_tabs[0], &shelf_tabs[1]};
+    int32_t seen = fn(user, tabs, 2);
+    return fn(user, NULL, 2) == 0 ? seen : -1;
+}
+
+int32_t fm_cmd_take(fm_cb_make fn, void *user)
+{
+    fm_cmd untouched = {0};
+    fm_cmd *cmd = &untouched;
+    if (fn(user, &cmd) != FM_OK) {
+        return cmd == NULL ? -1 : -2;
+    }
+
+    int32_t id = fm_cmd_id(cmd);
+    fm_cmd_free(cmd);
+    return id;
+}
+
+int32_t fm_cmd_offer(fm_cb_offer fn, void *user)
+{
+    return fn(user, NULL) == FM_OK ? 0 : 1;
+}
+
+int32_t fm_minter_drive(fm_minter *minter, int32_t id)
+{
+    fm_cmd untouched = {0};
+    fm_cmd *first = &untouched;
+    fm_cmd *second = &untouched;
+    if (minter->mint(minter, id, &first, &second) != FM_OK) {
+        return first == NULL && second == NULL ? -1 : -2;
+    }
+
+    int32_t sum = fm_cmd_id(first) * 10 + fm_cmd_id(second);
+    fm_cmd_free(first);
+    fm_cmd_free(second);
+    return sum;
+}
+
+int32_t fm_minter_unasked(fm_minter *minter, int32_t id)
+{
+    fm_cmd *first = NULL;
+    if (minter->mint(minter, id, &first, NULL) != FM_OK || minter->take(minter, id, NULL) != FM_OK) {
+        return -1;
+    }
+
+    int32_t given = fm_cmd_id(first);
+    fm_cmd_free(first);
+    return given;
+}
+
+static int32_t feeder_take(fm_feeder *self, fm_cb_make fn, void *user)
+{
+    (void)self;
+    return fm_cmd_take(fn, user);
+}
+
+static int32_t feeder_tabs(fm_feeder *self, fm_cb_tabs fn, void *user)
+{
+    (void)self;
+    return fm_tabs_each(fn, user);
+}
+
+fm_feeder *fm_feeder_new(void)
+{
+    static fm_feeder feeder = {feeder_tabs, feeder_take};
+    return &feeder;
+}
+
+int32_t fm_names_each(fm_cb_names fn, void *user)
+{
+    const char *const names[3] = {"ab", "cde", NULL};
+    int32_t seen = fn(user, names, 3);
+    return fn(user, NULL, 3) == 0 ? seen : -1;
+}
+
+int32_t fm_labels_each(fm_cb_labels fn, void *user)
+{
+    char four[] = "four";
+    char x[] = "x";
+    char *names[2] = {four, x};
+    int32_t seen = fn(user, names, 2);
+    return fn(user, NULL, 2) == 0 ? seen : -1;
+}
+
+int32_t fm_tab_visit(fm_cb_object fn, void *user)
+{
+    return fn(user, &shelf_tabs[1], 5);
+}
+
+int32_t fm_tab_peek(fm_cb_peek fn, void *user)
+{
+    int32_t absent = fn(user, NULL);
+    return absent * 1000 + fn(user, &shelf_tabs[0]);
 }

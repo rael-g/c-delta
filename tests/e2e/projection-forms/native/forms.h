@@ -245,6 +245,36 @@ int32_t fm_finder_drive(fm_finder *finder);
 typedef fm_status (*fm_cb_locate)(void *user, fm_vec **found);
 int32_t fm_vec_locate(fm_cb_locate fn, void *user);
 
+typedef fm_status (*fm_cb_make)(void *user, fm_cmd **out_cmd);
+int32_t fm_cmd_take(fm_cb_make fn, void *user);
+int32_t fm_cmd_ended(void);
+typedef fm_status (*fm_cb_offer)(void *user, fm_cmd **out_cmd);
+int32_t fm_cmd_offer(fm_cb_offer fn, void *user);
+typedef struct fm_minter {
+    fm_status (*mint)(struct fm_minter *self, int32_t id, fm_cmd **first, fm_cmd **second);
+    fm_status (*take)(struct fm_minter *self, int32_t id, fm_cmd **out);
+} fm_minter;
+int32_t fm_minter_drive(fm_minter *minter, int32_t id);
+int32_t fm_minter_unasked(fm_minter *minter, int32_t id);
+
+typedef int32_t (*fm_cb_tabs)(void *user, fm_tab *const *tabs, int32_t count);
+int32_t fm_tabs_each(fm_cb_tabs fn, void *user);
+typedef struct fm_feeder {
+    int32_t (*tabs)(struct fm_feeder *self, fm_cb_tabs fn, void *user);
+    int32_t (*take)(struct fm_feeder *self, fm_cb_make fn, void *user);
+} fm_feeder;
+fm_feeder *fm_feeder_new(void);
+
+typedef int32_t (*fm_cb_names)(void *user, const char *const *names, unsigned long count);
+typedef int32_t (*fm_cb_labels)(void *user, char **names, int32_t count);
+int32_t fm_names_each(fm_cb_names fn, void *user);
+int32_t fm_labels_each(fm_cb_labels fn, void *user);
+
+typedef int32_t (*fm_cb_object)(void *user, void *object, int32_t add);
+int32_t fm_tab_visit(fm_cb_object fn, void *user);
+typedef int32_t (*fm_cb_peek)(void *user, void *object);
+int32_t fm_tab_peek(fm_cb_peek fn, void *user);
+
 fm_status fm_vec_both(fm_vec **out_first, const fm_vec **out_second);
 int32_t fm_vec_count(fm_vec **out_found);
 fm_probe fm_vec_probe(int32_t key, fm_vec **out_found);

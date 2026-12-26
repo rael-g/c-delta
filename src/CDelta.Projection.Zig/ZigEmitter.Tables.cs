@@ -199,6 +199,9 @@ internal sealed partial class ZigEmitter
         var prelude = new List<string>();
         var arguments = new List<string>();
         var stores = new List<string>();
+        var ended = new List<string>();
+        IEnumerable<string> Unasked(string argument, string store, string end) =>
+            ["if (" + argument + " != null) {", Indent + store, "} else " + end];
         string self = LocalPrefix + "self";
         int folded = shape.Return == ReturnRole.Status && shape.Successes.Count == 1 && !shape.StatusNonNegative && shape.Params.Count(item => item.Role == ParamRole.Out) == 1
             ? shape.Params.First(item => item.Role == ParamRole.Out).Index
@@ -239,14 +242,28 @@ internal sealed partial class ZigEmitter
                     }
                     else if (item.Index == folded)
                     {
-                        foldedStore = Guard(item, argument, argument + ".* = " + Outgoing(item, pointee, "cd_value") + ";");
+                        foldedStore = argument + ".* = " + Outgoing(item, pointee, "cd_value") + ";";
                     }
                     else if (item.Owner >= 0)
                     {
                         string owned = argument + "_owned";
                         prelude.Add("var " + owned + ": " + OwnerName(item.Owner) + " = undefined;");
+                        if (item.OwnedOut)
+                        {
+                            prelude.Add("@memset(std.mem.asBytes(&" + owned + "), 0);");
+                            ended.Add(EndAssigned(owned));
+                        }
+
                         arguments.Add("&" + owned);
-                        stores.Add(Guard(item, argument, argument + ".* = " + owned + "." + HandleName + ";"));
+                        string store = argument + ".* = " + owned + "." + HandleName + ";";
+                        if (item.OwnedOut && item.Optional)
+                        {
+                            stores.AddRange(Unasked(argument, store, EndAssigned(owned)));
+                        }
+                        else
+                        {
+                            stores.Add(Guard(item, argument, store));
+                        }
                     }
                     else if (item.Table >= 0)
                     {
@@ -313,7 +330,17 @@ internal sealed partial class ZigEmitter
             var success = new List<string>(stores);
             if (foldedStore.Length > 0)
             {
-                success.Add(foldedStore);
+                ParamShape given = shape.Params[folded];
+                string argument = Argument(given.Index);
+                if (given.OwnedOut && given.Optional)
+                {
+                    success.AddRange(Unasked(argument, foldedStore, "{"));
+                    success.AddRange([Indent + "var cd_unasked = cd_value;", Indent + "cd_unasked.deinit();", "}"]);
+                }
+                else
+                {
+                    success.Add(Guard(given, argument, foldedStore));
+                }
             }
 
             success.Add("return " + (several && folded < 0
@@ -321,7 +348,7 @@ internal sealed partial class ZigEmitter
                 : Number(shape.Successes.Count > 0 ? shape.Successes[0] : 0)) + ";");
             body.AddRange(success.Select(line => Indent + line));
             body.Add("} else |cd_error| {");
-            body.AddRange(emptied.Select(line => Indent + line));
+            body.AddRange(ended.Concat(emptied).Select(line => Indent + line));
             body.Add(Indent + "return " + CodeOf(status, Raw(returned)) + "(cd_error);");
             body.Add("}");
         }

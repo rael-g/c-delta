@@ -540,6 +540,7 @@ internal partial class ProjectionEmitter
         var arguments = new List<string>();
         var before = new List<string>();
         var after = new List<string>();
+        var ended = new List<string>();
         List<string> emptied = EmptiedOutputs(shape);
         string objectParameter = string.Empty;
         string foldedStore = string.Empty;
@@ -581,9 +582,15 @@ internal partial class ProjectionEmitter
                         break;
                     }
 
+                    if (item.OwnedOut)
+                    {
+                        ended.Add(local + ".Dispose();");
+                    }
+
                     before.Add(OutType(item) + " " + local + " = default;");
                     arguments.Add("out " + local);
                     after.AddRange(Stored(item, name, OutToRaw(item, local)));
+                    after.AddRange(EndedWhenUnasked(item, local));
                     break;
                 case ParamRole.TextInOut:
                     arguments.Add("ref *(CString*)" + name);
@@ -663,7 +670,7 @@ internal partial class ProjectionEmitter
             body.Add(forward.Return + " " + ResultLocal + " = " + call + ";");
             body.Add("if (" + ResultLocal + ".IsError)");
             body.Add("{");
-            body.AddRange(emptied.Select(line => Indent + line));
+            body.AddRange(ended.Concat(emptied).Select(line => Indent + line));
             body.Add(Indent + "return (" + rawReturn + ")(long)" + ResultLocal + "." + ErrorMember + ";");
             body.Add("}");
             body.Add(string.Empty);
@@ -671,6 +678,7 @@ internal partial class ProjectionEmitter
             if (foldedStore.Length > 0)
             {
                 body.AddRange(Guarded(shape.Params[folded], Identifier(shape.Params[folded].Name), foldedStore));
+                body.AddRange(EndedWhenUnasked(shape.Params[folded], ResultLocal + ".Value"));
             }
 
             Int128 success = shape.Successes.Count > 0 ? shape.Successes[0] : 0;
@@ -700,6 +708,9 @@ internal partial class ProjectionEmitter
 
     protected static IEnumerable<string> Guarded(ParamShape item, string pointer, string store) =>
         item.Optional ? WrittenWhenPresent(pointer, store) : [store];
+
+    protected static IEnumerable<string> EndedWhenUnasked(ParamShape item, string value) =>
+        item.OwnedOut && item.Optional ? ["else", "{", Indent + value + ".Dispose();", "}"] : [];
 
     protected static IEnumerable<string> Stored(ParamShape item, string pointer, string value) =>
         Guarded(item, pointer, "*" + pointer + " = " + value + ";");
