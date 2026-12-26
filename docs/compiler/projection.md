@@ -206,8 +206,9 @@ call returned stays reachable through the raw layer, and the error set has no me
 The delegate of a callback is `public delegate R <Name>(...)`, named after the callback's typedef,
 or `<Function><Parameter>` when it has none (for a field, `<Struct><Field>` and the declarator name
 of the parameter, or `Arg<position>` when the declarator names none). The typedef's name goes to the
-callbacks with no annotation of their own (no `c.annotated` mark), which share it; one whose
-annotations project another signature or trampoline takes the name it would have without a typedef. Its parameters are projected by the same table and named as the
+callbacks with no annotation of their own (no `c.annotated` mark), which share it when they all
+project alike; every other callback, and all of them when they do not, takes the name it would have
+without a typedef. Its parameters are projected by the same table and named as the
 declarator of the function pointer names them, or `arg<position>` where it names none. With
 `ann.stop(when)` it returns `bool`, `true` to continue, and the trampoline returns what `when` asks
 for to stop. A parameter of a callback that is a pointer to a struct that is not an owner, a table, a text or a
