@@ -251,7 +251,7 @@ internal partial class ProjectionEmitter
     {
         var block = new ProjectionTypeBlock("interface", table.InterfaceName);
         block.Source.Add(Indent + "[" + AttributeTable + "(typeof(" + Raw(table.Key) + "), " + TableFormName(table) + ", typeof(" + table.BridgeName + "))]");
-        string pointers = table.Slots.Exists(slot => slot.Shape.Params.Exists(item => item.TypedOut)) ? " unsafe" : string.Empty;
+        string pointers = table.Slots.Exists(slot => slot.Shape.Params.Exists(item => item.PointerOut)) ? " unsafe" : string.Empty;
         block.Source.Add(Indent + Access + pointers + " interface " + table.InterfaceName);
         block.Source.Add(Indent + "{");
         for (int i = 0; i < table.Slots.Count; i++)
@@ -329,7 +329,7 @@ internal partial class ProjectionEmitter
         int index = -1;
         foreach (ParamShape item in shape.Params)
         {
-            if (item.Role == ParamRole.Out && !item.TypedOut)
+            if (item.Role == ParamRole.Out && !item.PointerOut)
             {
                 count++;
                 index = item.Index;
@@ -565,6 +565,14 @@ internal partial class ProjectionEmitter
                         break;
                     }
 
+                    if (item.StructOut)
+                    {
+                        before.Add(OutType(item) + " " + local + " = default;");
+                        arguments.Add("out " + local);
+                        after.AddRange(Stored(item, name, OutToRaw(item, local)));
+                        break;
+                    }
+
                     if (item.TypedOut)
                     {
                         before.Add("byte* " + local + " = default;");
@@ -716,6 +724,11 @@ internal partial class ProjectionEmitter
 
     protected string OutToRaw(ParamShape item, string expression)
     {
+        if (item.StructOut)
+        {
+            return "(" + Raw(PointeeOf(item.Type)) + ")" + expression;
+        }
+
         if (item.Table >= 0)
         {
             TableShape held = Analysis.Tables[item.Table];

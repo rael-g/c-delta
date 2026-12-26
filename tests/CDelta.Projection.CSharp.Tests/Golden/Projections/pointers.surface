@@ -3,6 +3,7 @@ class Api
   Bytes() -> ReadOnlySpan<byte>
   Cells(uint count) -> Span<float>
   Find(int key) -> ref Vec
+  Lend(out Vec* @out) -> void
   List() -> ReadOnlySpan<int>
   Name(out string text) -> void
   Origin() -> ref Vec
@@ -44,5 +45,6 @@ enum StatusError
 struct Vec
   X -> float
   Y -> float
+skip pt_keep: raw pointer
 skip pt_loose: ann.sequence
 no implementation pt_sign.label: text return

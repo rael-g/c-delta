@@ -655,3 +655,118 @@ test "a pointer to a const pointer is not itself const" {
     try expectEqual(5, forms.rosterLength(&roster));
 }
 
+fn locate(_: *i32, found: **forms.Vec) forms.Status {
+    forms.vecFirst(found);
+    return .ok;
+}
+
+fn refuseLocate(_: *i32, found: **forms.Vec) forms.Status {
+    forms.vecFirst(found);
+    return .bad;
+}
+
+const MyFinder = extern struct {
+    table: forms.raw.fm_finder,
+
+    pub fn find(_: *MyFinder, key: i32) forms.StatusError!*forms.Vec {
+        return forms.vecFind(key);
+    }
+
+    pub fn maybe(_: *MyFinder, key: i32) forms.StatusError!?*const forms.Vec {
+        return forms.vecSeek(key);
+    }
+};
+
+test "a struct C keeps is handed out as a pointer" {
+    const found = try forms.vecFind(1);
+    try expectEqual(3, found.x);
+    found.x = 30;
+    try expectEqual(37, forms.vecTotal());
+    found.x = 3;
+    try expect(std.meta.isError(forms.vecFind(7)));
+    try expect(try forms.vecSeek(9) == null);
+    try expectEqual(4, (try forms.vecSeek(1)).?.y);
+    var first: *forms.Vec = undefined;
+    forms.vecFirst(&first);
+    try expectEqual(2, first.y);
+    const finder = forms.finderNew();
+    try expectEqual(3, (try finder.find(1)).x);
+    try expect(try finder.maybe(5) == null);
+    var mine: MyFinder = undefined;
+    mine.table = forms.Finder.implement(MyFinder).*;
+    try expectEqual(0, forms.finderDrive(.{ .ptr = @ptrCast(&mine), .vtable = &mine.table }));
+    var context: i32 = 0;
+    try expectEqual(1, forms.vecLocate(&context, locate));
+    try expectEqual(0, forms.vecLocate(&context, refuseLocate));
+}
+
+const MyPool = extern struct {
+    table: forms.raw.fm_pool,
+
+    pub fn both(_: *MyPool, first: **forms.Vec, second: *?*const forms.Vec) forms.StatusError!void {
+        return forms.vecBoth(first, second);
+    }
+
+    pub fn count(_: *MyPool, found: **forms.Vec) i32 {
+        return forms.vecCount(found);
+    }
+
+    pub fn probe(_: *MyPool, key: i32, found: *?*forms.Vec) forms.ProbeError!forms.Probe {
+        return forms.vecProbe(key, found);
+    }
+};
+
+fn gather(_: *i32, first: **forms.Vec, second: *?*const forms.Vec) forms.Status {
+    forms.vecFirst(first);
+    var found: *forms.Vec = undefined;
+    forms.vecFirst(&found);
+    second.* = found;
+    return .ok;
+}
+
+fn refuseGather(context: *i32, first: **forms.Vec, second: *?*const forms.Vec) forms.Status {
+    _ = gather(context, first, second);
+    return .bad;
+}
+
+fn tally(_: *i32, found: **forms.Vec) i32 {
+    return forms.vecCount(found);
+}
+
+fn scout(_: *i32, found: *?*forms.Vec) forms.Probe {
+    var first: *forms.Vec = undefined;
+    forms.vecFirst(&first);
+    found.* = first;
+    return .miss;
+}
+
+test "outputs beside a return or each other go through parameters" {
+    var first: *forms.Vec = undefined;
+    var second: ?*const forms.Vec = null;
+    try forms.vecBoth(&first, &second);
+    try expectEqual(1, first.x);
+    try expectEqual(3, second.?.x);
+    var counted: *forms.Vec = undefined;
+    try expectEqual(2, forms.vecCount(&counted));
+    try expectEqual(3, counted.x);
+    var probed: ?*forms.Vec = null;
+    try expectEqual(.hit, try forms.vecProbe(0, &probed));
+    try expectEqual(1, probed.?.x);
+    try expectEqual(.miss, try forms.vecProbe(1, &probed));
+    try expect(probed == null);
+    probed = counted;
+    try expect(std.meta.isError(forms.vecProbe(2, &probed)));
+    try expect(probed == null);
+    const pool = forms.poolNew();
+    try pool.both(&first, &second);
+    try expectEqual(2, pool.count(&counted));
+    try expectEqual(.hit, try pool.probe(0, &probed));
+    var mine: MyPool = undefined;
+    mine.table = forms.Pool.implement(MyPool).*;
+    try expectEqual(0, forms.poolDrive(.{ .ptr = @ptrCast(&mine), .vtable = &mine.table }));
+    var context: i32 = 0;
+    try expectEqual(11, forms.vecGather(&context, gather));
+    try expectEqual(0, forms.vecGather(&context, refuseGather));
+    try expectEqual(23, forms.vecTally(&context, tally));
+    try expectEqual(11, forms.vecScout(&context, scout));
+}

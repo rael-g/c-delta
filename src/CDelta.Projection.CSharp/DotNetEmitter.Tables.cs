@@ -450,6 +450,14 @@ internal sealed partial class DotNetEmitter
                         break;
                     }
 
+                    if (item.StructOut)
+                    {
+                        before.Add(OutType(item) + " " + local + " = default;");
+                        arguments.Add("out " + local);
+                        after.AddRange(Stored(item, name, OutToRaw(item, local)));
+                        break;
+                    }
+
                     if (item.TypedOut)
                     {
                         before.Add("byte* " + local + " = default;");

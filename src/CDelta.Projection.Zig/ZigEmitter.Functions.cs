@@ -181,6 +181,12 @@ internal sealed partial class ZigEmitter
 
     private string ChosenType(ParamShape item) => item.Bytes ? "u8" : _typed;
 
+    private string PointerType(ParamShape item) =>
+        (item.Optional ? "?" : string.Empty) + (item.StructOut ? StructPointer(PointeeOf(item.Type)) : "*" + ChosenType(item));
+
+    private string StructPointer(TypeId pointer) =>
+        (_raw.IsConstPointer(Node(pointer)) ? "*const " : "*") + Projected(PointeeOf(pointer));
+
     private static string CountLocal(string name) => LocalPrefix + ZigNames.Bare(name) + "_raw";
 
     private void Parameter(
@@ -430,6 +436,23 @@ internal sealed partial class ZigEmitter
         TypeId pointee = PointeeOf(item.Type);
         bool owned = item.Owner >= 0;
         bool table = item.Table >= 0;
+        if (item.StructOut)
+        {
+            draft.Before.Add("var " + local + ": ?*anyopaque = null;");
+            draft.Arguments.Add("@ptrCast(&" + local + ")");
+            if (!folded)
+            {
+                draft.Parameters.Add((item.Index, 1, name + ": *" + PointerType(item)));
+                draft.Success.Add(name + ".* = @ptrCast(@alignCast(" + local + (item.Optional ? string.Empty : ".?") + "));");
+                if (item.Optional)
+                {
+                    draft.Failure.Add(name + ".* = null;");
+                }
+            }
+
+            return;
+        }
+
         if (item.TypedOut)
         {
             draft.Before.Add("var " + local + ": ?*anyopaque = null;");
@@ -525,9 +548,9 @@ internal sealed partial class ZigEmitter
             return TableValue(table, local + ".?", PointeeOf(PointeeOf(item.Type)), string.Empty);
         }
 
-        if (item.TypedOut)
+        if (item.PointerOut)
         {
-            type = (item.Optional ? "?*" : "*") + ChosenType(item);
+            type = PointerType(item);
             return "@ptrCast(@alignCast(" + local + (item.Optional ? string.Empty : ".?") + "))";
         }
 
@@ -935,7 +958,7 @@ internal sealed partial class ZigEmitter
             return;
         }
 
-        types.Add("*" + Projected(pointee));
+        types.Add("*" + (role.Pointer ? (role.Optional ? "?" : string.Empty) + StructPointer(pointee) : Projected(pointee)));
         if (!role.Optional)
         {
             invoked.Add("@ptrCast(" + argument + ")");

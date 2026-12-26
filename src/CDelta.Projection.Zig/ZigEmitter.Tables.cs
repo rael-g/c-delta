@@ -305,7 +305,7 @@ internal sealed partial class ZigEmitter
         {
             StatusType status = _analysis.StatusTypes[shape.Status];
             bool several = shape.Successes.Count != 1 || shape.StatusNonNegative;
-            string payload = folded >= 0 && shape.Params[folded].TypedOut ? (shape.Params[folded].Optional ? "?*u8" : "*u8")
+            string payload = folded >= 0 && shape.Params[folded].PointerOut ? PointerType(shape.Params[folded])
                 : folded >= 0 ? OutType(shape.Params[folded], PointeeOf(SigParam.Decode(encoded[folded]).Type))
                 : several ? (status.FromEnum ? EnumName(status.Key) : ZigNames.Of(status.Name)) : "void";
             body.Add("const cd_result: " + ZigNames.Of(status.ErrorName) + "!" + payload + " = " + call + ";");

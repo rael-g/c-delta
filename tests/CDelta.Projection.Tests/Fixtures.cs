@@ -491,6 +491,8 @@ internal static class Fixtures
         pt_read.text ann.out ann.text ann.optional
         pt_sign ann.table(self: self)
         pt_sign.label.text ann.out ann.text
+        pt_lend.out ann.out ann.borrowed(scope: static)
+        pt_keep.out ann.out
         """,
         "prefix pt_",
         [Path.Combine(GoldenFile.RepositoryRoot(), "tests", "CDelta.Projection.Tests", "Headers")]);

@@ -228,3 +228,36 @@ typedef struct fm_stepper {
     fm_probe (*step)(struct fm_stepper *self, int32_t key);
 } fm_stepper;
 int32_t fm_stepper_drive(fm_stepper *stepper);
+
+typedef struct fm_vec { int32_t x; int32_t y; } fm_vec;
+fm_status fm_vec_find(int32_t key, fm_vec **out_found);
+fm_status fm_vec_seek(int32_t key, const fm_vec **out_found);
+void fm_vec_first(fm_vec **out_found);
+fm_status fm_vec_lost(fm_vec **out_found);
+int32_t fm_vec_total(void);
+int32_t fm_vec_lose_requested(void);
+typedef struct fm_finder {
+    fm_status (*find)(struct fm_finder *self, int32_t key, fm_vec **found);
+    fm_status (*maybe)(struct fm_finder *self, int32_t key, const fm_vec **found);
+} fm_finder;
+fm_finder *fm_finder_new(void);
+int32_t fm_finder_drive(fm_finder *finder);
+typedef fm_status (*fm_cb_locate)(void *user, fm_vec **found);
+int32_t fm_vec_locate(fm_cb_locate fn, void *user);
+
+fm_status fm_vec_both(fm_vec **out_first, const fm_vec **out_second);
+int32_t fm_vec_count(fm_vec **out_found);
+fm_probe fm_vec_probe(int32_t key, fm_vec **out_found);
+typedef struct fm_pool {
+    fm_status (*both)(struct fm_pool *self, fm_vec **first, const fm_vec **second);
+    int32_t (*count)(struct fm_pool *self, fm_vec **found);
+    fm_probe (*probe)(struct fm_pool *self, int32_t key, fm_vec **found);
+} fm_pool;
+fm_pool *fm_pool_new(void);
+int32_t fm_pool_drive(fm_pool *pool);
+typedef fm_status (*fm_cb_gather)(void *user, fm_vec **first, const fm_vec **second);
+int32_t fm_vec_gather(fm_cb_gather fn, void *user);
+typedef int32_t (*fm_cb_tally)(void *user, fm_vec **found);
+int32_t fm_vec_tally(fm_cb_tally fn, void *user);
+typedef fm_probe (*fm_cb_scout)(void *user, fm_vec **found);
+int32_t fm_vec_scout(fm_cb_scout fn, void *user);

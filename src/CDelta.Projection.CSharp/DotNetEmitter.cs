@@ -36,6 +36,8 @@ internal sealed partial class DotNetEmitter(ProjectionAnalysis analysis, Project
 
     protected override string EmptiedResult(ParamShape item) => item.Table >= 0 || item.TypedTable ? "default!" : base.EmptiedResult(item);
 
+    protected override string NullPanic(string message) => "throw new InvalidOperationException(\"" + message + "\");";
+
     protected override string TypedTableConstraint => " where T : class";
 
     protected override string TypedTableMark => string.Empty;

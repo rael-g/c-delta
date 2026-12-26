@@ -8,4 +8,5 @@ public struct CallbackParamShape
     public bool Optional;
     public int Table;
     public int Owner;
+    public bool Pointer;
 }
