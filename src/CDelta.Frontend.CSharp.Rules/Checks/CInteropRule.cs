@@ -265,7 +265,7 @@ internal sealed class CInteropRule : SubsetRule
 
     private static bool IsCType(ITypeSymbol type) => type switch
     {
-        IPointerTypeSymbol => true,
+        IPointerTypeSymbol pointer => IsCPointee(pointer.PointedAtType),
         IFunctionPointerTypeSymbol function => IsCType(function.Signature.ReturnType) && function.Signature.Parameters.All(parameter => IsCType(parameter.Type)),
         { SpecialType: SpecialType.System_Void or SpecialType.System_Boolean or SpecialType.System_SByte or SpecialType.System_Byte
             or SpecialType.System_Int16 or SpecialType.System_UInt16 or SpecialType.System_Int32 or SpecialType.System_UInt32
@@ -274,6 +274,16 @@ internal sealed class CInteropRule : SubsetRule
         INamedTypeSymbol { Name: "CLong" or "CULong", ContainingNamespace: { Name: "InteropServices" } } => true,
         INamedTypeSymbol { TypeKind: Microsoft.CodeAnalysis.TypeKind.Struct or Microsoft.CodeAnalysis.TypeKind.Enum } named => ExportOf(named) is not null || IsImportedRaw(named),
         _ => false,
+    };
+
+    private static bool IsCPointee(ITypeSymbol type) => type switch
+    {
+        IPointerTypeSymbol or IFunctionPointerTypeSymbol => IsCType(type),
+        { SpecialType: SpecialType.System_String } => false,
+        INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T } => false,
+        INamedTypeSymbol { Name: "Span" or "ReadOnlySpan", ContainingNamespace: { Name: "System" } } => false,
+        INamedTypeSymbol { Name: "Result", ContainingNamespace: { Name: "CDelta" } } => false,
+        _ => true,
     };
 
     private static bool IsImportedRaw(INamedTypeSymbol type)

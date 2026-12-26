@@ -1,0 +1,26 @@
+using CDelta;
+
+enum Failure { None }
+
+struct Hidden { public int Z; }
+
+static unsafe class Program
+{
+    [Export] public static void Kept(Hidden* hidden, void** raw, char* text, delegate*<int*, void> callback) { }
+
+    [Export] public static void Optional(int?* value) { }
+
+    [Export] public static void Nested(int?** value) { }
+
+    [Export] public static void Slice(System.Span<int>* value) { }
+
+    [Export] public static void Bytes(System.ReadOnlySpan<byte>* value) { }
+
+    [Export] public static void Text(string* value) { }
+
+    [Export] public static void Fallible(Result<int, Failure>* value) { }
+
+    [Export] public static void Callback(delegate*<int?*, void> callback) { }
+
+    static int Main() => 0;
+}
