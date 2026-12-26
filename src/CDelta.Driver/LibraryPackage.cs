@@ -103,7 +103,8 @@ public static class LibraryPackage
         IReadOnlyList<(string Name, bool Static, string? PkgConfig)> libraries,
         CarriedStdC? std,
         CScope generated,
-        IReadOnlyList<CScope> packages)
+        IReadOnlyList<CScope> packages,
+        IReadOnlyList<(string Path, string Flags)> flagged)
     {
         var text = new StringBuilder();
         text.Append("cmake_minimum_required(VERSION 3.15)\n");
@@ -128,6 +129,15 @@ public static class LibraryPackage
         foreach (CScope package in packages)
         {
             Scope(text, package, string.Empty);
+        }
+
+        foreach ((string path, string flags) in flagged)
+        {
+            string[] options = flags.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            if (options.Length > 0)
+            {
+                SourceProperties(text, [path], "COMPILE_OPTIONS \"" + string.Join(';', options.Select(Listed)) + "\"");
+            }
         }
 
         if (std is not null)
@@ -166,6 +176,9 @@ public static class LibraryPackage
 
     private static string Escaped(string value) =>
         value.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("\"", "\\\"", StringComparison.Ordinal).Replace("$", "\\$", StringComparison.Ordinal);
+
+    private static string Listed(string value) =>
+        Escaped(value).Replace(";", "\\;", StringComparison.Ordinal);
 
     private static string Searched(string directory) =>
         Path.IsPathRooted(directory) ? "\\\"" + Escaped(directory) + "\\\"" : Quoted(Escaped(directory));

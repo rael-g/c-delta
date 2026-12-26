@@ -44,7 +44,7 @@ cat > "$work/library/library.csproj" <<END
     <CIncludeDir Include="native/include" />
     <CDefine Include="LIBRARY_VALUE" Value="12" />
     <CDefine Include="LIBRARY_NAME" Value="&quot;library&quot;" />
-    <CSource Include="native/library.c" />
+    <CSource Include="native/library.c" Flags="-DLIBRARY_FLAG=9 -DLIBRARY_SECOND_FLAG=4" />
   </ItemGroup>
   <Import Project="$sdk/Sdk.targets" />
 </Project>
@@ -53,7 +53,13 @@ echo 'int library_value(void);' > "$work/library/native/include/native.h"
 cat > "$work/library/native/library.c" <<'END'
 #include "base.h"
 #include "native.h"
-int library_value(void) { return base_value() + LIBRARY_VALUE + (int)sizeof(LIBRARY_NAME) - (int)sizeof("library"); }
+#ifndef LIBRARY_FLAG
+#define LIBRARY_FLAG 0
+#endif
+#ifndef LIBRARY_SECOND_FLAG
+#define LIBRARY_SECOND_FLAG 0
+#endif
+int library_value(void) { return base_value() + LIBRARY_VALUE + (int)sizeof(LIBRARY_NAME) - (int)sizeof("library") + LIBRARY_FLAG - LIBRARY_SECOND_FLAG - 5; }
 END
 cat > "$work/library/api.csz" <<'END'
 using CDelta;

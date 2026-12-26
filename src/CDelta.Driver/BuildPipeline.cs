@@ -758,10 +758,12 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
             string lists = Path.Combine(intermediate, "CMakeLists.txt");
             List<string> listed = [.. sources.Where(s => s.EndsWith(".c", StringComparison.Ordinal)).Select(s => Path.GetFileName(s))];
             var scopes = new List<CScope>();
+            var flagged = new List<(string Path, string Flags)>();
             foreach (ProjectPlan owner in owners)
             {
                 List<string> own = [.. owner.CSources.Concat(owner.CppSources).Select(c => Relative(intermediate, c.Path))];
                 listed.AddRange(own);
+                flagged.AddRange(owner.CSources.Concat(owner.CppSources).Select(c => (Relative(intermediate, c.Path), c.Flags)));
                 scopes.Add(Scoped(own, WithInheritedC(owner, plan!.Dependencies ?? []), intermediate));
             }
 
@@ -773,7 +775,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
                     Defines = [.. owners.SelectMany(o => o.Defines).Distinct(StringComparer.Ordinal)],
                 },
                 intermediate);
-            File.WriteAllText(lists, LibraryPackage.CMakeLists(packageName, plan!.Version, listed, usesCpp, libraries, carried, everything, scopes));
+            File.WriteAllText(lists, LibraryPackage.CMakeLists(packageName, plan!.Version, listed, usesCpp, libraries, carried, everything, scopes, flagged));
             sources.Add(lists);
         }
 
