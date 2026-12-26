@@ -24,6 +24,9 @@ run_suite
 zig_project=(project "$project/forms.csproj" --lang zig --out "$work/zig")
 $CDC "${zig_project[@]}"
 $CDC "${zig_project[@]}" --check
+for refused in fm_tabs_each fm_feeder.tabs; do
+    grep -qx "skip $refused: ann.sequence" "$work/zig/"*.zig.refusals
+done
 cp "$suite/tests.zig" "$work/zig/tests.zig"
 zig test "$work/zig/tests.zig" --cache-dir "$work/zig-cache" "$project/native/forms.c" -I "$project/native" -lc
 cp "$suite/lost.zig" "$work/zig/lost.zig"
