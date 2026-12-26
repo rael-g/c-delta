@@ -469,6 +469,7 @@ public static class ProjectionAnalyzer
 
             if (table.Slots.Count == 0)
             {
+                analysis.Refusals.AddRange(table.Refused);
                 return null;
             }
 
