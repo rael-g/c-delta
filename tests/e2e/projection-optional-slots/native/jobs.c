@@ -9,3 +9,13 @@ int job_drive(job_table* table)
 
     return table->weigh(table, 20) + table->last(table, 1);
 }
+
+int job_run(const job_hooks* hooks)
+{
+    if (hooks->label != NULL)
+    {
+        return -1;
+    }
+
+    return hooks->run(hooks->user, 41);
+}

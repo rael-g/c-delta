@@ -22,6 +22,11 @@ struct Worker : IJobs
     }
 }
 
+struct Stepper : IHooks
+{
+    public int Run(int value) => value + 1;
+}
+
 static class Program
 {
     private const int Success = 42;
@@ -35,6 +40,13 @@ static class Program
         if (Api.Drive(jobs) != Driven || worker.Calls != DriveCalls)
         {
             return 1;
+        }
+
+        Stepper stepper = default;
+        Hooks hooks = default(Hooks).WithUser(Interface<IHooks>.Of(ref stepper));
+        if (Api.Run(in hooks) != Driven)
+        {
+            return 3;
         }
 
         jobs.Each(value => value);

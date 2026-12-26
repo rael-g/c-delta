@@ -19,6 +19,15 @@ const Worker = extern struct {
     }
 };
 
+const Stepper = struct {
+    calls: i32 = 0,
+
+    pub fn run(self: *Stepper, value: i32) i32 {
+        self.calls += 1;
+        return value + 1;
+    }
+};
+
 test "C sees null in the optional slots no implementation answers" {
     std.testing.refAllDecls(jobs);
     std.testing.refAllDecls(jobs.Jobs);
@@ -26,4 +35,9 @@ test "C sees null in the optional slots no implementation answers" {
     const table: jobs.Jobs = .{ .ptr = &worker, .vtable = &worker.table };
     try expectEqual(42, jobs.drive(table));
     try expectEqual(2, worker.calls);
+
+    var stepper = Stepper{};
+    const hooks = std.mem.zeroes(jobs.Hooks).withUser(Stepper, &stepper);
+    try expectEqual(42, jobs.run(&hooks));
+    try expectEqual(1, stepper.calls);
 }

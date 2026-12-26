@@ -13,6 +13,13 @@ typedef struct job_table {
     int (*last)(struct job_table* self, int value);
 } job_table;
 
+typedef struct job_hooks {
+    int (*run)(void* user, int value);
+    const char* (*label)(void* user);
+    void* user;
+} job_hooks;
+
 int job_drive(job_table* table);
+int job_run(const job_hooks* hooks);
 
 #endif
