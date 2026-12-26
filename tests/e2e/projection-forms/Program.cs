@@ -31,6 +31,25 @@ sealed unsafe class MyQueue : QueueBase
     public override int Submit(ReadOnlySpan<CmdRef> cmds) => cmds.Length * 100 + (cmds[1].Handle == Held.Handle ? 1 : 0);
 }
 
+sealed class MyMinter : MinterBase
+{
+    public override void Mint(int id, out Cmd first, out Cmd second)
+    {
+        first = Api.CmdNew(id);
+        second = default;
+        if (id == -1)
+        {
+            throw new StatusException(StatusError.Bad);
+        }
+
+        second = Api.CmdNew(id + 1);
+        if (id == -2)
+        {
+            throw new InvalidOperationException("thrown");
+        }
+    }
+}
+
 sealed class MyHook : HookBase
 {
     public override void Flag(out int flag) => flag = 7;
@@ -297,6 +316,11 @@ static unsafe class Program
             failed = Offered();
         }
 
+        if (failed == 0)
+        {
+            failed = Minted();
+        }
+
         return failed == 0 ? Success : failed;
     }
 
@@ -478,6 +502,31 @@ static unsafe class Program
         }
 
         return Api.CmdOffer(Abandon) == 1 && Api.CmdEnded() == ended + 2 ? 0 : 139;
+    }
+
+    static int Minted()
+    {
+        using var minter = new MyMinter();
+        int ended = Api.CmdEnded();
+        if (Api.MinterDrive(minter, 3) != 34 || Api.CmdEnded() != ended + 2)
+        {
+            return 140;
+        }
+
+        if (Api.MinterDrive(minter, -1) != -1 || Api.CmdEnded() != ended + 3)
+        {
+            return 141;
+        }
+
+        try
+        {
+            Api.MinterDrive(minter, -2);
+            return 142;
+        }
+        catch (InvalidOperationException)
+        {
+            return Api.CmdEnded() == ended + 5 ? 0 : 143;
+        }
     }
 
     static int Kept()

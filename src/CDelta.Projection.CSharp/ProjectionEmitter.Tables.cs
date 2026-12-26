@@ -540,6 +540,7 @@ internal partial class ProjectionEmitter
         var arguments = new List<string>();
         var before = new List<string>();
         var after = new List<string>();
+        var ended = new List<string>();
         List<string> emptied = EmptiedOutputs(shape);
         string objectParameter = string.Empty;
         string foldedStore = string.Empty;
@@ -579,6 +580,11 @@ internal partial class ProjectionEmitter
                         arguments.Add("out " + local);
                         after.AddRange(Stored(item, name, local));
                         break;
+                    }
+
+                    if (item.OwnedOut)
+                    {
+                        ended.Add(local + ".Dispose();");
                     }
 
                     before.Add(OutType(item) + " " + local + " = default;");
@@ -663,7 +669,7 @@ internal partial class ProjectionEmitter
             body.Add(forward.Return + " " + ResultLocal + " = " + call + ";");
             body.Add("if (" + ResultLocal + ".IsError)");
             body.Add("{");
-            body.AddRange(emptied.Select(line => Indent + line));
+            body.AddRange(ended.Concat(emptied).Select(line => Indent + line));
             body.Add(Indent + "return (" + rawReturn + ")(long)" + ResultLocal + "." + ErrorMember + ";");
             body.Add("}");
             body.Add(string.Empty);

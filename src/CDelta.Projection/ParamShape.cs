@@ -35,6 +35,7 @@ public struct ParamShape
     public bool TypedTable;
     public bool Text;
     public bool TypedOut;
+    public bool OwnedOut;
     public bool StructOut;
     public bool Bytes;
     public bool Held;

@@ -891,6 +891,21 @@ int32_t fm_cmd_offer(fm_cb_offer fn, void *user)
     return fn(user, NULL) == FM_OK ? 0 : 1;
 }
 
+int32_t fm_minter_drive(fm_minter *minter, int32_t id)
+{
+    fm_cmd untouched = {0};
+    fm_cmd *first = &untouched;
+    fm_cmd *second = &untouched;
+    if (minter->mint(minter, id, &first, &second) != FM_OK) {
+        return first == NULL && second == NULL ? -1 : -2;
+    }
+
+    int32_t sum = fm_cmd_id(first) * 10 + fm_cmd_id(second);
+    fm_cmd_free(first);
+    fm_cmd_free(second);
+    return sum;
+}
+
 static int32_t feeder_take(fm_feeder *self, fm_cb_make fn, void *user)
 {
     (void)self;

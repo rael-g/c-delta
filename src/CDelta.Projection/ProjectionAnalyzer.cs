@@ -2169,6 +2169,7 @@ public static class ProjectionAnalyzer
                     item.Owner = OwnerHandedBy(set, new TypeId(type.A), shape.Key);
                     if (item.Owner >= 0)
                     {
+                        item.OwnedOut = true;
                         return EndsAs(set, item.Owner, shape) ? null : ReasonOwned;
                     }
 

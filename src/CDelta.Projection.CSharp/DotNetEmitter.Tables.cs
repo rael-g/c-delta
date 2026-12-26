@@ -428,6 +428,8 @@ internal sealed partial class DotNetEmitter
         var arguments = new List<string>();
         var before = new List<string>();
         var after = new List<string>();
+        var owned = new List<string>();
+        var ended = new List<string>();
         string objectParameter = string.Empty;
         string foldedStore = string.Empty;
         foreach (ParamShape item in shape.Params)
@@ -466,7 +468,16 @@ internal sealed partial class DotNetEmitter
                         break;
                     }
 
-                    before.Add(OutType(item) + " " + local + " = default!;");
+                    if (item.OwnedOut)
+                    {
+                        owned.Add(OutType(item) + " " + local + " = default;");
+                        ended.Add(local + ".Dispose();");
+                    }
+                    else
+                    {
+                        before.Add(OutType(item) + " " + local + " = default!;");
+                    }
+
                     arguments.Add("out " + local);
                     after.AddRange(Stored(item, name, OutToRaw(item, local)));
                     break;
@@ -560,6 +571,11 @@ internal sealed partial class DotNetEmitter
         }
 
         var text = new StringBuilder();
+        foreach (string line in owned)
+        {
+            text.Append(member).Append(Indent).Append(line).Append('\n');
+        }
+
         text.Append(member).Append(Indent).Append("try\n").Append(member).Append(Indent).Append("{\n");
         foreach (string line in body)
         {
@@ -571,7 +587,7 @@ internal sealed partial class DotNetEmitter
         {
             StatusType status = Analysis.StatusTypes[shape.Status];
             text.Append(member).Append(Indent).Append("catch (").Append(status.Name).Append(ExceptionSuffix).Append(" exception)\n").Append(member).Append(Indent).Append("{\n");
-            foreach (string line in emptied)
+            foreach (string line in ended.Concat(emptied))
             {
                 text.Append(member).Append(Indent).Append(Indent).Append(line).Append('\n');
             }
@@ -582,7 +598,7 @@ internal sealed partial class DotNetEmitter
 
         text.Append(member).Append(Indent).Append("catch (Exception exception)\n").Append(member).Append(Indent).Append("{\n");
         text.Append(member).Append(Indent).Append(Indent).Append(CallsName).Append(".Caught(exception);\n");
-        foreach (string line in emptied)
+        foreach (string line in ended.Concat(emptied))
         {
             text.Append(member).Append(Indent).Append(Indent).Append(line).Append('\n');
         }

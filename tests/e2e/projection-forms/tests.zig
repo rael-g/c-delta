@@ -79,6 +79,16 @@ fn peek(state: *State, tab: ?forms.Tab) i32 {
     return 0;
 }
 
+const MyMinter = extern struct {
+    table: forms.raw.fm_minter,
+
+    pub fn mint(_: *MyMinter, id: i32, first: *forms.Cmd, second: *forms.Cmd) forms.StatusError!void {
+        first.* = forms.cmdNew(id);
+        if (id < 0) return forms.StatusError.Bad;
+        second.* = forms.cmdNew(id + 1);
+    }
+};
+
 fn onMaybe(state: *State, value: *i32) void {
     state.calls += 1;
     value.* = 8;
@@ -838,4 +848,15 @@ test "a command for an output C did not ask for is ended" {
     try expectEqual(ended + 2, forms.cmdEnded());
     try expectEqual(1, forms.cmdOffer(&state, keep));
     try expectEqual(ended + 2, forms.cmdEnded());
+}
+
+test "a slot that fails ends the owners it assigned" {
+    var mine: MyMinter = undefined;
+    mine.table = forms.Minter.implement(MyMinter).*;
+    const minter = forms.Minter{ .ptr = @ptrCast(&mine), .vtable = &mine.table };
+    const ended = forms.cmdEnded();
+    try expectEqual(34, forms.minterDrive(minter, 3));
+    try expectEqual(ended + 2, forms.cmdEnded());
+    try expectEqual(-1, forms.minterDrive(minter, -3));
+    try expectEqual(ended + 3, forms.cmdEnded());
 }
