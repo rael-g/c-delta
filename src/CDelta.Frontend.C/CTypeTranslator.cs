@@ -336,7 +336,18 @@ internal sealed unsafe class CTypeTranslator(ModuleBuilder builder, int importId
                 return CXChildVisitResult.CXChildVisit_Break;
             }
 
-            IdRange fieldAttributes = CHeaderReader.TypedefOf(fieldType) is { } used ? builder.AddAttributes([CHeaderReader.TypedefAttribute(builder, null, used)]) : IdRange.Empty;
+            var attributes = new List<(string Name, TypeId Type, IReadOnlyList<(string? Name, ConstId Value)> Arguments)>();
+            if (CHeaderReader.TypedefOf(fieldType) is { } used)
+            {
+                attributes.Add(CHeaderReader.TypedefAttribute(builder, null, used));
+            }
+
+            if (builder.Module.Types[translated.Index].Kind == Ir.TypeKind.Fn)
+            {
+                attributes.AddRange(CHeaderReader.CallbackParameterAttributes(builder, field));
+            }
+
+            IdRange fieldAttributes = attributes.Count > 0 ? builder.AddAttributes(attributes) : IdRange.Empty;
 
             CHeaderReader.RecordCallbackNames(field, SiteKind.Struct, parent, name, pending);
             if (DocComment.Of(field) is { } fieldDoc)

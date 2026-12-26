@@ -59,6 +59,15 @@ public sealed class CHeaderReaderTests
     }
 
     [Fact]
+    public void AFunctionPointerFieldKeepsTheTypedefAndTheDeclaratorNameOfEachParameter()
+    {
+        var diagnostics = new DiagnosticBag();
+        CImportResult result = CHeaderReader.Read("probe", [new ImportRequest(["field_typedefs.h"], [], [], [])], new ReadOptions(Target, [], [Path.Combine(GoldenFile.RepositoryRoot(), "tests", "CDelta.Frontend.C.Tests", "Headers")], [], []), diagnostics);
+        Assert.False(diagnostics.HasError, string.Join("\n", diagnostics.Items.Select(i => i.Code + " " + string.Join(",", i.Notes.Select(n => n.Text)))));
+        GoldenFile.AssertMatches(Path.Combine(GoldenFile.AreaPath("CDelta.Frontend.C.Tests", "Headers"), "field_typedefs.txt"), IrPrinter.Print(result.Module));
+    }
+
+    [Fact]
     public void KeysAnyParameterOfAFunctionByPositionWhateverItsName()
     {
         var manifest = new AnnotationManifest("positions.ann", "by_position.0 ann.text\nby_position.2 ann.out\n", true);

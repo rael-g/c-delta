@@ -10,17 +10,27 @@ struct t_d layout c size 48 align 8 origin cheader(0, "t_d") @0:0:0 {
   #[ann.context(callback=slice<u8> const bytes "cb", index=i64 0, scope=slice<u8> const bytes "owner")]
   user: ptr<void> nullable many @0
   #[c.typedef(slice<u8> const bytes "t_cb")]
+  #[c.cb1.typedef(slice<u8> const bytes "t_text")]
+  #[ann.cb0.name(value=slice<u8> const bytes "user")]
+  #[ann.cb1.name(value=slice<u8> const bytes "name")]
   #[ann.cb1.text]
   cb: fn(ptr<void> nullable many, ptr<c.char> nullable const many) -> void @8
   #[c.typedef(slice<u8> const bytes "t_out_cb")]
+  #[ann.cb0.name(value=slice<u8> const bytes "user")]
+  #[ann.cb1.name(value=slice<u8> const bytes "name")]
+  #[ann.cb2.name(value=slice<u8> const bytes "ready")]
   #[ann.cb1.out]
   #[ann.cb2.inout]
   #[ann.cb1.text]
   #[ann.cb2.bool]
   out_cb: fn(ptr<void> nullable many, ptr<ptr<c.char> nullable const many> nullable many, ptr<c.int> nullable many) -> void @16
   #[c.typedef(slice<u8> const bytes "t_alias_cb")]
+  #[c.cb1.typedef(slice<u8> const bytes "t_text")]
+  #[ann.cb0.name(value=slice<u8> const bytes "user")]
+  #[ann.cb1.name(value=slice<u8> const bytes "name")]
   #[ann.cb1.text]
   alias_cb: fn(ptr<void> nullable many, ptr<c.char> nullable const many) -> void @24
+  #[c.cb1.typedef(slice<u8> const bytes "t_cb")]
   #[ann.cb0.name(value=slice<u8> const bytes "user")]
   #[ann.cb1.name(value=slice<u8> const bytes "inner")]
   #[ann.cb1.cb1.text]
@@ -32,8 +42,13 @@ struct t_d layout c size 48 align 8 origin cheader(0, "t_d") @0:0:0 {
 
 struct t_e layout c size 16 align 8 origin cheader(0, "struct t_e") @0:0:0 {
   #[c.typedef(slice<u8> const bytes "t_outer")]
+  #[c.cb0.typedef(slice<u8> const bytes "t_cb")]
+  #[ann.cb0.name(value=slice<u8> const bytes "inner")]
   #[ann.cb0.cb1.text]
   outer: fn(fn(ptr<void> nullable many, ptr<c.char> nullable const many) -> void) -> void @0
+  #[c.cb1.typedef(slice<u8> const bytes "t_text")]
+  #[ann.cb0.name(value=slice<u8> const bytes "user")]
+  #[ann.cb1.name(value=slice<u8> const bytes "name")]
   #[ann.cb1.text]
   pointed: fn(ptr<void> nullable many, ptr<c.char> nullable const many) -> void @8
 }

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using ClangSharp.Interop;
 using CDelta.Diagnostics;
@@ -285,6 +286,11 @@ public static unsafe class CHeaderReader
 
     public const string TypedefAttributeName = "c.typedef";
     public const string ReturnArgument = "return";
+    private const string CallbackTypedefPrefix = "c." + Annotator.CallbackMark;
+    private const string CallbackTypedefSuffix = ".typedef";
+    private const string CallbackNamePrefix = AnnotationVocabulary.Namespace + Annotator.CallbackMark;
+    private const string CallbackNameSuffix = ".name";
+    private const string CallbackNameArgument = "value";
 
     public static (string Name, TypeId Type, IReadOnlyList<(string? Name, ConstId Value)> Arguments) TypedefAttribute(ModuleBuilder builder, string? argument, string typedef) =>
         (TypedefAttributeName, TypeId.None, [(argument, builder.TextConstant(typedef))]);
@@ -299,14 +305,41 @@ public static unsafe class CHeaderReader
         }
     }
 
-    internal static void RecordCallbackNames(CXCursor declarator, SiteKind kind, string owner, string member, PendingAnnotations pending, bool named = true)
+    internal static IEnumerable<(string Name, TypeId Type, IReadOnlyList<(string? Name, ConstId Value)> Arguments)> CallbackParameterAttributes(ModuleBuilder builder, CXCursor field)
+    {
+        List<CXCursor> parameters = DeclaratorParameters(field, out _);
+        var typedefs = new List<(string, TypeId, IReadOnlyList<(string?, ConstId)>)>();
+        var names = new List<(string, TypeId, IReadOnlyList<(string?, ConstId)>)>();
+        for (int i = 0; i < parameters.Count; i++)
+        {
+            string position = i.ToString(CultureInfo.InvariantCulture);
+            if (TypedefOf(parameters[i].Type) is { } typedef)
+            {
+                typedefs.Add((CallbackTypedefPrefix + position + CallbackTypedefSuffix, TypeId.None, [(null, builder.TextConstant(typedef))]));
+            }
+
+            string name = parameters[i].Spelling.ToString();
+            if (name.Length > 0)
+            {
+                names.Add((CallbackNamePrefix + position + CallbackNameSuffix, TypeId.None, [(CallbackNameArgument, builder.TextConstant(name))]));
+            }
+        }
+
+        return typedefs.Concat(names);
+    }
+
+    private static List<CXCursor> DeclaratorParameters(CXCursor declarator, out bool fromTypedef)
     {
         List<CXCursor> parameters = ParametersOf(declarator);
-        if (parameters.Count == 0 && FunctionPointerTypedefOf(declarator.Type) is { } typedefDeclaration)
-        {
-            parameters = ParametersOf(typedefDeclaration);
-            named = false;
-        }
+        CXCursor? typedef = parameters.Count == 0 ? FunctionPointerTypedefOf(declarator.Type) : null;
+        fromTypedef = typedef is not null;
+        return typedef is { } declaration ? ParametersOf(declaration) : parameters;
+    }
+
+    internal static void RecordCallbackNames(CXCursor declarator, SiteKind kind, string owner, string member, PendingAnnotations pending, bool named = true)
+    {
+        List<CXCursor> parameters = DeclaratorParameters(declarator, out bool fromTypedef);
+        named &= !fromTypedef || kind == SiteKind.Struct;
 
         var names = new List<string>();
         foreach (CXCursor parameter in parameters)

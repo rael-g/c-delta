@@ -8,12 +8,15 @@ cimport 1 {
 
 struct holder layout c size 16 align 8 origin cheader(0, "struct holder") @0:0:0 {
   #[c.typedef(slice<u8> const bytes "flag_fn")]
+  #[ann.cb0.name(value=slice<u8> const bytes "user")]
+  #[ann.cb1.name(value=slice<u8> const bytes "out")]
   #[ann.cb1.out]
   run: fn(ptr<void> nullable many, ptr<c.int> nullable many) -> void @0
   user: ptr<void> nullable many @8
 }
 
 struct nested layout c size 8 align 8 origin cheader(0, "struct nested") @0:0:0 {
+  #[c.cb1.typedef(slice<u8> const bytes "flag_fn")]
   #[ann.cb0.name(value=slice<u8> const bytes "user")]
   #[ann.cb1.name(value=slice<u8> const bytes "inner")]
   #[ann.cb1.cb1.out]

@@ -48,7 +48,7 @@ internal sealed class Annotator(ModuleBuilder builder, DiagnosticBag diagnostics
     private sealed record Applied(string Name, List<(string? Name, ConstId Value)> Arguments, bool Manifest, bool Derived, Location Where = default);
 
     internal const char CallbackSeparator = '.';
-    private const string CallbackMark = "cb";
+    internal const string CallbackMark = "cb";
     private const string NullWord = "null";
     private const string TableAnnotation = AnnotationVocabulary.Namespace + "table";
     private const string SlotAnnotation = AnnotationVocabulary.Namespace + "slot";
@@ -86,7 +86,6 @@ internal sealed class Annotator(ModuleBuilder builder, DiagnosticBag diagnostics
     {
         _callbackNames = pending.CallbackNames;
         _callbackTypedefs = pending.CallbackTypedefs;
-        NameFieldParameters();
         var derived = new List<PendingAnnotation>();
         var direct = new List<PendingAnnotation>();
         foreach (PendingAnnotation annotation in pending)
@@ -385,42 +384,6 @@ internal sealed class Annotator(ModuleBuilder builder, DiagnosticBag diagnostics
         }
 
         return true;
-    }
-
-    private void NameFieldParameters()
-    {
-        Module module = Module;
-        for (int i = 0; i < module.Structs.Count; i++)
-        {
-            StructDecl declaration = module.Structs[i];
-            string owner = module.Text(declaration.Key);
-            for (int j = 0; j < declaration.Fields.Count; j++)
-            {
-                FieldDecl field = module.Fields[declaration.Fields.Start + j];
-                if (module.Types[field.Type.Index].Kind != Ir.TypeKind.Fn || !_callbackNames.TryGetValue((owner, module.Text(field.Name)), out List<string>? names))
-                {
-                    continue;
-                }
-
-                for (int p = 0; p < names.Count; p++)
-                {
-                    string position = p.ToString(CultureInfo.InvariantCulture);
-                    if (names[p] == "p" + position)
-                    {
-                        continue;
-                    }
-
-                    var fieldPlace = new Place(PlaceKind.Field, i, j);
-                    if (!_applied.TryGetValue(fieldPlace, out List<Applied>? list))
-                    {
-                        list = [];
-                        _applied[fieldPlace] = list;
-                    }
-
-                    list.Add(new Applied(AnnotationVocabulary.Namespace + CallbackMark + position + ParameterNameSuffix, [("value", builder.TextConstant(names[p]))], false, false));
-                }
-            }
-        }
     }
 
     private bool Resolve(PendingAnnotation pending, out Place place, out AnnotationTargets target, out List<string> siblings, out string callback)

@@ -1,0 +1,28 @@
+module probe stage lowered
+
+package 0 "probe"
+
+cimport 1 {
+  header "field_typedefs.h"
+}
+
+struct either layout explicit size 8 align 8 origin cheader(0, "union either") @0:0:0 {
+  #[c.cb0.typedef(slice<u8> const bytes "visit_fn")]
+  #[ann.cb0.name(value=slice<u8> const bytes "chosen")]
+  call: fn(fn(c.int) -> c.int) -> void @0
+  none: c.int @0
+}
+
+struct walkers layout c size 24 align 8 origin cheader(0, "struct walkers") @0:0:0 {
+  #[c.cb1.typedef(slice<u8> const bytes "visit_fn")]
+  #[ann.cb0.name(value=slice<u8> const bytes "user")]
+  #[ann.cb1.name(value=slice<u8> const bytes "visit")]
+  walk: fn(ptr<void> nullable many, fn(c.int) -> c.int) -> void @0
+  #[c.typedef(slice<u8> const bytes "each_fn")]
+  #[c.cb1.typedef(slice<u8> const bytes "visit_fn")]
+  #[ann.cb0.name(value=slice<u8> const bytes "user")]
+  #[ann.cb1.name(value=slice<u8> const bytes "visit")]
+  each: fn(ptr<void> nullable many, fn(c.int) -> c.int) -> void @8
+  #[ann.cb0.name(value=slice<u8> const bytes "p0")]
+  literal: fn(c.int, c.int) -> void @16
+}
