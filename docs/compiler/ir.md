@@ -911,6 +911,9 @@ A failure is always a compiler bug (`CD9002`).
 - `IrPrinter`, `IrParser`.
 - `IrBinaryWriter`, `IrBinaryReader`: a module or a body in the [binary format](#binary-format); the
   reader returns null for bytes that are not a message of its version.
+- `ProviderRecordWriter`, `ProviderRecordReader`, `RecordingBodyProvider`, `ReplayBodyProvider`:
+  the messages of the body provider and the record of a build (D367); the replay answers the
+  requests in the recorded order and fails on any other.
 - `IrVerifier.Verify(module, stage)`.
 - `IBodyProvider`: implemented by frontends; `Body? Lower(FunctionId)` is how the core asks for the
   generic body of a function the first time an instantiation reaches it. The core substitutes type
