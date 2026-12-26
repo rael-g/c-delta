@@ -1854,6 +1854,7 @@ public static class ProjectionAnalyzer
                 TypeNode node = module.Types[type.Index];
                 CallbackParamShape shape = item.CallbackParams[i];
                 AnnotationSet set = CallbackSet(owner, index, i);
+                shape.Name = set.Word("ann.name", "value");
                 if (i == item.ContextIndex)
                 {
                     if (node.Kind != TypeKind.Ptr)

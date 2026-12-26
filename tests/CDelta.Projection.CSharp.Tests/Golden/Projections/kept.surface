@@ -9,7 +9,7 @@ struct Hub
   Dispose() -> void
   HubOn(IHook hook) -> void
 interface IHook
-  Invoke(int arg0) -> void
+  Invoke(int value) -> void
 interface IWatch
-  Invoke(int arg0) -> int
+  Invoke(int value) -> int
 skip kept_unnamed: ann.context

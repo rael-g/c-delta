@@ -250,7 +250,7 @@ namespace KernelEngine
         SharedSection = 9,
     }
 
-    public unsafe delegate void AssemblyReportFn(AssemblyFailure arg1, string? arg2, string? arg3, string arg4);
+    public unsafe delegate void AssemblyReportFn(AssemblyFailure failure, string? instance, string? name, string detail);
 
     public static unsafe class CompletionBridge
     {
@@ -362,7 +362,7 @@ namespace KernelEngine
     [CTable(typeof(LogCallbackEntry), CTableForm.Context, typeof(LogCallbackBridge))]
     public unsafe interface ILogCallback
     {
-        void Invoke(LogLevel arg1, string arg2, string arg3);
+        void Invoke(LogLevel level, string scope, string message);
     }
 
     public static unsafe class LogCallbackBridge
@@ -382,9 +382,9 @@ namespace KernelEngine
             return (LogCallbackEntry*)Unsafe.BitCast<ILogCallback, TableBits>(value).Table;
         }
 
-        public static void Invoke(ILogCallback cdSelf, LogLevel arg1, string arg2, string arg3)
+        public static void Invoke(ILogCallback cdSelf, LogLevel level, string scope, string message)
         {
-            RawTable(cdSelf)->direct(RawSelf(cdSelf), arg1, arg2, arg3);
+            RawTable(cdSelf)->direct(RawSelf(cdSelf), level, scope, message);
         }
 
         public static ILogCallback Of<T>(ref T cdValue, ulong cdImplemented) where T : struct, ILogCallback
@@ -407,10 +407,10 @@ namespace KernelEngine
             cdThis.Invoke((LogLevel)arg1, Api.ToText((byte*)arg2), Api.ToText((byte*)arg3));
         }
 
-        internal static void direct(void* self, LogLevel arg1, string arg2, string arg3)
+        internal static void direct(void* self, LogLevel level, string scope, string message)
         {
             ref T cdThis = ref Unsafe.AsRef<T>(self);
-            cdThis.Invoke(arg1, arg2, arg3);
+            cdThis.Invoke(level, scope, message);
         }
     }
 

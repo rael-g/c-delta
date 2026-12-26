@@ -1,5 +1,5 @@
 class Api
   Each(EachSink sink) -> int
 delegate EachSink
-  Invoke(string arg0, string? arg1, int arg2) -> void
+  Invoke(string message, string? tag, int level) -> void
 skip text_bare: raw pointer

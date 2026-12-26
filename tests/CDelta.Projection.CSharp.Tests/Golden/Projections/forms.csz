@@ -92,7 +92,7 @@ namespace Forms
         }
     }
 
-    public unsafe delegate void EachValueEach(int arg0);
+    public unsafe delegate void EachValueEach(int value);
 
     [CTable(typeof(ScanLaterCbEntry), CTableForm.Context, typeof(ScanLaterCbBridge))]
     public unsafe interface IScanLaterCb
@@ -100,7 +100,7 @@ namespace Forms
         void Invoke();
     }
 
-    public unsafe delegate void NamesFn(Span<CString> arg0);
+    public unsafe delegate void NamesFn(Span<CString> names);
 
     public static unsafe class ScanLaterCbBridge
     {
@@ -176,7 +176,7 @@ namespace Forms
         Config = 7,
     }
 
-    public unsafe delegate bool VisitFn(int arg1);
+    public unsafe delegate bool VisitFn(int value);
 
-    public unsafe delegate bool VisitNamesCb(ReadOnlySpan<CString> arg0);
+    public unsafe delegate bool VisitNamesCb(ReadOnlySpan<CString> names);
 }

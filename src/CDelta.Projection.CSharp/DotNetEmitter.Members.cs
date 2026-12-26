@@ -77,7 +77,7 @@ internal sealed partial class DotNetEmitter
                 continue;
             }
 
-            string argument = ArgumentPrefix + i.ToString(CultureInfo.InvariantCulture);
+            string argument = DeclaredName(role, i);
             arguments.Add(role.Role switch
             {
                 CallbackParamRole.TypedTable => TypedTableValue("(void*)" + argument),
@@ -87,11 +87,12 @@ internal sealed partial class DotNetEmitter
             });
         }
 
+        string held = arguments.Exists(argument => argument.EndsWith(CallbackLocalName, StringComparison.Ordinal)) ? ErasedPrefix + CallbackLocalName : CallbackLocalName;
         string indent = Indent + Indent;
         var text = new StringBuilder();
-        text.Append(indent).Append("internal static ").Append(ErasedPrefix).Append(name).Append(' ').Append(name).Append(ErasureSuffix).Append('<').Append(TypeParameter).Append(">(").Append(Spelled(name, item)).Append(' ').Append(CallbackLocalName).Append(')').Append(TypedTableConstraint).Append('\n');
+        text.Append(indent).Append("internal static ").Append(ErasedPrefix).Append(name).Append(' ').Append(name).Append(ErasureSuffix).Append('<').Append(TypeParameter).Append(">(").Append(Spelled(name, item)).Append(' ').Append(held).Append(')').Append(TypedTableConstraint).Append('\n');
         text.Append(indent).Append("{\n");
-        text.Append(indent + Indent).Append("return (").Append(parameters).Append(") => ").Append(CallbackLocalName).Append('(').Append(string.Join(", ", arguments)).Append(");\n");
+        text.Append(indent + Indent).Append("return (").Append(parameters).Append(") => ").Append(held).Append('(').Append(string.Join(", ", arguments)).Append(");\n");
         text.Append(indent).Append('}');
         _apiMembers.Add((shape.Key, text.ToString(), string.Empty));
     }
@@ -152,6 +153,7 @@ internal sealed partial class DotNetEmitter
             }
 
             trampolineParameters.Add(Raw(type) + " " + argument);
+            string declared = DeclaredName(role, i);
             switch (role.Role)
             {
                 case CallbackParamRole.Count:
@@ -164,16 +166,16 @@ internal sealed partial class DotNetEmitter
                     prelude.Add(Indent + decoded + "[i] = " + ApiName + "." + TextHelper(true) + "((byte*)" + argument + "[i]);");
                     prelude.Add("}");
                     prelude.Add(string.Empty);
-                    visible.Add("string?[] " + argument);
+                    visible.Add("string?[] " + declared);
                     invoked.Add(decoded);
                     break;
                 case CallbackParamRole.Text:
-                    visible.Add("string" + (role.Optional ? "?" : string.Empty) + " " + argument);
+                    visible.Add("string" + (role.Optional ? "?" : string.Empty) + " " + declared);
                     invoked.Add(ApiName + "." + TextHelper(role.Optional) + "((byte*)" + argument + ")");
                     break;
                 case CallbackParamRole.StructRef:
                     string modifier = role.ConstPointee ? "in " : "ref ";
-                    visible.Add(modifier + Mapped(PointeeOf(type)) + " " + argument);
+                    visible.Add(modifier + Mapped(PointeeOf(type)) + " " + declared);
                     invoked.Add(modifier + (IsProjectedStruct(PointeeOf(type)) ? "Unsafe.AsRef<" + Mapped(PointeeOf(type)) + ">(" + argument + ")" : "*" + ToMapped(type, argument)));
                     break;
                 case CallbackParamRole.Sequence when role.Table >= 0:
@@ -185,17 +187,17 @@ internal sealed partial class DotNetEmitter
                     prelude.Add(Indent + values + "[i] = " + element.BridgeName + ".FromRaw(" + argument + "[i]);");
                     prelude.Add("}");
                     prelude.Add(string.Empty);
-                    visible.Add("ReadOnlySpan<" + element.InterfaceName + "> " + argument);
+                    visible.Add("ReadOnlySpan<" + element.InterfaceName + "> " + declared);
                     invoked.Add(values);
                     break;
                 case CallbackParamRole.Sequence:
-                    visible.Add(CallbackSpanType(type, role) + " " + argument);
+                    visible.Add(CallbackSpanType(type, role) + " " + declared);
                     invoked.Add(CallbackSpan(sig, type, role, argument));
                     break;
                 case CallbackParamRole.Out:
                     string outType = CallbackOutType(type, role);
                     string local = OutPrefix + i.ToString(CultureInfo.InvariantCulture);
-                    visible.Add("out " + outType + " " + argument);
+                    visible.Add("out " + outType + " " + declared);
                     if (role.Owned)
                     {
                         owned.Add(outType + " " + local + " = default;");
@@ -210,25 +212,25 @@ internal sealed partial class DotNetEmitter
                     emptied.AddRange(CallbackEmptied(role, argument, local));
                     break;
                 case CallbackParamRole.Handle:
-                    visible.Add(OwnerName(role.Owner) + (role.Optional ? "?" : string.Empty) + " " + argument);
+                    visible.Add(OwnerName(role.Owner) + (role.Optional ? "?" : string.Empty) + " " + declared);
                     invoked.Add(CallbackHandle(role, argument));
                     break;
                 case CallbackParamRole.Table:
                     TableShape held = Analysis.Tables[role.Table];
-                    visible.Add(held.InterfaceName + " " + argument);
+                    visible.Add(held.InterfaceName + " " + declared);
                     invoked.Add(held.BridgeName + ".FromRaw(" + argument + ")");
                     break;
                 case CallbackParamRole.Typed:
                     string typedModifier = role.ConstPointee ? "in " : "ref ";
-                    visible.Add(typedModifier + "byte " + argument);
+                    visible.Add(typedModifier + "byte " + declared);
                     invoked.Add(typedModifier + "Unsafe.AsRef<byte>((void*)" + argument + ")");
                     break;
                 case CallbackParamRole.TypedTable:
-                    visible.Add((erased ? "nint" : TypeParameter) + " " + argument);
+                    visible.Add((erased ? "nint" : TypeParameter) + " " + declared);
                     invoked.Add("(nint)" + argument);
                     break;
                 default:
-                    visible.Add((IsMappedValue(type) ? Mapped(type) : Projected(type)) + " " + argument);
+                    visible.Add((IsMappedValue(type) ? Mapped(type) : Projected(type)) + " " + declared);
                     invoked.Add(IsMappedValue(type) ? ToMapped(type, argument) : IsProjectedEnum(_module.Types[type.Index]) ? "(" + Projected(type) + ")" + argument : argument);
                     break;
             }

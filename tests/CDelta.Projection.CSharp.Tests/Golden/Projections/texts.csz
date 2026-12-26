@@ -48,5 +48,5 @@ namespace Texts
         }
     }
 
-    public unsafe delegate void EachSink(string arg0, string? arg1, int arg2);
+    public unsafe delegate void EachSink(string message, string? tag, int level);
 }

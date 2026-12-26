@@ -216,7 +216,7 @@ public sealed class ProjectionWriterTests
             [Path.Combine(GoldenFile.RepositoryRoot(), "tests", "CDelta.Projection.Tests", "Headers")]);
         (ProjectionOutput output, _) = Generate(fixture);
         string[] delegates = [.. output.Source.Split('\n').Where(line => line.Contains(" delegate int ", StringComparison.Ordinal)).Select(line => line.Trim())];
-        Assert.Equal(["public unsafe delegate int DescEachVisit(int arg0);", "public unsafe delegate int DescScanArg1(int arg0);", "public unsafe delegate int PumpDrainVisit(int arg0);"], delegates.Order(StringComparer.Ordinal));
+        Assert.Equal(["public unsafe delegate int DescEachVisit(int value);", "public unsafe delegate int DescScanArg1(int value);", "public unsafe delegate int PumpDrainVisit(int value);"], delegates.Order(StringComparer.Ordinal));
     }
 
     [Fact]
@@ -239,7 +239,7 @@ public sealed class ProjectionWriterTests
             [Path.Combine(GoldenFile.RepositoryRoot(), "tests", "CDelta.Projection.Tests", "Headers")]);
         (ProjectionOutput output, _) = Generate(fixture);
         string[] delegates = [.. output.Source.Split('\n').Where(line => line.Contains(" delegate int ", StringComparison.Ordinal)).Select(line => line.Trim())];
-        Assert.Equal(["public unsafe delegate int DescEachVisit(int arg0);", "public unsafe delegate int DrainVisitor(int arg0);", "public unsafe delegate int TickVisitor(int arg0);", "public unsafe delegate int WalkVisitor(int arg0);"], delegates.Order(StringComparer.Ordinal));
+        Assert.Equal(["public unsafe delegate int DescEachVisit(int value);", "public unsafe delegate int DrainVisitor(int value);", "public unsafe delegate int TickVisitor(int value);", "public unsafe delegate int WalkVisitor(int value);"], delegates.Order(StringComparer.Ordinal));
     }
 
     [Theory]
@@ -270,8 +270,44 @@ public sealed class ProjectionWriterTests
             ? ProjectionWriter.WriteDotNet(fixture.Analyze(fixture.Import()), new ProjectionWriterOptions(RawNamespace + "." + RawClassName)).Source
             : Generate(fixture).Output.Source;
         string[] delegates = [.. source.Split('\n').Where(line => line.Contains(" delegate ", StringComparison.Ordinal) && line.EndsWith(");", StringComparison.Ordinal) && !line.Contains("delegate*", StringComparison.Ordinal)).Select(line => line.Trim()[line.Trim().IndexOf(" delegate ", StringComparison.Ordinal)..].Trim())];
-        Assert.Equal(["delegate bool StopVisit(int arg0);", "delegate int Step(int arg0);", "delegate void Log(string arg0);", "delegate void TableTellLog(string? arg0);"], delegates.Order(StringComparer.Ordinal));
+        Assert.Equal(["delegate bool StopVisit(int value);", "delegate int Step(int value);", "delegate void Log(string message);", "delegate void TableTellLog(string? message);"], delegates.Order(StringComparer.Ordinal));
         Assert.Contains("StopVisitTrampoline", source, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheParametersOfADelegateAreNamedAsTheDeclaratorNamesThem(bool dotNet)
+    {
+        var fixture = new Fixture(
+            "param_names",
+            "Names",
+            ["param_names.h"],
+            [],
+            """
+            names_each.data ann.context(callback: visit, index: 1, scope: call)
+            names_inline.data ann.context(callback: report, index: 2, scope: call)
+            names_listen.data ann.context(callback: note, index: 2, scope: owner)
+            names_desc.user ann.context(callback: run, index: 0, scope: owner)
+            names_desc.run.data ann.context(callback: step, index: 1, scope: call)
+            names_table ann.table(self: self)
+            names_table.tick.log.0 ann.text
+            names_table.tick.data ann.context(callback: log, index: 1, scope: call)
+            """,
+            "prefix names_",
+            [Path.Combine(GoldenFile.RepositoryRoot(), "tests", "CDelta.Projection.Tests", "Headers")]);
+        string source = dotNet
+            ? ProjectionWriter.WriteDotNet(fixture.Analyze(fixture.Import()), new ProjectionWriterOptions(RawNamespace + "." + RawClassName)).Source
+            : Generate(fixture).Output.Source;
+        Assert.Contains(" delegate int Visit(int itemValue);", source, StringComparison.Ordinal);
+        Assert.Contains(" delegate int InlineReport(int code, int arg1);", source, StringComparison.Ordinal);
+        Assert.Contains(" delegate int DescRunStep(int amount);", source, StringComparison.Ordinal);
+        Assert.Contains(" delegate void TableTickLog(string message);", source, StringComparison.Ordinal);
+        if (!dotNet)
+        {
+            Assert.Contains("void Invoke(int self, int @params);", source, StringComparison.Ordinal);
+            Assert.DoesNotContain("void* self, int self", source, StringComparison.Ordinal);
+        }
     }
 
     [Fact]
@@ -336,7 +372,7 @@ public sealed class ProjectionWriterTests
         Assert.Contains("public void HubOn(IHook hook)", output.Source);
         Assert.Contains("public static void WatchSet(int slot, IWatch watch)", output.Source);
         Assert.Contains("HookBridge.RawTable(hook)->invoke", output.Source);
-        Assert.Contains("interface IHook\n  Invoke(int arg0) -> void", output.Surface);
+        Assert.Contains("interface IHook\n  Invoke(int value) -> void", output.Surface);
     }
 
     private static string InterfaceBody(string source, string name)

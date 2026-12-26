@@ -156,6 +156,11 @@ public sealed class ProjectionAnalysis(Module module, ProjectionOptions options,
             ?? Chosen(functionKey + "." + index.ToString(System.Globalization.CultureInfo.InvariantCulture), NameKind.Parameters)
             ?? NameRules.Name(parameter, [], Options.StyleOf(NameKind.Parameters));
 
+    public string CallbackParameterName(CallbackParamShape parameter, int position) =>
+        parameter.Name is { } name
+            ? NameRules.Name(name, [], Options.StyleOf(NameKind.Parameters))
+            : "arg" + position.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
     public string? Chosen(string key, NameKind kind)
     {
         if (!Options.Names.TryGetValue(key, out string? name))

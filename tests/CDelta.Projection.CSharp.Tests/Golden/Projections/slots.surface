@@ -34,7 +34,7 @@ enum StatusError
   Fail = 1
   Unknown = 2
 delegate WalkEachVisit
-  Invoke(int arg0) -> int
+  Invoke(int value) -> int
 skip ragged_table.raw: raw pointer
 no implementation walk_table.labels: text sequence
 no implementation walk_table.each: callback

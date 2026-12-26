@@ -796,6 +796,7 @@ internal sealed partial class ZigEmitter
             }
 
             parameters.Add(argument + ": " + _raw.SpellParameter(type, RawPrefix));
+            int declared = types.Count;
             switch (role.Role)
             {
                 case CallbackParamRole.Count:
@@ -857,6 +858,11 @@ internal sealed partial class ZigEmitter
                     types.Add(Projected(type));
                     invoked.Add(VisibleOf(type, argument));
                     break;
+            }
+
+            if (types.Count > declared)
+            {
+                types[declared] = ZigNames.Of(_analysis.CallbackParameterName(role, i)) + ": " + types[declared];
             }
         }
 

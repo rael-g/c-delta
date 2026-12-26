@@ -88,5 +88,5 @@ namespace Mapped
 
     public unsafe delegate Mine.Vec2 PickCb();
 
-    public unsafe delegate int VisitCb(Mine.Vec2 arg0);
+    public unsafe delegate int VisitCb(Mine.Vec2 v);
 }

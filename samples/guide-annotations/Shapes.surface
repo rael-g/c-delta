@@ -14,7 +14,7 @@ struct Canvas
   Nearest() -> Result<Point, StatusError>
   Xs(Span<int> xs) -> nuint
 delegate EachVisit
-  Invoke(Point arg1) -> bool
+  Invoke(Point point) -> bool
 interface IShape
   Area() -> int
   Rename(CString name) -> Result<Void, StatusError>

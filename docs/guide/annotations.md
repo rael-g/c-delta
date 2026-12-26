@@ -299,7 +299,7 @@ From `samples/guide-annotations/Shapes.surface`, in part:
 ```text
 Each(EachVisit visit) -> void
 delegate EachVisit
-Invoke(Point arg1) -> bool
+Invoke(Point point) -> bool
 ```
 
 Zig:
@@ -307,7 +307,7 @@ Zig:
 From `samples/guide-annotations/zig/shapes.zig`, in part:
 
 ```zig
-pub fn each(self: Canvas, context: anytype, comptime visit: fn (@TypeOf(context), Point) bool) void
+pub fn each(self: Canvas, context: anytype, comptime visit: fn (@TypeOf(context), point: Point) bool) void
 ```
 
 In CΔ the callback is a lambda, `true` to go on and `false` to stop, as the C asks with a nonzero

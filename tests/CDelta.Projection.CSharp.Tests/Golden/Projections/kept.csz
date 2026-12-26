@@ -59,9 +59,9 @@ namespace Kept
             return (HookEntry*)Unsafe.BitCast<IHook, TableBits>(value).Table;
         }
 
-        public static void Invoke(IHook cdSelf, int arg0)
+        public static void Invoke(IHook cdSelf, int value)
         {
-            RawTable(cdSelf)->direct(RawSelf(cdSelf), arg0);
+            RawTable(cdSelf)->direct(RawSelf(cdSelf), value);
         }
 
         public static IHook Of<T>(ref T cdValue, ulong cdImplemented) where T : struct, IHook
@@ -84,10 +84,10 @@ namespace Kept
             cdThis.Invoke(arg0);
         }
 
-        internal static void direct(void* self, int arg0)
+        internal static void direct(void* self, int value)
         {
             ref T cdThis = ref Unsafe.AsRef<T>(self);
-            cdThis.Invoke(arg0);
+            cdThis.Invoke(value);
         }
     }
 
@@ -126,13 +126,13 @@ namespace Kept
     [CTable(typeof(HookEntry), CTableForm.Context, typeof(HookBridge))]
     public unsafe interface IHook
     {
-        void Invoke(int arg0);
+        void Invoke(int value);
     }
 
     [CTable(typeof(WatchEntry), CTableForm.Context, typeof(WatchBridge))]
     public unsafe interface IWatch
     {
-        int Invoke(int arg0);
+        int Invoke(int value);
     }
 
     public unsafe struct TableBits
@@ -158,9 +158,9 @@ namespace Kept
             return (WatchEntry*)Unsafe.BitCast<IWatch, TableBits>(value).Table;
         }
 
-        public static int Invoke(IWatch cdSelf, int arg0)
+        public static int Invoke(IWatch cdSelf, int value)
         {
-            return RawTable(cdSelf)->direct(RawSelf(cdSelf), arg0);
+            return RawTable(cdSelf)->direct(RawSelf(cdSelf), value);
         }
 
         public static IWatch Of<T>(ref T cdValue, ulong cdImplemented) where T : struct, IWatch
@@ -183,10 +183,10 @@ namespace Kept
             return cdThis.Invoke(arg0);
         }
 
-        internal static int direct(void* self, int arg0)
+        internal static int direct(void* self, int value)
         {
             ref T cdThis = ref Unsafe.AsRef<T>(self);
-            return cdThis.Invoke(arg0);
+            return cdThis.Invoke(value);
         }
     }
 

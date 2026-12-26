@@ -9,18 +9,18 @@ class Api
   VisitAll(int first, int last, VisitFn visit) -> int
   VisitNames(VisitNamesCb cb) -> int
 delegate EachValueEach
-  Invoke(int arg0) -> void
+  Invoke(int value) -> void
 interface IScanLaterCb
   Invoke() -> void
 delegate NamesFn
-  Invoke(Span<CString> arg0) -> void
+  Invoke(Span<CString> names) -> void
 enum TagKind
   None = 0
   Config = 7
 delegate VisitFn
-  Invoke(int arg1) -> bool
+  Invoke(int value) -> bool
 delegate VisitNamesCb
-  Invoke(ReadOnlySpan<CString> arg0) -> bool
+  Invoke(ReadOnlySpan<CString> names) -> bool
 skip config: raw pointer
 skip reconfigure: raw pointer
 skip visit_text: raw pointer

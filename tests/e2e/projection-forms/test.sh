@@ -24,6 +24,7 @@ run_suite
 zig_project=(project "$project/forms.csproj" --lang zig --out "$work/zig")
 $CDC "${zig_project[@]}"
 $CDC "${zig_project[@]}" --check
+grep -qF 'fn (@TypeOf(context), bytes: []const u8) void' "$work/zig/forms.zig"
 for refused in fm_tabs_each fm_feeder.tabs; do
     grep -qx "skip $refused: ann.sequence" "$work/zig/"*.zig.refusals
 done

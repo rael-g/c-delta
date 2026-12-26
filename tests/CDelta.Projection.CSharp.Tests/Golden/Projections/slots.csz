@@ -456,5 +456,5 @@ namespace Slots
         }
     }
 
-    public unsafe delegate int WalkEachVisit(int arg0);
+    public unsafe delegate int WalkEachVisit(int value);
 }

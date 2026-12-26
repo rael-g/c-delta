@@ -11,4 +11,4 @@ class Api
 delegate PickCb
   Invoke() -> Mine.Vec2
 delegate VisitCb
-  Invoke(Mine.Vec2 arg0) -> int
+  Invoke(Mine.Vec2 v) -> int

@@ -16,7 +16,7 @@ pub const Canvas = extern struct {
     }
 
     /// Calls visit for each point, until it returns nonzero.
-    pub fn each(self: Canvas, context: anytype, comptime visit: fn (@TypeOf(context), Point) bool) void {
+    pub fn each(self: Canvas, context: anytype, comptime visit: fn (@TypeOf(context), point: Point) bool) void {
         const CdVisitContext = @TypeOf(context);
         const CdVisitHeld = struct { value: CdVisitContext, sized: u8 = 0 };
         var cd_visit_held = CdVisitHeld{ .value = context };

@@ -62,7 +62,7 @@ enum AssemblyFailure
   Duplicate = 8
   SharedSection = 9
 delegate AssemblyReportFn
-  Invoke(AssemblyFailure arg1, string? arg2, string? arg3, string arg4) -> void
+  Invoke(AssemblyFailure failure, string? instance, string? name, string detail) -> void
 interface IAssembly
   RouteLog(ILogCallback log) -> Result<Void, ResultError>
   AddInstance(CString name, CString part, CString? section) -> Result<Void, ResultError>
@@ -76,7 +76,7 @@ interface ICompletion
   Wait() -> Result<Void, ResultError>
   Release() -> void
 interface ILogCallback
-  Invoke(LogLevel arg1, string arg2, string arg3) -> void
+  Invoke(LogLevel level, string scope, string message) -> void
 enum LogLevel
   Trace = 0
   Debug = 1

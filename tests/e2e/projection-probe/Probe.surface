@@ -138,7 +138,7 @@ struct Hub
   Dispose() -> void
   HubOn(IHook hook) -> void
 interface IBody
-  Invoke(int arg0) -> void
+  Invoke(int item) -> void
 interface IDepot
   Label(out string label) -> void
   Take() -> Ticket
@@ -146,7 +146,7 @@ interface IDepot
   Mint() -> Result<Coin, StatusError>
   Melt(Coin coin) -> Result<Void, StatusError>
 interface IDone
-  Invoke(JobState arg0) -> void
+  Invoke(JobState state) -> void
 interface IGallery
   Sum(ReadOnlySpan<IVault> vaults) -> int
   Take() -> Badge
@@ -162,7 +162,7 @@ interface IGaps
   Lend(out byte* data) -> void
   Find() -> Result<Relic, StatusError>
 interface IHook
-  Invoke(int arg0) -> void
+  Invoke(int value) -> void
 interface ILender
   Lend(out byte* data) -> void
   Borrow(int id, out byte* data) -> Result<Void, StatusError>
@@ -205,7 +205,7 @@ interface IVault
   Poke(ref byte data) -> void
   Peek(in byte data) -> int
 interface IWatch
-  Invoke(int arg0) -> int
+  Invoke(int value) -> int
 struct Item
   Access -> Access
   Any -> Raw.pr_any
@@ -225,9 +225,9 @@ enum Kind
   Plain = 1
   Desc = 2
 delegate ListSink
-  Invoke(ReadOnlySpan<CString> arg2) -> void
+  Invoke(ReadOnlySpan<CString> names) -> void
 delegate Log
-  Invoke(string arg0) -> void
+  Invoke(string message) -> void
 struct Name
   Dispose() -> void
   NameText() -> string
@@ -265,16 +265,16 @@ struct Stream
 struct T
   Value -> int
 delegate TellerHearListen
-  Invoke(string arg0) -> void
+  Invoke(string word) -> void
 struct Ticket
   Dispose() -> void
 struct Vec
   X -> float
   Y -> float
 delegate Visit
-  Invoke(int arg0) -> bool
+  Invoke(int value) -> bool
 delegate VisitVecVisit
-  Invoke(ref Vec arg0) -> void
+  Invoke(ref Vec vec) -> void
 skip pr_bits: layout
 skip pr_desc: raw pointer
 skip pr_dup_second: duplicate
