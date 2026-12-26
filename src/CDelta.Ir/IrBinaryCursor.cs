@@ -43,6 +43,12 @@ internal ref struct IrBinaryCursor(ReadOnlySpan<byte> data)
         return Failed ? 0 : BinaryPrimitives.ReadInt128LittleEndian(bytes);
     }
 
+    public byte Byte()
+    {
+        ReadOnlySpan<byte> bytes = Take(1);
+        return Failed ? (byte)0 : bytes[0];
+    }
+
     public bool Bool()
     {
         ReadOnlySpan<byte> bytes = Take(1);

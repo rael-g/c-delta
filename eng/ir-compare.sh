@@ -49,7 +49,20 @@ binaries() {
     rm -f "$out"
 }
 
-export -f roundtrips binaries
+records() {
+    local record out
+    out="$(mktemp "$WORK/out.XXXXXX")"
+    for record in "$@"; do
+        if "$STAGES" rewrite-record "$record" "$out" && cmp -s "$record" "$out"; then
+            echo same >> "$WORK/record-results"
+        else
+            echo "differs as a record: $record" >> "$WORK/record-results"
+        fi
+    done
+    rm -f "$out"
+}
+
+export -f roundtrips binaries records
 
 texts() {
     printf '%s\0' tests/*/Golden/*/*.ir
@@ -58,6 +71,7 @@ texts() {
 
 texts | xargs -0 -P "$(nproc)" -n "$dumps_per_shell" bash -c 'roundtrips "$@"' _
 texts | xargs -0 -P "$(nproc)" -n "$dumps_per_shell" bash -c 'binaries "$@"' _
+find "$dumps" -name '*.cdrec' -print0 | xargs -0 -P "$(nproc)" -n "$dumps_per_shell" bash -c 'records "$@"' _
 
 status=0
 report() {
@@ -73,4 +87,5 @@ report() {
 
 report "$work/results" "ir round trip"
 report "$work/binary-results" "ir binary"
+report "$work/record-results" "provider records"
 exit "$status"

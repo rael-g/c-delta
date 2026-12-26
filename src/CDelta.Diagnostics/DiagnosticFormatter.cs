@@ -9,12 +9,7 @@ public static class DiagnosticFormatter
     public static string Format(Diagnostic diagnostic)
     {
         var text = new StringBuilder();
-        string message = DiagnosticRegistry.Messages[diagnostic.Code].Replace('`', '\'');
-        if (diagnostic.Construct.Length > 0)
-        {
-            message = message.Replace(ConstructPlaceholder, diagnostic.Construct);
-        }
-
+        string message = Message(diagnostic);
         text.Append(Where(diagnostic.Location)).Append(": error ").Append(diagnostic.Code).Append(": ")
             .Append(message);
         foreach (Note note in diagnostic.Notes)
@@ -23,6 +18,12 @@ public static class DiagnosticFormatter
         }
 
         return text.ToString();
+    }
+
+    public static string Message(Diagnostic diagnostic)
+    {
+        string message = DiagnosticRegistry.Messages[diagnostic.Code].Replace('`', '\'');
+        return diagnostic.Construct.Length > 0 ? message.Replace(ConstructPlaceholder, diagnostic.Construct) : message;
     }
 
     private static string Where(Location location) =>

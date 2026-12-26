@@ -12,6 +12,8 @@ internal static class StageDumps
     private const string Intermediates = "files";
     private const string DumpDirectory = "ir";
     private const string DumpPattern = "*.ir";
+    private const string InstantiatedDump = "instantiated.ir";
+    private const string HandBuiltDirectory = "hand-built";
     private static readonly string[] _intermediateExtensions = [".c", ".libc.c", ".h"];
     private static readonly string[] _outputExtensions =
         [StackSymbols.Extension, BuildPipeline.GdbFormatterExtension, BuildPipeline.LldbFormatterExtension, BuildPipeline.NatvisExtension];
@@ -20,17 +22,19 @@ internal static class StageDumps
 
     private static string? Root => Environment.GetEnvironmentVariable(Variable) is { Length: > 0 } root ? root : null;
 
-    public static BuildResult Build(string source, string mode, string target, string directory, bool emitC)
+    public static (BuildResult Result, IReadOnlyList<string> Instantiation) Build(string source, string mode, string target, string directory, bool emitC)
     {
         string output = Output(directory, target);
         var options = new CompilerOptions([source], target, mode, output, CaseDiscovery.Toolchain(), emitC || Wanted, null, false, false, DumpEveryStage: Wanted);
-        return new BuildPipeline(new ProcessRunner(), IsolatedBuild.Environment(directory)).Build(options);
+        var pipeline = new BuildPipeline(new ProcessRunner(), IsolatedBuild.Environment(directory));
+        BuildResult result = pipeline.Build(options);
+        return (result, pipeline.InstantiationDiagnostics);
     }
 
     public static string Output(string directory, string target) =>
         Path.Combine(directory, "program" + (target.Contains("-windows-", StringComparison.Ordinal) ? ".exe" : string.Empty));
 
-    public static void Copy(string relativePath, string mode, string target, string directory)
+    public static void Copy(string relativePath, string mode, string target, string directory, IReadOnlyList<string> instantiation)
     {
         string files = Path.Combine(directory, CompilerCache, Intermediates);
         string stem = relativePath[..^SourceFiles.Extension.Length];
@@ -49,6 +53,14 @@ internal static class StageDumps
                 string copy = Path.Combine(destination, Path.GetFileName(dump));
                 File.Copy(dump, copy);
                 BinaryDumps.Write(copy, copy);
+            }
+
+            string record = Path.Combine(dumps, BuildPipeline.RecordName);
+            if (File.Exists(record))
+            {
+                string copy = Path.Combine(destination, BuildPipeline.RecordName);
+                File.Copy(record, copy);
+                RecordReplay.Check(copy, Path.Combine(destination, InstantiatedDump), instantiation);
             }
 
             CopyExisting(Path.GetDirectoryName(dumps)!, destination, package, _intermediateExtensions);
@@ -71,6 +83,18 @@ internal static class StageDumps
             Directory.CreateDirectory(Path.GetDirectoryName(beside)!);
             BinaryDumps.Write(golden, beside);
         }
+    }
+
+    public static void WriteHandBuiltRecord(byte[] record)
+    {
+        if (Root is not { } root)
+        {
+            return;
+        }
+
+        string directory = Path.Combine(root, HandBuiltDirectory);
+        Directory.CreateDirectory(directory);
+        File.WriteAllBytes(Path.Combine(directory, BuildPipeline.RecordName), record);
     }
 
     private static void CopyExisting(string from, string to, string package, string[] extensions)

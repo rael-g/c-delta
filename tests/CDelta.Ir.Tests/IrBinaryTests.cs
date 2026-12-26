@@ -72,6 +72,22 @@ public sealed class IrBinaryTests
     }
 
     [Fact]
+    public void AnEntryEqualToTheOneBeforeItIsKept()
+    {
+        var module = new Module("Sample");
+        var builder = new ModuleBuilder(module);
+        ConstId one = builder.IntConstant(builder.Primitive(TypeKind.I32), 1);
+        module.Constants.Add(module.Constants[one.Index]);
+        module.Strings.Add("a");
+        module.Strings.Add("a");
+
+        Module read = IrBinaryReader.Read(IrBinaryWriter.Write(module))!;
+
+        Assert.Equal(module.Constants, read.Constants);
+        Assert.Equal(module.Strings, read.Strings);
+    }
+
+    [Fact]
     public void AMessageThatIsNotWholeOrNotOursIsNotRead()
     {
         byte[] written = IrBinaryWriter.Write(SampleModules.Arithmetic(ModuleStage.Lowered, ArithMode.Default));

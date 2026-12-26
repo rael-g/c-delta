@@ -404,9 +404,34 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
             return intermediate;
         }
 
-        var bodies = new CachingBodyProvider(frontend, frontend.Builder);
-        Module? final = _times.Measure(Stage.Core, () => CorePipeline.Run(frontend.Module, bodies, new CoreOptions(mode, targetData, BuildOptions: Merged(plan?.BuildOptions, options.BuildOptions), PackageRoot: plan?.Directory ?? Path.GetDirectoryName(sources[0].FullPath)!, IsTest: test, TestPackageDirectories: TestDirectories(plan, test), OnInstantiated: DumpedStages(options).Contains(InstantiatedStage) ? module => _instantiated = IrPrinter.Print(module) : null, DeniesAllocationPanics: deniesAllocationPanics, DependencyRoots: EmbedRoots(plan), ComptimeCache: BuildPaths.ComptimeResults(_environment), LinkLibC: linksLibC, FilesRead: _read), diagnostics));
+        IBodyProvider bodies = new CachingBodyProvider(frontend, frontend.Builder);
+        string? comptimeCache = BuildPaths.ComptimeResults(_environment);
+        RecordingBodyProvider? recording = null;
+        int reportedBeforeCore = diagnostics.Items.Count;
+        Action<Module>? instantiated = DumpedStages(options).Contains(InstantiatedStage)
+            ? module =>
+            {
+                _instantiated = IrPrinter.Print(module);
+                InstantiationDiagnostics = [.. diagnostics.Items.Skip(reportedBeforeCore).Select(DiagnosticFormatter.Format)];
+            }
+            : null;
+        Module? final = _times.Measure(Stage.Core, () =>
+        {
+            var core = new CoreOptions(mode, targetData, BuildOptions: Merged(plan?.BuildOptions, options.BuildOptions), PackageRoot: plan?.Directory ?? Path.GetDirectoryName(sources[0].FullPath)!, IsTest: test, TestPackageDirectories: TestDirectories(plan, test), OnInstantiated: instantiated, DeniesAllocationPanics: deniesAllocationPanics, DependencyRoots: EmbedRoots(plan), ComptimeCache: comptimeCache, LinkLibC: linksLibC, FilesRead: _read);
+            if (options.DumpEveryStage)
+            {
+                core = core with { ComptimeCache = null };
+                bodies = recording = new RecordingBodyProvider(bodies, frontend.Module, diagnostics, Recorded(core));
+            }
+
+            return CorePipeline.Run(frontend.Module, bodies, core, diagnostics);
+        });
         DumpIr(options, intermediate, frontend.Module, final);
+        if (recording is not null)
+        {
+            File.WriteAllBytes(Path.Combine(intermediate, IrDirectory, RecordName), recording.Record());
+        }
+
         if (final is null)
         {
             return null;
@@ -1026,7 +1051,22 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
 
     private string? _instantiated;
 
+    public const string RecordName = "provider.cdrec";
+
+    private const string IrDirectory = "ir";
+
     public string? DumpedIr { get; private set; }
+
+    public IReadOnlyList<string> InstantiationDiagnostics { get; private set; } = [];
+
+    private static RecordedFacts Recorded(CoreOptions core) => new(
+        (int)core.Mode,
+        core.Target,
+        core.LinkLibC,
+        core.IsTest,
+        [.. (core.BuildOptions ?? new Dictionary<string, BuildOption>()).OrderBy(option => option.Key, StringComparer.Ordinal).Select(option => new RecordedOption(option.Key, option.Value.Value, option.Value.Type))],
+        core.PackageRoot,
+        core.DependencyRoots is { } roots ? [.. roots.Select(root => new RecordedRoot(root.PackageName, root.Directory))] : null);
 
     private static string[] DumpedStages(CompilerOptions options) =>
         options.DumpEveryStage ? _everyStage : options.DumpIrStage is { } stage ? [stage] : [];
@@ -1047,7 +1087,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
                 continue;
             }
 
-            string directory = Path.Combine(intermediate, "ir");
+            string directory = Path.Combine(intermediate, IrDirectory);
             Directory.CreateDirectory(directory);
             File.WriteAllText(Path.Combine(directory, stage + ".ir"), printed);
             if (stage == options.DumpIrStage)

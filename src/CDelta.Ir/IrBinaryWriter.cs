@@ -11,10 +11,15 @@ public static class IrBinaryWriter
     public static byte[] Write(Module module)
     {
         var output = new List<byte>();
-        output.AddRange(IrBinaryFormat.Magic);
-        Int(output, unchecked((int)IrBinaryFormat.Version));
+        Header(output);
         WriteModule(output, module);
         return [.. output];
+    }
+
+    internal static void Header(List<byte> output)
+    {
+        output.AddRange(IrBinaryFormat.Magic);
+        Int(output, unchecked((int)IrBinaryFormat.Version));
     }
 
     public static byte[] Write(Body body)
@@ -24,7 +29,7 @@ public static class IrBinaryWriter
         return [.. output];
     }
 
-    private static void Int(List<byte> output, int value)
+    internal static void Int(List<byte> output, int value)
     {
         Span<byte> bytes = stackalloc byte[Int32Size];
         BinaryPrimitives.WriteInt32LittleEndian(bytes, value);
@@ -38,15 +43,15 @@ public static class IrBinaryWriter
         output.AddRange(bytes);
     }
 
-    private static void Bool(List<byte> output, bool value) => output.Add(value ? (byte)1 : (byte)0);
+    internal static void Bool(List<byte> output, bool value) => output.Add(value ? (byte)1 : (byte)0);
 
-    private static void Text(List<byte> output, string value)
+    internal static void Text(List<byte> output, string value)
     {
         Int(output, Encoding.UTF8.GetByteCount(value));
         output.AddRange(Encoding.UTF8.GetBytes(value));
     }
 
-    private static void Texts(List<byte> output, IReadOnlyList<string> values)
+    internal static void Texts(List<byte> output, IReadOnlyList<string> values)
     {
         Int(output, values.Count);
         for (int i = 0; i < values.Count; i++)
@@ -61,7 +66,7 @@ public static class IrBinaryWriter
         Int(output, range.Count);
     }
 
-    private static void Span(List<byte> output, SourceSpan span)
+    internal static void Span(List<byte> output, SourceSpan span)
     {
         Int(output, span.File.Index);
         Int(output, span.Line);
@@ -109,6 +114,11 @@ public static class IrBinaryWriter
         Text(output, module.Name);
         Int(output, (int)module.Stage);
         WriteTarget(output, module.Target);
+        WriteTables(output, module);
+    }
+
+    internal static void WriteTables(List<byte> output, Module module)
+    {
         Texts(output, module.Packages);
         Int(output, module.Sources.Count);
         foreach (SourceFile source in module.Sources)
@@ -130,14 +140,17 @@ public static class IrBinaryWriter
         WriteDeclarations(output, module);
     }
 
-    private static void WriteTarget(List<byte> output, Target? optional)
+    internal static void WriteTarget(List<byte> output, Target? optional)
     {
         Bool(output, optional is not null);
-        if (optional is not { } target)
+        if (optional is { } target)
         {
-            return;
+            WriteTargetFields(output, target);
         }
+    }
 
+    internal static void WriteTargetFields(List<byte> output, Target target)
+    {
         Text(output, target.Triple);
         Int(output, target.PointerSize);
         Int(output, target.CLongSize);
@@ -486,7 +499,7 @@ public static class IrBinaryWriter
         }
     }
 
-    private static void WriteBody(List<byte> output, Body body)
+    internal static void WriteBody(List<byte> output, Body body)
     {
         Int(output, body.Locals.Count);
         foreach (LocalDecl local in body.Locals)

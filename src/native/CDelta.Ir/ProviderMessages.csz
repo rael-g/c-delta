@@ -1,0 +1,74 @@
+using CDelta.Diagnostics;
+using Std;
+using System.Collections.Generic;
+
+namespace CDelta.Ir;
+
+public struct ProviderRequest
+{
+    public RequestKind Kind;
+    public int Declaration;
+}
+
+public struct ProviderDiagnostic
+{
+    public const byte Error = 0;
+
+    public const byte Warning = 1;
+
+    public string Code;
+    public byte Severity;
+    public Location Location;
+    public string Construct;
+    public ReadOnlySpan<Note> Notes;
+    public string Message;
+}
+
+public struct ProviderResponse
+{
+    public RequestKind Kind;
+    public Module Additions;
+    public Body? Body;
+    public ReadOnlySpan<int> Ids;
+    public bool HasErrors;
+    public ReadOnlySpan<Reference> References;
+    public ReadOnlySpan<ProviderDiagnostic> Diagnostics;
+}
+
+public struct RecordedOption
+{
+    public string Name;
+    public string Value;
+    public string? Type;
+}
+
+public struct RecordedRoot
+{
+    public string PackageName;
+    public string Directory;
+}
+
+public struct RecordedFacts
+{
+    public int Mode;
+    public Target Target;
+    public bool LinkLibC;
+    public bool IsTest;
+    public ReadOnlySpan<RecordedOption> Options;
+    public string PackageRoot;
+    public ReadOnlySpan<RecordedRoot> DependencyRoots;
+    public bool HasDependencyRoots;
+}
+
+public struct ProviderExchange
+{
+    public ProviderRequest Request;
+    public ProviderResponse Response;
+}
+
+public struct ProviderRecord
+{
+    public RecordedFacts Facts;
+    public Module Module;
+    public List<ProviderExchange> Exchanges;
+}

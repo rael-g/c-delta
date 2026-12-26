@@ -28,8 +28,8 @@ public sealed partial class ConformanceTests
         {
             bool strict = StrictC.Covers(mode, target);
             string output = StageDumps.Output(directory, target);
-            BuildResult result = StageDumps.Build(source, mode, target, directory, strict);
-            StageDumps.Copy(relativePath, mode, target, directory);
+            (BuildResult result, IReadOnlyList<string> instantiation) = StageDumps.Build(source, mode, target, directory, strict);
+            StageDumps.Copy(relativePath, mode, target, directory, instantiation);
 
             if (File.Exists(stem + ".diagnostics"))
             {
