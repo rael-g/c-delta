@@ -7,9 +7,13 @@ namespace CDelta.Core;
 
 using TypeKind = CDelta.Ir.TypeKind;
 
-public interface IImplMap
+public interface IRemapHost
 {
     int ImplOf(int source);
+
+    int FunctionOf(int source);
+
+    int GlobalOf(int source);
 }
 
 public struct StructOrigin
@@ -24,7 +28,7 @@ public struct InterfaceOrigin
     public List<TypeId> Arguments;
 }
 
-public struct ModuleRemapper<TImpls> where TImpls : struct, IImplMap
+public struct ModuleRemapper
 {
     private IAllocator _allocator;
     private Dictionary<int, StructId> _structs;
@@ -36,9 +40,8 @@ public struct ModuleRemapper<TImpls> where TImpls : struct, IImplMap
     public Dictionary<int, InterfaceOrigin> InterfaceInstances;
     public Dictionary<int, TypeId> Bindings;
     public bool Bound;
-    public TImpls Impls;
 
-    public ModuleRemapper(IAllocator allocator, TImpls impls)
+    public ModuleRemapper(IAllocator allocator)
     {
         _allocator = allocator;
         _structs = new Dictionary<int, StructId>(allocator);
@@ -49,7 +52,6 @@ public struct ModuleRemapper<TImpls> where TImpls : struct, IImplMap
         InterfaceInstances = new Dictionary<int, InterfaceOrigin>(allocator);
         Bindings = new Dictionary<int, TypeId>(allocator);
         Bound = false;
-        Impls = impls;
     }
 
     public StringId String(ref Module from, ref Module to, StringId id) =>
@@ -58,7 +60,9 @@ public struct ModuleRemapper<TImpls> where TImpls : struct, IImplMap
     private StringId? Scope(ref Module from, ref Module to, StringId? space) =>
         space is { } named ? String(ref from, ref to, named) : null;
 
-    public TypeId Type(ref Module from, ref Module to, TypeId id)
+    public TypeId Type<THost>(
+        ref THost host, ref Module from, ref Module to, TypeId id)
+        where THost : struct, IRemapHost
     {
         if (id.IsNone())
         {
@@ -69,11 +73,11 @@ public struct ModuleRemapper<TImpls> where TImpls : struct, IImplMap
         switch (node.Kind)
         {
             case TypeKind.Ptr or TypeKind.Slice or TypeKind.Optional or TypeKind.Array:
-                node.A = Type(ref from, ref to, new TypeId(node.A)).Index;
+                node.A = Type(ref host, ref from, ref to, new TypeId(node.A)).Index;
                 return to.Type(node);
             case TypeKind.Result:
-                node.A = Type(ref from, ref to, new TypeId(node.A)).Index;
-                node.B = Type(ref from, ref to, new TypeId(node.B)).Index;
+                node.A = Type(ref host, ref from, ref to, new TypeId(node.A)).Index;
+                node.B = Type(ref host, ref from, ref to, new TypeId(node.B)).Index;
                 return to.Type(node);
             case TypeKind.ErrorSet:
             {
@@ -88,34 +92,34 @@ public struct ModuleRemapper<TImpls> where TImpls : struct, IImplMap
             }
             case TypeKind.ErrorParam:
             {
-                TypeId argument = Type(ref from, ref to, new TypeId(node.A));
+                TypeId argument = Type(ref host, ref from, ref to, new TypeId(node.A));
                 TypeNode argumentNode = to.Types[argument.Index];
                 return argumentNode.Kind == TypeKind.Enum
                     ? to.ErrorSetOf(MemberNames(ref to, argumentNode.A))
                     : to.ErrorSetOf(argument);
             }
             case TypeKind.Fn or TypeKind.Closure:
-                node.A = Sig(ref from, ref to, new SigId(node.A)).Index;
+                node.A = Sig(ref host, ref from, ref to, new SigId(node.A)).Index;
                 return to.Type(node);
             case TypeKind.Struct:
-                return StructReference(ref from, ref to, node);
+                return StructReference(ref host, ref from, ref to, node);
             case TypeKind.Enum:
-                node.A = Enum(ref from, ref to, new EnumId(node.A)).Index;
+                node.A = Enum(ref host, ref from, ref to, new EnumId(node.A)).Index;
                 return to.Type(node);
             case TypeKind.Opaque:
-                node.A = Opaque(ref from, ref to, new OpaqueId(node.A)).Index;
+                node.A = Opaque(ref host, ref from, ref to, new OpaqueId(node.A)).Index;
                 return to.Type(node);
             case TypeKind.Union:
-                node.A = Union(ref from, ref to, new UnionId(node.A)).Index;
+                node.A = Union(ref host, ref from, ref to, new UnionId(node.A)).Index;
                 return to.Type(node);
             case TypeKind.Interface:
             {
-                var arguments = TypeArguments(ref from, ref to, node);
-                InterfaceId instance = InterfaceInstance(ref from, ref to, id, arguments);
-                return to.InterfaceType(instance, arguments.AsSpan());
+                var arguments = TypeArguments(ref host, ref from, ref to, node);
+                InterfaceId instance = InterfaceInstance(ref host, ref from, ref to, id, arguments);
+                return to.InterfaceType(instance);
             }
             case TypeKind.Dyn:
-                return to.DynOf(Type(ref from, ref to, new TypeId(node.A)));
+                return to.DynOf(Type(ref host, ref from, ref to, new TypeId(node.A)));
             case TypeKind.Param:
                 if (Bound && Bindings.TryGetValue(node.A, out TypeId bound))
                 {
@@ -131,30 +135,34 @@ public struct ModuleRemapper<TImpls> where TImpls : struct, IImplMap
         }
     }
 
-    private TypeId StructReference(ref Module from, ref Module to, TypeNode node)
+    private TypeId StructReference<THost>(
+        ref THost host, ref Module from, ref Module to, TypeNode node)
+        where THost : struct, IRemapHost
     {
         if (IrTypes.StructTypeArgs(ref from, node).Length == 0)
         {
             if (Bound && DependsOnParams(ref from, new StructId(node.A)))
             {
-                return to.StructType(BoundStruct(ref from, ref to, new StructId(node.A)));
+                return to.StructType(BoundStruct(ref host, ref from, ref to, new StructId(node.A)));
             }
 
-            node.A = Struct(ref from, ref to, new StructId(node.A)).Index;
+            node.A = Struct(ref host, ref from, ref to, new StructId(node.A)).Index;
             return to.Type(node);
         }
 
-        var arguments = TypeArguments(ref from, ref to, node);
-        StructId instance = StructInstance(ref from, ref to, new StructId(node.A), arguments);
+        var arguments = TypeArguments(ref host, ref from, ref to, node);
+        StructId instance = StructInstance(ref host, ref from, ref to, new StructId(node.A), arguments);
         return to.StructType(instance);
     }
 
-    private List<TypeId> TypeArguments(ref Module from, ref Module to, TypeNode node)
+    private List<TypeId> TypeArguments<THost>(
+        ref THost host, ref Module from, ref Module to, TypeNode node)
+        where THost : struct, IRemapHost
     {
         var mapped = new List<TypeId>(_allocator);
         foreach (int argument in IrTypes.StructTypeArgs(ref from, node))
         {
-            mapped.Add(Type(ref from, ref to, new TypeId(argument)));
+            mapped.Add(Type(ref host, ref from, ref to, new TypeId(argument)));
         }
 
         return mapped;
@@ -172,7 +180,9 @@ public struct ModuleRemapper<TImpls> where TImpls : struct, IImplMap
         return names.AsSpan();
     }
 
-    public EnumId Enum(ref Module from, ref Module to, EnumId id)
+    public EnumId Enum<THost>(
+        ref THost host, ref Module from, ref Module to, EnumId id)
+        where THost : struct, IRemapHost
     {
         if (_enums.TryGetValue(id.Index, out EnumId existing))
         {
@@ -188,7 +198,7 @@ public struct ModuleRemapper<TImpls> where TImpls : struct, IImplMap
         }
 
         Origin origin = Origin(ref from, ref to, declaration.Origin);
-        TypeId underlying = Type(ref from, ref to, declaration.Underlying);
+        TypeId underlying = Type(ref host, ref from, ref to, declaration.Underlying);
         EnumId created = to.DeclareEnum(
             from.Text(declaration.Key),
             from.Text(declaration.Name),
@@ -201,8 +211,7 @@ public struct ModuleRemapper<TImpls> where TImpls : struct, IImplMap
         IdRange copies = to.Enums[created.Index].Members;
         for (int i = 0; i < copies.Count; i++)
         {
-            IdRange attributes = CopyAttributes(
-                ref from, ref to, from.EnumMembers[declaration.Members.Start + i].Attributes);
+            IdRange attributes = CopyAttributes(ref host, ref from, ref to, from.EnumMembers[declaration.Members.Start + i].Attributes);
             EnumMember copy = to.EnumMembers[copies.Start + i];
             copy.Attributes = attributes;
             to.EnumMembers[copies.Start + i] = copy;
@@ -212,13 +221,15 @@ public struct ModuleRemapper<TImpls> where TImpls : struct, IImplMap
         result.Namespace = Scope(ref from, ref to, declaration.Namespace);
         result.Partial = declaration.Partial;
         result.ExportName = String(ref from, ref to, declaration.ExportName);
-        result.Attributes = CopyAttributes(ref from, ref to, declaration.Attributes);
-        result.Declaring = Declaring(ref from, ref to, declaration.Declaring);
+        result.Attributes = CopyAttributes(ref host, ref from, ref to, declaration.Attributes);
+        result.Declaring = Declaring(ref host, ref from, ref to, declaration.Declaring);
         to.Enums[created.Index] = result;
         return created;
     }
 
-    public UnionId Union(ref Module from, ref Module to, UnionId id)
+    public UnionId Union<THost>(
+        ref THost host, ref Module from, ref Module to, UnionId id)
+        where THost : struct, IRemapHost
     {
         UnionDecl declaration = from.Unions[id.Index];
         string key = from.Text(declaration.Key);
@@ -227,25 +238,26 @@ public struct ModuleRemapper<TImpls> where TImpls : struct, IImplMap
             return existing;
         }
 
-        TypeId contract = Type(ref from, ref to, declaration.Interface);
+        TypeId contract = Type(ref host, ref from, ref to, declaration.Interface);
         UnionId created = to.DeclareUnion(
             key, from.Text(declaration.Name), declaration.Span, contract);
         var members = new List<TypeId>(_allocator);
         for (int i = 0; i < declaration.Members.Count; i++)
         {
-            members.Add(Type(
-                ref from, ref to, from.UnionMembers[declaration.Members.Start + i]));
+            members.Add(Type(ref host, ref from, ref to, from.UnionMembers[declaration.Members.Start + i]));
         }
 
         to.DefineUnionMembers(created, members.AsSpan());
         UnionDecl result = to.Unions[created.Index];
         result.Namespace = Scope(ref from, ref to, declaration.Namespace);
-        result.Declaring = Declaring(ref from, ref to, declaration.Declaring);
+        result.Declaring = Declaring(ref host, ref from, ref to, declaration.Declaring);
         to.Unions[created.Index] = result;
         return created;
     }
 
-    public OpaqueId Opaque(ref Module from, ref Module to, OpaqueId id)
+    public OpaqueId Opaque<THost>(
+        ref THost host, ref Module from, ref Module to, OpaqueId id)
+        where THost : struct, IRemapHost
     {
         OpaqueDecl declaration = from.Opaques[id.Index];
         string key = from.Text(declaration.Key);
@@ -255,7 +267,15 @@ public struct ModuleRemapper<TImpls> where TImpls : struct, IImplMap
         }
 
         Origin origin = Origin(ref from, ref to, declaration.Origin);
-        return to.DeclareOpaque(key, from.Text(declaration.Name), declaration.Span, origin);
+        OpaqueId created = to.DeclareOpaque(
+            key, from.Text(declaration.Name), declaration.Span, origin);
+        StringId? space = Scope(ref from, ref to, declaration.Namespace);
+        TypeId? declaring = Declaring(ref host, ref from, ref to, declaration.Declaring);
+        OpaqueDecl result = to.Opaques[created.Index];
+        result.Namespace = space;
+        result.Declaring = declaring;
+        to.Opaques[created.Index] = result;
+        return created;
     }
 
     private bool DependsOnParams(ref Module from, StructId id)
@@ -314,10 +334,12 @@ public struct ModuleRemapper<TImpls> where TImpls : struct, IImplMap
         }
     }
 
-    private StructId BoundStruct(ref Module from, ref Module to, StructId id)
+    private StructId BoundStruct<THost>(
+        ref THost host, ref Module from, ref Module to, StructId id)
+        where THost : struct, IRemapHost
     {
         StructDecl declaration = from.Structs[id.Index];
-        List<FieldDecl> fields = Fields(ref from, ref to, declaration);
+        List<FieldDecl> fields = Fields(ref host, ref from, ref to, declaration);
         var texts = new List<TypeId>(_allocator);
         foreach (FieldDecl field in fields.AsSpan())
         {
@@ -337,16 +359,17 @@ public struct ModuleRemapper<TImpls> where TImpls : struct, IImplMap
         result.Name = to.Intern(name);
         result.Origin = Origin(ref from, ref to, declaration.Origin);
         result.Fields = range;
-        result.Attributes = CopyAttributes(ref from, ref to, declaration.Attributes);
+        result.Attributes = CopyAttributes(ref host, ref from, ref to, declaration.Attributes);
         result.Namespace = Scope(ref from, ref to, declaration.Namespace);
         result.ExportName = StringId.None;
-        result.Declaring = Declaring(ref from, ref to, declaration.Declaring);
+        result.Declaring = Declaring(ref host, ref from, ref to, declaration.Declaring);
         to.Structs[created.Index] = result;
         return created;
     }
 
-    private StructId StructInstance(
-        ref Module from, ref Module to, StructId id, List<TypeId> arguments)
+    private StructId StructInstance<THost>(
+        ref THost host, ref Module from, ref Module to, StructId id, List<TypeId> arguments)
+        where THost : struct, IRemapHost
     {
         var lookup = new StringBuilder(_allocator);
         lookup.Append($"{id.Index}");
@@ -378,12 +401,12 @@ public struct ModuleRemapper<TImpls> where TImpls : struct, IImplMap
         bool wasBound = Bound;
         Bindings = bindings;
         Bound = true;
-        List<FieldDecl> fields = Fields(ref from, ref to, declaration);
-        TypeId? declaring = Declaring(ref from, ref to, declaration.Declaring);
+        List<FieldDecl> fields = Fields(ref host, ref from, ref to, declaration);
+        TypeId? declaring = Declaring(ref host, ref from, ref to, declaration.Declaring);
         Bindings = saved;
         Bound = wasBound;
         IdRange range = AddFields(ref to, fields.AsSpan());
-        IdRange attributes = CopyAttributes(ref from, ref to, declaration.Attributes);
+        IdRange attributes = CopyAttributes(ref host, ref from, ref to, declaration.Attributes);
 
         StructDecl result = declaration;
         result.Key = to.Intern(name);
@@ -433,26 +456,30 @@ public struct ModuleRemapper<TImpls> where TImpls : struct, IImplMap
         return new IdRange(start, fields.Length);
     }
 
-    private List<FieldDecl> Fields(ref Module from, ref Module to, StructDecl declaration)
+    private List<FieldDecl> Fields<THost>(
+        ref THost host, ref Module from, ref Module to, StructDecl declaration)
+        where THost : struct, IRemapHost
     {
         var fields = new List<FieldDecl>(_allocator);
         for (int i = 0; i < declaration.Fields.Count; i++)
         {
             FieldDecl field = from.Fields[declaration.Fields.Start + i];
             field.Name = String(ref from, ref to, field.Name);
-            field.Type = Type(ref from, ref to, field.Type);
-            field.Attributes = CopyAttributes(ref from, ref to, field.Attributes);
+            field.Type = Type(ref host, ref from, ref to, field.Type);
+            field.Attributes = CopyAttributes(ref host, ref from, ref to, field.Attributes);
             fields.Add(field);
         }
 
         return fields;
     }
 
-    private TypeId? Declaring(ref Module from, ref Module to, TypeId? declaring)
+    private TypeId? Declaring<THost>(
+        ref THost host, ref Module from, ref Module to, TypeId? declaring)
+        where THost : struct, IRemapHost
     {
         if (declaring is { } outer && !outer.IsNone())
         {
-            return Type(ref from, ref to, outer);
+            return Type(ref host, ref from, ref to, outer);
         }
 
         return null;
@@ -476,7 +503,9 @@ public struct ModuleRemapper<TImpls> where TImpls : struct, IImplMap
         return null;
     }
 
-    public IdRange CopyAttributes(ref Module from, ref Module to, IdRange attributes)
+    public IdRange CopyAttributes<THost>(
+        ref THost host, ref Module from, ref Module to, IdRange attributes)
+        where THost : struct, IRemapHost
     {
         var copied = new List<AttributeSpec>(_allocator);
         for (int i = 0; i < attributes.Count; i++)
@@ -492,13 +521,13 @@ public struct ModuleRemapper<TImpls> where TImpls : struct, IImplMap
                     name = from.Text(argument.Name);
                 }
 
-                arguments.Add((name, Constant(ref from, ref to, argument.Value)));
+                arguments.Add((name, Constant(ref host, ref from, ref to, argument.Value)));
             }
 
             copied.Add(new AttributeSpec
             {
                 Name = from.Text(attribute.Name),
-                Type = Type(ref from, ref to, attribute.Type),
+                Type = Type(ref host, ref from, ref to, attribute.Type),
                 Arguments = arguments.AsSpan(),
             });
         }
@@ -506,7 +535,9 @@ public struct ModuleRemapper<TImpls> where TImpls : struct, IImplMap
         return to.AddAttributes(copied.AsSpan());
     }
 
-    public StructId Struct(ref Module from, ref Module to, StructId id)
+    public StructId Struct<THost>(
+        ref THost host, ref Module from, ref Module to, StructId id)
+        where THost : struct, IRemapHost
     {
         if (_structs.TryGetValue(id.Index, out StructId existing))
         {
@@ -517,9 +548,9 @@ public struct ModuleRemapper<TImpls> where TImpls : struct, IImplMap
         StructId created = Reserve(ref to, declaration, from.Text(declaration.Key));
         _ = _structs.TryAdd(id.Index, created);
 
-        List<FieldDecl> fields = Fields(ref from, ref to, declaration);
+        List<FieldDecl> fields = Fields(ref host, ref from, ref to, declaration);
         IdRange range = AddFields(ref to, fields.AsSpan());
-        IdRange attributes = CopyAttributes(ref from, ref to, declaration.Attributes);
+        IdRange attributes = CopyAttributes(ref host, ref from, ref to, declaration.Attributes);
 
         StructDecl result = declaration;
         result.Key = String(ref from, ref to, declaration.Key);
@@ -531,7 +562,7 @@ public struct ModuleRemapper<TImpls> where TImpls : struct, IImplMap
         result.ExportName = String(ref from, ref to, declaration.ExportName);
         result.TypeParams = CopyTypeParams(ref from, ref to, declaration.TypeParams);
         to.Structs[created.Index] = result;
-        TypeId? declaring = Declaring(ref from, ref to, declaration.Declaring);
+        TypeId? declaring = Declaring(ref host, ref from, ref to, declaration.Declaring);
         result = to.Structs[created.Index];
         result.Declaring = declaring;
         to.Structs[created.Index] = result;
@@ -550,8 +581,9 @@ public struct ModuleRemapper<TImpls> where TImpls : struct, IImplMap
         return new IdRange(start, parameters.Count);
     }
 
-    private InterfaceId InterfaceInstance(
-        ref Module from, ref Module to, TypeId sourceType, List<TypeId> arguments)
+    private InterfaceId InterfaceInstance<THost>(
+        ref THost host, ref Module from, ref Module to, TypeId sourceType, List<TypeId> arguments)
+        where THost : struct, IRemapHost
     {
         int source = from.Types[sourceType.Index].A;
         InterfaceDecl declaration = from.Interfaces[source];
@@ -583,8 +615,7 @@ public struct ModuleRemapper<TImpls> where TImpls : struct, IImplMap
         var bases = new List<TypeId>(_allocator);
         for (int i = 0; i < declaration.Bases.Count; i++)
         {
-            bases.Add(Type(
-                ref from, ref to, from.InterfaceBases[declaration.Bases.Start + i]));
+            bases.Add(Type(ref host, ref from, ref to, from.InterfaceBases[declaration.Bases.Start + i]));
         }
 
         to.DefineInterfaceBases(created, bases.AsSpan());
@@ -593,7 +624,7 @@ public struct ModuleRemapper<TImpls> where TImpls : struct, IImplMap
         {
             InterfaceMethod method = from.InterfaceMethods[declaration.Methods.Start + i];
             method.Name = String(ref from, ref to, method.Name);
-            method.Sig = Sig(ref from, ref to, method.Sig);
+            method.Sig = Sig(ref host, ref from, ref to, method.Sig);
             method.Default = FunctionId.None;
             methods.Add(method);
         }
@@ -605,12 +636,14 @@ public struct ModuleRemapper<TImpls> where TImpls : struct, IImplMap
         result.Namespace = Scope(ref from, ref to, declaration.Namespace);
         result.Partial = declaration.Partial;
         result.Thin = declaration.Thin;
-        result.Declaring = Declaring(ref from, ref to, declaration.Declaring);
+        result.Declaring = Declaring(ref host, ref from, ref to, declaration.Declaring);
         to.Interfaces[created.Index] = result;
         return created;
     }
 
-    public SigId Sig(ref Module from, ref Module to, SigId id)
+    public SigId Sig<THost>(
+        ref THost host, ref Module from, ref Module to, SigId id)
+        where THost : struct, IRemapHost
     {
         SigNode node = from.Sigs[id.Index];
         var mapped = new List<int>(_allocator);
@@ -618,21 +651,23 @@ public struct ModuleRemapper<TImpls> where TImpls : struct, IImplMap
         {
             SigParam parameter = SigParam.Decode(item);
             mapped.Add(new SigParam(
-                Type(ref from, ref to, parameter.Type), parameter.Mode).Encode());
+                Type(ref host, ref from, ref to, parameter.Type), parameter.Mode).Encode());
         }
 
         TypeListId parameters = to.TypeList(mapped.AsSpan());
-        TypeId result = Type(ref from, ref to, node.Return);
+        TypeId result = Type(ref host, ref from, ref to, node.Return);
         return to.Sig(new SigNode(
             node.Conv, parameters, result, node.ReturnMode, node.Variadic));
     }
 
-    public ConstId Constant(ref Module from, ref Module to, ConstId id)
+    public ConstId Constant<THost>(
+        ref THost host, ref Module from, ref Module to, ConstId id)
+        where THost : struct, IRemapHost
     {
         ConstNode node = from.Constants[id.Index];
         if (node.Kind == ConstKind.Int && from.Types[node.Type.Index].Kind == TypeKind.Param)
         {
-            return Zeros.Of(ref to, Type(ref from, ref to, node.Type));
+            return Zeros.Of(ref to, Type(ref host, ref from, ref to, node.Type));
         }
 
         BytesId bytes = node.Bytes.IsNone()
@@ -644,7 +679,7 @@ public struct ModuleRemapper<TImpls> where TImpls : struct, IImplMap
             var mapped = new List<int>(_allocator);
             foreach (int item in from.TypeLists[items.Index])
             {
-                mapped.Add(Constant(ref from, ref to, new ConstId(item)).Index);
+                mapped.Add(Constant(ref host, ref from, ref to, new ConstId(item)).Index);
             }
 
             items = to.TypeList(mapped.AsSpan());
@@ -657,14 +692,22 @@ public struct ModuleRemapper<TImpls> where TImpls : struct, IImplMap
         }
         else if (node.Kind == ConstKind.Type)
         {
-            value = Type(ref from, ref to, new TypeId((int)node.Value)).Index;
+            value = Type(ref host, ref from, ref to, new TypeId((int)node.Value)).Index;
         }
         else if (node.Kind == ConstKind.Dyn)
         {
-            value = Impls.ImplOf((int)node.Value);
+            value = host.ImplOf((int)node.Value);
+        }
+        else if (node.Kind == ConstKind.Function)
+        {
+            value = host.FunctionOf((int)node.Value);
+        }
+        else if (node.Kind == ConstKind.Address)
+        {
+            value = host.GlobalOf((int)node.Value);
         }
 
-        node.Type = Type(ref from, ref to, node.Type);
+        node.Type = Type(ref host, ref from, ref to, node.Type);
         node.Value = value;
         node.Bytes = bytes;
         node.Items = items;
@@ -680,9 +723,22 @@ public struct ModuleRemapper<TImpls> where TImpls : struct, IImplMap
     }
 }
 
-internal struct NoImpls : IImplMap
+internal struct NoImpls : IRemapHost
 {
     public int ImplOf(int source) => source;
+
+    public int FunctionOf(int source) => source;
+
+    public int GlobalOf(int source) => source;
+}
+
+internal struct MovingHost : IRemapHost
+{
+    public int ImplOf(int source) => source + 1;
+
+    public int FunctionOf(int source) => source + 2;
+
+    public int GlobalOf(int source) => source + 3;
 }
 
 static class ModuleRemapperTests
@@ -694,7 +750,8 @@ static class ModuleRemapperTests
         Defer(() => arena.Dispose());
         var from = new Module(arena, "Sample");
         var to = new Module(arena, "Sample");
-        var remapper = new ModuleRemapper<NoImpls>(arena, default);
+        var remapper = new ModuleRemapper(arena);
+        var host = default(NoImpls);
         FieldDecl value = new(
             from.Intern("Value"),
             from.ParamType("T"),
@@ -718,8 +775,8 @@ static class ModuleRemapperTests
         Span<TypeId> arguments = [from.Primitive(TypeKind.I32)];
         TypeId applied = from.StructType(box, arguments);
 
-        TypeId mapped = remapper.Type(ref from, ref to, applied);
-        TypeId again = remapper.Type(ref from, ref to, applied);
+        TypeId mapped = remapper.Type(ref host, ref from, ref to, applied);
+        TypeId again = remapper.Type(ref host, ref from, ref to, applied);
 
         Assert.Equal(mapped.Index, again.Index).Try();
         Assert.Equal("Sample.Box<i32>", to.Text(to.Structs[0].Key)).Try();
@@ -735,7 +792,8 @@ static class ModuleRemapperTests
         Defer(() => arena.Dispose());
         var from = new Module(arena, "Sample");
         var to = new Module(arena, "Sample");
-        var remapper = new ModuleRemapper<NoImpls>(arena, default);
+        var remapper = new ModuleRemapper(arena);
+        var host = default(NoImpls);
         TypeId i32 = from.Primitive(TypeKind.I32);
         Span<(string Name, Int128 Value)> members = [("Red", 1), ("Blue", 2)];
         EnumId color = from.DeclareEnum(
@@ -765,11 +823,11 @@ static class ModuleRemapperTests
         ConstId name = from.TextConstant("sample");
         ConstId pair = from.AggregateConstant(failure, [name]);
 
-        TypeId union = remapper.Type(ref from, ref to, from.UnionType(shapes));
-        TypeId function = remapper.Type(ref from, ref to, from.FunctionPointer(sig));
-        TypeId dynamic = remapper.Type(ref from, ref to, from.DynOf(shape));
-        TypeId result = remapper.Type(ref from, ref to, failure);
-        ConstId copied = remapper.Constant(ref from, ref to, pair);
+        TypeId union = remapper.Type(ref host, ref from, ref to, from.UnionType(shapes));
+        TypeId function = remapper.Type(ref host, ref from, ref to, from.FunctionPointer(sig));
+        TypeId dynamic = remapper.Type(ref host, ref from, ref to, from.DynOf(shape));
+        TypeId result = remapper.Type(ref host, ref from, ref to, failure);
+        ConstId copied = remapper.Constant(ref host, ref from, ref to, pair);
 
         Assert.Equal("union Sample.Shapes", IrPrinter.TypeText(ref to, union)).Try();
         Assert.Equal(1, to.Opaques.Count()).Try();
@@ -780,5 +838,77 @@ static class ModuleRemapperTests
         Assert.Equal((int)TypeKind.Dyn, (int)to.Types[dynamic.Index].Kind).Try();
         Assert.Equal((int)TypeKind.Result, (int)to.Types[result.Index].Kind).Try();
         return Assert.Equal((int)ConstKind.Aggregate, (int)to.Constants[copied.Index].Kind);
+    }
+
+    [Test]
+    static Result FunctionAndAddressConstantsAreMappedByTheHost()
+    {
+        var arena = Heap.Arena(Testing.Allocator());
+        Defer(() => arena.Dispose());
+        var source = new Module(arena, "Sample");
+        var destination = new Module(arena, "Sample");
+        var remap = new ModuleRemapper(arena);
+        var host = new MovingHost();
+        TypeId word = source.Primitive(TypeKind.USize);
+        ConstId function = source.Constant(new ConstNode(
+            ConstKind.Function, word, 4, BytesId.None, TypeListId.None));
+        ConstId address = source.Constant(new ConstNode(
+            ConstKind.Address, word, 4, BytesId.None, TypeListId.None));
+
+        ConstId moved = remap.Constant(ref host, ref source, ref destination, function);
+        ConstId pointed = remap.Constant(ref host, ref source, ref destination, address);
+
+        Assert.Equal(6, (int)destination.Constants[moved.Index].Value).Try();
+        return Assert.Equal(7, (int)destination.Constants[pointed.Index].Value);
+    }
+
+    [Test]
+    static Result AnOpaqueKeepsItsDeclaringType()
+    {
+        var arena = Heap.Arena(Testing.Allocator());
+        Defer(() => arena.Dispose());
+        var source = new Module(arena, "Sample");
+        var destination = new Module(arena, "Sample");
+        var remap = new ModuleRemapper(arena);
+        var host = new MovingHost();
+        StructId outer = source.DeclareStruct(
+            "Sample.Outer",
+            "Outer",
+            SourceSpan.None,
+            Origin.Synthetic,
+            default,
+            StructLayoutKind.C,
+            0,
+            0,
+            default);
+        OpaqueId opaque = source.DeclareOpaque(
+            "Sample.Outer.Handle", "Handle", SourceSpan.None, Origin.Synthetic);
+        TypeId declaring = source.StructType(outer);
+        source.Opaques[opaque.Index].Declaring = declaring;
+
+        OpaqueId moved = remap.Opaque(ref host, ref source, ref destination, opaque);
+
+        Assert.True(destination.Opaques[moved.Index].Declaring.HasValue).Try();
+        return Assert.Equal(1, destination.Structs.Count());
+    }
+
+    [Test]
+    static Result AnInterfaceInstanceTakesNoTypeArguments()
+    {
+        var arena = Heap.Arena(Testing.Allocator());
+        Defer(() => arena.Dispose());
+        var source = new Module(arena, "Sample");
+        var destination = new Module(arena, "Sample");
+        var remap = new ModuleRemapper(arena);
+        var host = new MovingHost();
+        Span<string> parameters = ["T"];
+        InterfaceId box = source.DeclareInterface(
+            "Sample.IBox", "IBox", SourceSpan.None, parameters);
+        Span<TypeId> arguments = [source.Primitive(TypeKind.I32)];
+        TypeId boxed = source.InterfaceType(box, arguments);
+
+        TypeId moved = remap.Type(ref host, ref source, ref destination, boxed);
+
+        return Assert.Equal(0, destination.Types[moved.Index].B);
     }
 }
