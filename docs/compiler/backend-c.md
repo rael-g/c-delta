@@ -344,7 +344,8 @@ project sets it.
 
 With `StackTraces`, the prelude has `cd_stack_capture`, which the panic calls before its handler:
 
-- on Windows it calls `RtlCaptureStackBackTrace`, which needs no frame pointer;
+- on Windows it calls `RtlCaptureStackBackTrace`, which needs no frame pointer, and stops at the
+  first frame of address zero;
 - elsewhere it starts at `__builtin_frame_address(0)` and follows the chain of frame records, each
   holding the caller's frame pointer and the return address (at `fp` and `fp + 1` on x86, x86_64 and
   AArch64, at `fp - 2` and `fp - 1` on RISC-V), and stops at 32 frames, at a null pointer, or at a
