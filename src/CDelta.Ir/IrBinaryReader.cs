@@ -54,28 +54,19 @@ public static class IrBinaryReader
     {
         foreach (string value in cursor.Texts())
         {
-            if (module.Intern(value).Index != module.Strings.Count - 1)
-            {
-                module.Strings.Add(value);
-            }
+            IrTables.AddString(module, value);
         }
 
         for (int i = cursor.Count(); i > 0; i--)
         {
             var node = new TypeNode((TypeKind)cursor.Int(), (TypeFlags)cursor.Int(), cursor.Int(), cursor.Int());
-            if (module.Type(node).Index != module.Types.Count - 1)
-            {
-                module.Types.Add(node);
-            }
+            IrTables.AddType(module, node);
         }
 
         for (int i = cursor.Count(); i > 0; i--)
         {
             var node = new SigNode((CallConv)cursor.Int(), new TypeListId(cursor.Int()), cursor.TypeId(), (ParamMode)cursor.Int(), cursor.Bool());
-            if (module.Sig(node).Index != module.Sigs.Count - 1)
-            {
-                module.Sigs.Add(node);
-            }
+            IrTables.AddSig(module, node);
         }
 
         for (int i = cursor.Count(); i > 0; i--)
@@ -86,10 +77,7 @@ public static class IrBinaryReader
                 list[item] = cursor.Int();
             }
 
-            if (module.TypeList(list).Index != module.TypeLists.Count - 1)
-            {
-                module.TypeLists.Add(list);
-            }
+            IrTables.AddTypeList(module, list);
         }
 
         ReadValues(ref cursor, module);
@@ -106,19 +94,13 @@ public static class IrBinaryReader
                 new BytesId(cursor.Int()),
                 new TypeListId(cursor.Int()),
                 cursor.Int());
-            if (module.Constant(node).Index != module.Constants.Count - 1)
-            {
-                module.Constants.Add(node);
-            }
+            IrTables.AddConstant(module, node);
         }
 
         for (int i = cursor.Count(); i > 0; i--)
         {
             byte[] data = cursor.Take(cursor.Int()).ToArray();
-            if (module.InternBytes(data).Index != module.Bytes.Count - 1)
-            {
-                module.Bytes.Add(data);
-            }
+            IrTables.AddBytes(module, data);
         }
 
         for (int i = cursor.Count(); i > 0; i--)
