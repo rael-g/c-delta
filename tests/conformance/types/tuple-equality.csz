@@ -1,0 +1,110 @@
+using System.Numerics;
+
+struct Counted
+{
+    public int Value;
+    public static int Compared;
+    public static bool operator ==(Counted left, Counted right)
+    {
+        Compared += 1;
+        return left.Value == right.Value;
+    }
+
+    public static bool operator !=(Counted left, Counted right)
+    {
+        Compared += 10;
+        return left.Value != right.Value;
+    }
+}
+
+interface IValue
+{
+    int Read();
+}
+
+struct Holder : IValue
+{
+    public readonly int Read() => 0;
+}
+
+static class Program
+{
+    static int Evaluated;
+
+    static int Next()
+    {
+        Evaluated = Evaluated * 10 + 1;
+        return 1;
+    }
+
+    static int Other()
+    {
+        Evaluated = Evaluated * 10 + 2;
+        return 2;
+    }
+
+    static int Twice(int value) => value * 2;
+
+    static bool Same<T>(T left, T right) where T : unmanaged, INumber<T> => (left, 1) == (right, 1);
+
+    static int Main()
+    {
+        var one = new Counted { Value = 1 };
+        var two = new Counted { Value = 2 };
+        if ((one, one) == (two, one) || Counted.Compared != 1)
+        {
+            return 1;
+        }
+
+        Counted.Compared = 0;
+        if (!((one, two) != (two, two)) || Counted.Compared != 10)
+        {
+            return 2;
+        }
+
+        if ((Next(), Other()) != (Next(), Other()) || Evaluated != 1212)
+        {
+            return 3;
+        }
+
+        short? small = 1;
+        int? none = null;
+        long wide = 2;
+        if ((small, none, 2, "text", 1.5) != (1, null, wide, "text", 1.5))
+        {
+            return 4;
+        }
+
+        if ((small, 1) == (none, 1) || (none, 1) != (none, 1))
+        {
+            return 5;
+        }
+
+        var narrow = (1, 2);
+        (long, long) broad = (1, 2);
+        if (narrow != broad || !(narrow == (1, 2)) || ((narrow, 3), 4) != (((1, 2), 3), 4))
+        {
+            return 6;
+        }
+
+        (int, int)? present = (1, 2);
+        (int, int)? absent = null;
+        if (present == absent || present != (1, 2) || absent != absent || present == (1, 3))
+        {
+            return 7;
+        }
+
+        Func<int, int> function = Twice;
+        Func<int, int> missing = null;
+        var holder = new Holder();
+        IValue value = Interface<IValue>.Of(ref holder);
+        var pair = (function, value);
+        if (pair == (null, null) || (missing, 1) != (null, 1))
+        {
+            return 8;
+        }
+
+        var text = ("a", one);
+        return text == ("a", one) && text != ("b", one) && Same(3, 3) && !Same(3, 4) ? 42 : 9;
+    }
+}

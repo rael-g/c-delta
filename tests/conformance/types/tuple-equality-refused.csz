@@ -1,0 +1,26 @@
+interface IValue
+{
+}
+
+struct Holder : IValue
+{
+}
+
+static class Program
+{
+    static int Twice(int value) => value * 2;
+
+    static int Main()
+    {
+        Func<int, int> function = Twice;
+        var holder = new Holder();
+        IValue value = Interface<IValue>.Of(ref holder);
+        var functions = (1, function);
+        var values = ((value, 1), 2);
+        bool a = functions == (1, function);
+        bool b = (function, 1) != (Twice, 1);
+        bool c = values == values;
+        bool d = functions != (1, null) && (value, 2) == (null, 2);
+        return a || b || c || d ? 1 : 0;
+    }
+}
