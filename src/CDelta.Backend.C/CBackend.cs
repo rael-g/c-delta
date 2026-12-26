@@ -441,6 +441,9 @@ public static class CBackend
     private static string ThreadLocalFor(string text, BackendOptions options) =>
         options.LinkLibC ? text : text.Replace("_Thread_local ", string.Empty, StringComparison.Ordinal);
 
+    private const int MinimumTableSlots = 1;
+    private const string EmptySlot = "{ .fn = 0 }";
+
     public static string TableName(int impl) => "cd_vtable_" + impl;
 
     public static int ImplOf(Module module, TypeId type, TypeId contract)
@@ -463,7 +466,7 @@ public static class CBackend
         {
             ImplDecl declared = module.Impls[index];
             int size = IrTypes.FlatMethods(module, declared.Interface).Count + IrTypes.ExtendedInterfaces(module, declared.Interface).Count;
-            text.Append("static const cd_slot ").Append(TableName(index)).Append('[').Append(size).Append("];\n");
+            text.Append("static const cd_slot ").Append(TableName(index)).Append('[').Append(Math.Max(size, MinimumTableSlots)).Append("];\n");
         }
 
         for (int index = 0; index < module.Impls.Count; index++)
@@ -474,7 +477,7 @@ public static class CBackend
             for (int slot = 0; slot < flat.Count; slot++)
             {
                 InterfaceMethod method = flat[slot].Method;
-                string entry = "{ .fn = 0 }";
+                string entry = EmptySlot;
                 List<TypeId> expected = IrTypes.InterfaceMethodSignature(module, impl.Interface, slot)!.Value.Parameters;
                 for (int i = 0; i < impl.Methods.Count && !method.IsStatic; i++)
                 {
@@ -494,6 +497,11 @@ public static class CBackend
             foreach (TypeId extended in IrTypes.ExtendedInterfaces(module, impl.Interface))
             {
                 entries.Add("{ .up = " + TableName(ImplOf(module, impl.Type, extended)) + " }");
+            }
+
+            if (entries.Count < MinimumTableSlots)
+            {
+                entries.Add(EmptySlot);
             }
 
             text.Append("static const cd_slot ").Append(TableName(index)).Append("[] = { ").Append(string.Join(", ", entries)).Append(" };\n");

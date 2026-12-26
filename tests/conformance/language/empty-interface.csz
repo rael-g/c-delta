@@ -1,0 +1,27 @@
+interface IMarker
+{
+}
+
+interface ITagged : IMarker
+{
+}
+
+struct Holder : ITagged
+{
+    public int Stored;
+}
+
+static class Program
+{
+    static int Count(IMarker value) => value is null ? 1 : 2;
+
+    static int Main()
+    {
+        var holder = new Holder { Stored = 2 };
+        IMarker marker = Interface<IMarker>.Of(ref holder);
+        ITagged tagged = Interface<ITagged>.Of(ref holder);
+        IMarker widened = tagged;
+        IMarker none = null;
+        return Count(marker) + Count(widened) + Count(none) == 5 ? 42 : 1;
+    }
+}

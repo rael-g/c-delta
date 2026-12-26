@@ -630,6 +630,9 @@ public static class CBackend
         IAllocator allocator, string text, BackendOptions options) =>
         options.LinkLibC ? text : CText.Replaced(allocator, text, "_Thread_local ", "");
 
+    private const int MinimumTableSlots = 1;
+    private const string EmptySlot = "{ .fn = 0 }";
+
     public static string TableName(IAllocator allocator, int impl) =>
         string.Format(allocator, $"cd_vtable_{impl}");
 
@@ -657,7 +660,8 @@ public static class CBackend
             int size = IrTypes.FlatMethods(ref module, declared.Interface).Count()
                 + IrTypes.ExtendedInterfaces(ref module, declared.Interface).Count();
             string table = TableName(allocator, index);
-            text.Append($"static const cd_slot {table}[{size}];\n");
+            int slots = size < MinimumTableSlots ? MinimumTableSlots : size;
+            text.Append($"static const cd_slot {table}[{slots}];\n");
         }
 
         for (int index = 0; index < module.Impls.Count(); index++)
@@ -669,7 +673,7 @@ public static class CBackend
             for (int slot = 0; slot < flat.Count(); slot++)
             {
                 (_, InterfaceMethod method) = flat[slot];
-                string entry = "{ .fn = 0 }";
+                string entry = EmptySlot;
                 (List<TypeId> expected, _, _) = IrTypes.InterfaceMethodSignature(
                     ref module, impl.Interface, slot).Value;
                 for (int i = 0; i < impl.Methods.Count && !method.IsStatic; i++)
@@ -701,6 +705,11 @@ public static class CBackend
             {
                 string table = TableName(allocator, ImplOf(ref module, impl.Type, extended));
                 entries.Add(string.Concat(allocator, "{ .up = ", table, " }"));
+            }
+
+            if (entries.Count() < MinimumTableSlots)
+            {
+                entries.Add(EmptySlot);
             }
 
             string name = TableName(allocator, index);
