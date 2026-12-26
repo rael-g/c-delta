@@ -24,7 +24,8 @@ the methods, constructors, interfaces, generic methods, references and lowered b
 declaration, and one for each of: the declarations of the package, its diagnostics or a document's,
 adding, changing or removing a document, the hook view, the reference assembly, the code fixes of
 a diagnostic, and the cache verdict of a body. A response that holds diagnostics carries them as
-records of code, severity, span and message.
+records of code, severity, span, construct, notes and message. The kinds, the additions to the
+module a response carries and the record of a conformance build are those of D367.
 
 Paths are UTF-8. The trimming warnings NativeAOT reports
 inside Roslyn are accepted: CI compares the library's diagnostics and IR with the managed frontend's

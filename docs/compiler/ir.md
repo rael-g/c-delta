@@ -844,8 +844,8 @@ A message starts with the four bytes `CDIR` and a format version, then holds the
 records. Integers are little-endian of the width of the field, a count or a length is 32 bits, and
 a string or a byte array is its length followed by its bytes. A message of the C API of
 [frontend-csharp.md](frontend-csharp.md) adds its kind and arguments after the version, and the
-tables it carries are only those its kind needs: a lowered body is its function id followed by the
-tables of a `Body`. The version changes with any change of a record, and `cdc` reads only its own.
+tables it carries are those its kind needs: a response to `Lower` carries what the request added
+to the module and the optional `Body` (D367). The version changes with any change of a record, and `cdc` reads only its own.
 
 The version is a `u32`. A module writes the fields of `Module` in declaration order, without the
 dictionaries a reader rebuilds, and `ErrorNames` as name and `i32` code pairs in ordinal order of
