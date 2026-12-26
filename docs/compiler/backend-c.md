@@ -397,8 +397,10 @@ MSVC receives the equivalent options (`/std:c11`, `/Od`, `/O2`, `/O1`, `/Zi`, `/
 
 `EmitC=true` or `cdc build --emit-c` keeps `<PackageName>.c`, `<PackageName>.libc.c` and
 `<PackageName>.h`, with a `CMakeLists.txt` that declares
-`project(<PackageName> VERSION <Version> LANGUAGES C)` (`C CXX` with `CppSource` items), one
-`add_library(<PackageName> ...)` of the generated and `CSource` files whose kind follows
+`project(<PackageName> VERSION <Version> LANGUAGES C)` (with `CXX` for `CppSource` items and `ASM`
+for `AsmSource` items), one `add_library(<PackageName> ...)` of the generated, `CSource`,
+`CppSource` and `AsmSource` files, each path quoted and each source with its own `Flags` as its
+compile options, whose kind follows
 `BUILD_SHARED_LIBS`, the alias `<PackageName>::<PackageName>` for `FetchContent`, the header's
 directory as a `PUBLIC` include directory, the `CIncludeDir` and `CDefine` items as the include
 directories and compile definitions of the source files they apply to, as
