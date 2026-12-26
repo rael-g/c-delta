@@ -617,7 +617,7 @@ internal static class CPrelude
         #if defined(_WIN32) && !defined(CD_ABSOLUTE_FRAMES)
             void* captured[CD_STACK_CAPACITY];
             unsigned short found = RtlCaptureStackBackTrace(0, CD_STACK_CAPACITY, captured, 0);
-            for (unsigned short i = 0; i < found; i++)
+            for (unsigned short i = 0; i < found && captured[i] != 0; i++)
             {
                 frames[count++] = (uintptr_t)captured[i];
             }
