@@ -1,0 +1,44 @@
+using CDelta.Diagnostics;
+using Std;
+
+namespace CDelta.Ir;
+
+public interface IBodyProvider
+{
+    Body? Lower(ref Module module, ref DiagnosticBag diagnostics, FunctionId function);
+
+    ReadOnlySpan<FunctionId> Methods(
+        ref Module module, ref DiagnosticBag diagnostics, StructId structure);
+
+    ReadOnlySpan<FunctionId> InterfaceMethodsOf(
+        ref Module module, ref DiagnosticBag diagnostics, InterfaceId contract);
+
+    ReadOnlySpan<TypeId> Interfaces(
+        ref Module module, ref DiagnosticBag diagnostics, StructId structure);
+
+    ReadOnlySpan<FunctionId> GenericMethods(
+        ref Module module, ref DiagnosticBag diagnostics, StructId structure);
+
+    ReadOnlySpan<FunctionId> Constructors(
+        ref Module module, ref DiagnosticBag diagnostics, StructId structure);
+
+    ReadOnlySpan<FunctionId> InterfaceGenericMethods(
+        ref Module module, ref DiagnosticBag diagnostics, InterfaceId contract);
+
+    bool HasErrors(ref Module module, ref DiagnosticBag diagnostics, FunctionId function);
+
+    ReadOnlySpan<Reference> StructReferences(
+        ref Module module, ref DiagnosticBag diagnostics, StructId structure);
+
+    ReadOnlySpan<Reference> EnumReferences(
+        ref Module module, ref DiagnosticBag diagnostics, EnumId enumeration);
+
+    ReadOnlySpan<Reference> UnionReferences(
+        ref Module module, ref DiagnosticBag diagnostics, UnionId union);
+
+    ReadOnlySpan<Reference> InterfaceReferences(
+        ref Module module, ref DiagnosticBag diagnostics, InterfaceId contract);
+
+    ReadOnlySpan<Reference> FunctionReferences(
+        ref Module module, ref DiagnosticBag diagnostics, FunctionId function);
+}

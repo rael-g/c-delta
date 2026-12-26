@@ -1,0 +1,135 @@
+using CDelta.Diagnostics;
+using Std;
+using System.Collections.Generic;
+using System.Text;
+
+namespace CDelta.Ir;
+
+public struct ReplayBodyProvider : IBodyProvider
+{
+    private ReadOnlySpan<ProviderExchange> _exchanges;
+    private int _next;
+
+    public ReplayBodyProvider(ReadOnlySpan<ProviderExchange> exchanges)
+    {
+        _exchanges = exchanges;
+        _next = 0;
+    }
+
+    public readonly bool Finished() => _next == _exchanges.Length;
+
+    public Body? Lower(ref Module module, ref DiagnosticBag diagnostics, FunctionId function) =>
+        Answer(ref module, ref diagnostics, RequestKind.Lower, function.Index).Body;
+
+    public ReadOnlySpan<FunctionId> Methods(
+        ref Module module, ref DiagnosticBag diagnostics, StructId structure) =>
+        Functions(ref module, ref diagnostics, RequestKind.StructMethods, structure.Index);
+
+    public ReadOnlySpan<FunctionId> InterfaceMethodsOf(
+        ref Module module, ref DiagnosticBag diagnostics, InterfaceId contract) =>
+        Functions(ref module, ref diagnostics, RequestKind.InterfaceMethods, contract.Index);
+
+    public ReadOnlySpan<TypeId> Interfaces(
+        ref Module module, ref DiagnosticBag diagnostics, StructId structure)
+    {
+        ReadOnlySpan<int> ids = Answer(
+            ref module, ref diagnostics, RequestKind.Interfaces, structure.Index).Ids;
+        var types = new List<TypeId>(module.Allocator);
+        foreach (int id in ids)
+        {
+            types.Add(new TypeId(id));
+        }
+
+        return types.AsSpan();
+    }
+
+    public ReadOnlySpan<FunctionId> GenericMethods(
+        ref Module module, ref DiagnosticBag diagnostics, StructId structure) =>
+        Functions(ref module, ref diagnostics, RequestKind.StructGenericMethods, structure.Index);
+
+    public ReadOnlySpan<FunctionId> Constructors(
+        ref Module module, ref DiagnosticBag diagnostics, StructId structure) =>
+        Functions(ref module, ref diagnostics, RequestKind.Constructors, structure.Index);
+
+    public ReadOnlySpan<FunctionId> InterfaceGenericMethods(
+        ref Module module, ref DiagnosticBag diagnostics, InterfaceId contract) =>
+        Functions(ref module, ref diagnostics, RequestKind.InterfaceGenericMethods, contract.Index);
+
+    public bool HasErrors(
+        ref Module module, ref DiagnosticBag diagnostics, FunctionId function) =>
+        Answer(ref module, ref diagnostics, RequestKind.HasErrors, function.Index).HasErrors;
+
+    public ReadOnlySpan<Reference> StructReferences(
+        ref Module module, ref DiagnosticBag diagnostics, StructId structure) =>
+        Answer(ref module, ref diagnostics, RequestKind.StructReferences, structure.Index)
+            .References;
+
+    public ReadOnlySpan<Reference> EnumReferences(
+        ref Module module, ref DiagnosticBag diagnostics, EnumId enumeration) =>
+        Answer(ref module, ref diagnostics, RequestKind.EnumReferences, enumeration.Index)
+            .References;
+
+    public ReadOnlySpan<Reference> UnionReferences(
+        ref Module module, ref DiagnosticBag diagnostics, UnionId union) =>
+        Answer(ref module, ref diagnostics, RequestKind.UnionReferences, union.Index).References;
+
+    public ReadOnlySpan<Reference> InterfaceReferences(
+        ref Module module, ref DiagnosticBag diagnostics, InterfaceId contract) =>
+        Answer(ref module, ref diagnostics, RequestKind.InterfaceReferences, contract.Index)
+            .References;
+
+    public ReadOnlySpan<Reference> FunctionReferences(
+        ref Module module, ref DiagnosticBag diagnostics, FunctionId function) =>
+        Answer(ref module, ref diagnostics, RequestKind.FunctionReferences, function.Index)
+            .References;
+
+    private ReadOnlySpan<FunctionId> Functions(
+        ref Module module, ref DiagnosticBag diagnostics, RequestKind kind, int declaration)
+    {
+        ReadOnlySpan<int> ids = Answer(ref module, ref diagnostics, kind, declaration).Ids;
+        var functions = new List<FunctionId>(module.Allocator);
+        foreach (int id in ids)
+        {
+            functions.Add(new FunctionId(id));
+        }
+
+        return functions.AsSpan();
+    }
+
+    private ProviderResponse Answer(
+        ref Module module, ref DiagnosticBag diagnostics, RequestKind kind, int declaration)
+    {
+        if (Finished() || _exchanges[_next].Request.Kind != kind
+            || _exchanges[_next].Request.Declaration != declaration)
+        {
+            int asked = (int)kind;
+            var message = new StringBuilder(module.Allocator);
+            message.Append($"request {_next} of the replay is kind {asked} of {declaration}, ");
+            if (Finished())
+            {
+                message.Append("the record has no further request");
+            }
+            else
+            {
+                int expected = (int)_exchanges[_next].Request.Kind;
+                int of = _exchanges[_next].Request.Declaration;
+                message.Append($"the record has kind {expected} of {of}");
+            }
+
+            throw Panic(message.AsString());
+        }
+
+        ProviderResponse response = _exchanges[_next++].Response;
+        ModuleAdditions.Apply(ref module, ref response.Additions);
+        foreach (ProviderDiagnostic reported in response.Diagnostics)
+        {
+            diagnostics.Add(new Diagnostic(
+                DiagnosticRegistry.Parse(reported.Code),
+                reported.Location,
+                reported.Notes,
+                reported.Construct));
+        }
+
+        return response;
+    }
+}
