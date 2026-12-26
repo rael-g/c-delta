@@ -909,6 +909,8 @@ A failure is always a compiler bug (`CD9002`).
 - `ModuleBuilder`, `FunctionBuilder` (block cursor, local allocation, emission helpers), over the
   representation above.
 - `IrPrinter`, `IrParser`.
+- `IrBinaryWriter`, `IrBinaryReader`: a module or a body in the [binary format](#binary-format); the
+  reader returns null for bytes that are not a message of its version.
 - `IrVerifier.Verify(module, stage)`.
 - `IBodyProvider`: implemented by frontends; `Body? Lower(FunctionId)` is how the core asks for the
   generic body of a function the first time an instantiation reaches it. The core substitutes type
