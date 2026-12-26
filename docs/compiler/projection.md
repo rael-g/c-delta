@@ -215,7 +215,16 @@ the NUL, valid during the call, or `string?` when `ann.optional`. A parameter of
 holds, valid during the call, bytes for `void`, and `count` leaves the signature; one with
 `ann.out` is `out T`, which the trampoline writes through C's pointer after the delegate returns;
 a pointer to a table is `Interface<I<Name>>`, made through the table's bridge; and one with
-`ann.typed` is `ref byte`, or `in byte` for a `const` pointee, as on a slot (D353). When a callback fails, by an
+`ann.typed` is `ref byte`, or `in byte` for a `const` pointee, as on a slot (D353). One with
+`ann.typed(table)` is `Interface<T>`, the delegate generic over `T` and the function it is passed to
+taking a type parameter of its own for it after its others, in Zig a `comptime T: type` the
+callback's type names; in a field of a struct, a callback of a slot, a callback kept past the call,
+or where a function would need more than one such type parameter, it is refused as `ann.typed`. One with `ann.out` and `ann.owned` is `out` the owner, whose handle the trampoline
+writes and which C ends, the trampoline ending it instead when the callback fails or C passed null
+for an optional output, as the trampoline of an implemented slot does in the same two cases; a sequence of tables is refused in
+Zig as `ann.sequence`, since making the values would allocate; one with
+`ann.out` and `ann.text` is refused as `ann.text`, since the callee has no memory C may hold after
+it returns (D363). When a callback fails, by an
 error of its status or an exception, its trampoline writes the zero value to each `ann.out` pointer
 C passed before it returns the failure (D361). A function pointer with no
 `ann.context`, or a callback with a parameter or return that would

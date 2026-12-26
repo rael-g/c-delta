@@ -297,3 +297,4 @@
 * [360. A sequence over a fixed array](0360-a-sequence-over-a-fixed-array.md)
 * [361. A failed callback zeroes its outputs](0361-a-failed-callback-zeroes-its-outputs.md)
 * [362. A borrowed struct handed out through an output](0362-a-borrowed-struct-handed-out-through-an-output.md)
+* [363. What a callback hands back and a table it is generic over](0363-what-a-callback-hands-back-and-a-table-it-is-generic-over.md)

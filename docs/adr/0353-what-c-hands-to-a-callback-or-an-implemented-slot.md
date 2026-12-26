@@ -8,6 +8,8 @@ Accepted
 
 Amends [267. Annotation vocabulary](0267-annotation-vocabulary.md)
 
+Amended by [363. What a callback hands back and a table it is generic over](0363-what-a-callback-hands-back-and-a-table-it-is-generic-over.md)
+
 ## Context
 
 A callback receives what C passes to it, and so does a slot of a table that CΔ, C# or Zig
