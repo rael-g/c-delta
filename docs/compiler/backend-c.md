@@ -400,9 +400,11 @@ MSVC receives the equivalent options (`/std:c11`, `/Od`, `/O2`, `/O1`, `/Zi`, `/
 `project(<PackageName> VERSION <Version> LANGUAGES C)` (`C CXX` with `CppSource` items), one
 `add_library(<PackageName> ...)` of the generated and `CSource` files whose kind follows
 `BUILD_SHARED_LIBS`, the alias `<PackageName>::<PackageName>` for `FetchContent`, the header's
-directory as a `PUBLIC` include directory, the `CIncludeDir` items as `PRIVATE` include
-directories and the `CDefine` items as `PRIVATE` compile definitions, both for the `CSource`
-files and named as those are, `C_STANDARD 11` with `C_STANDARD_REQUIRED`,
+directory as a `PUBLIC` include directory, the `CIncludeDir` and `CDefine` items as the include
+directories and compile definitions of the source files they apply to, as
+[modules-build.md](../language/modules-build.md) scopes them (those of a package and of the
+packages it depends on for its `CSource` files, all of them for the generated files), named as
+those are, `C_STANDARD 11` with `C_STANDARD_REQUIRED`,
 `C_VISIBILITY_PRESET hidden`, the `NativeLibrary` items as link libraries, and no definition of
 the build mode, which is already in the generated C. Together they build with any C11 compiler for
 the same target with no file but the `CSource` files and their headers, which is how CΔ code is
