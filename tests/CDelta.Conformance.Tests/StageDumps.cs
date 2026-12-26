@@ -1,5 +1,6 @@
 using CDelta.Driver;
 using CDelta.Frontend.CSharp;
+using CDelta.Tests;
 using CDelta.Toolchain;
 
 namespace CDelta.Conformance.Tests;
@@ -45,11 +46,30 @@ internal static class StageDumps
             Directory.CreateDirectory(destination);
             foreach (string dump in Directory.GetFiles(dumps, DumpPattern))
             {
-                File.Copy(dump, Path.Combine(destination, Path.GetFileName(dump)));
+                string copy = Path.Combine(destination, Path.GetFileName(dump));
+                File.Copy(dump, copy);
+                BinaryDumps.Write(copy, copy);
             }
 
             CopyExisting(Path.GetDirectoryName(dumps)!, destination, package, _intermediateExtensions);
             CopyExisting(directory, destination, package, _outputExtensions);
+        }
+    }
+
+    public static void WriteGoldenBinaries()
+    {
+        if (Root is not { } root)
+        {
+            return;
+        }
+
+        string repository = GoldenFile.RepositoryRoot();
+        foreach (string golden in Directory.GetDirectories(Path.Combine(repository, "tests"), "Golden", SearchOption.AllDirectories)
+            .SelectMany(directory => Directory.GetFiles(directory, DumpPattern, SearchOption.AllDirectories)))
+        {
+            string beside = Path.Combine(root, Path.GetRelativePath(repository, golden));
+            Directory.CreateDirectory(Path.GetDirectoryName(beside)!);
+            BinaryDumps.Write(golden, beside);
         }
     }
 

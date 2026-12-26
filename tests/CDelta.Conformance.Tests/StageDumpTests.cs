@@ -32,4 +32,7 @@ public sealed class StageDumpTests
             CaseTimes.Record(elapsed.Elapsed, $"stage dumps {relativePath} {mode} {target}");
         }
     }
+
+    [Fact]
+    public void WritesTheBinaryOfEveryGoldenFile() => StageDumps.WriteGoldenBinaries();
 }
