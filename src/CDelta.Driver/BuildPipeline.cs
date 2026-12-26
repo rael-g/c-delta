@@ -29,6 +29,8 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
     private const string SharedKind = "Shared";
     private const string HidingScriptExtension = ".hidden.map";
     private const string StdCHeaderExtension = ".std.h";
+    private const string LibcUnitSuffix = ".libc.c";
+    private const string HeaderProbeExtension = ".headers.c";
     private const string ForcedIncludeFlag = "-include";
     private const string HiddenVisibilityFlag = "-fvisibility=hidden";
     private const string ReferenceDirectory = "ref";
@@ -500,7 +502,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
         var sources = new List<string> { cPath };
         if (generated.Libc is not null)
         {
-            string libcPath = Path.Combine(intermediate, packageName + ".libc.c");
+            string libcPath = Path.Combine(intermediate, packageName + LibcUnitSuffix);
             File.WriteAllText(libcPath, generated.Libc);
             sources.Add(libcPath);
         }
@@ -634,7 +636,15 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
             Trace(options, compiled, messages);
             if (compiled.ExitCode != 0)
             {
-                diagnostics.Add(DiagnosticCode.CD0003, new Location(source, 0, 0), ToolMessages.Notes(compiled.StandardError));
+                if (source.EndsWith(LibcUnitSuffix, StringComparison.Ordinal) && !CompilesHeadersOf(compiler, source, objectPath, target, optimize))
+                {
+                    diagnostics.Add(DiagnosticCode.CD0002, new Location("cdc", 0, 0), [new Note(null, "target " + target + ", toolchain " + toolchain.Name), .. ToolMessages.Notes(compiled.StandardError)]);
+                }
+                else
+                {
+                    diagnostics.Add(DiagnosticCode.CD0003, new Location(source, 0, 0), ToolMessages.Notes(compiled.StandardError));
+                }
+
                 return null;
             }
 
@@ -919,6 +929,13 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
 
     private static bool IsStdC(Module module, FunctionDecl function) =>
         module.Text(function.Origin.Library) == LibraryLocator.StdPackage;
+
+    private static bool CompilesHeadersOf(ObjectCache compiler, string unit, string objectPath, string target, OptimizeMode optimize)
+    {
+        string probe = Path.ChangeExtension(objectPath, HeaderProbeExtension);
+        File.WriteAllLines(probe, File.ReadLines(unit).Where(line => line.StartsWith('#')));
+        return compiler.Compile(new CompileRequest(probe, Path.ChangeExtension(probe, ".o"), target, optimize, [], [], [], false, false, false, false)).ExitCode == 0;
+    }
 
     private static List<string> LibrariesOf(Module module, string target)
     {
