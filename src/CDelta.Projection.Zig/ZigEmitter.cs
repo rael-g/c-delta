@@ -112,7 +112,7 @@ internal sealed partial class ZigEmitter
         shape.Params.Exists(item => item.Role == ParamRole.Callback && item.CallbackParams!.Exists(IsUnformed));
 
     private static bool IsUnformed(CallbackParamShape parameter) =>
-        parameter.Role == CallbackParamRole.TypedTable || IsTableSequence(parameter);
+        IsTableSequence(parameter);
 
     private static bool IsTableSequence(CallbackParamShape parameter) =>
         parameter.Role == CallbackParamRole.Sequence && parameter.Table >= 0;

@@ -68,6 +68,17 @@ fn keep(_: *State, _: *forms.Cmd) forms.Status {
     return .bad;
 }
 
+fn visit(state: *State, tab: forms.Tab, add: i32) i32 {
+    state.total = add;
+    return tab.value(add);
+}
+
+fn peek(state: *State, tab: ?forms.Tab) i32 {
+    if (tab) |given| return given.value(1);
+    state.calls += 1;
+    return 0;
+}
+
 fn onMaybe(state: *State, value: *i32) void {
     state.calls += 1;
     value.* = 8;
@@ -808,4 +819,12 @@ test "a command a callback hands C is ended once, by C or by the failure" {
     try expectEqual(ended + 3, forms.cmdEnded());
     try expectEqual(-1, forms.cmdTake(&state, keep));
     try expectEqual(ended + 3, forms.cmdEnded());
+}
+
+test "a callback receives the table type the caller chose" {
+    var state = State{};
+    try expectEqual(75, forms.tabVisit(forms.Tab, &state, visit));
+    try expectEqual(5, state.total);
+    try expectEqual(41, forms.tabPeek(forms.Tab, &state, peek));
+    try expectEqual(1, state.calls);
 }

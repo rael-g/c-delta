@@ -924,3 +924,9 @@ int32_t fm_tab_visit(fm_cb_object fn, void *user)
 {
     return fn(user, &shelf_tabs[1], 5);
 }
+
+int32_t fm_tab_peek(fm_cb_peek fn, void *user)
+{
+    int32_t absent = fn(user, NULL);
+    return absent * 1000 + fn(user, &shelf_tabs[0]);
+}

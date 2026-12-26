@@ -1909,6 +1909,7 @@ public static class ProjectionAnalyzer
                 else if (set.Has("ann.typed") && IsTypedTable(set) && node.Kind == TypeKind.Ptr && module.Types[node.A].Kind == TypeKind.Void)
                 {
                     shape.Role = CallbackParamRole.TypedTable;
+                    shape.Optional = set.Has("ann.optional");
                 }
                 else if (set.Has("ann.typed") && !IsTypedTable(set) && node.Kind == TypeKind.Ptr && module.Types[node.A].Kind == TypeKind.Void)
                 {

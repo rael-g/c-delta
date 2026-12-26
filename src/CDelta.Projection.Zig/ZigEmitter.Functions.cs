@@ -845,6 +845,10 @@ internal sealed partial class ZigEmitter
                     types.Add((role.Optional ? "?" : string.Empty) + ZigNames.Of(passed.Name));
                     invoked.Add(role.Optional ? "if (" + argument + " == null) null else " + table : table);
                     break;
+                case CallbackParamRole.TypedTable:
+                    types.Add((role.Optional ? "?" : string.Empty) + _typed);
+                    invoked.Add(role.Optional ? "if (" + argument + ") |cd_h| " + FromPointer("cd_h") + " else null" : FromPointer(argument + ".?"));
+                    break;
                 case CallbackParamRole.Typed:
                     types.Add((role.Optional ? "?" : string.Empty) + (role.ConstPointee ? "*const u8" : "*u8"));
                     invoked.Add("@ptrCast(" + argument + ")");
