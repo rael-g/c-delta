@@ -9,6 +9,7 @@ internal sealed class UnionNullRule : SubsetRule
 {
     private const string UnionAttribute = "CDelta.UnionAttribute";
     private const string TestConstruct = "null test of a [Union] value";
+    private const string ValueConstruct = "null or default as a [Union] value";
 
     public override DiagnosticCode Code => DiagnosticCode.CD1000;
 
@@ -55,6 +56,43 @@ internal sealed class UnionNullRule : SubsetRule
         context.RegisterOperationAction(
             operation => ReportOnUnion(operation, ((IConditionalAccessOperation)operation.Operation).Operation),
             OperationKind.ConditionalAccess);
+        context.RegisterOperationAction(
+            operation =>
+            {
+                var conversion = (IConversionOperation)operation.Operation;
+                if (IsUnionType(conversion.Type) && conversion.Operand is ILiteralOperation && IsNull(conversion.Operand))
+                {
+                    ReportValue(operation);
+                }
+            },
+            OperationKind.Conversion);
+        context.RegisterOperationAction(
+            operation =>
+            {
+                if (IsUnionType(operation.Operation.Type))
+                {
+                    ReportValue(operation);
+                }
+            },
+            OperationKind.DefaultValue);
+    }
+
+    private void ReportValue(OperationAnalysisContext context)
+    {
+        IOperation value = context.Operation;
+        IOperation? consumer = value.Parent;
+        while (consumer is IConversionOperation)
+        {
+            consumer = consumer.Parent;
+        }
+
+        bool tested = consumer is IConstantPatternOperation
+            || consumer is IBinaryOperation { OperatorKind: BinaryOperatorKind.Equals or BinaryOperatorKind.NotEquals };
+        bool omittedArgument = value.IsImplicit && consumer is IArgumentOperation { ArgumentKind: ArgumentKind.DefaultValue };
+        if (!tested && !omittedArgument)
+        {
+            Report(context, value, ValueConstruct);
+        }
     }
 
     private void ReportOnUnion(OperationAnalysisContext context, IOperation tested)

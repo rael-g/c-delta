@@ -1,0 +1,40 @@
+[Union] interface IShape
+{
+}
+
+struct Square : IShape
+{
+}
+
+struct Holder
+{
+    public IShape Shape;
+}
+
+static class Program
+{
+    static IShape Field = null;
+
+    static void Take(IShape shape)
+    {
+    }
+
+    static void Optional(IShape shape = default) => Take(shape);
+
+    static IShape Give() => default;
+
+    static int Main()
+    {
+        IShape shape = null;
+        Take(shape);
+        Take(default);
+        Take(default(IShape));
+        Take((IShape)null);
+        Optional();
+        Take(Give());
+        var holder = new Holder { Shape = null };
+        Take(holder.Shape);
+        Take(Field);
+        return 0;
+    }
+}
