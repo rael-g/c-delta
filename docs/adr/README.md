@@ -299,3 +299,4 @@
 * [362. A borrowed struct handed out through an output](0362-a-borrowed-struct-handed-out-through-an-output.md)
 * [363. What a callback hands back and a table it is generic over](0363-what-a-callback-hands-back-and-a-table-it-is-generic-over.md)
 * [364. The zero value of a union holds no member](0364-the-zero-value-of-a-union-holds-no-member.md)
+* [365. An optional slot no implementation can answer stays null](0365-an-optional-slot-no-implementation-can-answer-stays-null.md)

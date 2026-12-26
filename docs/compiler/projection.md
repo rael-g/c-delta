@@ -288,6 +288,9 @@ A slot a function would refuse, as one that returns a raw pointer, is left out o
 and listed as refused, and the table is then projected for calling the slots C fills, with no
 `Of`. So is a table with a slot a CΔ struct cannot answer: one with a callback, a sequence the
 caller fills, a text sequence or a text return. The surface lists them as `no implementation`.
+A slot of these kinds with `ann.optional` does not take the `Of` away: no implementation declares
+it, and the table an implementation makes holds null in it, in C# and Zig alike (D365); a CΔ struct
+that declares it is `CD6026`.
 
 The form of the table decides what `Interface<I<Name>>` holds and what a CΔ struct implementing the
 interface carries:
@@ -312,7 +315,8 @@ of the interface, and the context parameter leaves the signature.
 The interface carries `[CTable(table, form, bridge)]`
 ([attributes](../language/intrinsics-attributes.md)), which names the C struct, its form and the
 class of the projection that calls the slots, fills the table and converts between the interface
-value and the pointers C holds.
+value and the pointers C holds. Its `LeftNull` names the methods of the optional slots no
+implementation can answer (D365), when there are any.
 
 Wherever the C declarations hold a value of the table, in parameters, a return, an `ann.out`
 parameter or fields, the projection holds `Interface<I<Name>>` in its place, so a table crosses
