@@ -1214,19 +1214,42 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
             return null;
         }
 
-        IOperation? nullable = TypeMapper.IsNullable(binary.LeftOperand.Type) && IsNullLiteral(binary.RightOperand) ? binary.LeftOperand
-            : TypeMapper.IsNullable(binary.RightOperand.Type) && IsNullLiteral(binary.LeftOperand) ? binary.RightOperand
+        IOperation left = Unconverted(binary.LeftOperand);
+        IOperation right = Unconverted(binary.RightOperand);
+        IOperation? tested = IsNullable(left.Type) && IsNullLiteral(binary.RightOperand) ? left
+            : IsNullable(right.Type) && IsNullLiteral(binary.LeftOperand) ? right
             : null;
-        if (nullable is null)
+        if (tested is null)
         {
             return null;
         }
 
         SourceSpan span = SpanOf(binary);
         TypeId boolean = _builder.Primitive(TypeKind.Bool);
-        OperandId present = Emit(boolean, _f.HasPayload(PlaceOf(nullable)), span);
-        return binary.OperatorKind == BinaryOperatorKind.NotEquals ? present : Emit(boolean, _f.Unop(UnOp.Not, ArithMode.Default, present), span);
+        if (TypeMapper.IsNullable(tested.Type))
+        {
+            OperandId present = Emit(boolean, _f.HasPayload(PlaceOf(tested)), span);
+            return binary.OperatorKind == BinaryOperatorKind.NotEquals ? present : Emit(boolean, _f.Unop(UnOp.Not, ArithMode.Default, present), span);
+        }
+
+        OperandId absent = NullTest(LowerValue(tested), span);
+        return binary.OperatorKind == BinaryOperatorKind.Equals ? absent : Emit(boolean, _f.Unop(UnOp.Not, ArithMode.Default, absent), span);
+
+        static bool IsNullable(ITypeSymbol? type) => TypeMapper.IsNullable(type) || IsNullableReference(type);
     }
+
+    private static bool IsNullableReference(ITypeSymbol? type) =>
+        type?.TypeKind is Microsoft.CodeAnalysis.TypeKind.Delegate or Microsoft.CodeAnalysis.TypeKind.FunctionPointer;
+
+    private static IOperation Unconverted(IOperation operation) =>
+        operation is IConversionOperation { IsImplicit: true, OperatorMethod: null, Operand: { } inner } && IsNullableReference(inner.Type)
+            ? Unconverted(inner)
+            : operation;
+
+    private bool IsCallable(TypeId type) => _module.Types[type.Index].Kind is TypeKind.Closure or TypeKind.Fn;
+
+    private OperandId NullTest(OperandId value, SourceSpan span) =>
+        Emit(_builder.Primitive(TypeKind.Bool), _f.Intrinsic(IrTyper.DynIsNullIntrinsic, [value]), span);
 
     private OperandId LowerBinary(IBinaryOperation binary)
     {
@@ -3810,6 +3833,11 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
             return TestPayload(pattern, place, span);
         }
 
+        if (pattern is IConstantPatternOperation absentTest && IsNullLiteral(absentTest.Value) && IsCallable(IrTyper.OfPlace(_module, _body, place)))
+        {
+            return NullTest(_f.Copy(place), span);
+        }
+
         switch (pattern)
         {
             case IConstantPatternOperation constant when TypeMapper.IsString(constant.Value.Type):
@@ -3965,8 +3993,9 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
     private OperandId TestRecursive(IRecursivePatternOperation pattern, PlaceId place, SourceSpan span)
     {
         TypeId boolean = _builder.Primitive(TypeKind.Bool);
-        OperandId result = _f.Const(_builder.BoolConstant(boolean, true));
-        TypeId inputType = IrTyper.OfPlace(_module, _body, place);
+        OperandId result = IsCallable(IrTyper.OfPlace(_module, _body, place))
+            ? Emit(boolean, _f.Unop(UnOp.Not, ArithMode.Default, NullTest(_f.Copy(place), span)), span)
+            : _f.Const(_builder.BoolConstant(boolean, true));
         if (pattern.DeclaredSymbol is ILocalSymbol declared)
         {
             _f.Assign(_f.LocalPlace(LocalOf(declared, span)), _f.Use(_f.Copy(place)), span);
@@ -3991,7 +4020,6 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
             result = Emit(boolean, _f.Binop(BinOp.And, ArithMode.Default, result, test), span);
         }
 
-        _ = inputType;
         return result;
     }
 

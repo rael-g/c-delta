@@ -1,0 +1,35 @@
+static unsafe class Program
+{
+    static int Twice(int value) => value * 2;
+
+    static int Run(Func<int, int> f) => f is { } g ? g(1) : 7;
+
+    static int Main()
+    {
+        Func<int, int> some = Twice;
+        Func<int, int> none = null;
+        delegate*<int, int> pointer = &Twice;
+        delegate*<int, int> missing = null;
+        if (Run(some) != 2 || Run(none) != 7)
+        {
+            return 1;
+        }
+
+        if (some == null || none != null || null == some || some is null || none is not null || none is { })
+        {
+            return 2;
+        }
+
+        if (missing is not null || pointer is null || pointer == null || missing != null)
+        {
+            return 3;
+        }
+
+        int arm = none switch
+        {
+            null => 1,
+            { } => 2,
+        };
+        return arm == 1 && some?.Invoke(3) == 6 && none?.Invoke(3) == null ? 42 : 4;
+    }
+}
