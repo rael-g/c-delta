@@ -9,7 +9,8 @@ set +e
 status=$?
 set -e
 test "$status" = 3
-! nm "$work/program" | grep -q probe_value
+nm "$work/program" > "$work/symbols"
+if grep -q probe_value "$work/symbols"; then echo "the program holds probe_value" >&2; exit 1; fi
 
 $CDC test app/app.csproj > "$work/tests"
 diff - "$work/tests" <<'END'

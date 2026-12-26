@@ -9,7 +9,7 @@ status=$?
 set -e
 test "$status" = 1
 grep -qE '^ #[0-9]+ .*Program\.csz:24 in Sample\.Allocations\.Leaks$' "$work/all"
-! grep -qE '^  #[0-9]+ \+?0x' "$work/all"
+if grep -qE '^  #[0-9]+ \+?0x' "$work/all"; then echo "the leak report has a frame without a symbol" >&2; exit 1; fi
 grep -v -e '^ ' -e '^error return trace:' -e '^stack ' "$work/all" > "$work/lines"
 diff --strip-trailing-cr - "$work/lines" <<'END'
 ok Sample.Allocations.Frees

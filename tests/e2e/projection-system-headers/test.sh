@@ -10,7 +10,7 @@ project() {
 for language in csharp zig; do
     project projection-system-headers.csproj "$language" "$language"
     grep -q 'probe_narrow.*layout' "$work/$language/Probe.$language.refusals"
-    ! grep -q 'probe_same' "$work/$language/Probe.$language.refusals"
+    if grep -q 'probe_same' "$work/$language/Probe.$language.refusals"; then echo "probe_same is refused" >&2; exit 1; fi
 done
 
 mkdir "$work/broken"

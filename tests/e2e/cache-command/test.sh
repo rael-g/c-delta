@@ -71,4 +71,4 @@ mkdir "$work/empty"
 cd "$work/empty"
 $CDC cache > "$work/outside"
 grep -q '^user comptime: ' "$work/outside"
-! grep -q '^project ' "$work/outside"
+if grep -q '^project ' "$work/outside"; then echo "cdc cache outside a project listed project caches" >&2; exit 1; fi

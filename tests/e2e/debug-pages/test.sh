@@ -22,7 +22,7 @@ for mode in Debug ReleaseSafe; do
     fault "$mode" past-end
     out="$work/$mode-past-end"
     grep -qx 'allocated at:' "$out"
-    ! grep -qx 'freed at:' "$out"
+    if grep -qx 'freed at:' "$out"; then echo "an access past the end reported a free" >&2; exit 1; fi
     grep -qx 'panic: access past the end of a block' "$out"
     grep -qE '^ #[0-9]+ .*Program\.csz:21 in Sample\.Program\.Main$' "$out"
 done

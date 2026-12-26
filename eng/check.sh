@@ -17,6 +17,7 @@ phases_begin "$(mktemp)"
 trap 'phases_report; bash eng/slowest.sh "$CDELTA_CASE_TIMES"; rm -f "$CDELTA_CASE_TIMES" "$phase_times"' EXIT
 
 phase workflows actionlint
+phase scripts bash -c 'git ls-files -z "*.sh" eng/hooks | xargs -0 shellcheck --include=SC2251'
 phase build dotnet build CDelta.slnx
 phase native eng/native.sh
 phase "unit tests" dotnet test CDelta.slnx --no-build --filter "FullyQualifiedName!~CDelta.Conformance.Tests"

@@ -32,6 +32,6 @@ echo 'namespace Sample; public static class Mid { public static int Seven() => 7
 cd "$work/mid"
 packs
 unzip -p "$work/feed/Sample.Mid.1.0.0.nupkg" cdelta/mid.csproj > "$work/mid.csproj"
-! grep -q 'Sample.Lower' "$work/mid.csproj"
+if grep -q 'Sample.Lower' "$work/mid.csproj"; then echo "mid.csproj names Sample.Lower" >&2; exit 1; fi
 unzip -p "$work/feed/Sample.Mid.1.0.0.nupkg" Sample.Mid.nuspec > "$work/mid.nuspec"
-! grep -q 'Sample.Lower' "$work/mid.nuspec"
+if grep -q 'Sample.Lower' "$work/mid.nuspec"; then echo "mid.nuspec names Sample.Lower" >&2; exit 1; fi

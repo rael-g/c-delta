@@ -42,4 +42,4 @@ tar -tzf "$work/published/app-1.0.0-$triple.tar.gz" > "$work/listing"
 grep -qx "app-1.0.0-$triple/assets/data.txt" "$work/listing" || { cat "$work/listing"; exit 1; }
 grep -qx "app-1.0.0-$triple/docs/readme.txt" "$work/listing"
 grep -qx "app-1.0.0-$triple/shelf-data/shelf.txt" "$work/listing"
-! grep -q 'ignored.txt' "$work/listing"
+if grep -q 'ignored.txt' "$work/listing"; then echo "the archive holds ignored.txt" >&2; exit 1; fi

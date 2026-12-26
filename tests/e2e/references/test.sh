@@ -10,7 +10,7 @@ status=$?
 set -e
 test "$status" = 7
 grep -q 'app_value' "$work/app.h"
-! grep -q 'lib_value' "$work/app.h"
+if grep -q 'lib_value' "$work/app.h"; then echo "app.h declares lib_value" >&2; exit 1; fi
 grep -q '^#ifndef lib_lib_x5Fcolor_V1_H$' "$work/app.h"
 grep -q '^#ifndef lib_lib_x5Fpoint_V1_H$' "$work/app.h"
 printf '#include "app.h"\n#include "app.h"\nint main(void) { lib_point p = { 1, Red }; return p.X - 1; }\n' > "$work/consumer.c"

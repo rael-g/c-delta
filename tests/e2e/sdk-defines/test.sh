@@ -15,4 +15,4 @@ done
 defines -p:CDeltaTarget=thumbv7em-none-eabihf > "$work/symbols"
 grep -qx ARCH_ARM "$work/symbols"
 grep -qx OS_FREESTANDING "$work/symbols"
-! grep -qE '^(LINK_LIBC|ABI_.*|OS_LINUX)$' "$work/symbols"
+if grep -qE '^(LINK_LIBC|ABI_.*|OS_LINUX)$' "$work/symbols"; then echo "a freestanding build defines a symbol of a hosted one" >&2; exit 1; fi
