@@ -250,7 +250,9 @@ internal partial class ProjectionEmitter
     protected void EmitInterface(TableShape table, List<ProjectionMember> forwards)
     {
         var block = new ProjectionTypeBlock("interface", table.InterfaceName);
-        block.Source.Add(Indent + "[" + AttributeTable + "(typeof(" + Raw(table.Key) + "), " + TableFormName(table) + ", typeof(" + table.BridgeName + "))]");
+        string[] leftNull = [.. table.Slots.Index().Where(item => item.Item.LeftNull).Select(item => "\"" + forwards[item.Index].Name + "\"")];
+        string named = leftNull.Length > 0 ? ", LeftNull = [" + string.Join(", ", leftNull) + "]" : string.Empty;
+        block.Source.Add(Indent + "[" + AttributeTable + "(typeof(" + Raw(table.Key) + "), " + TableFormName(table) + ", typeof(" + table.BridgeName + ")" + named + ")]");
         string pointers = table.Slots.Exists(slot => slot.Shape.Params.Exists(item => item.PointerOut)) ? " unsafe" : string.Empty;
         block.Source.Add(Indent + Access + pointers + " interface " + table.InterfaceName);
         block.Source.Add(Indent + "{");
@@ -266,7 +268,7 @@ internal partial class ProjectionEmitter
             {
                 block.Source.Add(signature);
                 block.Source.Add(Indent + Indent + "{");
-                foreach (string line in DefaultBody(table.Slots[i].Shape, false))
+                foreach (string line in DefaultBody(table.Slots[i].Shape, forward, false))
                 {
                     block.Source.Add(Indent + Indent + Indent + line);
                 }
@@ -281,7 +283,7 @@ internal partial class ProjectionEmitter
         _blocks.Add(block);
     }
 
-    protected List<string> DefaultBody(FunctionShape shape, bool leaving)
+    protected List<string> DefaultBody(FunctionShape shape, ProjectionMember forward, bool leaving)
     {
         var lines = new List<string>();
         int folded = FoldedOut(shape);
@@ -302,7 +304,7 @@ internal partial class ProjectionEmitter
         {
             lines.Add("return ref Unsafe.NullRef<" + Mapped(PointeeOf(shape.RawReturn)) + ">();");
         }
-        else if (shape.Return != ReturnRole.Void)
+        else if (forward.Return != "void")
         {
             lines.Add("return default;");
         }
@@ -415,7 +417,7 @@ internal partial class ProjectionEmitter
         {
             lines.Add(Indent + Indent + Indent + "if (" + AbsentCondition(table, slot) + ")");
             lines.Add(Indent + Indent + Indent + "{");
-            foreach (string line in DefaultBody(slot.Shape, true))
+            foreach (string line in DefaultBody(slot.Shape, forward, true))
             {
                 lines.Add(Indent + Indent + Indent + Indent + line);
             }

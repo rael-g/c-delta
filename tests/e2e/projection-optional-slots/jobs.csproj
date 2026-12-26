@@ -1,0 +1,21 @@
+<Project>
+
+  <Import Project="../../../sdk/CDelta.Sdk/Sdk/Sdk.props" />
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <CDeltaTarget>x86_64-linux-gnu</CDeltaTarget>
+    <CToolchain>clang</CToolchain>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <CSource Include="native/jobs.c" />
+    <CIncludeDir Include="native" />
+    <CAnnotations Include="jobs.ann" />
+    <CProjection Include="Jobs.projection" />
+    <CProjection Include="Jobs.csharp.projection" />
+  </ItemGroup>
+
+  <Import Project="../../../sdk/CDelta.Sdk/Sdk/Sdk.targets" />
+
+</Project>

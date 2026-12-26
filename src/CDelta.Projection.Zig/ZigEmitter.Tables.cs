@@ -43,9 +43,9 @@ internal sealed partial class ZigEmitter
             lines.AddRange(Forward(table, slot, name, reserved).Select(line => line.Length == 0 ? line : Indent + line));
         }
 
-        List<SlotShape> gathering = slots.FindAll(slot => slot.Shape.Params.Exists(item => item.Role == ParamRole.TableSequence));
+        List<SlotShape> gathering = slots.FindAll(slot => !slot.LeftNull && slot.Shape.Params.Exists(item => item.Role == ParamRole.TableSequence));
         _unimplemented.AddRange(gathering.Select(slot => new Refusal(table.Key + "." + slot.Field, GatheringReason)));
-        if (table.Implementable && slots.Count == table.Slots.Count && gathering.Count == 0)
+        if (table.Implementable && table.Slots.TrueForAll(slot => slot.LeftNull || slots.Contains(slot)) && gathering.Count == 0)
         {
             lines.Add(string.Empty);
             lines.AddRange(Implement(table, reserved).Select(line => line.Length == 0 ? line : Indent + line));
@@ -148,14 +148,14 @@ internal sealed partial class ZigEmitter
     }
 
     private string SlotPointer(SlotShape slot, string type, string holder) =>
-        "if (@hasDecl(" + type + ", " + ZigLiterals.Text(ZigNames.Bare(slot.Method)) + ")) &" + holder + "." + TrampolineName(slot) + " else null";
+        slot.LeftNull ? "null" : "if (@hasDecl(" + type + ", " + ZigLiterals.Text(ZigNames.Bare(slot.Method)) + ")) &" + holder + "." + TrampolineName(slot) + " else null";
 
     private static string TrampolineName(SlotShape slot) => LocalPrefix + slot.Field;
 
     private List<string> Trampolines(TableShape table, string type, bool tableValue)
     {
         var lines = new List<string> { "const CdTrampolines = struct {" };
-        foreach (SlotShape slot in table.Slots)
+        foreach (SlotShape slot in table.Slots.Where(slot => !slot.LeftNull))
         {
             lines.AddRange(Trampoline(slot, type).Select(line => line.Length == 0 ? line : Indent + line));
         }
