@@ -100,6 +100,7 @@ public static class LibraryPackage
         string version,
         IReadOnlyList<string> sources,
         bool cpp,
+        bool assembly,
         IReadOnlyList<(string Name, bool Static, string? PkgConfig)> libraries,
         CarriedStdC? std,
         CScope generated,
@@ -108,7 +109,7 @@ public static class LibraryPackage
     {
         var text = new StringBuilder();
         text.Append("cmake_minimum_required(VERSION 3.15)\n");
-        text.Append("project(").Append(packageName).Append(" VERSION ").Append(version).Append(" LANGUAGES C").Append(cpp ? " CXX" : string.Empty).Append(")\n\n");
+        text.Append("project(").Append(packageName).Append(" VERSION ").Append(version).Append(" LANGUAGES C").Append(cpp ? " CXX" : string.Empty).Append(assembly ? " ASM" : string.Empty).Append(")\n\n");
         text.Append("add_library(").Append(packageName);
         foreach (string source in sources.Concat(std?.Sources ?? []))
         {

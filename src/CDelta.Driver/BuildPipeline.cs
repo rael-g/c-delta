@@ -761,9 +761,10 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
             var flagged = new List<(string Path, string Flags)>();
             foreach (ProjectPlan owner in owners)
             {
-                List<string> own = [.. owner.CSources.Concat(owner.CppSources).Select(c => Relative(intermediate, c.Path))];
+                List<(string Path, string Flags)> units = [.. owner.CSources.Concat(owner.CppSources).Concat(owner.AsmSources).Select(c => (Relative(intermediate, c.Path), c.Flags))];
+                List<string> own = [.. units.Select(unit => unit.Path)];
                 listed.AddRange(own);
-                flagged.AddRange(owner.CSources.Concat(owner.CppSources).Select(c => (Relative(intermediate, c.Path), c.Flags)));
+                flagged.AddRange(units);
                 scopes.Add(Scoped(own, WithInheritedC(owner, plan!.Dependencies ?? []), intermediate));
             }
 
@@ -775,7 +776,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
                     Defines = [.. owners.SelectMany(o => o.Defines).Distinct(StringComparer.Ordinal)],
                 },
                 intermediate);
-            File.WriteAllText(lists, LibraryPackage.CMakeLists(packageName, plan!.Version, listed, usesCpp, libraries, carried, everything, scopes, flagged));
+            File.WriteAllText(lists, LibraryPackage.CMakeLists(packageName, plan!.Version, listed, usesCpp, owners.Any(o => o.AsmSources.Count > 0), libraries, carried, everything, scopes, flagged));
             sources.Add(lists);
         }
 

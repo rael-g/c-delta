@@ -44,12 +44,23 @@ cat > "$work/library/library.csproj" <<END
     <CIncludeDir Include="native/include" />
     <CDefine Include="LIBRARY_VALUE" Value="12" />
     <CDefine Include="LIBRARY_NAME" Value="&quot;library&quot;" />
+    <AsmSource Include="native/offset.S" Flags="-DASM_FLAG=3" />
     <CSource Include="native/library.c" Flags="-DLIBRARY_FLAG=9 -DLIBRARY_SECOND_FLAG=4" />
   </ItemGroup>
   <Import Project="$sdk/Sdk.targets" />
 </Project>
 END
 echo 'int library_value(void);' > "$work/library/native/include/native.h"
+cat > "$work/library/native/offset.S" <<'END'
+    .text
+    .globl asm_offset
+    .type asm_offset, @function
+asm_offset:
+    movl $(LIBRARY_VALUE - 12 + ASM_FLAG - 3), %eax
+    ret
+    .size asm_offset, .-asm_offset
+    .section .note.GNU-stack,"",@progbits
+END
 cat > "$work/library/native/library.c" <<'END'
 #include "base.h"
 #include "native.h"
@@ -59,7 +70,8 @@ cat > "$work/library/native/library.c" <<'END'
 #ifndef LIBRARY_SECOND_FLAG
 #define LIBRARY_SECOND_FLAG 0
 #endif
-int library_value(void) { return base_value() + LIBRARY_VALUE + (int)sizeof(LIBRARY_NAME) - (int)sizeof("library") + LIBRARY_FLAG - LIBRARY_SECOND_FLAG - 5; }
+int asm_offset(void);
+int library_value(void) { return base_value() + LIBRARY_VALUE + (int)sizeof(LIBRARY_NAME) - (int)sizeof("library") + LIBRARY_FLAG - LIBRARY_SECOND_FLAG - 5 + asm_offset(); }
 END
 cat > "$work/library/api.csz" <<'END'
 using CDelta;
