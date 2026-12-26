@@ -202,6 +202,9 @@ Interface name, namespace, partial, declaring, type params, methods (signature, 
 Opaque   name
 ```
 
+The member tags of a `Union` are numbered from 1 in the order of its members; tag 0 is the zero
+value, which holds no member (D364).
+
 Untagged C unions are structs with explicit layout and every offset `0`.
 
 `namespace` is the namespace that declares a source type, dotted, empty for the global namespace and

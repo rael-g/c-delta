@@ -112,8 +112,18 @@ value**: a tag and storage for the largest member, with the largest alignment.
 - The implementing structs must be declared in the same package, must not be generic, and must not
   be `ref struct` (`CD5002`). That makes the set known, so `switch` over a union must cover every
   member or have a discard arm (`CD2001`).
+- The tags of the members are numbered from 1. The zero value, which zeroed memory holds (the
+  default of a struct with a union field, an array, memory an allocator zeroes), holds no member: a
+  type pattern on it is false, a `switch` expression with no discard arm on it panics and a `switch`
+  statement runs no case, as in C#, and a call of a union method on it is illegal behavior; a
+  discard arm matches it. `null` or
+  `default` written as a union value is `CD1000` (D364).
 - A `[Union]` interface may declare methods. Calling one switches on the tag.
 - Type patterns are allowed only on `[Union]` values and on type parameters (`CD5004`).
+- On a `[Union]` value, `is I` with an interface `I` is true when it holds a member that
+  implements `I`, as C# tests an interface value. A designation binds a copy only when `I` is the
+  union's own interface; another interface would need a box (`CD5001`). A type parameter as the
+  type of the test is `CD1000`.
 
 ## Delegates
 

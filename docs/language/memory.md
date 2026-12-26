@@ -142,7 +142,7 @@ Each kind of illegal behavior, and how safe modes detect it:
 | Division or remainder by zero, `MinValue / -1` | panic "division by zero" or "integer overflow" (every mode, `checked` or not) |
 | Span or inline array index out of bounds, invalid slice | panic "index out of bounds" |
 | Dereference of a null pointer | panic "null pointer dereference" |
-| Call through a null delegate, function pointer or interface value | panic "null call" |
+| Call through a null delegate, function pointer or interface value, or of a method of a `[Union]` value that holds no member | panic "null call" |
 | `Nullable<T>.Value` on `null` | panic "attempt to use null value" |
 | `Result.Value` on an error, `Result.Error` on a success | panic "attempt to unwrap error" or "attempt to read error of success" |
 | A switch expression with no matching arm | panic "no switch arm matched" (every mode, as C# throws) |

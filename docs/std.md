@@ -1116,7 +1116,7 @@ its formatter receives the empty span.
 | enums | the member name, or the number when no member matches; a `[Flags]` enum the names of its set members in declaration order joined by `, `, or the number when bits remain | `D` |
 | a struct | `Name { Field = value, ... }` with the type's `Name`, the fields in declaration order and those whose name starts with `_` left out, as C# writes a record; `Name { }` without fields | |
 | a tuple | `(value, ...)`, as .NET writes a `ValueTuple` | |
-| a `[Union]` value | the text of the struct it holds | |
+| a `[Union]` value | the text of the struct it holds, or nothing when it holds none | |
 | an optional | the text of its value, or nothing when it is absent, as .NET writes a null `Nullable<T>` | |
 | a span of another element, an inline array, a fixed buffer | `[value, ...]`, the elements as a collection expression lists them, `[]` when empty | |
 | a pointer | `0x` and the address in lowercase hexadecimal, as many digits as the pointer has nibbles | |
@@ -1172,7 +1172,7 @@ returns `(int)(uint)(h ^ (h >> 32))`:
 | another span | `combine` of the address and the length |
 | an interface value, a delegate, a closure | `combine` of the address of the target and then of the function or table |
 | an optional | `combine(0)` when absent, `combine(1, h(value))` when present |
-| a `[Union]` value | `combine` of the index of its member in declaration order and `h(value)` |
+| a `[Union]` value | `combine(0)` when it holds no member (D364), else `combine` of its tag, from 1 in declaration order, and `h(value)` |
 | a struct, a tuple, an inline array, a fixed buffer | `combine` of `h` of each field in declaration order, or of each element |
 
 `mix(x)` is
