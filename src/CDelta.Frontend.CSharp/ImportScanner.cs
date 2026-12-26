@@ -1,6 +1,7 @@
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Microsoft.CodeAnalysis.Text;
 
 namespace CDelta.Frontend.CSharp;
 
@@ -67,7 +68,8 @@ public static class ImportScanner
             }
         }
 
-        return new ImportDeclaration(NamespaceOf(declaration), declaration.Identifier.ValueText, path, headers, defines, includes, only, project, declaration.Modifiers.Any(SyntaxKind.PublicKeyword));
+        LinePosition start = attribute.GetLocation().GetLineSpan().StartLinePosition;
+        return new ImportDeclaration(NamespaceOf(declaration), declaration.Identifier.ValueText, path, start.Line + 1, start.Character + 1, headers, defines, includes, only, project, declaration.Modifiers.Any(SyntaxKind.PublicKeyword));
     }
 
     private static string NamespaceOf(SyntaxNode node)

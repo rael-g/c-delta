@@ -67,17 +67,19 @@ $CDC build "$work/ctype/ctype.csz" -o "$work/ctype/program"
 "$work/ctype/program"
 
 refused() {
+    at="$1"
+    shift
     set +e
     $CDC build "$@" -o "$work/refused-out" 2> "$work/errors"
     status=$?
     set -e
     test "$status" = 1
-    grep -q '^cdc: error CD6025: the export header would have to include a C header of its own name; rename the header or the package$' "$work/errors" || { cat "$work/errors" >&2; exit 1; }
-    grep -q "^cdc: note: header $header\$" "$work/errors"
+    grep -qxF "$at: error CD6025: the export header would have to include a C header of its own name; rename the header or the package" "$work/errors" || { cat "$work/errors" >&2; exit 1; }
+    grep -qxF "$at: note: header $header" "$work/errors" || { cat "$work/errors" >&2; exit 1; }
 }
 
 header=ctype.h
-refused "$work/ctype/ctype.csz" --emit-c
+refused "$work/ctype/ctype.csz(3,2)" "$work/ctype/ctype.csz" --emit-c
 
 header=library.h
 mkdir -p "$work/type/native/include" "$work/implemented/native/include"
@@ -97,7 +99,7 @@ public static class Api
     public static int X(Native.point p) => p.x;
 }
 END
-refused "$work/type/library.csproj"
+refused "$work/type/api.csz(3,2)" "$work/type/library.csproj"
 
 echo 'int library_answer(void);' > "$work/implemented/native/include/library.h"
 cat > "$work/implemented/api.csz" <<'END'
@@ -112,4 +114,4 @@ public static class Api
     public static int Answer() => 42;
 }
 END
-refused "$work/implemented/library.csproj"
+refused "$work/implemented/api.csz(3,2)" "$work/implemented/library.csproj"
