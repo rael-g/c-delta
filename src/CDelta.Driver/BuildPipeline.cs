@@ -52,6 +52,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
     private readonly Dictionary<string, TestLocation> _testLocations = [];
     private readonly Dictionary<string, string> _surfaces = new(StringComparer.Ordinal);
     private readonly List<ProjectedTypeUse> _typeUses = [];
+    private readonly List<ImportDeclaration> _imports = [];
     private readonly Dictionary<string, string> _projectionFiles = new(StringComparer.Ordinal);
     private readonly StageTimes _times = new();
     private string? _symbols;
@@ -71,6 +72,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
         _surfaces.Clear();
         _projectionFiles.Clear();
         _typeUses.Clear();
+        _imports.Clear();
         _read.Clear();
         _outputs.Clear();
         _symbols = null;
@@ -285,7 +287,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
 
         var importedModules = new Dictionary<string, Module>(StringComparer.Ordinal);
         ProjectPlan? imported = plan is null ? null : WithInheritedC(plan, plan.Dependencies ?? []);
-        if (!_times.Measure(Stage.Imports, () => ImportC(used, sources, toolchain, target, packageName, intermediate, includeDirectories, imported, importedModules, _surfaces, _typeUses, Language(options, target), _read, diagnostics)))
+        if (!_times.Measure(Stage.Imports, () => ImportC(used, sources, toolchain, target, packageName, intermediate, includeDirectories, imported, importedModules, _surfaces, _typeUses, _imports, Language(options, target), _read, diagnostics)))
         {
             return null;
         }
@@ -311,7 +313,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
             ProjectPlan visible = WithInheritedC(dependency, plan!.Dependencies!);
             List<SourceInput> own = _times.Measure(Stage.Load, () => ReadPackageSources(dependency.Sources, dependency.Directory, dependency.PackageName + "/", options.Overlays, diagnostics));
             string owned = Path.Combine(intermediate, PackagesDirectory, dependency.PackageName);
-            if (diagnostics.HasError || !_times.Measure(Stage.Imports, () => ImportC(used, own, toolchain, target, dependency.PackageName, owned, includeDirectories, visible, importedModules, new Dictionary<string, string>(), _typeUses, null, _read, diagnostics)))
+            if (diagnostics.HasError || !_times.Measure(Stage.Imports, () => ImportC(used, own, toolchain, target, dependency.PackageName, owned, includeDirectories, visible, importedModules, new Dictionary<string, string>(), _typeUses, _imports, null, _read, diagnostics)))
             {
                 return null;
             }
@@ -500,7 +502,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
         CBackendOutput generated = _times.Measure(Stage.Generate, () => CBackend.Generate(final, new BackendOptions(debugInfo, linksLibC, library, packageName, plan?.Dependencies?.ToDictionary(d => d.PackageName, d => MajorOf(d.Version)), stackTraces, frames, debugSymbols, implemented, spellings)));
         if (generated.Header is not null && (Includes(generated.Header, exportHeader) || options.EmitC && IsSystemHeader(spellings, exportHeader)))
         {
-            diagnostics.Add(DiagnosticCode.CD6025, new Location(Location.Tool, 0, 0), new Note(null, "header " + exportHeader));
+            diagnostics.Add(DiagnosticCode.CD6025, NamingImport(exportHeader), new Note(null, "header " + exportHeader));
             return null;
         }
 
@@ -940,6 +942,17 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
     private static bool IsStdC(Module module, FunctionDecl function) =>
         module.Text(function.Origin.Library) == LibraryLocator.StdPackage;
 
+    private Location NamingImport(string header)
+    {
+        ImportDeclaration? naming = _imports
+            .Where(import => import.Headers.Contains(header, StringComparer.Ordinal))
+            .OrderBy(import => import.SourcePath, StringComparer.Ordinal)
+            .ThenBy(import => import.Line)
+            .ThenBy(import => import.Column)
+            .FirstOrDefault();
+        return naming is null ? new Location(Location.Tool, 0, 0) : new Location(naming.SourcePath, naming.Line, naming.Column);
+    }
+
     private static bool Includes(string source, string header) =>
         source.Split('\n').Contains("#include \"" + header + "\"", StringComparer.Ordinal);
 
@@ -1081,11 +1094,13 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
         Dictionary<string, Module> modules,
         Dictionary<string, string> surfaces,
         List<ProjectedTypeUse> typeUses,
+        List<ImportDeclaration> imports,
         LanguageRequest? language,
         ISet<string> opened,
         DiagnosticBag diagnostics)
     {
         List<ImportDeclaration> declarations = ImportScanner.Scan(sources);
+        imports.AddRange(declarations);
         if (!ImportProjection.CarryOneImportEach(declarations, diagnostics))
         {
             return false;
