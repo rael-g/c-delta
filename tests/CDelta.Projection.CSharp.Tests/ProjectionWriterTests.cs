@@ -158,6 +158,25 @@ public sealed class ProjectionWriterTests
     }
 
     [Fact]
+    public void TheDefaultBodyOfAnOptionalSlotThatReturnsWhatItFillsReturnsDefault()
+    {
+        var fixture = new Fixture(
+            "fills",
+            "Fills",
+            ["fills.h"],
+            [],
+            """
+            fills_table ann.table(self: self)
+            fills_table.drain ann.optional
+            fills_table.drain.items ann.sequence(count: capacity, written: written)
+            """,
+            "prefix fills_\nname fills_table Fills",
+            [Path.Combine(GoldenFile.RepositoryRoot(), "tests", "CDelta.Projection.Tests", "Headers")]);
+        (ProjectionOutput output, _) = Generate(fixture);
+        Assert.Contains("return default;", InterfaceBody(output.Source, "IFills"));
+    }
+
+    [Fact]
     public void ATableBecomesAnInterfaceMarkedWithItsFormAndBridge()
     {
         (ProjectionOutput output, _) = Generate(Fixtures.Tables);
