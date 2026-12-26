@@ -33,6 +33,7 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
     protected readonly List<(string Key, string Text, string Surface)> _apiMembers = [];
     protected readonly List<ProjectionTypeBlock> _blocks = [];
     protected readonly HashSet<string> _helpers = [];
+    private Dictionary<(string Key, int Index), string>? _unalikeCallbackNames;
     protected readonly HashSet<string> _emitted = [];
     protected readonly StringBuilder _helperText = new();
     protected readonly HashSet<string> _flagsEnums = [];
@@ -1074,8 +1075,50 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
     protected string OptionalValue(ParamShape item, string name) =>
         name + " == null ? null : (" + Mapped(PointeeOf(item.Type)) + "?)*" + ToMapped(item.Type, name);
 
-    protected string CallbackName(FunctionShape shape, ParamShape item) =>
-        item.Typedef.Length > 0 ? Analysis.TypeName(item.Typedef) : CallbackOwner(shape) + Capitalize(Analysis.ParameterName(shape.Key, item.Name, item.Index));
+    protected string CallbackName(FunctionShape shape, ParamShape item)
+    {
+        if (item.Typedef.Length == 0)
+        {
+            return UntypedCallbackName(shape, item);
+        }
+
+        _unalikeCallbackNames ??= NameUnalikeCallbacks();
+        return _unalikeCallbackNames.GetValueOrDefault((shape.Key, item.Index)) ?? Analysis.TypeName(item.Typedef);
+    }
+
+    private string UntypedCallbackName(FunctionShape shape, ParamShape item) =>
+        CallbackOwner(shape) + Capitalize(Analysis.ParameterName(shape.Key, item.Name, item.Index));
+
+    private Dictionary<(string Key, int Index), string> NameUnalikeCallbacks()
+    {
+        IEnumerable<FunctionShape> shapes = Analysis.Functions.Where(shape => shape.IsProjected && !shape.Release)
+            .Concat(Analysis.Tables.Concat(Analysis.ContextTables).SelectMany(table => table.Slots).Select(slot => slot.Shape))
+            .Concat(Analysis.StructMethods.SelectMany(set => set.Methods).Select(slot => slot.Shape));
+        var names = new Dictionary<(string Key, int Index), string>();
+        IEnumerable<IGrouping<(string Name, bool Interface), (FunctionShape Shape, ParamShape Item)>> sharing = shapes
+            .SelectMany(shape => shape.Params.Where(item => item.Role == ParamRole.Callback && item.Typedef.Length > 0).Select(item => (Shape: shape, Item: item)))
+            .GroupBy(callback => (Name: Analysis.TypeName(callback.Item.Typedef), Interface: DeclaresInterface(callback.Item)))
+            .Where(group => group.Count() > 1);
+        foreach (IGrouping<(string Name, bool Interface), (FunctionShape Shape, ParamShape Item)> group in sharing)
+        {
+            var ordered = group.OrderBy(callback => callback.Shape.Key, StringComparer.Ordinal).ThenBy(callback => callback.Item.Index).ToList();
+            string shared = CallbackProjection(ordered[0].Item);
+            foreach ((FunctionShape shape, ParamShape item) in ordered.Skip(1).Where(callback => CallbackProjection(callback.Item) != shared))
+            {
+                names[(shape.Key, item.Index)] = UntypedCallbackName(shape, item);
+            }
+        }
+
+        return names;
+    }
+
+    protected virtual bool DeclaresInterface(ParamShape item) => item.Held;
+
+    protected virtual string CallbackProjection(ParamShape item)
+    {
+        CallbackSignature signature = SignatureOf(item);
+        return string.Join("\n", [signature.ReturnType, .. signature.Visible, .. signature.TrampolineParameters, .. CallbackLines(item, signature, CallbackLocal)]);
+    }
 
     protected virtual string TableArgument(TableShape table, string local) => table.BridgeName + (table.Form == TableForm.Context ? ".RawTable(" : ".RawSelf(") + local + ")";
 

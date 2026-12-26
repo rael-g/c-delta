@@ -251,6 +251,16 @@ internal sealed partial class DotNetEmitter
             return;
         }
 
+        _apiMembers.Add((shape.Key, TrampolineText(item, name, target, release, prologue), string.Empty));
+    }
+
+    private string TrampolineText(
+        ParamShape item,
+        string name,
+        IReadOnlyList<string> target,
+        IReadOnlyList<string> release,
+        string prologue)
+    {
         TrampolineShape trampoline = ShapeTrampoline(item, erased: true);
         TypeId returned = trampoline.Returned;
         bool voidReturn = _module.Types[returned.Index].Kind is TypeKind.Void or TypeKind.NoReturn;
@@ -308,7 +318,15 @@ internal sealed partial class DotNetEmitter
         List<string> failed = fallback.Length > 0 ? [.. trampoline.Emptied, fallback] : trampoline.Emptied;
         AppendGuarded(text, indent + Indent, [.. target, .. trampoline.Prelude, .. body], failed, release);
         text.Append(indent).Append('}');
-        _apiMembers.Add((shape.Key, text.ToString(), string.Empty));
+        return text.ToString();
+    }
+
+    protected override bool DeclaresInterface(ParamShape item) => false;
+
+    protected override string CallbackProjection(ParamShape item)
+    {
+        TrampolineShape declared = ShapeTrampoline(item);
+        return string.Join("\n", [declared.ReturnType, .. declared.Visible, TrampolineText(item, string.Empty, [], [], string.Empty)]);
     }
 
     private string CallbackResult(TypeId type, string call)

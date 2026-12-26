@@ -242,6 +242,38 @@ public sealed class ProjectionWriterTests
         Assert.Equal(["public unsafe delegate int DescEachVisit(int arg0);", "public unsafe delegate int DrainVisitor(int arg0);", "public unsafe delegate int TickVisitor(int arg0);", "public unsafe delegate int WalkVisitor(int arg0);"], delegates.Order(StringComparer.Ordinal));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void CallbacksOfOneTypedefShareItsDelegateOnlyWhenTheyProjectAlike(bool dotNet)
+    {
+        var fixture = new Fixture(
+            "shared_typedefs",
+            "Shared",
+            ["shared_typedefs.h"],
+            [],
+            """
+            shared_each.data ann.context(callback: visit, index: 1, scope: call)
+            shared_same.data ann.context(callback: visit, index: 1, scope: call)
+            shared_stop.visit ann.stop(when: nonzero)
+            shared_stop.data ann.context(callback: visit, index: 1, scope: call)
+            shared_desc.user ann.context(callback: run, index: 0, scope: owner)
+            shared_desc.run.log.0 ann.text
+            shared_desc.run.data ann.context(callback: log, index: 1, scope: call)
+            shared_table ann.table(self: self)
+            shared_table.tell.log.0 ann.text ann.optional
+            shared_table.tell.data ann.context(callback: log, index: 1, scope: call)
+            """,
+            "prefix shared_",
+            [Path.Combine(GoldenFile.RepositoryRoot(), "tests", "CDelta.Projection.Tests", "Headers")]);
+        string source = dotNet
+            ? ProjectionWriter.WriteDotNet(fixture.Analyze(fixture.Import()), new ProjectionWriterOptions(RawNamespace + "." + RawClassName)).Source
+            : Generate(fixture).Output.Source;
+        string[] delegates = [.. source.Split('\n').Where(line => line.Contains(" delegate ", StringComparison.Ordinal) && line.EndsWith(");", StringComparison.Ordinal) && !line.Contains("delegate*", StringComparison.Ordinal)).Select(line => line.Trim()[line.Trim().IndexOf(" delegate ", StringComparison.Ordinal)..].Trim())];
+        Assert.Equal(["delegate bool StopVisit(int arg0);", "delegate int Step(int arg0);", "delegate void Log(string arg0);", "delegate void TableTellLog(string? arg0);"], delegates.Order(StringComparer.Ordinal));
+        Assert.Contains("StopVisitTrampoline", source, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void ATableBecomesAnInterfaceMarkedWithItsFormAndBridge()
     {
