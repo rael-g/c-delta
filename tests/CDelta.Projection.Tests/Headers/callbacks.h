@@ -18,3 +18,7 @@ void cv_out(cv_cb_out fn, void *user);
 void cv_typed(cv_cb_typed fn, void *user);
 void cv_texts(cv_cb_texts fn, void *user);
 void cv_line(cv_cb_line fn);
+typedef void (*cv_cb_tabs)(void *user, cv_tab *const *tabs, int count);
+typedef void (*cv_cb_slots)(void *user, cv_tab **tabs, int count);
+void cv_tabs(cv_cb_tabs fn, void *user);
+void cv_slots(cv_cb_slots fn, void *user);

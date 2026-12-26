@@ -108,19 +108,28 @@ internal sealed partial class ZigEmitter
         return !(alone && returned);
     }
 
+    private static bool IsUnformed(FunctionShape shape) =>
+        shape.Params.Exists(item => item.Role == ParamRole.Callback && item.CallbackParams!.Exists(IsUnformed));
+
+    private static bool IsUnformed(CallbackParamShape parameter) =>
+        parameter.Role == CallbackParamRole.Sequence && parameter.Table >= 0;
+
+    private static string ReasonOf(FunctionShape shape) =>
+        IsUnplaced(shape) ? TypedReason : ProjectionAnalyzer.ReasonRawPointer;
+
     private void RefuseUnplaced()
     {
-        foreach (FunctionShape shape in _analysis.Functions.Where(item => item.IsProjected && IsUnplaced(item)))
+        foreach (FunctionShape shape in _analysis.Functions.Where(item => item.IsProjected && (IsUnplaced(item) || IsUnformed(item))))
         {
-            Refuse(shape.Key, TypedReason);
+            Refuse(shape.Key, ReasonOf(shape));
         }
 
         foreach ((string key, SlotShape slot) in _analysis.Tables.SelectMany(table => table.Slots.Select(slot => (table.Key, slot)))
             .Concat(_analysis.StructMethods.SelectMany(set => set.Methods.Select(slot => (set.Key, slot)))))
         {
-            if (IsUnplaced(slot.Shape))
+            if (IsUnplaced(slot.Shape) || IsUnformed(slot.Shape))
             {
-                Refuse(key + "." + slot.Field, TypedReason);
+                Refuse(key + "." + slot.Field, ReasonOf(slot.Shape));
             }
         }
     }

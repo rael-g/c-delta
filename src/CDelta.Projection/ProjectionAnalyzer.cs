@@ -1848,13 +1848,15 @@ public static class ProjectionAnalyzer
                 }
                 else if (set.Has("ann.sequence") && !set.Has("ann.text") && node.Kind == TypeKind.Ptr)
                 {
-                    int counted = CallbackCount(set, node, parameters, item.ContextIndex, i);
+                    int element = TableElement(new TypeId(node.A));
+                    int counted = CallbackCount(set, node, parameters, item.ContextIndex, i, element >= 0);
                     if (counted < 0)
                     {
                         return ReasonRawPointer;
                     }
 
                     shape.Role = CallbackParamRole.Sequence;
+                    shape.Table = element;
                     shape.Count = counted;
                     shape.ConstPointee = module.Types[node.A].Flags.HasFlag(TypeFlags.Const) || node.Flags.HasFlag(TypeFlags.Const);
                     CallbackParamShape counter = item.CallbackParams[counted];
@@ -1922,12 +1924,17 @@ public static class ProjectionAnalyzer
             return shape.Table >= 0 || shape.Owner >= 0 || shape.Pointer || (ElementRefusal(pointee, false) is null && module.Types[pointee.Index].Kind != TypeKind.Array);
         }
 
-        private int CallbackCount(AnnotationSet set, TypeNode node, int[] parameters, int context, int sequence)
+        private int TableElement(TypeId element) =>
+            module.Types[element.Index].Kind == TypeKind.Ptr && TableOfPointer(element) is var table and >= 0 && analysis.Tables[table].Form is TableForm.Self or TableForm.Object
+                ? table
+                : ParamShape.None;
+
+        private int CallbackCount(AnnotationSet set, TypeNode node, int[] parameters, int context, int sequence, bool ofTables)
         {
             if (set.Integer("ann.sequence", "count") is not { } count || count < 0 || count >= parameters.Length || count == sequence || count == context
                 || set.Argument("ann.sequence", "written") is not null || set.Has("ann.owned")
                 || IsPointerLike(SigParam.Decode(parameters[(int)count]).Type)
-                || ElementRefusal(new TypeId(node.A), false, true, set) is not null || module.Types[node.A].Kind is TypeKind.Array or TypeKind.Opaque)
+                || !ofTables && ElementRefusal(new TypeId(node.A), false, true, set) is not null || module.Types[node.A].Kind is TypeKind.Array or TypeKind.Opaque)
             {
                 return ParamShape.None;
             }
@@ -2053,7 +2060,7 @@ public static class ProjectionAnalyzer
                     shape.Params[written] = writtenParam;
                 }
 
-                if (!set.Has("ann.text") && module.Types[type.A].Kind == TypeKind.Ptr && TableOfPointer(new TypeId(type.A)) is var element and >= 0 && analysis.Tables[element].Form is TableForm.Self or TableForm.Object)
+                if (!set.Has("ann.text") && TableElement(new TypeId(type.A)) is var element and >= 0)
                 {
                     item.Role = ParamRole.TableSequence;
                     item.Table = element;

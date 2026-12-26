@@ -9,6 +9,7 @@ internal sealed partial class DotNetEmitter
     private const string TrampolinePrefix = "trampoline:";
     private const string OnceSuffix = "Once";
     private const string HandleLocal = "cdHandle";
+    private const string ValuesSuffix = "Values";
 
     private sealed record TrampolineShape(
         TypeId Returned,
@@ -126,6 +127,18 @@ internal sealed partial class DotNetEmitter
                     string modifier = role.ConstPointee ? "in " : "ref ";
                     visible.Add(modifier + Mapped(PointeeOf(type)) + " " + argument);
                     invoked.Add(modifier + (IsProjectedStruct(PointeeOf(type)) ? "Unsafe.AsRef<" + Mapped(PointeeOf(type)) + ">(" + argument + ")" : "*" + ToMapped(type, argument)));
+                    break;
+                case CallbackParamRole.Sequence when role.Table >= 0:
+                    TableShape element = Analysis.Tables[role.Table];
+                    string values = argument + ValuesSuffix;
+                    prelude.Add(element.InterfaceName + "[] " + values + " = new " + element.InterfaceName + "[" + argument + " == null ? 0 : " + CallbackLength(sig, role) + "];");
+                    prelude.Add("for (int i = 0; i < " + values + ".Length; i++)");
+                    prelude.Add("{");
+                    prelude.Add(Indent + values + "[i] = " + element.BridgeName + ".FromRaw(" + argument + "[i]);");
+                    prelude.Add("}");
+                    prelude.Add(string.Empty);
+                    visible.Add("ReadOnlySpan<" + element.InterfaceName + "> " + argument);
+                    invoked.Add(values);
                     break;
                 case CallbackParamRole.Sequence:
                     visible.Add(CallbackSpanType(type, role) + " " + argument);

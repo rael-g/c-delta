@@ -272,6 +272,11 @@ static unsafe class Program
             failed = Failed();
         }
 
+        if (failed == 0)
+        {
+            failed = Gathered();
+        }
+
         return failed == 0 ? Success : failed;
     }
 
@@ -351,6 +356,19 @@ static unsafe class Program
 
         return Api.QueueDrive(mine) == 201 ? 0 : 120;
     }
+
+    static int SumTabs(ReadOnlySpan<ITab> tabs)
+    {
+        int sum = tabs.Length * 1000;
+        for (int i = 0; i < tabs.Length; i++)
+        {
+            sum += tabs[i].Value(i);
+        }
+
+        return sum;
+    }
+
+    static int Gathered() => Api.TabsEach(SumTabs) == 2111 && Api.FeederNew().Tabs(SumTabs) == 2111 ? 0 : 130;
 
     static int Kept()
     {

@@ -149,3 +149,7 @@ fm_cb_scout.1 ann.out ann.borrowed(scope: static) ann.optional
 fm_vec_gather.user ann.context(callback: fn, index: 0, scope: call)
 fm_vec_tally.user ann.context(callback: fn, index: 0, scope: call)
 fm_vec_scout.user ann.context(callback: fn, index: 0, scope: call)
+fm_cb_tabs.1 ann.sequence(count: 2)
+fm_tabs_each.user ann.context(callback: fn, index: 0, scope: call)
+fm_feeder ann.table(self: self)
+fm_feeder.tabs.user ann.context(callback: fn, index: 0, scope: call)

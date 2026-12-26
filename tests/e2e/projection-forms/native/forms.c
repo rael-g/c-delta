@@ -853,3 +853,26 @@ int32_t fm_vec_scout(fm_cb_scout fn, void *user)
     fm_probe probe = fn(user, &found);
     return (int32_t)probe * 10 + (found == NULL ? 0 : found->x);
 }
+
+static int32_t shelf_value(fm_tab *self, int32_t add) { return self->base + add; }
+
+static fm_tab shelf_tabs[2] = {{40, shelf_value}, {70, shelf_value}};
+
+int32_t fm_tabs_each(fm_cb_tabs fn, void *user)
+{
+    fm_tab *tabs[2] = {&shelf_tabs[0], &shelf_tabs[1]};
+    int32_t seen = fn(user, tabs, 2);
+    return fn(user, NULL, 2) == 0 ? seen : -1;
+}
+
+static int32_t feeder_tabs(fm_feeder *self, fm_cb_tabs fn, void *user)
+{
+    (void)self;
+    return fm_tabs_each(fn, user);
+}
+
+fm_feeder *fm_feeder_new(void)
+{
+    static fm_feeder feeder = {feeder_tabs};
+    return &feeder;
+}

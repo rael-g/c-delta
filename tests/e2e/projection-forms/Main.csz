@@ -432,9 +432,27 @@ static unsafe class Program
         return *other.Pointer == 115 && Api.RenamerDrive(Interface<IRenamer>.Of(ref renamer)) == 53 ? 0 : 117;
     }
 
+    static int SumTabs(ReadOnlySpan<ITab> tabs)
+    {
+        int sum = tabs.Length * 1000;
+        for (int i = 0; i < tabs.Length; i++)
+        {
+            sum += tabs[i].Value(i);
+        }
+
+        return sum;
+    }
+
+    static int Gathered() => Api.TabsEach(SumTabs) == 2111 && Api.FeederNew().Tabs(SumTabs) == 2111 ? 0 : 120;
+
     static int Lent()
     {
         int failed = Links();
+        if (failed == 0)
+        {
+            failed = Gathered();
+        }
+
         if (failed == 0)
         {
             failed = Addresses();

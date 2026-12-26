@@ -1184,14 +1184,19 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
     }
 
     protected string CallbackSpanType(TypeId type, CallbackParamShape role) =>
-        (role.ConstPointee ? "ReadOnlySpan<" : "Span<") + ElementOf(type) + ">";
+        (role.ConstPointee ? "ReadOnlySpan<" : "Span<") + (role.Table >= 0 ? Analysis.Tables[role.Table].InterfaceName : ElementOf(type)) + ">";
 
-    protected string CallbackSpan(SigNode sig, TypeId type, CallbackParamShape role, string argument)
+    protected string CallbackLength(SigNode sig, CallbackParamShape role)
     {
         TypeId counter = SigParam.Decode(_module.TypeLists[sig.Params.Index][role.Count]).Type;
         string count = ArgumentPrefix + role.Count.ToString(CultureInfo.InvariantCulture);
-        string length = "checked((int)" + count + (Raw(counter) is "CLong" or "CULong" ? ".Value)" : ")");
-        return "new " + CallbackSpanType(type, role) + "((" + ElementOf(type) + "*)" + argument + ", " + argument + " == null ? 0 : " + length + ")";
+        return "checked((int)" + count + (Raw(counter) is "CLong" or "CULong" ? ".Value)" : ")");
+    }
+
+    protected string CallbackSpan(SigNode sig, TypeId type, CallbackParamShape role, string argument)
+    {
+        string pointer = role.Table >= 0 ? "(void*)" : "(" + ElementOf(type) + "*)";
+        return "new " + CallbackSpanType(type, role) + "(" + pointer + argument + ", " + argument + " == null ? 0 : " + CallbackLength(sig, role) + ")";
     }
 
     protected string CallbackOutType(TypeId type, CallbackParamShape role)
