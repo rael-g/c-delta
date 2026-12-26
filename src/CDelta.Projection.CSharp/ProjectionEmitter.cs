@@ -1077,7 +1077,7 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
 
     protected string CallbackName(FunctionShape shape, ParamShape item)
     {
-        if (item.Typedef.Length == 0)
+        if (!SharesTypedefName(item))
         {
             return UntypedCallbackName(shape, item);
         }
@@ -1085,6 +1085,8 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
         _unalikeCallbackNames ??= NameUnalikeCallbacks();
         return _unalikeCallbackNames.GetValueOrDefault((shape.Key, item.Index)) ?? Analysis.TypeName(item.Typedef);
     }
+
+    private static bool SharesTypedefName(ParamShape item) => item.Typedef.Length > 0 && !item.Annotated;
 
     private string UntypedCallbackName(FunctionShape shape, ParamShape item) =>
         CallbackOwner(shape) + Capitalize(Analysis.ParameterName(shape.Key, item.Name, item.Index));
@@ -1096,14 +1098,16 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
             .Concat(Analysis.StructMethods.SelectMany(set => set.Methods).Select(slot => slot.Shape));
         var names = new Dictionary<(string Key, int Index), string>();
         IEnumerable<IGrouping<(string Name, bool Interface), (FunctionShape Shape, ParamShape Item)>> sharing = shapes
-            .SelectMany(shape => shape.Params.Where(item => item.Role == ParamRole.Callback && item.Typedef.Length > 0).Select(item => (Shape: shape, Item: item)))
-            .GroupBy(callback => (Name: Analysis.TypeName(callback.Item.Typedef), Interface: DeclaresInterface(callback.Item)))
-            .Where(group => group.Count() > 1);
+            .SelectMany(shape => shape.Params.Where(item => item.Role == ParamRole.Callback && SharesTypedefName(item)).Select(item => (Shape: shape, Item: item)))
+            .GroupBy(callback => (Name: Analysis.TypeName(callback.Item.Typedef), Interface: DeclaresInterface(callback.Item)));
         foreach (IGrouping<(string Name, bool Interface), (FunctionShape Shape, ParamShape Item)> group in sharing)
         {
-            var ordered = group.OrderBy(callback => callback.Shape.Key, StringComparer.Ordinal).ThenBy(callback => callback.Item.Index).ToList();
-            string shared = CallbackProjection(ordered[0].Item);
-            foreach ((FunctionShape shape, ParamShape item) in ordered.Skip(1).Where(callback => CallbackProjection(callback.Item) != shared))
+            if (group.Select(callback => CallbackProjection(callback.Item)).Distinct(StringComparer.Ordinal).Count() == 1)
+            {
+                continue;
+            }
+
+            foreach ((FunctionShape shape, ParamShape item) in group)
             {
                 names[(shape.Key, item.Index)] = UntypedCallbackName(shape, item);
             }

@@ -6,7 +6,7 @@ class Api
   MakeBuffer(int size) -> Imports.C.buffer
   OpenWith(int mode) -> int
   ScanLater(IScanLaterCb cb) -> void
-  VisitAll(int first, int last, VisitFn visit) -> int
+  VisitAll(int first, int last, VisitAllVisit visit) -> int
   VisitNames(VisitNamesCb cb) -> int
 delegate EachValueEach
   Invoke(int value) -> void
@@ -17,7 +17,7 @@ delegate NamesFn
 enum TagKind
   None = 0
   Config = 7
-delegate VisitFn
+delegate VisitAllVisit
   Invoke(int value) -> bool
 delegate VisitNamesCb
   Invoke(ReadOnlySpan<CString> names) -> bool

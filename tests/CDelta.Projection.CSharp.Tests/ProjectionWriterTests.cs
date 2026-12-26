@@ -257,6 +257,11 @@ public sealed class ProjectionWriterTests
             shared_same.data ann.context(callback: visit, index: 1, scope: call)
             shared_stop.visit ann.stop(when: nonzero)
             shared_stop.data ann.context(callback: visit, index: 1, scope: call)
+            shared_all.visit ann.stop(when: nonzero)
+            shared_all.data ann.context(callback: visit, index: 1, scope: call)
+            shared_note.0 ann.text
+            shared_say.data ann.context(callback: note, index: 1, scope: call)
+            shared_warn.data ann.context(callback: note, index: 1, scope: call)
             shared_desc.user ann.context(callback: run, index: 0, scope: owner)
             shared_desc.run.log.0 ann.text
             shared_desc.run.data ann.context(callback: log, index: 1, scope: call)
@@ -270,7 +275,7 @@ public sealed class ProjectionWriterTests
             ? ProjectionWriter.WriteDotNet(fixture.Analyze(fixture.Import()), new ProjectionWriterOptions(RawNamespace + "." + RawClassName)).Source
             : Generate(fixture).Output.Source;
         string[] delegates = [.. source.Split('\n').Where(line => line.Contains(" delegate ", StringComparison.Ordinal) && line.EndsWith(");", StringComparison.Ordinal) && !line.Contains("delegate*", StringComparison.Ordinal)).Select(line => line.Trim()[line.Trim().IndexOf(" delegate ", StringComparison.Ordinal)..].Trim())];
-        Assert.Equal(["delegate bool StopVisit(int value);", "delegate int Step(int value);", "delegate void Log(string message);", "delegate void TableTellLog(string? message);"], delegates.Order(StringComparer.Ordinal));
+        Assert.Equal(["delegate bool AllVisit(int value);", "delegate bool StopVisit(int value);", "delegate int Step(int value);", "delegate void DescRunLog(string message);", "delegate void Note(string message);", "delegate void TableTellLog(string? message);"], delegates.Order(StringComparer.Ordinal));
         Assert.Contains("StopVisitTrampoline", source, StringComparison.Ordinal);
     }
 

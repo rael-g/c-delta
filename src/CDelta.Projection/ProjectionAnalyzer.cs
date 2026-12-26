@@ -1792,6 +1792,7 @@ public static class ProjectionAnalyzer
                     item.ContextIndex = (int)index;
                     item.Stop = callbackSet.Word("ann.stop", "when") ?? string.Empty;
                     item.Typedef = callbackSet.FirstUnnamedText(AnnotationSet.TypedefName) ?? string.Empty;
+                    item.Annotated = callbackSet.Has(AnnotationSet.AnnotatedName);
                     item.Held = scope != ScopeCall;
                     item.Once = scope == ScopeOnce;
                     if (scope == ScopeKept)

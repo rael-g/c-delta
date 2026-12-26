@@ -25,7 +25,7 @@ class Api
   DescSize(in Raw.pr_desc desc) -> int
   Divide(int value, int divisor, out int quotient, out int remainder) -> void
   Dup() -> int
-  Each(int count, Visit visit) -> int
+  Each(int count, EachVisit visit) -> int
   Fill(Span<byte> data) -> Span<byte>
   ForEach(int count, IBody body, IDone done) -> void
   GalleryDrive(IGallery gallery) -> int
@@ -130,6 +130,8 @@ enum Color
 struct Counter
   Dispose() -> void
   CounterNext() -> int
+delegate EachVisit
+  Invoke(int value) -> bool
 struct Holder
   Shape -> IShape
   Tag -> int
@@ -271,8 +273,6 @@ struct Ticket
 struct Vec
   X -> float
   Y -> float
-delegate Visit
-  Invoke(int value) -> bool
 delegate VisitVecVisit
   Invoke(ref Vec vec) -> void
 skip pr_bits: layout

@@ -8,6 +8,7 @@ public readonly struct AnnotationSet(Module module, IdRange range, int callback 
     public const int NoCallback = -1;
     public const string Prefix = "ann.";
     public const string TypedefName = "c.typedef";
+    public const string AnnotatedName = "c.annotated";
 
     private const string CallbackMark = "cb";
 
