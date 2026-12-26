@@ -245,6 +245,12 @@ a library installs its `CHeader` items in `include/` beside the export header. A
 moves to a project file unchanged, and gains CΔ a file at a time: CΔ calls its C through
 `[Import]` of its own headers, and its C calls the CΔ through the export header.
 
+An imported header may have the name of the export header, `<PackageName>.h`, and the generated
+C includes the imported one by a path that finds it first. The export header cannot include a
+header of its own name, so an export whose signature needs a declaration of such a header is
+`CD6025`, and so is `--emit-c` with an imported system header of that name, which the include
+directory of the export header would hide; the remedy is to rename the header or the package.
+
 ## Exporting
 
 ```csharp

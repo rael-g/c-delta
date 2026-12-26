@@ -185,6 +185,7 @@ A code is never reused for another meaning. A retired code stays in this table m
 | CD6022 | `ann.default` on a parameter followed by a projected parameter without one | [projection.md](projection.md#parameters) |
 | CD6023 | an export implements a function an import declares with a different signature | [../language/c-interop.md](../language/c-interop.md#exporting) |
 | CD6024 | `ann.typed(table)` instantiated with an interface that is not projected from a table of the `self` or `object` form | [projection.md](projection.md#parameters) |
+| CD6025 | the export header would have to include a C header of its own name; rename the header or the package | [../language/c-interop.md](../language/c-interop.md#compiling-c-sources) |
 | CD9001 | internal compiler error | [architecture.md](architecture.md#internal-errors) |
 | CD9002 | internal IR verification failure | [ir.md](ir.md#verifier) |
 
