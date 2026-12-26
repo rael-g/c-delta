@@ -66,13 +66,14 @@ public sealed class DebugAdapterTests
             Builder = new FakeBuilder(build);
             Client = new DapChannel(_serverToClient.Read, _clientToServer.Write);
             Native = new FakeProcess();
-            _server = Task.Run(() => new DebugAdapterServer(
+            _server = OnOwnThread(() => new DebugAdapterServer(
                 _clientToServer.Read,
                 _serverToClient.Write,
                 Builder,
                 new DebugAdapters(find, lldbOnly),
                 (adapter, arguments, directory) =>
                 {
+                    ServedOnThreadPool = Thread.CurrentThread.IsThreadPoolThread;
                     Started.Add((adapter, [.. arguments], directory));
                     return Native;
                 }).Run());
@@ -85,6 +86,8 @@ public sealed class DebugAdapterTests
         public FakeProcess Native { get; }
 
         public List<(NativeAdapter Adapter, string[] Arguments, string Directory)> Started { get; } = [];
+
+        public bool? ServedOnThreadPool { get; private set; }
 
         public int Sequence { get; private set; }
 
@@ -124,9 +127,12 @@ public sealed class DebugAdapterTests
             _server.Wait(_patience);
         }
 
+        public static Task<T> OnOwnThread<T>(Func<T> blocking) =>
+            Task.Factory.StartNew(blocking, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+
         private static JsonObject Read(DapChannel channel)
         {
-            Task<JsonObject?> next = Task.Run(channel.Read);
+            Task<JsonObject?> next = OnOwnThread(channel.Read);
             Assert.True(next.Wait(_patience), "no message arrived");
             return next.Result ?? throw new InvalidOperationException("the stream ended");
         }
@@ -441,6 +447,21 @@ public sealed class DebugAdapterTests
 
         Assert.Equal("disconnect", harness.Disconnected!["command"]!.GetValue<string>());
         Assert.Equal([true], harness.Native.Stops);
+    }
+
+    [Fact]
+    public async Task TheHarnessNeverWaitsForAThreadOfThePoolToServeTheSessionOrReadIt()
+    {
+        using var harness = new Harness(Built(), OnPath("lldb-dap"));
+        harness.Request("initialize", new JsonObject());
+        harness.FromServer();
+        harness.Request("launch", Launch());
+        harness.FromNative();
+        harness.FromNative();
+
+        Assert.False(harness.ServedOnThreadPool);
+        Assert.False(await Harness.OnOwnThread(() => Thread.CurrentThread.IsThreadPoolThread));
+        Assert.Equal(0, harness.Finish());
     }
 
     [Fact]
