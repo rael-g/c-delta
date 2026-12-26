@@ -1,0 +1,348 @@
+using CDelta.Diagnostics;
+using CDelta.Ir;
+using Std;
+using System.Collections.Generic;
+
+namespace CDelta.Core;
+
+internal struct SampleProvider : IBodyProvider
+{
+    public List<FunctionId> Lowered;
+    public List<FunctionId> Listed;
+
+    public SampleProvider(IAllocator allocator)
+    {
+        Lowered = new List<FunctionId>(allocator);
+        Listed = new List<FunctionId>(allocator);
+    }
+
+    public Body? Lower(ref Module module, ref DiagnosticBag diagnostics, FunctionId function)
+    {
+        Lowered.Add(function);
+        return module.Bodies[function.Index];
+    }
+
+    public ReadOnlySpan<FunctionId> Methods(
+        ref Module module, ref DiagnosticBag diagnostics, StructId structure) =>
+        Listed.AsSpan();
+
+    public ReadOnlySpan<FunctionId> InterfaceMethodsOf(
+        ref Module module, ref DiagnosticBag diagnostics, InterfaceId contract) => default;
+
+    public ReadOnlySpan<TypeId> Interfaces(
+        ref Module module, ref DiagnosticBag diagnostics, StructId structure) => default;
+
+    public ReadOnlySpan<FunctionId> GenericMethods(
+        ref Module module, ref DiagnosticBag diagnostics, StructId structure) => default;
+
+    public ReadOnlySpan<FunctionId> Constructors(
+        ref Module module, ref DiagnosticBag diagnostics, StructId structure) => default;
+
+    public ReadOnlySpan<FunctionId> InterfaceGenericMethods(
+        ref Module module, ref DiagnosticBag diagnostics, InterfaceId contract) => default;
+
+    public bool HasErrors(
+        ref Module module, ref DiagnosticBag diagnostics, FunctionId function) => false;
+
+    public ReadOnlySpan<Reference> StructReferences(
+        ref Module module, ref DiagnosticBag diagnostics, StructId structure) => default;
+
+    public ReadOnlySpan<Reference> EnumReferences(
+        ref Module module, ref DiagnosticBag diagnostics, EnumId enumeration) => default;
+
+    public ReadOnlySpan<Reference> UnionReferences(
+        ref Module module, ref DiagnosticBag diagnostics, UnionId union) => default;
+
+    public ReadOnlySpan<Reference> InterfaceReferences(
+        ref Module module, ref DiagnosticBag diagnostics, InterfaceId contract) => default;
+
+    public ReadOnlySpan<Reference> FunctionReferences(
+        ref Module module, ref DiagnosticBag diagnostics, FunctionId function) => default;
+}
+
+static class InstantiationTests
+{
+    private const string ImplementsSample = """
+        module Sample stage lowered
+
+        source 1 "Program.cs" "Program.cs"
+
+        package 0 "Sample"
+        package 1 "CDelta.Corelib"
+        package 2 "CDelta.Std"
+
+        struct Both layout c origin source(csharp) @1:14:8 {
+        }
+
+        interface IFirst @1:4:11 {
+          fn First() -> void
+        }
+
+        interface ISecond @1:9:11 {
+          fn Second() -> void
+        }
+
+        global Program.Second: bool = comptime "Program.Second/init" origin source(csharp) @1:24:33
+
+        fn Both.Second(this: ref ptr<struct Both>) -> void origin source(csharp) @1:17:17
+
+        fn Program.Check() -> bool origin source(csharp) @1:22:17 {
+          local %0: bool temp
+        bb0:
+          %0 = intrinsic typeinfo.implements(const comptime.typeinfo type struct Both, const comptime.type type dyn<interface ISecond>)  @1:22:28
+          return copy %0  @1:22:28
+        }
+
+        #[cdelta.EntryPoint]
+        fn Program.Main() -> i32 origin source(csharp) @1:26:16 {
+          local %0: i32 temp
+          local %1: i32 temp
+        bb0:
+          branch copy global Program.Second ? bb1 : bb2  @1:26:26
+        bb1:
+          %0 = const i32 0  @1:26:35
+          goto bb3  @1:26:16
+        bb2:
+          %0 = const i32 1  @1:26:39
+          goto bb3  @1:26:16
+        bb3:
+          %1 = copy %0  @1:26:26
+          return copy %1  @1:26:26
+        }
+
+        fn "Program.Second/init"() -> bool origin source(csharp) @1:24:33 {
+          local %0: bool temp
+          local %1: bool temp
+        bb0:
+          %1 = call direct Program.Check()  @1:24:42
+          %0 = copy %1  @1:24:42
+          return copy %0  @1:20:14
+        }
+
+        impl "Both:interface ISecond" = struct Both : interface ISecond {
+          Second = Both.Second
+        }
+        """;
+
+    private const string NarrowSample = """
+        module Sample stage lowered
+
+        source 1 "Program.cs" "Program.cs"
+
+        package 0 "Sample"
+        package 1 "CDelta.Corelib"
+        package 2 "CDelta.Std"
+
+        global Program.Narrowed: i32 = comptime "Program.Narrowed/init" origin source(csharp) @1:7:32
+
+        global Program.Product: i32 = comptime "Program.Product/init" origin source(csharp) @1:8:32
+
+        #[cdelta.EntryPoint]
+        fn Program.Main() -> i32 origin source(csharp) @1:10:16 {
+          local %0: i32 temp
+          local %1: i32 temp
+        bb0:
+          %0 = copy global Program.Narrowed  @1:10:26
+          %1 = binop add default copy %0, copy global Program.Product  @1:10:26
+          return copy %1  @1:10:26
+        }
+
+        fn "Program.Narrowed/init"() -> i32 origin source(csharp) @1:7:32 {
+          local %0: i32 temp
+          local %1: i32 temp
+        bb0:
+          %1 = call direct "Program.Wrap(System.Int32)"(const i32 -2)  @1:7:43
+          %0 = copy %1  @1:7:43
+          return copy %0  @1:1:14
+        }
+
+        fn "Program.Negate(System.Int32)" name "Program.Negate"(value: i32) -> i32 origin source(csharp) @1:5:16 {
+          local %0 value: i32 param @1:5:16
+          local %1: i32 temp
+        bb0:
+          %1 = binop mul default copy %0, const i32 -3  @1:5:37
+          return copy %1  @1:5:37
+        }
+
+        fn "Program.Product/init"() -> i32 origin source(csharp) @1:8:32 {
+          local %0: i32 temp
+          local %1: i32 temp
+        bb0:
+          %1 = call direct "Program.Negate(System.Int32)"(const i32 5)  @1:8:42
+          %0 = copy %1  @1:8:42
+          return copy %0  @1:1:14
+        }
+
+        fn "Program.Wrap(System.Int32)" name "Program.Wrap"(value: i32) -> i32 origin source(csharp) @1:3:16 {
+          local %0 value: i32 param @1:3:16
+          local %1: u8 temp
+          local %2: i32 temp
+        bb0:
+          %1 = cast int.int wrap copy %0 to u8  @1:3:45
+          %2 = cast int.int wrap copy %1 to i32  @1:3:45
+          return copy %2  @1:3:45
+        }
+        """;
+
+    private const string SignatureSample = """
+        module Sample stage lowered
+
+        source 1 "Program.cs" "Program.cs"
+
+        package 0 "Sample"
+        package 1 "CDelta.Corelib"
+        package 2 "CDelta.Std"
+
+        enum "CDelta.Corelib::CDelta.Passing" name "CDelta.Passing": i32 origin source(csharp) @0:0:0 {
+          Value = 0
+          Ref = 1
+          In = 2
+          Out = 3
+        }
+
+        struct "CDelta.Corelib::CDelta.ArgumentInfo" name "CDelta.ArgumentInfo" layout c origin source(csharp) @0:0:0 {
+          Name: slice<u8> const
+          Type: comptime.typeinfo
+          constant: ptr<void> nullable
+        }
+
+        struct "CDelta.Corelib::CDelta.AttributeInfo" name "CDelta.AttributeInfo" layout c origin source(csharp) @0:0:0 {
+          Type: comptime.typeinfo
+          Arguments: slice<struct "CDelta.Corelib::CDelta.ArgumentInfo"> const
+          NamedArguments: slice<struct "CDelta.Corelib::CDelta.ArgumentInfo"> const
+        }
+
+        struct "CDelta.Corelib::CDelta.MethodInfo" name "CDelta.MethodInfo" layout c origin source(csharp) @0:0:0 {
+          Name: slice<u8> const
+          Location: struct "CDelta.Corelib::CDelta.SourceLocation"
+          IsStatic: bool
+          ReturnType: comptime.typeinfo
+          Parameters: slice<struct "CDelta.Corelib::CDelta.ParameterInfo"> const
+          Attributes: slice<struct "CDelta.Corelib::CDelta.AttributeInfo"> const
+          declaring: comptime.typeinfo
+          index: i32
+        }
+
+        struct "CDelta.Corelib::CDelta.ParameterInfo" name "CDelta.ParameterInfo" layout c origin source(csharp) @0:0:0 {
+          Name: slice<u8> const
+          Type: comptime.typeinfo
+          Passing: enum "CDelta.Corelib::CDelta.Passing"
+          IsComptime: bool
+          Attributes: slice<struct "CDelta.Corelib::CDelta.AttributeInfo"> const
+        }
+
+        struct "CDelta.Corelib::CDelta.SourceLocation" name "CDelta.SourceLocation" layout c origin source(csharp) @0:0:0 {
+          Path: slice<u8> const
+          Line: i32
+          Column: i32
+        }
+
+        struct Enemy layout c origin source(csharp) @1:6:8 {
+        }
+
+        global Program.Wrong: closure(i32) -> void = comptime "Program.Wrong/init" origin source(csharp) @1:15:34
+
+        fn "Enemy.Twice(System.Int32)" name "Enemy.Twice"(value: i32) -> i32 origin source(csharp) @1:8:23
+
+        fn Program.Bind() -> closure(i32) -> void origin source(csharp) @1:13:18 {
+          local %0: slice<struct "CDelta.Corelib::CDelta.MethodInfo"> const temp
+          local %1: slice<struct "CDelta.Corelib::CDelta.MethodInfo"> const temp
+          local %2: closure(i32) -> void temp
+        bb0:
+          %0 = intrinsic typeinfo.methods(const comptime.typeinfo type struct Enemy)  @1:13:28
+          %1 = copy %0  @1:13:28
+          %2 = intrinsic methodinfo.as(copy %1[const i32 0], const comptime.type type closure(i32) -> void)  @1:13:28
+          return copy %2  @1:13:28
+        }
+
+        #[cdelta.EntryPoint]
+        fn Program.Main() -> i32 origin source(csharp) @1:17:16 {
+          local %0: closure(i32) -> void temp
+        bb0:
+          %0 = copy global Program.Wrong  @1:19:9
+          call closure copy %0(const i32 1)  @1:19:9
+          return const i32 0  @1:20:16
+        }
+
+        fn "Program.Wrong/init"() -> closure(i32) -> void origin source(csharp) @1:15:34 {
+          local %0: closure(i32) -> void temp
+          local %1: closure(i32) -> void temp
+        bb0:
+          %1 = call direct Program.Bind()  @1:15:42
+          %0 = copy %1  @1:15:42
+          return copy %0  @1:11:14
+        }
+        """;
+
+    [Test]
+    static Result ImplementsFindsAnInterfaceDeclaredAfterAnUnusedOne()
+    {
+        var arena = Heap.Arena(Testing.Allocator());
+        Defer(() => arena.Dispose());
+        var provider = new SampleProvider(arena);
+        var diagnostics = new DiagnosticBag(arena);
+
+        string printed = Instantiated(arena, ImplementsSample, ref provider, ref diagnostics);
+
+        Assert.False(diagnostics.HasError()).Try();
+        return Assert.True(printed.Contains("global Program.Second: bool = bool true"));
+    }
+
+    [Test]
+    static Result ComptimeArithmeticOnNegativeValuesWraps()
+    {
+        var arena = Heap.Arena(Testing.Allocator());
+        Defer(() => arena.Dispose());
+        var provider = new SampleProvider(arena);
+        var diagnostics = new DiagnosticBag(arena);
+
+        string printed = Instantiated(arena, NarrowSample, ref provider, ref diagnostics);
+
+        Assert.False(diagnostics.HasError()).Try();
+        Assert.True(printed.Contains("global Program.Narrowed: i32 = i32 254")).Try();
+        return Assert.True(printed.Contains("global Program.Product: i32 = i32 -15"));
+    }
+
+    [Test]
+    static Result AFailedMethodBindingIsReportedBeforeTheMethodIsLowered()
+    {
+        var arena = Heap.Arena(Testing.Allocator());
+        Defer(() => arena.Dispose());
+        var provider = new SampleProvider(arena);
+        var twice = new FunctionId(0);
+        provider.Listed.Add(twice);
+        var diagnostics = new DiagnosticBag(arena);
+
+        _ = Instantiated(arena, SignatureSample, ref provider, ref diagnostics);
+
+        Assert.Equal((int)DiagnosticCode.CD4011, (int)diagnostics.Items[0].Code).Try();
+        foreach (FunctionId lowered in provider.Lowered.AsSpan())
+        {
+            Assert.False(lowered.Index == twice.Index).Try();
+        }
+
+        return default;
+    }
+
+    private static string Instantiated(
+        IAllocator allocator,
+        string text,
+        ref SampleProvider provider,
+        ref DiagnosticBag diagnostics)
+    {
+        Module module = Parsed.Module(allocator, text);
+        List<FunctionId> roots = RootsPass.Find(ref module);
+        var facts = new RecordedFacts
+        {
+            Target = TargetTable.Find("x86_64-linux-gnu").Value,
+        };
+        Module instantiated = Instantiator<SampleProvider>.Run(
+            allocator,
+            module,
+            ref provider,
+            facts,
+            roots.AsSpan(),
+            ref diagnostics);
+        return IrPrinter.Print(ref instantiated);
+    }
+}
