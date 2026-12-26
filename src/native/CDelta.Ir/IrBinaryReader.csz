@@ -8,18 +8,14 @@ public static class IrBinaryReader
     public static Module? Read(IAllocator allocator, ReadOnlySpan<byte> message)
     {
         var cursor = new IrBinaryCursor(allocator, message);
-        ReadOnlySpan<byte> magic = cursor.Take(IrBinaryFormat.Magic().Length);
-        if (cursor.Failed || !Mem.Eql<byte>(magic, IrBinaryFormat.Magic())
-            || unchecked((uint)cursor.Int()) != IrBinaryFormat.Version)
+        if (!ReadHeader(ref cursor))
         {
             return null;
         }
 
         var module = new Module(allocator, cursor.Text());
-        ReadHeader(ref cursor, ref module);
-        ReadInterned(ref cursor, ref module);
-        ReadSideTables(ref cursor, ref module);
-        ReadDeclarations(ref cursor, ref module);
+        ReadModuleHeader(ref cursor, ref module);
+        ReadTables(ref cursor, ref module);
         if (!cursor.Complete() || !TryIndex(ref module))
         {
             return null;
@@ -40,29 +36,48 @@ public static class IrBinaryReader
         return body;
     }
 
-    private static void ReadHeader(ref IrBinaryCursor cursor, ref Module module)
+    internal static bool ReadHeader(ref IrBinaryCursor cursor)
     {
-        module.Stage = (ModuleStage)cursor.Int();
-        if (cursor.Bool())
-        {
-            var target = new Target();
-            target.Triple = cursor.Text();
-            target.PointerSize = cursor.Int();
-            target.CLongSize = cursor.Int();
-            target.WCharType = (TypeKind)cursor.Int();
-            target.CharIsSigned = cursor.Bool();
-            target.NativeInt128 = cursor.Bool();
-            target.NativeF16 = cursor.Bool();
-            target.BitFields = (BitFieldRules)cursor.Int();
-            module.Target = target;
-        }
+        ReadOnlySpan<byte> magic = cursor.Take(IrBinaryFormat.Magic().Length);
+        return !cursor.Failed && Mem.Eql<byte>(magic, IrBinaryFormat.Magic())
+            && unchecked((uint)cursor.Int()) == IrBinaryFormat.Version;
+    }
 
+    internal static void ReadTables(ref IrBinaryCursor cursor, ref Module module)
+    {
         module.Packages.Clear();
         module.Packages.AddRange(cursor.Texts());
         for (int i = cursor.Count(); i > 0; i--)
         {
             module.Sources.Add(new SourceFile(cursor.Text(), cursor.Text()));
         }
+
+        ReadInterned(ref cursor, ref module);
+        ReadSideTables(ref cursor, ref module);
+        ReadDeclarations(ref cursor, ref module);
+    }
+
+    private static void ReadModuleHeader(ref IrBinaryCursor cursor, ref Module module)
+    {
+        module.Stage = (ModuleStage)cursor.Int();
+        if (cursor.Bool())
+        {
+            module.Target = ReadTarget(ref cursor);
+        }
+    }
+
+    internal static Target ReadTarget(ref IrBinaryCursor cursor)
+    {
+        var target = new Target();
+        target.Triple = cursor.Text();
+        target.PointerSize = cursor.Int();
+        target.CLongSize = cursor.Int();
+        target.WCharType = (TypeKind)cursor.Int();
+        target.CharIsSigned = cursor.Bool();
+        target.NativeInt128 = cursor.Bool();
+        target.NativeF16 = cursor.Bool();
+        target.BitFields = (BitFieldRules)cursor.Int();
+        return target;
     }
 
     private static void ReadInterned(ref IrBinaryCursor cursor, ref Module module)
@@ -399,7 +414,7 @@ public static class IrBinaryReader
         }
     }
 
-    private static Body ReadBody(ref IrBinaryCursor cursor)
+    internal static Body ReadBody(ref IrBinaryCursor cursor)
     {
         var body = new Body(cursor.Allocator);
         for (int i = cursor.Count(); i > 0; i--)

@@ -12,10 +12,15 @@ public static class IrBinaryWriter
     public static ReadOnlySpan<byte> Write(IAllocator allocator, ref Module module)
     {
         var output = new List<byte>(allocator);
-        output.AddRange(IrBinaryFormat.Magic());
-        Int(ref output, unchecked((int)IrBinaryFormat.Version));
+        Header(ref output);
         WriteModule(ref output, ref module);
         return output.AsSpan();
+    }
+
+    internal static void Header(ref List<byte> output)
+    {
+        output.AddRange(IrBinaryFormat.Magic());
+        Int(ref output, unchecked((int)IrBinaryFormat.Version));
     }
 
     public static ReadOnlySpan<byte> Write(IAllocator allocator, ref Body body)
@@ -25,7 +30,7 @@ public static class IrBinaryWriter
         return output.AsSpan();
     }
 
-    private static void Int(ref List<byte> output, int value)
+    internal static void Int(ref List<byte> output, int value)
     {
         uint bits = unchecked((uint)value);
         for (int i = 0; i < Int32Size; i++)
@@ -43,16 +48,16 @@ public static class IrBinaryWriter
         }
     }
 
-    private static void Bool(ref List<byte> output, bool value) =>
+    internal static void Bool(ref List<byte> output, bool value) =>
         output.Add(value ? (byte)1 : (byte)0);
 
-    private static void Text(ref List<byte> output, string value)
+    internal static void Text(ref List<byte> output, string value)
     {
         Int(ref output, value.Bytes.Length);
         output.AddRange(value.Bytes);
     }
 
-    private static void Texts(ref List<byte> output, ReadOnlySpan<string> values)
+    internal static void Texts(ref List<byte> output, ReadOnlySpan<string> values)
     {
         Int(ref output, values.Length);
         foreach (string value in values)
@@ -67,7 +72,7 @@ public static class IrBinaryWriter
         Int(ref output, range.Count);
     }
 
-    private static void Span(ref List<byte> output, SourceSpan span)
+    internal static void Span(ref List<byte> output, SourceSpan span)
     {
         Int(ref output, span.File.Index);
         Int(ref output, span.Line);
@@ -115,6 +120,11 @@ public static class IrBinaryWriter
         Text(ref output, module.Name);
         Int(ref output, (int)module.Stage);
         WriteTarget(ref output, module.Target);
+        WriteTables(ref output, ref module);
+    }
+
+    internal static void WriteTables(ref List<byte> output, ref Module module)
+    {
         Texts(ref output, module.Packages.AsSpan());
         Int(ref output, module.Sources.Count());
         foreach (SourceFile source in module.Sources.AsSpan())
@@ -147,14 +157,17 @@ public static class IrBinaryWriter
         }
     }
 
-    private static void WriteTarget(ref List<byte> output, Target? optional)
+    internal static void WriteTarget(ref List<byte> output, Target? optional)
     {
         Bool(ref output, optional is not null);
-        if (optional is not { } target)
+        if (optional is { } target)
         {
-            return;
+            WriteTargetFields(ref output, target);
         }
+    }
 
+    internal static void WriteTargetFields(ref List<byte> output, Target target)
+    {
         Text(ref output, target.Triple);
         Int(ref output, target.PointerSize);
         Int(ref output, target.CLongSize);
@@ -504,7 +517,7 @@ public static class IrBinaryWriter
         }
     }
 
-    private static void WriteBody(ref List<byte> output, ref Body body)
+    internal static void WriteBody(ref List<byte> output, ref Body body)
     {
         Int(ref output, body.Locals.Count());
         foreach (LocalDecl local in body.Locals.AsSpan())

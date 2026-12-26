@@ -67,6 +67,12 @@ internal struct IrBinaryCursor
         return unchecked((Int128)bits);
     }
 
+    public byte Byte()
+    {
+        ReadOnlySpan<byte> bytes = Take(1);
+        return Failed ? (byte)0 : bytes[0];
+    }
+
     public bool Bool()
     {
         ReadOnlySpan<byte> bytes = Take(1);

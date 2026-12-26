@@ -11,9 +11,11 @@ static class Program
     private const string PrintIr = "print-ir";
     private const string WriteIr = "write-ir";
     private const string ReadIr = "read-ir";
+    private const string RewriteRecord = "rewrite-record";
     private const string Usage = "usage: cdelta-stages print-ir <file>\n"
         + "       cdelta-stages write-ir <text> <binary>\n"
         + "       cdelta-stages read-ir <binary>\n"
+        + "       cdelta-stages rewrite-record <in> <out>\n"
         + "       cdelta-stages emit-c <file> <output-stem> [options]\n"
         + "       cdelta-stages finalize-ir <file> --target <triple> [options]";
     private const int UsageFailure = 2;
@@ -27,7 +29,8 @@ static class Program
             && arguments[1] == FinalizeIr.Name;
         bool writing = arguments.Length == 4 && arguments[1] == WriteIr;
         bool reading = arguments.Length == 3 && arguments[1] == ReadIr;
-        if (!printing && !writing && !reading && !emitting && !finalizing)
+        bool rewriting = arguments.Length == 4 && arguments[1] == RewriteRecord;
+        if (!printing && !writing && !reading && !rewriting && !emitting && !finalizing)
         {
             Report(Usage);
             return UsageFailure;
@@ -42,6 +45,11 @@ static class Program
         if (writing)
         {
             return WriteBinary(arena, arguments[2], arguments[3]);
+        }
+
+        if (rewriting)
+        {
+            return Rewrite(arena, arguments[2], arguments[3]);
         }
 
         if (reading)
@@ -97,6 +105,31 @@ static class Program
 
         Module module = found;
         Console.Write(IrPrinter.Print(ref module));
+        return 0;
+    }
+
+    private static int Rewrite(IAllocator allocator, string input, string output)
+    {
+        if (!File.ReadAllBytes(allocator, input).TryGet(out Span<byte> bytes, out _))
+        {
+            Report(string.Format(allocator, $"cdelta-stages: cannot read {input}"));
+            return 1;
+        }
+
+        if (!(ProviderRecordReader.Read(allocator, bytes) is { } found))
+        {
+            Report(string.Format(allocator, $"cdelta-stages: {input} is not a provider record"));
+            return 1;
+        }
+
+        ProviderRecord record = found;
+        ReadOnlySpan<byte> written = ProviderRecordWriter.Write(allocator, ref record);
+        if (!File.WriteAllBytes(output, written).TryGet(out _, out _))
+        {
+            Report(string.Format(allocator, $"cdelta-stages: cannot write {output}"));
+            return 1;
+        }
+
         return 0;
     }
 

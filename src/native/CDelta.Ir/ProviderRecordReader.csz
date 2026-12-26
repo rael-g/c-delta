@@ -1,0 +1,276 @@
+using CDelta.Diagnostics;
+using Std;
+using System.Collections.Generic;
+
+namespace CDelta.Ir;
+
+public static class ProviderRecordReader
+{
+    public static ProviderRecord? Read(IAllocator allocator, ReadOnlySpan<byte> record)
+    {
+        var entries = new IrBinaryCursor(allocator, record);
+        RecordedFacts? facts = ReadFacts(allocator, Entry(ref entries));
+        Module? module = IrBinaryReader.Read(allocator, Entry(ref entries));
+        if (entries.Failed || !(facts is { } foundFacts) || !(module is { } foundModule))
+        {
+            return null;
+        }
+
+        var exchanges = new List<ProviderExchange>(allocator);
+        while (!entries.Complete() && !entries.Failed)
+        {
+            ProviderRequest? request = ReadRequest(allocator, Entry(ref entries));
+            ProviderResponse? response = ReadResponse(allocator, Entry(ref entries));
+            if (entries.Failed || !(request is { } asked) || !(response is { } answered)
+                || answered.Kind != asked.Kind)
+            {
+                return null;
+            }
+
+            exchanges.Add(new ProviderExchange { Request = asked, Response = answered });
+        }
+
+        return new ProviderRecord
+        {
+            Facts = foundFacts,
+            Module = foundModule,
+            Exchanges = exchanges,
+        };
+    }
+
+    private static ReadOnlySpan<byte> Entry(ref IrBinaryCursor entries)
+    {
+        int length = entries.Int();
+        return entries.Take(length);
+    }
+
+    private static RecordedFacts? ReadFacts(IAllocator allocator, ReadOnlySpan<byte> payload)
+    {
+        var cursor = new IrBinaryCursor(allocator, payload);
+        var facts = new RecordedFacts();
+        facts.Mode = cursor.Int();
+        facts.Target = IrBinaryReader.ReadTarget(ref cursor);
+        facts.LinkLibC = cursor.Bool();
+        facts.IsTest = cursor.Bool();
+        var options = new List<RecordedOption>(allocator);
+        for (int i = cursor.Count(); i > 0; i--)
+        {
+            var option = new RecordedOption();
+            option.Name = cursor.Text();
+            option.Value = cursor.Text();
+            if (cursor.Bool())
+            {
+                option.Type = cursor.Text();
+            }
+
+            options.Add(option);
+        }
+
+        facts.Options = options.AsSpan();
+        facts.PackageRoot = cursor.Text();
+        facts.HasDependencyRoots = cursor.Bool();
+        var roots = new List<RecordedRoot>(allocator);
+        if (facts.HasDependencyRoots)
+        {
+            for (int i = cursor.Count(); i > 0; i--)
+            {
+                var root = new RecordedRoot();
+                root.PackageName = cursor.Text();
+                root.Directory = cursor.Text();
+                roots.Add(root);
+            }
+        }
+
+        facts.DependencyRoots = roots.AsSpan();
+        if (!cursor.Complete())
+        {
+            return null;
+        }
+
+        return facts;
+    }
+
+    private static ProviderRequest? ReadRequest(IAllocator allocator, ReadOnlySpan<byte> payload)
+    {
+        var cursor = new IrBinaryCursor(allocator, payload);
+        if (!IrBinaryReader.ReadHeader(ref cursor))
+        {
+            return null;
+        }
+
+        int kind = cursor.Int();
+        int declaration = cursor.Int();
+        if (!cursor.Complete() || !IsKind(kind))
+        {
+            return null;
+        }
+
+        return new ProviderRequest { Kind = (RequestKind)kind, Declaration = declaration };
+    }
+
+    private static bool IsKind(int kind) =>
+        kind >= (int)RequestKind.Lower && kind <= (int)RequestKind.FunctionReferences;
+
+    private static ProviderResponse? ReadResponse(
+        IAllocator allocator,
+        ReadOnlySpan<byte> payload)
+    {
+        var cursor = new IrBinaryCursor(allocator, payload);
+        if (!IrBinaryReader.ReadHeader(ref cursor))
+        {
+            return null;
+        }
+
+        int kind = cursor.Int();
+        if (!IsKind(kind))
+        {
+            return null;
+        }
+
+        var response = new ProviderResponse();
+        response.Kind = (RequestKind)kind;
+        response.Additions = new Module(allocator, "");
+        IrBinaryReader.ReadTables(ref cursor, ref response.Additions);
+        ReadResult(ref cursor, ref response);
+        response.Diagnostics = ReadDiagnostics(ref cursor);
+        if (!cursor.Complete())
+        {
+            return null;
+        }
+
+        return response;
+    }
+
+    private static void ReadResult(ref IrBinaryCursor cursor, ref ProviderResponse response)
+    {
+        if (response.Kind == RequestKind.Lower)
+        {
+            if (cursor.Bool())
+            {
+                response.Body = IrBinaryReader.ReadBody(ref cursor);
+            }
+        }
+        else if (response.Kind == RequestKind.HasErrors)
+        {
+            response.HasErrors = cursor.Bool();
+        }
+        else if (response.Kind >= RequestKind.StructReferences)
+        {
+            var references = new List<Reference>(cursor.Allocator);
+            for (int i = cursor.Count(); i > 0; i--)
+            {
+                TypeId within = cursor.TypeId();
+                SourceSpan span = cursor.Span();
+                references.Add(new Reference(within, span, (ReferenceRole)cursor.Int()));
+            }
+
+            response.References = references.AsSpan();
+        }
+        else
+        {
+            var ids = new List<int>(cursor.Allocator);
+            for (int i = cursor.Count(); i > 0; i--)
+            {
+                ids.Add(cursor.Int());
+            }
+
+            response.Ids = ids.AsSpan();
+        }
+    }
+
+    private static ReadOnlySpan<ProviderDiagnostic> ReadDiagnostics(ref IrBinaryCursor cursor)
+    {
+        var diagnostics = new List<ProviderDiagnostic>(cursor.Allocator);
+        for (int i = cursor.Count(); i > 0; i--)
+        {
+            var diagnostic = new ProviderDiagnostic();
+            diagnostic.Code = cursor.Text();
+            diagnostic.Severity = cursor.Byte();
+            diagnostic.Location = Position(ref cursor);
+            diagnostic.Construct = cursor.Text();
+            var notes = new List<Note>(cursor.Allocator);
+            for (int note = cursor.Count(); note > 0; note--)
+            {
+                Location? at = null;
+                if (cursor.Bool())
+                {
+                    at = Position(ref cursor);
+                }
+
+                notes.Add(new Note(at, cursor.Text()));
+            }
+
+            diagnostic.Notes = notes.AsSpan();
+            diagnostic.Message = cursor.Text();
+            diagnostics.Add(diagnostic);
+        }
+
+        return diagnostics.AsSpan();
+    }
+
+    private static Location Position(ref IrBinaryCursor cursor)
+    {
+        string path = cursor.Text();
+        int line = cursor.Int();
+        return new Location(path, line, cursor.Int());
+    }
+}
+
+static class ProviderRecordTests
+{
+    [Test]
+    static Result ARecordIsWrittenAsItWasRead()
+    {
+        var arena = Heap.Arena(Testing.Allocator());
+        Defer(() => arena.Dispose());
+        ProviderRecord record = Sample(arena);
+        ReadOnlySpan<byte> written = ProviderRecordWriter.Write(arena, ref record);
+
+        ProviderRecord read = ProviderRecordReader.Read(arena, written).Value;
+
+        Assert.Equal(1, read.Exchanges.Count()).Try();
+        return Assert.True(Mem.Eql<byte>(written, ProviderRecordWriter.Write(arena, ref read)));
+    }
+
+    [Test]
+    static Result ATruncatedRecordIsNotReadOrEndsEarly()
+    {
+        var arena = Heap.Arena(Testing.Allocator());
+        Defer(() => arena.Dispose());
+        ProviderRecord record = Sample(arena);
+        ReadOnlySpan<byte> written = ProviderRecordWriter.Write(arena, ref record);
+
+        for (int length = 0; length < written.Length; length++)
+        {
+            if (ProviderRecordReader.Read(arena, written.Slice(0, length)) is { } cut)
+            {
+                Assert.Equal(0, cut.Exchanges.Count()).Try();
+            }
+        }
+
+        return default;
+    }
+
+    private static ProviderRecord Sample(IAllocator allocator)
+    {
+        var exchanges = new List<ProviderExchange>(allocator);
+        var response = new ProviderResponse();
+        response.Kind = RequestKind.Lower;
+        response.Additions = new Module(allocator, "");
+        response.Diagnostics = default;
+        exchanges.Add(new ProviderExchange
+        {
+            Request = new ProviderRequest { Kind = RequestKind.Lower, Declaration = 0 },
+            Response = response,
+        });
+        var facts = new RecordedFacts();
+        facts.Target = new Target { Triple = "x86_64-linux-gnu" };
+        facts.PackageRoot = "/sample";
+        return new ProviderRecord
+        {
+            Facts = facts,
+            Module = SampleModules.Arithmetic(allocator, ModuleStage.Lowered, ArithMode.Default),
+            Exchanges = exchanges,
+        };
+    }
+}

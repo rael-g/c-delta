@@ -1,0 +1,153 @@
+using CDelta.Diagnostics;
+using Std;
+using System.Collections.Generic;
+
+namespace CDelta.Ir;
+
+public static class ProviderRecordWriter
+{
+    public static ReadOnlySpan<byte> Write(IAllocator allocator, ref ProviderRecord record)
+    {
+        var output = new List<byte>(allocator);
+        Entry(ref output, Facts(allocator, record.Facts));
+        Entry(ref output, IrBinaryWriter.Write(allocator, ref record.Module));
+        for (int i = 0; i < record.Exchanges.Count(); i++)
+        {
+            ProviderExchange exchange = record.Exchanges[i];
+            Entry(ref output, Request(allocator, exchange.Request));
+            Entry(ref output, Response(allocator, ref exchange.Response));
+        }
+
+        return output.AsSpan();
+    }
+
+    private static void Entry(ref List<byte> output, ReadOnlySpan<byte> payload)
+    {
+        IrBinaryWriter.Int(ref output, payload.Length);
+        output.AddRange(payload);
+    }
+
+    private static ReadOnlySpan<byte> Facts(IAllocator allocator, RecordedFacts facts)
+    {
+        var output = new List<byte>(allocator);
+        IrBinaryWriter.Int(ref output, facts.Mode);
+        IrBinaryWriter.WriteTargetFields(ref output, facts.Target);
+        IrBinaryWriter.Bool(ref output, facts.LinkLibC);
+        IrBinaryWriter.Bool(ref output, facts.IsTest);
+        IrBinaryWriter.Int(ref output, facts.Options.Length);
+        foreach (RecordedOption option in facts.Options)
+        {
+            IrBinaryWriter.Text(ref output, option.Name);
+            IrBinaryWriter.Text(ref output, option.Value);
+            IrBinaryWriter.Bool(ref output, option.Type.HasValue);
+            if (option.Type is { } type)
+            {
+                IrBinaryWriter.Text(ref output, type);
+            }
+        }
+
+        IrBinaryWriter.Text(ref output, facts.PackageRoot);
+        IrBinaryWriter.Bool(ref output, facts.HasDependencyRoots);
+        if (facts.HasDependencyRoots)
+        {
+            IrBinaryWriter.Int(ref output, facts.DependencyRoots.Length);
+            foreach (RecordedRoot root in facts.DependencyRoots)
+            {
+                IrBinaryWriter.Text(ref output, root.PackageName);
+                IrBinaryWriter.Text(ref output, root.Directory);
+            }
+        }
+
+        return output.AsSpan();
+    }
+
+    private static ReadOnlySpan<byte> Request(IAllocator allocator, ProviderRequest request)
+    {
+        var output = new List<byte>(allocator);
+        IrBinaryWriter.Header(ref output);
+        IrBinaryWriter.Int(ref output, (int)request.Kind);
+        IrBinaryWriter.Int(ref output, request.Declaration);
+        return output.AsSpan();
+    }
+
+    private static ReadOnlySpan<byte> Response(IAllocator allocator, ref ProviderResponse response)
+    {
+        var output = new List<byte>(allocator);
+        IrBinaryWriter.Header(ref output);
+        IrBinaryWriter.Int(ref output, (int)response.Kind);
+        IrBinaryWriter.WriteTables(ref output, ref response.Additions);
+        Result(ref output, ref response);
+        Diagnostics(ref output, response.Diagnostics);
+        return output.AsSpan();
+    }
+
+    private static void Result(ref List<byte> output, ref ProviderResponse response)
+    {
+        if (response.Kind == RequestKind.Lower)
+        {
+            IrBinaryWriter.Bool(ref output, response.Body.HasValue);
+            if (response.Body is { } found)
+            {
+                Body body = found;
+                IrBinaryWriter.WriteBody(ref output, ref body);
+            }
+        }
+        else if (response.Kind == RequestKind.HasErrors)
+        {
+            IrBinaryWriter.Bool(ref output, response.HasErrors);
+        }
+        else if (response.Kind >= RequestKind.StructReferences)
+        {
+            IrBinaryWriter.Int(ref output, response.References.Length);
+            foreach (Reference reference in response.References)
+            {
+                IrBinaryWriter.Int(ref output, reference.Within.Index);
+                IrBinaryWriter.Span(ref output, reference.Span);
+                IrBinaryWriter.Int(ref output, (int)reference.Role);
+            }
+        }
+        else
+        {
+            IrBinaryWriter.Int(ref output, response.Ids.Length);
+            foreach (int id in response.Ids)
+            {
+                IrBinaryWriter.Int(ref output, id);
+            }
+        }
+    }
+
+    private static void Diagnostics(
+        ref List<byte> output,
+        ReadOnlySpan<ProviderDiagnostic> diagnostics)
+    {
+        IrBinaryWriter.Int(ref output, diagnostics.Length);
+        foreach (ProviderDiagnostic diagnostic in diagnostics)
+        {
+            IrBinaryWriter.Text(ref output, diagnostic.Code);
+            output.Add(diagnostic.Severity);
+            Position(ref output, diagnostic.Location);
+            IrBinaryWriter.Text(ref output, diagnostic.Construct);
+            IrBinaryWriter.Int(ref output, diagnostic.Notes.Length);
+            foreach (Note note in diagnostic.Notes)
+            {
+                Location? at = note.Location;
+                IrBinaryWriter.Bool(ref output, at.HasValue);
+                if (at is { } location)
+                {
+                    Position(ref output, location);
+                }
+
+                IrBinaryWriter.Text(ref output, note.Text);
+            }
+
+            IrBinaryWriter.Text(ref output, diagnostic.Message);
+        }
+    }
+
+    private static void Position(ref List<byte> output, Location location)
+    {
+        IrBinaryWriter.Text(ref output, location.Path);
+        IrBinaryWriter.Int(ref output, location.Line);
+        IrBinaryWriter.Int(ref output, location.Column);
+    }
+}
