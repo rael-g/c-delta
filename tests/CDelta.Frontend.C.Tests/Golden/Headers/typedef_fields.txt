@@ -31,11 +31,17 @@ struct t_d layout c size 48 align 8 origin cheader(0, "t_d") @0:0:0 {
   #[ann.cb1.text]
   alias_cb: fn(ptr<void> nullable many, ptr<c.char> nullable const many) -> void @24
   #[c.cb1.typedef(slice<u8> const bytes "t_cb")]
+  #[c.cb1.cb1.typedef(slice<u8> const bytes "t_text")]
   #[ann.cb0.name(value=slice<u8> const bytes "user")]
   #[ann.cb1.name(value=slice<u8> const bytes "inner")]
+  #[ann.cb1.cb0.name(value=slice<u8> const bytes "user")]
+  #[ann.cb1.cb1.name(value=slice<u8> const bytes "name")]
   #[ann.cb1.cb1.text]
   nest: fn(ptr<void> nullable many, fn(ptr<void> nullable many, ptr<c.char> nullable const many) -> void) -> void @32
+  #[c.cb0.cb1.typedef(slice<u8> const bytes "t_text")]
   #[ann.cb0.name(value=slice<u8> const bytes "found")]
+  #[ann.cb0.cb0.name(value=slice<u8> const bytes "user")]
+  #[ann.cb0.cb1.name(value=slice<u8> const bytes "name")]
   #[ann.cb0.cb1.text]
   deep: fn(fn(ptr<void> nullable many, ptr<c.char> nullable const many) -> void) -> void @40
 }
@@ -43,7 +49,10 @@ struct t_d layout c size 48 align 8 origin cheader(0, "t_d") @0:0:0 {
 struct t_e layout c size 16 align 8 origin cheader(0, "struct t_e") @0:0:0 {
   #[c.typedef(slice<u8> const bytes "t_outer")]
   #[c.cb0.typedef(slice<u8> const bytes "t_cb")]
+  #[c.cb0.cb1.typedef(slice<u8> const bytes "t_text")]
   #[ann.cb0.name(value=slice<u8> const bytes "inner")]
+  #[ann.cb0.cb0.name(value=slice<u8> const bytes "user")]
+  #[ann.cb0.cb1.name(value=slice<u8> const bytes "name")]
   #[ann.cb0.cb1.text]
   outer: fn(fn(ptr<void> nullable many, ptr<c.char> nullable const many) -> void) -> void @0
   #[c.cb1.typedef(slice<u8> const bytes "t_text")]
@@ -53,8 +62,8 @@ struct t_e layout c size 16 align 8 origin cheader(0, "struct t_e") @0:0:0 {
   pointed: fn(ptr<void> nullable many, ptr<c.char> nullable const many) -> void @8
 }
 
-fn inline_take(#[ann.cb1.text] cb: fn(ptr<void> nullable many, ptr<c.char> nullable const many) -> void, #[ann.cb0.text] p1: fn(ptr<c.char> nullable const many, ptr<ptr<c.char> nullable const many> nullable many) -> void, user: ptr<void> nullable many) -> void extern origin cheader(0, "inline_take") @0:0:0
+fn inline_take(#[c.cb1.typedef(slice<u8> const bytes "t_text")] #[ann.cb0.name(value=slice<u8> const bytes "user")] #[ann.cb1.name(value=slice<u8> const bytes "name")] #[ann.cb1.text] cb: fn(ptr<void> nullable many, ptr<c.char> nullable const many) -> void, #[c.cb0.typedef(slice<u8> const bytes "t_text")] #[ann.cb0.name(value=slice<u8> const bytes "name")] #[ann.cb1.name(value=slice<u8> const bytes "out")] #[ann.cb0.text] p1: fn(ptr<c.char> nullable const many, ptr<ptr<c.char> nullable const many> nullable many) -> void, user: ptr<void> nullable many) -> void extern origin cheader(0, "inline_take") @0:0:0
 
-fn take(#[c.typedef(slice<u8> const bytes "t_cb")] #[ann.cb1.text] cb: fn(ptr<void> nullable many, ptr<c.char> nullable const many) -> void, #[c.typedef(slice<u8> const bytes "t_out_cb")] #[ann.cb1.out] #[ann.cb2.inout] #[ann.cb1.text] #[ann.cb2.bool] out_cb: fn(ptr<void> nullable many, ptr<ptr<c.char> nullable const many> nullable many, ptr<c.int> nullable many) -> void, user: ptr<void> nullable many) -> void extern origin cheader(0, "take") @0:0:0
+fn take(#[c.typedef(slice<u8> const bytes "t_cb")] #[c.cb1.typedef(slice<u8> const bytes "t_text")] #[ann.cb0.name(value=slice<u8> const bytes "user")] #[ann.cb1.name(value=slice<u8> const bytes "name")] #[ann.cb1.text] cb: fn(ptr<void> nullable many, ptr<c.char> nullable const many) -> void, #[c.typedef(slice<u8> const bytes "t_out_cb")] #[ann.cb0.name(value=slice<u8> const bytes "user")] #[ann.cb1.name(value=slice<u8> const bytes "name")] #[ann.cb2.name(value=slice<u8> const bytes "ready")] #[ann.cb1.out] #[ann.cb2.inout] #[ann.cb1.text] #[ann.cb2.bool] out_cb: fn(ptr<void> nullable many, ptr<ptr<c.char> nullable const many> nullable many, ptr<c.int> nullable many) -> void, user: ptr<void> nullable many) -> void extern origin cheader(0, "take") @0:0:0
 
-fn unnamed_take(#[c.typedef(slice<u8> const bytes "t_cb")] #[ann.cb1.text] p0: fn(ptr<void> nullable many, ptr<c.char> nullable const many) -> void, #[c.typedef(slice<u8> const bytes "fn_t")] #[ann.cb1.text] decayed: fn(ptr<void> nullable many, ptr<c.char> nullable const many) -> void) -> void extern origin cheader(0, "unnamed_take") @0:0:0
+fn unnamed_take(#[c.typedef(slice<u8> const bytes "t_cb")] #[c.cb1.typedef(slice<u8> const bytes "t_text")] #[ann.cb0.name(value=slice<u8> const bytes "user")] #[ann.cb1.name(value=slice<u8> const bytes "name")] #[ann.cb1.text] p0: fn(ptr<void> nullable many, ptr<c.char> nullable const many) -> void, #[c.typedef(slice<u8> const bytes "fn_t")] #[c.cb1.typedef(slice<u8> const bytes "t_text")] #[ann.cb0.name(value=slice<u8> const bytes "user")] #[ann.cb1.name(value=slice<u8> const bytes "name")] #[ann.cb1.text] decayed: fn(ptr<void> nullable many, ptr<c.char> nullable const many) -> void) -> void extern origin cheader(0, "unnamed_take") @0:0:0

@@ -64,7 +64,11 @@ public sealed class CHeaderReaderTests
         var diagnostics = new DiagnosticBag();
         CImportResult result = CHeaderReader.Read("probe", [new ImportRequest(["field_typedefs.h"], [], [], [])], new ReadOptions(Target, [], [Path.Combine(GoldenFile.RepositoryRoot(), "tests", "CDelta.Frontend.C.Tests", "Headers")], [], []), diagnostics);
         Assert.False(diagnostics.HasError, string.Join("\n", diagnostics.Items.Select(i => i.Code + " " + string.Join(",", i.Notes.Select(n => n.Text)))));
-        GoldenFile.AssertMatches(Path.Combine(GoldenFile.AreaPath("CDelta.Frontend.C.Tests", "Headers"), "field_typedefs.txt"), IrPrinter.Print(result.Module));
+        string text = IrPrinter.Print(result.Module);
+        Assert.Contains("#[ann.cb0.name(value=slice<u8> const bytes \"message\")]", text, StringComparison.Ordinal);
+        Assert.Contains("#[ann.cb1.name(value=slice<u8> const bytes \"visit\")]", text, StringComparison.Ordinal);
+        Assert.Contains("#[ann.cb0.cb0.name(value=slice<u8> const bytes \"code\")]", text, StringComparison.Ordinal);
+        GoldenFile.AssertMatches(Path.Combine(GoldenFile.AreaPath("CDelta.Frontend.C.Tests", "Headers"), "field_typedefs.txt"), text);
     }
 
     [Fact]

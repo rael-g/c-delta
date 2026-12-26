@@ -18,4 +18,4 @@ struct assembly layout c size 24 align 8 origin cheader(0, "struct assembly") @0
   ping: fn(ptr<void> nullable many, ptr<c.char> nullable const many) -> c.int @16
 }
 
-fn run_assembly(target: ptr<struct assembly> nullable many, #[ann.cb1.text] notify: fn(ptr<void> nullable many, ptr<c.char> nullable const many) -> void, context: ptr<void> nullable many) -> c.int extern origin cheader(0, "run_assembly") @0:0:0
+fn run_assembly(target: ptr<struct assembly> nullable many, #[ann.cb0.name(value=slice<u8> const bytes "context")] #[ann.cb1.name(value=slice<u8> const bytes "text")] #[ann.cb1.text] notify: fn(ptr<void> nullable many, ptr<c.char> nullable const many) -> void, context: ptr<void> nullable many) -> c.int extern origin cheader(0, "run_assembly") @0:0:0

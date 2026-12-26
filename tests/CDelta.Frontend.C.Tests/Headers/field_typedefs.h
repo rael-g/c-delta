@@ -11,3 +11,9 @@ union either {
     void (*call)(visit_fn chosen);
     int none;
 };
+
+void walk_all(void (*log)(const char* message, void* data), void (*quiet)(int, void*), each_fn each, void* data);
+
+struct nested {
+    void (*tick)(void (*report)(int code, visit_fn again), void* data);
+};
