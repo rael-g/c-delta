@@ -1,0 +1,55 @@
+using CDelta;
+
+[Union]
+interface IShape
+{
+}
+
+struct Circle : IShape
+{
+}
+
+struct Rect : IShape
+{
+}
+
+struct Other
+{
+}
+
+struct Holder
+{
+    public IShape Shape;
+}
+
+static class Program
+{
+    private static int _reads;
+
+    static IShape Read(IShape shape)
+    {
+        _reads++;
+        return shape;
+    }
+
+    static int Main()
+    {
+        IShape circle = new Circle();
+        IShape rect = new Rect();
+        Holder zero = default;
+        if (!(circle is Circle) || circle is Rect) return 1;
+        if (rect is Circle || !(rect is Rect)) return 2;
+        if (zero.Shape is Circle || zero.Shape is Rect) return 3;
+        bool other = Read(circle) is Other;
+        if (other || _reads != 1) return 4;
+        if (!(Read(rect) is Rect) || _reads != 2) return 5;
+        if (Comptime(() => Count()) != 1) return 6;
+        return 0;
+    }
+
+    static int Count()
+    {
+        IShape circle = new Circle();
+        return (circle is Circle ? 1 : 0) + (circle is Rect ? 2 : 0);
+    }
+}

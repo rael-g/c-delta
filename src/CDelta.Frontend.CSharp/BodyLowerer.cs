@@ -1030,6 +1030,8 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
                 return LowerDeconstruction(deconstruction);
             case IIsTypeOperation { ValueOperand.Type: ITypeParameterSymbol typeParameter } isType:
                 return TestTypeParameter(isType.TypeOperand, typeParameter, PlaceOf(isType.ValueOperand), null, location, SpanOf(operation));
+            case IIsTypeOperation { ValueOperand.Type: INamedTypeSymbol union, TypeOperand.TypeKind: Microsoft.CodeAnalysis.TypeKind.Struct } isType when TypeMapper.IsUnion(union):
+                return TestUnionType(union, isType.TypeOperand, PlaceOf(isType.ValueOperand), location, SpanOf(operation));
             case IIsPatternOperation isPattern:
                 return TestPattern(isPattern.Pattern, PlaceOf(isPattern.Value), SpanOf(operation));
             case IObjectCreationOperation creation:
@@ -3932,24 +3934,35 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
             throw new UnsupportedConstructException(matched.ToDisplayString() + " is not a member of " + pattern.InputType.ToDisplayString(), location);
         }
 
-        TypeId boolean = _builder.Primitive(TypeKind.Bool);
-        TypeId tagType = _builder.Primitive(TypeKind.U32);
-        OperandId tag = Emit(tagType, _f.Tag(place), span);
-        LocalId result = NewTemp(boolean);
-        _f.Assign(_f.LocalPlace(result), _f.Binop(BinOp.Eq, ArithMode.Default, tag, _f.Const(_builder.IntConstant(tagType, UnionDecl.TagOf(member)))), span);
+        OperandId result = TestMember(member, place, span);
         if (pattern is IDeclarationPatternOperation { DeclaredSymbol: ILocalSymbol declared })
         {
             LocalId bound = LocalOf(declared, span);
             _f.Assign(_f.LocalPlace(bound), _f.Use(Zero(_body.Locals[bound.Index].Type, span)), span);
             BlockId bind = _f.NewBlock();
             BlockId join = _f.NewBlock();
-            _f.Branch(_f.Copy(_f.LocalPlace(result)), bind, join, span);
+            _f.Branch(result, bind, join, span);
             _f.SetBlock(bind);
             _f.Assign(_f.LocalPlace(bound), _f.Use(_f.Copy(_f.Project(place, ProjectionKind.Payload, member))), span);
             _f.Goto(join, span);
             _f.SetBlock(join);
         }
 
+        return result;
+    }
+
+    private OperandId TestUnionType(INamedTypeSymbol union, ITypeSymbol tested, PlaceId place, Location location, SourceSpan span)
+    {
+        int member = frontend.Types.UnionMemberIndex(union, tested, location);
+        return member < 0 ? _f.Const(_builder.BoolConstant(_builder.Primitive(TypeKind.Bool), false)) : TestMember(member, place, span);
+    }
+
+    private OperandId TestMember(int member, PlaceId place, SourceSpan span)
+    {
+        TypeId tagType = _builder.Primitive(TypeKind.U32);
+        OperandId tag = Emit(tagType, _f.Tag(place), span);
+        LocalId result = NewTemp(_builder.Primitive(TypeKind.Bool));
+        _f.Assign(_f.LocalPlace(result), _f.Binop(BinOp.Eq, ArithMode.Default, tag, _f.Const(_builder.IntConstant(tagType, UnionDecl.TagOf(member)))), span);
         return _f.Copy(_f.LocalPlace(result));
     }
 
