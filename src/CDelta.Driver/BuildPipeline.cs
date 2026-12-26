@@ -752,7 +752,9 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
                 listed.Add(Path.GetRelativePath(intermediate, extra).Replace('\\', '/'));
             }
 
-            File.WriteAllText(lists, LibraryPackage.CMakeLists(packageName, plan!.Version, listed, usesCpp, libraries, carried));
+            List<string> includes = [.. owners.SelectMany(o => o.IncludeDirectories).Distinct(StringComparer.Ordinal).Select(directory => Path.GetRelativePath(intermediate, directory).Replace('\\', '/'))];
+            List<string> defines = [.. owners.SelectMany(o => o.Defines).Distinct(StringComparer.Ordinal)];
+            File.WriteAllText(lists, LibraryPackage.CMakeLists(packageName, plan!.Version, listed, usesCpp, libraries, carried, includes, defines));
             sources.Add(lists);
         }
 
