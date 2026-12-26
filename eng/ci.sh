@@ -54,7 +54,7 @@ dumps="$logs/stage-dumps" stages="$logs/cdelta-stages"
 phase conformance env CDELTA_STAGE_DUMPS="$dumps" dotnet test tests/CDelta.Conformance.Tests \
     --no-build --filter "FullyQualifiedName!~ToolchainDifferentialTests" || status=1
 phase "stages tool" dotnet artifacts/bin/CDelta.Cli/debug/cdc.dll build \
-    src/native/CDelta.Stages/CDelta.Stages.csproj -o "$stages" || status=1
+    src/native/CDelta.Stages/CDelta.Stages.csproj --mode ReleaseSafe -o "$stages" || status=1
 phase ir-compare eng/ir-compare.sh "$dumps" "$stages" || status=1
 phase backend-compare eng/backend-compare.sh "$dumps" "$stages" || status=1
 phase core-compare eng/core-compare.sh "$dumps" "$stages" || status=1
