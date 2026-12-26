@@ -33,6 +33,7 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
     protected readonly List<(string Key, string Text, string Surface)> _apiMembers = [];
     protected readonly List<ProjectionTypeBlock> _blocks = [];
     protected readonly HashSet<string> _helpers = [];
+    private Dictionary<(string Key, int Index), string>? _unalikeCallbackNames;
     protected readonly HashSet<string> _emitted = [];
     protected readonly StringBuilder _helperText = new();
     protected readonly HashSet<string> _flagsEnums = [];
@@ -1074,8 +1075,54 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
     protected string OptionalValue(ParamShape item, string name) =>
         name + " == null ? null : (" + Mapped(PointeeOf(item.Type)) + "?)*" + ToMapped(item.Type, name);
 
-    protected string CallbackName(FunctionShape shape, ParamShape item) =>
-        item.Typedef.Length > 0 ? Analysis.TypeName(item.Typedef) : CallbackOwner(shape) + Capitalize(Analysis.ParameterName(shape.Key, item.Name, item.Index));
+    protected string CallbackName(FunctionShape shape, ParamShape item)
+    {
+        if (!SharesTypedefName(item))
+        {
+            return UntypedCallbackName(shape, item);
+        }
+
+        _unalikeCallbackNames ??= NameUnalikeCallbacks();
+        return _unalikeCallbackNames.GetValueOrDefault((shape.Key, item.Index)) ?? Analysis.TypeName(item.Typedef);
+    }
+
+    private static bool SharesTypedefName(ParamShape item) => item.Typedef.Length > 0 && !item.Annotated;
+
+    private string UntypedCallbackName(FunctionShape shape, ParamShape item) =>
+        CallbackOwner(shape) + Capitalize(Analysis.ParameterName(shape.Key, item.Name, item.Index));
+
+    private Dictionary<(string Key, int Index), string> NameUnalikeCallbacks()
+    {
+        IEnumerable<FunctionShape> shapes = Analysis.Functions.Where(shape => shape.IsProjected && !shape.Release)
+            .Concat(Analysis.Tables.Concat(Analysis.ContextTables).SelectMany(table => table.Slots).Select(slot => slot.Shape))
+            .Concat(Analysis.StructMethods.SelectMany(set => set.Methods).Select(slot => slot.Shape));
+        var names = new Dictionary<(string Key, int Index), string>();
+        IEnumerable<IGrouping<(string Name, bool Interface), (FunctionShape Shape, ParamShape Item)>> sharing = shapes
+            .SelectMany(shape => shape.Params.Where(item => item.Role == ParamRole.Callback && SharesTypedefName(item)).Select(item => (Shape: shape, Item: item)))
+            .GroupBy(callback => (Name: Analysis.TypeName(callback.Item.Typedef), Interface: DeclaresInterface(callback.Item)));
+        foreach (IGrouping<(string Name, bool Interface), (FunctionShape Shape, ParamShape Item)> group in sharing)
+        {
+            if (group.Select(callback => CallbackProjection(callback.Item)).Distinct(StringComparer.Ordinal).Count() == 1)
+            {
+                continue;
+            }
+
+            foreach ((FunctionShape shape, ParamShape item) in group)
+            {
+                names[(shape.Key, item.Index)] = UntypedCallbackName(shape, item);
+            }
+        }
+
+        return names;
+    }
+
+    protected virtual bool DeclaresInterface(ParamShape item) => item.Held;
+
+    protected virtual string CallbackProjection(ParamShape item)
+    {
+        CallbackSignature signature = SignatureOf(item);
+        return string.Join("\n", [signature.ReturnType, .. signature.Visible, .. signature.TrampolineParameters, .. CallbackLines(item, signature, CallbackLocal)]);
+    }
 
     protected virtual string TableArgument(TableShape table, string local) => table.BridgeName + (table.Form == TableForm.Context ? ".RawTable(" : ".RawSelf(") + local + ")";
 
@@ -1118,37 +1165,38 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
                 continue;
             }
 
-            string name = argument;
+            string declared = DeclaredName(role, i);
+            string name = declared;
             if (role.Role == CallbackParamRole.TextSpan)
             {
                 string spanType = (role.ConstPointee ? "ReadOnlySpan<" : "Span<") + "CString>";
-                signature.Visible.Add(spanType + " " + argument);
+                signature.Visible.Add(spanType + " " + declared);
                 signature.Invoked.Add("new " + spanType + "((CString*)" + argument + ", " + argument + " == null ? 0 : " + CallbackLength(sig, role) + ")");
             }
             else if (role.Role == CallbackParamRole.Text)
             {
-                signature.Visible.Add("string" + (role.Optional ? "?" : string.Empty) + " " + argument);
+                signature.Visible.Add("string" + (role.Optional ? "?" : string.Empty) + " " + declared);
                 signature.Invoked.Add(ApiName + "." + TextHelper(role.Optional) + "((byte*)" + argument + ")");
             }
             else if (role.Role == CallbackParamRole.StructRef)
             {
                 string modifier = role.ConstPointee ? "in " : "ref ";
-                name = modifier + argument;
-                signature.Visible.Add(modifier + Mapped(PointeeOf(type)) + " " + argument);
+                name = modifier + declared;
+                signature.Visible.Add(modifier + Mapped(PointeeOf(type)) + " " + declared);
                 signature.Invoked.Add(IsProjectedStruct(PointeeOf(type)) ? modifier + "Unsafe.AsRef<" + Mapped(PointeeOf(type)) + ">(" + argument + ")" : modifier + "*" + ToMapped(type, argument));
             }
             else if (role.Role == CallbackParamRole.Sequence)
             {
                 string spanType = CallbackSpanType(type, role);
-                signature.Visible.Add(spanType + " " + argument);
+                signature.Visible.Add(spanType + " " + declared);
                 signature.Invoked.Add(CallbackSpan(sig, type, role, argument));
             }
             else if (role.Role == CallbackParamRole.Out)
             {
                 string outType = CallbackOutType(type, role);
                 string local = OutPrefix + i.ToString(CultureInfo.InvariantCulture);
-                name = "out " + argument;
-                signature.Visible.Add("out " + outType + " " + argument);
+                name = "out " + declared;
+                signature.Visible.Add("out " + outType + " " + declared);
                 signature.Before.Add(outType + " " + local + " = default;");
                 signature.Invoked.Add("out " + local);
                 signature.After.AddRange(CallbackStore(type, role, argument, local));
@@ -1157,30 +1205,30 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
             else if (role.Role == CallbackParamRole.Handle)
             {
                 string handle = OwnerName(role.Owner) + (role.Optional ? "?" : string.Empty);
-                signature.Visible.Add(handle + " " + argument);
+                signature.Visible.Add(handle + " " + declared);
                 signature.Invoked.Add(CallbackHandle(role, argument));
             }
             else if (role.Role == CallbackParamRole.Table)
             {
                 TableShape held = Analysis.Tables[role.Table];
-                signature.Visible.Add(held.InterfaceName + " " + argument);
+                signature.Visible.Add(held.InterfaceName + " " + declared);
                 signature.Invoked.Add(held.BridgeName + ".FromRaw(" + argument + ")");
             }
             else if (role.Role == CallbackParamRole.Typed)
             {
                 string modifier = role.ConstPointee ? "in " : "ref ";
-                name = modifier + argument;
-                signature.Visible.Add(modifier + "byte " + argument);
+                name = modifier + declared;
+                signature.Visible.Add(modifier + "byte " + declared);
                 signature.Invoked.Add(modifier + "Unsafe.AsRef<byte>((void*)" + argument + ")");
             }
             else if (role.Role == CallbackParamRole.TypedTable)
             {
-                signature.Visible.Add(TypeParameter + " " + argument);
+                signature.Visible.Add(TypeParameter + " " + declared);
                 signature.Invoked.Add(TypedTableValue("(void*)" + argument));
             }
             else
             {
-                signature.Visible.Add((IsMappedValue(type) ? Mapped(type) : Projected(type)) + " " + argument);
+                signature.Visible.Add((IsMappedValue(type) ? Mapped(type) : Projected(type)) + " " + declared);
                 signature.Invoked.Add(IsMappedValue(type) ? ToMapped(type, argument) : IsProjectedEnum(_module.Types[type.Index]) ? "(" + Projected(type) + ")" + argument : argument);
             }
 
@@ -1189,6 +1237,8 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
 
         return signature;
     }
+
+    protected string DeclaredName(CallbackParamShape parameter, int position) => Identifier(Analysis.CallbackParameterName(parameter, position));
 
     protected string CallbackSpanType(TypeId type, CallbackParamShape role) =>
         (role.ConstPointee ? "ReadOnlySpan<" : "Span<") + (role.Table >= 0 ? Analysis.Tables[role.Table].InterfaceName : ElementOf(type)) + ">";

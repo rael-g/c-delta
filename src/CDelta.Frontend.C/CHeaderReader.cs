@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using ClangSharp.Interop;
 using CDelta.Diagnostics;
@@ -285,6 +286,10 @@ public static unsafe class CHeaderReader
 
     public const string TypedefAttributeName = "c.typedef";
     public const string ReturnArgument = "return";
+    private const string CallbackTypedefPrefix = "c.";
+    private const string CallbackTypedefSuffix = ".typedef";
+    private const string CallbackNameSuffix = ".name";
+    private const string CallbackNameArgument = "value";
 
     public static (string Name, TypeId Type, IReadOnlyList<(string? Name, ConstId Value)> Arguments) TypedefAttribute(ModuleBuilder builder, string? argument, string typedef) =>
         (TypedefAttributeName, TypeId.None, [(argument, builder.TextConstant(typedef))]);
@@ -299,14 +304,59 @@ public static unsafe class CHeaderReader
         }
     }
 
-    internal static void RecordCallbackNames(CXCursor declarator, SiteKind kind, string owner, string member, PendingAnnotations pending, bool named = true)
+    internal static IEnumerable<(string Name, TypeId Type, IReadOnlyList<(string? Name, ConstId Value)> Arguments)> CallbackParameterAttributes(ModuleBuilder builder, CXCursor declarator)
+    {
+        var typedefs = new List<(string, TypeId, IReadOnlyList<(string?, ConstId)>)>();
+        var names = new List<(string, TypeId, IReadOnlyList<(string?, ConstId)>)>();
+        AddCallbackParameterAttributes(builder, declarator, string.Empty, typedefs, names);
+        return typedefs.Concat(names);
+    }
+
+    private static void AddCallbackParameterAttributes(
+        ModuleBuilder builder,
+        CXCursor declarator,
+        string outer,
+        List<(string, TypeId, IReadOnlyList<(string?, ConstId)>)> typedefs,
+        List<(string, TypeId, IReadOnlyList<(string?, ConstId)>)> names)
+    {
+        List<CXCursor> parameters = DeclaratorParameters(declarator);
+        for (int i = 0; i < parameters.Count; i++)
+        {
+            string key = outer + Annotator.CallbackMark + i.ToString(CultureInfo.InvariantCulture);
+            if (TypedefOf(parameters[i].Type) is { } typedef)
+            {
+                typedefs.Add((CallbackTypedefPrefix + key + CallbackTypedefSuffix, TypeId.None, [(null, builder.TextConstant(typedef))]));
+            }
+
+            string name = parameters[i].Spelling.ToString();
+            if (name.Length > 0)
+            {
+                names.Add((AnnotationVocabulary.Namespace + key + CallbackNameSuffix, TypeId.None, [(CallbackNameArgument, builder.TextConstant(name))]));
+            }
+
+            if (IsFunctionPointer(parameters[i].Type))
+            {
+                AddCallbackParameterAttributes(builder, parameters[i], key + Annotator.CallbackSeparator, typedefs, names);
+            }
+        }
+    }
+
+    private static bool IsFunctionPointer(CXType type)
+    {
+        CXType canonical = type.CanonicalType;
+        return canonical.kind == CXTypeKind.CXType_Pointer && canonical.PointeeType.kind == CXTypeKind.CXType_FunctionProto;
+    }
+
+    private static List<CXCursor> DeclaratorParameters(CXCursor declarator)
     {
         List<CXCursor> parameters = ParametersOf(declarator);
-        if (parameters.Count == 0 && FunctionPointerTypedefOf(declarator.Type) is { } typedefDeclaration)
-        {
-            parameters = ParametersOf(typedefDeclaration);
-            named = false;
-        }
+        CXCursor? typedef = parameters.Count == 0 ? FunctionPointerTypedefOf(declarator.Type) : null;
+        return typedef is { } declaration ? ParametersOf(declaration) : parameters;
+    }
+
+    internal static void RecordCallbackNames(CXCursor declarator, SiteKind kind, string owner, string member, PendingAnnotations pending)
+    {
+        List<CXCursor> parameters = DeclaratorParameters(declarator);
 
         var names = new List<string>();
         foreach (CXCursor parameter in parameters)
@@ -321,12 +371,12 @@ public static unsafe class CHeaderReader
                 pending.PointeeTypedefs.Add(new PointeeTypedef(kind, owner, member, names.Count, pointee));
             }
 
-            RecordCallbackNames(parameter, kind, owner, member + Annotator.CallbackSeparator + names.Count, pending, named);
+            RecordCallbackNames(parameter, kind, owner, member + Annotator.CallbackSeparator + names.Count, pending);
             string name = parameter.Spelling.ToString();
             names.Add(name.Length > 0 ? name : "p" + names.Count);
         }
 
-        if (named && names.Count > 0)
+        if (names.Count > 0)
         {
             pending.CallbackNames[(owner, member)] = names;
         }
@@ -461,14 +511,26 @@ public static unsafe class CHeaderReader
             {
                 CXCursor parameter = cursor.GetArgument(i);
                 string parameterName = parameter.Spelling.ToString();
-                IdRange parameterAttributes = TypedefOf(parameter.Type) is { } used ? builder.AddAttributes([TypedefAttribute(builder, null, used)]) : default;
+                TypeId parameterType = translator.TranslateByValue(parameter.Type);
+                var declared = new List<(string Name, TypeId Type, IReadOnlyList<(string? Name, ConstId Value)> Arguments)>();
+                if (TypedefOf(parameter.Type) is { } used)
+                {
+                    declared.Add(TypedefAttribute(builder, null, used));
+                }
+
+                if (builder.Module.Types[parameterType.Index].Kind == IrTypeKind.Fn)
+                {
+                    declared.AddRange(CallbackParameterAttributes(builder, parameter));
+                }
+
+                IdRange parameterAttributes = declared.Count > 0 ? builder.AddAttributes(declared) : default;
                 if (PointeeTypedefOf(parameter.Type) is { } pointee)
                 {
                     pending.PointeeTypedefs.Add(new PointeeTypedef(SiteKind.Function, name, null, (int)i, pointee));
                 }
 
                 RecordCallbackNames(parameter, SiteKind.Function, name, parameterName.Length > 0 ? parameterName : "p" + i, pending);
-                parameters.Add(new ParamDecl(module.Intern(parameterName.Length > 0 ? parameterName : "p" + i), translator.TranslateByValue(parameter.Type), ParamMode.Value, parameter.Type.IsRestrictQualified, false, parameterAttributes));
+                parameters.Add(new ParamDecl(module.Intern(parameterName.Length > 0 ? parameterName : "p" + i), parameterType, ParamMode.Value, parameter.Type.IsRestrictQualified, false, parameterAttributes));
             }
         }
         catch (UnsupportedTypeException exception)

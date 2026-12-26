@@ -8,11 +8,11 @@ namespace Streams
 {
     public static unsafe class Api
     {
-        public static Result<Void, StatusError> Seek(this ref Stream self, CLong arg1, int arg2)
+        public static Result<Void, StatusError> Seek(this ref Stream self, CLong offset, int whence)
         {
             Imports.C.stream* cdStruct = (Imports.C.stream*)Unsafe.AsPointer(ref self);
 
-            Imports.C.stream_status raw = cdStruct->seek((Imports.C.stream*)cdStruct, arg1, arg2);
+            Imports.C.stream_status raw = cdStruct->seek((Imports.C.stream*)cdStruct, offset, whence);
             long status = (long)raw;
             if (status == 0L)
             {
@@ -81,5 +81,5 @@ namespace Streams
         public delegate*<int, int> Plain;
     }
 
-    public unsafe delegate void Visit(in Stream arg0, ref Stream arg1);
+    public unsafe delegate void Visit(in Stream item, ref Stream sink);
 }

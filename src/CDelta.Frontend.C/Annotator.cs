@@ -48,7 +48,7 @@ internal sealed class Annotator(ModuleBuilder builder, DiagnosticBag diagnostics
     private sealed record Applied(string Name, List<(string? Name, ConstId Value)> Arguments, bool Manifest, bool Derived, Location Where = default);
 
     internal const char CallbackSeparator = '.';
-    private const string CallbackMark = "cb";
+    internal const string CallbackMark = "cb";
     private const string NullWord = "null";
     private const string TableAnnotation = AnnotationVocabulary.Namespace + "table";
     private const string SlotAnnotation = AnnotationVocabulary.Namespace + "slot";
@@ -65,6 +65,8 @@ internal sealed class Annotator(ModuleBuilder builder, DiagnosticBag diagnostics
     private const string LastArgument = "last";
     private const string ScopeArgument = "scope";
     private const string ScopeOnce = "once";
+    private const string CAttributePrefix = "c.";
+    private const string AnnotatedMark = "annotated";
 
     private readonly Dictionary<Place, List<Applied>> _applied = [];
     private readonly List<AnnotationSite> _sites = [];
@@ -132,12 +134,18 @@ internal sealed class Annotator(ModuleBuilder builder, DiagnosticBag diagnostics
         foreach ((Place place, List<Applied> list) in _applied)
         {
             var added = new List<(string Name, TypeId Type, IReadOnlyList<(string? Name, ConstId Value)> Arguments)>();
+            var marks = new List<string>();
             foreach (Applied item in list)
             {
                 added.Add((item.Name, TypeId.None, item.Arguments));
                 RecordSite(place, item);
+                if (!item.Derived)
+                {
+                    marks.AddRange(AnnotatedCallbacks(place, item.Name).Where(mark => !marks.Contains(mark)).ToList());
+                }
             }
 
+            added.AddRange(marks.Select(mark => (mark, TypeId.None, (IReadOnlyList<(string? Name, ConstId Value)>)[])));
             Write(place, added);
         }
     }
@@ -379,15 +387,7 @@ internal sealed class Annotator(ModuleBuilder builder, DiagnosticBag diagnostics
                 _applied[fieldPlace] = list;
             }
 
-            list.RemoveAll(item => item.Name == SlotAnnotation || item.Name.EndsWith(ParameterNameSuffix, StringComparison.Ordinal) && item.Name.StartsWith(AnnotationVocabulary.Namespace + CallbackMark, StringComparison.Ordinal));
-            for (int p = 0; p < count && names is not null && p < names.Count; p++)
-            {
-                if (names[p] != "p" + p.ToString(CultureInfo.InvariantCulture))
-                {
-                    list.Add(new Applied(AnnotationVocabulary.Namespace + CallbackMark + p.ToString(CultureInfo.InvariantCulture) + ParameterNameSuffix, [("value", builder.TextConstant(names[p]))], pending.Manifest, pending.Derived));
-                }
-            }
-
+            list.RemoveAll(item => item.Name == SlotAnnotation);
             list.Add(new Applied(SlotAnnotation, [(given[0].Name, builder.IntConstant(builder.Primitive(Ir.TypeKind.I64), index))], pending.Manifest, pending.Derived));
         }
 
@@ -869,6 +869,44 @@ internal sealed class Annotator(ModuleBuilder builder, DiagnosticBag diagnostics
             string index = item.Name[(AnnotationVocabulary.Namespace.Length + CallbackMark.Length)..item.Name.IndexOf('.', AnnotationVocabulary.Namespace.Length)];
             StructDecl declaration = module.Structs[place.Index];
             _sites.Add(new AnnotationSite(module.Text(declaration.Key), module.Text(module.Fields[declaration.Fields.Start + place.Member].Name), int.Parse(index, CultureInfo.InvariantCulture), item.Name, item.Where));
+        }
+    }
+
+    private IEnumerable<string> AnnotatedCallbacks(Place place, string annotation)
+    {
+        Module module = Module;
+        TypeId type = place.Kind switch
+        {
+            PlaceKind.Parameter => module.Params[module.Functions[place.Index].Params.Start + place.Member].Type,
+            PlaceKind.Field => module.Fields[module.Structs[place.Index].Fields.Start + place.Member].Type,
+            _ => TypeId.None,
+        };
+        if (type == TypeId.None || module.Types[type.Index].Kind != Ir.TypeKind.Fn)
+        {
+            yield break;
+        }
+
+        if (place.Kind == PlaceKind.Parameter)
+        {
+            yield return CAttributePrefix + AnnotatedMark;
+        }
+
+        string path = CAttributePrefix;
+        foreach (string step in annotation[AnnotationVocabulary.Namespace.Length..].Split(CallbackSeparator))
+        {
+            if (!step.StartsWith(CallbackMark, StringComparison.Ordinal) || !int.TryParse(step[CallbackMark.Length..], NumberStyles.None, CultureInfo.InvariantCulture, out int position))
+            {
+                yield break;
+            }
+
+            type = SigParam.Decode(module.TypeLists[module.Sigs[module.Types[type.Index].A].Params.Index][position]).Type;
+            if (module.Types[type.Index].Kind != Ir.TypeKind.Fn)
+            {
+                yield break;
+            }
+
+            path += step + CallbackSeparator;
+            yield return path + AnnotatedMark;
         }
     }
 

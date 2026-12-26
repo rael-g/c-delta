@@ -779,7 +779,7 @@ static unsafe class Program
     [MethodImpl(MethodImplOptions.NoInlining)]
     static WeakReference SubmitPooled(IPool pool, int job, List<JobState> states)
     {
-        PoolSubmitDone done = state => states.Add(state);
+        Done done = state => states.Add(state);
         pool.Submit(job, done);
         return new WeakReference(done);
     }
@@ -803,7 +803,7 @@ static unsafe class Program
     [MethodImpl(MethodImplOptions.NoInlining)]
     static WeakReference RefusedPooled(IPool pool, List<JobState> states)
     {
-        PoolSubmitDone done = state => states.Add(state);
+        Done done = state => states.Add(state);
         try
         {
             pool.Submit(-1, done);
@@ -846,8 +846,8 @@ static unsafe class Program
     [MethodImpl(MethodImplOptions.NoInlining)]
     static (WeakReference Body, WeakReference Done) ForEachPooled(IPool pool, int count, Counts counts, ManualResetEventSlim gate)
     {
-        PoolForEachBody body = new(Counting(counts, gate));
-        PoolForEachDone done = state => Interlocked.Increment(ref counts.Finished);
+        Body body = new(Counting(counts, gate));
+        Done done = state => Interlocked.Increment(ref counts.Finished);
         pool.ForEach(count, body, done);
         return (new WeakReference(body), new WeakReference(done));
     }

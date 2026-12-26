@@ -10,4 +10,5 @@ public struct CallbackParamShape
     public int Owner;
     public bool Pointer;
     public bool Owned;
+    public string? Name;
 }

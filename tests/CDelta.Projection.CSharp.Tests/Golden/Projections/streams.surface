@@ -1,5 +1,5 @@
 class Api
-  Seek(this ref Stream self, CLong arg1, int arg2) -> Result<Void, StatusError>
+  Seek(this ref Stream self, CLong offset, int whence) -> Result<Void, StatusError>
   Tell(this ref Stream self) -> int
   Each(Visit visit) -> void
   Position(in Stream source) -> int
@@ -17,5 +17,5 @@ struct Stream
   SeekSlot -> delegate*<Imports.C.stream*, CLong, int, Imports.C.stream_status>
   TellSlot -> delegate*<Imports.C.stream*, int>
 delegate Visit
-  Invoke(in Stream arg0, ref Stream arg1) -> void
+  Invoke(in Stream item, ref Stream sink) -> void
 skip stream.raw: raw pointer

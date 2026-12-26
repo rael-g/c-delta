@@ -63,9 +63,9 @@ namespace KernelEngine
         public const uint WintMin = 0;
         public const int False = 0;
 
-        internal static void AssemblyResolveReportTrampoline(void* context, Imports.C.ke_assembly_failure arg1, byte* arg2, byte* arg3, byte* arg4)
+        internal static void AssemblyReportFnTrampoline(void* context, Imports.C.ke_assembly_failure arg1, byte* arg2, byte* arg3, byte* arg4)
         {
-            AssemblyResolveReport callback = Unsafe.AsRef<AssemblyResolveReport>(context);
+            AssemblyReportFn callback = Unsafe.AsRef<AssemblyReportFn>(context);
             callback((AssemblyFailure)arg1, Api.ToOptionalText((byte*)arg2), Api.ToOptionalText((byte*)arg3), Api.ToText((byte*)arg4));
         }
 
@@ -147,10 +147,10 @@ namespace KernelEngine
             return (Imports.C.ke_assembly*)RawSelf(value);
         }
 
-        public static Result<Void, ResultError> RouteLog(IAssembly cdSelf, IAssemblyRouteLogLog log)
+        public static Result<Void, ResultError> RouteLog(IAssembly cdSelf, ILogCallback log)
         {
             Imports.C.ke_assembly* cdTable = RawTable(cdSelf);
-            Imports.C.ke_result raw = cdTable->route_log((Imports.C.ke_assembly*)cdTable, AssemblyRouteLogLogBridge.RawTable(log)->invoke, AssemblyRouteLogLogBridge.RawSelf(log));
+            Imports.C.ke_result raw = cdTable->route_log((Imports.C.ke_assembly*)cdTable, LogCallbackBridge.RawTable(log)->invoke, LogCallbackBridge.RawSelf(log));
             long status = (long)raw;
             if (status == 0L)
             {
@@ -212,10 +212,10 @@ namespace KernelEngine
             return Api.ToResultError(status);
         }
 
-        public static Result<Void, ResultError> Resolve(IAssembly cdSelf, AssemblyResolveReport report)
+        public static Result<Void, ResultError> Resolve(IAssembly cdSelf, AssemblyReportFn report)
         {
             Imports.C.ke_assembly* cdTable = RawTable(cdSelf);
-            Imports.C.ke_result raw = cdTable->resolve((Imports.C.ke_assembly*)cdTable, &Api.AssemblyResolveReportTrampoline, Unsafe.AsPointer(ref report));
+            Imports.C.ke_result raw = cdTable->resolve((Imports.C.ke_assembly*)cdTable, &Api.AssemblyReportFnTrampoline, Unsafe.AsPointer(ref report));
             long status = (long)raw;
             if (status == 0L)
             {
@@ -250,69 +250,7 @@ namespace KernelEngine
         SharedSection = 9,
     }
 
-    public unsafe delegate void AssemblyResolveReport(AssemblyFailure arg1, string? arg2, string? arg3, string arg4);
-
-    public static unsafe class AssemblyRouteLogLogBridge
-    {
-        public static IAssemblyRouteLogLog FromRaw(AssemblyRouteLogLogEntry* table, void* context)
-        {
-            return Unsafe.BitCast<TableBits, IAssemblyRouteLogLog>(new TableBits { Self = context, Table = table });
-        }
-
-        public static void* RawSelf(IAssemblyRouteLogLog value)
-        {
-            return Unsafe.BitCast<IAssemblyRouteLogLog, TableBits>(value).Self;
-        }
-
-        public static AssemblyRouteLogLogEntry* RawTable(IAssemblyRouteLogLog value)
-        {
-            return (AssemblyRouteLogLogEntry*)Unsafe.BitCast<IAssemblyRouteLogLog, TableBits>(value).Table;
-        }
-
-        public static void Invoke(IAssemblyRouteLogLog cdSelf, LogLevel arg1, string arg2, string arg3)
-        {
-            RawTable(cdSelf)->direct(RawSelf(cdSelf), arg1, arg2, arg3);
-        }
-
-        public static IAssemblyRouteLogLog Of<T>(ref T cdValue, ulong cdImplemented) where T : struct, IAssemblyRouteLogLog
-        {
-            return FromRaw((AssemblyRouteLogLogEntry*)Unsafe.AsPointer(ref AssemblyRouteLogLogTables<T>.Table), Unsafe.AsPointer(ref cdValue));
-        }
-    }
-
-    public unsafe struct AssemblyRouteLogLogEntry
-    {
-        public delegate*<void*, Imports.C.ke_log_level, byte*, byte*, void> invoke;
-        public delegate*<void*, LogLevel, string, string, void> direct;
-    }
-
-    public static unsafe class AssemblyRouteLogLogSlots<T> where T : struct, IAssemblyRouteLogLog
-    {
-        internal static void invoke(void* context, Imports.C.ke_log_level arg1, byte* arg2, byte* arg3)
-        {
-            ref T cdThis = ref Unsafe.AsRef<T>(context);
-            cdThis.Invoke((LogLevel)arg1, Api.ToText((byte*)arg2), Api.ToText((byte*)arg3));
-        }
-
-        internal static void direct(void* self, LogLevel arg1, string arg2, string arg3)
-        {
-            ref T cdThis = ref Unsafe.AsRef<T>(self);
-            cdThis.Invoke(arg1, arg2, arg3);
-        }
-    }
-
-    public static unsafe class AssemblyRouteLogLogTables<T> where T : struct, IAssemblyRouteLogLog
-    {
-        internal static AssemblyRouteLogLogEntry Table = Build();
-
-        private static AssemblyRouteLogLogEntry Build()
-        {
-            AssemblyRouteLogLogEntry cdTable = default;
-            cdTable.invoke = &AssemblyRouteLogLogSlots<T>.invoke;
-            cdTable.direct = &AssemblyRouteLogLogSlots<T>.direct;
-            return cdTable;
-        }
-    }
+    public unsafe delegate void AssemblyReportFn(AssemblyFailure failure, string? instance, string? name, string detail);
 
     public static unsafe class CompletionBridge
     {
@@ -404,19 +342,13 @@ namespace KernelEngine
     [CTable(typeof(Imports.C.ke_assembly), CTableForm.Self, typeof(AssemblyBridge))]
     public interface IAssembly
     {
-        Result<Void, ResultError> RouteLog(IAssemblyRouteLogLog log);
+        Result<Void, ResultError> RouteLog(ILogCallback log);
         Result<Void, ResultError> AddInstance(CString name, CString part, CString? section);
         Result<Void, ResultError> Bind(CString instance, CString slot, CString target);
         Result<Void, ResultError> Order(CString instance, CString slot, CString first, CString then);
         Result<Void, ResultError> SetDefault(CString contract, CString instance);
-        Result<Void, ResultError> Resolve(AssemblyResolveReport report);
+        Result<Void, ResultError> Resolve(AssemblyReportFn report);
         Result<Void, ResultError> Advance();
-    }
-
-    [CTable(typeof(AssemblyRouteLogLogEntry), CTableForm.Context, typeof(AssemblyRouteLogLogBridge))]
-    public unsafe interface IAssemblyRouteLogLog
-    {
-        void Invoke(LogLevel arg1, string arg2, string arg3);
     }
 
     [CTable(typeof(Imports.C.ke_completion), CTableForm.Self, typeof(CompletionBridge))]
@@ -425,6 +357,74 @@ namespace KernelEngine
         bool Poll(out Result outResult);
         Result<Void, ResultError> Wait();
         void Release();
+    }
+
+    [CTable(typeof(LogCallbackEntry), CTableForm.Context, typeof(LogCallbackBridge))]
+    public unsafe interface ILogCallback
+    {
+        void Invoke(LogLevel level, string scope, string message);
+    }
+
+    public static unsafe class LogCallbackBridge
+    {
+        public static ILogCallback FromRaw(LogCallbackEntry* table, void* context)
+        {
+            return Unsafe.BitCast<TableBits, ILogCallback>(new TableBits { Self = context, Table = table });
+        }
+
+        public static void* RawSelf(ILogCallback value)
+        {
+            return Unsafe.BitCast<ILogCallback, TableBits>(value).Self;
+        }
+
+        public static LogCallbackEntry* RawTable(ILogCallback value)
+        {
+            return (LogCallbackEntry*)Unsafe.BitCast<ILogCallback, TableBits>(value).Table;
+        }
+
+        public static void Invoke(ILogCallback cdSelf, LogLevel level, string scope, string message)
+        {
+            RawTable(cdSelf)->direct(RawSelf(cdSelf), level, scope, message);
+        }
+
+        public static ILogCallback Of<T>(ref T cdValue, ulong cdImplemented) where T : struct, ILogCallback
+        {
+            return FromRaw((LogCallbackEntry*)Unsafe.AsPointer(ref LogCallbackTables<T>.Table), Unsafe.AsPointer(ref cdValue));
+        }
+    }
+
+    public unsafe struct LogCallbackEntry
+    {
+        public delegate*<void*, Imports.C.ke_log_level, byte*, byte*, void> invoke;
+        public delegate*<void*, LogLevel, string, string, void> direct;
+    }
+
+    public static unsafe class LogCallbackSlots<T> where T : struct, ILogCallback
+    {
+        internal static void invoke(void* context, Imports.C.ke_log_level arg1, byte* arg2, byte* arg3)
+        {
+            ref T cdThis = ref Unsafe.AsRef<T>(context);
+            cdThis.Invoke((LogLevel)arg1, Api.ToText((byte*)arg2), Api.ToText((byte*)arg3));
+        }
+
+        internal static void direct(void* self, LogLevel level, string scope, string message)
+        {
+            ref T cdThis = ref Unsafe.AsRef<T>(self);
+            cdThis.Invoke(level, scope, message);
+        }
+    }
+
+    public static unsafe class LogCallbackTables<T> where T : struct, ILogCallback
+    {
+        internal static LogCallbackEntry Table = Build();
+
+        private static LogCallbackEntry Build()
+        {
+            LogCallbackEntry cdTable = default;
+            cdTable.invoke = &LogCallbackSlots<T>.invoke;
+            cdTable.direct = &LogCallbackSlots<T>.direct;
+            return cdTable;
+        }
     }
 
     public enum LogLevel : uint

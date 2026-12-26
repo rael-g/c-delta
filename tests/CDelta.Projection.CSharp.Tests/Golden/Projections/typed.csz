@@ -41,19 +41,19 @@ namespace Typed
             Imports.C.typed_put(id, Unsafe.AsPointer(in value));
         }
 
-        public static ref T Find<T>(this ref Reg self, int arg1) where T : struct
+        public static ref T Find<T>(this ref Reg self, int id) where T : struct
         {
             Imports.C.typed_reg* cdStruct = (Imports.C.typed_reg*)Unsafe.AsPointer(ref self);
 
-            void* raw = cdStruct->find((Imports.C.typed_reg*)cdStruct, arg1);
+            void* raw = cdStruct->find((Imports.C.typed_reg*)cdStruct, id);
             return ref Unsafe.AsRef<T>(raw);
         }
 
-        public static void Store<T>(this ref Reg self, int arg1, in T arg2) where T : struct
+        public static void Store<T>(this ref Reg self, int id, in T value) where T : struct
         {
             Imports.C.typed_reg* cdStruct = (Imports.C.typed_reg*)Unsafe.AsPointer(ref self);
 
-            cdStruct->store((Imports.C.typed_reg*)cdStruct, arg1, Unsafe.AsPointer(in arg2));
+            cdStruct->store((Imports.C.typed_reg*)cdStruct, id, Unsafe.AsPointer(in value));
         }
     }
 

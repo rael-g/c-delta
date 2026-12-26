@@ -67,15 +67,15 @@ namespace Forms
             Imports.C.scan_later(ScanLaterCbBridge.RawTable(cb)->invoke, ScanLaterCbBridge.RawSelf(cb));
         }
 
-        internal static int VisitFnTrampoline(void* context, int arg1)
+        internal static int VisitAllVisitTrampoline(void* context, int arg1)
         {
-            VisitFn callback = Unsafe.AsRef<VisitFn>(context);
+            VisitAllVisit callback = Unsafe.AsRef<VisitAllVisit>(context);
             return (int)(callback(arg1) ? 0 : 1);
         }
 
-        public static int VisitAll(int first, int last, VisitFn visit)
+        public static int VisitAll(int first, int last, VisitAllVisit visit)
         {
-            int raw = Imports.C.visit_all(first, last, &Api.VisitFnTrampoline, Unsafe.AsPointer(ref visit));
+            int raw = Imports.C.visit_all(first, last, &Api.VisitAllVisitTrampoline, Unsafe.AsPointer(ref visit));
             return raw;
         }
 
@@ -92,7 +92,7 @@ namespace Forms
         }
     }
 
-    public unsafe delegate void EachValueEach(int arg0);
+    public unsafe delegate void EachValueEach(int value);
 
     [CTable(typeof(ScanLaterCbEntry), CTableForm.Context, typeof(ScanLaterCbBridge))]
     public unsafe interface IScanLaterCb
@@ -100,7 +100,7 @@ namespace Forms
         void Invoke();
     }
 
-    public unsafe delegate void NamesFn(Span<CString> arg0);
+    public unsafe delegate void NamesFn(Span<CString> names);
 
     public static unsafe class ScanLaterCbBridge
     {
@@ -176,7 +176,7 @@ namespace Forms
         Config = 7,
     }
 
-    public unsafe delegate bool VisitFn(int arg1);
+    public unsafe delegate bool VisitAllVisit(int value);
 
-    public unsafe delegate bool VisitNamesCb(ReadOnlySpan<CString> arg0);
+    public unsafe delegate bool VisitNamesCb(ReadOnlySpan<CString> names);
 }

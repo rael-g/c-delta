@@ -130,9 +130,10 @@ internal partial class ProjectionEmitter
         lines.AddRange(CallbackLines(item, signature, ThisLocal + "." + InvokeName + "(" + string.Join(", ", signature.Invoked) + ")").Select(line => body + line));
         lines.Add(member + "}");
         lines.Add(string.Empty);
-        lines.Add(member + "internal static " + signature.ReturnType + " " + DirectField + "(" + string.Join(", ", ["void* " + StructParameter, .. signature.Visible.Select(Passed)]) + ")");
+        string receiver = signature.Visible.Any(parameter => parameter.EndsWith(" " + StructParameter, StringComparison.Ordinal)) ? BridgeSelf : StructParameter;
+        lines.Add(member + "internal static " + signature.ReturnType + " " + DirectField + "(" + string.Join(", ", ["void* " + receiver, .. signature.Visible.Select(Passed)]) + ")");
         lines.Add(member + "{");
-        lines.Add(body + "ref T " + ThisLocal + " = ref Unsafe.AsRef<T>(" + StructParameter + ");");
+        lines.Add(body + "ref T " + ThisLocal + " = ref Unsafe.AsRef<T>(" + receiver + ");");
         lines.Add(body + (voidReturn ? string.Empty : "return ") + ThisLocal + "." + InvokeName + "(" + string.Join(", ", signature.Names) + ");");
         lines.Add(member + "}");
         lines.Add(Indent + "}");

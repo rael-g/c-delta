@@ -367,7 +367,7 @@ namespace Shapes
         }
     }
 
-    internal unsafe delegate bool EachVisit(Point arg1);
+    internal unsafe delegate bool EachVisit(Point point);
 
     /// <summary>
     /// A shape, a table of function pointers that C or the program implements.

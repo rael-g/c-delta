@@ -1,0 +1,43 @@
+module probe stage lowered
+
+package 0 "probe"
+
+cimport 1 {
+  header "field_typedefs.h"
+}
+
+struct either layout explicit size 8 align 8 origin cheader(0, "union either") @0:0:0 {
+  #[c.cb0.typedef(slice<u8> const bytes "visit_fn")]
+  #[ann.cb0.name(value=slice<u8> const bytes "chosen")]
+  #[ann.cb0.cb0.name(value=slice<u8> const bytes "value")]
+  call: fn(fn(c.int) -> c.int) -> void @0
+  none: c.int @0
+}
+
+struct nested layout c size 8 align 8 origin cheader(0, "struct nested") @0:0:0 {
+  #[c.cb0.cb1.typedef(slice<u8> const bytes "visit_fn")]
+  #[ann.cb0.name(value=slice<u8> const bytes "report")]
+  #[ann.cb0.cb0.name(value=slice<u8> const bytes "code")]
+  #[ann.cb0.cb1.name(value=slice<u8> const bytes "again")]
+  #[ann.cb0.cb1.cb0.name(value=slice<u8> const bytes "value")]
+  #[ann.cb1.name(value=slice<u8> const bytes "data")]
+  tick: fn(fn(c.int, fn(c.int) -> c.int) -> void, ptr<void> nullable many) -> void @0
+}
+
+struct walkers layout c size 24 align 8 origin cheader(0, "struct walkers") @0:0:0 {
+  #[c.cb1.typedef(slice<u8> const bytes "visit_fn")]
+  #[ann.cb0.name(value=slice<u8> const bytes "user")]
+  #[ann.cb1.name(value=slice<u8> const bytes "visit")]
+  #[ann.cb1.cb0.name(value=slice<u8> const bytes "value")]
+  walk: fn(ptr<void> nullable many, fn(c.int) -> c.int) -> void @0
+  #[c.typedef(slice<u8> const bytes "each_fn")]
+  #[c.cb1.typedef(slice<u8> const bytes "visit_fn")]
+  #[ann.cb0.name(value=slice<u8> const bytes "user")]
+  #[ann.cb1.name(value=slice<u8> const bytes "visit")]
+  #[ann.cb1.cb0.name(value=slice<u8> const bytes "value")]
+  each: fn(ptr<void> nullable many, fn(c.int) -> c.int) -> void @8
+  #[ann.cb0.name(value=slice<u8> const bytes "p0")]
+  literal: fn(c.int, c.int) -> void @16
+}
+
+fn walk_all(#[ann.cb0.name(value=slice<u8> const bytes "message")] #[ann.cb1.name(value=slice<u8> const bytes "data")] log: fn(ptr<c.char> nullable const many, ptr<void> nullable many) -> void, quiet: fn(c.int, ptr<void> nullable many) -> void, #[c.typedef(slice<u8> const bytes "each_fn")] #[c.cb1.typedef(slice<u8> const bytes "visit_fn")] #[ann.cb0.name(value=slice<u8> const bytes "user")] #[ann.cb1.name(value=slice<u8> const bytes "visit")] #[ann.cb1.cb0.name(value=slice<u8> const bytes "value")] each: fn(ptr<void> nullable many, fn(c.int) -> c.int) -> void, data: ptr<void> nullable many) -> void extern origin cheader(0, "walk_all") @0:0:0

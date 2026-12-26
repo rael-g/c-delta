@@ -28,6 +28,7 @@ public struct ParamShape
     public string Stop;
     public CallbackStatus? Status;
     public string Typedef;
+    public bool Annotated;
     public List<CallbackParamShape>? CallbackParams;
     public string TagField;
     public Int128 TagValue;

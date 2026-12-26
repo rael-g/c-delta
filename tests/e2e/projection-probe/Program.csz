@@ -107,7 +107,7 @@ struct Factor : IWatch
     public int Invoke(int arg0) => arg0 * By;
 }
 
-struct Job : IDone, IPoolSubmitDone
+struct Job : IDone
 {
     public int Calls;
     public JobState State;
@@ -119,7 +119,7 @@ struct Job : IDone, IPoolSubmitDone
     }
 }
 
-struct Batch : IBody, IDone, IPoolForEachBody, IPoolForEachDone
+struct Batch : IBody, IDone
 {
     public int Items;
     public int Sum;
@@ -618,8 +618,8 @@ static unsafe class Program
         IPool pool = Api.PoolNative();
         Job posted = default;
         Batch pooled = default;
-        Result<Void, StatusError> accepted = pool.Submit(2, Interface<IPoolSubmitDone>.Of(ref posted));
-        pool.ForEach(10, Interface<IPoolForEachBody>.Of(ref pooled), Interface<IPoolForEachDone>.Of(ref pooled));
+        Result<Void, StatusError> accepted = pool.Submit(2, Interface<IDone>.Of(ref posted));
+        pool.ForEach(10, Interface<IBody>.Of(ref pooled), Interface<IDone>.Of(ref pooled));
         Api.JobsWait();
         return !accepted.IsError && posted.Calls == 1 && pooled.Items == 10 && pooled.Finished == 1 && pooled.Late == 0 ? 0 : 53;
     }
