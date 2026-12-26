@@ -12,7 +12,7 @@ int job_drive(job_table* table)
 
 int job_run(const job_hooks* hooks)
 {
-    if (hooks->label != NULL)
+    if (hooks->label != NULL || hooks->each != NULL)
     {
         return -1;
     }

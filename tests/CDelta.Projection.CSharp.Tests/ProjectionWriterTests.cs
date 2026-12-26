@@ -199,6 +199,26 @@ public sealed class ProjectionWriterTests
     }
 
     [Fact]
+    public void TheDelegateOfACallbackInAStructFieldIsNamedAfterTheStructAndTheField()
+    {
+        var fixture = new Fixture(
+            "hooks",
+            "Hooks",
+            ["hooks.h"],
+            [],
+            """
+            hooks_desc.user ann.context(callback: each, index: 0, scope: owner)
+            hooks_desc.each.data ann.context(callback: visit, index: 1, scope: call)
+            hooks_pump.drain.data ann.context(callback: visit, index: 1, scope: call)
+            """,
+            "prefix hooks_",
+            [Path.Combine(GoldenFile.RepositoryRoot(), "tests", "CDelta.Projection.Tests", "Headers")]);
+        (ProjectionOutput output, _) = Generate(fixture);
+        string[] delegates = [.. output.Source.Split('\n').Where(line => line.Contains(" delegate int ", StringComparison.Ordinal)).Select(line => line.Trim())];
+        Assert.Equal(["public unsafe delegate int DescEachArg1(int arg0);", "public unsafe delegate int PumpDrainArg1(int arg0);"], delegates.Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
     public void ATableBecomesAnInterfaceMarkedWithItsFormAndBridge()
     {
         (ProjectionOutput output, _) = Generate(Fixtures.Tables);

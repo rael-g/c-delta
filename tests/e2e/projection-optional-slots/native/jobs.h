@@ -16,6 +16,7 @@ typedef struct job_table {
 typedef struct job_hooks {
     int (*run)(void* user, int value);
     const char* (*label)(void* user);
+    void (*each)(void* user, int (*visit)(int value, void* data), void* data);
     void* user;
 } job_hooks;
 

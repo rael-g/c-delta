@@ -8,5 +8,7 @@ job_table.tags.tags ann.text(depth: 1) ann.sequence(count: count)
 job_table.drain ann.optional
 job_table.drain.items ann.sequence(count: capacity, written: written)
 job_table.label ann.optional ann.text
-job_hooks.user ann.context(callback: run, callback: label, index: 0, scope: owner)
+job_hooks.user ann.context(callback: run, callback: label, callback: each, index: 0, scope: owner)
 job_hooks.label ann.optional ann.text
+job_hooks.each ann.optional
+job_hooks.each.data ann.context(callback: visit, index: 1, scope: call)

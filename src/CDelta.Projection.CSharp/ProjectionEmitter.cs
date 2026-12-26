@@ -1367,11 +1367,13 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
 
     protected string CallbackOwner(FunctionShape shape)
     {
-        foreach (TableShape table in Analysis.Tables)
+        IEnumerable<(string Key, string Name)> holders = Analysis.Tables.Concat(Analysis.ContextTables).Select(table => (table.Key, table.Name))
+            .Concat(Analysis.StructMethods.Select(set => (set.Key, Analysis.TypeName(set.Key))));
+        foreach ((string key, string name) in holders)
         {
-            if (shape.Key.StartsWith(table.Key + ".", StringComparison.Ordinal))
+            if (shape.Key.StartsWith(key + ".", StringComparison.Ordinal))
             {
-                return table.Name + Capitalize(Analysis.SlotName(table.Key, shape.Key[(table.Key.Length + 1)..]));
+                return name + Capitalize(Analysis.SlotName(key, shape.Key[(key.Length + 1)..]));
             }
         }
 

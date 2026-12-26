@@ -45,7 +45,7 @@ static class Program
             return 3;
         }
 
-        (Type, string)[] leftNull = [(typeof(JobsBase), "Each"), (typeof(JobsBase), "Tags"), (typeof(JobsBase), "Drain"), (typeof(JobsBase), "Label"), (typeof(HooksBase), "Label")];
+        (Type, string)[] leftNull = [(typeof(JobsBase), "Each"), (typeof(JobsBase), "Tags"), (typeof(JobsBase), "Drain"), (typeof(JobsBase), "Label"), (typeof(HooksBase), "Label"), (typeof(HooksBase), "Each")];
         foreach ((Type type, string name) in leftNull)
         {
             MethodInfo method = type.GetMethod(name)!;
