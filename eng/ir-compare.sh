@@ -62,7 +62,29 @@ records() {
     rm -f "$out"
 }
 
-export -f roundtrips binaries records
+instantiations() {
+    local record dir out errors code
+    out="$(mktemp "$WORK/out.XXXXXX")"
+    errors="$(mktemp "$WORK/out.XXXXXX")"
+    for record in "$@"; do
+        dir="${record%/*}"
+        [[ -f "$dir/instantiated.ir" ]] || continue
+        code=0
+        "$STAGES" instantiate "$record" > "$out" 2> "$errors" || code=$?
+        if [[ "$code" -eq "$NEEDS_COMPTIME" ]]; then
+            cat "$errors" >> "$WORK/instantiation-skips"
+        elif [[ "$code" -eq 0 ]] && cmp -s "$dir/instantiated.ir" "$out" &&
+            cmp -s "$dir/instantiated.diagnostics" "$errors"; then
+            echo same >> "$WORK/instantiation-results"
+        else
+            echo "differs in instantiation (exit $code): $record" >> "$WORK/instantiation-results"
+        fi
+    done
+    rm -f "$out" "$errors"
+}
+
+export NEEDS_COMPTIME=3
+export -f roundtrips binaries records instantiations
 
 texts() {
     printf '%s\0' tests/*/Golden/*/*.ir
@@ -72,6 +94,7 @@ texts() {
 texts | xargs -0 -P "$(nproc)" -n "$dumps_per_shell" bash -c 'roundtrips "$@"' _
 texts | xargs -0 -P "$(nproc)" -n "$dumps_per_shell" bash -c 'binaries "$@"' _
 find "$dumps" -name '*.cdrec' -print0 | xargs -0 -P "$(nproc)" -n "$dumps_per_shell" bash -c 'records "$@"' _
+find "$dumps" -name '*.cdrec' -print0 | xargs -0 -P "$(nproc)" -n "$dumps_per_shell" bash -c 'instantiations "$@"' _
 
 status=0
 report() {
@@ -88,4 +111,9 @@ report() {
 report "$work/results" "ir round trip"
 report "$work/binary-results" "ir binary"
 report "$work/record-results" "provider records"
+report "$work/instantiation-results" "instantiation"
+if [[ -f "$work/instantiation-skips" ]]; then
+    sort "$work/instantiation-skips" | uniq -c |
+        awk '{ count = $1; $1 = ""; print "instantiation: " count " skipped," $0 }'
+fi
 exit "$status"

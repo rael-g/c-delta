@@ -1,0 +1,38 @@
+using CDelta.Core;
+using CDelta.Diagnostics;
+using CDelta.Ir;
+using Std;
+using System.Collections.Generic;
+
+namespace CDelta.Stages;
+
+internal static class Instantiate
+{
+    public const int NeedsComptimeExit = 3;
+
+    public static int Run(IAllocator allocator, ProviderRecord record)
+    {
+        Module module = record.Module;
+        List<FunctionId> roots = RootsPass.Find(ref module);
+        var provider = new ReplayBodyProvider(record.Exchanges.AsSpan());
+        var diagnostics = new DiagnosticBag(allocator);
+        Instantiation result = Instantiator<ReplayBodyProvider>.Run(
+            allocator,
+            module,
+            ref provider,
+            record.Facts.Target,
+            roots.AsSpan(),
+            ref diagnostics);
+        if (result.NeedsComptime is { } reason)
+        {
+            Program.Report(string.Format(allocator, $"needs comptime: {reason}"));
+            return NeedsComptimeExit;
+        }
+
+        provider.Finished();
+        Program.Report(allocator, diagnostics);
+        Module instantiated = result.Module;
+        Console.Write(IrPrinter.Print(ref instantiated));
+        return 0;
+    }
+}
