@@ -42,6 +42,7 @@ saved() {
     (ulimit -c 0 && exec $runner "$work/$target/stack-traces" 2> "$work/saved")
     set -e
     grep -qE '^  #0 \+0x[0-9a-f]+' "$work/saved"
+    test "$(grep -cE '^  #[0-9]+ \+0xf[0-9a-f]{15}' "$work/saved")" = 0
     $CDC symbolize "$work/saved" --output "$work/$target" > "$work/resolved"
 }
 

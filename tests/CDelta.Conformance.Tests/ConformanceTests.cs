@@ -79,17 +79,25 @@ public sealed partial class ConformanceTests
         if (File.Exists(stem + ".panic"))
         {
             string message = File.ReadAllText(stem + ".panic").TrimEnd('\n');
-            Assert.NotEqual(0, exitCode);
-            Assert.Equal(PanicPrefix + message, standardError.Split('\n')[0]);
+            string firstLine = PanicPrefix + message;
+            Assert.True(
+                exitCode != 0 && standardError.Split('\n')[0] == firstLine,
+                RunReport("a nonzero exit code and a first line of standard error \"" + firstLine + "\"", exitCode, standardError));
             return;
         }
 
         string exitFile = File.Exists($"{stem}.{target}.exitcode") ? $"{stem}.{target}.exitcode" : stem + ".exitcode";
         int expectedExit = File.Exists(exitFile) ? int.Parse(File.ReadAllText(exitFile).Trim()) : 0;
-        Assert.Equal(expectedExit & ExitStatusMask, exitCode & ExitStatusMask);
         if (File.Exists(stem + ".stderr"))
         {
-            Assert.Equal(File.ReadAllText(stem + ".stderr"), standardError);
+            string expectedError = File.ReadAllText(stem + ".stderr");
+            Assert.True(
+                (expectedExit & ExitStatusMask) == (exitCode & ExitStatusMask) && expectedError == standardError,
+                RunReport($"exit code {expectedExit} and standard error:\n{expectedError}", exitCode, standardError));
+        }
+        else
+        {
+            Assert.Equal(expectedExit & ExitStatusMask, exitCode & ExitStatusMask);
         }
 
         if (File.Exists(stem + ".stdout"))
@@ -97,4 +105,7 @@ public sealed partial class ConformanceTests
             Assert.Equal(File.ReadAllText(stem + ".stdout"), standardOutput);
         }
     }
+
+    private static string RunReport(string expected, int exitCode, string standardError) =>
+        $"expected {expected}\nactual exit code {exitCode} and standard error:\n{standardError}";
 }
