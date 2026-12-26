@@ -257,6 +257,9 @@ typedef int32_t (*fm_cb_labels)(void *user, char **names, int32_t count);
 int32_t fm_names_each(fm_cb_names fn, void *user);
 int32_t fm_labels_each(fm_cb_labels fn, void *user);
 
+typedef int32_t (*fm_cb_object)(void *user, void *object, int32_t add);
+int32_t fm_tab_visit(fm_cb_object fn, void *user);
+
 fm_status fm_vec_both(fm_vec **out_first, const fm_vec **out_second);
 int32_t fm_vec_count(fm_vec **out_found);
 fm_probe fm_vec_probe(int32_t key, fm_vec **out_found);

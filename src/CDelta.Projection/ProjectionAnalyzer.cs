@@ -450,6 +450,12 @@ public static class ProjectionAnalyzer
                 }
 
                 callbacks.Add(name);
+                if (slot is not null && slot.Shape.Params.Exists(item => item.Role == ParamRole.TypedTable || item.TypedTable))
+                {
+                    slot = null;
+                    reason = ReasonTyped;
+                }
+
                 if (slot is null)
                 {
                     table.Refused.Add(new Refusal(key + "." + name, reason));
@@ -1024,6 +1030,11 @@ public static class ProjectionAnalyzer
             }
 
             ShapeReturn(sig, ref shape);
+            if (shape.Params.Exists(item => item.TypedTableCallbackParams > 0))
+            {
+                Refuse(ref shape, ReasonRawPointer);
+            }
+
             shape.ReturnBytes = dispatched && shape.Return == ReturnRole.Typed;
             if (shape.Refusal.Length > 0)
             {
@@ -1535,12 +1546,29 @@ public static class ProjectionAnalyzer
             Sig sig = SigOf(function);
             ShapeParams(sig, key, ref shape);
             ShapeReturn(sig, ref shape);
+            RefuseUnnamedTypeParameters(ref shape);
             if (shape.IsTyped && shape.IsTypedTable)
             {
                 Refuse(ref shape, ReasonTyped);
             }
 
             return shape;
+        }
+
+        private static void RefuseUnnamedTypeParameters(ref FunctionShape shape)
+        {
+            int generic = shape.Params.Sum(item => item.TypedTableCallbackParams);
+            if (generic == 0)
+            {
+                return;
+            }
+
+            bool others = shape.IsTyped || shape.Return == ReturnRole.TypedTable
+                || shape.Params.Exists(item => item.Role == ParamRole.TypedTable || item.TypedTable || (item.Held && item.TypedTableCallbackParams > 0));
+            if (generic > 1 || others)
+            {
+                Refuse(ref shape, ReasonRawPointer);
+            }
         }
 
         private sealed class Sig
@@ -1862,6 +1890,10 @@ public static class ProjectionAnalyzer
                     CallbackParamShape counter = item.CallbackParams[counted];
                     counter.Role = CallbackParamRole.Count;
                     item.CallbackParams[counted] = counter;
+                }
+                else if (set.Has("ann.typed") && IsTypedTable(set) && node.Kind == TypeKind.Ptr && module.Types[node.A].Kind == TypeKind.Void)
+                {
+                    shape.Role = CallbackParamRole.TypedTable;
                 }
                 else if (set.Has("ann.typed") && !IsTypedTable(set) && node.Kind == TypeKind.Ptr && module.Types[node.A].Kind == TypeKind.Void)
                 {

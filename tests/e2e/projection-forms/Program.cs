@@ -282,6 +282,11 @@ static unsafe class Program
             failed = Named();
         }
 
+        if (failed == 0)
+        {
+            failed = Visited();
+        }
+
         return failed == 0 ? Success : failed;
     }
 
@@ -387,6 +392,32 @@ static unsafe class Program
     }
 
     static int Named() => Api.NamesEach(SumNames) == 3105 && Api.LabelsEach(SumNames) == 2005 ? 0 : 131;
+
+    static int Visit(ITab tab, int add) => tab.Value(add);
+
+    static int Visited()
+    {
+        int seen = 0;
+        int sum = Api.TabVisit<ITab>((tab, add) =>
+        {
+            seen = add;
+            return tab.Value(add);
+        });
+        if (sum != 75 || seen != 5 || Api.TabVisit<ITab>(Visit) != 75)
+        {
+            return 132;
+        }
+
+        try
+        {
+            Api.TabVisit<ITab>((_, _) => throw new InvalidOperationException("thrown"));
+            return 133;
+        }
+        catch (InvalidOperationException)
+        {
+            return 0;
+        }
+    }
 
     static int Kept()
     {

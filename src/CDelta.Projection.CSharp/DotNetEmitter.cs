@@ -604,7 +604,7 @@ internal sealed partial class DotNetEmitter(ProjectionAnalysis analysis, Project
         }
 
         string delegateName = EmitCallback(shape, item);
-        visible.Add(delegateName + " " + local);
+        visible.Add(Spelled(delegateName, item) + " " + local);
         if (item.Held)
         {
             EmitKept();
@@ -613,7 +613,8 @@ internal sealed partial class DotNetEmitter(ProjectionAnalysis analysis, Project
         else
         {
             EmitHandle();
-            pre.Add("using " + HandleTypeName + " " + local + HandleSuffix + " = new(" + local + ");");
+            string target = item.TypedTableCallbackParams > 0 ? delegateName + ErasureSuffix + "(" + local + ")" : local;
+            pre.Add("using " + HandleTypeName + " " + local + HandleSuffix + " = new(" + target + ");");
         }
 
         args.Add("&" + ApiName + "." + delegateName + TrampolineSuffix);

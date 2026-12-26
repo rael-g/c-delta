@@ -892,3 +892,8 @@ int32_t fm_labels_each(fm_cb_labels fn, void *user)
     int32_t seen = fn(user, names, 2);
     return fn(user, NULL, 2) == 0 ? seen : -1;
 }
+
+int32_t fm_tab_visit(fm_cb_object fn, void *user)
+{
+    return fn(user, &shelf_tabs[1], 5);
+}

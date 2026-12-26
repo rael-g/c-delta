@@ -112,7 +112,7 @@ internal sealed partial class ZigEmitter
         shape.Params.Exists(item => item.Role == ParamRole.Callback && item.CallbackParams!.Exists(IsUnformed));
 
     private static bool IsUnformed(CallbackParamShape parameter) =>
-        parameter.Role == CallbackParamRole.Sequence && parameter.Table >= 0;
+        parameter.Role == CallbackParamRole.TypedTable || (parameter.Role == CallbackParamRole.Sequence && parameter.Table >= 0);
 
     private static string ReasonOf(FunctionShape shape) =>
         IsUnplaced(shape) ? TypedReason : ProjectionAnalyzer.ReasonRawPointer;

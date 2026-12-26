@@ -37,6 +37,12 @@ public sealed class CallbackFormsTests
         cv_cb_labels.1 ann.text(depth: 1) ann.sequence(count: 2)
         cv_names.user ann.context(callback: fn, index: 0, scope: call)
         cv_labels.user ann.context(callback: fn, index: 0, scope: call)
+        cv_cb_object.1 ann.typed(table)
+        cv_cb_objects.1 ann.typed(table)
+        cv_cb_objects.2 ann.typed(table)
+        cv_object.user ann.context(callback: fn, index: 0, scope: call)
+        cv_objects.user ann.context(callback: fn, index: 0, scope: call)
+        cv_listener.user ann.context(callback: on, callback: off, index: 0, scope: kept)
         """,
         "prefix cv_ CV_",
         [Path.Combine(GoldenFile.RepositoryRoot(), "tests", "CDelta.Projection.Tests", "Headers")]);
@@ -81,6 +87,22 @@ public sealed class CallbackFormsTests
         Assert.Equal((CallbackParamRole.TextSpan, 2, true), (names[1].Role, names[1].Count, names[1].ConstPointee));
         Assert.Equal(CallbackParamRole.Count, names[2].Role);
         Assert.False(Parameters(analysis, "cv_labels")[1].ConstPointee);
+    }
+
+    [Fact]
+    public void ATableChosenByTheCallerMakesTheFunctionGenericOverItsCallback()
+    {
+        ProjectionAnalysis analysis = _callbacks.Analyze(_callbacks.Import());
+        Assert.Equal(CallbackParamRole.TypedTable, Parameters(analysis, "cv_object")[1].Role);
+        Assert.True(analysis.Functions.Single(function => function.Key == "cv_object").IsTypedTable);
+        Assert.Contains(new Refusal("cv_objects", "raw pointer"), analysis.Refusals);
+    }
+
+    [Fact]
+    public void ATableChosenByTheCallerStaysRefusedInACallbackOfAStructField()
+    {
+        ProjectionAnalysis analysis = _callbacks.Analyze(_callbacks.Import());
+        Assert.Contains(new Refusal("cv_listener.on", "ann.typed"), analysis.Refusals);
     }
 
     [Fact]

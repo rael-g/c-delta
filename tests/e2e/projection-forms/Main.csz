@@ -476,6 +476,19 @@ static unsafe class Program
 
     static int Named() => Api.NamesEach(SumNames) == 3105 && Api.LabelsEach(SumLabels) == 2005 ? 0 : 121;
 
+    static int Visit(ITab tab, int add) => tab.Value(add);
+
+    static int Visited()
+    {
+        int seen = 0;
+        int sum = Api.TabVisit<ITab>((tab, add) =>
+        {
+            seen = add;
+            return tab.Value(add);
+        });
+        return sum == 75 && seen == 5 && Api.TabVisit<ITab>(Visit) == 75 ? 0 : 122;
+    }
+
     static int Lent()
     {
         int failed = Links();
@@ -487,6 +500,11 @@ static unsafe class Program
         if (failed == 0)
         {
             failed = Named();
+        }
+
+        if (failed == 0)
+        {
+            failed = Visited();
         }
 
         if (failed == 0)

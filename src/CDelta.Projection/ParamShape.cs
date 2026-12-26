@@ -43,4 +43,8 @@ public struct ParamShape
     public int KeptKey;
 
     public readonly bool PointerOut => TypedOut || StructOut;
+
+    public readonly int TypedTableCallbackParams => Role == ParamRole.Callback && CallbackParams is { } parameters
+        ? parameters.Count(parameter => parameter.Role == CallbackParamRole.TypedTable)
+        : 0;
 }
