@@ -37,6 +37,7 @@ internal sealed class DapChannel(Stream input, Stream output)
         return null;
     }
 
+    /// <summary>Writes a message; one the stream can no longer take, broken or already closed, is dropped.</summary>
     public void Write(JsonObject message)
     {
         byte[] body = Encoding.UTF8.GetBytes(message.ToJsonString());
@@ -49,7 +50,7 @@ internal sealed class DapChannel(Stream input, Stream output)
                 output.Write(body);
                 output.Flush();
             }
-            catch (IOException)
+            catch (Exception error) when (error is IOException or ObjectDisposedException)
             {
             }
         }

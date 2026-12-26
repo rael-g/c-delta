@@ -22,6 +22,11 @@ public sealed class DebugAdapterTests
         public Stream Read { get; }
     }
 
+    private sealed class ClosedAtFlushStream : MemoryStream
+    {
+        public override void Flush() => throw new ObjectDisposedException(nameof(ClosedAtFlushStream));
+    }
+
     private sealed class FakeProcess : IAdapterProcess
     {
         private readonly Pipe _toAdapter = new();
@@ -66,13 +71,14 @@ public sealed class DebugAdapterTests
             Builder = new FakeBuilder(build);
             Client = new DapChannel(_serverToClient.Read, _clientToServer.Write);
             Native = new FakeProcess();
-            _server = Task.Run(() => new DebugAdapterServer(
+            _server = OnOwnThread(() => new DebugAdapterServer(
                 _clientToServer.Read,
                 _serverToClient.Write,
                 Builder,
                 new DebugAdapters(find, lldbOnly),
                 (adapter, arguments, directory) =>
                 {
+                    ServedOnThreadPool = Thread.CurrentThread.IsThreadPoolThread;
                     Started.Add((adapter, [.. arguments], directory));
                     return Native;
                 }).Run());
@@ -85,6 +91,8 @@ public sealed class DebugAdapterTests
         public FakeProcess Native { get; }
 
         public List<(NativeAdapter Adapter, string[] Arguments, string Directory)> Started { get; } = [];
+
+        public bool? ServedOnThreadPool { get; private set; }
 
         public int Sequence { get; private set; }
 
@@ -106,6 +114,19 @@ public sealed class DebugAdapterTests
 
         public JsonObject FromNative() => Read(Native.Adapter);
 
+        public JsonObject Refuse(JsonObject request, string refusal)
+        {
+            string command = request["command"]!.GetValue<string>();
+            Native.Adapter.Write(new JsonObject { ["seq"] = 0, ["type"] = "response", ["request_seq"] = request["seq"]!.GetValue<int>(), ["success"] = false, ["command"] = command, ["message"] = refusal });
+            JsonObject answer = FromServer();
+            while (answer["command"]?.GetValue<string>() != command)
+            {
+                answer = FromServer();
+            }
+
+            return answer;
+        }
+
         public int Finish()
         {
             Client.Write(new JsonObject { ["seq"] = ++Sequence, ["type"] = "request", ["command"] = "disconnect" });
@@ -124,9 +145,12 @@ public sealed class DebugAdapterTests
             _server.Wait(_patience);
         }
 
+        public static Task<T> OnOwnThread<T>(Func<T> blocking) =>
+            Task.Factory.StartNew(blocking, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+
         private static JsonObject Read(DapChannel channel)
         {
-            Task<JsonObject?> next = Task.Run(channel.Read);
+            Task<JsonObject?> next = OnOwnThread(channel.Read);
             Assert.True(next.Wait(_patience), "no message arrived");
             return next.Result ?? throw new InvalidOperationException("the stream ended");
         }
@@ -344,6 +368,46 @@ public sealed class DebugAdapterTests
         Assert.Equal(0, harness.Finish());
     }
 
+    [Theory]
+    [InlineData("notStopped", true)]
+    [InlineData("no such file", false)]
+    public void OnlyANotStoppedAnswerOfGdbToTheConfigurationThatFollowsItsLaunchIsSuccess(string refusal, bool success)
+    {
+        using var harness = new Harness(Built(), OnPath("gdb"));
+
+        harness.Request("initialize", new JsonObject());
+        harness.FromServer();
+        harness.Request("launch", Launch());
+        harness.FromNative();
+        int configurationDone = harness.Request("configurationDone");
+        harness.FromNative();
+        JsonObject answer = harness.Refuse(harness.FromNative(), refusal);
+
+        Assert.Equal(configurationDone, answer["request_seq"]!.GetValue<int>());
+        Assert.Equal(success, answer["success"]!.GetValue<bool>());
+        Assert.Equal(success ? null : refusal, answer["message"]?.GetValue<string>());
+        Assert.Equal(0, harness.Finish());
+    }
+
+    [Fact]
+    public void AConfigurationLldbRefusesReachesTheClientAsItCame()
+    {
+        using var harness = new Harness(Built(), OnPath("lldb-dap"));
+
+        harness.Request("initialize", new JsonObject());
+        harness.FromServer();
+        harness.Request("launch", Launch());
+        harness.FromNative();
+        harness.FromNative();
+        int configurationDone = harness.Request("configurationDone");
+        JsonObject answer = harness.Refuse(harness.FromNative(), "notStopped");
+
+        Assert.Equal(configurationDone, answer["request_seq"]!.GetValue<int>());
+        Assert.False(answer["success"]!.GetValue<bool>());
+        Assert.Equal("notStopped", answer["message"]!.GetValue<string>());
+        Assert.Equal(0, harness.Finish());
+    }
+
     [Fact]
     public void ABuildErrorIsAnErrorResponseToTheLaunchWithItsDiagnostics()
     {
@@ -441,6 +505,41 @@ public sealed class DebugAdapterTests
 
         Assert.Equal("disconnect", harness.Disconnected!["command"]!.GetValue<string>());
         Assert.Equal([true], harness.Native.Stops);
+    }
+
+    [Fact]
+    public async Task TheHarnessNeverWaitsForAThreadOfThePoolToServeTheSessionOrReadIt()
+    {
+        using var harness = new Harness(Built(), OnPath("lldb-dap"));
+        harness.Request("initialize", new JsonObject());
+        harness.FromServer();
+        harness.Request("launch", Launch());
+        harness.FromNative();
+        harness.FromNative();
+
+        Assert.False(harness.ServedOnThreadPool);
+        Assert.False(await Harness.OnOwnThread(() => Thread.CurrentThread.IsThreadPoolThread));
+        Assert.Equal(0, harness.Finish());
+    }
+
+    [Fact]
+    public void AMessageWrittenAfterTheAdaptersInputWasClosedIsDropped()
+    {
+        var pipe = new Pipe();
+        var channel = new DapChannel(Stream.Null, pipe.Write);
+        pipe.Write.Dispose();
+
+        channel.Write(new JsonObject { ["seq"] = 1 });
+    }
+
+    [Fact]
+    public void AMessageReadBeforeItsFlushAndThenClosedIsNotAFailure()
+    {
+        var stream = new ClosedAtFlushStream();
+
+        new DapChannel(Stream.Null, stream).Write(new JsonObject { ["seq"] = 1 });
+
+        Assert.Equal(1, new DapChannel(new MemoryStream(stream.ToArray()), Stream.Null).Read()!["seq"]!.GetValue<int>());
     }
 
     [Fact]
