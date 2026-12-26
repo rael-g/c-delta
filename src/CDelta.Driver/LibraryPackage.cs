@@ -111,10 +111,7 @@ public static class LibraryPackage
         text.Append("cmake_minimum_required(VERSION 3.15)\n");
         text.Append("project(").Append(packageName).Append(" VERSION ").Append(version).Append(" LANGUAGES C").Append(cpp ? " CXX" : string.Empty).Append(assembly ? " ASM" : string.Empty).Append(")\n\n");
         text.Append("add_library(").Append(packageName);
-        foreach (string source in sources.Concat(std?.Sources ?? []))
-        {
-            text.Append("\n  ").Append(source);
-        }
+        Paths(text, sources.Concat(std?.Sources ?? []));
 
         text.Append(")\n");
         text.Append("add_library(").Append(packageName).Append("::").Append(packageName).Append(" ALIAS ").Append(packageName).Append(")\n");
@@ -189,12 +186,16 @@ public static class LibraryPackage
     private static void SourceProperties(StringBuilder text, IReadOnlyList<string> sources, string properties)
     {
         text.Append("set_source_files_properties(");
-        foreach (string source in sources)
-        {
-            text.Append("\n  ").Append(source);
-        }
-
+        Paths(text, sources);
         text.Append("\n  PROPERTIES ").Append(properties).Append(")\n");
+    }
+
+    private static void Paths(StringBuilder text, IEnumerable<string> paths)
+    {
+        foreach (string path in paths)
+        {
+            text.Append("\n  \"").Append(Listed(path)).Append('"');
+        }
     }
 
     private static string Relative(LibraryLayout layout, string path) =>

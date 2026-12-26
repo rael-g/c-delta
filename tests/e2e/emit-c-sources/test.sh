@@ -5,7 +5,7 @@ trap 'rm -rf "$work"' EXIT
 sdk="$(cd ../../../sdk/CDelta.Sdk/Sdk && pwd)"
 cc="${CC:-clang}"
 
-mkdir -p "$work/base/include" "$work/library/native/include"
+mkdir -p "$work/base/include" "$work/library/native/include" "$work/library/native/with space"
 cat > "$work/base/base.csproj" <<END
 <Project>
   <Import Project="$sdk/Sdk.props" />
@@ -45,6 +45,7 @@ cat > "$work/library/library.csproj" <<END
     <CDefine Include="LIBRARY_VALUE" Value="12" />
     <CDefine Include="LIBRARY_NAME" Value="&quot;library&quot;" />
     <AsmSource Include="native/offset.S" Flags="-DASM_FLAG=3" />
+    <CSource Include="native/with space/spaced.c" />
     <CSource Include="native/library.c" Flags="-DLIBRARY_FLAG=9 -DLIBRARY_SECOND_FLAG=4" />
   </ItemGroup>
   <Import Project="$sdk/Sdk.targets" />
@@ -61,6 +62,7 @@ asm_offset:
     .size asm_offset, .-asm_offset
     .section .note.GNU-stack,"",@progbits
 END
+echo 'int spaced_value(void) { return 0; }' > "$work/library/native/with space/spaced.c"
 cat > "$work/library/native/library.c" <<'END'
 #include "base.h"
 #include "native.h"
@@ -71,7 +73,8 @@ cat > "$work/library/native/library.c" <<'END'
 #define LIBRARY_SECOND_FLAG 0
 #endif
 int asm_offset(void);
-int library_value(void) { return base_value() + LIBRARY_VALUE + (int)sizeof(LIBRARY_NAME) - (int)sizeof("library") + LIBRARY_FLAG - LIBRARY_SECOND_FLAG - 5 + asm_offset(); }
+int spaced_value(void);
+int library_value(void) { return base_value() + LIBRARY_VALUE + (int)sizeof(LIBRARY_NAME) - (int)sizeof("library") + LIBRARY_FLAG - LIBRARY_SECOND_FLAG - 5 + asm_offset() + spaced_value(); }
 END
 cat > "$work/library/api.csz" <<'END'
 using CDelta;
