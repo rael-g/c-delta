@@ -7,18 +7,24 @@ public struct OpaqueDecl
     public SourceSpan Span;
     public Origin Origin;
     public IdRange Attributes;
+    public StringId? Namespace;
+    public TypeId? Declaring;
 
     public OpaqueDecl(
         StringId key,
         StringId name,
         SourceSpan span,
         Origin origin,
-        IdRange attributes)
+        IdRange attributes,
+        StringId? @namespace = null,
+        TypeId? declaring = null)
     {
         Key = key;
         Name = name;
         Span = span;
         Origin = origin;
         Attributes = attributes;
+        Namespace = @namespace;
+        Declaring = declaring;
     }
 }

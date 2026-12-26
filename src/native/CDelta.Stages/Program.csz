@@ -9,7 +9,11 @@ namespace CDelta.Stages;
 static class Program
 {
     private const string PrintIr = "print-ir";
+    private const string WriteIr = "write-ir";
+    private const string ReadIr = "read-ir";
     private const string Usage = "usage: cdelta-stages print-ir <file>\n"
+        + "       cdelta-stages write-ir <text> <binary>\n"
+        + "       cdelta-stages read-ir <binary>\n"
         + "       cdelta-stages emit-c <file> <output-stem> [options]\n"
         + "       cdelta-stages finalize-ir <file> --target <triple> [options]";
     private const int UsageFailure = 2;
@@ -21,7 +25,9 @@ static class Program
         bool emitting = arguments.Length >= EmitC.Operands && arguments[1] == EmitC.Name;
         bool finalizing = arguments.Length >= FinalizeIr.Operands
             && arguments[1] == FinalizeIr.Name;
-        if (!printing && !emitting && !finalizing)
+        bool writing = arguments.Length == 4 && arguments[1] == WriteIr;
+        bool reading = arguments.Length == 3 && arguments[1] == ReadIr;
+        if (!printing && !writing && !reading && !emitting && !finalizing)
         {
             Report(Usage);
             return UsageFailure;
@@ -31,6 +37,16 @@ static class Program
         if (printing)
         {
             return PrintFile(arena, arguments[2]);
+        }
+
+        if (writing)
+        {
+            return WriteBinary(arena, arguments[2], arguments[3]);
+        }
+
+        if (reading)
+        {
+            return ReadBinary(arena, arguments[2]);
         }
 
         return emitting ? EmitC.Run(arena, arguments) : FinalizeIr.Run(arena, arguments);
@@ -44,6 +60,42 @@ static class Program
             return 1;
         }
 
+        Console.Write(IrPrinter.Print(ref module));
+        return 0;
+    }
+
+    private static int WriteBinary(IAllocator allocator, string text, string binary)
+    {
+        if (!TryReadModule(allocator, text, out Module module))
+        {
+            return 1;
+        }
+
+        ReadOnlySpan<byte> written = IrBinaryWriter.Write(allocator, ref module);
+        if (!File.WriteAllBytes(binary, written).TryGet(out _, out _))
+        {
+            Report(string.Format(allocator, $"cdelta-stages: cannot write {binary}"));
+            return 1;
+        }
+
+        return 0;
+    }
+
+    private static int ReadBinary(IAllocator allocator, string path)
+    {
+        if (!File.ReadAllBytes(allocator, path).TryGet(out Span<byte> bytes, out _))
+        {
+            Report(string.Format(allocator, $"cdelta-stages: cannot read {path}"));
+            return 1;
+        }
+
+        if (!(IrBinaryReader.Read(allocator, bytes) is { } found))
+        {
+            Report(string.Format(allocator, $"cdelta-stages: {path} is not a binary IR module"));
+            return 1;
+        }
+
+        Module module = found;
         Console.Write(IrPrinter.Print(ref module));
         return 0;
     }
