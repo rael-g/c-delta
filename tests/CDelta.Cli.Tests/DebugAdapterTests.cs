@@ -109,6 +109,19 @@ public sealed class DebugAdapterTests
 
         public JsonObject FromNative() => Read(Native.Adapter);
 
+        public JsonObject Refuse(JsonObject request, string refusal)
+        {
+            string command = request["command"]!.GetValue<string>();
+            Native.Adapter.Write(new JsonObject { ["seq"] = 0, ["type"] = "response", ["request_seq"] = request["seq"]!.GetValue<int>(), ["success"] = false, ["command"] = command, ["message"] = refusal });
+            JsonObject answer = FromServer();
+            while (answer["command"]?.GetValue<string>() != command)
+            {
+                answer = FromServer();
+            }
+
+            return answer;
+        }
+
         public int Finish()
         {
             Client.Write(new JsonObject { ["seq"] = ++Sequence, ["type"] = "request", ["command"] = "disconnect" });
@@ -347,6 +360,46 @@ public sealed class DebugAdapterTests
         Assert.Equal(launch, answered["request_seq"]!.GetValue<int>());
         Assert.Equal(Executable, nativeLaunch["arguments"]!["program"]!.GetValue<string>());
         Assert.Equal(["-i", "dap", "-cd", Directory, "-iex", "source " + GdbFormatter, Executable], harness.Started.Single().Arguments);
+        Assert.Equal(0, harness.Finish());
+    }
+
+    [Theory]
+    [InlineData("notStopped", true)]
+    [InlineData("no such file", false)]
+    public void OnlyANotStoppedAnswerOfGdbToTheConfigurationThatFollowsItsLaunchIsSuccess(string refusal, bool success)
+    {
+        using var harness = new Harness(Built(), OnPath("gdb"));
+
+        harness.Request("initialize", new JsonObject());
+        harness.FromServer();
+        harness.Request("launch", Launch());
+        harness.FromNative();
+        int configurationDone = harness.Request("configurationDone");
+        harness.FromNative();
+        JsonObject answer = harness.Refuse(harness.FromNative(), refusal);
+
+        Assert.Equal(configurationDone, answer["request_seq"]!.GetValue<int>());
+        Assert.Equal(success, answer["success"]!.GetValue<bool>());
+        Assert.Equal(success ? null : refusal, answer["message"]?.GetValue<string>());
+        Assert.Equal(0, harness.Finish());
+    }
+
+    [Fact]
+    public void AConfigurationLldbRefusesReachesTheClientAsItCame()
+    {
+        using var harness = new Harness(Built(), OnPath("lldb-dap"));
+
+        harness.Request("initialize", new JsonObject());
+        harness.FromServer();
+        harness.Request("launch", Launch());
+        harness.FromNative();
+        harness.FromNative();
+        int configurationDone = harness.Request("configurationDone");
+        JsonObject answer = harness.Refuse(harness.FromNative(), "notStopped");
+
+        Assert.Equal(configurationDone, answer["request_seq"]!.GetValue<int>());
+        Assert.False(answer["success"]!.GetValue<bool>());
+        Assert.Equal("notStopped", answer["message"]!.GetValue<string>());
         Assert.Equal(0, harness.Finish());
     }
 

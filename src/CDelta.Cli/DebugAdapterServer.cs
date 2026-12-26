@@ -16,6 +16,7 @@ internal sealed class DebugAdapterServer(Stream input, Stream output, IDebugBuil
     private const string ConfigurationDoneCommand = "configurationDone";
     private const string DisconnectCommand = "disconnect";
     private const string TerminateCommand = "terminate";
+    private const string NotStoppedMessage = "notStopped";
 
     private readonly DapChannel _client = new(input, output);
     private readonly object _gate = new();
@@ -32,6 +33,7 @@ internal sealed class DebugAdapterServer(Stream input, Stream output, IDebugBuil
     private string? _directory;
     private int _clientSequence;
     private int _nativeSequence;
+    private int? _configurationAfterLaunch;
     private bool _stopped;
     private bool _ending;
     private bool _terminatedSent;
@@ -85,9 +87,6 @@ internal sealed class DebugAdapterServer(Stream input, Stream output, IDebugBuil
                 return true;
             case DisconnectCommand:
                 return Disconnect(message, sequence);
-            case ConfigurationDoneCommand:
-                ReleaseHeldLaunch();
-                break;
         }
 
         if (_native is null || _stopped)
@@ -96,7 +95,7 @@ internal sealed class DebugAdapterServer(Stream input, Stream output, IDebugBuil
             return true;
         }
 
-        ToNative(message);
+        ToNative(message, command == ConfigurationDoneCommand && ReleaseHeldLaunch());
         return true;
     }
 
@@ -166,14 +165,17 @@ internal sealed class DebugAdapterServer(Stream input, Stream output, IDebugBuil
         ToNative(launch);
     }
 
-    private void ReleaseHeldLaunch()
+    private bool ReleaseHeldLaunch()
     {
-        if (_held is { } launch)
+        if (_held is not { } launch)
         {
-            _held = null;
-            launch["seq"] = _heldClientSequence;
-            ToNative(launch);
+            return false;
         }
+
+        _held = null;
+        launch["seq"] = _heldClientSequence;
+        ToNative(launch);
+        return true;
     }
 
     private bool Disconnect(JsonObject message, int sequence)
@@ -190,7 +192,7 @@ internal sealed class DebugAdapterServer(Stream input, Stream output, IDebugBuil
         return false;
     }
 
-    private void ToNative(JsonObject message)
+    private void ToNative(JsonObject message, bool configurationAfterLaunch = false)
     {
         if (_native is null)
         {
@@ -208,6 +210,11 @@ internal sealed class DebugAdapterServer(Stream input, Stream output, IDebugBuil
                 case "response" when message["request_seq"]?.GetValue<int>() is { } answered && _reverse.Remove(answered, out int original):
                     message["request_seq"] = original;
                     break;
+            }
+
+            if (configurationAfterLaunch)
+            {
+                _configurationAfterLaunch = sequence;
             }
 
             message["seq"] = sequence;
@@ -260,6 +267,12 @@ internal sealed class DebugAdapterServer(Stream input, Stream output, IDebugBuil
                 if (_pending.Remove(answered, out int original))
                 {
                     message["request_seq"] = original;
+                }
+
+                if (answered == _configurationAfterLaunch && message["success"]?.GetValue<bool>() == false && message["message"]?.GetValue<string>() == NotStoppedMessage)
+                {
+                    message["success"] = true;
+                    message.Remove("message");
                 }
             }
             else if (type == "request")
