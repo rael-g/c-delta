@@ -47,7 +47,9 @@ jobs:
         run: bash eng/setup-dev.sh
 
       - name: Initialize wine
-        run: WINEDEBUG=-all wine wineboot --init
+        run: |
+          WINEDEBUG=-all wineserver -p > /dev/null 2>&1
+          WINEDEBUG=-all wine wineboot --init > /dev/null 2>&1
 
       - name: Run CI
         run: bash eng/ci.sh --full
