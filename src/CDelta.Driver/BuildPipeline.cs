@@ -495,7 +495,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
         bool stackTraces = plan?.StackTraces is { } wanted ? string.Equals(wanted, "true", StringComparison.OrdinalIgnoreCase) : debugInfo;
         bool debugSymbols = plan?.DebugSymbols is { } symbols ? string.Equals(symbols, "true", StringComparison.OrdinalIgnoreCase) : debugInfo;
         bool frames = stackTraces && !target.StartsWith(WasmPrefix, StringComparison.Ordinal);
-        CBackendOutput generated = _times.Measure(Stage.Generate, () => CBackend.Generate(final, new BackendOptions(debugInfo, linksLibC, library, packageName, plan?.Dependencies?.ToDictionary(d => d.PackageName, d => MajorOf(d.Version)), stackTraces, frames, debugSymbols, implemented)));
+        CBackendOutput generated = _times.Measure(Stage.Generate, () => CBackend.Generate(final, new BackendOptions(debugInfo, linksLibC, library, packageName, plan?.Dependencies?.ToDictionary(d => d.PackageName, d => MajorOf(d.Version)), stackTraces, frames, debugSymbols, implemented, HeaderSpellings(final, implemented, packageName + ".h", intermediate, includeDirectories))));
         string cPath = Path.Combine(intermediate, packageName + ".c");
         string identifier = BuildIdentifier.Of(generated, target, mode.ToString(), toolchain.GetType().Name, plan?.Defines ?? []);
         File.WriteAllText(cPath, BuildIdentifier.Stamp(generated, identifier));
@@ -931,6 +931,20 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
 
     private static bool IsStdC(Module module, FunctionDecl function) =>
         module.Text(function.Origin.Library) == LibraryLocator.StdPackage;
+
+    private static Dictionary<string, string> HeaderSpellings(Module module, Dictionary<string, ImplementedDeclaration> implemented, string exportHeader, string intermediate, List<string> includeDirectories)
+    {
+        var spellings = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (module.CImports.Concat(implemented.Values.Select(declaration => declaration.Import)).Any(import => import.Headers.Contains(exportHeader, StringComparer.Ordinal)))
+        {
+            string? found = includeDirectories.Select(directory => Path.Combine(directory, exportHeader)).FirstOrDefault(File.Exists);
+            spellings[exportHeader] = found is null
+                ? "<" + exportHeader + ">"
+                : "\"" + Path.GetRelativePath(intermediate, found).Replace('\\', '/') + "\"";
+        }
+
+        return spellings;
+    }
 
     private static bool CompilesHeadersOf(ObjectCache compiler, string unit, string objectPath, string target, OptimizeMode optimize)
     {

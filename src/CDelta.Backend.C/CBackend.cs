@@ -35,7 +35,7 @@ public static class CBackend
         }
 
         IEnumerable<CImportDecl> implemented = options.Implemented?.Values.Select(declaration => declaration.Import) ?? [];
-        var text = new StringBuilder(ImportLines(module.CImports.Concat(implemented)));
+        var text = new StringBuilder(ImportLines(module.CImports.Concat(implemented), options.HeaderSpellings));
         text.Append(CPrelude.Includes);
         if (UsesInt128(module))
         {
@@ -633,7 +633,7 @@ public static class CBackend
     private static TypeKind IrTypesByName(string name) =>
         Enum.GetValues<TypeKind>().First(kind => kind <= TypeKind.CULongLong && IrTypes.Name(kind) == name);
 
-    internal static string ImportLines(IEnumerable<CImportDecl> imports)
+    internal static string ImportLines(IEnumerable<CImportDecl> imports, IReadOnlyDictionary<string, string>? spellings = null)
     {
         CImportDecl[] distinct = [.. imports.DistinctBy(import => string.Join('\n', import.Headers) + "\0" + string.Join('\n', import.Defines))];
         var text = new StringBuilder();
@@ -650,7 +650,7 @@ public static class CBackend
         {
             foreach (string header in import.Headers)
             {
-                text.Append("#include \"").Append(header).Append("\"\n");
+                text.Append("#include ").Append(spellings?.GetValueOrDefault(header) ?? "\"" + header + "\"").Append('\n');
             }
         }
 
