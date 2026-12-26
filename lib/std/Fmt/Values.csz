@@ -18,6 +18,7 @@ internal static unsafe class Values
     private const int OptionalValue = 0;
     private const int OptionalPresence = 1;
     private const int UnionTag = 0;
+    private const int FirstMemberTag = 1;
     private const int LongestRune = 4;
     private const int DoubleMantissa = 52;
     private const int DoubleExponent = 11;
@@ -334,7 +335,7 @@ internal static unsafe class Values
     private static void WriteUnion([Comptime] TypeInfo type, ref _FmtSink sink, byte* value)
     {
         ulong tag = Read(value, Comptime(() => type.Fields[UnionTag].Type.Size));
-        ulong member = 0;
+        ulong member = FirstMemberTag;
         bool beforeMembers = true;
         foreach (var field in type.Fields)
         {

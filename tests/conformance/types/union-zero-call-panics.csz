@@ -1,0 +1,31 @@
+using CDelta;
+
+[Union]
+interface IShape
+{
+    int Sides();
+}
+
+struct Circle : IShape
+{
+    public int Sides() => 0;
+}
+
+struct Rect : IShape
+{
+    public int Sides() => 4;
+}
+
+struct Holder
+{
+    public IShape Shape;
+}
+
+static class Program
+{
+    static int Main()
+    {
+        Holder zero = default;
+        return zero.Shape.Sides();
+    }
+}

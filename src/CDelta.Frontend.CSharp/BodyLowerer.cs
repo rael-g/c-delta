@@ -3936,7 +3936,7 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
         TypeId tagType = _builder.Primitive(TypeKind.U32);
         OperandId tag = Emit(tagType, _f.Tag(place), span);
         LocalId result = NewTemp(boolean);
-        _f.Assign(_f.LocalPlace(result), _f.Binop(BinOp.Eq, ArithMode.Default, tag, _f.Const(_builder.IntConstant(tagType, member))), span);
+        _f.Assign(_f.LocalPlace(result), _f.Binop(BinOp.Eq, ArithMode.Default, tag, _f.Const(_builder.IntConstant(tagType, UnionDecl.TagOf(member)))), span);
         if (pattern is IDeclarationPatternOperation { DeclaredSymbol: ILocalSymbol declared })
         {
             LocalId bound = LocalOf(declared, span);

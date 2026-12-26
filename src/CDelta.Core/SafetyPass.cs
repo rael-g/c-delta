@@ -21,7 +21,7 @@ public static class SafetyPass
                 SafetyOverride.Off => false,
                 _ => options.Mode is BuildMode.Debug or BuildMode.ReleaseSafe,
             };
-            new FunctionSafety(module, body, options.Target, checksOn).Run();
+            new FunctionSafety(module, body, options.Target, checksOn, module.Functions[i]).Run();
             if (!options.TracesErrors)
             {
                 RemoveTraces(module, body);

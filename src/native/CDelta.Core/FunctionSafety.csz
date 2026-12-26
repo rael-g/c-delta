@@ -25,9 +25,13 @@ internal struct FunctionSafety
     private Target _target;
     private bool _checksOn;
     private TypeLayouts _layouts;
+    private bool _dispatchesUnion;
 
-    public FunctionSafety(ref Module module, Body body, Target target, bool checksOn)
+    public FunctionSafety(
+        ref Module module, Body body, Target target, bool checksOn, FunctionDecl function)
     {
+        _dispatchesUnion = function.Origin.Kind == OriginKind.Synthetic
+            && module.Text(function.Key).StartsWith(UnionDecl.DispatcherKeyPrefix);
         _f = new FunctionBuilder(body);
         _target = target;
         _checksOn = checksOn;
@@ -118,6 +122,12 @@ internal struct FunctionSafety
                 ref rewritten);
         }
 
+        if (_checksOn && _dispatchesUnion
+            && block.Terminator is { } uncovered && uncovered.Kind == TermKind.Unreachable)
+        {
+            InsertMemberCheck(ref module, uncovered.Span, ref rewritten);
+        }
+
         block.Statements = rewritten;
         if (block.Terminator is { } terminator && terminator.Kind == TermKind.Unreachable
             && terminator.Mode == UnreachableMode.Default)
@@ -129,6 +139,20 @@ internal struct FunctionSafety
         }
 
         _f.Body.Blocks[b] = block;
+    }
+
+    private void InsertMemberCheck(
+        ref Module module, SourceSpan span, ref List<StatementId> sink)
+    {
+        TypeId boolean = module.Primitive(TypeKind.Bool);
+        _f.RedirectStatements(sink);
+        _f.Check(
+            ref module,
+            CheckKind.Null,
+            _f.Const(module.BoolConstant(boolean, false)),
+            NullCall,
+            span);
+        sink = _f.StopRedirecting();
     }
 
     private bool IsUndefined(Statement statement)

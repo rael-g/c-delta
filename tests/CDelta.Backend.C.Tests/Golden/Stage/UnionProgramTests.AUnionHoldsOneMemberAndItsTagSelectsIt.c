@@ -105,18 +105,18 @@ static int32_t cd_Gen_Main(void)
     uint32_t w;
     bool d;
     a = (cd_T_Gen_A){ .x = ((int32_t)40) };
-    u = (cd_T_union_Gen_U__f053f90c){ .tag = 0, .payload = { .m0 = a } };
+    u = (cd_T_union_Gen_U__f053f90c){ .tag = 1, .payload = { .m0 = a } };
     b = (cd_T_Gen_B){ .y = ((int64_t)2) };
-    v = (cd_T_union_Gen_U__f053f90c){ .tag = 1, .payload = { .m1 = b } };
+    v = (cd_T_union_Gen_U__f053f90c){ .tag = 2, .payload = { .m1 = b } };
     t = (uint32_t)u.tag;
-    c = (t == ((uint32_t)0u));
+    c = (t == ((uint32_t)1u));
     if (c) goto bb1; else goto bb4;
 bb1:
     r = u.payload.m0.x;
     goto bb2;
 bb2:
     w = (uint32_t)v.tag;
-    d = (w == ((uint32_t)1u));
+    d = (w == ((uint32_t)2u));
     if (d) goto bb3; else goto bb4;
 bb3:
     s = (int32_t)v.payload.m1.y;

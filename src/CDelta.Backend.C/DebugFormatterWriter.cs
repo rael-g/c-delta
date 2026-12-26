@@ -165,7 +165,7 @@ internal sealed class DebugFormatterWriter
                 writer.WriteAttributeString("Name", name);
                 for (int i = 0; i < members.Count; i++)
                 {
-                    DisplayString(writer, "tag == " + i.ToString(CultureInfo.InvariantCulture), members[i] + "({payload.m" + i.ToString(CultureInfo.InvariantCulture) + "})");
+                    DisplayString(writer, "tag == " + UnionDecl.TagOf(i).ToString(CultureInfo.InvariantCulture), members[i] + "({payload.m" + i.ToString(CultureInfo.InvariantCulture) + "})");
                 }
 
                 writer.WriteEndElement();
@@ -264,9 +264,9 @@ internal sealed class DebugFormatterWriter
             def render(self):
                 tag = int(self.value['tag'])
                 members = UNIONS[self.value.type.unqualified().name]
-                if tag >= len(members):
+                if not 0 < tag <= len(members):
                     return 'tag %d' % tag
-                return '%s(%s)' % (members[tag], self.value['payload']['m%d' % tag])
+                return '%s(%s)' % (members[tag - 1], self.value['payload']['m%d' % (tag - 1)])
 
 
         class EnumPrinter(Printer):
@@ -393,10 +393,10 @@ internal sealed class DebugFormatterWriter
             raw = valobj.GetNonSyntheticValue()
             tag = raw.GetChildMemberWithName('tag').GetValueAsUnsigned(0)
             members = UNIONS[raw.GetType().GetName()]
-            if tag >= len(members):
+            if not 0 < tag <= len(members):
                 return 'tag %d' % tag
-            payload = raw.GetChildMemberWithName('payload').GetChildMemberWithName('m%d' % tag)
-            return '%s(%s)' % (members[tag], _show(payload))
+            payload = raw.GetChildMemberWithName('payload').GetChildMemberWithName('m%d' % (tag - 1))
+            return '%s(%s)' % (members[tag - 1], _show(payload))
 
 
         def enum_summary(valobj, internal_dict):

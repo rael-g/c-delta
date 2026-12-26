@@ -23,7 +23,7 @@
     <DisplayString>Err({err})</DisplayString>
   </Type>
   <Type Name="cd_T_union_Gen_U__f053f90c">
-    <DisplayString Condition="tag == 0">Gen.A({payload.m0})</DisplayString>
-    <DisplayString Condition="tag == 1">Gen.B({payload.m1})</DisplayString>
+    <DisplayString Condition="tag == 1">Gen.A({payload.m0})</DisplayString>
+    <DisplayString Condition="tag == 2">Gen.B({payload.m1})</DisplayString>
   </Type>
 </AutoVisualizer>

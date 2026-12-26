@@ -1,0 +1,34 @@
+using CDelta;
+
+[Union]
+interface IShape
+{
+}
+
+struct Circle : IShape
+{
+}
+
+struct Rect : IShape
+{
+}
+
+struct Holder
+{
+    public IShape Shape;
+}
+
+static class Program
+{
+    static int Kind(IShape shape) => shape switch
+    {
+        Circle => 1,
+        Rect => 2,
+    };
+
+    static int Main()
+    {
+        Holder zero = default;
+        return Kind(zero.Shape);
+    }
+}

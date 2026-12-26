@@ -286,7 +286,7 @@ internal sealed partial class Interpreter
         _layouts.OfUnion(new UnionId(_module.Types[rvalue.Type.Index].A));
         UnionDecl union = _module.Unions[_module.Types[rvalue.Type.Index].A];
         var result = Value.Zero(SizeOf(rvalue.Type));
-        result.Put(0, Scalars.Encode(rvalue.Aux, SizeOf(union.Tag)));
+        result.Put(0, Scalars.Encode(UnionDecl.TagOf(rvalue.Aux), SizeOf(union.Tag)));
         result.Put(PayloadOffset(rvalue.Type, span), Operand(body, frame, rvalue.A, span));
         return result;
     }

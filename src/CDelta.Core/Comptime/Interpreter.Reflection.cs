@@ -359,10 +359,10 @@ internal sealed partial class Interpreter
         if (node.Kind == TypeKind.Union)
         {
             StructDecl described = _module.Structs[_module.Types[_module.Types[slice.Index].A].A];
-            items.AddRange(UnionMembers(_module.Unions[node.A]).Select((member, tag) => new Dictionary<string, Value>
+            items.AddRange(UnionMembers(_module.Unions[node.A]).Select((member, index) => new Dictionary<string, Value>
             {
                 [NameMember] = ByteSlice(System.Text.Encoding.UTF8.GetBytes(MemberName(member))),
-                [ValueMember] = Scalars.Encode(tag, sizeof(long)),
+                [ValueMember] = Scalars.Encode(UnionDecl.TagOf(index), sizeof(long)),
                 [AttributesMember] = Attributed(FieldType(described, AttributesMember), IdRange.Empty),
             }));
             return items;

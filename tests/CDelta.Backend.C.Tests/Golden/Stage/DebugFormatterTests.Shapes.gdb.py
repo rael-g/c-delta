@@ -78,9 +78,9 @@ class UnionPrinter(Printer):
     def render(self):
         tag = int(self.value['tag'])
         members = UNIONS[self.value.type.unqualified().name]
-        if tag >= len(members):
+        if not 0 < tag <= len(members):
             return 'tag %d' % tag
-        return '%s(%s)' % (members[tag], self.value['payload']['m%d' % tag])
+        return '%s(%s)' % (members[tag - 1], self.value['payload']['m%d' % (tag - 1)])
 
 
 class EnumPrinter(Printer):

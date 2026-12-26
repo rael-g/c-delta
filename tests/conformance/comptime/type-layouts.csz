@@ -45,7 +45,7 @@ static unsafe class P
             int found = -2;
             foreach (var field in type.Fields)
             {
-                if (field.Name[0] == (byte)'S' && tag == 1)
+                if (field.Name[0] == (byte)'S' && tag == 2)
                 {
                     found = (int)*(long*)(value + field.Offset);
                 }
@@ -103,7 +103,7 @@ static unsafe class P
         if (ReadFirstField(triple) != 5) return 4;
         if (Comptime(() => TypeInfo.Of<Triple>().Fields.Length) != 1) return 5;
         if (Comptime(() => TypeInfo.Of<Buffer>().Fields[0].Type.Length) != 5) return 6;
-        if (Comptime(() => TypeInfo.Of<IShape>().Members[1].Value) != 1) return 7;
+        if (Comptime(() => TypeInfo.Of<IShape>().Members[1].Value) != 2) return 7;
         return 0;
     }
 }

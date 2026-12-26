@@ -12,8 +12,8 @@ public struct TypeLayouts
     private const int SliceLengthSize = 4;
     private const int ErrorCodeSize = 2;
     private const int FieldlessSize = 1;
-    private const int ByteTagLimit = 256;
-    private const int ShortTagLimit = 65536;
+    private const int ByteTagLimit = 255;
+    private const int ShortTagLimit = 65535;
 
     private Target _target;
     private HashSet<int> _inProgress;
