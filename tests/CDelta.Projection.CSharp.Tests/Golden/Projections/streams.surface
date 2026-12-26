@@ -1,5 +1,5 @@
 class Api
-  Seek(this ref Stream self, CLong arg1, int arg2) -> Result<Void, StatusError>
+  Seek(this ref Stream self, CLong offset, int whence) -> Result<Void, StatusError>
   Tell(this ref Stream self) -> int
   Each(Visit visit) -> void
   Position(in Stream source) -> int

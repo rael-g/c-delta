@@ -8,6 +8,9 @@ cimport 1 {
 
 struct assembly layout c size 24 align 8 origin cheader(0, "struct assembly") @0:0:0 {
   state: ptr<void> nullable many @0
+  #[ann.cb0.name(value=slice<u8> const bytes "self")]
+  #[ann.cb1.name(value=slice<u8> const bytes "name")]
+  #[ann.cb2.name(value=slice<u8> const bytes "count")]
   #[ann.cb1.text]
   #[ann.cb2.default(value=i64 0)]
   add_instance: fn(ptr<void> nullable many, ptr<c.char> nullable const many, c.uint) -> c.int @8

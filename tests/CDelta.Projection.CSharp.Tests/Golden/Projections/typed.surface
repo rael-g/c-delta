@@ -4,8 +4,8 @@ class Api
   Find<T>(int id) -> ref T
   Must<T>(int id) -> ref T
   Put<T>(int id, in T value) -> void
-  Find<T>(this ref Reg self, int arg1) -> ref T
-  Store<T>(this ref Reg self, int arg1, in T arg2) -> void
+  Find<T>(this ref Reg self, int id) -> ref T
+  Store<T>(this ref Reg self, int id, in T value) -> void
 struct Reg
   Count -> int
   FindSlot -> delegate*<Imports.C.typed_reg*, int, void*>

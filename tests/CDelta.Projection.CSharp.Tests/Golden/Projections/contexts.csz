@@ -56,10 +56,10 @@ namespace Contexts
             return (Imports.C.node_desc*)Unsafe.BitCast<IDesc, TableBits>(value).Table;
         }
 
-        public static int Update(IDesc cdSelf, ref Ctx arg1, int arg2)
+        public static int Update(IDesc cdSelf, ref Ctx ctx, int dt)
         {
             Imports.C.node_desc* cdTable = RawTable(cdSelf);
-            int raw = cdTable->update((void*)DescBridge.RawSelf(cdSelf), (Imports.C.node_ctx*)Unsafe.AsPointer(in arg1), arg2);
+            int raw = cdTable->update((void*)DescBridge.RawSelf(cdSelf), (Imports.C.node_ctx*)Unsafe.AsPointer(in ctx), dt);
             return raw;
         }
 
@@ -83,16 +83,16 @@ namespace Contexts
 
     public static unsafe class DescSlots<T> where T : struct, IDesc
     {
-        internal static int update(void* arg0, Imports.C.node_ctx* arg1, int arg2)
+        internal static int update(void* user, Imports.C.node_ctx* ctx, int dt)
         {
-            ref T cdThis = ref Unsafe.AsRef<T>(arg0);
-            int cdResult = cdThis.Update(ref Unsafe.AsRef<Ctx>(arg1), arg2);
+            ref T cdThis = ref Unsafe.AsRef<T>(user);
+            int cdResult = cdThis.Update(ref Unsafe.AsRef<Ctx>(ctx), dt);
             return cdResult;
         }
 
-        internal static void finish(void* arg0)
+        internal static void finish(void* user)
         {
-            ref T cdThis = ref Unsafe.AsRef<T>(arg0);
+            ref T cdThis = ref Unsafe.AsRef<T>(user);
             cdThis.Finish();
         }
     }
@@ -117,7 +117,7 @@ namespace Contexts
     [CTable(typeof(Imports.C.node_desc), CTableForm.Context, typeof(DescBridge))]
     public interface IDesc
     {
-        int Update(ref Ctx arg1, int arg2);
+        int Update(ref Ctx ctx, int dt);
         void Finish()
         {
         }

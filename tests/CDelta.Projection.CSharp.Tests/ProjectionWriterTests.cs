@@ -199,7 +199,7 @@ public sealed class ProjectionWriterTests
     }
 
     [Fact]
-    public void TheDelegateOfACallbackInAStructFieldIsNamedAfterTheStructAndTheField()
+    public void TheDelegateOfACallbackInAStructFieldIsNamedAfterTheStructTheFieldAndTheParameter()
     {
         var fixture = new Fixture(
             "hooks",
@@ -207,15 +207,16 @@ public sealed class ProjectionWriterTests
             ["hooks.h"],
             [],
             """
-            hooks_desc.user ann.context(callback: each, index: 0, scope: owner)
+            hooks_desc.user ann.context(callback: each, callback: scan, index: 0, scope: owner)
             hooks_desc.each.data ann.context(callback: visit, index: 1, scope: call)
+            hooks_desc.scan.data ann.context(callback: 1, index: 1, scope: call)
             hooks_pump.drain.data ann.context(callback: visit, index: 1, scope: call)
             """,
             "prefix hooks_",
             [Path.Combine(GoldenFile.RepositoryRoot(), "tests", "CDelta.Projection.Tests", "Headers")]);
         (ProjectionOutput output, _) = Generate(fixture);
         string[] delegates = [.. output.Source.Split('\n').Where(line => line.Contains(" delegate int ", StringComparison.Ordinal)).Select(line => line.Trim())];
-        Assert.Equal(["public unsafe delegate int DescEachArg1(int arg0);", "public unsafe delegate int PumpDrainArg1(int arg0);"], delegates.Order(StringComparer.Ordinal));
+        Assert.Equal(["public unsafe delegate int DescEachVisit(int arg0);", "public unsafe delegate int DescScanArg1(int arg0);", "public unsafe delegate int PumpDrainVisit(int arg0);"], delegates.Order(StringComparer.Ordinal));
     }
 
     [Fact]

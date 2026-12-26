@@ -14,22 +14,34 @@ struct holder layout c size 16 align 8 origin cheader(0, "struct holder") @0:0:0
 }
 
 struct nested layout c size 8 align 8 origin cheader(0, "struct nested") @0:0:0 {
+  #[ann.cb0.name(value=slice<u8> const bytes "user")]
+  #[ann.cb1.name(value=slice<u8> const bytes "inner")]
   #[ann.cb1.cb1.out]
   wrap: fn(ptr<void> nullable many, fn(ptr<void> nullable many, ptr<c.int> nullable many) -> void) -> void @0
 }
 
 struct reader layout c size 16 align 8 origin cheader(0, "struct reader") @0:0:0 {
+  #[ann.cb0.name(value=slice<u8> const bytes "self")]
+  #[ann.cb1.name(value=slice<u8> const bytes "name")]
+  #[ann.cb2.name(value=slice<u8> const bytes "ready")]
+  #[ann.cb3.name(value=slice<u8> const bytes "untouched")]
   #[ann.cb1.out]
   #[ann.cb2.inout]
   #[ann.cb1.text]
   #[ann.cb2.bool]
   read: fn(ptr<struct reader> nullable many, ptr<ptr<c.char> nullable const many> nullable many, ptr<c.int> nullable many, ptr<c.int> nullable many) -> void @0
+  #[ann.cb0.name(value=slice<u8> const bytes "self")]
+  #[ann.cb1.name(value=slice<u8> const bytes "found")]
+  #[ann.cb2.name(value=slice<u8> const bytes "user")]
   #[ann.cb1.cb1.out]
   #[ann.cb1.cb1.text]
   visit: fn(ptr<struct reader> nullable many, fn(ptr<void> nullable many, ptr<ptr<c.char> nullable const many> nullable many) -> void, ptr<void> nullable many) -> void @8
 }
 
 struct relabeler layout c size 8 align 8 origin cheader(0, "struct relabeler") @0:0:0 {
+  #[ann.cb0.name(value=slice<u8> const bytes "self")]
+  #[ann.cb1.name(value=slice<u8> const bytes "field")]
+  #[ann.cb2.name(value=slice<u8> const bytes "other")]
   #[ann.cb1.inout]
   #[ann.cb1.text]
   relabel: fn(ptr<struct relabeler> nullable many, ptr<ptr<c.char> nullable const many> nullable many, ptr<ptr<c.char> nullable const many> nullable many) -> void @0

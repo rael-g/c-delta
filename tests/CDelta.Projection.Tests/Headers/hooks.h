@@ -1,5 +1,6 @@
 typedef struct hooks_desc {
     void (*each)(void* user, int (*visit)(int value, void* data), void* data);
+    void (*scan)(void* user, int (*)(int value, void* data), void* data);
     void* user;
 } hooks_desc;
 

@@ -6,5 +6,5 @@ struct Desc
   WithUser(IDesc value) -> Desc
   Name -> CString
 interface IDesc
-  Update(ref Ctx arg1, int arg2) -> int
+  Update(ref Ctx ctx, int dt) -> int
   Finish() -> void

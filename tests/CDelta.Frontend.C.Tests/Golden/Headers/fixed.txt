@@ -17,6 +17,8 @@ struct widths layout c size 88 align 8 origin cheader(0, "struct widths") @0:0:0
   handle: u64 @56
   #[c.typedef(slice<u8> const bytes "handle_ptr")]
   pointer: ptr<u64> nullable many @64
+  #[ann.cb0.name(value=slice<u8> const bytes "value")]
+  #[ann.cb1.name(value=slice<u8> const bytes "out")]
   widen: fn(u64, ptr<i32> nullable many) -> u64 @72
   #[c.typedef(slice<u8> const bytes "counter_fn")]
   counter: fn(u64) -> u32 @80
