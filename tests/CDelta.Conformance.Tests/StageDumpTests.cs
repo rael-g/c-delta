@@ -1,3 +1,5 @@
+using CDelta.Ir;
+
 namespace CDelta.Conformance.Tests;
 
 public sealed class StageDumpTests
@@ -35,4 +37,17 @@ public sealed class StageDumpTests
 
     [Fact]
     public void WritesTheBinaryOfEveryGoldenFile() => StageDumps.WriteGoldenBinaries();
+
+    [Fact]
+    public void WritesARecordOfEveryRequestKind()
+    {
+        byte[] written = ProviderRecordWriter.Write(HandBuiltRecord.EveryRequestKind());
+
+        ProviderRecord? read = ProviderRecordReader.Read(written);
+
+        Assert.NotNull(read);
+        Assert.Equal(Enum.GetValues<RequestKind>(), read.Exchanges.Select(exchange => exchange.Request.Kind));
+        Assert.Equal(written, ProviderRecordWriter.Write(read));
+        StageDumps.WriteHandBuiltRecord(written);
+    }
 }

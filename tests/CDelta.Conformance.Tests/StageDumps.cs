@@ -13,6 +13,7 @@ internal static class StageDumps
     private const string DumpDirectory = "ir";
     private const string DumpPattern = "*.ir";
     private const string InstantiatedDump = "instantiated.ir";
+    private const string HandBuiltDirectory = "hand-built";
     private static readonly string[] _intermediateExtensions = [".c", ".libc.c", ".h"];
     private static readonly string[] _outputExtensions =
         [StackSymbols.Extension, BuildPipeline.GdbFormatterExtension, BuildPipeline.LldbFormatterExtension, BuildPipeline.NatvisExtension];
@@ -82,6 +83,18 @@ internal static class StageDumps
             Directory.CreateDirectory(Path.GetDirectoryName(beside)!);
             BinaryDumps.Write(golden, beside);
         }
+    }
+
+    public static void WriteHandBuiltRecord(byte[] record)
+    {
+        if (Root is not { } root)
+        {
+            return;
+        }
+
+        string directory = Path.Combine(root, HandBuiltDirectory);
+        Directory.CreateDirectory(directory);
+        File.WriteAllBytes(Path.Combine(directory, BuildPipeline.RecordName), record);
     }
 
     private static void CopyExisting(string from, string to, string package, string[] extensions)
