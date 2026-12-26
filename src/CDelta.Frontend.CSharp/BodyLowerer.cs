@@ -1024,6 +1024,8 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
                 return _f.Copy(PlaceOf(operation));
             case ITupleOperation tuple:
                 return LowerTuple(tuple);
+            case ITupleBinaryOperation tupleBinary:
+                return LowerTupleBinary(tupleBinary);
             case IDeconstructionAssignmentOperation deconstruction:
                 return LowerDeconstruction(deconstruction);
             case IIsTypeOperation { ValueOperand.Type: ITypeParameterSymbol typeParameter } isType:
@@ -1679,6 +1681,23 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
         TypeKind targetKind = _module.Types[targetType.Index].Kind;
         SourceSpan span = SpanOf(conversion);
         ArithMode mode = conversion.IsImplicit ? ArithMode.Wrap : ModeOf(conversion);
+        if (source is INamedTypeSymbol { IsTupleType: true } fromTuple && target is INamedTypeSymbol { IsTupleType: true } toTuple)
+        {
+            return ConvertTuple(operand, fromTuple, toTuple, conversion);
+        }
+
+        if (TypeMapper.IsNullable(target))
+        {
+            ITypeSymbol payload = ((INamedTypeSymbol)target).TypeArguments[0];
+            if (!TypeMapper.IsNullable(source))
+            {
+                return Emit(targetType, _f.OptionalSome(ConvertValue(operand, source, payload, conversion)), span);
+            }
+
+            ITypeSymbol held = ((INamedTypeSymbol)source).TypeArguments[0];
+            return Lifted(operand, null, (value, _) => ConvertValue(value, held, payload, conversion), span, targetType);
+        }
+
         if (sourceKind == TypeKind.Dyn && targetKind == TypeKind.Dyn)
         {
             return Emit(targetType, _f.Cast(CastKind.DynUp, ArithMode.Default, operand, targetType), span);
@@ -1725,6 +1744,22 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
         }
 
         throw new UnsupportedConstructException("the conversion from " + source.ToDisplayString() + " to " + target.ToDisplayString() + " is not supported yet", location);
+    }
+
+    private OperandId ConvertTuple(OperandId operand, INamedTypeSymbol source, INamedTypeSymbol target, IConversionOperation conversion)
+    {
+        SourceSpan span = SpanOf(conversion);
+        TypeId type = frontend.Types.Map(target, conversion.Syntax.GetLocation());
+        PlaceId held = SpillToPlace(operand, span);
+        var elements = new List<OperandId>();
+        for (int i = 0; i < target.TupleElements.Length; i++)
+        {
+            OperandId element = _f.Copy(_f.Project(held, ProjectionKind.Field, i));
+            OperandId converted = ConvertValue(element, source.TupleElements[i].Type, target.TupleElements[i].Type, conversion);
+            elements.Add(Snapshot(converted, span));
+        }
+
+        return Emit(type, _f.Aggregate(type, elements), span);
     }
 
     private static bool IsPointerLike(TypeKind kind) => kind is TypeKind.Ptr or TypeKind.Fn;
@@ -2028,10 +2063,10 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
     private bool IsThreeValued(BinOp op, TypeId optional) =>
         op is BinOp.And or BinOp.Or && _module.Types[PayloadOf(optional).Index].Kind == TypeKind.Bool;
 
-    private OperandId Lifted(OperandId left, OperandId? right, Func<OperandId, OperandId, OperandId> compute, SourceSpan span)
+    private OperandId Lifted(OperandId left, OperandId? right, Func<OperandId, OperandId, OperandId> compute, SourceSpan span, TypeId? produced = null)
     {
         TypeId boolean = _builder.Primitive(TypeKind.Bool);
-        TypeId optional = OperandType(left);
+        TypeId optional = produced ?? OperandType(left);
         PlaceId first = SpillToPlace(left, span);
         PlaceId? second = right is { } other && IsOptional(OperandType(other)) ? SpillToPlace(other, span) : null;
         LocalId result = NewTemp(optional);
