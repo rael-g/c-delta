@@ -1,0 +1,85 @@
+using System.Buffers.Binary;
+using System.Text;
+using CDelta.Driver;
+using CDelta.Ir;
+using CDelta.Toolchain;
+
+namespace CDelta.Driver.Tests;
+
+public sealed class CacheEntryTests
+{
+    private const int HashSize = 32;
+    private const int WideSize = 16;
+
+    private static (string Directory, BuildResult Result) Build(string source)
+    {
+        string directory = Directory.CreateTempSubdirectory("cdelta-entry").FullName;
+        string path = Path.Combine(directory, "Program.csz");
+        File.WriteAllText(path, source);
+        return (directory, Rebuild(directory));
+    }
+
+    private static BuildResult Rebuild(string directory)
+    {
+        var options = new CompilerOptions([Path.Combine(directory, "Program.csz")], "x86_64-linux-gnu", "Debug", Path.Combine(directory, "out"), "auto", false, null, false, false, CheckOnly: true);
+        Func<string, string?> environment = BuildPaths.WithCache(Environment.GetEnvironmentVariable, Path.Combine(directory, "cache"));
+        return new BuildPipeline(new ProcessRunner(), environment).Build(options);
+    }
+
+    private static List<byte[]> Payloads(string directory, string cache) =>
+    [
+        .. Directory.EnumerateDirectories(directory, cache, SearchOption.AllDirectories)
+            .SelectMany(Directory.EnumerateFiles)
+            .Where(file => Path.GetFileName(file).Length == HashSize * 2)
+            .Select(file => File.ReadAllBytes(file)[HashSize..]),
+    ];
+
+    private static void Int(List<byte> output, int value)
+    {
+        Span<byte> bytes = stackalloc byte[sizeof(int)];
+        BinaryPrimitives.WriteInt32LittleEndian(bytes, value);
+        output.AddRange(bytes);
+    }
+
+    private static void Text(List<byte> output, string value)
+    {
+        Int(output, Encoding.UTF8.GetByteCount(value));
+        output.AddRange(Encoding.UTF8.GetBytes(value));
+    }
+
+    [Fact]
+    public void AComptimeEntryIsWrittenInTheEncodingOfTheBinaryIr()
+    {
+        (string directory, BuildResult result) = Build("static class P { static readonly int Total = Twice(21); static int Twice(int v) => v + v; static int Main() => Total; }");
+
+        Assert.Equal(0, result.ExitCode);
+        var expected = new List<byte>();
+        Int(expected, 0);
+        Int(expected, (int)ConstKind.Int);
+        Int(expected, (int)TypeKind.I32);
+        Int(expected, (int)TypeFlags.None);
+        Int(expected, 0);
+        Int(expected, 0);
+        Span<byte> value = stackalloc byte[WideSize];
+        BinaryPrimitives.WriteInt128LittleEndian(value, 42);
+        expected.AddRange(value);
+        Assert.Contains(Payloads(directory, "comptime"), payload => payload.SequenceEqual(expected));
+    }
+
+    [Fact]
+    public void AHookEntryIsWrittenInTheEncodingOfTheBinaryIr()
+    {
+        const string Added = "partial struct Pair { public int Right; }";
+        (string directory, BuildResult result) = Build(
+            "partial struct Pair { public int Left; } static class P { [CompilationHook] static void Generate(Compilation compilation, SourceOutput sources, DiagnosticOutput diagnostics) { sources.Add(\"Pair\", \"" + Added + "\"u8); } static void Main() { } }");
+
+        Assert.Equal(0, result.ExitCode);
+        var expected = new List<byte>();
+        Text(expected, string.Empty);
+        Int(expected, 1);
+        Text(expected, "Pair");
+        Text(expected, Added);
+        Int(expected, 0);
+        Assert.Equal(expected, Assert.Single(Payloads(directory, BuildPaths.HooksDirectory)));
+    }
+}

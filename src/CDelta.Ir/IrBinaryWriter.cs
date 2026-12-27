@@ -36,7 +36,7 @@ public static class IrBinaryWriter
         output.AddRange(bytes);
     }
 
-    private static void Wide(List<byte> output, Int128 value)
+    internal static void Wide(List<byte> output, Int128 value)
     {
         Span<byte> bytes = stackalloc byte[Int128Size];
         BinaryPrimitives.WriteInt128LittleEndian(bytes, value);
