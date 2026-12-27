@@ -19,6 +19,7 @@ public partial struct Instantiator<TProvider>
     private const int RoleSize = 4;
     private const int SeveritySize = 4;
     private const int ErrorSeverity = 2;
+    private const string OutsideInput = "index out of bounds";
 
     private Span<Value> HookArguments(
         ref Machine m,
@@ -26,6 +27,7 @@ public partial struct Instantiator<TProvider>
         List<TypeId> types,
         ReadOnlySpan<RecordedInput> inputs)
     {
+        m.Inputs = inputs;
         FunctionDecl declaration = _destination.Functions[hook.Index];
         Span<Value> arguments = Mem.AllocSpan<Value>(_allocator, declaration.Params.Count);
         for (int i = 0; i < arguments.Length; i++)
@@ -197,6 +199,99 @@ public partial struct Instantiator<TProvider>
 
         Restore(saved);
         return mapped;
+    }
+
+    private Result<Value, Trap> InputAt(
+        ref Machine m,
+        ref Body body,
+        Span<int> frame,
+        Rvalue rvalue,
+        TypeId result,
+        SourceSpan span)
+    {
+        if (!m.Hooking)
+        {
+            return m.Raise(DiagnosticCode.CD4010, OutsideHook, span);
+        }
+
+        OperandId subject = body.Args[rvalue.Args.Start];
+        TypeId subjectType = IrTyper.OfOperand(ref _destination, ref body, subject);
+        Value input = ReadOperand(ref m, ref body, frame, subject, span).Try();
+        int id = _destination.Types[subjectType.Index].A;
+        m.Layouts.OfStruct(ref _destination, new StructId(id));
+        FieldDecl path = NamedField(_destination.Structs[id], PathMember);
+        Value word = input.Part(_allocator, path.Offset, SizeOf(ref m, path.Type));
+        ReadOnlySpan<byte> item = SliceBytes(ref m, word, span).Try();
+        Value line = ReadOperand(
+            ref m, ref body, frame, body.Args[rvalue.Args.Start + 1], span).Try();
+        Value column = ReadOperand(
+            ref m, ref body, frame, body.Args[rvalue.Args.Start + 2], span).Try();
+        RequireDefined(ref m, line, span).Try();
+        RequireDefined(ref m, column, span).Try();
+        FieldDecl contents = NamedField(_destination.Structs[id], ContentsMember);
+        Value held = input.Part(
+            _allocator, contents.Offset, SizeOf(ref m, contents.Type));
+        ReadOnlySpan<byte> bytes = SliceBytes(ref m, held, span).Try();
+        if (!Within(
+            bytes,
+            Integer.Decode(line, 0, SliceLengthSize, true).ToInt(),
+            Integer.Decode(column, 0, SliceLengthSize, true).ToInt()))
+        {
+            return m.Raise(DiagnosticCode.CD4007, OutsideInput, span);
+        }
+
+        string full = "";
+        foreach (RecordedInput known in m.Inputs)
+        {
+            if (SameBytes(known.Path.Bytes, item))
+            {
+                full = known.FullPath;
+                break;
+            }
+        }
+
+        Member member = NewMember();
+        Set(ref member, PathMember, TextValue(ref m, full));
+        Set(ref member, LineMember, line);
+        Set(ref member, ColumnMember, column);
+        return Structure(ref m, result, ref member);
+    }
+
+    private static bool Within(ReadOnlySpan<byte> contents, int line, int column)
+    {
+        if (line < 1 || column < 1)
+        {
+            return false;
+        }
+
+        int start = 0;
+        for (int current = 1; current < line; current++)
+        {
+            while (start < contents.Length && contents[start] != (byte)'\n')
+            {
+                start++;
+            }
+
+            if (start == contents.Length)
+            {
+                return false;
+            }
+
+            start++;
+        }
+
+        int end = start;
+        while (end < contents.Length && contents[end] != (byte)'\n')
+        {
+            end++;
+        }
+
+        if (end < contents.Length && end > start && contents[end - 1] == (byte)'\r')
+        {
+            end--;
+        }
+
+        return column - 1 <= end - start;
     }
 
     private Result<Value, Trap> AddSource(

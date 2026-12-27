@@ -154,7 +154,7 @@ public sealed class CacheEntryTests
         var options = new CoreOptions(BuildMode.Debug, target, Compiler: "the compiler", Identified: (key, text) => identities.Add((key, text)));
         var cache = new HookCaching(Directory.CreateTempSubdirectory("cdelta-entry").FullName, "sources");
 
-        HookRunner.Run(frontend.Module, frontend, options, HookKind.Check, [new HookInput("data.txt", contents)], cache, diagnostics);
+        HookRunner.Run(frontend.Module, frontend, options, HookKind.Check, [new HookInput("data.txt", "/sample/data.txt", contents)], cache, diagnostics);
 
         (string key, string text) = Assert.Single(identities);
         Assert.StartsWith("the compiler\n", text, StringComparison.Ordinal);

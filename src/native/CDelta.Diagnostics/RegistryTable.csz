@@ -10,26 +10,35 @@ internal struct RegistryRow
     public List<byte> Message;
 }
 
+internal struct RegistryProblem
+{
+    public List<byte> Message;
+
+    public int Line;
+}
+
 internal struct RegistryTable
 {
     private const int CodeStart = 2;
     private const int CodeLength = 6;
     private const int CodePrefixLength = 2;
     private const int MessageStart = 11;
+    private const int WholeTable = 0;
 
     public List<RegistryRow> Rows;
 
-    public List<List<byte>> Problems;
+    public List<RegistryProblem> Problems;
 
     public static RegistryTable Read(IAllocator allocator, ReadOnlySpan<byte> text)
     {
         var table = new RegistryTable
         {
             Rows = new List<RegistryRow>(allocator),
-            Problems = new List<List<byte>>(allocator),
+            Problems = new List<RegistryProblem>(allocator),
         };
         bool inRegistry = false;
         int start = 0;
+        int number = 0;
         while (start <= text.Length)
         {
             int end = start;
@@ -46,6 +55,7 @@ internal struct RegistryTable
 
             ReadOnlySpan<byte> line = text.Slice(start, length);
             start = end + 1;
+            number++;
             if (StartsWith(line, "## Registry"u8))
             {
                 inRegistry = true;
@@ -59,28 +69,28 @@ internal struct RegistryTable
 
             if (inRegistry && StartsWith(line, "| CD"u8))
             {
-                table.ReadRow(allocator, line);
+                table.ReadRow(allocator, line, number);
             }
         }
 
         if (!inRegistry)
         {
-            table.Problem(allocator, "missing '## Registry' heading"u8, default);
+            table.Problem(allocator, "missing '## Registry' heading"u8, default, WholeTable);
         }
         else if (table.Rows.Count() == 0 && table.Problems.Count() == 0)
         {
-            table.Problem(allocator, "empty registry table"u8, default);
+            table.Problem(allocator, "empty registry table"u8, default, WholeTable);
         }
 
         return table;
     }
 
-    private void ReadRow(IAllocator allocator, ReadOnlySpan<byte> line)
+    private void ReadRow(IAllocator allocator, ReadOnlySpan<byte> line, int number)
     {
         int messageEnd = MessageEnd(line);
         if (messageEnd < 0)
         {
-            Problem(allocator, "malformed registry row: "u8, line);
+            Problem(allocator, "malformed registry row: "u8, line, number);
             return;
         }
 
@@ -89,7 +99,7 @@ internal struct RegistryTable
         {
             if (Mem.Eql(row.Code.AsSpan(), code))
             {
-                Problem(allocator, "duplicated registry code "u8, code);
+                Problem(allocator, "duplicated registry code "u8, code, number);
                 return;
             }
         }
@@ -109,11 +119,11 @@ internal struct RegistryTable
     }
 
     private void Problem(
-        IAllocator allocator, ReadOnlySpan<byte> reason, ReadOnlySpan<byte> detail)
+        IAllocator allocator, ReadOnlySpan<byte> reason, ReadOnlySpan<byte> detail, int line)
     {
-        var problem = new List<byte>(allocator);
-        Append(ref problem, reason);
-        Append(ref problem, detail);
+        var problem = new RegistryProblem { Message = new List<byte>(allocator), Line = line };
+        Append(ref problem.Message, reason);
+        Append(ref problem.Message, detail);
         Problems.Add(problem);
     }
 
@@ -213,15 +223,16 @@ static class RegistryTableTests
     [Test]
     static Result ABadTableHasItsProblem()
     {
-        Problem(Row, "missing '## Registry' heading").Try();
-        Problem(Heading, "empty registry table").Try();
+        Problem(Row, "missing '## Registry' heading", 0).Try();
+        Problem(Heading, "empty registry table", 0).Try();
         Problem(
             Heading + "| CD0002 | no link |\n",
-            "malformed registry row: | CD0002 | no link |").Try();
-        return Problem(Heading + Row + Row, "duplicated registry code CD0001");
+            "malformed registry row: | CD0002 | no link |",
+            5).Try();
+        return Problem(Heading + Row + Row, "duplicated registry code CD0001", 6);
     }
 
-    private static Result Problem(string text, string expected)
+    private static Result Problem(string text, string expected, int line)
     {
         var arena = Heap.Arena(Testing.Allocator());
         Defer(() => arena.Dispose());
@@ -229,6 +240,7 @@ static class RegistryTableTests
         RegistryTable table = RegistryTable.Read(arena, text.Bytes);
 
         Assert.Equal(1, table.Problems.Count()).Try();
-        return Assert.True(Mem.Eql(table.Problems[0].AsSpan(), expected.Bytes));
+        Assert.Equal(line, table.Problems[0].Line).Try();
+        return Assert.True(Mem.Eql(table.Problems[0].Message.AsSpan(), expected.Bytes));
     }
 }

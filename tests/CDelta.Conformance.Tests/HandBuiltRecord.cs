@@ -17,7 +17,7 @@ internal static class HandBuiltRecord
             [new RecordedOption("Plain", "value", null), new RecordedOption("Typed", "1", "int")],
             "/pacote/ação",
             [new RecordedRoot("Dep", "/pacote/dependência")],
-            new RecordedHook(1, [new RecordedInput("ação.txt", [0, byte.MaxValue])], "0f"));
+            new RecordedHook(1, [new RecordedInput("ação.txt", "/dados/ação.txt", [0, byte.MaxValue])], "0f"));
         Reference[] references =
         [
             new(new TypeId(1), new SourceSpan(new SourceId(2), 3, 4), ReferenceRole.FieldType),

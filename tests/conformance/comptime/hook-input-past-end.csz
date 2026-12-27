@@ -1,0 +1,10 @@
+static class Program
+{
+    [CompilationHook]
+    static void Check(Compilation compilation, DiagnosticOutput diagnostics)
+    {
+        diagnostics.Report("IL0001"u8, Severity.Warning, default(InputInfo).At(2, 1), "out"u8);
+    }
+
+    static int Main() => 0;
+}

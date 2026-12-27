@@ -105,6 +105,7 @@ public static class ProviderRecordReader
         {
             var input = new RecordedInput();
             input.Path = cursor.Text();
+            input.FullPath = cursor.Text();
             input.Contents = cursor.Take(cursor.Count());
             inputs.Add(input);
         }
@@ -291,7 +292,7 @@ static class ProviderRecordTests
         facts.Target = new Target { Triple = "x86_64-linux-gnu" };
         facts.PackageRoot = "/sample";
         var inputs = new List<RecordedInput>(allocator);
-        inputs.Add(new RecordedInput { Path = "data.txt", Contents = "bytes"u8 });
+        inputs.Add(new RecordedInput { Path = "data.txt", FullPath = "/sample/data.txt", Contents = "bytes"u8 });
         facts.HasHook = true;
         facts.Hook = new RecordedHook { Kind = 1, Inputs = inputs.AsSpan(), SourcesHash = "abc" };
         return new ProviderRecord

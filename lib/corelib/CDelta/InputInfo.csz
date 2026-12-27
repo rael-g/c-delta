@@ -10,4 +10,7 @@ public readonly struct InputInfo
 
     /// <summary>The bytes of the file.</summary>
     public readonly ReadOnlySpan<byte> Contents;
+
+    /// <summary>The location of <c>line</c> and <c>column</c> of this file, both from 1 and the column in bytes, with the file's full path.</summary>
+    public SourceLocation At(int line, int column) => throw null;
 }

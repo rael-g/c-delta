@@ -48,6 +48,7 @@ public static class IrTyper
     public const string CompilationReferencesIntrinsic = "compilation.references";
     public const string HookAddIntrinsic = "hook.add";
     public const string HookReportIntrinsic = "hook.report";
+    public const string InputAtIntrinsic = "input.at";
     public const string SourceLocationKey = CorelibKeys + "CDelta.SourceLocation";
     public const string ReferenceInfoKey = CorelibKeys + "CDelta.ReferenceInfo";
     public const string InputInfoKey = CorelibKeys + "CDelta.InputInfo";
@@ -401,7 +402,7 @@ public static class IrTyper
                         return module.EnumsByKey.TryGetValue(
                             TypeKindEnumKey,
                             out EnumId kinds) ? module.EnumType(kinds) : TypeId.None;
-                    case TypeInfoLocationIntrinsic:
+                    case TypeInfoLocationIntrinsic or InputAtIntrinsic:
                         return module.StructsByKey.TryGetValue(
                             SourceLocationKey,
                             out StructId location) ? module.StructType(location) : TypeId.None;

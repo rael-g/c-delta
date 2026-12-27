@@ -63,6 +63,7 @@ public static class ProviderRecordWriter
             foreach (RecordedInput input in hook.Inputs)
             {
                 IrBinaryWriter.Text(output, input.Path);
+                IrBinaryWriter.Text(output, input.FullPath);
                 IrBinaryWriter.Int(output, input.Contents.Length);
                 output.AddRange(input.Contents);
             }

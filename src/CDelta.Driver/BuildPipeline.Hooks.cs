@@ -150,7 +150,7 @@ public sealed partial class BuildPipeline
                 return [];
             }
 
-            inputs.Add(new HookInput(item, File.ReadAllBytes(path)));
+            inputs.Add(new HookInput(item, path, File.ReadAllBytes(path)));
         }
 
         var bodies = new CachingBodyProvider(frontend, frontend.Builder);
@@ -166,7 +166,7 @@ public sealed partial class BuildPipeline
 
     private static IReadOnlyList<HookResult> Recorded(CSharpFrontend frontend, IBodyProvider bodies, HookedPackage package, HookKind kind, List<HookInput> inputs, DiagnosticBag diagnostics)
     {
-        var hook = new RecordedHook((int)kind, [.. inputs.Select(input => new RecordedInput(input.Path, input.Contents))], SourcesHash(package.Sources));
+        var hook = new RecordedHook((int)kind, [.. inputs.Select(input => new RecordedInput(input.Path, input.FullPath, input.Contents))], SourcesHash(package.Sources));
         var recording = new RecordingBodyProvider(bodies, frontend.Module, diagnostics, Recorded(package.Options) with { Hook = hook });
         int reported = diagnostics.Items.Count;
         IReadOnlyList<HookResult> results = HookRunner.Run(frontend.Module, recording, package.Options, kind, inputs, null, diagnostics);

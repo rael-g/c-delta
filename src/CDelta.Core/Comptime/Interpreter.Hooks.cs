@@ -22,11 +22,15 @@ internal sealed partial class Interpreter
     private const string ReservedPrefix = "CD";
     private const int SeveritySize = 4;
     private const int ErrorSeverity = 2;
+    private const string OutsideInput = "index out of bounds";
+
+    private IReadOnlyList<HookInput> _inputs = [];
 
     public HookOutput? Hook { get; init; }
 
     public IReadOnlyList<Value> HookArguments(FunctionId hook, IReadOnlyList<TypeId> types, IReadOnlyList<HookInput> inputs)
     {
+        _inputs = inputs;
         FunctionDecl declaration = _module.Functions[hook.Index];
         var arguments = new List<Value>();
         for (int i = 0; i < declaration.Params.Count; i++)
@@ -117,6 +121,70 @@ internal sealed partial class Interpreter
                 [RoleMember] = Scalars.Encode((int)reference.Role, RoleSize),
             }),
         ]);
+    }
+
+    private Value InputAt(Body body, Allocation[] frame, Rvalue rvalue, TypeId result, SourceSpan span)
+    {
+        if (Hook is null)
+        {
+            throw new ComptimeError(DiagnosticCode.CD4010, OutsideHook, span);
+        }
+
+        OperandId subject = body.Args[rvalue.Args.Start];
+        TypeId subjectType = IrTyper.OfOperand(_module, body, subject);
+        Value input = Operand(body, frame, subject, span);
+        _layouts.OfStruct(new StructId(_module.Types[subjectType.Index].A));
+        FieldDecl path = Named(_module.Structs[_module.Types[subjectType.Index].A], PathMember);
+        string item = Encoding.UTF8.GetString(SliceBytes(input.Part(path.Offset, SizeOf(path.Type)), span));
+        Value line = Operand(body, frame, body.Args[rvalue.Args.Start + 1], span);
+        Value column = Operand(body, frame, body.Args[rvalue.Args.Start + 2], span);
+        RequireDefined(line, span);
+        RequireDefined(column, span);
+        FieldDecl contents = Named(_module.Structs[_module.Types[subjectType.Index].A], ContentsMember);
+        byte[] bytes = SliceBytes(input.Part(contents.Offset, SizeOf(contents.Type)), span);
+        if (!Within(bytes, (int)Scalars.Decode(line, 0, SliceLengthSize, true), (int)Scalars.Decode(column, 0, SliceLengthSize, true)))
+        {
+            throw new ComptimeError(DiagnosticCode.CD4007, OutsideInput, span);
+        }
+
+        string full = _inputs.FirstOrDefault(known => known.Path == item)?.FullPath ?? string.Empty;
+        return Structure(result, new Dictionary<string, Value>
+        {
+            [PathMember] = ByteSlice(Encoding.UTF8.GetBytes(full)),
+            [LineMember] = line,
+            [ColumnMember] = column,
+        });
+    }
+
+    private static bool Within(ReadOnlySpan<byte> contents, int line, int column)
+    {
+        if (line < 1 || column < 1)
+        {
+            return false;
+        }
+
+        for (int current = 1; current < line; current++)
+        {
+            int end = contents.IndexOf((byte)'\n');
+            if (end < 0)
+            {
+                return false;
+            }
+
+            contents = contents[(end + 1)..];
+        }
+
+        int length = contents.IndexOf((byte)'\n');
+        if (length < 0)
+        {
+            length = contents.Length;
+        }
+        else if (length > 0 && contents[length - 1] == (byte)'\r')
+        {
+            length--;
+        }
+
+        return column - 1 <= length;
     }
 
     private Value Add(Body body, Allocation[] frame, Rvalue rvalue, SourceSpan span)

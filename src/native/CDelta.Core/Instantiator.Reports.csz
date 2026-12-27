@@ -174,6 +174,7 @@ public partial struct Instantiator<TProvider>
 
         bool compileError = intrinsic == IrTyper.CompileErrorIntrinsic;
         if (!compileError && intrinsic != IrTyper.EmbedIntrinsic
+            && intrinsic != IrTyper.InputAtIntrinsic
             && !intrinsic.StartsWith(IrTyper.BuiltinPrefix))
         {
             return;
@@ -187,6 +188,7 @@ public partial struct Instantiator<TProvider>
         {
             _diagnostics.Add(
                 intrinsic == IrTyper.BuiltinComptimeAllocatorIntrinsic
+                    || intrinsic == IrTyper.InputAtIntrinsic
                     ? DiagnosticCode.CD4005
                     : DiagnosticCode.CD4003,
                 location);

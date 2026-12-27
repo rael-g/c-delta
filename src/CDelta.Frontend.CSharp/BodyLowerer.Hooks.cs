@@ -18,6 +18,7 @@ internal sealed partial class BodyLowerer
             ("Compilation", "References") => IrTyper.CompilationReferencesIntrinsic,
             ("SourceOutput", "Add") => IrTyper.HookAddIntrinsic,
             ("DiagnosticOutput", "Report") => IrTyper.HookReportIntrinsic,
+            ("InputInfo", "At") => IrTyper.InputAtIntrinsic,
             _ => null,
         };
         if (intrinsic is null)
@@ -26,7 +27,12 @@ internal sealed partial class BodyLowerer
         }
 
         List<OperandId> arguments = [.. invocation.Arguments.OrderBy(argument => argument.Parameter!.Ordinal).Select(argument => LowerValue(argument.Value))];
-        if (intrinsic == IrTyper.CompilationReferencesIntrinsic)
+        if (intrinsic == IrTyper.InputAtIntrinsic)
+        {
+            arguments.Insert(0, LowerValue(invocation.Instance!));
+        }
+
+        if (intrinsic is IrTyper.CompilationReferencesIntrinsic or IrTyper.InputAtIntrinsic)
         {
             result = Emit(frontend.Types.Map(target.ReturnType, invocation.Syntax.GetLocation()), _f.Intrinsic(intrinsic, [.. arguments]), span);
         }

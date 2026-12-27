@@ -65,7 +65,7 @@ internal static class RecordReplay
             LinkLibC: facts.LinkLibC,
             Compiler: CompilerIdentity.Current,
             Identified: Identities(directory, name));
-        List<HookInput> inputs = [.. hook.Inputs.Select(input => new HookInput(input.Path, input.Contents))];
+        List<HookInput> inputs = [.. hook.Inputs.Select(input => new HookInput(input.Path, input.FullPath, input.Contents))];
         var cache = new HookCaching(Path.Combine(directory, name + CacheSuffix), hook.SourcesHash);
 
         IReadOnlyList<HookResult> results = HookRunner.Run(record.Module, replay, options, (HookKind)hook.Kind, inputs, cache, reported);

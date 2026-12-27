@@ -7,6 +7,7 @@ public static class RegistryHook
 {
     private const byte DirectorySeparator = (byte)'/';
     private const byte WindowsSeparator = (byte)'\\';
+    private const int RowColumn = 1;
 
     [CompilationHook]
     static void Generate(
@@ -21,9 +22,16 @@ public static class RegistryHook
 
             RegistryTable table = RegistryTable.Read(
                 Builtin.ComptimeAllocator, input.Contents);
-            foreach (List<byte> problem in table.Problems.AsSpan())
+            foreach (RegistryProblem problem in table.Problems.AsSpan())
             {
-                diagnostics.Report("REG001"u8, Severity.Error, default, problem.AsSpan());
+                SourceLocation location = default;
+                if (problem.Line > 0)
+                {
+                    location = input.At(problem.Line, RowColumn);
+                }
+
+                diagnostics.Report(
+                    "REG001"u8, Severity.Error, location, problem.Message.AsSpan());
             }
 
             if (table.Problems.Count() == 0)
