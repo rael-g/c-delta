@@ -1,0 +1,99 @@
+using Std;
+using System.Collections.Generic;
+
+namespace CDelta.Diagnostics;
+
+internal static class RegistrySource
+{
+    private const int CodePrefixLength = 2;
+
+    public static List<byte> Codes(RegistryTable table)
+    {
+        var source = Start("public enum DiagnosticCode\n{\n"u8);
+        foreach (RegistryRow row in table.Rows.AsSpan())
+        {
+            Add(ref source, "    "u8);
+            Add(ref source, row.Code.AsSpan());
+            Add(ref source, " = "u8);
+            Add(ref source, Number(row.Code.AsSpan()));
+            Add(ref source, ",\n"u8);
+        }
+
+        Add(ref source, "}\n"u8);
+        return source;
+    }
+
+    public static List<byte> Registry(RegistryTable table)
+    {
+        var source = Start("public static class DiagnosticRegistry\n{\n"u8);
+        Add(ref source, "    public static string Message(DiagnosticCode code) => code switch\n    {\n"u8);
+        foreach (RegistryRow row in table.Rows.AsSpan())
+        {
+            Add(ref source, "        DiagnosticCode."u8);
+            Add(ref source, row.Code.AsSpan());
+            Add(ref source, " => \""u8);
+            Escape(ref source, row.Message.AsSpan());
+            Add(ref source, "\",\n"u8);
+        }
+
+        Add(ref source, "    };\n\n"u8);
+        Add(ref source, "    public static string Name(DiagnosticCode code) => code switch\n    {\n"u8);
+        foreach (RegistryRow row in table.Rows.AsSpan())
+        {
+            Add(ref source, "        DiagnosticCode."u8);
+            Add(ref source, row.Code.AsSpan());
+            Add(ref source, " => \""u8);
+            Add(ref source, row.Code.AsSpan());
+            Add(ref source, "\",\n"u8);
+        }
+
+        Add(ref source, "    };\n\n"u8);
+        Add(ref source, "    public static DiagnosticCode Parse(string name)\n    {\n"u8);
+        foreach (RegistryRow row in table.Rows.AsSpan())
+        {
+            Add(ref source, "        if (name == \""u8);
+            Add(ref source, row.Code.AsSpan());
+            Add(ref source, "\")\n        {\n            return DiagnosticCode."u8);
+            Add(ref source, row.Code.AsSpan());
+            Add(ref source, ";\n        }\n\n"u8);
+        }
+
+        Add(ref source, "        throw Panic(\"a diagnostic code outside the registry\"u8);\n    }\n}\n"u8);
+        return source;
+    }
+
+    private static List<byte> Start(ReadOnlySpan<byte> declaration)
+    {
+        var source = new List<byte>(Builtin.ComptimeAllocator);
+        Add(ref source, "namespace CDelta.Diagnostics;\n\n"u8);
+        Add(ref source, declaration);
+        return source;
+    }
+
+    private static void Add(ref List<byte> source, ReadOnlySpan<byte> text) =>
+        RegistryTable.Append(ref source, text);
+
+    private static ReadOnlySpan<byte> Number(ReadOnlySpan<byte> code)
+    {
+        int digit = CodePrefixLength;
+        while (digit < code.Length - 1 && code[digit] == (byte)'0')
+        {
+            digit++;
+        }
+
+        return code.Slice(digit, code.Length - digit);
+    }
+
+    private static void Escape(ref List<byte> source, ReadOnlySpan<byte> text)
+    {
+        for (int i = 0; i < text.Length; i++)
+        {
+            if (text[i] == (byte)'"' || text[i] == (byte)'\\')
+            {
+                source.Add((byte)'\\');
+            }
+
+            source.Add(text[i]);
+        }
+    }
+}

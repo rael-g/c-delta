@@ -40,7 +40,6 @@ public static class DiagnosticFormatter
     private static void AppendMessage(Diagnostic diagnostic, ref StringBuilder message)
     {
         message.Append(DiagnosticRegistry.Message(diagnostic.Code));
-        message.Replace("`", "'");
         if (diagnostic.Construct.Bytes.Length > 0)
         {
             message.Replace("<construct>", diagnostic.Construct);
@@ -91,5 +90,24 @@ public static class DiagnosticFormatter
         return Assert.Equal(
             "the C# construct 'the member double.IsNaN(double)' is not part of CΔ",
             message);
+    }
+
+    [Test]
+    static Result EveryCodeHasItsNumberItsNameAndItsMessage()
+    {
+        foreach (var member in TypeInfo.Of<DiagnosticCode>().Members)
+        {
+            var code = (DiagnosticCode)member.Value;
+            string name = DiagnosticRegistry.Name(code);
+            var expected = new StringBuilder(Testing.Allocator());
+            Defer(() => expected.Dispose());
+            expected.Append($"CD{member.Value:D4}");
+
+            Assert.Equal(expected.AsString(), name).Try();
+            Assert.True(DiagnosticRegistry.Parse(name) == code).Try();
+            Assert.True(DiagnosticRegistry.Message(code).Bytes.Length > 0).Try();
+        }
+
+        return default;
     }
 }
