@@ -13,6 +13,8 @@ public sealed class ProjectStageDumpTests
     private const string RelativePackages = "../../../packages";
     private const string GenerateRecord = "hooks-generate";
     private const string CheckRecord = "hooks-check";
+    private const string FinalizeOptions = "finalize.options";
+    private const string TestOption = "--test";
 
     [Theory]
     [InlineData("samples/generated-fields", "generated-fields.csproj", false, new[] { GenerateRecord, CheckRecord })]
@@ -39,8 +41,13 @@ public sealed class ProjectStageDumpTests
 
             Assert.True(result.ExitCode == 0, string.Join('\n', result.Messages));
             string name = Path.GetFileName(source);
-            string destination = Path.Combine(StageDumps.Root ?? Path.Combine(directory, "dumps"), ProjectDumps, name);
+            string destination = Path.Combine(StageDumps.Root ?? Path.Combine(directory, "dumps"), ProjectDumps, name, $"Debug-{target}");
             StageDumps.CopyDumps(BuildPaths.ProjectIntermediate(plan), destination, pipeline.InstantiationDiagnostics);
+            if (test)
+            {
+                File.WriteAllLines(Path.Combine(destination, FinalizeOptions), [TestOption]);
+            }
+
             foreach (string record in records)
             {
                 Assert.Contains("hook \"", File.ReadAllText(Path.Combine(destination, record + BuildPipeline.HookOutputExtension)), StringComparison.Ordinal);
