@@ -122,8 +122,8 @@ public static partial class IrPrinter
     /// <summary>The declaration of one function, with its body, without source positions.</summary>
     public static string FunctionIdentity(Module module, FunctionId id) => Unplaced(text => PrintFunction(module, id, text));
 
-    /// <summary>The declaration of one struct, without source positions.</summary>
-    public static string StructIdentity(Module module, StructId id) => Unplaced(text => PrintStruct(module, id, text));
+    /// <summary>The declaration of one struct, without source positions or the layout computed from it.</summary>
+    public static string StructIdentity(Module module, StructId id) => Unplaced(text => PrintStruct(module, id, text, false));
 
     /// <summary>The declaration of one enum, without source positions.</summary>
     public static string EnumIdentity(Module module, EnumId id) => Unplaced(text => PrintEnum(module, id, text));
@@ -515,7 +515,7 @@ public static partial class IrPrinter
         return ids;
     }
 
-    private static void PrintStruct(Module module, StructId id, StringBuilder text)
+    private static void PrintStruct(Module module, StructId id, StringBuilder text, bool computedLayout = true)
     {
         StructDecl declaration = module.Structs[id.Index];
         for (int i = 0; i < declaration.Attributes.Count; i++)
@@ -542,7 +542,7 @@ public static partial class IrPrinter
             StructLayoutKind.Auto => "auto",
             _ => "explicit",
         });
-        if (declaration.Size != StructDecl.NotComputed)
+        if (computedLayout && declaration.Size != StructDecl.NotComputed)
         {
             text.Append(" size ").Append(declaration.Size).Append(" align ").Append(declaration.Alignment);
         }
@@ -564,6 +564,7 @@ public static partial class IrPrinter
 
         PrintOrigin(module, declaration.Origin, text);
         text.Append(' ').Append(Span(declaration.Span)).Append(" {\n");
+        bool offsets = computedLayout || declaration.Layout == StructLayoutKind.Explicit;
         for (int i = 0; i < declaration.Fields.Count; i++)
         {
             FieldDecl field = module.Fields[declaration.Fields.Start + i];
@@ -582,12 +583,12 @@ public static partial class IrPrinter
             if (field.BitWidth != FieldDecl.NoBits)
             {
                 text.Append(" bits ").Append(field.BitWidth);
-                if (field.BitOffset != FieldDecl.NoBitOffset)
+                if (offsets && field.BitOffset != FieldDecl.NoBitOffset)
                 {
                     text.Append(" at ").Append(field.BitOffset);
                 }
             }
-            else if (field.Offset != FieldDecl.NoOffset)
+            else if (offsets && field.Offset != FieldDecl.NoOffset)
             {
                 text.Append(" @").Append(field.Offset);
             }

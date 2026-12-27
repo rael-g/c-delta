@@ -251,7 +251,7 @@ public static class IrPrinter
     public static string StructIdentity(ref Module module, StructId id)
     {
         var text = new StringBuilder(module.Allocator);
-        PrintStruct(ref module, id, ref text);
+        PrintStruct(ref module, id, ref text, false);
         return Unplaced(ref module, text.AsString());
     }
 
@@ -858,7 +858,8 @@ public static class IrPrinter
         text.Append("\n");
     }
 
-    private static void PrintStruct(ref Module module, StructId id, ref StringBuilder text)
+    private static void PrintStruct(
+        ref Module module, StructId id, ref StringBuilder text, bool computedLayout = true)
     {
         StructDecl declaration = module.Structs[id.Index];
         PrintAttributes(ref module, declaration.Attributes, ref text);
@@ -889,7 +890,7 @@ public static class IrPrinter
                 break;
         }
 
-        if (declaration.Size != StructDecl.NotComputed)
+        if (computedLayout && declaration.Size != StructDecl.NotComputed)
         {
             text.Append($" size {declaration.Size} align {declaration.Alignment}");
         }
@@ -913,15 +914,18 @@ public static class IrPrinter
         text.Append(" ");
         AppendSpan(declaration.Span, ref text);
         text.Append(" {\n");
+        bool offsets = computedLayout || declaration.Layout == StructLayoutKind.Explicit;
         for (int i = 0; i < declaration.Fields.Count; i++)
         {
-            PrintField(ref module, module.Fields[declaration.Fields.Start + i], ref text);
+            PrintField(
+                ref module, module.Fields[declaration.Fields.Start + i], ref text, offsets);
         }
 
         text.Append("}\n");
     }
 
-    private static void PrintField(ref Module module, FieldDecl field, ref StringBuilder text)
+    private static void PrintField(
+        ref Module module, FieldDecl field, ref StringBuilder text, bool offsets = true)
     {
         for (int j = 0; j < field.Attributes.Count; j++)
         {
@@ -941,12 +945,12 @@ public static class IrPrinter
         if (field.BitWidth != FieldDecl.NoBits)
         {
             text.Append($" bits {field.BitWidth}");
-            if (field.BitOffset != FieldDecl.NoBitOffset)
+            if (offsets && field.BitOffset != FieldDecl.NoBitOffset)
             {
                 text.Append($" at {field.BitOffset}");
             }
         }
-        else if (field.Offset != FieldDecl.NoOffset)
+        else if (offsets && field.Offset != FieldDecl.NoOffset)
         {
             text.Append($" @{field.Offset}");
         }

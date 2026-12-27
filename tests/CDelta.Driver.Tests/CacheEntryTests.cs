@@ -72,6 +72,20 @@ public sealed class CacheEntryTests
     }
 
     [Fact]
+    public void ASecondBuildAddsNoComptimeEntryWhenAnEarlierResultLaidOutAStruct()
+    {
+        (string directory, BuildResult result) = Build(
+            "struct Pair { public int Left; public int Right; } static class P { static readonly int First = Sum(1); static readonly int Second = Sum(2); static int Sum(int v) { Pair pair = default; pair.Left = v; pair.Right = v; return pair.Left + pair.Right; } static int Main() => First + Second; }");
+        Assert.Equal(0, result.ExitCode);
+        int stored = Payloads(directory, "comptime").Count;
+
+        BuildResult second = Rebuild(directory);
+
+        Assert.Equal(0, second.ExitCode);
+        Assert.Equal(stored, Payloads(directory, "comptime").Count);
+    }
+
+    [Fact]
     public void AHookEntryIsWrittenInTheEncodingOfTheBinaryIr()
     {
         const string Added = "partial struct Pair { public int Right; }";
