@@ -22,6 +22,7 @@ internal sealed partial class Interpreter
     private const string ReservedPrefix = "CD";
     private const int SeveritySize = 4;
     private const int ErrorSeverity = 2;
+    private const string OutsideInput = "index out of bounds";
 
     private IReadOnlyList<HookInput> _inputs = [];
 
@@ -139,6 +140,13 @@ internal sealed partial class Interpreter
         Value column = Operand(body, frame, body.Args[rvalue.Args.Start + 2], span);
         RequireDefined(line, span);
         RequireDefined(column, span);
+        FieldDecl contents = Named(_module.Structs[_module.Types[subjectType.Index].A], ContentsMember);
+        byte[] bytes = SliceBytes(input.Part(contents.Offset, SizeOf(contents.Type)), span);
+        if (!Within(bytes, (int)Scalars.Decode(line, 0, SliceLengthSize, true), (int)Scalars.Decode(column, 0, SliceLengthSize, true)))
+        {
+            throw new ComptimeError(DiagnosticCode.CD4007, OutsideInput, span);
+        }
+
         string full = _inputs.FirstOrDefault(known => known.Path == item)?.FullPath ?? string.Empty;
         return Structure(result, new Dictionary<string, Value>
         {
@@ -146,6 +154,37 @@ internal sealed partial class Interpreter
             [LineMember] = line,
             [ColumnMember] = column,
         });
+    }
+
+    private static bool Within(ReadOnlySpan<byte> contents, int line, int column)
+    {
+        if (line < 1 || column < 1)
+        {
+            return false;
+        }
+
+        for (int current = 1; current < line; current++)
+        {
+            int end = contents.IndexOf((byte)'\n');
+            if (end < 0)
+            {
+                return false;
+            }
+
+            contents = contents[(end + 1)..];
+        }
+
+        int length = contents.IndexOf((byte)'\n');
+        if (length < 0)
+        {
+            length = contents.Length;
+        }
+        else if (length > 0 && contents[length - 1] == (byte)'\r')
+        {
+            length--;
+        }
+
+        return column - 1 <= length;
     }
 
     private Value Add(Body body, Allocation[] frame, Rvalue rvalue, SourceSpan span)

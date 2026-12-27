@@ -19,6 +19,7 @@ public partial struct Instantiator<TProvider>
     private const int RoleSize = 4;
     private const int SeveritySize = 4;
     private const int ErrorSeverity = 2;
+    private const string OutsideInput = "index out of bounds";
 
     private Span<Value> HookArguments(
         ref Machine m,
@@ -227,6 +228,18 @@ public partial struct Instantiator<TProvider>
             ref m, ref body, frame, body.Args[rvalue.Args.Start + 2], span).Try();
         RequireDefined(ref m, line, span).Try();
         RequireDefined(ref m, column, span).Try();
+        FieldDecl contents = NamedField(_destination.Structs[id], ContentsMember);
+        Value held = input.Part(
+            _allocator, contents.Offset, SizeOf(ref m, contents.Type));
+        ReadOnlySpan<byte> bytes = SliceBytes(ref m, held, span).Try();
+        if (!Within(
+            bytes,
+            Integer.Decode(line, 0, SliceLengthSize, true).ToInt(),
+            Integer.Decode(column, 0, SliceLengthSize, true).ToInt()))
+        {
+            return m.Raise(DiagnosticCode.CD4007, OutsideInput, span);
+        }
+
         string full = "";
         foreach (RecordedInput known in m.Inputs)
         {
@@ -242,6 +255,43 @@ public partial struct Instantiator<TProvider>
         Set(ref member, LineMember, line);
         Set(ref member, ColumnMember, column);
         return Structure(ref m, result, ref member);
+    }
+
+    private static bool Within(ReadOnlySpan<byte> contents, int line, int column)
+    {
+        if (line < 1 || column < 1)
+        {
+            return false;
+        }
+
+        int start = 0;
+        for (int current = 1; current < line; current++)
+        {
+            while (start < contents.Length && contents[start] != (byte)'\n')
+            {
+                start++;
+            }
+
+            if (start == contents.Length)
+            {
+                return false;
+            }
+
+            start++;
+        }
+
+        int end = start;
+        while (end < contents.Length && contents[end] != (byte)'\n')
+        {
+            end++;
+        }
+
+        if (end < contents.Length && end > start && contents[end - 1] == (byte)'\r')
+        {
+            end--;
+        }
+
+        return column - 1 <= end - start;
     }
 
     private Result<Value, Trap> AddSource(

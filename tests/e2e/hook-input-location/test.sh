@@ -17,3 +17,10 @@ grep -qxF "$table(1,3): warning IL0002: a doubtful mark" "$work/warned" || { cat
 printf '  !\n' >> data/table.txt
 ! $CDC build app.csproj > "$work/rejected" 2>&1 || { cat "$work/rejected"; exit 1; }
 grep -qxF "$table(2,3): error IL0001: a rejected mark" "$work/rejected" || { cat "$work/rejected"; exit 1; }
+
+for mark in 0 '>'; do
+    printf '%s\n' "$mark" > data/table.txt
+    ! $CDC build app.csproj > "$work/outside" 2>&1 || { cat "$work/outside"; exit 1; }
+    grep -q 'error CD4007: illegal behavior during comptime$' "$work/outside" || { cat "$work/outside"; exit 1; }
+    grep -q 'note: index out of bounds$' "$work/outside" || { cat "$work/outside"; exit 1; }
+done
