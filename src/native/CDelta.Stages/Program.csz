@@ -17,6 +17,7 @@ static class Program
     private const string Usage = "usage: cdelta-stages print-ir <file>\n"
         + "       cdelta-stages write-ir <text> <binary>\n"
         + "       cdelta-stages read-ir <binary>\n"
+        + "       cdelta-stages registry\n"
         + "       cdelta-stages rewrite-record <in> <out>\n"
         + "       cdelta-stages emit-c <file> <output-stem> [options]\n"
         + "       cdelta-stages instantiate <record> [<cache> <compiler> <identities> [warm]]\n"
@@ -33,6 +34,7 @@ static class Program
             && arguments[1] == FinalizeIr.Name;
         bool writing = arguments.Length == 4 && arguments[1] == WriteIr;
         bool reading = arguments.Length == 3 && arguments[1] == ReadIr;
+        bool listing = arguments.Length == 2 && arguments[1] == Registry.Name;
         bool rewriting = arguments.Length == 4 && arguments[1] == RewriteRecord;
         bool instantiating = (arguments.Length == 3
             || arguments.Length == 3 + Instantiate.CacheOperands
@@ -40,13 +42,18 @@ static class Program
                 && arguments[3 + Instantiate.CacheOperands] == Instantiate.WarmOperand))
             && (arguments[1] == InstantiateRecord || arguments[1] == HooksRecord);
         if (!printing && !writing && !reading && !rewriting && !emitting && !finalizing
-            && !instantiating)
+            && !instantiating && !listing)
         {
             Report(Usage);
             return UsageFailure;
         }
 
         using IArena arena = Heap.Arena(Heap.Page());
+        if (listing)
+        {
+            return Registry.Run(arena);
+        }
+
         if (printing)
         {
             return PrintFile(arena, arguments[2]);

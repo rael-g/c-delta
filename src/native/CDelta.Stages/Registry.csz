@@ -1,0 +1,38 @@
+using CDelta.Diagnostics;
+using Std;
+using System.Collections.Generic;
+using System.Text;
+
+namespace CDelta.Stages;
+
+static class Registry
+{
+    public const string Name = "registry";
+
+    public static int Run(IAllocator allocator)
+    {
+        var values = new List<int>(allocator);
+        foreach (var member in TypeInfo.Of<DiagnosticCode>().Members)
+        {
+            values.Add((int)member.Value);
+        }
+
+        values.AsSpan().Sort();
+        foreach (int value in values.AsSpan())
+        {
+            var code = (DiagnosticCode)value;
+            string name = DiagnosticRegistry.Name(code);
+            if (DiagnosticRegistry.Parse(name) != code)
+            {
+                Program.Report(string.Format(
+                    allocator, $"cdelta-stages: {name} does not parse back"));
+                return 1;
+            }
+
+            Console.Write(string.Format(
+                allocator, $"{name} {value} {DiagnosticRegistry.Message(code)}\n"));
+        }
+
+        return 0;
+    }
+}
