@@ -459,11 +459,14 @@ the interpreter like a comptime initializer, with arguments it builds itself:
 | `compilation.references(t)`, `compilation.references(m)` | `slice` of `ReferenceInfo`, `const`, with `t` a `comptime.typeinfo` and `m` a `MethodInfo` |
 | `hook.add(name, source)` | `void`, a statement; `name` and `source` are `slice<u8> const` |
 | `hook.report(id, severity, location, message)` | `void`, a statement; `severity` is `enum Severity`, `location` a `struct SourceLocation` |
+| `input.at(input, line, column)` | `struct SourceLocation`, with `input` a `struct InputInfo` and `line` and `column` `i32` |
 
 `References` of `Compilation` lowers to `compilation.references`, `Add` of `SourceOutput` to
-`hook.add`, and `Report` of `DiagnosticOutput` to `hook.report`. The interpreter collects what
-`hook.add` and `hook.report` give, in order, as the output of the hook; anywhere but under a hook
-they are `CD4010`.
+`hook.add`, `Report` of `DiagnosticOutput` to `hook.report`, and `At` of `InputInfo` to `input.at`.
+The interpreter collects what `hook.add` and `hook.report` give, in order, as the output of the hook;
+anywhere but under a hook the three are `CD4010`, and in code that runs they are `CD4005`. A line or a
+column below 1, or past the end of the input or of its line, is illegal behavior, a panic of the
+evaluation.
 
 A hook with a `SourceOutput` runs over a **hook view**: a `Lowered` module with the module attribute
 `cdelta.HookView`, which the frontend lowers from the first binding, before the hooks' sources
