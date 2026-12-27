@@ -21,7 +21,7 @@ internal static class StageDumps
 
     public static bool Wanted => Root is not null;
 
-    private static string? Root => Environment.GetEnvironmentVariable(Variable) is { Length: > 0 } root ? root : null;
+    public static string? Root => Environment.GetEnvironmentVariable(Variable) is { Length: > 0 } root ? root : null;
 
     public static (BuildResult Result, IReadOnlyList<string> Instantiation) Build(string source, string mode, string target, string directory, bool emitC)
     {
@@ -46,20 +46,32 @@ internal static class StageDumps
         }
 
         string destination = Path.Combine(root, stem, $"{mode}-{target}");
+        foreach (string intermediate in CopyDumps(files, destination, instantiation))
+        {
+            CopyExisting(intermediate, destination, package, _intermediateExtensions);
+            CopyExisting(directory, destination, package, _outputExtensions);
+        }
+    }
+
+    /// <summary>Copies the dumps found under a directory, replaying their records, and returns the intermediate directories of the packages being built.</summary>
+    public static IReadOnlyList<string> CopyDumps(string files, string destination, IReadOnlyList<string> instantiation)
+    {
+        var built = new List<string>();
         foreach (string dumps in Directory.GetDirectories(files, DumpDirectory, SearchOption.AllDirectories))
         {
             string intermediate = Path.GetDirectoryName(dumps)!;
             if (!Path.GetFileName(Path.GetDirectoryName(intermediate)!).Equals(BuildPaths.PackagesDirectory, StringComparison.Ordinal))
             {
                 Collect(dumps, destination, instantiation);
-                CopyExisting(intermediate, destination, package, _intermediateExtensions);
-                CopyExisting(directory, destination, package, _outputExtensions);
+                built.Add(intermediate);
             }
             else
             {
                 Collect(dumps, Path.Combine(destination, BuildPaths.PackagesDirectory, Path.GetFileName(intermediate)), instantiation);
             }
         }
+
+        return built;
     }
 
     private static void Collect(string dumps, string destination, IReadOnlyList<string> instantiation)
