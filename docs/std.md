@@ -167,6 +167,7 @@ whichever set carries them.
 | `Std.Fmt` | `FmtError { NoSpaceLeft }` |
 | `Std.Math` | `MathError { Overflow }` |
 | `Std.Testing` | `AssertError { Failed }` |
+| `Std.Json` | `JsonError { InvalidJson, Overflow }` |
 
 `IoError` is what the OS reports, mapped from `errno` and from Win32 error codes; a call interrupted
 by a signal (`EINTR`) is retried, and any code the table does not name is `Unexpected`. Where an OS
@@ -1044,6 +1045,88 @@ public static class SHA256
 writes the digest to the start of `destination` and returns `HashSizeInBytes`; a `destination`
 shorter than that is illegal behavior, as an index out of range is. Nothing allocates. An
 incremental hash enters when a program needs one.
+
+### `Std.Json`
+
+The reading and writing of `System.Text.Json`, over yyjson, compiled with the std's own C as
+BearSSL is. A document is read whole into memory from its
+allocator; a mutable tree, as `JsonNode`, and reading into structs through `TypeInfo` enter when a
+program needs them, and the ported compiler builds its messages with the writer.
+
+```csharp
+public struct JsonDocument : IDisposable
+{
+    public static Result<JsonDocument, JsonError> Parse(IAllocator allocator, ReadOnlySpan<byte> utf8Json);
+    public JsonElement RootElement();
+    public void Dispose();
+}
+
+public readonly struct JsonElement
+{
+    public JsonValueKind ValueKind();
+    public JsonElement GetProperty(ReadOnlySpan<byte> propertyName);
+    public bool TryGetProperty(ReadOnlySpan<byte> propertyName, out JsonElement value);
+    public int GetArrayLength();
+    public JsonElement this[int index] { get; }
+    public ReadOnlySpan<byte> GetString();
+    public bool GetBoolean();
+    public Result<int, JsonError> GetInt32();
+    public Result<long, JsonError> GetInt64();
+    public Result<double, JsonError> GetDouble();
+    public ArrayEnumerator EnumerateArray();
+    public ObjectEnumerator EnumerateObject();
+}
+
+public ref struct JsonProperty
+{
+    public ReadOnlySpan<byte> Name;
+    public JsonElement Value;
+}
+
+public enum JsonValueKind { Undefined, Object, Array, String, Number, True, False, Null }
+
+public struct JsonWriterOptions
+{
+    public bool Indented;
+}
+
+public struct Utf8JsonWriter : IDisposable
+{
+    public Utf8JsonWriter(IAllocator allocator, JsonWriterOptions options = default);
+    public ReadOnlySpan<byte> WrittenSpan();
+    public void Reset();
+    public void WriteStartObject();
+    public void WriteStartObject(ReadOnlySpan<byte> propertyName);
+    public void WriteEndObject();
+    public void WriteStartArray();
+    public void WriteStartArray(ReadOnlySpan<byte> propertyName);
+    public void WriteEndArray();
+    public void WritePropertyName(ReadOnlySpan<byte> propertyName);
+    public void WriteString(ReadOnlySpan<byte> propertyName, ReadOnlySpan<byte> value);
+    public void WriteStringValue(ReadOnlySpan<byte> value);
+    public void WriteNumber(ReadOnlySpan<byte> propertyName, long value);
+    public void WriteNumber(ReadOnlySpan<byte> propertyName, double value);
+    public void WriteNumberValue(long value);
+    public void WriteNumberValue(double value);
+    public void WriteBoolean(ReadOnlySpan<byte> propertyName, bool value);
+    public void WriteBooleanValue(bool value);
+    public void WriteNull(ReadOnlySpan<byte> propertyName);
+    public void WriteNullValue();
+    public void Dispose();
+}
+```
+
+`ArrayEnumerator` and `ObjectEnumerator` are nested in `JsonElement`, their `Current` a `JsonElement`
+and a `JsonProperty`. A `JsonElement` and every span it gives point into its document and are valid
+until the document is disposed. Text is UTF-8 with its escapes decoded, as yyjson leaves it in the
+document. Malformed JSON is `InvalidJson` and a number that does not fit is `Overflow`. Asking an
+element of another kind than it is, `GetProperty` of a name it lacks, and an index out of range are
+illegal behavior, as .NET's `InvalidOperationException` and `KeyNotFoundException` are mistakes of
+the caller. The writer is CΔ: it writes into memory from its allocator, its writes carry
+`[AllocationPanic]`, `WrittenSpan` is what it has written, and a write that breaks the structure, as
+an end without its start or a value where a name is due, is illegal behavior. Strings are escaped as
+.NET's default encoder escapes them, and `Indented` writes two spaces per level and `\n` between
+lines.
 
 ### The baseline
 
