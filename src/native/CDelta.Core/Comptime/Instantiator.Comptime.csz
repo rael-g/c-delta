@@ -218,10 +218,11 @@ public partial struct Instantiator<TProvider>
             pending.Function, pending.Arguments.AsSpan(), default);
         DrainPending();
         ConstId? result = null;
+        string? identity = null;
         if (!_diagnostics.HasError())
         {
             var m = NewMachine(Machine.DefaultQuota);
-            if (Evaluate(ref m, initializer).TryGet(out ConstId value, out _))
+            if (Cached(ref m, initializer, ref identity).TryGet(out ConstId value, out _))
             {
                 result = value;
             }
@@ -229,6 +230,11 @@ public partial struct Instantiator<TProvider>
             {
                 ReportError(m.Fault);
             }
+        }
+
+        if (result.HasValue && identity is { } computed)
+        {
+            _identities.GetValueRefOrAddDefault(global.Index, out _) = computed;
         }
 
         if (!result.HasValue)
@@ -432,7 +438,8 @@ public partial struct Instantiator<TProvider>
         if (!_diagnostics.HasError())
         {
             var m = NewMachine(Machine.DefaultQuota);
-            if (Evaluate(ref m, region).TryGet(out ConstId value, out _))
+            string? identity = null;
+            if (Cached(ref m, region, ref identity).TryGet(out ConstId value, out _))
             {
                 result = value;
             }

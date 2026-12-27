@@ -81,6 +81,10 @@ public partial struct Instantiator<TProvider> : IRemapHost where TProvider : str
     private List<Targeted> _targeted;
     private Dictionary<string, int> _targetedIndex;
 
+    private ComptimeSession _session;
+    private Dictionary<int, string> _identities;
+    private int _reflections;
+
     public static Module Run(
         IAllocator allocator,
         Module source,
@@ -89,11 +93,32 @@ public partial struct Instantiator<TProvider> : IRemapHost where TProvider : str
         ReadOnlySpan<FunctionId> roots,
         ref DiagnosticBag diagnostics)
     {
+        var session = new ComptimeSession
+        {
+            CacheDirectory = "",
+            Compiler = "",
+            Identities = new List<CacheIdentity>(allocator),
+        };
+        return Run(
+            allocator, source, ref provider, facts, roots, ref diagnostics, ref session);
+    }
+
+    public static Module Run(
+        IAllocator allocator,
+        Module source,
+        ref TProvider provider,
+        RecordedFacts facts,
+        ReadOnlySpan<FunctionId> roots,
+        ref DiagnosticBag diagnostics,
+        ref ComptimeSession session)
+    {
         var instantiator = new Instantiator<TProvider>(
             allocator, source, provider, facts, diagnostics);
+        instantiator._session = session;
         instantiator.Drive(roots);
         provider = instantiator._provider;
         diagnostics = instantiator._diagnostics;
+        session = instantiator._session;
         return instantiator._destination;
     }
 
@@ -126,6 +151,9 @@ public partial struct Instantiator<TProvider> : IRemapHost where TProvider : str
         _postponed = new List<Postponed>(allocator);
         _targeted = new List<Targeted>(allocator);
         _targetedIndex = new Dictionary<string, int>(allocator);
+        _session = default;
+        _identities = new Dictionary<int, string>(allocator);
+        _reflections = 0;
         _destination = new Module(allocator, source.Name);
         _destination.Stage = ModuleStage.Instantiated;
         _remap = new ModuleRemapper(allocator);

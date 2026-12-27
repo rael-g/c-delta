@@ -18,7 +18,7 @@ static class Program
         + "       cdelta-stages read-ir <binary>\n"
         + "       cdelta-stages rewrite-record <in> <out>\n"
         + "       cdelta-stages emit-c <file> <output-stem> [options]\n"
-        + "       cdelta-stages instantiate <record>\n"
+        + "       cdelta-stages instantiate <record> [<cache> <compiler> <identities> [warm]]\n"
         + "       cdelta-stages finalize-ir <file> --target <triple> [options]";
     private const int UsageFailure = 2;
 
@@ -32,7 +32,11 @@ static class Program
         bool writing = arguments.Length == 4 && arguments[1] == WriteIr;
         bool reading = arguments.Length == 3 && arguments[1] == ReadIr;
         bool rewriting = arguments.Length == 4 && arguments[1] == RewriteRecord;
-        bool instantiating = arguments.Length == 3 && arguments[1] == InstantiateRecord;
+        bool instantiating = (arguments.Length == 3
+            || arguments.Length == 3 + Instantiate.CacheOperands
+            || (arguments.Length == 4 + Instantiate.CacheOperands
+                && arguments[3 + Instantiate.CacheOperands] == Instantiate.WarmOperand))
+            && arguments[1] == InstantiateRecord;
         if (!printing && !writing && !reading && !rewriting && !emitting && !finalizing
             && !instantiating)
         {
@@ -58,7 +62,8 @@ static class Program
 
         if (instantiating)
         {
-            return InstantiateFile(arena, arguments[2]);
+            return InstantiateFile(
+                arena, arguments[2], arguments.Slice(3, arguments.Length - 3));
         }
 
         if (reading)
@@ -134,14 +139,15 @@ static class Program
         return 0;
     }
 
-    private static int InstantiateFile(IAllocator allocator, string path)
+    private static int InstantiateFile(
+        IAllocator allocator, string path, ReadOnlySpan<string> cache)
     {
         if (!TryReadRecord(allocator, path, out ProviderRecord record))
         {
             return 1;
         }
 
-        return Instantiate.Run(allocator, record);
+        return Instantiate.Run(allocator, record, cache);
     }
 
     private static bool TryReadRecord(
