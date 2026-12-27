@@ -862,6 +862,7 @@ public static class IrPrinter
         ref Module module, StructId id, ref StringBuilder text, bool computedLayout = true)
     {
         StructDecl declaration = module.Structs[id.Index];
+        bool layout = computedLayout || declaration.Origin.Kind == OriginKind.CHeader;
         PrintAttributes(ref module, declaration.Attributes, ref text);
         text.Append("struct ");
         AppendReference(module.Text(declaration.Key), ref text);
@@ -890,7 +891,7 @@ public static class IrPrinter
                 break;
         }
 
-        if (computedLayout && declaration.Size != StructDecl.NotComputed)
+        if (layout && declaration.Size != StructDecl.NotComputed)
         {
             text.Append($" size {declaration.Size} align {declaration.Alignment}");
         }
@@ -914,7 +915,7 @@ public static class IrPrinter
         text.Append(" ");
         AppendSpan(declaration.Span, ref text);
         text.Append(" {\n");
-        bool offsets = computedLayout || declaration.Layout == StructLayoutKind.Explicit;
+        bool offsets = layout || declaration.Layout == StructLayoutKind.Explicit;
         for (int i = 0; i < declaration.Fields.Count; i++)
         {
             PrintField(

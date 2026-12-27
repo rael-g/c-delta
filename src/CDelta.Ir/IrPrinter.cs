@@ -518,6 +518,7 @@ public static partial class IrPrinter
     private static void PrintStruct(Module module, StructId id, StringBuilder text, bool computedLayout = true)
     {
         StructDecl declaration = module.Structs[id.Index];
+        bool layout = computedLayout || declaration.Origin.Kind == OriginKind.CHeader;
         for (int i = 0; i < declaration.Attributes.Count; i++)
         {
             AttributeNode attribute = module.Attributes[declaration.Attributes.Start + i];
@@ -542,7 +543,7 @@ public static partial class IrPrinter
             StructLayoutKind.Auto => "auto",
             _ => "explicit",
         });
-        if (computedLayout && declaration.Size != StructDecl.NotComputed)
+        if (layout && declaration.Size != StructDecl.NotComputed)
         {
             text.Append(" size ").Append(declaration.Size).Append(" align ").Append(declaration.Alignment);
         }
@@ -564,7 +565,7 @@ public static partial class IrPrinter
 
         PrintOrigin(module, declaration.Origin, text);
         text.Append(' ').Append(Span(declaration.Span)).Append(" {\n");
-        bool offsets = computedLayout || declaration.Layout == StructLayoutKind.Explicit;
+        bool offsets = layout || declaration.Layout == StructLayoutKind.Explicit;
         for (int i = 0; i < declaration.Fields.Count; i++)
         {
             FieldDecl field = module.Fields[declaration.Fields.Start + i];

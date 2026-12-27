@@ -86,6 +86,25 @@ public sealed class CacheEntryTests
     }
 
     [Fact]
+    public void AComptimeResultIsComputedAgainWhenTheHeaderChangesTheLayoutOfAStruct()
+    {
+        string directory = Directory.CreateTempSubdirectory("cdelta-entry").FullName;
+        string header = Path.Combine(directory, "api.h");
+        File.WriteAllText(header, "struct item { int value; };\n");
+        File.WriteAllText(
+            Path.Combine(directory, "Program.csz"),
+            "using CDelta; [Import(\"api.h\", IncludeDirs = [\".\"])] static partial class Api; static unsafe class P { static readonly int Width = Measure(); static int Measure() { Api.item* items = stackalloc Api.item[2]; return (int)((byte*)(items + 1) - (byte*)items); } static int Main() => Width; }");
+        Assert.Equal(0, Rebuild(directory).ExitCode);
+        int stored = Payloads(directory, "comptime").Count;
+
+        File.WriteAllText(header, "struct __attribute__((aligned(16))) item { int value; };\n");
+        BuildResult second = Rebuild(directory);
+
+        Assert.Equal(0, second.ExitCode);
+        Assert.Equal(stored + 1, Payloads(directory, "comptime").Count);
+    }
+
+    [Fact]
     public void AHookEntryIsWrittenInTheEncodingOfTheBinaryIr()
     {
         const string Added = "partial struct Pair { public int Right; }";
