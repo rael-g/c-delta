@@ -144,7 +144,7 @@ public sealed class ProviderRecordTests
         f.Return(f.Const(builder.IntConstant(i32, 2)), SourceSpan.None);
         builder.SetBody(twice, body);
         var diagnostics = new DiagnosticBag();
-        var facts = new RecordedFacts((int)BuildMode.Debug, target, true, false, [new RecordedOption("Name", "value", null)], "/sample", [new RecordedRoot("Dep", "/dep")], new RecordedHook(1, [new RecordedInput("data.txt", [1, 2])], "abc"));
+        var facts = new RecordedFacts((int)BuildMode.Debug, target, true, false, [new RecordedOption("Name", "value", null)], "/sample", [new RecordedRoot("Dep", "/dep")], new RecordedHook(1, [new RecordedInput("data.txt", "/sample/data.txt", [1, 2])], "abc"));
         var recording = new RecordingBodyProvider(new Growing(module, diagnostics), module, diagnostics, facts);
         recording.Lower(new FunctionId(0));
         recording.Methods(new StructId(3));

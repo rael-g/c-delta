@@ -65,7 +65,7 @@ public static class ProviderRecordReader
             var inputs = new List<RecordedInput>();
             for (int i = cursor.Count(); i > 0; i--)
             {
-                inputs.Add(new RecordedInput(cursor.Text(), cursor.Take(cursor.Count()).ToArray()));
+                inputs.Add(new RecordedInput(cursor.Text(), cursor.Text(), cursor.Take(cursor.Count()).ToArray()));
             }
 
             hook = new RecordedHook(kind, inputs, cursor.Text());

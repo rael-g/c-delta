@@ -65,6 +65,7 @@ public struct RecordedFacts
 public struct RecordedInput
 {
     public string Path;
+    public string FullPath;
     public ReadOnlySpan<byte> Contents;
 }
 

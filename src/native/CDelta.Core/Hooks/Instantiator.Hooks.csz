@@ -160,6 +160,8 @@ public partial struct Instantiator<TProvider>
         {
             identity.Append(input.Path);
             identity.Append("\0");
+            identity.Append(input.FullPath);
+            identity.Append("\0");
             identity.Append(ComptimeCache.KeyOf(_allocator, input.Contents));
             identity.Append("\n");
         }

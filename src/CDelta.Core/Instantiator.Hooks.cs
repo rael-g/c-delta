@@ -136,7 +136,7 @@ public sealed partial class Instantiator
         identity.Append(_source.Text(_source.Functions[source.Index].Key)).Append('\n').Append(_destination.Text(_destination.Functions[hook.Index].Key)).Append('\n');
         foreach (HookInput input in inputs)
         {
-            identity.Append(input.Path).Append('\0').Append(Convert.ToHexStringLower(SHA256.HashData(input.Contents))).Append('\n');
+            identity.Append(input.Path).Append('\0').Append(input.FullPath).Append('\0').Append(Convert.ToHexStringLower(SHA256.HashData(input.Contents))).Append('\n');
         }
 
         return identity.Append(reflected).Append(printed).ToString();

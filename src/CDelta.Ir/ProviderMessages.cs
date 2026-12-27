@@ -48,7 +48,7 @@ public sealed record RecordedFacts(
     IReadOnlyList<RecordedRoot>? DependencyRoots,
     RecordedHook? Hook = null);
 
-public readonly record struct RecordedInput(string Path, byte[] Contents);
+public readonly record struct RecordedInput(string Path, string FullPath, byte[] Contents);
 
 /// <summary>What a record of a run of the hooks of one kind holds besides the facts of the build.</summary>
 public sealed record RecordedHook(int Kind, IReadOnlyList<RecordedInput> Inputs, string SourcesHash);
