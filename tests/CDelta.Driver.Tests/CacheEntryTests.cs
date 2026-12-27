@@ -82,4 +82,23 @@ public sealed class CacheEntryTests
         Int(expected, 0);
         Assert.Equal(expected, Assert.Single(Payloads(directory, BuildPaths.HooksDirectory)));
     }
+
+    [Fact]
+    public void AHookThatEmbedsAFileIsCachedByItsContent()
+    {
+        const string Source = "static class P { [CompilationHook] static void Check(Compilation compilation, DiagnosticOutput diagnostics) { diagnostics.Report(\"NT0001\"u8, Severity.Warning, compilation.Types[0].Location, Embed(\"note.txt\")); } static void Main() { } }";
+        string directory = Directory.CreateTempSubdirectory("cdelta-entry").FullName;
+        File.WriteAllText(Path.Combine(directory, "Program.csz"), Source);
+        File.WriteAllText(Path.Combine(directory, "note.txt"), "first");
+
+        BuildResult first = Rebuild(directory);
+        Assert.Equal(0, first.ExitCode);
+        Assert.Contains(first.Messages, message => message.EndsWith("NT0001: first", StringComparison.Ordinal));
+        byte[] stored = Assert.Single(Payloads(directory, BuildPaths.HooksDirectory));
+
+        File.WriteAllText(Path.Combine(directory, "note.txt"), "other");
+        BuildResult second = Rebuild(directory);
+        Assert.Contains(second.Messages, message => message.EndsWith("NT0001: other", StringComparison.Ordinal));
+        Assert.NotEqual(stored, Assert.Single(Payloads(directory, BuildPaths.HooksDirectory)));
+    }
 }

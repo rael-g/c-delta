@@ -55,14 +55,14 @@ public sealed partial class Instantiator
         }
 
         BuildFacts facts = _facts ?? throw new InvalidOperationException("comptime needs the facts of the build");
-        string? identity = Identity(hook, instance, listed, inputs, facts);
-        HookCache? cache = identity is null ? null : new HookCache(caching, identity);
+        string identity = Identity(hook, instance, listed, inputs, facts);
+        var cache = new HookCache(caching, identity);
         if (_diagnostics.HasError || _blocked)
         {
             return null;
         }
 
-        if (cache?.Read() is { } stored)
+        if (cache.Read() is { } stored)
         {
             return stored;
         }
@@ -89,11 +89,11 @@ public sealed partial class Instantiator
             return null;
         }
 
-        cache?.Write(output);
+        cache.Write(output);
         return output;
     }
 
-    private string? Identity(FunctionId source, FunctionId hook, IReadOnlyList<TypeId> listed, IReadOnlyList<HookInput> inputs, BuildFacts facts)
+    private string Identity(FunctionId source, FunctionId hook, IReadOnlyList<TypeId> listed, IReadOnlyList<HookInput> inputs, BuildFacts facts)
     {
         var reflected = new StringBuilder();
         foreach (TypeId type in listed)
@@ -124,11 +124,6 @@ public sealed partial class Instantiator
         }
 
         string printed = IrPrinter.Print(_destination);
-        if (printed.Contains(IrTyper.EmbedIntrinsic + "(", StringComparison.Ordinal))
-        {
-            return null;
-        }
-
         var identity = new StringBuilder();
         identity.Append(typeof(Instantiator).Assembly.ManifestModule.ModuleVersionId).Append(typeof(Module).Assembly.ManifestModule.ModuleVersionId).Append('\n');
         identity.Append(facts.Target.Triple).Append(' ').Append(facts.Mode).Append(' ').Append(facts.LinkLibC).Append(' ').Append(facts.IsTest).Append('\n');
