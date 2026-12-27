@@ -168,7 +168,7 @@ public sealed partial class Instantiator : IComptimeHost
                 }
 
                 bool compileError = intrinsic == IrTyper.CompileErrorIntrinsic;
-                if (!compileError && intrinsic != IrTyper.EmbedIntrinsic && !intrinsic.StartsWith(IrTyper.BuiltinPrefix, StringComparison.Ordinal))
+                if (!compileError && intrinsic is not (IrTyper.EmbedIntrinsic or IrTyper.InputAtIntrinsic) && !intrinsic.StartsWith(IrTyper.BuiltinPrefix, StringComparison.Ordinal))
                 {
                     continue;
                 }
@@ -178,7 +178,7 @@ public sealed partial class Instantiator : IComptimeHost
                 var location = new Location(path, at.Line, at.Column);
                 if (!compileError)
                 {
-                    _diagnostics.Add(intrinsic == IrTyper.BuiltinComptimeAllocatorIntrinsic ? DiagnosticCode.CD4005 : DiagnosticCode.CD4003, location);
+                    _diagnostics.Add(intrinsic is IrTyper.BuiltinComptimeAllocatorIntrinsic or IrTyper.InputAtIntrinsic ? DiagnosticCode.CD4005 : DiagnosticCode.CD4003, location);
                     continue;
                 }
 

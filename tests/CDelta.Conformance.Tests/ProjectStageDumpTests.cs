@@ -18,6 +18,7 @@ public sealed class ProjectStageDumpTests
 
     [Theory]
     [InlineData("samples/generated-fields", "generated-fields.csproj", false, new[] { GenerateRecord, CheckRecord })]
+    [InlineData("tests/e2e/hook-input-location", "app.csproj", false, new[] { CheckRecord })]
     [InlineData("tests/e2e/composition", "app.csproj", true, new[] { GenerateRecord })]
     [InlineData("tests/e2e/substitutes", "app.csproj", true, new[] { GenerateRecord })]
     public void RecordsAndReplaysTheHooksOfAProject(string source, string project, bool test, string[] records)

@@ -353,6 +353,8 @@ internal sealed partial class Interpreter
                 return Scalars.Encode(AttributeIs(body, frame, rvalue, span) ? 1 : 0, 1);
             case IrTyper.CompilationReferencesIntrinsic:
                 return References(body, frame, rvalue, IrTyper.OfRvalue(_module, body, id), span);
+            case IrTyper.InputAtIntrinsic:
+                return InputAt(body, frame, rvalue, IrTyper.OfRvalue(_module, body, id), span);
             case IrTyper.HookAddIntrinsic:
                 return Add(body, frame, rvalue, span);
             case IrTyper.HookReportIntrinsic:

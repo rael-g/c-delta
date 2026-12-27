@@ -154,6 +154,7 @@ public CDelta.OpaqueAttribute.OpaqueAttribute()
 public CDelta.PanicHandlerAttribute.PanicHandlerAttribute()
 public CDelta.SafetyAttribute.SafetyAttribute(bool enabled)
 public CDelta.SectionAttribute.SectionAttribute(string name)
+public CDelta.SourceLocation CDelta.InputInfo.At(int line, int column)
 public CDelta.TestAttribute.TestAttribute()
 public CDelta.TypeInfo CDelta.TypeInfo.Element()
 public CDelta.TypeInfo? CDelta.TypeInfo.DeclaringType { get; }

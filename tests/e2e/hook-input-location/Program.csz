@@ -1,0 +1,30 @@
+static class Program
+{
+    [CompilationHook]
+    static void Check(Compilation compilation, DiagnosticOutput diagnostics)
+    {
+        foreach (var input in compilation.Inputs)
+        {
+            int line = 1;
+            int column = 1;
+            foreach (byte letter in input.Contents)
+            {
+                if (letter == (byte)'!')
+                    diagnostics.Report("IL0001"u8, Severity.Error, input.At(line, column), "a rejected mark"u8);
+                if (letter == (byte)'?')
+                    diagnostics.Report("IL0002"u8, Severity.Warning, input.At(line, column), "a doubtful mark"u8);
+                if (letter == (byte)'\n')
+                {
+                    line++;
+                    column = 1;
+                }
+                else
+                {
+                    column++;
+                }
+            }
+        }
+    }
+
+    static int Main() => 0;
+}

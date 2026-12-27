@@ -542,6 +542,12 @@ public partial struct Instantiator<TProvider>
             return References(ref m, ref body, frame, rvalue, listed, span);
         }
 
+        if (name == IrTyper.InputAtIntrinsic)
+        {
+            TypeId placed = IrTyper.OfRvalue(ref _destination, ref body, id);
+            return InputAt(ref m, ref body, frame, rvalue, placed, span);
+        }
+
         if (name == IrTyper.HookAddIntrinsic)
         {
             return AddSource(ref m, ref body, frame, rvalue, span);

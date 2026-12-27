@@ -23,6 +23,7 @@ internal struct Machine
     public long Limit;
     public Fault Fault;
     public bool Hooking;
+    public ReadOnlySpan<RecordedInput> Inputs;
     public List<SourceSpan> Chain;
 
     public Machine(IAllocator allocator, ref Module module, Target target, long quota)
@@ -41,6 +42,7 @@ internal struct Machine
         Limit = quota;
         Fault = default;
         Hooking = false;
+        Inputs = default;
         Chain = new List<SourceSpan>(allocator);
     }
 

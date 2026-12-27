@@ -23,10 +23,13 @@ internal sealed partial class Interpreter
     private const int SeveritySize = 4;
     private const int ErrorSeverity = 2;
 
+    private IReadOnlyList<HookInput> _inputs = [];
+
     public HookOutput? Hook { get; init; }
 
     public IReadOnlyList<Value> HookArguments(FunctionId hook, IReadOnlyList<TypeId> types, IReadOnlyList<HookInput> inputs)
     {
+        _inputs = inputs;
         FunctionDecl declaration = _module.Functions[hook.Index];
         var arguments = new List<Value>();
         for (int i = 0; i < declaration.Params.Count; i++)
@@ -117,6 +120,32 @@ internal sealed partial class Interpreter
                 [RoleMember] = Scalars.Encode((int)reference.Role, RoleSize),
             }),
         ]);
+    }
+
+    private Value InputAt(Body body, Allocation[] frame, Rvalue rvalue, TypeId result, SourceSpan span)
+    {
+        if (Hook is null)
+        {
+            throw new ComptimeError(DiagnosticCode.CD4010, OutsideHook, span);
+        }
+
+        OperandId subject = body.Args[rvalue.Args.Start];
+        TypeId subjectType = IrTyper.OfOperand(_module, body, subject);
+        Value input = Operand(body, frame, subject, span);
+        _layouts.OfStruct(new StructId(_module.Types[subjectType.Index].A));
+        FieldDecl path = Named(_module.Structs[_module.Types[subjectType.Index].A], PathMember);
+        string item = Encoding.UTF8.GetString(SliceBytes(input.Part(path.Offset, SizeOf(path.Type)), span));
+        Value line = Operand(body, frame, body.Args[rvalue.Args.Start + 1], span);
+        Value column = Operand(body, frame, body.Args[rvalue.Args.Start + 2], span);
+        RequireDefined(line, span);
+        RequireDefined(column, span);
+        string full = _inputs.FirstOrDefault(known => known.Path == item)?.FullPath ?? string.Empty;
+        return Structure(result, new Dictionary<string, Value>
+        {
+            [PathMember] = ByteSlice(Encoding.UTF8.GetBytes(full)),
+            [LineMember] = line,
+            [ColumnMember] = column,
+        });
     }
 
     private Value Add(Body body, Allocation[] frame, Rvalue rvalue, SourceSpan span)
