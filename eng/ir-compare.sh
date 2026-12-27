@@ -91,7 +91,7 @@ texts() {
 texts | xargs -0 -P "$(nproc)" -n "$dumps_per_shell" bash -c 'roundtrips "$@"' _
 texts | xargs -0 -P "$(nproc)" -n "$dumps_per_shell" bash -c 'binaries "$@"' _
 find "$dumps" -name '*.cdrec' -print0 | xargs -0 -P "$(nproc)" -n "$dumps_per_shell" bash -c 'records "$@"' _
-find "$dumps" -name '*.cdrec' -print0 | xargs -0 -P "$(nproc)" -n "$dumps_per_shell" bash -c 'instantiations "$@"' _
+find "$dumps" -name provider.cdrec -print0 | xargs -0 -P "$(nproc)" -n "$dumps_per_shell" bash -c 'instantiations "$@"' _
 
 status=0
 report() {

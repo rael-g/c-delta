@@ -8,13 +8,14 @@ namespace CDelta.Core.Hooks;
 internal sealed class HookCache(HookCaching caching, string identity)
 {
     private readonly ComptimeCache _entries = new(caching.Directory);
+    private readonly string _key = KeyOf(identity);
 
-    public string Key { get; } = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(identity)));
+    public static string KeyOf(string identity) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(identity)));
 
     public HookOutput? Read()
     {
-        caching.Used?.Invoke(Key);
-        if (_entries.Read(Key) is not { } payload)
+        caching.Used?.Invoke(_key);
+        if (_entries.Read(_key) is not { } payload)
         {
             return null;
         }
@@ -43,7 +44,7 @@ internal sealed class HookCache(HookCaching caching, string identity)
 
     public void Write(HookOutput output)
     {
-        caching.Used?.Invoke(Key);
+        caching.Used?.Invoke(_key);
         var payload = new List<byte>();
         IrBinaryWriter.Text(payload, output.AskedForReferences ? caching.SourcesHash : string.Empty);
         IrBinaryWriter.Int(payload, output.Sources.Count);
@@ -65,6 +66,6 @@ internal sealed class HookCache(HookCaching caching, string identity)
             IrBinaryWriter.Text(payload, item.Message);
         }
 
-        _entries.Write(Key, [.. payload]);
+        _entries.Write(_key, [.. payload]);
     }
 }

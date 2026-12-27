@@ -12,7 +12,7 @@ public static class HookRunner
 
     public static bool Declares(Module module, HookKind kind) => Find(module, kind).Count > 0;
 
-    public static IReadOnlyList<HookResult> Run(Module module, IBodyProvider provider, CoreOptions options, HookKind kind, IReadOnlyList<HookInput> inputs, HookCaching caching, DiagnosticBag diagnostics)
+    public static IReadOnlyList<HookResult> Run(Module module, IBodyProvider provider, CoreOptions options, HookKind kind, IReadOnlyList<HookInput> inputs, HookCaching? caching, DiagnosticBag diagnostics)
     {
         var results = new List<HookResult>();
         IReadOnlyList<TypeId> types = TypesOf(module);

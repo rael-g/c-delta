@@ -17,6 +17,10 @@ public sealed partial class BuildPipeline
     private const string GeneratedExtension = SourceFiles.Extension;
     private const string ChainNote = "called from here";
     private const string ViewRole = "view";
+    public const string HookDumpPrefix = "hooks-";
+    public const string HookOutputExtension = ".output";
+    public const string HookReportExtension = ".diagnostics";
+    public const string RecordExtension = ".cdrec";
 
     private sealed record HookedPackage(
         string Name,
@@ -30,7 +34,8 @@ public sealed partial class BuildPipeline
         IReadOnlyList<string> Symbols,
         CoreOptions Options,
         IReadOnlyDictionary<string, Module> Imports,
-        CacheUse Use);
+        CacheUse Use,
+        bool Dump);
 
     private static bool UsesHooks(HookedPackage package) =>
         package.Sources.Concat(package.Dependencies.Where(item => item.Name != LibraryLocator.StdPackage).SelectMany(item => item.Sources))
@@ -148,9 +153,31 @@ public sealed partial class BuildPipeline
             inputs.Add(new HookInput(item, File.ReadAllBytes(path)));
         }
 
+        var bodies = new CachingBodyProvider(frontend, frontend.Builder);
+        if (package.Dump && HookRunner.Declares(frontend.Module, kind))
+        {
+            return Recorded(frontend, bodies, package, kind, inputs, diagnostics);
+        }
+
         string results = Path.Combine(package.Intermediate, HookResultsDirectory);
         var cache = new HookCaching(results, SourcesHash(package.Sources), package.Use.Track(results));
-        return HookRunner.Run(frontend.Module, new CachingBodyProvider(frontend, frontend.Builder), package.Options, kind, inputs, cache, diagnostics);
+        return HookRunner.Run(frontend.Module, bodies, package.Options, kind, inputs, cache, diagnostics);
+    }
+
+    private static IReadOnlyList<HookResult> Recorded(CSharpFrontend frontend, IBodyProvider bodies, HookedPackage package, HookKind kind, List<HookInput> inputs, DiagnosticBag diagnostics)
+    {
+        var hook = new RecordedHook((int)kind, [.. inputs.Select(input => new RecordedInput(input.Path, input.Contents))], SourcesHash(package.Sources));
+        var recording = new RecordingBodyProvider(bodies, frontend.Module, diagnostics, Recorded(package.Options) with { Hook = hook });
+        int reported = diagnostics.Items.Count;
+        IReadOnlyList<HookResult> results = HookRunner.Run(frontend.Module, recording, package.Options, kind, inputs, null, diagnostics);
+
+        string directory = Path.Combine(package.Intermediate, IrDirectory);
+        string name = HookDumpPrefix + kind.ToString().ToLowerInvariant();
+        Directory.CreateDirectory(directory);
+        File.WriteAllBytes(Path.Combine(directory, name + RecordExtension), recording.Record());
+        File.WriteAllBytes(Path.Combine(directory, name + HookOutputExtension), HookOutputText.Print(results));
+        File.WriteAllText(Path.Combine(directory, name + HookReportExtension), string.Concat(diagnostics.Items.Skip(reported).Select(item => DiagnosticFormatter.Format(item) + "\n")));
+        return results;
     }
 
     private static string SourcesHash(IEnumerable<SourceInput> sources)

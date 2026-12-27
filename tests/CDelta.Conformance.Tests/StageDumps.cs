@@ -48,25 +48,47 @@ internal static class StageDumps
         string destination = Path.Combine(root, stem, $"{mode}-{target}");
         foreach (string dumps in Directory.GetDirectories(files, DumpDirectory, SearchOption.AllDirectories))
         {
-            Directory.CreateDirectory(destination);
-            foreach (string dump in Directory.GetFiles(dumps, DumpPattern))
+            string intermediate = Path.GetDirectoryName(dumps)!;
+            if (!Path.GetFileName(Path.GetDirectoryName(intermediate)!).Equals(BuildPaths.PackagesDirectory, StringComparison.Ordinal))
             {
-                string copy = Path.Combine(destination, Path.GetFileName(dump));
-                File.Copy(dump, copy);
-                BinaryDumps.Write(copy, copy);
+                Collect(dumps, destination, instantiation);
+                CopyExisting(intermediate, destination, package, _intermediateExtensions);
+                CopyExisting(directory, destination, package, _outputExtensions);
             }
-
-            string record = Path.Combine(dumps, BuildPipeline.RecordName);
-            if (File.Exists(record))
+            else
             {
-                string copy = Path.Combine(destination, BuildPipeline.RecordName);
-                File.Copy(record, copy);
-                RecordReplay.Check(copy, Path.Combine(destination, InstantiatedDump), instantiation);
-                File.WriteAllText(Path.Combine(destination, InstantiationReport), string.Concat(instantiation.Select(line => line + "\n")));
+                Collect(dumps, Path.Combine(destination, BuildPaths.PackagesDirectory, Path.GetFileName(intermediate)), instantiation);
             }
+        }
+    }
 
-            CopyExisting(Path.GetDirectoryName(dumps)!, destination, package, _intermediateExtensions);
-            CopyExisting(directory, destination, package, _outputExtensions);
+    private static void Collect(string dumps, string destination, IReadOnlyList<string> instantiation)
+    {
+        Directory.CreateDirectory(destination);
+        foreach (string dump in Directory.GetFiles(dumps, DumpPattern))
+        {
+            string copy = Path.Combine(destination, Path.GetFileName(dump));
+            File.Copy(dump, copy);
+            BinaryDumps.Write(copy, copy);
+        }
+
+        string record = Path.Combine(dumps, BuildPipeline.RecordName);
+        if (File.Exists(record))
+        {
+            string copy = Path.Combine(destination, BuildPipeline.RecordName);
+            File.Copy(record, copy);
+            RecordReplay.Check(copy, Path.Combine(destination, InstantiatedDump), instantiation);
+            File.WriteAllText(Path.Combine(destination, InstantiationReport), string.Concat(instantiation.Select(line => line + "\n")));
+        }
+
+        foreach (string hooks in Directory.GetFiles(dumps, BuildPipeline.HookDumpPrefix + "*"))
+        {
+            File.Copy(hooks, Path.Combine(destination, Path.GetFileName(hooks)));
+        }
+
+        foreach (string hooks in Directory.GetFiles(destination, BuildPipeline.HookDumpPrefix + "*" + BuildPipeline.RecordExtension))
+        {
+            RecordReplay.CheckHooks(hooks);
         }
     }
 

@@ -42,7 +42,7 @@ public sealed partial class Instantiator
         return mapped;
     }
 
-    internal HookOutput? RunHook(FunctionId hook, IReadOnlyList<TypeId> types, IReadOnlyList<HookInput> inputs, HookCaching caching)
+    internal HookOutput? RunHook(FunctionId hook, IReadOnlyList<TypeId> types, IReadOnlyList<HookInput> inputs, HookCaching? caching)
     {
         _destination.Sources.AddRange(_source.Sources);
         _destination.Packages.AddRange(_source.Packages.Skip(1));
@@ -56,14 +56,14 @@ public sealed partial class Instantiator
 
         BuildFacts facts = _facts ?? throw new InvalidOperationException("comptime needs the facts of the build");
         string identity = Identity(hook, instance, listed, inputs, facts);
-        var cache = new HookCache(caching, identity);
-        facts.Identified?.Invoke(cache.Key, identity);
+        facts.Identified?.Invoke(HookCache.KeyOf(identity), identity);
+        HookCache? cache = caching is null ? null : new HookCache(caching, identity);
         if (_diagnostics.HasError || _blocked)
         {
             return null;
         }
 
-        if (cache.Read() is { } stored)
+        if (cache?.Read() is { } stored)
         {
             return stored;
         }
@@ -90,7 +90,7 @@ public sealed partial class Instantiator
             return null;
         }
 
-        cache.Write(output);
+        cache?.Write(output);
         return output;
     }
 

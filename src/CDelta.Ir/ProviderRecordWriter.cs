@@ -55,6 +55,21 @@ public static class ProviderRecordWriter
             }
         }
 
+        IrBinaryWriter.Bool(output, facts.Hook is not null);
+        if (facts.Hook is { } hook)
+        {
+            IrBinaryWriter.Int(output, hook.Kind);
+            IrBinaryWriter.Int(output, hook.Inputs.Count);
+            foreach (RecordedInput input in hook.Inputs)
+            {
+                IrBinaryWriter.Text(output, input.Path);
+                IrBinaryWriter.Int(output, input.Contents.Length);
+                output.AddRange(input.Contents);
+            }
+
+            IrBinaryWriter.Text(output, hook.SourcesHash);
+        }
+
         return [.. output];
     }
 

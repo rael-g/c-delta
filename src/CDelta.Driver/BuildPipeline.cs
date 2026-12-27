@@ -319,7 +319,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
             }
 
             string[] references = [LibraryLocator.StdPackage, .. dependency.References ?? []];
-            var built = new HookedPackage(dependency.PackageName, own, Reachable(packages, references), dependency, owned, dependency.PackageName + "/", dependency.Directory, corelib, symbols, hooked with { PackageRoot = dependency.Directory }, importedModules, used);
+            var built = new HookedPackage(dependency.PackageName, own, Reachable(packages, references), dependency, owned, dependency.PackageName + "/", dependency.Directory, corelib, symbols, hooked with { PackageRoot = dependency.Directory }, importedModules, used, options.DumpEveryStage);
             if (_times.Measure(Stage.Hooks, () => Generate(built, options.Session, diagnostics, messages, Verdicts())) is not { } added || (!options.GenerateOnly && !CheckDependency(built, added, diagnostics, messages)))
             {
                 return null;
@@ -330,7 +330,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
         }
 
         string root = plan?.Directory ?? Path.GetDirectoryName(sources[0].FullPath)!;
-        var main = new HookedPackage(packageName, sources, packages, plan, intermediate, string.Empty, root, corelib, symbols, hooked with { PackageRoot = root }, importedModules, used);
+        var main = new HookedPackage(packageName, sources, packages, plan, intermediate, string.Empty, root, corelib, symbols, hooked with { PackageRoot = root }, importedModules, used, options.DumpEveryStage);
         if (_times.Measure(Stage.Hooks, () => Generate(main, options.Session, diagnostics, messages, Verdicts())) is not { } generatedSources)
         {
             return null;
