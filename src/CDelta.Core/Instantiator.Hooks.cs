@@ -57,6 +57,7 @@ public sealed partial class Instantiator
         BuildFacts facts = _facts ?? throw new InvalidOperationException("comptime needs the facts of the build");
         string identity = Identity(hook, instance, listed, inputs, facts);
         var cache = new HookCache(caching, identity);
+        facts.Identified?.Invoke(cache.Key, identity);
         if (_diagnostics.HasError || _blocked)
         {
             return null;
@@ -125,7 +126,7 @@ public sealed partial class Instantiator
 
         string printed = IrPrinter.Print(_destination);
         var identity = new StringBuilder();
-        identity.Append(typeof(Instantiator).Assembly.ManifestModule.ModuleVersionId).Append(typeof(Module).Assembly.ManifestModule.ModuleVersionId).Append('\n');
+        identity.Append(facts.Compiler ?? CompilerIdentity.Current).Append('\n');
         identity.Append(facts.Target.Triple).Append(' ').Append(facts.Mode).Append(' ').Append(facts.LinkLibC).Append(' ').Append(facts.IsTest).Append('\n');
         foreach ((string name, BuildOption option) in facts.Options.OrderBy(item => item.Key, StringComparer.Ordinal))
         {
@@ -135,7 +136,7 @@ public sealed partial class Instantiator
         identity.Append(_source.Text(_source.Functions[source.Index].Key)).Append('\n').Append(_destination.Text(_destination.Functions[hook.Index].Key)).Append('\n');
         foreach (HookInput input in inputs)
         {
-            identity.Append(input.Path).Append('\0').Append(Convert.ToHexString(SHA256.HashData(input.Contents))).Append('\n');
+            identity.Append(input.Path).Append('\0').Append(Convert.ToHexStringLower(SHA256.HashData(input.Contents))).Append('\n');
         }
 
         return identity.Append(reflected).Append(printed).ToString();

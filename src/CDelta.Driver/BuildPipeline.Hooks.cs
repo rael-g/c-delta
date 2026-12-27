@@ -161,7 +161,7 @@ public sealed partial class BuildPipeline
             text.Append(source.DisplayPath).Append('\0').Append(source.Text.Length).Append('\0').Append(source.Text);
         }
 
-        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text.ToString())));
+        return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text.ToString())));
     }
 
     private static bool Report(HookResult result, HookedPackage package, List<string> messages)

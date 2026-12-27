@@ -1,6 +1,11 @@
 using System.Buffers.Binary;
+using System.Security.Cryptography;
 using System.Text;
+using CDelta.Core;
+using CDelta.Core.Hooks;
+using CDelta.Diagnostics;
 using CDelta.Driver;
+using CDelta.Frontend.CSharp;
 using CDelta.Ir;
 using CDelta.Toolchain;
 
@@ -100,5 +105,39 @@ public sealed class CacheEntryTests
         BuildResult second = Rebuild(directory);
         Assert.Contains(second.Messages, message => message.EndsWith("NT0001: other", StringComparison.Ordinal));
         Assert.NotEqual(stored, Assert.Single(Payloads(directory, BuildPaths.HooksDirectory)));
+    }
+
+    [Fact]
+    public void TheIdentityOfAHookStartsWithTheCompilerOfTheHostAndWritesLowercaseHex()
+    {
+        const string Source = "static class P { [CompilationHook] static void Check(Compilation compilation, DiagnosticOutput diagnostics) { } static void Main() { } }";
+        byte[] contents = [1, 2, 3];
+        var diagnostics = new DiagnosticBag();
+        string corelib = LibraryLocator.Corelib(Environment.GetEnvironmentVariable);
+        CSharpFrontend frontend = new CSharpProject([new SourceInput("/p/Program.csz", "Program.csz", Source)], corelib, "app", [], default).Bind(diagnostics);
+        Assert.True(frontend.DeclareHooks(false));
+        Assert.True(TargetTable.TryGet("x86_64-linux-gnu", out Target target));
+        var identities = new List<(string Key, string Text)>();
+        var options = new CoreOptions(BuildMode.Debug, target, Compiler: "the compiler", Identified: (key, text) => identities.Add((key, text)));
+        var cache = new HookCaching(Directory.CreateTempSubdirectory("cdelta-entry").FullName, "sources");
+
+        HookRunner.Run(frontend.Module, frontend, options, HookKind.Check, [new HookInput("data.txt", contents)], cache, diagnostics);
+
+        (string key, string text) = Assert.Single(identities);
+        Assert.StartsWith("the compiler\n", text, StringComparison.Ordinal);
+        Assert.Contains("data.txt\0" + Convert.ToHexStringLower(SHA256.HashData(contents)), text, StringComparison.Ordinal);
+        Assert.Equal(Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text))), key);
+    }
+
+    [Fact]
+    public void TheSourcesHashOfAHookThatAsksForReferencesIsLowercaseHex()
+    {
+        (string directory, BuildResult result) = Build(
+            "static class P { [CompilationHook] static void Check(Compilation compilation, DiagnosticOutput diagnostics) { _ = compilation.References(compilation.Types[0]).Length; } static void Main() { } }");
+
+        Assert.Equal(0, result.ExitCode);
+        byte[] payload = Assert.Single(Payloads(directory, BuildPaths.HooksDirectory));
+        string sources = Encoding.UTF8.GetString(payload, sizeof(int), BinaryPrimitives.ReadInt32LittleEndian(payload));
+        Assert.Matches("^[0-9a-f]{64}$", sources);
     }
 }

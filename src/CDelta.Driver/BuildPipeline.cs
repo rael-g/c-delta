@@ -307,7 +307,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
             return null;
         }
 
-        var hooked = new CoreOptions(mode, targetData, BuildOptions: Merged(plan?.BuildOptions, options.BuildOptions), IsTest: test, DependencyRoots: EmbedRoots(plan), ComptimeCache: BuildPaths.ComptimeResults(_environment), LinkLibC: linksLibC, FilesRead: _read);
+        var hooked = new CoreOptions(mode, targetData, BuildOptions: Merged(plan?.BuildOptions, options.BuildOptions), IsTest: test, DependencyRoots: EmbedRoots(plan), ComptimeCache: BuildPaths.ComptimeResults(_environment), LinkLibC: linksLibC, FilesRead: _read, Compiler: CompilerIdentity.Current);
         foreach (ProjectPlan dependency in plan?.Dependencies ?? [])
         {
             ProjectPlan visible = WithInheritedC(dependency, plan!.Dependencies!);
@@ -417,7 +417,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
             : null;
         Module? final = _times.Measure(Stage.Core, () =>
         {
-            var core = new CoreOptions(mode, targetData, BuildOptions: Merged(plan?.BuildOptions, options.BuildOptions), PackageRoot: plan?.Directory ?? Path.GetDirectoryName(sources[0].FullPath)!, IsTest: test, TestPackageDirectories: TestDirectories(plan, test), OnInstantiated: instantiated, DeniesAllocationPanics: deniesAllocationPanics, DependencyRoots: EmbedRoots(plan), ComptimeCache: comptimeCache, LinkLibC: linksLibC, FilesRead: _read);
+            var core = new CoreOptions(mode, targetData, BuildOptions: Merged(plan?.BuildOptions, options.BuildOptions), PackageRoot: plan?.Directory ?? Path.GetDirectoryName(sources[0].FullPath)!, IsTest: test, TestPackageDirectories: TestDirectories(plan, test), OnInstantiated: instantiated, DeniesAllocationPanics: deniesAllocationPanics, DependencyRoots: EmbedRoots(plan), ComptimeCache: comptimeCache, LinkLibC: linksLibC, FilesRead: _read, Compiler: CompilerIdentity.Current);
             if (options.DumpEveryStage)
             {
                 core = core with { ComptimeCache = null };
