@@ -15,12 +15,7 @@ public static class DiagnosticFormatter
         text.Append(DiagnosticRegistry.Name(diagnostic.Code));
         text.Append(": ");
         var message = new StringBuilder(allocator);
-        message.Append(DiagnosticRegistry.Message(diagnostic.Code));
-        message.Replace("`", "'");
-        if (diagnostic.Construct.Bytes.Length > 0)
-        {
-            message.Replace("<construct>", diagnostic.Construct);
-        }
+        AppendMessage(diagnostic, ref message);
         text.Append(message.AsString());
         message.Dispose();
 
@@ -30,6 +25,25 @@ public static class DiagnosticFormatter
             Where(note.Location ?? diagnostic.Location, ref text);
             text.Append(": note: ");
             text.Append(note.Text);
+        }
+    }
+
+    public static string Message(Diagnostic diagnostic, IAllocator allocator)
+    {
+        var message = new StringBuilder(allocator);
+        AppendMessage(diagnostic, ref message);
+        string built = string.Concat(allocator, message.AsString());
+        message.Dispose();
+        return built;
+    }
+
+    private static void AppendMessage(Diagnostic diagnostic, ref StringBuilder message)
+    {
+        message.Append(DiagnosticRegistry.Message(diagnostic.Code));
+        message.Replace("`", "'");
+        if (diagnostic.Construct.Bytes.Length > 0)
+        {
+            message.Replace("<construct>", diagnostic.Construct);
         }
     }
 
@@ -60,5 +74,22 @@ public static class DiagnosticFormatter
         Mem.FreeSpan(Testing.Allocator(), bag.Items[0].Notes);
         bag.Items.Dispose();
         return default;
+    }
+
+    [Test]
+    static Result AConstructFillsItsPlaceholder()
+    {
+        var diagnostic = new Diagnostic(
+            DiagnosticCode.CD1000,
+            new Location("a.cs", 1, 2),
+            default,
+            "the member double.IsNaN(double)");
+
+        string message = Message(diagnostic, Testing.Allocator());
+        Defer(() => Mem.FreeSpan(Testing.Allocator(), message.Bytes));
+
+        return Assert.Equal(
+            "the C# construct 'the member double.IsNaN(double)' is not part of CΔ",
+            message);
     }
 }
