@@ -49,6 +49,15 @@ internal static class RegistryTable
             rows.Add((code, match.Groups[2].Value.Replace('`', '\'')));
         }
 
+        if (!inRegistry)
+        {
+            problems.Add("missing '" + Heading + "' heading");
+        }
+        else if (rows.Count == 0 && problems.Count == 0)
+        {
+            problems.Add("empty registry table");
+        }
+
         return rows;
     }
 }

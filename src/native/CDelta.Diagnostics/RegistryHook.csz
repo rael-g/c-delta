@@ -1,0 +1,54 @@
+using Std;
+using System.Collections.Generic;
+
+namespace CDelta.Diagnostics;
+
+public static class RegistryHook
+{
+    private const byte DirectorySeparator = (byte)'/';
+    private const byte WindowsSeparator = (byte)'\\';
+
+    [CompilationHook]
+    static void Generate(
+        Compilation compilation, SourceOutput sources, DiagnosticOutput diagnostics)
+    {
+        foreach (var input in compilation.Inputs)
+        {
+            if (!IsTable(input.Path))
+            {
+                continue;
+            }
+
+            RegistryTable table = RegistryTable.Read(
+                Builtin.ComptimeAllocator, input.Contents);
+            foreach (List<byte> problem in table.Problems.AsSpan())
+            {
+                diagnostics.Report("REG001"u8, Severity.Error, default, problem.AsSpan());
+            }
+
+            if (table.Problems.Count() == 0)
+            {
+                sources.Add("DiagnosticCode"u8, RegistrySource.Codes(table).AsSpan());
+                sources.Add("DiagnosticRegistry"u8, RegistrySource.Registry(table).AsSpan());
+            }
+        }
+    }
+
+    private static bool IsTable(ReadOnlySpan<byte> path)
+    {
+        ReadOnlySpan<byte> name = "diagnostics.md"u8;
+        if (path.Length < name.Length
+            || !Mem.Eql(path.Slice(path.Length - name.Length, name.Length), name))
+        {
+            return false;
+        }
+
+        if (path.Length == name.Length)
+        {
+            return true;
+        }
+
+        byte before = path[path.Length - name.Length - 1];
+        return before == DirectorySeparator || before == WindowsSeparator;
+    }
+}

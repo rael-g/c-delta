@@ -6,6 +6,10 @@
     <OutputType>Library</OutputType>
   </PropertyGroup>
 
+  <ItemGroup>
+    <CDeltaInput Include="../../../docs/compiler/diagnostics.md" />
+  </ItemGroup>
+
   <Import Project="../../../sdk/CDelta.Sdk/Sdk/Sdk.targets" />
 
 </Project>

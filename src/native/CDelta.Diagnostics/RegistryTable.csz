@@ -1,0 +1,234 @@
+using Std;
+using System.Collections.Generic;
+
+namespace CDelta.Diagnostics;
+
+internal struct RegistryRow
+{
+    public List<byte> Code;
+
+    public List<byte> Message;
+}
+
+internal struct RegistryTable
+{
+    private const int CodeStart = 2;
+    private const int CodeLength = 6;
+    private const int CodePrefixLength = 2;
+    private const int MessageStart = 11;
+
+    public List<RegistryRow> Rows;
+
+    public List<List<byte>> Problems;
+
+    public static RegistryTable Read(IAllocator allocator, ReadOnlySpan<byte> text)
+    {
+        var table = new RegistryTable
+        {
+            Rows = new List<RegistryRow>(allocator),
+            Problems = new List<List<byte>>(allocator),
+        };
+        bool inRegistry = false;
+        int start = 0;
+        while (start <= text.Length)
+        {
+            int end = start;
+            while (end < text.Length && text[end] != (byte)'\n')
+            {
+                end++;
+            }
+
+            int length = end - start;
+            while (length > 0 && text[start + length - 1] == (byte)'\r')
+            {
+                length--;
+            }
+
+            ReadOnlySpan<byte> line = text.Slice(start, length);
+            start = end + 1;
+            if (StartsWith(line, "## Registry"u8))
+            {
+                inRegistry = true;
+                continue;
+            }
+
+            if (StartsWith(line, "## In the code"u8))
+            {
+                break;
+            }
+
+            if (inRegistry && StartsWith(line, "| CD"u8))
+            {
+                table.ReadRow(allocator, line);
+            }
+        }
+
+        if (!inRegistry)
+        {
+            table.Problem(allocator, "missing '## Registry' heading"u8, default);
+        }
+        else if (table.Rows.Count() == 0 && table.Problems.Count() == 0)
+        {
+            table.Problem(allocator, "empty registry table"u8, default);
+        }
+
+        return table;
+    }
+
+    private void ReadRow(IAllocator allocator, ReadOnlySpan<byte> line)
+    {
+        int messageEnd = MessageEnd(line);
+        if (messageEnd < 0)
+        {
+            Problem(allocator, "malformed registry row: "u8, line);
+            return;
+        }
+
+        ReadOnlySpan<byte> code = line.Slice(CodeStart, CodeLength);
+        foreach (RegistryRow row in Rows.AsSpan())
+        {
+            if (Mem.Eql(row.Code.AsSpan(), code))
+            {
+                Problem(allocator, "duplicated registry code "u8, code);
+                return;
+            }
+        }
+
+        var added = new RegistryRow
+        {
+            Code = new List<byte>(allocator),
+            Message = new List<byte>(allocator),
+        };
+        Append(ref added.Code, code);
+        for (int i = MessageStart; i < messageEnd; i++)
+        {
+            added.Message.Add(line[i] == (byte)'`' ? (byte)'\'' : line[i]);
+        }
+
+        Rows.Add(added);
+    }
+
+    private void Problem(
+        IAllocator allocator, ReadOnlySpan<byte> reason, ReadOnlySpan<byte> detail)
+    {
+        var problem = new List<byte>(allocator);
+        Append(ref problem, reason);
+        Append(ref problem, detail);
+        Problems.Add(problem);
+    }
+
+    private static int MessageEnd(ReadOnlySpan<byte> line)
+    {
+        if (line.Length < MessageStart
+            || !IsCode(line.Slice(CodeStart, CodeLength))
+            || !Mem.Eql(line.Slice(CodeStart + CodeLength, 3), " | "u8))
+        {
+            return -1;
+        }
+
+        for (int i = line.Length - 1; i >= MessageStart; i--)
+        {
+            ReadOnlySpan<byte> rest = line.Slice(i, line.Length - i);
+            if (StartsWith(rest, " | ["u8) && IsLinkCell(rest.Slice(4, rest.Length - 4)))
+            {
+                return i;
+            }
+        }
+
+        return -1;
+    }
+
+    private static bool IsCode(ReadOnlySpan<byte> code)
+    {
+        if (!StartsWith(code, "CD"u8))
+        {
+            return false;
+        }
+
+        for (int i = CodePrefixLength; i < code.Length; i++)
+        {
+            if (code[i] < (byte)'0' || code[i] > (byte)'9')
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static bool IsLinkCell(ReadOnlySpan<byte> rest)
+    {
+        int i = 0;
+        while (i < rest.Length && rest[i] != (byte)']')
+        {
+            i++;
+        }
+
+        if (i + 1 >= rest.Length || rest[i + 1] != (byte)'(')
+        {
+            return false;
+        }
+
+        i += 2;
+        while (i < rest.Length && rest[i] != (byte)')')
+        {
+            i++;
+        }
+
+        return i < rest.Length && Mem.Eql(rest.Slice(i, rest.Length - i), ") |"u8);
+    }
+
+    private static bool StartsWith(ReadOnlySpan<byte> text, ReadOnlySpan<byte> prefix) =>
+        text.Length >= prefix.Length && Mem.Eql(text.Slice(0, prefix.Length), prefix);
+
+    public static void Append(ref List<byte> into, ReadOnlySpan<byte> text)
+    {
+        for (int i = 0; i < text.Length; i++)
+        {
+            into.Add(text[i]);
+        }
+    }
+}
+
+static class RegistryTableTests
+{
+    private const string Heading = "## Registry\n\n| Code | Message | Document |\n|---|---|---|\n";
+    private const string Row = "| CD0001 | a `b` | [a.md](a.md) |\n";
+
+    [Test]
+    static Result ARowGivesItsCodeAndItsMessageWithQuotes()
+    {
+        var arena = Heap.Arena(Testing.Allocator());
+        Defer(() => arena.Dispose());
+
+        RegistryTable table = RegistryTable.Read(
+            arena, "## Registry\r\n| CD0001 | a `b` | [a.md](a.md) |\r\n## In the code\n| CD"u8);
+
+        Assert.Equal(0, table.Problems.Count()).Try();
+        Assert.Equal(1, table.Rows.Count()).Try();
+        Assert.True(Mem.Eql(table.Rows[0].Code.AsSpan(), "CD0001"u8)).Try();
+        return Assert.True(Mem.Eql(table.Rows[0].Message.AsSpan(), "a 'b'"u8));
+    }
+
+    [Test]
+    static Result ABadTableHasItsProblem()
+    {
+        Problem(Row, "missing '## Registry' heading").Try();
+        Problem(Heading, "empty registry table").Try();
+        Problem(
+            Heading + "| CD0002 | no link |\n",
+            "malformed registry row: | CD0002 | no link |").Try();
+        return Problem(Heading + Row + Row, "duplicated registry code CD0001");
+    }
+
+    private static Result Problem(string text, string expected)
+    {
+        var arena = Heap.Arena(Testing.Allocator());
+        Defer(() => arena.Dispose());
+
+        RegistryTable table = RegistryTable.Read(arena, text.Bytes);
+
+        Assert.Equal(1, table.Problems.Count()).Try();
+        return Assert.True(Mem.Eql(table.Problems[0].AsSpan(), expected.Bytes));
+    }
+}
