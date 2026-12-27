@@ -1,0 +1,289 @@
+using CDelta.Diagnostics;
+using CDelta.Ir;
+using Std;
+using System.Collections.Generic;
+
+namespace CDelta.Core;
+
+using TypeKind = CDelta.Ir.TypeKind;
+
+public partial struct Instantiator<TProvider>
+{
+    private const string WithinMember = "Within";
+    private const string RoleMember = "Role";
+    private const string ContentsMember = "Contents";
+    private const string TypesMember = "Types";
+    private const string InputsMember = "Inputs";
+    private const string OutsideHook = "only a compilation hook can do this";
+    private const string ReservedPrefix = "CD";
+    private const int RoleSize = 4;
+    private const int SeveritySize = 4;
+    private const int ErrorSeverity = 2;
+
+    private Span<Value> HookArguments(
+        ref Machine m,
+        FunctionId hook,
+        List<TypeId> types,
+        ReadOnlySpan<RecordedInput> inputs)
+    {
+        FunctionDecl declaration = _destination.Functions[hook.Index];
+        Span<Value> arguments = Mem.AllocSpan<Value>(_allocator, declaration.Params.Count);
+        for (int i = 0; i < arguments.Length; i++)
+        {
+            TypeId type = _destination.Params[declaration.Params.Start + i].Type;
+            arguments[i] = i == 0
+                ? Compilation(ref m, type, types, inputs)
+                : Value.Zero(_allocator, SizeOf(ref m, type));
+        }
+
+        return arguments;
+    }
+
+    private Value Compilation(
+        ref Machine m,
+        TypeId type,
+        List<TypeId> types,
+        ReadOnlySpan<RecordedInput> inputs)
+    {
+        int id = _destination.Types[type.Index].A;
+        m.Layouts.OfStruct(ref _destination, new StructId(id));
+        StructDecl declaration = _destination.Structs[id];
+        TypeId inputSlice = FieldTypeOf(declaration, InputsMember);
+        var listed = new List<Member>(_allocator);
+        foreach (RecordedInput input in inputs)
+        {
+            Member item = NewMember();
+            Set(ref item, PathMember, TextValue(ref m, input.Path));
+            Set(ref item, ContentsMember, ByteSlice(ref m, input.Contents));
+            listed.Add(item);
+        }
+
+        Member members = NewMember();
+        Set(ref members, TypesMember,
+            Handles(ref m, FieldTypeOf(declaration, TypesMember), types.AsSpan()));
+        Set(ref members, InputsMember, Listing(ref m, inputSlice, ref listed));
+        return Structure(ref m, type, ref members);
+    }
+
+    private Result<Value, Trap> References(
+        ref Machine m,
+        ref Body body,
+        Span<int> frame,
+        Rvalue rvalue,
+        TypeId result,
+        SourceSpan span)
+    {
+        if (!m.Hooking)
+        {
+            return m.Raise(DiagnosticCode.CD4010, OutsideHook, span);
+        }
+
+        _hook.AskedForReferences = true;
+        OperandId subject = body.Args[rvalue.Args.Start];
+        TypeId subjectType = IrTyper.OfOperand(ref _destination, ref body, subject);
+        Value value = ReadOperand(ref m, ref body, frame, subject, span).Try();
+        List<Reference> found;
+        if (_destination.Types[subjectType.Index].Kind == TypeKind.ComptimeTypeInfo)
+        {
+            int described = m.Memory.ResolveType(value, span, ref m.Fault).Try();
+            found = ReferencesOf(new TypeId(described));
+        }
+        else
+        {
+            int id = _destination.Types[subjectType.Index].A;
+            m.Layouts.OfStruct(ref _destination, new StructId(id));
+            StructDecl method = _destination.Structs[id];
+            Value handle = value.Part(
+                _allocator,
+                NamedField(method, DeclaringMember).Offset,
+                _target.PointerSize);
+            int declaring = m.Memory.ResolveType(handle, span, ref m.Fault).Try();
+            Value index = value.Part(
+                _allocator, NamedField(method, IndexMember).Offset, SliceLengthSize);
+            found = ReferencesOf(
+                new StructId(_destination.Types[declaring].A),
+                Integer.Decode(index, 0, SliceLengthSize, true).ToInt());
+        }
+
+        StructDecl info = ElementStruct(result);
+        TypeId location = FieldTypeOf(info, LocationMember);
+        var items = new List<Member>(_allocator);
+        foreach (Reference reference in found.AsSpan())
+        {
+            Member item = NewMember();
+            Set(ref item, WithinMember, DescribedHandle(ref m, reference.Within));
+            Set(ref item, LocationMember, LocationValue(ref m, location, reference.Span));
+            Set(ref item, RoleMember,
+                Number((UInt128)(int)reference.Role, RoleSize));
+            items.Add(item);
+        }
+
+        return Listing(ref m, result, ref items);
+    }
+
+    private List<Reference> ReferencesOf(TypeId type)
+    {
+        _reflections++;
+        TypeNode node = _destination.Types[type.Index];
+        ReadOnlySpan<Reference> found = default;
+        switch (node.Kind)
+        {
+            case TypeKind.Struct:
+                if (OriginOf(new StructId(node.A)) is { } structure)
+                {
+                    found = _provider.StructReferences(
+                        ref _source, ref _diagnostics, structure);
+                }
+
+                break;
+            case TypeKind.Enum:
+                string enumKey = _destination.Text(_destination.Enums[node.A].Key);
+                if (_source.EnumsByKey.TryGetValue(enumKey, out EnumId enumeration))
+                {
+                    found = _provider.EnumReferences(
+                        ref _source, ref _diagnostics, enumeration);
+                }
+
+                break;
+            case TypeKind.Union:
+                string unionKey = _destination.Text(_destination.Unions[node.A].Key);
+                if (_source.UnionsByKey.TryGetValue(unionKey, out UnionId union))
+                {
+                    found = _provider.UnionReferences(ref _source, ref _diagnostics, union);
+                }
+
+                break;
+            case TypeKind.Interface:
+                string contractKey =
+                    _destination.Text(_destination.Interfaces[node.A].Key);
+                if (_source.InterfacesByKey.TryGetValue(
+                        contractKey, out InterfaceId contract))
+                {
+                    found = _provider.InterfaceReferences(
+                        ref _source, ref _diagnostics, contract);
+                }
+
+                break;
+            default:
+                break;
+        }
+
+        return MappedReferences(found);
+    }
+
+    private List<Reference> ReferencesOf(StructId declaring, int method)
+    {
+        _reflections++;
+        ReadOnlySpan<Reference> found = default;
+        if (method >= 0)
+        {
+            FunctionId source = ListedMethods(declaring)[method].Source;
+            found = _provider.FunctionReferences(ref _source, ref _diagnostics, source);
+        }
+
+        return MappedReferences(found);
+    }
+
+    private List<Reference> MappedReferences(ReadOnlySpan<Reference> found)
+    {
+        BindingScope saved = Scope();
+        var mapped = new List<Reference>(_allocator);
+        foreach (Reference reference in found)
+        {
+            Reference copy = reference;
+            copy.Within = Declared(reference.Within);
+            mapped.Add(copy);
+        }
+
+        Restore(saved);
+        return mapped;
+    }
+
+    private Result<Value, Trap> AddSource(
+        ref Machine m, ref Body body, Span<int> frame, Rvalue rvalue, SourceSpan span)
+    {
+        if (!m.Hooking)
+        {
+            return m.Raise(DiagnosticCode.CD4010, OutsideHook, span);
+        }
+
+        ReadOnlySpan<byte> name = SliceArgument(
+            ref m, ref body, frame, rvalue, 0, span).Try();
+        ReadOnlySpan<byte> contents = SliceArgument(
+            ref m, ref body, frame, rvalue, 1, span).Try();
+        bool valid = name.Length > 0 && name[0] != (byte)'.';
+        foreach (byte letter in name)
+        {
+            valid = valid && (IsLetter(letter) || IsDigit(letter)
+                || letter == (byte)'.' || letter == (byte)'_' || letter == (byte)'-');
+        }
+
+        foreach (HookSource source in _hook.Sources.AsSpan())
+        {
+            valid = valid && !SameBytes(source.Name.Bytes, name);
+        }
+
+        if (!valid)
+        {
+            return m.Raise(DiagnosticCode.CD4018, Utf8Copy(name), span);
+        }
+
+        var added = new HookSource();
+        added.Name = Utf8Copy(name);
+        added.Contents = Mem.Dupe<byte>(_allocator, contents);
+        _hook.Sources.Add(added);
+        return Value.Zero(_allocator, 0);
+    }
+
+    private static bool IsLetter(byte letter) =>
+        letter is >= (byte)'a' and <= (byte)'z' or >= (byte)'A' and <= (byte)'Z';
+
+    private static bool IsDigit(byte letter) => letter is >= (byte)'0' and <= (byte)'9';
+
+    private Result<Value, Trap> ReportFromHook(
+        ref Machine m, ref Body body, Span<int> frame, Rvalue rvalue, SourceSpan span)
+    {
+        if (!m.Hooking)
+        {
+            return m.Raise(DiagnosticCode.CD4010, OutsideHook, span);
+        }
+
+        ReadOnlySpan<byte> id = SliceArgument(
+            ref m, ref body, frame, rvalue, 0, span).Try();
+        bool valid = id.Length > 0 && IsLetter(id[0]);
+        foreach (byte letter in id)
+        {
+            valid = valid && (IsLetter(letter) || IsDigit(letter));
+        }
+
+        if (!valid || Utf8Copy(id).StartsWith(ReservedPrefix))
+        {
+            return m.Raise(DiagnosticCode.CD4016, Utf8Copy(id), span);
+        }
+
+        Value severity = ReadOperand(
+            ref m, ref body, frame, body.Args[rvalue.Args.Start + 1], span).Try();
+        RequireDefined(ref m, severity, span).Try();
+        OperandId placed = body.Args[rvalue.Args.Start + 2];
+        TypeId locationType = IrTyper.OfOperand(ref _destination, ref body, placed);
+        Value location = ReadOperand(ref m, ref body, frame, placed, span).Try();
+        int held = _destination.Types[locationType.Index].A;
+        m.Layouts.OfStruct(ref _destination, new StructId(held));
+        StructDecl declaration = _destination.Structs[held];
+        FieldDecl path = NamedField(declaration, PathMember);
+        Value word = location.Part(_allocator, path.Offset, SizeOf(ref m, path.Type));
+        ReadOnlySpan<byte> file = SliceBytes(ref m, word, span).Try();
+        var item = new HookDiagnostic();
+        item.Id = Utf8Copy(id);
+        item.IsError = Integer.Decode(severity, 0, SeveritySize, true).ToInt()
+            == ErrorSeverity;
+        item.Path = Utf8Copy(file);
+        item.Line = Coordinate(location, NamedField(declaration, LineMember));
+        item.Column = Coordinate(location, NamedField(declaration, ColumnMember));
+        ReadOnlySpan<byte> message = SliceArgument(
+            ref m, ref body, frame, rvalue, 3, span).Try();
+        item.Message = Utf8Copy(message);
+        _hook.Diagnostics.Add(item);
+        return Value.Zero(_allocator, 0);
+    }
+}

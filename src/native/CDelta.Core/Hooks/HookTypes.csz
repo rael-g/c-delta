@@ -1,0 +1,53 @@
+using CDelta.Ir;
+using Std;
+using System.Collections.Generic;
+
+namespace CDelta.Core;
+
+/// <summary>Which of the two runs of the hooks a hook belongs to.</summary>
+public enum HookKind
+{
+    Generate,
+    Check,
+}
+
+/// <summary>A source a hook added.</summary>
+public struct HookSource
+{
+    public string Name;
+    public ReadOnlySpan<byte> Contents;
+}
+
+/// <summary>A diagnostic a hook reported.</summary>
+public struct HookDiagnostic
+{
+    public string Id;
+    public bool IsError;
+    public string Path;
+    public int Line;
+    public int Column;
+    public string Message;
+}
+
+/// <summary>What one hook did.</summary>
+public struct HookResult
+{
+    public string Key;
+    public string Method;
+    public List<HookSource> Sources;
+    public List<HookDiagnostic> Diagnostics;
+}
+
+internal struct HookOutput
+{
+    public List<HookSource> Sources;
+    public List<HookDiagnostic> Diagnostics;
+    public bool AskedForReferences;
+
+    public HookOutput(IAllocator allocator)
+    {
+        Sources = new List<HookSource>(allocator);
+        Diagnostics = new List<HookDiagnostic>(allocator);
+        AskedForReferences = false;
+    }
+}

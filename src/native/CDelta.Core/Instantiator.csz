@@ -84,6 +84,8 @@ public partial struct Instantiator<TProvider> : IRemapHost where TProvider : str
     private ComptimeSession _session;
     private Dictionary<int, string> _identities;
     private int _reflections;
+    private HookOutput _hook;
+    private bool _blocked;
 
     public static Module Run(
         IAllocator allocator,
@@ -96,7 +98,9 @@ public partial struct Instantiator<TProvider> : IRemapHost where TProvider : str
         var session = new ComptimeSession
         {
             CacheDirectory = "",
+            HooksDirectory = "",
             Compiler = "",
+            SourcesHash = "",
             Identities = new List<CacheIdentity>(allocator),
         };
         return Run(
@@ -154,6 +158,8 @@ public partial struct Instantiator<TProvider> : IRemapHost where TProvider : str
         _session = default;
         _identities = new Dictionary<int, string>(allocator);
         _reflections = 0;
+        _hook = default;
+        _blocked = false;
         _destination = new Module(allocator, source.Name);
         _destination.Stage = ModuleStage.Instantiated;
         _remap = new ModuleRemapper(allocator);
@@ -239,12 +245,7 @@ public partial struct Instantiator<TProvider> : IRemapHost where TProvider : str
 
     private void Drive(ReadOnlySpan<FunctionId> roots)
     {
-        _destination.Sources.AddRange(_source.Sources.AsSpan());
-        for (int i = 1; i < _source.Packages.Count(); i++)
-        {
-            _destination.Packages.Add(_source.Packages[i]);
-        }
-
+        CopySources();
         foreach (FunctionId root in roots)
         {
             if (_source.Functions[root.Index].TypeParams.Count == 0)
@@ -286,6 +287,15 @@ public partial struct Instantiator<TProvider> : IRemapHost where TProvider : str
         _destination.CImports.AddRange(_source.CImports.AsSpan());
     }
 
+    private void CopySources()
+    {
+        _destination.Sources.AddRange(_source.Sources.AsSpan());
+        for (int i = 1; i < _source.Packages.Count(); i++)
+        {
+            _destination.Packages.Add(_source.Packages[i]);
+        }
+    }
+
     private void DrainPending()
     {
         while (_nextPending < _pending.Count())
@@ -298,6 +308,7 @@ public partial struct Instantiator<TProvider> : IRemapHost where TProvider : str
             {
                 if (_provider.HasErrors(ref _source, ref _diagnostics, id))
                 {
+                    _blocked = true;
                     continue;
                 }
 

@@ -1,0 +1,67 @@
+using CDelta.Core;
+using CDelta.Diagnostics;
+using CDelta.Ir;
+using Std;
+using System.Collections.Generic;
+
+namespace CDelta.Stages;
+
+internal static class HooksStage
+{
+    public static int Run(
+        IAllocator allocator, ProviderRecord record, ReadOnlySpan<string> cache)
+    {
+        if (!record.Facts.HasHook)
+        {
+            Program.Report("cdelta-stages: the record is not one of a hook run");
+            return 1;
+        }
+
+        Module module = record.Module;
+        var provider = cache.Length > Instantiate.CacheOperands
+            ? ReplayBodyProvider.AnyOrder(record.Exchanges.AsSpan())
+            : new ReplayBodyProvider(record.Exchanges.AsSpan());
+        var diagnostics = new DiagnosticBag(allocator);
+        var session = new ComptimeSession
+        {
+            CacheDirectory = "",
+            HooksDirectory = "",
+            Compiler = "",
+            SourcesHash = record.Facts.Hook.SourcesHash,
+            Identities = new List<CacheIdentity>(allocator),
+        };
+        if (cache.Length >= Instantiate.CacheOperands)
+        {
+            session.HooksDirectory = cache[0];
+            if (!File.ReadAllText(allocator, cache[1]).TryGet(out string compiler, out _))
+            {
+                Program.Report(string.Format(
+                    allocator, $"cdelta-stages: cannot read {cache[1]}"));
+                return 1;
+            }
+
+            session.Compiler = compiler;
+        }
+
+        List<HookResult> results = HookRunner<ReplayBodyProvider>.Run(
+            allocator,
+            ref module,
+            ref provider,
+            record.Facts,
+            (HookKind)record.Facts.Hook.Kind,
+            record.Facts.Hook.Inputs,
+            ref session,
+            ref diagnostics);
+        if (cache.Length >= Instantiate.CacheOperands
+            && !Instantiate.WriteIdentities(
+                allocator, cache[2], session.Identities.AsSpan()))
+        {
+            return 1;
+        }
+
+        Program.Report(allocator, diagnostics);
+        File output = Console.OpenStandardOutput();
+        _ = output.Write(HookOutputText.Print(allocator, results.AsSpan()));
+        return 0;
+    }
+}

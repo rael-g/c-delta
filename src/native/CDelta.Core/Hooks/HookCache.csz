@@ -1,0 +1,81 @@
+using CDelta.Ir;
+using Std;
+using System.Collections.Generic;
+
+namespace CDelta.Core;
+
+internal static class HookCache
+{
+    public static HookOutput? Read(
+        IAllocator allocator, string directory, string key, string sourcesHash)
+    {
+        HookOutput? none = null;
+        if (!(ComptimeCache.Read(allocator, directory, key) is { } payload))
+        {
+            return none;
+        }
+
+        var cursor = new IrBinaryCursor(allocator, payload);
+        string sources = cursor.Text();
+        if (sources.Bytes.Length > 0 && sources != sourcesHash)
+        {
+            return none;
+        }
+
+        var output = new HookOutput(allocator);
+        output.AskedForReferences = sources.Bytes.Length > 0;
+        for (int i = cursor.Count(); i > 0; i--)
+        {
+            var source = new HookSource();
+            source.Name = cursor.Text();
+            source.Contents = cursor.Take(cursor.Count());
+            output.Sources.Add(source);
+        }
+
+        for (int i = cursor.Count(); i > 0; i--)
+        {
+            var item = new HookDiagnostic();
+            item.Id = cursor.Text();
+            item.IsError = cursor.Bool();
+            item.Path = cursor.Text();
+            item.Line = cursor.Int();
+            item.Column = cursor.Int();
+            item.Message = cursor.Text();
+            output.Diagnostics.Add(item);
+        }
+
+        HookOutput? found = output;
+        return cursor.Complete() ? found : none;
+    }
+
+    public static void Write(
+        IAllocator allocator,
+        string directory,
+        string key,
+        string sourcesHash,
+        HookOutput output)
+    {
+        var payload = new List<byte>(allocator);
+        IrBinaryWriter.Text(ref payload, output.AskedForReferences ? sourcesHash : "");
+        IrBinaryWriter.Int(ref payload, output.Sources.Count());
+        foreach (HookSource source in output.Sources.AsSpan())
+        {
+            IrBinaryWriter.Text(ref payload, source.Name);
+            IrBinaryWriter.Int(ref payload, source.Contents.Length);
+            payload.AddRange(source.Contents);
+        }
+
+        IrBinaryWriter.Int(ref payload, output.Diagnostics.Count());
+        foreach (HookDiagnostic item in output.Diagnostics.AsSpan())
+        {
+            IrBinaryWriter.Text(ref payload, item.Id);
+            IrBinaryWriter.Bool(ref payload, item.IsError);
+            IrBinaryWriter.Text(ref payload, item.Path);
+            IrBinaryWriter.Int(ref payload, item.Line);
+            IrBinaryWriter.Int(ref payload, item.Column);
+            IrBinaryWriter.Text(ref payload, item.Message);
+        }
+
+        ComptimeCache.Write(allocator, directory, key, payload.AsSpan());
+    }
+}

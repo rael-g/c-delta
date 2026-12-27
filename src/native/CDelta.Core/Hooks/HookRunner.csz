@@ -1,0 +1,258 @@
+using CDelta.Diagnostics;
+using CDelta.Ir;
+using Std;
+using System.Collections.Generic;
+
+namespace CDelta.Core;
+
+using TypeKind = CDelta.Ir.TypeKind;
+
+internal struct DeclaredType
+{
+    public SourceSpan Span;
+    public TypeId Type;
+}
+
+public static class HookRunner<TProvider> where TProvider : struct, IBodyProvider
+{
+    private const string HookAttribute = "cdelta.CompilationHook";
+    private const int GeneratingParameters = 3;
+    private const int CheckingParameters = 2;
+
+    public static List<HookResult> Run(
+        IAllocator allocator,
+        ref Module module,
+        ref TProvider provider,
+        RecordedFacts facts,
+        HookKind kind,
+        ReadOnlySpan<RecordedInput> inputs,
+        ref ComptimeSession session,
+        ref DiagnosticBag diagnostics)
+    {
+        var results = new List<HookResult>(allocator);
+        List<TypeId> types = TypesOf(allocator, ref module);
+        foreach (FunctionId hook in Find(allocator, ref module, kind).AsSpan())
+        {
+            FunctionDecl declaration = module.Functions[hook.Index];
+            if (!HasHookSignature(ref module, declaration))
+            {
+                SourceSpan at = declaration.Span;
+                string path = at.IsNone()
+                    ? module.Name
+                    : module.Sources[at.File.Index].FullPath;
+                diagnostics.Add(
+                    DiagnosticCode.CD4019, new Location(path, at.Line, at.Column));
+                continue;
+            }
+
+            var found = new DiagnosticBag(allocator);
+            HookOutput? output = Instantiator<TProvider>.RunHook(
+                allocator,
+                ref module,
+                ref provider,
+                facts,
+                hook,
+                types.AsSpan(),
+                inputs,
+                ref session,
+                ref found);
+            foreach (Diagnostic item in found.Items.AsSpan())
+            {
+                diagnostics.Add(item);
+            }
+
+            if (output is { } ran)
+            {
+                for (int i = 0; i < ran.Diagnostics.Count(); i++)
+                {
+                    ran.Diagnostics[i].Path = FullPath(ref module, ran.Diagnostics[i].Path);
+                }
+
+                results.Add(new HookResult
+                {
+                    Key = module.Text(declaration.Key),
+                    Method = DirectoryOf(allocator, module.Text(declaration.Name)),
+                    Sources = ran.Sources,
+                    Diagnostics = ran.Diagnostics,
+                });
+            }
+        }
+
+        return results;
+    }
+
+    private static string FullPath(ref Module module, string path)
+    {
+        foreach (SourceFile source in module.Sources.AsSpan())
+        {
+            if (source.DisplayPath == path)
+            {
+                return source.FullPath;
+            }
+        }
+
+        return path;
+    }
+
+    private static string DirectoryOf(IAllocator allocator, string name)
+    {
+        ReadOnlySpan<byte> text = name.Bytes;
+        int length = 0;
+        while (length < text.Length && text[length] != (byte)'(')
+        {
+            length++;
+        }
+
+        return string.Concat(
+            allocator, Std.Text.FromUtf8(text.Slice(0, length)).Value);
+    }
+
+    private static List<FunctionId> Find(
+        IAllocator allocator, ref Module module, HookKind kind)
+    {
+        var hooks = new List<FunctionId>(allocator);
+        foreach (FunctionId id in IrPrinter.OrderedFunctions(ref module).AsSpan())
+        {
+            FunctionDecl declaration = module.Functions[id.Index];
+            if (RootsPass.HasAttribute(ref module, declaration, HookAttribute)
+                && Generates(ref module, declaration) == (kind == HookKind.Generate))
+            {
+                hooks.Add(id);
+            }
+        }
+
+        return hooks;
+    }
+
+    private static bool Generates(ref Module module, FunctionDecl declaration)
+    {
+        for (int i = 0; i < declaration.Params.Count; i++)
+        {
+            TypeId type = module.Params[declaration.Params.Start + i].Type;
+            if (Is(ref module, type, IrTyper.SourceOutputKey))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool HasHookSignature(ref Module module, FunctionDecl declaration)
+    {
+        bool generates = Generates(ref module, declaration);
+        int expected = generates ? GeneratingParameters : CheckingParameters;
+        if (declaration.TypeParams.Count > 0
+            || module.Types[declaration.Return.Index].Kind != TypeKind.Void
+            || declaration.Params.Count != expected)
+        {
+            return false;
+        }
+
+        for (int i = 0; i < expected; i++)
+        {
+            string key = i == 0
+                ? IrTyper.CompilationKey
+                : generates && i == 1
+                    ? IrTyper.SourceOutputKey
+                    : IrTyper.DiagnosticOutputKey;
+            ParamDecl parameter = module.Params[declaration.Params.Start + i];
+            if (parameter.Mode != ParamMode.Value || !Is(ref module, parameter.Type, key))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static bool Is(ref Module module, TypeId type, string key)
+    {
+        TypeNode node = module.Types[type.Index];
+        return node.Kind == TypeKind.Struct
+            && module.Text(module.Structs[node.A].Key) == key;
+    }
+
+    private static List<TypeId> TypesOf(IAllocator allocator, ref Module module)
+    {
+        var declared = new List<DeclaredType>(allocator);
+        for (int i = 0; i < module.Structs.Count(); i++)
+        {
+            StructDecl item = module.Structs[i];
+            if (IsListed(ref module, item.Key, item.Span)
+                && item.Origin.Kind == OriginKind.Source)
+            {
+                Insert(ref declared, item.Span, module.StructType(new StructId(i)));
+            }
+        }
+
+        for (int i = 0; i < module.Enums.Count(); i++)
+        {
+            EnumDecl item = module.Enums[i];
+            if (IsListed(ref module, item.Key, item.Span)
+                && item.Origin.Kind == OriginKind.Source)
+            {
+                Insert(ref declared, item.Span, module.EnumType(new EnumId(i)));
+            }
+        }
+
+        for (int i = 0; i < module.Unions.Count(); i++)
+        {
+            UnionDecl item = module.Unions[i];
+            if (IsListed(ref module, item.Key, item.Span))
+            {
+                Insert(ref declared, item.Span, module.UnionType(new UnionId(i)));
+            }
+        }
+
+        for (int i = 0; i < module.Interfaces.Count(); i++)
+        {
+            InterfaceDecl item = module.Interfaces[i];
+            if (IsListed(ref module, item.Key, item.Span))
+            {
+                Insert(ref declared, item.Span, module.InterfaceType(new InterfaceId(i)));
+            }
+        }
+
+        var types = new List<TypeId>(allocator);
+        foreach (DeclaredType item in declared.AsSpan())
+        {
+            types.Add(item.Type);
+        }
+
+        return types;
+    }
+
+    private static void Insert(
+        ref List<DeclaredType> declared, SourceSpan span, TypeId type)
+    {
+        var added = new DeclaredType { Span = span, Type = type };
+        int at = declared.Count();
+        declared.Add(added);
+        while (at > 0 && Precedes(span, declared[at - 1].Span))
+        {
+            declared[at] = declared[at - 1];
+            at--;
+        }
+
+        declared[at] = added;
+    }
+
+    private static bool Precedes(SourceSpan left, SourceSpan right)
+    {
+        if (left.File.Index != right.File.Index)
+        {
+            return left.File.Index < right.File.Index;
+        }
+
+        if (left.Line != right.Line)
+        {
+            return left.Line < right.Line;
+        }
+
+        return left.Column < right.Column;
+    }
+
+    private static bool IsListed(ref Module module, StringId key, SourceSpan span) =>
+        !span.IsNone() && !module.Text(key).Contains(Module.PackageSeparator);
+}

@@ -1,0 +1,49 @@
+using CDelta.Ir;
+using Std;
+using System.Collections.Generic;
+
+namespace CDelta.Core;
+
+public static class HookOutputText
+{
+    /// <summary>The results of the hooks of one kind as the text the two versions of the stage are compared on; the bytes of a source follow its line.</summary>
+    public static ReadOnlySpan<byte> Print(
+        IAllocator allocator, ReadOnlySpan<HookResult> results)
+    {
+        var output = new List<byte>(allocator);
+        foreach (HookResult result in results)
+        {
+            string key = IrPrinter.Quote(allocator, result.Key);
+            Line(ref output, string.Format(allocator, $"hook {key}"));
+            string method = IrPrinter.Quote(allocator, result.Method);
+            Line(ref output, string.Format(allocator, $"directory {method}"));
+            foreach (HookSource source in result.Sources.AsSpan())
+            {
+                string name = IrPrinter.Quote(allocator, source.Name);
+                int length = source.Contents.Length;
+                Line(ref output, string.Format(allocator, $"source {name} {length}"));
+                output.AddRange(source.Contents);
+                output.Add((byte)'\n');
+            }
+
+            foreach (HookDiagnostic item in result.Diagnostics.AsSpan())
+            {
+                string id = IrPrinter.Quote(allocator, item.Id);
+                string severity = item.IsError ? "error" : "warning";
+                string path = IrPrinter.Quote(allocator, item.Path);
+                string message = IrPrinter.Quote(allocator, item.Message);
+                Line(ref output, string.Format(
+                    allocator,
+                    $"diagnostic {id} {severity} {path} {item.Line} {item.Column} {message}"));
+            }
+        }
+
+        return output.AsSpan();
+    }
+
+    private static void Line(ref List<byte> output, string line)
+    {
+        output.AddRange(line.Bytes);
+        output.Add((byte)'\n');
+    }
+}

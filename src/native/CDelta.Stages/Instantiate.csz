@@ -23,7 +23,9 @@ internal static class Instantiate
         var session = new ComptimeSession
         {
             CacheDirectory = "",
+            HooksDirectory = "",
             Compiler = "",
+            SourcesHash = "",
             Identities = new List<CacheIdentity>(allocator),
         };
         if (cache.Length >= CacheOperands)
