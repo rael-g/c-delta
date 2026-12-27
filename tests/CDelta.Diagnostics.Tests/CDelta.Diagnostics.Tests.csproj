@@ -5,7 +5,12 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\..\src\CDelta.Diagnostics\CDelta.Diagnostics.csproj" />
+    <ProjectReference Include="..\..\src\CDelta.Diagnostics.Generator\CDelta.Diagnostics.Generator.csproj" />
   </ItemGroup>
 
 </Project>
