@@ -303,3 +303,4 @@
 * [366. The layout of the binary IR format](0366-the-layout-of-the-binary-ir-format.md)
 * [367. The messages of the body provider and their record](0367-the-messages-of-the-body-provider-and-their-record.md)
 * [368. The record of hook runs and the comparison of the caches](0368-the-record-of-hook-runs-and-the-comparison-of-the-caches.md)
+* [369. The C# diagnostics stay with the host frontends](0369-the-c-diagnostics-stay-with-the-host-frontends.md)

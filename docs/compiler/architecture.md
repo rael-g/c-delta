@@ -72,7 +72,7 @@ These are invariants, checked by project references (a forbidden reference does 
 | Project | Target framework | Role |
 |---|---|---|
 | `src/CDelta.Diagnostics` | `netstandard2.0` | diagnostic codes, severities, source spans, the registry |
-| `src/CDelta.Diagnostics.Generator` | `netstandard2.0` | source generator of the codes and the registry from [diagnostics.md](diagnostics.md#registry), until `Diagnostics` is CΔ and a compilation hook replaces it (D245), reading `diagnostics.md` where it is as the `CDeltaInput` of `src/native/CDelta.Diagnostics` (D344) |
+| `src/CDelta.Diagnostics.Generator` | `netstandard2.0` | source generator of the codes and the registry from [diagnostics.md](diagnostics.md#registry) for the C# `Diagnostics` the host frontends use; the native `Diagnostics` generates its own with a compilation hook reading `diagnostics.md` as its `CDeltaInput` (D344, D369) |
 | `src/CDelta.Ir` | `net10.0` | Delta IR model, builder, verifier, printer, parser |
 | `src/CDelta.Core` | `net10.0` | passes over IR, comptime interpreter, target descriptions |
 | `src/CDelta.Frontend.CSharp.Rules` | `netstandard2.0` | subset checker, a Roslyn analyzer run by the frontend |
@@ -105,10 +105,11 @@ The projects split into two groups ([decision records](../adr/README.md), D116 t
 
 | Group | Projects | Language |
 |---|---|---|
-| Host | `Frontend.CSharp`, `Frontend.CSharp.Rules` | C#, permanently; from M10 published with NativeAOT as the library `cdelta-roslyn` ([frontend-csharp.md](frontend-csharp.md)) |
+| Host | `Frontend.CSharp`, `Frontend.CSharp.Rules`, and the C# `Diagnostics` they use | C#, permanently; from M10 published with NativeAOT as the library `cdelta-roslyn` ([frontend-csharp.md](frontend-csharp.md)) |
 | Portable | `Diagnostics`, `Ir`, `Core`, `Frontend.C`, `Backend.C`, `Projection`, `Projection.CSharp`, `Projection.Zig`, `Toolchain`, `Driver`, `Cli` | C# until M7, then CΔ ([../roadmap.md](../roadmap.md#m10-self-hosting)) |
 
-`Diagnostics.Generator` is deleted when `Diagnostics` becomes CΔ.
+The C# `Diagnostics` and its generator stay with the host frontends; the native `Diagnostics` is
+the portable one (D369).
 
 Code in a portable project follows these rules, which a test of the solution checks where it can:
 
