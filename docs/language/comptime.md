@@ -425,6 +425,7 @@ public readonly struct InputInfo
 {
     public readonly ReadOnlySpan<byte> Path;
     public readonly ReadOnlySpan<byte> Contents;
+    public SourceLocation At(int line, int column);
 }
 
 public readonly struct ReferenceInfo
@@ -452,6 +453,10 @@ public struct DiagnosticOutput
 
 public enum Severity { Warning = 1, Error = 2 }
 ```
+
+`At` gives the location of a line and a column of an input, both from 1 and the column in bytes,
+with the input's full path, so a hook reports a diagnostic in a file it read as in a source.
+
 
 - `Types` are the structs, enums, unions and interfaces the package declares, in the order of their
   files and then of their declarations; a static class is a `Struct` with no `Fields`, as an
