@@ -85,11 +85,6 @@ cached() {
     diff -r --exclude='*.lock' "$1" "$2" > /dev/null
 }
 
-warmed() {
-    sed -E 's/ size [0-9]+ align [0-9]+//; s/ @[0-9]+( |$)/\1/g; s/synthetic:heap:[0-9]+/synthetic:heap/g' "$1" |
-        LC_ALL=C sort
-}
-
 comptime_caches() {
     local record dir scratch entries
     for record in "$@"; do
@@ -109,7 +104,7 @@ comptime_caches() {
 
         cp -r "$dir/comptime-cache" "$scratch/warm"
         if "$STAGES" instantiate "$record" "$scratch/warm" "$dir/compiler" "$scratch/identities" warm > "$scratch/out" 2> "$scratch/errors" &&
-            cmp -s <(warmed "$dir/instantiated.ir") <(warmed "$scratch/out") &&
+            cmp -s "$dir/instantiated.ir" "$scratch/out" &&
             cmp -s "$dir/instantiated.diagnostics" "$scratch/errors" &&
             cached "$dir/comptime-cache" "$scratch/warm"; then
             echo same >> "$WORK/warm-results"
@@ -164,7 +159,7 @@ hook_runs() {
     done
 }
 
-export -f hook_runs roundtrips binaries records instantiations cached warmed comptime_caches
+export -f hook_runs roundtrips binaries records instantiations cached comptime_caches
 
 texts() {
     printf '%s\0' tests/*/Golden/*/*.ir

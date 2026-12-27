@@ -285,6 +285,10 @@ public partial struct Instantiator<TProvider> : IRemapHost where TProvider : str
         ReportCompileErrors();
         ReportComptimeOnlyValues();
         _destination.CImports.AddRange(_source.CImports.AsSpan());
+        if (!_diagnostics.HasError())
+        {
+            _ = LayoutPass.Compute(ref _destination, _target);
+        }
     }
 
     private void CopySources()

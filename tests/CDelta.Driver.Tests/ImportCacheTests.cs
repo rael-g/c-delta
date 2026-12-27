@@ -42,6 +42,43 @@ public sealed class ImportCacheTests
         Assert.Equal("new", stubs["Api.g.cs"]);
     }
 
+    [Theory]
+    [InlineData("manifest")]
+    [InlineData("declarations.ir")]
+    [InlineData("stubs/Api.g.cs")]
+    public void AnEntryWithAnEmptyFileIsAMissAndTheNextStoreReplacesIt(string file) =>
+        ADamagedEntryIsRebuilt(path => File.WriteAllText(path, string.Empty), file);
+
+    [Theory]
+    [InlineData("manifest")]
+    [InlineData("declarations.ir")]
+    [InlineData("stubs/Api.g.cs")]
+    public void AnEntryWithAFileThatCannotBeReadIsAMissAndTheNextStoreReplacesIt(string file) =>
+        ADamagedEntryIsRebuilt(
+            path =>
+            {
+                File.Delete(path);
+                Directory.CreateDirectory(path);
+            },
+            file);
+
+    private static void ADamagedEntryIsRebuilt(Action<string> damage, string file)
+    {
+        (string directory, string header) = Workspace();
+        string root = Path.Combine(directory, "imports-cache");
+        var cache = new ImportCache(root);
+        string key = ImportCache.Key(["clang"]);
+        var stored = new Dictionary<string, string> { ["Api.g.cs"] = "stub text" };
+        cache.Store(key, [header], stored, "declarations");
+
+        damage(Path.Combine(root, key, file));
+
+        Assert.False(cache.TryLoad(key, ["Api.g.cs"], out _));
+        cache.Store(key, [header], stored, "declarations");
+        Assert.True(cache.TryLoad(key, ["Api.g.cs"], out _));
+        Assert.Equal("declarations", cache.Declarations(key));
+    }
+
     [Fact]
     public void TheKeyDependsOnEveryPart()
     {
