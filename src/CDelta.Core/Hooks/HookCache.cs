@@ -1,13 +1,16 @@
 using System.Security.Cryptography;
 using System.Text;
 using CDelta.Core.Comptime;
+using CDelta.Ir;
 
 namespace CDelta.Core.Hooks;
 
 internal sealed class HookCache(HookCaching caching, string identity)
 {
     private readonly ComptimeCache _entries = new(caching.Directory);
-    private readonly string _key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(identity))).ToLowerInvariant();
+    private readonly string _key = KeyOf(identity);
+
+    public static string KeyOf(string identity) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(identity)));
 
     public HookOutput? Read()
     {
@@ -17,57 +20,52 @@ internal sealed class HookCache(HookCaching caching, string identity)
             return null;
         }
 
-        using var reader = new BinaryReader(new MemoryStream(payload), Encoding.UTF8);
-        string sources = reader.ReadString();
+        var cursor = new IrBinaryCursor(payload);
+        string sources = cursor.Text();
         if (sources.Length > 0 && sources != caching.SourcesHash)
         {
             return null;
         }
 
         var output = new HookOutput { AskedForReferences = sources.Length > 0 };
-        int added = reader.ReadInt32();
-        for (int i = 0; i < added; i++)
+        for (int i = cursor.Count(); i > 0; i--)
         {
-            string name = reader.ReadString();
-            output.Sources.Add(new HookSource(name, reader.ReadBytes(reader.ReadInt32())));
+            string name = cursor.Text();
+            output.Sources.Add(new HookSource(name, cursor.Take(cursor.Count()).ToArray()));
         }
 
-        int reported = reader.ReadInt32();
-        for (int i = 0; i < reported; i++)
+        for (int i = cursor.Count(); i > 0; i--)
         {
-            output.Diagnostics.Add(new HookDiagnostic(reader.ReadString(), reader.ReadBoolean(), reader.ReadString(), reader.ReadInt32(), reader.ReadInt32(), reader.ReadString()));
+            output.Diagnostics.Add(new HookDiagnostic(cursor.Text(), cursor.Bool(), cursor.Text(), cursor.Int(), cursor.Int(), cursor.Text()));
         }
 
-        return output;
+        return cursor.Complete ? output : null;
     }
 
     public void Write(HookOutput output)
     {
         caching.Used?.Invoke(_key);
-        var payload = new MemoryStream();
-        using (var writer = new BinaryWriter(payload, Encoding.UTF8, true))
+        var payload = new List<byte>();
+        IrBinaryWriter.Text(payload, output.AskedForReferences ? caching.SourcesHash : string.Empty);
+        IrBinaryWriter.Int(payload, output.Sources.Count);
+        foreach (HookSource source in output.Sources)
         {
-            writer.Write(output.AskedForReferences ? caching.SourcesHash : string.Empty);
-            writer.Write(output.Sources.Count);
-            foreach (HookSource source in output.Sources)
-            {
-                writer.Write(source.Name);
-                writer.Write(source.Contents.Length);
-                writer.Write(source.Contents);
-            }
-
-            writer.Write(output.Diagnostics.Count);
-            foreach (HookDiagnostic item in output.Diagnostics)
-            {
-                writer.Write(item.Id);
-                writer.Write(item.IsError);
-                writer.Write(item.Path);
-                writer.Write(item.Line);
-                writer.Write(item.Column);
-                writer.Write(item.Message);
-            }
+            IrBinaryWriter.Text(payload, source.Name);
+            IrBinaryWriter.Int(payload, source.Contents.Length);
+            payload.AddRange(source.Contents);
         }
 
-        _entries.Write(_key, payload.ToArray());
+        IrBinaryWriter.Int(payload, output.Diagnostics.Count);
+        foreach (HookDiagnostic item in output.Diagnostics)
+        {
+            IrBinaryWriter.Text(payload, item.Id);
+            IrBinaryWriter.Bool(payload, item.IsError);
+            IrBinaryWriter.Text(payload, item.Path);
+            IrBinaryWriter.Int(payload, item.Line);
+            IrBinaryWriter.Int(payload, item.Column);
+            IrBinaryWriter.Text(payload, item.Message);
+        }
+
+        _entries.Write(_key, [.. payload]);
     }
 }

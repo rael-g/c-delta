@@ -51,6 +51,7 @@ public partial struct Instantiator<TProvider>
         {
             if (evaluation.Machine.Fault.Code == DiagnosticCode.CD4011)
             {
+                _reflections++;
                 _ = _unbound.Add(SpanKey(span));
             }
 

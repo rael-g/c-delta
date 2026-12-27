@@ -22,6 +22,8 @@ internal struct Machine
     public long Used;
     public long Limit;
     public Fault Fault;
+    public bool Hooking;
+    public List<SourceSpan> Chain;
 
     public Machine(IAllocator allocator, ref Module module, Target target, long quota)
     {
@@ -38,6 +40,8 @@ internal struct Machine
         Used = 0;
         Limit = quota;
         Fault = default;
+        Hooking = false;
+        Chain = new List<SourceSpan>(allocator);
     }
 
     public Trap Raise(DiagnosticCode code, string message, SourceSpan span)

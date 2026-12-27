@@ -58,7 +58,20 @@ public static class ProviderRecordReader
             }
         }
 
-        return cursor.Complete ? new RecordedFacts(mode, target, linkLibC, isTest, options, packageRoot, roots) : null;
+        RecordedHook? hook = null;
+        if (cursor.Bool())
+        {
+            int kind = cursor.Int();
+            var inputs = new List<RecordedInput>();
+            for (int i = cursor.Count(); i > 0; i--)
+            {
+                inputs.Add(new RecordedInput(cursor.Text(), cursor.Take(cursor.Count()).ToArray()));
+            }
+
+            hook = new RecordedHook(kind, inputs, cursor.Text());
+        }
+
+        return cursor.Complete ? new RecordedFacts(mode, target, linkLibC, isTest, options, packageRoot, roots, hook) : null;
     }
 
     private static ProviderRequest? ReadRequest(ReadOnlySpan<byte> payload)

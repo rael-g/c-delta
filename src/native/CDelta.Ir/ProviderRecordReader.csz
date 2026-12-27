@@ -82,12 +82,36 @@ public static class ProviderRecordReader
         }
 
         facts.DependencyRoots = roots.AsSpan();
+        facts.HasHook = cursor.Bool();
+        if (facts.HasHook)
+        {
+            facts.Hook = ReadHook(allocator, ref cursor);
+        }
+
         if (!cursor.Complete())
         {
             return null;
         }
 
         return facts;
+    }
+
+    private static RecordedHook ReadHook(IAllocator allocator, ref IrBinaryCursor cursor)
+    {
+        var hook = new RecordedHook();
+        hook.Kind = cursor.Int();
+        var inputs = new List<RecordedInput>(allocator);
+        for (int i = cursor.Count(); i > 0; i--)
+        {
+            var input = new RecordedInput();
+            input.Path = cursor.Text();
+            input.Contents = cursor.Take(cursor.Count());
+            inputs.Add(input);
+        }
+
+        hook.Inputs = inputs.AsSpan();
+        hook.SourcesHash = cursor.Text();
+        return hook;
     }
 
     private static ProviderRequest? ReadRequest(IAllocator allocator, ReadOnlySpan<byte> payload)
@@ -266,6 +290,10 @@ static class ProviderRecordTests
         var facts = new RecordedFacts();
         facts.Target = new Target { Triple = "x86_64-linux-gnu" };
         facts.PackageRoot = "/sample";
+        var inputs = new List<RecordedInput>(allocator);
+        inputs.Add(new RecordedInput { Path = "data.txt", Contents = "bytes"u8 });
+        facts.HasHook = true;
+        facts.Hook = new RecordedHook { Kind = 1, Inputs = inputs.AsSpan(), SourcesHash = "abc" };
         return new ProviderRecord
         {
             Facts = facts,

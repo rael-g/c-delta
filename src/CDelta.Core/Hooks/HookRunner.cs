@@ -12,7 +12,7 @@ public static class HookRunner
 
     public static bool Declares(Module module, HookKind kind) => Find(module, kind).Count > 0;
 
-    public static IReadOnlyList<HookResult> Run(Module module, IBodyProvider provider, CoreOptions options, HookKind kind, IReadOnlyList<HookInput> inputs, HookCaching caching, DiagnosticBag diagnostics)
+    public static IReadOnlyList<HookResult> Run(Module module, IBodyProvider provider, CoreOptions options, HookKind kind, IReadOnlyList<HookInput> inputs, HookCaching? caching, DiagnosticBag diagnostics)
     {
         var results = new List<HookResult>();
         IReadOnlyList<TypeId> types = TypesOf(module);
@@ -27,7 +27,7 @@ public static class HookRunner
             }
 
             var found = new DiagnosticBag();
-            var facts = new BuildFacts(options.Mode, options.Target, options.LinkLibC, options.IsTest, options.BuildOptions ?? new Dictionary<string, BuildOption>(), options.PackageRoot, options.DependencyRoots, null, options.FilesRead);
+            var facts = new BuildFacts(options.Mode, options.Target, options.LinkLibC, options.IsTest, options.BuildOptions ?? new Dictionary<string, BuildOption>(), options.PackageRoot, options.DependencyRoots, null, options.FilesRead, options.Compiler, options.Identified);
             HookOutput? output = new Instantiator(module, provider, found, facts).RunHook(hook, types, inputs, caching);
             foreach (Diagnostic item in found.Items)
             {

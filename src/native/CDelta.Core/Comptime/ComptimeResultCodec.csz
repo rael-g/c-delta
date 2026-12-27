@@ -1,0 +1,400 @@
+using CDelta.Ir;
+using Std;
+using System.Collections.Generic;
+
+namespace CDelta.Core;
+
+using TypeKind = CDelta.Ir.TypeKind;
+
+internal static class ComptimeResultCodec
+{
+    public static ReadOnlySpan<byte>? Encode(
+        ref Module module, ConstId result, int firstNewGlobal, string heapKeyPrefix)
+    {
+        ReadOnlySpan<byte>? none = null;
+        var created = new List<int>(module.Allocator);
+        var body = new List<byte>(module.Allocator);
+        if (!WriteConstant(
+                ref module, ref body, result, firstNewGlobal, heapKeyPrefix, ref created))
+        {
+            return none;
+        }
+
+        var initializers = new List<byte>(module.Allocator);
+        for (int i = 0; i < created.Count(); i++)
+        {
+            ConstId initializer = module.Globals[created[i]].Initializer;
+            if (!WriteConstant(
+                    ref module,
+                    ref initializers,
+                    initializer,
+                    firstNewGlobal,
+                    heapKeyPrefix,
+                    ref created))
+            {
+                return none;
+            }
+        }
+
+        var output = new List<byte>(module.Allocator);
+        IrBinaryWriter.Int(ref output, created.Count());
+        foreach (int id in created)
+        {
+            GlobalDecl global = module.Globals[id];
+            if (!WriteType(ref module, ref output, global.Type))
+            {
+                return none;
+            }
+
+            IrBinaryWriter.Int(ref output, global.Alignment);
+        }
+
+        output.AddRange(initializers.AsSpan());
+        output.AddRange(body.AsSpan());
+        ReadOnlySpan<byte>? written = output.AsSpan();
+        return written;
+    }
+
+    public static ConstId? Decode(
+        ref Module module, ReadOnlySpan<byte> payload, string heapKeyPrefix)
+    {
+        ConstId? none = null;
+        var cursor = new IrBinaryCursor(module.Allocator, payload);
+        Span<GlobalId> created = Mem.AllocSpan<GlobalId>(module.Allocator, cursor.Count());
+        for (int i = 0; i < created.Length; i++)
+        {
+            if (!(ReadType(ref module, ref cursor) is { } type))
+            {
+                return none;
+            }
+
+            int alignment = cursor.Int();
+            int number = module.Globals.Count();
+            string key = string.Format(module.Allocator, $"{heapKeyPrefix}{number}");
+            created[i] = module.DeclareGlobal(
+                key,
+                key,
+                SourceSpan.None,
+                Origin.Synthetic,
+                type,
+                true,
+                false,
+                module.UndefConstant(type),
+                LinkageKind.Internal,
+                null);
+            module.Globals[created[i].Index].Alignment = alignment;
+        }
+
+        foreach (GlobalId id in created)
+        {
+            if (!(ReadConstant(ref module, ref cursor, created) is { } initializer))
+            {
+                return none;
+            }
+
+            module.Globals[id.Index].Initializer = initializer;
+        }
+
+        ConstId? result = ReadConstant(ref module, ref cursor, created);
+        return cursor.Complete() ? result : none;
+    }
+
+    private static bool WriteConstant(
+        ref Module module,
+        ref List<byte> output,
+        ConstId id,
+        int firstNewGlobal,
+        string heapKeyPrefix,
+        ref List<int> created)
+    {
+        ConstNode node = module.Constants[id.Index];
+        IrBinaryWriter.Int(ref output, (int)node.Kind);
+        if (!WriteType(ref module, ref output, node.Type))
+        {
+            return false;
+        }
+
+        switch (node.Kind)
+        {
+            case ConstKind.Int:
+            case ConstKind.Float:
+            case ConstKind.Bool:
+                IrBinaryWriter.Wide(ref output, node.Value);
+                return true;
+            case ConstKind.Null:
+            case ConstKind.Undef:
+                return true;
+            case ConstKind.Bytes:
+                ReadOnlySpan<byte> data = module.Bytes[node.Bytes.Index];
+                IrBinaryWriter.Int(ref output, data.Length);
+                output.AddRange(data);
+                return true;
+            case ConstKind.Error:
+                IrBinaryWriter.Text(ref output, module.Strings[(int)node.Value]);
+                return true;
+            case ConstKind.Function:
+                IrBinaryWriter.Text(
+                    ref output, module.Text(module.Functions[(int)node.Value].Key));
+                return true;
+            case ConstKind.Address:
+                int global = (int)node.Value;
+                bool isNew = global >= firstNewGlobal;
+                IrBinaryWriter.Bool(ref output, isNew);
+                IrBinaryWriter.Int(ref output, node.Offset);
+                if (!isNew)
+                {
+                    string key = module.Text(module.Globals[global].Key);
+                    IrBinaryWriter.Text(ref output, key);
+                    return !key.StartsWith(heapKeyPrefix);
+                }
+
+                int position = 0;
+                while (position < created.Count() && created[position] != global)
+                {
+                    position++;
+                }
+
+                if (position == created.Count())
+                {
+                    created.Add(global);
+                }
+
+                IrBinaryWriter.Int(ref output, position);
+                return true;
+            case ConstKind.Aggregate:
+                ReadOnlySpan<int> items = module.TypeLists[node.Items.Index];
+                IrBinaryWriter.Int(ref output, items.Length);
+                foreach (int item in items)
+                {
+                    if (!WriteConstant(
+                            ref module,
+                            ref output,
+                            new ConstId(item),
+                            firstNewGlobal,
+                            heapKeyPrefix,
+                            ref created))
+                    {
+                        return false;
+                    }
+                }
+
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    private static ConstId? ReadConstant(
+        ref Module module, ref IrBinaryCursor cursor, ReadOnlySpan<GlobalId> created)
+    {
+        ConstId? none = null;
+        var kind = (ConstKind)cursor.Int();
+        if (!(ReadType(ref module, ref cursor) is { } type))
+        {
+            return none;
+        }
+
+        switch (kind)
+        {
+            case ConstKind.Int:
+            case ConstKind.Float:
+            case ConstKind.Bool:
+                return module.Constant(new ConstNode(
+                    kind, type, cursor.Wide(), BytesId.None, TypeListId.None));
+            case ConstKind.Null:
+                return module.NullConstant(type);
+            case ConstKind.Undef:
+                return module.UndefConstant(type);
+            case ConstKind.Bytes:
+                return module.BytesConstant(type, cursor.Take(cursor.Count()));
+            case ConstKind.Error:
+                return module.ErrorConstant(type, cursor.Text());
+            case ConstKind.Function:
+                if (module.FunctionsByKey.TryGetValue(cursor.Text(), out FunctionId function))
+                {
+                    return module.FunctionConstant(type, function);
+                }
+
+                return none;
+            case ConstKind.Address:
+                bool isNew = cursor.Bool();
+                int offset = cursor.Int();
+                if (isNew)
+                {
+                    int position = cursor.Int();
+                    if (position >= 0 && position < created.Length)
+                    {
+                        return module.AddressConstant(type, created[position], offset);
+                    }
+
+                    return none;
+                }
+
+                if (module.GlobalsByKey.TryGetValue(cursor.Text(), out GlobalId global))
+                {
+                    return module.AddressConstant(type, global, offset);
+                }
+
+                return none;
+            case ConstKind.Aggregate:
+                Span<ConstId> items = Mem.AllocSpan<ConstId>(module.Allocator, cursor.Count());
+                for (int i = 0; i < items.Length; i++)
+                {
+                    if (!(ReadConstant(ref module, ref cursor, created) is { } item))
+                    {
+                        return none;
+                    }
+
+                    items[i] = item;
+                }
+
+                return module.AggregateConstant(type, items);
+            default:
+                return none;
+        }
+    }
+
+    private static bool WriteType(ref Module module, ref List<byte> output, TypeId id)
+    {
+        TypeNode node = module.Types[id.Index];
+        IrBinaryWriter.Int(ref output, (int)node.Kind);
+        IrBinaryWriter.Int(ref output, (int)node.Flags);
+        switch (node.Kind)
+        {
+            case TypeKind.Ptr:
+            case TypeKind.Slice:
+            case TypeKind.Optional:
+                return WriteType(ref module, ref output, new TypeId(node.A));
+            case TypeKind.Array:
+                IrBinaryWriter.Int(ref output, node.B);
+                return WriteType(ref module, ref output, new TypeId(node.A));
+            case TypeKind.Result:
+                return WriteType(ref module, ref output, new TypeId(node.A))
+                    && WriteType(ref module, ref output, new TypeId(node.B));
+            case TypeKind.ErrorSet:
+                ReadOnlySpan<int> names = module.TypeLists[node.A];
+                IrBinaryWriter.Int(ref output, names.Length);
+                foreach (int name in names)
+                {
+                    IrBinaryWriter.Text(ref output, module.Strings[name]);
+                }
+
+                return true;
+            case TypeKind.Struct:
+                IrBinaryWriter.Text(ref output, module.Text(module.Structs[node.A].Key));
+                return IrTypes.StructTypeArgs(ref module, node).Length == 0;
+            case TypeKind.Enum:
+                IrBinaryWriter.Text(ref output, module.Text(module.Enums[node.A].Key));
+                return true;
+            case TypeKind.Fn:
+            case TypeKind.Closure:
+                SigNode sig = module.Sigs[node.A];
+                ReadOnlySpan<int> parameters = module.TypeLists[sig.Params.Index];
+                IrBinaryWriter.Int(ref output, (int)sig.Conv);
+                IrBinaryWriter.Int(ref output, (int)sig.ReturnMode);
+                IrBinaryWriter.Bool(ref output, sig.Variadic);
+                IrBinaryWriter.Int(ref output, parameters.Length);
+                foreach (int encoded in parameters)
+                {
+                    var parameter = SigParam.Decode(encoded);
+                    IrBinaryWriter.Int(ref output, (int)parameter.Mode);
+                    if (!WriteType(ref module, ref output, parameter.Type))
+                    {
+                        return false;
+                    }
+                }
+
+                return WriteType(ref module, ref output, sig.Return);
+            default:
+                IrBinaryWriter.Int(ref output, node.A);
+                IrBinaryWriter.Int(ref output, node.B);
+                return node.A == 0 && node.B == 0;
+        }
+    }
+
+    private static TypeId? ReadType(ref Module module, ref IrBinaryCursor cursor)
+    {
+        TypeId? none = null;
+        var kind = (TypeKind)cursor.Int();
+        var flags = (TypeFlags)cursor.Int();
+        switch (kind)
+        {
+            case TypeKind.Ptr:
+            case TypeKind.Slice:
+            case TypeKind.Optional:
+                if (ReadType(ref module, ref cursor) is { } element)
+                {
+                    return module.Type(new TypeNode(kind, flags, element.Index, 0));
+                }
+
+                return none;
+            case TypeKind.Array:
+                int length = cursor.Int();
+                if (ReadType(ref module, ref cursor) is { } item)
+                {
+                    return module.Type(new TypeNode(kind, flags, item.Index, length));
+                }
+
+                return none;
+            case TypeKind.Result:
+                if (ReadType(ref module, ref cursor) is { } payload
+                    && ReadType(ref module, ref cursor) is { } errors)
+                {
+                    return module.Type(new TypeNode(kind, flags, payload.Index, errors.Index));
+                }
+
+                return none;
+            case TypeKind.ErrorSet:
+                Span<int> names = Mem.AllocSpan<int>(module.Allocator, cursor.Count());
+                for (int i = 0; i < names.Length; i++)
+                {
+                    names[i] = module.Intern(cursor.Text()).Index;
+                }
+
+                return module.Type(new TypeNode(kind, flags, module.TypeList(names).Index, 0));
+            case TypeKind.Struct:
+                if (module.StructsByKey.TryGetValue(cursor.Text(), out StructId structure))
+                {
+                    return module.Type(new TypeNode(kind, flags, structure.Index, 0));
+                }
+
+                return none;
+            case TypeKind.Enum:
+                if (module.EnumsByKey.TryGetValue(cursor.Text(), out EnumId enumeration))
+                {
+                    return module.Type(new TypeNode(kind, flags, enumeration.Index, 0));
+                }
+
+                return none;
+            case TypeKind.Fn:
+            case TypeKind.Closure:
+                var convention = (CallConv)cursor.Int();
+                var returnMode = (ParamMode)cursor.Int();
+                bool variadic = cursor.Bool();
+                Span<int> parameters = Mem.AllocSpan<int>(module.Allocator, cursor.Count());
+                for (int i = 0; i < parameters.Length; i++)
+                {
+                    var mode = (ParamMode)cursor.Int();
+                    if (!(ReadType(ref module, ref cursor) is { } parameter))
+                    {
+                        return none;
+                    }
+
+                    parameters[i] = new SigParam(parameter, mode).Encode();
+                }
+
+                if (!(ReadType(ref module, ref cursor) is { } returned))
+                {
+                    return none;
+                }
+
+                SigId sig = module.Sig(new SigNode(
+                    convention, module.TypeList(parameters), returned, returnMode, variadic));
+                return module.Type(new TypeNode(kind, flags, sig.Index, 0));
+            default:
+                _ = cursor.Int();
+                _ = cursor.Int();
+                return module.Type(new TypeNode(kind, flags, 0, 0));
+        }
+    }
+}

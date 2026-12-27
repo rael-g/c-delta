@@ -1,0 +1,120 @@
+using Std;
+using System.Text;
+
+namespace CDelta.Core;
+
+/// <summary>Where the results of comptime evaluations and hook runs are kept, and what the identities of both start with.</summary>
+public struct ComptimeSession
+{
+    public string CacheDirectory;
+    public string HooksDirectory;
+    public string Compiler;
+    public string SourcesHash;
+    public List<CacheIdentity> Identities;
+}
+
+/// <summary>The text a cache key is the hash of.</summary>
+public struct CacheIdentity
+{
+    public string Key;
+    public string Text;
+}
+
+internal static class ComptimeCache
+{
+    private const string PartialSuffix = ".partial";
+    private const int PartialAttempts = 1024;
+
+    public static string KeyOf(IAllocator allocator, ReadOnlySpan<byte> data)
+    {
+        Span<byte> hash = Mem.AllocSpan<byte>(allocator, SHA256.HashSizeInBytes);
+        _ = SHA256.HashData(data, hash);
+        var text = new StringBuilder(allocator);
+        foreach (byte value in hash)
+        {
+            text.Append($"{value:x2}");
+        }
+
+        return text.AsString();
+    }
+
+    public static ReadOnlySpan<byte>? Read(IAllocator allocator, string directory, string key)
+    {
+        ReadOnlySpan<byte>? none = null;
+        string path = Path.Combine(allocator, directory, key);
+        if (!File.Exists(path)
+            || !File.ReadAllBytes(allocator, path).TryGet(out Span<byte> entry, out _)
+            || entry.Length < SHA256.HashSizeInBytes)
+        {
+            return none;
+        }
+
+        ReadOnlySpan<byte> payload = entry.Slice(
+            SHA256.HashSizeInBytes, entry.Length - SHA256.HashSizeInBytes);
+        Span<byte> hash = Mem.AllocSpan<byte>(allocator, SHA256.HashSizeInBytes);
+        _ = SHA256.HashData(payload, hash);
+        if (!Mem.Eql<byte>(hash, entry.Slice(0, SHA256.HashSizeInBytes)))
+        {
+            return none;
+        }
+
+        ReadOnlySpan<byte>? found = payload;
+        return found;
+    }
+
+    public static void Write(
+        IAllocator allocator, string directory, string key, ReadOnlySpan<byte> payload)
+    {
+        if (Directory.CreateDirectory(directory).IsError)
+        {
+            return;
+        }
+
+        for (int attempt = 0; attempt < PartialAttempts; attempt++)
+        {
+            string name = string.Format(allocator, $"{key}.{attempt}{PartialSuffix}");
+            string partial = Path.Combine(allocator, directory, name);
+            if (!File.Open(partial, FileMode.CreateNew, FileAccess.Write)
+                    .TryGet(out File file, out IoError error))
+            {
+                if (error == IoError.AlreadyExists)
+                {
+                    continue;
+                }
+
+                return;
+            }
+
+            Span<byte> entry = Mem.AllocSpan<byte>(
+                allocator, SHA256.HashSizeInBytes + payload.Length);
+            _ = SHA256.HashData(payload, entry.Slice(0, SHA256.HashSizeInBytes));
+            Mem.Copy<byte>(payload, entry.Slice(SHA256.HashSizeInBytes, payload.Length));
+            bool written = !file.Write(entry).IsError;
+            file.Dispose();
+            if (written)
+            {
+                Publish(partial, Path.Combine(allocator, directory, key));
+            }
+            else
+            {
+                _ = File.Delete(partial);
+            }
+
+            return;
+        }
+    }
+
+    private static void Publish(string partial, string path)
+    {
+        if (!File.Move(partial, path).IsError)
+        {
+            return;
+        }
+
+        _ = File.Delete(path);
+        if (File.Move(partial, path).IsError)
+        {
+            _ = File.Delete(partial);
+        }
+    }
+}

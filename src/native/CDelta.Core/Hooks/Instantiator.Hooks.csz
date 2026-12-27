@@ -1,0 +1,277 @@
+using CDelta.Diagnostics;
+using CDelta.Ir;
+using Std;
+using System.Collections.Generic;
+using System.Text;
+
+namespace CDelta.Core;
+
+using TypeKind = CDelta.Ir.TypeKind;
+
+public partial struct Instantiator<TProvider>
+{
+    internal static HookOutput? RunHook(
+        IAllocator allocator,
+        ref Module source,
+        ref TProvider provider,
+        RecordedFacts facts,
+        FunctionId hook,
+        ReadOnlySpan<TypeId> types,
+        ReadOnlySpan<RecordedInput> inputs,
+        ref ComptimeSession session,
+        ref DiagnosticBag diagnostics)
+    {
+        var instantiator = new Instantiator<TProvider>(
+            allocator, source, provider, facts, diagnostics);
+        instantiator._session = session;
+        HookOutput? output = instantiator.Run(hook, types, inputs);
+        source = instantiator._source;
+        provider = instantiator._provider;
+        diagnostics = instantiator._diagnostics;
+        session = instantiator._session;
+        return output;
+    }
+
+    private HookOutput? Run(
+        FunctionId hook,
+        ReadOnlySpan<TypeId> types,
+        ReadOnlySpan<RecordedInput> inputs)
+    {
+        HookOutput? none = null;
+        CopySources();
+        var listed = new List<TypeId>(_allocator);
+        foreach (TypeId type in types)
+        {
+            listed.Add(Declared(type));
+        }
+
+        FunctionId instance = Reach(hook, default, default);
+        DrainPending();
+        if (_diagnostics.HasError() || _blocked)
+        {
+            return none;
+        }
+
+        string identity = HookIdentity(hook, instance, listed, inputs);
+        string key = ComptimeCache.KeyOf(_allocator, identity.Bytes);
+        _session.Identities.Add(new CacheIdentity { Key = key, Text = identity });
+        if (_diagnostics.HasError() || _blocked)
+        {
+            return none;
+        }
+
+        string directory = _session.HooksDirectory;
+        bool cached = directory.Bytes.Length > 0;
+        if (cached
+            && HookCache.Read(_allocator, directory, key, _session.SourcesHash)
+                is { } stored)
+        {
+            HookOutput? kept = stored;
+            return kept;
+        }
+
+        var m = NewMachine(Machine.DefaultQuota);
+        m.Hooking = true;
+        _hook = new HookOutput(_allocator);
+        SourceSpan span = _destination.Functions[instance.Index].Span;
+        Span<Value> arguments = HookArguments(ref m, instance, listed, inputs);
+        if (CallFunction(ref m, instance, arguments, span).IsError)
+        {
+            if (!m.Fault.Abort)
+            {
+                ReportHookError(ref m, span);
+            }
+
+            return none;
+        }
+
+        if (_diagnostics.HasError())
+        {
+            return none;
+        }
+
+        if (cached)
+        {
+            HookCache.Write(_allocator, directory, key, _session.SourcesHash, _hook);
+        }
+
+        HookOutput? output = _hook;
+        return output;
+    }
+
+    private string HookIdentity(
+        FunctionId source,
+        FunctionId hook,
+        List<TypeId> listed,
+        ReadOnlySpan<RecordedInput> inputs)
+    {
+        var reflected = new StringBuilder(_allocator);
+        foreach (TypeId type in listed.AsSpan())
+        {
+            TypeNode node = _destination.Types[type.Index];
+            reflected.Append(IrPrinter.TypeText(ref _destination, type));
+            reflected.Append("\n");
+            if (node.Kind != TypeKind.Struct)
+            {
+                continue;
+            }
+
+            foreach (Listed entry in ListedMethods(new StructId(node.A)).AsSpan())
+            {
+                AppendReflected(ref reflected, entry.Method);
+            }
+
+            foreach (ReflectedMethod method in ConstructorsOf(new StructId(node.A)).AsSpan())
+            {
+                AppendReflected(ref reflected, method);
+            }
+        }
+
+        var waiting = new List<int>(_allocator);
+        foreach (var entry in _uninitialized)
+        {
+            waiting.Add(entry.Key);
+        }
+
+        Sorting.Sort<int>(waiting.AsSpan());
+        foreach (int pending in waiting.AsSpan())
+        {
+            _ = InitializerOf(new GlobalId(pending));
+        }
+
+        string printed = IrPrinter.Print(ref _destination);
+        var identity = new StringBuilder(_allocator);
+        identity.Append(_session.Compiler);
+        identity.Append("\n");
+        identity.Append(_target.Triple);
+        identity.Append(" ");
+        identity.Append(ModeName(_facts.Mode));
+        identity.Append(" ");
+        identity.Append(BooleanName(_facts.LinkLibC));
+        identity.Append(" ");
+        identity.Append(BooleanName(_facts.IsTest));
+        identity.Append("\n");
+        AppendOptions(ref identity);
+        identity.Append(_source.Text(_source.Functions[source.Index].Key));
+        identity.Append("\n");
+        identity.Append(_destination.Text(_destination.Functions[hook.Index].Key));
+        identity.Append("\n");
+        foreach (RecordedInput input in inputs)
+        {
+            identity.Append(input.Path);
+            identity.Append("\0");
+            identity.Append(ComptimeCache.KeyOf(_allocator, input.Contents));
+            identity.Append("\n");
+        }
+
+        identity.Append(reflected.AsString());
+        identity.Append(printed);
+        return identity.AsString();
+    }
+
+    private void AppendReflected(ref StringBuilder text, ReflectedMethod method)
+    {
+        text.Append(method.Name);
+        text.Append(" ");
+        text.Append(BooleanName(method.IsStatic));
+        text.Append(" ");
+        text.Append(IrPrinter.TypeText(ref _destination, method.Return));
+        int file = method.Span.File.Index;
+        int line = method.Span.Line;
+        int column = method.Span.Column;
+        text.Append(string.Format(_allocator, $" {file}:{line}:{column}"));
+        foreach (ReflectedParameter parameter in method.Parameters.AsSpan())
+        {
+            text.Append(" ");
+            text.Append(parameter.Name);
+            text.Append(":");
+            text.Append(PassingName(parameter.Mode));
+            text.Append(":");
+            text.Append(IrPrinter.TypeText(ref _destination, parameter.Type));
+        }
+
+        text.Append("\n");
+    }
+
+    private static string PassingName(ParamMode mode) =>
+        mode switch
+        {
+            ParamMode.Value => "Value",
+            ParamMode.Ref => "Ref",
+            ParamMode.RefReadonly => "RefReadonly",
+            _ => "Out",
+        };
+
+    private void ReportHookError(ref Machine m, SourceSpan hook)
+    {
+        Fault fault = m.Fault;
+        var notes = new List<Note>(_allocator);
+        Location? origin = null;
+        if (fault.Origin is { } raised)
+        {
+            origin = HookLocation(raised, hook);
+        }
+
+        notes.Add(new Note(origin, fault.Message));
+        foreach (SourceSpan site in m.Chain.AsSpan())
+        {
+            if (!site.IsNone() && !SameSpan(site, hook))
+            {
+                notes.Add(new Note(HookLocation(site, hook), CalledFromHere));
+            }
+        }
+
+        _diagnostics.Add(
+            new Diagnostic(fault.Code, HookLocation(fault.Span, hook), notes.AsSpan()));
+    }
+
+    private static bool SameSpan(SourceSpan left, SourceSpan right) =>
+        left.File == right.File && left.Line == right.Line
+        && left.Column == right.Column;
+
+    private Location HookLocation(SourceSpan span, SourceSpan fallback)
+    {
+        SourceSpan at = span.IsNone() ? fallback : span;
+        string path = at.IsNone() ? _source.Name : _source.Sources[at.File.Index].FullPath;
+        return new Location(path, at.Line, at.Column);
+    }
+
+    private TypeId Declared(TypeId type)
+    {
+        TypeNode node = _source.Types[type.Index];
+        IdRange parameters = node.Kind switch
+        {
+            TypeKind.Struct => _source.Structs[node.A].TypeParams,
+            TypeKind.Interface => _source.Interfaces[node.A].TypeParams,
+            _ => IdRange.Empty,
+        };
+        var bindings = new Dictionary<int, TypeId>(_allocator);
+        for (int i = 0; i < parameters.Count; i++)
+        {
+            StringId name = _source.TypeParams[parameters.Start + i];
+            TypeId bound = _destination.Type(new TypeNode(
+                TypeKind.Param,
+                TypeFlags.None,
+                _destination.Intern(_source.Text(name)).Index,
+                0));
+            bindings.GetValueRefOrAddDefault(name.Index, out _) = bound;
+        }
+
+        BindingScope saved = Bind(bindings);
+        TypeId mapped;
+        if (parameters.Count > 0 && node.Kind == TypeKind.Struct)
+        {
+            StructId structure = _remap.Struct(
+                ref this, ref _source, ref _destination, new StructId(node.A));
+            _destination.Structs[structure.Index].TypeParams = IdRange.Empty;
+            mapped = _destination.StructType(structure);
+        }
+        else
+        {
+            mapped = MapType(type);
+        }
+
+        Restore(saved);
+        return mapped;
+    }
+}

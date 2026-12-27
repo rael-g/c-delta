@@ -30,7 +30,7 @@ internal sealed class ComptimeIdentity(Module module, BuildFacts facts, IComptim
             return null;
         }
 
-        Line(Compiler());
+        Line(facts.Compiler ?? CompilerIdentity.Current);
         Line(facts.Target.Triple);
         if (_usesBuild)
         {
@@ -41,13 +41,13 @@ internal sealed class ComptimeIdentity(Module module, BuildFacts facts, IComptim
             }
         }
 
-        return Hash(Encoding.UTF8.GetBytes(_text.ToString()));
+        string text = _text.ToString();
+        string key = Hash(Encoding.UTF8.GetBytes(text));
+        facts.Identified?.Invoke(key, text);
+        return key;
     }
 
-    private static string Compiler() =>
-        $"{typeof(ComptimeIdentity).Assembly.ManifestModule.ModuleVersionId} {typeof(Module).Assembly.ManifestModule.ModuleVersionId}";
-
-    private static string Hash(byte[] data) => Convert.ToHexString(SHA256.HashData(data)).ToLowerInvariant();
+    private static string Hash(byte[] data) => Convert.ToHexStringLower(SHA256.HashData(data));
 
     private void Line(string line) => _text.Append(line).Append('\n');
 

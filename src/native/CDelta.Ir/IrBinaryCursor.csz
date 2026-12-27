@@ -3,7 +3,7 @@ using System.Text;
 
 namespace CDelta.Ir;
 
-internal struct IrBinaryCursor
+public struct IrBinaryCursor
 {
     private const int Int32Size = 4;
     private const int Int128Size = 16;

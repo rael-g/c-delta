@@ -9,11 +9,21 @@ public struct ReplayBodyProvider : IBodyProvider
 {
     private ReadOnlySpan<ProviderExchange> _exchanges;
     private int _next;
+    private bool _anyOrder;
 
     public ReplayBodyProvider(ReadOnlySpan<ProviderExchange> exchanges)
     {
         _exchanges = exchanges;
         _next = 0;
+        _anyOrder = false;
+    }
+
+    /// <summary>A replay for a run that finds results in the cache: it asks only part of what the record holds, in whatever order the misses come.</summary>
+    public static ReplayBodyProvider AnyOrder(ReadOnlySpan<ProviderExchange> exchanges)
+    {
+        var provider = new ReplayBodyProvider(exchanges);
+        provider._anyOrder = true;
+        return provider;
     }
 
     public readonly bool Finished() => _next == _exchanges.Length;
@@ -99,8 +109,13 @@ public struct ReplayBodyProvider : IBodyProvider
     private ProviderResponse Answer(
         ref Module module, ref DiagnosticBag diagnostics, RequestKind kind, int declaration)
     {
-        if (Finished() || _exchanges[_next].Request.Kind != kind
-            || _exchanges[_next].Request.Declaration != declaration)
+        int found = _anyOrder ? 0 : _next;
+        while (_anyOrder && found < _exchanges.Length && !Asks(found, kind, declaration))
+        {
+            found++;
+        }
+
+        if (found >= _exchanges.Length || !Asks(found, kind, declaration))
         {
             int asked = (int)kind;
             var message = new StringBuilder(module.Allocator);
@@ -119,7 +134,21 @@ public struct ReplayBodyProvider : IBodyProvider
             throw Panic(message.AsString());
         }
 
-        ProviderResponse response = _exchanges[_next++].Response;
+        while (_next <= found)
+        {
+            Apply(ref module, ref diagnostics, _exchanges[_next++].Response);
+        }
+
+        return _exchanges[found].Response;
+    }
+
+    private readonly bool Asks(int exchange, RequestKind kind, int declaration) =>
+        _exchanges[exchange].Request.Kind == kind
+        && _exchanges[exchange].Request.Declaration == declaration;
+
+    private static void Apply(
+        ref Module module, ref DiagnosticBag diagnostics, ProviderResponse response)
+    {
         ModuleAdditions.Apply(ref module, ref response.Additions);
         foreach (ProviderDiagnostic reported in response.Diagnostics)
         {
@@ -129,7 +158,5 @@ public struct ReplayBodyProvider : IBodyProvider
                 reported.Notes,
                 reported.Construct));
         }
-
-        return response;
     }
 }

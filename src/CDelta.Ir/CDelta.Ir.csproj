@@ -5,6 +5,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="CDelta.Core" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\CDelta.Diagnostics\CDelta.Diagnostics.csproj" />
   </ItemGroup>
 

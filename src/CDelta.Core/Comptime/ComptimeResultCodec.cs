@@ -10,57 +10,53 @@ internal sealed class ComptimeResultCodec(Module module)
     public byte[]? Encode(ConstId result, int firstNewGlobal, string heapKeyPrefix)
     {
         _heapKeyPrefix = heapKeyPrefix;
-        var stream = new MemoryStream();
-        using var writer = new BinaryWriter(stream);
         var created = new List<GlobalId>();
-        var body = new MemoryStream();
-        using var constants = new BinaryWriter(body);
-        if (!WriteConstant(constants, result, firstNewGlobal, created))
+        var body = new List<byte>();
+        if (!WriteConstant(body, result, firstNewGlobal, created))
         {
             return null;
         }
 
-        var initializers = new MemoryStream();
-        using var globals = new BinaryWriter(initializers);
+        var initializers = new List<byte>();
         for (int i = 0; i < created.Count; i++)
         {
             GlobalDecl global = module.Globals[created[i].Index];
-            if (!WriteConstant(globals, global.Initializer, firstNewGlobal, created))
+            if (!WriteConstant(initializers, global.Initializer, firstNewGlobal, created))
             {
                 return null;
             }
         }
 
-        writer.Write(created.Count);
+        var output = new List<byte>();
+        IrBinaryWriter.Int(output, created.Count);
         foreach (GlobalId id in created)
         {
             GlobalDecl global = module.Globals[id.Index];
-            if (!WriteType(writer, global.Type))
+            if (!WriteType(output, global.Type))
             {
                 return null;
             }
 
-            writer.Write(global.Alignment);
+            IrBinaryWriter.Int(output, global.Alignment);
         }
 
-        writer.Write(initializers.ToArray());
-        writer.Write(body.ToArray());
-        writer.Flush();
-        return stream.ToArray();
+        output.AddRange(initializers);
+        output.AddRange(body);
+        return [.. output];
     }
 
     public ConstId? Decode(byte[] payload, string heapKeyPrefix)
     {
-        using var reader = new BinaryReader(new MemoryStream(payload));
-        var created = new GlobalId[reader.ReadInt32()];
+        var cursor = new IrBinaryCursor(payload);
+        var created = new GlobalId[cursor.Count()];
         for (int i = 0; i < created.Length; i++)
         {
-            if (ReadType(reader) is not { } type)
+            if (ReadType(ref cursor) is not { } type)
             {
                 return null;
             }
 
-            int alignment = reader.ReadInt32();
+            int alignment = cursor.Int();
             string key = heapKeyPrefix + module.Globals.Count;
             created[i] = _builder.DeclareGlobal(key, key, SourceSpan.None, Origin.Synthetic, type, true, false, _builder.UndefConstant(type), LinkageKind.Internal, null);
             module.Globals[created[i].Index] = module.Globals[created[i].Index] with { Alignment = alignment };
@@ -68,7 +64,7 @@ internal sealed class ComptimeResultCodec(Module module)
 
         foreach (GlobalId id in created)
         {
-            if (ReadConstant(reader, created) is not { } initializer)
+            if (ReadConstant(ref cursor, created) is not { } initializer)
             {
                 return null;
             }
@@ -76,14 +72,15 @@ internal sealed class ComptimeResultCodec(Module module)
             module.Globals[id.Index] = module.Globals[id.Index] with { Initializer = initializer };
         }
 
-        return ReadConstant(reader, created);
+        ConstId? result = ReadConstant(ref cursor, created);
+        return cursor.Complete ? result : null;
     }
 
-    private bool WriteConstant(BinaryWriter writer, ConstId id, int firstNewGlobal, List<GlobalId> created)
+    private bool WriteConstant(List<byte> output, ConstId id, int firstNewGlobal, List<GlobalId> created)
     {
         ConstNode node = module.Constants[id.Index];
-        writer.Write((byte)node.Kind);
-        if (!WriteType(writer, node.Type))
+        IrBinaryWriter.Int(output, (int)node.Kind);
+        if (!WriteType(output, node.Type))
         {
             return false;
         }
@@ -91,31 +88,30 @@ internal sealed class ComptimeResultCodec(Module module)
         switch (node.Kind)
         {
             case ConstKind.Int or ConstKind.Float or ConstKind.Bool:
-                writer.Write((ulong)(node.Value >> 64));
-                writer.Write(unchecked((ulong)node.Value));
+                IrBinaryWriter.Wide(output, node.Value);
                 return true;
             case ConstKind.Null or ConstKind.Undef:
                 return true;
             case ConstKind.Bytes:
                 byte[] data = module.Bytes[node.Bytes.Index];
-                writer.Write(data.Length);
-                writer.Write(data);
+                IrBinaryWriter.Int(output, data.Length);
+                output.AddRange(data);
                 return true;
             case ConstKind.Error:
-                writer.Write(module.Strings[(int)node.Value]);
+                IrBinaryWriter.Text(output, module.Strings[(int)node.Value]);
                 return true;
             case ConstKind.Function:
-                writer.Write(module.Text(module.Functions[(int)node.Value].Key));
+                IrBinaryWriter.Text(output, module.Text(module.Functions[(int)node.Value].Key));
                 return true;
             case ConstKind.Address:
                 var global = new GlobalId((int)node.Value);
                 bool isNew = global.Index >= firstNewGlobal;
-                writer.Write(isNew);
-                writer.Write(node.Offset);
+                IrBinaryWriter.Bool(output, isNew);
+                IrBinaryWriter.Int(output, node.Offset);
                 if (!isNew)
                 {
                     string key = module.Text(module.Globals[global.Index].Key);
-                    writer.Write(key);
+                    IrBinaryWriter.Text(output, key);
                     return !key.StartsWith(_heapKeyPrefix, StringComparison.Ordinal);
                 }
 
@@ -126,21 +122,21 @@ internal sealed class ComptimeResultCodec(Module module)
                     created.Add(global);
                 }
 
-                writer.Write(position);
+                IrBinaryWriter.Int(output, position);
                 return true;
             case ConstKind.Aggregate:
                 int[] items = module.TypeLists[node.Items.Index];
-                writer.Write(items.Length);
-                return items.All(item => WriteConstant(writer, new ConstId(item), firstNewGlobal, created));
+                IrBinaryWriter.Int(output, items.Length);
+                return items.All(item => WriteConstant(output, new ConstId(item), firstNewGlobal, created));
             default:
                 return false;
         }
     }
 
-    private ConstId? ReadConstant(BinaryReader reader, GlobalId[] created)
+    private ConstId? ReadConstant(ref IrBinaryCursor cursor, GlobalId[] created)
     {
-        var kind = (ConstKind)reader.ReadByte();
-        if (ReadType(reader) is not { } type)
+        var kind = (ConstKind)cursor.Int();
+        if (ReadType(ref cursor) is not { } type)
         {
             return null;
         }
@@ -148,34 +144,32 @@ internal sealed class ComptimeResultCodec(Module module)
         switch (kind)
         {
             case ConstKind.Int or ConstKind.Float or ConstKind.Bool:
-                ulong high = reader.ReadUInt64();
-                ulong low = reader.ReadUInt64();
-                var value = new Int128(high, low);
-                return module.Constant(new ConstNode(kind, type, value, BytesId.None, TypeListId.None));
+                return module.Constant(new ConstNode(kind, type, cursor.Wide(), BytesId.None, TypeListId.None));
             case ConstKind.Null:
                 return _builder.NullConstant(type);
             case ConstKind.Undef:
                 return _builder.UndefConstant(type);
             case ConstKind.Bytes:
-                return _builder.BytesConstant(type, reader.ReadBytes(reader.ReadInt32()));
+                return _builder.BytesConstant(type, cursor.Take(cursor.Count()).ToArray());
             case ConstKind.Error:
-                return _builder.ErrorConstant(type, reader.ReadString());
+                return _builder.ErrorConstant(type, cursor.Text());
             case ConstKind.Function:
-                return module.FunctionsByKey.TryGetValue(reader.ReadString(), out FunctionId function) ? _builder.FunctionConstant(type, function) : null;
+                return module.FunctionsByKey.TryGetValue(cursor.Text(), out FunctionId function) ? _builder.FunctionConstant(type, function) : null;
             case ConstKind.Address:
-                bool isNew = reader.ReadBoolean();
-                int offset = reader.ReadInt32();
+                bool isNew = cursor.Bool();
+                int offset = cursor.Int();
                 if (isNew)
                 {
-                    return _builder.AddressConstant(type, created[reader.ReadInt32()], offset);
+                    int position = cursor.Int();
+                    return position >= 0 && position < created.Length ? _builder.AddressConstant(type, created[position], offset) : null;
                 }
 
-                return module.GlobalsByKey.TryGetValue(reader.ReadString(), out GlobalId global) ? _builder.AddressConstant(type, global, offset) : null;
+                return module.GlobalsByKey.TryGetValue(cursor.Text(), out GlobalId global) ? _builder.AddressConstant(type, global, offset) : null;
             case ConstKind.Aggregate:
-                var items = new ConstId[reader.ReadInt32()];
+                var items = new ConstId[cursor.Count()];
                 for (int i = 0; i < items.Length; i++)
                 {
-                    if (ReadConstant(reader, created) is not { } item)
+                    if (ReadConstant(ref cursor, created) is not { } item)
                     {
                         return null;
                     }
@@ -189,93 +183,93 @@ internal sealed class ComptimeResultCodec(Module module)
         }
     }
 
-    private bool WriteType(BinaryWriter writer, TypeId id)
+    private bool WriteType(List<byte> output, TypeId id)
     {
         TypeNode node = module.Types[id.Index];
-        writer.Write((byte)node.Kind);
-        writer.Write((int)node.Flags);
+        IrBinaryWriter.Int(output, (int)node.Kind);
+        IrBinaryWriter.Int(output, (int)node.Flags);
         switch (node.Kind)
         {
             case TypeKind.Ptr or TypeKind.Slice or TypeKind.Optional:
-                return WriteType(writer, new TypeId(node.A));
+                return WriteType(output, new TypeId(node.A));
             case TypeKind.Array:
-                writer.Write(node.B);
-                return WriteType(writer, new TypeId(node.A));
+                IrBinaryWriter.Int(output, node.B);
+                return WriteType(output, new TypeId(node.A));
             case TypeKind.Result:
-                return WriteType(writer, new TypeId(node.A)) && WriteType(writer, new TypeId(node.B));
+                return WriteType(output, new TypeId(node.A)) && WriteType(output, new TypeId(node.B));
             case TypeKind.ErrorSet:
                 int[] names = module.TypeLists[node.A];
-                writer.Write(names.Length);
+                IrBinaryWriter.Int(output, names.Length);
                 foreach (int name in names)
                 {
-                    writer.Write(module.Strings[name]);
+                    IrBinaryWriter.Text(output, module.Strings[name]);
                 }
 
                 return true;
             case TypeKind.Struct:
-                writer.Write(module.Text(module.Structs[node.A].Key));
+                IrBinaryWriter.Text(output, module.Text(module.Structs[node.A].Key));
                 return IrTypes.StructTypeArgs(module, node).Length == 0;
             case TypeKind.Enum:
-                writer.Write(module.Text(module.Enums[node.A].Key));
+                IrBinaryWriter.Text(output, module.Text(module.Enums[node.A].Key));
                 return true;
             case TypeKind.Fn or TypeKind.Closure:
                 SigNode sig = module.Sigs[node.A];
                 int[] parameters = module.TypeLists[sig.Params.Index];
-                writer.Write((int)sig.Conv);
-                writer.Write((int)sig.ReturnMode);
-                writer.Write(sig.Variadic);
-                writer.Write(parameters.Length);
+                IrBinaryWriter.Int(output, (int)sig.Conv);
+                IrBinaryWriter.Int(output, (int)sig.ReturnMode);
+                IrBinaryWriter.Bool(output, sig.Variadic);
+                IrBinaryWriter.Int(output, parameters.Length);
                 foreach (SigParam parameter in parameters.Select(SigParam.Decode))
                 {
-                    writer.Write((int)parameter.Mode);
-                    if (!WriteType(writer, parameter.Type))
+                    IrBinaryWriter.Int(output, (int)parameter.Mode);
+                    if (!WriteType(output, parameter.Type))
                     {
                         return false;
                     }
                 }
 
-                return WriteType(writer, sig.Return);
+                return WriteType(output, sig.Return);
             default:
-                writer.Write(node.A);
-                writer.Write(node.B);
+                IrBinaryWriter.Int(output, node.A);
+                IrBinaryWriter.Int(output, node.B);
                 return node is { A: 0, B: 0 };
         }
     }
 
-    private TypeId? ReadType(BinaryReader reader)
+    private TypeId? ReadType(ref IrBinaryCursor cursor)
     {
-        var kind = (TypeKind)reader.ReadByte();
-        var flags = (TypeFlags)reader.ReadInt32();
+        var kind = (TypeKind)cursor.Int();
+        var flags = (TypeFlags)cursor.Int();
         switch (kind)
         {
             case TypeKind.Ptr or TypeKind.Slice or TypeKind.Optional:
-                return ReadType(reader) is { } element ? module.Type(new TypeNode(kind, flags, element.Index, 0)) : null;
+                return ReadType(ref cursor) is { } element ? module.Type(new TypeNode(kind, flags, element.Index, 0)) : null;
             case TypeKind.Array:
-                int length = reader.ReadInt32();
-                return ReadType(reader) is { } item ? module.Type(new TypeNode(kind, flags, item.Index, length)) : null;
+                int length = cursor.Int();
+                return ReadType(ref cursor) is { } item ? module.Type(new TypeNode(kind, flags, item.Index, length)) : null;
             case TypeKind.Result:
-                return ReadType(reader) is { } payload && ReadType(reader) is { } errors ? module.Type(new TypeNode(kind, flags, payload.Index, errors.Index)) : null;
+                return ReadType(ref cursor) is { } payload && ReadType(ref cursor) is { } errors ? module.Type(new TypeNode(kind, flags, payload.Index, errors.Index)) : null;
             case TypeKind.ErrorSet:
-                int[] names = new int[reader.ReadInt32()];
+                int[] names = new int[cursor.Count()];
                 for (int i = 0; i < names.Length; i++)
                 {
-                    names[i] = module.Intern(reader.ReadString()).Index;
+                    names[i] = module.Intern(cursor.Text()).Index;
                 }
 
                 return module.Type(new TypeNode(kind, flags, module.TypeList(names).Index, 0));
             case TypeKind.Struct:
-                return module.StructsByKey.TryGetValue(reader.ReadString(), out StructId structure) ? module.Type(new TypeNode(kind, flags, structure.Index, 0)) : null;
+                return module.StructsByKey.TryGetValue(cursor.Text(), out StructId structure) ? module.Type(new TypeNode(kind, flags, structure.Index, 0)) : null;
             case TypeKind.Enum:
-                return module.EnumsByKey.TryGetValue(reader.ReadString(), out EnumId enumeration) ? module.Type(new TypeNode(kind, flags, enumeration.Index, 0)) : null;
+                return module.EnumsByKey.TryGetValue(cursor.Text(), out EnumId enumeration) ? module.Type(new TypeNode(kind, flags, enumeration.Index, 0)) : null;
             case TypeKind.Fn or TypeKind.Closure:
-                var convention = (CallConv)reader.ReadInt32();
-                var returnMode = (ParamMode)reader.ReadInt32();
-                bool variadic = reader.ReadBoolean();
-                int[] parameters = new int[reader.ReadInt32()];
+                var convention = (CallConv)cursor.Int();
+                var returnMode = (ParamMode)cursor.Int();
+                bool variadic = cursor.Bool();
+                int[] parameters = new int[cursor.Count()];
                 for (int i = 0; i < parameters.Length; i++)
                 {
-                    var mode = (ParamMode)reader.ReadInt32();
-                    if (ReadType(reader) is not { } parameter)
+                    var mode = (ParamMode)cursor.Int();
+                    if (ReadType(ref cursor) is not { } parameter)
                     {
                         return null;
                     }
@@ -283,7 +277,7 @@ internal sealed class ComptimeResultCodec(Module module)
                     parameters[i] = new SigParam(parameter, mode).Encode();
                 }
 
-                if (ReadType(reader) is not { } returned)
+                if (ReadType(ref cursor) is not { } returned)
                 {
                     return null;
                 }
@@ -291,8 +285,8 @@ internal sealed class ComptimeResultCodec(Module module)
                 SigId sig = module.Sig(new SigNode(convention, module.TypeList(parameters), returned, returnMode, variadic));
                 return module.Type(new TypeNode(kind, flags, sig.Index, 0));
             default:
-                reader.ReadInt32();
-                reader.ReadInt32();
+                cursor.Int();
+                cursor.Int();
                 return module.Type(new TypeNode(kind, flags, 0, 0));
         }
     }

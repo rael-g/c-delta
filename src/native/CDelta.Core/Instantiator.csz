@@ -81,6 +81,12 @@ public partial struct Instantiator<TProvider> : IRemapHost where TProvider : str
     private List<Targeted> _targeted;
     private Dictionary<string, int> _targetedIndex;
 
+    private ComptimeSession _session;
+    private Dictionary<int, string> _identities;
+    private int _reflections;
+    private HookOutput _hook;
+    private bool _blocked;
+
     public static Module Run(
         IAllocator allocator,
         Module source,
@@ -89,11 +95,34 @@ public partial struct Instantiator<TProvider> : IRemapHost where TProvider : str
         ReadOnlySpan<FunctionId> roots,
         ref DiagnosticBag diagnostics)
     {
+        var session = new ComptimeSession
+        {
+            CacheDirectory = "",
+            HooksDirectory = "",
+            Compiler = "",
+            SourcesHash = "",
+            Identities = new List<CacheIdentity>(allocator),
+        };
+        return Run(
+            allocator, source, ref provider, facts, roots, ref diagnostics, ref session);
+    }
+
+    public static Module Run(
+        IAllocator allocator,
+        Module source,
+        ref TProvider provider,
+        RecordedFacts facts,
+        ReadOnlySpan<FunctionId> roots,
+        ref DiagnosticBag diagnostics,
+        ref ComptimeSession session)
+    {
         var instantiator = new Instantiator<TProvider>(
             allocator, source, provider, facts, diagnostics);
+        instantiator._session = session;
         instantiator.Drive(roots);
         provider = instantiator._provider;
         diagnostics = instantiator._diagnostics;
+        session = instantiator._session;
         return instantiator._destination;
     }
 
@@ -126,6 +155,11 @@ public partial struct Instantiator<TProvider> : IRemapHost where TProvider : str
         _postponed = new List<Postponed>(allocator);
         _targeted = new List<Targeted>(allocator);
         _targetedIndex = new Dictionary<string, int>(allocator);
+        _session = default;
+        _identities = new Dictionary<int, string>(allocator);
+        _reflections = 0;
+        _hook = default;
+        _blocked = false;
         _destination = new Module(allocator, source.Name);
         _destination.Stage = ModuleStage.Instantiated;
         _remap = new ModuleRemapper(allocator);
@@ -211,12 +245,7 @@ public partial struct Instantiator<TProvider> : IRemapHost where TProvider : str
 
     private void Drive(ReadOnlySpan<FunctionId> roots)
     {
-        _destination.Sources.AddRange(_source.Sources.AsSpan());
-        for (int i = 1; i < _source.Packages.Count(); i++)
-        {
-            _destination.Packages.Add(_source.Packages[i]);
-        }
-
+        CopySources();
         foreach (FunctionId root in roots)
         {
             if (_source.Functions[root.Index].TypeParams.Count == 0)
@@ -258,6 +287,15 @@ public partial struct Instantiator<TProvider> : IRemapHost where TProvider : str
         _destination.CImports.AddRange(_source.CImports.AsSpan());
     }
 
+    private void CopySources()
+    {
+        _destination.Sources.AddRange(_source.Sources.AsSpan());
+        for (int i = 1; i < _source.Packages.Count(); i++)
+        {
+            _destination.Packages.Add(_source.Packages[i]);
+        }
+    }
+
     private void DrainPending()
     {
         while (_nextPending < _pending.Count())
@@ -270,6 +308,7 @@ public partial struct Instantiator<TProvider> : IRemapHost where TProvider : str
             {
                 if (_provider.HasErrors(ref _source, ref _diagnostics, id))
                 {
+                    _blocked = true;
                     continue;
                 }
 

@@ -1,0 +1,508 @@
+using CDelta.Ir;
+using Std;
+using System.Collections.Generic;
+using System.Text;
+
+namespace CDelta.Core;
+
+using TypeKind = CDelta.Ir.TypeKind;
+
+internal struct IdentityWalk
+{
+    public StringBuilder Text;
+    public List<int> Functions;
+    public HashSet<int> SeenFunctions;
+    public HashSet<int> SeenGlobals;
+    public HashSet<int> SeenImpls;
+    public HashSet<int> SeenTypes;
+    public HashSet<int> SeenConstants;
+    public bool UsesBuild;
+    public bool Unknown;
+
+    public IdentityWalk(IAllocator allocator)
+    {
+        Text = new StringBuilder(allocator);
+        Functions = new List<int>(allocator);
+        SeenFunctions = new HashSet<int>(allocator);
+        SeenGlobals = new HashSet<int>(allocator);
+        SeenImpls = new HashSet<int>(allocator);
+        SeenTypes = new HashSet<int>(allocator);
+        SeenConstants = new HashSet<int>(allocator);
+        UsesBuild = false;
+        Unknown = false;
+    }
+
+    public void Line(string line)
+    {
+        Text.Append(line);
+        Text.Append("\n");
+    }
+
+    public void Function(int index)
+    {
+        if (SeenFunctions.Add(index))
+        {
+            Functions.Add(index);
+        }
+    }
+}
+
+public partial struct Instantiator<TProvider>
+{
+    private const string TrueText = "True";
+    private const string FalseText = "False";
+
+    private string? IdentityOf(FunctionId entry)
+    {
+        var walk = new IdentityWalk(_allocator);
+        walk.Function(entry.Index);
+        for (int next = 0; next < walk.Functions.Count() && !walk.Unknown; next++)
+        {
+            Visit(ref walk, new FunctionId(walk.Functions[next]));
+        }
+
+        string? none = null;
+        if (walk.Unknown)
+        {
+            return none;
+        }
+
+        walk.Line(_session.Compiler);
+        walk.Line(_target.Triple);
+        if (walk.UsesBuild)
+        {
+            walk.Text.Append(ModeName(_facts.Mode));
+            walk.Text.Append(" ");
+            walk.Text.Append(BooleanName(_facts.LinkLibC));
+            walk.Text.Append(" ");
+            walk.Text.Append(BooleanName(_facts.IsTest));
+            walk.Text.Append("\n");
+            AppendOptions(ref walk.Text);
+        }
+
+        string whole = walk.Text.AsString();
+        string key = ComptimeCache.KeyOf(_allocator, whole.Bytes);
+        _session.Identities.Add(new CacheIdentity { Key = key, Text = whole });
+        return key;
+    }
+
+    private static string ModeName(int mode) =>
+        (BuildMode)mode switch
+        {
+            BuildMode.Debug => "Debug",
+            BuildMode.ReleaseSafe => "ReleaseSafe",
+            BuildMode.ReleaseFast => "ReleaseFast",
+            _ => "ReleaseSmall",
+        };
+
+    private static string BooleanName(bool value) => value ? TrueText : FalseText;
+
+    private void AppendOptions(ref StringBuilder text)
+    {
+        var options = new List<RecordedOption>(_allocator);
+        foreach (RecordedOption option in _facts.Options)
+        {
+            int at = options.Count();
+            options.Add(option);
+            while (at > 0 && string.CompareOrdinal(options[at - 1].Name, option.Name) > 0)
+            {
+                options[at] = options[at - 1];
+                at--;
+            }
+
+            options[at] = option;
+        }
+
+        foreach (RecordedOption option in options.AsSpan())
+        {
+            text.Append(option.Name);
+            text.Append("\0");
+            text.Append(option.Type ?? "");
+            text.Append("\0");
+            text.Append(option.Value);
+            text.Append("\n");
+        }
+    }
+
+    private void Visit(ref IdentityWalk walk, FunctionId id)
+    {
+        walk.Line(IrPrinter.FunctionIdentity(ref _destination, id));
+        FunctionDecl declaration = _destination.Functions[id.Index];
+        Seen(ref walk, declaration.Return);
+        for (int i = 0; i < declaration.Params.Count; i++)
+        {
+            Seen(ref walk, _destination.Params[declaration.Params.Start + i].Type);
+        }
+
+        if (!(_destination.Bodies[id.Index] is { } body))
+        {
+            return;
+        }
+
+        foreach (LocalDecl local in body.Locals.AsSpan())
+        {
+            Seen(ref walk, local.Type);
+        }
+
+        var used = new UsedParts(_allocator, ref body);
+        foreach (int index in used.Places)
+        {
+            Place place = body.Places[index];
+            if (place.Base == PlaceBase.Global)
+            {
+                Referenced(ref walk, new GlobalId(place.Id));
+            }
+        }
+
+        foreach (int index in used.Operands)
+        {
+            Operand operand = body.Operands[index];
+            switch (operand.Kind)
+            {
+                case OperandKind.Const:
+                    Valued(ref walk, new ConstId(operand.A));
+                    break;
+                case OperandKind.FnRef:
+                    walk.Function(operand.A);
+                    break;
+                case OperandKind.Undef:
+                    Seen(ref walk, new TypeId(operand.A));
+                    break;
+                default:
+                    break;
+            }
+        }
+
+        foreach (SwitchCase item in body.SwitchCases.AsSpan())
+        {
+            Valued(ref walk, item.Value);
+        }
+
+        foreach (var entry in used.Rvalues)
+        {
+            Visit(ref walk, ref body, body.Rvalues[entry.Key], entry.Value);
+        }
+    }
+
+    private void Visit(
+        ref IdentityWalk walk, ref Body body, Rvalue rvalue, SourceSpan span)
+    {
+        if (!rvalue.Type.IsNone())
+        {
+            Seen(ref walk, rvalue.Type);
+        }
+
+        switch (rvalue.Kind)
+        {
+            case RvalueKind.DynMake:
+                if (rvalue.Callee != CalleeKind.Constrained)
+                {
+                    Implementation(ref walk, rvalue.Aux);
+                }
+                else
+                {
+                    walk.Unknown = true;
+                }
+
+                break;
+            case RvalueKind.UnionMake:
+                walk.Unknown = true;
+                break;
+            case RvalueKind.ClosureMake:
+            case RvalueKind.Comptime:
+                walk.Function(rvalue.CalleeId);
+                break;
+            case RvalueKind.Call:
+                if (rvalue.Callee == CalleeKind.Direct)
+                {
+                    walk.Function(rvalue.CalleeId);
+                }
+                else if (rvalue.Callee is CalleeKind.Union or CalleeKind.Constrained)
+                {
+                    walk.Unknown = true;
+                }
+
+                break;
+            case RvalueKind.Intrinsic:
+                Intrinsic(ref walk, ref body, rvalue, span);
+                break;
+            default:
+                break;
+        }
+    }
+
+    private void Implementation(ref IdentityWalk walk, int index)
+    {
+        if (!walk.SeenImpls.Add(index))
+        {
+            return;
+        }
+
+        ImplDecl impl = _destination.Impls[index];
+        walk.Line(IrPrinter.ImplIdentity(ref _destination, index));
+        Seen(ref walk, impl.Type);
+        Seen(ref walk, impl.Interface);
+        for (int i = 0; i < impl.Methods.Count; i++)
+        {
+            ImplMethod method = _destination.ImplMethods[impl.Methods.Start + i];
+            walk.Unknown = walk.Unknown || !method.TypeArgs.IsNone();
+            walk.Function(method.Function.Index);
+        }
+    }
+
+    private void Intrinsic(
+        ref IdentityWalk walk, ref Body body, Rvalue rvalue, SourceSpan span)
+    {
+        string name = _destination.Strings[rvalue.Aux];
+        walk.UsesBuild = walk.UsesBuild || (name.StartsWith(IrTyper.BuiltinPrefix)
+            && name != IrTyper.BuiltinComptimeAllocatorIntrinsic);
+        walk.Unknown = walk.Unknown || name == IrTyper.TypeInfoLocationIntrinsic;
+        if (name != IrTyper.EmbedIntrinsic)
+        {
+            return;
+        }
+
+        Operand path = body.Operands[body.Args[rvalue.Args.Start].Index];
+        if (path.Kind != OperandKind.Const
+            || _destination.Constants[path.A].Kind != ConstKind.Bytes)
+        {
+            walk.Unknown = true;
+            return;
+        }
+
+        ConstNode text = _destination.Constants[path.A];
+        var m = NewMachine(Machine.DefaultQuota);
+        if (EmbeddedFile(ref m, Utf8Copy(_destination.Bytes[text.Bytes.Index]), span)
+                .TryGet(out GlobalId embedded, out _))
+        {
+            if (!embedded.IsNone())
+            {
+                Referenced(ref walk, embedded);
+            }
+        }
+        else
+        {
+            walk.Unknown = true;
+        }
+    }
+
+    private void Referenced(ref IdentityWalk walk, GlobalId id)
+    {
+        if (!walk.SeenGlobals.Add(id.Index))
+        {
+            return;
+        }
+
+        GlobalDecl global = _destination.Globals[id.Index];
+        var line = new StringBuilder(_allocator);
+        line.Append("global ");
+        line.Append(_destination.Text(global.Key));
+        line.Append(" ");
+        line.Append(IrPrinter.TypeText(ref _destination, global.Type));
+        line.Append(" ");
+        line.Append(BooleanName(global.Mutable));
+        line.Append(" ");
+        line.Append(BooleanName(global.ThreadLocal));
+        line.Append(string.Format(_allocator, $" {global.Alignment} "));
+        line.Append(LinkageName(global.Linkage));
+        walk.Line(line.AsString());
+        Seen(ref walk, global.Type);
+        if (_identities.TryGetValue(id.Index, out string identity))
+        {
+            walk.Line(identity);
+        }
+        else if (InitializerOf(id) is { } initializer)
+        {
+            walk.Function(initializer.Index);
+        }
+        else if (global.ComptimeInitializer.HasValue)
+        {
+            walk.Unknown = true;
+        }
+        else if (!global.Initializer.IsNone())
+        {
+            ConstNode initial = _destination.Constants[global.Initializer.Index];
+            walk.Line(initial.Kind == ConstKind.Bytes
+                ? string.Concat(
+                    _allocator,
+                    "bytes ",
+                    ComptimeCache.KeyOf(_allocator, _destination.Bytes[initial.Bytes.Index]))
+                : IrPrinter.ConstantText(ref _destination, global.Initializer));
+            Valued(ref walk, global.Initializer);
+        }
+    }
+
+    private static string LinkageName(LinkageKind linkage) =>
+        linkage switch
+        {
+            LinkageKind.Internal => "Internal",
+            LinkageKind.Export => "Export",
+            LinkageKind.Extern => "Extern",
+            _ => "CMacro",
+        };
+
+    private FunctionId? InitializerOf(GlobalId global)
+    {
+        FunctionId? none = null;
+        if (!_uninitialized.TryGetValue(global.Index, out PendingInitializer pending))
+        {
+            return none;
+        }
+
+        BindingScope saved = Scope();
+        int depth = _depth;
+        FunctionId initializer = Reach(
+            pending.Function, pending.Arguments.AsSpan(), default);
+        DrainPending();
+        Restore(saved);
+        _depth = depth;
+        return initializer;
+    }
+
+    private void Valued(ref IdentityWalk walk, ConstId id)
+    {
+        if (id.IsNone() || !walk.SeenConstants.Add(id.Index))
+        {
+            return;
+        }
+
+        ConstNode node = _destination.Constants[id.Index];
+        Seen(ref walk, node.Type);
+        switch (node.Kind)
+        {
+            case ConstKind.Type:
+            case ConstKind.Dyn:
+                walk.Unknown = true;
+                break;
+            case ConstKind.Function:
+                walk.Function((int)node.Value);
+                break;
+            case ConstKind.Address:
+                Referenced(ref walk, new GlobalId((int)node.Value));
+                break;
+            case ConstKind.Aggregate:
+                foreach (int item in _destination.TypeLists[node.Items.Index])
+                {
+                    Valued(ref walk, new ConstId(item));
+                }
+
+                break;
+            default:
+                break;
+        }
+    }
+
+    private void Seen(ref IdentityWalk walk, TypeId id)
+    {
+        if (id.IsNone() || !walk.SeenTypes.Add(id.Index))
+        {
+            return;
+        }
+
+        TypeNode node = _destination.Types[id.Index];
+        switch (node.Kind)
+        {
+            case TypeKind.Ptr:
+            case TypeKind.Slice:
+            case TypeKind.Optional:
+            case TypeKind.Array:
+            case TypeKind.Dyn:
+                Seen(ref walk, new TypeId(node.A));
+                break;
+            case TypeKind.Result:
+                Seen(ref walk, new TypeId(node.A));
+                Seen(ref walk, new TypeId(node.B));
+                break;
+            case TypeKind.Fn:
+            case TypeKind.Closure:
+                Signature(ref walk, _destination.Sigs[node.A]);
+                break;
+            case TypeKind.Struct:
+                StructDecl structure = _destination.Structs[node.A];
+                walk.Line(IrPrinter.StructIdentity(ref _destination, new StructId(node.A)));
+                for (int i = 0; i < structure.Fields.Count; i++)
+                {
+                    Seen(ref walk, _destination.Fields[structure.Fields.Start + i].Type);
+                }
+
+                break;
+            case TypeKind.Enum:
+                walk.Line(IrPrinter.EnumIdentity(ref _destination, new EnumId(node.A)));
+                break;
+            case TypeKind.Interface:
+                InterfaceDecl declared = _destination.Interfaces[node.A];
+                walk.Line(IrPrinter.InterfaceIdentity(
+                    ref _destination, new InterfaceId(node.A)));
+                for (int i = 0; i < declared.Methods.Count; i++)
+                {
+                    InterfaceMethod method =
+                        _destination.InterfaceMethods[declared.Methods.Start + i];
+                    Signature(ref walk, _destination.Sigs[method.Sig.Index]);
+                    if (!method.Default.IsNone())
+                    {
+                        walk.Function(method.Default.Index);
+                    }
+                }
+
+                break;
+            case TypeKind.Union:
+            case TypeKind.ComptimeType:
+            case TypeKind.ComptimeTypeInfo:
+                walk.Unknown = true;
+                break;
+            default:
+                break;
+        }
+    }
+
+    private void Signature(ref IdentityWalk walk, SigNode signature)
+    {
+        Seen(ref walk, signature.Return);
+        foreach (int item in _destination.TypeLists[signature.Params.Index])
+        {
+            Seen(ref walk, SigParam.Decode(item).Type);
+        }
+    }
+
+    private Result<ConstId, Trap> Cached(
+        ref Machine m, FunctionId function, ref string? identity)
+    {
+        if (_session.CacheDirectory.Bytes.Length == 0)
+        {
+            return Evaluate(ref m, function);
+        }
+
+        identity = IdentityOf(function);
+        if (!(identity is { } key) || _diagnostics.HasError())
+        {
+            return Evaluate(ref m, function);
+        }
+
+        string directory = _session.CacheDirectory;
+        if (ComptimeCache.Read(_allocator, directory, key) is { } entry
+            && ComptimeResultCodec.Decode(
+                ref _destination, entry, HeapKeyPrefix) is { } found)
+        {
+            return found;
+        }
+
+        int globals = _destination.Globals.Count();
+        int diagnostics = _diagnostics.Items.Count();
+        int reflections = _reflections;
+        int uninitialized = _uninitialized.Count();
+        Result<ConstId, Trap> result = Evaluate(ref m, function);
+        bool alone = _uninitialized.Count() == uninitialized;
+        if (result.TryGet(out ConstId value, out _)
+            && _diagnostics.Items.Count() == diagnostics && _reflections == reflections
+            && ComptimeResultCodec.Encode(
+                ref _destination,
+                value,
+                alone ? globals : int.MaxValue,
+                HeapKeyPrefix) is { } payload)
+        {
+            ComptimeCache.Write(_allocator, directory, key, payload);
+        }
+
+        return result;
+    }
+}

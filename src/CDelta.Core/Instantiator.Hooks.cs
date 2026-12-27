@@ -42,7 +42,7 @@ public sealed partial class Instantiator
         return mapped;
     }
 
-    internal HookOutput? RunHook(FunctionId hook, IReadOnlyList<TypeId> types, IReadOnlyList<HookInput> inputs, HookCaching caching)
+    internal HookOutput? RunHook(FunctionId hook, IReadOnlyList<TypeId> types, IReadOnlyList<HookInput> inputs, HookCaching? caching)
     {
         _destination.Sources.AddRange(_source.Sources);
         _destination.Packages.AddRange(_source.Packages.Skip(1));
@@ -55,8 +55,9 @@ public sealed partial class Instantiator
         }
 
         BuildFacts facts = _facts ?? throw new InvalidOperationException("comptime needs the facts of the build");
-        string? identity = Identity(hook, instance, listed, inputs, facts);
-        HookCache? cache = identity is null ? null : new HookCache(caching, identity);
+        string identity = Identity(hook, instance, listed, inputs, facts);
+        facts.Identified?.Invoke(HookCache.KeyOf(identity), identity);
+        HookCache? cache = caching is null ? null : new HookCache(caching, identity);
         if (_diagnostics.HasError || _blocked)
         {
             return null;
@@ -93,7 +94,7 @@ public sealed partial class Instantiator
         return output;
     }
 
-    private string? Identity(FunctionId source, FunctionId hook, IReadOnlyList<TypeId> listed, IReadOnlyList<HookInput> inputs, BuildFacts facts)
+    private string Identity(FunctionId source, FunctionId hook, IReadOnlyList<TypeId> listed, IReadOnlyList<HookInput> inputs, BuildFacts facts)
     {
         var reflected = new StringBuilder();
         foreach (TypeId type in listed)
@@ -124,13 +125,8 @@ public sealed partial class Instantiator
         }
 
         string printed = IrPrinter.Print(_destination);
-        if (printed.Contains(IrTyper.EmbedIntrinsic + "(", StringComparison.Ordinal))
-        {
-            return null;
-        }
-
         var identity = new StringBuilder();
-        identity.Append(typeof(Instantiator).Assembly.ManifestModule.ModuleVersionId).Append(typeof(Module).Assembly.ManifestModule.ModuleVersionId).Append('\n');
+        identity.Append(facts.Compiler ?? CompilerIdentity.Current).Append('\n');
         identity.Append(facts.Target.Triple).Append(' ').Append(facts.Mode).Append(' ').Append(facts.LinkLibC).Append(' ').Append(facts.IsTest).Append('\n');
         foreach ((string name, BuildOption option) in facts.Options.OrderBy(item => item.Key, StringComparer.Ordinal))
         {
@@ -140,7 +136,7 @@ public sealed partial class Instantiator
         identity.Append(_source.Text(_source.Functions[source.Index].Key)).Append('\n').Append(_destination.Text(_destination.Functions[hook.Index].Key)).Append('\n');
         foreach (HookInput input in inputs)
         {
-            identity.Append(input.Path).Append('\0').Append(Convert.ToHexString(SHA256.HashData(input.Contents))).Append('\n');
+            identity.Append(input.Path).Append('\0').Append(Convert.ToHexStringLower(SHA256.HashData(input.Contents))).Append('\n');
         }
 
         return identity.Append(reflected).Append(printed).ToString();

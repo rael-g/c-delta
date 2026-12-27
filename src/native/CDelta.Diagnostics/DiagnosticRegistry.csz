@@ -26,6 +26,9 @@ public static class DiagnosticRegistry
         DiagnosticCode.CD4011 => "the method's signature does not match the delegate it is bound to",
         DiagnosticCode.CD4014 => "the build option is not defined or does not convert to the requested type",
         DiagnosticCode.CD4015 => "this type does not implement the interface whose implementation is asked for",
+        DiagnosticCode.CD4016 => "a diagnostic id of a compilation hook must be a letter followed by letters and digits, and not start with `CD`",
+        DiagnosticCode.CD4018 => "the name of a generated source must be letters, digits, `.`, `_` and `-`, not start with `.`, and be unique in its hook",
+        DiagnosticCode.CD4019 => "a compilation hook is a static, non generic `void` method taking `Compilation`, `SourceOutput` and `DiagnosticOutput`, or `Compilation` and `DiagnosticOutput`",
         DiagnosticCode.CD5005 => "generic instantiation nested too deeply",
         DiagnosticCode.CD5008 => "this type defines its own `Equals`, so the std has no hash that agrees with it; "
             + "give the table an `IEqualityComparer<T>`",
@@ -60,6 +63,9 @@ public static class DiagnosticRegistry
         DiagnosticCode.CD4011 => "CD4011",
         DiagnosticCode.CD4014 => "CD4014",
         DiagnosticCode.CD4015 => "CD4015",
+        DiagnosticCode.CD4016 => "CD4016",
+        DiagnosticCode.CD4018 => "CD4018",
+        DiagnosticCode.CD4019 => "CD4019",
         DiagnosticCode.CD5005 => "CD5005",
         DiagnosticCode.CD5008 => "CD5008",
         DiagnosticCode.CD5009 => "CD5009",
@@ -165,6 +171,21 @@ public static class DiagnosticRegistry
         if (name == "CD4015")
         {
             return DiagnosticCode.CD4015;
+        }
+
+        if (name == "CD4016")
+        {
+            return DiagnosticCode.CD4016;
+        }
+
+        if (name == "CD4018")
+        {
+            return DiagnosticCode.CD4018;
+        }
+
+        if (name == "CD4019")
+        {
+            return DiagnosticCode.CD4019;
         }
 
         if (name == "CD5005")

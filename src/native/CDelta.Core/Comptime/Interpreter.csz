@@ -68,6 +68,11 @@ public partial struct Instantiator<TProvider>
         {
             m.Fault.Origin = m.Fault.Origin ?? m.Fault.Span;
             m.Fault.Span = site;
+            m.Chain.Clear();
+        }
+        else if (result.IsError && m.Hooking)
+        {
+            m.Chain.Add(site);
         }
 
         return result;

@@ -58,6 +58,22 @@ public struct RecordedFacts
     public string PackageRoot;
     public ReadOnlySpan<RecordedRoot> DependencyRoots;
     public bool HasDependencyRoots;
+    public RecordedHook Hook;
+    public bool HasHook;
+}
+
+public struct RecordedInput
+{
+    public string Path;
+    public ReadOnlySpan<byte> Contents;
+}
+
+/// <summary>What a record of a run of the hooks of one kind holds besides the facts of the build.</summary>
+public struct RecordedHook
+{
+    public int Kind;
+    public ReadOnlySpan<RecordedInput> Inputs;
+    public string SourcesHash;
 }
 
 public struct ProviderExchange

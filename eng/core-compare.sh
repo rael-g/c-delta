@@ -41,7 +41,13 @@ compare_build() {
     mode="${mode%%-*}"
     name="${build%/*}"
     name="${name#"$DUMPS"/} [$mode, $target]"
-    compare "$build/instantiated.ir" "$build/final.ir" "$name" --target "$target" --mode "$mode"
+    local options=()
+    if [[ -e "$build/finalize.options" ]]; then
+        mapfile -t options < "$build/finalize.options"
+    fi
+
+    compare "$build/instantiated.ir" "$build/final.ir" "$name" --target "$target" --mode "$mode" \
+        "${options[@]}"
 }
 
 export -f compare compare_build

@@ -307,7 +307,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
             return null;
         }
 
-        var hooked = new CoreOptions(mode, targetData, BuildOptions: Merged(plan?.BuildOptions, options.BuildOptions), IsTest: test, DependencyRoots: EmbedRoots(plan), ComptimeCache: BuildPaths.ComptimeResults(_environment), LinkLibC: linksLibC, FilesRead: _read);
+        var hooked = new CoreOptions(mode, targetData, BuildOptions: Merged(plan?.BuildOptions, options.BuildOptions), IsTest: test, DependencyRoots: EmbedRoots(plan), ComptimeCache: BuildPaths.ComptimeResults(_environment), LinkLibC: linksLibC, FilesRead: _read, Compiler: CompilerIdentity.Current);
         foreach (ProjectPlan dependency in plan?.Dependencies ?? [])
         {
             ProjectPlan visible = WithInheritedC(dependency, plan!.Dependencies!);
@@ -319,7 +319,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
             }
 
             string[] references = [LibraryLocator.StdPackage, .. dependency.References ?? []];
-            var built = new HookedPackage(dependency.PackageName, own, Reachable(packages, references), dependency, owned, dependency.PackageName + "/", dependency.Directory, corelib, symbols, hooked with { PackageRoot = dependency.Directory }, importedModules, used);
+            var built = new HookedPackage(dependency.PackageName, own, Reachable(packages, references), dependency, owned, dependency.PackageName + "/", dependency.Directory, corelib, symbols, hooked with { PackageRoot = dependency.Directory }, importedModules, used, options.DumpEveryStage);
             if (_times.Measure(Stage.Hooks, () => Generate(built, options.Session, diagnostics, messages, Verdicts())) is not { } added || (!options.GenerateOnly && !CheckDependency(built, added, diagnostics, messages)))
             {
                 return null;
@@ -330,7 +330,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
         }
 
         string root = plan?.Directory ?? Path.GetDirectoryName(sources[0].FullPath)!;
-        var main = new HookedPackage(packageName, sources, packages, plan, intermediate, string.Empty, root, corelib, symbols, hooked with { PackageRoot = root }, importedModules, used);
+        var main = new HookedPackage(packageName, sources, packages, plan, intermediate, string.Empty, root, corelib, symbols, hooked with { PackageRoot = root }, importedModules, used, options.DumpEveryStage);
         if (_times.Measure(Stage.Hooks, () => Generate(main, options.Session, diagnostics, messages, Verdicts())) is not { } generatedSources)
         {
             return null;
@@ -417,7 +417,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
             : null;
         Module? final = _times.Measure(Stage.Core, () =>
         {
-            var core = new CoreOptions(mode, targetData, BuildOptions: Merged(plan?.BuildOptions, options.BuildOptions), PackageRoot: plan?.Directory ?? Path.GetDirectoryName(sources[0].FullPath)!, IsTest: test, TestPackageDirectories: TestDirectories(plan, test), OnInstantiated: instantiated, DeniesAllocationPanics: deniesAllocationPanics, DependencyRoots: EmbedRoots(plan), ComptimeCache: comptimeCache, LinkLibC: linksLibC, FilesRead: _read);
+            var core = new CoreOptions(mode, targetData, BuildOptions: Merged(plan?.BuildOptions, options.BuildOptions), PackageRoot: plan?.Directory ?? Path.GetDirectoryName(sources[0].FullPath)!, IsTest: test, TestPackageDirectories: TestDirectories(plan, test), OnInstantiated: instantiated, DeniesAllocationPanics: deniesAllocationPanics, DependencyRoots: EmbedRoots(plan), ComptimeCache: comptimeCache, LinkLibC: linksLibC, FilesRead: _read, Compiler: CompilerIdentity.Current);
             if (options.DumpEveryStage)
             {
                 core = core with { ComptimeCache = null };
