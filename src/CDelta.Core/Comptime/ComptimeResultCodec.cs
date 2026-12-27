@@ -11,6 +11,7 @@ internal sealed class ComptimeResultCodec(Module module)
     {
         _heapKeyPrefix = heapKeyPrefix;
         var created = new List<GlobalId>();
+        Number(result, firstNewGlobal, created);
         var body = new List<byte>();
         if (!WriteConstant(body, result, firstNewGlobal, created))
         {
@@ -76,6 +77,27 @@ internal sealed class ComptimeResultCodec(Module module)
         return cursor.Complete ? result : null;
     }
 
+    private void Number(ConstId id, int firstNewGlobal, List<GlobalId> created)
+    {
+        ConstNode node = module.Constants[id.Index];
+        if (node.Kind == ConstKind.Aggregate)
+        {
+            foreach (int item in module.TypeLists[node.Items.Index])
+            {
+                Number(new ConstId(item), firstNewGlobal, created);
+            }
+        }
+        else if (node.Kind == ConstKind.Address && (int)node.Value >= firstNewGlobal)
+        {
+            var global = new GlobalId((int)node.Value);
+            if (!created.Contains(global))
+            {
+                created.Add(global);
+                Number(module.Globals[global.Index].Initializer, firstNewGlobal, created);
+            }
+        }
+    }
+
     private bool WriteConstant(List<byte> output, ConstId id, int firstNewGlobal, List<GlobalId> created)
     {
         ConstNode node = module.Constants[id.Index];
@@ -115,14 +137,7 @@ internal sealed class ComptimeResultCodec(Module module)
                     return !key.StartsWith(_heapKeyPrefix, StringComparison.Ordinal);
                 }
 
-                int position = created.IndexOf(global);
-                if (position < 0)
-                {
-                    position = created.Count;
-                    created.Add(global);
-                }
-
-                IrBinaryWriter.Int(output, position);
+                IrBinaryWriter.Int(output, created.IndexOf(global));
                 return true;
             case ConstKind.Aggregate:
                 int[] items = module.TypeLists[node.Items.Index];

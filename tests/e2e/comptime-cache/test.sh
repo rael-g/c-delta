@@ -99,3 +99,18 @@ done
 expect first 65
 stored 3
 expect first 65
+
+mkdir -p "$work/heap"
+cp ../../conformance/comptime/heap.csz "$work/heap/main.csz"
+emit() {
+    rm -rf "$XDG_CACHE_HOME/cdelta/files"
+    $CDC build "$work/heap/main.csz" --emit-c -o "$work/heap/main" > "$work/log" 2>&1 ||
+        { cat "$work/log"; exit 1; }
+    cp "$XDG_CACHE_HOME"/cdelta/files/*/main.c "$work/$1.c"
+}
+
+before="$(entries)"
+emit cold
+test "$(entries)" -gt "$before"
+emit warm
+cmp "$work/cold.c" "$work/warm.c" || { diff "$work/cold.c" "$work/warm.c" | head -20; exit 1; }

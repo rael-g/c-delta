@@ -129,6 +129,11 @@ public sealed partial class Instantiator
         ReportComptimeOnlyValues();
 
         _destination.CImports.AddRange(_source.CImports);
+        if (_facts is { } facts && !_diagnostics.HasError)
+        {
+            LayoutPass.Compute(_destination, facts.Target);
+        }
+
         return _destination;
     }
 

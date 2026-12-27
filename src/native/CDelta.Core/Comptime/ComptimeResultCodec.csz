@@ -13,6 +13,7 @@ internal static class ComptimeResultCodec
     {
         ReadOnlySpan<byte>? none = null;
         var created = new List<int>(module.Allocator);
+        Number(ref module, result, firstNewGlobal, ref created);
         var body = new List<byte>(module.Allocator);
         if (!WriteConstant(
                 ref module, ref body, result, firstNewGlobal, heapKeyPrefix, ref created))
@@ -99,6 +100,39 @@ internal static class ComptimeResultCodec
         return cursor.Complete() ? result : none;
     }
 
+    private static void Number(
+        ref Module module, ConstId id, int firstNewGlobal, ref List<int> created)
+    {
+        ConstNode node = module.Constants[id.Index];
+        if (node.Kind == ConstKind.Aggregate)
+        {
+            foreach (int item in module.TypeLists[node.Items.Index])
+            {
+                Number(ref module, new ConstId(item), firstNewGlobal, ref created);
+            }
+        }
+        else if (node.Kind == ConstKind.Address && (int)node.Value >= firstNewGlobal)
+        {
+            int global = (int)node.Value;
+            if (Position(created.AsSpan(), global) == created.Count())
+            {
+                created.Add(global);
+                Number(ref module, module.Globals[global].Initializer, firstNewGlobal, ref created);
+            }
+        }
+    }
+
+    private static int Position(ReadOnlySpan<int> created, int global)
+    {
+        int position = 0;
+        while (position < created.Length && created[position] != global)
+        {
+            position++;
+        }
+
+        return position;
+    }
+
     private static bool WriteConstant(
         ref Module module,
         ref List<byte> output,
@@ -148,18 +182,7 @@ internal static class ComptimeResultCodec
                     return !key.StartsWith(heapKeyPrefix);
                 }
 
-                int position = 0;
-                while (position < created.Count() && created[position] != global)
-                {
-                    position++;
-                }
-
-                if (position == created.Count())
-                {
-                    created.Add(global);
-                }
-
-                IrBinaryWriter.Int(ref output, position);
+                IrBinaryWriter.Int(ref output, Position(created.AsSpan(), global));
                 return true;
             case ConstKind.Aggregate:
                 ReadOnlySpan<int> items = module.TypeLists[node.Items.Index];

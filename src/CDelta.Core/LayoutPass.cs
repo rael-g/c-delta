@@ -9,6 +9,19 @@ public static class LayoutPass
 
     public static void Run(Module module, Target target, DiagnosticBag diagnostics)
     {
+        TypeLayouts layouts = Compute(module, target);
+        for (int f = 0; f < module.Functions.Count; f++)
+        {
+            Body? body = module.Bodies[f];
+            if (body is not null)
+            {
+                CheckAddresses(module, layouts, body, diagnostics);
+            }
+        }
+    }
+
+    internal static TypeLayouts Compute(Module module, Target target)
+    {
         var layouts = new TypeLayouts(module, target);
         for (int i = 0; i < module.Structs.Count; i++)
         {
@@ -20,14 +33,7 @@ public static class LayoutPass
             layouts.OfUnion(new UnionId(i));
         }
 
-        for (int f = 0; f < module.Functions.Count; f++)
-        {
-            Body? body = module.Bodies[f];
-            if (body is not null)
-            {
-                CheckAddresses(module, layouts, body, diagnostics);
-            }
-        }
+        return layouts;
     }
 
     private static void CheckAddresses(Module module, TypeLayouts layouts, Body body, DiagnosticBag diagnostics)
