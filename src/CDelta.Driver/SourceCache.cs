@@ -36,6 +36,12 @@ internal static partial class SourceCache
             return null;
         }
 
+        string shipped = Path.Combine(LibraryLocator.ShippedSources(environment), hash);
+        if (Directory.Exists(shipped))
+        {
+            return shipped;
+        }
+
         string cache = BuildPaths.FetchedSources(environment);
         string content = Path.Combine(cache, hash);
         if (Directory.Exists(content))

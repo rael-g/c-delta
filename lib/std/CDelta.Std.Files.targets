@@ -1,0 +1,24 @@
+<Project>
+
+  <Import Project="CDelta.Std.Sources.props" />
+
+  <PropertyGroup>
+    <CDeltaStdSourceCache>$(ArtifactsPath)/std-sources</CDeltaStdSourceCache>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="$(MSBuildThisFileDirectory)**\*.csz" CopyToOutputDirectory="PreserveNewest" Link="lib/std/%(RecursiveDir)%(Filename)%(Extension)" />
+    <None Include="$(MSBuildThisFileDirectory)Unicode\*.txt" CopyToOutputDirectory="PreserveNewest" Link="lib/std/Unicode/%(Filename)%(Extension)" />
+    <None Include="$(MSBuildThisFileDirectory)Crypto\*.c" CopyToOutputDirectory="PreserveNewest" Link="lib/std/Crypto/%(Filename)%(Extension)" />
+    <None Include="$(MSBuildThisFileDirectory)CSymbols.txt;$(MSBuildThisFileDirectory)CDelta.Std.Sources.props" CopyToOutputDirectory="PreserveNewest" Link="lib/std/%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <Target Name="CopyStdSources" BeforeTargets="AssignTargetPaths" Condition="'$(CDeltaFetchesStdSources)' != 'true'">
+    <ItemGroup>
+      <_CDeltaStdSource Include="@(SourceReference->'$(CDeltaStdSourceCache)/sources/%(Hash)')" Hash="%(Hash)" />
+      <_CDeltaStdSourceFile Include="%(_CDeltaStdSource.Identity)/**/*" Hash="%(_CDeltaStdSource.Hash)" />
+      <None Include="@(_CDeltaStdSourceFile)" CopyToOutputDirectory="PreserveNewest" Link="lib/sources/%(_CDeltaStdSourceFile.Hash)/%(_CDeltaStdSourceFile.RecursiveDir)%(_CDeltaStdSourceFile.Filename)%(_CDeltaStdSourceFile.Extension)" />
+    </ItemGroup>
+  </Target>
+
+</Project>

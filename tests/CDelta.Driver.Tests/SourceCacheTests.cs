@@ -2,6 +2,7 @@ using System.Formats.Tar;
 using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
+using CDelta.Diagnostics;
 using CDelta.Driver;
 using CDelta.Toolchain;
 
@@ -61,6 +62,27 @@ public sealed class SourceCacheTests
         string content = Add(new ModelessRunner(), "git+" + new Uri(repository).AbsoluteUri + "#" + commit);
 
         Assert.Equal(Hash(("f", Plain, "notes.txt"), ("x", Script, "run me.sh")), Path.GetFileName(content));
+    }
+
+    [Fact]
+    public void TheCacheShippedWithTheLibraryIsReadWithoutFetching()
+    {
+        string library = Directory.CreateTempSubdirectory("cdelta-lib").FullName;
+        string hash = "sha256-" + new string('a', 64);
+        string shipped = Directory.CreateDirectory(Path.Combine(library, "sources", hash)).FullName;
+        string cache = Directory.CreateTempSubdirectory("cdelta-cache").FullName;
+        var reference = new SourceReference("shapes", "file:///nowhere/shapes.tar.gz", null, null, null, null, null, null, hash);
+        var diagnostics = new DiagnosticBag();
+
+        string? content = SourceCache.Fetch(
+            new ProcessRunner(),
+            reference,
+            "project",
+            name => name == "CDELTA_LIB" ? library : name == BuildPaths.CacheVariable ? cache : null,
+            diagnostics);
+
+        Assert.Equal(shipped, content);
+        Assert.False(diagnostics.HasError);
     }
 
     [Fact]
