@@ -298,7 +298,7 @@ public static unsafe class CHeaderReader
     {
         string name = cursor.Spelling.ToString();
         pending.Typedefs.Add(name);
-        if (DocComment.Of(cursor) is { } raw)
+        if (DocComment.Of(cursor) is { } raw && pending.TakeComment(cursor, SiteKind.Typedef, name))
         {
             DocComment.ExtractTags(raw, SiteKind.Typedef, name, null, DocComment.LocationOf(cursor), pending, diagnostics);
         }
@@ -459,7 +459,7 @@ public static unsafe class CHeaderReader
         if (node.Kind == IrTypeKind.Struct)
         {
             string key = builder.Module.Text(builder.Module.Structs[node.A].Key);
-            if (DocComment.ExtractTags(raw, SiteKind.Struct, key, null, where, pending, diagnostics) is { } doc)
+            if (pending.TakeComment(cursor, SiteKind.Struct, key) && DocComment.ExtractTags(raw, SiteKind.Struct, key, null, where, pending, diagnostics) is { } doc)
             {
                 builder.AddDoc(new StructId(node.A), doc);
             }
@@ -467,7 +467,7 @@ public static unsafe class CHeaderReader
         else if (node.Kind == IrTypeKind.Enum)
         {
             string key = builder.Module.Text(builder.Module.Enums[node.A].Key);
-            if (DocComment.ExtractTags(raw, SiteKind.Enum, key, null, where, pending, diagnostics) is { } doc)
+            if (pending.TakeComment(cursor, SiteKind.Enum, key) && DocComment.ExtractTags(raw, SiteKind.Enum, key, null, where, pending, diagnostics) is { } doc)
             {
                 builder.AddDoc(new EnumId(node.A), doc);
             }

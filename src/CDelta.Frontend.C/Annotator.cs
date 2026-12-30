@@ -1,6 +1,7 @@
 using System.Globalization;
 using CDelta.Diagnostics;
 using CDelta.Ir;
+using ClangSharp.Interop;
 
 namespace CDelta.Frontend.C;
 
@@ -19,6 +20,8 @@ internal sealed record TypedefUse(string Typedef, SiteKind Kind, string Key, str
 
 internal sealed class PendingAnnotations : List<PendingAnnotation>
 {
+    private readonly HashSet<(SiteKind Kind, string Key, string File, uint Offset)> _taken = [];
+
     public HashSet<string> Typedefs { get; } = [];
 
     public Dictionary<(string Owner, string Member), List<string>> CallbackNames { get; } = [];
@@ -26,6 +29,12 @@ internal sealed class PendingAnnotations : List<PendingAnnotation>
     public List<CallbackTypedef> CallbackTypedefs { get; } = [];
 
     public List<PointeeTypedef> PointeeTypedefs { get; } = [];
+
+    public bool TakeComment(CXCursor cursor, SiteKind kind, string key)
+    {
+        cursor.CommentRange.Start.GetFileLocation(out CXFile file, out _, out _, out uint offset);
+        return _taken.Add((kind, key, file.Name.ToString(), offset));
+    }
 }
 
 internal sealed record CallbackTypedef(SiteKind Kind, string Owner, string Member, int Parameter, string Typedef);
