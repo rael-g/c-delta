@@ -528,6 +528,23 @@ static unsafe class StringBuilderTests
         return Assert.Equal(0, builder.Length());
     }
 
+    [Test]
+    static Result AppendedRunesAndInsertedOwnTextKeepTheBytes()
+    {
+        var builder = new StringBuilder(Testing.Allocator());
+        builder.Append("ab");
+        foreach (Rune rune in "\u00e9\u2192".EnumerateRunes())
+        {
+            builder.Append(rune);
+        }
+
+        Assert.Equal("ab\u00e9\u2192", builder.AsString()).Try();
+        builder.Insert(0, builder.AsString());
+        Assert.Equal("ab\u00e9\u2192ab\u00e9\u2192", builder.AsString()).Try();
+        builder.Dispose();
+        return default;
+    }
+
     [Test(Panics = "the replaced string is empty")]
     static void ReplaceOfAnEmptyStringPanics()
     {
