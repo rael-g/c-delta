@@ -96,8 +96,12 @@ written on one of them. Its text, without the comment markers, becomes the attri
 Tags in doc comments state facts C cannot express (a pointer written back, a pointer and a count
 forming one sequence, a borrowed or optional value) and become annotations of the IR, in the forms
 of [ir.md](ir.md#annotations): `@param[out]` and `@param[in,out]` stay in the text, which they also
-document, and `@ann` lines leave it. An `@ann` line that does not parse, names a parameter the
-function lacks or an annotation the vocabulary lacks is `CD6017`. A `@param[out]` or
+document, and `@ann` lines leave it. The comment of a
+function pointer field, or of a function pointer typedef, names the parameters of the function it
+points to as a function's comment does, `@ann` and `@param[out]` alike, by name or by zero-based
+position, and gives what a manifest line keyed `<struct>.<field>.<parameter>` gives; an `@ann` line
+without a parameter there is of the field itself. An `@ann` line that does not parse, names a
+parameter the function lacks or an annotation the vocabulary lacks is `CD6017`. A `@param[out]` or
 `@param[in,out]` that names no parameter is ordinary documentation of a header the program may not
 own, and gives nothing. The annotations of the package's `CAnnotations` manifests are then added,
 in the order of [ir.md](ir.md#annotations). The CΔ import ignores annotations; projections use them.
