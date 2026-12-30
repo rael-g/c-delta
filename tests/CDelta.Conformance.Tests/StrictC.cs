@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using CDelta.Diagnostics;
 using CDelta.Driver;
 using CDelta.Toolchain;
 
@@ -32,9 +33,11 @@ internal static class StrictC
 
     private static List<string> StdObjects(string directory)
     {
-        string root = LibraryLocator.StdRoot(Environment.GetEnvironmentVariable);
+        var diagnostics = new DiagnosticBag();
+        var std = StdC.Load(new ProcessRunner(), Environment.GetEnvironmentVariable, diagnostics);
+        Assert.True(std is not null, string.Join("\n", diagnostics.Items.Select(DiagnosticFormatter.Format)));
         List<string> objects = [];
-        foreach (string source in LibraryLocator.StdCSources(root))
+        foreach (string source in std.Sources)
         {
             string compiled = Path.Combine(directory, Path.GetFileNameWithoutExtension(source) + ".std.o");
             List<string> arguments =
@@ -43,7 +46,7 @@ internal static class StrictC
                 "-c",
                 "-o",
                 compiled,
-                .. LibraryLocator.StdCIncludeDirectories(root).Select(include => "-I" + include),
+                .. std.IncludeDirectories.Select(include => "-I" + include),
                 source,
             ];
             Run("clang", arguments);

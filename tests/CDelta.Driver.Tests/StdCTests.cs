@@ -1,4 +1,5 @@
 using System.Xml.Linq;
+using CDelta.Diagnostics;
 using CDelta.Driver;
 using CDelta.Tests;
 using CDelta.Toolchain;
@@ -10,6 +11,14 @@ public sealed class StdCTests
     private const string SourcePattern = "**\\*.c";
 
     private static string Std => Path.Combine(GoldenFile.RepositoryRoot(), "lib", "std");
+
+    private static StdC Load()
+    {
+        var diagnostics = new DiagnosticBag();
+        var std = StdC.Load(new ProcessRunner(), Environment.GetEnvironmentVariable, diagnostics);
+        Assert.True(std is not null, string.Join("\n", diagnostics.Items.Select(DiagnosticFormatter.Format)));
+        return std;
+    }
 
     private static BuildResult Build(string source)
     {
@@ -49,10 +58,11 @@ public sealed class StdCTests
         var zig = new ZigProvider(runner, Environment.GetEnvironmentVariable("CDELTA_ZIG") ?? PathSearch.Find("zig")!);
         string directory = Directory.CreateTempSubdirectory("cdelta-driver").FullName;
         List<string> objects = [];
-        foreach (string source in LibraryLocator.StdCSources(Std))
+        StdC std = Load();
+        foreach (string source in std.Sources)
         {
             string compiled = Path.Combine(directory, Path.GetFileNameWithoutExtension(source) + ".o");
-            ToolResult built = zig.Compile(new CompileRequest(source, compiled, target, mode, LibraryLocator.StdCIncludeDirectories(Std), []));
+            ToolResult built = zig.Compile(new CompileRequest(source, compiled, target, mode, std.IncludeDirectories, []));
             Assert.True(built.ExitCode == 0, built.StandardError);
             objects.Add(compiled);
         }
@@ -72,12 +82,19 @@ public sealed class StdCTests
     {
         var project = XElement.Load(Path.Combine(Std, "CDelta.Std.csproj"));
         string[] sources = [.. project.Descendants("CSource").Select(item => item.Attribute("Include")!.Value)];
-        IEnumerable<string> includes = project.Descendants("CIncludeDir")
-            .SelectMany(item => item.Attribute("Include")!.Value.Split(';'))
-            .Select(directory => Path.Combine(Std, directory.Replace('\\', Path.DirectorySeparatorChar)));
+        string[] imports = [.. project.Descendants("Import").Select(item => item.Attribute("Project")!.Value)];
 
         Assert.Equal(["Crypto\\" + SourcePattern], sources);
-        Assert.Equal(includes, LibraryLocator.StdCIncludeDirectories(Std));
+        Assert.Equal(["CDelta.Std.Sources.props"], imports);
         Assert.All(LibraryLocator.StdCSources(Std), source => Assert.StartsWith(Path.Combine(Std, "Crypto"), source, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void TheStdDeclaresOnlyTheRecipeItsDriverReads()
+    {
+        var references = XElement.Load(LibraryLocator.StdReferences(Std));
+
+        Assert.All(references.Descendants("SourceReference").Attributes(), attribute =>
+            Assert.Contains(attribute.Name.LocalName, new[] { "Include", "Url", "Hash", "Sources", "IncludeDirs" }));
     }
 }

@@ -36,4 +36,4 @@ done
 
 $CDC publish app.csproj --target x86_64-linux-gnu -o "$work/published"
 tar -tzf "$work/published/"app-*.tar.gz > "$work/listing"
-grep -q '/licenses/CDelta.Std/LICENSE.txt$' "$work/listing"
+grep -q '/licenses/CDelta.Std/BearSSL/LICENSE.txt$' "$work/listing"

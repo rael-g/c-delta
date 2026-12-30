@@ -1,5 +1,6 @@
 using System.Formats.Tar;
 using System.IO.Compression;
+using CDelta.Diagnostics;
 using CDelta.Driver;
 using CDelta.Toolchain;
 
@@ -17,8 +18,8 @@ internal static class PublishCommand
     private const string PublishDirectory = "publish";
     private const string LicensesDirectory = "licenses";
     private const int Success = 0;
+    private const int Failure = 1;
 
-    private static readonly string[] _licensePatterns = ["LICENSE*", "COPYING*", "NOTICE*"];
 
     public static int Run(IProcessRunner runner, CompilerOptions options, string? output)
     {
@@ -59,9 +60,9 @@ internal static class PublishCommand
         }
 
         CopyLicenses(plan, staging);
-        if (built.CarriesStdC)
+        if (built.CarriesStdC && !CopyStdLicenses(runner, plan, staging))
         {
-            CopyStdLicense(staging);
+            return Failure;
         }
 
         Archive(staging, Path.Combine(directory, name), options.Target);
@@ -85,21 +86,34 @@ internal static class PublishCommand
                 continue;
             }
 
-            foreach (string file in _licensePatterns.SelectMany(pattern => Directory.EnumerateFiles(package.Directory, pattern)))
-            {
-                string folder = Path.Combine(staging, LicensesDirectory, package.PackageName);
-                Directory.CreateDirectory(folder);
-                File.Copy(file, Path.Combine(folder, Path.GetFileName(file)), true);
-            }
+            CopyLicensesOf(package.Directory, Path.Combine(staging, LicensesDirectory, package.PackageName));
         }
     }
 
-    private static void CopyStdLicense(string staging)
+    private static bool CopyStdLicenses(IProcessRunner runner, ProjectPlan plan, string staging)
     {
-        string license = LibraryLocator.StdCLicense(LibraryLocator.StdRoot(Environment.GetEnvironmentVariable));
-        string folder = Path.Combine(staging, LicensesDirectory, LibraryLocator.StdPackage);
-        Directory.CreateDirectory(folder);
-        File.Copy(license, Path.Combine(folder, Path.GetFileName(license)), true);
+        var diagnostics = new DiagnosticBag();
+        if (StdC.Load(runner, BuildPaths.WithCache(Environment.GetEnvironmentVariable, plan.CacheDirectory), diagnostics) is not { } std)
+        {
+            DiagnosticStream.Write(diagnostics.Items.Select(DiagnosticFormatter.Format));
+            return false;
+        }
+
+        foreach (StdCLibrary library in std.Libraries)
+        {
+            CopyLicensesOf(library.Root, Path.Combine(staging, LicensesDirectory, LibraryLocator.StdPackage, library.Name));
+        }
+
+        return true;
+    }
+
+    private static void CopyLicensesOf(string directory, string folder)
+    {
+        foreach (string file in LicenseFiles.In(directory))
+        {
+            Directory.CreateDirectory(folder);
+            File.Copy(file, Path.Combine(folder, Path.GetFileName(file)), true);
+        }
     }
 
     private static void Archive(string staging, string stem, string target)

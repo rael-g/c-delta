@@ -1,0 +1,11 @@
+<Project>
+
+  <ItemGroup>
+    <SourceReference Include="BearSSL"
+                     Url="git+https://www.bearssl.org/git/BearSSL#8ef7680081c61b486622f2d983c0d3d21e83caad"
+                     Hash="sha256-2bd11fd6001e0facfe217922cf62f3929d3e904c705b5690c13dd81c49d8e223"
+                     Sources="src/codec/dec32be.c;src/codec/dec64be.c;src/codec/enc32be.c;src/codec/enc64be.c;src/hash/sha2big.c;src/hash/sha2small.c"
+                     IncludeDirs="inc;src" />
+  </ItemGroup>
+
+</Project>

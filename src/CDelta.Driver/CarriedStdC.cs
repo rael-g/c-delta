@@ -2,7 +2,7 @@ namespace CDelta.Driver;
 
 public sealed record CarriedStdC(IReadOnlyList<string> Sources, IReadOnlyList<string> IncludeDirectories, string Header, IReadOnlyList<string> Callers)
 {
-    public static CarriedStdC Copy(string root, string intermediate, string header, IReadOnlyList<string> callers)
+    public static CarriedStdC Copy(StdC std, string intermediate, string header, IReadOnlyList<string> callers)
     {
         string directory = Path.Combine(intermediate, LibraryLocator.StdPackage);
         if (Directory.Exists(directory))
@@ -10,20 +10,17 @@ public sealed record CarriedStdC(IReadOnlyList<string> Sources, IReadOnlyList<st
             Directory.Delete(directory, true);
         }
 
-        foreach (string file in LibraryLocator.StdCFiles(root))
+        foreach (string file in std.Files)
         {
-            string copy = Path.Combine(directory, Path.GetRelativePath(root, file));
+            string copy = Path.Combine(intermediate, std.Carried(file));
             Directory.CreateDirectory(Path.GetDirectoryName(copy)!);
-            File.Copy(file, copy);
+            File.Copy(file, copy, true);
         }
 
         return new CarriedStdC(
-            [.. LibraryLocator.StdCSources(root).Select(source => Carried(root, source))],
-            [.. LibraryLocator.StdCIncludeDirectories(root).Select(include => Carried(root, include))],
+            [.. std.Sources.Select(std.Carried)],
+            [.. std.IncludeDirectories.Select(std.Carried)],
             header,
             callers);
     }
-
-    private static string Carried(string root, string path) =>
-        LibraryLocator.StdPackage + "/" + Path.GetRelativePath(root, path).Replace('\\', '/');
 }

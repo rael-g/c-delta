@@ -31,7 +31,7 @@ public sealed class ProjectPreparation(string? mode)
 
     public bool? Run(IProcessRunner runner, ProjectPlan plan, IReadOnlyDictionary<string, string>? properties, string? configuration, DiagnosticBag diagnostics)
     {
-        if (IsDone(plan.ProjectPath) || !HasTargets(plan))
+        if (IsDone(plan.ProjectPath) || LibraryLocator.IsStdProject(plan.ProjectPath, Environment.GetEnvironmentVariable) || !HasTargets(plan))
         {
             return false;
         }

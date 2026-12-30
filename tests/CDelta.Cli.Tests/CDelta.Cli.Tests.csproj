@@ -9,4 +9,6 @@
     <Compile Include="..\Shared\GoldenFile.cs" Link="GoldenFile.cs" />
   </ItemGroup>
 
+  <Import Project="..\..\lib\std\CDelta.Std.Files.targets" />
+
 </Project>

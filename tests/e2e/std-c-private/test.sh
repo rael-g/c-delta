@@ -9,8 +9,9 @@ digest=ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad
 changed=bb7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad
 
 cp -r "$(dirname "${CDC##* }")/lib" "$work/other-lib"
-sed -i 's/^\tsha2small_out(cc, dst, 8);$/&\n\t*(unsigned char *)dst ^= 1;/' "$work/other-lib/std/Crypto/BearSSL/src/hash/sha2small.c"
-grep -q 'dst ^= 1' "$work/other-lib/std/Crypto/BearSSL/src/hash/sha2small.c"
+sha2small=("$work"/other-lib/sources/*/src/hash/sha2small.c)
+sed -i 's/^\tsha2small_out(cc, dst, 8);$/&\n\t*(unsigned char *)dst ^= 1;/' "${sha2small[0]}"
+grep -q 'dst ^= 1' "${sha2small[0]}"
 
 build() {
     local project="$1" target="$2" toolchain="$3" into="$4"

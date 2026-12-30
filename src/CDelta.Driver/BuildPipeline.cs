@@ -318,7 +318,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
                 return null;
             }
 
-            string[] references = [LibraryLocator.StdPackage, .. dependency.References ?? []];
+            string[] references = [.. packages.Where(package => package.Name == LibraryLocator.StdPackage).Select(package => package.Name), .. dependency.References ?? []];
             var built = new HookedPackage(dependency.PackageName, own, Reachable(packages, references), dependency, owned, dependency.PackageName + "/", dependency.Directory, corelib, symbols, hooked with { PackageRoot = dependency.Directory }, importedModules, used, options.DumpEveryStage);
             if (_times.Measure(Stage.Hooks, () => Generate(built, options.Session, diagnostics, messages, Verdicts())) is not { } added || (!options.GenerateOnly && !CheckDependency(built, added, diagnostics, messages)))
             {
@@ -639,19 +639,24 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
         _carriesStdC = !isStd && UsesStdC(final);
         string? stdHeaderPath = null;
         string[] forced = [];
+        StdC? stdC = null;
         if (_carriesStdC)
         {
-            string root = LibraryLocator.StdRoot(_environment);
-            string directory = Path.Combine(objects, LibraryLocator.StdPackage);
-            Directory.CreateDirectory(directory);
+            stdC = StdC.Load(runner, BuildPaths.WithCache(_environment, plan?.CacheDirectory), diagnostics);
+            if (stdC is null)
+            {
+                return null;
+            }
+
             stdHeaderPath = Path.Combine(intermediate, packageName + StdCHeaderExtension);
-            File.WriteAllText(stdHeaderPath, StdCRename.Header(StdCRename.Prefix(packageName), File.ReadAllLines(LibraryLocator.StdCSymbols(root)), CalledStdC(final)));
+            File.WriteAllText(stdHeaderPath, StdCRename.Header(StdCRename.Prefix(packageName), File.ReadAllLines(LibraryLocator.StdCSymbols(stdC.Root)), CalledStdC(final)));
             forced = [ForcedIncludeFlag, stdHeaderPath];
             string[] flags = [.. forced, HiddenVisibilityFlag];
-            foreach (string unit in LibraryLocator.StdCSources(root))
+            foreach (string unit in stdC.Sources)
             {
-                string objectPath = Path.Combine(directory, Path.GetFileNameWithoutExtension(unit) + ".c.o");
-                ToolResult built = _times.Measure(Stage.Compile, () => compiler.Compile(new CompileRequest(unit, objectPath, target, optimize, LibraryLocator.StdCIncludeDirectories(root), [StdCRename.UnitDefine], flags, false, false, shared, frames, Stripped: options.Stripped, PositionIndependent: independent)));
+                string objectPath = Path.Combine(objects, stdC.Carried(unit) + ".o");
+                Directory.CreateDirectory(Path.GetDirectoryName(objectPath)!);
+                ToolResult built = _times.Measure(Stage.Compile, () => compiler.Compile(new CompileRequest(unit, objectPath, target, optimize, stdC.IncludeDirectories, [StdCRename.UnitDefine], flags, false, false, shared, frames, Stripped: options.Stripped, PositionIndependent: independent)));
                 Trace(options, built, messages);
                 if (built.ExitCode != 0)
                 {
@@ -775,8 +780,8 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
             _outputs.Add(importLibrary);
         }
 
-        CarriedStdC? carried = options.EmitC && stdHeaderPath is not null
-            ? CarriedStdC.Copy(LibraryLocator.StdRoot(_environment), intermediate, Path.GetFileName(stdHeaderPath), generatedUnits)
+        CarriedStdC? carried = options.EmitC && stdC is not null && stdHeaderPath is not null
+            ? CarriedStdC.Copy(stdC, intermediate, Path.GetFileName(stdHeaderPath), generatedUnits)
             : null;
         if (options.EmitC && library)
         {

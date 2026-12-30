@@ -38,6 +38,11 @@ jobs:
           path: ${{ runner.temp }}/zig
           key: zig-x86_64-linux-${{ env.ZIG_VERSION }}
 
+      - uses: actions/cache@v4
+        with:
+          path: artifacts/std-sources/sources
+          key: std-sources-${{ runner.os }}-${{ hashFiles('lib/std/CDelta.Std.Sources.props') }}
+
       - name: Install zig
         run: |
           bash eng/fetch-zig.sh "zig-x86_64-linux-$ZIG_VERSION" tar.xz "$RUNNER_TEMP/zig"
@@ -92,6 +97,11 @@ jobs:
         with:
           path: ${{ runner.temp }}/zig
           key: ${{ matrix.zig }}-${{ env.ZIG_VERSION }}
+
+      - uses: actions/cache@v4
+        with:
+          path: artifacts/std-sources/sources
+          key: std-sources-${{ runner.os }}-${{ hashFiles('lib/std/CDelta.Std.Sources.props') }}
 
       - name: Install zig
         run: |
