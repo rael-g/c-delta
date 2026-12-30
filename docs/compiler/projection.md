@@ -278,7 +278,8 @@ function keeps `<Name>`; a struct with one release keeps `<Name>` (D354).
 
 A slot parameter, output or return with `ann.typed` is over `byte` in every language, since a C
 table cannot dispatch a generic method: `ref byte` or `out byte*` in CΔ and C#, `*u8` in Zig, which
-the caller reinterprets as the type it chose (D352, D353).
+the caller reinterprets as the type it chose (D352, D353). `ann.typed(table)` there is refused as `ann.typed`, as a caller-chosen
+table is a type parameter the slot would need.
 
 The trampoline of an implemented slot writes the zero value to each `ann.out` pointer C passed
 when the implementation fails, as a call into C assigns `default` to its outputs. A receiver with
@@ -295,6 +296,10 @@ caller fills, a text sequence or a text return. The surface lists them as `no im
 A slot of these kinds with `ann.optional` does not take the `Of` away: no implementation declares
 it, and the table an implementation makes holds null in it, in C# and Zig alike (D365); a CΔ struct
 that declares it is `CD6026`.
+
+A table of the form `self`, `object` or `context field` lives in the one place ahead of the
+struct's fields, so a CΔ struct implements at most one interface projected from such a table; a
+second is `CD6027`, at the struct, and goes on a struct of its own.
 
 The form of the table decides what `Interface<I<Name>>` holds and what a CΔ struct implementing the
 interface carries:
