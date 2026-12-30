@@ -49,3 +49,14 @@ typedef void (*cv_cb_tabs)(void *user, cv_tab *const *tabs, int count);
 typedef void (*cv_cb_slots)(void *user, cv_tab **tabs, int count);
 void cv_tabs(cv_cb_tabs fn, void *user);
 void cv_slots(cv_cb_slots fn, void *user);
+typedef struct cv_shelf {
+    void (*get)(struct cv_shelf *self, void *out);
+    void (*make)(struct cv_shelf *self, void **out);
+    void *(*find)(struct cv_shelf *self);
+    int (*count)(struct cv_shelf *self);
+} cv_shelf;
+typedef void (*cv_cb_fill)(void *user_data, float *samples, size_t count);
+typedef struct cv_pump {
+    void (*start)(struct cv_pump *self, cv_cb_fill fill, void *user_data);
+    void (*play)(struct cv_pump *self, cv_cb_fill fill, void *user_data);
+} cv_pump;

@@ -132,6 +132,14 @@ public static class StoredArrayDiagnostics
         {
             yield return type;
         }
+
+        if (node.FirstAncestorOrSelf<VariableDeclaratorSyntax>()?.Parent is VariableDeclarationSyntax { Parent: FixedStatementSyntax } pinned)
+        {
+            foreach (ITypeSymbol type in Reached(model.GetTypeInfo(pinned.Type).Type))
+            {
+                yield return type;
+            }
+        }
     }
 
     private static IEnumerable<ITypeSymbol> Reached(ITypeSymbol? type)

@@ -1,0 +1,24 @@
+using System;
+using Vectors;
+
+[Import("vectors.h", IncludeDirs = ["headers"], Only = ["vectors_"], Project = "Vectors")]
+static unsafe partial class C { }
+
+static class Program
+{
+    private const int First = 3;
+    private const int Second = 4;
+    private const int Weight = 5;
+
+    static int Main()
+    {
+        Span<Item> items = new Item[2];
+        items[0].N = First;
+        items[1].N = Second;
+        items[1].X[3] = Weight;
+        List list = default(List).WithItems(items);
+        bool total = Api.Total(in list) == First + Second + Weight;
+        bool read = list.Items().Length == 2 && list.Items()[1].N == Second;
+        return total && read ? 0 : 1;
+    }
+}

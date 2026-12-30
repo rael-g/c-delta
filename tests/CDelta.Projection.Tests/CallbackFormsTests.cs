@@ -12,6 +12,14 @@ public sealed class CallbackFormsTests
         """
         cv_status ann.status(type: cv_status, success: CV_OK)
         cv_tab ann.table(self: self)
+        cv_cb_fill.1 ann.sequence(count: 2)
+        cv_pump ann.table(self: self)
+        cv_pump.start.user_data ann.context(callback: fill, index: 0, scope: call)
+        cv_pump.play.user_data ann.context(callback: fill, index: 0, scope: owner)
+        cv_shelf ann.table(self: self)
+        cv_shelf.get.out ann.typed(table)
+        cv_shelf.make.out ann.out ann.typed(table)
+        cv_shelf.find ann.typed(table)
         cv_store ann.table(self: self)
         cv_store.at ann.typed
         cv_maker ann.table(self: self)
@@ -156,6 +164,26 @@ public sealed class CallbackFormsTests
     {
         ProjectionAnalysis analysis = _callbacks.Analyze(_callbacks.Import());
         Assert.Single(analysis.Refusals, new Refusal("cv_deaf.on", "ann.typed").Equals);
+    }
+
+    [Fact]
+    public void ASlotThatTakesACallbackIsCalledAndNoStructImplementsItsTable()
+    {
+        ProjectionAnalysis analysis = _callbacks.Analyze(_callbacks.Import());
+        TableShape pump = analysis.Tables[analysis.TableOf("cv_pump")];
+        Assert.Equal(["start", "play"], pump.Slots.Select(slot => slot.Field));
+        Assert.All(pump.Slots, slot => Assert.Equal("callback", slot.ReverseRefusal));
+        Assert.False(pump.Implementable);
+    }
+
+    [Fact]
+    public void ATableChosenByTheCallerIsRefusedInASlot()
+    {
+        ProjectionAnalysis analysis = _callbacks.Analyze(_callbacks.Import());
+        TableShape shelf = analysis.Tables[analysis.TableOf("cv_shelf")];
+        Assert.Equal(["count"], shelf.Slots.Select(slot => slot.Field));
+        Assert.Equal(["cv_shelf.get", "cv_shelf.make", "cv_shelf.find"], shelf.Refused.Select(refusal => refusal.Key));
+        Assert.All(shelf.Refused, refusal => Assert.Equal("ann.typed", refusal.Reason));
     }
 
     [Fact]

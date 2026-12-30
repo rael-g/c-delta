@@ -1,0 +1,37 @@
+using Two;
+
+[Import("two-tables.h", IncludeDirs = ["headers"], Only = ["two_"], Project = "Two")]
+static unsafe partial class C { }
+
+struct Twice : IFirst, ISecond
+{
+    public int Get() => 1;
+
+    public int Put() => 2;
+}
+
+struct SelfAndObject : IFirst, IObject
+{
+    public int Get() => 1;
+
+    public int Read() => 2;
+}
+
+struct ObjectAndField : IObject, IField
+{
+    public int Read() => 1;
+
+    public void Write() { }
+}
+
+struct OneAndContext : IFirst, IContext
+{
+    public int Get() => 1;
+
+    public void Flush() { }
+}
+
+static class Program
+{
+    static int Main() => 0;
+}
