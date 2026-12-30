@@ -77,6 +77,11 @@ jobs:
         with:
           global-json-file: global.json
 
+      - uses: actions/cache@v4
+        with:
+          path: artifacts/std-sources/sources
+          key: std-sources-${{ runner.os }}-${{ hashFiles('lib/std/CDelta.Std.Sources.props') }}
+
       - name: Pack
         run: |
           mkdir -p artifacts/packages
