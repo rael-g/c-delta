@@ -11,6 +11,8 @@ internal static partial class SourceCache
     private const string GitMetadata = ".git";
     private const string ZipExtension = ".zip";
     private const char CommitSeparator = '#';
+    private const string BranchRefs = "+refs/heads/*:refs/remotes/origin/*";
+    private const string TagRefs = "+refs/tags/*:refs/tags/*";
 
     private static readonly string[] _tarExtensions = [".tar.gz", ".tar.xz"];
 
@@ -161,24 +163,37 @@ internal static partial class SourceCache
 
         string repository = url[..separator];
         string commit = url[(separator + 1)..];
-        string[][] steps =
-        [
-            ["init", "--quiet"],
-            ["fetch", "--quiet", "--no-recurse-submodules", repository, commit],
-            ["-c", "core.autocrlf=false", "-c", "core.eol=lf", "checkout", "--quiet", "--detach", "FETCH_HEAD"],
-        ];
-        foreach (string[] step in steps)
+        ToolResult result = Git(runner, unpacked, "init", "--quiet");
+        if (result.ExitCode != 0)
         {
-            ToolResult result = runner.Run("git", ["-C", unpacked, .. step]);
-            if (result.ExitCode != 0)
+            return result.StandardError.Trim();
+        }
+
+        string revision = "FETCH_HEAD";
+        result = Git(runner, unpacked, "fetch", "--quiet", "--no-recurse-submodules", repository, commit);
+        if (result.ExitCode != 0)
+        {
+            string refusal = result.StandardError.Trim();
+            revision = commit;
+            if (Git(runner, unpacked, "fetch", "--quiet", "--no-recurse-submodules", repository, BranchRefs, TagRefs).ExitCode != 0
+                || Git(runner, unpacked, "cat-file", "-e", commit + "^{commit}").ExitCode != 0)
             {
-                return result.StandardError.Trim();
+                return refusal;
             }
+        }
+
+        result = Git(runner, unpacked, "-c", "core.autocrlf=false", "-c", "core.eol=lf", "checkout", "--quiet", "--detach", revision);
+        if (result.ExitCode != 0)
+        {
+            return result.StandardError.Trim();
         }
 
         Discard(Path.Combine(unpacked, GitMetadata));
         return null;
     }
+
+    private static ToolResult Git(IProcessRunner runner, string directory, params string[] arguments) =>
+        runner.Run("git", ["-C", directory, .. arguments]);
 
     private static void Discard(string directory)
     {
