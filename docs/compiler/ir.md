@@ -768,6 +768,7 @@ already says a pointer is read only, and an attribute the source language has, s
 | `ann.flags(type)` | integer parameter, field, return; enum | the integer holds bits of the members of `type`; on an enum, its members are bits | a `[Flags]` enum |
 | `ann.chain(tag, next)` | struct | the struct begins a chain of structs that extend it: `tag`, a field, identifies each struct of the chain, and `next`, a pointer field, links the following one | a builder or a chained interface |
 | `ann.tag(value)` | struct | the value its chain's `tag` field holds | a constant of the struct |
+| `ann.size(field)` | struct | the integer field `field` holds the size of the struct in bytes, so a newer version of the library knows which of its fields the caller has | a field the type fills itself |
 | `ann.owned(release)` | return, `ann.out` parameter, field | the caller owns the value and ends it once with the function `release`, or, on a slot of a table, with the slot `release` of the same table value that gave it (D352) | `IDisposable` |
 | `ann.owner(value, release)` | struct | the struct pairs `value` with `release`, a function pointer field that ends it | `IDisposable` |
 | `ann.consumes` | pointer parameter | the call ends the argument, which is not used after it | `Dispose`, or a method that invalidates the object |

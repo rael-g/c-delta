@@ -97,7 +97,16 @@ A struct that is not an owner or a table is projected as a struct of its layout,
 
 A struct with a bit-field, a flexible array member or a layout other than the target's default is
 refused as `layout`, and so is one with a field of a struct refused for any reason; its raw
-declaration is used where it appears. A struct with `ann.tag` is projected as any other.
+declaration is used where it appears. A struct with `ann.tag` is projected as any other. A struct with `ann.size(field)` is too, with
+`field` private as with `ann.hidden`, in C# as well; Zig, which cannot hide a field, keeps it, and
+the copy the projection passes holds the size whatever it held. Passed to C another way, in
+a sequence or by a pointer C may write through, it is refused as `ann.size`, and a struct C gives
+keeps the size C wrote. Wherever CΔ hands such a struct to C
+by value, as an argument or a return of a slot, an export or a callback, its `field` holds its
+size; wherever CΔ writes one into memory C gave, as an output of a slot, an export or a callback,
+it writes only the first bytes the size there declares and leaves that size, so a caller built
+against an older, smaller struct gets the fields it knows. Either holds for every struct with
+`ann.size` held in a field of the one written, each by its own size.
 
 Wherever the C declarations use the struct, by value, by pointer or in a field, the projection uses
 the projected struct, passing its address as the raw struct's, since the two share their layout.
@@ -191,6 +200,7 @@ call returned stays reachable through the raw layer, and the error set has no me
 | `ann.default(value)` | the same type with the default argument `value`; followed by a projected parameter without one, `CD6022` on the annotation | as CΔ | the same type; Zig has no default argument, so the parameter stays |
 | a function pointer with `ann.context(scope: call)` on another parameter | a delegate parameter; the projection passes a static trampoline as the callback and the delegate's address, on the caller's frame, as the context; the context parameter leaves the signature | a delegate parameter; the projection passes an `[UnmanagedCallersOnly]` trampoline as the callback and a `GCHandle` of the delegate, freed when the call returns, as the context; the context parameter leaves the signature `context: anytype` and then `comptime <callback>: fn (@TypeOf(context), ...) R`, in the place of whichever of the context parameter and the function pointer comes first, since the callback's type names the context's; the projection passes a `callconv(.c)` trampoline made at compile time for that function and `context` as the context |
 | a struct whose type has `ann.tag(value)`, by `const` pointer | `in T`; the projection passes a copy whose `tag` field, the one named by the struct's own `ann.chain`, holds `value`; without `ann.chain` the declaration is refused as `ann.tag` | as CΔ | `*const T`, the rest as CΔ |
+| a struct whose type has `ann.size(field)`, by value or by `const` pointer | `T` or `in T`; the projection passes a copy whose `field`, and that of every struct with `ann.size` the copy holds in a field, holds the struct's size | as CΔ | `T` or `*const T`, the rest as CΔ |
 | a struct that is not an owner, a table, a text or a sequence, by `const` pointer, with no `ann.optional` and no `ann.kept` | `in T`, its address passed, never null | as CΔ | `*const T` |
 | `ann.typed` | `ref T`, or `in T` for a `const` pointer, the function generic over `T : struct`, the address passed | as CΔ, over `T : unmanaged` | `*T`, or `*const T` for a `const` pointer, the function taking `comptime T: type` first |
 | `ann.typed` on an `ann.out` `void` pointer to pointer | `out T*`, the function generic over `T : unmanaged`, the pointer to memory of `T` that C gives (D352) | as CΔ | `*T`, in the return or the error union, the function taking `comptime T: type` first |
