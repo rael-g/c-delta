@@ -88,7 +88,9 @@ expansions are ordinary declarations.
 ## Doc tags and annotations
 
 The doc comment of a declaration is the comment libclang attaches to it by its default rules
-(`/** */`, `///` and their kin). Its text, without the comment markers, becomes the attribute
+(`/** */`, `///` and their kin); a declaration declared more than once, as a struct ahead of its
+definition, has the one comment libclang gives every declaration of it, read once, so its tags are
+written on one of them. Its text, without the comment markers, becomes the attribute
 `cdelta.Doc("text")` of the IR declaration, and the import stubs write it as the C# doc comment.
 
 Tags in doc comments state facts C cannot express (a pointer written back, a pointer and a count
