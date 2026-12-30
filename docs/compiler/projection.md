@@ -97,7 +97,9 @@ A struct that is not an owner or a table is projected as a struct of its layout,
 
 A struct with a bit-field, a flexible array member or a layout other than the target's default is
 refused as `layout`, and so is one with a field of a struct refused for any reason; its raw
-declaration is used where it appears. A struct with `ann.tag` is projected as any other. A struct with `ann.size(field)` is too, with
+declaration is used where it appears. A sequence of pointers to a struct is projected only where C gives it, as a return or an `ann.out`
+parameter; a parameter or a field of that shape is refused as `ann.sequence`, since passing it
+would need an array of addresses the projection would allocate. A struct with `ann.tag` is projected as any other. A struct with `ann.size(field)` is too, with
 `field` private as with `ann.hidden`, in C# as well; Zig, which cannot hide a field, keeps it, and
 the copy the projection passes holds the size whatever it held. Passed to C another way, in
 a sequence or by a pointer C may write through, it is refused as `ann.size`, and a struct C gives
@@ -180,6 +182,7 @@ call returned stays reachable through the raw layer, and the error set has no me
 | `ann.typed(table)` | `Interface<T>`, the function generic over `T`, an interface projected from a table of the `self` or `object` form, which `[CTable]` names, so the projection converts the pointer through that table's bridge; a `T` of another form is `CD6024`; with `ann.optional`, `Interface<T>?` | as CΔ | the table's projected type, the function taking `comptime T: type` first |
 | a pointer to a struct that is not an owner, a table or a text | `ref T`, or `ref readonly T` for a `const` pointee, over the struct C holds, which the caller may use for as long as the C API says, as for a text; with `ann.optional`, null is `Unsafe.NullRef<T>()` (D352) | as CΔ | `*T`, or `*const T`; `?*T` with `ann.optional` |
 | `ann.sequence(count)` | `Span<T>`, or `ReadOnlySpan<T>` for a `const` pointee, over what C holds, of the length `count` gives, bytes for `void`; null is the empty span; `count` leaves the signature when it is an `ann.out` parameter (D352) | as CΔ | `[]T`, or `[]const T`; null is the empty slice |
+| `ann.sequence(count)` of pointers to a struct that is not an owner, a table or a text | `ReadOnly<Struct>Refs` for a `const` pointee, with `Length()` and an indexer that gives `ref readonly T`, or `<Struct>Refs` for one that is not `const`, whose indexer gives `ref T`, as `ReadOnlySpan<T>` and `Span<T>` are: a read-only view over the pointers C holds, generated beside the struct, valid as a returned span is; null is the empty view; `count` leaves the signature | as CΔ | `[]const *const T`, or `[]const *T` |
 | other | the raw type, or a refusal when it is a pointer | as CΔ | as CΔ |
 
 ### Parameters
