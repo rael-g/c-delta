@@ -124,7 +124,7 @@ lib/std/**/*.csz
 
 `cdc` finds them under `<AppContext.BaseDirectory>/lib`. When `CDELTA_LIB` is set it replaces that
 `lib` directory: the corelib is `$CDELTA_LIB/corelib/CDelta.Corelib.dll` and the std
-`$CDELTA_LIB/std/`. The analyzer is a project reference of `CDelta.Driver`, loaded in process.
+`$CDELTA_LIB/std/`, and the content of the std's source references `$CDELTA_LIB/sources/` (D370). The analyzer is a project reference of `CDelta.Driver`, loaded in process.
 
 ## Writing code
 

@@ -304,3 +304,4 @@
 * [367. The messages of the body provider and their record](0367-the-messages-of-the-body-provider-and-their-record.md)
 * [368. The record of hook runs and the comparison of the caches](0368-the-record-of-hook-runs-and-the-comparison-of-the-caches.md)
 * [369. The C# diagnostics stay with the host frontends](0369-the-c-diagnostics-stay-with-the-host-frontends.md)
+* [370. The C libraries of the std are source references](0370-the-c-libraries-of-the-std-are-source-references.md)

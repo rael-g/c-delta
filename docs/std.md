@@ -1031,7 +1031,7 @@ with another element type, is `CompileError`.
 ### `Std.Crypto`
 
 The SHA-2 of the table of [Later](#later), as .NET's `System.Security.Cryptography` names them, over
-the BearSSL sources the std carries and compiles with its own C (D349):
+BearSSL, compiled with the std's own C (D349):
 
 ```csharp
 public static class SHA256
@@ -1448,7 +1448,9 @@ above:
 | `Std.Xml` | a reader of elements, attributes, text and comments, with the predefined entities and no DTD | Expat, with a memory suite per parser |
 | `Std.Net.Http` | an HTTP/1.1 client: `GET` with redirects, chunked and gzip bodies, over TLS | itself, over `Std.Net` and `Std.Compress`, with the trust anchors of the system |
 
-`Std.Build` for build steps in CΔ and SIMD vectors are CΔ. A module enters the std when a real
+`Std.Build` for build steps in CΔ and SIMD vectors are CΔ. Each library is a
+[source reference](language/modules-build.md#source-references) of the std, whose content the SDK
+carries (D370). A module enters the std when a real
 program needs it, in the order of the table unless a program asks otherwise; a library is
 replaced only by a decision. The compiler ported in M10 is the first such program: its
 `Toolchain`, `Driver` and `Cli` read JSON, hash with SHA-256, download packages over HTTPS, open
