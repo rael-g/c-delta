@@ -55,3 +55,8 @@ typedef struct cv_shelf {
     void *(*find)(struct cv_shelf *self);
     int (*count)(struct cv_shelf *self);
 } cv_shelf;
+typedef void (*cv_cb_fill)(void *user_data, float *samples, size_t count);
+typedef struct cv_pump {
+    void (*start)(struct cv_pump *self, cv_cb_fill fill, void *user_data);
+    void (*play)(struct cv_pump *self, cv_cb_fill fill, void *user_data);
+} cv_pump;
