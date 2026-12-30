@@ -301,6 +301,60 @@ static class SortingTests
         return Assert.True(Ascends(items) == false);
     }
 
+    private unsafe struct Adversary : IComparer<int>
+    {
+        public int* Values;
+        public int* Solid;
+        public int* Candidate;
+        public int* Comparisons;
+        public int Gas;
+
+        public int Compare(int x, int y)
+        {
+            (*Comparisons)++;
+            if (Values[x] == Gas && Values[y] == Gas)
+            {
+                int frozen = x == *Candidate ? x : y;
+                Values[frozen] = (*Solid)++;
+            }
+
+            if (Values[x] == Gas)
+            {
+                *Candidate = x;
+            }
+            else if (Values[y] == Gas)
+            {
+                *Candidate = y;
+            }
+
+            return Values[x] - Values[y];
+        }
+    }
+
+    [Test]
+    static unsafe Result SortStaysBelowQuadraticAgainstAnAdversarialComparer()
+    {
+        int* values = stackalloc int[Many];
+        Span<int> items = new int[Many];
+        for (int i = 0; i < Many; i++)
+        {
+            values[i] = Many;
+            items[i] = i;
+        }
+
+        int solid = 0;
+        int candidate = 0;
+        int comparisons = 0;
+        items.Sort(new Adversary { Values = values, Solid = &solid, Candidate = &candidate, Comparisons = &comparisons, Gas = Many });
+        for (int i = 1; i < Many; i++)
+        {
+            Assert.True(values[items[i - 1]] <= values[items[i]]).Try();
+        }
+
+        Assert.Equal(Many * (Many - 1) / 2, Sum(items)).Try();
+        return Assert.True(comparisons < Many * Many / 4);
+    }
+
     [Test]
     static Result SortByComparisonOrdersTexts()
     {
