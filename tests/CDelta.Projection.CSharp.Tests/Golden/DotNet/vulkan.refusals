@@ -1,0 +1,4 @@
+skip VkAllocationCallbacks: raw pointer
+skip VkApplicationInfo: raw pointer
+skip VkInstanceCreateInfo: raw pointer
+skip vkEnumeratePhysicalDevices: raw pointer

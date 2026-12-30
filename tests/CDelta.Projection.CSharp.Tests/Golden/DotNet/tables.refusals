@@ -1,0 +1,4 @@
+skip data_table: ann.table
+skip holder_fill: raw pointer
+skip source_object: raw pointer
+skip stray_table: ann.table

@@ -1,0 +1,2 @@
+skip pt_keep: raw pointer
+skip pt_loose: ann.sequence
