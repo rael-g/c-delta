@@ -451,12 +451,6 @@ public static class ProjectionAnalyzer
                 }
 
                 callbacks.Add(name);
-                if (slot is not null && slot.Shape.Params.Exists(item => item.Role == ParamRole.TypedTable || item.TypedTable))
-                {
-                    slot = null;
-                    reason = ReasonTyped;
-                }
-
                 if (slot is null)
                 {
                     table.Refused.Add(new Refusal(key + "." + name, reason));
@@ -1032,7 +1026,7 @@ public static class ProjectionAnalyzer
             }
 
             ShapeReturn(sig, ref shape);
-            if (shape.Params.Exists(item => item.TypedTableCallbackParams > 0))
+            if (shape.IsTypedTable)
             {
                 Refuse(ref shape, ReasonTyped);
             }
