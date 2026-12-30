@@ -280,6 +280,26 @@ public sealed class CHeaderReaderTests
     }
 
     [Fact]
+    public void TakesTheCommentOfARedeclaredDeclarationOnce()
+    {
+        var diagnostics = new DiagnosticBag();
+        CImportResult result = CHeaderReader.Read("probe", [new ImportRequest(["redeclared.h"], [], [], [])], Options(), diagnostics);
+        Assert.Empty(diagnostics.Items);
+        string text = IrPrinter.Print(result.Module);
+        Assert.Equal(2, text.Split("ann.table(").Length - 1);
+        Assert.Equal(1, text.Split("A table.").Length - 1);
+        Assert.Equal(1, text.Split("A forward declaration documented alone.").Length - 1);
+    }
+
+    [Fact]
+    public void ReportsAnInvalidDocTagOfARedeclaredTypedefOnce()
+    {
+        var diagnostics = new DiagnosticBag();
+        CHeaderReader.Read("probe", [new ImportRequest(["redeclared_typedef.h"], [], [], [])], Options(), diagnostics);
+        Assert.Single(diagnostics.Items, item => item.Code == DiagnosticCode.CD6017);
+    }
+
+    [Fact]
     public void ReportsInvalidDocTagsAsCd6017()
     {
         var diagnostics = new DiagnosticBag();
