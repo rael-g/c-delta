@@ -263,3 +263,4 @@
 * [385. Record structs as in C#](0385-record-structs-as-in-c.md)
 * [386. Pointers out of the public std](0386-pointers-out-of-the-public-std.md)
 * [387. A view of references to structs C gives](0387-a-view-of-references-to-structs-c-gives.md)
+* [388. A struct that carries its own size](0388-a-struct-that-carries-its-own-size.md)

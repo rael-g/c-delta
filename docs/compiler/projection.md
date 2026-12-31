@@ -114,7 +114,7 @@ by value, as an argument or a return of a slot, an export or a callback, its `fi
 size; wherever CΔ writes one into memory C gave, as an output of a slot, an export or a callback,
 it writes only the first bytes the size there declares and leaves that size, so a caller built
 against an older, smaller struct gets the fields it knows. Either holds for every struct with
-`ann.size` held in a field of the one written, each by its own size.
+`ann.size` held in a field of the one written, each by its own size (D388).
 
 Wherever the C declarations use the struct, by value, by pointer or in a field, the projection uses
 the projected struct, passing its address as the raw struct's, since the two share their layout.
