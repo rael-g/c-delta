@@ -94,13 +94,18 @@ public sealed class DotNetWriterTests
                         written.gaps.high = 3;
                         written.spaced.first = 8;
                         written.spaced.second = 9;
+                        written.signs.below = -3;
+                        written.signs.above = 30;
+                        written.unsigns.above = 12;
+                        written.unsigns.below = -2;
                         written.end = 4;
                         C.holder echoed = C.echo(written);
                         C.sizes sizes = C.same_sizes(written.sizes);
                         return string.Join(" ", sizeof(C.holder) == C.size_of_holder(), C.matches(&written), C.matches(&echoed),
                             sizes.tag, sizes.wide, sizes.half, sizes.last, given.after.rest, given.before.head, given.before.tail,
                             given.tones.tone, given.tones.set, given.tones.level, given.crowded.low, given.crowded.high, given.small.value,
-                            sizeof(C.gaps), sizeof(C.spaced), given.gaps.second, given.gaps.high, given.spaced.second, given.end);
+                            sizeof(C.gaps), sizeof(C.spaced), given.gaps.second, given.gaps.high, given.spaced.second, given.end,
+                            given.signs.below, given.signs.above, given.unsigns.above, given.unsigns.below);
                     }
                 }
             }
@@ -111,7 +116,7 @@ public sealed class DotNetWriterTests
         (DotNetProjectionOutput output, string stub) = Generate(fixture);
 
         Assert.Equal(
-            "True 1 1 5 21 301 4886718345 -7 -12345 3 TONE_HIGH True 1234 19 773738358679819896 703710 12 5 7 3 9 4",
+            "True 1 1 5 21 301 4886718345 -7 -12345 3 TONE_HIGH True 1234 19 773738358679819896 703710 12 5 7 3 9 4 -3 30 12 -2",
             RunAgainstC(fixture, output, stub, Path.Combine(headers, "bits.c")));
     }
 

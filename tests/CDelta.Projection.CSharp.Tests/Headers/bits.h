@@ -18,7 +18,11 @@ struct gaps { char first; int : 0; char second; int low : 3; int : 0; int high :
 
 struct spaced { char first; int : 0; char second; };
 
-struct holder { char mark; struct sizes sizes; struct after after; struct before before; struct tones tones; struct crowded crowded; struct small small; struct gaps gaps; struct spaced spaced; char end; };
+struct signs { int below : 5; unsigned int above : 5; };
+
+struct unsigns { unsigned short above : 4; short below : 4; };
+
+struct holder { char mark; struct sizes sizes; struct after after; struct before before; struct tones tones; struct crowded crowded; struct small small; struct gaps gaps; struct spaced spaced; struct signs signs; struct unsigns unsigns; char end; };
 
 int size_of_holder(void);
 void fill(struct holder* holder);

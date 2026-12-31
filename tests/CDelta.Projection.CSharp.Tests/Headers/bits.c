@@ -30,6 +30,10 @@ EXPORT void fill(struct holder* holder)
     holder->gaps.high = 3;
     holder->spaced.first = 8;
     holder->spaced.second = 9;
+    holder->signs.below = -3;
+    holder->signs.above = 30;
+    holder->unsigns.above = 12;
+    holder->unsigns.below = -2;
     holder->end = 4;
 }
 
