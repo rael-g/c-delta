@@ -267,3 +267,5 @@
 * [389. One table ahead of a struct's fields](0389-one-table-ahead-of-a-struct-s-fields.md)
 * [390. Handles of owned types end in Handle](0390-handles-of-owned-types-end-in-handle.md)
 * [391. The helper types of a projection are internal](0391-the-helper-types-of-a-projection-are-internal.md)
+* [392. Operators, conversions, indexers and Deconstruct as in C#](0392-operators-conversions-indexers-and-deconstruct-as-in-c.md)
+* [393. Events over handlers an allocator gives](0393-events-over-handlers-an-allocator-gives.md)

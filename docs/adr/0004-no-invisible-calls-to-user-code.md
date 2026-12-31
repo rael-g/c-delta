@@ -12,6 +12,10 @@ Amended by [379. Properties as in C#](0379-properties-as-in-c.md)
 
 Amended by [385. Record structs as in C#](0385-record-structs-as-in-c.md)
 
+Amended by [392. Operators, conversions, indexers and Deconstruct as in C#](0392-operators-conversions-indexers-and-deconstruct-as-in-c.md)
+
+Amended by [393. Events over handlers an allocator gives](0393-events-over-handlers-an-allocator-gives.md)
+
 ## Context
 
 Not recorded.

@@ -14,6 +14,8 @@ Amends [209. foreach over enumerators](0209-foreach-over-enumerators.md)
 
 Supersedes [200. Properties as methods in the std](0200-properties-as-methods-in-the-std.md)
 
+Amended by [392. Operators, conversions, indexers and Deconstruct as in C#](0392-operators-conversions-indexers-and-deconstruct-as-in-c.md)
+
 ## Context
 
 D004 removed properties while every field was public (D136), when a property had little to guard.

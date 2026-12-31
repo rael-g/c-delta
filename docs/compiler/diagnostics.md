@@ -77,9 +77,9 @@ A code is never reused for another meaning. A retired code stays in this table m
 | CD1002 | record classes are not part of CΔ | [../language/subset.md](../language/subset.md#types) |
 | CD1003 | inheritance modifiers and `base` are not part of CΔ | [../language/subset.md](../language/subset.md#members) |
 | CD1004 | a property cannot be of type `Result`; what can fail is a method | [../language/subset.md](../language/subset.md#members) |
-| CD1005 | indexers have only a getter | [../language/subset.md](../language/subset.md#members) |
-| CD1006 | events are not part of CΔ | [../language/subset.md](../language/subset.md#members) |
-| CD1007 | implicit conversions and the operators `true`, `false`, `++`, `--` and compound assignment are not part of CΔ | [../language/subset.md](../language/subset.md#members) |
+| CD1005 | retired: indexers have setters (D392) | [../language/subset.md](../language/subset.md#members) |
+| CD1006 | retired: events are kept (D393) | [../language/subset.md](../language/subset.md#members) |
+| CD1007 | retired: implicit conversions and the operators `true`, `false`, `++`, `--` and compound assignment are kept (D392) | [../language/subset.md](../language/subset.md#members) |
 | CD1008 | finalizers are not part of CΔ | [../language/subset.md](../language/subset.md#members) |
 | CD1009 | static constructors are not part of CΔ; initialize statics with comptime | [../language/subset.md](../language/subset.md#members) |
 | CD1010 | `try` is not part of CΔ; return a `Result` | [../language/errors.md](../language/errors.md) |
@@ -96,7 +96,7 @@ A code is never reused for another meaning. A retired code stays in this table m
 | CD1021 | only constant strings concatenate, and interpolation needs a handler type | [../language/types.md](../language/types.md#text) |
 | CD1022 | retired: top-level statements are kept (D155) | [../language/subset.md](../language/subset.md#namespaces-and-compilation-units) |
 | CD1023 | `#define` and `#undef` are not part of CΔ, and `#if` only tests build symbols | [../language/modules-build.md](../language/modules-build.md#conditional-compilation) |
-| CD1024 | `Deconstruct` methods are not part of CΔ | [../language/subset.md](../language/subset.md#members) |
+| CD1024 | retired: `Deconstruct` methods are kept (D392) | [../language/subset.md](../language/subset.md#members) |
 | CD1025 | retired: fields take a visibility (D317) | [../language/modules-build.md](../language/modules-build.md#visibility) |
 | CD1026 | `as` is not part of CΔ | [../language/subset.md](../language/subset.md#expressions) |
 | CD1027 | `TypedReference` constructs are not part of CΔ, and `__arglist` is only for variadic C functions | [../language/c-interop.md](../language/c-interop.md#what-a-header-becomes) |

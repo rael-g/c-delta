@@ -68,7 +68,7 @@ plus a thin hand-written layer where the semantics need it. Its public surface s
 |---|---|---|
 | `Std.Mem` | `Copy`, `Set`, `Eql`; extension members on `Span<T>` and `ReadOnlySpan<T>` with the meaning of C#'s span extensions: `IndexOf` and `LastIndexOf` of an element or a span (the element index, `-1` when absent), `StartsWith`, `EndsWith`; `Swap`, `AllocError`, `AllocSpan<T>`, `FreeSpan<T>`, `Dupe<T>` | CΔ loops, so that they run at comptime and on freestanding targets |
 | `Std.Heap` | `PageAllocator`, `CAllocator` (`malloc`, `realloc`, `free`), `FixedBufferAllocator`, `ArenaAllocator`, `VirtualArenaAllocator` ([below](#virtual-arena)), `DebugAllocator` | the OS page API, libc |
-| `Std.Collections` | `List<T>` (growable array), `Dictionary<TKey, TValue>` and `HashSet<T>` (keys compared and hashed by the std's [equality](#equality) and [hashing](#hashing)), `Dictionary<TKey, TValue, TComparer>` and `HashSet<T, TComparer>` with an `IEqualityComparer<T>` given at construction, `Queue<T>`, `Stack<T>`, `Pool<T>` (slots addressed by a `Handle<T>` of the slot's address and a generation, through which a `[Handled]` struct is used as its own value; a stale handle panics at its access, [language/memory.md](language/memory.md#handles)); every growing operation takes the allocator given at construction and panics when memory runs out, `EnsureCapacity` returns a `Result`, and `Add` within the reserved capacity never allocates (D026) | itself |
+| `Std.Collections` | `List<T>` (growable array), `Dictionary<TKey, TValue>` and `HashSet<T>` (keys compared and hashed by the std's [equality](#equality) and [hashing](#hashing)), `Dictionary<TKey, TValue, TComparer>` and `HashSet<T, TComparer>` with an `IEqualityComparer<T>` given at construction, `Queue<T>`, `Stack<T>`, `EventHandlers<TDelegate>` (the handlers of an event, which converts to the delegate that calls each in the order they were added, [language/generics-interfaces-delegates.md](language/generics-interfaces-delegates.md#events)), `Pool<T>` (slots addressed by a `Handle<T>` of the slot's address and a generation, through which a `[Handled]` struct is used as its own value; a stale handle panics at its access, [language/memory.md](language/memory.md#handles)); every growing operation takes the allocator given at construction and panics when memory runs out, `EnsureCapacity` returns a `Result`, and `Add` within the reserved capacity never allocates (D026) | itself |
 | `Std.Text` | `StringBuilder` (a struct over an allocator, with an interpolated string handler for `Append($"...")`, `ToString()` giving a `string` over its buffer); extension members on `string`: `StartsWith`, `EndsWith`, `Contains`, `Split`, `SplitOnce`, `EnumerateLines`, `Trim`, `EqualsIgnoreCase`; `FromUtf8` validation; `string.Concat(allocator, ...)`, `ToUpper(allocator)`, `ToLower(allocator)`; static extensions `int.Parse(string)` and the other numeric types returning `Result`; `Ascii`; formatting of integers and floats | itself, since formatting runs at comptime |
 | `Std.Fmt` | `IWriter`, interpolated string handlers that format into a writer, a buffer or an allocation, `string.Format(buffer, $"...")` and `string.Format(allocator, $"...")`, the `{value:spec}` format specifiers, `IFormattable` for formatters | itself, with comptime `TypeInfo` for structs and enums |
 | `Std.Io` | `IReader`, `IWriter`, `BufferedReader<T>`, `BufferedWriter<T>`, `Console` for the standard streams | `read`, `write`; Win32 handles |
@@ -117,9 +117,9 @@ this order:
    `Std.Fmt`, where text other than the default comes from a formatter (`IFormattable`).
 6. A type parameter that .NET constrains to `IEquatable<T>` or `IComparable<T>` for equality is left
    unconstrained and uses the std's equality; ordering keeps the .NET constraint.
-7. A property stays a property (D379): `list.Count`, `builder.Length`. A setter that would allocate
-   is left out; what it does is reached through a method .NET also has (`EnsureCapacity`,
-   `TrimExcess`) or one this section gives. An indexer getter stays an indexer.
+7. A property and an indexer stay as .NET declares them (D379, D392): `list.Count`,
+   `builder.Length`, `dict[key] = value`. A setter that grows a collection uses the allocator the
+   collection keeps and carries `[AllocationPanic]`, as `Add` does.
 
 A member without a .NET counterpart has its signature in this section. A member whose signature
 these rules leave open is a question to the owner, not a choice.
@@ -492,6 +492,13 @@ public struct HashSet<T, TComparer> : IDisposable where TComparer : IEqualityCom
         public bool MoveNext();
         public T Current { get; }
     }
+}
+
+public struct EventHandlers<TDelegate> : IDisposable where TDelegate : Delegate
+{
+    public EventHandlers(IAllocator allocator);
+    public static implicit operator TDelegate(EventHandlers<TDelegate> handlers);
+    public void Dispose();
 }
 ```
 

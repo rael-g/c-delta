@@ -8,6 +8,8 @@ Accepted
 
 Supersedes [33. Removal of user-defined operators](0033-removal-of-user-defined-operators.md)
 
+Amended by [392. Operators, conversions, indexers and Deconstruct as in C#](0392-operators-conversions-indexers-and-deconstruct-as-in-c.md)
+
 ## Context
 
 An operator on a user type is visibly an operation on that type, receives nothing but its operands,

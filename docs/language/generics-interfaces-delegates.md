@@ -41,9 +41,8 @@ call through a constraint is resolved statically.
 ## Interfaces
 
 An interface is a contract: method signatures, static abstract members, and optionally default
-method bodies. Interfaces may extend other interfaces. They declare properties as in C# (D379), no indexer
-setters and no events (`CD1005`, `CD1006`); they may declare indexer getters and static abstract operators of
-the kept set.
+method bodies. Interfaces may extend other interfaces. They declare properties, indexers and static abstract
+operators as in C# (D379, D392), and no events (`CD1006`).
 
 A struct implements an interface by listing it, as in C#. There are three ways to use one.
 
@@ -126,7 +125,8 @@ value**: a tag and storage for the largest member, with the largest alignment.
 ## Delegates
 
 A delegate type is a **value**: a function pointer and a context pointer, two pointers wide. It is
-not an object, it is never multicast, and it never allocates.
+not an object, and it never allocates; a delegate that calls several functions is the one an
+`EventHandlers<T>` of the std converts to, over memory its allocator gives ([Events](#events)).
 
 ```csharp
 delegate int Compare(int a, int b);
@@ -140,9 +140,49 @@ static void Sort(Span<int> items, Compare compare) { ... }
   would copy the struct into a box. Write a lambda that captures the variable.
 - Invoking a delegate calls the function with the context. Invoking a null delegate is illegal
   behavior.
-- `+`, `-`, `+=`, `-=` and `Delegate.Combine` do not exist (`CD1029`).
+- `+`, `-`, `+=`, `-=` on delegates and `Delegate.Combine` do not exist (`CD1029`); on an event,
+  `+=` and `-=` subscribe and unsubscribe.
+- Every delegate is `IDisposable`: `Dispose()` frees the memory a delegate holds, the handlers of an
+  `EventHandlers<T>` or the cell of a callback C keeps, and does nothing for any other (D393).
 - Because Roslyn considers delegates reference types, a struct with a delegate field is managed in
   C#: it cannot be pointed to with `T*`. Use `ref`.
+
+## Events
+
+Events are kept as in C#. An event with `add` and `remove` accessors runs them. A field-like event
+is implemented by the compiler over its delegate: inside its type it is the delegate, assigned and
+invoked as in C#, and `+=` and `-=` on it, inside or outside its type, add a handler to the
+`EventHandlers<T>` it was assigned, carrying `[AllocationPanic]` as `Add`, and remove one. Adding to
+an event that holds no `EventHandlers<T>` panics with `event has no handlers`, as `Add` on a list
+without an allocator does (D393).
+
+```csharp
+public struct Button : IDisposable
+{
+    public event Action<int> Clicked;
+
+    public Button(IAllocator allocator) => Clicked = new EventHandlers<Action<int>>(allocator);
+
+    void Press() => Clicked?.Invoke(42);
+
+    public void Dispose() => Clicked.Dispose();
+}
+
+button.Clicked += x => Console.WriteLine(x);
+```
+
+A lambda kept as a handler follows the rule of a lambda that outlives its function: it captures
+nothing or one `Handle<T>` ([Lambdas and closures](#lambdas-and-closures)).
+
+### Delegates of C callbacks
+
+A delegate type with `[CCallback]`, which the projection generates for a callback of C
+([../compiler/projection.md](../compiler/projection.md#parameters)), has the C ABI. A lambda or a
+method converted to it compiles to a C function of the callback's signature, which converts the
+parameters and runs the body. A value of it that C gives is C's function pointer and context, and
+invoking it calls the one with the other, converting the arguments as a call into C does. A text
+parameter of such a delegate is a `CString`, which converts implicitly to `string`
+([../std.md](../std.md#stdc)).
 
 ### Function pointers
 
@@ -186,6 +226,9 @@ var count = Count(items, x => x > threshold);
   stored anywhere ([memory.md](memory.md#handles)). Writing a captured handle after the capture,
   or capturing anything with it, is `CD2002`; state the lambda needs beside the handle goes in the
   struct the handle reaches.
+- A lambda or a method passed to a C callback that C keeps past the call, by its `ann.context`
+  scope, must outlive the call: it captures nothing or one `Handle<T>`, as above, and any other
+  capture is `CD2002` ([Delegates of C callbacks](#delegates-of-c-callbacks)).
 - In C#, each iteration of a loop has its own copy of a variable declared in the loop body,
   including the `foreach` variable, so lambdas made in different iterations see different
   variables. CΔ keeps one frame per call, so it rejects what would differ (`CD2009`): a lambda
