@@ -22,14 +22,30 @@ A request and its response are messages of the [binary IR format](ir.md#binary-f
 kind, then its arguments. The kinds are one per member of the core's body provider, which asks for
 the methods, constructors, interfaces, generic methods, references and lowered body of a
 declaration, and one for each of: the declarations of the package, its diagnostics or a document's,
-adding, changing or removing a document, the hook view, the reference assembly, the code fixes of
-a diagnostic, and the cache verdict of a body. A response that holds diagnostics carries them as
-records of code, severity, span, construct, notes and message. The kinds, the additions to the
-module a response carries and the record of a conformance build are those of D367.
+adding, changing or removing a document, the hook view, the reference assembly, the code fixes of a
+diagnostic, and the cache verdict of a body. A response that holds diagnostics carries them as
+records of code, severity, span, construct, notes and message.
 
-Paths are UTF-8. The trimming warnings NativeAOT reports
-inside Roslyn are accepted: CI compares the library's diagnostics and IR with the managed frontend's
-over the conformance sources (D251).
+### Messages of the body provider
+
+A request is the header (`CDIR` and the version), a `u32` kind and its declaration id. The kinds of
+the body provider are, from 1: `Lower`, `Methods` of a struct, `Methods` of an interface,
+`Interfaces`, `GenericMethods` of a struct, `Constructors`, `GenericMethods` of an interface,
+`HasErrors`, and `References` of a struct, an enum, a union, an interface and a function (9 to 13).
+The operations of a session take the kinds after them.
+
+A response is the header, the same kind, the additions to the module, the result, and the
+diagnostics. The additions are every table of `Module` in declaration order, each a count and only
+the records the request appended; `Name`, `Stage` and `Target` are not among them. `Lower` answers
+an optional `Body`; a list is a count and its ids; `HasErrors` a `bool`; a `Reference` its fields in
+declaration order.
+
+A diagnostic is its code as a string, a severity byte (0 error, 1 warning), its path, line and
+column, its construct, its notes (each an optional location and a text), and its rendered message,
+so a code of the registry rebuilds the diagnostic and a foreign one still has its text.
+
+Paths are UTF-8. The trimming warnings NativeAOT reports inside Roslyn are accepted: CI compares the
+library's diagnostics and IR with the managed frontend's over the conformance sources.
 
 ## Roslyn compilation
 

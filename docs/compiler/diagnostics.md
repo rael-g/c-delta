@@ -205,6 +205,13 @@ A code is never reused for another meaning. A retired code stays in this table m
   `Location` (path, line, column);
 - `DiagnosticBag`, which a stage appends to, and which reports whether it holds an error.
 
+The C# `CDelta.Diagnostics` and its generator are built into `cdelta-roslyn` with the host
+frontends. The native `CDelta.Diagnostics` generates its registry with the compilation hook
+`CDelta.Diagnostics.RegistryHook.Generate` from the same table, read as its `CDeltaInput`. Both read
+the table by the same rules, and a missing heading, an empty table, or a malformed or duplicated row
+fails the build in both; the hook reports it as `REG001`. CI compares the two registries code for
+code and message for message.
+
 `CDelta.Frontend.CSharp.Rules` builds one Roslyn `DiagnosticDescriptor` per code from the registry
 (id `CDnnnn`, category `CDelta`, severity error, title and message format both the fixed message).
 An analyzer rule reports notes as additional locations and carries their texts in the diagnostic's

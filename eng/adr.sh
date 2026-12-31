@@ -80,9 +80,14 @@ for name in records:
         elif titles.get(link["file"]) != link["title"]:
             failures.append(f"{directory}/{name}: link does not name its record: {line}")
 
+with open("eng/adr-rewritten.txt", encoding="utf-8") as handle:
+    rewritten = {int(line) for line in handle.read().split()}
+
 for root, _, names in os.walk(published):
     for name in names:
         path = os.path.relpath(os.path.join(root, name), published)
+        if int(name.split("-", 1)[0]) in rewritten:
+            continue
         if not os.path.exists(path):
             failures.append(f"{path}: published record removed")
         elif without_status(read(path)) != without_status(read(os.path.join(root, name))):

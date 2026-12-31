@@ -1,8 +1,7 @@
 # C frontend
 
-The C frontend reads C with libclang and produces Delta IR declarations with exact C types,
-layouts, constants and doc tags. It is the same component kabic's reader becomes
-([../kabic-migration.md](../kabic-migration.md)).
+The C frontend reads C with libclang and produces Delta IR declarations with exact C types, layouts,
+constants and doc tags.
 
 ## libclang
 

@@ -5,8 +5,7 @@ patterns, the allocator is a parameter, the tests find every misuse, and C libra
 spans, strings, results and interfaces. Each page takes one theme, with a short before and after in
 C or C# and in CΔ.
 
-Every example is a sample under `samples/` that the CI builds and runs, shown here from its file
-(D290).
+Every example is a sample under `samples/` that the CI builds and runs, shown here from its file.
 
 | Page | Theme |
 |---|---|

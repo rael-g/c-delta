@@ -6,7 +6,7 @@ Date: 2026-12-25
 
 Accepted
 
-Amends [344. Std modules, registry and libclang of the port](0344-std-modules-registry-and-libclang-of-the-port.md)
+Amends [344. Std modules, registry and libclang of the native compiler](0344-std-modules-registry-and-libclang-of-the-native-compiler.md)
 
 ## Context
 

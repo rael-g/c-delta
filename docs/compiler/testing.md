@@ -77,7 +77,8 @@ enough. A warning, or a sanitizer report on a program without illegal behavior, 
 `tests/CDelta.Core.Tests` computes layouts for a catalog of structs (alignment, padding, packing,
 explicit offsets, bit-fields) for every tier 1 and 2 target and compares them with clang's answers
 for equivalent C structs, generated on the fly. The static assertions in generated C repeat the
-check on every real build.
+check on every real build. A test of the C frontend compares every record layout, offset, enum value
+and constant it reads with the C compiler.
 
 ## End to end
 
@@ -107,8 +108,7 @@ Each case proves one thing, in its own directories, and takes at most 30 s in `d
 grows past that is split by what it proves, never extended with another feature, since the run of
 the cases lasts as long as its longest case.
 
-The C libraries come from the system or from the cases' own `native/` directories, as in kabic's
-end to end tests.
+The C libraries come from the system or from the cases' own `native/` directories.
 
 ### Projection suites
 

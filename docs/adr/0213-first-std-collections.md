@@ -22,5 +22,4 @@ derived rules with D150.
 
 ## Consequences
 
-Insertion order makes output and golden files the same on every run, which the compiler of M10
-needs.
+Insertion order makes output and golden files the same on every run, which the compiler needs.

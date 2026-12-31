@@ -90,7 +90,8 @@ An interpreter over IR, inside the core, used for comptime regions, static initi
   resolved, each statement an operation specialized by its kind and scalar type, with the checks
   of that type inline, and each operand a frame offset or a constant pool index, with field
   offsets and sizes taken from layouts at decode. Executing a statement asks nothing of the module
-  and allocates nothing managed.
+  and allocates nothing managed. Comptime code is never compiled to native code, which would be a
+  second execution of the semantics to keep equal.
 - **Frames.** A call takes one frame from a stack of bytes, every local at an offset fixed at
   decode. A local whose address is never taken and whose places project only constant fields is
   split into one slot per scalar field, each with a single written flag; only the other locals,

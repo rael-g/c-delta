@@ -158,6 +158,30 @@ clarifications:
 - An operation that can fail because of the user's input returns a value or reports into a
   `DiagnosticBag`; only a compiler bug throws.
 
+### The two versions of a stage
+
+While a component exists in C# and CΔ, its CΔ version is the project
+`src/native/<Project>/<Project>.csproj` over `CDelta.Sdk`, with the same name as the C# project it
+replaces. These projects are not in `CDelta.slnx`: `eng/native.sh` builds them with the `cdc` and
+the SDK just built from the tree, the way samples build, and `eng/check.sh` and `eng/ci.sh` run it.
+
+The C# driver stays the pipeline. A ported stage is reached through `cdelta-stages`, the project
+`src/native/CDelta.Stages`: an internal CΔ program of the tree with one command per stage, which
+reads the text IR and writes what the stage writes. It is never distributed and goes away when `Cli`
+is CΔ.
+
+Before a component is ported, its C# sources are bound as a CΔ project, and the diagnostics of the
+subset checker are the list of what the port changes. A std member the port needs and the std lacks
+is a question for the design, never a helper written inside the compiler.
+
+Both versions of a stage are compared on what they write. For each conformance case and golden file,
+on the targets the case already runs for, the C# pipeline dumps the IR the stage receives,
+`cdelta-stages` runs the CΔ stage over it, and its output must equal the C# stage's byte for byte. A
+C# component passes alone when its project is deleted, the C# driver reaches the stage through
+`cdelta-stages`, and `eng/ci.sh --full` and every hosted run are green. Each of its xunit tests
+becomes a `[Test]` method in the CΔ file it tests or a golden file, and the commit that deletes it
+says which.
+
 ### Host projects
 
 Ordinary C#. The Roslyn object model is used as Roslyn intends.
@@ -314,6 +338,19 @@ level runs the script, and writes the short report to the summary of the run.
 The report gives, besides the totals, a table per module: per project of the compiler, and per
 namespace of each package of CΔ code, so the least tested area is visible at a glance.
 
+## Allocator benchmark
+
+The allocator benchmark is the CΔ project `benchmarks/allocators/`, run by hand with `eng/bench.sh`,
+never a CI job, since timings on a shared runner vary more than the difference measured. The script
+builds it in release for `x86_64-linux-gnu`, `x86_64-linux-musl` and `x86_64-windows-gnu` and prints,
+for each workload and allocator, the time and the peak and final memory the process holds. The
+workloads are the shapes a compiler makes: many small blocks freed at the end, small blocks freed in
+a different order than made, blocks that grow by `Resize`, and a mix of sizes up to the segment
+limit; a further run uses several threads. `GeneralAllocator` is accepted when, on each target, the
+geometric mean of its times is at most 1.2 times that of `Heap.C()` and the memory it holds after the
+workloads free everything is no more than that of `Heap.C()`. The results of the run that accepts it
+are recorded in the commit that says so.
+
 ## Design against the code
 
 The documents describe the design, so they may state what is not built yet. `eng/design.sh` tells
@@ -345,15 +382,15 @@ full CI runs once per push:
 | Level | Command | When | Runs | Budget |
 |---|---|---|---|---|
 | check | `eng/check.sh` | before every commit | `actionlint` over the workflows, `shellcheck` over the shell scripts for a `!` that is not a condition, since `set -e` ignores its failure, `dotnet build CDelta.slnx`, every test project but conformance, the tests of the CΔ components of `src/native` (`eng/native.sh`), and conformance in `Debug` on the host; nothing when every staged path is under `docs/` | 1 minute |
-| CI | `eng/ci.sh` | before every push, by the hook `eng/hooks/pre-push` | the build; every test project but conformance; conformance once, in `Debug` and `ReleaseFast` on the host, with strict C and sanitizers on the C of the `Debug` build on the host ([testing.md](testing.md#strict-c)); end to end cases, at the same time as conformance; the reference and the decision records, `eng/docs.sh`; the design against the code, `eng/design.sh`; the CΔ components of `src/native`, `eng/native.sh`; the comparisons of ADR 336, `eng/ir-compare.sh`, `eng/backend-compare.sh` and `eng/core-compare.sh`, over the IR and the files that the builds of the conformance phase leave in `CDELTA_STAGE_DUMPS`, with the builds it makes without running them for the targets and modes the comparisons add | 3 minutes |
+| CI | `eng/ci.sh` | before every push, by the hook `eng/hooks/pre-push` | the build; every test project but conformance; conformance once, in `Debug` and `ReleaseFast` on the host, with strict C and sanitizers on the C of the `Debug` build on the host ([testing.md](testing.md#strict-c)); end to end cases, at the same time as conformance; the reference and the decision records, `eng/docs.sh`; the design against the code, `eng/design.sh`; the CΔ components of `src/native`, `eng/native.sh`; the comparisons of the two versions of each stage, `eng/ir-compare.sh`, `eng/backend-compare.sh` and `eng/core-compare.sh`, over the IR and the files that the builds of the conformance phase leave in `CDELTA_STAGE_DUMPS`, with the builds it makes without running them for the targets and modes the comparisons add | 3 minutes |
 | hosted | `.github/workflows/ci.yml` | every push to `main` and every pull request | `eng/ci.sh --full`: the CI level with conformance in all four modes, on the host and on the foreign targets a case lists through the runners above, the end to end cases' builds for foreign targets, the toolchain differential test on the host ([testing.md](testing.md#differential-tests)), and `cdelta-roslyn` published with NativeAOT before the end to end cases, which adds the `roslyn` case | |
 
 Budgets are wall time in the distrobox `dev` on the owner's machine. A level that exceeds its budget
 is a finding ([../quality-review.md](../quality-review.md#findings-while-working)), and the part
 that grew is made faster or moved to a later level; no level runs a suite twice, and no case builds
 the same program twice, and an object compiled from the same C, flags and compiler is taken from the
-object cache (D323). Every run of a level ends with the time of each phase and its ten slowest
-cases, so a phase or a case that grows is seen before the budget is exceeded.
+object cache. Every run of a level ends with the time of each phase and its ten slowest cases, so a
+phase or a case that grows is seen before the budget is exceeded.
 
 Conformance and end to end cases run in parallel, as many at once as the machine has processors.
 Each case builds in its own temporary and intermediate directories and the driver keeps no mutable

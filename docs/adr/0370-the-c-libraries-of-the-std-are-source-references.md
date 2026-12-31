@@ -8,10 +8,10 @@ Accepted
 
 ## Context
 
-The std carried the BearSSL sources in its own tree (D349), and the modules of M10 bring yyjson,
-zlib and Expat. A copy of a library in the repository has no lock but the repository, hides which
-release it is, and leaves unexercised the mechanism a CΔ package uses for the same need: a
-`SourceReference` with its URL and the hash of its content.
+The std carried the BearSSL sources in its own tree (D349), and the std's modules bring yyjson, zlib
+and Expat. A copy of a library in the repository has no lock but the repository, hides which release
+it is, and leaves unexercised the mechanism a CΔ package uses for the same need: a `SourceReference`
+with its URL and the hash of its content.
 
 ## Decision
 

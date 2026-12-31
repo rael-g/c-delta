@@ -81,8 +81,7 @@ These follow from the north and decide most design questions directly.
   delegates and lambdas, attributes, error unions and comptime.
 - A C peer: imports C headers, compiles C sources, emits C, exports C ABI functions and headers.
 - A compiler platform: the IR is meant to carry other source languages in (C, and later others) and
-  other languages out (C, and later idiomatic bindings in C#, Zig and others), which is why kabic
-  will become part of it.
+  other languages out (C, and later idiomatic bindings in C#, Zig and others).
 
 ## What CΔ is not
 
