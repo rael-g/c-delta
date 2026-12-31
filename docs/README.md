@@ -59,7 +59,6 @@ more specific one wins and the other is a bug to fix.
 30. [guide/README.md](guide/README.md): how to write clean CΔ, every example a sample that runs.
 31. [projections-parity.md](projections-parity.md): the bindings of native libraries, and the
     projections that answer them.
-32. [kabic-migration.md](kabic-migration.md): how kabic becomes a frontend and projections of CΔ.
-33. [roadmap.md](roadmap.md): milestones and their acceptance criteria.
-34. [quality-review.md](quality-review.md): how the design, the decisions and the implementation
-    are evaluated and refactored.
+32. [roadmap.md](roadmap.md): milestones and their acceptance criteria.
+33. [quality-review.md](quality-review.md): how the design, the decisions and the implementation are
+    evaluated and refactored.

@@ -6,13 +6,13 @@ Date: 2026-12-17
 
 Accepted
 
-Amended by [345. The C API, evaluation, fetch, archives and bootstrap of M10](0345-the-c-api-evaluation-fetch-archives-and-bootstrap-of-m10.md)
+Amended by [345. The C API, evaluation, fetch, archives and bootstrap of the native cdc](0345-the-c-api-evaluation-fetch-archives-and-bootstrap-of-the-native-cdc.md)
 
 ## Context
 
 Outputs and intermediate files go under each project, and caches under the user's cache directory,
 which suits a single project but scatters a large tree: a repository of many packages that wants one
-directory it can delete, as an engine does with `build/`, had to fight its tools to get it.
+directory it can delete had to fight its tools to get it.
 
 ## Decision
 

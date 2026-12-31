@@ -13,6 +13,8 @@ column says "as CΔ" is the CΔ form with the names and types of that language.
 
 ## Analyses
 
+Owners, factories and tables come from annotations, never from names or field types.
+
 `CDelta.Projection` answers, for one import set and its options, what each declaration is:
 
 | Analysis | Result |
@@ -39,6 +41,9 @@ are projected, as for the stubs. Annotations that contradict each other are `CD6
 read.
 
 ## Output
+
+Writers spell semantics in their language and hold no other logic. The output is formatted as it is
+written.
 
 The projection of an import is one file, `obj/cdelta/imports/<Namespace>.csz` (with
 `<Namespace>.exports.csz` beside it when the package exports with projected signatures, D375), written in the same

@@ -10,9 +10,8 @@ Amended by [342. Edges of the C# and Zig projections](0342-edges-of-the-c-and-zi
 
 ## Context
 
-kabic grouped its imports in a manifest of domains, and the plan kept one, with a `--lang cdelta`
-beside the others; but the project already says which imports are projected, and the CΔ projection
-exists only in the build (D268).
+A manifest of domains, with a `--lang cdelta` beside the others, would repeat what the project
+already says, which imports are projected, and the CΔ projection exists only in the build (D268).
 
 ## Decision
 

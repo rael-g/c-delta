@@ -23,4 +23,4 @@ of CΔ, such as the fix of each `CD` diagnostic.
 
 ## Consequences
 
-Writing it in CΔ later starts from a parity table of those services.
+Writing it in CΔ starts from a parity table of those services.

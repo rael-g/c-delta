@@ -6,8 +6,6 @@ Date: 2026-12-06
 
 Accepted
 
-Amended by [285. Coverage floor](0285-coverage-floor.md)
-
 ## Context
 
 Coverage is a report, since a threshold rewards tests that reach code over tests that check it.

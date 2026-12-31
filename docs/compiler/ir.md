@@ -722,8 +722,12 @@ An annotation is an IR attribute in the `ann.` namespace that states a fact abou
 which its source language does not express: a pointer written back, a pointer and a count forming
 one sequence, an owner, a borrowed or optional value, an error convention (D170). The vocabulary is
 defined on IR concepts, never on the syntax of a language, so annotations of any frontend reach
-every projection and plugin. The vocabulary below comes from the clean room of
-[../kabic-migration.md](../kabic-migration.md#the-clean-room) (D267).
+every projection and plugin. An annotation adds only what the source cannot say, states a fact about
+a declaration and never names a consumer; what the source already says is read from it, never
+restated. A fact enters the vocabulary only when it also means something in C#, checked by writing
+the C# form beside the CΔ one. The vocabulary below comes from the clean room, projections of real C
+APIs written by hand, and holds facts only: how a language shows a fact is policy of its projection,
+never IR (D170, D267).
 
 The text of a doc comment is not an annotation: every frontend carries it as the attribute
 `cdelta.Doc("text")`, which the export header writes as a C comment and the import stubs as a C#
@@ -838,31 +842,69 @@ The IR has two layers with different promises (D168):
 | declarations | types, globals, function signatures, impls, attributes, annotations, error names | what projections and plugins consume; from 1.0 it changes only by addition, and every external format of it carries a format version that `cdc` keeps reading |
 | bodies | locals, blocks, statements, terminators, the stages | internal; no promise until a frontend outside the compiler exists, which is then a decision |
 
-The external formats are the plugin protocol of [../kabic-migration.md](../kabic-migration.md#the-command)
-and the binary format of M10. The text format of this document gains a `format <n>`
-line in its header when it becomes one of them.
+The external formats are the plugin protocol of projections and the binary format of M10. A plugin,
+run by `cdc project --plugin`, reads on standard input one request with the declaration layer of the
+IR, the analyses of `CDelta.Projection` and its options, and writes on standard output the files and
+diagnostics, as JSON with a format version whose schema is published with the compiler (D167). The
+text format of this document gains a `format <n>` line in its header when it becomes one of them.
 
 ### Binary format
 
 A message starts with the four bytes `CDIR` and a format version, then holds the tables of the
 [in-memory representation](#in-memory-representation) in their order, each a count followed by its
-records. Integers are little-endian of the width of the field, a count or a length is 32 bits, and
-a string or a byte array is its length followed by its bytes. A message of the C API of
+records. Integers are little-endian of the width of the field, a count or a length is 32 bits, and a
+string or a byte array is its length followed by its bytes. A message of the C API of
 [frontend-csharp.md](frontend-csharp.md) adds its kind and arguments after the version, and the
-tables it carries are those its kind needs: a response to `Lower` carries what the request added
-to the module and the optional `Body` (D367). The version changes with any change of a record, and `cdc` reads only its own.
+tables it carries are those its kind needs: a response to `Lower` carries what the request added to
+the module and the optional `Body`. The version changes with any change of a record, and `cdc` reads
+only its own.
 
-The version is a `u32`. A module writes the fields of `Module` in declaration order, without the
+The version is a `u32`, starting at 1. A module writes the fields of `Module` in declaration order, without the
 dictionaries a reader rebuilds, and `ErrorNames` as name and `i32` code pairs in ordinal order of
 the name. A record writes its fields in declaration order: ids, `int` and enums in 4 bytes, `bool`
 in 1, `Int128` in 16, a range as start then count. An optional value is a byte, `0` absent or `1`
-present, then the value. A body writes its tables in declaration order, a block as its statement
-ids then its optional terminator (D366).
+present, then the value, so absent and an id of `None` stay distinct. A body writes its tables in
+declaration order (`Locals`, `Blocks`, `Statements`, `Places`, `Projections`, `Operands`, `Rvalues`,
+`Args`, `SwitchCases`), a block as its statement ids then its optional terminator, and a module's
+bodies are a count of optional bodies. The declaration order of the C# model and of its CΔ port is
+the same, and is the layout: a change of either changes the version.
+
+`cdelta-stages write-ir <text> <binary>` and `read-ir <binary>` convert between the two formats, so
+the CΔ writer is compared on the bytes the C# writer gives. The conformance suite writes
+`<dump>.cdir` beside each stage dump it keeps, and the unit tests of the IR round-trip the golden
+files.
+
+### Record of the body provider
+
+The C# pipeline records, beside the dumps of a build, the requests the core makes to its body
+provider and the answers, as [messages](frontend-csharp.md#messages-of-the-body-provider) of the
+binary format, and the CΔ instantiation answers its provider from that record. The record is
+`ir/provider.cdrec`, written only when every stage is dumped and with the comptime cache off, for the
+main pipeline run. It is a sequence of entries, each preceded by its `u32` length: the build facts
+(mode, target, `LinkLibC`, test, build options, package and dependency roots), the lowered module
+before the core ran as a binary message, then each request and its response in the order made,
+repeats included.
+
+With every stage dumped, each hook run is recorded with the same messages as
+`ir/hooks-generate.cdrec` and `ir/hooks-check.cdrec` of the package's intermediate directory, one of
+a dependency under its `packages/<name>/ir/`, written only when a hook of that kind is declared and
+with the cache off. The facts entry of such a record has an optional part with the hook kind, the
+`CDeltaInput` files (path and bytes) and the hash of the sources.
+
+A replay answers the core strictly in the recorded order and fails on any other request, so a stage
+that asks differently is caught. `cdelta-stages rewrite-record` reads and writes a record, and the
+comparison requires the C# bytes; the conformance suite replays each record and requires the same
+`Instantiated` text and diagnostics. `cdelta-stages hooks <record>` prints `hooks-<kind>.output`, for
+each hook its key, directory name, sources (name and bytes) and the diagnostics it reported, and
+`hooks-<kind>.diagnostics`, the compiler's own; both must equal the C# ones byte for byte. The replay
+of each record in the conformance suite fills a fresh cache directory kept beside the record, with
+the identity texts: the CΔ replay must write the same file names and bytes, and a second CΔ run over
+the C# directory gives the same output and adds no entry.
 
 ## In-memory representation
 
-The IR is a portable project (D118), so the model is tables of structs and integer ids, never a
-graph of objects. These rules are the representation; class names follow them.
+The IR is a portable project, so the model is tables of structs and integer ids, never a graph of
+objects. These rules are the representation; class names follow them.
 
 - **Ids.** Each table has an id type, `readonly record struct StructId(int Index)` and so on for
   `EnumId`, `UnionId`, `InterfaceId`, `OpaqueId`, `GlobalId`, `FunctionId`, `ImplId`, `TypeId`,
@@ -916,9 +958,9 @@ A failure is always a compiler bug (`CD9002`).
 - `IrPrinter`, `IrParser`.
 - `IrBinaryWriter`, `IrBinaryReader`: a module or a body in the [binary format](#binary-format); the
   reader returns null for bytes that are not a message of its version.
-- `ProviderRecordWriter`, `ProviderRecordReader`, `RecordingBodyProvider`, `ReplayBodyProvider`:
-  the messages of the body provider and the record of a build (D367); the replay answers the
-  requests in the recorded order and fails on any other.
+- `ProviderRecordWriter`, `ProviderRecordReader`, `RecordingBodyProvider`, `ReplayBodyProvider`: the
+  messages of the body provider and the record of a build; the replay answers the requests in the
+  recorded order and fails on any other.
 - `IrVerifier.Verify(module, stage)`.
 - `IBodyProvider`: implemented by frontends; `Body? Lower(FunctionId)` is how the core asks for the
   generic body of a function the first time an instantiation reaches it. The core substitutes type

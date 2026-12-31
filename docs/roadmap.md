@@ -6,9 +6,9 @@ decision that adds work names the milestone that does it here, in the same commi
 holds is not planned.
 
 Before work starts on a milestone, or on an arc of Extras or Later, its whole design is reviewed
-again, unhurried: the documents it builds on, the decisions behind it and what the milestones
-before it taught, so the work begins from a design that still holds (D289). The review ends in
-commits to the documents or new decisions, and only then does implementation begin.
+again, unhurried: the documents it builds on, the decisions behind it and what the milestones before
+it taught, so the work begins from a design that still holds. The review ends in commits to the
+documents or new decisions, and only then does implementation begin.
 
 ## M0: Foundation
 
@@ -185,10 +185,10 @@ In this order, each step tested by the ones before it:
    unions and `[CompileErrorAtCaller]`, the mode on constrained calls of operators, the incidental
    growth panics of D026, `Std.Testing` with `Assert` and `Testing.Allocator()`. The interpreter
    computes the Unicode tables in under 5 s and 256 MB with a Release `cdc` on the CI machine,
-   measured as what a build of a program that maps case adds, with no cached result, to the build
-   of an empty program: the rest of the process is the frontend's and changes with the native
-   `cdc`. Comptime results are cached per user, as
-   [compiler/architecture.md](compiler/architecture.md#caching) describes (D253).
+   measured as what a build of a program that maps case adds, with no cached result, to the build of
+   an empty program: the rest of the process is the frontend's and changes with the native `cdc`.
+   Comptime results are cached per user, as
+   [compiler/architecture.md](compiler/architecture.md#caching) describes.
 3. Cross compilation to every tier 1 target, the `auto` order of toolchains (D108) over the
    `clang` and `zig` providers, and `cdc test --target` with the `TestRunner` of each tier 1
    target.
@@ -209,16 +209,15 @@ In this order, each step tested by the ones before it:
 8. Compilation hooks ([language/comptime.md](language/comptime.md#compilation-hooks)) over the
    interpreter: `[CompilationHook]`, `Compilation`, the `Namespace`, `Partial`, `Location`,
    `Unknown` and `DeclaringType` of `TypeInfo`, `AttributeInfo.Is` and `CompileError` at a location
-   (D263), the two bindings, the hook view of the IR, `CDeltaInput`, the cache of a
-   hook's output, `CD4016` to `CD4019`, `cdc generate` and the `CDeltaGenerate` target; `cdc lsp`
-   and the VS Code extension of `editors/vscode/`; the SDK without the analyzer and the suppressor,
-   `CS8509` in `NoWarn` and decided by `CD2001`; the library and the C program
-   of the spike in the repository as `src/CDelta.Roslyn` and the end to end case `roslyn` (D251,
-   D256), with the functions of the spike: `cdr_open`, `cdr_change`, `cdr_diagnostics` of the whole
-   package, `cdr_ir`, `cdr_free` and `cdr_close`.
+   (D263), the two bindings, the hook view of the IR, `CDeltaInput`, the cache of a hook's output,
+   `CD4016` to `CD4019`, `cdc generate` and the `CDeltaGenerate` target; `cdc lsp` and the VS Code
+   extension of `editors/vscode/`; the SDK without the analyzer and the suppressor, `CS8509` in
+   `NoWarn` and decided by `CD2001`; the library and the C program of the spike in the repository as
+   `src/CDelta.Roslyn` and the end to end case `roslyn` with the functions of the spike: `cdr_open`,
+   `cdr_change`, `cdr_diagnostics` of the whole package, `cdr_ir`, `cdr_free` and `cdr_close`.
 9. The CI runners of the Windows and macOS hosts
-   ([compiler/driver-toolchain-sdk.md](compiler/driver-toolchain-sdk.md#hosts), D266), with the
-   joined streams of a test under `cmd.exe`.
+   ([compiler/driver-toolchain-sdk.md](compiler/driver-toolchain-sdk.md#hosts)), with the joined
+   streams of a test under `cmd.exe`.
 
 Accepted when: `sdk` and `cross` end to end cases pass; the std's tests pass in all modes on every
 tier 1 target, the aarch64 and Windows ones under their runners from a Linux host; the CI of the
@@ -235,21 +234,21 @@ project, and a failed assertion reports both values and the line of the call; a 
 prints its frames resolved to files and lines on every tier 1 target, and `cdc symbolize` resolves
 the same report saved from a build in ReleaseSafe.
 
-## M8: kabic
+## M8: CΔ projection
 
-The steps of [kabic-migration.md](kabic-migration.md) that give CΔ its own projection of C.
+CΔ's own projection of C.
 
-- The clean room of the annotation vocabulary (D170) and the review of kabic's pieces against it,
-  then the doc tags (D183) of the C frontend and the annotation manifest read into annotations.
+- The clean room of the annotation vocabulary (D170), then the doc tags (D183) of the C frontend and
+  the annotation manifest read into annotations.
 - `CDelta.Projection` and the CΔ projection mode of `CDelta.Projection.CSharp`, run in the build
   for an import with `Project` ([language/c-interop.md](language/c-interop.md#projection)), with
   the `CProjection` options, `cdc project --surface` and `--check` (D268).
 - A test of the C frontend comparing the layout of every imported record, its offsets, enum values
   and constants with what the C compiler computes.
 
-Accepted when: the vocabulary of the clean room and the review of kabic's pieces are recorded; the
-zlib, sqlite and vulkan end to end cases, with their imports projected into CΔ in the build, compile
-and pass their runtime checks, and `cdc project --check` passes against their surfaces.
+Accepted when: the vocabulary of the clean room is recorded; the zlib, sqlite and vulkan end to end
+cases, with their imports projected into CΔ in the build, compile and pass their runtime checks, and
+`cdc project --check` passes against their surfaces.
 
 ## M9: Hardening
 
@@ -272,7 +271,7 @@ and pass their runtime checks, and `cdc project --check` passes against their su
   each `ReferenceInfo` ([language/comptime.md](language/comptime.md)) (D328), and a struct built
   where `new` stores it (D329).
 - Unit tests of the std, and `cdc test` of every package of CΔ code in the CI level
-  ([compiler/engineering.md](compiler/engineering.md#tests-of-cδ-code)) (D278).
+  ([compiler/engineering.md](compiler/engineering.md#tests-of-cδ-code)).
 - C tables of function pointers projected as CΔ interfaces, consumed and implemented in CΔ
   ([compiler/projection.md](compiler/projection.md#tables)) (D284).
 - The debug allocator that checks what it promises, and `StackTrace.Capture`
@@ -283,8 +282,8 @@ and pass their runtime checks, and `cdc project --check` passes against their su
   panics, and `Testing.CheckAllocationFailures` ([std.md](std.md#debug-allocator)) (D294).
 - `eng/design.sh`, which lists what the documents design and the code does not build yet, and its
   first run over M0 to M9, each item it finds built or moved to a later milestone
-  ([compiler/engineering.md](compiler/engineering.md#design-against-the-code)) (D287).
-- The guide to clean CΔ ([guide/README.md](guide/README.md)) (D290): every example a sample under
+  ([compiler/engineering.md](compiler/engineering.md#design-against-the-code)).
+- The guide to clean CΔ ([guide/README.md](guide/README.md)): every example a sample under
   `samples/` that the CI builds and runs, `libc-projected` among them, a part of libc imported with
   `Project` and annotation manifests and used as idiomatic CΔ.
 - What the guide's examples need (D291): `EnumerateLines` and `Split` into a span of `string`,
@@ -295,23 +294,21 @@ and pass their runtime checks, and `cdc project --check` passes against their su
   ([language/types.md](language/types.md#arrays)) (D307).
 - Fewer `Try()`: running out of memory panics with `Try` twins for code that must survive, and
   console writes return nothing ([std.md](std.md)) (D308, D309).
-- What the engine's projection needs: `ann.default` only on trailing parameters (`CD6022`), a
-  `const` pointer to a plain struct as `in T`, structs of slots and data as structs with a method per slot, and
-  constant arrays of a header as spans ([compiler/projection.md](compiler/projection.md))
-  (D296, D297, D298, D299).
-- What the engine's projection needs next: structs of data projected, the slots that share a
-  context field as an interface, text parameters of callbacks, and pointers to a value of the
-  caller's type as a generic `ref` ([compiler/projection.md](compiler/projection.md))
-  (D300, D301, D302, D303).
-- Releases: the release workflow of
-  [compiler/engineering.md](compiler/engineering.md#releases) (D277).
+- In the projection: `ann.default` only on trailing parameters (`CD6022`), a `const` pointer to a
+  plain struct as `in T`, structs of slots and data as structs with a method per slot, and constant
+  arrays of a header as spans ([compiler/projection.md](compiler/projection.md)) (D296, D297, D298,
+  D299).
+- Next in the projection: structs of data projected, the slots that share a context field as an
+  interface, text parameters of callbacks, and pointers to a value of the caller's type as a generic
+  `ref` ([compiler/projection.md](compiler/projection.md)) (D300, D301, D302, D303).
+- Releases: the release workflow of [compiler/engineering.md](compiler/engineering.md#releases).
 - The language server (D311): `cdc lsp` serves completion, hover, signature help, definitions,
   references, rename, formatting and code actions filtered by the rules of CΔ, then CΔ sources take
   the extension `.csz`.
 - Running, testing and debugging in any editor (D312): code lenses of `cdc lsp` to run, test and
   debug, `cdc dap` over `lldb-dap` and `gdb -i dap`, the `cdelta-devkit` extension beside the
   language extension `cdelta`, both on Open VSX.
-- Build orchestration for an engine (D313), each designed in the build documents first:
+- Build orchestration, each designed in the build documents first:
   - `CDelta.Composition` ([composition.md](composition.md), D282).
   - `PkgConfigPath` and dependency providers that add an installed prefix or write a recipe,
     reading the toolchain from `cdc toolchain --json`; the providers `CDelta.Vcpkg` and
@@ -325,19 +322,19 @@ and pass their runtime checks, and `cdc project --check` passes against their su
   - Several projects in one build.
   - C projects (D186): the entry point at the C `main`, `CHeader`, the export header in the
     package's own C sources, and `cdc cmake` with `cdelta_add_library`.
-  - Done when a test project shaped as an engine (a vcpkg port, a CMake library, a prebuilt library
-    and a host tool, a plugin loaded at run time, assets) builds for Linux and Windows through `cdc`
-    with no toolchain file or triplet written by hand.
+  - Done when a test project (a vcpkg port, a CMake library, a prebuilt library and a host tool, a
+    plugin loaded at run time, assets) builds for Linux and Windows through `cdc` with no toolchain
+    file or triplet written by hand.
 - Bounded caches (D319): the caches of `obj/cdelta/` keep one build's worth, `zig`'s local cache is
   emptied after each build and its global cache lives in `<cache>/zig`, entries of the user's cache
   unread for 30 days are deleted, and `cdc cache [clean]`.
 - Parity with the .NET CLI (D325): every row of compiler/dotnet-parity.md not marked missing, and the
   test that reads it.
-- The check before a push costs what the change needs (D323): a push of documentation runs the checks
-  of the documentation, foreign targets run at the hosted level, the object cache comes before the
-  rest of the Performance arc, and each level prints the time of each phase.
-- A dependency is checked once for its content (D326): the compilation of a source package shared
-  within a process, and its verdict kept in the user's cache across processes.
+- The check before a push costs what the change needs: a push of documentation runs the checks of
+  the documentation, foreign targets run at the hosted level, the object cache comes before the rest
+  of the Performance arc, and each level prints the time of each phase.
+- A dependency is checked once for its content: the compilation of a source package shared within a
+  process, and its verdict kept in the user's cache across processes.
 - One directory for a tree (D320): `UseArtifactsOutput`, `ArtifactsPath` and `RestorePackagesPath`
   honoured, `CDeltaCacheDir` and `CDELTA_CACHE_DIR` for every cache, `zig`'s included.
 
@@ -353,14 +350,14 @@ form is called from CΔ, implemented by a CΔ struct and handed back to C, an op
 
 The portable projects of
 [compiler/architecture.md](compiler/architecture.md#host-and-portable-projects) become CΔ, one at a
-time, in this order: the IR model, printer, parser and verifier, with the part of `Diagnostics`
-they use; `Backend.C`; the core passes; the comptime interpreter, with the compilation hooks;
+time, in this order: the IR model, printer, parser and verifier, with the part of `Diagnostics` they
+use; `Backend.C`; the core passes; the comptime interpreter, with the compilation hooks;
 `Diagnostics`, whose registry a hook generates; `Toolchain`, `Driver` and `Cli`; `Frontend.C` over
 `clang-c/Index.h`; `Projection` and `Projection.CSharp`. Then `cdc` is native (D245). Until then a
 ported stage runs as a command of `cdelta-stages` over IR text, built from `src/native/` and
-compared with its C# version on the C it writes (D334 to D337). The binary IR format with the
-messages of the body provider, and the SHA-2 of `Std.Crypto`, come before the comptime interpreter,
-whose stage answers its provider from the exchange the C# pipeline recorded (D348).
+compared with its C# version on the C it writes. The binary IR format with the messages of the body
+provider, and the SHA-2 of `Std.Crypto`, come before the comptime interpreter, whose stage answers
+its provider from the exchange the C# pipeline recorded.
 
 - The std modules the ported `Toolchain`, `Driver` and `Cli` use, before them: `Std.Json`,
   `Std.Compress` with zip archives, the SHA-2 of `Std.Crypto`, `Std.Net` with TLS, `Std.Net.Http`
@@ -410,7 +407,7 @@ by its own use, and before 1.0 because until then the rules of edition `1` may s
 - The measures of the implementation taken on the whole tree, and the decision that fixes their
   thresholds.
 - Coverage at its targets: 90% of lines for the std and the corelib, 80% for the compiler
-  ([compiler/engineering.md](compiler/engineering.md#coverage)) (D285).
+  ([compiler/engineering.md](compiler/engineering.md#coverage)).
 - The review, layer by layer, each finding ended as a refactoring, a design change, an accepted
   decision or a removal.
 - The std against its references (D343): every component of the std that a mature C library also
@@ -480,9 +477,9 @@ runs a test.
 
 ### Performance
 
-Measured before it is optimized (D158), on every front a user or a contributor waits on or pays for
-(D318). Every measure is recorded in CI on the same machine class, kept as a history, and a
-regression beyond its budget fails the build.
+Measured before it is optimized (D158), on every front a user or a contributor waits on or pays for.
+Every measure is recorded in CI on the same machine class, kept as a history, and a regression
+beyond its budget fails the build.
 
 - Measurement: a benchmark corpus of real samples and of generated stress programs that grow along
   one axis each (modules, functions, generic instances, imported headers, comptime work, file
@@ -495,16 +492,15 @@ regression beyond its budget fails the build.
   state warm; the generated C split by module, with object files cached by the SHA-256 of their C;
   the parallelism of [compiler/architecture.md](compiler/architecture.md#parallelism), over the
   `Std.Threading` of the BCL parity arc; the `tcc` provider for `Debug` builds (D108); the comptime
-  interpreter's execution form for every statement kind, decoded once per build, with frames from
-  a stack of bytes and scalar locals in slots
-  ([compiler/core-passes.md](compiler/core-passes.md#2a-comptime-interpreter), D265).
+  interpreter's execution form for every statement kind, decoded once per build, with frames from a
+  stack of bytes and scalar locals in slots
+  ([compiler/core-passes.md](compiler/core-passes.md#2a-comptime-interpreter)).
 - The output: the size of executables and libraries in every mode, by section and by origin (the
   program, the std, generic instances, panic messages, formatting); the time and memory of the
   programs of the corpus against the same programs written in C, and the std's collections,
   allocators, text and formatting under their own benchmarks and against the C library that serves
   as their reference in M11 (D343), on every target, each with a budget as a multiple of its
-  reference, as D333 sets one for the allocator; a component over its budget ends fixed or
-  replaced by a std type over that library.
+  reference; a component over its budget ends fixed or replaced by a std type over that library.
 - The editor: the latency of diagnostics, completion and hover after an edit, and the memory of
   `cdc lsp` and `cdelta-editor` on the largest stress program.
 - The repository: the time of `eng/check.sh`, of `eng/ci.sh` and of the hosted CI, and of each test
@@ -568,8 +564,7 @@ it.
 
 ### Projections
 
-The remaining steps of [kabic-migration.md](kabic-migration.md) up to KernelEngine. It runs
-beside M10 instead of after it (D338).
+The C# and Zig projections. It runs beside M10.
 
 - The C# projection mode of `CDelta.Projection.CSharp` and `CDelta.Projection.Zig`.
 - The plugin protocol of projections (D167) and the version of the declaration layer of the IR
@@ -582,13 +577,12 @@ Accepted when: the probe, zlib, sqlite and vulkan end to end suites pass through
 ([compiler/testing.md](compiler/testing.md#projection-suites)); a plugin outside the compiler
 projects them from the protocol.
 
-### KernelEngine
+### Reload in a host
 
-- KernelEngine switches to `cdc project`, and kabic is archived.
-- KernelEngine parts in CΔ, reloaded through the arc Hot reload.
+- Parts of a host written in CΔ, reloaded through the arc Hot reload.
 
-Accepted when: KernelEngine builds with `cdc project`; an official KernelEngine part written in
-CΔ runs in the engine and is reloaded while the engine runs after a change to its source.
+Accepted when: a part written in CΔ runs in a host and is reloaded while the host runs after a
+change to its source.
 
 ### Hot reload
 
@@ -609,11 +603,10 @@ values across a patch of a changed function, on every tier 1 target.
 ## 1.0
 
 1.0 is not a milestone of features. It is declared by the owner after M11 is accepted and after a
-period of months in which CΔ is used in real projects, KernelEngine among them, until no change to
-the subset, to CΔ's rules or to the std is pending that would need a new edition. Until then CΔ is
-experimental and edition `1` is still open: its rules may change between releases. From 1.0 on,
-edition `1` is closed and every rule of
-[language/modules-build.md](language/modules-build.md#editions) applies.
+period of months in which CΔ is used in real projects, until no change to the subset, to CΔ's rules
+or to the std is pending that would need a new edition. Until then CΔ is experimental and edition
+`1` is still open: its rules may change between releases. From 1.0 on, edition `1` is closed and
+every rule of [language/modules-build.md](language/modules-build.md#editions) applies.
 
 ## Later
 
@@ -634,8 +627,8 @@ Not scheduled; each starts when a real program needs it, with its gaps reviewed 
 - **Interface importers** (D172): readers of the interface descriptions other languages already
   produce (rustdoc JSON, Nim's exported headers) into IR declarations and annotations, so their
   libraries are consumed idiomatically by CΔ, C# and every projection plugin.
-- **The DOM** (D160): `[WasmImport(module, name)]` for JavaScript functions on `wasm32`, and a
-  TypeScript projection that writes the JavaScript glue from the IR's imports and exports.
+- **The DOM**: `[WasmImport(module, name)]` for JavaScript functions on `wasm32`, and a TypeScript
+  projection that writes the JavaScript glue from the IR's imports and exports.
 
 - **Iterators** (D151): `yield return` in a method returning `IEnumerable<T>` or `IEnumerator<T>`
   becomes a struct state machine generated by the frontend: locals live across a `yield` become
@@ -685,13 +678,13 @@ Not scheduled; each starts when a real program needs it, with its gaps reviewed 
   reaches every database that ships an ODBC driver, and SQLite and libpq natively, for speed and
   because libpq's non-blocking socket joins `IIo` where ODBC's asynchrony does not. The
   abstractions and the micro ORM are the thin layer on top.
-- **A migrator** in `CDelta.Data`: SQL scripts applied in order, each in its own transaction,
-  and recorded with its checksum in a table, refusing to continue when an applied script was
-  edited. The scripts of a `migrations/` directory are embedded in the program, listed by the
-  asset hook of the std and read with `Embed`, so their order and checksums are computed and
-  checked when compiling and a malformed or duplicated name is a compile error. A script holds many
-  statements, run by the provider as one batch where the engine allows it (SQLite and libpq do),
-  so semicolons in triggers and literals need no splitting. Files use the `-- migrate:up` and
-  `-- migrate:down` sections that external migration tools also read, and a failure is a `Result`
-  naming the script and the statement. The migrations table is created through the provider, so
-  its dialect stays with the driver.
+- **A migrator** in `CDelta.Data`: SQL scripts applied in order, each in its own transaction, and
+  recorded with its checksum in a table, refusing to continue when an applied script was edited. The
+  scripts of a `migrations/` directory are embedded in the program, listed by the asset hook of the
+  std and read with `Embed`, so their order and checksums are computed and checked when compiling
+  and a malformed or duplicated name is a compile error. A script holds many statements, run by the
+  provider as one batch where the database allows it (SQLite and libpq do), so semicolons in
+  triggers and literals need no splitting. Files use the `-- migrate:up` and `-- migrate:down`
+  sections that external migration tools also read, and a failure is a `Result` naming the script
+  and the statement. The migrations table is created through the provider, so its dialect stays with
+  the driver.

@@ -8,8 +8,8 @@ Accepted
 
 ## Context
 
-The migration plan had `cdc project` load extensions such as kabic's factories, which a native `cdc`
-could only do by loading foreign native code into the compiler, against the reason for D245.
+A native `cdc` could load an extension of `cdc project` only by loading foreign native code into the
+compiler, against the reason for D245.
 
 ## Decision
 

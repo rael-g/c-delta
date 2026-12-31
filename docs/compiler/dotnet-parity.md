@@ -38,7 +38,7 @@ for something CΔ does not have is refused with the reason.
 | `dotnet sln` | `cdc sln` | wraps | |
 | `dotnet nuget push`, `delete`, `locals`, `sources` | `cdc nuget <same>` | wraps | |
 | `dotnet tool` | `cdc tool` | wraps | |
-| `dotnet watch` | `cdc watch` | missing | rebuild and rerun on change; with the Performance arc (D318) |
+| `dotnet watch` | `cdc watch` | missing | rebuild and rerun on change; with the Performance arc |
 | `dotnet msbuild` | `cdc msbuild` | wraps | |
 | `dotnet --version`, `--info` | `cdc version`, `cdc --info` | own + wraps | `--info` adds the output of `dotnet --info` |
 | `dotnet sdk check` | `cdc sdk check` | wraps | |

@@ -1428,10 +1428,10 @@ with handles for graphs and cycles; a shared owner that is truly needed is refer
 hand. A conservative collector may exist as a package outside the std, as an `IAllocator` over a
 C library.
 
-Flat data (D175): `Std.Mem.Rel<T>`, a 32-bit byte offset into a buffer resolved with a bounds
-check, so a structure of nodes and their links is one copyable, position independent block that
-is written or read with one copy; and a reader that checks such a block from untrusted bytes
-through `TypeInfo` before handing it out.
+Flat data: `Std.Mem.Rel<T>`, a 32-bit byte offset into a buffer resolved with a bounds check, so a
+structure of nodes and their links is one copyable, position independent block that is written or
+read with one copy; and a reader that checks such a block from untrusted bytes through `TypeInfo`
+before handing it out.
 
 Checked views as `ref struct` types (a scoped span over stack or arena memory), and the memory lints
 of [language/memory.md](language/memory.md#lifetimes), rules of the compiler a project turns on.

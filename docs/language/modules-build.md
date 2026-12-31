@@ -31,12 +31,12 @@ format for CΔ code, so generics, comptime and inlining cross package boundaries
 restriction. Each package is still bound by Roslyn as its own compilation, so `internal` holds
 between packages.
 
-There is no CΔ ABI: the only binary contract is the C ABI of `[Export]` (D162). A library shipped
-as a compiled static or shared library is consumed through its generated header, by CΔ with
-`[Import]` like any C library, and its idiomatic surface (spans, `Result`) is recovered by the CΔ
-projection ([../kabic-migration.md](../kabic-migration.md#what-cδ-gains)). Rebuilding
-unchanged dependencies costs little because their generated C, and therefore their cached
-objects, do not change ([../compiler/driver-toolchain-sdk.md](../compiler/driver-toolchain-sdk.md)).
+There is no CΔ ABI: the only binary contract is the C ABI of `[Export]` (D162). A library shipped as
+a compiled static or shared library is consumed through its generated header, by CΔ with `[Import]`
+like any C library, and its idiomatic surface (spans, `Result`) is recovered by the CΔ projection
+([c-interop.md](c-interop.md#projection)). Rebuilding unchanged dependencies costs little because
+their generated C, and therefore their cached objects, do not change
+([../compiler/driver-toolchain-sdk.md](../compiler/driver-toolchain-sdk.md)).
 
 Dependencies are ordinary MSBuild references, references to sources, or libraries compiled elsewhere:
 
@@ -233,13 +233,13 @@ is copied under its file name when it has no `Link`, and an item whose file does
 
 ### Prefixes
 
-`CDeltaPrefix` names a directory that several outputs share, as an engine and its plugins do. An
-output built with it is laid out as an installed prefix rather than in `bin/<Configuration>/`: an
+`CDeltaPrefix` names a directory that several outputs share, as a host and its plugins do. An output
+built with it is laid out as an installed prefix rather than in `bin/<Configuration>/`: an
 executable in `bin/`, a shared library in `lib/` (`bin/` on Windows), headers in `include/` and
 content in `share/<PackageName>/`, and the shared libraries of `Dynamic` dependencies are copied
 into `lib/` once. An executable of the prefix finds them through `$ORIGIN/../lib` on Linux,
 `@loader_path/../lib` on macOS and its own directory on Windows, and a shared library through its
-own directory, so a plugin loaded at run time finds the libraries the engine already holds. Two
+own directory, so a plugin loaded at run time finds the libraries the host already holds. Two
 outputs that put different files at one path of the prefix are `CD0001`, and the same file twice is
 written once.
 

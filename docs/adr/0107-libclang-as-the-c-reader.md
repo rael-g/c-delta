@@ -12,7 +12,7 @@ Not recorded.
 
 ## Decision
 
-libclang reads C, through ClangSharp until the port of D119. ClangSharp is only the binding of
+libclang reads C, through ClangSharp in the C# `Frontend.C`. ClangSharp is only the binding of
 `Frontend.C`: the raw layer of the C# projection is written from the IR, as the import stubs are,
 since a second reader of the header could disagree with the IR and would not see its annotations.
 What .NET adds is `LibraryImport` with the library name, accessors for bit-fields, and a C shim

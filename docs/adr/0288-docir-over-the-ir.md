@@ -18,8 +18,7 @@ docir reads the IR of CΔ. docir, the documentation compiler of the reference, g
 writers rewritten as a package of CΔ code and a reader of the IR, behind `cdc doc read`, `link`,
 `write` and `query`. For it the IR records the dialect of each comment and the source signature of
 each declaration, and the C the backend writes carries the doc comments of what it defines. The
-command line of docir keeps its own readers for projects that are not CΔ. It is built in the arc
-Tooling, after M10.
+command line of docir keeps its own readers for projects that are not CΔ.
 
 ## Consequences
 

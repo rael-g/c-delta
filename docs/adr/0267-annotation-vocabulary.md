@@ -28,9 +28,8 @@ Amended by [361. A failed callback zeroes its outputs](0361-a-failed-callback-ze
 
 ## Context
 
-Projections of zlib, sqlite, Vulkan and KernelEngine written by hand in CΔ, without kabic's output,
-differed from the raw import in 83 places; each was asked which fact the header did not say and how
-C# would show it.
+Projections of real C APIs written by hand in CΔ differed from the raw import in 83 places; each was
+asked which fact the header did not say and how C# would show it.
 
 ## Decision
 
@@ -41,10 +40,10 @@ live, pinned structs, status conventions, closures of a callback and its context
 to stop, and tables of function pointers over a `self`. A fact a header already states, through
 `const` or an attribute, is read from it; facts written only in a specification, such as packed
 versions or threading rules, are left out. Doc tags take the `@param[out]` and `@param[in,out]` many
-headers already write, and `@ann` for the rest, which closes D183. Read against kabic's tags
-afterwards, the vocabulary gained the facts kabic had found and the clean room had missed or left
-out: an integer holding an enum member, a boolean or an identifier, a default value, a callback
-called once after its function returns, and a pointer the callee keeps until a release with a key.
+headers already write, and `@ann` for the rest, which closes D183. The vocabulary also holds facts
+the clean room missed or left out: an integer holding an enum member, a boolean or an identifier, a
+default value, a callback called once after its function returns, and a pointer the callee keeps
+until a release with a key.
 
 ## Consequences
 

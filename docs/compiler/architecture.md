@@ -72,7 +72,7 @@ These are invariants, checked by project references (a forbidden reference does 
 | Project | Target framework | Role |
 |---|---|---|
 | `src/CDelta.Diagnostics` | `netstandard2.0` | diagnostic codes, severities, source spans, the registry |
-| `src/CDelta.Diagnostics.Generator` | `netstandard2.0` | source generator of the codes and the registry from [diagnostics.md](diagnostics.md#registry) for the C# `Diagnostics` the host frontends use; the native `Diagnostics` generates its own with a compilation hook reading `diagnostics.md` as its `CDeltaInput` (D344, D369) |
+| `src/CDelta.Diagnostics.Generator` | `netstandard2.0` | source generator of the codes and the registry from [diagnostics.md](diagnostics.md#registry) for the C# `Diagnostics` the host frontends use; the native `Diagnostics` generates its own with a compilation hook reading `diagnostics.md` as its `CDeltaInput` (D344) |
 | `src/CDelta.Ir` | `net10.0` | Delta IR model, builder, verifier, printer, parser |
 | `src/CDelta.Core` | `net10.0` | passes over IR, comptime interpreter, target descriptions |
 | `src/CDelta.Frontend.CSharp.Rules` | `netstandard2.0` | subset checker, a Roslyn analyzer run by the frontend |
@@ -81,7 +81,7 @@ These are invariants, checked by project references (a forbidden reference does 
 | `src/CDelta.Backend.C` | `net10.0` | IR to C11 and the export header |
 | `src/CDelta.Projection.CSharp` | `net10.0` | IR declarations to C# source: import stubs now; the CΔ projection, then the C# projection (D170) |
 | `src/CDelta.Projection` (M8) | `net10.0` | shared analyses of IR declarations for projections ([projection.md](projection.md)) |
-| `src/CDelta.Projection.Zig` (D338) | `net10.0` | IR declarations to idiomatic Zig bindings |
+| `src/CDelta.Projection.Zig` | `net10.0` | IR declarations to idiomatic Zig bindings |
 | `src/CDelta.Toolchain` | `net10.0` | C toolchain discovery and invocation, target triples |
 | `src/CDelta.Roslyn` | `net10.0`, NativeAOT | the library `cdelta-roslyn`: `Frontend.CSharp` and `Frontend.CSharp.Rules` behind the C API of [frontend-csharp.md](frontend-csharp.md) |
 | `src/CDelta.Precompiled` | `net10.0`, host runtime | the Roslyn assemblies compiled ahead of time, which a `cdc` built outside `Release` loads ([engineering.md](engineering.md#packages)) |
@@ -101,15 +101,15 @@ warnings.
 
 ## Host and portable projects
 
-The projects split into two groups ([decision records](../adr/README.md), D116 to D118, D245).
+The projects split into two groups ([decision records](../adr/README.md), D245).
 
 | Group | Projects | Language |
 |---|---|---|
 | Host | `Frontend.CSharp`, `Frontend.CSharp.Rules`, and the C# `Diagnostics` they use | C#, permanently; from M10 published with NativeAOT as the library `cdelta-roslyn` ([frontend-csharp.md](frontend-csharp.md)) |
 | Portable | `Diagnostics`, `Ir`, `Core`, `Frontend.C`, `Backend.C`, `Projection`, `Projection.CSharp`, `Projection.Zig`, `Toolchain`, `Driver`, `Cli` | C# until M7, then CΔ ([../roadmap.md](../roadmap.md#m10-self-hosting)) |
 
-The C# `Diagnostics` and its generator stay with the host frontends; the native `Diagnostics` is
-the portable one (D369).
+The C# `Diagnostics` and its generator stay with the host frontends; the native `Diagnostics` is the
+portable one.
 
 Code in a portable project follows these rules, which a test of the solution checks where it can:
 
@@ -134,7 +134,7 @@ c-delta/
   Directory.Packages.props     central package versions
   global.json                  pinned .NET SDK
   src/                         compiler projects
-  src/native/                  CΔ versions of the portable projects during M10 (D335)
+  src/native/                  CΔ versions of the portable projects during M10
   sdk/CDelta.Sdk/              MSBuild SDK
   lib/corelib/                 corelib declarations
   lib/std/                     standard library
@@ -219,7 +219,7 @@ nothing of the project, so every project and every clean build share them. An ob
 the text it was compiled from, never by a path, so two projects, or two cases of a test run that
 share a cache directory, compile a translation unit of the same text once. Within one process the
 compilation of a source package is shared by its content too, a few at a time, so the cases of a
-test run bind the std once (D326).
+test run bind the std once.
 
 Every cache is bounded (D319). After a successful build, the caches of `obj/cdelta/` delete the
 entries that build did not use for its configuration and target, so they hold one build's worth.
@@ -230,6 +230,10 @@ object cache of `cdc` already keeps what is worth keeping, and `ZIG_GLOBAL_CACHE
 A build that misses a comptime result takes an exclusive lock on `<key>.lock` beside it, which the
 system releases if the build dies, and reads the entry again once it holds the lock, so builds that
 need the same result at once compute it once.
+
+An entry of the comptime and hook output caches is written with the encoding of the
+[binary IR format](ir.md#binary-format). The core receives the identity of the compiler from its
+host.
 
 Every entry is written to a temporary file in its directory and renamed into place, so concurrent
 builds never read half an entry, and holds the SHA-256 of its contents, so a damaged entry is a

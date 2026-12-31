@@ -55,7 +55,7 @@ code toward a design about to change is wasted work:
 - **One place.** A fact is stated in one document and linked from the others. Two documents that
   state one fact differently are a finding, whichever is right.
 - **No orphan.** Every feature serves a principle or a real program: the samples, the compiler of
-  M10, KernelEngine. One that serves none is removed or moved to the later list of the roadmap.
+  M10. One that serves none is removed or moved to the later list of the roadmap.
 - **One way.** Two forms for one thing need a reason that names what each is for.
 - **Least surprise.** Code that compiles as C# and means something else in CΔ is a finding.
 - **Edges.** Every rule says what happens when its input is empty, at its maximum, invalid, or on a
@@ -113,8 +113,8 @@ is restructured as code is, so that it reads as if it had been written at once.
 - Documents are restructured freely: sections merge, split, move and are renamed, a fact stated in
   two places keeps one and the other links to it, and every link is updated in the same commit.
 - A decision record is published when it reaches the remote, and from then on only its Status
-  section changes (ADR 340). A new record supersedes the ones it replaces or amends the ones it
-  extends, and the old ones say so in their Status, so every record leads to the current rule.
+  section changes. A new record supersedes the ones it replaces or amends the ones it extends, and
+  the old ones say so in their Status, so every record leads to the current rule.
 - A diagnostic code is never reused. Codes that merge, split or change meaning get new codes, and
   the old ones stay in the registry marked retired; a message that changes keeps its code only when
   the condition it reports is the same.

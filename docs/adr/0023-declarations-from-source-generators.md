@@ -22,4 +22,4 @@ declarations and comptime computes what can be computed from `TypeInfo`.
 
 The repository and the SDK use them where a name must exist: `CDelta.Diagnostics` from the registry
 of `diagnostics.md`, so the normative table is the only place a code is added; typed fields for
-build options, so their names are checked by C#; and later, a member per asset file.
+build options, so their names are checked by C#.

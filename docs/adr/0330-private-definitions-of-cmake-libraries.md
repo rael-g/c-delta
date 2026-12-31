@@ -10,8 +10,8 @@ Amended by [331. Tool pins of providers](0331-tool-pins-of-providers.md)
 
 ## Context
 
-The `CMakeLibrary` provider (D313) turns the targets CMake reports into a recipe, and CMake tells
-apart what a target uses for itself from what it gives to those that link it.
+The `CMakeLibrary` provider turns the targets CMake reports into a recipe, and CMake tells apart
+what a target uses for itself from what it gives to those that link it.
 
 ## Decision
 

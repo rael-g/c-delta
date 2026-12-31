@@ -14,7 +14,7 @@ MSBuild; the test makes the table of items a contract MSBuild has accepted.
 ## Decision
 
 The file of a `CConfigHeader` is its `Header`, and a test evaluates every documented item in
-MSBuild. Built in M7.
+MSBuild.
 
 ## Consequences
 
