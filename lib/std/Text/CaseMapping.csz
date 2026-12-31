@@ -2,7 +2,7 @@ using System.Text;
 
 namespace Std;
 
-internal static unsafe class CaseMapping
+internal static class CaseMapping
 {
     private const int LongestEncoding = 4;
 
@@ -23,7 +23,7 @@ internal static unsafe class CaseMapping
     [AllocationPanic]
     public static string Map(IAllocator allocator, string value, CaseTable table)
     {
-        byte* encoded = stackalloc byte[LongestEncoding];
+        Span<byte> encoded = new byte[LongestEncoding];
         int length = 0;
         foreach (Rune rune in value.EnumerateRunes())
         {
@@ -36,7 +36,7 @@ internal static unsafe class CaseMapping
         foreach (Rune rune in value.EnumerateRunes())
         {
             int count = Utf8.Encode(table.Map(rune.Value), encoded);
-            Mem.Copy(new ReadOnlySpan<byte>(encoded, count), text.Slice(at, count));
+            Mem.Copy(encoded.Slice(0, count), text.Slice(at, count));
             at += count;
         }
 

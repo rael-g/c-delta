@@ -189,7 +189,7 @@ namespace Tables
         public static void Label(IMeter cdSelf, CString text)
         {
             Imports.C.meter_table* cdTable = RawTable(cdSelf);
-            cdTable->label((Imports.C.meter_table*)cdTable, text.Pointer);
+            cdTable->label((Imports.C.meter_table*)cdTable, (byte*)Unsafe.BitCast<CString, nint>(text));
         }
 
         public static void Tick(IMeter cdSelf, int amount)
@@ -245,7 +245,7 @@ namespace Tables
         internal static void label(Imports.C.meter_table* self, byte* text)
         {
             ref T cdThis = ref Unsafe.AsRef<T>(self);
-            cdThis.Label(new CString { Pointer = text });
+            cdThis.Label(Unsafe.BitCast<nint, CString>((nint)text));
         }
 
         internal static void tick(Imports.C.meter_table* self, int amount)

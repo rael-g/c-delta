@@ -557,7 +557,7 @@ internal partial class ProjectionEmitter
                     objectParameter = name;
                     break;
                 case ParamRole.Text:
-                    arguments.Add(item.Optional ? name + " == null ? null : (CString?)new CString { Pointer = " + name + " }" : "new CString { Pointer = " + name + " }");
+                    arguments.Add(item.Optional ? name + " == null ? null : (CString?)" + CStringValue(name) : CStringValue(name));
                     break;
                 case ParamRole.Out:
                     string local = ResultLocal + item.Index.ToString(CultureInfo.InvariantCulture);

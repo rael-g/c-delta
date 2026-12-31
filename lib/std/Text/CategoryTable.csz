@@ -2,15 +2,14 @@ using System.Text;
 
 namespace Std;
 
-internal unsafe struct CategoryTable
+internal struct CategoryTable
 {
-    public CategoryRange* Items;
-    public int Length;
+    public ReadOnlySpan<CategoryRange> Items;
 
     public readonly CharacterClass Find(int scalar)
     {
         int low = 0;
-        int high = Length - 1;
+        int high = Items.Length - 1;
         while (low <= high)
         {
             int middle = (low + high) >> 1;

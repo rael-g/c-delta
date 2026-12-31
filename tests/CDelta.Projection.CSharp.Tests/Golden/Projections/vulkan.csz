@@ -29,7 +29,7 @@ namespace Vulkan
         {
             uint pPropertyCountRaw = checked((uint)pProperties.Length);
 
-            Imports.C.VkResult raw = Imports.C.vkEnumerateInstanceExtensionProperties(pLayerName.HasValue ? pLayerName.Value.Pointer : null, &pPropertyCountRaw, (Imports.C.VkExtensionProperties*)Unsafe.AsPointer(in pProperties.GetPinnableReference()));
+            Imports.C.VkResult raw = Imports.C.vkEnumerateInstanceExtensionProperties(pLayerName.HasValue ? (byte*)Unsafe.BitCast<CString, nint>(pLayerName.Value) : null, &pPropertyCountRaw, (Imports.C.VkExtensionProperties*)Unsafe.AsPointer(in pProperties.GetPinnableReference()));
             long status = (long)raw;
             if (status == 0L || status == 5L)
             {
@@ -43,7 +43,7 @@ namespace Vulkan
         {
             uint pPropertyCountRaw = 0;
 
-            Imports.C.VkResult raw = Imports.C.vkEnumerateInstanceExtensionProperties(pLayerName.HasValue ? pLayerName.Value.Pointer : null, &pPropertyCountRaw, null);
+            Imports.C.VkResult raw = Imports.C.vkEnumerateInstanceExtensionProperties(pLayerName.HasValue ? (byte*)Unsafe.BitCast<CString, nint>(pLayerName.Value) : null, &pPropertyCountRaw, null);
             long status = (long)raw;
             if (status == 0L)
             {

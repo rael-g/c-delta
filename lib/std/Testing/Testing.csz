@@ -25,31 +25,31 @@ public static unsafe class Testing
     public static Result CheckAllocationFailures(Func<IAllocator, Result> test)
     {
         int calls = 0;
-        Run(test, Counting, &calls).Try();
+        Run(test, Counting, ref calls).Try();
         for (int index = 0; index < calls; index++)
         {
-            Run(test, index, &calls).Try();
+            Run(test, index, ref calls).Try();
         }
 
         return default;
     }
 
     [StackTraceHidden]
-    private static Result Run(Func<IAllocator, Result> test, int index, int* calls)
+    private static Result Run(Func<IAllocator, Result> test, int index, ref int calls)
     {
         DebugAllocator debug = DebugAllocator.Pages();
         var failing = new FailingAllocator(Interface<IAllocator>.Of(ref debug), index == Counting ? int.MaxValue : index);
         Result result = test(Interface<IAllocator>.Of(ref failing));
-        Result verdict = Judge(result, ref debug, ref failing, index, calls);
+        Result verdict = Judge(result, ref debug, ref failing, index, ref calls);
         debug.Dispose();
         return verdict;
     }
 
-    private static Result Judge(Result result, ref DebugAllocator debug, ref FailingAllocator failing, int index, int* calls)
+    private static Result Judge(Result result, ref DebugAllocator debug, ref FailingAllocator failing, int index, ref int calls)
     {
         if (index == Counting)
         {
-            *calls = failing.Allocations;
+            calls = failing.Allocations;
             if (result.IsError)
             {
                 return result;

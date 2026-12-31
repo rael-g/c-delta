@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using Std;
 
 interface IAllocator
@@ -7,46 +9,41 @@ interface IAllocator
 
 enum AllocError { OutOfMemory }
 
-unsafe struct ArenaAllocator : IAllocator
+struct ArenaAllocator : IAllocator
 {
-    public byte* Base;
-    public nuint Capacity;
+    public Span<byte> Base;
     public nuint Used;
 
     public Result<Span<byte>> Alloc(nuint size, nuint alignment)
     {
         nuint start = (Used + alignment - 1) / alignment * alignment;
-        if (start + size > Capacity)
+        if (start + size > (nuint)Base.Length)
         {
             return Fail(AllocError.OutOfMemory);
         }
 
         Used = start + size;
-        return new Span<byte>(Base + start, (int)size);
+        return Base.Slice((int)start, (int)size);
     }
 }
 
-unsafe struct List<T> where T : unmanaged
+struct List<T> where T : unmanaged
 {
     private const int FirstCapacity = 4;
     private const nuint Alignment = 8;
 
     public IAllocator Allocator;
-    public T* Items;
+    public Span<T> Items;
     public int Count;
-    public int Capacity;
+    public int Capacity => Items.Length;
 
     public Result Append(T value)
     {
         if (Count == Capacity)
         {
             int capacity = Capacity == 0 ? FirstCapacity : Capacity * 2;
-            Span<byte> memory = Allocator.Alloc((nuint)(capacity * sizeof(T)), Alignment).Try();
-            T* grown;
-            fixed (byte* raw = memory)
-            {
-                grown = (T*)raw;
-            }
+            Span<byte> memory = Allocator.Alloc((nuint)(capacity * Unsafe.SizeOf<T>()), Alignment).Try();
+            Span<T> grown = MemoryMarshal.CreateSpan(ref Unsafe.As<byte, T>(ref memory[0]), capacity);
 
             for (int i = 0; i < Count; i++)
             {
@@ -54,7 +51,6 @@ unsafe struct List<T> where T : unmanaged
             }
 
             Items = grown;
-            Capacity = capacity;
         }
 
         Items[Count] = value;
@@ -63,16 +59,16 @@ unsafe struct List<T> where T : unmanaged
     }
 }
 
-static unsafe class Program
+static class Program
 {
     private const int ArenaSize = 512;
     private const int ArenaWords = ArenaSize / sizeof(ulong);
 
     static Result<int> Main()
     {
-        ulong* words = stackalloc ulong[ArenaWords];
-        byte* storage = (byte*)words;
-        var arena = new ArenaAllocator { Base = storage, Capacity = ArenaSize };
+        Span<ulong> words = new ulong[ArenaWords];
+        Span<byte> storage = MemoryMarshal.CreateSpan(ref Unsafe.As<ulong, byte>(ref words[0]), ArenaSize);
+        var arena = new ArenaAllocator { Base = storage };
         IAllocator allocator = Interface<IAllocator>.Of(ref arena);
 
         List<int> numbers = default;

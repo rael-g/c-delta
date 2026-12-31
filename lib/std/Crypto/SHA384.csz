@@ -34,8 +34,7 @@ static unsafe class SHA384Tests
     [Test]
     static Result HashesTheExampleMessages()
     {
-        byte* digest = stackalloc byte[SHA384.HashSizeInBytes];
-        var output = new Span<byte>(digest, SHA384.HashSizeInBytes);
+        Span<byte> output = new byte[SHA384.HashSizeInBytes];
         SHA384.HashData(""u8, output);
         DigestText.Matches(
             output,
@@ -51,8 +50,7 @@ static unsafe class SHA384Tests
             output,
             "3391fdddfc8dc7393707a65b1b4709397cf8b1d162af05abfe8f450de5f36bc6"u8,
             "b0455a8520bc4e6f5fe95b1fe3c8452b"u8).Try();
-        byte* storage = stackalloc byte[LongLength];
-        var message896 = new Span<byte>(storage, LongLength);
+        Span<byte> message896 = new byte[LongLength];
         Mem.Copy("abcdefghbcdefghicdefghijdefghijkefghijklfghijklmghijklmnhijklmno"u8, message896);
         Mem.Copy(
             "ijklmnopjklmnopqklmnopqrlmnopqrsmnopqrstnopqrstu"u8,
@@ -72,8 +70,7 @@ static unsafe class SHA384Tests
         Span<byte> message = Mem.AllocSpan<byte>(allocator, MillionLength);
         Defer(() => Mem.FreeSpan<byte>(allocator, message));
         Mem.Set(message, (byte)'a');
-        byte* digest = stackalloc byte[SHA384.HashSizeInBytes];
-        var output = new Span<byte>(digest, SHA384.HashSizeInBytes);
+        Span<byte> output = new byte[SHA384.HashSizeInBytes];
         SHA384.HashData(message, output);
         return DigestText.Matches(
             output,
@@ -84,8 +81,7 @@ static unsafe class SHA384Tests
     [Test]
     static Result WritesOnlyTheDigestAndReturnsItsSize()
     {
-        byte* storage = stackalloc byte[GuardedSize];
-        var output = new Span<byte>(storage, GuardedSize);
+        Span<byte> output = new byte[GuardedSize];
         output[SHA384.HashSizeInBytes] = Guard;
         Assert.Equal(SHA384.HashSizeInBytes, SHA384.HashData("abc"u8, output)).Try();
         return Assert.Equal(Guard, output[SHA384.HashSizeInBytes]);
@@ -94,7 +90,7 @@ static unsafe class SHA384Tests
     [Test(Panics = "index out of bounds")]
     static void ShortDestinationPanics()
     {
-        byte* storage = stackalloc byte[SHA384.HashSizeInBytes];
-        SHA384.HashData("abc"u8, new Span<byte>(storage, SHA384.HashSizeInBytes - 1));
+        Span<byte> storage = new byte[SHA384.HashSizeInBytes];
+        SHA384.HashData("abc"u8, storage.Slice(0, SHA384.HashSizeInBytes - 1));
     }
 }

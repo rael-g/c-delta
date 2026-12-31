@@ -13,7 +13,7 @@ namespace Scopes
         {
             Imports.C.scope_view* outViewRaw = default;
 
-            Imports.C.scope_status raw = Imports.C.scope_open((Imports.C.scope_view*)ViewBridge.RawSelf(parent), name.Pointer, &outViewRaw);
+            Imports.C.scope_status raw = Imports.C.scope_open((Imports.C.scope_view*)ViewBridge.RawSelf(parent), (byte*)Unsafe.BitCast<CString, nint>(name), &outViewRaw);
             long status = (long)raw;
             if (status == 0L)
             {
@@ -88,7 +88,7 @@ namespace Scopes
             Imports.C.scope_view* cdTable = RawTable(cdSelf);
             Imports.C.scope_view* outViewRaw = default;
 
-            Imports.C.scope_status raw = cdTable->section((Imports.C.scope_view*)cdTable, name.Pointer, &outViewRaw);
+            Imports.C.scope_status raw = cdTable->section((Imports.C.scope_view*)cdTable, (byte*)Unsafe.BitCast<CString, nint>(name), &outViewRaw);
             long status = (long)raw;
             if (status == 0L)
             {
@@ -120,7 +120,7 @@ namespace Scopes
         internal static Imports.C.scope_status section(Imports.C.scope_view* self, byte* name, Imports.C.scope_view** out_view)
         {
             ref T cdThis = ref Unsafe.AsRef<T>(self);
-            Result<IView, StatusError> cdResult = cdThis.Section(new CString { Pointer = name });
+            Result<IView, StatusError> cdResult = cdThis.Section(Unsafe.BitCast<nint, CString>((nint)name));
             if (cdResult.IsError)
             {
                 *out_view = default;

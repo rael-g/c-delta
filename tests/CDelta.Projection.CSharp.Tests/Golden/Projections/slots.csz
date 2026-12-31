@@ -237,7 +237,7 @@ namespace Slots
         public static void Note(IRich cdSelf, CString text, CString? extra)
         {
             Imports.C.rich_table* cdTable = RawTable(cdSelf);
-            cdTable->note((Imports.C.rich_table*)cdTable, text.Pointer, extra.HasValue ? extra.Value.Pointer : null);
+            cdTable->note((Imports.C.rich_table*)cdTable, (byte*)Unsafe.BitCast<CString, nint>(text), extra.HasValue ? (byte*)Unsafe.BitCast<CString, nint>(extra.Value) : null);
         }
 
         public static void Attach(IRich cdSelf, IHook hook)
@@ -264,7 +264,7 @@ namespace Slots
 
             int foundRaw = default;
 
-            int raw = cdTable->lookup((Imports.C.rich_table*)cdTable, key.Pointer, &foundRaw);
+            int raw = cdTable->lookup((Imports.C.rich_table*)cdTable, (byte*)Unsafe.BitCast<CString, nint>(key), &foundRaw);
             found = foundRaw;
             return raw;
         }
@@ -327,7 +327,7 @@ namespace Slots
         internal static void note(Imports.C.rich_table* self, byte* text, byte* extra)
         {
             ref T cdThis = ref Unsafe.AsRef<T>(self);
-            cdThis.Note(new CString { Pointer = text }, extra == null ? null : (CString?)new CString { Pointer = extra });
+            cdThis.Note(Unsafe.BitCast<nint, CString>((nint)text), extra == null ? null : (CString?)Unsafe.BitCast<nint, CString>((nint)extra));
         }
 
         internal static void attach(Imports.C.rich_table* self, Imports.C.hook_table* hook, void* context)
@@ -347,7 +347,7 @@ namespace Slots
         {
             ref T cdThis = ref Unsafe.AsRef<T>(self);
             int cdResult2 = default;
-            int cdResult = cdThis.Lookup(new CString { Pointer = key }, out cdResult2);
+            int cdResult = cdThis.Lookup(Unsafe.BitCast<nint, CString>((nint)key), out cdResult2);
             *found = cdResult2;
             return cdResult;
         }

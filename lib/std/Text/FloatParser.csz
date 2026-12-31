@@ -35,7 +35,7 @@ internal static unsafe class FloatParser
             return sign | (special << mantissaBits) | (1UL << (mantissaBits - 1));
         }
 
-        byte* digits = stackalloc byte[Capacity];
+        Span<byte> digits = new byte[Capacity];
         var number = new Decimal { Digits = digits };
         bool negative = false;
         if (!number.Read(text, ref negative))
@@ -123,7 +123,7 @@ internal static unsafe class FloatParser
 
     private struct Decimal
     {
-        public byte* Digits;
+        public Span<byte> Digits;
         public int Count;
         public int Point;
         public bool Truncated;

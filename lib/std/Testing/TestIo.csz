@@ -1,36 +1,34 @@
 namespace Std;
 
-internal unsafe struct TestWriter : IWriter
+internal struct TestWriter : IWriter
 {
-    public byte* Start;
-    public int Capacity;
+    public Span<byte> Buffer;
     public int Length;
     public int Writes;
     public int Flushes;
     public int FailAfter;
 
-    public TestWriter(byte* buffer, int capacity)
+    public TestWriter(Span<byte> buffer)
     {
-        Start = buffer;
-        Capacity = capacity;
+        Buffer = buffer;
         Length = 0;
         Writes = 0;
         Flushes = 0;
         FailAfter = -1;
     }
 
-    public readonly string Text() => Utf8.Trusted(new ReadOnlySpan<byte>(Start, Length));
+    public readonly string Text() => Utf8.Trusted(Buffer.Slice(0, Length));
 
     public Result Write(ReadOnlySpan<byte> buffer)
     {
-        if ((FailAfter >= 0 && Writes >= FailAfter) || buffer.Length > Capacity - Length)
+        if ((FailAfter >= 0 && Writes >= FailAfter) || buffer.Length > Buffer.Length - Length)
         {
             return Fail(IoError.BrokenPipe);
         }
 
         for (int i = 0; i < buffer.Length; i++)
         {
-            Start[Length + i] = buffer[i];
+            Buffer[Length + i] = buffer[i];
         }
 
         Length += buffer.Length;
@@ -45,19 +43,17 @@ internal unsafe struct TestWriter : IWriter
     }
 }
 
-internal unsafe struct TestReader : IReader
+internal struct TestReader : IReader
 {
-    public byte* Start;
-    public int Length;
+    public ReadOnlySpan<byte> Data;
     public int Position;
     public int Chunk;
     public int Reads;
     public int FailAfter;
 
-    public TestReader(byte* data, int length, int chunk)
+    public TestReader(ReadOnlySpan<byte> data, int chunk)
     {
-        Start = data;
-        Length = length;
+        Data = data;
         Position = 0;
         Chunk = chunk;
         Reads = 0;
@@ -72,7 +68,7 @@ internal unsafe struct TestReader : IReader
         }
 
         Reads++;
-        int count = Length - Position;
+        int count = Data.Length - Position;
         if (count > buffer.Length)
         {
             count = buffer.Length;
@@ -85,7 +81,7 @@ internal unsafe struct TestReader : IReader
 
         for (int i = 0; i < count; i++)
         {
-            buffer[i] = Start[Position + i];
+            buffer[i] = Data[Position + i];
         }
 
         Position += count;

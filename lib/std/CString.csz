@@ -3,8 +3,7 @@ namespace Std;
 /// <summary>A NUL-terminated C string, as a pointer.</summary>
 public unsafe struct CString
 {
-    /// <summary>The address of the first byte.</summary>
-    public byte* Pointer;
+    internal byte* Pointer;
 
     /// <summary>Converts a constant text to a C string with no copy; a run-time text is rejected.</summary>
     public static implicit operator CString(string constant)
@@ -80,8 +79,8 @@ static unsafe class CStringTests
     [Test]
     static Result AsSpanStopsAtTheFirstNul()
     {
-        byte* bytes = stackalloc byte[] { 0x61, 0x62, 0, 0x63 };
-        var text = new CString { Pointer = bytes };
+        Span<byte> bytes = [0x61, 0x62, 0, 0x63];
+        var text = new CString { Pointer = Raw.Start(bytes) };
         return Assert.Equal(2, text.AsSpan().Length);
     }
 }

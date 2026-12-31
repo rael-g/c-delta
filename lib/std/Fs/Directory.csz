@@ -46,7 +46,7 @@ public static unsafe partial class Directory
     /// <summary>Creates the directory and its missing parents; an existing directory is accepted.</summary>
     public static Result<Void, IoError> CreateDirectory(string path)
     {
-        byte* terminated = stackalloc byte[NativePath.Capacity];
+        Span<byte> terminated = new byte[NativePath.Capacity];
         NativePath.Terminate(path, terminated).Try();
         ReadOnlySpan<byte> bytes = path;
         for (int i = 1; i < bytes.Length; i++)
@@ -66,13 +66,13 @@ public static unsafe partial class Directory
     /// <summary>Returns the current directory as text from <c>allocator</c>.</summary>
     public static Result<string, IoError> GetCurrentDirectory(IAllocator allocator)
     {
-        byte* buffer = stackalloc byte[NativePath.Capacity];
-        if (getcwd(buffer, (nuint)NativePath.Capacity) == null)
+        Span<byte> buffer = new byte[NativePath.Capacity];
+        if (getcwd(Raw.Start(buffer), (nuint)NativePath.Capacity) == null)
         {
             return Errno.ToError(CInterop.Errno());
         }
 
-        var held = new CString { Pointer = buffer };
+        var held = new CString { Pointer = Raw.Start(buffer) };
         if (!Mem.TryDupe<byte>(allocator, held.AsSpan()).TryGet(out Span<byte> copy, out _))
         {
             return IoError.OutOfMemory;
@@ -84,9 +84,9 @@ public static unsafe partial class Directory
     /// <summary>Makes <c>path</c> the current directory.</summary>
     public static Result<Void, IoError> SetCurrentDirectory(string path)
     {
-        byte* terminated = stackalloc byte[NativePath.Capacity];
+        Span<byte> terminated = new byte[NativePath.Capacity];
         NativePath.Terminate(path, terminated).Try();
-        if (chdir(terminated) != 0)
+        if (chdir(Raw.Start(terminated)) != 0)
         {
             return Errno.ToError(CInterop.Errno());
         }
@@ -94,15 +94,15 @@ public static unsafe partial class Directory
         return default;
     }
 
-    private static Result<Void, IoError> Make(byte* path)
+    private static Result<Void, IoError> Make(ReadOnlySpan<byte> path)
     {
-        if (mkdir(path, NewDirectoryPermissions) == 0)
+        if (mkdir(Raw.Start(path), NewDirectoryPermissions) == 0)
         {
             return default;
         }
 
         int code = CInterop.Errno();
-        void* existing = opendir(path);
+        void* existing = opendir(Raw.Start(path));
         if (existing == null)
         {
             return Errno.ToError(code);
@@ -119,10 +119,10 @@ static unsafe class DirectoryTests
     [Test]
     static Result CreateDirectoryCreatesMissingParentsAndAcceptsExistingOnes()
     {
-        byte* b = stackalloc byte[TestPath.Capacity];
+        Span<byte> b = new byte[TestPath.Capacity];
         TempDir temp = Assert.Ok(TempDir.Create()).Try();
         string dir = temp.Path;
-        string nested = string.Format(new Span<byte>(b, TestPath.Capacity), $"{dir}/one/two/three").Try();
+        string nested = string.Format(b, $"{dir}/one/two/three").Try();
         Assert.Ok(Directory.CreateDirectory(nested)).Try();
         Assert.True(Directory.Exists(nested)).Try();
         Assert.Ok(Directory.CreateDirectory(nested)).Try();
@@ -135,14 +135,14 @@ static unsafe class DirectoryTests
     [Test]
     static Result CreateDirectoryOverAFileFails()
     {
-        byte* b = stackalloc byte[TestPath.Capacity];
+        Span<byte> b = new byte[TestPath.Capacity];
         TempDir temp = Assert.Ok(TempDir.Create()).Try();
         string dir = temp.Path;
         string file = TestPath.Child(b, dir, "f").Try();
         File.WriteAllText(file, "x").Try();
         Assert.True(Directory.CreateDirectory(file).IsError).Try();
-        byte* c = stackalloc byte[TestPath.Capacity];
-        string below = string.Format(new Span<byte>(c, TestPath.Capacity), $"{file}/child").Try();
+        Span<byte> c = new byte[TestPath.Capacity];
+        string below = string.Format(c, $"{file}/child").Try();
         Assert.True(Directory.CreateDirectory(below).IsError).Try();
         Assert.Error(IoError.InvalidName, Directory.CreateDirectory("a\0b")).Try();
         temp.Dispose();
@@ -152,7 +152,7 @@ static unsafe class DirectoryTests
     [Test]
     static Result ExistsIsTrueOnlyForDirectories()
     {
-        byte* b = stackalloc byte[TestPath.Capacity];
+        Span<byte> b = new byte[TestPath.Capacity];
         TempDir temp = Assert.Ok(TempDir.Create()).Try();
         string dir = temp.Path;
         string file = TestPath.Child(b, dir, "f").Try();

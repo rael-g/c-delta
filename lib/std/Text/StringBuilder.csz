@@ -75,9 +75,9 @@ public unsafe struct StringBuilder : IWriter, IDisposable
     [AllocationPanic]
     public void Append(Rune value)
     {
-        byte* encoded = stackalloc byte[LongestRune];
+        Span<byte> encoded = new byte[LongestRune];
         int width = Utf8.Encode(value.Value, encoded);
-        if (!Splice(_length, 0, new ReadOnlySpan<byte>(encoded, width)))
+        if (!Splice(_length, 0, encoded.Slice(0, width)))
         {
             Storage.OutOfMemory();
         }
@@ -506,14 +506,14 @@ static unsafe class StringBuilderTests
     [Test]
     static Result WriteAppendsBytesAndReportsOutOfMemory()
     {
-        byte* storage = stackalloc byte[Room];
+        Span<byte> storage = new byte[Room];
         var failing = new FailingAllocator(Testing.Allocator, 1);
         var builder = new StringBuilder(Interface<IAllocator>.Of(ref failing));
         Assert.Ok(builder.Write("ab"u8)).Try();
         Assert.Ok(builder.Write("cd"u8)).Try();
         Assert.Ok(builder.Flush()).Try();
         Assert.Equal("abcd", builder.AsString()).Try();
-        Assert.Error(Fail(AllocError.OutOfMemory), builder.Write(new ReadOnlySpan<byte>(storage, Room - 1))).Try();
+        Assert.Error(Fail(AllocError.OutOfMemory), builder.Write(storage.Slice(0, Room - 1))).Try();
         Assert.Equal("abcd", builder.AsString()).Try();
         builder.Dispose();
         return default;

@@ -3,12 +3,20 @@ using System.Collections.Generic;
 namespace Std;
 
 /// <summary>A key and its value.</summary>
-public struct KeyValuePair<TKey, TValue>
+public readonly struct KeyValuePair<TKey, TValue>
 {
+    /// <summary>Makes the pair of <c>key</c> and <c>value</c>.</summary>
+    public KeyValuePair(TKey key, TValue value)
+    {
+        Key = key;
+        Value = value;
+    }
+
     /// <summary>The key.</summary>
-    public TKey Key;
+    public TKey Key { get; }
+
     /// <summary>The value.</summary>
-    public TValue Value;
+    public TValue Value { get; }
 }
 
 /// <summary>A hash table from keys to values over an allocator; it enumerates in insertion order and must be disposed.</summary>
@@ -19,7 +27,7 @@ public unsafe struct Dictionary<TKey, TValue, TComparer> : IDisposable where TCo
     private IAllocator _allocator;
     private TComparer _comparer;
     private Span<int> _buckets;
-    private Span<KeyValuePair<TKey, TValue>> _pairs;
+    private Span<Entry> _pairs;
     private Span<int> _hashes;
     private Span<int> _next;
     private int _count;
@@ -138,33 +146,33 @@ public unsafe struct Dictionary<TKey, TValue, TComparer> : IDisposable where TCo
         }
 
         int length = Storage.Grown(_pairs.Length, capacity);
-        if (!Mem.TryAllocSpan<KeyValuePair<TKey, TValue>>(_allocator, length).TryGet(out Span<KeyValuePair<TKey, TValue>> pairs, out AllocError error))
+        if (!Mem.TryAllocSpan<Entry>(_allocator, length).TryGet(out Span<Entry> pairs, out AllocError error))
         {
             return error;
         }
 
         if (!Mem.TryAllocSpan<int>(_allocator, length).TryGet(out Span<int> buckets, out error))
         {
-            Mem.FreeSpan<KeyValuePair<TKey, TValue>>(_allocator, pairs);
+            Mem.FreeSpan<Entry>(_allocator, pairs);
             return error;
         }
 
         if (!Mem.TryAllocSpan<int>(_allocator, length).TryGet(out Span<int> hashes, out error))
         {
-            Mem.FreeSpan<KeyValuePair<TKey, TValue>>(_allocator, pairs);
+            Mem.FreeSpan<Entry>(_allocator, pairs);
             Mem.FreeSpan<int>(_allocator, buckets);
             return error;
         }
 
         if (!Mem.TryAllocSpan<int>(_allocator, length).TryGet(out Span<int> next, out error))
         {
-            Mem.FreeSpan<KeyValuePair<TKey, TValue>>(_allocator, pairs);
+            Mem.FreeSpan<Entry>(_allocator, pairs);
             Mem.FreeSpan<int>(_allocator, buckets);
             Mem.FreeSpan<int>(_allocator, hashes);
             return error;
         }
 
-        Mem.Copy<KeyValuePair<TKey, TValue>>(_pairs.Slice(0, _count), pairs);
+        Mem.Copy<Entry>(_pairs.Slice(0, _count), pairs);
         Mem.Copy<int>(_hashes.Slice(0, _count), hashes);
         Release();
         _pairs = pairs;
@@ -282,7 +290,7 @@ public unsafe struct Dictionary<TKey, TValue, TComparer> : IDisposable where TCo
 
     private void Release()
     {
-        Mem.FreeSpan<KeyValuePair<TKey, TValue>>(_allocator, _pairs);
+        Mem.FreeSpan<Entry>(_allocator, _pairs);
         Mem.FreeSpan<int>(_allocator, _buckets);
         Mem.FreeSpan<int>(_allocator, _hashes);
         Mem.FreeSpan<int>(_allocator, _next);
@@ -312,7 +320,7 @@ public unsafe struct Dictionary<TKey, TValue, TComparer> : IDisposable where TCo
     private int Append(TKey key, TValue value)
     {
         int index = _count;
-        _pairs[index] = new KeyValuePair<TKey, TValue> { Key = key, Value = value };
+        _pairs[index] = new Entry { Key = key, Value = value };
         _hashes[index] = _comparer.GetHashCode(key);
         Link(index);
         _count++;
@@ -345,16 +353,22 @@ public unsafe struct Dictionary<TKey, TValue, TComparer> : IDisposable where TCo
         _next[previous] = _next[index];
     }
 
+    internal struct Entry
+    {
+        public TKey Key;
+        public TValue Value;
+    }
+
     /// <summary>The enumerator of a dictionary.</summary>
     public struct Enumerator
     {
-        internal Span<KeyValuePair<TKey, TValue>> _pairs;
+        internal Span<Entry> _pairs;
         internal int* _current;
         internal int _expected;
         internal int _index;
 
         /// <summary>The current entry.</summary>
-        public readonly KeyValuePair<TKey, TValue> Current => _pairs[_index];
+        public readonly KeyValuePair<TKey, TValue> Current => new(_pairs[_index].Key, _pairs[_index].Value);
 
         /// <summary>Advances to the next entry and returns whether there is one.</summary>
         public bool MoveNext()

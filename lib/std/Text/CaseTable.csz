@@ -1,14 +1,13 @@
 namespace Std;
 
-internal unsafe struct CaseTable
+internal struct CaseTable
 {
-    public CasePair* Pairs;
-    public int Length;
+    public ReadOnlySpan<CasePair> Pairs;
 
     public readonly int Map(int scalar)
     {
         int low = 0;
-        int high = Length - 1;
+        int high = Pairs.Length - 1;
         while (low <= high)
         {
             int middle = (low + high) >> 1;
@@ -37,15 +36,15 @@ static unsafe class CaseTableTests
     [Test]
     static Result MapFindsPairsByBinarySearchAndLeavesOtherScalarsAlone()
     {
-        CasePair* pairs = stackalloc CasePair[] { new CasePair { From = 10, To = 110 }, new CasePair { From = 20, To = 120 }, new CasePair { From = 30, To = 130 } };
-        var table = new CaseTable { Pairs = pairs, Length = 3 };
+        ReadOnlySpan<CasePair> pairs = [ new CasePair { From = 10, To = 110 }, new CasePair { From = 20, To = 120 }, new CasePair { From = 30, To = 130 }];
+        var table = new CaseTable { Pairs = pairs };
         Assert.Equal(110, table.Map(10)).Try();
         Assert.Equal(120, table.Map(20)).Try();
         Assert.Equal(130, table.Map(30)).Try();
         Assert.Equal(5, table.Map(5)).Try();
         Assert.Equal(25, table.Map(25)).Try();
         Assert.Equal(99, table.Map(99)).Try();
-        var empty = new CaseTable { Pairs = pairs, Length = 0 };
+        var empty = new CaseTable { Pairs = pairs.Slice(0, 0) };
         return Assert.Equal(10, empty.Map(10));
     }
 

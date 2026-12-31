@@ -15,7 +15,7 @@ static unsafe class Program
         byte* memory = stackalloc byte[Storage];
         var packet = (F.packet*)memory;
         packet->count = Values;
-        Span<int> values = CInterop.Flexible<F.packet, int>(packet, Values);
+        Span<int> values = CInterop.Flexible<F.packet, int>(ref *packet, Values);
         for (int i = 0; i < values.Length; i++)
         {
             values[i] = i + 1;
@@ -27,7 +27,7 @@ static unsafe class Program
         if (!described || (nuint)offset != F.packet_offset()) return 2;
         if (Comptime(() => TypeInfo.Of<F.packet>().Size) != sizeof(F.packet)) return 3;
         var bytes = (F.bytes*)memory;
-        Span<byte> data = CInterop.Flexible<F.bytes, byte>(bytes, 1);
+        Span<byte> data = CInterop.Flexible<F.bytes, byte>(ref *bytes, 1);
         fixed (byte* first = data)
         {
             return (nuint)(first - memory) == F.bytes_offset() ? 0 : 4;

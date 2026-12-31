@@ -50,8 +50,8 @@ public static unsafe class Console
             return;
         }
 
-        byte* storage = stackalloc byte[LineBufferSize];
-        var line = new Span<byte>(storage, value.Length + 1);
+        Span<byte> storage = new byte[LineBufferSize];
+        var line = storage.Slice(0, value.Length + 1);
         Mem.Copy(value, line.Slice(0, value.Length));
         line[value.Length] = (byte)'\n';
         Write(line);
@@ -126,13 +126,13 @@ static unsafe class ConsoleTests
     [Test]
     static void WriteLineOfALongLineWritesTheWholeText()
     {
-        byte* text = stackalloc byte[1000];
+        Span<byte> text = new byte[1000];
         for (int i = 0; i < 1000; i++)
         {
             text[i] = (byte)'x';
         }
 
-        Console.WriteLine(new ReadOnlySpan<byte>(text, 1000));
+        Console.WriteLine(text);
     }
 
 #if !OS_WINDOWS

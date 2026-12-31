@@ -1,7 +1,7 @@
 #if OS_WINDOWS
 namespace Std;
 
-internal static unsafe class WideText
+internal static class WideText
 {
     public const int Capacity = 32767;
     public const int BytesPerUnit = 3;
@@ -24,7 +24,7 @@ internal static unsafe class WideText
     private const int SurrogateBits = 10;
     private const int SurrogatePayload = 0x3FF;
 
-    public static Result<int, IoError> Terminate(string text, ushort* buffer)
+    public static Result<int, IoError> Terminate(string text, Span<ushort> buffer)
     {
         ReadOnlySpan<byte> bytes = text;
         if (bytes.IndexOf((byte)0) >= 0)
@@ -69,15 +69,15 @@ internal static unsafe class WideText
         return length;
     }
 
-    public static int Decode(ushort* units, int count, byte* bytes)
+    public static int Decode(ReadOnlySpan<ushort> units, Span<byte> bytes)
     {
         int length = 0;
         int at = 0;
-        while (at < count)
+        while (at < units.Length)
         {
             int scalar = units[at];
             at++;
-            if (scalar >= HighSurrogate && scalar < LowSurrogate && at < count && units[at] >= LowSurrogate && units[at] < SurrogateEnd)
+            if (scalar >= HighSurrogate && scalar < LowSurrogate && at < units.Length && units[at] >= LowSurrogate && units[at] < SurrogateEnd)
             {
                 scalar = FirstPlaneEnd + ((scalar - HighSurrogate) << SurrogateBits) + (units[at] - LowSurrogate);
                 at++;
@@ -101,11 +101,11 @@ internal static unsafe class WideText
         return length;
     }
 
-    public static Result<string, AllocError> Copy(IAllocator allocator, ushort* units, int count)
+    public static Result<string, AllocError> Copy(IAllocator allocator, ReadOnlySpan<ushort> units)
     {
-        byte* bytes = stackalloc byte[count * BytesPerUnit + 1];
-        int length = Decode(units, count, bytes);
-        if (!Mem.TryDupe<byte>(allocator, new Span<byte>(bytes, length)).TryGet(out Span<byte> copy, out AllocError error))
+        Span<byte> bytes = new byte[units.Length * BytesPerUnit + 1];
+        int length = Decode(units, bytes);
+        if (!Mem.TryDupe<byte>(allocator, bytes.Slice(0, length)).TryGet(out Span<byte> copy, out AllocError error))
         {
             return error;
         }

@@ -25,10 +25,10 @@ public static unsafe partial class Environment
             return null;
         }
 
-        byte* terminated = stackalloc byte[name.Length + 1];
-        Mem.Copy(name, new Span<byte>(terminated, name.Length));
+        Span<byte> terminated = new byte[name.Length + 1];
+        Mem.Copy(name, terminated.Slice(0, name.Length));
         terminated[name.Length] = 0;
-        byte* value = getenv(terminated);
+        byte* value = getenv(Raw.Start(terminated));
         if (value == null)
         {
             return null;

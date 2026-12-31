@@ -168,7 +168,7 @@ namespace Pointers
                 return "";
             }
 
-            var view = new TextView { Pointer = pointer, Length = new CString { Pointer = pointer }.AsSpan().Length };
+            var view = new TextView { Pointer = pointer, Length = Unsafe.BitCast<nint, CString>((nint)pointer).AsSpan().Length };
             return *(string*)&view;
         }
 

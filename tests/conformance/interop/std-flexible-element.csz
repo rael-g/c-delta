@@ -10,6 +10,6 @@ static unsafe class Program
     static int Main()
     {
         F.packet packet = default;
-        return CInterop.Flexible<F.packet, long>(&packet, 0).Length;
+        return CInterop.Flexible<F.packet, long>(ref packet, 0).Length;
     }
 }
