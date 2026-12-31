@@ -378,7 +378,7 @@ method of `<Name>Table` for a slot whose callback C keeps past the call throws
 
 A table of the form `self`, `object` or `context field` lives in the one place ahead of the
 struct's fields, so a CΔ struct implements at most one interface projected from such a table; a
-second is `CD6027`, at the struct, and goes on a struct of its own.
+second is `CD6027`, at the struct, and goes on a struct of its own (D389).
 
 The form of the table decides what `Interface<I<Name>>` holds and what a CΔ struct implementing the
 interface carries:

@@ -264,3 +264,4 @@
 * [386. Pointers out of the public std](0386-pointers-out-of-the-public-std.md)
 * [387. A view of references to structs C gives](0387-a-view-of-references-to-structs-c-gives.md)
 * [388. A struct that carries its own size](0388-a-struct-that-carries-its-own-size.md)
+* [389. One table ahead of a struct's fields](0389-one-table-ahead-of-a-struct-s-fields.md)
