@@ -717,8 +717,10 @@ internal partial class ProjectionEmitter
     protected IEnumerable<string> Stored(ParamShape item, string pointer, string value) =>
         Guarded(item, pointer, Written(item, pointer, value));
 
-    protected string Written(ParamShape item, string pointer, string value) =>
-        SizedWriter(PointeeOf(item.Type)) is { } writer
+    protected string Written(ParamShape item, string pointer, string value) => Written(PointeeOf(item.Type), pointer, value);
+
+    protected string Written(TypeId pointee, string pointer, string value) =>
+        SizedWriter(pointee) is { } writer
             ? ApiName + "." + writer + "(" + pointer + ", " + value + ");"
             : "*" + pointer + " = " + value + ";";
 

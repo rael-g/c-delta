@@ -1377,3 +1377,19 @@ pr_row* const* pr_row_writable(uint32_t* count)
     *count = 2;
     return open_row_pointers;
 }
+
+static int32_t grown_visited;
+
+int32_t pr_grown_visit(pr_grown_fill fill, void* user)
+{
+    const unsigned long older = offsetof(pr_grown, second);
+    pr_grown kept = { older, -1, -7 };
+    fill(user, &kept);
+    grown_visited = kept.size == older && kept.second == -7 ? kept.first : -1;
+    return grown_visited;
+}
+
+int32_t pr_grown_visited(void)
+{
+    return grown_visited;
+}

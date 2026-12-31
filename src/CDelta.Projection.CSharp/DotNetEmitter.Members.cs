@@ -209,7 +209,7 @@ internal sealed partial class DotNetEmitter
 
                     invoked.Add("out " + local);
                     after.AddRange(CallbackStore(type, role, argument, local));
-                    emptied.AddRange(CallbackEmptied(role, argument, local));
+                    emptied.AddRange(CallbackEmptied(type, role, argument, local));
                     break;
                 case CallbackParamRole.Handle:
                     visible.Add(OwnerName(role.Owner) + (role.Optional ? "?" : string.Empty) + " " + declared);

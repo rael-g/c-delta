@@ -1228,7 +1228,7 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
                 signature.Before.Add(outType + " " + local + " = default;");
                 signature.Invoked.Add("out " + local);
                 signature.After.AddRange(CallbackStore(type, role, argument, local));
-                signature.Emptied.AddRange(CallbackEmptied(role, argument, local));
+                signature.Emptied.AddRange(CallbackEmptied(type, role, argument, local));
             }
             else if (role.Role == CallbackParamRole.Handle)
             {
@@ -1315,7 +1315,7 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
                 : role.Pointer
                     ? "(" + Raw(pointee) + ")" + local
                     : VisibleToRaw(pointee, local);
-        string store = "*" + argument + " = " + value + ";";
+        string store = Written(pointee, argument, value);
         if (role.Owned && role.Optional)
         {
             return [.. WrittenWhenPresent(argument, store), "else", "{", Indent + local + ".Dispose();", "}"];
@@ -1324,9 +1324,9 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
         return role.Optional ? WrittenWhenPresent(argument, store) : [store];
     }
 
-    protected static IEnumerable<string> CallbackEmptied(CallbackParamShape role, string argument, string local)
+    protected IEnumerable<string> CallbackEmptied(TypeId type, CallbackParamShape role, string argument, string local)
     {
-        string store = "*" + argument + " = default;";
+        string store = Written(PointeeOf(type), argument, "default");
         if (role.Owned)
         {
             return [local + ".Dispose();", .. role.Optional ? WrittenWhenPresent(argument, store) : [store]];

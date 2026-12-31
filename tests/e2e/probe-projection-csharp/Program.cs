@@ -510,6 +510,21 @@ static unsafe class Program
             return 75;
         }
 
+        if (Api.GrownVisit((out Grown grown) =>
+        {
+            grown = default;
+            grown.First = 5;
+            grown.Second = 6;
+        }) != 5)
+        {
+            return 77;
+        }
+
+        if (!Throws<InvalidOperationException>(() => Api.GrownVisit((out Grown grown) => throw new InvalidOperationException())) || Api.GrownVisited() != 0)
+        {
+            return 78;
+        }
+
         Api.SizedWrite(out Sized written);
         Sized given = Api.SizedGiven();
         return written.Value == 2 && given.Value == 1 ? 0 : 71;

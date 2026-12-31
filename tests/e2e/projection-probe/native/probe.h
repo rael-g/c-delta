@@ -447,4 +447,8 @@ struct pr_grower {
 
 int32_t pr_grower_drive(pr_grower* grower);
 
+typedef void (*pr_grown_fill)(void* user, pr_grown* out);
+int32_t pr_grown_visit(pr_grown_fill fill, void* user);
+int32_t pr_grown_visited(void);
+
 #endif

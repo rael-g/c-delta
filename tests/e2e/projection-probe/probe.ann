@@ -167,3 +167,5 @@ pr_grower.fill.out ann.out
 pr_grower.query.out ann.out
 pr_row_writable ann.sequence(count: count)
 pr_row_writable.count ann.out
+pr_grown_visit.user ann.context(callback: fill, index: 0, scope: call)
+pr_grown_visit.fill.out ann.out

@@ -34,6 +34,8 @@ class Api
   GapsNative() -> IGaps
   Greeting() -> string
   GrowerDrive(IGrower grower) -> int
+  GrownVisit(GrownVisitFill fill) -> int
+  GrownVisited() -> int
   HolderMake(out Holder made) -> void
   HubNew() -> Hub
   Io(int mode) -> Result<ProbeStatus, ProbeStatusError>
@@ -148,6 +150,8 @@ delegate EachVisit
 struct Grown
   First -> int
   Second -> int
+delegate GrownVisitFill
+  Invoke(out Grown @out) -> void
 struct Holder
   Shape -> IShape
   Tag -> int

@@ -464,6 +464,18 @@ test "sized outputs of a slot" {
     try expectEqual(0, probe.growerDrive(.{ .ptr = &grower, .vtable = &grower.table }));
 }
 
+fn fillGrown(calls: *u8, out: *probe.Grown) void {
+    calls.* += 1;
+    out.* = std.mem.zeroes(probe.Grown);
+    out.first = 5;
+    out.second = 6;
+}
+
+test "sized output of a callback" {
+    var calls: u8 = 0;
+    try expectEqual(5, probe.grownVisit(&calls, fillGrown));
+}
+
 const Sum = struct {
     total: i32 = 0,
 
