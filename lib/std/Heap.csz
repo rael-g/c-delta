@@ -26,6 +26,22 @@ internal static unsafe class Raw
         }
     }
 
+    public static int* Start(ReadOnlySpan<int> memory)
+    {
+        fixed (int* start = memory)
+        {
+            return start;
+        }
+    }
+
+    public static long* Start(ReadOnlySpan<long> memory)
+    {
+        fixed (long* start = memory)
+        {
+            return start;
+        }
+    }
+
     public static void Move(byte* source, byte* destination, nuint count)
     {
         if (destination <= source)

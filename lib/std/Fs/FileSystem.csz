@@ -169,9 +169,9 @@ public unsafe partial struct File
     /// <summary>Deletes the file; a missing file succeeds.</summary>
     public static Result<Void, IoError> Delete(string path)
     {
-        byte* terminated = stackalloc byte[NativePath.Capacity];
+        Span<byte> terminated = new byte[NativePath.Capacity];
         NativePath.Terminate(path, terminated).Try();
-        if (unlink(terminated) != 0)
+        if (unlink(Raw.Start(terminated)) != 0)
         {
             IoError error = Errno.ToError(CInterop.Errno());
             if (error != IoError.NotFound)
@@ -185,11 +185,11 @@ public unsafe partial struct File
 
     private static Result<File, IoError> OpenWith(string path, int flags)
     {
-        byte* terminated = stackalloc byte[NativePath.Capacity];
+        Span<byte> terminated = new byte[NativePath.Capacity];
         NativePath.Terminate(path, terminated).Try();
         while (true)
         {
-            int descriptor = open(terminated, flags | CloseOnExecFlag, __arglist(NewFilePermissions));
+            int descriptor = open(Raw.Start(terminated), flags | CloseOnExecFlag, __arglist(NewFilePermissions));
             if (descriptor >= 0)
             {
                 return new File { Handle = descriptor };
@@ -251,9 +251,9 @@ public unsafe partial struct File
         long length = file.Length().Try();
         if (length >= MarkLength)
         {
-            byte* head = stackalloc byte[MarkLength];
-            file.Fill(new Span<byte>(head, MarkLength)).Try();
-            if (new ReadOnlySpan<byte>(head, MarkLength).StartsWith("\uFEFF"u8))
+            Span<byte> head = new byte[MarkLength];
+            file.Fill(head).Try();
+            if (head.StartsWith("\uFEFF"u8))
             {
                 length -= MarkLength;
             }
@@ -337,10 +337,10 @@ static unsafe class FileSystemTests
         Assert.Ok(file.Write("hello world"u8)).Try();
         Assert.Equal(11L, Assert.Ok(file.Length()).Try()).Try();
         Assert.Equal(6L, Assert.Ok(file.Seek(6, SeekOrigin.Begin)).Try()).Try();
-        byte* out1 = stackalloc byte[16];
-        Assert.Equal(5, Assert.Ok(file.Read(new Span<byte>(out1, 16))).Try()).Try();
-        Assert.True(Mem.Eql(new ReadOnlySpan<byte>(out1, 5), "world"u8)).Try();
-        Assert.Equal(0, Assert.Ok(file.Read(new Span<byte>(out1, 16))).Try()).Try();
+        Span<byte> out1 = new byte[16];
+        Assert.Equal(5, Assert.Ok(file.Read(out1)).Try()).Try();
+        Assert.True(Mem.Eql(out1.Slice(0, 5), "world"u8)).Try();
+        Assert.Equal(0, Assert.Ok(file.Read(out1)).Try()).Try();
         Assert.Equal(2L, Assert.Ok(file.Seek(-9, SeekOrigin.End)).Try()).Try();
         Assert.Equal(5L, Assert.Ok(file.Seek(3, SeekOrigin.Current)).Try()).Try();
         file.Dispose();
@@ -416,10 +416,10 @@ static unsafe class FileSystemTests
         File.Create(path).Try().Dispose();
         File.WriteAllText(path, "xyz").Try();
         File file = Assert.Ok(File.OpenRead(path)).Try();
-        byte* out1 = stackalloc byte[3];
-        Assert.Ok(file.ReadExactly(new Span<byte>(out1, 3))).Try();
-        Assert.True(Mem.Eql(new ReadOnlySpan<byte>(out1, 3), "xyz"u8)).Try();
-        Assert.Error(Fail(IoError.EndOfStream), file.ReadExactly(new Span<byte>(out1, 1))).Try();
+        Span<byte> out1 = new byte[3];
+        Assert.Ok(file.ReadExactly(out1)).Try();
+        Assert.True(Mem.Eql(out1, "xyz"u8)).Try();
+        Assert.Error(Fail(IoError.EndOfStream), file.ReadExactly(out1.Slice(0, 1))).Try();
         Assert.Ok(file.Flush()).Try();
         file.Dispose();
         File.Create(path).Try().Dispose();
@@ -461,11 +461,11 @@ static unsafe class FileSystemTests
         TempDir temp = Assert.Ok(TempDir.Create()).Try();
         string dir = temp.Path;
         string path = TestPath.Child(b, dir, "f").Try();
-        byte* data = stackalloc byte[] { 0, 1, 2, 255, 254 };
-        File.WriteAllBytes(path, new ReadOnlySpan<byte>(data, 5)).Try();
+        Span<byte> data = [0, 1, 2, 255, 254];
+        File.WriteAllBytes(path, data).Try();
         IAllocator allocator = Testing.Allocator;
         Span<byte> read = Assert.Ok(File.ReadAllBytes(allocator, path)).Try();
-        Assert.True(Mem.Eql(new ReadOnlySpan<byte>(data, 5), read)).Try();
+        Assert.True(Mem.Eql<byte>(data, read)).Try();
         Mem.FreeSpan<byte>(allocator, read);
         File.WriteAllBytes(path, default(ReadOnlySpan<byte>)).Try();
         Span<byte> empty = Assert.Ok(File.ReadAllBytes(allocator, path)).Try();
@@ -522,8 +522,8 @@ static unsafe class FileSystemTests
         string none = Assert.Ok(File.ReadAllText(allocator, path)).Try();
         Assert.Equal("", none).Try();
         allocator.Free(none);
-        byte* bad = stackalloc byte[] { 0x61, 0xFF, 0x62, 0x63 };
-        File.WriteAllBytes(path, new ReadOnlySpan<byte>(bad, 4)).Try();
+        Span<byte> bad = [0x61, 0xFF, 0x62, 0x63];
+        File.WriteAllBytes(path, bad).Try();
         Assert.Error(IoError.InvalidUtf8, File.ReadAllText(allocator, path)).Try();
         temp.Dispose();
         return default;
@@ -553,13 +553,13 @@ static unsafe class FileSystemTests
 #else
         const int LongLength = NativePath.Capacity;
 #endif
-        byte* longPath = stackalloc byte[LongLength + 1];
+        Span<byte> longPath = new byte[LongLength + 1];
         for (int i = 0; i < LongLength; i++)
         {
             longPath[i] = (byte)'a';
         }
 
-        string tooLong = Utf8.Trusted(new ReadOnlySpan<byte>(longPath, LongLength));
+        string tooLong = Utf8.Trusted(longPath.Slice(0, LongLength));
         return Assert.Error(IoError.NameTooLong, File.OpenRead(tooLong));
     }
 

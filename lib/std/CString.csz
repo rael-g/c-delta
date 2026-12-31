@@ -79,8 +79,8 @@ static unsafe class CStringTests
     [Test]
     static Result AsSpanStopsAtTheFirstNul()
     {
-        byte* bytes = stackalloc byte[] { 0x61, 0x62, 0, 0x63 };
-        var text = new CString { Pointer = bytes };
+        Span<byte> bytes = [0x61, 0x62, 0, 0x63];
+        var text = new CString { Pointer = Raw.Start(bytes) };
         return Assert.Equal(2, text.AsSpan().Length);
     }
 }

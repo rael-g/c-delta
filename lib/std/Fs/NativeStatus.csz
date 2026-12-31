@@ -33,19 +33,19 @@ internal static unsafe class NativeStat
     };
 
 #if OS_WINDOWS || OS_FREESTANDING || OS_WASI || OS_FREEBSD
-    public static bool At(byte* path, bool follow, NativeStatus* status)
+    public static bool At(byte* path, bool follow, ref NativeStatus status)
     {
         CompileError("file status needs Linux or macOS"u8);
         return false;
     }
 
-    public static bool Relative(int directory, byte* name, NativeStatus* status)
+    public static bool Relative(int directory, byte* name, ref NativeStatus status)
     {
         CompileError("file status needs Linux or macOS"u8);
         return false;
     }
 
-    public static bool Of(int descriptor, NativeStatus* status)
+    public static bool Of(int descriptor, ref NativeStatus status)
     {
         CompileError("file status needs Linux or macOS"u8);
         return false;
@@ -73,41 +73,41 @@ internal static unsafe class NativeStat
     private static extern int fstat(int descriptor, byte* record);
 #endif
 
-    public static bool At(byte* path, bool follow, NativeStatus* status) =>
-        Query(CurrentDirectory, path, follow ? 0 : NoFollow, status);
+    public static bool At(byte* path, bool follow, ref NativeStatus status) =>
+        Query(CurrentDirectory, path, follow ? 0 : NoFollow, ref status);
 
-    public static bool Relative(int directory, byte* name, NativeStatus* status) => Query(directory, name, NoFollow, status);
+    public static bool Relative(int directory, byte* name, ref NativeStatus status) => Query(directory, name, NoFollow, ref status);
 
-    private static bool Query(int directory, byte* path, int flags, NativeStatus* status)
+    private static bool Query(int directory, byte* path, int flags, ref NativeStatus status)
     {
-        long* record = stackalloc long[RecordSize / sizeof(long)];
-        if (fstatat(directory, path, (byte*)record, flags) != 0)
+        Span<long> record = new long[RecordSize / sizeof(long)];
+        if (fstatat(directory, path, (byte*)Raw.Start(record), flags) != 0)
         {
             return false;
         }
 
-        Decode((byte*)record, status);
+        Decode((byte*)Raw.Start(record), ref status);
         return true;
     }
 
-    public static bool Of(int descriptor, NativeStatus* status)
+    public static bool Of(int descriptor, ref NativeStatus status)
     {
-        long* record = stackalloc long[RecordSize / sizeof(long)];
-        if (fstat(descriptor, (byte*)record) != 0)
+        Span<long> record = new long[RecordSize / sizeof(long)];
+        if (fstat(descriptor, (byte*)Raw.Start(record)) != 0)
         {
             return false;
         }
 
-        Decode((byte*)record, status);
+        Decode((byte*)Raw.Start(record), ref status);
         return true;
     }
 
-    private static void Decode(byte* record, NativeStatus* status)
+    private static void Decode(byte* record, ref NativeStatus status)
     {
-        status->Mode = *(ushort*)(record + ModeOffset);
-        status->Length = *(long*)(record + LengthOffset);
-        status->Seconds = *(long*)(record + SecondsOffset);
-        status->Nanoseconds = *(long*)(record + NanosecondsOffset);
+        status.Mode = *(ushort*)(record + ModeOffset);
+        status.Length = *(long*)(record + LengthOffset);
+        status.Seconds = *(long*)(record + SecondsOffset);
+        status.Nanoseconds = *(long*)(record + NanosecondsOffset);
     }
 #else
     private const int CurrentDirectory = -100;
@@ -123,30 +123,30 @@ internal static unsafe class NativeStat
     [DllImport("c")]
     private static extern int statx(int directory, byte* path, int flags, uint fields, byte* record);
 
-    public static bool At(byte* path, bool follow, NativeStatus* status) =>
-        Query(CurrentDirectory, path, follow ? 0 : NoFollow, status);
+    public static bool At(byte* path, bool follow, ref NativeStatus status) =>
+        Query(CurrentDirectory, path, follow ? 0 : NoFollow, ref status);
 
-    public static bool Relative(int directory, byte* name, NativeStatus* status) => Query(directory, name, NoFollow, status);
+    public static bool Relative(int directory, byte* name, ref NativeStatus status) => Query(directory, name, NoFollow, ref status);
 
-    public static bool Of(int descriptor, NativeStatus* status)
+    public static bool Of(int descriptor, ref NativeStatus status)
     {
         byte empty = 0;
-        return Query(descriptor, &empty, DescriptorItself, status);
+        return Query(descriptor, &empty, DescriptorItself, ref status);
     }
 
-    private static bool Query(int directory, byte* path, int flags, NativeStatus* status)
+    private static bool Query(int directory, byte* path, int flags, ref NativeStatus status)
     {
-        long* record = stackalloc long[RecordSize / sizeof(long)];
-        byte* bytes = (byte*)record;
+        Span<long> record = new long[RecordSize / sizeof(long)];
+        byte* bytes = (byte*)Raw.Start(record);
         if (statx(directory, path, flags, BasicFields, bytes) != 0)
         {
             return false;
         }
 
-        status->Mode = *(ushort*)(bytes + ModeOffset);
-        status->Length = *(long*)(bytes + LengthOffset);
-        status->Seconds = *(long*)(bytes + SecondsOffset);
-        status->Nanoseconds = *(uint*)(bytes + NanosecondsOffset);
+        status.Mode = *(ushort*)(bytes + ModeOffset);
+        status.Length = *(long*)(bytes + LengthOffset);
+        status.Seconds = *(long*)(bytes + SecondsOffset);
+        status.Nanoseconds = *(uint*)(bytes + NanosecondsOffset);
         return true;
     }
 #endif

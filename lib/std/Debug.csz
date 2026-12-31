@@ -33,8 +33,7 @@ public static unsafe class Debug
             ReadOnlySpan<byte> prefix = "assertion failed: "u8;
             ReadOnlySpan<byte> detail = message;
             int length = prefix.Length + detail.Length;
-            byte* storage = stackalloc byte[length];
-            var text = new Span<byte>(storage, length);
+            Span<byte> text = new byte[length];
             Mem.Copy(prefix, text);
             Mem.Copy(detail, text.Slice(prefix.Length));
             Illegal(text);

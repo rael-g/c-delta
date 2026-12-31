@@ -1,6 +1,6 @@
 namespace Std;
 
-internal static unsafe class NativePath
+internal static class NativePath
 {
 #if OS_MACOS || OS_FREEBSD
     public const int Capacity = 1024;
@@ -8,7 +8,7 @@ internal static unsafe class NativePath
     public const int Capacity = 4096;
 #endif
 
-    public static Result<Void, IoError> Terminate(string path, byte* buffer)
+    public static Result<Void, IoError> Terminate(string path, Span<byte> buffer)
     {
         ReadOnlySpan<byte> bytes = path;
         if (bytes.IndexOf((byte)0) >= 0)
@@ -21,7 +21,7 @@ internal static unsafe class NativePath
             return IoError.NameTooLong;
         }
 
-        Mem.Copy(bytes, new Span<byte>(buffer, bytes.Length));
+        Mem.Copy(bytes, buffer.Slice(0, bytes.Length));
         buffer[bytes.Length] = 0;
         return default;
     }
@@ -32,7 +32,7 @@ static unsafe class NativePathTests
     [Test]
     static Result TerminateCopiesThePathWithANulTerminator()
     {
-        byte* buffer = stackalloc byte[NativePath.Capacity];
+        Span<byte> buffer = new byte[NativePath.Capacity];
         buffer[3] = 0x7F;
         Assert.Ok(NativePath.Terminate("abc", buffer)).Try();
         Assert.Equal((int)'a', (int)buffer[0]).Try();
@@ -45,17 +45,17 @@ static unsafe class NativePathTests
     [Test]
     static Result TerminateRejectsNulBytesAndPathsThatDoNotFit()
     {
-        byte* buffer = stackalloc byte[NativePath.Capacity];
+        Span<byte> buffer = new byte[NativePath.Capacity];
         Assert.Error(IoError.InvalidName, NativePath.Terminate("a\0b", buffer)).Try();
-        byte* longPath = stackalloc byte[NativePath.Capacity + 1];
+        Span<byte> longPath = new byte[NativePath.Capacity + 1];
         for (int i = 0; i < NativePath.Capacity; i++)
         {
             longPath[i] = (byte)'a';
         }
 
-        string atLimit = Utf8.Trusted(new ReadOnlySpan<byte>(longPath, NativePath.Capacity - 1));
+        string atLimit = Utf8.Trusted(longPath.Slice(0, NativePath.Capacity - 1));
         Assert.Ok(NativePath.Terminate(atLimit, buffer)).Try();
-        string overLimit = Utf8.Trusted(new ReadOnlySpan<byte>(longPath, NativePath.Capacity));
+        string overLimit = Utf8.Trusted(longPath.Slice(0, NativePath.Capacity));
         return Assert.Error(IoError.NameTooLong, NativePath.Terminate(overLimit, buffer));
     }
 }

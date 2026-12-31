@@ -62,23 +62,23 @@ public unsafe partial struct File
     /// <summary>Returns whether <c>path</c> names an existing entry that is not a directory, following links; false on any error.</summary>
     public static bool Exists(string path)
     {
-        byte* terminated = stackalloc byte[NativePath.Capacity];
+        Span<byte> terminated = new byte[NativePath.Capacity];
         if (NativePath.Terminate(path, terminated).IsError)
         {
             return false;
         }
 
         NativeStatus status = default;
-        return NativeStat.At(terminated, true, &status) && NativeStat.Kind(status.Mode) != FileKind.Directory;
+        return NativeStat.At(Raw.Start(terminated), true, ref status) && NativeStat.Kind(status.Mode) != FileKind.Directory;
     }
 
     /// <summary>Returns the status of <c>path</c>, following links; a link to a missing target is <c>NotFound</c>.</summary>
     public static Result<FileStatus, IoError> GetStatus(string path)
     {
-        byte* terminated = stackalloc byte[NativePath.Capacity];
+        Span<byte> terminated = new byte[NativePath.Capacity];
         NativePath.Terminate(path, terminated).Try();
         NativeStatus status = default;
-        if (!NativeStat.At(terminated, true, &status))
+        if (!NativeStat.At(Raw.Start(terminated), true, ref status))
         {
             return Errno.ToError(CInterop.Errno());
         }
@@ -89,23 +89,23 @@ public unsafe partial struct File
     /// <summary>Moves the file <c>sourceFileName</c> to <c>destFileName</c>.</summary>
     public static Result<Void, IoError> Move(string sourceFileName, string destFileName)
     {
-        byte* source = stackalloc byte[NativePath.Capacity];
-        byte* target = stackalloc byte[NativePath.Capacity];
+        Span<byte> source = new byte[NativePath.Capacity];
+        Span<byte> target = new byte[NativePath.Capacity];
         NativePath.Terminate(sourceFileName, source).Try();
         NativePath.Terminate(destFileName, target).Try();
         NativeStatus status = default;
-        if (!NativeStat.At(source, false, &status) || NativeStat.Kind(status.Mode) == FileKind.Directory)
+        if (!NativeStat.At(Raw.Start(source), false, ref status) || NativeStat.Kind(status.Mode) == FileKind.Directory)
         {
             return IoError.NotFound;
         }
 
         bool plain = NativeStat.Kind(status.Mode) == FileKind.File;
-        if (plain && link(source, target) == 0)
+        if (plain && link(Raw.Start(source), Raw.Start(target)) == 0)
         {
             return Delete(sourceFileName);
         }
 
-        if (NativeStat.At(target, false, &status))
+        if (NativeStat.At(Raw.Start(target), false, ref status))
         {
             if (Mem.Eql<byte>(sourceFileName, destFileName))
             {
@@ -115,7 +115,7 @@ public unsafe partial struct File
             return IoError.AlreadyExists;
         }
 
-        if (rename(source, target) == 0)
+        if (rename(Raw.Start(source), Raw.Start(target)) == 0)
         {
             return default;
         }
@@ -136,7 +136,7 @@ public unsafe partial struct File
         File source = OpenRead(sourceFileName).Try();
         Defer(() => source.Dispose());
         NativeStatus status = default;
-        if (!NativeStat.Of((int)source.Handle, &status))
+        if (!NativeStat.Of((int)source.Handle, ref status))
         {
             return Errno.ToError(CInterop.Errno());
         }
@@ -161,7 +161,7 @@ public unsafe partial struct File
     public Result<FileStatus, IoError> GetStatus()
     {
         NativeStatus status = default;
-        if (!NativeStat.Of((int)Handle, &status))
+        if (!NativeStat.Of((int)Handle, ref status))
         {
             return Errno.ToError(CInterop.Errno());
         }
@@ -171,24 +171,24 @@ public unsafe partial struct File
 
     private static Result<Void, IoError> Transfer(File source, File target, NativeStatus status)
     {
-        byte* chunk = stackalloc byte[CopyBufferSize];
+        Span<byte> chunk = new byte[CopyBufferSize];
         while (true)
         {
-            int count = source.Receive(new Span<byte>(chunk, CopyBufferSize)).Try();
+            int count = source.Receive(chunk).Try();
             if (count == 0)
             {
                 break;
             }
 
-            target.Send(new ReadOnlySpan<byte>(chunk, count)).Try();
+            target.Send(chunk.Slice(0, count)).Try();
         }
 
-        long* times = stackalloc long[TimesPerFile * PartsPerTime];
+        Span<long> times = new long[TimesPerFile * PartsPerTime];
         times[0] = 0;
         times[1] = LeaveUnchanged;
         times[PartsPerTime] = status.Seconds;
         times[PartsPerTime + 1] = status.Nanoseconds;
-        if (fchmod((int)target.Handle, (uint)(status.Mode & PermissionMask)) != 0 || futimens((int)target.Handle, times) != 0)
+        if (fchmod((int)target.Handle, (uint)(status.Mode & PermissionMask)) != 0 || futimens((int)target.Handle, Raw.Start(times)) != 0)
         {
             return Errno.ToError(CInterop.Errno());
         }
@@ -323,7 +323,7 @@ static unsafe class FileEntriesTests
         string from = TestPath.Child(b, dir, "from").Try();
         string to = TestPath.Child(c, dir, "to").Try();
         File file = Assert.Ok(File.Create(from)).Try();
-        byte* block = stackalloc byte[1000];
+        Span<byte> block = new byte[1000];
         for (int i = 0; i < 1000; i++)
         {
             block[i] = (byte)(i % 251);
@@ -331,7 +331,7 @@ static unsafe class FileEntriesTests
 
         for (int i = 0; i < 300; i++)
         {
-            Assert.Ok(file.Write(new ReadOnlySpan<byte>(block, 1000))).Try();
+            Assert.Ok(file.Write(block)).Try();
         }
 
         file.Dispose();
