@@ -75,6 +75,7 @@ It may only be used behind a pointer. `CD2003`
 | `void*` | an untyped C pointer | yes | `void*` |
 | `Span<T>` | pointer and length, elements writable | empty | `struct { T* ptr; int32_t len; }` |
 | `ReadOnlySpan<T>` | pointer and length, elements read only | empty | `struct { const T* ptr; int32_t len; }` |
+| `Handle<T>` | a slot of a `Pool<T>` and its generation, checked at every access ([memory.md](memory.md#handles)) | `default`, which no slot has | `struct { T* slot; uint64_t generation; }` |
 | `delegate*<...>` | a function pointer | yes | `R (*)(...)` |
 
 - `ref` follows every C# rule, including ref safety analysis of `ref struct` and `scoped`.

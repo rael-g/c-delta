@@ -108,8 +108,53 @@ layers (D146):
   turns a double free, a free of foreign memory, an access past a block and a use after free into
   panics with where the block was allocated and freed; in page mode, the mode of every test, an
   access past the end or after free stops at its instruction
-  ([../std.md](../std.md#debug-allocator)); `Pool<T>` turns a use after free of a handle into an
-  error value.
+  ([../std.md](../std.md#debug-allocator)); a [handle](#handles) turns a use after free of its slot into a
+  panic.
+
+## Handles
+
+A `Handle<T>` is a reference that outlives the function that took it: it can be kept in a field, a
+list or the context of a delegate. It holds the address of a slot of a `Pool<T>` of the std and the
+generation of that slot, 16 bytes on every target, and reaches the slot without the pool (D380). A
+struct marked `[Handled]` is used through a handle as through its own value:
+
+```csharp
+[Handled]
+public struct Enemy
+{
+    public int Health;
+    public void TakeDamage(int amount) => Health -= amount;
+}
+
+using var enemies = new Pool<Enemy>(allocator);
+Handle<Enemy> boss = enemies.Add(new Enemy { Health = 500 });
+
+boss.Health -= 10;
+boss.TakeDamage(10);
+enemies.Remove(boss);
+boss.Health -= 10;          // panic: stale handle
+```
+
+A compilation hook in the package of the struct declares on `Handle<T>` a property returning `ref`
+for each public field and property, and a method for each public method; the compiler implements
+them, so that every access checks the generation:
+
+- A write through a member of a handle checks the generation when it writes, after its right side,
+  so `boss.Health -= KillBoss()` panics if `KillBoss` removed the boss.
+- A `ref` taken from a member of a handle is not assigned to a `ref` local, nor passed to a `ref`
+  or `out` parameter (`CD2016`), since it would not be checked again.
+- A method called through a handle borrows the slot for the call; removing a borrowed slot, as a
+  method that removes its own receiver, panics with `handle in use`.
+
+`pool.Contains(handle)` asks whether a handle is still live. A live slot never has generation 0,
+and a slot never moves: the pool grows by blocks, and a slot whose generation reaches its maximum
+is retired. After `Dispose`, on a target with virtual memory, the blocks are remapped to one shared
+read-only page of zeros, so a handle that outlived its pool reads generation 0 and panics; on any
+other target the blocks go to a cache that keeps their generations for later pools.
+
+A lambda that captures a handle may be stored, as it captures one variable that is not written
+after the capture ([generics-interfaces-delegates.md](generics-interfaces-delegates.md#lambdas-and-closures)).
+A delegate of CΔ holds both words of the handle in its context.
 
 ## Uninitialized memory
 
