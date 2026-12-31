@@ -6,6 +6,8 @@ Date: 2026-12-04
 
 Accepted
 
+Amended by [379. Properties as in C#](0379-properties-as-in-c.md)
+
 Amends [4. No invisible calls to user code](0004-no-invisible-calls-to-user-code.md)
 
 ## Context

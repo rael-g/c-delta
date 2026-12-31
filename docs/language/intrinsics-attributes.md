@@ -58,6 +58,7 @@ The second table lists the C# names CΔ reuses.
 | `[Opaque]` | struct | incomplete type, only behind pointers | [types.md](types.md#opaque-structs) |
 | `[Bits(int width)]` | integer field | C bit-field | [types.md](types.md#layout) |
 | `[Union]` | interface | closed tagged union | [generics-interfaces-delegates.md](generics-interfaces-delegates.md) |
+| `[Handled]` | struct | used through a `Handle<T>` as through its own value | [memory.md](memory.md#handles) |
 | `[NonExhaustive]` | enum | any value of the underlying type is valid | [types.md](types.md#enums) |
 | `[Comptime]` | parameter | comptime-known argument | [comptime.md](comptime.md) |
 | `[ComptimeQuota(int branches)]` | method | raise the branch quota | [comptime.md](comptime.md) |

@@ -118,6 +118,7 @@ public readonly struct TypeInfo
     public readonly bool Flags;
     public readonly int Length;
     public readonly ReadOnlySpan<FieldInfo> Fields;
+    public readonly ReadOnlySpan<PropertyInfo> Properties;
     public readonly ReadOnlySpan<EnumMemberInfo> Members;
     public readonly ReadOnlySpan<AttributeInfo> Attributes;
     public readonly ReadOnlySpan<MethodInfo> Methods;
@@ -137,10 +138,26 @@ public readonly struct FieldInfo
 {
     public readonly ReadOnlySpan<byte> Name;
     public readonly SourceLocation Location;
+    public readonly Visibility Visibility;
     public readonly int Offset;
     public readonly TypeInfo Type;
     public readonly ReadOnlySpan<AttributeInfo> Attributes;
 }
+
+public readonly struct PropertyInfo
+{
+    public readonly ReadOnlySpan<byte> Name;
+    public readonly SourceLocation Location;
+    public readonly Visibility Visibility;
+    public readonly bool IsStatic;
+    public readonly TypeInfo Type;
+    public readonly bool ReturnsRef;
+    public readonly bool HasGetter;
+    public readonly bool HasSetter;
+    public readonly ReadOnlySpan<AttributeInfo> Attributes;
+}
+
+public enum Visibility { Public, Internal, Private, File }
 
 public readonly struct EnumMemberInfo
 {
@@ -214,6 +231,10 @@ attribute's class is `A`, and `Is(typeof(On<>))` when it is any construction of 
 namespace may share. `typeof` of an unbound generic type is valid only as the argument of `Is`, and
 anywhere else is `CD4010`.
 
+`Properties` lists the properties declared in a struct or an interface, static and instance, of
+every visibility, in declaration order. `Visibility` is the declared one of a field, a property or a
+method, and `ReturnsRef` is `true` for one that returns by `ref` or `ref readonly`.
+
 `Methods` lists the methods declared in a struct or an interface, static and instance, of every
 visibility, in declaration order; those of an interface include its default bodies. Constructors,
 local functions, operators and generic methods are not listed. `Constructors` lists the
@@ -243,8 +264,10 @@ public readonly struct MethodInfo
 {
     public readonly ReadOnlySpan<byte> Name;
     public readonly SourceLocation Location;
+    public readonly Visibility Visibility;
     public readonly bool IsStatic;
     public readonly TypeInfo ReturnType;
+    public readonly bool ReturnsRef;
     public readonly ReadOnlySpan<ParameterInfo> Parameters;
     public readonly ReadOnlySpan<AttributeInfo> Attributes;
     public TDelegate As<TDelegate>();

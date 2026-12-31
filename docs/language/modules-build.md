@@ -440,6 +440,7 @@ Comptime `if` on `Builtin` is the default way to vary code by target and mode
 | `ARCH_X86_64`, `ARCH_AARCH64`, `ARCH_X86`, `ARCH_ARM`, `ARCH_RISCV64`, `ARCH_WASM32` | the target architecture |
 | `ABI_GNU`, `ABI_MUSL`, `ABI_MSVC` | the target ABI |
 | `MODE_DEBUG`, `MODE_RELEASE_SAFE`, `MODE_RELEASE_FAST`, `MODE_RELEASE_SMALL` | the build mode |
+| `DEBUG` | the build mode is Debug, as C# defines it in its Debug configuration |
 | `LINK_LIBC` | libc is linked |
 | `TEST` | building tests |
 
@@ -507,7 +508,7 @@ static class ParseTests
   names the line of every `Try` it went through, the test's own line included, in every safe build
   and with no debug information, and tests that share one process go on after a failed assertion;
   only a panic ends them.
-- `Testing.Allocator()` is a `DebugAllocator` per test; a leak fails the test.
+- `Testing.Allocator` is a `DebugAllocator` per test; a leak fails the test.
 - A `ProjectReference` to an `Exe` project builds that executable first, for the same target and
   mode, and `Testing.Executable("name")` gives the path of its output, resolved when compiling; a
   name that is no such reference is `CD0013`. A test starts it with the child processes of

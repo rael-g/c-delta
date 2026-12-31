@@ -144,16 +144,6 @@ static void Sort(Span<int> items, Compare compare) { ... }
 - Because Roslyn considers delegates reference types, a struct with a delegate field is managed in
   C#: it cannot be pointed to with `T*`. Use `ref`.
 
-### Delegates of C callbacks
-
-A delegate type with `[CCallback]`, which the projection generates for a callback of C
-([../compiler/projection.md](../compiler/projection.md#parameters)), has the C ABI. A lambda or a
-method converted to it compiles to a C function of the callback's signature, which converts the
-parameters and runs the body. A value of it that C gives is C's function pointer and context, and
-invoking it calls the one with the other, converting the arguments as a call into C does. A text
-parameter of such a delegate is a `CString`, which converts implicitly to `string`
-([../std.md](../std.md#stdc)).
-
 ### Function pointers
 
 `delegate*<int, int, int>` is a bare C function pointer with the target's default calling
@@ -196,9 +186,6 @@ var count = Count(items, x => x > threshold);
   stored anywhere ([memory.md](memory.md#handles)). Writing a captured handle after the capture,
   or capturing anything with it, is `CD2002`; state the lambda needs beside the handle goes in the
   struct the handle reaches.
-- A lambda or a method passed to a C callback that C keeps past the call, by its `ann.context`
-  scope, must outlive the call: it captures nothing or one `Handle<T>`, as above, and any other
-  capture is `CD2002` ([Delegates of C callbacks](#delegates-of-c-callbacks)).
 - In C#, each iteration of a loop has its own copy of a variable declared in the loop body,
   including the `foreach` variable, so lambdas made in different iterations see different
   variables. CΔ keeps one frame per call, so it rejects what would differ (`CD2009`): a lambda

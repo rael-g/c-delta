@@ -70,7 +70,7 @@ static class Program
             Console.WriteLine($"error {error}");
         }
 
-        IAllocator allocator = Heap.C();
+        IAllocator allocator = Heap.C;
         Span<byte> block = Reserve(allocator, "80").Try();
         Console.WriteLine($"reserved for port {block[0]}");
         allocator.Free(block);
@@ -130,7 +130,7 @@ static class Program
 
     static Result Main()
     {
-        IAllocator allocator = Heap.C();
+        IAllocator allocator = Heap.C;
         Console.WriteLine($"settings {Settings(allocator).Try()}");
         return default;
     }

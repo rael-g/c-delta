@@ -183,7 +183,7 @@ In this order, each step tested by the ones before it:
    `string` members of `Std.Text`, the formatting and hashing of [std.md](std.md#formatting) with
    `string.Format`, `IFormattable`, `TypeInfo.Implements`, the `TypeInfo` of arrays, optionals and
    unions and `[CompileErrorAtCaller]`, the mode on constrained calls of operators, the incidental
-   growth panics of D026, `Std.Testing` with `Assert` and `Testing.Allocator()`. The interpreter
+   growth panics of D026, `Std.Testing` with `Assert` and `Testing.Allocator`. The interpreter
    computes the Unicode tables in under 5 s and 256 MB with a Release `cdc` on the CI machine,
    measured as what a build of a program that maps case adds, with no cached result, to the build
    of an empty program: the rest of the process is the frontend's and changes with the native
@@ -288,7 +288,7 @@ and pass their runtime checks, and `cdc project --check` passes against their su
   `samples/` that the CI builds and runs, `libc-projected` among them, a part of libc imported with
   `Project` and annotation manifests and used as idiomatic CΔ.
 - What the guide's examples need (D291): `EnumerateLines` and `Split` into a span of `string`,
-  `Heap.C()`, `Heap.Page()` and `Heap.Arena()` ([std.md](std.md#stdheap)), and the conversion of
+  `Heap.C`, `Heap.Page` and `Heap.Arena()` ([std.md](std.md#stdheap)), and the conversion of
   [interface values](language/generics-interfaces-delegates.md#2-as-a-value-dynamic-dispatch) to an
   interface their interface extends.
 - A scratch buffer in one line: `new T[n]` converted to a span is stack memory
@@ -377,10 +377,10 @@ whose stage answers its provider from the exchange the C# pipeline recorded (D34
   the C of `cdc` for every tier 1 target in the release source archive, `eng/bootstrap.sh`, and the
   CI job that builds `cdc` from that C with `gcc` and checks that the result regenerates the same
   C.
-- `GeneralAllocator` and `Heap.General()`, single-threaded, used by the compiler ported to CΔ
+- `GeneralAllocator` and `Heap.General`, single-threaded, used by the compiler ported to CΔ
   ([std.md](std.md#general-allocator)) (D295), with a benchmark in the repository that compares it
-  to `Heap.C()` on glibc, musl and Windows, in time and in memory held. Then the allocators shared
-  between threads: `Heap.General()` with a heap per thread, `DebugAllocator`, the arenas and
+  to `Heap.C` on glibc, musl and Windows, in time and in memory held. Then the allocators shared
+  between threads: `Heap.General` with a heap per thread, `DebugAllocator`, the arenas and
   `FixedBufferAllocator`, after `Interlocked` and `Volatile`, with the benchmark run on several
   threads (D350).
 - Every defect or friction of the language, the std or the design met while porting is recorded as a
@@ -648,7 +648,7 @@ Not scheduled; each starts when a real program needs it, with its gaps reviewed 
   `async` and `await` as the iterator transform, where an async frame is a struct of known size
   that never moves once started, so recursive async is an error and starting a task takes an
   allocator. `CD2010`, a `Task` held by a `using`, comes with the structured `Task<T>`.
-  `Heap.General()` already has its heap per thread (D350).
+  `Heap.General` already has its heap per thread (D350).
 - **The projection monorepo** (D164, D190): a community repository of the projections
   `CDelta.Native.<library>` of [projections-parity.md](projections-parity.md), each a
   `SourceReference` recipe and an annotation manifest, or a manifest alone for a library of the

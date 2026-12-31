@@ -77,7 +77,7 @@ static class Program
 
     static void Main()
     {
-        using IArena memory = Heap.Arena(Heap.C());
+        using IArena memory = Heap.Arena(Heap.C);
         for (int pass = 1; pass <= 3; pass++)
         {
             string table = string.Format(memory, $"id, name\n{pass}, Beatrice{pass}\n");
@@ -89,7 +89,7 @@ static class Program
 }
 ```
 
-`Heap.Arena(Heap.C())` makes an arena that takes its blocks from the C heap, and `using` returns
+`Heap.Arena(Heap.C)` makes an arena that takes its blocks from the C heap, and `using` returns
 them. Everything the three passes allocate (`table`, every `upper`) is gone after `Reset`, so a
 phase such as one frame of a game or one request of a server uses constant memory. Because the
 helper takes an `IAllocator`, it neither knows nor cares that it was given an arena.
@@ -152,7 +152,7 @@ static class Program
 
     static void Main()
     {
-        Console.WriteLine($"best {Best(Heap.C())}");
+        Console.WriteLine($"best {Best(Heap.C)}");
     }
 }
 ```

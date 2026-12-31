@@ -4,7 +4,7 @@ Date: 2026-12-04
 
 ## Status
 
-Accepted
+Superseded by [379. Properties as in C#](0379-properties-as-in-c.md)
 
 ## Context
 

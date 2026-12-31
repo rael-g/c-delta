@@ -152,7 +152,7 @@ static class Program
 
     static void Main()
     {
-        IAllocator allocator = Heap.C();
+        IAllocator allocator = Heap.C;
         using List<int> squares = new(allocator);
         for (int i = 1; i <= 5; i++)
         {
@@ -170,5 +170,5 @@ static class Program
 }
 ```
 
-`Heap.C()` is the allocator that calls `malloc` and `free`. Passing the allocator in, instead of
+`Heap.C` is the allocator that calls `malloc` and `free`. Passing the allocator in, instead of
 reaching for a global one, is the rule the rest of the guide builds on.

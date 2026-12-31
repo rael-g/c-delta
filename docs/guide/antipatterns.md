@@ -45,9 +45,9 @@ static class Program
 {
     static void Main()
     {
-        Services.Allocator = Heap.C();
+        Services.Allocator = Heap.C;
         Console.WriteLine($"hidden {Hidden.TotalLength("abc")}");
-        Console.WriteLine($"explicit {Explicit.TotalLength(Heap.C(), "abc")}");
+        Console.WriteLine($"explicit {Explicit.TotalLength(Heap.C, "abc")}");
     }
 }
 ```
@@ -162,8 +162,8 @@ static class Program
     static void Main()
     {
         ReadOnlySpan<string> words = ["one", "three", "five"];
-        Console.WriteLine($"one by one {OneByOne.TotalLength(Heap.C(), words)}");
-        Console.WriteLine($"one phase {Phase.TotalLength(Heap.C(), words)}");
+        Console.WriteLine($"one by one {OneByOne.TotalLength(Heap.C, words)}");
+        Console.WriteLine($"one phase {Phase.TotalLength(Heap.C, words)}");
     }
 }
 ```

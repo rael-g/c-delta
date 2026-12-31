@@ -8,6 +8,8 @@ Accepted
 
 Amended by [309. Console writes without errors](0309-console-writes-without-errors.md)
 
+Amended by [382. Debug.Assert as in .NET](0382-debug-assert-as-in-net.md)
+
 ## Context
 
 One set per module, mapped from `errno` and Win32 by a table, lets a caller match errors without

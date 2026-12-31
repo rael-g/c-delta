@@ -313,3 +313,8 @@
 * [376. Align is removed](0376-align-is-removed.md)
 * [377. cdc fetch is removed](0377-cdc-fetch-is-removed.md)
 * [378. cdc is as capable as dotnet](0378-cdc-is-as-capable-as-dotnet.md)
+* [379. Properties as in C#](0379-properties-as-in-c.md)
+* [380. Handles that reach their slot](0380-handles-that-reach-their-slot.md)
+* [381. Fields a projection reaches through properties](0381-fields-a-projection-reaches-through-properties.md)
+* [382. Debug.Assert as in .NET](0382-debug-assert-as-in-net.md)
+* [383. Append refuses a seek before the end](0383-append-refuses-a-seek-before-the-end.md)

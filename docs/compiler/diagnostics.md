@@ -76,7 +76,7 @@ A code is never reused for another meaning. A retired code stays in this table m
 | CD1001 | classes are not part of CΔ; use a struct, or a static class for a module | [../language/subset.md](../language/subset.md#types) |
 | CD1002 | records are not part of CΔ | [../language/subset.md](../language/subset.md#types) |
 | CD1003 | inheritance modifiers and `base` are not part of CΔ | [../language/subset.md](../language/subset.md#members) |
-| CD1004 | properties are not part of CΔ, except getter-only static abstract properties and their implementations and the getter-only `Current` of an enumerator; use a field or a method | [../language/subset.md](../language/subset.md#members) |
+| CD1004 | a property cannot be of type `Result`; what can fail is a method | [../language/subset.md](../language/subset.md#members) |
 | CD1005 | indexers have only a getter | [../language/subset.md](../language/subset.md#members) |
 | CD1006 | events are not part of CΔ | [../language/subset.md](../language/subset.md#members) |
 | CD1007 | implicit conversions and the operators `true`, `false`, `++`, `--` and compound assignment are not part of CΔ | [../language/subset.md](../language/subset.md#members) |
@@ -122,6 +122,7 @@ A code is never reused for another meaning. A retired code stays in this table m
 | CD2013 | `<member>` is not `readonly`, and C# would call it on a copy of this read-only struct; make it `readonly`, the receiver writable, or the copy explicit | [../language/subset.md](../language/subset.md) |
 | CD2014 | an array field holds its elements in the struct, so the field itself is not assigned; assign its elements or `Mem.Copy` into it | [../language/types.md](../language/types.md#arrays) |
 | CD2015 | the elements of an array field are read-only where its struct is read-only | [../language/types.md](../language/types.md#arrays) |
+| CD2016 | a `ref` taken through a handle is checked only where it is taken; use the member through the handle | [../language/memory.md](../language/memory.md#handles) |
 | CD3001 | `Try` needs the function to return a `Result` | [../language/errors.md](../language/errors.md#try) |
 | CD3002 | the error set returned here lacks errors `Try` can propagate | [../language/errors.md](../language/errors.md#try) |
 | CD3003 | `ErrDefer` needs the function to return a `Result` | [../language/errors.md](../language/errors.md#errdefer) |

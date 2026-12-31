@@ -9,7 +9,7 @@ different one.
 ## Every test gets a checked allocator
 
 In C you reach for a sanitizer or a tool outside the build. In C# a leak is not a concept. In CΔ
-`Testing.Allocator()` is the allocator of the current test: it is made before the test and
+`Testing.Allocator` is the allocator of the current test: it is made before the test and
 disposed after it, whether the test passed or not, and it fails the test for every block still
 live.
 
@@ -39,7 +39,7 @@ static class SquaresTests
     [Test]
     static Result BuildsTheSquares()
     {
-        using List<int> squares = Squares.Build(Testing.Allocator(), 5).Try();
+        using List<int> squares = Squares.Build(Testing.Allocator, 5).Try();
         return Assert.Equal(16, squares[4]);
     }
 
@@ -58,16 +58,16 @@ static class SquaresTests
     [Test(Panics = "double free")]
     static void FreeingTwiceIsFound()
     {
-        Span<byte> block = Testing.Allocator().Alloc(16, 8).Value;
-        Testing.Allocator().Free(block);
-        Testing.Allocator().Free(block);
+        Span<byte> block = Testing.Allocator.Alloc(16, 8).Value;
+        Testing.Allocator.Free(block);
+        Testing.Allocator.Free(block);
     }
 
     [Test(Panics = "use after free")]
     static void WritingAfterFreeIsFound()
     {
-        Span<byte> block = Testing.Allocator().Alloc(16, 8).Value;
-        Testing.Allocator().Free(block);
+        Span<byte> block = Testing.Allocator.Alloc(16, 8).Value;
+        Testing.Allocator.Free(block);
         block[0] = 1;
     }
 }
@@ -101,7 +101,7 @@ static class LeakTests
     [Test]
     static Result ForgetsToFree()
     {
-        Span<byte> block = Testing.Allocator().Alloc(16, 8).Try();
+        Span<byte> block = Testing.Allocator.Alloc(16, 8).Try();
         block[0] = 1;
         return default;
     }
@@ -134,6 +134,6 @@ once each.
 
 ## What it costs
 
-Nothing outside tests: `Testing.Allocator()` panics when called outside a test, and a normal
+Nothing outside tests: `Testing.Allocator` panics when called outside a test, and a normal
 build links none of this. The debug allocator in page mode costs two pages of address space per
 block, which is why it belongs in tests and not in a release build.

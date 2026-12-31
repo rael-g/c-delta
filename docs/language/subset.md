@@ -20,12 +20,13 @@ registered in [../compiler/diagnostics.md](../compiler/diagnostics.md).
 ## The rule behind the cuts
 
 A construct is removed when it requires a garbage collector or a runtime (classes, arrays,
-`object`, exceptions, `async`), when it makes syntax call user code invisibly (properties,
-indexer setters, implicit conversions, finalizers, events), or when it duplicates a kept construct with
+`object`, exceptions, `async`), when it makes syntax call user code invisibly (indexer setters,
+implicit conversions, finalizers, events), or when it duplicates a kept construct with
 hidden behavior. Operators and explicit conversions on user types are kept: the operand's type
 shows that the type's code runs, and an operator receives nothing but its operands (D143).
 
-The corelib is exempt from the hidden-call rule: it declares properties, indexers and implicit
+Properties are kept as in C#: a private field behind a public property is how a struct keeps its
+state (D379). The corelib is exempt from the hidden-call rule: it declares indexers and implicit
 conversions (`Span<T>.Length`, `Span<T>[int]`, the conversion of a `string` literal), because they
 are intrinsics that the compiler implements directly and Roslyn needs them declared. User code,
 including the std, cannot declare them.
@@ -96,15 +97,13 @@ including the std, cannot declare them.
 | Instance methods of structs | Kept: `this` is a reference to the receiver |
 | `readonly` members | Kept; a member that is not `readonly` is not called on a struct C# would copy to call it: a `readonly` field, `this` in a `readonly` member, an `in` or `ref readonly` value. `CD2013` (D314) |
 | Extension methods, extension blocks (methods only) | Kept |
-| Extension properties | Removed. `CD1004` |
+| Extension properties | Kept |
 | Extension operators (in extension blocks) | Kept with the same set as operators below; this is how operators reach imported C structs |
 | Instance constructors of structs, primary constructors of structs | Kept: `new` never allocates |
 | Field initializers in structs | Kept |
 | Static constructors | Removed: static state is initialized at comptime. `CD1009` |
 | Finalizers | Removed. `CD1008` |
-| Properties (including auto, `init`, `required`, partial, `field`) | Removed. `CD1004` |
-| `static abstract` properties with a getter only, in an interface, and the `static` getter-only properties that implement them | Kept: a named static value of a type parameter, `T.Zero` (D153) |
-| A getter-only instance property named `Current` in a struct or an interface that also declares `bool MoveNext()` | Kept: the enumerator `foreach` reads (D209) |
+| Properties (including static, `static abstract`, auto, `init`, `required`, partial, `field`) | Kept, except a property whose type is a `Result`: what can fail is a method. `CD1004` (D379) |
 | Indexers | Restricted: a getter only, returning a value or a `ref` (`ref T this[int i] => ...`); a `set` accessor is `CD1005` (D150) |
 | Events | Removed. `CD1006` |
 | Operators: unary `+ - ! ~`; binary `+ - * / % & \| ^ << >> >>>`; `== != < > <= >=`; their `checked` forms | Kept: a call to the operator method (D143) |
@@ -148,7 +147,7 @@ including the std, cannot declare them.
 | Operators on user types | Kept: the declared operator, called as a function |
 | `==` on structs | Only when the struct declares it; otherwise `Std.Mem.Eql` |
 | Assignment, compound assignment, `??`, `??=`, `?.`, `?:`, `is`, `switch` expressions | Kept |
-| Patterns: constant, relational, logical, declaration, `var`, discard, property, positional, list | Kept; property patterns match fields |
+| Patterns: constant, relational, logical, declaration, `var`, discard, property, positional, list | Kept |
 | Type patterns | Restricted: only on a `[Union]` interface or a type parameter. `CD5004` |
 | `as` | Removed. `CD1026` |
 | `new` for structs, target-typed `new()`, object and collection initializers on structs | Kept |
