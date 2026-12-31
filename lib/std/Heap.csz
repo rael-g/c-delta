@@ -34,6 +34,30 @@ internal static unsafe class Raw
         }
     }
 
+    public static nint* Start(ReadOnlySpan<nint> memory)
+    {
+        fixed (nint* start = memory)
+        {
+            return start;
+        }
+    }
+
+    public static ushort* Start(ReadOnlySpan<ushort> memory)
+    {
+        fixed (ushort* start = memory)
+        {
+            return start;
+        }
+    }
+
+    public static uint* Start(ReadOnlySpan<uint> memory)
+    {
+        fixed (uint* start = memory)
+        {
+            return start;
+        }
+    }
+
     public static long* Start(ReadOnlySpan<long> memory)
     {
         fixed (long* start = memory)

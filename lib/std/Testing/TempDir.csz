@@ -98,14 +98,14 @@ public unsafe struct TempDir : IDisposable
         return made;
 #else
         Span<ushort> units = new ushort[WideText.Capacity];
-        uint count = Win32.GetTempPathW((uint)WideText.Capacity, units);
+        uint count = Win32.GetTempPathW((uint)WideText.Capacity, Raw.Start(units));
         if (count == 0 || count >= (uint)WideText.Capacity)
         {
             return Fail(Win32.LastError());
         }
 
         Span<byte> decoded = new byte[WideText.Capacity * WideText.BytesPerUnit];
-        int length = WideText.Decode(units, (int)count, decoded);
+        int length = WideText.Decode(units.Slice(0, (int)count), decoded);
         while (length > 1 && (decoded[length - 1] == WindowsSeparator || decoded[length - 1] == Separator))
         {
             length--;
@@ -123,10 +123,10 @@ public unsafe struct TempDir : IDisposable
             Mem.Copy(decoded.Slice(0, length), path);
             Mem.Copy(stem, path.Slice(length));
             int at = length + stem.Length;
-            at += Digits(Win32.GetCurrentProcessId(), path + at);
+            at += Digits(Win32.GetCurrentProcessId(), path.Slice(at));
             path[at++] = (byte)'-';
             _counter++;
-            at += Digits(Win32.GetTickCount64() + _counter, path + at);
+            at += Digits(Win32.GetTickCount64() + _counter, path.Slice(at));
             made._length = at;
             string candidate = made.Path;
             if (Directory.Exists(candidate))
@@ -143,7 +143,7 @@ public unsafe struct TempDir : IDisposable
     }
 
 #if OS_WINDOWS
-    private static int Digits(ulong value, byte* destination)
+    private static int Digits(ulong value, Span<byte> destination)
     {
         int count = 0;
         ulong rest = value;

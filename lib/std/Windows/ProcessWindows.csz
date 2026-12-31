@@ -45,28 +45,25 @@ public unsafe partial struct Process
         }
 
         Defer(() => Mem.FreeSpan<ushort>(allocator, memory));
-        ushort* scratch = stackalloc ushort[WideText.Capacity];
+        Span<ushort> scratch = new ushort[WideText.Capacity];
         ushort* directory = null;
-        ushort* working = stackalloc ushort[WideText.Capacity];
+        Span<ushort> working = new ushort[WideText.Capacity];
         if (startInfo.WorkingDirectory is { } wanted)
         {
             _ = WideText.Terminate(wanted, working).Try();
-            directory = working;
+            directory = Raw.Start(working);
         }
 
-        fixed (ushort* line = memory)
+        int length = 0;
+        Append(memory, ref length, scratch.Slice(0, WideText.Terminate(startInfo.FileName, scratch).Try()));
+        for (int i = 0; i < arguments.Length; i++)
         {
-            int length = 0;
-            Append(line, ref length, scratch, WideText.Terminate(startInfo.FileName, scratch).Try());
-            for (int i = 0; i < arguments.Length; i++)
-            {
-                line[length++] = Space;
-                Append(line, ref length, scratch, WideText.Terminate(arguments[i], scratch).Try());
-            }
-
-            line[length] = 0;
-            return Spawn(line, directory, startInfo.RedirectStandardInput, startInfo.RedirectStandardOutput, startInfo.RedirectStandardError);
+            memory[length++] = Space;
+            Append(memory, ref length, scratch.Slice(0, WideText.Terminate(arguments[i], scratch).Try()));
         }
+
+        memory[length] = 0;
+        return Spawn(Raw.Start(memory), directory, startInfo.RedirectStandardInput, startInfo.RedirectStandardOutput, startInfo.RedirectStandardError);
     }
 
     /// <summary>Waits until the child ends.</summary>
@@ -129,8 +126,9 @@ public unsafe partial struct Process
 
     private static int Quoted(int length) => length * PipeEnds + StandardStreams;
 
-    private static void Append(ushort* line, ref int length, ushort* argument, int count)
+    private static void Append(Span<ushort> line, ref int length, ReadOnlySpan<ushort> argument)
     {
+        int count = argument.Length;
         bool plain = count > 0;
         for (int i = 0; i < count; i++)
         {
@@ -176,13 +174,13 @@ public unsafe partial struct Process
 
     private static Result<Process, IoError> Spawn(ushort* line, ushort* directory, bool input, bool output, bool error)
     {
-        nint* ends = stackalloc nint[StandardStreams * PipeEnds];
+        Span<nint> ends = new nint[StandardStreams * PipeEnds];
         for (int i = 0; i < StandardStreams * PipeEnds; i++)
         {
             ends[i] = 0;
         }
 
-        bool* wanted = stackalloc bool[StandardStreams];
+        Span<bool> wanted = new bool[StandardStreams];
         wanted[0] = input;
         wanted[1] = output;
         wanted[2] = error;
@@ -200,7 +198,7 @@ public unsafe partial struct Process
         ((uint*)startup)[FlagsHalfWord] = Win32.UseStandardHandles;
         for (int stream = 0; stream < StandardStreams; stream++)
         {
-            nint* pair = ends + stream * PipeEnds;
+            nint* pair = Raw.Start(ends) + stream * PipeEnds;
             int child = stream == 0 ? ReadEnd : WriteEnd;
             if (!wanted[stream])
             {
@@ -239,7 +237,7 @@ public unsafe partial struct Process
         return process;
     }
 
-    private static File Keep(nint* ends, int stream, int end)
+    private static File Keep(Span<nint> ends, int stream, int end)
     {
         int slot = stream * PipeEnds + end;
         var kept = new File { Handle = ends[slot] };
@@ -247,7 +245,7 @@ public unsafe partial struct Process
         return kept;
     }
 
-    private static void CloseAll(nint* ends)
+    private static void CloseAll(Span<nint> ends)
     {
         for (int i = 0; i < StandardStreams * PipeEnds; i++)
         {

@@ -39,12 +39,12 @@ public unsafe partial struct File
 
     private static Result<File, IoError> OpenWith(string path, uint rights, uint disposition)
     {
-        ushort* name = stackalloc ushort[WideText.Capacity];
+        Span<ushort> name = new ushort[WideText.Capacity];
         _ = WideText.Terminate(path, name).Try();
-        nint handle = Win32.CreateFileW(name, rights, Win32.ShareRead, null, disposition, Win32.NormalAttributes, 0);
+        nint handle = Win32.CreateFileW(Raw.Start(name), rights, Win32.ShareRead, null, disposition, Win32.NormalAttributes, 0);
         if (handle == Win32.InvalidHandle)
         {
-            return Win32.PathError(name);
+            return Win32.PathError(Raw.Start(name));
         }
 
         return new File { Handle = handle };
@@ -126,11 +126,11 @@ public unsafe partial struct File
     /// <summary>Deletes the file; a missing file succeeds.</summary>
     public static Result<Void, IoError> Delete(string path)
     {
-        ushort* name = stackalloc ushort[WideText.Capacity];
+        Span<ushort> name = new ushort[WideText.Capacity];
         _ = WideText.Terminate(path, name).Try();
-        if (Win32.DeleteFileW(name) == 0)
+        if (Win32.DeleteFileW(Raw.Start(name)) == 0)
         {
-            IoError error = Win32.PathError(name);
+            IoError error = Win32.PathError(Raw.Start(name));
             if (error != IoError.NotFound)
             {
                 return error;
@@ -146,9 +146,9 @@ public unsafe partial struct File
     /// <summary>Returns the status of <c>path</c>, following links; a link to a missing target is <c>NotFound</c>.</summary>
     public static Result<FileStatus, IoError> GetStatus(string path)
     {
-        ushort* name = stackalloc ushort[WideText.Capacity];
+        Span<ushort> name = new ushort[WideText.Capacity];
         _ = WideText.Terminate(path, name).Try();
-        nint handle = Win32.CreateFileW(name, Win32.ReadAttributes, Win32.ShareAll, null, Win32.OpenExisting, Win32.BackupSemantics, 0);
+        nint handle = Win32.CreateFileW(Raw.Start(name), Win32.ReadAttributes, Win32.ShareAll, null, Win32.OpenExisting, Win32.BackupSemantics, 0);
         if (handle == Win32.InvalidHandle)
         {
             return Win32.LastError();
@@ -162,17 +162,17 @@ public unsafe partial struct File
     /// <summary>Moves the file <c>sourceFileName</c> to <c>destFileName</c>.</summary>
     public static Result<Void, IoError> Move(string sourceFileName, string destFileName)
     {
-        ushort* source = stackalloc ushort[WideText.Capacity];
-        ushort* target = stackalloc ushort[WideText.Capacity];
+        Span<ushort> source = new ushort[WideText.Capacity];
+        Span<ushort> target = new ushort[WideText.Capacity];
         _ = WideText.Terminate(sourceFileName, source).Try();
         _ = WideText.Terminate(destFileName, target).Try();
-        uint attributes = Win32.GetFileAttributesW(source);
+        uint attributes = Win32.GetFileAttributesW(Raw.Start(source));
         if (attributes == Win32.NoAttributes || (attributes & Win32.DirectoryAttribute) != 0)
         {
             return IoError.NotFound;
         }
 
-        if (Win32.MoveFileExW(source, target, Win32.CopyAllowed) == 0)
+        if (Win32.MoveFileExW(Raw.Start(source), Raw.Start(target), Win32.CopyAllowed) == 0)
         {
             return Win32.LastError();
         }
@@ -183,13 +183,13 @@ public unsafe partial struct File
     /// <summary>Copies the file <c>sourceFileName</c> to <c>destFileName</c>.</summary>
     public static Result<Void, IoError> Copy(string sourceFileName, string destFileName)
     {
-        ushort* source = stackalloc ushort[WideText.Capacity];
-        ushort* target = stackalloc ushort[WideText.Capacity];
+        Span<ushort> source = new ushort[WideText.Capacity];
+        Span<ushort> target = new ushort[WideText.Capacity];
         _ = WideText.Terminate(sourceFileName, source).Try();
         _ = WideText.Terminate(destFileName, target).Try();
-        if (Win32.CopyFileW(source, target, 1) == 0)
+        if (Win32.CopyFileW(Raw.Start(source), Raw.Start(target), 1) == 0)
         {
-            return Win32.PathError(source);
+            return Win32.PathError(Raw.Start(source));
         }
 
         return default;
@@ -198,8 +198,8 @@ public unsafe partial struct File
     /// <summary>Returns the status of the open file.</summary>
     public Result<FileStatus, IoError> GetStatus()
     {
-        uint* information = stackalloc uint[InformationWords];
-        if (Win32.GetFileInformationByHandle(Handle, information) == 0)
+        Span<uint> information = new uint[InformationWords];
+        if (Win32.GetFileInformationByHandle(Handle, Raw.Start(information)) == 0)
         {
             return Win32.LastError();
         }

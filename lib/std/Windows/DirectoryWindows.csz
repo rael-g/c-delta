@@ -17,7 +17,7 @@ public static unsafe partial class Directory
     /// <summary>Creates the directory and its missing parents; an existing directory is accepted.</summary>
     public static Result<Void, IoError> CreateDirectory(string path)
     {
-        ushort* name = stackalloc ushort[WideText.Capacity];
+        Span<ushort> name = new ushort[WideText.Capacity];
         int length = WideText.Terminate(path, name).Try();
         for (int i = 1; i < length; i++)
         {
@@ -43,14 +43,14 @@ public static unsafe partial class Directory
     /// <summary>Returns the current directory as text from <c>allocator</c>.</summary>
     public static Result<string, IoError> GetCurrentDirectory(IAllocator allocator)
     {
-        ushort* name = stackalloc ushort[WideText.Capacity];
-        uint length = Win32.GetCurrentDirectoryW((uint)WideText.Capacity, name);
+        Span<ushort> name = new ushort[WideText.Capacity];
+        uint length = Win32.GetCurrentDirectoryW((uint)WideText.Capacity, Raw.Start(name));
         if (length == 0 || length >= (uint)WideText.Capacity)
         {
             return Win32.LastError();
         }
 
-        if (!WideText.Copy(allocator, name, (int)length).TryGet(out string copy, out _))
+        if (!WideText.Copy(allocator, name.Slice(0, (int)length)).TryGet(out string copy, out _))
         {
             return IoError.OutOfMemory;
         }
@@ -61,9 +61,9 @@ public static unsafe partial class Directory
     /// <summary>Makes <c>path</c> the current directory.</summary>
     public static Result<Void, IoError> SetCurrentDirectory(string path)
     {
-        ushort* name = stackalloc ushort[WideText.Capacity];
+        Span<ushort> name = new ushort[WideText.Capacity];
         _ = WideText.Terminate(path, name).Try();
-        if (Win32.SetCurrentDirectoryW(name) == 0)
+        if (Win32.SetCurrentDirectoryW(Raw.Start(name)) == 0)
         {
             return Win32.LastError();
         }
@@ -80,9 +80,9 @@ public static unsafe partial class Directory
     /// <summary>Deletes the directory, with its contents when <c>recursive</c>; a link is removed and not followed.</summary>
     public static Result<Void, IoError> Delete(string path, bool recursive)
     {
-        ushort* name = stackalloc ushort[WideText.Capacity];
+        Span<ushort> name = new ushort[WideText.Capacity];
         int length = WideText.Terminate(path, name).Try();
-        uint attributes = Win32.GetFileAttributesW(name);
+        uint attributes = Win32.GetFileAttributesW(Raw.Start(name));
         if (attributes == Win32.NoAttributes)
         {
             return Win32.LastError();
@@ -103,15 +103,15 @@ public static unsafe partial class Directory
 
     private static bool IsSeparator(ushort unit) => unit == Backslash || unit == Slash;
 
-    private static bool IsDirectory(ushort* name)
+    private static bool IsDirectory(ReadOnlySpan<ushort> name)
     {
-        uint attributes = Win32.GetFileAttributesW(name);
+        uint attributes = Win32.GetFileAttributesW(Raw.Start(name));
         return attributes != Win32.NoAttributes && (attributes & Win32.DirectoryAttribute) != 0;
     }
 
-    private static Result<Void, IoError> Make(ushort* name)
+    private static Result<Void, IoError> Make(ReadOnlySpan<ushort> name)
     {
-        if (Win32.CreateDirectoryW(name, null) != 0)
+        if (Win32.CreateDirectoryW(Raw.Start(name), null) != 0)
         {
             return default;
         }
@@ -125,9 +125,9 @@ public static unsafe partial class Directory
         return Win32.Error(code);
     }
 
-    private static Result<Void, IoError> Remove(ushort* name)
+    private static Result<Void, IoError> Remove(ReadOnlySpan<ushort> name)
     {
-        if (Win32.RemoveDirectoryW(name) == 0)
+        if (Win32.RemoveDirectoryW(Raw.Start(name)) == 0)
         {
             return Win32.LastError();
         }
@@ -135,7 +135,7 @@ public static unsafe partial class Directory
         return default;
     }
 
-    private static Result<Void, IoError> DeleteTree(ushort* path, int length)
+    private static Result<Void, IoError> DeleteTree(Span<ushort> path, int length)
     {
         if (length + PatternLength >= WideText.Capacity)
         {
@@ -146,7 +146,7 @@ public static unsafe partial class Directory
         path[length] = Backslash;
         path[length + 1] = Wildcard;
         path[length + PatternLength] = 0;
-        nint search = Win32.FindFirstFileW(path, found);
+        nint search = Win32.FindFirstFileW(Raw.Start(path), found);
         path[length] = 0;
         if (search == Win32.InvalidHandle)
         {
@@ -160,7 +160,7 @@ public static unsafe partial class Directory
         return Remove(path);
     }
 
-    private static Result<Void, IoError> DeleteFound(nint search, uint* found, ushort* path, int length)
+    private static Result<Void, IoError> DeleteFound(nint search, uint* found, Span<ushort> path, int length)
     {
         while (true)
         {
@@ -184,7 +184,7 @@ public static unsafe partial class Directory
                 uint attributes = found[FoundAttributeWord];
                 if ((attributes & Win32.DirectoryAttribute) == 0)
                 {
-                    if (Win32.DeleteFileW(path) == 0)
+                    if (Win32.DeleteFileW(Raw.Start(path)) == 0)
                     {
                         return Win32.LastError();
                     }
@@ -228,7 +228,7 @@ public static unsafe partial class Directory
         /// <summary>Opens the entries of the directory at <c>path</c>.</summary>
         public static Result<Enumerator, IoError> Open(string path)
         {
-            ushort* name = stackalloc ushort[WideText.Capacity];
+            Span<ushort> name = new ushort[WideText.Capacity];
             int length = WideText.Terminate(path, name).Try();
             if (length + PatternLength >= WideText.Capacity)
             {
@@ -242,13 +242,13 @@ public static unsafe partial class Directory
             nint search;
             fixed (uint* found = entries._found)
             {
-                search = Win32.FindFirstFileW(name, found);
+                search = Win32.FindFirstFileW(Raw.Start(name), found);
             }
 
             if (search == Win32.InvalidHandle)
             {
                 name[length] = 0;
-                return Win32.PathError(name);
+                return Win32.PathError(Raw.Start(name));
             }
 
             entries._search = search;
@@ -292,12 +292,10 @@ public static unsafe partial class Directory
                     FileKind kind = (attributes & Win32.ReparseAttribute) != 0 ? FileKind.SymbolicLink
                         : (attributes & Win32.DirectoryAttribute) != 0 ? FileKind.Directory
                         : FileKind.File;
-                    fixed (byte* name = _name)
-                    {
-                        int length = WideText.Decode(units, count, name);
-                        DirectoryEntry? entry = new DirectoryEntry { Name = Utf8.Trusted(new Span<byte>(name, length)), Kind = kind };
-                        return entry;
-                    }
+                    Span<byte> name = _name;
+                    int length = WideText.Decode(new ReadOnlySpan<ushort>(units, count), name);
+                    DirectoryEntry? entry = new DirectoryEntry { Name = Utf8.Trusted(name.Slice(0, length)), Kind = kind };
+                    return entry;
                 }
             }
         }
