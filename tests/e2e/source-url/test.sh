@@ -85,6 +85,22 @@ project restored "file://$work/shapes.tar.gz" "$hash"
 XDG_CACHE_HOME="$work/restored/cache" dotnet restore "$work/restored/app.csproj" > /dev/null
 test -d "$work/restored/cache/cdelta/sources/$hash"
 
+mkdir "$work/shapes-2.0"
+cp -r vendor/shapes/. "$work/shapes-2.0/"
+sed -i 's/side \* side;/side * side + 1;/' "$work/shapes-2.0/src/math.c"
+updated_hash="sha256-$(hash_of "$work/shapes-2.0")"
+tar -czf "$work/shapes-2.tar.gz" -C "$work" shapes-2.0
+project updated "file://$work/shapes.tar.gz" "$hash"
+(cd "$work/updated" && XDG_CACHE_HOME="$work/updated/cache" $CDC add "file://$work/shapes-2.tar.gz" --name shapes)
+test "$(grep -c '<SourceReference ' "$work/updated/app.csproj")" = 1
+grep -q "Hash=\"$updated_hash\"" "$work/updated/app.csproj"
+build updated
+set +e
+"$work/updated/program"
+status=$?
+set -e
+test "$status" = 51
+
 mkdir -p "$work/maths-1.0"
 cat > "$work/maths-1.0/maths.csproj" <<XML
 <Project>

@@ -16,7 +16,9 @@ hash and writes it, and every command that resolves a project downloads what is 
 ## Decision
 
 The command `cdc fetch` is removed. The source references are downloaded by the SDK target
-`CDeltaSources` before restore, and by `cdc build` and `cdc restore` themselves.
+`CDeltaSources` before restore, and by `cdc build` and `cdc restore` themselves. A dependency is
+updated with `cdc add <new-url> --name <name>`, which replaces the item of the same name, keeping the
+rest of its metadata, its recipe among them.
 
 ## Consequences
 

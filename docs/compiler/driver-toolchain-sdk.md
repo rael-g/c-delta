@@ -110,6 +110,11 @@ build.
 | a directory with headers only | a `CIncludeDir` |
 | `--system <name>` | a `NativeLibrary` with `PkgConfig`, once `pkg-config` finds it; `CD0001` otherwise |
 
+A URL whose name, given or taken from the archive, is that of a `SourceReference` of the project
+file replaces that item's `Url` or `Path` and its `Hash`, so `cdc add <new-url> --name <name>`
+updates a dependency; its other metadata, the recipe among them, stays, and `--linkage` replaces its
+`Linkage`. An item under a `Condition` is left as it is.
+
 `--linkage` sets `Linkage`. `cdc add` and `cdc remove` edit the project file of the current
 directory, or the one `--project` names; with `--file`, a [file-based
 program](#file-based-programs), into which they write the `#:package` directive or the `#:property`

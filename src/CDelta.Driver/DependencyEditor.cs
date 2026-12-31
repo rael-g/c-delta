@@ -382,7 +382,44 @@ public sealed class DependencyEditor(IProcessRunner runner, Func<string, string?
             return Fail(project, url + " could not be fetched: " + failure);
         }
 
-        return Write(project, SourceReferenceItem, name ?? SourceCache.NameOf(url), [("Url", url), ("Hash", hash), ("Linkage", linkage)]);
+        return WriteUrl(project, name ?? SourceCache.NameOf(url), url, hash, linkage);
+    }
+
+    private static bool WriteUrl(string project, string include, string url, string hash, string? linkage)
+    {
+        var document = XDocument.Load(project, LoadOptions.PreserveWhitespace);
+        List<XElement> named =
+        [
+            .. document.Root!.Elements(ItemGroup).Where(group => group.Attribute("Condition") is null).Elements(SourceReferenceItem)
+                .Where(element => element.Attribute("Condition") is null && element.Attribute(Include)?.Value == include),
+        ];
+        if (named is not [var kept, .. var others])
+        {
+            return Write(project, SourceReferenceItem, include, [("Url", url), ("Hash", hash), ("Linkage", linkage)]);
+        }
+
+        foreach ((string metadata, string? value) in new[] { ("Path", null), ("Url", url), ("Hash", hash), ("Linkage", linkage) })
+        {
+            if (metadata == "Linkage" && value is null)
+            {
+                continue;
+            }
+
+            foreach (XElement child in kept.Elements(metadata).ToList())
+            {
+                Detach(child);
+            }
+
+            kept.SetAttributeValue(metadata, value);
+        }
+
+        foreach (XElement other in others)
+        {
+            Detach(other);
+        }
+
+        Save(document, project);
+        return true;
     }
 
     private bool AddDirectory(string project, string full, string relative, string? linkage, string? name)
