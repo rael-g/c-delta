@@ -517,9 +517,9 @@ static unsafe class Program
 
     static int Refs()
     {
-        RowRefs rows = Api.RowList();
+        ReadOnlyRowRefs rows = Api.RowList();
         ref readonly Row second = ref rows[1];
-        Api.RowFill(out RowRefs filled);
+        Api.RowFill(out ReadOnlyRowRefs filled);
         if (rows.Length() != 3 || second.Key != 20 || Api.RowNone().Length() != 0 || Api.RowFirst(2)[0].Key != 10 || filled.Length() != 2 || filled[1].Key != 20)
         {
             return 72;
@@ -528,6 +528,13 @@ static unsafe class Program
         if (Api.RowQuery(0)[2].Key != 30 || !Throws<StatusException>(() => Api.RowQuery(1)) || !Throws<IndexOutOfRangeException>(() => _ = Api.RowList()[3].Key))
         {
             return 73;
+        }
+
+        RowRefs open = Api.RowWritable();
+        open[1].Key = 8;
+        if (open.Length() != 2 || Api.RowWritable()[1].Key != 8)
+        {
+            return 76;
         }
 
         PegRefs pegs = Api.PegList();

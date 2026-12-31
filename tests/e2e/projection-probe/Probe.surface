@@ -68,11 +68,12 @@ class Api
   RegistryGet<T>(CString name) -> T
   RegistryPut<T>(CString name, T table) -> void
   Relay(Log fn) -> void
-  RowFill(out RowRefs rows) -> void
-  RowFirst(uint count) -> RowRefs
-  RowList() -> RowRefs
-  RowNone() -> RowRefs
-  RowQuery(int fail) -> Result<RowRefs, StatusError>
+  RowFill(out ReadOnlyRowRefs rows) -> void
+  RowFirst(uint count) -> ReadOnlyRowRefs
+  RowList() -> ReadOnlyRowRefs
+  RowNone() -> ReadOnlyRowRefs
+  RowQuery(int fail) -> Result<ReadOnlyRowRefs, StatusError>
+  RowWritable() -> RowRefs
   Say(Log log) -> void
   Scale(ReadOnlySpan<float> source, Span<float> target, float factor) -> void
   ShapeDrive(IShape shape) -> int
@@ -271,13 +272,16 @@ enum ProbeStatus
 enum ProbeStatusError
   IoFail = -1
   Unknown = 2
+struct ReadOnlyRowRefs
+  Length() -> int
+  this[int index] -> ref readonly Row
 struct Relic
   Dispose() -> void
 struct Row
   Key -> int
 struct RowRefs
   Length() -> int
-  this[int index] -> ref readonly Row
+  this[int index] -> ref Row
 struct Sheet
   One -> Sized
   Two -> Sized[2]

@@ -6,7 +6,7 @@ public sealed class ViewFormsTests
     public void ASequenceOfPointersToAStructThatCGivesIsAView()
     {
         ProjectionAnalysis analysis = Analyze(Fixtures.Views);
-        Assert.All(["vw_list", "vw_first", "vw_cells", "vw_read_only"], key => Assert.Equal(ReturnRole.View, Shape(analysis, key).Return));
+        Assert.All(["vw_list", "vw_first", "vw_cells", "vw_read_only", "vw_writable"], key => Assert.Equal(ReturnRole.View, Shape(analysis, key).Return));
         Assert.Equal(ParamRole.ReturnCount, Shape(analysis, "vw_list").Params[0].Role);
         Assert.Equal(ParamRole.Plain, Shape(analysis, "vw_first").Params[0].Role);
         Assert.True(Shape(analysis, "vw_fill").Params[0].View);
@@ -20,7 +20,7 @@ public sealed class ViewFormsTests
     {
         ProjectionAnalysis analysis = Analyze(Fixtures.Views);
         Assert.All(
-            ["vw_take", "vw_array", "vw_loose", "vw_holder", "vw_each", "vw_writable"],
+            ["vw_take", "vw_array", "vw_loose", "vw_holder", "vw_each"],
             key => Assert.Contains(new Refusal(key, ProjectionAnalyzer.ReasonSequence), analysis.Refusals));
         TableShape table = analysis.Tables[analysis.TableOf("vw_table")];
         Assert.All(table.Slots, slot => Assert.Equal(ProjectionAnalyzer.ReasonSequence, slot.ReverseRefusal));

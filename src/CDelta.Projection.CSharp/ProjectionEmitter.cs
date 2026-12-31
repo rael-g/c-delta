@@ -25,6 +25,7 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
     private const string SizedSuffix = "Sized";
     private const string SizedWriterPrefix = "CdWrite";
     private const string ViewSuffix = "Refs";
+    private const string ReadOnlyViewPrefix = "ReadOnly";
 
     protected virtual string TypedConstraint => " where T : struct";
     protected virtual string TypedTableConstraint => string.Empty;
@@ -1516,13 +1517,13 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
     {
         TypeNode pointer = _module.Types[element.Index];
         var held = new TypeId(pointer.A);
-        string name = Analysis.TypeName(_module.Text(_module.Structs[_module.Types[held.Index].A].Key)) + ViewSuffix;
+        bool readOnly = pointer.Flags.HasFlag(TypeFlags.Const) || _module.Types[held.Index].Flags.HasFlag(TypeFlags.Const);
+        string name = (readOnly ? ReadOnlyViewPrefix : string.Empty) + Analysis.TypeName(_module.Text(_module.Structs[_module.Types[held.Index].A].Key)) + ViewSuffix;
         if (!_helpers.Add(ViewSuffix + ":" + name))
         {
             return name;
         }
 
-        bool readOnly = pointer.Flags.HasFlag(TypeFlags.Const) || _module.Types[held.Index].Flags.HasFlag(TypeFlags.Const);
         string item = Mapped(held);
         string reference = (readOnly ? "ref readonly " : "ref ") + item;
         string member = Indent + Indent;

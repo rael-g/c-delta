@@ -1368,3 +1368,12 @@ int32_t pr_grower_drive(pr_grower* grower)
     grower->fill(grower, &empty);
     return empty.size == 0 && empty.first == -1 && empty.second == -7 ? 0 : 5;
 }
+
+static pr_row open_rows[] = { { 5 }, { 6 } };
+static pr_row* const open_row_pointers[] = { &open_rows[0], &open_rows[1] };
+
+pr_row* const* pr_row_writable(uint32_t* count)
+{
+    *count = 2;
+    return open_row_pointers;
+}

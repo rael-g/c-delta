@@ -20,27 +20,27 @@ namespace Views
             return raw == null ? default : new CellRefs((Cell**)raw, checked((int)countRaw));
         }
 
-        public static void Counted(out ItemRefs items, uint count)
+        public static void Counted(out ReadOnlyItemRefs items, uint count)
         {
             void* itemsRaw = default;
 
             Imports.C.vw_counted((Imports.C.vw_item***)&itemsRaw, count);
-            items = itemsRaw == null ? default : new ItemRefs((Item**)itemsRaw, checked((int)count));
+            items = itemsRaw == null ? default : new ReadOnlyItemRefs((Item**)itemsRaw, checked((int)count));
         }
 
-        public static void Fill(out ItemRefs items)
+        public static void Fill(out ReadOnlyItemRefs items)
         {
             void* itemsRaw = default;
             uint countRaw = default;
 
             Imports.C.vw_fill((Imports.C.vw_item***)&itemsRaw, &countRaw);
-            items = itemsRaw == null ? default : new ItemRefs((Item**)itemsRaw, checked((int)countRaw));
+            items = itemsRaw == null ? default : new ReadOnlyItemRefs((Item**)itemsRaw, checked((int)countRaw));
         }
 
-        public static ItemRefs First(uint count)
+        public static ReadOnlyItemRefs First(uint count)
         {
             Imports.C.vw_item** raw = Imports.C.vw_first(count);
-            return raw == null ? default : new ItemRefs((Item**)raw, checked((int)count));
+            return raw == null ? default : new ReadOnlyItemRefs((Item**)raw, checked((int)count));
         }
 
         public static void Hold(in Imports.C.vw_holder holder)
@@ -51,15 +51,15 @@ namespace Views
             }
         }
 
-        public static ItemRefs List()
+        public static ReadOnlyItemRefs List()
         {
             CULong countRaw = default;
 
             Imports.C.vw_item** raw = Imports.C.vw_list(&countRaw);
-            return raw == null ? default : new ItemRefs((Item**)raw, checked((int)countRaw.Value));
+            return raw == null ? default : new ReadOnlyItemRefs((Item**)raw, checked((int)countRaw.Value));
         }
 
-        public static ItemRefs Query()
+        public static ReadOnlyItemRefs Query()
         {
             void* itemsRaw = default;
             uint countRaw = default;
@@ -71,21 +71,29 @@ namespace Views
                 throw new StatusException(Api.ToStatusError(status));
             }
 
-            return itemsRaw == null ? default : new ItemRefs((Item**)itemsRaw, checked((int)countRaw));
+            return itemsRaw == null ? default : new ReadOnlyItemRefs((Item**)itemsRaw, checked((int)countRaw));
         }
 
-        public static BothRefs ReadOnly()
+        public static ReadOnlyBothRefs ReadOnly()
         {
             uint countRaw = default;
 
             Imports.C.vw_both** raw = Imports.C.vw_read_only(&countRaw);
-            return raw == null ? default : new BothRefs((Both**)raw, checked((int)countRaw));
+            return raw == null ? default : new ReadOnlyBothRefs((Both**)raw, checked((int)countRaw));
         }
 
         public static ITable TableOpen()
         {
             Imports.C.vw_table* raw = Imports.C.vw_table_open();
             return TableBridge.FromRaw(raw);
+        }
+
+        public static BothRefs Writable()
+        {
+            uint countRaw = default;
+
+            Imports.C.vw_both** raw = Imports.C.vw_writable(&countRaw);
+            return raw == null ? default : new BothRefs((Both**)raw, checked((int)countRaw));
         }
 
         internal static StatusError ToStatusError(long code)
@@ -121,7 +129,7 @@ namespace Views
             return _length;
         }
 
-        public ref readonly Both this[int index] => ref Unsafe.AsRef<Both>((void*)new ReadOnlySpan<nint>((nint*)_items, _length)[index]);
+        public ref Both this[int index] => ref Unsafe.AsRef<Both>((void*)new ReadOnlySpan<nint>((nint*)_items, _length)[index]);
     }
 
     public unsafe struct Cell
@@ -150,8 +158,8 @@ namespace Views
 
     public unsafe interface ITable
     {
-        ItemRefs List();
-        void Fill(out ItemRefs items);
+        ReadOnlyItemRefs List();
+        void Fill(out ReadOnlyItemRefs items);
     }
 
     public unsafe struct Item
@@ -159,12 +167,31 @@ namespace Views
         public int Key;
     }
 
-    public unsafe readonly struct ItemRefs
+    public unsafe readonly struct ReadOnlyBothRefs
+    {
+        private readonly Both** _items;
+        private readonly int _length;
+
+        internal ReadOnlyBothRefs(Both** items, int length)
+        {
+            _items = items;
+            _length = length;
+        }
+
+        public int Length()
+        {
+            return _length;
+        }
+
+        public ref readonly Both this[int index] => ref Unsafe.AsRef<Both>((void*)new ReadOnlySpan<nint>((nint*)_items, _length)[index]);
+    }
+
+    public unsafe readonly struct ReadOnlyItemRefs
     {
         private readonly Item** _items;
         private readonly int _length;
 
-        internal ItemRefs(Item** items, int length)
+        internal ReadOnlyItemRefs(Item** items, int length)
         {
             _items = items;
             _length = length;
@@ -238,23 +265,23 @@ namespace Views
             CdTable = table;
         }
 
-        public ItemRefs List()
+        public ReadOnlyItemRefs List()
         {
             Imports.C.vw_table* cdTable = CdTable;
             uint countRaw = default;
 
             Imports.C.vw_item** raw = cdTable->list((Imports.C.vw_table*)cdTable, &countRaw);
-            return raw == null ? default : new ItemRefs((Item**)raw, checked((int)countRaw));
+            return raw == null ? default : new ReadOnlyItemRefs((Item**)raw, checked((int)countRaw));
         }
 
-        public void Fill(out ItemRefs items)
+        public void Fill(out ReadOnlyItemRefs items)
         {
             Imports.C.vw_table* cdTable = CdTable;
             void* itemsRaw = default;
             uint countRaw = default;
 
             cdTable->fill((Imports.C.vw_table*)cdTable, (Imports.C.vw_item***)&itemsRaw, &countRaw);
-            items = itemsRaw == null ? default : new ItemRefs((Item**)itemsRaw, checked((int)countRaw));
+            items = itemsRaw == null ? default : new ReadOnlyItemRefs((Item**)itemsRaw, checked((int)countRaw));
         }
     }
 }

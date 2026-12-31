@@ -430,6 +430,7 @@ void pr_row_fill(const pr_row* const** rows, size_t* count);
 enum pr_status pr_row_query(int32_t fail, const pr_row* const** rows, uint32_t* count);
 pr_peg* const* pr_peg_list(uint32_t* count);
 int32_t pr_row_take(const pr_row* const* rows, uint32_t count);
+pr_row* const* pr_row_writable(uint32_t* count);
 
 typedef struct pr_grown {
     unsigned long size;

@@ -723,6 +723,9 @@ test "views of pointers" {
     try expect(filled.len == 2 and filled[1].key == 20);
     try expect((try probe.rowQuery(0))[2].key == 30);
     try expectError(error.Bad, probe.rowQuery(1));
+    const open: []const *probe.Row = probe.rowWritable();
+    open[1].key = 8;
+    try expect(open.len == 2 and probe.rowWritable()[1].key == 8);
     const pegs: []const *probe.Peg = probe.pegList();
     pegs[0].key = 7;
     try expect(pegs.len == 2 and probe.pegList()[0].key == 7);

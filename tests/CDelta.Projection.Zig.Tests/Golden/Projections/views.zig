@@ -99,6 +99,12 @@ pub fn tableOpen() Table {
     return .{ .ptr = @ptrCast(@constCast(cd_value)), .vtable = cd_value };
 }
 
+pub fn writable() []const *Both {
+    var cd_count: c_uint = 0;
+    const cd_value = raw.vw_writable(&cd_count);
+    return if (cd_value == null) &.{} else @as([*]const *Both, @ptrCast(@alignCast(cd_value)))[0..@intCast(cd_count)];
+}
+
 fn cdErrorOfStatusError(cd_code: i64) StatusError {
     return switch (cd_code) {
         1 => error.VwBad,

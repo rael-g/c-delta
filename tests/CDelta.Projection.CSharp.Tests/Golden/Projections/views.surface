@@ -1,29 +1,33 @@
 class Api
   Cells() -> CellRefs
-  Counted(out ItemRefs items, uint count) -> void
-  Fill(out ItemRefs items) -> void
-  First(uint count) -> ItemRefs
+  Counted(out ReadOnlyItemRefs items, uint count) -> void
+  Fill(out ReadOnlyItemRefs items) -> void
+  First(uint count) -> ReadOnlyItemRefs
   Hold(in Imports.C.vw_holder holder) -> void
-  List() -> ItemRefs
-  Query() -> Result<ItemRefs, StatusError>
-  ReadOnly() -> BothRefs
+  List() -> ReadOnlyItemRefs
+  Query() -> Result<ReadOnlyItemRefs, StatusError>
+  ReadOnly() -> ReadOnlyBothRefs
   TableOpen() -> ITable
+  Writable() -> BothRefs
 struct Both
   Key -> int
 struct BothRefs
   Length() -> int
-  this[int index] -> ref readonly Both
+  this[int index] -> ref Both
 struct Cell
   Key -> int
 struct CellRefs
   Length() -> int
   this[int index] -> ref Cell
 interface ITable
-  List() -> ItemRefs
-  Fill(out ItemRefs items) -> void
+  List() -> ReadOnlyItemRefs
+  Fill(out ReadOnlyItemRefs items) -> void
 struct Item
   Key -> int
-struct ItemRefs
+struct ReadOnlyBothRefs
+  Length() -> int
+  this[int index] -> ref readonly Both
+struct ReadOnlyItemRefs
   Length() -> int
   this[int index] -> ref readonly Item
 enum Status
@@ -37,6 +41,5 @@ skip vw_each: ann.sequence
 skip vw_holder: ann.sequence
 skip vw_loose: ann.sequence
 skip vw_take: ann.sequence
-skip vw_writable: ann.sequence
 no implementation vw_table.list: ann.sequence
 no implementation vw_table.fill: ann.sequence

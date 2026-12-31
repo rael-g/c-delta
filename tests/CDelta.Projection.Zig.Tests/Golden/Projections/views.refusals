@@ -3,4 +3,3 @@ skip vw_each: ann.sequence
 skip vw_holder: ann.sequence
 skip vw_loose: ann.sequence
 skip vw_take: ann.sequence
-skip vw_writable: ann.sequence
